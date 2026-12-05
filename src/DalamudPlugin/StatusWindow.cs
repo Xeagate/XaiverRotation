@@ -474,7 +474,7 @@ internal sealed class StatusWindow : Window
         ControlWidgets.GcdBar();
         if (ImGui.Button("顯示／隱藏技能 HUD")) ToggleHud?.Invoke();
         ImGui.Separator();
-        skillPanel.Draw(configuration, autoRotation, quickDisable: true);
+        skillPanel.Draw(configuration, autoRotation, quickToggle: true);
         if (ImGui.CollapsingHeader("最近送出的技能")) ControlWidgets.DrawTrace(compact: false);
     }
 

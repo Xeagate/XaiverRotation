@@ -12,7 +12,7 @@ using GameAction = Lumina.Excel.Sheets.Action;
 
 namespace Xaiver.Dalamud;
 
-internal sealed class XaiverTimelineEditorPanel
+internal sealed partial class XaiverTimelineEditorPanel
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
@@ -25,6 +25,13 @@ internal sealed class XaiverTimelineEditorPanel
     private bool jsonEdited, dirty = true;
     private string selectedTab = "區間編輯器";
     private float rulerZoom = 1f;
+    private static readonly string[] RegionSteps = ["0.1 秒", "0.25 秒", "0.5 秒", "1 秒", "2 秒", "5 秒", "10 秒"];
+    private static readonly int[] StepMilliseconds = [100, 250, 500, 1000, 2000, 5000, 10000];
+    private static readonly string[] RegionPrecisions = ["1 位", "2 位", "3 位"];
+    private int regionStep = 2, regionPrecision = 1;
+    private bool regionLines = true, showTechnical, resetRegionScroll = true;
+    private string anchorNote = "", displayedRegion = "";
+    private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
     private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "Cactbot 文字匯入", "進階 JSON"];
     private string json = "", status = "";
@@ -121,6 +128,7 @@ internal sealed class XaiverTimelineEditorPanel
         if (tab == "Cactbot 文字匯入") { DrawStaticImport(); return; }
         if (tab == "自訂起手")
         {
+            DrawPrOpenerImport();
             if (draft.Format == XaiverTimelineDraftFormat.Opener) DrawOpener();
             else ImGui.TextWrapped("自訂起手是獨立的 Xaiver 資料格式。請用上方「新增草稿 → 倒數／GCD 起手」或開啟已有的起手 JSON。");
             return;
@@ -193,14 +201,18 @@ internal sealed class XaiverTimelineEditorPanel
         }
     }
 
-    private void DrawAnchorList(JsonArray anchors)
+    private void DrawAnchorList(JsonArray anchors, bool filterTechnical = false)
     {
         for (var i = 0; i < Math.Min(anchors.Count, 300); i++)
         {
             var item = At(anchors, i);
+            var technical = item is not null && XaiverTimelineDraft.Flag(item, "IsTechnicalAnchor");
+            var note = item is not null && XaiverTimelineDraft.Flag(item, "IsCommentAnchor");
+            if (technical && filterTechnical && !showTechnical) continue;
+            var label = (technical ? "技術・" : note ? "備註・" : "") + Text(item, "Name");
             var time = XaiverTimelineDraft.Seconds(item, "Time");
             var stamp = double.IsFinite(time) ? $"{time:0.###} 秒" : "未設定";
-            if (ImGui.Selectable($"{stamp}　{Text(item, "Name")}###XaiverAnchor{i}", anchorIndex == i))
+            if (ImGui.Selectable($"{stamp}　{label}###XaiverAnchor{i}", anchorIndex == i))
                 anchorIndex = i;
         }
         if (ImGui.Button("新增錨點") && anchors.Count < 300)
@@ -327,7 +339,39 @@ internal sealed class XaiverTimelineEditorPanel
         {
             entries.RemoveAt(entryIndex); entryIndex = Math.Max(0, entryIndex - 1); Changed();
         }
+        else if (group is not null)
+        {
+            ImGui.Separator();
+            ImGui.TextUnformatted("節點樹");
+            if (!ReferenceEquals(selectedNodeGroup, group))
+            {
+                selectedNodeGroup = group;
+                selectedNode = group;
+            }
+            var visited = 0;
+            DrawNodePicker(group, 0, ref visited);
+        }
         ImGui.PopID();
+    }
+
+    private void DrawNodePicker(JsonObject node, int depth, ref int visited)
+    {
+        if (depth >= 12 || visited >= 100) return;
+        ImGui.PushID(++visited);
+        if (ImGui.Selectable($"{Text(node, "Name")} [{KindLabel(Text(node, "Type"))}]###XaiverNodePicker", ReferenceEquals(selectedNode, node)))
+            selectedNode = node;
+        ImGui.PopID();
+        if (node["Children"] is not JsonArray children || children.Count == 0) return;
+        ImGui.Indent();
+        try
+        {
+            foreach (var child in children.OfType<JsonObject>())
+            {
+                if (visited >= 100) break;
+                DrawNodePicker(child, depth + 1, ref visited);
+            }
+        }
+        finally { ImGui.Unindent(); }
     }
 
     private bool InRegion(JsonObject entry, JsonArray anchors) =>
@@ -349,25 +393,80 @@ internal sealed class XaiverTimelineEditorPanel
         DrawRelativeMarks(entries, anchors, start, end);
     }
 
+    private string DisplayOffset(double offset) => offset.ToString($"0.{new string('0', regionPrecision + 1)}",
+        CultureInfo.InvariantCulture);
+
     private void DrawRelativeMarks(JsonArray entries, JsonArray anchors, double start, double end)
     {
-        var span = end - start;
-        var groups = entries.Select((node, index) => (Node: node as JsonObject, Index: index))
-            .Where(x => x.Node is not null && InRegion(x.Node, anchors))
-            .OrderBy(x => XaiverTimelineDraft.Seconds(x.Node, "Offset")).Take(300).ToArray();
-        // Add labelled ruler marks without creating thousands of empty rows.
-        var step = double.IsFinite(span) && span > 0 ? Math.Max(.5, Math.Ceiling(span / 24 * 2) / 2) : 0;
-        var tick = 0d;
-        foreach (var (node, index) in groups)
+        var span = XaiverTimelineRuler.ExactOffsetMs(end - start);
+        var anchorId = Text(At(anchors, anchorIndex), "Guid");
+        if (displayedRegion != anchorId || resetRegionScroll)
         {
-            var offset = XaiverTimelineDraft.Seconds(node, "Offset");
-            while (step > 0 && tick < span && tick < offset)
-            { ImGui.TextDisabled($"+{tick:0.###} 秒  ─"); tick += step; }
-            if (ImGui.Selectable($"+{offset:0.###} 秒　{Text(node, "Name")}###XaiverEntry{index}", entryIndex == index))
-                entryIndex = index;
+            ImGui.SetScrollY(0);
+            displayedRegion = anchorId;
+            resetRegionScroll = false;
         }
-        while (step > 0 && tick < span)
-        { ImGui.TextDisabled($"+{tick:0.###} 秒  ─"); tick += step; }
+        var groups = entries.Select((node, index) => (Node: node as JsonObject, Index: index))
+            .Where(x => x.Node is not null && InRegion(x.Node, anchors)).Take(300)
+            .Select(x => (x.Index, Offset: XaiverTimelineRuler.ExactOffsetMs(XaiverTimelineDraft.Seconds(x.Node, "Offset"))))
+            .ToArray();
+        if (span < 1)
+        {
+            ImGui.TextDisabled("先在「時間軸編輯器」設定有效的區間長度。");
+        }
+        else
+        {
+            var ruler = new XaiverTimelineRuler(span, StepMilliseconds[regionStep], groups);
+            var spacing = ImGui.GetStyle().ItemSpacing;
+            var rowHeight = ImGui.GetTextLineHeight() + 5f;
+            var scrolled = ImGui.GetScrollY() - ImGui.GetCursorPosY();
+            var first = Math.Clamp((int)Math.Floor(scrolled / rowHeight) - 2, 0, ruler.RowCount);
+            var last = Math.Min(ruler.RowCount, first + (int)Math.Ceiling(ImGui.GetWindowHeight() / rowHeight) + 5);
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(spacing.X, 0));
+            try
+            {
+                if (first > 0) ImGui.Dummy(new Vector2(1, first * rowHeight));
+                for (var i = first; i < last; i++)
+                {
+                    var (tickMs, entry) = ruler.At(i);
+                    if (entry is { } id) DrawEntryMark(entries, id, rowHeight);
+                    else
+                    {
+                        var marker = tickMs % 1000 == 0 ? "─" : "·";
+                        ImGui.Selectable($"{marker} +{DisplayOffset(tickMs / 1000d)} 秒###XaiverTick{tickMs}", false,
+                            ImGuiSelectableFlags.None, new Vector2(0, rowHeight));
+                        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                            Attempt(() => AddEntry(entries, anchorId, offsetSeconds: tickMs / 1000d));
+                        if (regionLines && ImGui.IsItemVisible())
+                        {
+                            var min = ImGui.GetItemRectMin();
+                            var max = ImGui.GetItemRectMax();
+                            var color = ImGui.GetColorU32(ImGuiCol.Separator);
+                            ImGui.GetWindowDrawList().AddLine(new Vector2(min.X, max.Y), max, color);
+                        }
+                    }
+                }
+                if (last < ruler.RowCount) ImGui.Dummy(new Vector2(1, (ruler.RowCount - last) * rowHeight));
+            }
+            finally { ImGui.PopStyleVar(); }
+        }
+
+        foreach (var (index, offset) in groups)
+        {
+            if (offset >= 0 && offset < span) continue;
+            ImGui.TextDisabled("偏移超出區間，請修正：");
+            DrawEntryMark(entries, index, 0);
+        }
+    }
+
+    private void DrawEntryMark(JsonArray entries, int index, float height)
+    {
+        var node = At(entries, index);
+        var offset = XaiverTimelineDraft.Seconds(node, "Offset");
+        var label = double.IsFinite(offset) ? $"{DisplayOffset(offset)} 秒" : "未設定偏移";
+        if (ImGui.Selectable($"{label}　{Text(node, "Name")}###XaiverEntry{index}", entryIndex == index,
+            ImGuiSelectableFlags.None, new Vector2(0, height)))
+            entryIndex = index;
     }
 
     private void DrawRegionNodes(JsonArray anchors, JsonArray entries)
@@ -377,21 +476,60 @@ internal sealed class XaiverTimelineEditorPanel
         if ((entry["EntryGroup"] ?? entry["EntryGroupDef"]) is JsonObject group)
         {
             ImGui.PushID(entryIndex);
-            var budget = 100;
-            DrawNode(group, 0, ref budget);
+            var node = ReferenceEquals(selectedNodeGroup, group) ? selectedNode ?? group : group;
+            DrawNodeProperties(node);
             ImGui.PopID();
         }
         else ImGui.TextDisabled("此行為組沒有節點。");
     }
 
+    private void DrawRegionTools(JsonArray anchors, JsonArray entries)
+    {
+        var wide = ImGui.GetContentRegionAvail().X >= ImGui.GetFontSize() * 43f;
+        ImGui.SetNextItemWidth(ImGui.GetFontSize() * 6.7f);
+        if (ImGui.Combo("刻度", ref regionStep, RegionSteps, RegionSteps.Length))
+            resetRegionScroll = true;
+        if (wide) ImGui.SameLine();
+        ImGui.SetNextItemWidth(ImGui.GetFontSize() * 4.5f);
+        ImGui.Combo("精度", ref regionPrecision, RegionPrecisions, RegionPrecisions.Length);
+        if (wide) ImGui.SameLine();
+        ImGui.Checkbox("刻度分隔線", ref regionLines);
+        if (wide) ImGui.SameLine();
+        if (ImGui.Checkbox("顯示技術錨點", ref showTechnical) && !showTechnical &&
+            At(anchors, anchorIndex) is { } current && XaiverTimelineDraft.Flag(current, "IsTechnicalAnchor"))
+            anchorIndex = Math.Max(0, Enumerable.Range(0, anchors.Count).FirstOrDefault(i =>
+                At(anchors, i) is { } a && !XaiverTimelineDraft.Flag(a, "IsTechnicalAnchor"), -1));
+        var group = At(entries, entryIndex);
+        ImGui.TextDisabled(group is not null && InRegion(group, anchors)
+            ? $"目前行為組：{Text(group, "Name")}　｜　左鍵選取，右鍵點刻度新增"
+            : "左鍵選取行為組；右鍵點刻度，在該秒數新增行為組。");
+        ImGui.SetNextItemWidth(ImGui.GetFontSize() * 12f);
+        ImGui.InputTextWithHint("##XaiverNewAnchorNote", "在所選時間加入錨點備註", ref anchorNote, 140);
+        ImGui.SameLine();
+        var selected = At(anchors, anchorIndex);
+        var time = XaiverTimelineDraft.Seconds(selected, "Time");
+        ImGui.BeginDisabled(anchors.Count >= 300 || XaiverTimelineRuler.ExactOffsetMs(time) < 0 || string.IsNullOrWhiteSpace(anchorNote));
+        if (ImGui.Button("新增備註"))
+        {
+            var note = XaiverTimelineDraft.NewAnchor(anchorNote.Trim(), time, "None");
+            note["IsCommentAnchor"] = true;
+            anchors.Insert(anchorIndex + 1, note);
+            anchorNote = "";
+            Changed();
+        }
+        ImGui.EndDisabled();
+        ImGui.Separator();
+    }
+
     private void DrawRegions(JsonArray anchors, JsonArray entries)
     {
+        DrawRegionTools(anchors, entries);
         if (ImGui.GetContentRegionAvail().X < 1040)
         {
-            Region("錨點／區間", 155, () => DrawAnchorList(anchors));
+            Region("錨點／區間", 155, () => DrawAnchorList(anchors, filterTechnical: true));
             Region("區間刻度與行為組", 190, () => DrawRegionRuler(anchors, entries));
             Region("行為組屬性", 200, () => DrawEntryProperties(anchors, entries));
-            Region("節點樹與屬性", 250, () => DrawRegionNodes(anchors, entries));
+            Region("節點屬性", 250, () => DrawRegionNodes(anchors, entries));
             return;
         }
         var height = Math.Max(330, ImGui.GetContentRegionAvail().Y - 3);
@@ -401,12 +539,12 @@ internal sealed class XaiverTimelineEditorPanel
             ImGui.TableSetupColumn("錨點／區間", ImGuiTableColumnFlags.WidthStretch, .85f);
             ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthStretch, 1.13f);
-            ImGui.TableSetupColumn("節點樹與屬性", ImGuiTableColumnFlags.WidthStretch, 1.25f);
+            ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.25f);
             ImGui.TableNextRow();
-            ImGui.TableNextColumn(); Region("錨點／區間", height, () => DrawAnchorList(anchors));
+            ImGui.TableNextColumn(); Region("錨點／區間", height, () => DrawAnchorList(anchors, filterTechnical: true));
             ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
             ImGui.TableNextColumn(); Region("行為組屬性", height, () => DrawEntryProperties(anchors, entries));
-            ImGui.TableNextColumn(); Region("節點樹與屬性", height, () => DrawRegionNodes(anchors, entries));
+            ImGui.TableNextColumn(); Region("節點屬性", height, () => DrawRegionNodes(anchors, entries));
         }
         finally { ImGui.EndTable(); }
     }
@@ -487,60 +625,59 @@ internal sealed class XaiverTimelineEditorPanel
         ImGui.TextUnformatted($"選取：{Text(At(anchors, anchorIndex), "Name")}");
     }
 
-    private void AddEntry(JsonArray entries, string id, string name = "新行為組", JsonObject? node = null)
+    private void AddEntry(JsonArray entries, string id, string name = "新行為組", JsonObject? node = null, double offsetSeconds = 0)
     {
-        draft.AddEntry(id, name, node); entryIndex = entries.Count - 1; Changed();
+        draft.AddEntry(id, name, node);
+        entryIndex = entries.Count - 1;
+        ((JsonObject)entries[entryIndex]!)["Offset"] = offsetSeconds;
+        Changed();
     }
 
-    private void DrawNode(JsonObject node, int depth, ref int budget)
+    private void DrawNodeProperties(JsonObject node)
     {
-        if (depth >= 12 || budget-- <= 0) { ImGui.TextDisabled("更深／較大的節點樹可在進階 JSON 編輯。"); return; }
         var kind = Text(node, "Type").ToLowerInvariant();
-        if (!ImGui.TreeNode($"{Text(node, "Name")} [{KindLabel(kind)}]###TimelineNode")) return;
-        try
+        ImGui.TextUnformatted($"{Text(node, "Name")} [{KindLabel(kind)}]");
+        EditText(node, "Name", "節點名稱");
+        Boolean(node, "Enabled", "啟用節點", true);
+        switch (kind)
         {
-            EditText(node, "Name", "節點名稱");
-            Boolean(node, "Enabled", "啟用節點", true);
-            switch (kind)
-            {
-                case "delay": Number(node, "DelayMs", "延遲（毫秒）", 1000); break;
-                case "condition":
-                    if (node["Conditions"] is JsonArray { Count: 1 } conditions && conditions[0] is JsonObject rule)
-                    {
-                        Choice(rule, "Type", "等待條件", ["InCombat", "CastStart"]);
-                        if (Text(rule, "Type").Equals("CastStart", StringComparison.OrdinalIgnoreCase)) CastFields(rule);
-                    }
-                    else ImGui.TextDisabled("多條或相容條件請用進階 JSON。");
-                    break;
-                case "action":
-                    if (Rows(node, "Actions", create: node["Action"] is null) is { } actions)
-                    {
-                        DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "showhint", ["Message"] = "確認技能。" }, DrawAction);
-                    }
-                    break;
-                case "serial": case "parallel": case "folder": case "":
-                    if (Rows(node, "Children", true) is not { } children) break;
-                    if (ImGui.BeginCombo("##NewChildNode", "新增子節點"))
-                    {
-                        foreach (var type in NodeTypes)
-                            if (ImGui.Selectable(KindLabel(type)) && children.Count < 100)
-                                Attempt(() => { children.Add(draft.FreshNodeIds(XaiverTimelineDraft.NewNode(type))); Changed(); });
-                        ImGui.EndCombo();
-                    }
-                    for (var i = 0; i < children.Count && budget > 0; i++)
-                    {
-                        if (children[i] is not JsonObject child) continue;
-                        ImGui.PushID(i);
-                        if (RowOrder(children, i)) { ImGui.PopID(); break; }
-                        DrawNode(child, depth + 1, ref budget);
-                        ImGui.PopID();
-                    }
-                    break;
-                default: ImGui.TextDisabled("這個相容節點原樣保留；用進階 JSON 編輯，並參考驗證提醒。"); break;
-            }
+            case "delay": Number(node, "DelayMs", "延遲（毫秒）", 1000); break;
+            case "condition":
+                if (node["Conditions"] is JsonArray { Count: 1 } conditions && conditions[0] is JsonObject rule)
+                {
+                    Choice(rule, "Type", "等待條件", ["InCombat", "CastStart"]);
+                    if (Text(rule, "Type").Equals("CastStart", StringComparison.OrdinalIgnoreCase)) CastFields(rule);
+                }
+                else ImGui.TextDisabled("多條或相容條件請用進階 JSON。");
+                break;
+            case "action":
+                if (Rows(node, "Actions", create: node["Action"] is null) is { } actions)
+                {
+                    DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "showhint", ["Message"] = "確認技能。" }, DrawAction);
+                }
+                break;
+            case "serial": case "parallel": case "folder": case "":
+                if (Rows(node, "Children", true) is not { } children) break;
+                if (ImGui.BeginCombo("##NewChildNode", "新增子節點"))
+                {
+                    foreach (var type in NodeTypes)
+                        if (ImGui.Selectable(KindLabel(type)) && children.Count < 100)
+                            Attempt(() => { children.Add(draft.FreshNodeIds(XaiverTimelineDraft.NewNode(type))); Changed(); });
+                    ImGui.EndCombo();
+                }
+                for (var i = 0; i < Math.Min(children.Count, 100); i++)
+                {
+                    if (children[i] is not JsonObject child) continue;
+                    ImGui.PushID(i);
+                    if (RowOrder(children, i)) { ImGui.PopID(); break; }
+                    ImGui.TextUnformatted(Text(child, "Name"));
+                    ImGui.PopID();
+                }
+                break;
+            default: ImGui.TextDisabled("這個相容節點原樣保留；用進階 JSON 編輯，並參考驗證提醒。"); break;
         }
-        finally { ImGui.TreePop(); }
     }
+
 
     private void DrawAction(JsonObject action)
     {
@@ -762,6 +899,7 @@ internal sealed class XaiverTimelineEditorPanel
     private void Reset(XaiverTimelineDraft next, bool keepJson = false)
     {
         draft = next; anchorIndex = entryIndex = 0; status = "";
+        resetRegionScroll = true; anchorNote = "";
         jsonEdited = false;
         Changed();
         if (keepJson) json = draft.ToJson();

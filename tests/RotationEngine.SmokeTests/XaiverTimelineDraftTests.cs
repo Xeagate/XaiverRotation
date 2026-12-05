@@ -7,6 +7,13 @@ internal static class XaiverTimelineDraftTests
 {
     internal static void Run()
     {
+        var ruler = new XaiverTimelineRuler(600000, 100, [(1, 100), (2, 0), (3, 100), (4, 600000), (5, -1)]);
+        if (ruler.RowCount != 6003 || ruler.At(0) != (0, null) || ruler.At(1) != (-1, 2) ||
+            ruler.At(2) != (100, null) || ruler.At(3) != (-1, 1) || ruler.At(4) != (-1, 3) ||
+            ruler.At(6002) != (599900, null) || XaiverTimelineRuler.ExactOffsetMs(.251) != 251 ||
+            XaiverTimelineRuler.ExactOffsetMs(-.001) != -1)
+            throw new Exception("Timeline ruler lost a duplicate offset, invalid row, or position on a long interval.");
+
         var imported = XaiverStaticTimelineImport.Parse("# comment\n12 \"減傷準備\"\n2.5 \"開場提示\" # note\n1 \"--sync--\"\n20 \"不轉換\" sync /pattern/ jump 0");
         if (imported.Imported != 2 || imported.Skipped != 2 ||
             imported.Draft.Validate().CueCount != 2 || imported.Draft.Validate().ExecutesOpener)

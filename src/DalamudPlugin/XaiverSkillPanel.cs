@@ -21,7 +21,7 @@ internal sealed class XaiverSkillPanel
         ["公共冷卻・攻擊", "公共冷卻・治療／輔助", "能力・攻擊", "能力・治療／輔助", "職能技能"];
     private readonly Dictionary<uint, Skill[]> catalog = new();
     private uint jobOverride, selection, displayedJob, previousIconPress;
-    private int lastQuickDisableFrame = -1;
+    private int lastQuickToggleFrame = -1;
     private string search = "";
     private int groupFilter;
     private bool confirmReset;
@@ -32,7 +32,7 @@ internal sealed class XaiverSkillPanel
         DanceSteps.All(id => Plugin.AllowsSkill(id)) &&
         (technical ? TechnicalFinish : StandardFinish).All(id => Plugin.AllowsSkill(id));
 
-    internal void Draw(Configuration config, CombatAutoRotation rotation, uint forcedJob = 0, bool quickDisable = false)
+    internal void Draw(Configuration config, CombatAutoRotation rotation, uint forcedJob = 0, bool quickToggle = false)
     {
         var live = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         var active = XaiverRoleLab.Find(live);
@@ -48,11 +48,11 @@ internal sealed class XaiverSkillPanel
             ImGui.EndCombo();
         }
         var frame = ImGui.GetFrameCount();
-        if (!quickDisable || displayedJob != job || lastQuickDisableFrame < frame - 1 ||
+        if (!quickToggle || displayedJob != job || lastQuickToggleFrame < frame - 1 ||
             (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)))
             previousIconPress = 0;
-        lastQuickDisableFrame = quickDisable ? frame : -1;
-        if (quickDisable) ImGui.TextDisabled("雙擊左側圖示可停用技能，於右側可重新啟用。");
+        lastQuickToggleFrame = quickToggle ? frame : -1;
+        if (quickToggle) ImGui.TextDisabled("雙擊左側圖示可切換啟用或停用；單擊查看設定。");
         if (displayedJob != job)
         {
             selection = 0;
@@ -98,7 +98,7 @@ internal sealed class XaiverSkillPanel
             ImGui.TableSetupColumn("技能設定", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableNextColumn();
             if (filtered.Length == 0) ImGui.TextDisabled("找不到相符技能。");
-            Action<uint>? disable = quickDisable ? id => SetSkill(config, rotation, job, live, id, false) : null;
+            Action<uint, bool>? setEnabled = quickToggle ? (id, state) => SetSkill(config, rotation, job, live, id, state) : null;
             foreach (var group in filtered.GroupBy(s => s.Group))
             {
                 if (!ImGui.CollapsingHeader(GroupNames[group.Key], ImGuiTreeNodeFlags.DefaultOpen)) continue;
@@ -107,7 +107,7 @@ internal sealed class XaiverSkillPanel
                 foreach (var skill in group)
                 {
                     if (i++ % columns != 0) ImGui.SameLine();
-                    DrawIcon(skill, XaiverSkillSwitches.Allows(config.DisabledSkillsByJob, job, skill.Id), disable);
+                    DrawIcon(skill, XaiverSkillSwitches.Allows(config.DisabledSkillsByJob, job, skill.Id), setEnabled);
                 }
             }
             ImGui.TableNextColumn();
@@ -143,7 +143,7 @@ internal sealed class XaiverSkillPanel
             rotation.Stop("目前職業的技能開關已變更；請重新啟用循環。");
     }
 
-    private void DrawIcon(Skill skill, bool enabled, Action<uint>? disable)
+    private void DrawIcon(Skill skill, bool enabled, Action<uint, bool>? setEnabled)
     {
         ImGui.PushID((int)skill.Id);
         var hasIcon = skill.Icon != 0 &&
@@ -151,14 +151,14 @@ internal sealed class XaiverSkillPanel
             image.TryGetWrap(out _, out _);
         if (ImGui.Button(hasIcon ? "##Select" : "?##Select", new Vector2(37))) selection = skill.Id;
         var hover = ImGui.IsItemHovered();
-        if (disable is not null && ImGui.IsItemClicked(ImGuiMouseButton.Left))
+        if (setEnabled is not null && ImGui.IsItemClicked(ImGuiMouseButton.Left))
         {
             var doubleClick = ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
-            if (enabled && doubleClick && previousIconPress == skill.Id)
+            if (doubleClick && previousIconPress == skill.Id)
             {
                 selection = skill.Id;
-                disable(skill.Id);
-                enabled = false;
+                enabled = !enabled;
+                setEnabled(skill.Id, enabled);
             }
             previousIconPress = doubleClick ? 0u : skill.Id;
         }
@@ -179,7 +179,7 @@ internal sealed class XaiverSkillPanel
         {
             ImGui.BeginTooltip();
             ImGui.TextUnformatted($"{skill.Label}（#{skill.Id}）・{(enabled ? "允許" : "停用")}");
-            if (enabled && disable is not null) ImGui.TextDisabled("雙擊圖示停用");
+            if (setEnabled is not null) ImGui.TextDisabled(enabled ? "雙擊圖示停用" : "雙擊圖示啟用");
             ImGui.EndTooltip();
         }
         ImGui.PopID();
