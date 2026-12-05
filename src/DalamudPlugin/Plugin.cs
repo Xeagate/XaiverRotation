@@ -195,6 +195,7 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow.ChangeManualMacroQueue = SetManualMacroQueue;
         statusWindow.ToggleControl = controlWindow.Toggle;
         statusWindow.OpenSettings = () => settingsWindow.IsOpen = true;
+        statusWindow.ToggleSettings = ToggleSettingsUi;
         statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;
         statusWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.ToggleHud = () => actionHud.Toggle();

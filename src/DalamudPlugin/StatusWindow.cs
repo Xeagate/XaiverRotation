@@ -35,6 +35,7 @@ internal sealed class StatusWindow : Window
 
     internal System.Action? ToggleControl { get; set; }
     internal System.Action? OpenSettings { get; set; }
+    internal System.Action? ToggleSettings { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? OpenJobCombatOptions { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
@@ -125,7 +126,7 @@ internal sealed class StatusWindow : Window
                     ImGui.EndTooltip();
                 }
                 if (ImGui.Button("技能 HUD", new Vector2(-1, 0))) ToggleHud?.Invoke();
-                if (ImGui.Button("開啟插件設定", new Vector2(-1, 0))) OpenSettings?.Invoke();
+                if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
                 DrawSidebarFooter();
             }
             ImGui.EndChild();

@@ -54,7 +54,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight)", footer)
         self.assertIn("if (index == JobWorkspacePage)", row)
         self.assertIn("draw.AddImage", row)
-        setting = menu.index('ImGui.Button("開啟插件設定"')
+        setting = menu.index('ImGui.Button("插件設定", new Vector2(-1, 0))')
         self.assertGreater(menu.index("DrawSidebarFooter();", setting), setting)
 
     def test_compact_control_sidebar_button_uses_existing_toggle(self):
@@ -63,3 +63,12 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('ImGui.Button("小型控制", new Vector2(-1, 0))) ToggleControl?.Invoke();', menu)
         self.assertIn("statusWindow.ToggleControl = controlWindow.Toggle;", plugin)
         self.assertIn("settingsWindow.OpenControl = () => controlWindow.IsOpen = true;", plugin)
+
+    def test_sidebar_settings_button_toggles_existing_window(self):
+        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
+        self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();', menu)
+        self.assertIn('statusWindow.ToggleSettings = ToggleSettingsUi;', plugin)
+        self.assertIn('private void ToggleSettingsUi() => settingsWindow.Toggle();', plugin)
+        self.assertIn('ImGui.Button("開啟插件設定")) OpenSettings?.Invoke();', menu)
+        self.assertIn('statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;', plugin)
