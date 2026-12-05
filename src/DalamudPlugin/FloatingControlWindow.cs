@@ -107,19 +107,18 @@ internal sealed class FloatingControlWindow : Window
             return;
         }
 
-        if (layout.ShowsAreaRail)
-        {
-            var (offset, width) = layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X);
-            var progress = (float)((ImGui.GetTime() - areaShownAt) / .11);
-            ImGui.SetCursorPos(new Vector2(left + offset, layout.AreaRailTop(top, progress)));
-            DrawAreaModes(layout, width);
-        }
-        var headerTop = layout.HeaderTop(top);
-        ImGui.SetCursorPos(new Vector2(left, headerTop));
         DrawExpandedHeader(layout);
         if (IsOpen && !configuration.FloatingControlCollapsed)
         {
-            var headerBottom = headerTop + layout.HeaderHeight;
+            var headerBottom = top + layout.HeaderHeight;
+            if (layout.ShowsAreaRail)
+            {
+                ImGui.SetCursorPosX(left);
+                var (offset, width) = layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X);
+                var progress = (float)((ImGui.GetTime() - areaShownAt) / .11);
+                ImGui.SetCursorPos(new Vector2(left + offset, layout.AreaRailTop(headerBottom, progress)));
+                DrawAreaModes(layout, width);
+            }
             ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));
             DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true);
         }

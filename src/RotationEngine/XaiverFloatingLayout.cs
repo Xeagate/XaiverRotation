@@ -61,14 +61,16 @@ public readonly record struct XaiverFloatingLayout(
     public Vector2 ToBasePosition(Vector2 top) => top + new Vector2(0, AreaRailRise);
     public Vector2 WithAreaRise(Vector2 basePosition) => basePosition - new Vector2(0, AreaRailRise);
 
-    public float AreaRailTop(float contentTop, float progress = 1)
+    public float AreaRailTop(float headerBottom, float progress = 1)
     {
+        // Rise from the upper edge of the mode rail and settle in the gap
+        // below the header, never crossing either neighbouring row.
+        var room = Math.Max(0, Gap + AreaRailRise - AreaRailHeight);
         var remaining = 1 - Math.Clamp(progress, 0, 1);
-        return contentTop + Math.Max(0, AreaRailRise - AreaRailHeight) * remaining * remaining;
+        return headerBottom + room * (.5f + .5f * remaining * remaining);
     }
 
-    public float HeaderTop(float contentTop) => contentTop + AreaRailRise;
-    public float RailTop(float headerBottom) => headerBottom + Gap;
+    public float RailTop(float headerBottom) => headerBottom + Gap + AreaRailRise;
 
     public (float Offset, float Width) CenteredAreaRail(float available)
     {
