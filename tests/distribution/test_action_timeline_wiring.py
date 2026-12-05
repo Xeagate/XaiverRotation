@@ -36,8 +36,13 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertNotIn("settingsWindow.OpenTimeline", plugin)
         self.assertIn("controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;", plugin)
         commands = status.split("private void DrawShortcuts()", 1)[1].split("private void DrawShortcut(", 1)[0]
-        for name in ("manual", "auto", "stop", "toggle", "jobs", "settings", "control", "float", "hud", "timeline"):
+        for name in ("manual", "auto", "stop", "toggle", "jobs", "settings", "control", "float", "hud", "timeline", "hotkeys", "card"):
             self.assertEqual(commands.count(f'"/xaiver {name}"'), 1)
+        self.assertEqual(commands.count('"/xaiver"'), 1)
+        self.assertEqual(commands.count("ImGui.BeginTable(\"XaiverCommands\""), 1)
+        self.assertNotIn("XaiverNavigationCommands", commands)
+        self.assertNotIn('"/xaiver start"', commands)
+        self.assertNotIn('"/xaiver options"', commands)
         self.assertNotIn("OpenTimeline", commands)
 
     def test_native_editor_is_embedded_in_the_timeline_not_a_shell_browser(self):

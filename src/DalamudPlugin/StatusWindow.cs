@@ -228,34 +228,30 @@ internal sealed class StatusWindow : Window
         if (!autoRotation.IsEnabled && autoRotation.Status != "關閉" && autoRotation.Status != reason)
             ImGui.TextWrapped($"上次執行結果：{autoRotation.Status}");
         ImGui.Separator();
-        ImGui.TextUnformatted("複製巨集");
-        ImGui.TextWrapped("下方按鈕只複製指令。貼到遊戲的使用者巨集後，就能拖到快捷列。");
-        if (ImGui.BeginTable("XaiverCommands", 3, ImGuiTableFlags.SizingStretchSame))
+        ImGui.TextUnformatted("快捷列巨集");
+        ImGui.TextWrapped("每項功能只列一次。點名稱複製下方顯示的指令，貼到遊戲的使用者巨集，再拖到快捷列。");
+        var columns = Math.Clamp((int)(ImGui.GetContentRegionAvail().X / (ImGui.GetFontSize() * 13)), 1, 3);
+        if (ImGui.BeginTable("XaiverCommands", columns, ImGuiTableFlags.SizingStretchSame))
         {
             try
             {
                 DrawShortcut("手動模式", "/xaiver manual");
                 DrawShortcut("自動模式", "/xaiver auto");
-                DrawShortcut("複製停止指令", "/xaiver stop");
+                DrawShortcut("停止循環", "/xaiver stop");
+                DrawShortcut("快速啟停", "/xaiver toggle");
+                DrawShortcut("主視窗", "/xaiver");
                 DrawShortcut("小型控制", "/xaiver control");
                 DrawShortcut("技能 HUD", "/xaiver hud");
-                DrawShortcut("設定視窗", "/xaiver settings");
-            }
-            finally { ImGui.EndTable(); }
-        }
-        ImGui.Spacing();
-        ImGui.TextUnformatted("其他快捷指令");
-        if (ImGui.BeginTable("XaiverNavigationCommands", 2, ImGuiTableFlags.SizingStretchSame))
-        {
-            try
-            {
-                DrawShortcut("快速啟停", "/xaiver toggle");
+                DrawShortcut("插件設定", "/xaiver settings");
                 DrawShortcut("職業與循環", "/xaiver jobs");
                 DrawShortcut("懸浮窗", "/xaiver float");
-                DrawShortcut("時間軸指令", "/xaiver timeline");
+                DrawShortcut("Xaiver時間軸", "/xaiver timeline");
+                DrawShortcut("快捷指令", "/xaiver hotkeys");
+                DrawShortcut("占星焦點發卡", "/xaiver card");
             }
             finally { ImGui.EndTable(); }
         }
+        ImGui.TextWrapped("快速啟停會停止目前循環，或從關閉切到手動。舊巨集 start、options 仍可使用，分別等同 manual、settings。");
         if (copiedShortcut) ImGui.TextDisabled("已複製指令，可貼到遊戲的使用者巨集。");
     }
 
