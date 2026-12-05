@@ -26,6 +26,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private readonly XaiverTimelineEditHistory editHistory = new();
     private string? savedSnapshot;
     internal Guid? RecentDraftId { get; private set; }
+    internal XaiverTimelineFileOrigin? DraftFileOrigin { get; private set; }
 
     internal bool TryEditRecent(Guid id, string source)
     {
@@ -98,7 +99,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                         throw new FormatException("草稿檔案須為 1 MB 以內的 UTF-8 JSON。");
                     var bytes = new byte[(int)stream.Length];
                     stream.ReadExactly(bytes);
-                    Reset(XaiverTimelineDraft.Open(Utf8.GetString(bytes)));
+                    Reset(XaiverTimelineDraft.Open(Utf8.GetString(bytes)), fileOrigin: XaiverTimelineFileOrigin.Capture(path, bytes));
                     savedSnapshot = draft.ToJson();
                     dirty = false;
                 });
@@ -124,6 +125,13 @@ internal sealed partial class XaiverTimelineEditorPanel
                     {
                         savedSnapshot = snapshot;
                         dirty = false;
+                        var saved = XaiverTimelineFileOrigin.Capture(path, Utf8.GetBytes(snapshot));
+                        if (RecentDraftId is null && (DraftFileOrigin is null ||
+                            string.Equals(DraftFileOrigin.FullPath, saved.FullPath, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            DraftFileOrigin = saved;
+                            editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
+                        }
                     }
                     status = "已儲存時間軸 JSON。";
                 }); });
@@ -175,7 +183,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         Attempt(() =>
         {
             var next = XaiverTimelineDraft.Open(snapshot);
-            Reset(next, recordHistory: false, switchTab: next.Format != draft.Format, recentId: editHistory.CurrentRecentId);
+            Reset(next, recordHistory: false, switchTab: next.Format != draft.Format, recentId: editHistory.CurrentRecentId, fileOrigin: editHistory.CurrentFileOrigin);
         });
     }
 
@@ -973,7 +981,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void Changed(uint? editGroup = null)
     {
         var snapshot = draft.ToJson();
-        editHistory.Record(snapshot, editGroup, RecentDraftId);
+        editHistory.Record(snapshot, editGroup, RecentDraftId, DraftFileOrigin);
         RefreshDraft(snapshot);
     }
 
@@ -986,15 +994,19 @@ internal sealed partial class XaiverTimelineEditorPanel
         validateAfter = Environment.TickCount64 + 250;
     }
 
-    private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true, Guid? recentId = null)
+    private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true, Guid? recentId = null, XaiverTimelineFileOrigin? fileOrigin = null)
     {
         draft = next; anchorIndex = entryIndex = 0; status = "";
         resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
         jsonEdited = false;
-        if (!keepJson) RecentDraftId = recentId;
+        if (!keepJson)
+        {
+            RecentDraftId = recentId;
+            DraftFileOrigin = fileOrigin;
+        }
         var snapshot = draft.ToJson();
         editHistory.EndGroup();
-        if (recordHistory) editHistory.Record(snapshot, recentId: RecentDraftId);
+        if (recordHistory) editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
         else if (switchTab) selectedTab = draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :

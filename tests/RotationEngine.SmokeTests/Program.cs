@@ -22,6 +22,7 @@ XaiverStatusDurationTests.Run();
 XaiverMachinistLivePolicyTests.Run();
 XaiverSamuraiQuickPolicyTests.Run();
 XaiverTimelineEditHistoryTests.Run();
+XaiverTimelineFileOriginTests.Run();
 XaiverMachinistActionRowsTests.Run();
 XaiverPveActionIdentityTests.Run();
 XaiverMachinistBurstReplayTests.Run();

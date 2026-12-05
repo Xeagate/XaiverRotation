@@ -28,8 +28,9 @@ internal sealed class ActionTimelineWindow : Window
     private readonly FileDialogManager dialogs = new();
     private readonly XaiverTimelineEditorPanel editor = new();
     private string? loadedSource;
-    private readonly List<(Guid Id, XaiverTimelinePlan Plan, string Source)> recentPlans = new();
+    private readonly List<(Guid Id, XaiverTimelinePlan Plan, string Source, XaiverTimelineFileOrigin? Origin)> recentPlans = new();
     private Guid? pendingRecentDelete;
+    private string recentDeleteError = "";
     private bool focusEditorNextDraw;
     private readonly Dictionary<uint, uint> categories = new();
 
@@ -103,7 +104,7 @@ internal sealed class ActionTimelineWindow : Window
                         throw new FormatException("檔案必須為不超過 1 MB 的 UTF-8 時間軸。");
                     var bytes = new byte[(int)input.Length];
                     input.ReadExactly(bytes);
-                    LoadPlan(new UTF8Encoding(false, true).GetString(bytes));
+                    LoadPlan(new UTF8Encoding(false, true).GetString(bytes), XaiverTimelineFileOrigin.Capture(path, bytes));
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
                 { importStatus = "無法讀取檔案，請確認檔案可開啟且使用 UTF-8。"; }
@@ -206,7 +207,7 @@ internal sealed class ActionTimelineWindow : Window
             ImGui.TableHeadersRow();
             for (var i = 0; i < recentPlans.Count; i++)
             {
-                var (id, plan, source) = recentPlans[i];
+                var (id, plan, source, _) = recentPlans[i];
                 var current = ReferenceEquals(plan, playback.Plan);
                 ImGui.TableNextRow();
                 Cell(plan.Title);
@@ -224,7 +225,7 @@ internal sealed class ActionTimelineWindow : Window
                     finally { ImGui.EndDisabled(); }
                     if (clicked)
                     {
-                        ApplyEditedPlan(plan, source);
+                        ApplyEditedPlan(plan, source, id);
                         break;
                     }
                     ImGui.SameLine();
@@ -237,6 +238,7 @@ internal sealed class ActionTimelineWindow : Window
                     if (ImGui.SmallButton("刪除"))
                     {
                         pendingRecentDelete = id;
+                        recentDeleteError = "";
                         requestDelete = true;
                     }
                 }
@@ -259,14 +261,35 @@ internal sealed class ActionTimelineWindow : Window
                 ImGui.CloseCurrentPopup();
                 return;
             }
-            ImGui.TextUnformatted($"時間軸：{recentPlans[index].Plan.Title}");
-            ImGui.TextWrapped("只從本次遊戲的清單移除，不刪除原始檔，也不卸載或停止目前使用中的時間軸。");
-            if (ImGui.Button("確認刪除"))
+            var (_, plan, _, origin) = recentPlans[index];
+            ImGui.TextUnformatted($"時間軸：{plan.Title}");
+            if (origin is not null)
             {
-                recentPlans.RemoveAt(index);
-                pendingRecentDelete = null;
-                importStatus = "已從本次遊戲的時間軸清單移除。";
-                ImGui.CloseCurrentPopup();
+                ImGui.TextUnformatted("確認後，將永久刪除下列檔案以及本次清單項目：");
+                ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + 440);
+                try { ImGui.TextUnformatted(origin.FullPath); }
+                finally { ImGui.PopTextWrapPos(); }
+            }
+            else ImGui.TextUnformatted("沒有對應的原始檔；只移除本次遊戲的清單項目。");
+            ImGui.TextDisabled("不會卸載或停止目前使用中的時間軸。");
+            if (recentDeleteError.Length != 0) DrawCueText(recentDeleteError);
+            if (ImGui.Button(origin is null ? "確認移除" : "永久刪除原始檔"))
+            {
+                try
+                {
+                    var deleted = origin?.DeleteIfUnchanged();
+                    recentPlans.RemoveAt(index);
+                    pendingRecentDelete = null;
+                    importStatus = deleted switch
+                    {
+                        true => "已刪除原始檔及清單項目。",
+                        false => "原始檔已不存在，已從本次清單移除。",
+                        _ => "已從本次遊戲的時間軸清單移除。",
+                    };
+                    ImGui.CloseCurrentPopup();
+                }
+                catch (IOException ex) { recentDeleteError = ex.Message; }
+                catch (UnauthorizedAccessException) { recentDeleteError = "沒有刪除權限，檔案與清單項目均已保留。"; }
             }
             ImGui.SameLine();
             if (ImGui.Button("取消"))
@@ -300,40 +323,47 @@ internal sealed class ActionTimelineWindow : Window
         }
     }
 
-    private void LoadPlan(string json)
+    private void LoadPlan(string json, XaiverTimelineFileOrigin? origin = null)
     {
         exportStatus = "";
         try
         {
-            if (!ApplyEditedPlan(XaiverTimelinePlan.Parse(json), json))
+            if (!ApplyEditedPlan(XaiverTimelinePlan.Parse(json), json, origin: origin))
                 importStatus = "請先停止舊時間軸的執行或預備，再載入。";
         }
         catch (FormatException ex) { importStatus = ex.Message; }
     }
 
     private bool ApplyEditorDraft(XaiverTimelinePlan plan, string source) =>
-        ApplyEditedPlan(plan, source, editor.RecentDraftId);
+        ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin);
 
-    private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null)
+    private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null)
     {
         // Editing or validating is inert. A validated draft may replace only an inactive
         // plan and loading it never arms the opener or starts the combat rotation.
         if (playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending || Plugin.TimelineExecutor.Active)
             return false;
-        LoadParsedPlan(plan, source, editedRecent);
+        LoadParsedPlan(plan, source, editedRecent, origin);
         return true;
     }
 
-    private void LoadParsedPlan(XaiverTimelinePlan parsed, string source, Guid? editedRecent)
+    private void LoadParsedPlan(XaiverTimelinePlan parsed, string source, Guid? editedRecent, XaiverTimelineFileOrigin? origin)
     {
         StopOldOpener();
         playback.Load(parsed);
         loadedSource = source;
-        var recentId = editedRecent is { } original && recentPlans.Exists(row => row.Id == original)
-            ? original : recentPlans.Find(row => row.Source == source).Id;
-        if (recentId == Guid.Empty) recentId = Guid.NewGuid();
-        recentPlans.RemoveAll(row => row.Id == recentId || row.Source == source);
-        recentPlans.Insert(0, (recentId, parsed, source));
+        static bool SamePath(XaiverTimelineFileOrigin? left, XaiverTimelineFileOrigin right) =>
+            left is not null && string.Equals(left.FullPath, right.FullPath, StringComparison.OrdinalIgnoreCase);
+        var previous = editedRecent is { } original
+            ? recentPlans.Find(row => row.Id == original)
+            : origin is not null
+                ? recentPlans.Find(row => SamePath(row.Origin, origin))
+                : recentPlans.Find(row => row.Origin is null && row.Source == source);
+        var recentId = previous.Id == Guid.Empty ? Guid.NewGuid() : previous.Id;
+        origin ??= previous.Origin;
+        recentPlans.RemoveAll(row => row.Id == recentId ||
+            (origin is null ? row.Origin is null && row.Source == source : SamePath(row.Origin, origin)));
+        recentPlans.Insert(0, (recentId, parsed, source, origin));
         if (recentPlans.Count > 8) recentPlans.RemoveAt(recentPlans.Count - 1);
         preflight = null;
         useBardSettings = false;

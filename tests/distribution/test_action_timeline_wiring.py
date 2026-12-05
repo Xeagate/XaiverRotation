@@ -81,7 +81,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("DrawRuler(anchors);", editor)
         self.assertIn("XaiverStaticTimelineImport.Parse(staticImport)", editor)
         self.assertIn("recentPlans.Count > 8", timeline)
-        self.assertIn("ApplyEditedPlan(plan, source);", timeline)
+        self.assertIn("ApplyEditedPlan(plan, source, id);", timeline)
         for forbidden in ("UseAction(", ".Arm(", "Process.Start("):
             self.assertNotIn(forbidden, editor)
 
@@ -113,7 +113,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("secondsRemaining", opener)
         self.assertNotIn(".Arm(", opener)
 
-    def test_recent_list_can_edit_and_remove_entries_without_touching_disk_or_live_playback(self):
+    def test_recent_list_edits_and_preserves_live_playback_when_deleting(self):
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         listing = timeline.split("private void DrawRecentPlans()", 1)[1].split("private void DrawRecentDeleteDialog()", 1)[0]
@@ -123,10 +123,16 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("editor.TryEditRecent(id, source)", listing)
         self.assertIn("focusEditorNextDraw = true;", listing)
         delete = timeline.split("private void DrawRecentDeleteDialog()", 1)[1].split("private bool RunPreflight", 1)[0]
-        self.assertIn('ImGui.Button("確認刪除")', delete)
+        self.assertIn('ImGui.Button(origin is null ? "確認移除" : "永久刪除原始檔")', delete)
+        self.assertIn("origin.FullPath", delete)
+        self.assertLess(delete.index("origin?.DeleteIfUnchanged()"), delete.index("recentPlans.RemoveAt(index);"))
+        self.assertIn("XaiverTimelineFileOrigin.Capture(path, bytes)", timeline)
         self.assertIn("recentPlans.RemoveAt(index);", delete)
         for forbidden in ("File.Delete", "UnloadPlan(", "playback.", "TimelineExecutor"):
             self.assertNotIn(forbidden, delete)
-        self.assertIn("ApplyEditedPlan(plan, source, editor.RecentDraftId)", timeline)
-        self.assertIn("row.Id == recentId || row.Source == source", timeline)
+        self.assertIn("ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin)", timeline)
+        self.assertIn("row.Id == recentId ||", timeline)
+        self.assertIn("origin ??= previous.Origin;", timeline)
         self.assertIn("recentId: editHistory.CurrentRecentId", editor)
+        self.assertIn("fileOrigin: XaiverTimelineFileOrigin.Capture(path, bytes)", editor)
+        self.assertIn("fileOrigin: editHistory.CurrentFileOrigin", editor)
