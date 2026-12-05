@@ -3,7 +3,7 @@
     "Author": "Xeagate",
     "Name": "XaiverRotation",
     "InternalName": "XaiverRotation",
-    "AssemblyVersion": "0.1.146.0",
+    "AssemblyVersion": "0.1.147.0",
     "Description": "提供 21 個戰鬥職業的 PvE 自動循環預覽、繁中戰鬥控制、職業循環求解器與 PvP 職業參考。 預覽版：國際服遊戲內驗收尚未完成。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/XaiverRotation",
@@ -18,13 +18,13 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.146.0/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.147.0/icon.png",
     "Punchline": "Dalamud API 15 的繁體中文戰鬥控制與職業實驗室。",
     "AcceptsFeedback": true,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.146.0/XaiverRotation.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.146.0/XaiverRotation.zip",
-    "LastUpdate": 1796493241
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.147.0/XaiverRotation.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.147.0/XaiverRotation.zip",
+    "LastUpdate": 1796493585
   }
 ]
