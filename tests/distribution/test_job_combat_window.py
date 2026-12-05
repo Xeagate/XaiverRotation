@@ -40,13 +40,27 @@ class JobCombatWindow(unittest.TestCase):
                       "明鏡止水", "傾瀉資源", "殘心", "真北", "奧義斬浪", "強制墊刀",
                       "照破", "震天", "燕飛", "AOE疾閃"):
             self.assertIn(f'"{label}"', samurai)
-        self.assertIn("DrawArea();", samurai)
+        self.assertIn('Add("AOE", DrawArea);', samurai)
         self.assertIn("font.Push();", window)
         self.assertIn("pushedFont?.Pop();", window)
         self.assertIn("CreateUiFont(requestedTextScale, 1.18f)", plugin)
-        self.assertIn("width >= 13f * em ? 2 : 1", window)
         for flag in ("ImmediateRepeat", "DelayRepeat", "DelayShoha", "No120", "SpendResources", "AoeQuickIaijutsu"):
             self.assertIn(f"XaiverSamuraiQuickOption.{flag}", melee)
+
+    def test_grid_resize_reserves_every_row_for_each_job(self):
+        window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        self.assertIn("const int Columns = 3;", window)
+        self.assertIn('ImGui.BeginTable("##XaiverJobCombatQuickOptions", Columns,', window)
+        self.assertNotIn("var columns =", window)
+        self.assertIn("rows * (ButtonHeightEm * em + 2 * style.CellPadding.Y)", window)
+        self.assertIn("ButtonHeightEm * ImGui.GetFontSize()", window)
+        self.assertIn("Columns * minCellWidth", window)
+        self.assertIn("footerLineCount * (em + style.ItemSpacing.Y)", window)
+        self.assertIn("rows = (buttons.Count + Columns - 1) / Columns;", window)
+        self.assertIn("ImGui.CalcTextSize(button.Label).X", window)
+        self.assertIn("foreach (var button in buttons) button.Render();", window)
+        self.assertIn("if (builtForJob != row) BuildButtons();", window)
+        self.assertIn("MinimumSize = new Vector2(MathF.Ceiling(minimumWidth), MathF.Ceiling(minimumHeight))", window)
 
     def test_window_switches_are_grouped_in_settings_and_track_actual_visibility(self):
         settings = (ROOT / "SettingsWindow.cs").read_text(encoding="utf-8")
