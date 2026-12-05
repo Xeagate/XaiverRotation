@@ -283,7 +283,11 @@ internal sealed class MachinistAutoRotation : IRotation
         var nextGcd = Math.Max(0, currentCycle - currentElapsed);
         var exactCombo = level >= 80 && !opening && !gauge.IsOverheated && !reassembled && !fullMetalNow && !fullMetalPending &&
             XaiverBatteryPlanner.PreferExactCombo(robotWindow, gauge.Battery, CanCleanShot(manager, level, nextGcd));
-        nextBatteryGain = exactCombo ? 10 : EstimateNextBatteryGain(manager, level, gauge.IsOverheated, fullMetalNow || fullMetalPending,
+        var preferQuickSaw = XaiverMachinistLivePolicy.PreferQuickSaw(Plugin.MachinistQuickOptions, opening,
+            gauge.IsOverheated, reassembled, exactCombo || fillBeforeQueen, fullMetalPending, fullMetalSeconds, wildfire.Phase);
+        var sawNext = preferQuickSaw &&
+            IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.ChainSaw, nextGcd);
+        nextBatteryGain = exactCombo ? 10 : sawNext ? 20 : EstimateNextBatteryGain(manager, level, gauge.IsOverheated, fullMetalNow || fullMetalPending,
             nextGcd);
         var delayHyperchargeForBattery = false;
         var tools = ReadBatteryTools(manager, level);
@@ -469,6 +473,8 @@ internal sealed class MachinistAutoRotation : IRotation
             return;
         if (XaiverMachinistLivePolicy.IsExcavatorExpiring(excavatorRemaining, false) &&
             TrySawTool(manager, level, XaiverMachinistSawForm.Excavator))
+            return;
+        if (preferQuickSaw && TrySawTool(manager, level, XaiverMachinistSawForm.ChainSaw))
             return;
         // Preserve alignment if the player manually prepared both procs before Wildfire.
         if (reassembled && fullMetalReady && wildfire.IsPreparing && TryDamageTool(manager, level))
@@ -662,7 +668,8 @@ internal sealed class MachinistAutoRotation : IRotation
         switch (XaiverMachinistLivePolicy.SelectBurstWeave(UseAreaTools, level, gauge.Heat,
                     gauge.IsOverheated, remaining, canWildfire, canHypercharge,
                     now < wildfirePendingUntil, wildfireRemaining, freeHypercharge,
-                    canOpenWildfire, preparingFullMetal || waitingForBarrel, preserveForBurst))
+                    canOpenWildfire, preparingFullMetal || waitingForBarrel, preserveForBurst,
+                    quickBurst: (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.QuickBurst) != 0))
         {
             case XaiverMachinistBurstDecision.HoldWeave:
                 // Reserve the later slot for Wildfire. An earlier charge is useful only if both can fit.
@@ -680,6 +687,11 @@ internal sealed class MachinistAutoRotation : IRotation
             case XaiverMachinistBurstDecision.ActivateHypercharge:
                 return TryStartHypercharge(manager, now);
         }
+
+        if (canHypercharge && gauge.Heat >= 80 &&
+            XaiverMachinistLivePolicy.CanDumpResources(Plugin.MachinistQuickOptions, opening, wildfire) &&
+            TryStartHypercharge(manager, now))
+            return true;
 
         if (now >= barrelPendingUntil &&
             (level < 100 || wildfire.SecondsToWindow is not (> 0 and <= 12)) &&
@@ -834,6 +846,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 XaiverMachinistLivePolicy.IsOpeningQueen(gauge.Battery, opening,
                     openerExcavatorAt == 0 ? -1 : now - openerExcavatorAt),
                 partyBuffSeconds, batteryPlan.RebuildBattery, opening, nextBatteryGain);
+        deploy |= gauge.Battery >= 50 &&
+            XaiverMachinistLivePolicy.CanDumpResources(Plugin.MachinistQuickOptions, opening, window);
         if (!deploy)
         {
             queenNote = "保留給下一輪";

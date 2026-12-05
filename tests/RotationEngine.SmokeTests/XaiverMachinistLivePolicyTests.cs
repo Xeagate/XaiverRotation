@@ -14,9 +14,9 @@ internal static class XaiverMachinistLivePolicyTests
         static XaiverMachinistBurstDecision Step(float gcd = 1.2f, bool area = false, int level = 100,
             int heat = 50, bool overheated = false, bool wildfire = true, bool hypercharge = true,
             bool pending = false, float debuff = 0, bool free = false, bool fullMetal = false,
-            bool preparing = false, bool holdHeat = false) =>
+            bool preparing = false, bool holdHeat = false, bool quickBurst = false) =>
             XaiverMachinistLivePolicy.SelectBurstWeave(area, level, heat, overheated, gcd,
-                wildfire, hypercharge, pending, debuff, free, fullMetal, preparing, holdHeat);
+                wildfire, hypercharge, pending, debuff, free, fullMetal, preparing, holdHeat, quickBurst);
 
         static void Expect(XaiverMachinistBurstDecision actual, XaiverMachinistBurstDecision expected, string name)
         {
@@ -25,6 +25,26 @@ internal static class XaiverMachinistLivePolicyTests
         }
 
         Expect(Step(gcd: 1.41f), XaiverMachinistBurstDecision.HoldWeave, "wait for late Wildfire");
+        Expect(Step(gcd: 1.6f, quickBurst: true), XaiverMachinistBurstDecision.ApplyWildfire, "opt-in earlier Wildfire");
+        Expect(Step(gcd: 1.76f, quickBurst: true), XaiverMachinistBurstDecision.HoldWeave, "quick burst lead stays bounded");
+        Expect(Step(gcd: 1.6f, quickBurst: true, pending: true), XaiverMachinistBurstDecision.HoldWeave, "quick burst cannot bypass confirmation");
+        Expect(Step(gcd: 1.6f, quickBurst: true, preparing: true), XaiverMachinistBurstDecision.ContinueNormalWeave, "quick burst respects setup");
+
+        var spend = XaiverMachinistQuickOption.SpendResources;
+        if (!XaiverMachinistLivePolicy.CanDumpResources(spend, false, XaiverBurstWindow.Forecast(28.1f, 0)) ||
+            XaiverMachinistLivePolicy.CanDumpResources(spend, false, XaiverBurstWindow.Forecast(28, 0)) ||
+            XaiverMachinistLivePolicy.CanDumpResources(spend, true, XaiverBurstWindow.Forecast(90, 0)) ||
+            XaiverMachinistLivePolicy.CanDumpResources(spend, false, XaiverBurstWindow.Forecast(null, 0)) ||
+            XaiverMachinistLivePolicy.CanDumpResources(XaiverMachinistQuickOption.None, false, XaiverBurstWindow.Forecast(90, 0)))
+            throw new Exception("Spending resources must be optional, outside the opener, and based on measured cooldown.");
+        var saw = XaiverMachinistQuickOption.PreferSaw;
+        if (!XaiverMachinistLivePolicy.PreferQuickSaw(saw, false, false, false, false, false, 6, XaiverBurstPhase.Building) ||
+            XaiverMachinistLivePolicy.PreferQuickSaw(saw, true, false, false, false, false, 6, XaiverBurstPhase.Building) ||
+            XaiverMachinistLivePolicy.PreferQuickSaw(saw, false, false, false, false, false, 5, XaiverBurstPhase.Building) ||
+            XaiverMachinistLivePolicy.PreferQuickSaw(saw, false, false, false, true, false, 6, XaiverBurstPhase.Building) ||
+            XaiverMachinistLivePolicy.PreferQuickSaw(saw, false, false, false, false, false, 6, XaiverBurstPhase.Active))
+            throw new Exception("Saw preference must yield to opener, procs, battery windows and burst.");
+
         Expect(Step(gcd: 1.4f, level: 45), XaiverMachinistBurstDecision.ApplyWildfire, "Wildfire unlock");
         Expect(Step(gcd: 0.9f), XaiverMachinistBurstDecision.ApplyWildfire, "minimum legal weave");
         Expect(Step(gcd: 0.89f), XaiverMachinistBurstDecision.HoldWeave, "late animation guard");

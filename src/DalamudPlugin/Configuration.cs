@@ -36,6 +36,7 @@ public sealed class Configuration : IPluginConfiguration
     public int AppearanceDensity { get; set; } = XaiverSurfaceStyle.DefaultDensityPercent;
     public uint AppearanceAccent { get; set; }
 
+    public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public bool MachinistAreaMode { get; set; }
     public bool RangedAreaMode { get; set; }
     public bool MeleeAreaMode { get; set; }

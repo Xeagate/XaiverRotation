@@ -19,8 +19,15 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("configuration.CombatOptionsFor(row)", window)
         self.assertIn("configuration.SetCombatOptionsFor(row, options);", window)
         self.assertIn("enabledForJob && !pvp", window)
-        self.assertIn('lit ? "開啟" : "關閉"', window)
-        self.assertIn("lit ? .44f : .05f", window)
+        self.assertNotIn('"開啟"', window)
+        self.assertNotIn('"關閉"', window)
+        self.assertIn("lit ? .66f : .05f", window)
+        self.assertIn('PVE戰鬥選項  職業：{UiZhTw.Label(job.Code)} ({job.Code})###XaiverJobCombatOptions', window)
+        self.assertNotIn("目前職業：", window)
+        for label in ("先打飛鋸", "機器人", "快速爆發", "槍管加熱", "傾瀉資源", "野火", "超荷", "整備", "AOE"):
+            self.assertIn(f'"{label}"', window)
+        self.assertIn("XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob", window)
+        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !area)", window)
         for operation in ("UseAction", "ActionManager", "StartRotation", "FloatingControlVisible"):
             self.assertNotIn(operation, window)
 

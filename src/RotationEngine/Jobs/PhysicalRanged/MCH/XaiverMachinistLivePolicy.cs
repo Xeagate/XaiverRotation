@@ -1,5 +1,14 @@
 namespace XaiverRotation.Engine;
 
+[Flags]
+public enum XaiverMachinistQuickOption
+{
+    None = 0,
+    PreferSaw = 1,
+    QuickBurst = 2,
+    SpendResources = 4,
+}
+
 public enum XaiverMachinistOpener { Done, AirAnchor, Drill, ChainSaw, Excavator }
 
 public enum XaiverMachinistSawForm { None, ChainSaw, Excavator }
@@ -25,7 +34,7 @@ public static class XaiverMachinistLivePolicy
         bool areaMode, int level, int heat, bool overheated, float gcdRemaining,
         bool wildfireReady, bool hyperchargeReady, bool wildfirePending, float ownWildfireRemaining,
         bool freeHypercharge = false, bool fullMetalBurstReady = false,
-        bool preparingFullMetal = false, bool holdForObservedWindow = false)
+        bool preparingFullMetal = false, bool holdForObservedWindow = false, bool quickBurst = false)
     {
         if (!float.IsFinite(gcdRemaining) || gcdRemaining < MinimumWeaveSeconds ||
             !float.IsFinite(ownWildfireRemaining) || ownWildfireRemaining < 0 ||
@@ -49,11 +58,22 @@ public static class XaiverMachinistLivePolicy
             return XaiverMachinistBurstDecision.ContinueNormalWeave;
 
         if (wildfireReady && (hyperchargeReady || fullMetalBurstReady))
-            return gcdRemaining <= LatestBurstLeadSeconds
+            return gcdRemaining <= LatestBurstLeadSeconds ||
+                (quickBurst && gcdRemaining <= 1.75f && XaiverBurstWindow.DamageSlots(10, gcdRemaining, 1.5f) >= 5)
                 ? XaiverMachinistBurstDecision.ApplyWildfire
                 : XaiverMachinistBurstDecision.HoldWeave;
         return XaiverMachinistBurstDecision.ContinueNormalWeave;
     }
+
+    public static bool PreferQuickSaw(XaiverMachinistQuickOption options, bool opening, bool overheated,
+        bool reassembled, bool protectsBattery, bool fullMetalPending, float fullMetalSeconds, XaiverBurstPhase phase) =>
+        (options & XaiverMachinistQuickOption.PreferSaw) != 0 && !opening && !overheated && !reassembled &&
+        !protectsBattery && !fullMetalPending && (fullMetalSeconds == 0 || fullMetalSeconds > 5) &&
+        phase is XaiverBurstPhase.Building or XaiverBurstPhase.Unknown;
+
+    public static bool CanDumpResources(XaiverMachinistQuickOption options, bool opening, XaiverBurstForecast window) =>
+        (options & XaiverMachinistQuickOption.SpendResources) != 0 && !opening &&
+        window.Phase == XaiverBurstPhase.Building && window.SecondsToWindow is > 28 and <= XaiverBurstWindow.RepeatSeconds;
 
     public const float HyperchargeToolGuardSeconds = 9f;
 

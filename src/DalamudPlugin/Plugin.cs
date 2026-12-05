@@ -96,6 +96,9 @@ public sealed class Plugin : IDalamudPlugin
 
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
         skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None;
+    internal static XaiverMachinistQuickOption MachinistQuickOptions =>
+        skillConfiguration?.MachinistQuickOptions ?? XaiverMachinistQuickOption.None;
+
     internal static bool AllowsSkill(uint row, uint adjusted = 0, bool automaticBurst = true)
     {
         var disabled = skillConfiguration?.DisabledSkillsByJob;
@@ -199,7 +202,7 @@ public sealed class Plugin : IDalamudPlugin
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
-        jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance);
+        jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
         statusWindow.OpenJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = true;
         settingsWindow.ChangeJobCombatOptionsVisible = visible => jobCombatOptionsWindow.IsOpen = visible;
         settingsWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;
