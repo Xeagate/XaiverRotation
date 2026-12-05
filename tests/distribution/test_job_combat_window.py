@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -21,7 +22,13 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("enabledForJob && !pvp", window)
         self.assertNotIn('"開啟"', window)
         self.assertNotIn('"關閉"', window)
-        self.assertIn("lit ? .66f : .05f", window)
+        self.assertIn("var lit = clickable && enabled;", window)
+        self.assertIn("look.Accent, .66f).WithAlpha(1) : offFill", window)
+        for name in ("offFill", "offHover", "offBorder"):
+            palette = window.split(f"var {name} = XaiverColor.FromHex(", 1)[1].split(");", 1)[0]
+            colors = re.findall(r"0x([0-9A-F]{6})u", palette)
+            self.assertEqual(len(colors), 2)
+            self.assertTrue(all(color[:2] == color[2:4] == color[4:] for color in colors))
         self.assertIn('PVE戰技懸浮窗 {UiZhTw.Label(job.Code)}({job.Code})###XaiverJobCombatOptions', window)
         self.assertNotIn("目前職業：", window)
         self.assertIn('AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹",', window)

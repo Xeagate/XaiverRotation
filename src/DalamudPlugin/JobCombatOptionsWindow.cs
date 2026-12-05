@@ -217,9 +217,13 @@ internal sealed class JobCombatOptionsWindow : Window
         ImGui.TableNextColumn();
         var lit = clickable && enabled;
         var look = appearance.Look;
-        var fill = XaiverColor.Lerp(look.SecondaryBackground, look.Accent, lit ? .66f : .05f).WithAlpha(1);
-        var hover = XaiverColor.Lerp(look.SecondaryBackground, look.Accent, lit ? .75f : .18f).WithAlpha(1);
-        var border = lit ? look.Accent.WithAlpha(.95f) : look.Separator.WithAlpha(.52f);
+        // An off button always stays achromatic, even when the selected theme is tinted.
+        var offFill = XaiverColor.FromHex(look.IsLight ? 0xC8C8C8u : 0x353535u);
+        var offHover = XaiverColor.FromHex(look.IsLight ? 0xBDBDBDu : 0x414141u);
+        var offBorder = XaiverColor.FromHex(look.IsLight ? 0x848484u : 0x6B6B6Bu);
+        var fill = lit ? XaiverColor.Lerp(look.SecondaryBackground, look.Accent, .66f).WithAlpha(1) : offFill;
+        var hover = lit ? XaiverColor.Lerp(look.SecondaryBackground, look.Accent, .75f).WithAlpha(1) : offHover;
+        var border = lit ? look.Accent.WithAlpha(.95f) : offBorder;
         var ink = MathF.Min(XaiverColor.ContrastRatio(XaiverColor.White, fill),
             XaiverColor.ContrastRatio(XaiverColor.White, hover)) >=
             MathF.Min(XaiverColor.ContrastRatio(XaiverColor.Black, fill),
