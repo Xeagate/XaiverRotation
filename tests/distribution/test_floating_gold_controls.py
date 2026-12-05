@@ -28,13 +28,15 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertNotIn("Texture", src.partition("private void DrawFrame")[2].partition("private void DrawCompactRow")[0])
 
 
-    def test_compact_row_keeps_expand_and_lock_beside_icon_and_modes(self):
+    def test_compact_row_uses_larger_icon_to_expand_and_keeps_lock(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
         row = src.split("private void DrawCompactRow(", 1)[1].split("private bool DrawCompactIcon(", 1)[0]
         compact = src.split("private bool DrawCompactIcon(", 1)[1].split("private void DrawExpandedHeader(", 1)[0]
         self.assertLess(row.index("DrawCompactIcon("), row.index("DrawModes("))
-        self.assertLess(row.index("DrawModes("), row.index("DrawCollapseToggle(layout, collapsed: true)"))
-        self.assertLess(row.index("DrawCollapseToggle("), row.index("DrawLockToggle("))
+        self.assertLess(row.index("DrawModes("), row.index("DrawLockToggle("))
+        self.assertNotIn("DrawCollapseToggle", src)
+        self.assertNotIn("##CollapseToggle", src)
+        self.assertIn("DrawArtwork(center, layout.CompactArtworkSide);", compact)
         self.assertNotIn('Pill("設定##Settings"', row)
         self.assertIn('Pill("##CompactExpand"', compact)
         self.assertIn("SetCollapsed(false, layout)", compact)
@@ -46,9 +48,7 @@ class FloatingGoldControls(unittest.TestCase):
 
     def test_smaller_utility_glyphs_keep_independent_click_regions(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
-        self.assertIn('Pill("##CollapseToggle", layout.ActionWidth, layout.HeaderHeight', src)
         self.assertIn('Pill("##FloatingLock", layout.ActionWidth, layout.HeaderHeight', src)
-        self.assertIn("5 * layout.CompactUtilityGlyphScale", src)
         self.assertIn("DrawLock(lockCenter, layout.CompactUtilityGlyphScale,", src)
         self.assertIn("layout.ContentTopInset(ImGui.GetWindowSize().Y)", src)
 

@@ -28,11 +28,12 @@ public readonly record struct XaiverFloatingLayout(
         // Old saved/imGui.ini heights are clamped into a tight resizable band.
         var max = new Vector2(Math.Max(720 * scale, minWidth), minHeight + (collapsed ? 0 : 14 * scale));
         var initial = new Vector2(Math.Max(minWidth, (collapsed ? 316 : 320) * scale), minHeight);
-        return new(scale, gap, header, segments, edge, 36 * scale, showArea, min, max, initial);
+        return new(scale, gap, header, segments, edge, 44 * scale, showArea, min, max, initial);
     }
 
     public float ActionWidth => 29 * Scale;
     public float CompactUtilityGlyphScale => Scale * .76f;
+    public float CompactArtworkSide => Math.Min(34 * Scale, HeaderHeight - 2 * Scale);
     /// <summary>At the default width, commands occupy the rightmost 36% of the row.</summary>
     public (float BrandWidth, float CommandWidth) ExpandedHeader(float available)
     {
@@ -46,7 +47,7 @@ public readonly record struct XaiverFloatingLayout(
     public float ModeRailInset => 3 * Scale;
 
     public float AvailableCompactRailWidth(float available) =>
-        Math.Max(1, available - CompactIconWidth - 2 * ActionWidth - 3 * Gap);
+        Math.Max(1, available - CompactIconWidth - ActionWidth - 2 * Gap);
 
     public float ContentTopInset(float windowHeight) =>
         EdgeClearance + Math.Clamp(windowHeight - Minimum.Y, 0, Maximum.Y - Minimum.Y) * .5f;

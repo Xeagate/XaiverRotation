@@ -168,8 +168,6 @@ internal sealed class FloatingControlWindow : Window
         DrawModes(layout, railWidth);
         // The last mode's hit rect ends at the inside edge of the rail.
         ImGui.SameLine(0, layout.Gap + layout.ModeRailInset);
-        DrawCollapseToggle(layout, collapsed: true);
-        ImGui.SameLine(0, layout.Gap);
         DrawLockToggle(layout);
     }
 
@@ -178,7 +176,7 @@ internal sealed class FloatingControlWindow : Window
         var scale = layout.Scale;
         var clicked = Pill("##CompactExpand", layout.CompactIconWidth, layout.HeaderHeight, scale, out var center);
         CaptureHeaderDrag();
-        DrawArtwork(center, Math.Min(27 * scale, layout.HeaderHeight - 8 * scale));
+        DrawArtwork(center, layout.CompactArtworkSide);
         if (ImGui.IsItemHovered())
             Tooltip(configuration.FloatingControlLocked ? "點擊圖示展開；右鍵可開啟設定。" :
                 "點擊圖示展開；也可拖曳移動，或按右鍵開啟設定。");
@@ -299,19 +297,6 @@ internal sealed class FloatingControlWindow : Window
             var ray = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * scale;
             draw.AddLine(center + ray * 5.8f, center + ray * 8.5f, ink, 3.4f * scale);
         }
-    }
-
-    private void DrawCollapseToggle(XaiverFloatingLayout layout, bool collapsed)
-    {
-        var scale = layout.Scale;
-        if (Pill("##CollapseToggle", layout.ActionWidth, layout.HeaderHeight, scale, out var center))
-            SetCollapsed(!collapsed, layout);
-        var draw = ImGui.GetWindowDrawList();
-        var stroke = 5 * layout.CompactUtilityGlyphScale;
-        draw.AddLine(center - new Vector2(stroke, 0), center + new Vector2(stroke, 0), Ink, 1.4f * scale);
-        if (collapsed)
-            draw.AddLine(center - new Vector2(0, stroke), center + new Vector2(0, stroke), Ink, 1.4f * scale);
-        if (ImGui.IsItemHovered()) Tooltip(collapsed ? "展開" : "縮小");
     }
 
     private void DrawLockToggle(XaiverFloatingLayout layout)

@@ -33,7 +33,7 @@ internal static class XaiverFloatingLayoutTests
         var compactAvailable = compact.Minimum.X - 20;
         var compactRail = compact.AvailableCompactRailWidth(compactAvailable);
         var compactRailScaled = compactScaled.AvailableCompactRailWidth(compactScaled.Minimum.X - 30);
-        var compactOccupied = compactRail + compact.CompactIconWidth + 2 * compact.ActionWidth + 3 * compact.Gap;
+        var compactOccupied = compactRail + compact.CompactIconWidth + compact.ActionWidth + 2 * compact.Gap;
         if (brand < 168 || wider <= brand || wideCommand < command ||
             MathF.Abs(brand + 3 * command + open.Gap - 300) > .01f ||
             MathF.Abs(3 * command / 300 - .36f) > .01f ||
@@ -42,6 +42,10 @@ internal static class XaiverFloatingLayoutTests
             open.ExpandedArtworkSide <= 28 || open.ExpandedArtworkSide + 2 * open.ExpandedCommandInset > open.HeaderHeight ||
             open.RailHeight is < 32 or > 36 ||
             compactRail < 170 || compactOccupied != compactAvailable ||
+            compact.CompactArtworkSide <= Math.Min(27, compact.HeaderHeight - 8) ||
+            compact.CompactArtworkSide > compact.CompactIconWidth - 2 ||
+            compact.CompactArtworkSide > compact.HeaderHeight - 2 ||
+            MathF.Abs(compactScaled.CompactArtworkSide - 1.5f * compact.CompactArtworkSide) > .01f ||
             MathF.Abs(compactRailScaled - 1.5f * compactRail) > .01f ||
             MathF.Abs(compactScaled.ActionWidth - 1.5f * compact.ActionWidth) > .01f ||
             compact.RailHeight != compact.HeaderHeight)
