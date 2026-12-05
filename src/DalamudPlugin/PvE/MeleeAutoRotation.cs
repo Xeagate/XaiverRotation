@@ -879,8 +879,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 else
                 {
                     var ninkiSpend = ninja.Ninki >= 50 ? First(Around("Bunshin"),
-                        !area ? Target("Bhavacakra","Zesho Meppo") : default,
-                        Target("Hellfrog Medium","Deathfrog Medium")) : default;
+                        area ? Target("Hellfrog Medium","Deathfrog Medium") : Target("Bhavacakra","Zesho Meppo")) : default;
                     var trickReady = XaiverMeleeLivePolicy.CanFinishSuitonBurst(trick.IsValid,
                         suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker > 0)
                         ? Target("Trick Attack","Kunai's Bane") : default;
@@ -1018,7 +1017,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
                             ? Around("Meikyo Shisui") : default,
                         XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki, Enabled("Zanshin") && Remaining(3855) > 0)
-                        ? First(!area ? Target("Hissatsu: Senei") : default, Target("Hissatsu: Guren"),
+                        ? First(area ? Target("Hissatsu: Guren") : Target("Hissatsu: Senei"),
                             area ? Around("Hissatsu: Kyuten") : Target("Hissatsu: Shinten")) : default);
                 }
                 break;

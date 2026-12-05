@@ -189,6 +189,8 @@ internal sealed class RangedLivePreview
 
         void Add(XaiverBardAction kind, params string[] names)
         {
+            if (!area && kind is (XaiverBardAction.AreaFiller or XaiverBardAction.AreaProc or XaiverBardAction.AreaCharge))
+                return;
             var charged = kind is XaiverBardAction.SingleCharge or XaiverBardAction.AreaCharge;
             var destination = kind is XaiverBardAction.WanderersMinuet or XaiverBardAction.MagesBallad or XaiverBardAction.ArmysPaeon
                 or XaiverBardAction.Barrage or XaiverBardAction.BattleVoice or XaiverBardAction.RagingStrikes or XaiverBardAction.RadiantFinale
@@ -346,6 +348,8 @@ internal sealed class RangedLivePreview
 
         void Add(XaiverDancerAction kind, ulong onTarget, params string[] names)
         {
+            if (!area && kind is (XaiverDancerAction.AreaCombo or XaiverDancerAction.AreaProc or XaiverDancerAction.FanDanceII))
+                return;
             if (automatic && onTarget == NoExplicitTarget && kind is not (XaiverDancerAction.Devilment or XaiverDancerAction.Flourish) &&
                 (!float.IsFinite(distance) ||
                 distance > (kind is XaiverDancerAction.StandardStep or XaiverDancerAction.TechnicalStep or

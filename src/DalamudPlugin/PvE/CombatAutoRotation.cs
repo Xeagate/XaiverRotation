@@ -133,14 +133,26 @@ internal sealed class CombatAutoRotation
         // Update is the only path to arm a job executor. A click never casts or initiates combat.
     }
 
-    internal bool TryRequestAreaMode(uint job, bool areaMode)
+    internal bool AreaPreferenceFor(Configuration configuration, uint job) =>
+        IsEnabled && ActiveJob == job ? pendingAreaMode ?? area : configuration.AreaFor(job);
+
+    internal bool TrySetAreaPreference(Configuration configuration, uint job, bool areaMode)
     {
-        if (ReadArmContext(out var actor, requireAlive: false) is not null || actor is null || actor.ClassJob.RowId != job)
+        if (!configuration.RotationEnabledFor(job) ||
+            XaiverRoleLab.Find(job).Capability != XaiverJobCapability.ManualStart)
             return false;
-        // When off, only the caller's persistent job setting changes. No session is selected here.
-        if (!IsEnabled) return true;
-        if ((job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed) return false;
-        pendingAreaMode = areaMode == area ? null : areaMode;
+
+        if (IsEnabled && ActiveJob == job)
+        {
+            if (ReadArmContext(out var actor, requireAlive: false) is not null || actor is null ||
+                (job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed ||
+                actor.ClassJob.RowId != job)
+                return false;
+            pendingAreaMode = areaMode == area ? null : areaMode;
+        }
+        // Changes for inactive jobs are only saved. They never arm a session,
+        // alter a different job's current rotation, or change Auto/Manual.
+        if (configuration.AreaFor(job) != areaMode) configuration.SetAreaFor(job, areaMode);
         return true;
     }
 

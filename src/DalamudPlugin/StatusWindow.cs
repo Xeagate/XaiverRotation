@@ -27,7 +27,6 @@ internal sealed class StatusWindow : Window
     private enum SolverSection { Pve, PvpPractice, PvpReference }
     private SolverSection solverSection;
     private readonly RangedLivePreview rangedPreview = new();
-    private bool rangedPreviewArea;
     private uint labJob = 21;
     private bool roleCombat = true, roleTarget = true, roleArea, roleBurst = true;
     private bool roleGcd = true, roleWeave = true, roleReady = true, roleNeedsHealing = true;
@@ -387,7 +386,7 @@ internal sealed class StatusWindow : Window
         ImGui.Spacing();
         ImGui.BulletText("先選好敵方目標，再手動啟動。");
         ImGui.BulletText("職業、目標、區域或戰鬥狀態改變時停止。");
-        ImGui.BulletText("群怪模式由你手動選擇，不會自動換目標。");
+        ImGui.BulletText("群體模式由你手動選擇，不會自動換目標。");
         ImGui.BulletText("技能 HUD 單獨開啟不會啟動或維持循環。");
         ImGui.TextWrapped("快捷列巨集：/xaiver start、/xaiver stop、/xaiver toggle。");
     }
@@ -416,8 +415,15 @@ internal sealed class StatusWindow : Window
             Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId is 23 or 38)
         {
             ImGui.TextUnformatted("吟遊詩人／舞者・自動循環預覽與建議");
-            ImGui.Checkbox("群體技能建議（AoE）", ref rangedPreviewArea);
-            rangedPreview.Refresh(rangedPreviewArea);
+            var rangedPreviewArea = autoRotation.AreaPreferenceFor(configuration, liveJob.Row);
+            ImGui.BeginDisabled(!configuration.RotationEnabledFor(liveJob.Row));
+            if (ImGui.Checkbox("群體技能建議（AoE）", ref rangedPreviewArea))
+                autoRotation.TrySetAreaPreference(configuration, liveJob.Row, rangedPreviewArea);
+            ImGui.EndDisabled();
+            var liveArea = autoRotation.IsEnabled && autoRotation.ActiveJob == liveJob.Row;
+            if (liveArea && autoRotation.PendingAreaMode is not null)
+                ImGui.TextDisabled("群體設定待套用；預覽仍依目前生效模式。");
+            rangedPreview.Refresh(liveArea ? autoRotation.AreaMode : configuration.AreaFor(liveJob.Row));
             ImGui.TextWrapped(rangedPreview.Gauge);
             ImGui.BulletText($"公共冷卻（GCD）：{rangedPreview.Gcd}");
             ImGui.BulletText($"插技（oGCD）：{rangedPreview.OffGcd}");
@@ -435,7 +441,7 @@ internal sealed class StatusWindow : Window
         if (liveJob.Role == "Caster")
             ImGui.TextWrapped("法系輸出循環預覽；移動時不強行讀條，不會用位移技能。");
         if (liveJob.Role == "Healer")
-            ImGui.TextWrapped("治療循環預覽；優先照顧範圍內的低血量隊員，不自動復活、選卡或拉人。群怪設定只影響輸出。");
+            ImGui.TextWrapped("治療循環預覽；優先照顧範圍內的低血量隊員，不自動復活、選卡或拉人。群體設定只影響輸出。");
         ImGui.TextDisabled("國際服實戰與時序仍待驗收。");
         ImGui.Separator();
         var client = Plugin.ClientState;

@@ -160,7 +160,7 @@ internal sealed class MachinistAutoRotation : IRotation
             nextAreaSample = 0;
             BurstStatus = "";
             AreaMode = areaMode;
-            Status = areaMode ? "已對選取的目標啟動群怪模式。" : "已啟動單體模式。";
+            Status = areaMode ? "已對選取的目標啟動群體模式。" : "已啟動單體模式。";
         }
         catch (Exception ex)
         {

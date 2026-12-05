@@ -27,12 +27,13 @@ internal static class ControlWidgets
         var mayStart = blocked is null;
         var configured = Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
             job.Capability == XaiverJobCapability.ManualStart && config.RotationEnabledFor(job.Row);
-        var area = rotation.IsEnabled ? rotation.AreaMode : config.AreaFor(job.Row);
-        ImGui.BeginDisabled(!configured || rotation.IsEnabled);
-        if (ImGui.RadioButton("單體", !area) && area) config.SetAreaFor(job.Row, false);
+        var area = rotation.AreaPreferenceFor(config, job.Row);
+        ImGui.BeginDisabled(!configured);
+        if (ImGui.RadioButton("單體", !area) && area) rotation.TrySetAreaPreference(config, job.Row, false);
         ImGui.SameLine();
-        if (ImGui.RadioButton("群怪", area) && !area) config.SetAreaFor(job.Row, true);
+        if (ImGui.RadioButton("群體", area) && !area) rotation.TrySetAreaPreference(config, job.Row, true);
         ImGui.EndDisabled();
+        if (rotation.ActiveJob == job.Row && rotation.PendingAreaMode is not null) ImGui.TextDisabled("群體設定待套用。");
 
         if (rotation.IsEnabled)
         {

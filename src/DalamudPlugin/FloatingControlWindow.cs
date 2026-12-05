@@ -27,7 +27,7 @@ internal sealed class FloatingControlWindow : Window
     private static uint WithOpacity(uint color, float alpha) =>
         (color & 0x00FFFFFFu) | ((uint)MathF.Round(Math.Clamp(alpha, 0, 1) * 255) << 24);
 
-    private static readonly string[] AreaChoices = ["不打群體", "打群體"];
+    private static readonly string[] AreaChoices = ["單體", "群體"];
     private static readonly string[] Modes = ["自動", "手動", "關閉"];
     private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
@@ -388,8 +388,8 @@ internal sealed class FloatingControlWindow : Window
             var area = i == 1;
             var label = AreaChoices[i];
             if (ImGui.InvisibleButton(label + "##AreaMode", new Vector2(cellWidth, height)) &&
-                mayChange && area != (pending ?? selected) && rotation.TryRequestAreaMode(job.Row, area))
-                configuration.SetAreaFor(job.Row, area);
+                mayChange && area != (pending ?? selected))
+                rotation.TrySetAreaPreference(configuration, job.Row, area);
             var highlight = configured && area == selected;
             var awaitsApply = configured && pending == area;
             var hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
@@ -403,7 +403,7 @@ internal sealed class FloatingControlWindow : Window
                 Tooltip(!mayChange ? "需要已啟用 PvE 循環的職業。"
                     : awaitsApply ? "待套用：等目前的連段、技能或時間軸起手結束再切換。"
                     : area ? "允許目前職業使用群體循環技能，仍依各技能的適用條件判定。"
-                    : "目前職業改用單體循環。不會改變選敵模式。");
+                    : "停用群體輸出路線，保留單體循環。不會改變選敵模式。");
             }
         }
         ImGui.EndDisabled();

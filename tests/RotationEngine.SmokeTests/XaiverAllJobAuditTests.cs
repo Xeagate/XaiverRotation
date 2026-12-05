@@ -19,6 +19,14 @@ internal static class XaiverAllJobAuditTests
             ("no skills ready", basic with { SampleReadiness = false }),
             ("no hostile target", basic with { HasTarget = false })
         };
+        // Mode changes must never feed these dedicated group choices into the
+        // single-target fixture, even though both action families are ready.
+        var areaOnly = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "AreaFiller", "AreaProc", "AreaCombo", "AreaDamage", "AreaMeleeStarter", "AreaCharge",
+            "AreaChakra", "AreaNinki", "FanDanceII", "HolyCircle", "BeastAreaSpender",
+            "Quietus", "FatedCircle", "Flood", "EnergySiphon", "Painflare", "Kyuten", "GrimSwathe", "AutoCrossbow",
+        };
         var unique = new HashSet<uint>();
         foreach (var job in XaiverRoleLab.Jobs)
         {
@@ -29,6 +37,8 @@ internal static class XaiverAllJobAuditTests
                 "GNB" or "WHM" or "SCH" or "AST" or "SGE" or "BLM" => 3,
                 "MNK" => 10, "DRG" => 0, "SMN" => 2, _ => 100
             };
+            if (job.Capability != XaiverJobCapability.ManualStart || XaiverRotationEngine.FindPve(job.Row) is null)
+                throw new InvalidOperationException($"{job.Code} cannot reach the shared live area preference.");
             foreach (var (name, fixture) in cases)
             {
                 var input = name == "full resources" ? fixture with { ResourceOverride = max } : fixture;
@@ -36,6 +46,7 @@ internal static class XaiverAllJobAuditTests
                 var second = Evaluate(job.Row, input);
                 if (first != second || (!input.GcdReady && first.Gcd != "None") ||
                     (!input.CanWeave && first.Ogcd != "None") ||
+                    (!input.Area && (areaOnly.Contains(first.Gcd) || areaOnly.Contains(first.Ogcd))) ||
                     ((!input.InCombat || !input.SampleReadiness) && first != ("None","None")) ||
                     (name is ("ST window" or "AoE outside burst") && first == ("None","None")))
                     throw new InvalidOperationException($"{job.Code} {name}: inconsistent PvE decision {first}");

@@ -105,7 +105,7 @@ internal sealed class TankAutoRotation : IRotation
         lastGcdElapsed = 0;
         observedPosition = false;
         movingUntil = 0;
-        Status = area ? "已啟動坦克群怪模式（預覽）。" : "已啟動坦克單體模式（預覽）。";
+        Status = area ? "已啟動坦克群體模式（預覽）。" : "已啟動坦克單體模式（預覽）。";
         return true;
     }
 
@@ -408,14 +408,16 @@ internal sealed class TankAutoRotation : IRotation
                 var carve = near ? Ready("Carve and Spit", singleTarget) : default;
                 var splashTargets = weave && area && carve.IsValid && Known("Abyssal Drain")
                     ? CountEngagedSplash(actor, target, target.Position, 5) : 0;
-                var drain = XaiverDarkKnightPolicy.PreferAbyssalDrain(area, splashTargets, carve.IsValid)
+                var drain = area && XaiverDarkKnightPolicy.PreferAbyssalDrain(area, splashTargets, carve.IsValid)
                     ? Ready("Abyssal Drain", singleTarget) : default;
                 var reserve = XaiverDarkKnightPolicy.MitigationReserve(actor.Level);
                 var nextMp = (bloodWeapon || free ? 600 : 0) +
                     (nextFiller is "Syphon Strike" or "Stalwart Soul" ? 600 : 0) + (carve.IsValid || drain.IsValid ? 600 : 0);
                 var edge = Ready("Edge of Darkness", singleTarget, "Edge of Shadow");
                 var flood = Ready("Flood of Darkness", singleTarget, "Flood of Shadow");
-                var spendMp = area && flood.IsValid ? flood : edge.IsValid ? edge : flood;
+                // Before Edge is learned, Flood is the sole source of Darkside.
+                var spendMp = area && flood.IsValid ? flood : edge.IsValid ? edge :
+                    actor.Level < 40 ? flood : default;
                 var maySpendMp = XaiverDarkKnightPolicy.MaySpendMp(mp, reserve, darkArts, darkBurst,
                     darksideSeconds, shadowCooldown, nextMp);
                 if (weave && maySpendMp && (darksideSeconds <= 3 || mp + nextMp > 10_000) &&

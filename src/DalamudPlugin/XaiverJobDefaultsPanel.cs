@@ -64,8 +64,8 @@ internal sealed class XaiverJobDefaultsPanel
 
         ImGui.Spacing();
         ImGui.TextUnformatted("預設目標模式");
-        var area = config.AreaFor(selected);
-        ImGui.BeginDisabled(!enabled || (rotation.IsEnabled && rotation.ActiveJob == selected));
+        var area = rotation.AreaPreferenceFor(config, selected);
+        ImGui.BeginDisabled(!enabled);
         try
         {
             if (ImGui.BeginTable("##TargetMode", 2, ImGuiTableFlags.SizingStretchSame))
@@ -73,15 +73,17 @@ internal sealed class XaiverJobDefaultsPanel
                 try
                 {
                     ImGui.TableNextColumn();
-                    if (DrawModeButton("單體", !area) && area) config.SetAreaFor(selected, false);
+                    if (DrawModeButton("單體", !area) && area) rotation.TrySetAreaPreference(config, selected, false);
                     ImGui.TableNextColumn();
-                    if (DrawModeButton("群怪", area) && !area) config.SetAreaFor(selected, true);
+                    if (DrawModeButton("群體", area) && !area) rotation.TrySetAreaPreference(config, selected, true);
                 }
                 finally { ImGui.EndTable(); }
             }
         }
         finally { ImGui.EndDisabled(); }
-        ImGui.TextWrapped("只套用於所選職業；循環仍須手動啟動。");
+        if (rotation.ActiveJob == selected && rotation.PendingAreaMode is not null)
+            ImGui.TextDisabled("待目前技能序列結束後套用。");
+        ImGui.TextWrapped("只套用於所選職業。群體技能仍須符合距離、技能開關與各職業條件。");
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.TextUnformatted("自動選敵優先順序");

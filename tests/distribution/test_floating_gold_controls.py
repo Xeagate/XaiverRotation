@@ -88,7 +88,7 @@ class FloatingGoldControls(unittest.TestCase):
         prepare = src.split("public override void PreDraw()", 1)[1].split("public override void Draw()", 1)[0]
         config = (root / "src/DalamudPlugin/Configuration.cs").read_text()
         runtime = (root / "src/DalamudPlugin/PvE/CombatAutoRotation.cs").read_text()
-        request = runtime.split("internal bool TryRequestAreaMode(", 1)[1].split("private unsafe void ApplyPendingAreaMode(", 1)[0]
+        request = runtime.split("internal bool TrySetAreaPreference(", 1)[1].split("private unsafe void ApplyPendingAreaMode(", 1)[0]
         apply = runtime.split("private unsafe void ApplyPendingAreaMode(", 1)[1].split("private bool ActivateSession(", 1)[0]
         plugin = (root / "src/DalamudPlugin/Plugin.cs").read_text()
         self.assertLess(draw.index("DrawCompactRow(layout);"), draw.index("DrawAreaModes("))
@@ -110,7 +110,7 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("MaximumSize = layout.Maximum / scale", src)
         self.assertIn("layout.RestoreExpandedSize", src)
         self.assertIn("layout.PersistExpandedSize", src)
-        self.assertIn('"不打群體", "打群體"', src)
+        self.assertIn('"單體", "群體"', src)
         self.assertIn("Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId", area)
         self.assertIn("!Plugin.ClientState.IsPvP", area)
         self.assertIn("configuration.RotationEnabledFor(job.Row)", area)
@@ -121,14 +121,14 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn('"待套用：', area)
         self.assertIn('label + "…"', area)
         self.assertIn("mayChange && area != (pending ?? selected)", area)
-        self.assertIn("rotation.TryRequestAreaMode(job.Row, area)", area)
-        self.assertIn("configuration.SetAreaFor(job.Row, area);", area)
+        self.assertIn("rotation.TrySetAreaPreference(configuration, job.Row, area)", area)
+        self.assertIn("configuration.SetAreaFor(job, areaMode);", request)
         self.assertIn("AreaModeByJob[job] = area;", config)
         self.assertIn("autoRotation.Start(Configuration.AreaFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0)", plugin)
         self.assertNotIn("Start(", area)
         self.assertNotIn("Stop(", area)
 
-        self.assertIn("if (!IsEnabled) return true;", request)
+        self.assertIn("if (IsEnabled && ActiveJob == job)", request)
         self.assertIn("(job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed", request)
         self.assertIn("areaMode == area ? null : areaMode", request)
         self.assertIn("timelineOwnsActions || Plugin.TimelineExecutor.Active", apply)
