@@ -38,6 +38,7 @@ internal sealed class StatusWindow : Window
     private int roleResource = -1;
 
     internal System.Action? ToggleSettings { get; set; }
+    internal System.Action? OpenTimeline { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? OpenJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
@@ -50,7 +51,7 @@ internal sealed class StatusWindow : Window
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃"),
         ("職能診斷", "進階資料 連線 回歸 ACR"),
-        ("快捷列巨集", "熱鍵 快捷鍵 指令 複製 手動 自動 manual auto toggle"),
+        ("快捷列巨集", "熱鍵 快捷鍵 快捷指令 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
         ("職業循環求解器", "PvE PvP 競技 職業參考 技能 唯讀 情境 演練 離線 模擬 PVE_AI"),
     ];
@@ -117,6 +118,7 @@ internal sealed class StatusWindow : Window
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
+                if (ImGui.Button("開啟戰鬥時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();
                 DrawSidebarFooter();
             }
             ImGui.EndChild();
@@ -230,6 +232,19 @@ internal sealed class StatusWindow : Window
                 DrawShortcut("小型控制", "/xaiver control");
                 DrawShortcut("技能 HUD", "/xaiver hud");
                 DrawShortcut("設定視窗", "/xaiver settings");
+            }
+            finally { ImGui.EndTable(); }
+        }
+        ImGui.Spacing();
+        ImGui.TextUnformatted("其他快捷指令");
+        if (ImGui.BeginTable("XaiverNavigationCommands", 2, ImGuiTableFlags.SizingStretchSame))
+        {
+            try
+            {
+                DrawShortcut("快速啟停", "/xaiver toggle");
+                DrawShortcut("職業與循環", "/xaiver jobs");
+                DrawShortcut("懸浮窗", "/xaiver float");
+                DrawShortcut("時間軸指令", "/xaiver timeline");
             }
             finally { ImGui.EndTable(); }
         }

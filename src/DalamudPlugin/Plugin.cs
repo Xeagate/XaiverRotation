@@ -195,7 +195,7 @@ public sealed class Plugin : IDalamudPlugin
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, Timeline, TimelinePlayback, autoRotation, Configuration);
-        settingsWindow.OpenTimeline = () => actionTimeline.IsOpen = true;
+        statusWindow.OpenTimeline = () => actionTimeline.IsOpen = true;
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
@@ -212,7 +212,6 @@ public sealed class Plugin : IDalamudPlugin
         statusWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;
-        settingsWindow.OpenShortcuts = statusWindow.OpenShortcuts;
         settingsWindow.OpenJobs = statusWindow.OpenJobs;
         settingsWindow.ChangeHudVisible = visible => actionHud.IsOpen = visible;
         settingsWindow.HudVisible = () => actionHud.IsOpen;

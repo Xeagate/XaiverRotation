@@ -9,14 +9,33 @@ class ActionTimelineWiringTests(unittest.TestCase):
     def test_timeline_has_read_only_entry_points_and_observes_combat_before_solver(self):
         plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
         settings = (PLUGIN / "SettingsWindow.cs").read_text(encoding="utf-8")
+        status = (PLUGIN / "StatusWindow.cs").read_text(encoding="utf-8")
         window = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         hook = plugin.split("Trace { get; } = new(onAccepted:", 1)[1].split("public Configuration", 1)[0]
         self.assertIn("Timeline.RecordAccepted(entry);", hook)
         self.assertIn("windowSystem.AddWindow(actionTimeline)", plugin)
         self.assertIn('case "timeline":', plugin)
-        self.assertIn('ImGui.Button("開啟戰鬥時間軸")', settings)
+        self.assertNotIn('ImGui.Button("開啟戰鬥時間軸")', settings)
+        nav = status.split("var showNavigation", 1)[1].split("DrawSidebarFooter();", 1)[0]
+        self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();\n'
+                      '                if (ImGui.Button("開啟戰鬥時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();', nav)
+        self.assertIn("statusWindow.OpenTimeline = () => actionTimeline.IsOpen = true;", plugin)
         update = plugin.split("private void OnFrameworkUpdate", 1)[1]
         self.assertLess(update.index("Timeline.ObserveCombat"), update.index("if (!autoRotation.IsEnabled)"))
         self.assertIn("ClientState.IsLoggedIn && !ClientState.IsPvP", update)
         self.assertIn("不等於已命中", window)
         self.assertNotIn("UseAction", window)
+
+
+    def test_macro_page_keeps_all_shortcuts_and_settings_has_no_duplicate_tab(self):
+        status = (PLUGIN / "StatusWindow.cs").read_text(encoding="utf-8")
+        settings = (PLUGIN / "SettingsWindow.cs").read_text(encoding="utf-8")
+        plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
+        self.assertNotIn('DrawTab("快捷指令"', settings)
+        self.assertNotIn("OpenShortcuts", settings)
+        self.assertNotIn("settingsWindow.OpenTimeline", plugin)
+        self.assertIn("controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;", plugin)
+        commands = status.split("private void DrawShortcuts()", 1)[1].split("private void DrawShortcut(", 1)[0]
+        for name in ("manual", "auto", "stop", "toggle", "jobs", "settings", "control", "float", "hud", "timeline"):
+            self.assertEqual(commands.count(f'"/xaiver {name}"'), 1)
+        self.assertNotIn("OpenTimeline", commands)

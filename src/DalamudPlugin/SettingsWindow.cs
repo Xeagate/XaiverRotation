@@ -28,7 +28,6 @@ internal sealed class SettingsWindow : Window
         ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE"),
         ("顯示", "主題 液態玻璃 外觀 色系 配色 透明 懸浮窗外觀 診斷 文字 字型 縮放 間距 緊湊 排版 內距"),
         ("視窗與提示", "視窗開關 小型控制 懸浮窗 戰技懸浮窗 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
-        ("快捷指令", "快捷鍵 巨集 時間軸 toggle /xaiver jobs"),
     ];
 
     public SettingsWindow(Configuration configuration, XaiverAppearance appearance, CombatAutoRotation autoRotation)
@@ -44,8 +43,6 @@ internal sealed class SettingsWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
-    internal Action? OpenShortcuts { get; set; }
-    internal Action? OpenTimeline { get; set; }
     internal Action? OpenJobs { get; set; }
     internal Action<bool>? SetFloating { get; set; }
     internal Func<bool>? FloatingVisible { get; set; }
@@ -80,7 +77,6 @@ internal sealed class SettingsWindow : Window
             DrawTab("自動與目標", DrawCombatOptions);
             DrawTab("顯示", DrawDisplay);
             DrawTab("視窗與提示", DrawQuickPanelSettings);
-            DrawTab("快捷指令", DrawShortcuts);
         }
         finally { ImGui.EndTabBar(); }
     }
@@ -252,23 +248,6 @@ internal sealed class SettingsWindow : Window
             configuration.Save();
         }
         if (ImGui.Button("開啟職業選項")) OpenJobs?.Invoke();
-    }
-
-    private void DrawShortcuts()
-    {
-        ImGui.BulletText("/xaiver manual：手動模式，跟隨你選取的目標");
-        ImGui.BulletText("/xaiver auto：自動模式，依目前職業偏好選敵");
-        ImGui.BulletText("/xaiver stop：停止循環");
-        ImGui.BulletText("/xaiver toggle：快速啟停循環（舊巨集仍可用）");
-        ImGui.BulletText("/xaiver jobs：職業與循環設定");
-        ImGui.BulletText("/xaiver settings：插件設定");
-        ImGui.BulletText("/xaiver control：小型控制");
-        ImGui.BulletText("/xaiver float：切換懸浮窗");
-        ImGui.BulletText("/xaiver hud：切換技能 HUD");
-        ImGui.BulletText("/xaiver timeline：時間軸");
-        if (ImGui.Button("查看快捷列巨集")) OpenShortcuts?.Invoke();
-        ImGui.SameLine();
-        if (ImGui.Button("開啟戰鬥時間軸")) OpenTimeline?.Invoke();
     }
 
     private void DrawDisplay()
