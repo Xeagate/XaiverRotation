@@ -46,7 +46,7 @@ internal sealed class StatusWindow : Window
     private int roleResource = -1;
 
     internal System.Action? ToggleSettings { get; set; }
-    internal System.Action? OpenTimeline { get; set; }
+    internal System.Action? ToggleTimeline { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? OpenJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
@@ -131,7 +131,7 @@ internal sealed class StatusWindow : Window
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
-                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();
+                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
                 DrawSidebarFooter();
             }
             ImGui.EndChild();

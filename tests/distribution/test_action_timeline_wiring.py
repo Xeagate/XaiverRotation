@@ -18,8 +18,10 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertNotIn('ImGui.Button("Xaiver時間軸")', settings)
         nav = status.split("var showNavigation", 1)[1].split("DrawSidebarFooter();", 1)[0]
         self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();\n'
-                      '                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();', nav)
-        self.assertIn("statusWindow.OpenTimeline = () => actionTimeline.IsOpen = true;", plugin)
+                      '                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();', nav)
+        self.assertIn("statusWindow.ToggleTimeline = ToggleTimelineUi;", plugin)
+        self.assertIn('case "timeline":\n                ToggleTimelineUi();', plugin)
+        self.assertIn("private void ToggleTimelineUi() => actionTimeline.Toggle();", plugin)
         update = plugin.split("private void OnFrameworkUpdate", 1)[1]
         self.assertLess(update.index("Timeline.ObserveCombat"), update.index("if (!autoRotation.IsEnabled)"))
         self.assertIn("ClientState.IsLoggedIn && !ClientState.IsPvP", update)
@@ -33,7 +35,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
         self.assertNotIn('DrawTab("快捷指令"', settings)
         self.assertNotIn("OpenShortcuts", settings)
-        self.assertNotIn("settingsWindow.OpenTimeline", plugin)
+        self.assertNotRegex(plugin, r"settingsWindow\.(Open|Toggle)Timeline")
         self.assertIn("controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;", plugin)
         commands = status.split("private void DrawShortcuts()", 1)[1].split("private void DrawShortcut(", 1)[0]
         for name in ("manual", "auto", "stop", "toggle", "jobs", "settings", "control", "float", "hud", "timeline", "hotkeys", "card"):
@@ -43,7 +45,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertNotIn("XaiverNavigationCommands", commands)
         self.assertNotIn('"/xaiver start"', commands)
         self.assertNotIn('"/xaiver options"', commands)
-        self.assertNotIn("OpenTimeline", commands)
+        self.assertNotRegex(commands, r"(Open|Toggle)Timeline")
 
     def test_native_editor_is_embedded_in_the_timeline_not_a_shell_browser(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
