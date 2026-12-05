@@ -313,6 +313,23 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.CandidatePollMilliseconds != 16 || XaiverReaperPolicy.AfterAcceptedMilliseconds >= 100)
             throw new Exception("RPR must follow the enabled enhanced action and quickly retry its native gates.");
 
+        var reaping = new[] {"Void Reaping", "Cross Reaping", "Void Reaping", "Cross Reaping"};
+        for (var i = 0; i < reaping.Length - 1; i++)
+        {
+            var expected = reaping[i + 1] == "Void Reaping" ? 1 : 2;
+            if (XaiverReaperPolicy.ReapingLane(false, true, false, true, reaping[i], 5 - i, 4 - i) != expected ||
+                XaiverReaperPolicy.ReapingLane(false, true, false, true, reaping[i], 5 - i, 5 - i) != 0)
+                throw new Exception("Reaper must alternate after the actual Lemure spend, not while the gauge lags.");
+        }
+        if (XaiverReaperPolicy.ReapingLane(true, true, false, true, "Void Reaping", 5, 4) != 1 ||
+            XaiverReaperPolicy.ReapingLane(false, true, true, false, "Void Reaping", 5, 4) != 0 ||
+            !XaiverReaperPolicy.CanRecoverFinalWeave(1, 3.2f, false, true) ||
+            XaiverReaperPolicy.CanRecoverFinalWeave(1, 3.19f, false, true) ||
+            XaiverReaperPolicy.CanRecoverFinalWeave(1, 4, true, true) ||
+            XaiverReaperPolicy.CanRecoverFinalWeave(2, 4, false, true) ||
+            XaiverReaperPolicy.CanRecoverFinalWeave(1, 4, false, false))
+            throw new Exception("Reaper must honor observed buffs, disabled skills and the last Communio window.");
+
         XaiverViperPolicyTests.Run();
         if (XaiverViperTiming.CandidatePollMilliseconds != 16 || XaiverViperTiming.AfterAcceptedMilliseconds != 70 ||
             XaiverViperTiming.AfterAcceptedMilliseconds <= XaiverViperTiming.CandidatePollMilliseconds)

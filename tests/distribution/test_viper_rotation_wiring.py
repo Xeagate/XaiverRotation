@@ -20,7 +20,7 @@ class ViperRotationWiringTests(unittest.TestCase):
     def test_late_weave_does_not_replace_accepted_weaponskill_history(self):
         self.assertIn("XaiverViperProcPolicy.CanRecoverLateFollowup(viperLateRecoveryUsed", self.block)
         self.assertIn("viperLateFollowup = true", self.block)
-        self.assertIn("if (gcd && !viperLateFollowup)", self.source)
+        self.assertIn("if (gcd && !viperLateFollowup && !reaperLateWeave)", self.source)
         self.assertIn("if (viperLateFollowup) viperLateRecoveryUsed = true", self.source)
 
     def test_preserves_morph_rank_and_real_position(self):

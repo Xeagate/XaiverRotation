@@ -26,6 +26,29 @@ public static class XaiverReaperPolicy
     public static int EnhancedLane(bool firstBuff, bool firstEnabled, bool secondBuff, bool secondEnabled) =>
         firstBuff && firstEnabled ? 1 : secondBuff && secondEnabled ? 2 : 0;
 
+    public const float GrimConeRange = 8;
+    public const float ShroudFinisherRange = 25;
+
+    public static int ReapingLane(bool voidBuff, bool voidEnabled, bool crossBuff, bool crossEnabled,
+        string? previousReaping, int previousStack, int stack)
+    {
+        var observed = EnhancedLane(voidBuff, voidEnabled, crossBuff, crossEnabled);
+        if (observed != 0 || voidBuff || crossBuff || stack is < 1 or > 4 || previousStack != stack + 1)
+            return observed;
+        // Only infer when the native stack actually decreased after our own exact Reaping.
+        return previousReaping switch
+        {
+            "Void Reaping" when crossEnabled => 2,
+            "Cross Reaping" when voidEnabled => 1,
+            _ => 0,
+        };
+    }
+
+    public static bool CanRecoverFinalWeave(int stack, float seconds, bool alreadyTried, bool communioReady) =>
+        stack == 1 && float.IsFinite(seconds) && seconds >= 3.2f && !alreadyTried && communioReady;
+
+    public static bool IsVoidSpender(string? action) => action is "Lemure's Slice" or "Lemure's Scythe";
+
     // Blood Stalk is usable at 50 and Grim Swathe at 55; Enhanced Avatar first
     // makes them commit a Soul Reaver follow-up at level 70.
     public static bool CanStartSoulSpender(int syncedLevel, bool reaverFinisherEnabled) =>

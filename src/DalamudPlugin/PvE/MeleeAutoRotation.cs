@@ -45,6 +45,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private long viperFollowupSince, viperLastFollowupAt, viperLateWindowSince;
     private bool viperLateRecoveryUsed;
     private long trueNorthPendingUntil;
+    private int reaperReapedAtStack, reaperSpentAtStack;
+    private bool reaperRecoveredFinalWeave;
     private XaiverMudraProgress mudra;
     private XaiverMudraRoute mudraRoute;
     private long mudraStart;
@@ -131,6 +133,8 @@ internal sealed class MeleeAutoRotation : IRotation
         viperFollowupSince = viperLastFollowupAt = viperLateWindowSince = 0;
         viperLateRecoveryUsed = false;
         trueNorthPendingUntil = 0;
+        reaperReapedAtStack = reaperSpentAtStack = 0;
+        reaperRecoveredFinalWeave = false;
         mudra = XaiverMudraProgress.Inactive;
         mudraTarget = 0;
         ClearSuitonBurst();
@@ -385,7 +389,16 @@ internal sealed class MeleeAutoRotation : IRotation
         if (!gcd && !weave) return;
 
         // Locked mudra / Ten Chi Jin sequences have already returned; reserve short-cycle windows for their rotation.
-        if (weave && !shortGcd && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
+        var reaperGauge = reaperTiming ? Plugin.JobGauges.Get<RPRGauge>() : null;
+        var reaperStackAtDecision = reaperGauge?.LemureShroud ?? 0;
+        var reaperInShroud = reaperGauge is not null && (reaperGauge.LemureShroud > 0 ||
+            reaperGauge.EnshroudedTimeRemaining > 0 || Remaining(XaiverReaperPolicy.Enshrouded) > 0);
+        if (reaperTiming && !reaperInShroud)
+        {
+            reaperReapedAtStack = reaperSpentAtStack = 0;
+            reaperRecoveredFinalWeave = false;
+        }
+        if (weave && !shortGcd && !reaperInShroud && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
             if (Submit(m, new(utility.Row, utility.Target, utility.Name), XaiverWeaveBudget.RetryMilliseconds))
             {
@@ -420,6 +433,7 @@ internal sealed class MeleeAutoRotation : IRotation
         ActionChoice action = default;
         var selectedTcjArea = false;
         var viperLateFollowup = false;
+        var reaperLateWeave = false;
         string? viperUpcomingPositional = null;
         switch (job)
         {
@@ -896,14 +910,14 @@ internal sealed class MeleeAutoRotation : IRotation
                 break;
 
             case 39: // Reaper: follow true native transformations and retain pending GCD finishers.
-                var reaper = Plugin.JobGauges.Get<RPRGauge>();
+                var reaper = reaperGauge!;
                 var design = Remaining(XaiverReaperPolicy.DeathsDesign, true);
                 var designCanRefresh = Enabled("Shadow of Death") || (area && Enabled("Whorl of Death"));
                 var soulReaver = Remaining(XaiverReaperPolicy.SoulReaver) > 0;
                 var executioner = Remaining(XaiverReaperPolicy.Executioner) > 0;
                 var hasSoulFinisher = soulReaver || executioner;
                 var enshroudSeconds = Math.Max(reaper.EnshroudedTimeRemaining / 1000f, Remaining(XaiverReaperPolicy.Enshrouded));
-                var enshrouded = enshroudSeconds > 0;
+                var enshrouded = reaperInShroud;
                 var idealHost = Remaining(XaiverReaperPolicy.IdealHost);
                 var occulta = Remaining(XaiverReaperPolicy.PerfectioOcculta) > 0;
                 var parata = Remaining(XaiverReaperPolicy.PerfectioParata);
@@ -942,6 +956,15 @@ internal sealed class MeleeAutoRotation : IRotation
                 var perfectioEnabled = ReaperFamilyEnabled("Communio", "Perfectio");
                 var pendingPerfectio = perfectioEnabled && parata > 0;
                 var pendingOcculta = perfectioEnabled && occulta;
+                ActionChoice ShroudVoidSpender() => reaper.VoidShroud >= 2 && reaper.LemureShroud > 0 &&
+                    reaperSpentAtStack != reaper.LemureShroud
+                    ? First(area && distance <= XaiverReaperPolicy.GrimConeRange
+                            ? Morph("Grim Swathe", "Lemure's Scythe") : default,
+                        near ? Morph("Blood Stalk", "Lemure's Slice") : default)
+                    : default;
+                ActionChoice ShroudSacrificium() =>
+                    distance <= XaiverReaperPolicy.ShroudFinisherRange && Remaining(XaiverReaperPolicy.Oblatio) > 0
+                        ? Morph("Gluttony", "Sacrificium") : default;
 
                 if (gcd)
                 {
@@ -952,26 +975,34 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (reaper.LemureShroud == 0) return;
                         if (reaper.LemureShroud == 1)
                         {
+                            // Never discharge Communio before preserving an already-ready final
+                            // spender. One bounded rescue is allowed if no legal short weave fit.
                             action = Target("Communio");
-                            if (action.IsValid) break;
-                            if (XaiverReaperPolicy.PreserveLastLemure(Enabled("Communio"), enshroudSeconds))
+                            if (XaiverReaperPolicy.CanRecoverFinalWeave(reaper.LemureShroud, enshroudSeconds,
+                                reaperRecoveredFinalWeave, action.IsValid))
                             {
-                                // Refreshing Design is legal in Enshroud and does not spend Lemure Shroud.
-                                if (design <= 2.5f && refresh.IsValid) { action = refresh; break; }
-                                return;
+                                var owed = First(ShroudVoidSpender(), ShroudSacrificium());
+                                if (owed.IsValid)
+                                {
+                                    action = owed;
+                                    reaperLateWeave = true;
+                                    reaperRecoveredFinalWeave = !Plugin.IsTraining;
+                                    break;
+                                }
                             }
+                            if (action.IsValid) break;
+                            if (XaiverReaperPolicy.PreserveLastLemure(Enabled("Communio"), enshroudSeconds)) return;
                         }
-                        if (design <= 1.5f && refresh.IsValid && reaper.LemureShroud > 1)
-                        {
-                            action = refresh;
-                            break;
-                        }
-                        if (!near) return;
-                        var grim = area ? Morph("Guillotine", "Grim Reaping") : default;
+                        // Death's Design is prepared before Enshroud. A stale/absent debuff
+                        // during an active shroud must not displace a ready transformed GCD.
+                        var grim = area && distance <= XaiverReaperPolicy.GrimConeRange
+                            ? Morph("Guillotine", "Grim Reaping") : default;
                         if (grim.IsValid) { action = grim; break; }
-                        var lane = XaiverReaperPolicy.EnhancedLane(
+                        if (!near) return;
+                        var lane = XaiverReaperPolicy.ReapingLane(
                             Remaining(XaiverReaperPolicy.EnhancedVoidReaping) > 0, ReaperFamilyEnabled("Gibbet", "Void Reaping"),
-                            Remaining(XaiverReaperPolicy.EnhancedCrossReaping) > 0, ReaperFamilyEnabled("Gallows", "Cross Reaping"));
+                            Remaining(XaiverReaperPolicy.EnhancedCrossReaping) > 0, ReaperFamilyEnabled("Gallows", "Cross Reaping"),
+                            recentWeaponskill ? lastWeaponskill : null, reaperReapedAtStack, reaper.LemureShroud);
                         action = lane switch
                         {
                             1 => Morph("Gibbet", "Void Reaping"),
@@ -1028,12 +1059,12 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     if (enshrouded)
                     {
-                        var voidSpender = near && reaper.VoidShroud >= 2 ? First(
-                            area ? Morph("Grim Swathe", "Lemure's Scythe") : default,
-                            Morph("Blood Stalk", "Lemure's Slice")) : default;
-                        var sacrificium = Remaining(XaiverReaperPolicy.Oblatio) > 0 ? Morph("Gluttony", "Sacrificium") : default;
-                        action = reaper.LemureShroud == 1 ? First(voidSpender, sacrificium) : First(sacrificium, voidSpender);
-                        if (action.IsValid || !near) break;
+                        if (reaper.LemureShroud == 0) return;
+                        var voidSpender = ShroudVoidSpender();
+                        var sacrificium = ShroudSacrificium();
+                        action = reaper.LemureShroud == 1 || reaper.VoidShroud >= 3
+                            ? First(voidSpender, sacrificium) : First(sacrificium, voidSpender);
+                        break; // No ordinary Soul or utility ability may take a shroud slot.
                     }
                     if (!near) break;
                     bool HasBuilderCharge(string name) => Enabled(name) && rows.TryGetValue(name, out var id) &&
@@ -1302,7 +1333,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 weave ? XaiverWeaveBudget.RetryMilliseconds : 600))
         {
             if (weave) weavesUsed++;
-            else if (gcd && !viperLateFollowup) weavesUsed = 0;
+            else if (gcd && !viperLateFollowup && !reaperLateWeave) weavesUsed = 0;
             if (viperTiming && XaiverViperProcPolicy.IsFollowup(action.Name))
             {
                 viperLastFollowupId = action.Id;
@@ -1317,8 +1348,12 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (action.Id == XaiverPositional.TrueNorthAction)
                 trueNorthPendingUntil = now + 1500;
-            if (gcd && !viperLateFollowup)
+            if (reaperInShroud && XaiverReaperPolicy.IsVoidSpender(action.Name))
+                reaperSpentAtStack = reaperStackAtDecision;
+            if (gcd && !viperLateFollowup && !reaperLateWeave)
             {
+                if (reaperInShroud && XaiverReaperPolicy.IsReaping(action.Name))
+                    reaperReapedAtStack = reaperStackAtDecision;
                 lastWeaponskill = action.Name;
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
