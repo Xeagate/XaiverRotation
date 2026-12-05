@@ -48,6 +48,23 @@ internal static class XaiverNinjaTenChiJinTests
             XaiverNinjaBurstPolicy.CanSpendMudra(0, false, false, false, 0))
             throw new Exception("Preserve one mudra outside enabled burst setup, not during Kassatsu or active burst.");
 
+        if (XaiverNinjaBurstPolicy.MudraRefillSeconds(20, 18) != 2 ||
+            XaiverNinjaBurstPolicy.MudraRefillSeconds(40, 38) != 2 ||
+            XaiverNinjaBurstPolicy.MudraRefillSeconds(40, 2) is not null ||
+            XaiverNinjaBurstPolicy.MudraRefillSeconds(2.5f, 1) is not null ||
+            XaiverNinjaBurstPolicy.MudraRefillSeconds(20, float.NaN) is not null ||
+            !XaiverNinjaBurstPolicy.HasMudraChargePressure(2, null, 2.5f) ||
+            !XaiverNinjaBurstPolicy.HasMudraChargePressure(1, 2.7f, 2.5f) ||
+            XaiverNinjaBurstPolicy.HasMudraChargePressure(1, 2.9f, 2.5f) ||
+            XaiverNinjaBurstPolicy.HasMudraChargePressure(1, null, 2.5f) ||
+            XaiverNinjaBurstPolicy.HasMudraChargePressure(0, 0, 2.5f) ||
+            !XaiverNinjaBurstPolicy.CanSpendMudra(1, true, false, false, 0, chargePressure: true) ||
+            XaiverNinjaBurstPolicy.CanSpendMudra(0, false, false, false, 0, chargePressure: true) ||
+            XaiverNinjaBurstPolicy.KeepsImminentStrike(true, true, 12) ||
+            !XaiverNinjaBurstPolicy.KeepsImminentStrike(true, true, 4.5f) ||
+            !XaiverNinjaBurstPolicy.KeepsImminentStrike(true, false, 12))
+            throw new Exception("Spend real shared charges before cap without guessing recharge, spending zero, or losing expiring Shadow Walker.");
+
         if (!XaiverNinjaBurstPolicy.KeepsSuitonPin(20, 21, 15, false, false) ||
             !XaiverNinjaBurstPolicy.KeepsSuitonPin(20, 21, 0, true, false) ||
             XaiverNinjaBurstPolicy.KeepsSuitonPin(20, 21, 0, false, false) ||

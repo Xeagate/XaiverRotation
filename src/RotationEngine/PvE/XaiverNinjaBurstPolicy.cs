@@ -15,9 +15,27 @@ public static class XaiverNinjaBurstPolicy
     public static bool CanUseKassatsu(bool canAlignStrike, bool shadowWalkerForTarget, float burstRemaining) =>
         !canAlignStrike || shadowWalkerForTarget || burstRemaining > 2.5f;
 
+    public static float? MudraRefillSeconds(float total, float elapsed)
+    {
+        // Accept an ordinary 20-second charge clock, not a 0.5s mudra-input or shared GCD recast.
+        if (!float.IsFinite(total) || !float.IsFinite(elapsed) || total is < 19.5f or > 40.5f ||
+            elapsed < 0 || elapsed > total)
+            return null;
+        var left = total - elapsed;
+        return left <= 20.5f ? left : null;
+    }
+
+    public static bool HasMudraChargePressure(int charges, float? refillSeconds, float secondsUntilNextOpportunity) =>
+        charges == 2 || charges == 1 && refillSeconds is float refill && float.IsFinite(refill) &&
+        float.IsFinite(secondsUntilNextOpportunity) && secondsUntilNextOpportunity is >= 0 and <= 3.5f &&
+        refill >= 0 && refill <= secondsUntilNextOpportunity + .30f;
+
+    public static bool KeepsImminentStrike(bool holdStrike, bool chargePressure, float shadowWalkerSeconds) =>
+        holdStrike && (!chargePressure || !float.IsFinite(shadowWalkerSeconds) || shadowWalkerSeconds <= 5f);
+
     public static bool CanSpendMudra(int charges, bool canAlignStrike, bool preparesStrike,
-        bool kassatsu, float burstRemaining) =>
-        kassatsu || charges > 0 && (preparesStrike || !canAlignStrike || burstRemaining > 1.5f || charges >= 2);
+        bool kassatsu, float burstRemaining, bool chargePressure = false) =>
+        kassatsu || charges > 0 && (preparesStrike || !canAlignStrike || burstRemaining > 1.5f || charges >= 2 || chargePressure);
 
     public static bool KeepsSuitonPin(ulong pin, ulong currentTarget, float shadowSeconds, bool awaiting, bool expired) =>
         pin != 0 && !expired && (shadowSeconds > 0 || awaiting) && (currentTarget != 0);

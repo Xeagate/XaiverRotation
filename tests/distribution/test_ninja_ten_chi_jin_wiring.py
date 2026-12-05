@@ -33,3 +33,15 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("bool powered = kassatsuActive && route == kassatsuRoute", ninja)
         self.assertIn("actor.Level >= 76", ninja)
         self.assertIn("kassatsuPendingUntil = now + 1100", SOURCE)
+
+    def test_charge_pressure_bypasses_low_priority_fillers_but_preserves_pending_and_native_gates(self):
+        ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
+        self.assertLess(ninja.index("if (manualMudra) return;"), ninja.index("GetCurrentCharges(tenRow)"))
+        self.assertIn('m->GetAdjustedActionId(tenRow) == tenRow', ninja)
+        self.assertIn("m->GetAdditionalRecastGroup(ActionType.Action, tenRow)", ninja)
+        self.assertIn("action = mudraPressure ? default : NinjaProcFillers();", ninja)
+        self.assertIn("var kassatsu = !mudraPressure && !kassatsuActive", ninja)
+        self.assertIn("var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && !mudraPressure", ninja)
+        self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
+        self.assertIn("(!kassatsuActive || powered)", ninja)
+        self.assertIn("m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0", ninja)

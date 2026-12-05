@@ -671,6 +671,28 @@ internal sealed class MeleeAutoRotation : IRotation
                         (third is null || Enabled(third)) &&
                         Enabled(XaiverMeleeLivePolicy.MudraResult(route));
                 }
+                var standardRoute = !Known("Chi") ? XaiverMudraRoute.Fuma : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
+                var paidRoute = CanBeginRoute(standardRoute) ? standardRoute : XaiverMudraRoute.Fuma;
+                rows.TryGetValue("Ten", out var tenRow);
+                var charges = tenRow != 0 && Known("Ten") && m->GetAdjustedActionId(tenRow) == tenRow
+                    ? (int)m->GetCurrentCharges(tenRow) : 0;
+                float? NextMudraRefill()
+                {
+                    if (charges != 1) return null;
+                    var sharedGcdGroup = m->GetRecastGroup((int)ActionType.Action, referenceId);
+                    float? ReadChargeGroup(int group)
+                    {
+                        if (group < 0 || group == sharedGcdGroup) return null;
+                        var timer = m->GetRecastGroupDetail(group);
+                        return timer != null && timer->IsActive
+                            ? XaiverNinjaBurstPolicy.MudraRefillSeconds(timer->Total, timer->Elapsed) : null;
+                    }
+                    return ReadChargeGroup(m->GetRecastGroup((int)ActionType.Action, tenRow)) ??
+                        ReadChargeGroup(m->GetAdditionalRecastGroup(ActionType.Action, tenRow));
+                }
+                var nextGcdOpportunity = gcd ? ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f : remaining;
+                var mudraPressure = CanBeginRoute(paidRoute) &&
+                    XaiverNinjaBurstPolicy.HasMudraChargePressure(charges, NextMudraRefill(), nextGcdOpportunity);
                 bool kassatsuActive = Remaining(497) > 0;
                 if (kassatsuActive) kassatsuPendingUntil = 0;
                 var kassatsuPending = now < kassatsuPendingUntil;
@@ -703,7 +725,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 var ninjaBurst = Math.Max(Remaining(XaiverNinjaTenChiJin.TrickStatus, onTarget: true),
                     Remaining(XaiverNinjaTenChiJin.KunaiStatus, onTarget: true));
                 var kassatsuWindow = XaiverNinjaBurstPolicy.CanUseKassatsu(canAlignStrike, shadowForTarget, ninjaBurst);
-                var kassatsu = !kassatsuActive && !kassatsuPending && kassatsuCanAutoStart && kassatsuWindow &&
+                var kassatsu = !mudraPressure && !kassatsuActive && !kassatsuPending && kassatsuCanAutoStart && kassatsuWindow &&
                     distance <= XaiverNinjaTenChiJin.MaxTargetDistance ? Around("Kassatsu") : default;
                 var holdTcjForKassatsu = XaiverNinjaTenChiJin.HoldForKassatsu(
                     kassatsuCanAutoStart && kassatsuWindow, kassatsu.IsValid, kassatsuPending,
@@ -711,7 +733,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 var useTcjArea = area && distance <= XaiverNinjaTenChiJin.DotonDistance &&
                     Remaining(XaiverNinjaTenChiJin.DotonStatus) <= 0 && CanTenChiJinRoute(true);
                 selectedTcjArea = useTcjArea;
-                var startTcj = weave && !holdTcjForKassatsu && !setupSuiton &&
+                var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && !mudraPressure &&
                     !(canAlignStrike && shadowForTarget && !trickRecastActive) &&
                     (useTcjArea || CanTenChiJinRoute(false)) &&
                     XaiverNinjaTenChiJin.CanStart(actor.Level, manualMudra, kassatsuActive, area,
@@ -730,22 +752,23 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 if (gcd)
                 {
-                    action = !near || setupSuiton || kassatsuActive && kassatsuRouteEnabled ? default :
-                        First(Target("Fleeting Raiju"), Target("Phantom Kamaitachi"));
+                    ActionChoice NinjaProcFillers() => near && !setupSuiton && !(kassatsuActive && kassatsuRouteEnabled)
+                        ? First(Target("Fleeting Raiju"), Target("Phantom Kamaitachi")) : default;
+                    action = mudraPressure ? default : NinjaProcFillers();
                     var route = kassatsuActive && kassatsuRouteEnabled ? kassatsuRoute :
-                        setupSuiton ? shadowRoute :
-                        !Known("Chi") ? XaiverMudraRoute.Fuma : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
+                        setupSuiton ? shadowRoute : (mudraPressure ? paidRoute : standardRoute);
                     bool powered = kassatsuActive && route == kassatsuRoute && kassatsuRouteEnabled;
                     var starter = XaiverMeleeLivePolicy.MudraStarter(route);
                     var input = MudraInput(starter);
                     var jutsu = Resolve(m, "Ninjutsu", []);
-                    bool holdMudraForStrike = XaiverMeleeLivePolicy.HoldNinjaMudraForStrike(
-                        trick.IsValid, suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker, trickRecastActive);
+                    bool holdMudraForStrike = XaiverNinjaBurstPolicy.KeepsImminentStrike(
+                        XaiverMeleeLivePolicy.HoldNinjaMudraForStrike(trick.IsValid,
+                            suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker, trickRecastActive),
+                        mudraPressure, shadowWalker);
                     var holdPlainMudraForKassatsu = kassatsuPending || (!setupSuiton && kassatsu.IsValid);
-                    int charges = rows.TryGetValue(starter, out var root) ? (int)m->GetCurrentCharges(root) : 0;
                     if (!action.IsValid && !holdMudraForStrike && !holdPlainMudraForKassatsu && (!kassatsuActive || powered) &&
                         CanBeginRoute(route) && jutsu.IsValid && input.IsValid &&
-                        XaiverNinjaBurstPolicy.CanSpendMudra(charges, canAlignStrike, setupSuiton, powered, ninjaBurst) &&
+                        XaiverNinjaBurstPolicy.CanSpendMudra(charges, canAlignStrike, setupSuiton, powered, ninjaBurst, mudraPressure) &&
                         m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0 &&
                         Submit(m, input, XaiverNinjaBurstPolicy.AfterInputMilliseconds))
                     {
@@ -755,6 +778,8 @@ internal sealed class MeleeAutoRotation : IRotation
                         mudraTarget = enemy;
                         return;
                     }
+                    // A blocked or unconfirmed mudra must not prevent the normal GCD fallback.
+                    if (!action.IsValid && mudraPressure) action = NinjaProcFillers();
                     if (!action.IsValid && near)
                         action = area && Known("Death Blossom")
                             ? Prev("Death Blossom") && Known("Hakke Mujinsatsu") ? Around("Hakke Mujinsatsu") : Around("Death Blossom")
@@ -783,9 +808,8 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? Around("Meisui") : default;
                     bool kassatsuBeforeStrike = kassatsu.IsValid && trickReady.IsValid && shadowWalker > 2.5f &&
                         weavesUsed == 0 && !shortGcd && XaiverWeaveBudget.CanFitTwo(remaining);
-                    var mudraAtCap = rows.TryGetValue("Ten", out var tenRow) && m->GetCurrentCharges(tenRow) >= 2;
                     var ninjaComboNext = !area && Prev("Gust Slash") && !kassatsuActive && !kassatsuPending &&
-                        !setupSuiton && !mudraAtCap && ninjaBurst <= 1.5f && Remaining(2690) <= 0 && Remaining(2723) <= 0
+                        !setupSuiton && !mudraPressure && ninjaBurst <= 1.5f && Remaining(2690) <= 0 && Remaining(2723) <= 0
                         ? NinjaComboFinisher(preview: true) : default;
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsuBeforeStrike ? kassatsu : default, canLead ? dokumori : default, trickReady, finishTcj, meisui,
