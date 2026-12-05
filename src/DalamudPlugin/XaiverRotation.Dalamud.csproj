@@ -1,10 +1,10 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.173</Version>
+    <Version>0.1.174</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>XaiverRotation</AssemblyName>
     <RootNamespace>Xaiver.Dalamud</RootNamespace>
-    <Author>Xeagate</Author>
+    <Author>Xaiver</Author>
     <Name>XaiverRotation</Name>
     <Punchline>Dalamud API 15 的繁體中文戰鬥控制與職業實驗室。</Punchline>
     <Description>提供 21 個戰鬥職業的 PvE 自動循環預覽、繁中戰鬥控制、職業循環求解器與 PvP 職業參考。</Description>

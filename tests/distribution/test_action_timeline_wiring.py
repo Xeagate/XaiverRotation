@@ -75,7 +75,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
     def test_timeline_workspace_has_native_tabs_and_no_implicit_playback(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
-        for label in ("基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "Cactbot 文字匯入", "進階 JSON"):
+        for label in ("基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"):
             self.assertIn(f'"{label}"', editor)
         self.assertIn('BeginTable("XaiverTimelineRegionColumns", 4', editor)
         self.assertIn("DrawRuler(anchors);", editor)
@@ -136,3 +136,12 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("recentId: editHistory.CurrentRecentId", editor)
         self.assertIn("fileOrigin: XaiverTimelineFileOrigin.Capture(path, bytes)", editor)
         self.assertIn("fileOrigin: editHistory.CurrentFileOrigin", editor)
+
+    def test_native_anchor_workflow_preserves_selection_and_linked_node_scope(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
+        pick = editor.split('ImGui.Button("依時間排序")', 1)[1].split("private void DrawAnchorProperties", 1)[0]
+        self.assertIn("anchors.IndexOf(selected)", pick)
+        self.assertNotIn("DeepClone()", pick)
+        self.assertIn("draft.InsertFunctionalAnchor", editor)
+        self.assertIn("XaiverTimelineDraft.ContainsNode(group, selection)", editor)
+        self.assertIn("XaiverTimelineRuler.SpanMs(start, end)", editor)

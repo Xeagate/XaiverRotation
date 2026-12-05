@@ -114,6 +114,10 @@ internal static partial class UiZhTw
         ["Continue the active Overheat sequence with its single-target action."] = "用單體技能繼續過熱循環。",
         ["Use the highest-priority ready tool for the selected target mode."] = "依目標模式使用優先級最高且已就緒的機械技能。",
         ["Continue the AoE combo."] = "繼續群體連擊。", ["Continue the single-target combo."] = "繼續單體連擊。",
+        ["Use the ready level-adjusted AoE filler."] = "使用符合目前等級且已就緒的群體填充技。",
+        ["Use the legacy filler readiness signal in AoE mode."] = "群體模式缺少填充技的個別就緒資料，沿用原有的就緒訊號。",
+        ["No legal off-global-cooldown weave slot is available."] = "目前沒有可用的插技時機。",
+        ["No legal weave slot is available for a second off-global-cooldown action."] = "目前沒有可插入第二個技能的時機。",
         ["Global cooldown is not ready."] = "公共冷卻尚未就緒。",
         ["Wildfire is enabled and the target is valid."] = "野火已啟用，且目標有效。",
         ["Barrel Stabilizer is ready and its Hypercharged status is not already active."] = "槍管加熱已就緒，超荷狀態未生效。",
@@ -392,9 +396,11 @@ internal static partial class UiZhTw
         new(0x0020, 0x00e0), // Latin and basic symbols
         new(0x2000, 0x0070), // General punctuation
         new(0x2190, 0x0070), // Arrows
-        new(0x2500, 0x0001), // Timeline ruler separator
-        new(0x25cf, 0x0001), // Unsaved timeline indicator
+        new(0x2500, 0x0080), // Box drawing characters used in timeline labels
+        new(0x25a0, 0x0060), // Geometric marks, including hollow and filled indicators
         new(0x3000, 0x0130), // CJK punctuation, kana and Bopomofo
+        new(0x31a0, 0x0050), // Bopomofo Extended and CJK strokes
+        new(0x31f0, 0x0010), // Katakana phonetic extensions
         new(0x3400, 0x19c0), // CJK Extension A
         new(0x4e00, 0x5200), // CJK Unified Ideographs
         new(0xf900, 0x0200), // CJK compatibility ideographs

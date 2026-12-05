@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import shutil
+import stat
 import struct
 import time
 import zipfile
@@ -15,6 +16,8 @@ def version_tuple(value):
         raise ValueError(f"Expected a four-part assembly version, got {value!r}")
     return tuple(map(int, value.split(".")))
 
+
+MAX_PACKAGE_BYTES = 32 * 1024 * 1024  # Far above the current standalone release; both ZIP and expanded data are bounded.
 
 OWNED_ASSEMBLIES = frozenset({"XaiverRotation", "RotationEngine"})
 PACKAGE_REQUIRED = frozenset({
@@ -31,9 +34,22 @@ def verify_dependency_manifest(package):
         identity.partition("/")[0] for identity in libraries
     } != OWNED_ASSEMBLIES or any(not isinstance(info, dict) or info.get("type") != "project" for info in libraries.values()):
         raise ValueError("Expected only the two Xaiver project assemblies in the dependency manifest")
+    versions = {}
+    for identity in libraries:
+        name, separator, version = identity.partition("/")
+        if not separator or not version or "/" in version:
+            raise ValueError("Invalid project identity in the plugin dependency manifest")
+        versions[name] = version
     targets = deps.get("targets")
     if not isinstance(targets, dict) or not targets:
         raise ValueError("The plugin dependency manifest has no runtime target")
+    if "runtimeTarget" in deps:
+        runtime_target = deps["runtimeTarget"]
+        target_name = runtime_target.get("name") if isinstance(runtime_target, dict) else None
+        if not isinstance(target_name, str) or target_name not in targets:
+            raise ValueError("The declared runtime target is absent from the bundled dependency manifest")
+    elif len(targets) != 1:
+        raise ValueError("A manifest with multiple targets must identify the declared runtime target")
     for target in targets.values():
         if not isinstance(target, dict) or target.keys() != libraries.keys():
             raise ValueError("Unexpected runtime target in the dependency manifest")
@@ -43,6 +59,9 @@ def verify_dependency_manifest(package):
             dependencies = info.get("dependencies", {}) if isinstance(info, dict) else None
             if not isinstance(runtime, dict) or set(runtime) != {f"{name}.dll"} or not isinstance(dependencies, dict) or not dependencies.keys() <= OWNED_ASSEMBLIES:
                 raise ValueError("Unexpected runtime dependency in the plugin package")
+            expected_dependencies = {"RotationEngine": versions["RotationEngine"]} if name == "XaiverRotation" else {}
+            if dependencies != expected_dependencies:
+                raise ValueError("Runtime dependency version does not match the bundled RotationEngine project")
 
 
 def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/XaiverRotation", *, icon=None):
@@ -52,13 +71,21 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
         raise ValueError("A concrete source commit and CI run are required")
     if not dist.is_dir() or not (dist / "repo.json").is_file():
         raise ValueError("An existing distribution checkout is required")
+    if archive.stat().st_size > MAX_PACKAGE_BYTES:
+        raise ValueError("The compressed package size exceeds the release limit")
     with zipfile.ZipFile(archive) as package:
+        if sum(entry.file_size for entry in package.infolist()) > MAX_PACKAGE_BYTES:
+            raise ValueError("The expanded package size exceeds the release limit")
         members = package.namelist()
         if len(set(members)) != len(members) or any(
             not name or "\\" in name or ":" in name or PurePosixPath(name).is_absolute()
             or ".." in PurePosixPath(name).parts for name in members
         ):
             raise ValueError("Unexpected archive paths")
+        if any(entry.is_dir() or (entry.create_system == 3 and
+            stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG))
+            for entry in package.infolist()):
+            raise ValueError("Every archive member must be a regular file")
         if not set(members) <= PACKAGE_ALLOWED:
             raise ValueError("The archive contains files outside the Xaiver package allowlist")
         if not PACKAGE_REQUIRED <= set(members) or package.testzip() is not None:
@@ -83,7 +110,7 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
 
     relative = Path("packages") / version / "XaiverRotation.zip"
     destination = dist / relative
-    if destination.exists():
+    if destination.exists() or destination.is_symlink():
         raise ValueError("An immutable versioned ZIP is already present")
     prefix = f"https://raw.githubusercontent.com/{repository}/plugin-dist"
     url = f"{prefix}/{relative.as_posix()}"
@@ -109,6 +136,9 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
 
     if icon_bytes is not None:
         icon_relative = relative.with_name("icon.png")
+        icon_destination = dist / icon_relative
+        if icon_destination.exists() or icon_destination.is_symlink():
+            raise ValueError("An immutable versioned icon is already present")
         icon_url = f"{prefix}/{icon_relative.as_posix()}"
         if manifest.get("IconUrl") != icon_url:
             raise ValueError("The installed manifest icon URL does not match the published version")
@@ -121,7 +151,7 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     if icon_bytes is not None:
-        (dist / icon_relative).write_bytes(icon_bytes)
+        icon_destination.write_bytes(icon_bytes)
     shutil.copyfile(archive, destination)
     for name, data in (("repo.json", index), ("latest.json", proof)):
         (dist / name).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

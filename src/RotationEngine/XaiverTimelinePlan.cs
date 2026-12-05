@@ -255,10 +255,13 @@ public sealed class XaiverTimelinePlan
             if (Warnings.Count < 30 && !Warnings.Contains(message)) Warnings.Add(message);
         }
 
+        private static bool Enabled(JsonElement obj) => Field(obj, "Enabled").ValueKind != JsonValueKind.False &&
+            Field(obj, "IsEnabled").ValueKind != JsonValueKind.False;
+
         public Node ReadNode(JsonElement obj)
         {
             Count();
-            if (Field(obj, "Enabled").ValueKind == JsonValueKind.False) return Empty();
+            if (!Enabled(obj)) return Empty();
             var type = Text(Field(obj, "Type"))?.ToLowerInvariant() ?? "";
             var name = Label(Text(Field(obj, "Name")), "未命名節點");
             if (type == "delay")
@@ -460,7 +463,7 @@ public sealed class XaiverTimelinePlan
                 var at = Number(Field(a, "Time")) * 1000;
                 if (!double.IsFinite(at) || at is < -600_000 or > MaxTime) throw new FormatException("PTL 錨點時間超出支援範圍。");
                 anchors.Add((key, Label(Text(Field(a, "Name")), key), (long)Math.Round(at, MidpointRounding.AwayFromZero), Field(a, "Sync"),
-                    Field(a, "Enabled").ValueKind != JsonValueKind.False,
+                    Enabled(a),
                     True(Field(a, "IsPhaseAnchor")), True(Field(a, "IsEndAnchor"))));
             }
             anchors.Sort((x, y) => x.At.CompareTo(y.At));
@@ -481,7 +484,7 @@ public sealed class XaiverTimelinePlan
             foreach (var e in Array(sourceEntries))
             {
                 Count();
-                if (Field(e, "Enabled").ValueKind == JsonValueKind.False || Field(e, "IsEnabled").ValueKind == JsonValueKind.False) continue;
+                if (!Enabled(e)) continue;
                 var key = Text(Field(e, "StartAnchorGuid"));
                 var at = key is not null ? anchors.FindIndex(a => a.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) : -1;
                 var name = Label(Text(Field(e, "Name")), "未命名事件");

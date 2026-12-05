@@ -89,6 +89,49 @@ public sealed class XaiverTimelineDraft
         ["Enabled"] = true, ["Sync"] = new JsonObject { ["Type"] = sync }
     };
 
+    /// <summary>Adds a unique playable anchor in the largest existing interval.</summary>
+    public JsonObject InsertFunctionalAnchor(string name)
+    {
+        if (Root["Anchors"] is not JsonArray anchors || anchors.Count >= 300)
+            throw new FormatException("錨點最多 300 筆。");
+        var playable = anchors.OfType<JsonObject>()
+            .Where(a => !Flag(a, "IsTechnicalAnchor") && !Flag(a, "IsCommentAnchor"))
+            .Select(a => (Anchor: a, Time: XaiverTimelineRuler.ExactOffsetMs(Seconds(a, "Time")))).ToArray();
+        var bestGap = 1;
+        var before = -1;
+        var previous = -1;
+        var at = 0;
+        for (var i = 1; i < playable.Length; i++)
+        {
+            var lo = playable[i - 1].Time;
+            var hi = playable[i].Time;
+            if (lo < 0 || hi <= lo)
+                throw new FormatException("請先修正功能錨點的時間順序。");
+            if (hi - lo <= bestGap) continue;
+            bestGap = hi - lo;
+            at = lo + bestGap / 2;
+            previous = anchors.IndexOf(playable[i - 1].Anchor);
+            before = anchors.IndexOf(playable[i].Anchor);
+        }
+        if (before < 0)
+            throw new FormatException("沒有可插入錨點的時間間隔；請先拉長區間。");
+        // Preserve technical/comment rows by placing the new anchor before the
+        // first row in this interval whose displayed time belongs after it.
+        for (var i = previous + 1; i < before; i++)
+            if (XaiverTimelineRuler.ExactOffsetMs(Seconds(anchors[i] as JsonObject, "Time")) >= at)
+            { before = i; break; }
+        var next = NewAnchor(name, at / 1000d, "None");
+        anchors.Insert(before, next);
+        return next;
+    }
+
+    public static bool ContainsNode(JsonObject group, JsonObject candidate)
+    {
+        for (JsonNode? current = candidate; current is not null; current = current.Parent)
+            if (ReferenceEquals(group, current)) return true;
+        return false;
+    }
+
     public void AddEntry(string anchor, string name = "新行為組", JsonObject? group = null)
     {
         if (Root["Entries"] is not JsonArray entries || entries.Count >= 300)
@@ -182,7 +225,7 @@ public sealed class XaiverTimelineDraft
             var index = System.Array.FindIndex(anchors, a => SameGuid(Text(a.Node, "Guid"), Text(e, "StartAnchorGuid")));
             if (index < 0 || index == anchors.Length - 1)
                 throw new FormatException($"行為組「{name}」必須連到一個非結束功能錨點。");
-            var offset = Ms(e, "Offset");
+            var offset = XaiverTimelineRuler.ExactOffsetMs(Seconds(e, "Offset"));
             if (offset < 0 || offset >= anchors[index + 1].Time - anchors[index].Time)
                 throw new FormatException($"行為組「{name}」的偏移須大於等於 0 且小於下一錨點間隔。");
         }
@@ -193,6 +236,12 @@ public sealed class XaiverTimelineDraft
         obj?[key] is JsonValue value ? value.ToString() : "";
     public static bool Flag(JsonObject obj, string key) =>
         obj[key] is JsonValue value && value.TryGetValue<bool>(out var flag) && flag;
+    public static void SetEnabled(JsonObject obj, bool value)
+    {
+        obj["Enabled"] = value;
+        if (obj.ContainsKey("IsEnabled")) obj["IsEnabled"] = value;
+    }
+
     public static bool Enabled(JsonObject obj) => !ExplicitlyOff(obj, "Enabled") && !ExplicitlyOff(obj, "IsEnabled");
     private static bool ExplicitlyOff(JsonObject obj, string key) =>
         obj[key] is JsonValue value && value.TryGetValue<bool>(out var flag) && !flag;

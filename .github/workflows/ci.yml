@@ -120,7 +120,7 @@ jobs:
         run: ./scripts/verify.ps1
   plugin-update-feed:
     name: Publish verified API 15 package
-    if: github.event_name == 'push' && github.repository == 'Xeagate/XaiverRotation' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/plugin-preview-ci')
+    if: github.event_name == 'push' && github.repository == 'Xeagate/XaiverRotation' && github.ref == 'refs/heads/main'
     needs: [core, mch-testbench, timeline, dalamud-api15, windows-smoke]
     runs-on: ubuntu-latest
     permissions:

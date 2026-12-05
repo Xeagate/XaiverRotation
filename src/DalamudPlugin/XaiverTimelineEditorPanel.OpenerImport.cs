@@ -21,7 +21,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawPrOpenerImport()
     {
-        if (!ImGui.CollapsingHeader("起手文字匯入（PR 格式）", ImGuiTreeNodeFlags.DefaultOpen)) return;
+        if (!ImGui.CollapsingHeader("起手文字匯入（相容格式）", ImGuiTreeNodeFlags.DefaultOpen)) return;
         ImGui.TextWrapped("貼上固定格式的 IOpener 或 PAction 清單。只解析資料，不編譯、不執行程式碼，也不會預備起手。");
         ImGui.SetNextItemWidth(110);
         if (ImGui.InputFloat("匯入公冷估計（秒）", ref prAssumedGcdSeconds, 0.05f, 0.1f, "%.2f")) InvalidatePrOpener();

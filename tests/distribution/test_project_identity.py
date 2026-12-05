@@ -12,6 +12,8 @@ class ProjectIdentityTests(unittest.TestCase):
         project = (plugin / "XaiverRotation.Dalamud.csproj").read_text()
         self.assertIn("<AssemblyName>XaiverRotation</AssemblyName>", project)
         self.assertIn("<Name>XaiverRotation</Name>", project)
+        self.assertIn("<Author>Xaiver</Author>", project)
+        self.assertIn("Copyright (c) 2026 Xeagate", (ROOT / "LICENSE").read_text())
         for name in ("ci.yml", "build-dalamud-test.yml"):
             step = (ROOT / ".github/workflows" / name).read_text()
             self.assertIn("src/DalamudPlugin/XaiverRotation.Dalamud.csproj", step)

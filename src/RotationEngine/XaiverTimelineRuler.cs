@@ -34,6 +34,13 @@ public sealed class XaiverTimelineRuler
             : ((row - lo) * StepMs, null);
     }
 
+    public static int SpanMs(double start, double end)
+    {
+        var left = ExactOffsetMs(start);
+        var right = ExactOffsetMs(end);
+        return left >= 0 && right > left ? right - left : -1;
+    }
+
     public static int ExactOffsetMs(double seconds) => double.IsFinite(seconds) && seconds is >= 0 and <= 3600
         ? (int)Math.Round(seconds * 1000, MidpointRounding.AwayFromZero) : -1;
 }

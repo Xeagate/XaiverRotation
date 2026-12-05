@@ -57,7 +57,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "Cactbot 文字匯入", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"];
     private string json = "", status = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -196,7 +196,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
-        if (tab == "Cactbot 文字匯入") { DrawStaticImport(); return; }
+        if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
         if (tab == "自訂起手")
         {
             DrawPrOpenerImport();
@@ -249,7 +249,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 Reset(result.Draft);
                 staticImportStatus = $"已匯入 {result.Imported} 筆固定時間提示；略過 {result.Skipped} 行非支援語法。";
                 status = staticImportStatus;
-                selectedTab = "Cactbot 文字匯入";
+                selectedTab = "固定時間文字匯入";
             }
             catch (FormatException ex) { staticImportStatus = ex.Message; }
         }
@@ -287,24 +287,25 @@ internal sealed partial class XaiverTimelineEditorPanel
                 anchorIndex = i;
         }
         if (ImGui.Button("新增錨點") && anchors.Count < 300)
-        {
-            var end = anchors.OfType<JsonObject>().FirstOrDefault(a => XaiverTimelineDraft.Flag(a, "IsEndAnchor"));
-            var index = end is null ? anchors.Count : anchors.IndexOf(end);
-            var before = index > 0 ? anchors[index - 1] as JsonObject : null;
-            var lo = XaiverTimelineDraft.Seconds(before, "Time");
-            var hi = XaiverTimelineDraft.Seconds(end, "Time");
-            if (!double.IsFinite(lo)) lo = 0;
-            if (!double.IsFinite(hi) || hi <= lo) hi = Math.Min(3600, lo + 20);
-            anchors.Insert(index, XaiverTimelineDraft.NewAnchor("新錨點", Math.Round((lo + hi) / 2, 3), "None"));
-            anchorIndex = index;
-            Changed();
-        }
+            Attempt(() =>
+            {
+                var added = draft.InsertFunctionalAnchor("新錨點");
+                anchorIndex = anchors.IndexOf(added);
+                Changed();
+            });
         ImGui.SameLine();
         if (ImGui.Button("依時間排序"))
         {
-            var ordered = anchors.Select(a => a?.DeepClone()).OrderBy(a => XaiverTimelineDraft.Seconds(a as JsonObject, "Time")).ToArray();
-            anchors.Clear(); foreach (var a in ordered) anchors.Add(a);
-            anchorIndex = 0; Changed();
+            var selected = At(anchors, anchorIndex);
+            var ordered = anchors.OrderBy(a =>
+            {
+                var seconds = XaiverTimelineDraft.Seconds(a as JsonObject, "Time");
+                return double.IsFinite(seconds) ? seconds : double.PositiveInfinity;
+            }).ToArray();
+            anchors.Clear();
+            foreach (var anchor in ordered) anchors.Add(anchor);
+            anchorIndex = selected is not null ? Math.Max(0, anchors.IndexOf(selected)) : 0;
+            Changed();
         }
     }
 
@@ -322,7 +323,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 XaiverTimelineDraft.Enabled(anchor) && !XaiverTimelineDraft.Flag(anchor, "IsEndAnchor");
             ImGui.BeginDisabled(fixedStart);
             Number(anchor, "Time", "時間（秒）", 0);
-            Boolean(anchor, "Enabled", "啟用錨點", true);
+            EnabledCheckbox(anchor, "啟用錨點");
             Boolean(anchor, "IsPhaseAnchor", "階段錨點");
             Boolean(anchor, "IsEndAnchor", "結束錨點");
             if (Object(anchor, "Sync") is { } sync)
@@ -375,13 +376,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.PushID("entryFields");
         EditText(entry, "Name", "行為組名稱");
         Number(entry, "Offset", "相對錨點偏移（秒）", 0);
-        var enabled = XaiverTimelineDraft.Enabled(entry);
-        if (ImGui.Checkbox("啟用行為組", ref enabled))
-        {
-            entry["Enabled"] = enabled;
-            if (entry.ContainsKey("IsEnabled")) entry["IsEnabled"] = enabled;
-            Changed();
-        }
+        EnabledCheckbox(entry, "啟用行為組");
         var link = Text(entry, "StartAnchorGuid");
         var current = anchors.OfType<JsonObject>().FirstOrDefault(a => XaiverTimelineDraft.SameGuid(Text(a, "Guid"), link));
         if (ImGui.BeginCombo("起始錨點", current is null ? "請選擇錨點" : Text(current, "Name")))
@@ -469,7 +464,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawRelativeMarks(JsonArray entries, JsonArray anchors, double start, double end)
     {
-        var span = XaiverTimelineRuler.ExactOffsetMs(end - start);
+        var span = XaiverTimelineRuler.SpanMs(start, end);
         var anchorId = Text(At(anchors, anchorIndex), "Guid");
         if (displayedRegion != anchorId || resetRegionScroll)
         {
@@ -547,7 +542,9 @@ internal sealed partial class XaiverTimelineEditorPanel
         if ((entry["EntryGroup"] ?? entry["EntryGroupDef"]) is JsonObject group)
         {
             ImGui.PushID(entryIndex);
-            var node = ReferenceEquals(selectedNodeGroup, group) ? selectedNode ?? group : group;
+            var node = ReferenceEquals(selectedNodeGroup, group) && selectedNode is { } selection &&
+                XaiverTimelineDraft.ContainsNode(group, selection) ? selection : group;
+            selectedNode = node;
             DrawNodeProperties(node);
             ImGui.PopID();
         }
@@ -709,7 +706,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         var kind = Text(node, "Type").ToLowerInvariant();
         ImGui.TextUnformatted($"{Text(node, "Name")} [{KindLabel(kind)}]");
         EditText(node, "Name", "節點名稱");
-        Boolean(node, "Enabled", "啟用節點", true);
+        EnabledCheckbox(node, "啟用節點");
         switch (kind)
         {
             case "delay": Number(node, "DelayMs", "延遲（毫秒）", 1000); break;
@@ -951,6 +948,14 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!double.IsFinite(value)) value = fallback;
         if (ImGui.InputDouble(label, ref value) && double.IsFinite(value)) { row[key] = value; Changed(EditGroup(label)); }
     }
+    private void EnabledCheckbox(JsonObject row, string label)
+    {
+        var enabled = XaiverTimelineDraft.Enabled(row);
+        if (!ImGui.Checkbox(label, ref enabled)) return;
+        XaiverTimelineDraft.SetEnabled(row, enabled);
+        Changed();
+    }
+
     private void Boolean(JsonObject row, string key, string label, bool fallback = false)
     {
         var value = row[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;

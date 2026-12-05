@@ -74,6 +74,8 @@ internal static class XaiverTimelineDraftTests
         sync.Remove("ActionId");
         Reject(() => draft.Validate(), "CastStart");
 
+        CheckDraftIntegrity();
+
         var opener = XaiverTimelineDraft.NewOpener();
         if (opener.Format != XaiverTimelineDraftFormat.Opener || opener.Validate().ExecutesOpener)
             throw new Exception("A new native opener draft must default to hints only.");
@@ -92,6 +94,61 @@ internal static class XaiverTimelineDraftTests
         slot["gcdSeconds"] = 1.5;
         Reject(() => opener.Validate(), "最多 1 筆");
         Console.WriteLine("PASS: native timeline drafts, PTL groups/windows, format checks, opener fixtures and round-trip.");
+    }
+
+    private static void CheckDraftIntegrity()
+    {
+        if (XaiverTimelineRuler.SpanMs(.0004, .0006) != 1 ||
+            XaiverTimelineRuler.SpanMs(.0006, .0014) != -1)
+            throw new Exception("Ruler must compute intervals from the same rounded anchors as playback.");
+
+        var draft = XaiverTimelineDraft.NewPtl();
+        var anchors = (JsonArray)draft.Root["Anchors"]!;
+        var entries = (JsonArray)draft.Root["Entries"]!;
+        var end = (JsonObject)anchors[1]!;
+        end["Time"] = .001;
+        Reject(() => draft.InsertFunctionalAnchor("invalid duplicate"), "沒有可插入");
+        if (anchors.Count != 2) throw new Exception("Failed insertion must not alter the draft.");
+        end["Time"] = .003;
+        var between = draft.InsertFunctionalAnchor("valid interior");
+        if (!ReferenceEquals(anchors[1], between) || XaiverTimelineDraft.Seconds(between, "Time") != .001)
+            throw new Exception("An inserted functional anchor must be strictly inside the interval.");
+
+        var firstEntry = (JsonObject)entries[0]!;
+        firstEntry["Offset"] = -.0001;
+        Reject(() => draft.Validate(), "偏移");
+        firstEntry["Offset"] = 0;
+
+        var node = (JsonObject)firstEntry["EntryGroup"]!;
+        draft.AddEntry(XaiverTimelineDraft.Text((JsonObject)anchors[0]!, "Guid"), "仍可播放");
+        node["IsEnabled"] = false;
+        if (draft.Validate().Evaluate(0, []).Count != 1)
+            throw new Exception("Legacy inactive node must not execute a cue.");
+        XaiverTimelineDraft.SetEnabled(node, true);
+        if (!XaiverTimelineDraft.Flag(node, "IsEnabled") || draft.Validate().Evaluate(0, []).Count != 2)
+            throw new Exception("Re-enabling a legacy node must update both enabled keys.");
+
+        between["Sync"] = new JsonObject { ["Type"] = "CastStart" };
+        between["IsEnabled"] = false;
+        var disabled = draft.Validate();
+        if (disabled.Evaluate(0, []).Count != 2)
+            throw new Exception("A disabled anchor must not require an active cast rule.");
+        XaiverTimelineDraft.SetEnabled(between, true);
+        Reject(() => draft.Validate(), "CastStart");
+
+        var parent = XaiverTimelineDraft.NewNode("serial");
+        var child = XaiverTimelineDraft.NewNode("action");
+        var children = (JsonArray)parent["Children"]!;
+        children.Add(child);
+        if (!XaiverTimelineDraft.ContainsNode(parent, child)) throw new Exception("Existing child not found.");
+        children.Remove(child);
+        if (XaiverTimelineDraft.ContainsNode(parent, child))
+            throw new Exception("A removed node must no longer be editable from its old group.");
+
+        var imported = XaiverStaticTimelineImport.Parse("1.0005 \"半毫秒\"\n1 \"--SYNC--\"");
+        if (imported.Imported != 1 || imported.Skipped != 1 ||
+            XaiverTimelineDraft.Seconds((JsonObject)imported.Draft.Root["Entries"]![0]!, "Offset") != 1.001)
+            throw new Exception("Static text imports must use Xaiver's time precision and skip case variants of sync markers.");
     }
 
     private static void Reject(Action action, string keyword)
