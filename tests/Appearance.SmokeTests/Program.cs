@@ -67,6 +67,28 @@ foreach (var look in appearances)
 }
 Console.WriteLine("PASS: bounded surface density and text contrast on dark and light reference backgrounds.");
 
+foreach (var theme in AppearanceCatalog.Looks)
+{
+    foreach (var accent in new uint[] { 0, 0xFFFFFF, 0x000001, 0xF4BA11, 0x174FB2 })
+    {
+        var look = AppearanceCatalog.ResolveDisplay(theme.Name, AppearanceCatalog.Original, accent);
+        var palette = XaiverQueuePalette.Resolve(look, .55f);
+        foreach (var bg in new[] { XaiverSurfaceStyle.Composite(palette.CardFill, XaiverColor.Black, palette.CardFill.A),
+            XaiverSurfaceStyle.Composite(palette.CardFill, XaiverColor.White, palette.CardFill.A) })
+            foreach (var ink in new[] { palette.CardText, palette.CardCaption })
+                if (XaiverColor.ContrastRatio(ink, bg) < 4.5f)
+                    throw new InvalidOperationException($"Queue card text lacks contrast for {theme.Name}, accent {accent:X6}.");
+        foreach (var ink in new[] { palette.Label, palette.Value, palette.Attention })
+            if (XaiverColor.ContrastRatio(ink, palette.TileFill) < 4.5f)
+                throw new InvalidOperationException($"Queue row text lacks contrast for {theme.Name}, accent {accent:X6}.");
+        if (palette.CardFill.R != look.SecondaryBackground.R || palette.TileFill != look.TertiaryBackground ||
+            palette.Border != look.Separator)
+            throw new InvalidOperationException($"Queue palette stopped following the selected theme: {theme.Name}.");
+    }
+}
+Console.WriteLine("PASS: queue palette follows all 30 presets and maintains contrast with custom accents.");
+
+
 var terms = XaiverRoleLab.Jobs.Select(x => x.Code)
     .Concat(Enum.GetNames<XaiverMachinistIntent>())
     .Concat(Enum.GetNames<XaiverDecisionLane>())

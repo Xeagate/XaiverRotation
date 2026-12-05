@@ -43,3 +43,28 @@ internal sealed record XaiverLook(
     public float ControlHeight => 33f;
     public float MinHit => 24f;
 }
+
+
+/// <summary>Resolve queue colors from the same live palette as the surrounding windows.</summary>
+internal readonly record struct XaiverQueuePalette(
+    XaiverColor CardFill, XaiverColor Border, XaiverColor TileFill, XaiverColor CardText,
+    XaiverColor CardCaption, XaiverColor Label, XaiverColor Value, XaiverColor Attention, XaiverColor UsedSlot)
+{
+    internal static XaiverQueuePalette Resolve(XaiverLook look, float opacity)
+    {
+        var fill = Math.Clamp(opacity, .90f, 1f);
+        var card = look.SecondaryBackground.WithAlpha(fill);
+        var tile = look.TertiaryBackground.WithAlpha(1f);
+        bool CardReadable(XaiverColor ink) =>
+            XaiverColor.ContrastRatio(ink, XaiverSurfaceStyle.Composite(card, XaiverColor.Black, card.A)) >= 4.5f &&
+            XaiverColor.ContrastRatio(ink, XaiverSurfaceStyle.Composite(card, XaiverColor.White, card.A)) >= 4.5f;
+        bool TileReadable(XaiverColor ink) => XaiverColor.ContrastRatio(ink, tile) >= 4.5f;
+        if (!CardReadable(XaiverColor.Black) && !CardReadable(XaiverColor.White))
+            card = card.WithAlpha(1f);
+        var cardText = CardReadable(look.Label) ? look.Label : CardReadable(XaiverColor.Black) ? XaiverColor.Black : XaiverColor.White;
+        var value = TileReadable(look.Label) ? look.Label : TileReadable(XaiverColor.Black) ? XaiverColor.Black : XaiverColor.White;
+        return new(card, look.Separator, tile, cardText, CardReadable(look.SecondaryLabel) ? look.SecondaryLabel : cardText,
+            TileReadable(look.SecondaryLabel) ? look.SecondaryLabel : value, value,
+            TileReadable(look.Accent) ? look.Accent : value, XaiverColor.Lerp(tile, look.Accent, .46f));
+    }
+}

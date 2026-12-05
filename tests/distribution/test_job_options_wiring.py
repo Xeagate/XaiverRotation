@@ -67,3 +67,15 @@ class JobOptionsWiringTests(unittest.TestCase):
         self.assertIn("if (!RotationControlsVisible &&", plugin)
         self.assertIn("if (!visible && autoRotation.IsEnabled && !RotationControlsVisible &&", plugin)
         self.assertIn("if (!RotationControlsVisible)\n            statusWindow.IsOpen = true;", plugin)
+
+
+    def test_only_job_skill_page_supports_double_click_disable(self):
+        panel = self.read("XaiverSkillPanel.cs")
+        status = self.read("StatusWindow.cs")
+        self.assertEqual(status.count("quickDisable: true"), 1)
+        self.assertIn("bool quickDisable = false", panel)
+        self.assertIn("enabled && doubleClick && previousIconPress == skill.Id", panel)
+        self.assertIn("ImGui.IsItemClicked(ImGuiMouseButton.Left)", panel)
+        self.assertIn("SetSkill(config, rotation, job, live, id, false)", panel)
+        self.assertIn("SetSkill(config, rotation, job, live, selected.Id, enabled)", panel)
+        self.assertIn("if (ImGui.Button(hasIcon", panel)

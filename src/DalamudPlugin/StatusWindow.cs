@@ -343,7 +343,7 @@ internal sealed class StatusWindow : Window
         if (manualQueue && !configuration.ManualMacroQueue)
             ImGui.TextDisabled("目前無法開啟，已保留原本的操作。");
         ImGui.Separator();
-        XaiverQueuePanel.Draw(autoRotation);
+        XaiverQueuePanel.Draw(autoRotation, appearance);
     }
 
     private static void DrawSectionNavIcon(ImDrawListPtr draw, int index, Vector2 center, float size, uint ink)
@@ -474,7 +474,7 @@ internal sealed class StatusWindow : Window
         ControlWidgets.GcdBar();
         if (ImGui.Button("顯示／隱藏技能 HUD")) ToggleHud?.Invoke();
         ImGui.Separator();
-        skillPanel.Draw(configuration, autoRotation);
+        skillPanel.Draw(configuration, autoRotation, quickDisable: true);
         if (ImGui.CollapsingHeader("最近送出的技能")) ControlWidgets.DrawTrace(compact: false);
     }
 
