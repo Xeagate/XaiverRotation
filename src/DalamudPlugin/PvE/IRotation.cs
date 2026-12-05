@@ -14,6 +14,8 @@ internal interface IRotation
     bool AllowsTargetless => false;
     bool Halted => false;
     bool Start(XaiverRotationActivation activation);
+    // Only the selector flag may change; false defers it until the current native sequence is safe.
+    bool TrySetAreaMode(bool areaMode);
     void Update(IPlayerCharacter player, IBattleNpc? enemy);
     void Stop(string reason);
 }

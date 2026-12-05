@@ -21,6 +21,16 @@ internal sealed class MachinistAutoRotation : IRotation
         return IsRunning;
     }
 
+    bool IRotation.TrySetAreaMode(bool areaMode)
+    {
+        if (openerStep != XaiverMachinistOpener.Done || KeepTargetForWildfire ||
+            hyperchargePendingUntil > Environment.TickCount64 || Plugin.JobGauges.Get<MCHGauge>().IsOverheated)
+            return false;
+        AreaMode = areaMode;
+        nextAreaSample = 0;
+        return true;
+    }
+
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)
     {
         if (enemy is not null) Update(player, enemy);

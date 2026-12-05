@@ -23,6 +23,41 @@ internal sealed class MeleeAutoRotation : IRotation
         if (enemy is not null) Update(player, enemy);
     }
 
+    unsafe bool IRotation.TrySetAreaMode(bool areaMode)
+    {
+        if (area == areaMode) return true;
+        if (Plugin.ObjectTable.LocalPlayer is not { } actor) return false;
+
+        bool HasOwnStatus(uint row) => actor.StatusList.Any(status => status.StatusId == row &&
+            status.SourceId == actor.EntityId && float.IsFinite(status.RemainingTime) && status.RemainingTime > 0);
+        switch (job)
+        {
+            case 20 when HasOwnStatus(110): // Perfect Balance
+            case 39 when HasOwnStatus(XaiverReaperPolicy.Enshrouded) || HasOwnStatus(XaiverReaperPolicy.SoulReaver) ||
+                         HasOwnStatus(XaiverReaperPolicy.Executioner) || Plugin.JobGauges.Get<RPRGauge>().LemureShroud > 0:
+                return false;
+            case 30:
+                var manager = ActionManager.Instance();
+                if (KeepTargetForMudra || tcjPendingUntil > Environment.TickCount64 ||
+                    kassatsuPendingUntil > Environment.TickCount64 || HasOwnStatus(496) || HasOwnStatus(497) ||
+                    HasOwnStatus(XaiverNinjaTenChiJin.ActiveStatus) || manager == null ||
+                    rows.TryGetValue("Ninjutsu", out var ninjutsu) && manager->GetAdjustedActionId(ninjutsu) != ninjutsu)
+                    return false;
+                break;
+            case 34 when HasOwnStatus(1233) || HasOwnStatus(2959): // A committed Meikyo/Ogi sequence.
+                return false;
+            case 41:
+                var viper = Plugin.JobGauges.Get<VPRGauge>();
+                if (HasOwnStatus(3670) || viper.AnguineTribute > 0 || viper.SerpentCombo != 0 ||
+                    viper.DreadCombo is DreadCombo.Dreadwinder or DreadCombo.HuntersCoil or DreadCombo.SwiftskinsCoil or
+                        DreadCombo.PitOfDread or DreadCombo.HuntersDen or DreadCombo.SwiftskinsDen)
+                    return false;
+                break;
+        }
+        area = areaMode;
+        return true;
+    }
+
     private const ulong Self = 0xE000_0000;
     private readonly Dictionary<string, uint> rows = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> unlockLevels = new(StringComparer.Ordinal);
@@ -57,7 +92,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private bool awaitingSuitonStatus;
     private ulong tcjTarget;
     private long tcjPendingUntil;
-    private long kassatsuPendingUntil;
+    private long kassatsuPendingUntil, kassatsuSpendPendingUntil;
+    private bool mudraPowered;
     private uint tcjLastSubmitted;
     private bool tcjArea;
     internal bool KeepTargetForMudra => mudra != XaiverMudraProgress.Inactive || tcjTarget != 0;
@@ -141,7 +177,8 @@ internal sealed class MeleeAutoRotation : IRotation
         mudraTarget = 0;
         ClearSuitonBurst();
         ClearTenChiJin();
-        kassatsuPendingUntil = 0;
+        kassatsuPendingUntil = kassatsuSpendPendingUntil = 0;
+        mudraPowered = false;
         IsHalted = false;
         Status = "已啟動近戰自動循環（預覽）。";
         return true;
@@ -154,7 +191,8 @@ internal sealed class MeleeAutoRotation : IRotation
         mudraTarget = 0;
         ClearSuitonBurst();
         ClearTenChiJin();
-        kassatsuPendingUntil = 0;
+        kassatsuPendingUntil = kassatsuSpendPendingUntil = 0;
+        mudraPowered = false;
         IsHalted = false;
     }
 
@@ -346,6 +384,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     suitonBurstUntil = now + 3500;
                     awaitingSuitonStatus = true;
                 }
+                if (mudraPowered) kassatsuSpendPendingUntil = now + 900;
+                mudraPowered = false;
                 mudra = XaiverMudraProgress.Inactive;
                 mudraTarget = 0;
             }
@@ -686,7 +726,9 @@ internal sealed class MeleeAutoRotation : IRotation
                     return First(chooseArmor ? Finisher("Armor Crush") : default, Finisher("Aeolian Edge"),
                         ninja.Kazematoi < 4 ? Finisher("Armor Crush") : default);
                 }
-                bool manualMudra = Remaining(496) > 0;
+                var manualMudra = Remaining(496) > 0 ||
+                    rows.TryGetValue("Ninjutsu", out var neutralNinjutsu) &&
+                    m->GetAdjustedActionId(neutralNinjutsu) != neutralNinjutsu;
                 if (manualMudra) return;
                 var kassatsuRoute = actor.Level >= 76
                     ? area ? XaiverMudraRoute.Goka : XaiverMudraRoute.Hyosho
@@ -703,26 +745,34 @@ internal sealed class MeleeAutoRotation : IRotation
                 var standardRoute = !Known("Chi") ? XaiverMudraRoute.Fuma : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
                 var paidRoute = CanBeginRoute(standardRoute) ? standardRoute : XaiverMudraRoute.Fuma;
                 rows.TryGetValue("Ten", out var tenRow);
-                var charges = tenRow != 0 && Known("Ten") && m->GetAdjustedActionId(tenRow) == tenRow
-                    ? (int)m->GetCurrentCharges(tenRow) : 0;
+                var adjustedTen = tenRow != 0 ? m->GetAdjustedActionId(tenRow) : 0;
+                var charges = Known("Ten") && XaiverMeleeLivePolicy.IsVerifiedMudraId("Ten", adjustedTen)
+                    ? Math.Clamp((int)m->GetCurrentCharges(adjustedTen), 0, 2) : 0;
                 float? NextMudraRefill()
                 {
                     if (charges != 1) return null;
                     var sharedGcdGroup = m->GetRecastGroup((int)ActionType.Action, referenceId);
+                    var chargeSeconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, adjustedTen) / 1000f;
+                    if (chargeSeconds is < 19.5f or > 20.5f) chargeSeconds = 20;
                     float? ReadChargeGroup(int group)
                     {
                         if (group < 0 || group == sharedGcdGroup) return null;
                         var timer = m->GetRecastGroupDetail(group);
                         return timer != null && timer->IsActive
-                            ? XaiverNinjaBurstPolicy.MudraRefillSeconds(timer->Total, timer->Elapsed) : null;
+                            ? XaiverNinjaBurstPolicy.MudraRefillSeconds(timer->Total, timer->Elapsed, chargeSeconds) : null;
                     }
-                    return ReadChargeGroup(m->GetRecastGroup((int)ActionType.Action, tenRow)) ??
+                    return ReadChargeGroup(m->GetRecastGroup((int)ActionType.Action, adjustedTen)) ??
+                        ReadChargeGroup(m->GetAdditionalRecastGroup(ActionType.Action, adjustedTen)) ??
+                        ReadChargeGroup(m->GetRecastGroup((int)ActionType.Action, tenRow)) ??
                         ReadChargeGroup(m->GetAdditionalRecastGroup(ActionType.Action, tenRow));
                 }
-                var nextGcdOpportunity = gcd ? ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f : remaining;
+                var ninjaGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f;
                 var mudraPressure = CanBeginRoute(paidRoute) &&
-                    XaiverNinjaBurstPolicy.HasMudraChargePressure(charges, NextMudraRefill(), nextGcdOpportunity);
-                bool kassatsuActive = Remaining(497) > 0;
+                    XaiverNinjaBurstPolicy.HasMudraChargePressure(charges, NextMudraRefill(), gcd ? 0 : remaining, ninjaGcd);
+                var kassatsuSeconds = Remaining(497);
+                bool kassatsuActive = kassatsuSeconds > 0;
+                if (!kassatsuActive) kassatsuSpendPendingUntil = 0;
+                else if (now < kassatsuSpendPendingUntil) return; // Don't reuse a spent but still visible free proc.
                 if (kassatsuActive) kassatsuPendingUntil = 0;
                 var kassatsuPending = now < kassatsuPendingUntil;
                 bool kassatsuRouteEnabled = CanBeginRoute(kassatsuRoute);
@@ -748,11 +798,15 @@ internal sealed class MeleeAutoRotation : IRotation
                 var shadowRoute = area && CanBeginRoute(XaiverMudraRoute.Huton)
                     ? XaiverMudraRoute.Huton : XaiverMudraRoute.Suiton;
                 bool canAlignStrike = trick.IsValid && CanBeginRoute(shadowRoute);
-                bool setupSuiton = suitonBurstTarget == 0 && XaiverMeleeLivePolicy.CanBeginSuiton(
+                bool setupSuiton = suitonBurstTarget == 0 && (XaiverMeleeLivePolicy.CanBeginSuiton(
                     CanBeginRoute(shadowRoute), trick.IsValid, shadowWalker > 0, kassatsuActive,
-                    trickRecastActive, trickLeft);
+                    trickRecastActive, trickLeft) || mudraPressure && canAlignStrike && shadowWalker <= 0 &&
+                    !kassatsuActive && !kassatsuPending && trickRecastActive && trickLeft is > 0 and <= 15);
                 var ninjaBurst = Math.Max(Remaining(XaiverNinjaTenChiJin.TrickStatus, onTarget: true),
                     Remaining(XaiverNinjaTenChiJin.KunaiStatus, onTarget: true));
+                var usePoweredMudra = kassatsuRouteEnabled && XaiverNinjaBurstPolicy.ShouldSpendKassatsu(
+                    kassatsuSeconds, ninjaBurst, trick.IsValid && shadowForTarget && near,
+                    trickRecastActive ? trickLeft : 0, ninjaGcd);
                 var kassatsuWindow = XaiverNinjaBurstPolicy.CanUseKassatsu(canAlignStrike, shadowForTarget, ninjaBurst);
                 var kassatsu = !mudraPressure && !kassatsuActive && !kassatsuPending && kassatsuCanAutoStart && kassatsuWindow &&
                     distance <= XaiverNinjaTenChiJin.MaxTargetDistance ? Around("Kassatsu") : default;
@@ -781,12 +835,12 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 if (gcd)
                 {
-                    ActionChoice NinjaProcFillers() => near && !setupSuiton && !(kassatsuActive && kassatsuRouteEnabled)
+                    ActionChoice NinjaProcFillers() => near && !setupSuiton && !usePoweredMudra
                         ? First(Target("Fleeting Raiju"), Target("Phantom Kamaitachi")) : default;
-                    action = mudraPressure ? default : NinjaProcFillers();
-                    var route = kassatsuActive && kassatsuRouteEnabled ? kassatsuRoute :
+                    action = mudraPressure && !kassatsuActive ? default : NinjaProcFillers();
+                    var route = usePoweredMudra ? kassatsuRoute :
                         setupSuiton ? shadowRoute : (mudraPressure ? paidRoute : standardRoute);
-                    bool powered = kassatsuActive && route == kassatsuRoute && kassatsuRouteEnabled;
+                    bool powered = usePoweredMudra;
                     var starter = XaiverMeleeLivePolicy.MudraStarter(route);
                     var input = MudraInput(starter);
                     var jutsu = Resolve(m, "Ninjutsu", []);
@@ -795,13 +849,15 @@ internal sealed class MeleeAutoRotation : IRotation
                             suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker, trickRecastActive),
                         mudraPressure, shadowWalker);
                     var holdPlainMudraForKassatsu = kassatsuPending || (!setupSuiton && kassatsu.IsValid);
-                    if (!action.IsValid && !holdMudraForStrike && !holdPlainMudraForKassatsu && (!kassatsuActive || powered) &&
+                    if (!action.IsValid && (!holdMudraForStrike || powered) && !holdPlainMudraForKassatsu &&
+                        (!kassatsuActive || powered) &&
                         CanBeginRoute(route) && jutsu.IsValid && input.IsValid &&
                         XaiverNinjaBurstPolicy.CanSpendMudra(charges, canAlignStrike, setupSuiton, powered, ninjaBurst, mudraPressure) &&
                         m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0 &&
                         Submit(m, input, XaiverNinjaBurstPolicy.AfterInputMilliseconds))
                     {
                         mudraRoute = route;
+                        mudraPowered = powered;
                         mudra = route == XaiverMudraRoute.Fuma ? XaiverMudraProgress.AwaitingSingle : XaiverMudraProgress.AwaitingFirst;
                         mudraStart = now;
                         mudraTarget = enemy;

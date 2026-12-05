@@ -26,6 +26,7 @@ internal sealed class FloatingControlWindow : Window
     private static uint WithOpacity(uint color, float alpha) =>
         (color & 0x00FFFFFFu) | ((uint)MathF.Round(Math.Clamp(alpha, 0, 1) * 255) << 24);
 
+    private static readonly string[] AreaChoices = ["不打群體", "打群體"];
     private static readonly string[] Modes = ["自動", "手動", "關閉"];
     private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
@@ -81,7 +82,6 @@ internal sealed class FloatingControlWindow : Window
         var left = ImGui.GetCursorPosX();
         var top = ImGui.GetCursorPosY() + layout.ContentTopInset(ImGui.GetWindowSize().Y);
         ImGui.SetCursorPosY(top);
-        var railTop = collapsed ? top : layout.RailTop(top + layout.HeaderHeight);
         if (collapsed)
         {
             DrawCompactRow(layout);
@@ -91,7 +91,10 @@ internal sealed class FloatingControlWindow : Window
         DrawExpandedHeader(layout);
         if (IsOpen && !configuration.FloatingControlCollapsed)
         {
-            ImGui.SetCursorPos(new Vector2(left, railTop));
+            var headerBottom = top + layout.HeaderHeight;
+            ImGui.SetCursorPos(new Vector2(left, layout.AreaRailTop(headerBottom)));
+            DrawAreaModes(layout, ImGui.GetContentRegionAvail().X);
+            ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));
             DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true);
         }
     }
@@ -319,10 +322,59 @@ internal sealed class FloatingControlWindow : Window
             DrawCentered("X", center, Lavender);
     }
 
+    private void DrawAreaModes(XaiverFloatingLayout layout, float width)
+    {
+        var job = XaiverRoleLab.Find(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
+        var configured = Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
+            !Plugin.Transitioning && !Plugin.ViewingCutscene &&
+            job.Capability == XaiverJobCapability.ManualStart && configuration.RotationEnabledFor(job.Row);
+        var activeForJob = rotation.IsEnabled && rotation.ActiveJob == job.Row;
+        var mayChange = configured && (!rotation.IsEnabled || activeForJob);
+        var selected = activeForJob ? rotation.AreaMode : configuration.AreaFor(job.Row);
+        var pending = activeForJob ? rotation.PendingAreaMode : null;
+        var scale = layout.Scale;
+        var start = ImGui.GetCursorScreenPos();
+        var height = layout.RailHeight;
+        var end = start + new Vector2(width, height);
+        DrawControlFill(start, end, height * .5f, Palette(0xA4211423u, appearance.Look.SecondaryBackground, .64f), scale);
+        DrawControlRim(start, end, Gold, height * .5f, scale);
+
+        var inset = layout.ModeRailInset;
+        var cellWidth = Math.Max(1, (width - 2 * inset) / AreaChoices.Length);
+        ImGui.BeginDisabled(!mayChange);
+        for (var i = 0; i < AreaChoices.Length; ++i)
+        {
+            if (i > 0) ImGui.SameLine(0, 0);
+            else ImGui.SetCursorPosX(ImGui.GetCursorPosX() + inset);
+            var min = ImGui.GetCursorScreenPos();
+            var max = min + new Vector2(cellWidth, height);
+            var area = i == 1;
+            var label = AreaChoices[i];
+            if (ImGui.InvisibleButton(label + "##AreaMode", new Vector2(cellWidth, height)) &&
+                mayChange && area != (pending ?? selected) && rotation.TryRequestAreaMode(job.Row, area))
+                configuration.SetAreaFor(job.Row, area);
+            var highlight = configured && area == selected;
+            var awaitsApply = configured && pending == area;
+            var hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+            DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, mayChange && hovered, ImGui.IsItemFocused());
+            var color = highlight ? Ink : awaitsApply ? Lavender : MutedInk;
+            if (!mayChange) color = WithOpacity(color, highlight ? .8f : .54f);
+            var text = awaitsApply ? label + "（待套用）" : label;
+            DrawCentered(text, (min + max) * .5f, color, FitLabel(text, cellWidth - 8 * scale, 1.04f));
+            if (hovered)
+            {
+                Tooltip(!mayChange ? "需要已啟用 PvE 循環的職業。"
+                    : awaitsApply ? "等待目前的連段、技能或時間軸起手結束後套用。"
+                    : area ? "允許目前職業使用群體循環技能，仍依各技能的適用條件判定。"
+                    : "目前職業改用單體循環。不會啟動或切換自動／手動。");
+            }
+        }
+        ImGui.EndDisabled();
+    }
+
     private void DrawModes(XaiverFloatingLayout layout, float width, bool expanded = false)
     {
         var scale = layout.Scale;
-        var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
         var height = layout.RailHeight;
         var end = start + new Vector2(width, height);
@@ -345,27 +397,7 @@ internal sealed class FloatingControlWindow : Window
                 else startRotation(mode == XaiverFloatingMode.Auto);
             }
             var highlight = mode == selected;
-            if (highlight || ImGui.IsItemHovered() || ImGui.IsItemFocused())
-            {
-                var pillMin = min + new Vector2(2 * scale, inset);
-                var pillMax = max - new Vector2(2 * scale, inset);
-                var highlightBackground = XaiverColor.Lerp(appearance.Look.TertiaryBackground, appearance.Look.Accent, .40f);
-                var fill = highlight
-                    ? Palette(0xDB864C73u, highlightBackground, .86f)
-                    : Palette(0x99413244, appearance.Look.Fill, .58f);
-                if (highlight)
-                    DrawControlFill(pillMin, pillMax, height * .5f, fill, scale);
-                else
-                    draw.AddRectFilled(pillMin, pillMax, fill, height * .5f);
-                if (highlight)
-                {
-                    Outline(pillMin - new Vector2(scale), pillMax + new Vector2(scale), Palette(0x887F3CF0, appearance.Look.Accent, .43f), height * .5f, 3 * scale);
-                    Outline(pillMin, pillMax, Palette(0xFFF388E9, appearance.Look.Accent, .95f), height * .5f, 1.4f * scale);
-                    draw.AddLine(new Vector2(pillMin.X + cellWidth * .26f, pillMax.Y - scale),
-                        new Vector2(pillMin.X + cellWidth * .68f, pillMax.Y - scale), Palette(0xAAFAD1FF, appearance.Look.Label, .63f), scale);
-                }
-                else if (ImGui.IsItemFocused()) Outline(pillMin, pillMax, Lavender, height * .5f);
-            }
+            DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, ImGui.IsItemHovered(), ImGui.IsItemFocused());
             var center = (min + max) * .5f;
             var color = highlight ? Ink : MutedInk;
             var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, expanded ? 1.04f : 1);
@@ -389,6 +421,33 @@ internal sealed class FloatingControlWindow : Window
                 };
                 Tooltip(highlight && mode != XaiverFloatingMode.Off ? $"{rotation.Status}\n{help} 離開戰鬥不會施放。" : help);
             }
+        }
+    }
+
+    private void DrawRailSegment(Vector2 min, Vector2 max, float height, float cellWidth, float scale, float inset,
+        bool highlight, bool hovered, bool focused)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        if (highlight || hovered || focused)
+        {
+            var pillMin = min + new Vector2(2 * scale, inset);
+            var pillMax = max - new Vector2(2 * scale, inset);
+            var highlightBackground = XaiverColor.Lerp(appearance.Look.TertiaryBackground, appearance.Look.Accent, .40f);
+            var fill = highlight
+                ? Palette(0xDB864C73u, highlightBackground, .86f)
+                : Palette(0x99413244, appearance.Look.Fill, .58f);
+            if (highlight)
+                DrawControlFill(pillMin, pillMax, height * .5f, fill, scale);
+            else
+                draw.AddRectFilled(pillMin, pillMax, fill, height * .5f);
+            if (highlight)
+            {
+                Outline(pillMin - new Vector2(scale), pillMax + new Vector2(scale), Palette(0x887F3CF0, appearance.Look.Accent, .43f), height * .5f, 3 * scale);
+                Outline(pillMin, pillMax, Palette(0xFFF388E9, appearance.Look.Accent, .95f), height * .5f, 1.4f * scale);
+                draw.AddLine(new Vector2(pillMin.X + cellWidth * .26f, pillMax.Y - scale),
+                    new Vector2(pillMin.X + cellWidth * .68f, pillMax.Y - scale), Palette(0xAAFAD1FF, appearance.Look.Label, .63f), scale);
+            }
+            else if (focused) Outline(pillMin, pillMax, Lavender, height * .5f);
         }
     }
 

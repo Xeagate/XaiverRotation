@@ -1,3 +1,4 @@
+using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using System;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -13,6 +14,14 @@ internal sealed class RangedAutoRotation : IRotation
     {
         runtimeArea = activation.Area;
         return Start(activation.Job);
+    }
+
+    bool IRotation.TrySetAreaMode(bool areaMode)
+    {
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == 38 && Plugin.JobGauges.Get<DNCGauge>().IsDancing)
+            return false;
+        runtimeArea = areaMode;
+        return true;
     }
 
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)

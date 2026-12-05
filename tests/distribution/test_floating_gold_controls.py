@@ -20,7 +20,7 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("Flags &= ~lockedFlags", src)
         self.assertIn("configuration.FloatingControlLocked = !configuration.FloatingControlLocked;", src)
 
-    def test_own_translucent_panels_cover_both_rows(self):
+    def test_own_translucent_panels_cover_all_rows(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
         self.assertIn("DrawFrame(layout)", src)
         self.assertIn("DrawControlFill", src)
@@ -41,7 +41,7 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("drag.WasDragged", compact)
         self.assertNotIn("VersionLabel", compact)
         self.assertNotIn('Pill("設定##Settings"', compact)
-        self.assertIn("var railTop = collapsed ? top", src)
+        self.assertNotIn("DrawAreaModes(", row)
 
 
     def test_smaller_utility_glyphs_keep_independent_click_regions(self):
@@ -76,5 +76,50 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("ImGui.SameLine(0, layout.Gap);", src)
         self.assertIn('ImGui.InvisibleButton("XaiverRotation##Move"', src)
         self.assertIn("var side = layout.ExpandedArtworkSide;", src)
-        self.assertIn("ImGui.SetCursorPos(new Vector2(left, railTop));", src)
+        self.assertIn("ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));", src)
         self.assertIn("DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true)", src)
+
+    def test_expanded_area_switch_uses_current_job_preset_without_starting_rotation(self):
+        root = Path(__file__).parents[2]
+        src = (root / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
+        draw = src.split("public override void Draw()", 1)[1].split("private void DrawFrame(", 1)[0]
+        area = src.split("private void DrawAreaModes(", 1)[1].split("private void DrawModes(", 1)[0]
+        config = (root / "src/DalamudPlugin/Configuration.cs").read_text()
+        runtime = (root / "src/DalamudPlugin/PvE/CombatAutoRotation.cs").read_text()
+        request = runtime.split("internal bool TryRequestAreaMode(", 1)[1].split("private unsafe void ApplyPendingAreaMode(", 1)[0]
+        apply = runtime.split("private unsafe void ApplyPendingAreaMode(", 1)[1].split("private bool ActivateSession(", 1)[0]
+        plugin = (root / "src/DalamudPlugin/Plugin.cs").read_text()
+        self.assertLess(draw.index("DrawCompactRow(layout);"), draw.index("DrawAreaModes("))
+        self.assertLess(draw.index("DrawAreaModes("), draw.index("DrawModes("))
+        self.assertIn('"不打群體", "打群體"', src)
+        self.assertIn("Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId", area)
+        self.assertIn("!Plugin.ClientState.IsPvP", area)
+        self.assertIn("configuration.RotationEnabledFor(job.Row)", area)
+        self.assertIn("mayChange = configured && (!rotation.IsEnabled || activeForJob);", area)
+        self.assertIn("? rotation.AreaMode", area)
+        self.assertIn(": configuration.AreaFor(job.Row);", area)
+        self.assertIn("activeForJob ? rotation.PendingAreaMode", area)
+        self.assertIn('"（待套用）"', area)
+        self.assertIn("mayChange && area != (pending ?? selected)", area)
+        self.assertIn("rotation.TryRequestAreaMode(job.Row, area)", area)
+        self.assertIn("configuration.SetAreaFor(job.Row, area);", area)
+        self.assertIn("AreaModeByJob[job] = area;", config)
+        self.assertIn("autoRotation.Start(Configuration.AreaFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0)", plugin)
+        self.assertNotIn("Start(", area)
+        self.assertNotIn("Stop(", area)
+
+        self.assertIn("if (!IsEnabled) return true;", request)
+        self.assertIn("(job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed", request)
+        self.assertIn("areaMode == area ? null : areaMode", request)
+        self.assertIn("timelineOwnsActions || Plugin.TimelineExecutor.Active", apply)
+        self.assertIn("Plugin.TimelinePlayback.IsArmed", apply)
+        self.assertIn("manager->ActionQueued", apply)
+        self.assertIn("actor.IsCasting", apply)
+        self.assertIn("!executor.TrySetAreaMode(requested)", apply)
+        self.assertIn("area = requested;", apply)
+        for disallowed in ("Start(", "Stop(", "mode.Select(", "ResetSession("):
+            self.assertNotIn(disallowed, request)
+            self.assertNotIn(disallowed, apply)
+        for role in ("Caster", "Healer", "Machinist", "Melee", "Ranged", "Tank"):
+            adapter = (root / f"src/DalamudPlugin/PvE/{role}AutoRotation.cs").read_text()
+            self.assertIn("bool IRotation.TrySetAreaMode(bool areaMode)", adapter)

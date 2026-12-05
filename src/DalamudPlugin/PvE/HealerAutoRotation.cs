@@ -63,6 +63,14 @@ internal sealed class HealerAutoRotation : IRotation
     private long cardDrawPendingUntil;
     public string Status { get; private set; } = "關閉";
 
+    bool IRotation.TrySetAreaMode(bool areaMode)
+    {
+        if (job == 40u && (sagePreparation.AwaitingConfirmation || sagePreparation.OwnsPreparation))
+            return false;
+        area = areaMode;
+        return true;
+    }
+
     public bool Start(uint selectedJob, bool areaMode)
     {
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Healer } rules) return false;

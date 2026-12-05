@@ -4,6 +4,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Enums;
 using XaiverRotation.Engine;
+using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace Xaiver.Dalamud;
 
@@ -25,6 +26,7 @@ internal sealed class CombatAutoRotation
     private ulong suspendedEnemy;
     private ulong timelineEnemy;
     private bool area;
+    private bool? pendingAreaMode;
     private bool waitingForTarget;
     private bool supportSession;
     private long nextAutoSelection;
@@ -42,6 +44,7 @@ internal sealed class CombatAutoRotation
 
     public bool IsRunning => session.IsValid || supportSession;
     public bool AreaMode => area;
+    internal bool? PendingAreaMode => pendingAreaMode;
     internal XaiverMachinistOpener MachinistOpenerStep => machinist.OpenerStep;
     internal ulong SelectedEncounterTarget => session.Target;
     public uint ActiveJob => IsEnabled ? armed.Job : 0;
@@ -110,6 +113,8 @@ internal sealed class CombatAutoRotation
         if (IsEnabled && armed != context) Stop("已切換角色、職業或區域。");
         if (!IsEnabled)
         {
+            area = areaMode;
+            pendingAreaMode = null;
             recovery.Reset();
             resumePending = false;
             encounterStartedAt = -1;
@@ -122,11 +127,44 @@ internal sealed class CombatAutoRotation
             Plugin.ClearActionHints();
         }
         mode.Select(nextMode);
-        if (!IsRunning) area = areaMode;
         nextAutoSelection = 0;
         nextInitialTargetCheck = 0;
         if (!IsRunning) status = "模式已選擇；等待進入戰鬥。";
         // Update is the only path to arm a job executor. A click never casts or initiates combat.
+    }
+
+    internal bool TryRequestAreaMode(uint job, bool areaMode)
+    {
+        if (ReadArmContext(out var actor, requireAlive: false) is not null || actor is null || actor.ClassJob.RowId != job)
+            return false;
+        // When off, only the caller's persistent job setting changes. No session is selected here.
+        if (!IsEnabled) return true;
+        if ((job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed) return false;
+        pendingAreaMode = areaMode == area ? null : areaMode;
+        return true;
+    }
+
+    private unsafe void ApplyPendingAreaMode(IPlayerCharacter actor, bool timelineOwnsActions)
+    {
+        if (pendingAreaMode is not bool requested ||
+            timelineOwnsActions || Plugin.TimelineExecutor.Active ||
+            (Plugin.TimelinePlayback.Plan?.ExecutesOpener == true && Plugin.TimelinePlayback.IsArmed))
+            return;
+
+        if (activeRotation is { } executor)
+        {
+            var manager = ActionManager.Instance();
+            if (actor.IsCasting || manager == null || manager->ActionQueued ||
+                !float.IsFinite(manager->AnimationLock) || manager->AnimationLock > 0 ||
+                !executor.TrySetAreaMode(requested))
+                return;
+        }
+
+        // Hints may describe a decision made in the previous area mode, but accepted actions,
+        // combat identity, timeline, cooldowns, gauge state and opener progress are untouched.
+        area = requested;
+        pendingAreaMode = null;
+        Plugin.ClearActionHints();
     }
 
     private bool ActivateSession(XaiverAutoRun candidate, IBattleNpc? current)
@@ -230,6 +268,7 @@ internal sealed class CombatAutoRotation
         if (preserveConfirmedWipeCandidate) Plugin.TimelineExecutor.SuspendWipeAuthorization(AutomaticTargeting, AreaMode);
         else Plugin.TimelineExecutor.Forget();
         mode.Select(XaiverFloatingMode.Off);
+        pendingAreaMode = null;
         postCombatStop.Reset();
         armed = default;
         recovery.Reset();
@@ -310,6 +349,7 @@ internal sealed class CombatAutoRotation
                 status = "已復活；重新讀取目前狀態，不重跑起手。";
                 break;
         }
+        ApplyPendingAreaMode(actor, timelineOwnsActions);
         if (alive && inCombat && encounterStartedAt < 0) encounterStartedAt = now;
         if (mode.Observe(inCombat, false) == XaiverRotationPhase.WaitingForCombat)
         {

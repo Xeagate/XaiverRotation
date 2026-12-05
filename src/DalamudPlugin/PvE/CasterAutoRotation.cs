@@ -17,6 +17,14 @@ internal sealed class CasterAutoRotation : IRotation
 
     bool IRotation.Start(XaiverRotationActivation activation) => Start(activation.Job, activation.Area);
 
+    bool IRotation.TrySetAreaMode(bool areaMode)
+    {
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == 35 && Plugin.JobGauges.Get<RDMGauge>().ManaStacks > 0)
+            return false;
+        area = areaMode;
+        return true;
+    }
+
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)
     {
         if (enemy is not null) Update(player, enemy);

@@ -50,12 +50,13 @@ internal static class XaiverNinjaTenChiJinTests
 
         if (XaiverNinjaBurstPolicy.MudraRefillSeconds(20, 18) != 2 ||
             XaiverNinjaBurstPolicy.MudraRefillSeconds(40, 38) != 2 ||
-            XaiverNinjaBurstPolicy.MudraRefillSeconds(40, 2) is not null ||
+            XaiverNinjaBurstPolicy.MudraRefillSeconds(40, 2) != 18 ||
             XaiverNinjaBurstPolicy.MudraRefillSeconds(2.5f, 1) is not null ||
             XaiverNinjaBurstPolicy.MudraRefillSeconds(20, float.NaN) is not null ||
             !XaiverNinjaBurstPolicy.HasMudraChargePressure(2, null, 2.5f) ||
-            !XaiverNinjaBurstPolicy.HasMudraChargePressure(1, 2.7f, 2.5f) ||
-            XaiverNinjaBurstPolicy.HasMudraChargePressure(1, 2.9f, 2.5f) ||
+            !XaiverNinjaBurstPolicy.HasMudraChargePressure(1, 5.1f, 0, 2.5f) ||
+            XaiverNinjaBurstPolicy.HasMudraChargePressure(1, 5.3f, 0, 2.5f) ||
+            !XaiverNinjaBurstPolicy.HasMudraChargePressure(1, 6.1f, 1, 2.5f) ||
             XaiverNinjaBurstPolicy.HasMudraChargePressure(1, null, 2.5f) ||
             XaiverNinjaBurstPolicy.HasMudraChargePressure(0, 0, 2.5f) ||
             !XaiverNinjaBurstPolicy.CanSpendMudra(1, true, false, false, 0, chargePressure: true) ||
@@ -64,6 +65,15 @@ internal static class XaiverNinjaTenChiJinTests
             !XaiverNinjaBurstPolicy.KeepsImminentStrike(true, true, 4.5f) ||
             !XaiverNinjaBurstPolicy.KeepsImminentStrike(true, false, 12))
             throw new Exception("Spend real shared charges before cap without guessing recharge, spending zero, or losing expiring Shadow Walker.");
+
+        if (XaiverNinjaBurstPolicy.ShouldSpendKassatsu(12, 0, true, 3, 2.5f) ||
+            !XaiverNinjaBurstPolicy.ShouldSpendKassatsu(12, 0, true, 8, 2.5f) ||
+            !XaiverNinjaBurstPolicy.ShouldSpendKassatsu(12, 10, true, 3, 2.5f) ||
+            !XaiverNinjaBurstPolicy.ShouldSpendKassatsu(5.1f, 0, true, 0, 2.5f) ||
+            !XaiverNinjaBurstPolicy.ShouldSpendKassatsu(12, 0, false, null, 2.5f) ||
+            XaiverNinjaBurstPolicy.ShouldSpendKassatsu(0, 10, true, 0, 2.5f) ||
+            XaiverNinjaBurstPolicy.ShouldSpendKassatsu(1.24f, 10, true, 0, 2.5f))
+            throw new Exception("Kassatsu may wait for a real burst, but must spend before expiry even with zero paid charges.");
 
         if (!XaiverNinjaBurstPolicy.KeepsSuitonPin(20, 21, 15, false, false) ||
             !XaiverNinjaBurstPolicy.KeepsSuitonPin(20, 21, 0, true, false) ||

@@ -11,13 +11,13 @@ internal static class XaiverFloatingLayoutTests
         var compactScaled = XaiverFloatingLayout.Measure(true, 1.5f, 15, 15, 26, 34, 44);
         var open = XaiverFloatingLayout.Measure(false, 1, 10, 10, 26, 34, 44);
         var scaled = XaiverFloatingLayout.Measure(false, 1.5f, 15, 15, 26, 34, 44);
-        if (open.Minimum.Y is < 95 or > 106 || open.HeaderHeight is < 32 or > 36 ||
+        if (open.Minimum.Y is < 130 or > 145 || open.HeaderHeight is < 32 or > 36 ||
             open.Default.Y != open.Minimum.Y || open.Default.X >= 345 ||
-            compact.Maximum.Y != compact.Minimum.Y || compact.Default.X >= 350 ||
+            compact.Minimum.Y is < 58 or > 63 || compact.Maximum.Y != compact.Minimum.Y || compact.Default.X >= 350 ||
             compact.Maximum.Y >= open.Minimum.Y || compact.HeaderHeight < 32 || compact.ActionWidth < 28 ||
             compact.CompactUtilityGlyphScale >= .8f ||
             MathF.Abs(scaled.Minimum.Y - open.Minimum.Y * 1.5f) > .01f)
-            throw new Exception("The floating panel must fit both complete rows, including invisible hit height and DPI.");
+            throw new Exception("The floating panel must fit all three expanded rows and the compact row, including invisible hit height and DPI.");
 
         var (brand, command) = open.ExpandedHeader(300);
         var (wider, wideCommand) = open.ExpandedHeader(480);
@@ -44,18 +44,20 @@ internal static class XaiverFloatingLayoutTests
         var resizedHeight = layoutHeight + 12;
         var headerBottom = padding + open.ContentTopInset(layoutHeight) + open.HeaderHeight;
         var headerBottomResized = padding + open.ContentTopInset(resizedHeight) + open.HeaderHeight;
+        var areaRailAtMinimum = open.AreaRailTop(headerBottom);
         var railAtMinimum = open.RailTop(headerBottom);
         var railWhenResized = open.RailTop(headerBottomResized);
-        if (railAtMinimum != headerBottom + open.Gap ||
+        if (areaRailAtMinimum != headerBottom + open.Gap ||
+            railAtMinimum != areaRailAtMinimum + open.RailHeight + open.Gap ||
             railAtMinimum + open.RailHeight + open.EdgeClearance + padding > layoutHeight ||
-            railWhenResized - headerBottomResized != open.Gap ||
+            railWhenResized - headerBottomResized != open.RailHeight + 2 * open.Gap ||
             railWhenResized - railAtMinimum != 6 ||
             resizedHeight - railWhenResized - open.RailHeight != padding + open.ContentTopInset(resizedHeight))
-            throw new Exception("Resize must center the existing two-row group, not create excess space before the rail.");
+            throw new Exception("Resize must center the existing three-row group, not create excess space before the rail.");
 
-        if (open.Clamp(new Vector2(510, 110)) != new Vector2(510, 110) ||
-            open.Clamp(new Vector2(510, 155)) != new Vector2(510, open.Maximum.Y) ||
-            open.Clamp(new Vector2(250, 85)) != open.Minimum ||
+        if (open.Clamp(new Vector2(510, layoutHeight + 10)) != new Vector2(510, layoutHeight + 10) ||
+            open.Clamp(new Vector2(510, 180)) != new Vector2(510, open.Maximum.Y) ||
+            open.Clamp(new Vector2(250, 105)) != open.Minimum ||
             open.Clamp(new Vector2(float.NaN, 0)) != open.Default)
             throw new Exception("The window must keep a valid saved size and width while trimming older oversized heights.");
 

@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace XaiverRotation.Engine;
 
-/// <summary>Geometry for the expanded two-row and compact one-row floating panel; visual pills may be shorter than their input hit areas.</summary>
+/// <summary>Geometry for the expanded three-row and compact one-row floating panel; visual pills may be shorter than their input hit areas.</summary>
 public readonly record struct XaiverFloatingLayout(
     float Scale, float Gap, float HeaderHeight, float RailHeight, float EdgeClearance, float CompactIconWidth,
     Vector2 Minimum, Vector2 Maximum, Vector2 Default)
@@ -21,7 +21,7 @@ public readonly record struct XaiverFloatingLayout(
         var minWidth = (collapsed ? 282 : 278) * scale + 2 * paddingX;
         if (collapsed)
             header = segments = Math.Max(header, segments);
-        var minHeight = 2 * paddingY + 2 * edge + header + (collapsed ? 0 : segments + gap);
+        var minHeight = 2 * paddingY + 2 * edge + header + (collapsed ? 0 : 2 * (segments + gap));
         var min = new Vector2(minWidth, minHeight);
         // Old saved/imGui.ini heights are clamped into a tight resizable band.
         var max = new Vector2(Math.Max(720 * scale, minWidth), minHeight + (collapsed ? 0 : 14 * scale));
@@ -49,7 +49,9 @@ public readonly record struct XaiverFloatingLayout(
     public float ContentTopInset(float windowHeight) =>
         EdgeClearance + Math.Clamp(windowHeight - Minimum.Y, 0, Maximum.Y - Minimum.Y) * .5f;
 
-    public float RailTop(float headerBottom) => headerBottom + Gap;
+    public float AreaRailTop(float headerBottom) => headerBottom + Gap;
+
+    public float RailTop(float headerBottom) => AreaRailTop(headerBottom) + RailHeight + Gap;
 
     public Vector2 Clamp(Vector2 size) => Vector2.Clamp(
         new(float.IsFinite(size.X) && size.X > 0 ? size.X : Default.X,

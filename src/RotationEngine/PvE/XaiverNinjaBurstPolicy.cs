@@ -15,20 +15,36 @@ public static class XaiverNinjaBurstPolicy
     public static bool CanUseKassatsu(bool canAlignStrike, bool shadowWalkerForTarget, float burstRemaining) =>
         !canAlignStrike || shadowWalkerForTarget || burstRemaining > 2.5f;
 
-    public static float? MudraRefillSeconds(float total, float elapsed)
+    public static float? MudraRefillSeconds(float total, float elapsed, float secondsPerCharge = 20f)
     {
-        // Accept an ordinary 20-second charge clock, not a 0.5s mudra-input or shared GCD recast.
-        if (!float.IsFinite(total) || !float.IsFinite(elapsed) || total is < 19.5f or > 40.5f ||
-            elapsed < 0 || elapsed > total)
+        // A valid native group can show one charge or the full two-charge clock.
+        // Ignore the short hand-sign recast and do not use it to predict charges.
+        if (!float.IsFinite(total) || !float.IsFinite(elapsed) || !float.IsFinite(secondsPerCharge) ||
+            secondsPerCharge is < 19.5f or > 20.5f || elapsed < 0 || elapsed > total ||
+            Math.Abs(total - secondsPerCharge) > .5f && Math.Abs(total - 2 * secondsPerCharge) > .5f)
             return null;
         var left = total - elapsed;
-        return left <= 20.5f ? left : null;
+        if (left <= secondsPerCharge + .1f) return Math.Min(left, secondsPerCharge);
+        return left - secondsPerCharge;
     }
 
-    public static bool HasMudraChargePressure(int charges, float? refillSeconds, float secondsUntilNextOpportunity) =>
+    public static float MudraGcdSeconds(float cycle) =>
+        float.IsFinite(cycle) && cycle is >= 1.8f and <= 3.5f ? cycle : 2.5f;
+
+    public static bool HasMudraChargePressure(int charges, float? refillSeconds, float remaining, float cycle = 2.5f) =>
         charges == 2 || charges == 1 && refillSeconds is float refill && float.IsFinite(refill) &&
-        float.IsFinite(secondsUntilNextOpportunity) && secondsUntilNextOpportunity is >= 0 and <= 3.5f &&
-        refill >= 0 && refill <= secondsUntilNextOpportunity + .30f;
+        float.IsFinite(remaining) && remaining is >= 0 and <= 3.5f && refill >= 0 &&
+        refill <= remaining + 2 * MudraGcdSeconds(cycle) + .25f;
+
+    public static bool ShouldSpendKassatsu(float kassatsu, float burst, bool viableStrike, float? strikeLeft, float cycle)
+    {
+        if (!float.IsFinite(kassatsu) || kassatsu < 1.25f) return false; // Two inputs plus native confirmation.
+        var twoGcds = 2 * MudraGcdSeconds(cycle);
+        if (burst > 0 || kassatsu <= twoGcds + .25f) return true;
+        // Hold only when a native-confirmed strike can land with enough time left to cast the free jutsu.
+        return !viableStrike || strikeLeft is not float wait || !float.IsFinite(wait) ||
+            wait < 0 || wait + twoGcds + .25f >= kassatsu;
+    }
 
     public static bool KeepsImminentStrike(bool holdStrike, bool chargePressure, float shadowWalkerSeconds) =>
         holdStrike && (!chargePressure || !float.IsFinite(shadowWalkerSeconds) || shadowWalkerSeconds <= 5f);

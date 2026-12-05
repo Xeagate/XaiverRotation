@@ -30,18 +30,30 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("var startTcj = weave && !holdTcjForKassatsu", ninja)
         self.assertIn("kassatsu, startTcj,", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
-        self.assertIn("bool powered = kassatsuActive && route == kassatsuRoute", ninja)
+        self.assertIn("bool powered = usePoweredMudra", ninja)
         self.assertIn("actor.Level >= 76", ninja)
         self.assertIn("kassatsuPendingUntil = now + 1100", SOURCE)
 
     def test_charge_pressure_bypasses_low_priority_fillers_but_preserves_pending_and_native_gates(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
-        self.assertLess(ninja.index("if (manualMudra) return;"), ninja.index("GetCurrentCharges(tenRow)"))
-        self.assertIn('m->GetAdjustedActionId(tenRow) == tenRow', ninja)
+        self.assertLess(ninja.index("if (manualMudra) return;"), ninja.index("GetCurrentCharges(adjustedTen)"))
+        self.assertIn('m->GetAdjustedActionId(tenRow)', ninja)
         self.assertIn("m->GetAdditionalRecastGroup(ActionType.Action, tenRow)", ninja)
-        self.assertIn("action = mudraPressure ? default : NinjaProcFillers();", ninja)
+        self.assertIn("action = mudraPressure && !kassatsuActive ? default : NinjaProcFillers();", ninja)
         self.assertIn("var kassatsu = !mudraPressure && !kassatsuActive", ninja)
         self.assertIn("var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && !mudraPressure", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("(!kassatsuActive || powered)", ninja)
         self.assertIn("m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0", ninja)
+
+    def test_kassatsu_resolves_separately_and_never_takes_over_a_manual_morph(self):
+        ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
+        self.assertIn("m->GetAdjustedActionId(neutralNinjutsu) != neutralNinjutsu", ninja)
+        self.assertIn('XaiverMeleeLivePolicy.IsVerifiedMudraId("Ten", adjustedTen)', ninja)
+        self.assertIn("ShouldSpendKassatsu(", ninja)
+        self.assertIn("now < kassatsuSpendPendingUntil", ninja)
+        self.assertIn("if (mudraPowered) kassatsuSpendPendingUntil = now + 900;", SOURCE)
+        self.assertIn("gcd ? 0 : remaining, ninjaGcd)", ninja)
+        self.assertIn("(!holdMudraForStrike || powered)", ninja)
+        self.assertIn("!kassatsuActive && !kassatsuPending && trickRecastActive", ninja)
+        self.assertIn("if (tcjPendingUntil > now) return;", SOURCE)

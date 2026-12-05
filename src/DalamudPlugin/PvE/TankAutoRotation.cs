@@ -16,6 +16,18 @@ internal sealed class TankAutoRotation : IRotation
 
     bool IRotation.Start(XaiverRotationActivation activation) => Start(activation.Job, activation.Area);
 
+    bool IRotation.TrySetAreaMode(bool areaMode)
+    {
+        if (job == XaiverTankJob.Gunbreaker && Plugin.JobGauges.Get<GNBGauge>().AmmoComboStep != 0)
+            return false;
+        if (job == XaiverTankJob.Paladin && Plugin.ObjectTable.LocalPlayer is { } actor &&
+            actor.StatusList.Any(status => status.RemainingTime > 0 &&
+                status.StatusId is SupplicationReadyStatus or SepulchreReadyStatus))
+            return false;
+        area = areaMode;
+        return true;
+    }
+
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)
     {
         if (enemy is not null) Update(player, enemy);
