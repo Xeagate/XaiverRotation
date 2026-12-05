@@ -38,7 +38,7 @@ class SystemOptionsWiringTests(unittest.TestCase):
         self.assertIn("ImGuiTabItemFlags.SetSelected", settings)
         self.assertIn("ChangeManualMacroQueue?.Invoke(macroQueue)", settings)
 
-    def test_server_bar_click_reuses_guarded_command_toggle(self):
+    def test_server_bar_click_cycles_modes_on_guarded_framework_path(self):
         plugin = self.read("Plugin.cs")
         bar = self.read("XaiverSystemStatus.cs")
         loop = plugin.split("private void OnFrameworkUpdate", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
@@ -46,9 +46,12 @@ class SystemOptionsWiringTests(unittest.TestCase):
         self.assertIn("interaction.ScrollDirection == MouseScrollDirection.None", bar)
         self.assertIn("indicator != XaiverModeIndicator.PvpOff", bar)
         self.assertIn("entry.OnClick = null;", bar.split("public void Dispose()", 1)[1])
-        self.assertIn("Interlocked.Exchange(ref dtrTogglePending, 1)", plugin)
-        self.assertIn("Interlocked.Exchange(ref dtrTogglePending, 0)", loop)
-        self.assertLess(loop.index("if (stop != XaiverSystemStop.None)"), loop.index("if (dtrToggle && !pvp"))
+        self.assertIn("Interlocked.Exchange(ref dtrModeCyclePending, 1)", plugin)
+        self.assertIn("Interlocked.Exchange(ref dtrModeCyclePending, 0)", loop)
+        self.assertLess(loop.index("if (stop != XaiverSystemStop.None)"), loop.index("if (dtrModeCycle && !pvp"))
+        self.assertIn("XaiverFloatingControlState.NextMode(autoRotation.SelectedMode)", loop)
+        self.assertIn("StartRotation(automatic: next == XaiverFloatingMode.Auto);", loop)
+        self.assertIn('selectedMode == XaiverFloatingMode.Auto ? "AUTO (PRACTICE)" : "MANUAL (PRACTICE)"', bar)
         self.assertIn('case "toggle":\n                ToggleRotation();', plugin)
         self.assertIn("autoRotation.Stop();", plugin.split("private void ToggleRotation()", 1)[1])
         self.assertNotIn("UseAction", bar)

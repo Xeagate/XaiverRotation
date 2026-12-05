@@ -122,7 +122,7 @@ internal sealed class SettingsWindow : Window
         ImGui.TextWrapped("只有進入戰鬥後離戰才會開始計時；重新進入戰鬥會取消這一次的倒數。不勾選時保留待命。");
         ImGui.Separator();
         Toggle("在伺服器資訊列顯示 Xaiver 狀態", configuration.ShowStatusOnServerBar, v => configuration.ShowStatusOnServerBar = v);
-        ImGui.TextWrapped("在資訊列左鍵點 Xaiver 狀態可啟動或停止循環，等同 /xaiver toggle。PvP 區域不能切換。");
+        ImGui.TextWrapped("在資訊列左鍵點 Xaiver 狀態，依序切換：關閉 → 自動 → 手動 → 關閉。PvP 區域不能切換。");
         if (configuration.ShowStatusOnServerBar)
             Toggle("伺服器資訊列使用簡短名稱", configuration.CompactServerBarStatus, v => configuration.CompactServerBarStatus = v);
         Toggle("顯示模式切換提示", configuration.ModeChangeNotifications, v => configuration.ModeChangeNotifications = v);

@@ -13,17 +13,17 @@ internal sealed class XaiverSystemStatus : IDisposable
     private bool failed;
     private readonly Action<DtrInteractionEvent> relayClick;
 
-    internal XaiverSystemStatus(Action requestToggle)
+    internal XaiverSystemStatus(Action requestModeCycle)
     {
         relayClick = interaction =>
         {
             if (entry?.Shown == true && interaction.ClickType == MouseClickType.Left &&
                 interaction.ScrollDirection == MouseScrollDirection.None)
-                requestToggle();
+                requestModeCycle();
         };
     }
 
-    internal void Update(bool enabled, bool compact, bool loggedIn, XaiverModeIndicator indicator)
+    internal void Update(bool enabled, bool compact, bool loggedIn, XaiverModeIndicator indicator, XaiverFloatingMode selectedMode)
     {
         if (failed) return;
         try
@@ -46,14 +46,14 @@ internal sealed class XaiverSystemStatus : IDisposable
                 XaiverModeIndicator.PvpOff => "PvP OFF",
                 XaiverModeIndicator.Auto => "AUTO",
                 XaiverModeIndicator.Manual => "MANUAL",
-                XaiverModeIndicator.Practice => "PRACTICE",
+                XaiverModeIndicator.Practice => selectedMode == XaiverFloatingMode.Auto ? "AUTO (PRACTICE)" : "MANUAL (PRACTICE)",
                 _ => "OFF",
             };
             var text = compact ? $"X: {state}" : $"Xaiver: {state}";
             if (text != last)
             {
                 entry.Text = (SeString)text;
-                entry.Tooltip = (SeString)(allowed ? "左鍵：啟動／停止 Xaiver 循環。" : "PvP 區域不支援 Xaiver 循環。");
+                entry.Tooltip = (SeString)(allowed ? "左鍵：關閉（OFF）→ 自動（AUTO）→ 手動（MANUAL）→ 關閉。" : "PvP 區域不支援 Xaiver 循環。");
                 last = text;
             }
             if (!entry.Shown) entry.Shown = true;

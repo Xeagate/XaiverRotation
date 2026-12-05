@@ -174,7 +174,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly CombatAutoRotation autoRotation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
-    private int dutyWipePending, dutyCompletedPending, dtrTogglePending;
+    private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
     private readonly IDutyState.DutyCompletedDelegate dutyCompletedHandler;
     private readonly XaiverSystemStatus systemStatus;
 
@@ -186,7 +186,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Configuration.MigrateBardSongDefaults();
         skillConfiguration = Configuration;
-        systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrTogglePending, 1));
+        systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
         uiFont = CreateUiFont(requestedTextScale);
         appearance = new XaiverAppearance();
@@ -412,8 +412,8 @@ public sealed class Plugin : IDalamudPlugin
         var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
         var wiped = System.Threading.Interlocked.Exchange(ref dutyWipePending, 0) != 0;
-        // Native UI events request a toggle; process it only on the normal framework path.
-        var dtrToggle = System.Threading.Interlocked.Exchange(ref dtrTogglePending, 0) != 0;
+        // Native UI events request a mode change; process it only on the normal framework path.
+        var dtrModeCycle = System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 0) != 0;
         var pvp = ClientState.IsPvP;
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
@@ -458,8 +458,15 @@ public sealed class Plugin : IDalamudPlugin
             }
             return;
         }
-        if (dtrToggle && !pvp && !dutyDone && Configuration.ShowStatusOnServerBar && ClientState.IsLoggedIn)
-            ToggleRotation();
+        if (dtrModeCycle && !pvp && !dutyDone && Configuration.ShowStatusOnServerBar && ClientState.IsLoggedIn)
+        {
+            var next = XaiverFloatingControlState.NextMode(autoRotation.SelectedMode);
+            if (next == XaiverFloatingMode.Off)
+                autoRotation.Stop();
+            else
+                StartRotation(automatic: next == XaiverFloatingMode.Auto);
+            UpdateSystemIndicator(pvp);
+        }
 
         if (ClientState.IsLoggedIn && !ClientState.IsPvP && ObjectTable.LocalPlayer is { } timelineActor)
             Timeline.ObserveCombat(timelineActor.GameObjectId, ClientState.TerritoryType,
@@ -535,7 +542,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         var loggedIn = ClientState.IsLoggedIn;
         var indicator = XaiverPresentationOptions.Indicator(pvp, IsTraining, autoRotation.SelectedMode);
-        systemStatus.Update(Configuration.ShowStatusOnServerBar, Configuration.CompactServerBarStatus, loggedIn, indicator);
+        systemStatus.Update(Configuration.ShowStatusOnServerBar, Configuration.CompactServerBarStatus, loggedIn, indicator, autoRotation.SelectedMode);
         if (!loggedIn)
         {
             previousModeIndicator = null;

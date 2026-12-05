@@ -7,6 +7,16 @@ internal static class XaiverFloatingLayoutTests
 {
     public static void Run()
     {
+        var modes = new XaiverFloatingControlState();
+        foreach (var expected in new[] { XaiverFloatingMode.Auto, XaiverFloatingMode.Manual, XaiverFloatingMode.Off, XaiverFloatingMode.Auto })
+        {
+            modes.Select(XaiverFloatingControlState.NextMode(modes.Selected));
+            if (modes.Selected != expected ||
+                modes.Observe(false, false) != (expected == XaiverFloatingMode.Off
+                    ? XaiverRotationPhase.Off : XaiverRotationPhase.WaitingForCombat))
+                throw new Exception("Server bar mode cycling must wrap and work out of combat.");
+        }
+
         var compact = XaiverFloatingLayout.Measure(true, 1, 10, 10, 26, 34, 44);
         var compactScaled = XaiverFloatingLayout.Measure(true, 1.5f, 15, 15, 26, 34, 44);
         var open = XaiverFloatingLayout.Measure(false, 1, 10, 10, 26, 34, 44);
