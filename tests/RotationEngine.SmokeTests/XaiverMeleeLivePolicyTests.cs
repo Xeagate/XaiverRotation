@@ -85,6 +85,16 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverMeleeLivePolicy.CanStartReaperEnshroud(100, 0, null, 10, 30, false, true))
             throw new Exception("RPR must reserve shroud only for a known imminent window and not cancel existing procs.");
 
+        if (!XaiverDragoonPolicy.WaitForFinisher(true, false, 0) ||
+            !XaiverDragoonPolicy.WaitForFinisher(true, false, 199) ||
+            XaiverDragoonPolicy.WaitForFinisher(true, false, 200) ||
+            XaiverDragoonPolicy.WaitForFinisher(true, true, 0) ||
+            XaiverDragoonPolicy.WaitForFinisher(false, false, 0) ||
+            XaiverDragoonPolicy.EarliestExpiringFollowup(2.5f, [2.8f, 1.1f, 0, .6f]) != 3 ||
+            XaiverDragoonPolicy.EarliestExpiringFollowup(2.5f, [3, 0, float.NaN, 5]) != -1 ||
+            XaiverDragoonPolicy.EarliestExpiringFollowup(2.5f, [1f, 1f, 0f]) != 0)
+            throw new Exception("Dragoon should wait only briefly for the fifth hit and prioritize a ready follow-up that expires first.");
+
         if (!XaiverDragoonPolicy.PreferPowerRoute(28, 0, true, 2.5f) ||
             !XaiverDragoonPolicy.PreferPowerRoute(5, 18, true, 2.5f) ||
             XaiverDragoonPolicy.PreferPowerRoute(26, 13, true, 2.5f) ||

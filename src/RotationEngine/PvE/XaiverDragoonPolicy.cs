@@ -44,6 +44,25 @@ public static class XaiverDragoonPolicy
             (lastAcceptedGcd == "Fang and Claw" && comboStillShowsDamageRoute ||
                 lastAcceptedGcd == "Wheeling Thrust" && comboStillShowsBuffRoute));
 
+    public static bool WaitForFinisher(bool expected, bool nativelyReady, long waitedMilliseconds) =>
+        expected && !nativelyReady && waitedMilliseconds is >= 0 and < 200;
+
+    public static int EarliestExpiringFollowup(float gcdSeconds, ReadOnlySpan<float> readyDurations)
+    {
+        var index = -1;
+        var earliest = float.PositiveInfinity;
+        for (var i = 0; i < readyDurations.Length; i++)
+        {
+            var seconds = readyDurations[i];
+            if (float.IsFinite(seconds) && seconds < earliest && HasExpiringFollowup(seconds, gcdSeconds))
+            {
+                earliest = seconds;
+                index = i;
+            }
+        }
+        return index;
+    }
+
     public static bool MayUseLifeSurge(string? nextWeaponskill, int level, bool alreadyActive) =>
         !alreadyActive && (nextWeaponskill is ("Full Thrust" or "Heavens' Thrust" or "Drakesbane" or "Coerthan Torment") ||
             level < 26 && nextWeaponskill == "Disembowel");

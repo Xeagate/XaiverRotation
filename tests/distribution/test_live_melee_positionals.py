@@ -26,10 +26,21 @@ class LiveMeleePositionals(unittest.TestCase):
         self.assertNotIn("UseAction", FACING)
 
     def test_positional_selection_does_not_override_buffs_forms_or_combo(self):
-        self.assertIn("TrueNorthFor(nextDragoonGcd.Name)", SOURCE)
-        self.assertIn("TrueNorthFor(mnkNext.Name)", SOURCE)
-        self.assertIn("TrueNorthFor(samNext.Name)", SOURCE)
-        self.assertIn("TrueNorthFor(upcomingSoul.Name)", SOURCE)
+        self.assertIn("TrueNorthFor(nextDragoonGcd)", SOURCE)
+        self.assertIn("TrueNorthFor(mnkNext)", SOURCE)
+        self.assertIn("TrueNorthFor(samNext)", SOURCE)
+        self.assertIn("TrueNorthFor(upcomingSoul)", SOURCE)
         self.assertIn("!sam.HasGetsu && !sam.HasKa && EnemyArc() == XaiverEnemyArc.Flank", SOURCE)
         self.assertIn('Remaining(XaiverReaperPolicy.EnhancedGibbet) > 0, ReaperFamilyEnabled("Gibbet", gibbet)', SOURCE)
         self.assertIn("EnemyArc() == XaiverEnemyArc.Rear ? rear : default, flank, rear);", SOURCE)
+
+    def test_true_north_is_high_priority_without_breaking_urgent_sequences(self):
+        self.assertIn("m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) != 0", SOURCE)
+        self.assertIn("TrueNorthFor(mnkNext), riddle, brotherhood", SOURCE)
+        self.assertIn("focusNext ? focusSpend : default, TrueNorthFor(nextDragoonGcd)", SOURCE)
+        self.assertIn("TrueNorthFor(ninjaComboNext), finishTcj, meisui", SOURCE)
+        self.assertIn("XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady)", SOURCE)
+        self.assertIn("zanshinExpiring ? zanshin : default, TrueNorthFor(samNext)", SOURCE)
+        self.assertIn("First(TrueNorthFor(upcomingSoul), arcane,", SOURCE)
+        self.assertIn("First(followup, TrueNorthFor(upcoming), ire)", SOURCE)
+        self.assertIn("First(ViperBeforeBasic(), PlanViperBasic())", SOURCE)

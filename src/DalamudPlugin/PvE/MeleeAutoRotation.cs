@@ -36,7 +36,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private string? lastWeaponskill;
     private uint lastWeaponskillId;
     private long lastWeaponskillAt;
-    private ulong dragoonLastWeaponskillTarget;
+    private ulong dragoonLastWeaponskillTarget, dragoonFinisherWaitTarget;
+    private long dragoonFinisherWaitSince;
     private byte viperFollowupStage;
     private ulong viperLastWeaponskillTarget;
     private long viperLastTwinAt;
@@ -124,7 +125,8 @@ internal sealed class MeleeAutoRotation : IRotation
         lastWeaponskill = null;
         lastWeaponskillId = 0;
         lastWeaponskillAt = 0;
-        dragoonLastWeaponskillTarget = 0;
+        dragoonLastWeaponskillTarget = dragoonFinisherWaitTarget = 0;
+        dragoonFinisherWaitSince = 0;
         viperFollowupStage = 0;
         viperLastWeaponskillTarget = 0;
         viperLastTwinAt = 0;
@@ -414,12 +416,13 @@ internal sealed class MeleeAutoRotation : IRotation
             if (!observation.HasValue) observation = XaiverMeleeFacing.Read(actor, target);
             return observation.Value;
         }
-        ActionChoice TrueNorthFor(string? actionName)
+        ActionChoice TrueNorthFor(ActionChoice upcoming)
         {
-            var requiredPosition = XaiverPositional.ForAction(actionName);
+            var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
             if (!Plugin.UseTrueNorthForPositionals || !weave || !near || shortGcd || now < trueNorthPendingUntil ||
-                requiredPosition == XaiverPositionalNeed.None ||
-                !Enabled("True North") || !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition))
+                requiredPosition == XaiverPositionalNeed.None || !upcoming.IsValid ||
+                !Enabled("True North") || !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
+                m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) != 0)
                 return default;
             var north = Resolve(m, "True North", []);
             if (north.Id != XaiverPositional.TrueNorthAction || m->GetCurrentCharges(north.Id) == 0)
@@ -434,7 +437,6 @@ internal sealed class MeleeAutoRotation : IRotation
         var selectedTcjArea = false;
         var viperLateFollowup = false;
         var reaperLateWeave = false;
-        string? viperUpcomingPositional = null;
         switch (job)
         {
             case 20: // Monk: observed forms and selective resource/burst actions.
@@ -526,23 +528,40 @@ internal sealed class MeleeAutoRotation : IRotation
                         : default;
                     action = First(chakraAtRisk ? chakraSpend : default,
                         prepareBalance ? balance : default, alignBuffs ? brotherhood : default,
-                        riddle, brotherhood, balance, TrueNorthFor(mnkNext.Name), Around("Riddle of Wind"), chakraSpend);
+                        TrueNorthFor(mnkNext), riddle, brotherhood, balance, Around("Riddle of Wind"), chakraSpend);
                 }
                 break;
 
             case 22: // Dragoon: share the observed weaponskill route between GCDs and their setup.
+                ActionChoice ReadyNastrond() => First(Target("Nastrond"),
+                    Target("Geirskogul", "Nastrond") is { Name: "Nastrond" } morph ? morph : default);
+                var dragoonGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f;
+                var diveSeconds = Remaining(XaiverDragoonPolicy.DiveReady);
+                var starcrossSeconds = Remaining(XaiverDragoonPolicy.StarcrossReady);
+                var riseSeconds = Remaining(XaiverDragoonPolicy.DragonsFlight);
+                var nastrondSeconds = Remaining(XaiverDragoonPolicy.NastrondReady);
+                ActionChoice UrgentProc(ActionChoice star, ActionChoice rise, ActionChoice nastrond, ActionChoice mirage) =>
+                    XaiverDragoonPolicy.EarliestExpiringFollowup(dragoonGcd,
+                        [star.IsValid ? starcrossSeconds : 0, rise.IsValid ? riseSeconds : 0,
+                         nastrond.IsValid ? nastrondSeconds : 0, mirage.IsValid ? diveSeconds : 0]) switch
+                    {
+                        0 => star, 1 => rise, 2 => nastrond, 3 => mirage, _ => default,
+                    };
                 if (!near)
                 {
                     if (!gcd)
                     {
-                        ActionChoice Proc(string name, uint status) =>
-                            XaiverDragoonPolicy.MayUseRangedProc(name, Remaining(status), distance, engaged)
+                        ActionChoice Proc(string name, float seconds) =>
+                            XaiverDragoonPolicy.MayUseRangedProc(name, seconds, distance, engaged)
                                 ? Target(name) : default;
                         // Consume only observed non-displacing follow-ups; do not initiate long leaps.
-                        action = First(Proc("Starcross", XaiverDragoonPolicy.StarcrossReady),
-                            Proc("Rise of the Dragon", XaiverDragoonPolicy.DragonsFlight),
-                            Proc("Nastrond", XaiverDragoonPolicy.NastrondReady),
-                            Proc("Mirage Dive", XaiverDragoonPolicy.DiveReady));
+                        var rangedStar = Proc("Starcross", starcrossSeconds);
+                        var rangedRise = Proc("Rise of the Dragon", riseSeconds);
+                        var rangedNastrond = XaiverDragoonPolicy.MayUseRangedProc("Nastrond", nastrondSeconds, distance, engaged)
+                            ? ReadyNastrond() : default;
+                        var rangedMirage = Proc("Mirage Dive", diveSeconds);
+                        action = First(UrgentProc(rangedStar, rangedRise, rangedNastrond, rangedMirage),
+                            rangedStar, rangedRise, rangedNastrond, rangedMirage);
                         break;
                     }
                     action = First(
@@ -555,7 +574,6 @@ internal sealed class MeleeAutoRotation : IRotation
                     break;
                 }
                 var dragoon = Plugin.JobGauges.Get<DRGGauge>();
-                var dragoonGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f;
                 var powerSurge = Math.Max(Remaining(XaiverDragoonPolicy.PowerSurge),
                     Remaining(XaiverDragoonPolicy.LegacyPowerSurge));
                 var ownDot = Math.Max(Remaining(XaiverDragoonPolicy.ChaosThrust, onTarget: true),
@@ -579,19 +597,38 @@ internal sealed class MeleeAutoRotation : IRotation
                     enemy == dragoonLastWeaponskillTarget && now - lastWeaponskillAt is >= 0 and <= 4000;
                 var dragoonFinisher = alreadyFinished ? default :
                     First(DragoonFinishMorph("Fang and Claw"), DragoonFinishMorph("Wheeling Thrust"));
-                if (!alreadyFinished && !dragoonFinisher.IsValid && Known("Drakesbane") &&
+                var expectedDrakesbane = !alreadyFinished && Enabled("Drakesbane") &&
                     XaiverDragoonPolicy.MayCheckDirectDrakesbane(
                         m->Combo.Timer > 0,
                         Prev("Fang and Claw") && Enabled("Fang and Claw") ||
                             Prev("Wheeling Thrust") && Enabled("Wheeling Thrust"),
                         lastWeaponskill, now - lastWeaponskillAt, enemy == dragoonLastWeaponskillTarget,
                         Prev("Full Thrust","Heavens' Thrust") && Enabled("Fang and Claw"),
-                        Prev("Chaos Thrust","Chaotic Spring") && Enabled("Wheeling Thrust")))
+                        Prev("Chaos Thrust","Chaotic Spring") && Enabled("Wheeling Thrust"));
+                if (expectedDrakesbane && !dragoonFinisher.IsValid)
                 {
                     var direct = DragoonAction("Drakesbane");
                     if (direct.Name == "Drakesbane" && (gcd ||
                         m->GetActionStatus(ActionType.Action, direct.Id, enemy, false) == 0))
                         dragoonFinisher = direct;
+                }
+
+                if (!expectedDrakesbane)
+                {
+                    dragoonFinisherWaitTarget = 0;
+                    dragoonFinisherWaitSince = 0;
+                }
+                else if (gcd && !dragoonFinisher.IsValid)
+                {
+                    // The previous combo can be visible before the new morph is ready.
+                    // Give an expected, enabled fifth step finite time, rather than restarting immediately.
+                    if (dragoonFinisherWaitTarget != enemy)
+                    {
+                        dragoonFinisherWaitTarget = enemy;
+                        dragoonFinisherWaitSince = now;
+                    }
+                    if (XaiverDragoonPolicy.WaitForFinisher(expectedDrakesbane, false, now - dragoonFinisherWaitSince))
+                        return;
                 }
 
                 var started = Prev("True Thrust", "Raiden Thrust");
@@ -618,31 +655,23 @@ internal sealed class MeleeAutoRotation : IRotation
                     var inDragoonBurst = dragoon.LOTDTimer > 0 ||
                         Remaining(XaiverDragoonPolicy.LanceCharge) > 0 ||
                         Remaining(XaiverDragoonPolicy.BattleLitany) > 0;
-                    var diveSeconds = Remaining(XaiverDragoonPolicy.DiveReady);
-                    var starcrossSeconds = Remaining(XaiverDragoonPolicy.StarcrossReady);
-                    var riseSeconds = Remaining(XaiverDragoonPolicy.DragonsFlight);
-                    var nastrondSeconds = Remaining(XaiverDragoonPolicy.NastrondReady);
                     var mirage = diveSeconds > 0 ? Target("Mirage Dive") : default;
                     var starcross = starcrossSeconds > 0 ? Target("Starcross") : default;
                     var rise = riseSeconds > 0 ? Target("Rise of the Dragon") : default;
-                    var nastrond = nastrondSeconds > 0 ? First(Target("Nastrond"),
-                        Target("Geirskogul", "Nastrond") is { Name: "Nastrond" } morph ? morph : default) : default;
+                    var nastrond = nastrondSeconds > 0 ? ReadyNastrond() : default;
                     var focusNext = nextDragoonGcd.Name is "Raiden Thrust" or "Draconian Fury";
                     var focusSpend = XaiverDragoonPolicy.ShouldSpendFocus(dragoon.FirstmindsFocusCount,
                         focusNext, inDragoonBurst, Enabled("Lance Charge") || Enabled("Battle Litany") || Enabled("Geirskogul"))
                         ? Target("Wyrmwind Thrust") : default;
                     action = First(
-                        XaiverDragoonPolicy.HasExpiringFollowup(starcrossSeconds, dragoonGcd) ? starcross : default,
-                        XaiverDragoonPolicy.HasExpiringFollowup(riseSeconds, dragoonGcd) ? rise : default,
-                        XaiverDragoonPolicy.HasExpiringFollowup(nastrondSeconds, dragoonGcd) ? nastrond : default,
-                        XaiverDragoonPolicy.HasExpiringFollowup(diveSeconds, dragoonGcd) ? mirage : default,
-                        focusNext ? focusSpend : default,
+                        UrgentProc(starcross, rise, nastrond, mirage),
+                        focusNext ? focusSpend : default, TrueNorthFor(nextDragoonGcd),
                         !powerSurgeNext && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(CooldownLeft("Battle Litany"))
                             ? Around("Lance Charge") : default,
                         !powerSurgeNext ? Around("Battle Litany") : default,
                         XaiverDragoonPolicy.MayUseLifeSurge(nextDragoonGcd.Name, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)
                             ? Around("Life Surge") : default,
-                        TrueNorthFor(nextDragoonGcd.Name), !powerSurgeNext ? Target("Geirskogul") : default,
+                        !powerSurgeNext ? Target("Geirskogul") : default,
                         nastrond, starcross, rise, focusSpend, mirage, Target("Jump", "High Jump"));
                 }
                 break;
@@ -811,9 +840,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     var ninjaComboNext = !area && Prev("Gust Slash") && !kassatsuActive && !kassatsuPending &&
                         !setupSuiton && !mudraPressure && ninjaBurst <= 1.5f && Remaining(2690) <= 0 && Remaining(2723) <= 0
                         ? NinjaComboFinisher(preview: true) : default;
+                    // The pre-upgrade Trick Attack is a rear ability. Only prep it if both weaves fit.
+                    var northForTrick = trickReady.Name == "Trick Attack" && !canLead && weavesUsed == 0 &&
+                        XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady) : default;
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
-                        kassatsuBeforeStrike ? kassatsu : default, canLead ? dokumori : default, trickReady, finishTcj, meisui,
-                        TrueNorthFor(ninjaComboNext.Name),
+                        kassatsuBeforeStrike ? kassatsu : default, canLead ? dokumori : default, northForTrick, trickReady,
+                        TrueNorthFor(ninjaComboNext), finishTcj, meisui,
                         XaiverMeleeLivePolicy.CanGainNinkiFromMug(ninja.Ninki) ? dokumori : ninkiSpend,
                         kassatsu, startTcj,
                         Target("Assassinate","Dream Within a Dream"), ninkiSpend);
@@ -922,8 +954,10 @@ internal sealed class MeleeAutoRotation : IRotation
                         Remaining(1233) > 0 ? SamuraiSingleMeikyo(preview: true) :
                         Prev("Jinpu") ? Resolve(m, "Gekko", []) :
                         Prev("Shifu") ? Resolve(m, "Kasha", []) : default;
-                    action = First(sam.Kenki >= 50 ? Target("Zanshin") : default, Target("Shoha"),
-                        TrueNorthFor(samNext.Name),
+                    var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
+                    var zanshinSeconds = Remaining(3855);
+                    var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
+                    action = First(zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin, Target("Shoha"),
                         sam.Kenki <= 50 ? Around("Ikishoten") : default,
                         XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
                             ? Around("Meikyo Shisui") : default,
@@ -1115,7 +1149,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? First(area ? Target("Grim Swathe") : default,
                             Target("Blood Stalk", "Unveiled Gibbet", "Unveiled Gallows")) : default;
                     var upcomingSoul = !enshrouded && hasSoulFinisher ? ReaperSoulFinisher(preview: true) : default;
-                    action = First(arcane, TrueNorthFor(upcomingSoul.Name),
+                    action = First(TrueNorthFor(upcomingSoul), arcane,
                         !enshrouded && canReap && !holdForHarvest && XaiverMeleeLivePolicy.CanStartReaperEnshroud(reaper.Shroud,
                             idealHost, CooldownLeft("Arcane Circle"), Remaining(XaiverReaperPolicy.ArcaneCircle), designCanRefresh ? design : null,
                             hasSoulFinisher, pendingPerfectio) ? Around("Enshroud") : default,
@@ -1248,6 +1282,32 @@ internal sealed class MeleeAutoRotation : IRotation
                     return useAoeButtons ? First(preferred, alternate) : preferred;
                 }
 
+                ActionChoice ViperBeforeBasic()
+                {
+                    if (inVice || reawakened) return default;
+                    if (XaiverViperProcPolicy.HasSafeReawakenWindow(
+                        viper.SerpentOffering, viperFree, ireCooldown, Enabled("Serpent's Ire"),
+                        Enabled(hunterRoute) ? hunters : null, Enabled(swiftRoute) ? swift : null,
+                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f))
+                    {
+                        var awaken = ViperWeapon("Reawaken", Self);
+                        if (awaken.IsValid) return awaken;
+                    }
+                    if (XaiverViperProcPolicy.ShouldSpendViperCoil(viper.RattlingCoilStacks, coilCap,
+                        hunters, swift, viperFree, ireCooldown))
+                    {
+                        var fury = ViperWeapon("Uncoiled Fury", enemy);
+                        if (fury.IsValid) return fury;
+                    }
+                    if (!XaiverMeleeLivePolicy.CanStartViperVice(inVice, viper.SerpentOffering, viper.RattlingCoilStacks, coilCap) ||
+                        !XaiverViperProcPolicy.CanInsertVice(m->Combo.Timer, swift)) return default;
+                    bool aoeVice = area && Enabled("Vicepit");
+                    var root = Resolve(m, aoeVice ? "Vicepit" : "Vicewinder", []);
+                    var on = aoeVice ? Self : enemy;
+                    return root.IsValid && m->GetCurrentCharges(root.Id) > 0 &&
+                        m->GetActionStatus(ActionType.Action, root.Id, on, false) == 0 ? root with { Target = on } : default;
+                }
+
                 var followup = near || viperStage == 9 ? ViperFollowup() : default;
                 if (followup.Id == viperLastFollowupId && now - viperLastFollowupAt is >= 0 and < 1250)
                     followup = default;
@@ -1294,46 +1354,23 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (action.Name != expected) return;
                     }
                     if (!action.IsValid && inVice) action = ViperViceFollowup();
-                    if (!action.IsValid && !inVice && !reawakened && XaiverViperProcPolicy.HasSafeReawakenWindow(
-                        viper.SerpentOffering, viperFree, ireCooldown, Enabled("Serpent's Ire"),
-                        Enabled(hunterRoute) ? hunters : null, Enabled(swiftRoute) ? swift : null,
-                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f))
-                        action = Around("Reawaken");
-                    if (!action.IsValid && !inVice && !reawakened && XaiverViperProcPolicy.ShouldSpendViperCoil(
-                        viper.RattlingCoilStacks, coilCap, hunters, swift, viperFree, ireCooldown))
-                        action = Target("Uncoiled Fury");
-                    if (!action.IsValid && !reawakened && XaiverMeleeLivePolicy.CanStartViperVice(inVice,
-                        viper.SerpentOffering, viper.RattlingCoilStacks, coilCap) &&
-                        XaiverViperProcPolicy.CanInsertVice(m->Combo.Timer, swift))
-                    {
-                        bool aoeVice = area && Enabled("Vicepit");
-                        var root = Resolve(m, aoeVice ? "Vicepit" : "Vicewinder", []);
-                        var on = aoeVice ? Self : enemy;
-                        if (root.IsValid && m->GetCurrentCharges(root.Id) > 0 &&
-                            m->GetActionStatus(ActionType.Action, root.Id, on, false) == 0)
-                            action = root with { Target = on };
-                    }
+                    if (!action.IsValid) action = ViperBeforeBasic();
                     if (!action.IsValid && !reawakened && !inVice)
                         action = PlanViperBasic();
                 }
                 else
                 {
-                    if (!reawakened && viper.AnguineTribute == 0)
-                    {
-                        var upcoming = inVice ? ViperViceFollowup() : PlanViperBasic();
-                        if (XaiverViperProcPolicy.Positional(upcoming.Name) != 0)
-                            viperUpcomingPositional = upcoming.Name;
-                    }
+                    // Never take a slot reserved for an active Twin/Tail proc or Reawaken.
+                    var upcoming = viperStage == 0 && !reawakened && viper.AnguineTribute == 0
+                        ? inVice ? ViperViceFollowup() : First(ViperBeforeBasic(), PlanViperBasic()) : default;
                     var ire = XaiverMeleeLivePolicy.CanUseViperSerpentIre(viper.RattlingCoilStacks, coilCap,
                         Enabled("Uncoiled Fury"), reawakened || viper.AnguineTribute > 0, viperFree > 0)
                         ? Around("Serpent's Ire") : default;
-                    action = First(followup, ire);
+                    action = First(followup, TrueNorthFor(upcoming), ire);
                 }
                 break;
         }
 
-        if (job == 41 && weave && !action.IsValid)
-            action = TrueNorthFor(viperUpcomingPositional);
         if (gcd && !action.IsValid && near)
         {
             var fallback = job switch
@@ -1387,7 +1424,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     viperUsedTwinLanes = 0;
                     viperLastTwinAt = 0;
                 }
-                if (job == 22) dragoonLastWeaponskillTarget = action.Target;
+                if (job == 22)
+                {
+                    dragoonLastWeaponskillTarget = action.Target;
+                    dragoonFinisherWaitTarget = 0;
+                    dragoonFinisherWaitSince = 0;
+                }
             }
             if (job == 30 && action.Name == "Kassatsu")
                 kassatsuPendingUntil = now + 1100;
