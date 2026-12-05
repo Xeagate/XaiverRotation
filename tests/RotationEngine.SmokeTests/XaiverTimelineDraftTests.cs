@@ -7,6 +7,12 @@ internal static class XaiverTimelineDraftTests
 {
     internal static void Run()
     {
+        var imported = XaiverStaticTimelineImport.Parse("# comment\n12 \"減傷準備\"\n2.5 \"開場提示\" # note\n1 \"--sync--\"\n20 \"不轉換\" sync /pattern/ jump 0");
+        if (imported.Imported != 2 || imported.Skipped != 2 ||
+            imported.Draft.Validate().CueCount != 2 || imported.Draft.Validate().ExecutesOpener)
+            throw new Exception("Static text import must keep only the two inert hints and skip sync/hidden rows.");
+        Reject(() => XaiverStaticTimelineImport.Parse("9 \"不能匯入\" jump 0"), "沒有可匯入");
+
         var draft = XaiverTimelineDraft.NewPtl();
         var root = draft.Root;
         var anchors = (JsonArray)root["Anchors"]!;

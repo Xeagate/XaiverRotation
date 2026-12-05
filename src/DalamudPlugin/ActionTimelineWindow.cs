@@ -28,6 +28,7 @@ internal sealed class ActionTimelineWindow : Window
     private readonly FileDialogManager dialogs = new();
     private readonly XaiverTimelineEditorPanel editor = new();
     private string? loadedSource;
+    private readonly List<(XaiverTimelinePlan Plan, string Source)> recentPlans = new();
     private readonly Dictionary<uint, uint> categories = new();
 
     internal ActionTimelineWindow(XaiverAppearance appearance, XaiverCombatTimeline timeline,
@@ -40,7 +41,8 @@ internal sealed class ActionTimelineWindow : Window
         this.rotation = rotation;
         this.configuration = configuration;
         Flags |= ImGuiWindowFlags.NoBackground;
-        Size = new Vector2(560, 420);
+        Size = new Vector2(1160, 670);
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(560, 400), MaximumSize = new Vector2(2400, 1600) };
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
@@ -111,6 +113,7 @@ internal sealed class ActionTimelineWindow : Window
             if (ImGui.Button("卸載時間軸")) UnloadPlan();
         }
         if (importStatus.Length != 0) DrawCueText(importStatus);
+        DrawRecentPlans();
         if (playback.Plan is not { } plan) return;
         DrawCueText($"已載入：{plan.Title}｜{plan.Format}｜{plan.CueCount} 個提示或職業節點");
         ImGui.TextDisabled($"職業：{(plan.Job == 0 ? "不限" : plan.Job.ToString())}　區域：{(plan.Territory == 0 ? "不限" : plan.Territory.ToString())}");
@@ -181,6 +184,38 @@ internal sealed class ActionTimelineWindow : Window
             DrawCueText($"{FormatTime(cue.At)}　{CueLabel(cue)}");
     }
 
+    private void DrawRecentPlans()
+    {
+        if (recentPlans.Count == 0 || !ImGui.CollapsingHeader("本次遊戲的時間軸清單", ImGuiTreeNodeFlags.DefaultOpen)) return;
+        if (!ImGui.BeginTable("XaiverRecentPlans", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp)) return;
+        try
+        {
+            foreach (var header in new[] { "名稱", "職業 ID", "區域 ID", "格式", "操作" }) ImGui.TableSetupColumn(header);
+            ImGui.TableHeadersRow();
+            for (var i = 0; i < recentPlans.Count; i++)
+            {
+                var (plan, source) = recentPlans[i];
+                var current = ReferenceEquals(plan, playback.Plan);
+                ImGui.TableNextRow();
+                Cell(plan.Title);
+                Cell(plan.Job == 0 ? "不限" : plan.Job.ToString());
+                Cell(plan.Territory == 0 ? "不限" : plan.Territory.ToString());
+                Cell(plan.Format);
+                ImGui.TableNextColumn();
+                ImGui.BeginDisabled(current || playback.IsArmed || playback.InProgress ||
+                    Plugin.TimelineExecutor.Active || Plugin.TimelineExecutor.RetryPending);
+                var clicked = ImGui.SmallButton(current ? $"使用中###XaiverRecent{i}" : $"載入###XaiverRecent{i}");
+                ImGui.EndDisabled();
+                if (clicked)
+                {
+                    ApplyEditedPlan(plan, source);
+                    break;
+                }
+            }
+        }
+        finally { ImGui.EndTable(); }
+    }
+
     private bool RunPreflight(XaiverTimelinePlan plan)
     {
         preflight = null;
@@ -208,7 +243,8 @@ internal sealed class ActionTimelineWindow : Window
         exportStatus = "";
         try
         {
-            LoadParsedPlan(XaiverTimelinePlan.Parse(json), json);
+            if (!ApplyEditedPlan(XaiverTimelinePlan.Parse(json), json))
+                importStatus = "請先停止舊時間軸的執行或預備，再載入。";
         }
         catch (FormatException ex) { importStatus = ex.Message; }
     }
@@ -228,6 +264,9 @@ internal sealed class ActionTimelineWindow : Window
         StopOldOpener();
         playback.Load(parsed);
         loadedSource = source;
+        recentPlans.RemoveAll(row => row.Source == source);
+        recentPlans.Insert(0, (parsed, source));
+        if (recentPlans.Count > 8) recentPlans.RemoveAt(recentPlans.Count - 1);
         preflight = null;
         useBardSettings = false;
         importStatus = "載入成功。請先確認規劃再預備。";

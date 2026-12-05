@@ -29,6 +29,7 @@ internal sealed class StatusWindow : Window
     private const int DiagnosticsPage = 4;
     private const int ShortcutsPage = 5;
     private const int GameStatusPage = 6;
+    private const int QueuePage = 7;
     private const string SolverTab = "職業循環求解器";
     private enum SolverSection { Pve, PvpPractice, PvpReference }
     private SolverSection solverSection;
@@ -44,6 +45,7 @@ internal sealed class StatusWindow : Window
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? OpenJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
+    internal System.Action<bool>? ChangeManualMacroQueue { get; set; }
     private int page;
     private string filter = "";
     private static readonly (string Name, string Keywords)[] Pages =
@@ -55,6 +57,7 @@ internal sealed class StatusWindow : Window
         ("職能診斷", "進階資料 連線 回歸 ACR"),
         ("快捷指令", "熱鍵 快捷鍵 快捷列巨集 巨集 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
+        ("技能佇列", "隊列 排隊 插技 判定鏈 執行窗口 巨集 GCD 動畫鎖"),
     ];
     private bool copiedShortcut;
     private readonly IXaiverSemanticRotation rotation = new XaiverMachinistSemanticRotation();
@@ -95,20 +98,15 @@ internal sealed class StatusWindow : Window
             XaiverPresentationOptions.Spacing(configuration.UiSpacingScale, configuration.UiCompactLayout));
         try
         {
-            var (jobRow, jobName, jobCode) = CurrentOverviewJob();
+            var (jobName, jobCode) = CurrentOverviewJob();
             string PageLabel(int index) => index == OverviewPage ? jobName : Pages[index].Name;
-            string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode) ? jobCode : Pages[index].Name;
+            string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode)
+                ? $"{jobName} {jobCode}" : PageLabel(index);
             bool MatchesPage(int index) => Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null);
-            var overviewWidth = ImGui.CalcTextSize(NavLabel(OverviewPage)).X;
-            var sectionWidth = Pages.Skip(1).Max(section => ImGui.CalcTextSize(section.Name).X)
-                + SectionNavInset() + SectionNavIconSize() + JobBadgeGap() + 2 * JobBadgeGap();
-            var maxLabelWidth = MathF.Max(sectionWidth, overviewWidth);
+            var maxLabelWidth = Enumerable.Range(0, Pages.Length).Max(i => ImGui.CalcTextSize(NavLabel(i)).X);
             var style = ImGui.GetStyle();
-            var badgeWidth = jobRow == 0 ? 0 : SectionNavInset() + JobBadgeIconSize() + 3 * JobBadgeGap() + MeasureJobBadgeName(jobName).X;
-            // Set aside space for the two independent labels, padding and a possible
-            // vertical scrollbar when the main window is short.
-            var overviewWithBadge = overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize;
-            var navWidth = MathF.Max(148, MathF.Max(maxLabelWidth + 2 * style.WindowPadding.X + style.ScrollbarSize, overviewWithBadge));
+            var navWidth = MathF.Max(148, maxLabelWidth + SidebarTextInset() + SidebarIconGap() +
+                2 * style.WindowPadding.X + style.ScrollbarSize);
             var showNavigation = XaiverWindowSurface.BeginRegion("XaiverNavigation", new Vector2(navWidth, 0), false,
                 0.55f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr());
             if (showNavigation)
@@ -123,7 +121,7 @@ internal sealed class StatusWindow : Window
                 }
                 ImGui.Separator();
                 for (var i = 0; i < Pages.Length; i++)
-                    if (MatchesPage(i)) Nav(i, NavLabel(i), jobRow, jobName);
+                    if (MatchesPage(i)) Nav(i, NavLabel(i));
                 if (!string.IsNullOrWhiteSpace(filter) && !Enumerable.Range(0, Pages.Length).Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
@@ -145,6 +143,7 @@ internal sealed class StatusWindow : Window
                     case DiagnosticsPage: DrawDiagnostics(); break;
                     case ShortcutsPage: DrawShortcuts(); break;
                     case GameStatusPage: gameStatus.Draw(); break;
+                    case QueuePage: DrawQueue(); break;
                     default: DrawOverview(); break;
                 }
             }
@@ -273,11 +272,11 @@ internal sealed class StatusWindow : Window
         ImGui.PopID();
     }
 
-    private static (uint Row, string Name, string? Code) CurrentOverviewJob()
+    private static (string Name, string? Code) CurrentOverviewJob()
     {
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is not { } player ||
             player.ClassJob.RowId == 0 || !player.ClassJob.IsValid)
-            return (0, Pages[OverviewPage].Name, null);
+            return (Pages[OverviewPage].Name, null);
 
         var classJob = player.ClassJob;
         var job = XaiverRoleLab.Find(classJob.RowId);
@@ -286,7 +285,7 @@ internal sealed class StatusWindow : Window
                 .TryGetRow(classJob.RowId, out var englishJob))
             code = englishJob.Abbreviation.ToString();
         var name = job.Code is not null ? UiZhTw.Label(job.Code) : classJob.Value.Name.ToString();
-        return (classJob.RowId, string.IsNullOrWhiteSpace(name) ? Pages[OverviewPage].Name : name, code);
+        return (string.IsNullOrWhiteSpace(name) ? Pages[OverviewPage].Name : name, code);
     }
 
     private bool Matches(int index, string label, string? jobCode)
@@ -299,47 +298,51 @@ internal sealed class StatusWindow : Window
                jobCode?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
     }
 
-    private void Nav(int index, string label, uint jobRow, string jobName)
+    private static float SidebarIconSize() => ImGui.GetFontSize() * 1.12f;
+    private static float SidebarInset() => ImGui.GetFontSize() * .55f;
+    private static float SidebarIconGap() => MathF.Max(4f, ImGui.GetTextLineHeight() * .3f);
+    private static float SidebarTextInset() => SidebarInset() + SidebarIconSize() + SidebarIconGap();
+
+    private void Nav(int index, string label)
     {
-        var height = MathF.Max(26f, ImGui.GetTextLineHeight() + 6f);
-        var isJobRow = index == OverviewPage && jobRow != 0;
-        if (isJobRow)
-            height = MathF.Max(height, MathF.Max(JobBadgeIconSize(), MeasureJobBadgeName(jobName).Y) + JobBadgeGap());
-        var isSection = index != OverviewPage;
-        var visibleLabel = isJobRow || isSection ? string.Empty : label;
-        if (ImGui.Selectable($"{visibleLabel}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
+        var height = MathF.Max(26f, MathF.Max(ImGui.GetTextLineHeight(), SidebarIconSize()) + 6f);
+        if (ImGui.Selectable($"###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
             Navigate(index);
-        if (isJobRow)
-            DrawCurrentJobBadge(label, jobName);
-        else if (isSection)
-            DrawSectionNav(index, label);
-    }
 
-    private static float SectionNavIconSize() => ImGui.GetFontSize() * 1.12f;
-    private static float SectionNavInset() => ImGui.GetFontSize() * .55f;
-
-    private void DrawSectionNav(int index, string label)
-    {
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         var spacing = ImGui.GetStyle().ItemSpacing * .5f;
         var left = min.X + spacing.X;
-        var y = (min.Y + max.Y) * .5f;
-        var side = SectionNavIconSize();
-        var at = new Vector2(left + SectionNavInset() + side * .5f, y);
+        var middleY = (min.Y + max.Y) * .5f;
+        var iconSize = SidebarIconSize();
+        var iconCenter = new Vector2(left + SidebarInset() + iconSize * .5f, middleY);
         var active = page == index;
         var draw = ImGui.GetWindowDrawList();
         const uint activeIcon = 0xFFFFC8D5; // Bright lavender, ABGR.
         const uint idleIcon = 0xFFD6B4B9;
+        var iconInk = active ? activeIcon : idleIcon;
         if (active)
-        {
-            var bottom = max.Y - spacing.Y;
-            draw.AddRectFilled(new Vector2(left, min.Y + spacing.Y), new Vector2(left + 2f, bottom), activeIcon, 1f);
-        }
+            draw.AddRectFilled(new Vector2(left, min.Y + spacing.Y),
+                new Vector2(left + 2f, max.Y - spacing.Y), activeIcon, 1f);
 
-        DrawSectionNavIcon(draw, index, at, side, active ? activeIcon : idleIcon);
-        var textAt = new Vector2(at.X + side * .5f + JobBadgeGap(), y - ImGui.CalcTextSize(label).Y * .5f);
+        if (index == OverviewPage)
+            DrawJobProfileIcon(draw, iconCenter, iconSize, iconInk);
+        else
+            DrawSectionNavIcon(draw, index, iconCenter, iconSize, iconInk);
+        var textAt = new Vector2(left + SidebarTextInset(), middleY - ImGui.CalcTextSize(label).Y * .5f);
+        // Both Chinese and English use the same current UI font and size as every section.
         draw.AddText(textAt, ImGui.GetColorU32(ImGuiCol.Text), label);
+    }
+
+    private void DrawQueue()
+    {
+        var manualQueue = configuration.ManualMacroQueue;
+        if (ImGui.Checkbox("手動技能巨集使用遊戲佇列", ref manualQueue))
+            ChangeManualMacroQueue?.Invoke(manualQueue);
+        if (manualQueue && !configuration.ManualMacroQueue)
+            ImGui.TextDisabled("目前無法開啟，已保留原本的操作。");
+        ImGui.Separator();
+        XaiverQueuePanel.Draw(autoRotation);
     }
 
     private static void DrawSectionNavIcon(ImDrawListPtr draw, int index, Vector2 center, float size, uint ink)
@@ -385,6 +388,9 @@ internal sealed class StatusWindow : Window
                 Line(-2, 0, -7, 5);
                 Line(1, 6, 8, 6);
                 break;
+            case QueuePage: // Queue rows.
+                for (var y = -6; y <= 6; y += 6) Line(-8, y, 8, y);
+                break;
             case GameStatusPage: // Monitor.
                 draw.AddRect(P(-8,-7), P(8,4), ink, unit, ImDrawFlags.None, stroke);
                 Line(0, 4, 0, 8);
@@ -409,40 +415,6 @@ internal sealed class StatusWindow : Window
             return;
 
         focusSolverTab = true;
-    }
-
-    private const float JobBadgeNameScale = 1.2f;
-    private static Vector2 MeasureJobBadgeName(string name) => ImGui.CalcTextSize(name) * JobBadgeNameScale;
-    private static float JobBadgeIconSize() => ImGui.GetTextLineHeight() * 1.25f;
-    private static float JobBadgeGap() => MathF.Max(4f, ImGui.GetTextLineHeight() * .3f);
-
-    private void DrawCurrentJobBadge(string label, string jobName)
-    {
-        var min = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
-        var iconSize = JobBadgeIconSize();
-        var gap = JobBadgeGap();
-        var middleY = (min.Y + max.Y) * .5f;
-        var startX = min.X + ImGui.GetStyle().ItemSpacing.X * .5f;
-        var iconCenter = new Vector2(startX + SectionNavInset() + iconSize * .5f, middleY);
-        var nameSize = MeasureJobBadgeName(jobName);
-        var textMin = new Vector2(iconCenter.X + iconSize * .5f + gap, middleY - nameSize.Y * .5f);
-        var englishSize = ImGui.CalcTextSize(label);
-        var englishMin = new Vector2(textMin.X + nameSize.X + gap, middleY - englishSize.Y * .5f);
-        var draw = ImGui.GetWindowDrawList();
-        var ink = ImGui.GetColorU32(ImGuiCol.Text);
-        var font = ImGui.GetFont(); // Use the configured Chinese-capable UI font for both labels.
-        var fontSize = ImGui.GetFontSize();
-
-        DrawJobProfileIcon(draw, iconCenter, iconSize, page == OverviewPage ? 0xFFA6B3FFu : 0xFFD6B4B9u);
-        draw.AddText(font, fontSize * JobBadgeNameScale, textMin, ink, jobName.AsSpan());
-        draw.AddText(font, fontSize, englishMin, ink, label.AsSpan());
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.BeginTooltip();
-            ImGui.TextUnformatted(jobName);
-            ImGui.EndTooltip();
-        }
     }
 
     private static void DrawJobProfileIcon(ImDrawListPtr draw, Vector2 center, float size, uint ink)

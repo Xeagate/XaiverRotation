@@ -52,7 +52,7 @@ class JobCombatWindow(unittest.TestCase):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         card = menu.split("void DrawBrandCard()", 1)[1].split("void DrawSidebarFooter()", 1)[0]
         footer = menu.split("void DrawSidebarFooter()", 1)[1].split("void OpenShortcuts()", 1)[0]
-        row = menu.split("void Nav(int index, string label, uint jobRow, string jobName)", 1)[1].split("void DrawOverview()", 1)[0]
+        row = menu.split("void Nav(int index, string label)", 1)[1].split("void DrawOverview()", 1)[0]
         self.assertIn("BrandArtworkResource", card)
         self.assertNotIn('TextUnformatted("XaiverRotation")', card)
         self.assertIn("MathF.Min(available.X, available.Y)", card)
@@ -62,16 +62,15 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('version?.ToString(3)', footer)
         self.assertIn('TextDisabled("API 15")', footer)
         self.assertIn("MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight)", footer)
-        self.assertIn("var isJobRow = index == OverviewPage && jobRow != 0;", row)
-        self.assertIn("DrawCurrentJobBadge(label, jobName)", row)
-        self.assertNotIn("JobWorkspacePage", row.split("private static float SectionNavIconSize", 1)[0])
-        self.assertIn('ImGui.Selectable($"{visibleLabel}###XaiverNav{index}"', row)
-        self.assertIn("var (jobRow, jobName, jobCode) = CurrentOverviewJob()", menu)
+        self.assertIn("if (index == OverviewPage)", row)
+        self.assertNotIn("JobWorkspacePage", row.split("private static void DrawSectionNavIcon", 1)[0])
+        self.assertIn('ImGui.Selectable($"###XaiverNav{index}"', row)
+        self.assertIn("var (jobName, jobCode) = CurrentOverviewJob()", menu)
         self.assertIn("index == OverviewPage ? jobName : Pages[index].Name", menu)
         self.assertIn("appearance.Look.Accent.ToAbgr()), PageLabel(page)", menu)
         self.assertIn("UiZhTw.Label(job.Code)", menu)
-        self.assertIn("return (0, Pages[OverviewPage].Name, null)", menu)
-        self.assertIn("var iconCenter = new Vector2(startX + SectionNavInset()", row)
+        self.assertIn("return (Pages[OverviewPage].Name, null)", menu)
+        self.assertIn("var iconCenter = new Vector2(left + SidebarInset()", row)
         self.assertIn("Pages[index].Name.Contains(term, StringComparison.OrdinalIgnoreCase)", menu)
         self.assertIn("DrawJobProfileIcon(draw, iconCenter", row)
         setting = menu.index('ImGui.Button("插件設定", new Vector2(-1, 0))')
@@ -107,41 +106,31 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("case DiagnosticsPage: DrawDiagnostics();", source)
 
 
-    def test_overview_shows_profile_icon_then_larger_chinese_name_and_english_abbreviation(self):
+    def test_overview_shows_profile_icon_then_chinese_name_and_english_abbreviation(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
-        badge = menu.split("private void DrawCurrentJobBadge(", 1)[1].split("private void DrawOverview()", 1)[0]
+        nav = menu.split("private void Nav(", 1)[1].split("private static void DrawSectionNavIcon", 1)[0]
         self.assertIn("ClientLanguage.English", menu)
         self.assertIn("code = englishJob.Abbreviation.ToString();", menu)
-        self.assertIn("string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode) ? jobCode : Pages[index].Name;", menu)
-        self.assertIn("Nav(i, NavLabel(i), jobRow, jobName)", menu)
+        self.assertIn('? $"{jobName} {jobCode}" : PageLabel(index)', menu)
+        self.assertIn("Nav(i, NavLabel(i));", menu)
         self.assertIn("Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null)", menu)
-        self.assertIn("JobBadgeNameScale = 1.2f", menu)
-        self.assertIn("ImGui.CalcTextSize(name) * JobBadgeNameScale", menu)
-        self.assertIn("3 * JobBadgeGap() + MeasureJobBadgeName(jobName).X", menu)
-        self.assertIn("var nameSize = MeasureJobBadgeName(jobName);", badge)
-        self.assertIn("overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize", menu)
-        self.assertIn("ImGui.GetTextLineHeight() * 1.25f", menu)
-        self.assertIn("iconCenter.X + iconSize * .5f + gap", badge)
-        self.assertIn("textMin.X + nameSize.X + gap", badge)
-        self.assertIn("var font = ImGui.GetFont();", badge)
-        chinese = "draw.AddText(font, fontSize * JobBadgeNameScale, textMin, ink, jobName.AsSpan());"
-        english = "draw.AddText(font, fontSize, englishMin, ink, label.AsSpan());"
-        self.assertLess(badge.index("DrawJobProfileIcon(draw, iconCenter"), badge.index(chinese))
-        self.assertLess(badge.index(chinese), badge.index(english))
-        self.assertNotIn("GetFromGameIcon", badge)
-        self.assertNotIn("draw.AddImage", badge)
+        self.assertIn("maxLabelWidth + SidebarTextInset() + SidebarIconGap()", menu)
+        self.assertIn("CalcTextSize(NavLabel(i)).X", menu)
+        self.assertLess(nav.index("DrawJobProfileIcon(draw, iconCenter"), nav.index("draw.AddText(textAt,"))
+        self.assertNotIn("GetFromGameIcon", nav)
+        self.assertNotIn("draw.AddImage", nav)
 
-
-    def test_section_icons_use_six_fixed_pages_and_leave_overview_badge_intact(self):
+    def test_all_sidebar_rows_share_geometry_font_and_active_appearance(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         nav = menu.split("private void Nav(", 1)[1].split("private void Navigate(", 1)[0]
-        icon = nav.split("private static void DrawSectionNavIcon", 1)[1]
-        self.assertIn("var isSection = index != OverviewPage;", nav)
-        self.assertIn("else if (isSection)", nav)
-        self.assertIn("DrawSectionNav(index, label);", nav)
-        self.assertIn("DrawCurrentJobBadge(label, jobName);", nav)
-        self.assertIn("active ? activeIcon : idleIcon", nav)
-        self.assertIn("at.X + side * .5f + JobBadgeGap()", nav)
+        row, icons = nav.split("private static void DrawSectionNavIcon", 1)
+        self.assertIn("MathF.Max(ImGui.GetTextLineHeight(), SidebarIconSize())", row)
+        self.assertIn("active ? activeIcon : idleIcon", row)
+        self.assertIn("DrawJobProfileIcon(draw, iconCenter, iconSize, iconInk);", row)
+        self.assertIn("DrawSectionNavIcon(draw, index, iconCenter, iconSize, iconInk);", row)
+        self.assertIn("left + SidebarTextInset()", row)
+        self.assertEqual(row.count("draw.AddText("), 1)
+        self.assertNotIn("JobBadgeNameScale", menu)
         for page in ("JobWorkspacePage", "ActionsPage", "AppearancePage", "DiagnosticsPage", "ShortcutsPage", "GameStatusPage"):
-            self.assertIn(f"case {page}:", icon)
-        self.assertNotIn("case OverviewPage:", icon)
+            self.assertIn(f"case {page}:", icons)
+        self.assertNotIn("case OverviewPage:", icons)

@@ -63,3 +63,17 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertNotIn("Arm(", apply)
         self.assertNotIn("rotation.Start(", apply)
         self.assertNotIn("UseAction(", apply)
+
+
+    def test_timeline_workspace_has_native_tabs_and_no_implicit_playback(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
+        timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
+        for label in ("基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "Cactbot 文字匯入", "進階 JSON"):
+            self.assertIn(f'"{label}"', editor)
+        self.assertIn('BeginTable("XaiverTimelineRegionColumns", 4', editor)
+        self.assertIn("DrawRuler(anchors);", editor)
+        self.assertIn("XaiverStaticTimelineImport.Parse(staticImport)", editor)
+        self.assertIn("recentPlans.Count > 8", timeline)
+        self.assertIn("ApplyEditedPlan(plan, source);", timeline)
+        for forbidden in ("UseAction(", ".Arm(", "Process.Start("):
+            self.assertNotIn(forbidden, editor)

@@ -20,6 +20,11 @@ public sealed class XaiverOpenerSequence
     public int StepIndex => index;
     public XaiverOpenerAction? PendingStep => IsActive ? actions[index] : null;
 
+    // Read-only queue inspection: do not call Next(), which advances timing and skipping.
+    public int PendingCount => Math.Max(0, actions.Count - index);
+    public XaiverOpenerAction? PeekPending(int offset) =>
+        offset >= 0 && offset < PendingCount ? actions[index + offset] : null;
+
     public void Arm(IReadOnlyList<XaiverOpenerAction> plan)
     {
         Stop();

@@ -37,6 +37,12 @@ internal static class XaiverTimelineInspectionTests
 
         var sequence = new XaiverOpenerSequence();
         sequence.Arm([Item(-3000), Gcd(0, 1), Ability(700, 1)]);
+        if (sequence.PendingCount != 3 ||
+            sequence.PeekPending(0) is not { Kind: XaiverOpenerActionKind.Item } ||
+            sequence.PeekPending(2) is not { Kind: XaiverOpenerActionKind.Ability } ||
+            sequence.PeekPending(-1) is not null || sequence.PeekPending(int.MaxValue) is not null ||
+            sequence.StepIndex != 0 || sequence.ConfirmedWeaves != 0)
+            throw new Exception("Inspecting the queue must not consume a step or alter its timing state.");
         var reasons = new List<XaiverTimelineJournalState>();
         if (sequence.Next(1000, true, 800, null, (_, _, reason, _) => reasons.Add(reason)) is not { Slot: 1, Kind: XaiverOpenerActionKind.Gcd })
             throw new Exception("Observed progress changed the actual action order.");
@@ -44,6 +50,17 @@ internal static class XaiverTimelineInspectionTests
         if (!reasons.Contains(XaiverTimelineJournalState.Expired) ||
             !reasons.Contains(XaiverTimelineJournalState.MissingGcd))
             throw new Exception("Skipped GCD-dependent actions need a reason.");
+        if (sequence.PendingCount != 0 || sequence.PeekPending(0) is not null)
+            throw new Exception("Skipped or expired steps must disappear from the queue view.");
+        sequence.Arm([Gcd(0, 1), Ability(700, 1), Gcd(2500, 2)]);
+        sequence.Accepted();
+        sequence.Accepted();
+        if (sequence.PendingCount != 1 || sequence.ConfirmedWeaves != 1 ||
+            sequence.PeekPending(0) is not { Slot: 2, Kind: XaiverOpenerActionKind.Gcd })
+            throw new Exception("The queue must show the actual remaining action and confirmed weave count.");
+        sequence.Stop();
+        if (sequence.PendingCount != 0 || sequence.ConfirmedWeaves != 0)
+            throw new Exception("Stopping an opener must clear its queue and weave history.");
         var bounded = new XaiverTimelineJournal(2);
         foreach (var i in new[] { "a", "b", "c" }) bounded.Record(new(i, i, 0, 0, XaiverTimelineJournalState.Accepted));
         if (!bounded.Snapshot().Select(x => x.Key).SequenceEqual(new[] { "c", "b" }))

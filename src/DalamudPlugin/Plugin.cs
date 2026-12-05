@@ -207,6 +207,7 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow.FloatingVisible = () => floatingControl.IsOpen;
         settingsWindow.ChangeTrainingMode = SetTrainingMode;
         settingsWindow.ChangeManualMacroQueue = SetManualMacroQueue;
+        statusWindow.ChangeManualMacroQueue = SetManualMacroQueue;
         statusWindow.ToggleSettings = ToggleSettingsUi;
         statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;
         statusWindow.ToggleHud = () => actionHud.Toggle();

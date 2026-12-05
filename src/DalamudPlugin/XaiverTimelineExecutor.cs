@@ -42,6 +42,9 @@ internal sealed class XaiverTimelineExecutor
     internal string Status { get; private set; } = "";
     internal bool Active => sequence.IsActive;
     internal bool RetryPending => retry.IsPending;
+    internal int PendingCount => Active ? sequence.PendingCount : 0;
+    internal XaiverOpenerAction? PeekPending(int offset) => Active ? sequence.PeekPending(offset) : null;
+    internal int? ConfirmedWeaves => Active ? sequence.ConfirmedWeaves : null;
 
     internal XaiverOpenerRetryGrant? CaptureWipeRetry(XaiverTimelinePlayback playback, bool enabled, bool automatic, bool area, long now)
     {
@@ -186,7 +189,7 @@ internal sealed class XaiverTimelineExecutor
         return sequence.IsActive && fighting;
     }
 
-    private static unsafe long? ReadCountdown()
+    internal static unsafe long? ReadCountdown()
     {
         var agent = AgentCountDownSettingDialog.Instance();
         if (agent == null || !agent->Active || !float.IsFinite(agent->TimeRemaining) ||
