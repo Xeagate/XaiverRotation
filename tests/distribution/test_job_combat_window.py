@@ -134,3 +134,13 @@ class JobCombatWindow(unittest.TestCase):
         for page in ("JobWorkspacePage", "ActionsPage", "AppearancePage", "DiagnosticsPage", "ShortcutsPage", "GameStatusPage"):
             self.assertIn(f"case {page}:", icons)
         self.assertNotIn("case OverviewPage:", icons)
+
+
+    def test_sidebar_uses_the_requested_display_order(self):
+        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        order = menu.split("int[] SidebarOrder =", 1)[1].split("];", 1)[0]
+        self.assertEqual([part.strip().lstrip("[").strip() for part in order.split(",") if part.strip()], [
+            "OverviewPage", "JobWorkspacePage", "ActionsPage", "QueuePage", "GameStatusPage",
+            "ShortcutsPage", "DiagnosticsPage", "AppearancePage",
+        ])
+        self.assertEqual(menu.count("foreach (var i in SidebarOrder)"), 2)

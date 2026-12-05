@@ -30,6 +30,11 @@ internal sealed class StatusWindow : Window
     private const int ShortcutsPage = 5;
     private const int GameStatusPage = 6;
     private const int QueuePage = 7;
+    private static readonly int[] SidebarOrder =
+    [
+        OverviewPage, JobWorkspacePage, ActionsPage, QueuePage,
+        GameStatusPage, ShortcutsPage, DiagnosticsPage, AppearancePage,
+    ];
     private const string SolverTab = "職業循環求解器";
     private enum SolverSection { Pve, PvpPractice, PvpReference }
     private SolverSection solverSection;
@@ -103,7 +108,7 @@ internal sealed class StatusWindow : Window
             string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode)
                 ? $"{jobName} {jobCode}" : PageLabel(index);
             bool MatchesPage(int index) => Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null);
-            var maxLabelWidth = Enumerable.Range(0, Pages.Length).Max(i => ImGui.CalcTextSize(NavLabel(i)).X);
+            var maxLabelWidth = SidebarOrder.Max(i => ImGui.CalcTextSize(NavLabel(i)).X);
             var style = ImGui.GetStyle();
             var navWidth = MathF.Max(148, maxLabelWidth + SidebarTextInset() + SidebarIconGap() +
                 2 * style.WindowPadding.X + style.ScrollbarSize);
@@ -116,13 +121,13 @@ internal sealed class StatusWindow : Window
                 if (ImGui.InputTextWithHint("##XaiverSettingSearch", "搜尋設定", ref filter, 72) &&
                     !string.IsNullOrWhiteSpace(filter))
                 {
-                    for (var i = 0; i < Pages.Length; i++)
+                    foreach (var i in SidebarOrder)
                         if (MatchesPage(i)) { Navigate(i); break; }
                 }
                 ImGui.Separator();
-                for (var i = 0; i < Pages.Length; i++)
+                foreach (var i in SidebarOrder)
                     if (MatchesPage(i)) Nav(i, NavLabel(i));
-                if (!string.IsNullOrWhiteSpace(filter) && !Enumerable.Range(0, Pages.Length).Any(MatchesPage))
+                if (!string.IsNullOrWhiteSpace(filter) && !SidebarOrder.Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
