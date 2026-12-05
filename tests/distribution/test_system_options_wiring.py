@@ -37,3 +37,18 @@ class SystemOptionsWiringTests(unittest.TestCase):
         self.assertIn("XaiverSystemOptions.Matches(optionSearch", settings)
         self.assertIn("ImGuiTabItemFlags.SetSelected", settings)
         self.assertIn("ChangeManualMacroQueue?.Invoke(macroQueue)", settings)
+
+    def test_server_bar_click_reuses_guarded_command_toggle(self):
+        plugin = self.read("Plugin.cs")
+        bar = self.read("XaiverSystemStatus.cs")
+        loop = plugin.split("private void OnFrameworkUpdate", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
+        self.assertIn("interaction.ClickType == MouseClickType.Left", bar)
+        self.assertIn("interaction.ScrollDirection == MouseScrollDirection.None", bar)
+        self.assertIn("indicator != XaiverModeIndicator.PvpOff", bar)
+        self.assertIn("entry.OnClick = null;", bar.split("public void Dispose()", 1)[1])
+        self.assertIn("Interlocked.Exchange(ref dtrTogglePending, 1)", plugin)
+        self.assertIn("Interlocked.Exchange(ref dtrTogglePending, 0)", loop)
+        self.assertLess(loop.index("if (stop != XaiverSystemStop.None)"), loop.index("if (dtrToggle && !pvp"))
+        self.assertIn('case "toggle":\n                ToggleRotation();', plugin)
+        self.assertIn("autoRotation.Stop();", plugin.split("private void ToggleRotation()", 1)[1])
+        self.assertNotIn("UseAction", bar)

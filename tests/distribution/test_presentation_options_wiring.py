@@ -18,7 +18,7 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         self.assertIn("NotoSansCjkRegular", plugin)
         self.assertIn("ImGui.PopStyleVar(5)", plugin)
 
-    def test_status_settings_are_display_only(self):
+    def test_status_render_does_not_implicitly_start_rotation(self):
         plugin = self.read("Plugin.cs")
         status = self.read("XaiverSystemStatus.cs")
         text = plugin.split("private void UpdateSystemIndicator(bool pvp)", 1)[1].split("private void OnCommand", 1)[0]

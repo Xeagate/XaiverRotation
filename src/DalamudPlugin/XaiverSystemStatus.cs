@@ -5,12 +5,23 @@ using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
 
-// Informational only. This service is never used to arm a rotation.
+// The native information-bar entry displays state and relays only an explicit left click.
 internal sealed class XaiverSystemStatus : IDisposable
 {
     private IDtrBarEntry? entry;
     private string? last;
     private bool failed;
+    private readonly Action<DtrInteractionEvent> relayClick;
+
+    internal XaiverSystemStatus(Action requestToggle)
+    {
+        relayClick = interaction =>
+        {
+            if (entry?.Shown == true && interaction.ClickType == MouseClickType.Left &&
+                interaction.ScrollDirection == MouseScrollDirection.None)
+                requestToggle();
+        };
+    }
 
     internal void Update(bool enabled, bool compact, bool loggedIn, XaiverModeIndicator indicator)
     {
@@ -19,10 +30,17 @@ internal sealed class XaiverSystemStatus : IDisposable
         {
             if (!enabled || !loggedIn)
             {
-                if (entry is not null && entry.Shown) entry.Shown = false;
+                if (entry is not null)
+                {
+                    if (entry.OnClick is not null) entry.OnClick = null;
+                    if (entry.Shown) entry.Shown = false;
+                }
                 return;
             }
             entry ??= Plugin.DtrBar.Get("XaiverRotation");
+            var allowed = indicator != XaiverModeIndicator.PvpOff;
+            var handler = allowed ? relayClick : null;
+            if (entry.OnClick != handler) entry.OnClick = handler;
             var state = indicator switch
             {
                 XaiverModeIndicator.PvpOff => "PvP OFF",
@@ -35,6 +53,7 @@ internal sealed class XaiverSystemStatus : IDisposable
             if (text != last)
             {
                 entry.Text = (SeString)text;
+                entry.Tooltip = (SeString)(allowed ? "左鍵：啟動／停止 Xaiver 循環。" : "PvP 區域不支援 Xaiver 循環。");
                 last = text;
             }
             if (!entry.Shown) entry.Shown = true;
@@ -48,7 +67,9 @@ internal sealed class XaiverSystemStatus : IDisposable
 
     public void Dispose()
     {
-        entry?.Remove();
+        if (entry is null) return;
+        entry.OnClick = null;
+        entry.Remove();
         entry = null;
     }
 }

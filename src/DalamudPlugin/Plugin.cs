@@ -162,9 +162,9 @@ public sealed class Plugin : IDalamudPlugin
     private readonly CombatAutoRotation autoRotation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
-    private int dutyWipePending, dutyCompletedPending;
+    private int dutyWipePending, dutyCompletedPending, dtrTogglePending;
     private readonly IDutyState.DutyCompletedDelegate dutyCompletedHandler;
-    private readonly XaiverSystemStatus systemStatus = new();
+    private readonly XaiverSystemStatus systemStatus;
 
     public Plugin()
     {
@@ -173,6 +173,7 @@ public sealed class Plugin : IDalamudPlugin
         TimelinePlayback.ResetForNewSession();
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         skillConfiguration = Configuration;
+        systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrTogglePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
         uiFont = CreateUiFont(requestedTextScale);
         appearance = new XaiverAppearance();
@@ -402,6 +403,8 @@ public sealed class Plugin : IDalamudPlugin
         var controlsVisible = statusWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
         var wiped = System.Threading.Interlocked.Exchange(ref dutyWipePending, 0) != 0;
+        // Native UI events request a toggle; process it only on the normal framework path.
+        var dtrToggle = System.Threading.Interlocked.Exchange(ref dtrTogglePending, 0) != 0;
         var pvp = ClientState.IsPvP;
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
@@ -446,6 +449,9 @@ public sealed class Plugin : IDalamudPlugin
             }
             return;
         }
+        if (dtrToggle && !pvp && !dutyDone && Configuration.ShowStatusOnServerBar && ClientState.IsLoggedIn)
+            ToggleRotation();
+
         if (ClientState.IsLoggedIn && !ClientState.IsPvP && ObjectTable.LocalPlayer is { } timelineActor)
             Timeline.ObserveCombat(timelineActor.GameObjectId, ClientState.TerritoryType,
                 Condition[ConditionFlag.InCombat], System.Environment.TickCount64);
@@ -586,10 +592,7 @@ public sealed class Plugin : IDalamudPlugin
                 autoRotation.RequestAstrologianCard();
                 break;
             case "toggle":
-                if (autoRotation.IsEnabled || TimelineExecutor.RetryPending)
-                    autoRotation.Stop();
-                else
-                    StartRotation();
+                ToggleRotation();
                 break;
             case "":
                 ToggleMainUi();
@@ -619,6 +622,14 @@ public sealed class Plugin : IDalamudPlugin
         if (!visible && autoRotation.IsEnabled && !statusWindow.IsOpen && !controlWindow.IsOpen &&
             !(IsTraining && actionHud.IsOpen))
             autoRotation.Stop("已隱藏最後一個控制視窗，自動循環已停止。");
+    }
+
+    private void ToggleRotation()
+    {
+        if (autoRotation.IsEnabled || TimelineExecutor.RetryPending)
+            autoRotation.Stop();
+        else
+            StartRotation();
     }
 
     private void StartRotation() => StartRotation(false);
