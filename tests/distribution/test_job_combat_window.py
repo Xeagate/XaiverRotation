@@ -94,3 +94,14 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('statusWindow.ToggleSettings = ToggleSettingsUi;', plugin)
         self.assertIn('private void ToggleSettingsUi() => settingsWindow.Toggle();', plugin)
         self.assertIn('statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;', plugin)
+
+
+    def test_sidebar_uses_distinct_profession_skill_and_diagnostic_labels(self):
+        source = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        pages = source.split("[] Pages =", 1)[1].split("private bool copiedShortcut", 1)[0]
+        self.assertIn('("職業技能",', pages)
+        self.assertIn('("職能診斷",', pages)
+        self.assertNotIn('("技能",', pages)
+        self.assertNotIn('("診斷",', pages)
+        self.assertIn("case ActionsPage: DrawActions();", source)
+        self.assertIn("case DiagnosticsPage: DrawDiagnostics();", source)
