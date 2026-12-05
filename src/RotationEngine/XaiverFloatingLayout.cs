@@ -23,7 +23,7 @@ public readonly record struct XaiverFloatingLayout(
             header = segments = Math.Max(header, segments);
         var showArea = !collapsed && mode == XaiverFloatingMode.Manual;
         var minHeight = 2 * paddingY + 2 * edge + header +
-            (collapsed ? 0 : (segments + gap) * (showArea ? 1 + AreaRatio : 1));
+            (collapsed ? 0 : segments + gap) + (showArea ? MeasureAreaRise(segments, gap) : 0);
         var min = new Vector2(minWidth, minHeight);
         // Old saved/imGui.ini heights are clamped into a tight resizable band.
         var max = new Vector2(Math.Max(720 * scale, minWidth), minHeight + (collapsed ? 0 : 14 * scale));
@@ -54,12 +54,21 @@ public readonly record struct XaiverFloatingLayout(
     private const float AreaRatio = 2f / 3;
     public float AreaRailHeight => ShowsAreaRail ? RailHeight * AreaRatio : 0;
     public float AreaRailInset => ModeRailInset * AreaRatio;
-    private float AreaRailGap => ShowsAreaRail ? Gap * AreaRatio : 0;
-    private float AreaRailExtra => AreaRailHeight + AreaRailGap;
+    // Integral pixels prevent the saved anchor creeping when ImGui snaps each new position.
+    private static float MeasureAreaRise(float railHeight, float gap) => MathF.Round((railHeight + gap) * AreaRatio);
+    public float AreaRailRise => ShowsAreaRail ? MeasureAreaRise(RailHeight, Gap) : 0;
 
-    public float AreaRailTop(float headerBottom) => headerBottom + AreaRailGap;
+    public Vector2 ToBasePosition(Vector2 top) => top + new Vector2(0, AreaRailRise);
+    public Vector2 WithAreaRise(Vector2 basePosition) => basePosition - new Vector2(0, AreaRailRise);
 
-    public float RailTop(float headerBottom) => headerBottom + Gap + AreaRailExtra;
+    public float AreaRailTop(float contentTop, float progress = 1)
+    {
+        var remaining = 1 - Math.Clamp(progress, 0, 1);
+        return contentTop + Math.Max(0, AreaRailRise - AreaRailHeight) * remaining * remaining;
+    }
+
+    public float HeaderTop(float contentTop) => contentTop + AreaRailRise;
+    public float RailTop(float headerBottom) => headerBottom + Gap;
 
     public (float Offset, float Width) CenteredAreaRail(float available)
     {
@@ -72,12 +81,12 @@ public readonly record struct XaiverFloatingLayout(
     public Vector2 RestoreExpandedSize(Vector2 unscaled)
     {
         var size = unscaled * Scale;
-        if (size.Y > Maximum.Y - AreaRailExtra + .1f) size.Y = Minimum.Y - AreaRailExtra;
-        return Clamp(size + new Vector2(0, AreaRailExtra));
+        if (size.Y > Maximum.Y - AreaRailRise + .1f) size.Y = Minimum.Y - AreaRailRise;
+        return Clamp(size + new Vector2(0, AreaRailRise));
     }
 
     public Vector2 PersistExpandedSize(Vector2 actual) =>
-        (Clamp(actual) - new Vector2(0, AreaRailExtra)) / Scale;
+        (Clamp(actual) - new Vector2(0, AreaRailRise)) / Scale;
 
     public Vector2 Clamp(Vector2 size) => Vector2.Clamp(
         new(float.IsFinite(size.X) && size.X > 0 ? size.X : Default.X,
@@ -116,4 +125,24 @@ public struct XaiverFloatingDrag
 
     private static bool IsFinite(Vector2 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && Math.Abs(value.X) < 1e8f && Math.Abs(value.Y) < 1e8f;
+}
+
+/// <summary>English status styles and click order for the supported automatic target priorities.</summary>
+public static class XaiverFloatingTargetStatus
+{
+    public static string Label(XaiverTargetPriority priority) => priority switch
+    {
+        XaiverTargetPriority.LowestHp => "Auto (Low HP)",
+        XaiverTargetPriority.HighestHpPercent => "Auto (High HP %)",
+        XaiverTargetPriority.LowestHpPercent => "Auto (Low HP %)",
+        _ => "Auto (High HP)",
+    };
+
+    public static XaiverTargetPriority Next(XaiverTargetPriority priority) => priority switch
+    {
+        XaiverTargetPriority.HighestHp => XaiverTargetPriority.LowestHp,
+        XaiverTargetPriority.LowestHp => XaiverTargetPriority.HighestHpPercent,
+        XaiverTargetPriority.HighestHpPercent => XaiverTargetPriority.LowestHpPercent,
+        _ => XaiverTargetPriority.HighestHp,
+    };
 }

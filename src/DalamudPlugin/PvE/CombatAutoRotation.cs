@@ -144,6 +144,21 @@ internal sealed class CombatAutoRotation
         return true;
     }
 
+    internal bool TrySetAutoTargetPriority(uint job, XaiverTargetPriority priority)
+    {
+        if (!AutomaticTargeting || !IsEnabled ||
+            ReadArmContext(out var actor, requireAlive: false) is not null || actor is null ||
+            actor.ClassJob.RowId != job || (job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed ||
+            !Plugin.TrySetAutoTargetPriorityFor(job, priority))
+            return false;
+
+        // Re-evaluate via the ordinary selector, which still protects an active
+        // Wildfire/mudra sequence and never retargets on a click itself.
+        nextAutoSelection = 0;
+        nextInitialTargetCheck = 0;
+        return true;
+    }
+
     private unsafe void ApplyPendingAreaMode(IPlayerCharacter actor, bool timelineOwnsActions)
     {
         if (pendingAreaMode is not bool requested ||

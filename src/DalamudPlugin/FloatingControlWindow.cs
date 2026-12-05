@@ -37,6 +37,9 @@ internal sealed class FloatingControlWindow : Window
     private readonly Action hide;
     private XaiverFloatingLayout? preparedLayout;
     private bool preparedCollapsed;
+    private Vector2? baseWindowPosition;
+    private bool heldAtViewportTop;
+    private double areaShownAt;
     private XaiverFloatingDrag drag;
 
     internal FloatingControlWindow(Configuration configuration, CombatAutoRotation rotation, XaiverAppearance appearance,
@@ -62,6 +65,18 @@ internal sealed class FloatingControlWindow : Window
         // even while locked, without allowing the previous layout's bounds to win for a frame.
         Size = preparedLayout != layout || preparedCollapsed != collapsed ? SavedSize(layout, collapsed) / ValidGlobalScale() : null;
         SizeCondition = ImGuiCond.Always;
+        if (layout.AreaRailRise != (preparedLayout?.AreaRailRise ?? 0))
+        {
+            if (layout.ShowsAreaRail) areaShownAt = ImGui.GetTime();
+            if (baseWindowPosition is { } anchor)
+            {
+                var position = layout.WithAreaRise(anchor);
+                var top = ImGui.GetMainViewport().WorkPos.Y;
+                heldAtViewportTop = position.Y < top;
+                position.Y = Math.Max(position.Y, top);
+                ImGui.SetNextWindowPos(position, ImGuiCond.Always);
+            }
+        }
         preparedLayout = layout;
         preparedCollapsed = collapsed;
     }
@@ -71,7 +86,11 @@ internal sealed class FloatingControlWindow : Window
         if (preparedLayout is not { } layout) return;
         var locked = configuration.FloatingControlLocked;
         if (drag.Update(ImGui.GetMousePos(), ImGui.IsMouseDown(ImGuiMouseButton.Left), locked) is { } position)
+        {
             ImGui.SetWindowPos(position, ImGuiCond.Always);
+            heldAtViewportTop = false;
+        }
+        if (!heldAtViewportTop) baseWindowPosition = layout.ToBasePosition(ImGui.GetWindowPos());
 
         var collapsed = preparedCollapsed;
         if (!locked && !ImGui.IsMouseDown(ImGuiMouseButton.Left) && !collapsed)
@@ -88,17 +107,19 @@ internal sealed class FloatingControlWindow : Window
             return;
         }
 
+        if (layout.ShowsAreaRail)
+        {
+            var (offset, width) = layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X);
+            var progress = (float)((ImGui.GetTime() - areaShownAt) / .11);
+            ImGui.SetCursorPos(new Vector2(left + offset, layout.AreaRailTop(top, progress)));
+            DrawAreaModes(layout, width);
+        }
+        var headerTop = layout.HeaderTop(top);
+        ImGui.SetCursorPos(new Vector2(left, headerTop));
         DrawExpandedHeader(layout);
         if (IsOpen && !configuration.FloatingControlCollapsed)
         {
-            var headerBottom = top + layout.HeaderHeight;
-            if (layout.ShowsAreaRail)
-            {
-                ImGui.SetCursorPosX(left);
-                var (offset, width) = layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X);
-                ImGui.SetCursorPos(new Vector2(left + offset, layout.AreaRailTop(headerBottom)));
-                DrawAreaModes(layout, width);
-            }
+            var headerBottom = headerTop + layout.HeaderHeight;
             ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));
             DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true);
         }
@@ -171,7 +192,7 @@ internal sealed class FloatingControlWindow : Window
         var scale = layout.Scale;
         var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X);
         var start = ImGui.GetCursorScreenPos();
-        ImGui.InvisibleButton("XaiverRotation##Move", new Vector2(brand, layout.HeaderHeight));
+        var clicked = ImGui.InvisibleButton("XaiverRotation##Move", new Vector2(brand, layout.HeaderHeight));
         CaptureHeaderDrag();
 
         var middle = start.Y + layout.HeaderHeight * .5f;
@@ -182,12 +203,26 @@ internal sealed class FloatingControlWindow : Window
         var textWidth = brand - textOffset - 2 * scale;
         var titleScale = Math.Min(FitLabel(Title, textWidth, 1.04f), layout.HeaderHeight * .47f / ImGui.GetFontSize());
         DrawLeft(Title, new Vector2(textX, middle - layout.HeaderHeight * .24f), Ink, titleScale);
-        var mode = rotation.SelectedMode is XaiverFloatingMode.Auto ? Modes[0]
-            : rotation.SelectedMode is XaiverFloatingMode.Manual ? Modes[1] : Modes[2];
-        var modeText = "目前：" + mode;
-        DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f), MutedInk,
+        var selectedMode = rotation.SelectedMode;
+        var isAuto = selectedMode == XaiverFloatingMode.Auto;
+        var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        var canCyclePriority = isAuto && job != 0 && rotation.ActiveJob == job &&
+            Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP && !Plugin.Transitioning && !Plugin.ViewingCutscene;
+        var hovered = ImGui.IsItemHovered();
+        var mouse = ImGui.GetMousePos();
+        var overAutoStatus = canCyclePriority && hovered && mouse.X >= textX && mouse.Y >= middle;
+        var priority = Plugin.AutoTargetPriority;
+        if (clicked && overAutoStatus && !drag.WasDragged)
+        {
+            var next = XaiverFloatingTargetStatus.Next(priority);
+            if (rotation.TrySetAutoTargetPriority(job, next)) priority = next;
+        }
+        var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority) : "目前：" + Modes[(int)selectedMode];
+        DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f), overAutoStatus ? Lavender : MutedInk,
             Math.Min(FitLabel(modeText, textWidth, .86f), layout.HeaderHeight * .43f / ImGui.GetFontSize()));
-        if (ImGui.IsItemHovered())
+        if (overAutoStatus)
+            Tooltip("Click to cycle target priority.");
+        else if (hovered)
             Tooltip(configuration.FloatingControlLocked ? $"{Title} {VersionLabel}\n{rotation.Status}\n位置與大小已鎖定。" :
                 $"{Title} {VersionLabel}\n{rotation.Status}\n拖曳標題可移動；可拖曳右下角縮放。");
         DrawHeaderMenu();

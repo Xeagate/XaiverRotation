@@ -24,7 +24,7 @@ internal static class XaiverFloatingLayoutTests
             compact.Maximum.Y >= open.Minimum.Y || compact.HeaderHeight < 32 || compact.ActionWidth < 28 ||
             compact.CompactUtilityGlyphScale >= .8f ||
             MathF.Abs(scaled.Minimum.Y - open.Minimum.Y * 1.5f) > .01f ||
-            MathF.Abs(scaledManual.Minimum.Y - manual.Minimum.Y * 1.5f) > .01f)
+            MathF.Abs(scaledManual.Minimum.Y - manual.Minimum.Y * 1.5f) > .51f)
             throw new Exception("The floating panel must fit all three expanded rows and the compact row, including invisible hit height and DPI.");
 
         var (brand, command) = open.ExpandedHeader(300);
@@ -50,9 +50,12 @@ internal static class XaiverFloatingLayoutTests
         const float padding = 10;
         var layoutHeight = manual.Minimum.Y;
         var resizedHeight = layoutHeight + 12;
-        var headerBottom = padding + manual.ContentTopInset(layoutHeight) + manual.HeaderHeight;
-        var headerBottomResized = padding + manual.ContentTopInset(resizedHeight) + manual.HeaderHeight;
-        var areaRailAtMinimum = manual.AreaRailTop(headerBottom);
+        var localTop = padding + manual.ContentTopInset(layoutHeight);
+        var headerTop = manual.HeaderTop(localTop);
+        var headerBottom = headerTop + manual.HeaderHeight;
+        var headerBottomResized = manual.HeaderTop(padding + manual.ContentTopInset(resizedHeight)) + manual.HeaderHeight;
+        var areaRailAtMinimum = manual.AreaRailTop(localTop);
+        var startingAreaTop = manual.AreaRailTop(localTop, 0);
         var railAtMinimum = manual.RailTop(headerBottom);
         var railWhenResized = manual.RailTop(headerBottomResized);
         var (offset, width) = manual.CenteredAreaRail(300);
@@ -60,8 +63,9 @@ internal static class XaiverFloatingLayoutTests
             MathF.Abs(3 * manual.AreaRailHeight - 2 * manual.RailHeight) > .01f ||
             MathF.Abs(3 * manual.AreaRailInset - 2 * manual.ModeRailInset) > .01f ||
             MathF.Abs(width - 200) > .01f || MathF.Abs(offset - 50) > .01f ||
-            MathF.Abs(areaRailAtMinimum - headerBottom - manual.Gap * 2 / 3) > .01f ||
-            MathF.Abs(railAtMinimum - areaRailAtMinimum - manual.AreaRailHeight - manual.Gap) > .01f ||
+            startingAreaTop <= areaRailAtMinimum || startingAreaTop + manual.AreaRailHeight > headerTop + .01f ||
+            MathF.Abs(areaRailAtMinimum - localTop) > .01f ||
+            MathF.Abs(railAtMinimum - headerBottom - manual.Gap) > .01f ||
             MathF.Abs(railAtMinimum + manual.RailHeight + manual.EdgeClearance + padding - layoutHeight) > .01f ||
             MathF.Abs(railWhenResized - railAtMinimum - 6) > .01f ||
             MathF.Abs(resizedHeight - railWhenResized - manual.RailHeight - padding - manual.ContentTopInset(resizedHeight)) > .01f)
@@ -77,6 +81,32 @@ internal static class XaiverFloatingLayoutTests
             open.Clamp(new Vector2(250, 85)) != open.Minimum ||
             open.Clamp(new Vector2(float.NaN, 0)) != open.Default)
             throw new Exception("Changing modes must preserve one saved base size and avoid a gap from a legacy height.");
+
+        var anchor = new Vector2(140, 270);
+        var withArea = manual.WithAreaRise(anchor);
+        var oldHeader = anchor.Y + open.HeaderTop(padding + open.ContentTopInset(open.Minimum.Y));
+        var newHeader = withArea.Y + headerTop;
+        if (withArea.X != anchor.X || withArea.Y >= anchor.Y || manual.ToBasePosition(withArea) != anchor ||
+            MathF.Abs(newHeader - oldHeader) > .01f ||
+            MathF.Abs(withArea.Y + railAtMinimum - (anchor.Y + open.RailTop(oldHeader - anchor.Y + open.HeaderHeight))) > .01f)
+            throw new Exception("Manual must expand above the existing header and the main mode rail without moving either control.");
+
+        var nextPriority = XaiverTargetPriority.HighestHp;
+        foreach (var (priority, label) in new[]
+        {
+            (XaiverTargetPriority.HighestHp, "Auto (High HP)"),
+            (XaiverTargetPriority.LowestHp, "Auto (Low HP)"),
+            (XaiverTargetPriority.HighestHpPercent, "Auto (High HP %)"),
+            (XaiverTargetPriority.LowestHpPercent, "Auto (Low HP %)"),
+        })
+        {
+            if (nextPriority != priority || XaiverFloatingTargetStatus.Label(priority) != label)
+                throw new Exception("Each supported automatic target ranking needs an English label and a stable click order.");
+            nextPriority = XaiverFloatingTargetStatus.Next(nextPriority);
+        }
+        if (nextPriority != XaiverTargetPriority.HighestHp ||
+            XaiverFloatingTargetStatus.Next(XaiverTargetPriority.Manual) != XaiverTargetPriority.HighestHp)
+            throw new Exception("The automatic target ranking click cycle must wrap and must never select Manual.");
 
         var drag = new XaiverFloatingDrag();
         var grab = new Vector2(125, 170);

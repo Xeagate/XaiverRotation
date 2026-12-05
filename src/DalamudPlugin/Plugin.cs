@@ -82,6 +82,13 @@ public sealed class Plugin : IDalamudPlugin
 
     internal static XaiverTargetPriority AutoTargetPriority =>
         skillConfiguration?.TargetPriorityFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0) ?? XaiverTargetPriority.HighestHp;
+    internal static bool TrySetAutoTargetPriorityFor(uint job, XaiverTargetPriority priority)
+    {
+        if (skillConfiguration is not { } config || job == 0 || !XaiverJobOptions.ValidPriority(priority)) return false;
+        config.SetTargetPriorityFor(job, priority);
+        return true;
+    }
+
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
         skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None;
     internal static bool AllowsSkill(uint row, uint adjusted = 0, bool automaticBurst = true)

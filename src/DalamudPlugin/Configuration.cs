@@ -93,6 +93,13 @@ public sealed class Configuration : IPluginConfiguration
     internal XaiverTargetPriority TargetPriorityFor(uint job) =>
         XaiverJobOptions.TargetPriority(job, AutomaticTargetPriority, TargetPriorityByJob);
 
+    internal void SetTargetPriorityFor(uint job, XaiverTargetPriority priority)
+    {
+        TargetPriorityByJob ??= new();
+        TargetPriorityByJob[job] = priority;
+        Save();
+    }
+
     internal bool TrueNorthFor(uint job) =>
         XaiverJobOptions.TrueNorth(job, UseTrueNorthForPositionals, TrueNorthByJob);
 

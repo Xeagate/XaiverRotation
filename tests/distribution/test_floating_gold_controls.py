@@ -57,7 +57,7 @@ class FloatingGoldControls(unittest.TestCase):
         header = src.split("private void DrawExpandedHeader(", 1)[1].split("private void DrawCommandGroup(", 1)[0]
         commands = src.split("private void DrawCommandGroup(", 1)[1].split("private static void DrawGear(", 1)[0]
         self.assertIn("DrawLeft(Title,", header)
-        self.assertIn('var modeText = "目前：" + mode;', header)
+        self.assertIn("var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority)", header)
         self.assertIn("DrawCommandGroup(layout, command)", header)
         self.assertIn("3 * commandWidth", commands)
         self.assertIn("if (clicked) openSettings();", commands)
@@ -93,7 +93,13 @@ class FloatingGoldControls(unittest.TestCase):
         plugin = (root / "src/DalamudPlugin/Plugin.cs").read_text()
         self.assertLess(draw.index("DrawCompactRow(layout);"), draw.index("DrawAreaModes("))
         self.assertLess(draw.index("if (layout.ShowsAreaRail)"), draw.index("DrawAreaModes("))
-        self.assertLess(draw.index("DrawAreaModes("), draw.index("DrawModes("))
+        self.assertLess(draw.index("DrawAreaModes("), draw.index("DrawExpandedHeader("))
+        self.assertLess(draw.index("DrawExpandedHeader("), draw.index("DrawModes("))
+        self.assertIn("layout.AreaRailTop(top, progress)", draw)
+        self.assertIn("layout.HeaderTop(top)", draw)
+        self.assertIn("layout.WithAreaRise(anchor)", prepare)
+        self.assertIn("Math.Max(position.Y, top)", prepare)
+        self.assertIn("layout.ToBasePosition(ImGui.GetWindowPos())", draw)
         self.assertIn("!collapsed && mode == XaiverFloatingMode.Manual", geometry)
         self.assertIn("look.ControlHeight, look.MinHit, rotation.SelectedMode);", src)
         self.assertIn("layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X)", draw)
@@ -137,3 +143,16 @@ class FloatingGoldControls(unittest.TestCase):
         for role in ("Caster", "Healer", "Machinist", "Melee", "Ranged", "Tank"):
             adapter = (root / f"src/DalamudPlugin/PvE/{role}AutoRotation.cs").read_text()
             self.assertIn("bool IRotation.TrySetAreaMode(bool areaMode)", adapter)
+
+
+    def test_auto_status_click_cycles_live_per_job_priority_without_dragging(self):
+        root = Path(__file__).parents[2]
+        src = (root / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
+        header = src.split("private void DrawExpandedHeader(", 1)[1].split("private void DrawCommandGroup(", 1)[0]
+        self.assertIn("isAuto && job != 0 && rotation.ActiveJob == job", header)
+        self.assertIn("var priority = Plugin.AutoTargetPriority;", header)
+        self.assertIn("var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority)", header)
+        self.assertIn("clicked && overAutoStatus && !drag.WasDragged", header)
+        self.assertIn("XaiverFloatingTargetStatus.Next(priority)", header)
+        self.assertIn("rotation.TrySetAutoTargetPriority(job, next)", header)
+        self.assertNotIn("TargetManager.Target", header)
