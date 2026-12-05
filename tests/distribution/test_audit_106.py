@@ -31,8 +31,9 @@ class Audit106(unittest.TestCase):
 
     def test_skill_search_also_accepts_canonical_english_in_japanese_client(self):
         panel = (PLUGIN / "XaiverSkillPanel.cs").read_text()
-        self.assertIn("s.CanonicalName?.Contains(search, StringComparison.OrdinalIgnoreCase) == true", panel)
-        self.assertIn("name, XaiverLocalActionRows.Key(a), XaiverLocalActionRows.DisplayName(a)", panel)
+        self.assertIn("s.SearchText.Contains(query, StringComparison.OrdinalIgnoreCase)", panel)
+        self.assertIn("var canonicalName = XaiverLocalActionRows.Key(a);", panel)
+        self.assertIn("string.Join('\\n', label, name, canonicalName,", panel)
 
     def test_healer_transforms_share_runtime_identity_checks(self):
         panel = (PLUGIN / "XaiverSkillPanel.cs").read_text()

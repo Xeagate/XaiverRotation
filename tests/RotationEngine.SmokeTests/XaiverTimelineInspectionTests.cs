@@ -53,7 +53,9 @@ internal static class XaiverTimelineInspectionTests
         if (sequence.PendingCount != 0 || sequence.PeekPending(0) is not null)
             throw new Exception("Skipped or expired steps must disappear from the queue view.");
         sequence.Arm([Gcd(0, 1), Ability(700, 1), Gcd(2500, 2)]);
+        sequence.Next(1000, true, 0, null);
         sequence.Accepted();
+        sequence.Next(1700, true, 700, null);
         sequence.Accepted();
         if (sequence.PendingCount != 1 || sequence.ConfirmedWeaves != 1 ||
             sequence.PeekPending(0) is not { Slot: 2, Kind: XaiverOpenerActionKind.Gcd })
@@ -76,6 +78,7 @@ internal static class XaiverTimelineInspectionTests
         if (sequence.IsActive) throw new Exception("The opener should finish normally after the final eligible step.");
 
         sequence.Arm([Gcd(0, 1), Ability(700, 1), Gcd(2500, 2)]);
+        sequence.Next(1000, true, 0, null);
         sequence.Accepted();
         disabled.Add(2874);
         if (sequence.Next(1_700, true, 700, null, allowed: Allowed) is not null ||
@@ -87,6 +90,7 @@ internal static class XaiverTimelineInspectionTests
         if (!bounded.Snapshot().Select(x => x.Key).SequenceEqual(new[] { "c", "b" }))
             throw new Exception("Journal cap or ordering changed.");
         CheckImportBoundaries();
+        XaiverOpenerSafety176Tests.Run();
         Console.WriteLine("PASS: timed anchor observations, attempt isolation, and skipped action causes.");
     }
 

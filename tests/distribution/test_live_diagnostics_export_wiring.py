@@ -21,6 +21,9 @@ class LiveDiagnosticsExportWiringTests(unittest.TestCase):
         window = (SRC / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         section = window.split("private void DrawExecutionJournal()", 1)[1].split("private static string JournalLabel", 1)[0]
         self.assertLess(section.index("ImGui.Button("), section.index("XaiverTimelineExport.Serialize("))
-        self.assertLess(section.index("if (!accepted) return;"), section.index("FileMode.CreateNew"))
+        self.assertLess(section.index("if (!accepted) return;"), section.index("WriteNewDraftFile(path, json)"))
+        storage = (SRC / "XaiverTimelineEditorData.cs").read_text(encoding="utf-8")
+        self.assertIn("FileMode.CreateNew", storage)
+        self.assertIn("File.Move(temporary, path, overwrite: false)", storage)
         self.assertNotIn("UseAction(", section)
         self.assertNotIn('BeginTabItem("離線預演")', window)

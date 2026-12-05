@@ -11,6 +11,7 @@ public sealed class XaiverTimelinePlayback
     private const long CastResampleToleranceMs = 150;
     private readonly HashSet<string> fired = new(StringComparer.Ordinal);
     private readonly Queue<XaiverTimelineCue> recent = new();
+    private readonly Dictionary<int, XaiverTimelineCast?> resolvedAnchors = new();
     private XaiverTimelineContext armed;
     private long started = -1;
     private long now;
@@ -50,6 +51,7 @@ public sealed class XaiverTimelinePlayback
 
     public bool Arm(XaiverTimelineContext context, bool alreadyInCombat, bool useBardSettings = false)
     {
+        if (IsArmed) return false;
         if (Plan is { CanArm: false })
         {
             Status = "這份時間軸只有手動倒數清單，沒有可預備的播放內容。";
@@ -76,6 +78,7 @@ public sealed class XaiverTimelinePlayback
         started = -1;
         casts.Clear();
         fired.Clear();
+        resolvedAnchors.Clear();
         SongOverride = null;
         allowBardSettings = false;
         Status = reason;
@@ -130,7 +133,7 @@ public sealed class XaiverTimelinePlayback
     public void Process()
     {
         if (!InProgress || Plan is null) return;
-        foreach (var item in Plan.Evaluate(Elapsed, casts, Journal.Record))
+        foreach (var item in Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors))
         {
             var cue = item;
             if (!fired.Add(cue.Key)) continue;

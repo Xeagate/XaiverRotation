@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.Unicode;
 
 namespace Xaiver.Dalamud;
@@ -389,6 +390,9 @@ internal static partial class UiZhTw
         return LookFamilies.TryGetValue(key, out var name) ? $"{name}・{(light ? "淺色" : "深色")}" : persistedName;
     }
 
+    // Normalize only the search index, never the displayed names or action identities.
+    internal static string SearchKey(string value) => value.Trim().Normalize(NormalizationForm.FormKC);
+
     internal static string YesNo(bool value) => value ? "是" : "否";
     // Cover complete BMP CJK blocks instead of maintaining a list of characters seen in source.
     // CJK Extension A also covers less common characters in game-provided names.
@@ -396,10 +400,15 @@ internal static partial class UiZhTw
     [
         new(0x0020, 0x00e0), // Latin and basic symbols
         new(0x0100, 0x0080), // Latin Extended-A where supported, e.g. œ and ō
+        new(0x0300, 0x0002), // Combining grave and acute
+        new(0x0304, 0x0001), // Combining macron
         new(0x2000, 0x0070), // General punctuation
         new(0x2190, 0x0070), // Arrows
+        new(0x2212, 0x0001), // Minus sign in countdowns
+        new(0x2264, 0x0002), // Comparison operators in timing notes
         new(0x2500, 0x0080), // Box drawing characters used in timeline labels
         new(0x25a0, 0x0060), // Geometric marks, including hollow and filled indicators
+        new(0x2713, 0x0001), // Check mark
         new(0x3000, 0x0130), // CJK punctuation, kana and Bopomofo
         new(0x31a0, 0x0050), // Bopomofo Extended and CJK strokes
         new(0x31f0, 0x0010), // Katakana phonetic extensions

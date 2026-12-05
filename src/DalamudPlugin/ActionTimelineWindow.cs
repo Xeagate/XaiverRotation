@@ -99,12 +99,8 @@ internal sealed class ActionTimelineWindow : Window
                 if (!accepted) return;
                 try
                 {
-                    using var input = File.OpenRead(path);
-                    if (input.Length is <= 0 or > XaiverTimelinePlan.MaxJsonChars)
-                        throw new FormatException("檔案必須為不超過 1 MB 的 UTF-8 時間軸。");
-                    var bytes = new byte[(int)input.Length];
-                    input.ReadExactly(bytes);
-                    LoadPlan(new UTF8Encoding(false, true).GetString(bytes), XaiverTimelineFileOrigin.Capture(path, bytes));
+                    var (source, origin) = XaiverTimelineEditorData.ReadTimelineFile(path);
+                    LoadPlan(source, origin);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
                 { importStatus = "無法讀取檔案，請確認檔案可開啟且使用 UTF-8。"; }
@@ -184,7 +180,7 @@ internal sealed class ActionTimelineWindow : Window
             }
             if (report.Count > 20) DrawCueText($"另有 {report.Count - 20} 項未列出。");
         }
-        ImGui.TextWrapped(playback.Status);
+        DrawCueText(playback.Status);
         if (plan.ExecutesOpener && Plugin.TimelineExecutor.Status.Length != 0)
             DrawCueText(Plugin.TimelineExecutor.Status);
         if (playback.InProgress) ImGui.TextUnformatted($"當前時間　{FormatTime(playback.Elapsed)}");
@@ -422,7 +418,7 @@ internal sealed class ActionTimelineWindow : Window
         ImGui.TextWrapped("只記錄目前／上一場已預備時間軸。同步來自實際觀察，按時鐘觸發不等同讀條同步。客戶端接受的技能不等於已命中。");
         ImGui.Checkbox("只看等待、略過或異常", ref auditUndoneOnly);
         var rows = playback.Journal.Snapshot();
-        if (!string.IsNullOrEmpty(exportStatus)) ImGui.TextWrapped(exportStatus);
+        if (!string.IsNullOrEmpty(exportStatus)) DrawCueText(exportStatus);
         if (rows.Count > 0 && playback.Plan is { } plan && ImGui.Button("匯出本場執行對照 JSON"))
         {
             // Snapshot at the click, not later when the file dialog returns.
@@ -433,12 +429,10 @@ internal sealed class ActionTimelineWindow : Window
                     if (!accepted) return;
                     try
                     {
-                        using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                        using var writer = new StreamWriter(output, new UTF8Encoding(false));
-                        writer.Write(json);
+                        XaiverTimelineEditorData.WriteNewDraftFile(path, json);
                         exportStatus = "已儲存本次執行對照。檔案只寫入你選擇的位置，不上傳。";
                     }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or FormatException)
                     {
                         exportStatus = "無法儲存；請選擇可寫入的位置及新的檔名。原有檔案不會覆蓋。";
                     }
@@ -500,7 +494,7 @@ internal sealed class ActionTimelineWindow : Window
     private static void Cell(string text)
     {
         ImGui.TableNextColumn();
-        ImGui.TextWrapped(text);
+        DrawCueText(text);
     }
 
     private void DrawRecord()
@@ -549,7 +543,7 @@ internal sealed class ActionTimelineWindow : Window
                 var elapsed = entry.ElapsedMilliseconds;
                 ImGui.TextUnformatted($"{elapsed / 60_000:00}:{elapsed / 1_000 % 60:00}.{elapsed % 1_000:000}");
                 ImGui.TableSetColumnIndex(1);
-                ImGui.TextUnformatted(UiZhTw.Label(entry.Name));
+                DrawCueText(UiZhTw.Label(entry.Name));
                 ImGui.TableSetColumnIndex(2);
                 ImGui.TextUnformatted(category switch
                 {

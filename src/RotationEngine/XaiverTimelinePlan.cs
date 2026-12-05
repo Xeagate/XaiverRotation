@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -24,20 +25,54 @@ public sealed class XaiverTimelinePlan
     private const string LegacyWebTitleZhHans = "WebTimeline \u5BFC出";
     private readonly Node? root;
     private readonly Segment[] segments;
-    private readonly HashSet<uint> watchedSelectedCasts;
+    private readonly IReadOnlySet<uint> watchedSelectedCasts;
 
     private XaiverTimelinePlan(string title, string format, uint job, uint territory, Node? root,
-        Segment[] segments, List<string> warnings, HashSet<uint> watched, HashSet<uint> watchedSelectedCasts,
-        HashSet<(uint NpcNameId, uint ActionId)> watchedNpcCasts, List<XaiverTimelineCue> preview,
-        List<XaiverCountdownNote> countdown, List<XaiverOpenerAction> actions)
+        Segment[] segments, List<string> warnings, List<XaiverCountdownNote> countdown,
+        List<XaiverOpenerAction> actions)
     {
         Title = title; Format = format; Job = job; Territory = territory;
         this.root = root; this.segments = segments;
-        Warnings = warnings.ToArray(); WatchedActions = watched;
-        this.watchedSelectedCasts = watchedSelectedCasts; WatchedNpcCasts = watchedNpcCasts;
-        Preview = preview.ToArray();
-        Countdown = countdown.OrderByDescending(x => x.RemainingMs).ToArray();
-        OpenerActions = actions.OrderBy(x => x.At).ToArray();
+        Warnings = warnings.AsReadOnly();
+        Countdown = System.Array.AsReadOnly(countdown.OrderByDescending(x => x.RemainingMs).ToArray());
+        OpenerActions = System.Array.AsReadOnly(actions.OrderBy(x => x.At).ToArray());
+
+        // Only index compiled, potentially reachable content. Parsing alone must
+        // not advertise a cue or watch CastStart in a discarded group.
+        var preview = new List<XaiverTimelineCue>();
+        var selected = new HashSet<uint>();
+        var scoped = new HashSet<(uint NpcNameId, uint ActionId)>();
+        void Watch(Trigger? trigger)
+        {
+            if (trigger is not { InCombat: false } cast) return;
+            foreach (var id in cast.Actions)
+                if (cast.NpcNameId == 0) selected.Add(id);
+                else scoped.Add((cast.NpcNameId, id));
+        }
+        bool Inspect(Node node)
+        {
+            if (node.Kind == "blocked") return false;
+            Watch(node.Trigger);
+            preview.AddRange(node.Cues);
+            var canFinish = true;
+            foreach (var child in node.Children)
+                if (!Inspect(child))
+                {
+                    canFinish = false;
+                    if (node.Kind != "parallel") break;
+                }
+            return canFinish;
+        }
+        if (root is not null) Inspect(root);
+        foreach (var section in segments)
+        {
+            Watch(section.Anchor);
+            foreach (var entry in section.Entries) Inspect(entry.Tree);
+        }
+        Preview = preview.AsReadOnly();
+        watchedSelectedCasts = selected.ToFrozenSet();
+        WatchedNpcCasts = scoped.ToFrozenSet();
+        WatchedActions = selected.Concat(scoped.Select(x => x.ActionId)).ToFrozenSet();
     }
 
     public string Title { get; }
@@ -66,28 +101,41 @@ public sealed class XaiverTimelinePlan
             using var json = JsonDocument.Parse(text.TrimStart('\uFEFF'), new JsonDocumentOptions { MaxDepth = 48 });
             var top = json.RootElement;
             if (top.ValueKind != JsonValueKind.Object) throw new FormatException("時間軸根節點必須是 JSON 物件。");
-            var legacyWeb = IsLegacyWebExport(top);
-            EnsureUniqueFields(top, allowLegacyMetaPair: legacyWeb);
-            var meta = Field(top, "Meta");
-            foreach (var key in new[] { "JobId", "TerritoryId" })
+            bool legacyWeb;
+            try
             {
-                var scope = Field(meta, key);
-                if (scope.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
-                    !uint.TryParse(Text(scope), NumberStyles.None, CultureInfo.InvariantCulture, out _))
-                    throw new FormatException("職業 ID 與區域 ID 須為非負整數。");
+                legacyWeb = IsLegacyWebExport(top);
+                EnsureUniqueFields(top, allowLegacyMetaPair: legacyWeb);
             }
+            catch (InvalidOperationException ex)
+            {
+                throw new FormatException("時間軸 JSON 含無效的 Unicode 字元。", ex);
+            }
+            var meta = Field(top, "Meta");
+            if (meta.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object))
+                throw new FormatException("Meta 必須是 JSON 物件。");
             var title = Label(Text(Field(meta, "Name")) ?? Text(Field(top, "title")), "未命名時間軸");
-            var job = UInt(Field(meta, "JobId"));
-            var territory = UInt(Field(meta, "TerritoryId"));
-            if (job == 0) job = UInt(Field(meta, "Job"));
+            var job = ReadScope(meta, "JobId");
+            var legacyJob = ReadScope(meta, "Job");
+            if (job != 0 && legacyJob != 0 && job != legacyJob)
+                throw new FormatException("職業 ID 的 JobId 與舊版 Job 欄位互相矛盾。");
+            var territory = ReadScope(meta, "TerritoryId");
+            if (job == 0) job = legacyJob;
             var p = new Reader();
             var anchors = Field(top, "Anchors");
             var entries = Field(top, "Entries");
             var root = Field(top, "Root");
+            var hasPtl = anchors.ValueKind == JsonValueKind.Array && entries.ValueKind == JsonValueKind.Array;
+            var hasNative = UInt(Field(top, "schemaVersion")) == 1 &&
+                (Field(top, "events").ValueKind != JsonValueKind.Undefined ||
+                 Field(top, "countdown").ValueKind != JsonValueKind.Undefined ||
+                 Field(top, "opener").ValueKind != JsonValueKind.Undefined);
+            if (hasNative && !legacyWeb && (hasPtl || root.ValueKind == JsonValueKind.Object))
+                throw new FormatException("時間軸同時含有多種播放格式，請只保留一種。");
             Node? tree = null;
             Segment[] segments = [];
             string format;
-            if (anchors.ValueKind == JsonValueKind.Array && entries.ValueKind == JsonValueKind.Array)
+            if (hasPtl)
             {
                 format = "相容 PTL";
                 segments = p.ReadSegments(anchors, entries);
@@ -107,25 +155,32 @@ public sealed class XaiverTimelinePlan
                 format = "相容觸發軸";
                 tree = p.ReadNode(root);
             }
-            else if (UInt(Field(top, "schemaVersion")) == 1 &&
-                (Field(top, "events").ValueKind == JsonValueKind.Array ||
-                 Field(top, "countdown").ValueKind == JsonValueKind.Array ||
-                 Field(top, "opener").ValueKind != JsonValueKind.Undefined))
+            else if (hasNative)
             {
                 format = "Xaiver 編輯器";
                 tree = p.ReadOwnEvents(top, Milliseconds(Field(top, "durationSeconds"), 1000));
             }
             else throw new FormatException("不支援的 JSON：找不到 Root 觸發樹、PTL 的 Anchors／Entries 或 Xaiver 事件。");
-            if (p.Cues == 0 && p.Countdown.Count == 0)
+            var plan = new XaiverTimelinePlan(title, format, job, territory, tree, segments,
+                p.Warnings, p.Countdown, p.OpenerActions);
+            if (plan.CueCount == 0 && plan.Countdown.Count == 0)
                 throw new FormatException("找不到可用的提示或支援的職業節點。");
-            return new(title, format, job, territory, tree, segments, p.Warnings, p.Watched, p.WatchedSelectedCasts,
-                p.WatchedNpcCasts, p.Preview, p.Countdown, p.OpenerActions);
+            return plan;
         }
         catch (JsonException ex) { throw new FormatException("JSON 格式不正確或節點巢狀太深。", ex); }
     }
 
+    private static uint ReadScope(JsonElement meta, string key)
+    {
+        var scope = Field(meta, key);
+        if (scope.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return 0;
+        if (!uint.TryParse(Text(scope), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            throw new FormatException($"職業 ID 與區域 ID 須為非負整數：{key}。");
+        return id;
+    }
+
     private static bool IsLegacyWebExport(JsonElement top) =>
-        Text(Field(Field(top, "meta"), "source")) == "WebTimeline" &&
+        top.TryGetProperty("meta", out var marker) && Text(Field(marker, "source")) == "WebTimeline" &&
         Text(Field(Field(top, "Root"), "Name")) is (LegacyWebTitleZhHans or "WebTimeline 導出" or "WebTimeline 匯出");
 
     private static void EnsureUniqueFields(JsonElement value, bool allowLegacyMetaPair = false)
@@ -134,25 +189,32 @@ public sealed class XaiverTimelinePlan
         {
             HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
             var sawLegacyMarker = false;
+            var exactLegacyPair = allowLegacyMetaPair && value.TryGetProperty("Meta", out _);
             foreach (var property in value.EnumerateObject())
             {
                 // The old flat export deliberately uses lower-case "meta" for its
                 // source marker and upper-case "Meta" for the plan title/scope.
-                var unique = allowLegacyMetaPair && property.Name == "meta"
+                var unique = exactLegacyPair && property.Name == "meta"
                     ? !sawLegacyMarker : names.Add(property.Name);
                 if (property.Name == "meta") sawLegacyMarker = true;
-                if (!unique)
+                if (!unique || (exactLegacyPair && property.Name is not ("Meta" or "meta") &&
+                    property.Name.Equals("Meta", StringComparison.OrdinalIgnoreCase)))
                     throw new FormatException("時間軸 JSON 含有重複欄位（包含只差大小寫的欄位）。");
                 EnsureUniqueFields(property.Value);
             }
         }
         else if (value.ValueKind == JsonValueKind.Array)
             foreach (var item in value.EnumerateArray()) EnsureUniqueFields(item);
+        else if (value.ValueKind == JsonValueKind.String)
+            _ = value.GetString();
     }
 
     // Evaluate against observed start events. No prediction or synthetic event can satisfy a CastStart.
     public IReadOnlyList<XaiverTimelineCue> Evaluate(long elapsed, IReadOnlyList<XaiverTimelineCast> casts,
-        Action<XaiverTimelineJournalEntry>? observe = null)
+        Action<XaiverTimelineJournalEntry>? observe = null) => Evaluate(elapsed, casts, observe, null);
+
+    internal IReadOnlyList<XaiverTimelineCue> Evaluate(long elapsed, IReadOnlyList<XaiverTimelineCast> casts,
+        Action<XaiverTimelineJournalEntry>? observe, IDictionary<int, XaiverTimelineCast?>? resolvedAnchors)
     {
         var output = new List<XaiverTimelineCue>();
         if (elapsed < 0 || elapsed > MaxTime) return output;
@@ -166,14 +228,21 @@ public sealed class XaiverTimelinePlan
             XaiverTimelineCast? observed = null;
             if (segment.Anchor is { } condition)
             {
-                var lower = previous + 1;
-                var upper = elapsed;
-                if (segment.Window is { } window)
+                if (resolvedAnchors is not null && resolvedAnchors.TryGetValue(index, out observed))
                 {
-                    lower = Math.Max(lower, anchor - window.Before);
-                    upper = Math.Min(upper, anchor + window.After);
+                    if (!observed.HasValue) continue;
                 }
-                observed = Observed(condition, lower, upper, casts);
+                else
+                {
+                    var lower = previous + 1;
+                    var upper = elapsed;
+                    if (segment.Window is { } window)
+                    {
+                        lower = Math.Max(lower, anchor - window.Before);
+                        upper = Math.Min(upper, anchor + window.After);
+                    }
+                    observed = Observed(condition, lower, upper, casts);
+                }
                 if (!observed.HasValue)
                 {
                     // A bounded editor rule can expire. Never play the missed section using
@@ -183,8 +252,10 @@ public sealed class XaiverTimelinePlan
                         waiting ? XaiverTimelineJournalState.WaitingForAnchor : XaiverTimelineJournalState.AnchorMissed,
                         (waiting ? "尚未觀察到符合條件的同步事件；" : "同步窗結束，略過此段；") + SourceDetail(condition, null)));
                     if (waiting) break;
+                    if (resolvedAnchors is not null) resolvedAnchors[index] = null;
                     continue;
                 }
+                if (resolvedAnchors is not null) resolvedAnchors[index] = observed;
                 anchor = observed.Value.At;
                 correction = anchor - segment.Nominal;
             }
@@ -270,12 +341,7 @@ public sealed class XaiverTimelinePlan
     private sealed class Reader
     {
         private int nodes, identity;
-        public int Cues => Preview.Count;
-        public List<XaiverTimelineCue> Preview { get; } = [];
         public List<string> Warnings { get; } = [];
-        public HashSet<uint> Watched { get; } = [];
-        public HashSet<uint> WatchedSelectedCasts { get; } = [];
-        public HashSet<(uint NpcNameId, uint ActionId)> WatchedNpcCasts { get; } = [];
 
         private void Count()
         {
@@ -287,12 +353,22 @@ public sealed class XaiverTimelinePlan
             if (Warnings.Count < 30 && !Warnings.Contains(message)) Warnings.Add(message);
         }
 
-        private static bool Enabled(JsonElement obj) => Field(obj, "Enabled").ValueKind != JsonValueKind.False &&
-            Field(obj, "IsEnabled").ValueKind != JsonValueKind.False;
+        private static bool Enabled(JsonElement obj) =>
+            !DisabledFlag(obj, "Enabled") & !DisabledFlag(obj, "IsEnabled");
+
+        private static bool DisabledFlag(JsonElement obj, string key)
+        {
+            var value = Field(obj, key);
+            if (value.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False))
+                throw new FormatException($"{key} 必須是布林值。");
+            return value.ValueKind == JsonValueKind.False;
+        }
 
         public Node ReadNode(JsonElement obj)
         {
             Count();
+            if (obj.ValueKind != JsonValueKind.Object)
+                throw new FormatException("時間軸節點必須是 JSON 物件。");
             if (!Enabled(obj)) return Empty();
             var type = Text(Field(obj, "Type"))?.ToLowerInvariant() ?? "";
             var name = Label(Text(Field(obj, "Name")), "未命名節點");
@@ -318,7 +394,10 @@ public sealed class XaiverTimelinePlan
                 return Empty("blocked");
             }
             var cues = type == "action" ? Items(obj, "Actions", "Action").SelectMany(x => ReadActions(x, name)).ToArray() : [];
-            var children = Array(Field(obj, "Children")).Select(ReadNode).ToArray();
+            var childrenField = Field(obj, "Children");
+            if (childrenField.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Array))
+                throw new FormatException($"{name}：Children 必須是 JSON 陣列。");
+            var children = Array(childrenField).Select(ReadNode).ToArray();
             return new(type == "parallel" ? "parallel" : "serial", 0, null, children, cues);
         }
 
@@ -499,15 +578,18 @@ public sealed class XaiverTimelinePlan
             foreach (var a in Array(sourceAnchors))
             {
                 Count();
-                if (True(Field(a, "IsTechnicalAnchor")) || True(Field(a, "IsCommentAnchor"))) continue;
+                if (OptionalBoolean(a, "IsTechnicalAnchor") | OptionalBoolean(a, "IsCommentAnchor")) continue;
                 var key = Text(Field(a, "Guid"));
                 if (string.IsNullOrWhiteSpace(key) || !keys.Add(key))
                     throw new FormatException("PTL 錨點 Guid 不可空白或重複。");
                 var at = Number(Field(a, "Time")) * 1000;
                 if (!double.IsFinite(at) || at is < -600_000 or > MaxTime) throw new FormatException("PTL 錨點時間超出支援範圍。");
-                anchors.Add((key, Label(Text(Field(a, "Name")), key), (long)Math.Round(at, MidpointRounding.AwayFromZero), Field(a, "Sync"),
+                var sync = Field(a, "Sync");
+                if (sync.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object))
+                    throw new FormatException("錨點的 Sync 必須是 JSON 物件。");
+                anchors.Add((key, Label(Text(Field(a, "Name")), key), (long)Math.Round(at, MidpointRounding.AwayFromZero), sync,
                     Enabled(a),
-                    True(Field(a, "IsPhaseAnchor")), True(Field(a, "IsEndAnchor"))));
+                    OptionalBoolean(a, "IsPhaseAnchor"), OptionalBoolean(a, "IsEndAnchor")));
             }
             anchors.Sort((x, y) => x.At.CompareTo(y.At));
             if (anchors.Count < 2 || anchors.Zip(anchors.Skip(1)).Any(pair => pair.First.At == pair.Second.At))
@@ -593,18 +675,12 @@ public sealed class XaiverTimelinePlan
         private Trigger? ReadTrigger(JsonElement condition)
         {
             var type = Text(Field(condition, "Type"))?.ToLowerInvariant();
-            if (True(Field(condition, "Negate")) || True(Field(condition, "Immediate"))) return null;
+            if (OptionalBoolean(condition, "Negate") | OptionalBoolean(condition, "Immediate")) return null;
             if (type == "incombat") return new(true, []);
             if (type != "caststart") return null;
             var npcNameId = ReadNpcNameId(condition);
             var ids = ReadCastIds(condition);
             if (ids is null) return null;
-            foreach (var id in ids)
-            {
-                Watched.Add(id);
-                if (npcNameId != 0) WatchedNpcCasts.Add((npcNameId, id));
-                else WatchedSelectedCasts.Add(id);
-            }
             return new(false, ids, npcNameId);
         }
 
@@ -634,12 +710,14 @@ public sealed class XaiverTimelinePlan
 
         private IEnumerable<XaiverTimelineCue> ReadActions(JsonElement action, string nodeName)
         {
+            if (!Enabled(action)) { Count(); yield break; }
             if (string.Equals(Text(Field(action, "Type")), "EnqueueSkillGroup", StringComparison.OrdinalIgnoreCase))
             {
                 Count();
                 foreach (var row in Array(Field(action, "Skills")))
                 {
                     Count();
+                    if (!Enabled(row)) continue;
                     var id = UInt(Field(row, "ActionId"));
                     if (id != 0) yield return Cue(nodeName, id, null);
                     else Warn($"{nodeName}：技能組含無效的技能 ID，已略過。");
@@ -670,9 +748,7 @@ public sealed class XaiverTimelinePlan
 
         private XaiverTimelineCue Cue(string name, uint id, XaiverBardSongDurations? songs, long at = 0)
         {
-            var cue = new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs);
-            Preview.Add(cue);
-            return cue;
+            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs);
         }
     }
 
@@ -680,7 +756,9 @@ public sealed class XaiverTimelinePlan
     {
         if (e.ValueKind != JsonValueKind.Object) return default;
         if (e.TryGetProperty(k, out var v)) return v;
-        return e.TryGetProperty(char.ToLowerInvariant(k[0]) + k[1..], out v) ? v : default;
+        foreach (var property in e.EnumerateObject())
+            if (property.Name.Equals(k, StringComparison.OrdinalIgnoreCase)) return property.Value;
+        return default;
     }
     private static bool True(JsonElement e) => e.ValueKind == JsonValueKind.True;
     private static IEnumerable<JsonElement> Array(JsonElement e) =>

@@ -30,11 +30,11 @@ internal static class XaiverDecisionPanel
                 if (card.Visible)
                 {
                     ControlWidgets.Header(rotation);
-                    ImGui.BulletText($"模式已選擇：{UiZhTw.YesNo(rotation.IsEnabled)}；正在執行：{UiZhTw.YesNo(rotation.IsRunning)}");
+                    BulletWrapped($"模式已選擇：{UiZhTw.YesNo(rotation.IsEnabled)}；正在執行：{UiZhTw.YesNo(rotation.IsRunning)}");
                     ImGui.BulletText($"戰鬥中：{UiZhTw.YesNo(Plugin.Condition[ConditionFlag.InCombat])}");
                     var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
                     ImGui.BulletText($"已設定 PvE 預設：{UiZhTw.YesNo(Plugin.RotationEnabledFor(job))}");
-                    ImGui.BulletText(reason is null ? "環境條件：通過" : $"環境條件：{reason}");
+                    BulletWrapped(reason is null ? "環境條件：通過" : $"環境條件：{reason}");
                     if (Plugin.IsTraining) ImGui.TextWrapped("練習模式：只顯示建議，不會施放技能。");
                     else if (Plugin.TimelineExecutor.Active && Plugin.TimelinePlayback.InProgress)
                         ImGui.TextWrapped("時間軸起手執行中，職業循環暫時等待。");
@@ -54,6 +54,12 @@ internal static class XaiverDecisionPanel
             ControlWidgets.DrawNextAction(rotation);
         if (ImGui.CollapsingHeader("最近送出的技能", ImGuiTreeNodeFlags.DefaultOpen))
             ControlWidgets.DrawTrace(compact: false);
+    }
+
+    private static void BulletWrapped(string text)
+    {
+        ImGui.Bullet(); // Positions the cursor on the same line for the accompanying text.
+        ImGui.TextWrapped(text);
     }
 
     private static void DrawObservedDecisions()

@@ -8,13 +8,13 @@ using System.Text.Json.Nodes;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ImGuiFileDialog;
 using XaiverRotation.Engine;
+using static Xaiver.Dalamud.XaiverTimelineEditorData;
 using GameAction = Lumina.Excel.Sheets.Action;
 
 namespace Xaiver.Dalamud;
 
 internal sealed partial class XaiverTimelineEditorPanel
 {
-    private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
         "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
     private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
     private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"];
-    private string json = "", status = "";
+    private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
     private long validateAfter;
@@ -94,12 +94,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                 if (accepted) Attempt(() =>
                 {
                     if (jsonEdited) throw new FormatException("請先套用或捨棄進階 JSON 的修改，再開啟另一份草稿。");
-                    using var stream = File.OpenRead(path);
-                    if (stream.Length is <= 0 or > XaiverTimelinePlan.MaxJsonChars)
-                        throw new FormatException("草稿檔案須為 1 MB 以內的 UTF-8 JSON。");
-                    var bytes = new byte[(int)stream.Length];
-                    stream.ReadExactly(bytes);
-                    Reset(XaiverTimelineDraft.Open(Utf8.GetString(bytes)), fileOrigin: XaiverTimelineFileOrigin.Capture(path, bytes));
+                    var (opened, origin) = ReadDraftFile(path);
+                    Reset(opened, fileOrigin: origin);
                     savedSnapshot = draft.ToJson();
                     dirty = false;
                 });
@@ -120,15 +116,12 @@ internal sealed partial class XaiverTimelineEditorPanel
             dialogs.SaveFileDialog("儲存 Xaiver 時間軸", ".json", "Xaiver-Timeline", "json",
                 (accepted, path) => { if (accepted) Attempt(() =>
                 {
-                    if (File.Exists(path)) throw new FormatException("已有同名檔案，未覆蓋。請使用另一個檔名。");
-                    using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    using (var writer = new StreamWriter(output, Utf8))
-                        writer.Write(snapshot);
+                    WriteNewDraftFile(path, snapshot);
                     if (ReferenceEquals(document, draft) && !jsonEdited && draft.ToJson() == snapshot)
                     {
                         savedSnapshot = snapshot;
                         dirty = false;
-                        var saved = XaiverTimelineFileOrigin.Capture(path, Utf8.GetBytes(snapshot));
+                        var saved = XaiverTimelineFileOrigin.Capture(path, EncodeDraft(snapshot));
                         if (RecentDraftId is null && (DraftFileOrigin is null ||
                             string.Equals(DraftFileOrigin.FullPath, saved.FullPath, StringComparison.OrdinalIgnoreCase)))
                         {
@@ -147,6 +140,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.SameLine();
         if (ImGui.Button("複製草稿 JSON")) ImGui.SetClipboardText(jsonEdited ? json : draft.ToJson());
         if (status.Length != 0) ActionTimelineWindow.DrawCueText(status);
+        if (!jsonEdited && !validationPending && validationStatus.Length != 0)
+            ActionTimelineWindow.DrawCueText(validationStatus);
         if (jsonEdited) ImGui.TextDisabled("先將 JSON 更新到草稿，才能驗證、套用或儲存。");
 
         if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspace", ImGuiTabBarFlags.FittingPolicyScroll)) return;
@@ -267,6 +262,11 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.BeginDisabled(jsonEdited);
         if (ImGui.Button("驗證草稿")) Check();
         ImGui.EndDisabled();
+        if (jsonEdited)
+        {
+            ImGui.TextDisabled("尚未驗證進階 JSON 的修改；請先更新草稿。");
+            return;
+        }
         if (validationPending) ImGui.TextDisabled("等待驗證修改…");
         if (validated is { } result)
         {
@@ -350,6 +350,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             ImGui.EndDisabled();
             if (fixedStart) ImGui.TextDisabled("首錨點固定為 0 秒／進入戰鬥。");
+            ImGui.BeginDisabled(!CanBindEntry(anchors, anchor) || entries.Count >= 300);
             if (ImGui.Button("在此新增行為組")) Attempt(() => AddEntry(entries, id));
             if (ImGui.BeginCombo("##TimelineHintTemplate", "在此加入提示範本"))
             {
@@ -369,6 +370,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                         });
                 ImGui.EndCombo();
             }
+            ImGui.EndDisabled();
             ImGui.PopID();
         }
     }
@@ -384,25 +386,31 @@ internal sealed partial class XaiverTimelineEditorPanel
         var current = anchors.OfType<JsonObject>().FirstOrDefault(a => XaiverTimelineDraft.SameGuid(Text(a, "Guid"), link));
         if (ImGui.BeginCombo("起始錨點", current is null ? "請選擇錨點" : Text(current, "Name")))
         {
+            var moved = false;
             foreach (var anchorChoice in anchors.OfType<JsonObject>())
             {
-                if (XaiverTimelineDraft.Flag(anchorChoice, "IsEndAnchor") || XaiverTimelineDraft.Flag(anchorChoice, "IsTechnicalAnchor") ||
-                    XaiverTimelineDraft.Flag(anchorChoice, "IsCommentAnchor")) continue;
+                if (!CanBindEntry(anchors, anchorChoice)) continue;
                 var key = Text(anchorChoice, "Guid");
-                if (ImGui.Selectable($"{Text(anchorChoice, "Name")}##{key}", XaiverTimelineDraft.SameGuid(key, link)))
-                { entry["StartAnchorGuid"] = key; Changed(); }
+                var isCurrent = XaiverTimelineDraft.SameGuid(key, link);
+                if (!ImGui.Selectable($"{Text(anchorChoice, "Name")}##{key}", isCurrent) || isCurrent) continue;
+                entry["StartAnchorGuid"] = key;
+                anchorIndex = anchors.IndexOf(anchorChoice);
+                Changed();
+                moved = true;
+                break;
             }
             ImGui.EndCombo();
+            if (moved) { ImGui.PopID(); return; }
         }
         var group = (entry["EntryGroup"] ?? entry["EntryGroupDef"]) as JsonObject;
         if (group is not null && ImGui.Button("複製節點群組")) ImGui.SetClipboardText(group.ToJsonString());
         if (group is not null) ImGui.SameLine();
-        if (ImGui.Button("貼上為新的行為組")) Attempt(() =>
+        if (ImGui.Button("貼上為新的行為組") && Attempt(() =>
         {
-            var paste = XaiverTimelineDraft.Open(ImGui.GetClipboardText()).Root;
-            if (string.IsNullOrWhiteSpace(Text(paste, "Type"))) throw new FormatException("剪貼簿不是節點群組。");
+            var paste = ReadClipboardGroup(ImGui.GetClipboardText());
             AddEntry(entries, link, "貼上的行為組", paste);
-        });
+        }))
+        { ImGui.PopID(); return; }
         ImGui.SameLine();
         if (ImGui.Button("移除此行為組"))
         {
@@ -458,14 +466,17 @@ internal sealed partial class XaiverTimelineEditorPanel
         var start = XaiverTimelineDraft.Seconds(current, "Time");
         var end = XaiverTimelineDraft.Seconds(next, "Time");
         ImGui.TextUnformatted(double.IsFinite(start) && double.IsFinite(end) ? $"{start:0.###} → {end:0.###} 秒" : "無後續區間");
-        if (next is not null && !XaiverTimelineDraft.Flag(current, "IsEndAnchor") && ImGui.Button("新增行為組")) Attempt(() => AddEntry(entries, id));
-        DrawRelativeMarks(entries, anchors, start, end);
+        var canAdd = CanBindEntry(anchors, current) && entries.Count < 300;
+        ImGui.BeginDisabled(!canAdd);
+        if (ImGui.Button("新增行為組")) Attempt(() => AddEntry(entries, id));
+        ImGui.EndDisabled();
+        DrawRelativeMarks(entries, anchors, start, end, canAdd);
     }
 
     private string DisplayOffset(double offset) => offset.ToString($"0.{new string('0', regionPrecision + 1)}",
         CultureInfo.InvariantCulture);
 
-    private void DrawRelativeMarks(JsonArray entries, JsonArray anchors, double start, double end)
+    private void DrawRelativeMarks(JsonArray entries, JsonArray anchors, double start, double end, bool canAdd)
     {
         var span = XaiverTimelineRuler.SpanMs(start, end);
         var anchorId = Text(At(anchors, anchorIndex), "Guid");
@@ -504,7 +515,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                         var marker = tickMs % 1000 == 0 ? "─" : "·";
                         ImGui.Selectable($"{marker} +{DisplayOffset(tickMs / 1000d)} 秒###XaiverTick{tickMs}", false,
                             ImGuiSelectableFlags.None, new Vector2(0, rowHeight));
-                        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                        if (canAdd && ImGui.IsItemClicked(ImGuiMouseButton.Right))
                             Attempt(() => AddEntry(entries, anchorId, offsetSeconds: tickMs / 1000d));
                         if (regionLines && ImGui.IsItemVisible())
                         {
@@ -698,6 +709,10 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void AddEntry(JsonArray entries, string id, string name = "新行為組", JsonObject? node = null, double offsetSeconds = 0)
     {
+        var anchors = (JsonArray)draft.Root["Anchors"]!;
+        var anchor = anchors.OfType<JsonObject>().FirstOrDefault(a => XaiverTimelineDraft.SameGuid(Text(a, "Guid"), id));
+        if (anchor is null || !CanBindEntry(anchors, anchor))
+            throw new FormatException("請先選擇有有效播放區間的起始錨點。");
         draft.AddEntry(id, name, node);
         entryIndex = entries.Count - 1;
         ((JsonObject)entries[entryIndex]!)["Offset"] = offsetSeconds;
@@ -714,7 +729,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             case "delay": Number(node, "DelayMs", "延遲（毫秒）", 1000); break;
             case "condition":
-                if (node["Conditions"] is JsonArray { Count: 1 } conditions && conditions[0] is JsonObject rule)
+                if (SingleCondition(node) is { } rule)
                 {
                     Choice(rule, "Type", "等待條件", ["InCombat", "CastStart"]);
                     if (Text(rule, "Type").Equals("CastStart", StringComparison.OrdinalIgnoreCase)) CastFields(rule);
@@ -723,9 +738,10 @@ internal sealed partial class XaiverTimelineEditorPanel
                 break;
             case "action":
                 if (Rows(node, "Actions", create: node["Action"] is null) is { } actions)
-                {
                     DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "showhint", ["Message"] = "確認技能。" }, DrawAction);
-                }
+                else if (SingleAction(node) is { } single)
+                    DrawAction(single);
+                else ImGui.TextDisabled("未設定或不相容的動作，可在進階 JSON 修正。");
                 break;
             case "serial": case "parallel": case "folder": case "":
                 if (Rows(node, "Children", true) is not { } children) break;
@@ -755,7 +771,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         Choice(action, "Type", "動作類型", ActionTypes);
         switch (Text(action, "Type").ToLowerInvariant())
         {
-            case "showhint": case "hint": EditText(action, "Message", "提示文字", 500); break;
+            case "showhint": case "hint":
+                var (hint, key) = ResolveHintText(action);
+                EditText(hint, key, "提示文字", 500);
+                break;
             case "enqueueskill": case "action": Id(action, "ActionId", "技能 ID", false, true); break;
             case "enqueueskillgroup":
                 if (Rows(action, "Skills", true) is { } skills)
@@ -966,17 +985,20 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
     private bool Id(JsonObject row, string key, string label, bool optional, bool skill, Action? onEdit = null)
     {
-        var id = int.TryParse(Text(row, key), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
-        var changed = ImGui.InputInt(label, ref id, 0);
-        if (changed)
+        var original = uint.TryParse(Text(row, key), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        // A double represents every UInt32 exactly; signed InputInt silently showed valid IDs as zero.
+        var input = (double)original;
+        var edited = ImGui.InputDouble(label, ref input, 0, 0, "%.0f");
+        if (edited && TryRowId(input, out var id))
         {
-            id = Math.Max(0, id);
             if (optional && id == 0) row.Remove(key); else row[key] = id;
             onEdit?.Invoke();
             Changed(EditGroup(label));
+            original = id;
         }
-        if (skill && id > 0) ShowAction((uint)id);
-        return changed;
+        else if (edited) ImGui.TextDisabled("ID 須為 0 至 4294967295 的整數。");
+        if (skill && original > 0) ShowAction(original);
+        return edited;
     }
     private static void ShowAction(uint id)
     {
@@ -1024,12 +1046,26 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         validationPending = false;
         validated = null;
-        return Attempt(() =>
+        try
         {
             validated = draft.Validate();
-            status = validated.Warnings.Count == 0 ? "結構驗證通過。" : $"結構驗證通過，有 {validated.Warnings.Count} 項相容性提醒。";
-        });
+            validationStatus = validated.Warnings.Count == 0
+                ? "結構驗證通過。"
+                : $"結構驗證通過，有 {validated.Warnings.Count} 項相容性提醒。";
+            return true;
+        }
+        catch (FormatException ex)
+        {
+            validationStatus = ex.Message;
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            validationStatus = "草稿的節點結構無法驗證，請用進階 JSON 修正。";
+            return false;
+        }
     }
+
     private bool Attempt(Action action)
     {
         try { action(); return true; }

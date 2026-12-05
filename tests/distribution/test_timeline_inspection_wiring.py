@@ -13,7 +13,7 @@ class TimelineInspectionWiring(unittest.TestCase):
         self.assertNotIn("XaiverOpenerPreview", window)
         self.assertNotIn("UseAction", window)
         engine = (ROOT / "RotationEngine/XaiverTimelinePlayback.cs").read_text(encoding="utf-8")
-        self.assertIn("Plan.Evaluate(Elapsed, casts, Journal.Record)", engine)
+        self.assertIn("Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors)", engine)
         executor = (ROOT / "DalamudPlugin/XaiverTimelineExecutor.cs").read_text(encoding="utf-8")
         line = executor.index("XaiverTimelineJournalState.Accepted")
         self.assertLess(executor.index("if (Submit(player, target, action, fighting, countdown))"), line)

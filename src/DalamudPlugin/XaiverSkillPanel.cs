@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
@@ -26,7 +27,7 @@ internal sealed class XaiverSkillPanel
     private int groupFilter;
     private bool confirmReset;
     private static readonly string[] FilterNames = ["全部技能", .. GroupNames];
-    private readonly record struct Skill(uint Id, uint Icon, string Name, string? CanonicalName, string Label, int Group);
+    private readonly record struct Skill(uint Id, uint Icon, string Label, int Group, string SearchText);
 
     internal static bool DanceSequenceEnabled(bool technical) =>
         DanceSteps.All(id => Plugin.AllowsSkill(id)) &&
@@ -85,11 +86,9 @@ internal sealed class XaiverSkillPanel
         }
         else confirmReset = false;
         var all = GetSkills(entry);
+        var query = UiZhTw.SearchKey(search);
         var filtered = all.Where(s => (groupFilter == 0 || s.Group == groupFilter - 1) &&
-            (s.Label.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-            s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-            s.CanonicalName?.Contains(search, StringComparison.OrdinalIgnoreCase) == true ||
-            s.Id.ToString().Contains(search, StringComparison.Ordinal))).ToArray();
+            s.SearchText.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         if (!ImGui.BeginTable("XaiverSkills", 2, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
         try
@@ -224,8 +223,11 @@ internal sealed class XaiverSkillPanel
                 var name = a.Name.ToString();
                 var gcd = a.CooldownGroup == 58 || a.AdditionalCooldownGroup == 58;
                 var friendly = !a.CanTargetHostile && (a.CanTargetAlly || a.CanTargetParty || a.CanTargetSelf);
-                return new Skill(a.RowId, a.Icon, name, XaiverLocalActionRows.Key(a), XaiverLocalActionRows.DisplayName(a),
-                    a.IsRoleAction ? 4 : (gcd ? 0 : 2) + (friendly ? 1 : 0));
+                var label = XaiverLocalActionRows.DisplayName(a);
+                var canonicalName = XaiverLocalActionRows.Key(a);
+                var searchText = UiZhTw.SearchKey(string.Join('\n', label, name, canonicalName,
+                    a.RowId.ToString(CultureInfo.InvariantCulture)));
+                return new Skill(a.RowId, a.Icon, label, a.IsRoleAction ? 4 : (gcd ? 0 : 2) + (friendly ? 1 : 0), searchText);
             }).OrderBy(a => a.Group).ThenBy(a => a.Id).ToArray();
         catalog[job.Row] = skills;
         return skills;

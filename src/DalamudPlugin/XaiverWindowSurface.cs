@@ -46,15 +46,18 @@ internal static class XaiverWindowSurface
 
     internal static void ResourceBar(float value, string label, float height = 0)
     {
-        if (!Plugin.UsesNativeGlass)
+        var native = Plugin.UsesNativeGlass;
+        var style = ImGui.GetStyle();
+        // The progress bar clips its overlay text when a scaled caption no longer fits.
+        var captionAbove = native || (height > 0 && height < ImGui.GetFrameHeight()) ||
+            ImGui.CalcTextSize(label).X + 2 * style.FramePadding.X > ImGui.GetContentRegionAvail().X;
+        if (captionAbove) ImGui.TextWrapped(label);
+        if (!native)
         {
-            // An intentionally thin bar cannot fit the label; draw it above instead.
-            if (height > 0) ImGui.TextUnformatted(label);
-            ImGui.ProgressBar(value, new Vector2(-1, height), height > 0 ? string.Empty : label);
+            ImGui.ProgressBar(value, new Vector2(-1, height), captionAbove ? string.Empty : label);
             return;
         }
 
-        ImGui.TextUnformatted(label);
         ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 6);
         ImGui.PushStyleColor(ImGuiCol.FrameBg, WithOpacity(ImGui.GetColorU32(ImGuiCol.FrameBg), .54f));
         try { ImGui.ProgressBar(value, new Vector2(-1, height), string.Empty); }

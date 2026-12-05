@@ -61,6 +61,47 @@ class TraditionalChineseUi(unittest.TestCase):
         keys = set(re.findall(r'\["([^"]+)"\]\s*=', text.split("LookFamilies", 1)[0]))
         self.assertEqual(reasons - keys, set())
 
+    def test_atlas_can_display_supported_timing_and_check_symbols_in_notes(self):
+        text = (PLUGIN / "UiZhTw.cs").read_text(encoding="utf-8")
+        ranges = [(int(start, 16), int(length, 16)) for start, length in
+                  re.findall(r"new\(0x([\da-f]+), 0x([\da-f]+)\)", text)]
+        for codepoint in (0x2212, 0x2264, 0x2265, 0x2713, 0x0301):
+            with self.subTest(codepoint=hex(codepoint)):
+                self.assertTrue(any(lo <= codepoint < lo + count for lo, count in ranges))
+
+    def test_resource_caption_uses_wrapped_text_when_bar_is_too_small(self):
+        text = (PLUGIN / "XaiverWindowSurface.cs").read_text(encoding="utf-8")
+        bar = text.split("internal static void ResourceBar(", 1)[1].split("internal static void DrawGlass(", 1)[0]
+        self.assertIn("ImGui.CalcTextSize(label).X", bar)
+        self.assertIn("ImGui.GetContentRegionAvail().X", bar)
+        self.assertIn("captionAbove ? string.Empty : label", bar)
+        self.assertIn("ImGui.TextWrapped(label)", bar)
+
+    def test_small_control_job_and_status_wrap_if_the_inline_pair_cannot_fit(self):
+        text = (PLUGIN / "ControlWidgets.cs").read_text(encoding="utf-8")
+        header = text.split("public static void Header(", 1)[1].split("public static void GcdBar(", 1)[0]
+        self.assertIn("ImGui.CalcTextSize(jobName).X", header)
+        self.assertIn("ImGui.CalcTextSize(status).X", header)
+        self.assertIn("ImGui.GetContentRegionAvail().X", header)
+        self.assertIn("ImGui.TextWrapped(status)", header)
+        self.assertIn("ImGuiCol.TextDisabled", header)
+
+    def test_skill_search_normalizes_full_width_input_and_localized_aliases(self):
+        labels = (PLUGIN / "UiZhTw.cs").read_text(encoding="utf-8")
+        self.assertIn("value.Trim().Normalize(NormalizationForm.FormKC)", labels)
+        panel = (PLUGIN / "XaiverSkillPanel.cs").read_text(encoding="utf-8")
+        self.assertIn("var query = UiZhTw.SearchKey(search);", panel)
+        self.assertIn("s.SearchText.Contains(query, StringComparison.OrdinalIgnoreCase)", panel)
+        self.assertIn("UiZhTw.SearchKey(string.Join(", panel)
+        self.assertIn("CultureInfo.InvariantCulture", panel)
+
+    def test_decision_card_wraps_long_block_reasons_after_the_bullet(self):
+        source = (PLUGIN / "XaiverDecisionPanel.cs").read_text(encoding="utf-8")
+        self.assertIn('BulletWrapped(reason is null ? "環境條件：通過"', source)
+        bullet = source.split("private static void BulletWrapped(string text)", 1)[1].split("private static void", 1)[0]
+        self.assertIn("ImGui.Bullet();", bullet)
+        self.assertIn("ImGui.TextWrapped(text);", bullet)
+
     def test_action_labels_do_not_have_duplicate_keys(self):
         text = (PLUGIN / "UiZhTw.cs").read_text(encoding="utf-8")
         block = text.split("LookFamilies", 1)[0]

@@ -5,12 +5,15 @@ public sealed class XaiverOpenerSequence
 {
     private IReadOnlyList<XaiverOpenerAction> actions = [];
     private int index;
+    private int issuedIndex = -1;
     private int acceptedGcdSlot;
     private int confirmedWeaves;
     private const int ReadinessPollMs = 25;
     private const int NativeRejectBackoffMs = 100;
+    private const int CountdownRewindToleranceMs = 250;
+    private const int CountdownHandoffGraceMs = 2000;
     private long nextAttempt;
-    private long lastCountdown = long.MaxValue;
+    private long shortestCountdown = long.MaxValue;
     private long incompletePullAt = -1;
     private bool sawCountdown;
     private bool inCombat;
@@ -27,19 +30,24 @@ public sealed class XaiverOpenerSequence
 
     public void Arm(IReadOnlyList<XaiverOpenerAction> plan)
     {
+        ArgumentNullException.ThrowIfNull(plan);
+        // Arm a snapshot so editing or replacing the original list cannot alter
+        // a plan after the caller has authorized and checked it.
+        var snapshot = plan.ToArray();
         Stop();
-        actions = plan;
+        actions = snapshot;
     }
 
     public void Stop()
     {
         actions = [];
         index = 0;
+        issuedIndex = -1;
         acceptedGcdSlot = 0;
         confirmedWeaves = 0;
         nextAttempt = 0;
         incompletePullAt = -1;
-        lastCountdown = long.MaxValue;
+        shortestCountdown = long.MaxValue;
         sawCountdown = inCombat = false;
     }
 
@@ -49,9 +57,15 @@ public sealed class XaiverOpenerSequence
         Action<int, XaiverOpenerAction, XaiverTimelineJournalState, long>? skipped = null,
         Func<XaiverOpenerAction, bool>? allowed = null)
     {
+        // Submission is synchronous; only a candidate from this observation
+        // may be acknowledged. A later poll invalidates the old handoff.
+        issuedIndex = -1;
         if (!IsActive) return null;
+        if (incompletePullAt >= 0 && (now < incompletePullAt || now - incompletePullAt > CountdownHandoffGraceMs))
+        { Stop(); return null; }
         if (combat)
         {
+            incompletePullAt = -1;
             inCombat = true;
             while (IsActive && actions[index].At < 0)
             {
@@ -64,17 +78,19 @@ public sealed class XaiverOpenerSequence
             if (inCombat) { Stop(); return null; }
             if (countdown is not (> 0 and <= 120_000))
             {
-                if (sawCountdown && lastCountdown > 400) { Stop(); return null; }
+                if (sawCountdown && shortestCountdown > 400) { Stop(); return null; }
                 if (sawCountdown && incompletePullAt < 0) incompletePullAt = now;
-                if (incompletePullAt >= 0 && now - incompletePullAt > 2000) Stop();
                 return null;
             }
-            if (sawCountdown && countdown.Value > lastCountdown + 250)
+            // Once the clock has vanished near zero, only actual combat may
+            // finish the handoff. A visible timer is not proof of the same pull.
+            if (incompletePullAt >= 0 ||
+                (sawCountdown && countdown.Value > shortestCountdown + CountdownRewindToleranceMs))
             {
                 Stop();
                 return null;
             }
-            lastCountdown = countdown.Value;
+            shortestCountdown = Math.Min(shortestCountdown, countdown.Value);
             sawCountdown = true;
             elapsed = -countdown.Value;
         }
@@ -94,6 +110,7 @@ public sealed class XaiverOpenerSequence
                 {
                     if (now < nextAttempt) return null;
                     nextAttempt = now + ReadinessPollMs;
+                    issuedIndex = index;
                     return step;
                 }
             }
@@ -105,11 +122,17 @@ public sealed class XaiverOpenerSequence
 
     // Only an actual declined native submission gets the longer retry delay. A readiness
     // or animation-lock poll must not consume the full short-GCD weave window.
-    public void BackoffNativeReject(long now) => nextAttempt = Math.Max(nextAttempt, now + NativeRejectBackoffMs);
+    public void BackoffNativeReject(long now)
+    {
+        if (!IsActive || issuedIndex != index) return;
+        issuedIndex = -1;
+        nextAttempt = Math.Max(nextAttempt, now + NativeRejectBackoffMs);
+    }
 
     public void Accepted()
     {
-        if (!IsActive) return;
+        if (!IsActive || issuedIndex != index) return;
+        issuedIndex = -1;
         var accepted = actions[index++];
         if (accepted.Kind == XaiverOpenerActionKind.Gcd)
         {

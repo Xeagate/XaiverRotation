@@ -118,32 +118,54 @@
     if(total>300)throw new Error('原生編輯最多處理 300 個項目。');
     return d;
   }
+  const validScope = x => x == null || ((typeof x==='number'||typeof x==='string'&&/^\d+$/.test(x))&&
+    Number.isInteger(Number(x))&&Number(x)>=0&&Number(x)<4_294_967_296);
+  const scopeFields = meta => Object.entries(meta??{}).filter(([key]) =>
+    ['jobid','territoryid','job'].includes(key.toLowerCase()));
+  const conflictingJobs = meta => {
+    const fields=scopeFields(meta);
+    const id=fields.find(([key])=>key.toLowerCase()==='jobid')?.[1];
+    const legacy=fields.find(([key])=>key.toLowerCase()==='job')?.[1];
+    return validScope(id)&&validScope(legacy)&&Number(id)>0&&Number(legacy)>0&&Number(id)!==Number(legacy);
+  };
   function nativeErrors(d) {
     const errors=[];
     try{nativeShape(d);}catch(e){return [e.message];}
     const validName=x=>typeof x==='string'&&x.trim().length>0;
     const validId=x=>(typeof x==='number'||typeof x==='string'&&/^\d+$/.test(x))&&Number.isInteger(Number(x))&&Number(x)>0&&Number(x)<1_000_000;
-    const validScope=x=>x==null||((typeof x==='number'||typeof x==='string'&&/^\d+$/.test(x))&&
-      Number.isInteger(Number(x))&&Number(x)>=0&&Number(x)<4_294_967_296);
     if(!validName(d.title)&&!validName(d.Meta?.Name))errors.push('請填寫標題。');
     if(!num(d.durationSeconds)||d.durationSeconds<=0||d.durationSeconds>3600)errors.push('長度須大於 0，不超過 3600 秒。');
-    if(!validScope(d.Meta?.JobId)||!validScope(d.Meta?.TerritoryId))errors.push('職業 ID 與區域 ID 須為非負整數。');
+    if(scopeFields(d.Meta).some(([,value])=>!validScope(value)))errors.push('職業 ID 與區域 ID 須為非負整數。');
+    if(conflictingJobs(d.Meta))errors.push('職業 ID（JobId 與 Job）不一致。');
+    const checkFlag=(row,key,field)=>{
+      const value=readField(row,key);
+      if(value!==undefined && typeof value!=='boolean')errors.push(field+'：'+key+' 必須是布林值。');
+    };
     if(!d.opener?.length&&!d.events?.length&&!d.countdown?.length)errors.push('至少需要一個提示、GCD 或倒數項目。');
     const run=d.executeOpener===true;
     if(run&&(!validId(d.Meta?.JobId)||!d.opener?.length))errors.push('起手設定需要指定職業與 GCD。');
     let start=0, potions=0;
+    const countdownSlots=new Set();
     if((d.countdown?.length??0)>20)errors.push('倒數最多 20 筆。');
     for(const [i,n] of (d.countdown??[]).entries()){
       if(!validName(n.name)||!num(n.secondsRemaining)||ms(n.secondsRemaining)<=0||n.secondsRemaining>120)
         errors.push('倒數 #'+(i+1)+'：需要名稱及 0 到 120 秒內的正數。');
       if(run){
+        if(num(n.secondsRemaining)){
+          const slot=ms(n.secondsRemaining);
+          if(countdownSlots.has(slot))errors.push('自動起手的同一倒數時間不能安排兩個動作。');
+          countdownSlots.add(slot);
+        }
         if(num(n.secondsRemaining)&&ms(n.secondsRemaining)<=50)errors.push('倒數 #'+(i+1)+'：自動起手的倒數時間須大於 0.05 秒（以進入戰鬥為零點）。');
         if(n.itemId!=null && n.actionId!=null)
           errors.push('倒數 #'+(i+1)+'：只能指定技能或物品其中一項。');
         if(n.itemId!=null && !validId(n.itemId))
           errors.push('倒數 #'+(i+1)+'：物品 ID 不正確。');
-        if(validId(n.itemId))potions++;
-        else if(!validId(n.actionId))errors.push('倒數 #'+(i+1)+'：需要有效的技能或物品 ID。');
+        if(validId(n.itemId)){potions++;checkFlag(n,'hq','倒數 #'+(i+1));}
+        else {
+          if(!validId(n.actionId))errors.push('倒數 #'+(i+1)+'：需要有效的技能或物品 ID。');
+          checkFlag(n,'precast','倒數 #'+(i+1));
+        }
       }
     }
     if(potions>1)errors.push('起手倒數最多一個爆發藥。');
@@ -152,7 +174,10 @@
       start+=length;
       if(!validName(slot.gcd)||!num(slot.gcdSeconds)||length<500||length>10000||start>ms(d.durationSeconds))
         errors.push(label+'：需有名稱，公冷為 0.5–10 秒且不得超過整體長度。');
-      if(run&&!validId(slot.actionId))errors.push(label+'：缺有效技能 ID。');
+      if(run){
+        if(!validId(slot.actionId))errors.push(label+'：缺有效技能 ID。');
+        checkFlag(slot,'self',label);
+      }
       const max=weaveLimit(slot.gcdSeconds);
       if((slot.weaves?.length??0)>max)errors.push(label+'：這格最多 '+max+' 筆插技。');
       let prev=0;
@@ -160,7 +185,10 @@
         const offset=ms(w.offsetSeconds);
         if(!validName(w.name)||!num(w.offsetSeconds)||offset<=prev||offset>=length)
           errors.push(label+'：插技需要名稱，偏移須遞增且落在當格公冷內。');
-        if(run&&!validId(w.actionId))errors.push(label+'：插技缺有效技能 ID。');
+        if(run){
+          if(!validId(w.actionId))errors.push(label+'：插技缺有效技能 ID。');
+          checkFlag(w,'self',label+' 插技');
+        }
         prev=offset;
       }
     }
@@ -223,6 +251,12 @@
   }
   const uint = v => ((typeof v==='number' && Number.isInteger(v)) ||
     (typeof v==='string' && /^\d+$/.test(v))) && Number(v)>0 && Number(v)<=4_294_967_295;
+  const flagKey = key => ['enabled','isenabled'].includes(key.toLowerCase());
+  const enabled = v => !record(v)||!Object.entries(v).some(([key,value])=>flagKey(key)&&value===false);
+  function setEnabled(row,value) {
+    const keys=Object.keys(row).filter(flagKey);
+    for(const key of keys.length?keys:['Enabled'])row[key]=value;
+  }
   const kind = v => String(readField(v,'Type')??'').toLowerCase();
   const npcValues = rule => [rule,readField(rule,'Params')].filter(record).flatMap(v=>
     Object.hasOwn(v,'NpcNameId')||Object.hasOwn(v,'npcNameId')?[readField(v,'NpcNameId')]:[]);
@@ -251,10 +285,13 @@
     const add=(severity,code,path,message,node=null)=>out.push({severity,code,path,message,node,...location(d,path)});
     const err=(...args)=>add('error',...args), warn=(...args)=>add('warning',...args);
     try{checkShape(d);}catch(e){err('shape',e.path??'/',e.message);return out;}
+    for(const [key,value] of scopeFields(d.Meta))
+      if(!validScope(value))err('scope-id','/Meta/'+key,'職業 ID 與區域 ID 須為非負整數。');
+    if(conflictingJobs(d.Meta))err('scope-conflict','/Meta','職業 ID（JobId 與 Job）不一致。');
     const fn=functional(d);
     const ap=a=>'/Anchors/'+d.Anchors.indexOf(a);
     if(fn.length<2) err('minimum-anchors','/Anchors','至少兩個功能錨點。新增起點及結束錨點。');
-    if(fn[0] && (fn[0].Time!==0 || kind(fn[0].Sync)!=='incombat' || fn[0].Enabled===false))
+    if(fn[0] && (fn[0].Time!==0 || kind(fn[0].Sync)!=='incombat' || !enabled(fn[0])))
       err('first-anchor',ap(fn[0]),'第一個功能錨點必須啟用、時間為 0 且同步為 InCombat。');
     if(fn.length>0 && !fn.at(-1).IsEndAnchor)
       err('end-anchor',ap(fn.at(-1)),'最後一個功能錨點必須標記為結束。');
@@ -272,7 +309,7 @@
       const a=fn[i],p=ap(a),s=a.Sync,t=kind(s);
       if(i && ms(a.Time)<=ms(fn[i-1].Time)) err('anchor-order',p+'/Time','功能錨點須遞增，精度為 1 毫秒。');
       if(a.IsEndAnchor && (a.IsPhaseAnchor || i!==fn.length-1)) err('anchor-flags',p,'不能在中段結束或同時標為階段與結束。');
-      if(i===fn.length-1||a.Enabled===false)continue;
+      if(i===fn.length-1||!enabled(a))continue;
       if(t==='caststart'&&!syncIds(s))err('cast-action-id',p+'/Sync','CastStart 需要有效的正整數技能 ID，可用 | 分隔。');
       if(t==='caststart'&&npcInvalid(s))err('cast-npc-id',p+'/Sync','NpcNameId 必須是正整數 JSON 數字；若內外都有，兩處必須一致。不限制 NPC 時請刪除此欄位。');
       const customJump=['MatchTime','JumpTargetTime'].some(k=>readField(s,k)!=null &&
@@ -284,7 +321,7 @@
     const items=(o,plural,singular)=>readField(o,plural)??(record(readField(o,singular))?[readField(o,singular)]:[]);
     const itemPath=(o,path,plural,singular,i)=>readField(o,plural)!=null?`${path}/${plural}/${i}`:`${path}/${singular}`;
     function walk(n,path) {
-      if(readField(n,'Enabled')===false)return;
+      if(!enabled(n))return;
       const t=kind(n),name=String(readField(n,'Name')??'未命名節點');
       if(t==='delay'){
         if(!validDelay(readField(n,'DelayMs')))err('delay-range',path+'/DelayMs','延遲毫秒必須是 0–3600000 之間的有效數字。',name);
@@ -332,7 +369,7 @@
         const span=ms(fn[i+1].Time)-ms(fn[i].Time);
         if(!num(e.Offset)||e.Offset<0||ms(e.Offset)>=span)err('group-offset',p+'/Offset',`偏移須為 0 ≤ Offset < ${span/1000} 秒。`);
       }
-      if(e.Enabled!==false&&e.IsEnabled!==false)walk(e.EntryGroup??e.EntryGroupDef,p+(e.EntryGroup==null?'/EntryGroupDef':'/EntryGroup'));
+      if(enabled(e))walk(e.EntryGroup??e.EntryGroupDef,p+(e.EntryGroup==null?'/EntryGroupDef':'/EntryGroup'));
     }
     return out;
   }
@@ -424,5 +461,5 @@
     o[parts.at(-1)]=value;
   }
   const get=(o,path)=>path.split('.').reduce((a,k)=>a?.[k],o);
-  globalThis.XaiverPtl={syncs,nodes,conditions,actions,skillTypes,anchor,sync,newDocument,sample,nativeBlank,nativeSample,nativeShape,nativeErrors,weaveLimit,makeNode,maxNodeId,copyBranch,catalog,errors,diagnostics,presets,makePreset,customPreset,insertCustomPreset,npc,setNpc,castActionText,setCastActionText,checkShape,functional,guid,guidEquals,sort,set,get};
+  globalThis.XaiverPtl={syncs,nodes,conditions,actions,skillTypes,anchor,sync,newDocument,sample,nativeBlank,nativeSample,nativeShape,nativeErrors,weaveLimit,makeNode,maxNodeId,copyBranch,catalog,errors,diagnostics,presets,makePreset,customPreset,insertCustomPreset,npc,setNpc,castActionText,setCastActionText,checkShape,functional,guid,guidEquals,sort,set,get,enabled,setEnabled};
 })();

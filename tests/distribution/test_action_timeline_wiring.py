@@ -126,7 +126,9 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn('ImGui.Button(origin is null ? "確認移除" : "永久刪除原始檔")', delete)
         self.assertIn("origin.FullPath", delete)
         self.assertLess(delete.index("origin?.DeleteIfUnchanged()"), delete.index("recentPlans.RemoveAt(index);"))
-        self.assertIn("XaiverTimelineFileOrigin.Capture(path, bytes)", timeline)
+        data = (PLUGIN / "XaiverTimelineEditorData.cs").read_text(encoding="utf-8")
+        self.assertIn("XaiverTimelineEditorData.ReadTimelineFile(path)", timeline)
+        self.assertIn("XaiverTimelineFileOrigin.Capture(path, bytes)", data)
         self.assertIn("recentPlans.RemoveAt(index);", delete)
         for forbidden in ("File.Delete", "UnloadPlan(", "playback.", "TimelineExecutor"):
             self.assertNotIn(forbidden, delete)
@@ -134,7 +136,8 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("row.Id == recentId ||", timeline)
         self.assertIn("origin ??= previous.Origin;", timeline)
         self.assertIn("recentId: editHistory.CurrentRecentId", editor)
-        self.assertIn("fileOrigin: XaiverTimelineFileOrigin.Capture(path, bytes)", editor)
+        self.assertIn("ReadDraftFile(path)", editor)
+        self.assertIn("Reset(opened, fileOrigin: origin)", editor)
         self.assertIn("fileOrigin: editHistory.CurrentFileOrigin", editor)
 
     def test_native_anchor_workflow_preserves_selection_and_linked_node_scope(self):
@@ -149,5 +152,15 @@ class ActionTimelineWiringTests(unittest.TestCase):
     def test_save_new_draft_never_overwrites_an_existing_file(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         self.assertIn('ImGui.Button("驗證並儲存新檔")', editor)
-        self.assertIn("new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)", editor)
+        data = (PLUGIN / "XaiverTimelineEditorData.cs").read_text(encoding="utf-8")
+        self.assertIn("WriteNewDraftFile(path, snapshot)", editor)
+        self.assertIn("new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)", data)
+        self.assertIn("File.Move(temporary, path, overwrite: false)", data)
         self.assertNotIn("File.WriteAllText(path, snapshot", editor)
+
+    def test_import_export_use_same_safe_file_paths_and_literal_text(self):
+        window = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
+        self.assertIn("XaiverTimelineEditorData.ReadTimelineFile(path)", window)
+        self.assertIn("XaiverTimelineEditorData.WriteNewDraftFile(path, json)", window)
+        self.assertNotIn("ImGui.TextWrapped(text)", window)
+        self.assertIn("try { ImGui.TextUnformatted(text); }", window)

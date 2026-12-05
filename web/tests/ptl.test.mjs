@@ -149,3 +149,78 @@ test('new timeline uses the full combat label without changing old timeline name
   assert.equal(M.checkShape(legacy).Anchors[0].Name, legacy.Anchors[0].Name);
   assert.deepEqual(M.errors(legacy), []);
 });
+
+test('native opener rejects auto countdown collisions at playback precision, not manual reminders',()=>{
+  const d=M.nativeSample();
+  d.executeOpener=true;
+  d.countdown=[
+    {name:'第一筆',secondsRemaining:4,actionId:2876},
+    {name:'第二筆',secondsRemaining:4.0004,actionId:2878}
+  ];
+  assert.match(M.nativeErrors(d).join(),/同一倒數時間/);
+  d.countdown[1].secondsRemaining=4.001;
+  assert.deepEqual(M.nativeErrors(d),[]);
+  d.executeOpener=false;
+  d.countdown[1].secondsRemaining=4;
+  assert.deepEqual(M.nativeErrors(d),[]);
+});
+
+test('native opener checks runtime boolean flags without coercing them',()=>{
+  const d=M.nativeSample();
+  d.executeOpener=true;
+  d.countdown=[{name:'藥物', secondsRemaining:4, itemId:7, hq:'false'},
+    {name:'預讀', secondsRemaining:2, actionId:2878, precast:1}];
+  d.opener[0].self='false';
+  d.opener[0].weaves[0].self=null;
+  for(const field of ['hq','precast','self'])assert.match(M.nativeErrors(d).join(),new RegExp(field+'.*布林值'));
+  d.countdown[0].hq=false;
+  d.countdown[1].precast=false;
+  d.opener[0].self=false;
+  d.opener[0].weaves[0].self=true;
+  assert.deepEqual(M.nativeErrors(d),[]);
+});
+
+test('PTL diagnoses invalid runtime job or territory scopes, including legacy Job',()=>{
+  for(const [name,bad] of [['JobId',-1],['jobId',1.5],['TerritoryId','cat'],['Job',4_294_967_296]]){
+    const d=M.sample();
+    d.Meta[name]=bad;
+    if(name==='jobId')delete d.Meta.JobId;
+    assert.ok(M.diagnostics(d).some(x=>x.code==='scope-id'),name);
+  }
+  const d=M.sample();
+  d.Meta.Job='31';
+  d.Meta.TerritoryId=4_294_967_295;
+  assert.deepEqual(M.errors(d),[]);
+});
+
+test('PTL honors IsEnabled when checking the first anchor and other disabled synchronizers',()=>{
+  const d=M.sample();
+  d.Anchors[0].IsEnabled=false;
+  assert.ok(M.diagnostics(d).some(x=>x.code==='first-anchor'));
+  d.Anchors[0].IsEnabled=true;
+  d.Anchors[1].IsEnabled=false;
+  delete d.Anchors[1].Sync.Params.ActionId;
+  assert.ok(!M.diagnostics(d).some(x=>x.code==='cast-action-id'));
+});
+
+test('conflicting nonzero job scopes cannot silently favor one alias',()=>{
+  const d=M.sample();
+  d.Meta.JobId=30;
+  d.Meta.Job='31';
+  assert.ok(M.diagnostics(d).some(x=>x.code==='scope-conflict'));
+  d.Meta.Job='30';
+  assert.deepEqual(M.errors(d),[]);
+  const n=M.nativeSample();
+  n.Meta.Job=30;
+  assert.match(M.nativeErrors(n).join(),/職業 ID.*不一致/);
+});
+
+test('editing an imported disabled alias changes the effective playback state',()=>{
+  const row={Enabled:true,isEnabled:false,Other:42};
+  assert.equal(M.enabled(row),false);
+  M.setEnabled(row,true);
+  assert.equal(M.enabled(row),true);
+  assert.deepEqual(row,{Enabled:true,isEnabled:true,Other:42});
+  M.setEnabled(row,false);
+  assert.equal(M.enabled(row),false);
+});

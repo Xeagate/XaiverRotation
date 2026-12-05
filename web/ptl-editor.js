@@ -76,7 +76,9 @@
     input.addEventListener(input.tagName==='SELECT'||input.type==='checkbox'||options?.kind==='*'?'change':'input',change);
     parent.append(wrap);
   }
-  const F=(parent,label,obj,path,kind,list)=>field(parent,label,M.get(obj,path),v=>M.set(obj,path,v),{kind,list});
+  const F=(parent,label,obj,path,kind,list)=>path==='Enabled'&&kind==='?'
+    ?field(parent,label,M.enabled(obj),v=>M.setEnabled(obj,v),{kind})
+    :field(parent,label,M.get(obj,path),v=>M.set(obj,path,v),{kind,list});
   function switchDoc(next) {
     if(next?.schemaVersion===1&&!Array.isArray(next?.Anchors)){
       native=M.nativeShape(next);native.Meta??={};mode='native';nativeDirty=false;
@@ -124,7 +126,8 @@
         tell('已更新此錨點的識別碼；舊識別碼若仍屬其他錨點，其行為組不會被移動。需要時可手動重新掛載。');
       }));
       for(const [k,l] of Object.entries({Enabled:'啟用同步',IsPhaseAnchor:'階段',IsEndAnchor:'結束',IsTechnicalAnchor:'技術標記',IsCommentAnchor:'註解標記'}))
-        field(box,l,a[k]??(k==='Enabled'),v=>{a[k]=v;draw();},{kind:'?'});
+        field(box,l,k==='Enabled'?M.enabled(a):(a[k]??false),
+          v=>{if(k==='Enabled')M.setEnabled(a,v);else a[k]=v;draw();},{kind:'?'});
       field(box,'同步規則',a.Sync?.Type??'None',v=>{a.Sync={...M.sync(v),...a.Sync,Type:v};draw();},{list:M.syncs});
       if(a.Sync&&a.Sync.Type!=='None'){
         const s=a.Sync;

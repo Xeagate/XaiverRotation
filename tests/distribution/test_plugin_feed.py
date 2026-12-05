@@ -24,7 +24,7 @@ class PreviewDistribution(unittest.TestCase):
         self.archive = self.root / "latest.zip"
 
     def package(self, version="0.1.7.0", api=15, dependency=True, extra=None, icon_bytes=None, icon_url=None, embed_icon=True, license_text=True, foreign_manifest_entry=False, foreign_runtime=False, display_name="XaiverRotation"):
-        manifest = {"Name": display_name, "InternalName": "XaiverRotation", "AssemblyVersion": version,
+        manifest = {"Author": "Xaiver", "Name": display_name, "InternalName": "XaiverRotation", "AssemblyVersion": version,
                     "DalamudApiLevel": api, "Description": "Fixture"}
         if icon_url is not None:
             manifest["IconUrl"] = icon_url

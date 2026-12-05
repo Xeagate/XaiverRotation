@@ -8,6 +8,7 @@ import stat
 import struct
 import time
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 
@@ -78,15 +79,32 @@ def verify_dependency_manifest(package):
                 raise ValueError("Runtime dependency version does not match the bundled RotationEngine project")
 
 
-def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/XaiverRotation", *, icon=None):
-    if repository != "Xeagate/XaiverRotation":
-        raise ValueError("Publishing is restricted to the XaiverRotation repository")
-    if not re.fullmatch(r"[0-9a-f]{40}", source_commit) or not re.fullmatch(r"[0-9]+", run_id):
-        raise ValueError("A concrete source commit and CI run are required")
-    if any(path.is_symlink() for path in (dist, dist / "repo.json", dist / "latest.json", dist / "packages")):
-        raise ValueError("A distribution path cannot be a symlink")
-    if not dist.is_dir() or not (dist / "repo.json").is_file():
-        raise ValueError("An existing distribution checkout is required")
+def verify_icon(icon):
+    if (
+        len(icon) < 33
+        or icon[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
+        or struct.unpack(">II", icon[16:24]) != (512, 512)
+    ):
+        raise ValueError("The installer icon must be a 512 × 512 PNG")
+    position = 8
+    has_data = False
+    while position + 12 <= len(icon):
+        length = struct.unpack_from(">I", icon, position)[0]
+        kind = icon[position + 4:position + 8]
+        end = position + 8 + length
+        if end + 4 > len(icon) or zlib.crc32(icon[position + 4:end]) != struct.unpack_from(">I", icon, end)[0]:
+            break
+        position = end + 4
+        if kind == b"IDAT" and length:
+            has_data = True
+        if kind == b"IEND":
+            if has_data and length == 0 and position == len(icon):
+                return
+            break
+    raise ValueError("The installer icon has incomplete or corrupted PNG data")
+
+
+def verify_package(archive, *, icon=None, license_path=None, repository="Xeagate/XaiverRotation"):
     if archive.stat().st_size > MAX_PACKAGE_BYTES:
         raise ValueError("The compressed package size exceeds the release limit")
     with zipfile.ZipFile(archive) as package:
@@ -102,12 +120,21 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
             stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG))
             for entry in package.infolist()):
             raise ValueError("Every archive member must be a regular file")
+        if any(entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+               for entry in package.infolist()):
+            raise ValueError("The installer ZIP uses an unsupported compression method")
         if not set(members) <= PACKAGE_ALLOWED:
             raise ValueError("The archive contains files outside the Xaiver package allowlist")
         if not PACKAGE_REQUIRED <= set(members) or package.testzip() is not None:
             raise ValueError("The standalone plugin package is incomplete or corrupted")
         if any(package.getinfo(filename).file_size == 0 for filename in PACKAGE_REQUIRED):
             raise ValueError("Required archive members are empty")
+        if license_path is not None:
+            # A Windows working tree can use CRLF while the publisher checkout uses LF.
+            packaged_license = package.read("XaiverRotation-LICENSE.txt").replace(b"\r\n", b"\n")
+            expected_license = license_path.read_bytes().replace(b"\r\n", b"\n")
+            if packaged_license != expected_license:
+                raise ValueError("The bundled license does not match the project license")
         verify_dependency_manifest(package)
         manifest = read_json(package.read("XaiverRotation.json"))
         bundled_icon = package.read("XaiverRotation-Icon.png") if icon is not None and "XaiverRotation-Icon.png" in members else None
@@ -118,6 +145,42 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
     if manifest.get("Name") != "XaiverRotation":
         raise ValueError("The XaiverRotation plugin display name must match its internal name")
 
+    if manifest.get("Author") != "Xaiver":
+        raise ValueError("The plugin author must match the Xaiver project identity")
+
+    version = manifest.get("AssemblyVersion")
+    version_tuple(version)
+    if not isinstance(manifest.get("Description"), str) or not manifest["Description"].strip():
+        raise ValueError("The plugin manifest requires a description")
+    icon_bytes = None
+    if icon is not None:
+        if icon.stat().st_size > MAX_PACKAGE_BYTES:
+            raise ValueError("The installer icon exceeds the release size limit")
+        icon_bytes = icon.read_bytes()
+        verify_icon(icon_bytes)
+        icon_url = f"https://raw.githubusercontent.com/{repository}/plugin-dist/packages/{version}/icon.png"
+        if manifest.get("IconUrl") != icon_url:
+            raise ValueError("The installed manifest icon URL does not match the published version")
+        if bundled_icon != icon_bytes:
+            raise ValueError("The installer ZIP does not contain the exact published icon")
+        if not embedded_icon_present:
+            raise ValueError("The plugin assembly does not contain the embedded branding resource")
+    return manifest, icon_bytes
+
+
+def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/XaiverRotation", *, icon=None, license_path=None):
+    if repository != "Xeagate/XaiverRotation":
+        raise ValueError("Publishing is restricted to the XaiverRotation repository")
+    if not re.fullmatch(r"[0-9a-f]{40}", source_commit) or not re.fullmatch(r"[0-9]+", run_id):
+        raise ValueError("A concrete source commit and CI run are required")
+    if any(path.is_symlink() for path in (dist, dist / "repo.json", dist / "latest.json", dist / "packages")):
+        raise ValueError("A distribution path cannot be a symlink")
+    if not dist.is_dir() or not (dist / "repo.json").is_file():
+        raise ValueError("An existing distribution checkout is required")
+    proof_path = dist / "latest.json"
+    if proof_path.exists() and not proof_path.is_file():
+        raise ValueError("The distribution proof path must be an ordinary file")
+    manifest, icon_bytes = verify_package(archive, icon=icon, license_path=license_path, repository=repository)
     version = manifest["AssemblyVersion"]
     current = read_json((dist / "repo.json").read_text(encoding="utf-8"))
     if len(current) != 1 or current[0].get("InternalName") != "XaiverRotation":
@@ -133,18 +196,10 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
         raise ValueError("An immutable versioned ZIP is already present")
     prefix = f"https://raw.githubusercontent.com/{repository}/plugin-dist"
     url = f"{prefix}/{relative.as_posix()}"
-    icon_bytes = None
-    if icon is not None:
-        icon_bytes = icon.read_bytes()
-        if (
-            len(icon_bytes) < 33
-            or icon_bytes[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
-            or struct.unpack(">II", icon_bytes[16:24]) != (512, 512)
-        ):
-            raise ValueError("The installer icon must be a 512 × 512 PNG")
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    testing_fields = {"TestingAssemblyVersion", "TestingDalamudApiLevel", "DownloadLinkTesting"}
     index = [{
-        **manifest,
+        **{key: value for key, value in manifest.items() if key not in testing_fields},
         "Description": manifest["Description"] + " 預覽版：國際服遊戲內驗收尚未完成。",
         "IsHide": False, "IsTestingExclusive": False,
         "DownloadLinkInstall": url, "DownloadLinkUpdate": url,
@@ -159,12 +214,6 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
         if icon_destination.exists() or icon_destination.is_symlink():
             raise ValueError("An immutable versioned icon is already present")
         icon_url = f"{prefix}/{icon_relative.as_posix()}"
-        if manifest.get("IconUrl") != icon_url:
-            raise ValueError("The installed manifest icon URL does not match the published version")
-        if bundled_icon != icon_bytes:
-            raise ValueError("The installer ZIP does not contain the exact published icon")
-        if not embedded_icon_present:
-            raise ValueError("The plugin assembly does not contain the embedded branding resource")
         index[0]["IconUrl"] = icon_url
         proof["iconSha256"] = hashlib.sha256(icon_bytes).hexdigest()
 
@@ -180,12 +229,20 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, required=True)
-    parser.add_argument("--dist", type=Path, required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument("--run", required=True)
+    parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--dist", type=Path)
+    parser.add_argument("--commit")
+    parser.add_argument("--run")
     parser.add_argument("--icon", type=Path, required=True)
     args = parser.parse_args()
-    changed = stage_package(args.archive, args.dist, args.commit, args.run, icon=args.icon)
+    license_path = Path(__file__).resolve().parents[1] / "LICENSE"
+    if args.verify_only:
+        verify_package(args.archive, icon=args.icon, license_path=license_path)
+        print("Standalone API 15 package verified.")
+        return
+    if not (args.dist and args.commit and args.run):
+        parser.error("--dist, --commit and --run are required unless using --verify-only")
+    changed = stage_package(args.archive, args.dist, args.commit, args.run, icon=args.icon, license_path=license_path)
     print("Preview staged for publish." if changed else "No new assembly version; feed left unchanged.")
 
 

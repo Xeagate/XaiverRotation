@@ -26,7 +26,8 @@ public sealed class XaiverTimelineJournal(int limit = 256)
         {
             if (entries.TryGetValue(entry.Key, out var old))
             {
-                if (old.State == entry.State && old.Detail == entry.Detail &&
+                if (old.State == entry.State && old.Detail == entry.Detail && old.Label == entry.Label &&
+                    old.PlannedAt == entry.PlannedAt && old.Row == entry.Row &&
                     (old.ObservedAt == entry.ObservedAt || entry.State is not
                         (XaiverTimelineJournalState.Synced or XaiverTimelineJournalState.Nominal)))
                     return;

@@ -53,10 +53,17 @@ internal static class ControlWidgets
         var job = XaiverRoleLab.Find(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
         var jobName = job.Code is null ? "未選職業" : $"{UiZhTw.Label(job.Code)}（{job.Code}）";
         var targetName = Plugin.TargetManager.Target?.Name.ToString() ?? "無目標";
-        ImGui.TextUnformatted(jobName);
-        ImGui.SameLine();
-        ImGui.TextDisabled(Plugin.ClientState.IsPvP ? "PvP・已停用" :
-            rotation.IsRunning ? (Plugin.IsTraining ? "練習中・只提示" : "循環執行中") : rotation.IsEnabled ? "已選模式・待戰鬥或目標" : Plugin.Condition[ConditionFlag.InCombat] ? "戰鬥中・待啟動" : "非戰鬥中");
+        var status = Plugin.ClientState.IsPvP ? "PvP・已停用" :
+            rotation.IsRunning ? (Plugin.IsTraining ? "練習中・只提示" : "循環執行中") :
+            rotation.IsEnabled ? "已選模式・待戰鬥或目標" :
+            Plugin.Condition[ConditionFlag.InCombat] ? "戰鬥中・待啟動" : "非戰鬥中";
+        var inlineStatus = ImGui.CalcTextSize(jobName).X + ImGui.CalcTextSize(status).X +
+            ImGui.GetStyle().ItemSpacing.X <= ImGui.GetContentRegionAvail().X;
+        ImGui.TextWrapped(jobName);
+        if (inlineStatus) ImGui.SameLine();
+        ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
+        try { ImGui.TextWrapped(status); }
+        finally { ImGui.PopStyleColor(); }
         ImGui.TextWrapped($"目標：{targetName}");
     }
 
