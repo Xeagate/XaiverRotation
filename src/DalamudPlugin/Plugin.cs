@@ -179,6 +179,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ActionTimelineWindow actionTimeline;
     private readonly FloatingControlWindow floatingControl;
     private readonly JobCombatOptionsWindow jobCombatOptionsWindow;
+    private uint lastFloatingJob;
     private readonly CombatAutoRotation autoRotation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
@@ -209,8 +210,9 @@ public sealed class Plugin : IDalamudPlugin
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
-        statusWindow.OpenJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = true;
-        settingsWindow.ChangeJobCombatOptionsVisible = visible => jobCombatOptionsWindow.IsOpen = visible;
+        jobCombatOptionsWindow.IsOpen = Configuration.JobCombatOptionsVisible;
+        statusWindow.OpenJobCombatOptions = () => SetJobCombatOptionsVisible(true);
+        settingsWindow.ChangeJobCombatOptionsVisible = SetJobCombatOptionsVisible;
         settingsWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;
         settingsWindow.SetFloating = SetFloating;
         settingsWindow.FloatingVisible = () => floatingControl.IsOpen;
@@ -337,6 +339,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void DrawWindows()
     {
+        RestoreFloatingWindowsForJob();
         if (!statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
             return;
 
@@ -654,6 +657,31 @@ public sealed class Plugin : IDalamudPlugin
 
     private bool RotationControlsVisible =>
         statusWindow.IsOpen || settingsWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen;
+
+    private void RestoreFloatingWindowsForJob()
+    {
+        if (!ClientState.IsLoggedIn)
+        {
+            lastFloatingJob = 0;
+            return;
+        }
+        var job = ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (job == 0 || job == lastFloatingJob) return;
+        lastFloatingJob = job;
+
+        // This only restores the windows; it never starts a rotation or changes mode.
+        // Respect explicit opt-outs saved from the settings window.
+        if (Configuration.FloatingControlVisible) floatingControl.IsOpen = true;
+        if (Configuration.JobCombatOptionsVisible) jobCombatOptionsWindow.IsOpen = true;
+    }
+
+    private void SetJobCombatOptionsVisible(bool visible)
+    {
+        jobCombatOptionsWindow.IsOpen = visible;
+        if (Configuration.JobCombatOptionsVisible == visible) return;
+        Configuration.JobCombatOptionsVisible = visible;
+        Configuration.Save();
+    }
 
     private void SetFloating(bool visible)
     {

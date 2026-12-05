@@ -11,7 +11,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("windowSystem.AddWindow(jobCombatOptionsWindow);", plugin)
         self.assertIn("windowSystem.AddWindow(floatingControl);", plugin)
         self.assertIn("settingsWindow.SetFloating = SetFloating;", plugin)
-        self.assertIn("statusWindow.OpenJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = true;", plugin)
+        self.assertIn("statusWindow.OpenJobCombatOptions = () => SetJobCombatOptionsVisible(true);", plugin)
         self.assertIn("!floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen", plugin)
         framework_update = plugin.split("private void OnFrameworkUpdate", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
         self.assertNotIn("jobCombatOptionsWindow", framework_update)
@@ -79,12 +79,27 @@ class JobCombatWindow(unittest.TestCase):
             self.assertIn(f'settingsWindow.{state} = () => {window}.IsOpen;', plugin)
             if handler == "SetFloating":
                 self.assertIn("settingsWindow.SetFloating = SetFloating;", plugin)
+            elif handler == "ChangeJobCombatOptionsVisible":
+                self.assertIn("settingsWindow.ChangeJobCombatOptionsVisible = SetJobCombatOptionsVisible;", plugin)
             else:
                 self.assertIn(f'settingsWindow.{handler} = visible => {window}.IsOpen = visible;', plugin)
 
         display = settings.split("void DrawDisplay()", 1)[1].split("void DrawQuickPanelSettings()", 1)[0]
         self.assertNotIn('ImGui.Checkbox("顯示懸浮窗"', display)
         self.assertIn("懸浮窗跟隨介面主題", display)
+
+    def test_floating_windows_default_to_visible_and_restore_saved_preferences_per_job(self):
+        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
+        config = (ROOT / "Configuration.cs").read_text(encoding="utf-8")
+        for key, window in (("FloatingControlVisible", "floatingControl"), ("JobCombatOptionsVisible", "jobCombatOptionsWindow")):
+            self.assertIn(f"public bool {key} {{ get; set; }} = true;", config)
+            self.assertIn(f"if (Configuration.{key}) {window}.IsOpen = true;", plugin)
+        restore = plugin.split("private void RestoreFloatingWindowsForJob()", 1)[1].split("private void SetJobCombatOptionsVisible", 1)[0]
+        self.assertIn("job == 0 || job == lastFloatingJob", restore)
+        self.assertNotIn("StartRotation(", restore)
+        self.assertNotIn("Configuration.Save()", restore)
+        draw = plugin.split("private void DrawWindows()", 1)[1]
+        self.assertLess(draw.index("RestoreFloatingWindowsForJob();"), draw.index("if (!statusWindow.IsOpen"))
 
     def test_sidebar_positions_job_badge_and_footer_without_moving_controls(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")

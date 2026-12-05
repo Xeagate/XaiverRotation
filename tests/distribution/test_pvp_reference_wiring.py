@@ -72,7 +72,7 @@ class PvpReferenceWiring(unittest.TestCase):
         self.assertIn("statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;", plugin)
         self.assertIn('requestedTab = "顯示";', settings.split("void OpenAppearance()", 1)[1].split("}", 1)[0])
         self.assertIn('ImGui.Button("開啟戰技懸浮窗點擊控制")) openJobCombatOptions?.Invoke();', config)
-        self.assertIn("statusWindow.OpenJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = true;", plugin)
+        self.assertIn("statusWindow.OpenJobCombatOptions = () => SetJobCombatOptionsVisible(true);", plugin)
         self.assertIn("DrawCombatOptions(config);", config)
 
     def test_practice_uses_verified_pvp_names(self):

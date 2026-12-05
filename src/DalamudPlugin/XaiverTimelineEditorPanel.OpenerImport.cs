@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Dalamud.Bindings.ImGui;
 using XaiverRotation.Engine;
 
@@ -46,6 +47,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         ActionTimelineWindow.DrawCueText($"格式檢查通過：{preview.GcdCount} 格 GCD、{preview.WeaveCount} 筆插技、{preview.CountdownCount} 筆倒數。");
         if (preview.VerificationCount > 0)
             ImGui.TextWrapped($"有 {preview.VerificationCount} 筆來源驗證標記，僅保留為資料；不會沿用來源驗證器。");
+        DrawImportedSequence(preview.Draft);
         if (ImGui.Button("轉成 Xaiver 起手草稿…")) ImGui.OpenPopup("確認取代編輯器草稿##PrOpener");
         if (!ImGui.BeginPopupModal("確認取代編輯器草稿##PrOpener", ImGuiWindowFlags.AlwaysAutoResize)) return;
         try
@@ -61,6 +63,63 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (ImGui.Button("取消")) ImGui.CloseCurrentPopup();
         }
         finally { ImGui.EndPopup(); }
+    }
+
+    private static void DrawImportedSequence(XaiverTimelineDraft preview)
+    {
+        if (!ImGui.TreeNode("匯入預覽：倒數、GCD 與插技")) return;
+        try
+        {
+            ImGui.TextDisabled("時間是依匯入設定估算，並非遊戲內測量值。");
+            if (!ImGui.BeginTable("XaiverPrOpenerPreview", 4,
+                ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY,
+                new Vector2(0, 190))) return;
+            try
+            {
+                ImGui.TableSetupScrollFreeze(0, 1);
+                ImGui.TableSetupColumn("位置");
+                ImGui.TableSetupColumn("估計時間");
+                ImGui.TableSetupColumn("技能 ID");
+                ImGui.TableSetupColumn("目標");
+                ImGui.TableHeadersRow();
+
+                if (preview.Root["countdown"] is JsonArray countdown)
+                    foreach (var item in countdown)
+                        if (item is JsonObject row)
+                            AddRow(row, "倒數", -XaiverTimelineDraft.Seconds(row, "secondsRemaining"), True(row, "precast"));
+
+                if (preview.Root["opener"] is not JsonArray steps) return;
+                var elapsed = 0d;
+                var index = 0;
+                foreach (var item in steps)
+                {
+                    if (item is not JsonObject row) continue;
+                    var label = $"GCD {++index}";
+                    AddRow(row, label, elapsed, !True(row, "self"));
+                    if (row["weaves"] is JsonArray weaves)
+                        foreach (var candidate in weaves)
+                            if (candidate is JsonObject weave)
+                                AddRow(weave, $"{label} 插技", elapsed + XaiverTimelineDraft.Seconds(weave, "offsetSeconds"),
+                                    !True(weave, "self"));
+                    elapsed += XaiverTimelineDraft.Seconds(row, "gcdSeconds");
+                }
+            }
+            finally { ImGui.EndTable(); }
+        }
+        finally { ImGui.TreePop(); }
+
+        static bool True(JsonObject row, string key) => row[key] is JsonValue value &&
+            value.TryGetValue<bool>(out var enabled) && enabled;
+
+        static void AddRow(JsonObject row, string slot, double seconds, bool target)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(slot);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted($"{seconds:+0.00;-0.00;0.00} 秒");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(Text(row, "actionId"));
+            if (uint.TryParse(Text(row, "actionId"), out var id)) ShowAction(id);
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(target ? "目前目標" : "自身");
+        }
     }
 
     private void InvalidatePrOpener() { prOpenerPreview = null; prOpenerError = null; }

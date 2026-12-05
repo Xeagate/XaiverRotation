@@ -499,6 +499,7 @@ internal sealed class SettingsWindow : Window
         var showJobCombatOptions = JobCombatOptionsVisible?.Invoke() == true;
         if (ImGui.Checkbox("顯示戰技懸浮窗", ref showJobCombatOptions))
             ChangeJobCombatOptionsVisible?.Invoke(showJobCombatOptions);
+        ImGui.TextDisabled("兩個懸浮窗預設開啟；切換職業時沿用設定。");
         var showHud = HudVisible?.Invoke() == true;
         if (ImGui.Checkbox("顯示技能 HUD", ref showHud)) ChangeHudVisible?.Invoke(showHud);
         ImGui.Separator();

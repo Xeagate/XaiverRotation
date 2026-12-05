@@ -131,7 +131,8 @@ public sealed class Configuration : IPluginConfiguration
         XaiverJobOptions.TrueNorth(job, UseTrueNorthForPositionals, TrueNorthByJob);
 
     public bool FloatingFollowTheme { get; set; }
-    public bool FloatingControlVisible { get; set; }
+    public bool FloatingControlVisible { get; set; } = true;
+    public bool JobCombatOptionsVisible { get; set; } = true;
     public bool FloatingControlCollapsed { get; set; }
     public bool FloatingControlLocked { get; set; }
     public float FloatingExpandedWidth { get; set; }

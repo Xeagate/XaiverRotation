@@ -99,3 +99,16 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("Reset(preview.Draft)", opener)
         for forbidden in ("UseAction(", ".Arm(", "Process.Start(", "CSharpCompilation"):
             self.assertNotIn(forbidden, editor + opener)
+
+    def test_undo_and_opener_preview_are_inert_and_do_not_implicitly_mutate_missing_fields(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
+        opener = (PLUGIN / "XaiverTimelineEditorPanel.OpenerImport.cs").read_text(encoding="utf-8")
+        self.assertIn("RestoreSnapshot(editHistory.Undo())", editor)
+        self.assertIn("RestoreSnapshot(editHistory.Redo())", editor)
+        self.assertIn("recordHistory: false", editor)
+        self.assertIn("selectedNode = selectedNodeGroup = null", editor)
+        self.assertIn("!row.ContainsKey(key) && ImGui.SmallButton", editor)
+        self.assertIn("DrawImportedSequence(preview.Draft)", opener)
+        self.assertIn("offsetSeconds", opener)
+        self.assertIn("secondsRemaining", opener)
+        self.assertNotIn(".Arm(", opener)

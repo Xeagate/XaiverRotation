@@ -23,6 +23,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
     private int anchorIndex, entryIndex;
     private bool jsonEdited, dirty = true;
+    private readonly XaiverTimelineEditHistory editHistory = new();
+    private string? savedSnapshot;
     private string selectedTab = "區間編輯器";
     private float rulerZoom = 1f;
     private static readonly string[] RegionSteps = ["0.1 秒", "0.25 秒", "0.5 秒", "1 秒", "2 秒", "5 秒", "10 秒"];
@@ -36,13 +38,19 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "Cactbot 文字匯入", "進階 JSON"];
     private string json = "", status = "";
     private XaiverTimelinePlan? validated;
-    private bool validationPending = true;
+    private bool validationPending = true, historyInitialized;
     private long validateAfter;
 
     private static string Text(JsonObject? row, string key) => XaiverTimelineDraft.Text(row, key);
 
     internal void Draw(FileDialogManager dialogs, string? loadedSource, Func<XaiverTimelinePlan,string,bool> apply)
     {
+        if (!ImGui.IsAnyItemActive()) editHistory.EndGroup();
+        if (!historyInitialized)
+        {
+            editHistory.Record(draft.ToJson());
+            historyInitialized = true;
+        }
         if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
         var title = Text(draft.Root["Meta"] as JsonObject, "Name");
         if (string.IsNullOrWhiteSpace(title)) title = Text(draft.Root, "title");
@@ -50,6 +58,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.SameLine();
         ImGui.TextDisabled(dirty || jsonEdited ? "● 未儲存" : "已儲存／未修改");
         ImGui.Separator();
+        DrawEditHistory();
+        ImGui.BeginDisabled(jsonEdited);
         if (ImGui.BeginCombo("##NewTimelineDraft", "新增草稿"))
         {
             if (ImGui.Selectable("錨點／行為組")) Reset(XaiverTimelineDraft.NewPtl());
@@ -61,12 +71,14 @@ internal sealed partial class XaiverTimelineEditorPanel
             {
                 if (accepted) Attempt(() =>
                 {
+                    if (jsonEdited) throw new FormatException("請先套用或捨棄進階 JSON 的修改，再開啟另一份草稿。");
                     using var stream = File.OpenRead(path);
                     if (stream.Length is <= 0 or > XaiverTimelinePlan.MaxJsonChars)
                         throw new FormatException("草稿檔案須為 1 MB 以內的 UTF-8 JSON。");
                     var bytes = new byte[(int)stream.Length];
                     stream.ReadExactly(bytes);
                     Reset(XaiverTimelineDraft.Open(Utf8.GetString(bytes)));
+                    savedSnapshot = draft.ToJson();
                     dirty = false;
                 });
             });
@@ -79,7 +91,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
 
         ImGui.Separator();
-        ImGui.BeginDisabled(jsonEdited);
         if (ImGui.Button("驗證並儲存新檔") && Check())
         {
             var snapshot = draft.ToJson();
@@ -88,7 +99,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                 (accepted, path) => { if (accepted) Attempt(() =>
                 {
                     File.WriteAllText(path, snapshot, Utf8);
-                    if (ReferenceEquals(document, draft) && !jsonEdited && draft.ToJson() == snapshot) dirty = false;
+                    if (ReferenceEquals(document, draft) && !jsonEdited && draft.ToJson() == snapshot)
+                    {
+                        savedSnapshot = snapshot;
+                        dirty = false;
+                    }
                     status = "已儲存時間軸 JSON。";
                 }); });
         }
@@ -114,6 +129,33 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawEditHistory()
+    {
+        ImGui.BeginDisabled(jsonEdited || !editHistory.CanUndo);
+        try
+        {
+            if (ImGui.Button("復原")) RestoreSnapshot(editHistory.Undo());
+        }
+        finally { ImGui.EndDisabled(); }
+        ImGui.SameLine();
+        ImGui.BeginDisabled(jsonEdited || !editHistory.CanRedo);
+        try
+        {
+            if (ImGui.Button("重做")) RestoreSnapshot(editHistory.Redo());
+        }
+        finally { ImGui.EndDisabled(); }
+    }
+
+    private void RestoreSnapshot(string? snapshot)
+    {
+        if (snapshot is null) return;
+        Attempt(() =>
+        {
+            var next = XaiverTimelineDraft.Open(snapshot);
+            Reset(next, recordHistory: false, switchTab: next.Format != draft.Format);
+        });
     }
 
     private void DrawTab(string tab)
@@ -766,15 +808,15 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (ImGui.InputText("讀條技能 ID（以 | 分隔）", ref ids, 384))
         {
             param?.Remove("ActionId"); param?.Remove("Regex");
-            rule.Remove("Regex"); rule["ActionId"] = ids; Changed();
+            rule.Remove("Regex"); rule["ActionId"] = ids; Changed(EditGroup("讀條技能 ID（以 | 分隔）"));
         }
         foreach (var value in ids.Split('|').Take(4))
             if (uint.TryParse(value.Trim(), out var id)) ShowAction(id);
         var npc = rule["NpcNameId"] is null && param?["NpcNameId"] is not null ? param! : rule;
-        if (Id(npc, "NpcNameId", "NPC 名稱 ID（0＝目前目標）", true, false))
+        Id(npc, "NpcNameId", "NPC 名稱 ID（0＝目前目標）", true, false, () =>
         {
             if (ReferenceEquals(npc, rule)) param?.Remove("NpcNameId"); else rule.Remove("NpcNameId");
-        }
+        });
     }
 
     private void Scope(JsonObject obj)
@@ -832,14 +874,23 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private JsonArray? Rows(JsonObject row, string key, bool create)
     {
-        if (create && !row.ContainsKey(key)) { row[key] = new JsonArray(); Changed(); }
+        if (create && !row.ContainsKey(key) && ImGui.SmallButton($"新增{FieldLabel(key)}##field-{key}Title"))
+        { row[key] = new JsonArray(); Changed(); }
         return row[key] as JsonArray;
     }
     private JsonObject? Object(JsonObject row, string key)
     {
-        if (!row.ContainsKey(key)) { row[key] = new JsonObject(); Changed(); }
+        if (!row.ContainsKey(key) && ImGui.SmallButton($"新增{FieldLabel(key)}##field-{key}Title"))
+        { row[key] = new JsonObject(); Changed(); }
         return row[key] as JsonObject;
     }
+    private static string FieldLabel(string key) => key switch
+    {
+        "Meta" => "基本設定", "Sync" => "同步規則", "Params" => "參數", "Actions" => "動作欄位",
+        "Children" => "子節點欄位", "Skills" => "技能欄位", "countdown" => "倒數欄位",
+        "opener" => "GCD 欄位", "weaves" => "插技欄位", "events" => "提示欄位", _ => "欄位"
+    };
+
     private void Choice(JsonObject obj, string key, string label, string[] items)
     {
         var current = Text(obj, key);
@@ -863,20 +914,20 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void EditText(JsonObject row, string key, string label, int max = 140)
     {
         var value = Text(row, key);
-        if (ImGui.InputText(label, ref value, max)) { row[key] = value; Changed(); }
+        if (ImGui.InputText(label, ref value, max)) { row[key] = value; Changed(EditGroup(label)); }
     }
     private void Number(JsonObject row, string key, string label, double fallback)
     {
         var value = XaiverTimelineDraft.Seconds(row, key);
         if (!double.IsFinite(value)) value = fallback;
-        if (ImGui.InputDouble(label, ref value) && double.IsFinite(value)) { row[key] = value; Changed(); }
+        if (ImGui.InputDouble(label, ref value) && double.IsFinite(value)) { row[key] = value; Changed(EditGroup(label)); }
     }
     private void Boolean(JsonObject row, string key, string label, bool fallback = false)
     {
         var value = row[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;
         if (ImGui.Checkbox(label, ref value)) { row[key] = value; Changed(); }
     }
-    private bool Id(JsonObject row, string key, string label, bool optional, bool skill)
+    private bool Id(JsonObject row, string key, string label, bool optional, bool skill, Action? onEdit = null)
     {
         var id = int.TryParse(Text(row, key), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
         var changed = ImGui.InputInt(label, ref id, 0);
@@ -884,7 +935,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             id = Math.Max(0, id);
             if (optional && id == 0) row.Remove(key); else row[key] = id;
-            Changed();
+            onEdit?.Invoke();
+            Changed(EditGroup(label));
         }
         if (skill && id > 0) ShowAction((uint)id);
         return changed;
@@ -895,15 +947,35 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextDisabled(XaiverLocalActionRows.DisplayName(row));
         else ImGui.TextDisabled($"無法查到 PvE 技能 #{id}");
     }
-    private void Changed() { dirty = true; if (!jsonEdited) json = ""; validated = null; validationPending = true; validateAfter = Environment.TickCount64 + 250; }
-    private void Reset(XaiverTimelineDraft next, bool keepJson = false)
+    private static uint? EditGroup(string label) => ImGui.IsItemActive() ? ImGui.GetID(label) : null;
+
+    private void Changed(uint? editGroup = null)
+    {
+        var snapshot = draft.ToJson();
+        editHistory.Record(snapshot, editGroup);
+        RefreshDraft(snapshot);
+    }
+
+    private void RefreshDraft(string snapshot)
+    {
+        dirty = snapshot != savedSnapshot;
+        if (!jsonEdited) json = "";
+        validated = null;
+        validationPending = true;
+        validateAfter = Environment.TickCount64 + 250;
+    }
+
+    private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true)
     {
         draft = next; anchorIndex = entryIndex = 0; status = "";
-        resetRegionScroll = true; anchorNote = "";
+        resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
         jsonEdited = false;
-        Changed();
-        if (keepJson) json = draft.ToJson();
-        else selectedTab = draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
+        var snapshot = draft.ToJson();
+        editHistory.EndGroup();
+        if (recordHistory) editHistory.Record(snapshot);
+        RefreshDraft(snapshot);
+        if (keepJson) json = snapshot;
+        else if (switchTab) selectedTab = draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
             draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : "區間編輯器";
     }
     private bool Check()
