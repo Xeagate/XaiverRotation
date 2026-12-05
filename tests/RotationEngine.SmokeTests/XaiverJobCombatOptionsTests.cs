@@ -40,6 +40,28 @@ internal static class XaiverJobCombatOptionsTests
         Check(!XaiverJobCombatOptions.HoldsBurst(24, all, 120) &&
               !XaiverJobCombatOptions.HoldsBurst(19, all, 28), "Healing and stance must not be held");
 
+        var quickJob = 31u; // Machinist supports all three controls.
+        var hold = XaiverJobCombatOption.HoldBurst;
+        var interrupt = XaiverJobCombatOption.AllowInterrupt;
+        var protect = XaiverJobCombatOption.AllowSelfProtection;
+        var options = XaiverJobCombatOption.None;
+        Check(XaiverJobCombatOptions.QuickToggleEnabled(quickJob, options, hold) &&
+            !XaiverJobCombatOptions.QuickToggleEnabled(quickJob, options, interrupt) &&
+            !XaiverJobCombatOptions.QuickToggleEnabled(quickJob, options, protect),
+            "Quick options must show existing default behavior: burst on, utilities off.");
+        options = XaiverJobCombatOptions.ToggleQuickOption(quickJob, options, interrupt);
+        options = XaiverJobCombatOptions.ToggleQuickOption(quickJob, options, protect);
+        options = XaiverJobCombatOptions.ToggleQuickOption(quickJob, options, hold);
+        Check(options == all && !XaiverJobCombatOptions.QuickToggleEnabled(quickJob, options, hold) &&
+            XaiverJobCombatOptions.QuickToggleEnabled(quickJob, options, interrupt) &&
+            XaiverJobCombatOptions.QuickToggleEnabled(quickJob, options, protect),
+            "Individual clicks must preserve the other saved controls and invert only the burst flag.");
+        Check(XaiverJobCombatOptions.ToggleQuickOption(quickJob, options, hold) == (interrupt | protect) &&
+            XaiverJobCombatOptions.ToggleQuickOption(24, hold, protect) == hold &&
+            XaiverJobCombatOptions.ToggleQuickOption(quickJob, options, interrupt | protect) == options &&
+            !XaiverJobCombatOptions.QuickToggleEnabled(0, default, hold),
+            "Unsupported and compound controls must not mutate any setting.");
+
         Check(XaiverJobCombatOptions.InterruptFor(19).Row == 7538 && XaiverJobCombatOptions.InterruptFor(31).Row == 7551 &&
               XaiverJobCombatOptions.InterruptFor(24).Row == 0, "Incorrect job-specific interrupt");
         Check(XaiverJobCombatOptions.ProtectionFor(20).Row == 7541 && XaiverJobCombatOptions.ProtectionFor(38).Row == 7541 &&

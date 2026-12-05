@@ -35,7 +35,7 @@ internal sealed class StatusWindow : Window
     internal System.Action? OpenControl { get; set; }
     internal System.Action? OpenSettings { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
-    internal System.Action? OpenFloating { get; set; }
+    internal System.Action? OpenJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
     internal System.Action? ToggleFloating { get; set; }
     private int page;
@@ -507,7 +507,7 @@ internal sealed class StatusWindow : Window
         if (!ImGui.BeginTabBar("XaiverJobWorkspace")) return;
         try
         {
-            DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, OpenFloating));
+            DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, OpenJobCombatOptions));
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, autoRotation, job));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
             DrawJobTab("離線模擬", () => DrawJobLab(pickJob: false));

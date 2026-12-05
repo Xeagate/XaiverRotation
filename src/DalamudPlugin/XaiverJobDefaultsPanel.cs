@@ -33,7 +33,7 @@ internal sealed class XaiverJobDefaultsPanel
         DrawJobIcons(config);
     }
 
-    internal void DrawPreset(Configuration config, CombatAutoRotation rotation, Action? openFloating)
+    internal void DrawPreset(Configuration config, CombatAutoRotation rotation, Action? openJobCombatOptions)
     {
         var entry = XaiverRoleLab.Find(selected);
         ImGui.TextDisabled("目前選取");
@@ -98,8 +98,8 @@ internal sealed class XaiverJobDefaultsPanel
         ImGui.TextWrapped("只影響此職業的自動選敵；手動選敵不受影響。");
         if (entry.Role == "Melee") DrawTrueNorth(config);
         ImGui.Separator();
-        if (ImGui.Button("開啟戰技懸浮窗點擊控制")) openFloating?.Invoke();
-        ImGui.TextWrapped("開啟後，從懸浮窗點選自動、手動或關閉；此按鈕只開窗，不啟動循環。");
+        if (ImGui.Button("開啟戰技懸浮窗點擊控制")) openJobCombatOptions?.Invoke();
+        ImGui.TextWrapped("另外開啟只對應目前職業的懸浮窗，可點選爆發、打斷與自保。不會切換循環模式。");
         DrawCombatOptions(config);
         if (entry.Code == "BRD")
         {

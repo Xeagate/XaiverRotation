@@ -42,7 +42,7 @@ See the [21-job review and in-game test checklist](docs/XAIVER_21_JOB_REVIEW_ZH_
 | **Settings → General / Auto & Target** | Set experimental manual PvE macro queueing under General. Configure practice mode, target priority and automatic True North under Auto & Target. The last option lets an eligible manually pressed /ac use the normal game queue without another plugin. Leave other macro queue modules off. It does not chain actions, shorten locks, or change /xaiver toggle. |
 | **Settings → Display** | Choose a color scheme and a self-drawn opaque or translucent appearance. Translucency is a visual style, not live scene refraction. |
 | **Job & Rotation → Bard → Job Configuration** | Configure how long to stay in each song before switching. |
-| `/xaiver jobs`, `/xaiver options` | Open role-based job and plugin settings. Per-job changes can override the auto-target priority and melee True North defaults. |
+| `/xaiver jobs`, `/xaiver options` | Open role-based job and plugin settings. Per-job changes can override the auto-target priority and melee True North defaults. Job Configuration can open a separate floating panel for the current job’s burst, interrupt, and self-protection settings. |
 
 ## Development and offline tools
 

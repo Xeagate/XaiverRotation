@@ -52,6 +52,17 @@ public static class XaiverJobCombatOptions
     public static XaiverJobCombatOption Selected(uint job, IReadOnlyDictionary<uint, XaiverJobCombatOption>? settings) =>
         settings is not null && settings.TryGetValue(job, out var value) ? value & Supported(job) : XaiverJobCombatOption.None;
 
+    // The UI presents automatic burst positively; persistence retains the legacy opt-in hold bit.
+    public static bool QuickToggleEnabled(uint job, XaiverJobCombatOption options, XaiverJobCombatOption option) =>
+        IsQuickOptionSupported(job, option) && ((options & option) != 0) != (option == XaiverJobCombatOption.HoldBurst);
+
+    public static XaiverJobCombatOption ToggleQuickOption(uint job, XaiverJobCombatOption options, XaiverJobCombatOption option) =>
+        IsQuickOptionSupported(job, option) ? options ^ option : options;
+
+    private static bool IsQuickOptionSupported(uint job, XaiverJobCombatOption option) =>
+        (option is XaiverJobCombatOption.HoldBurst or XaiverJobCombatOption.AllowInterrupt or XaiverJobCombatOption.AllowSelfProtection) &&
+        (Supported(job) & option) != 0;
+
     public static bool HoldsBurst(uint job, XaiverJobCombatOption options, uint row, uint adjusted = 0) =>
         (options & XaiverJobCombatOption.HoldBurst) != 0 &&
         BurstRows.TryGetValue(job, out var held) && Array.IndexOf(held, adjusted == 0 ? row : adjusted) >= 0;

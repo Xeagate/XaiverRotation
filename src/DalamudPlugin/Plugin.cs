@@ -158,6 +158,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ActionHudWindow actionHud;
     private readonly ActionTimelineWindow actionTimeline;
     private readonly FloatingControlWindow floatingControl;
+    private readonly JobCombatOptionsWindow jobCombatOptionsWindow;
     private readonly CombatAutoRotation autoRotation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
@@ -184,7 +185,8 @@ public sealed class Plugin : IDalamudPlugin
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
-        statusWindow.OpenFloating = () => SetFloating(true);
+        jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance);
+        statusWindow.OpenJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = true;
         statusWindow.ToggleFloating = () => SetFloating(!floatingControl.IsOpen);
         settingsWindow.SetFloating = SetFloating;
         settingsWindow.ChangeTrainingMode = SetTrainingMode;
@@ -205,6 +207,7 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(actionHud);
         windowSystem.AddWindow(actionTimeline);
         windowSystem.AddWindow(floatingControl);
+        windowSystem.AddWindow(jobCombatOptionsWindow);
         windowSystem.AddWindow(controlWindow);
         windowSystem.AddWindow(statusWindow);
         windowSystem.AddWindow(settingsWindow);
@@ -301,7 +304,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void DrawWindows()
     {
-        if (!statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen)
+        if (!statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
             return;
 
         RefreshUiFont();
@@ -316,6 +319,7 @@ public sealed class Plugin : IDalamudPlugin
         SetBackground(controlWindow);
         SetBackground(actionHud);
         SetBackground(actionTimeline);
+        SetBackground(jobCombatOptionsWindow);
         SetWindowFlag(controlWindow, ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize, Configuration.ControlLocked);
         SetWindowFlag(actionHud, ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize, Configuration.HudLocked);
         SetWindowFlag(actionHud, ImGuiWindowFlags.NoInputs, Configuration.HudClickThrough);
