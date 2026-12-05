@@ -56,10 +56,8 @@ internal static class XaiverRotationFollowupTests
             !XaiverHealerLivePolicy.MayRecoverFairy(1000, 5999),
             "Scholar fairy recovery ignored stable absence or duplicate summon cooldown.");
         var bard = new HashSet<XaiverBardAction> { XaiverBardAction.Barrage, XaiverBardAction.Sidewinder };
-        Check(XaiverRangedRotation.EvaluateBard(true, true, false, false, true, true, 0, 0, false,
-            bard, new(HawksEyeActive: true)).OffGcd == XaiverBardAction.Sidewinder, "Barrage overwrote Hawk's Eye.");
-        Check(XaiverRangedRotation.EvaluateBard(true, true, false, false, true, true, 0, 0, false,
-            bard, new(HawksEyeActive: false)).OffGcd == XaiverBardAction.Barrage, "Barrage did not release.");
+        Check(XaiverRangedRotation.EvaluateBard(true, true, false, false, true, false, 0, 0, false,
+            bard).OffGcd == XaiverBardAction.Barrage, "Barrage must not wait for a burst-status prediction.");
         var dancer = new HashSet<XaiverDancerAction> { XaiverDancerAction.FanDance, XaiverDancerAction.Flourish };
         Check(XaiverRangedRotation.EvaluateDancer(true, true, false, false, true, true, 0, 3,
             false, XaiverDancerAction.None, dancer, timing: new(DevilmentExpected: true)).OffGcd == XaiverDancerAction.None,

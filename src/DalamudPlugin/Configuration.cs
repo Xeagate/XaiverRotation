@@ -13,7 +13,7 @@ public enum RotationProvider
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 2;
+    public int Version { get; set; } // Absent in very old saves, so those still migrate.
 
     public Dictionary<uint, HashSet<uint>> DisabledSkillsByJob { get; set; } = new();
 
@@ -51,6 +51,16 @@ public sealed class Configuration : IPluginConfiguration
 
     internal XaiverBardSongDurations BardSongDurations =>
         new XaiverBardSongDurations(BardMinuetSeconds, BardBalladSeconds, BardPaeonSeconds).Normalize();
+
+    internal void MigrateBardSongDefaults()
+    {
+        if (Version >= XaiverBardSongDurations.ConfigVersion) return;
+        var plan = new XaiverBardSongDurations(BardMinuetSeconds, BardBalladSeconds, BardPaeonSeconds)
+            .MigrateDefaults(Version);
+        (BardMinuetSeconds, BardBalladSeconds, BardPaeonSeconds) = plan;
+        Version = XaiverBardSongDurations.ConfigVersion;
+        Save();
+    }
 
     internal bool AreaFor(uint job) => AreaModeByJob is not null && AreaModeByJob.TryGetValue(job, out var area)
         ? area : job == 31 ? MachinistAreaMode : job is 23 or 38 ? RangedAreaMode : job is 20 or 22 or 30 or 34 or 39 or 41 ? MeleeAreaMode : job is 25 or 27 or 35 or 42 ? CasterAreaMode : job is 24 or 28 or 33 or 40 ? HealerAreaMode : TankAreaMode;

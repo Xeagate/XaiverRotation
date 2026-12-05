@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using XaiverRotation.Engine;
 
@@ -34,7 +35,8 @@ internal sealed class FloatingControlWindow : Window
     private readonly Action<bool> startRotation;
     private readonly Action openSettings;
     private readonly Action hide;
-    private float previousScale = 1;
+    private XaiverFloatingLayout? preparedLayout;
+    private bool preparedCollapsed;
     private XaiverFloatingDrag drag;
 
     internal FloatingControlWindow(Configuration configuration, CombatAutoRotation rotation, XaiverAppearance appearance,
@@ -46,35 +48,33 @@ internal sealed class FloatingControlWindow : Window
         this.startRotation = startRotation;
         this.openSettings = openSettings;
         this.hide = hide;
-        var initial = Measure(configuration.FloatingControlCollapsed, 1, new Vector2(10));
-        ApplyConstraints(initial);
-        Size = SavedSize(initial, configuration.FloatingControlCollapsed);
-        SizeCondition = ImGuiCond.Once;
         Flags = ImGuiWindowFlags.NoTitleBar |
                 ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground;
         UpdateInteractionFlags();
     }
 
+    public override void PreDraw()
+    {
+        var collapsed = configuration.FloatingControlCollapsed;
+        var layout = Measure(collapsed, appearance.Scale, ImGui.GetStyle().WindowPadding);
+        ApplyConstraints(layout);
+        // Apply the size before Begin so a mode change reserves and clips to the right height,
+        // even while locked, without allowing the previous layout's bounds to win for a frame.
+        Size = preparedLayout != layout || preparedCollapsed != collapsed ? SavedSize(layout, collapsed) / ValidGlobalScale() : null;
+        SizeCondition = ImGuiCond.Always;
+        preparedLayout = layout;
+        preparedCollapsed = collapsed;
+    }
+
     public override void Draw()
     {
+        if (preparedLayout is not { } layout) return;
         var locked = configuration.FloatingControlLocked;
         if (drag.Update(ImGui.GetMousePos(), ImGui.IsMouseDown(ImGuiMouseButton.Left), locked) is { } position)
             ImGui.SetWindowPos(position, ImGuiCond.Always);
 
-        var collapsed = configuration.FloatingControlCollapsed;
-        var padding = ImGui.GetStyle().WindowPadding;
-        var layout = Measure(collapsed, appearance.Scale, padding);
-        ApplyConstraints(layout);
-        var actual = ImGui.GetWindowSize();
-        var clamped = layout.Clamp(actual);
-        if (Math.Abs(previousScale - layout.Scale) > .001f)
-        {
-            previousScale = layout.Scale;
-            ImGui.SetWindowSize(SavedSize(layout, collapsed), ImGuiCond.Always);
-        }
-        else if (Vector2.DistanceSquared(actual, clamped) > 1)
-            ImGui.SetWindowSize(clamped, ImGuiCond.Always);
-        else if (!locked && !ImGui.IsMouseDown(ImGuiMouseButton.Left) && !collapsed)
+        var collapsed = preparedCollapsed;
+        if (!locked && !ImGui.IsMouseDown(ImGuiMouseButton.Left) && !collapsed)
             SaveExpandedSize(layout);
 
         DrawFrame(layout);
@@ -92,8 +92,13 @@ internal sealed class FloatingControlWindow : Window
         if (IsOpen && !configuration.FloatingControlCollapsed)
         {
             var headerBottom = top + layout.HeaderHeight;
-            ImGui.SetCursorPos(new Vector2(left, layout.AreaRailTop(headerBottom)));
-            DrawAreaModes(layout, ImGui.GetContentRegionAvail().X);
+            if (layout.ShowsAreaRail)
+            {
+                ImGui.SetCursorPosX(left);
+                var (offset, width) = layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X);
+                ImGui.SetCursorPos(new Vector2(left + offset, layout.AreaRailTop(headerBottom)));
+                DrawAreaModes(layout, width);
+            }
             ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));
             DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true);
         }
@@ -306,9 +311,6 @@ internal sealed class FloatingControlWindow : Window
         if (collapsed && !configuration.FloatingControlLocked) SaveExpandedSize(layout);
         configuration.FloatingControlCollapsed = collapsed;
         configuration.Save();
-        var next = Measure(collapsed, layout.Scale, ImGui.GetStyle().WindowPadding);
-        ApplyConstraints(next);
-        ImGui.SetWindowSize(SavedSize(next, collapsed), ImGuiCond.Always);
     }
 
     private void DrawArtwork(Vector2 center, float side)
@@ -329,17 +331,17 @@ internal sealed class FloatingControlWindow : Window
             !Plugin.Transitioning && !Plugin.ViewingCutscene &&
             job.Capability == XaiverJobCapability.ManualStart && configuration.RotationEnabledFor(job.Row);
         var activeForJob = rotation.IsEnabled && rotation.ActiveJob == job.Row;
-        var mayChange = configured && (!rotation.IsEnabled || activeForJob);
+        var mayChange = configured && activeForJob;
         var selected = activeForJob ? rotation.AreaMode : configuration.AreaFor(job.Row);
         var pending = activeForJob ? rotation.PendingAreaMode : null;
         var scale = layout.Scale;
         var start = ImGui.GetCursorScreenPos();
-        var height = layout.RailHeight;
+        var height = layout.AreaRailHeight;
         var end = start + new Vector2(width, height);
         DrawControlFill(start, end, height * .5f, Palette(0xA4211423u, appearance.Look.SecondaryBackground, .64f), scale);
         DrawControlRim(start, end, Gold, height * .5f, scale);
 
-        var inset = layout.ModeRailInset;
+        var inset = layout.AreaRailInset;
         var cellWidth = Math.Max(1, (width - 2 * inset) / AreaChoices.Length);
         ImGui.BeginDisabled(!mayChange);
         for (var i = 0; i < AreaChoices.Length; ++i)
@@ -359,14 +361,14 @@ internal sealed class FloatingControlWindow : Window
             DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, mayChange && hovered, ImGui.IsItemFocused());
             var color = highlight ? Ink : awaitsApply ? Lavender : MutedInk;
             if (!mayChange) color = WithOpacity(color, highlight ? .8f : .54f);
-            var text = awaitsApply ? label + "（待套用）" : label;
-            DrawCentered(text, (min + max) * .5f, color, FitLabel(text, cellWidth - 8 * scale, 1.04f));
+            var text = awaitsApply ? label + "…" : label;
+            DrawCentered(text, (min + max) * .5f, color, FitLabel(text, cellWidth - 5 * scale, .90f));
             if (hovered)
             {
                 Tooltip(!mayChange ? "需要已啟用 PvE 循環的職業。"
-                    : awaitsApply ? "等待目前的連段、技能或時間軸起手結束後套用。"
+                    : awaitsApply ? "待套用：等目前的連段、技能或時間軸起手結束再切換。"
                     : area ? "允許目前職業使用群體循環技能，仍依各技能的適用條件判定。"
-                    : "目前職業改用單體循環。不會啟動或切換自動／手動。");
+                    : "目前職業改用單體循環。不會改變選敵模式。");
             }
         }
         ImGui.EndDisabled();
@@ -589,20 +591,31 @@ internal sealed class FloatingControlWindow : Window
     {
         var look = appearance.Look;
         return XaiverFloatingLayout.Measure(collapsed, scale, padding.X, padding.Y,
-            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit);
+            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit, rotation.SelectedMode);
     }
 
-    private void ApplyConstraints(XaiverFloatingLayout layout) =>
-        SizeConstraints = new WindowSizeConstraints { MinimumSize = layout.Minimum, MaximumSize = layout.Maximum };
+    // WindowHost multiplies Size and SizeConstraints by GlobalScale on Begin.
+    // The measured font and style dimensions already represent ImGui pixels.
+    private static float ValidGlobalScale() => ImGuiHelpers.GlobalScale is var scale &&
+        float.IsFinite(scale) && scale > 0 ? scale : 1;
+
+    private void ApplyConstraints(XaiverFloatingLayout layout)
+    {
+        var scale = ValidGlobalScale();
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = layout.Minimum / scale,
+            MaximumSize = layout.Maximum / scale,
+        };
+    }
 
     private Vector2 SavedSize(XaiverFloatingLayout layout, bool collapsed) =>
-        collapsed ? layout.Default : layout.Clamp(new Vector2(
-            configuration.FloatingExpandedWidth * layout.Scale, configuration.FloatingExpandedHeight * layout.Scale));
+        collapsed ? layout.Default : layout.RestoreExpandedSize(new Vector2(
+            configuration.FloatingExpandedWidth, configuration.FloatingExpandedHeight));
 
     private void SaveExpandedSize(XaiverFloatingLayout layout)
     {
-        var pixels = layout.Clamp(ImGui.GetWindowSize());
-        var size = pixels / layout.Scale;
+        var size = layout.PersistExpandedSize(ImGui.GetWindowSize());
         if (Math.Abs(configuration.FloatingExpandedWidth - size.X) < 1 &&
             Math.Abs(configuration.FloatingExpandedHeight - size.Y) < 1)
             return;

@@ -165,7 +165,7 @@ internal sealed class SettingsWindow : Window
             configuration.BardPaeonSeconds = normalized.ArmysPaeon;
             configuration.Save();
         }
-        ImGui.TextWrapped("預設依序為 42、42、33 秒。下一首未完成冷卻時，會繼續唱目前的歌；若歌曲已結束，才從已可用的歌曲選擇。");
+        ImGui.TextWrapped("預設依序為 43、43、34 秒（共 120 秒）。前兩次換歌稍晚時，預設會在小步舞曲已就緒後略早結束讚美歌。自訂歌軸依設定，不自動縮短。");
     }
 
     private void DrawGeneral()

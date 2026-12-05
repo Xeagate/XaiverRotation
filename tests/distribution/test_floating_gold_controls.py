@@ -79,27 +79,41 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));", src)
         self.assertIn("DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true)", src)
 
-    def test_expanded_area_switch_uses_current_job_preset_without_starting_rotation(self):
+    def test_only_manual_expanded_switch_uses_current_job_preset_without_starting_rotation(self):
         root = Path(__file__).parents[2]
         src = (root / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
         draw = src.split("public override void Draw()", 1)[1].split("private void DrawFrame(", 1)[0]
         area = src.split("private void DrawAreaModes(", 1)[1].split("private void DrawModes(", 1)[0]
+        geometry = (root / "src/RotationEngine/XaiverFloatingLayout.cs").read_text()
+        prepare = src.split("public override void PreDraw()", 1)[1].split("public override void Draw()", 1)[0]
         config = (root / "src/DalamudPlugin/Configuration.cs").read_text()
         runtime = (root / "src/DalamudPlugin/PvE/CombatAutoRotation.cs").read_text()
         request = runtime.split("internal bool TryRequestAreaMode(", 1)[1].split("private unsafe void ApplyPendingAreaMode(", 1)[0]
         apply = runtime.split("private unsafe void ApplyPendingAreaMode(", 1)[1].split("private bool ActivateSession(", 1)[0]
         plugin = (root / "src/DalamudPlugin/Plugin.cs").read_text()
         self.assertLess(draw.index("DrawCompactRow(layout);"), draw.index("DrawAreaModes("))
+        self.assertLess(draw.index("if (layout.ShowsAreaRail)"), draw.index("DrawAreaModes("))
         self.assertLess(draw.index("DrawAreaModes("), draw.index("DrawModes("))
+        self.assertIn("!collapsed && mode == XaiverFloatingMode.Manual", geometry)
+        self.assertIn("look.ControlHeight, look.MinHit, rotation.SelectedMode);", src)
+        self.assertIn("layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X)", draw)
+        self.assertIn("layout.AreaRailHeight", area)
+        self.assertIn("ApplyConstraints(layout);", prepare)
+        self.assertIn("SavedSize(layout, collapsed) / ValidGlobalScale()", prepare)
+        self.assertIn("MinimumSize = layout.Minimum / scale", src)
+        self.assertIn("MaximumSize = layout.Maximum / scale", src)
+        self.assertIn("layout.RestoreExpandedSize", src)
+        self.assertIn("layout.PersistExpandedSize", src)
         self.assertIn('"不打群體", "打群體"', src)
         self.assertIn("Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId", area)
         self.assertIn("!Plugin.ClientState.IsPvP", area)
         self.assertIn("configuration.RotationEnabledFor(job.Row)", area)
-        self.assertIn("mayChange = configured && (!rotation.IsEnabled || activeForJob);", area)
+        self.assertIn("mayChange = configured && activeForJob;", area)
         self.assertIn("? rotation.AreaMode", area)
         self.assertIn(": configuration.AreaFor(job.Row);", area)
         self.assertIn("activeForJob ? rotation.PendingAreaMode", area)
-        self.assertIn('"（待套用）"', area)
+        self.assertIn('"待套用：', area)
+        self.assertIn('label + "…"', area)
         self.assertIn("mayChange && area != (pending ?? selected)", area)
         self.assertIn("rotation.TryRequestAreaMode(job.Row, area)", area)
         self.assertIn("configuration.SetAreaFor(job.Row, area);", area)

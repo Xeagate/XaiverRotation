@@ -52,10 +52,10 @@ internal static class XaiverRangedAutoPolicyTests
             XaiverRangedAutoPolicy.NextSong("ArmysPaeonLastPlayed", all) != XaiverBardAction.WanderersMinuet ||
             XaiverRangedAutoPolicy.NextSong("WanderersMinuetLastPlayed", new HashSet<XaiverBardAction>()) != XaiverBardAction.None)
             throw new Exception("Song order or unavailable-song handling regressed.");
-        if (XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 3, all) != XaiverBardAction.MagesBallad ||
+        if (XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 2, all) != XaiverBardAction.MagesBallad ||
             XaiverRangedAutoPolicy.SongTransition("MagesBallad", "MagesBalladLastPlayed", 2, all) != XaiverBardAction.ArmysPaeon ||
-            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 12, all) != XaiverBardAction.WanderersMinuet ||
-            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 12.01, all) != XaiverBardAction.None)
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 11, all) != XaiverBardAction.WanderersMinuet ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 11.01, all) != XaiverBardAction.None)
             throw new Exception("Bard did not observe song-specific early transition timing.");
         var custom = new XaiverBardSongDurations(40, 35, 45);
         if (XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 5, all, custom) != XaiverBardAction.MagesBallad ||
@@ -65,11 +65,42 @@ internal static class XaiverRangedAutoPolicyTests
             XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 1, all, custom) != XaiverBardAction.None ||
             XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 0, all, custom) != XaiverBardAction.WanderersMinuet)
             throw new Exception("Independent song durations must use elapsed time through the real transition entry point.");
-        if (new XaiverBardSongDurations(0, 37, 99).Normalize() != new XaiverBardSongDurations(42, 37, 33) ||
+        if (new XaiverBardSongDurations(0, 37, 99).Normalize() != new XaiverBardSongDurations(43, 37, 34) ||
             XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 46, all, custom) != XaiverBardAction.None ||
             XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 5,
                 new HashSet<XaiverBardAction> { XaiverBardAction.ArmysPaeon }, custom) != XaiverBardAction.None)
             throw new Exception("Invalid durations, timers and unavailable next songs must not trigger an early switch.");
+        var defaultPlan = XaiverBardSongDurations.Default;
+        var oldDefault = new XaiverBardSongDurations(42, 42, 33);
+        if (defaultPlan.CycleSeconds != 120 || oldDefault.MigrateDefaults(2) != defaultPlan ||
+            oldDefault.MigrateDefaults(3) != oldDefault || custom.MigrateDefaults(2) != custom)
+            throw new Exception("The 120s default must migrate old defaults once without replacing custom settings.");
+
+        var clock = 0;
+        // Model eight 120s cycles with a one-second late weave at each intermediate song.
+        for (var cycle = 0; cycle < 8; cycle++)
+        {
+            var phaseDeadline = clock + 120;
+            var readySongs = new HashSet<XaiverBardAction>(all);
+            readySongs.Remove(XaiverBardAction.WanderersMinuet);
+            clock += defaultPlan.WanderersMinuet + 1 + defaultPlan.MagesBallad + 1;
+            var paeonStart = clock;
+            while (clock <= phaseDeadline)
+            {
+                if (clock == phaseDeadline) readySongs.Add(XaiverBardAction.WanderersMinuet);
+                var swap = XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed",
+                    45 - (clock - paeonStart), readySongs, defaultPlan, allowDefaultCatchup: true);
+                if (swap == XaiverBardAction.WanderersMinuet) break;
+                clock++;
+            }
+            if (clock != phaseDeadline || clock != (cycle + 1) * 120)
+                throw new Exception("Default Bard loop drifted after two delayed intermediate weaves.");
+        }
+        if (XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 15.01,
+                all, defaultPlan, allowDefaultCatchup: true) != XaiverBardAction.None ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 13,
+                all, custom, allowDefaultCatchup: true) != XaiverBardAction.None)
+            throw new Exception("Default phase recovery must be bounded and must not shorten custom songs.");
         var synced = new HashSet<XaiverBardAction> { XaiverBardAction.MagesBallad };
         if (XaiverRangedAutoPolicy.SongTransition("None", "MagesBalladLastPlayed", 0, synced) != XaiverBardAction.MagesBallad ||
             XaiverRangedAutoPolicy.SongTransition("MagesBallad", "MagesBalladLastPlayed", 1, synced) != XaiverBardAction.None)

@@ -19,4 +19,5 @@ class BardSongSettingsWiringTests(unittest.TestCase):
             self.assertIn(f"configuration.{key} =", song_settings)
         self.assertIn("configuration.Save();", song_settings)
         self.assertIn("SongTransition(gauge.Song.ToString(), gauge.LastSong.ToString(), seconds, ready,", preview)
-        self.assertIn("Plugin.BardSongDurations)", preview)
+        self.assertIn("Plugin.BardSongDurations, allowDefaultCatchup: Plugin.TimelinePlayback.SongOverride is null)", preview)
+        self.assertIn("Configuration.MigrateBardSongDefaults();", (PLUGIN / "Plugin.cs").read_text())

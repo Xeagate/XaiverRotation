@@ -145,24 +145,22 @@ internal sealed class RangedLivePreview
         var ready = new HashSet<XaiverBardAction>(labels.Keys);
         var nextSong = automatic
             ? XaiverRangedAutoPolicy.SongTransition(gauge.Song.ToString(), gauge.LastSong.ToString(), seconds, ready,
-                Plugin.BardSongDurations)
+                Plugin.BardSongDurations, allowDefaultCatchup: Plugin.TimelinePlayback.SongOverride is null)
             : XaiverBardAction.None;
         // HP is an explicit preview heuristic, not an estimate of encounter lifetime.
         var allowDots = automatic && enemy.MaxHp != 0 && (double)enemy.CurrentHp / enemy.MaxHp >= 0.3 &&
             rowsHaveBothBites();
         var voiceActive = HasOwnStatus(141);
-        var voiceExpected = automatic && level >= 50 && (ready.Contains(XaiverBardAction.BattleVoice) ||
-            CoolingReadyWithin(manager, actions, "Battle Voice", 12));
         var burst = HasOwnStatus(125) || voiceActive || HasOwnStatus(2722);
         var plan = XaiverRangedRotation.EvaluateBard(true, true, area, gcd, weave, burst,
             gauge.SoulVoice, gauge.Repertoire, atChargeCap, ready,
             new XaiverBardMaintenance(allowDots ? OwnSeconds(124, 1200) : null, allowDots ? OwnSeconds(129, 1201) : null,
-                allowDots, seconds, nextSong, voiceExpected, voiceActive,
+                allowDots, seconds, nextSong,
                 MidcycleApexWindow: automatic && actions.TryGetValue("Blast Arrow", out var blastRow) && Plugin.AllowsSkill(blastRow) &&
                     XaiverRangedAutoPolicy.IsBardMidcycleApexWindow(gauge.Song.ToString(), seconds, level,
                         ready.Contains(XaiverBardAction.BattleVoice) ||
                         CoolingReadyWithin(manager, actions, "Battle Voice", 25)),
-                SharedChargeCappingSoon: chargeCappingSoon, HawksEyeActive: HasOwnStatus(3861),
+                SharedChargeCappingSoon: chargeCappingSoon,
                 ResonantSeconds: SelfSeconds(3862), EncoreSeconds: SelfSeconds(3863),
                 GcdSeconds: GcdPeriodSeconds()));
         SetActions(labels.GetValueOrDefault(plan.Gcd), labels.GetValueOrDefault(plan.OffGcd));

@@ -10,13 +10,21 @@ internal static class XaiverFloatingLayoutTests
         var compact = XaiverFloatingLayout.Measure(true, 1, 10, 10, 26, 34, 44);
         var compactScaled = XaiverFloatingLayout.Measure(true, 1.5f, 15, 15, 26, 34, 44);
         var open = XaiverFloatingLayout.Measure(false, 1, 10, 10, 26, 34, 44);
+        var auto = XaiverFloatingLayout.Measure(false, 1, 10, 10, 26, 34, 44, XaiverFloatingMode.Auto);
+        var manual = XaiverFloatingLayout.Measure(false, 1, 10, 10, 26, 34, 44, XaiverFloatingMode.Manual);
+        var compactManual = XaiverFloatingLayout.Measure(true, 1, 10, 10, 26, 34, 44, XaiverFloatingMode.Manual);
         var scaled = XaiverFloatingLayout.Measure(false, 1.5f, 15, 15, 26, 34, 44);
-        if (open.Minimum.Y is < 130 or > 145 || open.HeaderHeight is < 32 or > 36 ||
+        var scaledManual = XaiverFloatingLayout.Measure(false, 1.5f, 15, 15, 26, 34, 44, XaiverFloatingMode.Manual);
+        if (open.Minimum.Y is < 95 or > 106 || open.HeaderHeight is < 32 or > 36 ||
+            manual.Minimum.Y is < 125 or > 134 || manual.Default.X != open.Default.X ||
+            open != auto || compact != compactManual || !manual.ShowsAreaRail ||
+            open.ShowsAreaRail || open.AreaRailHeight != 0 || compact.ShowsAreaRail ||
             open.Default.Y != open.Minimum.Y || open.Default.X >= 345 ||
             compact.Minimum.Y is < 58 or > 63 || compact.Maximum.Y != compact.Minimum.Y || compact.Default.X >= 350 ||
             compact.Maximum.Y >= open.Minimum.Y || compact.HeaderHeight < 32 || compact.ActionWidth < 28 ||
             compact.CompactUtilityGlyphScale >= .8f ||
-            MathF.Abs(scaled.Minimum.Y - open.Minimum.Y * 1.5f) > .01f)
+            MathF.Abs(scaled.Minimum.Y - open.Minimum.Y * 1.5f) > .01f ||
+            MathF.Abs(scaledManual.Minimum.Y - manual.Minimum.Y * 1.5f) > .01f)
             throw new Exception("The floating panel must fit all three expanded rows and the compact row, including invisible hit height and DPI.");
 
         var (brand, command) = open.ExpandedHeader(300);
@@ -40,26 +48,35 @@ internal static class XaiverFloatingLayoutTests
             throw new Exception("The title and joined command group, and the compact one-row controls, must fit at minimum size and high DPI.");
 
         const float padding = 10;
-        var layoutHeight = open.Minimum.Y;
+        var layoutHeight = manual.Minimum.Y;
         var resizedHeight = layoutHeight + 12;
-        var headerBottom = padding + open.ContentTopInset(layoutHeight) + open.HeaderHeight;
-        var headerBottomResized = padding + open.ContentTopInset(resizedHeight) + open.HeaderHeight;
-        var areaRailAtMinimum = open.AreaRailTop(headerBottom);
-        var railAtMinimum = open.RailTop(headerBottom);
-        var railWhenResized = open.RailTop(headerBottomResized);
-        if (areaRailAtMinimum != headerBottom + open.Gap ||
-            railAtMinimum != areaRailAtMinimum + open.RailHeight + open.Gap ||
-            railAtMinimum + open.RailHeight + open.EdgeClearance + padding > layoutHeight ||
-            railWhenResized - headerBottomResized != open.RailHeight + 2 * open.Gap ||
-            railWhenResized - railAtMinimum != 6 ||
-            resizedHeight - railWhenResized - open.RailHeight != padding + open.ContentTopInset(resizedHeight))
-            throw new Exception("Resize must center the existing three-row group, not create excess space before the rail.");
+        var headerBottom = padding + manual.ContentTopInset(layoutHeight) + manual.HeaderHeight;
+        var headerBottomResized = padding + manual.ContentTopInset(resizedHeight) + manual.HeaderHeight;
+        var areaRailAtMinimum = manual.AreaRailTop(headerBottom);
+        var railAtMinimum = manual.RailTop(headerBottom);
+        var railWhenResized = manual.RailTop(headerBottomResized);
+        var (offset, width) = manual.CenteredAreaRail(300);
+        if (open.RailTop(headerBottom) != headerBottom + open.Gap ||
+            MathF.Abs(3 * manual.AreaRailHeight - 2 * manual.RailHeight) > .01f ||
+            MathF.Abs(3 * manual.AreaRailInset - 2 * manual.ModeRailInset) > .01f ||
+            MathF.Abs(width - 200) > .01f || MathF.Abs(offset - 50) > .01f ||
+            MathF.Abs(areaRailAtMinimum - headerBottom - manual.Gap * 2 / 3) > .01f ||
+            MathF.Abs(railAtMinimum - areaRailAtMinimum - manual.AreaRailHeight - manual.Gap) > .01f ||
+            MathF.Abs(railAtMinimum + manual.RailHeight + manual.EdgeClearance + padding - layoutHeight) > .01f ||
+            MathF.Abs(railWhenResized - railAtMinimum - 6) > .01f ||
+            MathF.Abs(resizedHeight - railWhenResized - manual.RailHeight - padding - manual.ContentTopInset(resizedHeight)) > .01f)
+            throw new Exception("Resize must center and shrink the optional Manual rail without leaving a blank area outside Manual mode.");
 
-        if (open.Clamp(new Vector2(510, layoutHeight + 10)) != new Vector2(510, layoutHeight + 10) ||
-            open.Clamp(new Vector2(510, 180)) != new Vector2(510, open.Maximum.Y) ||
-            open.Clamp(new Vector2(250, 105)) != open.Minimum ||
+        var savedBaseSize = new Vector2(510, open.Minimum.Y + 10);
+        var resizedManual = new Vector2(510, manual.Minimum.Y + 10);
+        if (Vector2.Distance(manual.RestoreExpandedSize(savedBaseSize), resizedManual) > .01f ||
+            Vector2.Distance(manual.PersistExpandedSize(resizedManual), savedBaseSize) > .01f ||
+            Vector2.Distance(open.RestoreExpandedSize(savedBaseSize), savedBaseSize) > .01f ||
+            Vector2.Distance(manual.RestoreExpandedSize(new Vector2(510, 144)), new Vector2(510, manual.Minimum.Y)) > .01f ||
+            Vector2.Distance(open.RestoreExpandedSize(new Vector2(510, 144)), new Vector2(510, open.Minimum.Y)) > .01f ||
+            open.Clamp(new Vector2(250, 85)) != open.Minimum ||
             open.Clamp(new Vector2(float.NaN, 0)) != open.Default)
-            throw new Exception("The window must keep a valid saved size and width while trimming older oversized heights.");
+            throw new Exception("Changing modes must preserve one saved base size and avoid a gap from a legacy height.");
 
         var drag = new XaiverFloatingDrag();
         var grab = new Vector2(125, 170);

@@ -146,46 +146,30 @@ internal static class XaiverRangedRotationTests
                 timing: new()).OffGcd != XaiverDancerAction.Flourish)
             throw new Exception("DNC either overwrote a Flourish proc or never released Flourish.");
 
-        var bardSetup = new HashSet<XaiverBardAction>
-        {
-            XaiverBardAction.RadiantFinale, XaiverBardAction.Barrage, XaiverBardAction.SingleCharge
-        };
-        var heldFinale = new XaiverBardMaintenance(SongRemainingSeconds: 10, BattleVoiceExpected: true);
-        foreach (var (state, expected) in new[]
-        {
-            (heldFinale, XaiverBardAction.SingleCharge),
-            (heldFinale with { BattleVoiceActive = true }, XaiverBardAction.RadiantFinale),
-            (heldFinale with { BattleVoiceExpected = false }, XaiverBardAction.RadiantFinale),
-        })
-        {
-            if (XaiverRangedRotation.EvaluateBard(true, true, false, false, true,
-                    false, 20, 0, true, bardSetup, state).OffGcd != expected)
-                throw new Exception("Bard did not sequence Finale/Barrage around expected Battle Voice.");
-        }
-        bardSetup.Add(XaiverBardAction.WanderersMinuet);
-        if (XaiverRangedRotation.EvaluateBard(true, true, false, false, true,
-                false, 20, 0, true, bardSetup, heldFinale with { NextSong = XaiverBardAction.WanderersMinuet })
-                .OffGcd != XaiverBardAction.WanderersMinuet)
-            throw new Exception("Bard ignored the policy-selected early song transition.");
-
-        var overlappingBardWeaves = new HashSet<XaiverBardAction>
-        {
-            XaiverBardAction.BattleVoice, XaiverBardAction.RadiantFinale,
-            XaiverBardAction.RagingStrikes, XaiverBardAction.PitchPerfect, XaiverBardAction.Barrage,
-        };
+        var songState = new XaiverBardMaintenance(SongRemainingSeconds: 10);
+        var orderedBurst = new[] { XaiverBardAction.BattleVoice, XaiverBardAction.RadiantFinale,
+            XaiverBardAction.RagingStrikes, XaiverBardAction.Barrage };
+        var overlappingBardWeaves = new HashSet<XaiverBardAction>(orderedBurst)
+            { XaiverBardAction.PitchPerfect, XaiverBardAction.SingleCharge };
         XaiverBardAction ChooseBardWeave(XaiverBardMaintenance state, bool canWeave = true) =>
             XaiverRangedRotation.EvaluateBard(true, true, false, false, canWeave,
-                false, 20, 3, false, overlappingBardWeaves, state).OffGcd;
-        if (ChooseBardWeave(heldFinale) != XaiverBardAction.BattleVoice ||
-            ChooseBardWeave(heldFinale, canWeave: false) != XaiverBardAction.None ||
-            ChooseBardWeave(heldFinale with { SongRemainingSeconds = 1 }) != XaiverBardAction.PitchPerfect)
-            throw new Exception("BRD must give an eligible Battle Voice the weave unless the song's proc expires.");
+                false, 20, 3, true, overlappingBardWeaves, state).OffGcd;
 
-        overlappingBardWeaves.Remove(XaiverBardAction.BattleVoice);
-        if (ChooseBardWeave(heldFinale with { BattleVoiceActive = true }) != XaiverBardAction.RadiantFinale ||
-            ChooseBardWeave(heldFinale with { BattleVoiceExpected = false }) != XaiverBardAction.RadiantFinale ||
-            ChooseBardWeave(heldFinale) != XaiverBardAction.RagingStrikes)
-            throw new Exception("BRD must prioritize Finale during Voice and not block an alternate weave while it waits.");
+        // At successive legal weave slots each ready cooldown must come through even
+        // when prior buffs aren't observed and unspent proc/charge candidates are ready.
+        foreach (var action in orderedBurst)
+        {
+            if (ChooseBardWeave(songState, canWeave: false) != XaiverBardAction.None ||
+                ChooseBardWeave(songState) != action)
+                throw new Exception($"Bard delayed {action} despite a safe slot and native readiness.");
+            overlappingBardWeaves.Remove(action);
+        }
+        overlappingBardWeaves.UnionWith(orderedBurst);
+        if (ChooseBardWeave(songState with { SongRemainingSeconds = 1 }) != XaiverBardAction.PitchPerfect)
+            throw new Exception("Bard must save an expiring Pitch Perfect stack before a song drops.");
+        overlappingBardWeaves.Add(XaiverBardAction.WanderersMinuet);
+        if (ChooseBardWeave(songState with { NextSong = XaiverBardAction.WanderersMinuet }) != XaiverBardAction.WanderersMinuet)
+            throw new Exception("Bard ignored the scheduled Minuet switch at the burst boundary.");
 
         var bardWeaveChoices = new HashSet<XaiverBardAction>
         {
@@ -200,7 +184,7 @@ internal static class XaiverRangedRotationTests
         }
         overlappingBardWeaves.UnionWith(new[] { XaiverBardAction.EmpyrealArrow,
             XaiverBardAction.BattleVoice, XaiverBardAction.MagesBallad, XaiverBardAction.SingleCharge });
-        var contest = heldFinale with { NextSong = XaiverBardAction.MagesBallad, SongRemainingSeconds = 1,
+        var contest = songState with { NextSong = XaiverBardAction.MagesBallad, SongRemainingSeconds = 1,
             SharedChargeCappingSoon = true };
         if (ChooseBardWeave(contest) != XaiverBardAction.EmpyrealArrow ||
             ChooseBardWeave(contest, canWeave: false) != XaiverBardAction.None)

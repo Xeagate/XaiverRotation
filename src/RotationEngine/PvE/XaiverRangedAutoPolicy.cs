@@ -38,18 +38,23 @@ public static class XaiverRangedAutoPolicy
     // Early changes require the expected next song, not an opportunistic replacement. Preserve
     // the current song when a cooldown, skill setting, or level sync rules out that transition.
     public static XaiverBardAction SongTransition(string currentSong, string lastSong, double remaining,
-        IReadOnlySet<XaiverBardAction> ready, XaiverBardSongDurations? planned = null)
+        IReadOnlySet<XaiverBardAction> ready, XaiverBardSongDurations? planned = null, bool allowDefaultCatchup = false)
     {
         if (!double.IsFinite(remaining) || remaining is < 0 or > XaiverBardSongDurations.MaxSeconds)
             return XaiverBardAction.None;
         if (remaining == 0) return NextSong(lastSong, ready);
         var duration = (planned ?? XaiverBardSongDurations.Default).Normalize();
         var elapsed = XaiverBardSongDurations.MaxSeconds - remaining;
+        // The native 120s Minuet recast is the anchor. Allow Paeon to absorb up to
+        // four seconds of late weaves on the first two songs, but only in the default
+        // plan and only once Minuet actually enters the ready set below.
+        var paeonCutoff = allowDefaultCatchup && duration == XaiverBardSongDurations.Default
+            ? duration.ArmysPaeon - 4 : duration.ArmysPaeon;
         var next = currentSong switch
         {
             "WanderersMinuet" when elapsed >= duration.WanderersMinuet => XaiverBardAction.MagesBallad,
             "MagesBallad" when elapsed >= duration.MagesBallad => XaiverBardAction.ArmysPaeon,
-            "ArmysPaeon" when elapsed >= duration.ArmysPaeon => XaiverBardAction.WanderersMinuet,
+            "ArmysPaeon" when elapsed >= paeonCutoff => XaiverBardAction.WanderersMinuet,
             _ => XaiverBardAction.None,
         };
         return next != XaiverBardAction.None && ready.Contains(next) ? next : XaiverBardAction.None;

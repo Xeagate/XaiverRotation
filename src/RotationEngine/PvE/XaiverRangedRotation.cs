@@ -19,8 +19,7 @@ public enum XaiverDancerAction
 public sealed record XaiverBardMaintenance(
     double? OwnPoisonSeconds = null, double? OwnWindSeconds = null, bool TargetWillLiveForDots = false,
     double? SongRemainingSeconds = null, XaiverBardAction NextSong = XaiverBardAction.None,
-    bool BattleVoiceExpected = false, bool BattleVoiceActive = false,
-    bool MidcycleApexWindow = false, bool SharedChargeCappingSoon = false, bool HawksEyeActive = false,
+    bool MidcycleApexWindow = false, bool SharedChargeCappingSoon = false,
     double? ResonantSeconds = null, double? EncoreSeconds = null, double? GcdSeconds = null);
 
 public sealed record XaiverDancerTiming(

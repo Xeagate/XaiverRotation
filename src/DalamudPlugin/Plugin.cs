@@ -172,6 +172,7 @@ public sealed class Plugin : IDalamudPlugin
         TimelineExecutor.Forget();
         TimelinePlayback.ResetForNewSession();
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        Configuration.MigrateBardSongDefaults();
         skillConfiguration = Configuration;
         systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrTogglePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);

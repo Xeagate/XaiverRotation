@@ -56,7 +56,6 @@ public static partial class XaiverRangedRotation
         if (canWeave)
         {
             var pitchReady = ready.Contains(XaiverBardAction.PitchPerfect);
-            var waitingForVoice = maintenance is { BattleVoiceExpected: true, BattleVoiceActive: false };
             // Empyreal's fixed 15s recast must not drift behind flexible weaves,
             // including a song handoff, a party buff, or an already-capped charge.
             if (ready.Contains(XaiverBardAction.EmpyrealArrow))
@@ -68,16 +67,19 @@ public static partial class XaiverRangedRotation
             else if (maintenance is { SongRemainingSeconds: not null, NextSong: not XaiverBardAction.None } &&
                      ready.Contains(maintenance.NextSong))
                 offGcd = maintenance.NextSong;
+            // Each burst action uses its own native recast/requirements. If several
+            // are ready, continue in this order across legal weave slots, not by
+            // waiting for another action's status to appear.
             else if (ready.Contains(XaiverBardAction.BattleVoice))
                 offGcd = XaiverBardAction.BattleVoice;
-            else if (!waitingForVoice && ready.Contains(XaiverBardAction.RadiantFinale))
+            else if (ready.Contains(XaiverBardAction.RadiantFinale))
                 offGcd = XaiverBardAction.RadiantFinale;
             else if (ready.Contains(XaiverBardAction.RagingStrikes))
                 offGcd = XaiverBardAction.RagingStrikes;
+            else if (ready.Contains(XaiverBardAction.Barrage))
+                offGcd = XaiverBardAction.Barrage;
             else if (pitchReady && repertoire == 3)
                 offGcd = XaiverBardAction.PitchPerfect;
-            else if (!waitingForVoice && maintenance?.HawksEyeActive != true && ready.Contains(XaiverBardAction.Barrage))
-                offGcd = XaiverBardAction.Barrage;
             if (offGcd == XaiverBardAction.None)
             {
                 var charge = SelectMode(ready, areaMode, XaiverBardAction.AreaCharge, XaiverBardAction.SingleCharge);

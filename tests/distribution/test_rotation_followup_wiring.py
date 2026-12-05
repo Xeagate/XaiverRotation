@@ -18,7 +18,8 @@ class RotationFollowupWiring(unittest.TestCase):
 
     def test_live_conditions_feed_shared_policies(self):
         ranged = (ROOT / "PvE/RangedLivePreview.cs").read_text()
-        self.assertIn("HawksEyeActive: HasOwnStatus(3861)", ranged)
+        self.assertNotIn("HawksEyeActive:", ranged)
+        self.assertNotIn("voiceExpected", ranged)
         self.assertIn('timing: new(devilmentExpected', ranged)
         healer = (ROOT / "PvE/HealerAutoRotation.cs").read_text()
         self.assertLess(healer.index("if (need.Target != 0)"),

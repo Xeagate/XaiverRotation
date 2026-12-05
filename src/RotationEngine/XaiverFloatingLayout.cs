@@ -2,13 +2,13 @@ using System.Numerics;
 
 namespace XaiverRotation.Engine;
 
-/// <summary>Geometry for the expanded three-row and compact one-row floating panel; visual pills may be shorter than their input hit areas.</summary>
+/// <summary>Geometry for the expanded floating panel (with a smaller optional Manual row) and compact one-row panel.</summary>
 public readonly record struct XaiverFloatingLayout(
-    float Scale, float Gap, float HeaderHeight, float RailHeight, float EdgeClearance, float CompactIconWidth,
+    float Scale, float Gap, float HeaderHeight, float RailHeight, float EdgeClearance, float CompactIconWidth, bool ShowsAreaRail,
     Vector2 Minimum, Vector2 Maximum, Vector2 Default)
 {
     public static XaiverFloatingLayout Measure(bool collapsed, float scale, float paddingX, float paddingY,
-        float headerHeight, float segmentHeight, float minimumHit)
+        float headerHeight, float segmentHeight, float minimumHit, XaiverFloatingMode mode = XaiverFloatingMode.Off)
     {
         scale = float.IsFinite(scale) ? Math.Clamp(scale, .5f, 3f) : 1;
         var gap = (collapsed ? 3 : 5) * scale;
@@ -21,12 +21,14 @@ public readonly record struct XaiverFloatingLayout(
         var minWidth = (collapsed ? 282 : 278) * scale + 2 * paddingX;
         if (collapsed)
             header = segments = Math.Max(header, segments);
-        var minHeight = 2 * paddingY + 2 * edge + header + (collapsed ? 0 : 2 * (segments + gap));
+        var showArea = !collapsed && mode == XaiverFloatingMode.Manual;
+        var minHeight = 2 * paddingY + 2 * edge + header +
+            (collapsed ? 0 : (segments + gap) * (showArea ? 1 + AreaRatio : 1));
         var min = new Vector2(minWidth, minHeight);
         // Old saved/imGui.ini heights are clamped into a tight resizable band.
         var max = new Vector2(Math.Max(720 * scale, minWidth), minHeight + (collapsed ? 0 : 14 * scale));
         var initial = new Vector2(Math.Max(minWidth, (collapsed ? 316 : 320) * scale), minHeight);
-        return new(scale, gap, header, segments, edge, 36 * scale, min, max, initial);
+        return new(scale, gap, header, segments, edge, 36 * scale, showArea, min, max, initial);
     }
 
     public float ActionWidth => 29 * Scale;
@@ -49,9 +51,33 @@ public readonly record struct XaiverFloatingLayout(
     public float ContentTopInset(float windowHeight) =>
         EdgeClearance + Math.Clamp(windowHeight - Minimum.Y, 0, Maximum.Y - Minimum.Y) * .5f;
 
-    public float AreaRailTop(float headerBottom) => headerBottom + Gap;
+    private const float AreaRatio = 2f / 3;
+    public float AreaRailHeight => ShowsAreaRail ? RailHeight * AreaRatio : 0;
+    public float AreaRailInset => ModeRailInset * AreaRatio;
+    private float AreaRailGap => ShowsAreaRail ? Gap * AreaRatio : 0;
+    private float AreaRailExtra => AreaRailHeight + AreaRailGap;
 
-    public float RailTop(float headerBottom) => AreaRailTop(headerBottom) + RailHeight + Gap;
+    public float AreaRailTop(float headerBottom) => headerBottom + AreaRailGap;
+
+    public float RailTop(float headerBottom) => headerBottom + Gap + AreaRailExtra;
+
+    public (float Offset, float Width) CenteredAreaRail(float available)
+    {
+        var width = Math.Max(1, available * AreaRatio);
+        return ((available - width) * .5f, width);
+    }
+
+    // Store only the base height; showing and hiding Manual's row must not change the
+    // saved extra space. An over-large legacy height defaults to the base minimum.
+    public Vector2 RestoreExpandedSize(Vector2 unscaled)
+    {
+        var size = unscaled * Scale;
+        if (size.Y > Maximum.Y - AreaRailExtra + .1f) size.Y = Minimum.Y - AreaRailExtra;
+        return Clamp(size + new Vector2(0, AreaRailExtra));
+    }
+
+    public Vector2 PersistExpandedSize(Vector2 actual) =>
+        (Clamp(actual) - new Vector2(0, AreaRailExtra)) / Scale;
 
     public Vector2 Clamp(Vector2 size) => Vector2.Clamp(
         new(float.IsFinite(size.X) && size.X > 0 ? size.X : Default.X,

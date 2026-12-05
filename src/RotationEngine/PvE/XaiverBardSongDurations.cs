@@ -5,11 +5,18 @@ public readonly record struct XaiverBardSongDurations(int WanderersMinuet, int M
 {
     public const int MaxSeconds = 45;
     public const int MinSeconds = 1;
-    public const int DefaultMinuet = 42;
-    public const int DefaultBallad = 42;
-    public const int DefaultPaeon = 33;
+    public const int DefaultMinuet = 43;
+    public const int DefaultBallad = 43;
+    public const int DefaultPaeon = 34;
 
     public static XaiverBardSongDurations Default => new(DefaultMinuet, DefaultBallad, DefaultPaeon);
+
+    public const int ConfigVersion = 3;
+    public int CycleSeconds => WanderersMinuet + MagesBallad + ArmysPaeon;
+
+    // Old installs saved the former default. Do not change a customized song plan or timeline.
+    public XaiverBardSongDurations MigrateDefaults(int storedVersion) =>
+        storedVersion < ConfigVersion && this == new XaiverBardSongDurations(42, 42, 33) ? Default : this;
 
     public XaiverBardSongDurations Normalize() => new(
         ValidOrDefault(WanderersMinuet, DefaultMinuet),
