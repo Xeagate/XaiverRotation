@@ -26,11 +26,13 @@ internal sealed class ActionTimelineWindow : Window
     private string exportStatus = "";
     private List<XaiverTimelineExecutor.PreflightFinding>? preflight;
     private readonly FileDialogManager dialogs = new();
+    private readonly XaiverTimelineEditorPanel editor = new();
+    private string? loadedSource;
     private readonly Dictionary<uint, uint> categories = new();
 
     internal ActionTimelineWindow(XaiverAppearance appearance, XaiverCombatTimeline timeline,
         XaiverTimelinePlayback playback, CombatAutoRotation rotation, Configuration configuration)
-        : base("Xaiver 戰鬥時間軸###XaiverCombatTimeline")
+        : base("Xaiver時間軸###XaiverCombatTimeline")
     {
         this.appearance = appearance;
         this.timeline = timeline;
@@ -53,6 +55,10 @@ internal sealed class ActionTimelineWindow : Window
             if (ImGui.BeginTabItem("時間軸規劃"))
             {
                 try { DrawPlan(); } finally { ImGui.EndTabItem(); }
+            }
+            if (ImGui.BeginTabItem("時間軸編輯"))
+            {
+                try { editor.Draw(dialogs, loadedSource, ApplyEditedPlan); } finally { ImGui.EndTabItem(); }
             }
             if (ImGui.BeginTabItem("起手"))
             {
@@ -79,13 +85,7 @@ internal sealed class ActionTimelineWindow : Window
             foreach (var node in XaiverTimelineJobNodes.Supported) DrawCueText($"{node.Label}（{node.Type}）：{node.Description}");
             ImGui.TreePop();
         }
-        if (ImGui.Button("開啟 Xaiver 時間軸編輯器"))
-        {
-            try { XaiverPtlEditor.Open(); importStatus = "已請預設瀏覽器開啟離線編輯器；匯出後回此頁匯入。"; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
-                or InvalidOperationException)
-            { importStatus = "無法開啟離線編輯器，請確認預設瀏覽器與檔案權限。"; }
-        }
+        ImGui.TextDisabled("可在本視窗的「時間軸編輯」直接修改，不用開啟瀏覽器。");
         if (ImGui.Button("匯入 JSON 檔"))
             dialogs.OpenFileDialog("選擇時間軸", ".json,.ptl", (accepted, path) =>
             {
@@ -190,7 +190,7 @@ internal sealed class ActionTimelineWindow : Window
             preflight = findings;
             var errors = findings.FindAll(row => XaiverOpenerValidation.BlocksArming(row.Issue)).Count;
             var warnings = findings.Count - errors;
-            importStatus = errors > 0 ? $"發現 {errors} 項起手設定錯誤；修正並重新匯入後才能預備。"
+            importStatus = errors > 0 ? $"發現 {errors} 項起手設定錯誤；修正後重新套用或匯入，才能預備。"
                 : warnings > 0 ? $"ID 檢查通過，有 {warnings} 項提醒。"
                 : "起手 ID、技能類型與目標欄位檢查通過；冷卻與變招仍以實際戰鬥為準。";
             return errors == 0;
@@ -208,14 +208,29 @@ internal sealed class ActionTimelineWindow : Window
         exportStatus = "";
         try
         {
-            var parsed = XaiverTimelinePlan.Parse(json);
-            StopOldOpener();
-            playback.Load(parsed);
-            preflight = null;
-            useBardSettings = false;
-            importStatus = "載入成功。請先確認規劃再預備。";
+            LoadParsedPlan(XaiverTimelinePlan.Parse(json), json);
         }
         catch (FormatException ex) { importStatus = ex.Message; }
+    }
+
+    private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source)
+    {
+        // Editing or validating is inert. A validated draft may replace only an inactive
+        // plan and loading it never arms the opener or starts the combat rotation.
+        if (playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending || Plugin.TimelineExecutor.Active)
+            return false;
+        LoadParsedPlan(plan, source);
+        return true;
+    }
+
+    private void LoadParsedPlan(XaiverTimelinePlan parsed, string source)
+    {
+        StopOldOpener();
+        playback.Load(parsed);
+        loadedSource = source;
+        preflight = null;
+        useBardSettings = false;
+        importStatus = "載入成功。請先確認規劃再預備。";
     }
 
     private void UnloadPlan()
@@ -223,6 +238,7 @@ internal sealed class ActionTimelineWindow : Window
         exportStatus = "";
         StopOldOpener();
         playback.Unload();
+        loadedSource = null;
         preflight = null;
         useBardSettings = false;
         importStatus = "已卸載時間軸，原始匯入檔不受影響。";

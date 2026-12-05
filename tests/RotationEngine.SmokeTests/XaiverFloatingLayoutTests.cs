@@ -27,16 +27,24 @@ internal static class XaiverFloatingLayoutTests
             MathF.Abs(scaledManual.Minimum.Y - manual.Minimum.Y * 1.5f) > .51f)
             throw new Exception("The floating panel must fit all three expanded rows and the compact row, including invisible hit height and DPI.");
 
-        var (brand, command) = open.ExpandedHeader(300);
-        var (wider, wideCommand) = open.ExpandedHeader(480);
-        var (scaledBrand, scaledCommand) = scaled.ExpandedHeader(450);
+        const float labelWidth = 100;
+        var (brand, command) = open.ExpandedHeader(300, labelWidth);
+        var (wider, wideCommand) = open.ExpandedHeader(480, labelWidth);
+        var (largestBrand, largestCommand) = open.ExpandedHeader(700, labelWidth);
+        var (minimumBrand, minimumCommand) = open.ExpandedHeader(open.Minimum.X - 20, labelWidth);
+        var (longBrand, longCommand) = open.ExpandedHeader(300, 145f);
+        var (scaledBrand, scaledCommand) = scaled.ExpandedHeader(450, 1.5f * labelWidth);
         var compactAvailable = compact.Minimum.X - 20;
         var compactRail = compact.AvailableCompactRailWidth(compactAvailable);
         var compactRailScaled = compactScaled.AvailableCompactRailWidth(compactScaled.Minimum.X - 30);
         var compactOccupied = compactRail + compact.CompactIconWidth + compact.ActionWidth + 2 * compact.Gap;
-        if (brand < 168 || wider <= brand || wideCommand < command ||
+        var textBudget = open.ExpandedTextOffset + labelWidth + open.ExpandedTextEndPadding;
+        if (brand < textBudget || brand - textBudget > 1 || wider <= brand || wideCommand <= command ||
+            3 * command / 300 < .45f || 3 * largestCommand / 700 < .50f ||
+            MathF.Abs(largestBrand + 3 * largestCommand + open.Gap - 700) > .01f ||
+            minimumBrand < textBudget || minimumCommand < 32 ||
+            longBrand < open.ExpandedTextOffset + 145 + open.ExpandedTextEndPadding || longCommand < 32 ||
             MathF.Abs(brand + 3 * command + open.Gap - 300) > .01f ||
-            MathF.Abs(3 * command / 300 - .36f) > .01f ||
             MathF.Abs(scaledBrand - brand * 1.5f) > .01f ||
             MathF.Abs(scaledCommand - command * 1.5f) > .01f ||
             open.ExpandedArtworkSide <= 28 || open.ExpandedArtworkSide + 2 * open.ExpandedCommandInset > open.HeaderHeight ||

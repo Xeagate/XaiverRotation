@@ -9,47 +9,28 @@ internal sealed class XaiverPvpPracticePanel
 {
     private static readonly string[] ScenarioNames = ["爆發銜接", "承壓保命", "防禦窗口", "節奏干擾"];
     private readonly List<XaiverPvpPractice.Beat> history = new();
-    private int jobIndex, scenario;
+    private uint activeJob;
+    private int scenario;
     private XaiverPvpPractice? session;
     private bool enabled;
 
-    internal void SelectJob(uint jobRow)
-    {
-        var index = 0;
-        foreach (var job in XaiverPvpCatalog.Jobs)
-        {
-            if (job.JobRow == jobRow)
-            {
-                if (jobIndex != index) Reset();
-                jobIndex = index;
-                return;
-            }
-            index++;
-        }
-    }
-
-    internal void Draw()
+    internal void Draw(uint jobRow)
     {
         ImGui.TextWrapped("實戰情境演練｜採用 PvP 技能樣本。無須進入 PvP；不讀取遊戲戰況、不送出技能。畫面上的回合與生命值是情境參數，不是遊戲數值。");
         if (ImGui.Checkbox("啟用 PvP 情境演練", ref enabled) && !enabled) Reset();
         if (!enabled) return;
-        var jobs = XaiverPvpCatalog.Jobs;
-        var job = jobs[jobIndex];
-        if (ImGui.BeginCombo("模擬職業", $"{UiZhTw.Label(job.Code)}（{job.Code}）"))
+        if (XaiverPvpCatalog.Find(jobRow) is not { } job)
         {
-            try
-            {
-                for (var i = 0; i < jobs.Count; i++)
-                    if (ImGui.Selectable($"{UiZhTw.Label(jobs[i].Code)}（{jobs[i].Code}）", i == jobIndex))
-                    {
-                        if (i != jobIndex) Reset();
-                        jobIndex = i;
-                    }
-            }
-            finally { ImGui.EndCombo(); }
+            ImGui.TextDisabled("目前選取的職業沒有 PvP 情境演練。");
+            return;
+        }
+        if (activeJob != jobRow)
+        {
+            Reset();
+            activeJob = jobRow;
         }
         if (ImGui.Combo("模擬情境", ref scenario, ScenarioNames, ScenarioNames.Length)) Reset();
-        session ??= XaiverPracticeRouting.CreatePvp(jobs[jobIndex].JobRow, XaiverPracticeRules.Pvp, (XaiverPvpExercise)scenario);
+        session ??= XaiverPracticeRouting.CreatePvp(job.JobRow, XaiverPracticeRules.Pvp, (XaiverPvpExercise)scenario);
         var run = session;
         ImGui.TextWrapped($"本情境連段：{run.DemoChainLength} 段。{run.Lesson}");
         if (ImGui.Button("重設")) { Reset(); return; }

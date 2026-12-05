@@ -60,7 +60,8 @@ Open the [21-job source index](src/RotationEngine/Jobs). Jobs are grouped into T
 The [XaiverRotation developer manual](docs/reference/XAIVER_DEVELOPER_MANUAL_ZH_TW.md) documents the architecture, timeline, and verification in Traditional Chinese. See the [installation and build guide](docs/DALAMUD_PLUGIN.md) for setup.
 
 - **Xaiver Timeline Editor:** Open it from the plugin’s Timeline Planning tab or use the local browser editor. See the [Traditional Chinese guide](docs/reference/XAIVER_PR_TIMELINE_EDITOR_ZH_TW.md) and [importable PR example](docs/examples/timeline/xaiver-pr-cast-sync.json).
-- **Offline timeline editor:** Run [start-timeline.cmd](scripts/start-timeline.cmd) on Windows, or run `node web/server.mjs` and open [the local editor](http://127.0.0.1:4173/ptl.html).
+- **In-game timeline editor:** Open **Xaiver時間軸 → 時間軸編輯** to edit and validate PTL drafts or native openers without opening a browser. Applying a validated draft never arms it.
+- **Optional offline web editor (development):** Run [start-timeline.cmd](scripts/start-timeline.cmd) on Windows, or run `node web/server.mjs` and open [the local editor](http://127.0.0.1:4173/ptl.html).
 - **Machinist test bench:** Run [start-mch-testbench.cmd](scripts/start-mch-testbench.cmd) or `dotnet run --project tools/MchTestBench` to replay Machinist burst and resource scenarios. This is a dedicated test tool, not the scope of the plugin.
 - **Build and regression:** Use the .NET 10 SDK and [Dalamud API 15 setup](docs/DALAMUD_PLUGIN.md). On Windows, run `.\scripts\verify.ps1`. See [GitHub Actions](https://github.com/Xeagate/XaiverRotation/actions) for checks, including the [Chromium editor regression](docs/XAIVER_PTL_AND_COMBAT_OPTIONS_ZH_TW.md#ptl-browser-regression).
 

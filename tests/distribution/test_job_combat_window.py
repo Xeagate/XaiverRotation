@@ -52,7 +52,7 @@ class JobCombatWindow(unittest.TestCase):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         card = menu.split("void DrawBrandCard()", 1)[1].split("void DrawSidebarFooter()", 1)[0]
         footer = menu.split("void DrawSidebarFooter()", 1)[1].split("void OpenShortcuts()", 1)[0]
-        row = menu.split("void Nav(int index, string label, uint jobRow, string? jobCode)", 1)[1].split("void DrawOverview()", 1)[0]
+        row = menu.split("void Nav(int index, string label, uint jobRow, string jobName)", 1)[1].split("void DrawOverview()", 1)[0]
         self.assertIn("BrandArtworkResource", card)
         self.assertNotIn('TextUnformatted("XaiverRotation")', card)
         self.assertIn("MathF.Min(available.X, available.Y)", card)
@@ -63,8 +63,8 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('TextDisabled("API 15")', footer)
         self.assertIn("MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight)", footer)
         self.assertIn("if (index == OverviewPage && jobRow != 0)", row)
-        self.assertIn("DrawCurrentJobBadge(jobRow, label, jobCode)", row)
-        self.assertNotIn("JobWorkspacePage", row)
+        self.assertIn("DrawCurrentJobBadge(jobRow, label, jobName)", row)
+        self.assertNotIn("JobWorkspacePage", row.split("private void Navigate", 1)[0])
         self.assertIn('ImGui.Selectable($"{label}###XaiverNav{index}"', row)
         self.assertIn("var (jobRow, jobName, jobCode) = CurrentOverviewJob()", menu)
         self.assertIn("index == OverviewPage ? jobName : Pages[index].Name", menu)
@@ -107,16 +107,19 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("case DiagnosticsPage: DrawDiagnostics();", source)
 
 
-    def test_overview_badge_draws_icon_before_english_abbreviation_with_measured_space(self):
+    def test_overview_shows_english_abbreviation_on_left_and_icon_with_chinese_name_on_right(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         badge = menu.split("private void DrawCurrentJobBadge(", 1)[1].split("private void DrawOverview()", 1)[0]
         self.assertIn("ClientLanguage.English", menu)
         self.assertIn("code = englishJob.Abbreviation.ToString();", menu)
-        self.assertIn("ImGui.CalcTextSize(jobCode).X", menu)
+        self.assertIn("string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode) ? jobCode : Pages[index].Name;", menu)
+        self.assertIn("Nav(i, NavLabel(i), jobRow, jobName)", menu)
+        self.assertIn("Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null)", menu)
+        self.assertIn("ImGui.CalcTextSize(jobName).X", menu)
         self.assertIn("overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize", menu)
         self.assertIn("ImGui.GetTextLineHeight() * 1.25f", menu)
         self.assertIn("if (textMin.X < labelEnd) return;", badge)
-        self.assertIn("textMin.X - iconSize - (hasCode ? gap : 0)", badge)
+        self.assertIn("textMin.X - iconSize - gap", badge)
         self.assertIn("iconMin.X >= labelEnd", badge)
-        self.assertLess(badge.index("draw.AddImage"), badge.index("if (hasCode)"))
-        self.assertIn("draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobCode!);", badge)
+        self.assertLess(badge.index("draw.AddImage"), badge.index("draw.AddText"))
+        self.assertIn("draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobName);", badge)

@@ -29,11 +29,12 @@ internal sealed class StatusWindow : Window
     private const int DiagnosticsPage = 4;
     private const int ShortcutsPage = 5;
     private const int GameStatusPage = 6;
-    private const int RotationSolverPage = 7;
+    private const string SolverTab = "職業循環求解器";
     private enum SolverSection { Pve, PvpPractice, PvpReference }
     private SolverSection solverSection;
+    private bool focusSolverTab;
     private readonly RangedLivePreview rangedPreview = new();
-    private uint labJob = 21;
+    private uint labJob;
     private bool roleCombat = true, roleTarget = true, roleArea, roleBurst = true;
     private bool roleGcd = true, roleWeave = true, roleReady = true, roleNeedsHealing = true;
     private int roleResource = -1;
@@ -48,13 +49,12 @@ internal sealed class StatusWindow : Window
     private static readonly (string Name, string Keywords)[] Pages =
     [
         ("總覽", "主頁 戰鬥 目前職業 公共冷卻 gcd 版本"),
-        ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 模擬"),
+        ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI"),
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃"),
         ("職能診斷", "進階資料 連線 回歸 ACR"),
         ("快捷指令", "熱鍵 快捷鍵 快捷列巨集 巨集 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
-        ("職業循環求解器", "PvE PvP 競技 職業參考 技能 唯讀 情境 演練 離線 模擬 PVE_AI"),
     ];
     private bool copiedShortcut;
     private readonly IXaiverSemanticRotation rotation = new XaiverMachinistSemanticRotation();
@@ -97,12 +97,12 @@ internal sealed class StatusWindow : Window
         {
             var (jobRow, jobName, jobCode) = CurrentOverviewJob();
             string PageLabel(int index) => index == OverviewPage ? jobName : Pages[index].Name;
+            string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode) ? jobCode : Pages[index].Name;
             bool MatchesPage(int index) => Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null);
-            var overviewWidth = ImGui.CalcTextSize(jobName).X;
+            var overviewWidth = ImGui.CalcTextSize(NavLabel(OverviewPage)).X;
             var maxLabelWidth = MathF.Max(ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X, overviewWidth);
             var style = ImGui.GetStyle();
-            var badgeWidth = jobRow == 0 ? 0 : JobBadgeIconSize() + 3 * JobBadgeGap() +
-                (string.IsNullOrEmpty(jobCode) ? 0 : ImGui.CalcTextSize(jobCode).X);
+            var badgeWidth = jobRow == 0 ? 0 : JobBadgeIconSize() + 3 * JobBadgeGap() + ImGui.CalcTextSize(jobName).X;
             // Set aside space for the two independent labels, padding and a possible
             // vertical scrollbar when the main window is short.
             var overviewWithBadge = overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize;
@@ -117,11 +117,11 @@ internal sealed class StatusWindow : Window
                     !string.IsNullOrWhiteSpace(filter))
                 {
                     for (var i = 0; i < Pages.Length; i++)
-                        if (MatchesPage(i)) { page = i; break; }
+                        if (MatchesPage(i)) { Navigate(i); break; }
                 }
                 ImGui.Separator();
                 for (var i = 0; i < Pages.Length; i++)
-                    if (MatchesPage(i)) Nav(i, PageLabel(i), jobRow, jobCode);
+                    if (MatchesPage(i)) Nav(i, NavLabel(i), jobRow, jobName);
                 if (!string.IsNullOrWhiteSpace(filter) && !Enumerable.Range(0, Pages.Length).Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
@@ -143,7 +143,6 @@ internal sealed class StatusWindow : Window
                     case DiagnosticsPage: DrawDiagnostics(); break;
                     case ShortcutsPage: DrawShortcuts(); break;
                     case GameStatusPage: gameStatus.Draw(); break;
-                    case RotationSolverPage: DrawRotationSolver(); break;
                     default: DrawOverview(); break;
                 }
             }
@@ -298,21 +297,39 @@ internal sealed class StatusWindow : Window
                jobCode?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
     }
 
-    private void Nav(int index, string label, uint jobRow, string? jobCode)
+    private void Nav(int index, string label, uint jobRow, string jobName)
     {
         var height = MathF.Max(26f, ImGui.GetTextLineHeight() + 6f);
         if (index == OverviewPage && jobRow != 0)
             height = MathF.Max(height, JobBadgeIconSize() + JobBadgeGap());
         if (ImGui.Selectable($"{label}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
-            page = index;
+            Navigate(index);
         if (index == OverviewPage && jobRow != 0)
-            DrawCurrentJobBadge(jobRow, label, jobCode);
+            DrawCurrentJobBadge(jobRow, label, jobName);
+    }
+
+    private void Navigate(int index)
+    {
+        page = index;
+        if (index != JobWorkspacePage || string.IsNullOrWhiteSpace(filter)) return;
+        bool Has(string term) => filter.Contains(term, StringComparison.OrdinalIgnoreCase);
+
+        if (Has("演練") || Has("情境") || Has("PVE_AI"))
+            solverSection = SolverSection.PvpPractice;
+        else if (Has("PvP") || Has("職業參考") || Has("競技") || Has("唯讀"))
+            solverSection = SolverSection.PvpReference;
+        else if (Has("求解") || Has("離線") || Has("模擬") || Has("PvE"))
+            solverSection = SolverSection.Pve;
+        else
+            return;
+
+        focusSolverTab = true;
     }
 
     private static float JobBadgeIconSize() => ImGui.GetTextLineHeight() * 1.25f;
     private static float JobBadgeGap() => MathF.Max(4f, ImGui.GetTextLineHeight() * .3f);
 
-    private void DrawCurrentJobBadge(uint row, string label, string? jobCode)
+    private void DrawCurrentJobBadge(uint row, string label, string jobName)
     {
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
@@ -322,12 +339,11 @@ internal sealed class StatusWindow : Window
         var middleY = (min.Y + max.Y) * .5f;
         // The Selectable bounds include half its item spacing around the visible row.
         var labelEnd = min.X + ImGui.GetStyle().ItemSpacing.X * .5f + ImGui.CalcTextSize(label).X + gap;
-        var hasCode = !string.IsNullOrWhiteSpace(jobCode);
-        var codeSize = hasCode ? ImGui.CalcTextSize(jobCode!) : Vector2.Zero;
-        var textMin = new Vector2(endX - codeSize.X, middleY - codeSize.Y * .5f);
+        var nameSize = ImGui.CalcTextSize(jobName);
+        var textMin = new Vector2(endX - nameSize.X, middleY - nameSize.Y * .5f);
         if (textMin.X < labelEnd) return;
 
-        var iconMin = new Vector2(textMin.X - iconSize - (hasCode ? gap : 0), middleY - iconSize * .5f);
+        var iconMin = new Vector2(textMin.X - iconSize - gap, middleY - iconSize * .5f);
         var badgeStartX = textMin.X;
         var draw = ImGui.GetWindowDrawList();
         // Keep the full row clickable; the badge adds no separate ImGui item.
@@ -337,14 +353,13 @@ internal sealed class StatusWindow : Window
             draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
             badgeStartX = iconMin.X;
         }
-        // Always draw the English label even when the texture is missing or still loading.
-        if (hasCode)
-            draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobCode!);
+        // Keep the Chinese name visible even while the game icon texture is loading.
+        draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobName);
         var mouse = ImGui.GetMousePos();
         if (ImGui.IsItemHovered() && mouse.X >= badgeStartX && mouse.X <= endX)
         {
             ImGui.BeginTooltip();
-            ImGui.TextUnformatted(label);
+            ImGui.TextUnformatted(jobName);
             ImGui.EndTooltip();
         }
     }
@@ -550,81 +565,55 @@ internal sealed class StatusWindow : Window
             DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, OpenJobCombatOptions));
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, autoRotation, job));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
-            DrawJobTab("離線模擬", () => DrawJobLab(pickJob: false));
+            if (DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab))
+                focusSolverTab = false;
         }
         finally { ImGui.EndTabBar(); }
     }
 
-    private static void DrawJobTab(string label, System.Action draw)
+    private static bool DrawJobTab(string label, System.Action draw, bool focus = false)
     {
-        if (!ImGui.BeginTabItem(label)) return;
+        if (!ImGui.BeginTabItem(label, focus ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+            return false;
         try { draw(); }
         finally { ImGui.EndTabItem(); }
+        return true;
     }
 
     private void DrawSelectedJobStatus(uint job)
     {
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job)
         {
-            ImGui.TextWrapped("切換至所選職業後，這裡才會顯示其即時資料。可使用「離線模擬」先檢視。");
+            ImGui.TextWrapped("切換至所選職業後，這裡才會顯示其即時資料。可在「職業循環求解器」先檢視離線模擬。");
             return;
         }
         ControlWidgets.Header(autoRotation);
         DrawCombat();
     }
 
-    private void DrawRotationSolver()
+    private void DrawRotationSolver(uint job)
     {
-        ImGui.TextWrapped("PvE 與 PvP 使用各自的離線規則；技能參考只讀取資料，不向遊戲送出操作。");
+        ImGui.TextWrapped("使用上方選取的職業。PvE 與 PvP 使用各自的離線規則；技能參考只讀取資料，不向遊戲送出操作。");
         if (ImGui.RadioButton("PvE 循環", solverSection == SolverSection.Pve))
             solverSection = SolverSection.Pve;
         ImGui.SameLine();
         if (ImGui.RadioButton("PvP 情境演練", solverSection == SolverSection.PvpPractice))
-        {
-            if (solverSection == SolverSection.Pve) pvpPractice.SelectJob(labJob);
             solverSection = SolverSection.PvpPractice;
-        }
         ImGui.SameLine();
         if (ImGui.RadioButton("PvP 職業參考", solverSection == SolverSection.PvpReference))
             solverSection = SolverSection.PvpReference;
         ImGui.Separator();
         switch (solverSection)
         {
-            case SolverSection.PvpPractice: pvpPractice.Draw(); break;
-            case SolverSection.PvpReference: pvpPanel.Draw(); break;
-            default: DrawJobLab(showPracticeLink: false); break;
+            case SolverSection.PvpPractice: pvpPractice.Draw(job); break;
+            case SolverSection.PvpReference: pvpPanel.Draw(job); break;
+            default: DrawJobLab(job); break;
         }
     }
 
-    private void DrawJobLab(bool showPracticeLink = true, bool pickJob = true)
+    private void DrawJobLab(uint selectedJob)
     {
-        if (pickJob && ImGui.BeginCombo("職業", XaiverRoleLab.Find(labJob).Code))
-        {
-            foreach (var entry in XaiverRoleLab.Jobs)
-            {
-                var mode = entry.Capability switch
-                {
-                    XaiverJobCapability.ManualStart => "可手動啟動",
-                    XaiverJobCapability.ReadOnly => "即時唯讀",
-                    _ => "僅限離線",
-                };
-                if (ImGui.Selectable($"{UiZhTw.Label(entry.Code)}（{entry.Code}）・ {UiZhTw.Label(entry.Role)} · {mode}", entry.Row == labJob) && entry.Row != labJob)
-                {
-                    labJob = entry.Row;
-                    roleResource = -1;
-                }
-            }
-            ImGui.EndCombo();
-        }
-
-        var job = XaiverRoleLab.Find(labJob);
-        if (showPracticeLink && ImGui.Button("開啟職業循環求解器"))
-        {
-            pvpPractice.SelectJob(labJob);
-            solverSection = SolverSection.Pve;
-            page = RotationSolverPage;
-            return;
-        }
+        var job = XaiverRoleLab.Find(selectedJob);
         var backend = XaiverPracticeRouting.Resolve(job.Row, XaiverPracticeRules.Pve);
         if (backend == XaiverPracticeBackend.PveMachinistFixture)
         {
@@ -654,7 +643,7 @@ internal sealed class StatusWindow : Window
         ImGui.InputInt("資源值（-1 為預設）", ref roleResource);
         try
         {
-            var plan = XaiverPracticeRouting.EvaluatePve(labJob, XaiverPracticeRules.Pve,
+            var plan = XaiverPracticeRouting.EvaluatePve(selectedJob, XaiverPracticeRules.Pve,
                 new(roleCombat, roleTarget, roleArea, roleBurst, roleGcd, roleWeave, roleReady,
                     roleNeedsHealing, roleResource));
             ImGui.TextWrapped(plan.Scenario);

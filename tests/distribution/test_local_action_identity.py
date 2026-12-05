@@ -22,7 +22,7 @@ class LocalActionIdentity(unittest.TestCase):
         self.assertNotIn("Name.ToString", resolver)
         self.assertNotIn("UiZhTw", resolver)
         self.assertIn("Key(row) ?? row.Name.ToString()", loader)
-        for filename in ("XaiverSkillPanel.cs", "ActionTimelineWindow.cs", "XaiverPtlEditor.cs"):
+        for filename in ("XaiverSkillPanel.cs", "ActionTimelineWindow.cs", "XaiverTimelineEditorPanel.cs"):
             display = (ROOT / "src/DalamudPlugin" / filename).read_text()
             self.assertIn("XaiverLocalActionRows.DisplayName(", display)
 

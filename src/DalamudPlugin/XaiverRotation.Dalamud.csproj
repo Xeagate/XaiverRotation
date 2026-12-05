@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.146</Version>
+    <Version>0.1.147</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>XaiverRotation</AssemblyName>
     <RootNamespace>Xaiver.Dalamud</RootNamespace>
@@ -16,10 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="../RotationEngine/RotationEngine.csproj" />
     <EmbeddedResource Include="../../assets/xaiver-icon.png" LogicalName="Xaiver.Dalamud.Assets.BrandArtwork.png" />
-    <EmbeddedResource Include="../../web/ptl-editor.js" LogicalName="Xaiver.Dalamud.Ptl.ptl-editor.js" />
-    <EmbeddedResource Include="../../web/ptl-model.js" LogicalName="Xaiver.Dalamud.Ptl.ptl-model.js" />
-    <EmbeddedResource Include="../../web/ptl.css" LogicalName="Xaiver.Dalamud.Ptl.ptl.css" />
-    <EmbeddedResource Include="../../web/ptl.html" LogicalName="Xaiver.Dalamud.Ptl.ptl.html" />
     <None Include="../../assets/xaiver-icon.png" Link="XaiverRotation-Icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../LICENSE" Link="XaiverRotation-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

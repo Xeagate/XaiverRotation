@@ -39,3 +39,27 @@ class ActionTimelineWiringTests(unittest.TestCase):
         for name in ("manual", "auto", "stop", "toggle", "jobs", "settings", "control", "float", "hud", "timeline"):
             self.assertEqual(commands.count(f'"/xaiver {name}"'), 1)
         self.assertNotIn("OpenTimeline", commands)
+
+    def test_native_editor_is_embedded_in_the_timeline_not_a_shell_browser(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
+        timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
+        project = (PLUGIN / "XaiverRotation.Dalamud.csproj").read_text(encoding="utf-8")
+        self.assertIn('ImGui.BeginTabItem("時間軸編輯")', timeline)
+        self.assertIn("editor.Draw(dialogs, loadedSource, ApplyEditedPlan)", timeline)
+        self.assertIn(': base("Xaiver時間軸###XaiverCombatTimeline")', timeline)
+        self.assertNotIn("XaiverPtlEditor.Open", timeline)
+        self.assertNotIn("Xaiver.Dalamud.Ptl.", project)
+        for label in ("錨點", "行為組", "倒數", "起手 GCD／插技", "進階 JSON", "驗證並套用", "驗證並儲存新檔"):
+            self.assertIn(label, editor)
+        self.assertIn("validated = draft.Validate();", editor)
+        self.assertIn("XaiverLocalActionRows.DisplayName(row)", editor)
+        self.assertIn("draft.FreshNodeIds", editor)
+
+    def test_validated_apply_keeps_live_rotation_inert(self):
+        timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
+        apply = timeline.split("private bool ApplyEditedPlan(", 1)[1].split("private void UnloadPlan()", 1)[0]
+        self.assertIn("playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending", apply)
+        self.assertIn("playback.Load(parsed);", apply)
+        self.assertNotIn("Arm(", apply)
+        self.assertNotIn("rotation.Start(", apply)
+        self.assertNotIn("UseAction(", apply)

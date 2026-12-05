@@ -56,6 +56,7 @@ XaiverNinjaTenChiJinTests.Run();
 XaiverCasterLivePolicyTests.Run();
 XaiverActionTraceTests.Run();
 XaiverTimelinePlanTests.Run();
+XaiverTimelineDraftTests.Run();
 XaiverTimelineInspectionTests.Run();
 XaiverCastSourceTests.Run();
 XaiverDiagnosticsExportTests.Run();

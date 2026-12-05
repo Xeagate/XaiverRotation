@@ -34,15 +34,20 @@ public readonly record struct XaiverFloatingLayout(
     public float ActionWidth => 29 * Scale;
     public float CompactUtilityGlyphScale => Scale * .76f;
     public float CompactArtworkSide => Math.Min(34 * Scale, HeaderHeight - 2 * Scale);
-    /// <summary>At the default width, commands occupy the rightmost 36% of the row.</summary>
-    public (float BrandWidth, float CommandWidth) ExpandedHeader(float available)
+    /// <summary>Reserve space for the measured title/status, then give the remaining space to the three commands.</summary>
+    public (float BrandWidth, float CommandWidth) ExpandedHeader(float available, float contentWidth)
     {
-        var command = Math.Clamp(available * .36f / 3, 32 * Scale, 50 * Scale);
+        var desiredBrand = ExpandedTextOffset + contentWidth + ExpandedTextEndPadding;
+        // Wide windows keep a proportionate header; narrow ones keep all hit targets.
+        var brandBudget = Math.Max(desiredBrand, available * .44f);
+        var command = Math.Clamp((available - brandBudget - Gap) / 3, 32 * Scale, 120 * Scale);
         return (Math.Max(1, available - 3 * command - Gap), command);
     }
 
     public float ExpandedCommandInset => 2 * Scale;
     public float ExpandedArtworkSide => Math.Min(32 * Scale, HeaderHeight - 2 * ExpandedCommandInset);
+    public float ExpandedTextOffset => ExpandedArtworkSide + 6 * Scale;
+    public float ExpandedTextEndPadding => 6 * Scale;
 
     public float ModeRailInset => 3 * Scale;
 

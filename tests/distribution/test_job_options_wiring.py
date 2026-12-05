@@ -11,9 +11,9 @@ class JobOptionsWiringTests(unittest.TestCase):
     def test_pvp_and_offline_scope_not_changed_by_job_setting(self):
         status = self.read("StatusWindow.cs")
         self.assertIn('DrawJobTab("技能開關", () => skillPanel.Draw(configuration, autoRotation, job))', status)
-        self.assertIn('DrawJobTab("離線模擬", () => DrawJobLab(pickJob: false))', status)
+        self.assertIn("DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab)", status)
         self.assertIn("Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job", status)
-        self.assertIn("pvpPanel.Draw()", status)
+        self.assertIn("pvpPanel.Draw(job)", status)
 
     def test_job_overrides_have_live_consumers(self):
         plugin = self.read("Plugin.cs")
@@ -43,9 +43,8 @@ class JobOptionsWiringTests(unittest.TestCase):
         self.assertIn("ShortcutsPage = 5;", status)
         self.assertIn("page = ShortcutsPage;", status)
         self.assertIn("case ShortcutsPage: DrawShortcuts();", switch)
-        self.assertIn("RotationSolverPage = 7;", status)
-        self.assertIn("page = RotationSolverPage;", status)
-        self.assertIn("case RotationSolverPage: DrawRotationSolver();", switch)
+        self.assertNotIn("RotationSolverPage", status)
+        self.assertIn("case JobWorkspacePage: DrawJobWorkspace();", switch)
         for fragment in (
             'DrawTab("自動與目標", DrawCombatOptions)',
             'DrawCombatSubtab("控制", DrawTargetControls);',

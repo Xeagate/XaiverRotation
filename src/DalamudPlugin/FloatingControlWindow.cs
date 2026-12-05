@@ -201,8 +201,14 @@ internal sealed class FloatingControlWindow : Window
 
     private void DrawExpandedHeader(XaiverFloatingLayout layout)
     {
-        var scale = layout.Scale;
-        var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X);
+        var fontSize = ImGui.GetFontSize();
+        var preferredTitle = Math.Min(1.04f, layout.HeaderHeight * .47f / fontSize);
+        var preferredStatus = Math.Min(.86f, layout.HeaderHeight * .43f / fontSize);
+        // Budget for the widest status so the gear group doesn't move when its value changes.
+        var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);
+        var labelWidth = Math.Max(ImGui.CalcTextSize(Title).X * preferredTitle,
+            ImGui.CalcTextSize(widestStatus).X * preferredStatus);
+        var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton("XaiverRotation##Move", new Vector2(brand, layout.HeaderHeight));
         CaptureHeaderDrag();
@@ -210,10 +216,9 @@ internal sealed class FloatingControlWindow : Window
         var middle = start.Y + layout.HeaderHeight * .5f;
         var side = layout.ExpandedArtworkSide;
         DrawArtwork(new Vector2(start.X + side * .5f, middle), side);
-        var textOffset = side + 6 * scale;
-        var textX = start.X + textOffset;
-        var textWidth = brand - textOffset - 2 * scale;
-        var titleScale = Math.Min(FitLabel(Title, textWidth, 1.04f), layout.HeaderHeight * .47f / ImGui.GetFontSize());
+        var textX = start.X + layout.ExpandedTextOffset;
+        var textWidth = brand - layout.ExpandedTextOffset - layout.ExpandedTextEndPadding;
+        var titleScale = FitLabel(Title, textWidth, preferredTitle);
         DrawLeft(Title, new Vector2(textX, middle - layout.HeaderHeight * .24f), Ink, titleScale);
         var selectedMode = rotation.SelectedMode;
         var isAuto = selectedMode == XaiverFloatingMode.Auto;
@@ -231,7 +236,7 @@ internal sealed class FloatingControlWindow : Window
         }
         var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority) : "目前：" + Modes[(int)selectedMode];
         DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f), overAutoStatus ? Lavender : MutedInk,
-            Math.Min(FitLabel(modeText, textWidth, .86f), layout.HeaderHeight * .43f / ImGui.GetFontSize()));
+            FitLabel(modeText, textWidth, preferredStatus));
         if (overAutoStatus)
             Tooltip("Click to cycle target priority.");
         else if (hovered)

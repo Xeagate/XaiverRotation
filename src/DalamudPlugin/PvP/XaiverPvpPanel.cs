@@ -12,27 +12,17 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverPvpPanel
 {
     private readonly Dictionary<uint, PvpRow[]> cache = new();
-    private uint selectedJob;
     private readonly record struct PvpRow(uint Row, string Name);
 
-    internal void Draw()
+    internal void Draw(uint jobRow)
     {
         ImGui.TextWrapped("21 個標準戰鬥職業的 PvP 技能參考。此頁不會選敵、啟動循環或施放技能；PvP 不會沿用 PvE 循環。");
-        uint current = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
-        var job = XaiverPvpCatalog.Find(selectedJob) ?? XaiverPvpCatalog.Find(current) ?? XaiverPvpCatalog.Jobs[0];
-        ImGui.TextDisabled(Plugin.ClientState.IsPvP ? "目前為 PvP 區域；只顯示資料。" : "可在非 PvP 區域查看職業資料。");
-        if (ImGui.BeginCombo("PvP 職業", $"{UiZhTw.Label(job.Code)}（{job.Code}）"))
+        if (XaiverPvpCatalog.Find(jobRow) is not { } job)
         {
-            try
-            {
-                if (ImGui.Selectable("跟隨目前職業", selectedJob == 0)) selectedJob = 0;
-                foreach (var entry in XaiverPvpCatalog.Jobs)
-                    if (ImGui.Selectable($"{UiZhTw.Label(entry.Code)}（{entry.Code}）", selectedJob == entry.JobRow))
-                        selectedJob = entry.JobRow;
-            }
-            finally { ImGui.EndCombo(); }
+            ImGui.TextDisabled("目前選取的職業沒有 PvP 技能參考。");
+            return;
         }
-
+        ImGui.TextDisabled(Plugin.ClientState.IsPvP ? "目前為 PvP 區域；只顯示資料。" : "可在非 PvP 區域查看職業資料。");
         var role = job.Role switch
         {
             XaiverPvpRole.Tank => "坦克",

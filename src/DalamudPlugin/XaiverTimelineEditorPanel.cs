@@ -1,0 +1,538 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+using System.Text.Json.Nodes;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.ImGuiFileDialog;
+using XaiverRotation.Engine;
+using GameAction = Lumina.Excel.Sheets.Action;
+
+namespace Xaiver.Dalamud;
+
+internal sealed class XaiverTimelineEditorPanel
+{
+    private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
+        "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
+    private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
+    private static readonly string[] ActionTypes = ["showhint", "enqueueskill", "enqueueskillgroup", "bardsongduration"];
+    private static readonly string[] Templates = ["減傷提示", "爆發藥提示", "GCD 雙插提示", "短 GCD 單插提示"];
+    private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
+    private int anchorIndex, entryIndex;
+    private bool showJson, jsonEdited;
+    private string json = "", status = "";
+    private XaiverTimelinePlan? validated;
+    private bool validationPending = true;
+    private long validateAfter;
+
+    private static string Text(JsonObject? row, string key) => XaiverTimelineDraft.Text(row, key);
+
+    internal void Draw(FileDialogManager dialogs, string? loadedSource, Func<XaiverTimelinePlan,string,bool> apply)
+    {
+        ImGui.TextWrapped("在插件內編輯錨點、行為組和起手。草稿不會啟動循環；套用後仍須到「時間軸規劃」預備。");
+        if (ImGui.BeginCombo("##NewTimelineDraft", "新增草稿"))
+        {
+            if (ImGui.Selectable("錨點／行為組")) Reset(XaiverTimelineDraft.NewPtl());
+            if (ImGui.Selectable("倒數／GCD 起手")) Reset(XaiverTimelineDraft.NewOpener());
+            ImGui.EndCombo();
+        }
+        if (ImGui.Button("開啟草稿檔"))
+            dialogs.OpenFileDialog("開啟時間軸草稿", ".json,.ptl", (accepted, path) =>
+            {
+                if (accepted) Attempt(() =>
+                {
+                    using var stream = File.OpenRead(path);
+                    if (stream.Length is <= 0 or > XaiverTimelinePlan.MaxJsonChars)
+                        throw new FormatException("草稿檔案須為 1 MB 以內的 UTF-8 JSON。");
+                    var bytes = new byte[(int)stream.Length];
+                    stream.ReadExactly(bytes);
+                    Reset(XaiverTimelineDraft.Open(Utf8.GetString(bytes)));
+                });
+            });
+        ImGui.SameLine();
+        if (ImGui.Button("從剪貼簿開啟草稿")) Attempt(() => Reset(XaiverTimelineDraft.Open(ImGui.GetClipboardText())));
+        if (loadedSource is not null)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("編輯已載入的時間軸")) Attempt(() => Reset(XaiverTimelineDraft.Open(loadedSource)));
+        }
+
+        if (ImGui.Button(showJson ? "返回欄位編輯" : "進階 JSON"))
+        {
+            if (!showJson) { json = draft.ToJson(); jsonEdited = false; showJson = true; }
+            else if (jsonEdited) status = "請先更新草稿或捨棄尚未套用的 JSON 修改。";
+            else showJson = false;
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("複製草稿 JSON"))
+            ImGui.SetClipboardText(showJson && jsonEdited ? json : draft.ToJson());
+        if (showJson)
+        {
+            if (ImGui.InputTextMultiline("##XaiverTimelineJson", ref json, XaiverTimelinePlan.MaxJsonChars + 1, new Vector2(-1, 210)))
+                jsonEdited = true;
+            if (ImGui.Button("用 JSON 更新草稿")) Attempt(() => Reset(XaiverTimelineDraft.Open(json), keepJson: true));
+            ImGui.SameLine();
+            if (ImGui.Button("捨棄 JSON 修改")) { json = draft.ToJson(); jsonEdited = false; status = ""; }
+        }
+        else if (draft.Format == XaiverTimelineDraftFormat.Ptl) DrawPtl();
+        else if (draft.Format == XaiverTimelineDraftFormat.Opener) DrawOpener();
+        else ImGui.TextWrapped("傳統觸發軸請使用「進階 JSON」。未支援的欄位會保留，不會把腳本或自動動作轉成可執行內容。");
+
+        if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
+        ImGui.Separator();
+        ImGui.BeginDisabled(jsonEdited);
+        if (ImGui.Button("驗證草稿")) Check();
+        ImGui.SameLine();
+        if (ImGui.Button("驗證並套用"))
+        {
+            if (Check() && validated is { } plan)
+                status = apply(plan, draft.ToJson()) ? "已套用。請在「時間軸規劃」確認後再預備。" :
+                    "先停止舊時間軸的執行或預備，再套用。原時間軸未變。";
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("驗證並儲存新檔") && Check())
+        {
+            var snapshot = draft.ToJson();
+            dialogs.SaveFileDialog("儲存 Xaiver 時間軸", ".json", "Xaiver-Timeline", "json",
+                (accepted, path) => { if (accepted) Attempt(() => { File.WriteAllText(path, snapshot, Utf8); status = "已儲存時間軸 JSON。"; }); });
+        }
+        ImGui.EndDisabled();
+        if (jsonEdited) ImGui.TextDisabled("先將 JSON 更新到草稿，才能驗證、套用或儲存。");
+        if (validationPending && !jsonEdited) ImGui.TextDisabled("等待驗證修改…");
+        if (status.Length != 0) ActionTimelineWindow.DrawCueText(status);
+        if (validated is { Warnings.Count: > 0 } result && ImGui.TreeNode($"相容性提醒（{result.Warnings.Count}）"))
+        {
+            foreach (var warning in result.Warnings) ActionTimelineWindow.DrawCueText(warning);
+            ImGui.TreePop();
+        }
+    }
+
+    private void DrawPtl()
+    {
+        ImGui.TextWrapped("PTL：支援進入戰鬥、讀條及無同步。其餘相容欄位保留於 JSON，是否播放以驗證報告為準。");
+        if (Object(draft.Root, "Meta") is { } meta) { EditText(meta, "Name", "名稱"); Scope(meta); }
+        var anchors = (JsonArray)draft.Root["Anchors"]!;
+        var entries = (JsonArray)draft.Root["Entries"]!;
+        ImGui.Separator();
+        Pick(anchors, ref anchorIndex, "錨點", "Name");
+        if (ImGui.Button("新增錨點") && anchors.Count < 300)
+        {
+            var end = anchors.OfType<JsonObject>().FirstOrDefault(a => XaiverTimelineDraft.Flag(a, "IsEndAnchor"));
+            var index = end is null ? anchors.Count : anchors.IndexOf(end);
+            var before = index > 0 ? anchors[index - 1] as JsonObject : null;
+            var lo = XaiverTimelineDraft.Seconds(before, "Time");
+            var hi = XaiverTimelineDraft.Seconds(end, "Time");
+            if (!double.IsFinite(lo)) lo = 0;
+            if (!double.IsFinite(hi) || hi <= lo) hi = Math.Min(3600, lo + 20);
+            anchors.Insert(index, XaiverTimelineDraft.NewAnchor("新錨點", Math.Round((lo + hi) / 2, 3), "None"));
+            anchorIndex = index;
+            Changed();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("依時間排序"))
+        {
+            var ordered = anchors.Select(a => a?.DeepClone()).OrderBy(a => XaiverTimelineDraft.Seconds(a as JsonObject, "Time")).ToArray();
+            anchors.Clear(); foreach (var a in ordered) anchors.Add(a);
+            anchorIndex = 0; Changed();
+        }
+        if (At(anchors, anchorIndex) is { } anchor)
+        {
+            ImGui.PushID("anchorFields");
+            var id = Text(anchor, "Guid");
+            EditText(anchor, "Name", "錨點名稱");
+            Number(anchor, "Time", "時間（秒）", 0);
+            Boolean(anchor, "Enabled", "啟用錨點", true);
+            Boolean(anchor, "IsPhaseAnchor", "階段錨點");
+            Boolean(anchor, "IsEndAnchor", "結束錨點");
+            if (Object(anchor, "Sync") is { } sync)
+            {
+                Choice(sync, "Type", "同步規則", SyncTypes);
+                var syncType = Text(sync, "Type").ToLowerInvariant();
+                if (syncType == "caststart")
+                {
+                    CastFields(sync);
+                    Number(sync, "WindowBefore", "同步窗前（秒）", 0);
+                    Number(sync, "WindowAfter", "同步窗後（秒）", 0);
+                }
+                else if (syncType is not ("" or "none" or "incombat"))
+                    ImGui.TextDisabled("此規則可保留為相容資料，但不會播放該段。參數請在進階 JSON 編輯。");
+            }
+            if (ImGui.Button("移除此錨點"))
+            {
+                if (entries.OfType<JsonObject>().Any(e => XaiverTimelineDraft.SameGuid(Text(e, "StartAnchorGuid"), id)))
+                    status = "此錨點仍有行為組，請先改綁或移除行為組。";
+                else { anchors.RemoveAt(anchorIndex); anchorIndex = Math.Max(0, anchorIndex - 1); Changed(); }
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("在此新增行為組")) Attempt(() => AddEntry(entries, id));
+            if (ImGui.BeginCombo("##TimelineHintTemplate", "在此加入提示範本"))
+            {
+                foreach (var name in Templates)
+                    if (ImGui.Selectable(name))
+                        Attempt(() =>
+                        {
+                            var group = XaiverTimelineDraft.NewNode("action");
+                            ((JsonObject)((JsonArray)group["Actions"]!)[0]!)["Message"] = name switch
+                            {
+                                "減傷提示" => "準備團隊減傷，確認施放時機。",
+                                "爆發藥提示" => "確認爆發藥與隊伍增益。",
+                                "GCD 雙插提示" => "此 GCD 保留兩個安全插技位置。",
+                                _ => "短 GCD 只安排一個安全插技。"
+                            };
+                            AddEntry(entries, id, name, group);
+                        });
+                ImGui.EndCombo();
+            }
+            ImGui.PopID();
+        }
+        ImGui.Separator();
+        Pick(entries, ref entryIndex, "行為組", "Name");
+        if (At(entries, entryIndex) is not { } entry) return;
+        ImGui.PushID("entryFields");
+        EditText(entry, "Name", "行為組名稱");
+        Number(entry, "Offset", "相對錨點偏移（秒）", 0);
+        var enabled = XaiverTimelineDraft.Enabled(entry);
+        if (ImGui.Checkbox("啟用行為組", ref enabled))
+        {
+            entry["Enabled"] = enabled;
+            if (entry.ContainsKey("IsEnabled")) entry["IsEnabled"] = enabled;
+            Changed();
+        }
+        var link = Text(entry, "StartAnchorGuid");
+        var current = anchors.OfType<JsonObject>().FirstOrDefault(a => XaiverTimelineDraft.SameGuid(Text(a, "Guid"), link));
+        if (ImGui.BeginCombo("起始錨點", current is null ? "請選擇錨點" : Text(current, "Name")))
+        {
+            foreach (var anchorChoice in anchors.OfType<JsonObject>())
+            {
+                if (XaiverTimelineDraft.Flag(anchorChoice, "IsEndAnchor") || XaiverTimelineDraft.Flag(anchorChoice, "IsTechnicalAnchor") ||
+                    XaiverTimelineDraft.Flag(anchorChoice, "IsCommentAnchor")) continue;
+                var key = Text(anchorChoice, "Guid");
+                if (ImGui.Selectable($"{Text(anchorChoice, "Name")}##{key}", XaiverTimelineDraft.SameGuid(key, link)))
+                { entry["StartAnchorGuid"] = key; Changed(); }
+            }
+            ImGui.EndCombo();
+        }
+        var group = (entry["EntryGroup"] ?? entry["EntryGroupDef"]) as JsonObject;
+        if (group is not null && ImGui.Button("複製節點群組")) ImGui.SetClipboardText(group.ToJsonString());
+        if (group is not null) ImGui.SameLine();
+        if (ImGui.Button("貼上為新的行為組")) Attempt(() =>
+        {
+            var paste = XaiverTimelineDraft.Open(ImGui.GetClipboardText()).Root;
+            if (string.IsNullOrWhiteSpace(Text(paste, "Type"))) throw new FormatException("剪貼簿不是節點群組。");
+            AddEntry(entries, link, "貼上的行為組", paste);
+        });
+        ImGui.SameLine();
+        if (ImGui.Button("移除此行為組"))
+        {
+            entries.RemoveAt(entryIndex); entryIndex = Math.Max(0, entryIndex - 1); Changed();
+        }
+        else if (group is not null)
+        {
+            var budget = 100;
+            DrawNode(group, 0, ref budget);
+        }
+        else ImGui.TextDisabled("沒有節點群組；可從另一份時間軸複製群組，或使用進階 JSON。");
+        ImGui.PopID();
+    }
+
+    private void AddEntry(JsonArray entries, string id, string name = "新行為組", JsonObject? node = null)
+    {
+        draft.AddEntry(id, name, node); entryIndex = entries.Count - 1; Changed();
+    }
+
+    private void DrawNode(JsonObject node, int depth, ref int budget)
+    {
+        if (depth >= 12 || budget-- <= 0) { ImGui.TextDisabled("更深／較大的節點樹可在進階 JSON 編輯。"); return; }
+        var kind = Text(node, "Type").ToLowerInvariant();
+        if (!ImGui.TreeNode($"{Text(node, "Name")} [{KindLabel(kind)}]###TimelineNode")) return;
+        try
+        {
+            EditText(node, "Name", "節點名稱");
+            Boolean(node, "Enabled", "啟用節點", true);
+            switch (kind)
+            {
+                case "delay": Number(node, "DelayMs", "延遲（毫秒）", 1000); break;
+                case "condition":
+                    if (node["Conditions"] is JsonArray { Count: 1 } conditions && conditions[0] is JsonObject rule)
+                    {
+                        Choice(rule, "Type", "等待條件", ["InCombat", "CastStart"]);
+                        if (Text(rule, "Type").Equals("CastStart", StringComparison.OrdinalIgnoreCase)) CastFields(rule);
+                    }
+                    else ImGui.TextDisabled("多條或相容條件請用進階 JSON。");
+                    break;
+                case "action":
+                    if (Rows(node, "Actions", create: node["Action"] is null) is { } actions)
+                    {
+                        DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "showhint", ["Message"] = "確認技能。" }, DrawAction);
+                    }
+                    break;
+                case "serial": case "parallel": case "folder": case "":
+                    if (Rows(node, "Children", true) is not { } children) break;
+                    if (ImGui.BeginCombo("##NewChildNode", "新增子節點"))
+                    {
+                        foreach (var type in NodeTypes)
+                            if (ImGui.Selectable(KindLabel(type)) && children.Count < 100)
+                                Attempt(() => { children.Add(draft.FreshNodeIds(XaiverTimelineDraft.NewNode(type))); Changed(); });
+                        ImGui.EndCombo();
+                    }
+                    for (var i = 0; i < children.Count && budget > 0; i++)
+                    {
+                        if (children[i] is not JsonObject child) continue;
+                        ImGui.PushID(i);
+                        if (RowOrder(children, i)) { ImGui.PopID(); break; }
+                        DrawNode(child, depth + 1, ref budget);
+                        ImGui.PopID();
+                    }
+                    break;
+                default: ImGui.TextDisabled("這個相容節點原樣保留；用進階 JSON 編輯，並參考驗證提醒。"); break;
+            }
+        }
+        finally { ImGui.TreePop(); }
+    }
+
+    private void DrawAction(JsonObject action)
+    {
+        Choice(action, "Type", "動作類型", ActionTypes);
+        switch (Text(action, "Type").ToLowerInvariant())
+        {
+            case "showhint": case "hint": EditText(action, "Message", "提示文字", 500); break;
+            case "enqueueskill": case "action": Id(action, "ActionId", "技能 ID", false, true); break;
+            case "enqueueskillgroup":
+                if (Rows(action, "Skills", true) is { } skills)
+                    DrawRows(skills, "技能提示", 50, () => new JsonObject { ["ActionId"] = 0 }, r => Id(r, "ActionId", "技能 ID", false, true));
+                break;
+            case "bardsongduration":
+                if (Object(action, "Params") is { } p)
+                {
+                    Number(p, "wanderer", "小步舞曲（秒）", 43);
+                    Number(p, "mage", "敘事謠（秒）", 43);
+                    Number(p, "army", "讚美歌（秒）", 34);
+                }
+                break;
+            default: ImGui.TextDisabled("未支援動作保留為資料，不會執行。"); break;
+        }
+    }
+
+    private void DrawOpener()
+    {
+        var doc = draft.Root;
+        if (Object(doc, "Meta") is { } meta)
+        {
+            if (!string.IsNullOrWhiteSpace(Text(meta, "Name"))) EditText(meta, "Name", "名稱");
+            else EditText(doc, "title", "名稱");
+            Scope(meta);
+        }
+        else EditText(doc, "title", "名稱");
+        Number(doc, "durationSeconds", "總長度（秒）", 45);
+        Boolean(doc, "executeOpener", "允許之後預備自動起手");
+        ImGui.TextDisabled("只有在「時間軸規劃」另行預備才可能執行；技能及物品以 ID 為準。");
+        if (Rows(doc, "countdown", true) is { } countdown && ImGui.TreeNode("倒數（技能／物品）"))
+        {
+            DrawRows(countdown, "倒數項目", 20, () => new JsonObject { ["name"] = "新倒數", ["secondsRemaining"] = 4 },
+                row =>
+                {
+                    EditText(row, "name", "倒數名稱"); Number(row, "secondsRemaining", "剩餘秒數", 4);
+                    Id(row, "actionId", "技能 ID（選填）", true, true);
+                    Id(row, "itemId", "物品 ID（選填）", true, false);
+                    Boolean(row, "hq", "HQ 物品"); Boolean(row, "precast", "對敵預讀技能");
+                });
+            ImGui.TreePop();
+        }
+        if (Rows(doc, "opener", true) is { } opener && ImGui.TreeNode("起手 GCD／插技"))
+        {
+            DrawRows(opener, "GCD", 100, () => new JsonObject { ["gcd"] = "新 GCD", ["gcdSeconds"] = 2.5 },
+                row =>
+                {
+                    EditText(row, "gcd", "GCD 名稱"); Number(row, "gcdSeconds", "公冷秒數", 2.5);
+                    Id(row, "actionId", "GCD 技能 ID", true, true); Boolean(row, "self", "GCD 對自身");
+                    if (Rows(row, "weaves", true) is { } weaves)
+                    {
+                        var len = XaiverTimelineDraft.Seconds(row, "gcdSeconds");
+                        var limit = XaiverWeaveBudget.IsShortCycle((float)len) ? 1 : 2;
+                        DrawRows(weaves, "插技", limit,
+                            () => new JsonObject { ["name"] = "新插技", ["offsetSeconds"] = weaves.Count == 0 ? .7 : 1.4 },
+                            w =>
+                            {
+                                EditText(w, "name", "插技名稱"); Number(w, "offsetSeconds", "當格偏移秒數", .7);
+                                Id(w, "actionId", "插技技能 ID", true, true); Boolean(w, "self", "插技對自身");
+                            });
+                    }
+                });
+            ImGui.TreePop();
+        }
+        if (Rows(doc, "events", true) is { } events && ImGui.TreeNode("時間提示"))
+        {
+            DrawRows(events, "提示", 150, () => new JsonObject { ["id"] = Guid.NewGuid().ToString(), ["name"] = "新提示",
+                ["category"] = "manual", ["startSeconds"] = 0, ["durationSeconds"] = 1 },
+                row => { EditText(row, "name", "提示名稱"); Number(row, "startSeconds", "開始秒數", 0); Number(row, "durationSeconds", "持續秒數", 1); });
+            ImGui.TreePop();
+        }
+    }
+
+    private void CastFields(JsonObject rule)
+    {
+        var param = rule["Params"] as JsonObject;
+        var ids = new[] { Text(param, "ActionId"), Text(param, "Regex"), Text(rule, "ActionId"), Text(rule, "Regex") }
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x) && x != "0") ?? "";
+        if (ImGui.InputText("讀條技能 ID（以 | 分隔）", ref ids, 384))
+        {
+            param?.Remove("ActionId"); param?.Remove("Regex");
+            rule.Remove("Regex"); rule["ActionId"] = ids; Changed();
+        }
+        foreach (var value in ids.Split('|').Take(4))
+            if (uint.TryParse(value.Trim(), out var id)) ShowAction(id);
+        var npc = rule["NpcNameId"] is null && param?["NpcNameId"] is not null ? param! : rule;
+        if (Id(npc, "NpcNameId", "NPC 名稱 ID（0＝目前目標）", true, false))
+        {
+            if (ReferenceEquals(npc, rule)) param?.Remove("NpcNameId"); else rule.Remove("NpcNameId");
+        }
+    }
+
+    private void Scope(JsonObject obj)
+    {
+        Id(obj, "JobId", "職業 ID（0＝不限）", false, false);
+        Id(obj, "TerritoryId", "區域 ID（0＝不限）", false, false);
+    }
+
+    private void DrawRows(JsonArray list, string label, int capacity, Func<JsonObject> create, Action<JsonObject> draw)
+    {
+        ImGui.PushID(label);
+        if (list.Count < capacity && ImGui.Button("新增" + label)) { list.Add(create()); Changed(); }
+        for (var i = 0; i < Math.Min(list.Count, 150); i++)
+        {
+            if (list[i] is not JsonObject row) { ImGui.TextDisabled("不相容的列請用進階 JSON 修正。"); continue; }
+            ImGui.PushID(i);
+            var open = ImGui.TreeNode($"{label} {i + 1}###DraftRow");
+            var modified = false;
+            if (open)
+            {
+                modified = RowOrder(list, i);
+                if (!modified) draw(row);
+                ImGui.TreePop();
+            }
+            ImGui.PopID();
+            if (modified) break;
+        }
+        ImGui.PopID();
+    }
+
+    private bool RowOrder(JsonArray list, int index)
+    {
+        var move = index;
+        if (index > 0 && ImGui.SmallButton("上移")) move--;
+        if (index > 0) ImGui.SameLine();
+        if (index + 1 < list.Count && ImGui.SmallButton("下移")) move++;
+        if (index + 1 < list.Count) ImGui.SameLine();
+        if (ImGui.SmallButton("移除")) { list.RemoveAt(index); Changed(); return true; }
+        if (move == index) return false;
+        var row = list[index];
+        list.RemoveAt(index); list.Insert(move, row); Changed(); return true;
+    }
+
+    private static JsonObject? At(JsonArray array, int index) => index >= 0 && index < array.Count ? array[index] as JsonObject : null;
+
+    private static void Pick(JsonArray array, ref int index, string label, string name)
+    {
+        if (index >= array.Count) index = Math.Max(0, array.Count - 1);
+        var current = At(array, index);
+        if (!ImGui.BeginCombo(label, current is null ? "未選擇" : Text(current, name))) return;
+        for (var i = 0; i < array.Count; i++)
+            if (ImGui.Selectable($"{i + 1}｜{Text(At(array, i), name)}##{i}", index == i)) index = i;
+        ImGui.EndCombo();
+    }
+
+    private JsonArray? Rows(JsonObject row, string key, bool create)
+    {
+        if (create && !row.ContainsKey(key)) { row[key] = new JsonArray(); Changed(); }
+        return row[key] as JsonArray;
+    }
+    private JsonObject? Object(JsonObject row, string key)
+    {
+        if (!row.ContainsKey(key)) { row[key] = new JsonObject(); Changed(); }
+        return row[key] as JsonObject;
+    }
+    private void Choice(JsonObject obj, string key, string label, string[] items)
+    {
+        var current = Text(obj, key);
+        if (!ImGui.BeginCombo(label, current.Length == 0 ? "未設定" : KindLabel(current))) return;
+        foreach (var option in items)
+            if (ImGui.Selectable(KindLabel(option), current.Equals(option, StringComparison.OrdinalIgnoreCase)))
+            { obj[key] = option; Changed(); }
+        ImGui.EndCombo();
+    }
+    private static string KindLabel(string kind) => kind.ToLowerInvariant() switch
+    {
+        "none" => "無同步", "incombat" => "進入戰鬥", "caststart" => "開始讀條",
+        "actioneffect" => "技能判定（相容）", "weather" => "天氣（相容）", "chatlog" => "聊天紀錄（相容）",
+        "countdown" => "倒數（相容）", "actorcontrol" => "角色事件（相容）", "addedcombatant" => "新增戰鬥成員（相容）",
+        "npcyell" => "NPC 喊話（相容）", "lua" => "Lua 事件（相容）", "manual" => "手動同步（相容）",
+        "action" => "動作", "serial" => "依序", "parallel" => "並行",
+        "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
+        "enqueueskill" => "單一技能提示", "enqueueskillgroup" => "技能組提示", "bardsongduration" => "詩人歌長",
+        _ => kind,
+    };
+    private void EditText(JsonObject row, string key, string label, int max = 140)
+    {
+        var value = Text(row, key);
+        if (ImGui.InputText(label, ref value, max)) { row[key] = value; Changed(); }
+    }
+    private void Number(JsonObject row, string key, string label, double fallback)
+    {
+        var value = XaiverTimelineDraft.Seconds(row, key);
+        if (!double.IsFinite(value)) value = fallback;
+        if (ImGui.InputDouble(label, ref value) && double.IsFinite(value)) { row[key] = value; Changed(); }
+    }
+    private void Boolean(JsonObject row, string key, string label, bool fallback = false)
+    {
+        var value = row[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;
+        if (ImGui.Checkbox(label, ref value)) { row[key] = value; Changed(); }
+    }
+    private bool Id(JsonObject row, string key, string label, bool optional, bool skill)
+    {
+        var id = int.TryParse(Text(row, key), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        var changed = ImGui.InputInt(label, ref id, 0);
+        if (changed)
+        {
+            id = Math.Max(0, id);
+            if (optional && id == 0) row.Remove(key); else row[key] = id;
+            Changed();
+        }
+        if (skill && id > 0) ShowAction((uint)id);
+        return changed;
+    }
+    private static void ShowAction(uint id)
+    {
+        if (Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(id, out var row) && !row.IsPvP)
+            ImGui.TextDisabled(XaiverLocalActionRows.DisplayName(row));
+        else ImGui.TextDisabled($"無法查到 PvE 技能 #{id}");
+    }
+    private void Changed() { validated = null; validationPending = true; validateAfter = Environment.TickCount64 + 250; }
+    private void Reset(XaiverTimelineDraft next, bool keepJson = false)
+    {
+        draft = next; anchorIndex = entryIndex = 0; status = "";
+        jsonEdited = false; showJson = keepJson; json = keepJson ? draft.ToJson() : "";
+        Changed();
+    }
+    private bool Check()
+    {
+        validationPending = false;
+        validated = null;
+        return Attempt(() =>
+        {
+            validated = draft.Validate();
+            status = validated.Warnings.Count == 0 ? "結構驗證通過。" : $"結構驗證通過，有 {validated.Warnings.Count} 項相容性提醒。";
+        });
+    }
+    private bool Attempt(Action action)
+    {
+        try { action(); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException or FormatException or InvalidOperationException)
+        {
+            status = ex is FormatException ? ex.Message : "無法完成編輯或檔案操作，原草稿未替換。";
+            return false;
+        }
+    }
+}
