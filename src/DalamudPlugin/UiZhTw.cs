@@ -392,6 +392,8 @@ internal static partial class UiZhTw
         new(0x0020, 0x00e0), // Latin and basic symbols
         new(0x2000, 0x0070), // General punctuation
         new(0x2190, 0x0070), // Arrows
+        new(0x2500, 0x0001), // Timeline ruler separator
+        new(0x25cf, 0x0001), // Unsaved timeline indicator
         new(0x3000, 0x0130), // CJK punctuation, kana and Bopomofo
         new(0x3400, 0x19c0), // CJK Extension A
         new(0x4e00, 0x5200), // CJK Unified Ideographs
