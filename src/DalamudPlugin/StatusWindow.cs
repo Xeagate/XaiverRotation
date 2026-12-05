@@ -33,7 +33,7 @@ internal sealed class StatusWindow : Window
     private bool roleGcd = true, roleWeave = true, roleReady = true, roleNeedsHealing = true;
     private int roleResource = -1;
 
-    internal System.Action? OpenControl { get; set; }
+    internal System.Action? ToggleControl { get; set; }
     internal System.Action? OpenSettings { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? OpenJobCombatOptions { get; set; }
@@ -114,12 +114,16 @@ internal sealed class StatusWindow : Window
                 if (!string.IsNullOrWhiteSpace(filter) && !Enumerable.Range(0, Pages.Length).Any(Matches))
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
-                if (ImGui.Button("小型控制", new Vector2(-1, 0))) OpenControl?.Invoke();
+                if (ImGui.Button("小型控制", new Vector2(-1, 0))) ToggleControl?.Invoke();
                 if (ImGui.Button("懸浮窗", new Vector2(-1, 0))) ToggleFloating?.Invoke();
-                var combatOptionsOpen = JobCombatOptionsVisible?.Invoke() == true;
-                var combatOptionsLabel = combatOptionsOpen ? "戰技懸浮窗：開" : "戰技懸浮窗：關";
-                if (ImGui.Button($"{combatOptionsLabel}###XaiverSidebarJobCombatOptions", new Vector2(-1, 0)))
+                if (ImGui.Button("戰技懸浮窗###XaiverSidebarJobCombatOptions", new Vector2(-1, 0)))
                     ToggleJobCombatOptions?.Invoke();
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.TextUnformatted(JobCombatOptionsVisible?.Invoke() == true ? "點擊關閉" : "點擊開啟");
+                    ImGui.EndTooltip();
+                }
                 if (ImGui.Button("技能 HUD", new Vector2(-1, 0))) ToggleHud?.Invoke();
                 if (ImGui.Button("開啟插件設定", new Vector2(-1, 0))) OpenSettings?.Invoke();
                 DrawSidebarFooter();
@@ -151,24 +155,30 @@ internal sealed class StatusWindow : Window
 
     private void DrawBrandCard()
     {
-        const float artSize = 86f;
-        var height = artSize + ImGui.GetTextLineHeightWithSpacing() + 2 * ImGui.GetStyle().WindowPadding.Y + 4;
-        var visible = XaiverWindowSurface.BeginRegion("XaiverBrand", new Vector2(0, height), true, 0.48f,
+        // The square source fills the square card without stretching. Keep a
+        // slim inset so the edge remains inside the card's rounded frame.
+        var width = MathF.Max(1, ImGui.GetContentRegionAvail().X);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(5));
+        var visible = XaiverWindowSurface.BeginRegion("XaiverBrand", new Vector2(0, width), true, 0.48f,
             appearance.Look.SecondaryBackground.ToAbgr());
         try
         {
             if (!visible) return;
-            var left = ImGui.GetCursorPosX();
-            var width = ImGui.GetContentRegionAvail().X;
-            ImGui.SetCursorPosX(left + MathF.Max(0, (width - artSize) / 2));
+            var available = ImGui.GetContentRegionAvail();
+            var artSize = MathF.Floor(MathF.Min(available.X, available.Y));
+            if (artSize <= 0) return;
+            var origin = ImGui.GetCursorPos();
+            ImGui.SetCursorPos(origin + (available - new Vector2(artSize)) * .5f);
             if (Plugin.Textures.GetFromManifestResource(typeof(Plugin).Assembly, Plugin.BrandArtworkResource).TryGetWrap(out var icon, out _))
                 ImGui.Image(icon.Handle, new Vector2(artSize));
             else
                 ImGui.Dummy(new Vector2(artSize));
-
-            ImGui.TextUnformatted("XaiverRotation");
         }
-        finally { ImGui.EndChild(); }
+        finally
+        {
+            ImGui.EndChild();
+            ImGui.PopStyleVar();
+        }
     }
 
     private static void DrawSidebarFooter()

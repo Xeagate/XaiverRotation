@@ -32,7 +32,8 @@ class JobCombatWindow(unittest.TestCase):
         hud = menu.index('ImGui.Button("技能 HUD",', original)
         self.assertLess(original, combat)
         self.assertLess(combat, hud)
-        self.assertIn('combatOptionsOpen ? "戰技懸浮窗：開" : "戰技懸浮窗：關"', menu)
+        self.assertIn('ImGui.Button("戰技懸浮窗###XaiverSidebarJobCombatOptions"', menu)
+        self.assertNotIn("戰技懸浮窗：", menu)
         self.assertIn("ToggleJobCombatOptions?.Invoke();", menu[combat:hud])
         self.assertIn("statusWindow.ToggleJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = !jobCombatOptionsWindow.IsOpen;", plugin)
         self.assertIn("statusWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;", plugin)
@@ -43,6 +44,9 @@ class JobCombatWindow(unittest.TestCase):
         footer = menu.split("void DrawSidebarFooter()", 1)[1].split("void OpenShortcuts()", 1)[0]
         row = menu.split("void Nav(int index, string label)", 1)[1].split("void DrawOverview()", 1)[0]
         self.assertIn("BrandArtworkResource", card)
+        self.assertNotIn('TextUnformatted("XaiverRotation")', card)
+        self.assertIn("MathF.Min(available.X, available.Y)", card)
+        self.assertIn("new Vector2(artSize)", card)
         self.assertNotIn('API 15', card)
         self.assertNotIn("GetFromGameIcon", card)
         self.assertIn('version?.ToString(3)', footer)
@@ -52,3 +56,10 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("draw.AddImage", row)
         setting = menu.index('ImGui.Button("開啟插件設定"')
         self.assertGreater(menu.index("DrawSidebarFooter();", setting), setting)
+
+    def test_compact_control_sidebar_button_uses_existing_toggle(self):
+        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
+        self.assertIn('ImGui.Button("小型控制", new Vector2(-1, 0))) ToggleControl?.Invoke();', menu)
+        self.assertIn("statusWindow.ToggleControl = controlWindow.Toggle;", plugin)
+        self.assertIn("settingsWindow.OpenControl = () => controlWindow.IsOpen = true;", plugin)
