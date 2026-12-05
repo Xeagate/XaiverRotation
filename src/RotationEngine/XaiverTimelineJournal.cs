@@ -4,7 +4,7 @@ public enum XaiverTimelineJournalState
 {
     WaitingForAnchor, Synced, Nominal, AnchorMissed,
     WaitingForTime, ClientBusy, AnimationLock, Unavailable, InvalidCondition, MissingTarget, WeaveWindow,
-    Rejected, Accepted, Expired, MissingGcd, Cancelled
+    Rejected, Accepted, Expired, MissingGcd, Cancelled, SkillDisabled
 }
 
 public readonly record struct XaiverTimelineJournalEntry(

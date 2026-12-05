@@ -61,6 +61,27 @@ internal static class XaiverTimelineInspectionTests
         sequence.Stop();
         if (sequence.PendingCount != 0 || sequence.ConfirmedWeaves != 0)
             throw new Exception("Stopping an opener must clear its queue and weave history.");
+        var disabled = new HashSet<uint> { 16498 };
+        bool Allowed(XaiverOpenerAction step) => !disabled.Contains(step.Row);
+        reasons.Clear();
+        sequence.Arm([Gcd(0, 1), Ability(700, 1), Gcd(2500, 2)]);
+        if (sequence.Next(1_000, true, 0, null, (_, _, reason, _) => reasons.Add(reason), Allowed) is not null ||
+            sequence.PendingStep is not { Slot: 2 } ||
+            !reasons.SequenceEqual(new[] { XaiverTimelineJournalState.SkillDisabled, XaiverTimelineJournalState.MissingGcd }))
+            throw new Exception("Disabling a due GCD must skip it and its dependent weave without cancelling the opener.");
+        disabled.Clear();
+        if (sequence.Next(3_500, true, 2500, null, allowed: Allowed) is not { Slot: 2 })
+            throw new Exception("Re-enabling a future step should let it play without restarting the opener.");
+        sequence.Accepted();
+        if (sequence.IsActive) throw new Exception("The opener should finish normally after the final eligible step.");
+
+        sequence.Arm([Gcd(0, 1), Ability(700, 1), Gcd(2500, 2)]);
+        sequence.Accepted();
+        disabled.Add(2874);
+        if (sequence.Next(1_700, true, 700, null, allowed: Allowed) is not null ||
+            sequence.ConfirmedWeaves != 0 || sequence.PendingStep is not { Slot: 2 })
+            throw new Exception("A disabled weave must not consume a confirmed weave or cancel the remaining plan.");
+
         var bounded = new XaiverTimelineJournal(2);
         foreach (var i in new[] { "a", "b", "c" }) bounded.Record(new(i, i, 0, 0, XaiverTimelineJournalState.Accepted));
         if (!bounded.Snapshot().Select(x => x.Key).SequenceEqual(new[] { "c", "b" }))

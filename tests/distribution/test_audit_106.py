@@ -20,10 +20,14 @@ class Audit106(unittest.TestCase):
         self.assertIn("suspendedWipeMode?.Area ?? area", executor)
         self.assertIn("rotation.Start(areaMode: next.AreaMode", executor)
 
-    def test_current_job_skill_edits_cancel_waiting_runs_and_wipe_retry(self):
+    def test_current_job_skill_edits_preserve_running_mode_and_wipe_retry(self):
         panel = (PLUGIN / "XaiverSkillPanel.cs").read_text()
-        self.assertIn("job == live && (rotation.IsEnabled || Plugin.TimelineExecutor.RetryPending)", panel)
-        self.assertNotIn("job == live && rotation.IsRunning", panel)
+        self.assertIn("if (job == live) Plugin.ClearActionHints();", panel)
+        self.assertNotIn("rotation.Stop(", panel)
+        self.assertNotIn("TimelineExecutor.Forget", panel)
+        executor = (PLUGIN / "XaiverTimelineExecutor.cs").read_text()
+        self.assertIn("step => step.Kind == XaiverOpenerActionKind.Item || AllowsActionForm", executor)
+        self.assertIn("XaiverTimelineJournalState.SkillDisabled", executor)
 
     def test_skill_search_also_accepts_canonical_english_in_japanese_client(self):
         panel = (PLUGIN / "XaiverSkillPanel.cs").read_text()

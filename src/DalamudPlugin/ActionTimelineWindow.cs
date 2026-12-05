@@ -391,6 +391,7 @@ internal sealed class ActionTimelineWindow : Window
         XaiverTimelineJournalState.Accepted => "已送出",
         XaiverTimelineJournalState.Expired => "逾時略過",
         XaiverTimelineJournalState.MissingGcd => "缺少該格 GCD，略過",
+        XaiverTimelineJournalState.SkillDisabled => "技能已停用，略過",
         _ => "已停止",
     };
 

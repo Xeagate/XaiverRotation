@@ -46,7 +46,8 @@ public sealed class XaiverOpenerSequence
     // Input (negative while counting down, nonnegative in combat) comes from observed native state only.
     // Invalid/stale/cancelled countdowns never start a replacement pull or replay already accepted steps.
     public XaiverOpenerAction? Next(long now, bool combat, long elapsed, long? countdown,
-        Action<int, XaiverOpenerAction, XaiverTimelineJournalState, long>? skipped = null)
+        Action<int, XaiverOpenerAction, XaiverTimelineJournalState, long>? skipped = null,
+        Func<XaiverOpenerAction, bool>? allowed = null)
     {
         if (!IsActive) return null;
         if (combat)
@@ -78,18 +79,28 @@ public sealed class XaiverOpenerSequence
             elapsed = -countdown.Value;
         }
 
-        while (IsActive && (elapsed >= actions[index].ExpiresAt ||
-            (combat && actions[index].Kind == XaiverOpenerActionKind.Ability &&
-             actions[index].Slot != acceptedGcdSlot)))
+        while (IsActive)
         {
-            skipped?.Invoke(index, actions[index], elapsed >= actions[index].ExpiresAt
-                ? XaiverTimelineJournalState.Expired : XaiverTimelineJournalState.MissingGcd, elapsed);
+            var step = actions[index];
+            XaiverTimelineJournalState reason;
+            if (elapsed >= step.ExpiresAt) reason = XaiverTimelineJournalState.Expired;
+            else if (combat && step.Kind == XaiverOpenerActionKind.Ability && step.Slot != acceptedGcdSlot)
+                reason = XaiverTimelineJournalState.MissingGcd;
+            else
+            {
+                if (elapsed < step.At) return null; // Keep future steps eligible if the switch is turned back on.
+                if (allowed?.Invoke(step) == false) reason = XaiverTimelineJournalState.SkillDisabled;
+                else
+                {
+                    if (now < nextAttempt) return null;
+                    nextAttempt = now + ReadinessPollMs;
+                    return step;
+                }
+            }
+            skipped?.Invoke(index, step, reason, elapsed);
             index++;
         }
-        if (!IsActive || elapsed < actions[index].At || now < nextAttempt)
-            return null;
-        nextAttempt = now + ReadinessPollMs;
-        return actions[index];
+        return null;
     }
 
     // Only an actual declined native submission gets the longer retry delay. A readiness

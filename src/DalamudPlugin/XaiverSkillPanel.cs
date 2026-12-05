@@ -32,7 +32,7 @@ internal sealed class XaiverSkillPanel
         DanceSteps.All(id => Plugin.AllowsSkill(id)) &&
         (technical ? TechnicalFinish : StandardFinish).All(id => Plugin.AllowsSkill(id));
 
-    internal void Draw(Configuration config, CombatAutoRotation rotation, uint forcedJob = 0, bool quickToggle = false)
+    internal void Draw(Configuration config, uint forcedJob = 0, bool quickToggle = false)
     {
         var live = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         var active = XaiverRoleLab.Find(live);
@@ -74,7 +74,7 @@ internal sealed class XaiverSkillPanel
                 {
                     if (XaiverJobOptions.ClearDisabledSkills(config.DisabledSkillsByJob, job))
                     {
-                        StopForSkillChange(job, live, rotation);
+                        RefreshSkillHints(job, live);
                         config.Save();
                     }
                     confirmReset = false;
@@ -98,7 +98,7 @@ internal sealed class XaiverSkillPanel
             ImGui.TableSetupColumn("技能設定", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableNextColumn();
             if (filtered.Length == 0) ImGui.TextDisabled("找不到相符技能。");
-            Action<uint, bool>? setEnabled = quickToggle ? (id, state) => SetSkill(config, rotation, job, live, id, state) : null;
+            Action<uint, bool>? setEnabled = quickToggle ? (id, state) => SetSkill(config, job, live, id, state) : null;
             foreach (var group in filtered.GroupBy(s => s.Group))
             {
                 if (!ImGui.CollapsingHeader(GroupNames[group.Key], ImGuiTreeNodeFlags.DefaultOpen)) continue;
@@ -122,25 +122,26 @@ internal sealed class XaiverSkillPanel
                 ImGui.TextDisabled($"{GroupNames[selected.Group]}・#{selected.Id}");
                 var enabled = XaiverSkillSwitches.Allows(config.DisabledSkillsByJob, job, selected.Id);
                 if (ImGui.Checkbox("允許自動施放", ref enabled))
-                    SetSkill(config, rotation, job, live, selected.Id, enabled);
-                ImGui.TextWrapped("允許不代表已納入循環。調整目前職業時會停止自動循環，避免中途繼續施放。");
+                    SetSkill(config, job, live, selected.Id, enabled);
+                ImGui.TextWrapped("允許不代表已納入循環。變更後，下次判定會套用設定，不會停止或啟動循環。");
             }
         }
         finally { ImGui.EndTable(); }
     }
 
-    private static void SetSkill(Configuration config, CombatAutoRotation rotation, uint job, uint live, uint row, bool enabled)
+    private static void SetSkill(Configuration config, uint job, uint live, uint row, bool enabled)
     {
         config.DisabledSkillsByJob ??= new();
         if (!XaiverSkillSwitches.Set(config.DisabledSkillsByJob, job, row, enabled)) return;
-        StopForSkillChange(job, live, rotation);
+        RefreshSkillHints(job, live);
         config.Save();
     }
 
-    private static void StopForSkillChange(uint job, uint live, CombatAutoRotation rotation)
+    private static void RefreshSkillHints(uint job, uint live)
     {
-        if (job == live && (rotation.IsEnabled || Plugin.TimelineExecutor.RetryPending))
-            rotation.Stop("目前職業的技能開關已變更；請重新啟用循環。");
+        // The running solver reads the saved per-job gate at each evaluation and submission.
+        // Clear the old suggestion, not the executor, selected mode, or an armed timeline.
+        if (job == live) Plugin.ClearActionHints();
     }
 
     private void DrawIcon(Skill skill, bool enabled, Action<uint, bool>? setEnabled)

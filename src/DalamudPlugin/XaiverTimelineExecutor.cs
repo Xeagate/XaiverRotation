@@ -154,10 +154,16 @@ internal sealed class XaiverTimelineExecutor
         long? countdown = fighting ? null : ReadCountdown();
         var at = fighting ? playback.Elapsed : countdown.HasValue ? -countdown.Value : (long?)null;
         onSkipped ??= (index, step, state, when) => RecordStep(playback.Journal, index, step, state, when,
-            state == XaiverTimelineJournalState.MissingGcd ? "此格的 GCD 沒有送出。" : "已超過可送出的時限。");
+            state switch
+            {
+                XaiverTimelineJournalState.MissingGcd => "此格的 GCD 沒有送出。",
+                XaiverTimelineJournalState.SkillDisabled => "此技能已停用，略過後繼續起手。",
+                _ => "已超過可送出的時限。",
+            });
         var before = sequence.PendingStep;
         var beforeIndex = sequence.StepIndex;
-        var next = sequence.Next(now, fighting, playback.Elapsed, countdown, onSkipped);
+        var next = sequence.Next(now, fighting, playback.Elapsed, countdown, onSkipped,
+            step => step.Kind == XaiverOpenerActionKind.Item || AllowsActionForm(step.Row, player.ClassJob.RowId));
         if (before is { } cancelled && !sequence.IsActive && sequence.StepIndex == 0)
             RecordStep(playback.Journal, beforeIndex, cancelled, XaiverTimelineJournalState.Cancelled, at,
                 "倒數取消、重新開始，或原戰鬥已結束。");

@@ -10,7 +10,7 @@ class JobOptionsWiringTests(unittest.TestCase):
 
     def test_pvp_and_offline_scope_not_changed_by_job_setting(self):
         status = self.read("StatusWindow.cs")
-        self.assertIn('DrawJobTab("技能開關", () => skillPanel.Draw(configuration, autoRotation, job))', status)
+        self.assertIn('DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job))', status)
         self.assertIn("DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab)", status)
         self.assertIn("Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job", status)
         self.assertIn("pvpPanel.Draw(job)", status)
@@ -22,7 +22,11 @@ class JobOptionsWiringTests(unittest.TestCase):
         rotation = self.read("PvE/CombatAutoRotation.cs")
         self.assertIn("AutomaticTargeting ? Plugin.AutoTargetPriority : XaiverTargetPriority.Manual", rotation)
         self.assertIn("Plugin.UseTrueNorthForPositionals", self.read("PvE/MeleeAutoRotation.cs"))
-        self.assertIn("StopForSkillChange(job, live, rotation);", self.read("XaiverSkillPanel.cs"))
+        skill_panel = self.read("XaiverSkillPanel.cs")
+        self.assertIn("RefreshSkillHints(job, live);", skill_panel)
+        self.assertNotIn("rotation.Stop(", skill_panel)
+        self.assertNotIn("rotation.Start(", skill_panel)
+        self.assertIn("if (job == live) Plugin.ClearActionHints();", skill_panel)
 
     def test_settings_and_previous_entry_points_remain_available(self):
         plugin = self.read("Plugin.cs")
@@ -78,6 +82,6 @@ class JobOptionsWiringTests(unittest.TestCase):
         self.assertIn("enabled = !enabled;", panel)
         self.assertIn("setEnabled(skill.Id, enabled);", panel)
         self.assertIn("ImGui.IsItemClicked(ImGuiMouseButton.Left)", panel)
-        self.assertIn("SetSkill(config, rotation, job, live, id, state)", panel)
-        self.assertIn("SetSkill(config, rotation, job, live, selected.Id, enabled)", panel)
+        self.assertIn("SetSkill(config, job, live, id, state)", panel)
+        self.assertIn("SetSkill(config, job, live, selected.Id, enabled)", panel)
         self.assertIn("if (ImGui.Button(hasIcon", panel)

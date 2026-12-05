@@ -474,7 +474,7 @@ internal sealed class StatusWindow : Window
         ControlWidgets.GcdBar();
         if (ImGui.Button("顯示／隱藏技能 HUD")) ToggleHud?.Invoke();
         ImGui.Separator();
-        skillPanel.Draw(configuration, autoRotation, quickToggle: true);
+        skillPanel.Draw(configuration, quickToggle: true);
         if (ImGui.CollapsingHeader("最近送出的技能")) ControlWidgets.DrawTrace(compact: false);
     }
 
@@ -634,7 +634,7 @@ internal sealed class StatusWindow : Window
         try
         {
             DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, OpenJobCombatOptions));
-            DrawJobTab("技能開關", () => skillPanel.Draw(configuration, autoRotation, job));
+            DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
             if (DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab))
                 focusSolverTab = false;
