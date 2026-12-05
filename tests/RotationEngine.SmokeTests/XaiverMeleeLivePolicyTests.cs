@@ -306,8 +306,15 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverMeleeLivePolicy.CanRefreshSamuraiHiganbana(1, true, 0, 10, 10))
             throw new Exception("SAM should establish buffs before Higanbana without waiting on disabled routes.");
 
+        if (XaiverReaperPolicy.EnhancedLane(true, true, false, true) != 1 ||
+            XaiverReaperPolicy.EnhancedLane(false, true, true, true) != 2 ||
+            XaiverReaperPolicy.EnhancedLane(true, false, false, true) != 0 ||
+            XaiverReaperPolicy.EnhancedLane(true, false, true, true) != 2 ||
+            XaiverReaperPolicy.CandidatePollMilliseconds != 16 || XaiverReaperPolicy.AfterAcceptedMilliseconds >= 100)
+            throw new Exception("RPR must follow the enabled enhanced action and quickly retry its native gates.");
+
         XaiverViperPolicyTests.Run();
-        if (XaiverViperTiming.CandidatePollMilliseconds != 25 || XaiverViperTiming.AfterAcceptedMilliseconds != 90 ||
+        if (XaiverViperTiming.CandidatePollMilliseconds != 16 || XaiverViperTiming.AfterAcceptedMilliseconds != 70 ||
             XaiverViperTiming.AfterAcceptedMilliseconds <= XaiverViperTiming.CandidatePollMilliseconds)
             throw new Exception("VPR fast polling must retain a separate post-accept allowance for native confirmation.");
         if (!XaiverViperTiming.UseSingleWeave(0, "Fourth Generation", null) ||

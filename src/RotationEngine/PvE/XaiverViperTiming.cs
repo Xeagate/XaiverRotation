@@ -3,8 +3,8 @@ namespace XaiverRotation.Engine;
 /// <summary>Lower scheduling overhead without relaxing any native action gate.</summary>
 public static class XaiverViperTiming
 {
-    public const int CandidatePollMilliseconds = 25;
-    public const int AfterAcceptedMilliseconds = 90;
+    public const int CandidatePollMilliseconds = 16;
+    public const int AfterAcceptedMilliseconds = 70;
 
     public static bool UseSingleWeave(int tribute, string? recentWeaponskill, float? measuredSpecialCycle) =>
         tribute > 0 ||

@@ -18,6 +18,14 @@ public static class XaiverReaperPolicy
     public const uint PerfectioParata = 3860;
     public const uint IdealHost = 3905;
 
+    public const int CandidatePollMilliseconds = 16;
+    public const int AfterAcceptedMilliseconds = 75;
+
+    // A known buff selects its enabled action even on the frame before it becomes
+    // usable. A deliberately disabled action does not suppress the remaining route.
+    public static int EnhancedLane(bool firstBuff, bool firstEnabled, bool secondBuff, bool secondEnabled) =>
+        firstBuff && firstEnabled ? 1 : secondBuff && secondEnabled ? 2 : 0;
+
     // Blood Stalk is usable at 50 and Grim Swathe at 55; Enhanced Avatar first
     // makes them commit a Soul Reaver follow-up at level 70.
     public static bool CanStartSoulSpender(int syncedLevel, bool reaverFinisherEnabled) =>

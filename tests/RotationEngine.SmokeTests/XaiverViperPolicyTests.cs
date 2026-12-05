@@ -44,6 +44,26 @@ internal static class XaiverViperPolicyTests
             XaiverViperProcPolicy.IsBasicContinuation("Reaving Maw"))
             throw new Exception("Viper recovery must be bounded, without swapping a known venom or repeating a late weave.");
 
+        foreach (var (stage, precursor, first) in new (byte, string, int)[]
+        {
+            (7, "Hunter's Coil", 1), (7, "Swiftskin's Coil", 2),
+            (8, "Hunter's Den", 1), (8, "Swiftskin's Den", 2), (9, "Uncoiled Fury", 1),
+        })
+        {
+            var second = 3 ^ first;
+            if (XaiverViperProcPolicy.PickTwinLane(stage, false, false, precursor, 0, 179, 0) != 0 ||
+                XaiverViperProcPolicy.PickTwinLane(stage, false, false, precursor, 0, 180, 0) != first ||
+                XaiverViperProcPolicy.PickTwinLane(stage, false, false, precursor, first, 180, 0) != second ||
+                XaiverViperProcPolicy.PickTwinLane(stage, true, true, precursor, 3, 500, 0) != 0)
+                throw new Exception($"The native-confirmed twin sequence stalled or repeated after {precursor}.");
+        }
+        if (XaiverViperProcPolicy.PickTwinLane(7, false, true, "Hunter's Coil", 0, 20, 0) != 2 ||
+            XaiverViperProcPolicy.PickTwinLane(7, true, false, "Hunter's Coil", 1, 179, 0) != 0 ||
+            XaiverViperProcPolicy.PickTwinLane(8, false, false, "Hunter's Coil", 0, 500, 500) != 0 ||
+            XaiverViperProcPolicy.PickTwinLane(9, false, false, null, 0, 180, 1999) != 0 ||
+            XaiverViperProcPolicy.PickTwinLane(9, false, false, null, 0, 2000, 2000) != 3)
+            throw new Exception("A fresh status is authoritative; a different or unknown precursor cannot use the fast path.");
+
         if (!XaiverViperProcPolicy.HasSafeReawakenWindow(100, 0, 4, true, 25, 25, 25, 2.5f) ||
             XaiverViperProcPolicy.HasSafeReawakenWindow(50, 0, 45, true, 25, 25, 25, 2.5f) ||
             !XaiverViperProcPolicy.HasSafeReawakenWindow(50, 0, 46, true, 25, 25, 25, 2.5f) ||

@@ -38,6 +38,9 @@ internal sealed class MeleeAutoRotation : IRotation
     private long lastWeaponskillAt;
     private ulong dragoonLastWeaponskillTarget;
     private byte viperFollowupStage;
+    private ulong viperLastWeaponskillTarget;
+    private long viperLastTwinAt;
+    private int viperUsedTwinLanes;
     private uint viperLastFollowupId;
     private long viperFollowupSince, viperLastFollowupAt, viperLateWindowSince;
     private bool viperLateRecoveryUsed;
@@ -121,6 +124,9 @@ internal sealed class MeleeAutoRotation : IRotation
         lastWeaponskillAt = 0;
         dragoonLastWeaponskillTarget = 0;
         viperFollowupStage = 0;
+        viperLastWeaponskillTarget = 0;
+        viperLastTwinAt = 0;
+        viperUsedTwinLanes = 0;
         viperLastFollowupId = 0;
         viperFollowupSince = viperLastFollowupAt = viperLateWindowSince = 0;
         viperLateRecoveryUsed = false;
@@ -185,7 +191,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var ninjaTiming = job == 30;
         nextAttempt = now + (viperTiming ? XaiverViperTiming.CandidatePollMilliseconds : 100);
         if (ninjaTiming) nextAttempt = now + XaiverNinjaBurstPolicy.PollMilliseconds;
-        if (reaperTiming) nextAttempt = now + 24;
+        if (reaperTiming) nextAttempt = now + XaiverReaperPolicy.CandidatePollMilliseconds;
         var m = ActionManager.Instance();
         if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0 ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
@@ -921,12 +927,17 @@ internal sealed class MeleeAutoRotation : IRotation
                     var gibbet = executioner ? "Executioner's Gibbet" : "Gibbet";
                     var gallows = executioner ? "Executioner's Gallows" : "Gallows";
                     var guillotine = executioner ? "Executioner's Guillotine" : "Guillotine";
-                    var flank = near ? Exact("Gibbet", gibbet) : default;
-                    var rear = near ? Exact("Gallows", gallows) : default;
-                    return First(area && near ? Exact("Guillotine", guillotine) : default,
-                        Remaining(XaiverReaperPolicy.EnhancedGallows) > 0 ? rear : default,
-                        Remaining(XaiverReaperPolicy.EnhancedGibbet) > 0 ? flank : default,
-                        EnemyArc() == XaiverEnemyArc.Rear ? rear : default, flank, rear);
+                    if (!near) return default;
+                    var aoe = area ? Exact("Guillotine", guillotine) : default;
+                    if (aoe.IsValid) return aoe;
+                    var lane = XaiverReaperPolicy.EnhancedLane(
+                        Remaining(XaiverReaperPolicy.EnhancedGibbet) > 0, ReaperFamilyEnabled("Gibbet", gibbet),
+                        Remaining(XaiverReaperPolicy.EnhancedGallows) > 0, ReaperFamilyEnabled("Gallows", gallows));
+                    if (lane == 1) return Exact("Gibbet", gibbet);
+                    if (lane == 2) return Exact("Gallows", gallows);
+                    var flank = Exact("Gibbet", gibbet);
+                    var rear = Exact("Gallows", gallows);
+                    return First(EnemyArc() == XaiverEnemyArc.Rear ? rear : default, flank, rear);
                 }
                 var perfectioEnabled = ReaperFamilyEnabled("Communio", "Perfectio");
                 var pendingPerfectio = perfectioEnabled && parata > 0;
@@ -955,12 +966,18 @@ internal sealed class MeleeAutoRotation : IRotation
                             action = refresh;
                             break;
                         }
-                        var cross = near ? Morph("Gallows", "Cross Reaping") : default;
-                        var voidReap = near ? Morph("Gibbet", "Void Reaping") : default;
-                        action = First(area && near ? Morph("Guillotine", "Grim Reaping") : default,
-                            Remaining(XaiverReaperPolicy.EnhancedCrossReaping) > 0 ? cross : default,
-                            Remaining(XaiverReaperPolicy.EnhancedVoidReaping) > 0 ? voidReap : default,
-                            voidReap, cross);
+                        if (!near) return;
+                        var grim = area ? Morph("Guillotine", "Grim Reaping") : default;
+                        if (grim.IsValid) { action = grim; break; }
+                        var lane = XaiverReaperPolicy.EnhancedLane(
+                            Remaining(XaiverReaperPolicy.EnhancedVoidReaping) > 0, ReaperFamilyEnabled("Gibbet", "Void Reaping"),
+                            Remaining(XaiverReaperPolicy.EnhancedCrossReaping) > 0, ReaperFamilyEnabled("Gallows", "Cross Reaping"));
+                        action = lane switch
+                        {
+                            1 => Morph("Gibbet", "Void Reaping"),
+                            2 => Morph("Gallows", "Cross Reaping"),
+                            _ => First(Morph("Gibbet", "Void Reaping"), Morph("Gallows", "Cross Reaping")),
+                        };
                         if (!action.IsValid) return;
                         break;
                     }
@@ -1102,12 +1119,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     {
                         var fangBuff = Remaining(XaiverViperProcPolicy.TwinBuff(fang)) > 0;
                         var bloodBuff = Remaining(XaiverViperProcPolicy.TwinBuff(blood)) > 0;
-                        var sinceProc = XaiverViperProcPolicy.OpensTwinStage(lastWeaponskill, viperStage)
-                            ? now - lastWeaponskillAt : now - viperFollowupSince;
-                        var recover = XaiverViperProcPolicy.CanRecoverUnbuffedTwin(fangBuff, bloodBuff, sinceProc);
+                        var ownPrecursor = viperLastWeaponskillTarget == enemy &&
+                            now - lastWeaponskillAt is >= 0 and <= 3600 &&
+                            XaiverViperProcPolicy.OpensTwinStage(lastWeaponskill, viperStage) ? lastWeaponskill : null;
+                        var lanes = XaiverViperProcPolicy.PickTwinLane(viperStage, fangBuff, bloodBuff, ownPrecursor,
+                            ownPrecursor is null ? 0 : viperUsedTwinLanes,
+                            now - Math.Max(lastWeaponskillAt, viperLastTwinAt), now - viperFollowupSince);
                         var on = viperStage == 8 ? Self : enemy;
-                        var f = fangBuff || recover ? Ready(m, on, "Twinfang", [fang]) : default;
-                        var b = bloodBuff || recover ? Ready(m, on, "Twinblood", [blood]) : default;
+                        var f = (lanes & 1) != 0 ? Ready(m, on, "Twinfang", [fang]) : default;
+                        var b = (lanes & 2) != 0 ? Ready(m, on, "Twinblood", [blood]) : default;
                         return First(f.Name == fang ? f : default, b.Name == blood ? b : default);
                     }
                     var tail = XaiverViperProcPolicy.TailAtStage(viperStage, reawakened);
@@ -1278,6 +1298,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 m->AnimationLock, actionLock)) &&
             Submit(m, action, viperTiming ? XaiverViperTiming.AfterAcceptedMilliseconds :
                 ninjaTiming ? XaiverNinjaBurstPolicy.AfterInputMilliseconds :
+                reaperTiming ? XaiverReaperPolicy.AfterAcceptedMilliseconds :
                 weave ? XaiverWeaveBudget.RetryMilliseconds : 600))
         {
             if (weave) weavesUsed++;
@@ -1286,6 +1307,12 @@ internal sealed class MeleeAutoRotation : IRotation
             {
                 viperLastFollowupId = action.Id;
                 viperLastFollowupAt = now;
+                var lane = XaiverViperProcPolicy.TwinLane(action.Name);
+                if (lane != 0 && viperLastWeaponskillTarget == enemy && now - lastWeaponskillAt is >= 0 and <= 3600)
+                {
+                    viperUsedTwinLanes |= lane;
+                    viperLastTwinAt = now;
+                }
                 if (viperLateFollowup) viperLateRecoveryUsed = true;
             }
             if (action.Id == XaiverPositional.TrueNorthAction)
@@ -1295,6 +1322,12 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskill = action.Name;
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
+                if (viperTiming)
+                {
+                    viperLastWeaponskillTarget = enemy;
+                    viperUsedTwinLanes = 0;
+                    viperLastTwinAt = 0;
+                }
                 if (job == 22) dragoonLastWeaponskillTarget = action.Target;
             }
             if (job == 30 && action.Name == "Kassatsu")

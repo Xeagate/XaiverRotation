@@ -32,6 +32,13 @@ public static class XaiverViperProcPolicy
         _ => 0,
     };
 
+    public static int TwinLane(string? action) => action switch
+    {
+        "Twinfang Bite" or "Twinfang Thresh" or "Uncoiled Twinfang" => 1,
+        "Twinblood Bite" or "Twinblood Thresh" or "Uncoiled Twinblood" => 2,
+        _ => 0,
+    };
+
     public static bool IsTwinProcConfirmed(string? adjustedAction, uint observedStatus) =>
         observedStatus != 0 && TwinBuff(adjustedAction) == observedStatus;
 
@@ -57,6 +64,26 @@ public static class XaiverViperProcPolicy
     public static bool OpensTwinStage(string? lastWeaponskill, byte stage) => (stage, lastWeaponskill) is
         (7, "Hunter's Coil" or "Swiftskin's Coil") or
         (8, "Hunter's Den" or "Swiftskin's Den") or (9, "Uncoiled Fury");
+
+    public const int TwinStatusGraceMilliseconds = 180;
+
+    // Return a single lane when a status or a known just-sent precursor fixes the order.
+    // The caller must still verify the exact adjusted ID and native readiness on that lane.
+    public static int PickTwinLane(byte stage, bool fangBuff, bool bloodBuff, string? ownPrecursor,
+        int usedLanes, long sinceLastAccepted, long sinceStage)
+    {
+        int available = 3 & ~usedLanes;
+        if (available == 0) return 0;
+        if ((available & 1) != 0 && fangBuff) return 1;
+        if ((available & 2) != 0 && bloodBuff) return 2;
+        if (OpensTwinStage(ownPrecursor, stage))
+        {
+            if (sinceLastAccepted < TwinStatusGraceMilliseconds) return 0;
+            if (available != 3) return available;
+            return ownPrecursor is "Swiftskin's Coil" or "Swiftskin's Den" ? 2 : 1;
+        }
+        return CanRecoverUnbuffedTwin(fangBuff, bloodBuff, sinceStage) ? available : 0;
+    }
 
     // Keep ranged utility independent from the buffed melee loop. Do not
     // overwrite an observed Tail/Twin follow-up or a committed Vice/Generation.

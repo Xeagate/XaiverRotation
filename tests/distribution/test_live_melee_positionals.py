@@ -31,5 +31,5 @@ class LiveMeleePositionals(unittest.TestCase):
         self.assertIn("TrueNorthFor(samNext.Name)", SOURCE)
         self.assertIn("TrueNorthFor(upcomingSoul.Name)", SOURCE)
         self.assertIn("!sam.HasGetsu && !sam.HasKa && EnemyArc() == XaiverEnemyArc.Flank", SOURCE)
-        self.assertIn("Remaining(XaiverReaperPolicy.EnhancedGibbet) > 0 ? flank : default,", SOURCE)
+        self.assertIn('Remaining(XaiverReaperPolicy.EnhancedGibbet) > 0, ReaperFamilyEnabled("Gibbet", gibbet)', SOURCE)
         self.assertIn("EnemyArc() == XaiverEnemyArc.Rear ? rear : default, flank, rear);", SOURCE)
