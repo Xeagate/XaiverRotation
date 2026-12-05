@@ -100,13 +100,15 @@ internal sealed class StatusWindow : Window
             string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode) ? jobCode : Pages[index].Name;
             bool MatchesPage(int index) => Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null);
             var overviewWidth = ImGui.CalcTextSize(NavLabel(OverviewPage)).X;
-            var maxLabelWidth = MathF.Max(ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X, overviewWidth);
+            var sectionWidth = Pages.Skip(1).Max(section => ImGui.CalcTextSize(section.Name).X)
+                + SectionNavInset() + SectionNavIconSize() + JobBadgeGap() + 2 * JobBadgeGap();
+            var maxLabelWidth = MathF.Max(sectionWidth, overviewWidth);
             var style = ImGui.GetStyle();
             var badgeWidth = jobRow == 0 ? 0 : JobBadgeIconSize() + 3 * JobBadgeGap() + MeasureJobBadgeName(jobName).X;
             // Set aside space for the two independent labels, padding and a possible
             // vertical scrollbar when the main window is short.
             var overviewWithBadge = overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize;
-            var navWidth = MathF.Max(148, MathF.Max(maxLabelWidth + 64f, overviewWithBadge));
+            var navWidth = MathF.Max(148, MathF.Max(maxLabelWidth + 2 * style.WindowPadding.X + style.ScrollbarSize, overviewWithBadge));
             var showNavigation = XaiverWindowSurface.BeginRegion("XaiverNavigation", new Vector2(navWidth, 0), false,
                 0.55f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr());
             if (showNavigation)
@@ -303,11 +305,92 @@ internal sealed class StatusWindow : Window
         var isJobRow = index == OverviewPage && jobRow != 0;
         if (isJobRow)
             height = MathF.Max(height, MathF.Max(JobBadgeIconSize(), MeasureJobBadgeName(jobName).Y) + JobBadgeGap());
-        var visibleLabel = isJobRow ? string.Empty : label;
+        var isSection = index != OverviewPage;
+        var visibleLabel = isJobRow || isSection ? string.Empty : label;
         if (ImGui.Selectable($"{visibleLabel}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
             Navigate(index);
         if (isJobRow)
             DrawCurrentJobBadge(jobRow, label, jobName);
+        else if (isSection)
+            DrawSectionNav(index, label);
+    }
+
+    private static float SectionNavIconSize() => ImGui.GetFontSize() * 1.12f;
+    private static float SectionNavInset() => ImGui.GetFontSize() * .55f;
+
+    private void DrawSectionNav(int index, string label)
+    {
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var spacing = ImGui.GetStyle().ItemSpacing * .5f;
+        var left = min.X + spacing.X;
+        var y = (min.Y + max.Y) * .5f;
+        var side = SectionNavIconSize();
+        var at = new Vector2(left + SectionNavInset() + side * .5f, y);
+        var active = page == index;
+        var draw = ImGui.GetWindowDrawList();
+        const uint activeIcon = 0xFFFFC8D5; // Bright lavender, ABGR.
+        const uint idleIcon = 0xFFD6B4B9;
+        if (active)
+        {
+            var bottom = max.Y - spacing.Y;
+            draw.AddRectFilled(new Vector2(left, min.Y + spacing.Y), new Vector2(left + 2f, bottom), activeIcon, 1f);
+        }
+
+        DrawSectionNavIcon(draw, index, at, side, active ? activeIcon : idleIcon);
+        var textAt = new Vector2(at.X + side * .5f + JobBadgeGap(), y - ImGui.CalcTextSize(label).Y * .5f);
+        draw.AddText(textAt, ImGui.GetColorU32(ImGuiCol.Text), label);
+    }
+
+    private static void DrawSectionNavIcon(ImDrawListPtr draw, int index, Vector2 center, float size, uint ink)
+    {
+        var unit = size / 20f;
+        var stroke = Math.Max(1f, 2f * unit);
+        Vector2 P(float x, float y) => center + new Vector2(x, y) * unit;
+        void Line(float x1, float y1, float x2, float y2) =>
+            draw.AddLine(P(x1, y1), P(x2, y2), ink, stroke);
+        void Dot(float x, float y, float radius) => draw.AddCircleFilled(P(x, y), radius * unit, ink);
+
+        switch (index)
+        {
+            case JobWorkspacePage: // Two arrows form the rotation.
+                draw.PathArcTo(center, 7.5f * unit, MathF.PI, 1.79f * MathF.PI, 14);
+                draw.PathStroke(ink, ImDrawFlags.None, stroke);
+                draw.PathArcTo(center, 7.5f * unit, 0f, .79f * MathF.PI, 14);
+                draw.PathStroke(ink, ImDrawFlags.None, stroke);
+                draw.AddTriangleFilled(P(4,-4), P(9,-4), P(7,-8), ink);
+                draw.AddTriangleFilled(P(-4,4), P(-9,4), P(-7,8), ink);
+                break;
+            case ActionsPage: // Lightning bolt.
+                draw.AddQuadFilled(P(2,-10), P(-7,1), P(2,1), P(4,-10), ink);
+                draw.AddQuadFilled(P(7,-2), P(0,-2), P(-3,10), P(-1,10), ink);
+                break;
+            case AppearancePage: // Theme sliders.
+                for (var i = 0; i < 3; i++)
+                {
+                    var y = 6 * (i - 1);
+                    Line(-8, y, 8, y);
+                    Dot(i == 1 ? 4 : -3 + i, y, 2.35f);
+                }
+                break;
+            case DiagnosticsPage: // Inspection list.
+                for (var y = -6; y <= 6; y += 6)
+                {
+                    Dot(-7, y, 1.35f);
+                    Line(-3, y, 8, y);
+                }
+                break;
+            case ShortcutsPage: // Command prompt.
+                Line(-7, -5, -2, 0);
+                Line(-2, 0, -7, 5);
+                Line(1, 6, 8, 6);
+                break;
+            case GameStatusPage: // Monitor.
+                draw.AddRect(P(-8,-7), P(8,4), ink, unit, ImDrawFlags.None, stroke);
+                Line(0, 4, 0, 8);
+                Line(-5, 8, 5, 8);
+                break;
+        }
     }
 
     private void Navigate(int index)

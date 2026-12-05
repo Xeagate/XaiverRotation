@@ -64,7 +64,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight)", footer)
         self.assertIn("var isJobRow = index == OverviewPage && jobRow != 0;", row)
         self.assertIn("DrawCurrentJobBadge(jobRow, label, jobName)", row)
-        self.assertNotIn("JobWorkspacePage", row.split("private void Navigate", 1)[0])
+        self.assertNotIn("JobWorkspacePage", row.split("private static float SectionNavIconSize", 1)[0])
         self.assertIn('ImGui.Selectable($"{visibleLabel}###XaiverNav{index}"', row)
         self.assertIn("var (jobRow, jobName, jobCode) = CurrentOverviewJob()", menu)
         self.assertIn("index == OverviewPage ? jobName : Pages[index].Name", menu)
@@ -126,3 +126,18 @@ class JobCombatWindow(unittest.TestCase):
         self.assertLess(badge.index("draw.AddText(ImGui.GetFont()"), badge.index("draw.AddText(englishMin"))
         self.assertLess(badge.index("draw.AddText(englishMin"), badge.index("draw.AddImage"))
         self.assertIn("draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * JobBadgeNameScale, textMin,", badge)
+
+
+    def test_section_icons_use_six_fixed_pages_and_leave_overview_badge_intact(self):
+        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        nav = menu.split("private void Nav(", 1)[1].split("private void Navigate(", 1)[0]
+        icon = nav.split("private static void DrawSectionNavIcon", 1)[1]
+        self.assertIn("var isSection = index != OverviewPage;", nav)
+        self.assertIn("else if (isSection)", nav)
+        self.assertIn("DrawSectionNav(index, label);", nav)
+        self.assertIn("DrawCurrentJobBadge(jobRow, label, jobName);", nav)
+        self.assertIn("active ? activeIcon : idleIcon", nav)
+        self.assertIn("at.X + side * .5f + JobBadgeGap()", nav)
+        for page in ("JobWorkspacePage", "ActionsPage", "AppearancePage", "DiagnosticsPage", "ShortcutsPage", "GameStatusPage"):
+            self.assertIn(f"case {page}:", icon)
+        self.assertNotIn("case OverviewPage:", icon)
