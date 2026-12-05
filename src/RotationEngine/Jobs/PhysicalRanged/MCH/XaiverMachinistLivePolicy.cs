@@ -57,9 +57,19 @@ public static class XaiverMachinistLivePolicy
 
     public const float HyperchargeToolGuardSeconds = 9f;
 
-    public static bool ShouldHoldHyperchargeForTools(float? drill, float? airAnchor, float? chainSaw, int drillCharges = -1) =>
-        // The recast can describe the NEXT charge even though one is already usable.
-        drillCharges is 1 or 2 || ToolDue(drill) || ToolDue(airAnchor) || ToolDue(chainSaw);
+    public static bool ShouldHoldHyperchargeForTools(float? drill, float? airAnchor, float? chainSaw, int drillCharges = -1)
+    {
+        // With one charge banked, protect the nearly completed second charge, not just the ready button.
+        // With zero charges, a pending recharge alone must not block Hypercharge.
+        var holdForDrill = drillCharges switch
+        {
+            0 => false,
+            2 => true, // Capped: a Drill is ready and no new charge can accumulate.
+            1 or -1 => ToolDue(drill), // -1: single-charge (level-synced) or unavailable.
+            _ => false,
+        };
+        return holdForDrill || ToolDue(airAnchor) || ToolDue(chainSaw);
+    }
 
     // Starting five short GCDs pushes the next normal weaponskill out by 7.5 s.
     // Hold only for a proc that the very next slot can actually save.
