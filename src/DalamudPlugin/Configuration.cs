@@ -37,6 +37,7 @@ public sealed class Configuration : IPluginConfiguration
     public uint AppearanceAccent { get; set; }
 
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
+    public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     public bool MachinistAreaMode { get; set; }
     public bool RangedAreaMode { get; set; }
     public bool MeleeAreaMode { get; set; }

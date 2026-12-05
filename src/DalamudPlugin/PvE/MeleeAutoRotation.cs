@@ -909,6 +909,7 @@ internal sealed class MeleeAutoRotation : IRotation
 
             case 34: // Samurai: keep Sen progression and only request named Iaijutsu results.
                 var sam = Plugin.JobGauges.Get<SAMGauge>();
+                var samQuick = Plugin.SamuraiQuickOptions;
                 if (!near)
                 {
                     var pendingRepeat = Resolve(m, "Ogi Namikiri", ["Kaeshi: Namikiri"]).Name == "Kaeshi: Namikiri" ||
@@ -946,21 +947,41 @@ internal sealed class MeleeAutoRotation : IRotation
                     var kaeshi = Resolve(m, "Tsubame-gaeshi",
                         ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka","Kaeshi: Goken","Tendo Kaeshi Goken"]);
                     var kaeshiShape = XaiverMeleeFinisherTargets.ForKaeshi(kaeshi.Name);
+                    var sen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
+                    var repeat = default(ActionChoice);
                     if (kaeshi.IsValid && kaeshiShape != XaiverMeleeFinisherTarget.None)
                     {
                         var on = kaeshiShape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
                         if (m->GetActionStatus(ActionType.Action, kaeshi.Id, on) == 0)
-                            action = kaeshi with { Target = on };
+                            repeat = kaeshi with { Target = on };
                     }
-                    if (!action.IsValid && ogi.Name == "Kaeshi: Namikiri") action = ogi;
-                    var sen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
-                    if (!action.IsValid && XaiverMeleeLivePolicy.CanRefreshSamuraiHiganbana(sen, area, Remaining(1228,true),
+                    var ogiRepeat = ogi.Name == "Kaeshi: Namikiri" ? ogi : default;
+                    var higanbana = default(ActionChoice);
+                    var higanbanaLeft = Remaining(1228, true);
+                    if ((!repeat.IsValid && !ogiRepeat.IsValid || samQuick.Has(XaiverSamuraiQuickOption.DelayRepeat)) &&
+                        XaiverMeleeLivePolicy.CanRefreshSamuraiHiganbana(sen, area, higanbanaLeft,
                             maintainedFugetsu, maintainedFuka) &&
                         Resolve(m,"Iaijutsu",["Higanbana"]).Name == "Higanbana")
-                        action = Target("Iaijutsu","Higanbana");
-                    if (!action.IsValid && ogi.Name == "Ogi Namikiri" &&
-                        XaiverMeleeLivePolicy.CanStartSamuraiOgi(Remaining(2959), maintainedFugetsu, maintainedFuka))
-                        action = ogi;
+                        higanbana = Target("Iaijutsu","Higanbana");
+                    if (samQuick.Has(XaiverSamuraiQuickOption.DelayRepeat) && higanbanaLeft <= baseCycle)
+                        action = higanbana;
+                    if (!action.IsValid)
+                        action = samQuick.Has(XaiverSamuraiQuickOption.ImmediateRepeat)
+                            ? First(ogiRepeat, repeat) : First(repeat, ogiRepeat);
+
+                    if (!action.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area,
+                            kaeshiShape != XaiverMeleeFinisherTarget.None || ogiRepeat.IsValid,
+                            !sam.HasGetsu && Prev("Jinpu") || !sam.HasKa && Prev("Shifu"),
+                            m->Combo.Timer, Remaining(2959), baseCycle))
+                        action = Prev("Jinpu") ? Target("Gekko") : Target("Kasha");
+                    if (!action.IsValid) action = higanbana;
+
+                    var startOgi = ogi.Name == "Ogi Namikiri" &&
+                        XaiverMeleeLivePolicy.CanStartSamuraiOgi(Remaining(2959), maintainedFugetsu, maintainedFuka)
+                        ? ogi : default;
+                    var preferAoeIaijutsu = area && sen == 2 && samQuick.Has(XaiverSamuraiQuickOption.AoeQuickIaijutsu)
+                        && (Remaining(2959) == 0 || Remaining(2959) > baseCycle + .25f);
+                    if (!action.IsValid && !preferAoeIaijutsu) action = startOgi;
                     if (!action.IsValid && (sen == 3 || (area && sen == 2)))
                     {
                         var iaijutsu = Resolve(m, "Iaijutsu",
@@ -973,6 +994,7 @@ internal sealed class MeleeAutoRotation : IRotation
                                 action = iaijutsu with { Target = on };
                         }
                     }
+                    if (!action.IsValid) action = startOgi;
                     if (!action.IsValid && Remaining(1233) > 0)
                         action = area ? SamAoeFinisher() : SamuraiSingleMeikyo(preview: false);
                     if (!action.IsValid)
@@ -1012,13 +1034,21 @@ internal sealed class MeleeAutoRotation : IRotation
                     var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
-                    action = First(zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin, Target("Shoha"),
-                        sam.Kenki <= 50 ? Around("Ikishoten") : default,
+                    var no120 = samQuick.Has(XaiverSamuraiQuickOption.No120);
+                    var holdShoha = samQuick.Has(XaiverSamuraiQuickOption.DelayShoha) && !no120 && !samIaijutsuAhead
+                        && CooldownLeft("Ikishoten") is > 0 and <= 6;
+                    var canSpendKenki = XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki,
+                        Enabled("Zanshin") && Remaining(3855) > 0);
+                    var kenkiFiller = canSpendKenki
+                        ? area ? Around("Hissatsu: Kyuten") : Target("Hissatsu: Shinten") : default;
+                    var dumpKenki = samQuick.Has(XaiverSamuraiQuickOption.SpendResources) && sam.Kenki >= 85;
+                    action = First(zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin,
+                        dumpKenki ? kenkiFiller : default, holdShoha ? default : Target("Shoha"),
+                        !no120 && sam.Kenki <= 50 ? Around("Ikishoten") : default,
                         XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
                             ? Around("Meikyo Shisui") : default,
-                        XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki, Enabled("Zanshin") && Remaining(3855) > 0)
-                        ? First(area ? Target("Hissatsu: Guren") : Target("Hissatsu: Senei"),
-                            area ? Around("Hissatsu: Kyuten") : Target("Hissatsu: Shinten")) : default);
+                        canSpendKenki && !no120 ? area ? Target("Hissatsu: Guren") : Target("Hissatsu: Senei") : default,
+                        kenkiFiller);
                 }
                 break;
 

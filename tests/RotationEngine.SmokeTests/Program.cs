@@ -20,6 +20,7 @@ XaiverNextHudAndPostCombatTests.Run();
 XaiverMachinistPlannerTests.Run();
 XaiverStatusDurationTests.Run();
 XaiverMachinistLivePolicyTests.Run();
+XaiverSamuraiQuickPolicyTests.Run();
 XaiverMachinistActionRowsTests.Run();
 XaiverPveActionIdentityTests.Run();
 XaiverMachinistBurstReplayTests.Run();

@@ -99,6 +99,9 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverMachinistQuickOption MachinistQuickOptions =>
         skillConfiguration?.MachinistQuickOptions ?? XaiverMachinistQuickOption.None;
 
+    internal static XaiverSamuraiQuickOption SamuraiQuickOptions =>
+        skillConfiguration?.SamuraiQuickOptions ?? XaiverSamuraiQuickOption.None;
+
     internal static bool AllowsSkill(uint row, uint adjusted = 0, bool automaticBurst = true)
     {
         var disabled = skillConfiguration?.DisabledSkillsByJob;
@@ -165,6 +168,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly XaiverAppearance appearance;
     private IFontHandle uiFont;
     private IFontHandle? pendingUiFont;
+    private IFontHandle combatOptionsFont;
+    private IFontHandle? pendingCombatOptionsFont;
     private int requestedTextScale;
     private XaiverModeIndicator? previousModeIndicator;
     private readonly StatusWindow statusWindow;
@@ -192,6 +197,7 @@ public sealed class Plugin : IDalamudPlugin
         systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
         uiFont = CreateUiFont(requestedTextScale);
+        combatOptionsFont = CreateUiFont(requestedTextScale, 1.18f);
         appearance = new XaiverAppearance();
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance);
         settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
@@ -283,18 +289,20 @@ public sealed class Plugin : IDalamudPlugin
             CommandManager.RemoveHandler(CommandName);
         windowSystem.RemoveAllWindows();
         pendingUiFont?.Dispose();
+        pendingCombatOptionsFont?.Dispose();
+        combatOptionsFont.Dispose();
         uiFont.Dispose();
 
         Log.Information("XaiverRotation API 15 unloaded.");
     }
 
-    private static IFontHandle CreateUiFont(int percent) =>
+    private static IFontHandle CreateUiFont(int percent, float localScale = 1f) =>
         PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit =>
         {
             var config = new SafeFontConfig
             {
                 FontNo = 3, // Noto Sans CJK TC in Dalamud’s NotoSansCJK-Regular collection.
-                SizePx = UiBuilder.DefaultFontSizePx * XaiverPresentationOptions.Scale(percent),
+                SizePx = UiBuilder.DefaultFontSizePx * XaiverPresentationOptions.Scale(percent) * localScale,
                 GlyphRanges = ImGuiHelpers.CreateImGuiRangesFrom(UiZhTw.FontRanges()),
             };
             toolkit.Font = toolkit.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular, config);
@@ -308,6 +316,8 @@ public sealed class Plugin : IDalamudPlugin
             var replacement = CreateUiFont(target);
             pendingUiFont?.Dispose();
             pendingUiFont = replacement;
+            pendingCombatOptionsFont?.Dispose();
+            pendingCombatOptionsFont = CreateUiFont(target, 1.18f);
             requestedTextScale = target;
         }
         // Continue drawing with the existing Traditional Chinese font until the atlas is ready.
@@ -317,6 +327,12 @@ public sealed class Plugin : IDalamudPlugin
             uiFont = ready;
             pendingUiFont = null;
         }
+        if (pendingCombatOptionsFont is { Available: true } combatReady)
+        {
+            combatOptionsFont.Dispose();
+            combatOptionsFont = combatReady;
+            pendingCombatOptionsFont = null;
+        }
     }
 
     private void DrawWindows()
@@ -325,6 +341,7 @@ public sealed class Plugin : IDalamudPlugin
             return;
 
         RefreshUiFont();
+        jobCombatOptionsWindow.LargerFont = combatOptionsFont;
         var look = settingsWindow.SelectedLook;
         if (appearance.Look != look)
             appearance.Look = look;

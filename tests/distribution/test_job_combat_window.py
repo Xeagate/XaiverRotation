@@ -31,6 +31,23 @@ class JobCombatWindow(unittest.TestCase):
         for operation in ("UseAction", "ActionManager", "StartRotation", "FloatingControlVisible"):
             self.assertNotIn(operation, window)
 
+    def test_samurai_controls_and_roomier_scoped_font(self):
+        window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
+        melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
+        samurai = window.split("else if (row == Samurai)", 1)[1]
+        for label in ("不打120", "立即回返", "閃影紅蓮", "延後照破", "延遲回返", "彼岸花",
+                      "明鏡止水", "傾瀉資源", "殘心", "真北", "奧義斬浪", "強制墊刀",
+                      "照破", "震天", "燕飛", "AOE疾閃"):
+            self.assertIn(f'"{label}"', samurai)
+        self.assertIn("DrawArea();", samurai)
+        self.assertIn("font.Push();", window)
+        self.assertIn("pushedFont?.Pop();", window)
+        self.assertIn("CreateUiFont(requestedTextScale, 1.18f)", plugin)
+        self.assertIn("width >= 13f * em ? 2 : 1", window)
+        for flag in ("ImmediateRepeat", "DelayRepeat", "DelayShoha", "No120", "SpendResources", "AoeQuickIaijutsu"):
+            self.assertIn(f"XaiverSamuraiQuickOption.{flag}", melee)
+
     def test_window_switches_are_grouped_in_settings_and_track_actual_visibility(self):
         settings = (ROOT / "SettingsWindow.cs").read_text(encoding="utf-8")
         plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")

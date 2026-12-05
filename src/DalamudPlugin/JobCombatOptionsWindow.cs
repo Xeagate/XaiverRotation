@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
+using Dalamud.Interface.ManagedFontAtlas;
 using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
@@ -12,7 +13,9 @@ internal sealed class JobCombatOptionsWindow : Window
     private readonly Configuration configuration;
     private readonly XaiverAppearance appearance;
     private readonly CombatAutoRotation rotation;
-    private const uint Machinist = 31;
+    private const uint Machinist = 31, Samurai = 34;
+    internal IFontHandle? LargerFont { private get; set; }
+    private IFontHandle? pushedFont;
     private uint row;
 
     private static readonly uint[] RobotRows = [2864, 16501];
@@ -34,11 +37,33 @@ internal sealed class JobCombatOptionsWindow : Window
 
     public override void PreDraw()
     {
+        if (LargerFont is { Available: true } font)
+        {
+            font.Push();
+            pushedFont = font;
+        }
         row = Plugin.ClientState.IsLoggedIn ? Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0 : 0;
         var job = XaiverRoleLab.Find(row);
         // The suffix keeps position and window identity stable across job changes.
         WindowName = job.Code is null ? "PVE戰鬥選項###XaiverJobCombatOptions"
             : $"PVE戰鬥選項  職業：{UiZhTw.Label(job.Code)} ({job.Code})###XaiverJobCombatOptions";
+        var em = ImGui.GetFontSize();
+        var style = ImGui.GetStyle();
+        var titleWidth = ImGui.CalcTextSize(WindowName.Split("###", 2)[0]).X;
+        var normalRows = row == Samurai ? 7 : row == Machinist ? 4 : 1;
+        var minimumHeight = normalRows * (1.85f * em + 2 * style.CellPadding.Y)
+            + em + 2 * style.FramePadding.Y + 2 * style.WindowPadding.Y;
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = new Vector2(Math.Clamp(titleWidth + em * 5, 270, 740), Math.Clamp(minimumHeight, 100, 570)),
+            MaximumSize = new Vector2(740, 570),
+        };
+    }
+
+    public override void PostDraw()
+    {
+        pushedFont?.Pop();
+        pushedFont = null;
     }
 
     public override void Draw()
@@ -50,7 +75,9 @@ internal sealed class JobCombatOptionsWindow : Window
         var pvp = Plugin.ClientState.IsPvP;
         var options = configuration.CombatOptionsFor(row);
         var original = options;
-        var columns = ImGui.GetContentRegionAvail().X >= 16f * ImGui.GetFontSize() ? 3 : 1;
+        var width = ImGui.GetContentRegionAvail().X;
+        var em = ImGui.GetFontSize();
+        var columns = width >= 19.5f * em ? 3 : width >= 13f * em ? 2 : 1;
         if (ImGui.BeginTable("##XaiverJobCombatQuickOptions", columns, ImGuiTableFlags.SizingStretchSame))
         {
             try
@@ -68,10 +95,33 @@ internal sealed class JobCombatOptionsWindow : Window
                     DrawSkills("野火", "允許循環使用野火；仍受自動爆發和技能條件限制。", 2878);
                     DrawSkills("超荷", "允許循環使用超荷；保留武器技冷卻與插技檢查。", 17209);
                     DrawSkills("整備", "允許循環使用整備。", 2876);
-                    var area = rotation.AreaPreferenceFor(configuration, row);
-                    if (DrawButton("mch-area", "AOE", area, !pvp && configuration.RotationEnabledFor(row),
-                            "切換機工士的單體／群體循環，不會改變選敵模式或重新啟動循環。限安全時機套用。"))
-                        rotation.TrySetAreaPreference(configuration, row, !area);
+                    DrawArea();
+                }
+                else if (row == Samurai)
+                {
+                    DrawSamurai(XaiverSamuraiQuickOption.No120, "不打120", "暫不主動開兩分鐘爆發，包括意氣衝天與閃影／紅蓮；仍可打完已觸發的後續技能。");
+                    DrawSamurai(XaiverSamuraiQuickOption.ImmediateRepeat, "立即回返", "已觀測到可施放的回返形態時，先打波切回返，再打其他回返。");
+                    DrawSkills("閃影紅蓮", "允許必殺劍・閃影及紅蓮；循環依單體／群體選擇。", 16481, 7496);
+                    DrawSamurai(XaiverSamuraiQuickOption.DelayShoha, "延後照破", "兩分鐘爆發快好時略微保留；下一招可能增加冥想時不延後，避免溢出。");
+                    DrawSamurai(XaiverSamuraiQuickOption.DelayRepeat, "延遲回返", "允許即將到期的彼岸花優先於回返，不額外停手等冷卻。");
+                    DrawSkills("彼岸花", "允許循環維持彼岸花。", 7489);
+                    DrawSkills("明鏡止水", "允許循環使用明鏡止水。", 7499);
+                    DrawSamurai(XaiverSamuraiQuickOption.SpendResources, "傾瀉資源", "合法插技窗口內優先消耗接近上限的劍氣，仍預留殘心所需資源。");
+                    DrawSkills("殘心", "允許使用已觸發的殘心。", 36964);
+                    if (DrawButton("sam-true-north", "真北", configuration.TrueNorthFor(row), !pvp,
+                            "切換武士的自動真北，不會改變其他職業。"))
+                    {
+                        configuration.TrueNorthByJob ??= new();
+                        configuration.TrueNorthByJob[row] = !configuration.TrueNorthFor(row);
+                        configuration.Save();
+                    }
+                    DrawSkills("奧義斬浪", "允許奧義斬浪及其對應回返形態。", 25781);
+                    DrawSamurai(XaiverSamuraiQuickOption.BufferCombo, "強制墊刀", "連段即將到期且不會覆蓋已有的閃時，先完成該段；不打斷回返或瀕臨到期的奧義。");
+                    DrawSkills("照破", "允許使用照破。", 16487);
+                    DrawSkills("震天", "允許必殺劍・震天。", 7490);
+                    DrawSkills("燕飛", "允許離開近戰距離時使用燕飛，仍保護待回返技能。", 7486);
+                    DrawArea();
+                    DrawSamurai(XaiverSamuraiQuickOption.AoeQuickIaijutsu, "AOE疾閃", "群體模式時，若奧義不會到期且已確認兩閃，優先使用對應的群體居合。");
                 }
             }
             finally { ImGui.EndTable(); }
@@ -80,7 +130,7 @@ internal sealed class JobCombatOptionsWindow : Window
         if (pvp) ImGui.TextDisabled("PvP 區域不套用或更改 PvE 戰鬥選項。");
         else if (supported == XaiverJobCombatOption.None) ImGui.TextDisabled("登入並切換至支援的戰鬥職業。");
 
-        if (row == Machinist && rotation.ActiveJob == row && rotation.PendingAreaMode is not null)
+        if (rotation.ActiveJob == row && rotation.PendingAreaMode is not null)
             ImGui.TextDisabled("群體模式將在目前技能序列結束後套用。");
 
         void DrawOption(XaiverJobCombatOption option, string label, string description)
@@ -89,6 +139,23 @@ internal sealed class JobCombatOptionsWindow : Window
             if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, options, option),
                     enabledForJob && !pvp, enabledForJob ? description : "目前職業不支援這個選項。"))
                 options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
+        }
+
+        void DrawArea()
+        {
+            var area = rotation.AreaPreferenceFor(configuration, row);
+            if (DrawButton("job-area", "AOE", area, !pvp && configuration.RotationEnabledFor(row),
+                    "切換目前職業的單體／群體循環，不會改變選敵模式或重新啟動循環。"))
+                rotation.TrySetAreaPreference(configuration, row, !area);
+        }
+
+        void DrawSamurai(XaiverSamuraiQuickOption option, string label, string description)
+        {
+            var prior = configuration.SamuraiQuickOptions;
+            if (!DrawButton($"samurai-{option}", label, (prior & option) != 0, !pvp, description)) return;
+            configuration.SamuraiQuickOptions = XaiverSamuraiQuickPolicy.Toggle(prior, option);
+            Plugin.ClearActionHints();
+            configuration.Save();
         }
 
         void DrawSkills(string label, string description, params uint[] ids)
