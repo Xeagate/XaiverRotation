@@ -277,7 +277,7 @@ internal sealed class XaiverTimelineExecutor
             sequence.BackoffNativeReject(Environment.TickCount64);
             return Block(XaiverTimelineJournalState.Rejected, "遊戲未接受這次送出");
         }
-        Plugin.Trace.Accepted(step.Row, step.Label, Environment.TickCount64);
+        Plugin.Trace.Accepted(step.Row, step.Label, Environment.TickCount64, isItem: type == ActionType.Item);
         return true;
     }
 

@@ -21,6 +21,33 @@ internal static class XaiverActionTraceTests
         history.Clear();
         if (history.LatestAcceptedAt != 0 || history.NewestFirst().Count != 0) throw new Exception("Combat history leaked between sessions.");
         TestTimeline();
+        TestQueueObservation();
+    }
+
+    private static void TestQueueObservation()
+    {
+        XaiverActionTraceEntry[] history =
+        [
+            new(42, "Queued first", 4200),
+            new(12, "Item", 4100, IsItem: true),
+            new(42, "Same ability earlier", 3900),
+            new(14, "Prior weave", 3800),
+            new(40, "GCD", 3600),
+            new(11, "Previous window", 3400),
+            new(10, "Stale", 1),
+        ];
+        var used = XaiverQueueObservation.Submitted(history, 4300, 42);
+        if (used[0].Name != "Item" || used.Count(e => e.Row == 42) != 1 ||
+            XaiverQueueObservation.Submitted(history, 4300, 42, queuedIsItem: true)[0].Name != "Queued first" ||
+            XaiverQueueObservation.Submitted(history, 5300, 42)[0].Name != "Queued first" ||
+            XaiverQueueObservation.Submitted(history, 12000, 0).Any(e => e.Row == 10))
+            throw new Exception("Native queue must not be reported as completed or mask a previous occurrence.");
+        bool IsAbility(uint row) => row != 40;
+        var window = XaiverQueueObservation.Weaves(used, 4300, .8f, IsAbility);
+        if (!window.Select(e => e.Row).SequenceEqual(new uint[] { 14, 42 }) ||
+            XaiverQueueObservation.Weaves(used, 4300, null, IsAbility).Count != 0 ||
+            XaiverQueueObservation.Weaves(used, 4300, float.NaN, IsAbility).Count != 0)
+            throw new Exception("Weave tiles must contain only this GCD's accepted ability records in order.");
     }
 
     private static void TestTimeline()

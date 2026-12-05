@@ -1,6 +1,6 @@
 namespace XaiverRotation.Engine;
 
-public readonly record struct XaiverActionTraceEntry(uint Row, string Name, long Tick);
+public readonly record struct XaiverActionTraceEntry(uint Row, string Name, long Tick, bool IsItem = false);
 
 public sealed class XaiverActionTrace
 {
@@ -23,11 +23,11 @@ public sealed class XaiverActionTrace
         LatestAcceptedAt = 0;
     }
 
-    public void Accepted(uint row, string name, long now)
+    public void Accepted(uint row, string name, long now, bool isItem = false)
     {
         if (row == 0 || string.IsNullOrWhiteSpace(name)) return;
         if (entries.Count == capacity) entries.Dequeue();
-        var entry = new XaiverActionTraceEntry(row, name, now);
+        var entry = new XaiverActionTraceEntry(row, name, now, isItem);
         entries.Enqueue(entry);
         LatestAcceptedAt = Math.Max(LatestAcceptedAt, now);
         onAccepted?.Invoke(entry);

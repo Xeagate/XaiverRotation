@@ -39,3 +39,20 @@ class QueueDiagnosticsWiringTests(unittest.TestCase):
         self.assertNotIn("private const uint", panel)
         for field in ("CardFill", "Border", "TileFill", "Label", "Value", "Attention", "UsedSlot"):
             self.assertIn(f"palette.{field}", panel)
+
+    def test_dashboard_distinguishes_native_queue_timeline_candidate_and_submitted_trace(self):
+        panel = (SRC / "DalamudPlugin/XaiverQueuePanel.cs").read_text()
+        for field in ("manager->QueuedActionId", "manager->QueuedActionType", "Plugin.Trace.NewestFirst()",
+                      "XaiverQueueObservation.Weaves", "最近已送出", "下一招・遊戲佇列", "下一招・時間軸",
+                      "下一招・循環候選", "draw.AddImage"):
+            self.assertIn(field, panel)
+        selection = panel.split("(string Label, DisplayAction? Skill) next =", 1)[1].split("var observed", 1)[0]
+        self.assertLess(selection.index("timing.NativeQueued"), selection.index("upcoming is"))
+        self.assertLess(selection.index("upcoming is"), selection.index("candidate is"))
+
+    def test_press_visual_uses_submission_event_not_queue_or_hint(self):
+        panel = (SRC / "DalamudPlugin/XaiverQueuePanel.cs").read_text()
+        self.assertIn("with { SubmittedAt = entry.Tick };", panel)
+        self.assertEqual(panel.count("with { SubmittedAt"), 1)
+        self.assertIn("submittedAt is { } tick && Plugin.ShowsSkillPressFeedback", panel)
+        self.assertIn("XaiverSkillPressFrame.Sample(Environment.TickCount64, tick)", panel)

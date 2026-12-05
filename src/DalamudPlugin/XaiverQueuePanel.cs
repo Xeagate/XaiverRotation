@@ -1,8 +1,12 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Interface.Textures;
+using GameAction = Lumina.Excel.Sheets.Action;
+using GameItem = Lumina.Excel.Sheets.Item;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using XaiverRotation.Engine;
 
@@ -11,7 +15,12 @@ namespace Xaiver.Dalamud;
 /// <summary>A view of the current client/solver queues. Never advances or submits an action.</summary>
 internal static class XaiverQueuePanel
 {
-    private readonly record struct Timing(bool? NativeQueued, float? AnimationLock, float? GcdRemaining, float? Cycle);
+    private readonly record struct Timing(bool? NativeQueued, uint QueuedRow, ActionType QueuedType,
+        float? AnimationLock, float? GcdRemaining, float? Cycle, float? GcdElapsed);
+    private readonly record struct DisplayAction(uint Row, uint Icon, string Name, long? SubmittedAt = null)
+    {
+        public string Label => Row == 0 ? Name : $"{Name}　#{Row}";
+    }
     private const int MaxVisiblePending = 8;
     internal static void Draw(CombatAutoRotation rotation, XaiverAppearance appearance)
     {
@@ -25,7 +34,7 @@ internal static class XaiverQueuePanel
                     ("詠唱中", "—"), ("動畫鎖", "—"), ("循環模式", "—"), ("GCD", "—"),
                     ("下一步動作", "—"), ("最近判定", "目前無法讀取 PvE 狀態")]),
                 () => ImGui.TextDisabled("目前無法讀取技能佇列。"),
-                () => DrawWeaveWindow(palette, default, false, null));
+                () => DrawWeaveWindow(palette, default, false, null, [], null, ("下一招", null)));
             return;
         }
 
@@ -45,9 +54,25 @@ internal static class XaiverQueuePanel
                 .Select(d => (XaiverRotationDiagnostic?)d).FirstOrDefault()
             : null;
 
+        var queued = timing.NativeQueued == true ? ReadDisplay(timing.QueuedType, timing.QueuedRow) : (DisplayAction?)null;
+        var upcoming = pending > 0 ? executor.PeekPending(0) : null;
+        (string Label, DisplayAction? Skill) next = timing.NativeQueued == true ? ("下一招・遊戲佇列", queued)
+            : upcoming is { } scheduled ? ("下一招・時間軸", ReadDisplay(
+                scheduled.Kind == XaiverOpenerActionKind.Item ? ActionType.Item : ActionType.Action, scheduled.Row, scheduled.Label))
+            : candidate is { } suggestion ? ("下一招・循環候選", ReadDisplay(ActionType.Action, suggestion.Row, suggestion.Label))
+            : ("下一招", null);
+        var observed = activeForJob && (combat || openerActive);
+        var submitted = observed ? XaiverQueueObservation.Submitted(Plugin.Trace.NewestFirst(), now,
+            timing.NativeQueued == true && timing.QueuedType is ActionType.Action or ActionType.Item ? timing.QueuedRow : 0,
+            queuedIsItem: timing.QueuedType == ActionType.Item) : [];
+        var weaves = XaiverQueueObservation.Weaves(submitted, now, timing.GcdElapsed, IsAbility)
+            .Select(SubmittedDisplay).ToArray();
+        var last = submitted.Count > 0 ? SubmittedDisplay(submitted[0]) : (DisplayAction?)null;
+        int? observedCount = openerActive ? executor.ConfirmedWeaves : observed && !Plugin.IsTraining ? weaves.Length : null;
+
         void Decision() => DrawDecision(palette, rotation, combat, countdown, player.IsCasting, timing, candidate, diagnostic, openerActive);
-        void Queue() => DrawPending(palette, timing.NativeQueued, executor, pending);
-        void Window() => DrawWeaveWindow(palette, timing, player.IsCasting, openerActive ? executor.ConfirmedWeaves : null);
+        void Queue() => DrawPending(palette, timing.NativeQueued, queued, executor, pending);
+        void Window() => DrawWeaveWindow(palette, timing, player.IsCasting, observedCount, weaves, last, next);
 
         DrawLayout(pending + (timing.NativeQueued == true ? 1 : 0), palette, Decision, Queue, Window);
     }
@@ -62,7 +87,7 @@ internal static class XaiverQueuePanel
         var line = em * 2f + ImGui.GetStyle().ItemSpacing.Y + 2f;
         var decisionHeight = em * 5f + decisionRows * line;
         var queueHeight = em * 7.5f + Math.Min(pending ?? 0, MaxVisiblePending) * line;
-        var windowHeight = em * 15f;
+        var windowHeight = em * 22f;
 
         void Left() => Card(palette, "XaiverQueueDecisionCard", "判定鏈", decisionHeight, decision);
         void Right()
@@ -175,12 +200,13 @@ internal static class XaiverQueuePanel
         finally { ImGui.EndTable(); }
     }
 
-    private static void DrawPending(XaiverQueuePalette palette, bool? nativeQueued, XaiverTimelineExecutor executor, int pending)
+    private static void DrawPending(XaiverQueuePalette palette, bool? nativeQueued, DisplayAction? queued,
+        XaiverTimelineExecutor executor, int pending)
     {
         if (nativeQueued == false && pending == 0)
             ImGui.TextUnformatted("目前沒有待執行的動作。");
         else if (nativeQueued == true)
-            Pair(palette, "遊戲原生佇列", "有一項待遊戲處理");
+            DrawActionLine(palette, "遊戲原生佇列", queued);
         else if (nativeQueued is null)
             ImGui.TextDisabled("未取得遊戲原生佇列。");
 
@@ -195,14 +221,71 @@ internal static class XaiverQueuePanel
                 XaiverOpenerActionKind.Item => "物品",
                 _ => "技能",
             };
-            Pair(palette, $"{i + 1}. {when}・{kind}", $"{UiZhTw.Label(action.Label)}　#{action.Row}");
+            DrawActionLine(palette, $"{i + 1}. {when}・{kind}", ReadDisplay(
+                action.Kind == XaiverOpenerActionKind.Item ? ActionType.Item : ActionType.Action, action.Row, action.Label));
         }
         if (pending > MaxVisiblePending) ImGui.TextDisabled($"另有 {pending - MaxVisiblePending} 項。");
         ImGui.TextDisabled("即時循環候選不是已排入的技能。");
     }
 
-    private static void DrawWeaveWindow(XaiverQueuePalette palette, Timing timing, bool casting, int? confirmed)
+    private static bool IsAbility(uint id) =>
+        Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(id, out var row) &&
+        !row.IsPvP && row.ActionCategory.RowId == 4;
+
+    private static DisplayAction SubmittedDisplay(XaiverActionTraceEntry entry) =>
+        ReadDisplay(entry.IsItem ? ActionType.Item : ActionType.Action, entry.Row, entry.Name)
+            with { SubmittedAt = entry.Tick };
+
+    private static DisplayAction ReadDisplay(ActionType type, uint id, string? fallback = null)
     {
+        if (id == 0) return new(0, 0, "未取得技能名稱");
+        if (type == ActionType.Action && Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(id, out var action))
+            return new(id, (uint)action.Icon, UiZhTw.Label(fallback ?? XaiverLocalActionRows.DisplayName(action)));
+        if (type == ActionType.Item)
+        {
+            // Queued items can carry the HQ marker. Keep the reported ID in the UI.
+            var baseId = id is >= 1_000_000 and < 2_000_000 ? id - 1_000_000 : id;
+            if (Plugin.DataManager.GetExcelSheet<GameItem>().TryGetRow(baseId, out var item))
+                return new(id, (uint)item.Icon, UiZhTw.Label(fallback ?? item.Name.ToString()));
+        }
+        return new(id, 0, fallback is not null ? UiZhTw.Label(fallback) : "未取得技能名稱");
+    }
+
+    private static void DrawActionLine(XaiverQueuePalette palette, string heading, DisplayAction? action)
+    {
+        if (action is { Icon: > 0 } skill &&
+            Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(skill.Icon), out var texture) &&
+            texture.TryGetWrap(out var image, out _))
+        {
+            var size = ImGui.GetFrameHeight();
+            var start = ImGui.GetCursorScreenPos();
+            ImGui.Dummy(new Vector2(size));
+            DrawPressIcon(ImGui.GetWindowDrawList(), image.Handle, start, size, skill.SubmittedAt);
+            ImGui.SameLine();
+        }
+        Pair(palette, heading, action?.Label ?? "—");
+    }
+
+    // The animation is visual only. Pending and candidate records never carry a submission tick.
+    private static void DrawPressIcon(ImDrawListPtr draw, ImTextureID image, Vector2 at, float side, long? submittedAt)
+    {
+        var frame = submittedAt is { } tick && Plugin.ShowsSkillPressFeedback
+            ? XaiverSkillPressFrame.Sample(Environment.TickCount64, tick) : default;
+        var inset = new Vector2(side * .06f * frame.Press);
+        var press = new Vector2(0, side * .045f * frame.Press);
+        draw.AddImage(image, at + inset + press, at + new Vector2(side) - inset + press);
+        if (frame.Flash > 0)
+        {
+            var color = (uint)(175f * frame.Flash) << 24 | 0x00FFFFFFu;
+            draw.AddRect(at, at + new Vector2(side), color, 4f, ImDrawFlags.RoundCornersAll, 1.4f);
+        }
+    }
+
+    private static void DrawWeaveWindow(XaiverQueuePalette palette, Timing timing, bool casting, int? confirmed,
+        IReadOnlyList<DisplayAction> weaves, DisplayAction? last, (string Label, DisplayAction? Skill) next)
+    {
+        DrawActionLine(palette, "最近已送出", last);
+        DrawActionLine(palette, next.Label, next.Skill);
         var cycleActive = timing.Cycle is { } && timing.GcdRemaining is > .05f;
         var shortCycle = timing.Cycle is { } cycle && XaiverWeaveBudget.IsShortCycle(cycle);
         var slots = shortCycle ? 1 : 2;
@@ -220,6 +303,24 @@ internal static class XaiverQueuePanel
             var used = cycleActive && confirmed is { } count && i < count;
             draw.AddRectFilled(pos, pos + slotSize, (used ? palette.UsedSlot : palette.TileFill).ToAbgr(), em * .65f);
             draw.AddRect(pos, pos + slotSize, palette.Border.ToAbgr(), em * .65f);
+            if (cycleActive && i < weaves.Count)
+            {
+                var skill = weaves[i];
+                if (skill.Icon != 0 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(skill.Icon), out var texture) &&
+                    texture.TryGetWrap(out var image, out _))
+                {
+                    var inset = em * .35f;
+                    var iconStart = pos + new Vector2(inset, (slotSize.Y - slotSize.X) * .5f + inset);
+                    DrawPressIcon(draw, image.Handle, iconStart, slotSize.X - 2 * inset, skill.SubmittedAt);
+                }
+                else draw.AddText(pos + new Vector2(em * .3f, em * 1.6f), palette.Value.ToAbgr(), $"#{skill.Row}");
+                if (ImGui.IsMouseHoveringRect(pos, pos + slotSize))
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.TextUnformatted(skill.Label);
+                    ImGui.EndTooltip();
+                }
+            }
         }
         ImGui.Dummy(new Vector2(width, slotSize.Y));
         ImGui.Dummy(new Vector2(1, em * .35f));
@@ -242,7 +343,8 @@ internal static class XaiverQueuePanel
                 XaiverWeaveCheck.WouldClipGcd => "剩餘時間不足",
                 _ => "無法確認",
             });
-        else ImGui.TextDisabled("格數為估計容量；未取得即時循環插技計數。");
+        else ImGui.TextDisabled("格數為估計容量；未取得插技紀錄。");
+        ImGui.TextDisabled("只計入 Xaiver 已送出的能力技，不代表命中。");
     }
 
     private static unsafe Timing ReadTiming()
@@ -251,14 +353,17 @@ internal static class XaiverQueuePanel
         if (manager == null) return default;
         float? lockSeconds = float.IsFinite(manager->AnimationLock) && manager->AnimationLock >= 0
             ? manager->AnimationLock : null;
+        var queued = manager->ActionQueued;
+        var timing = new Timing(queued, queued ? manager->QueuedActionId : 0,
+            queued ? manager->QueuedActionType : default, lockSeconds, null, null, null);
         var gcd = manager->GetRecastGroupDetail(57);
-        if (gcd == null) return new(manager->ActionQueued, lockSeconds, null, null);
-        if (!gcd->IsActive) return new(manager->ActionQueued, lockSeconds, 0f, null);
+        if (gcd == null) return timing;
+        if (!gcd->IsActive) return timing with { GcdRemaining = 0f };
         var total = gcd->Total;
         var elapsed = gcd->Elapsed;
         if (!float.IsFinite(total) || total <= 0 || !float.IsFinite(elapsed) || elapsed < 0)
-            return new(manager->ActionQueued, lockSeconds, null, null);
-        return new(manager->ActionQueued, lockSeconds, Math.Clamp(total - elapsed, 0f, total), total);
+            return timing;
+        return timing with { GcdRemaining = Math.Clamp(total - elapsed, 0f, total), Cycle = total, GcdElapsed = elapsed };
     }
 
     private static void Pair(XaiverQueuePalette palette, string label, string value)
