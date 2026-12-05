@@ -173,9 +173,22 @@ internal sealed class FloatingControlWindow : Window
 
     private bool DrawCompactIcon(XaiverFloatingLayout layout)
     {
-        var scale = layout.Scale;
-        var clicked = Pill("##CompactExpand", layout.CompactIconWidth, layout.HeaderHeight, scale, out var center);
+        var start = ImGui.GetCursorScreenPos();
+        var hitSize = new Vector2(layout.CompactIconWidth, layout.HeaderHeight);
+        var clicked = ImGui.InvisibleButton("##CompactExpand", hitSize);
         CaptureHeaderDrag();
+
+        // The square art uses the same hit area as before; the visible border follows
+        // its edges without clipping the corners or intruding into the mode rail.
+        var center = start + hitSize * .5f;
+        var halfArtwork = new Vector2(layout.CompactArtworkSide * .5f);
+        var availableInset = Math.Max(0, (Math.Min(hitSize.X, hitSize.Y) - layout.CompactArtworkSide) * .5f);
+        var halfFrame = halfArtwork + new Vector2(Math.Min(1.5f * layout.Scale, availableInset));
+        var draw = ImGui.GetWindowDrawList();
+        var rim = ImGui.IsItemHovered() || ImGui.IsItemFocused() ? Lavender : Gold;
+        draw.AddRectFilled(center - halfFrame, center + halfFrame, rim);
+        draw.AddRectFilled(center - halfArtwork, center + halfArtwork,
+            Palette(0xFF281A2Au, appearance.Look.SecondaryBackground, 1));
         DrawArtwork(center, layout.CompactArtworkSide);
         if (ImGui.IsItemHovered())
             Tooltip(configuration.FloatingControlLocked ? "點擊圖示展開；右鍵可開啟設定。" :

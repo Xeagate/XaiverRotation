@@ -71,7 +71,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("appearance.Look.Accent.ToAbgr()), PageLabel(page)", menu)
         self.assertIn("UiZhTw.Label(job.Code)", menu)
         self.assertIn("return (0, Pages[OverviewPage].Name, null)", menu)
-        self.assertIn("var endX = max.X - 5", row)
+        self.assertIn("var endX = max.X - gap", row)
         self.assertIn("Pages[index].Name.Contains(term, StringComparison.OrdinalIgnoreCase)", menu)
         self.assertIn("draw.AddImage", row)
         setting = menu.index('ImGui.Button("插件設定", new Vector2(-1, 0))')
@@ -105,3 +105,18 @@ class JobCombatWindow(unittest.TestCase):
         self.assertNotIn('("診斷",', pages)
         self.assertIn("case ActionsPage: DrawActions();", source)
         self.assertIn("case DiagnosticsPage: DrawDiagnostics();", source)
+
+
+    def test_overview_badge_draws_icon_before_english_abbreviation_with_measured_space(self):
+        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        badge = menu.split("private void DrawCurrentJobBadge(", 1)[1].split("private void DrawOverview()", 1)[0]
+        self.assertIn("ClientLanguage.English", menu)
+        self.assertIn("code = englishJob.Abbreviation.ToString();", menu)
+        self.assertIn("ImGui.CalcTextSize(jobCode).X", menu)
+        self.assertIn("overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize", menu)
+        self.assertIn("ImGui.GetTextLineHeight() * 1.25f", menu)
+        self.assertIn("if (textMin.X < labelEnd) return;", badge)
+        self.assertIn("textMin.X - iconSize - (hasCode ? gap : 0)", badge)
+        self.assertIn("iconMin.X >= labelEnd", badge)
+        self.assertLess(badge.index("draw.AddImage"), badge.index("if (hasCode)"))
+        self.assertIn("draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobCode!);", badge)

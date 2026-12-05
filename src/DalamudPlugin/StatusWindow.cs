@@ -1,3 +1,4 @@
+using Dalamud.Game;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -51,7 +52,7 @@ internal sealed class StatusWindow : Window
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃"),
         ("職能診斷", "進階資料 連線 回歸 ACR"),
-        ("快捷列巨集", "熱鍵 快捷鍵 快捷指令 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗"),
+        ("快捷指令", "熱鍵 快捷鍵 快捷列巨集 巨集 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
         ("職業循環求解器", "PvE PvP 競技 職業參考 技能 唯讀 情境 演練 離線 模擬 PVE_AI"),
     ];
@@ -97,8 +98,15 @@ internal sealed class StatusWindow : Window
             var (jobRow, jobName, jobCode) = CurrentOverviewJob();
             string PageLabel(int index) => index == OverviewPage ? jobName : Pages[index].Name;
             bool MatchesPage(int index) => Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null);
-            var maxLabelWidth = MathF.Max(ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X, ImGui.CalcTextSize(jobName).X);
-            var navWidth = MathF.Max(148, maxLabelWidth + 64f);
+            var overviewWidth = ImGui.CalcTextSize(jobName).X;
+            var maxLabelWidth = MathF.Max(ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X, overviewWidth);
+            var style = ImGui.GetStyle();
+            var badgeWidth = jobRow == 0 ? 0 : JobBadgeIconSize() + 3 * JobBadgeGap() +
+                (string.IsNullOrEmpty(jobCode) ? 0 : ImGui.CalcTextSize(jobCode).X);
+            // Set aside space for the two independent labels, padding and a possible
+            // vertical scrollbar when the main window is short.
+            var overviewWithBadge = overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize;
+            var navWidth = MathF.Max(148, MathF.Max(maxLabelWidth + 64f, overviewWithBadge));
             var showNavigation = XaiverWindowSurface.BeginRegion("XaiverNavigation", new Vector2(navWidth, 0), false,
                 0.55f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr());
             if (showNavigation)
@@ -118,7 +126,7 @@ internal sealed class StatusWindow : Window
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
-                if (ImGui.Button("開啟戰鬥時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();
+                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();
                 DrawSidebarFooter();
             }
             ImGui.EndChild();
@@ -272,7 +280,10 @@ internal sealed class StatusWindow : Window
 
         var classJob = player.ClassJob;
         var job = XaiverRoleLab.Find(classJob.RowId);
-        var code = job.Code ?? classJob.Value.Abbreviation.ToString();
+        var code = job.Code;
+        if (code is null && Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>(ClientLanguage.English)
+                .TryGetRow(classJob.RowId, out var englishJob))
+            code = englishJob.Abbreviation.ToString();
         var name = job.Code is not null ? UiZhTw.Label(job.Code) : classJob.Value.Name.ToString();
         return (classJob.RowId, string.IsNullOrWhiteSpace(name) ? Pages[OverviewPage].Name : name, code);
     }
@@ -290,33 +301,47 @@ internal sealed class StatusWindow : Window
     private void Nav(int index, string label, uint jobRow, string? jobCode)
     {
         var height = MathF.Max(26f, ImGui.GetTextLineHeight() + 6f);
+        if (index == OverviewPage && jobRow != 0)
+            height = MathF.Max(height, JobBadgeIconSize() + JobBadgeGap());
         if (ImGui.Selectable($"{label}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
             page = index;
         if (index == OverviewPage && jobRow != 0)
             DrawCurrentJobBadge(jobRow, label, jobCode);
     }
 
+    private static float JobBadgeIconSize() => ImGui.GetTextLineHeight() * 1.25f;
+    private static float JobBadgeGap() => MathF.Max(4f, ImGui.GetTextLineHeight() * .3f);
+
     private void DrawCurrentJobBadge(uint row, string label, string? jobCode)
     {
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
-        const float iconSize = 22f;
-        var endX = max.X - 5;
-        var top = (min.Y + max.Y - iconSize) / 2;
-        var iconMin = new Vector2(endX - iconSize, top);
+        var iconSize = JobBadgeIconSize();
+        var gap = JobBadgeGap();
+        var endX = max.X - gap;
+        var middleY = (min.Y + max.Y) * .5f;
+        // The Selectable bounds include half its item spacing around the visible row.
+        var labelEnd = min.X + ImGui.GetStyle().ItemSpacing.X * .5f + ImGui.CalcTextSize(label).X + gap;
+        var hasCode = !string.IsNullOrWhiteSpace(jobCode);
+        var codeSize = hasCode ? ImGui.CalcTextSize(jobCode!) : Vector2.Zero;
+        var textMin = new Vector2(endX - codeSize.X, middleY - codeSize.Y * .5f);
+        if (textMin.X < labelEnd) return;
+
+        var iconMin = new Vector2(textMin.X - iconSize - (hasCode ? gap : 0), middleY - iconSize * .5f);
+        var badgeStartX = textMin.X;
         var draw = ImGui.GetWindowDrawList();
-        // Draw separately so the entire row, including the icon, stays clickable.
-        if (Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
+        // Keep the full row clickable; the badge adds no separate ImGui item.
+        if (iconMin.X >= labelEnd && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
             texture.TryGetWrap(out var icon, out _))
-            draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
-        else if (!string.IsNullOrEmpty(jobCode))
         {
-            var textSize = ImGui.CalcTextSize(jobCode);
-            draw.AddText(new Vector2(endX - textSize.X, (min.Y + max.Y - textSize.Y) / 2),
-                appearance.Look.SecondaryLabel.ToAbgr(), jobCode);
+            draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
+            badgeStartX = iconMin.X;
         }
+        // Always draw the English label even when the texture is missing or still loading.
+        if (hasCode)
+            draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobCode!);
         var mouse = ImGui.GetMousePos();
-        if (ImGui.IsItemHovered() && mouse.X >= iconMin.X && mouse.X <= endX)
+        if (ImGui.IsItemHovered() && mouse.X >= badgeStartX && mouse.X <= endX)
         {
             ImGui.BeginTooltip();
             ImGui.TextUnformatted(label);
@@ -353,7 +378,7 @@ internal sealed class StatusWindow : Window
         }
         if (ImGui.CollapsingHeader("職業狀態與量譜"))
             DrawCombat();
-        if (ImGui.Button("查看快捷列巨集")) OpenShortcuts();
+        if (ImGui.Button("查看快捷指令")) OpenShortcuts();
         if (ImGui.CollapsingHeader("版本與相容性"))
             ImGui.TextWrapped("Dalamud API 15・預覽版。GitHub 建置通過不等於遊戲內驗收。");
     }

@@ -15,10 +15,10 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("Timeline.RecordAccepted(entry);", hook)
         self.assertIn("windowSystem.AddWindow(actionTimeline)", plugin)
         self.assertIn('case "timeline":', plugin)
-        self.assertNotIn('ImGui.Button("開啟戰鬥時間軸")', settings)
+        self.assertNotIn('ImGui.Button("Xaiver時間軸")', settings)
         nav = status.split("var showNavigation", 1)[1].split("DrawSidebarFooter();", 1)[0]
         self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();\n'
-                      '                if (ImGui.Button("開啟戰鬥時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();', nav)
+                      '                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) OpenTimeline?.Invoke();', nav)
         self.assertIn("statusWindow.OpenTimeline = () => actionTimeline.IsOpen = true;", plugin)
         update = plugin.split("private void OnFrameworkUpdate", 1)[1]
         self.assertLess(update.index("Timeline.ObserveCombat"), update.index("if (!autoRotation.IsEnabled)"))
