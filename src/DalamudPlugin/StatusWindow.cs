@@ -36,6 +36,8 @@ internal sealed class StatusWindow : Window
     internal System.Action? OpenSettings { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? OpenJobCombatOptions { get; set; }
+    internal System.Action? ToggleJobCombatOptions { get; set; }
+    internal System.Func<bool>? JobCombatOptionsVisible { get; set; }
     internal System.Action? ToggleHud { get; set; }
     internal System.Action? ToggleFloating { get; set; }
     private int page;
@@ -112,6 +114,10 @@ internal sealed class StatusWindow : Window
                 ImGui.Separator();
                 if (ImGui.Button("小型控制", new Vector2(-1, 0))) OpenControl?.Invoke();
                 if (ImGui.Button("懸浮窗", new Vector2(-1, 0))) ToggleFloating?.Invoke();
+                var combatOptionsOpen = JobCombatOptionsVisible?.Invoke() == true;
+                var combatOptionsLabel = combatOptionsOpen ? "戰技懸浮窗：開" : "戰技懸浮窗：關";
+                if (ImGui.Button($"{combatOptionsLabel}###XaiverSidebarJobCombatOptions", new Vector2(-1, 0)))
+                    ToggleJobCombatOptions?.Invoke();
                 if (ImGui.Button("技能 HUD", new Vector2(-1, 0))) ToggleHud?.Invoke();
                 if (ImGui.Button("開啟插件設定", new Vector2(-1, 0))) OpenSettings?.Invoke();
             }

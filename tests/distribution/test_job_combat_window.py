@@ -23,3 +23,16 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("lit ? .44f : .05f", window)
         for operation in ("UseAction", "ActionManager", "StartRotation", "FloatingControlVisible"):
             self.assertNotIn(operation, window)
+
+    def test_sidebar_shortcut_is_below_existing_float_and_tracks_real_visibility(self):
+        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
+        original = menu.index('ImGui.Button("懸浮窗", new Vector2(-1, 0))')
+        combat = menu.index("###XaiverSidebarJobCombatOptions", original)
+        hud = menu.index('ImGui.Button("技能 HUD",', original)
+        self.assertLess(original, combat)
+        self.assertLess(combat, hud)
+        self.assertIn('combatOptionsOpen ? "戰技懸浮窗：開" : "戰技懸浮窗：關"', menu)
+        self.assertIn("ToggleJobCombatOptions?.Invoke();", menu[combat:hud])
+        self.assertIn("statusWindow.ToggleJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = !jobCombatOptionsWindow.IsOpen;", plugin)
+        self.assertIn("statusWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;", plugin)
