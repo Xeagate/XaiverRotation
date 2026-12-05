@@ -228,7 +228,7 @@ public sealed class Plugin : IDalamudPlugin
 
         var command = new CommandInfo(OnCommand)
         {
-            HelpMessage = "開啟 XaiverRotation。/xaiver control：小型控制；/xaiver settings：插件設定；/xaiver jobs：職業選項；/xaiver toggle：快速啟停；/xaiver hud：技能顯示；/xaiver timeline：戰鬥時間軸；/xaiver hotkeys：快捷列巨集；/xaiver float：懸浮窗；/xaiver card：占星向手動選擇的焦點隊友發一張攻擊卡。"
+            HelpMessage = "開啟 XaiverRotation。/xaiver control：小型控制；/xaiver settings：插件設定；/xaiver jobs：職業選項；/xaiver manual：手動模式；/xaiver auto：自動模式；/xaiver toggle：快速啟停；/xaiver hud：技能顯示；/xaiver timeline：戰鬥時間軸；/xaiver hotkeys：快捷列巨集；/xaiver float：懸浮窗；/xaiver card：占星向手動選擇的焦點隊友發一張攻擊卡。"
         };
         var registered = CommandManager.AddHandler(CommandName, command);
         commandRegistration.ObserveRegistration(registered, command.Handler);
@@ -592,8 +592,12 @@ public sealed class Plugin : IDalamudPlugin
             case "hotkeys":
                 statusWindow.OpenShortcuts();
                 break;
+            case "manual":
             case "start":
                 StartRotation();
+                break;
+            case "auto":
+                StartRotation(automatic: true);
                 break;
             case "stop":
                 autoRotation.Stop();

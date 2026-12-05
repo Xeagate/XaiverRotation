@@ -216,7 +216,7 @@ internal sealed class SettingsWindow : Window
         ImGui.BulletText("變更角色、職業或區域會停止循環。");
         ImGui.BulletText("切換群體模式，不會更改選敵方式。");
         ImGui.BulletText("技能 HUD 單獨開啟不會啟動循環。");
-        ImGui.TextWrapped("快捷列巨集：/xaiver start、/xaiver stop、/xaiver toggle。");
+        ImGui.TextWrapped("快捷列巨集：/xaiver manual、/xaiver auto、/xaiver stop。");
     }
 
     private void DrawTargetSettings()
@@ -256,7 +256,10 @@ internal sealed class SettingsWindow : Window
 
     private void DrawShortcuts()
     {
-        ImGui.BulletText("/xaiver toggle：快速啟停循環");
+        ImGui.BulletText("/xaiver manual：手動模式，跟隨你選取的目標");
+        ImGui.BulletText("/xaiver auto：自動模式，依目前職業偏好選敵");
+        ImGui.BulletText("/xaiver stop：停止循環");
+        ImGui.BulletText("/xaiver toggle：快速啟停循環（舊巨集仍可用）");
         ImGui.BulletText("/xaiver jobs：職業與循環設定");
         ImGui.BulletText("/xaiver settings：插件設定");
         ImGui.BulletText("/xaiver control：小型控制");

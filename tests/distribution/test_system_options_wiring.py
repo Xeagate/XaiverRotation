@@ -52,3 +52,17 @@ class SystemOptionsWiringTests(unittest.TestCase):
         self.assertIn('case "toggle":\n                ToggleRotation();', plugin)
         self.assertIn("autoRotation.Stop();", plugin.split("private void ToggleRotation()", 1)[1])
         self.assertNotIn("UseAction", bar)
+
+    def test_manual_and_auto_hotbar_macros_route_to_explicit_modes(self):
+        status = self.read("StatusWindow.cs")
+        plugin = self.read("Plugin.cs")
+        self.assertIn('DrawShortcut("手動模式", "/xaiver manual")', status)
+        self.assertIn('DrawShortcut("自動模式", "/xaiver auto")', status)
+        self.assertNotIn('DrawShortcut("複製啟停指令", "/xaiver toggle")', status)
+        self.assertNotIn('DrawShortcut("複製啟動指令", "/xaiver start")', status)
+        self.assertIn("ImGui.SetClipboardText(command);", status)
+        self.assertIn('case "manual":\n            case "start":\n                StartRotation();', plugin)
+        self.assertIn('case "auto":\n                StartRotation(automatic: true);', plugin)
+        self.assertIn('case "toggle":\n                ToggleRotation();', plugin)
+        self.assertIn("private void StartRotation() => StartRotation(false);", plugin)
+        self.assertIn("autoRotation.Start(Configuration.AreaFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0), automatic);", plugin)

@@ -130,7 +130,7 @@ bool isExcavatorCandidate = adjusted == excavator && Plugin.AllowsSkill(chainSaw
 
 ## 4. 指令與介面
 
-`/xaiver` 開啟主視窗；`/xaiver toggle` 切換循環，`/xaiver start` 與 `/xaiver stop` 可供快捷列巨集使用。`/xaiver control` 開啟小型控制，`/xaiver float` 切換懸浮窗，`/xaiver hud` 只切換技能 HUD，`/xaiver timeline` 開啟時間軸，`/xaiver hotkeys` 開啟巨集頁。角色或環境不符時由會話檢查阻擋；不要從畫 UI 的函式送技能。
+`/xaiver` 開啟主視窗；快捷列巨集可使用 `/xaiver manual` 設為手動選敵、`/xaiver auto` 設為自動選敵，或 `/xaiver stop` 關閉。保留舊的 `/xaiver start`（手動）與 `/xaiver toggle`（啟停切換）。`/xaiver control` 開啟小型控制，`/xaiver float` 切換懸浮窗，`/xaiver hud` 只切換技能 HUD，`/xaiver timeline` 開啟時間軸，`/xaiver hotkeys` 開啟巨集頁。角色或環境不符時由會話檢查阻擋；不要從畫 UI 的函式送技能。
 
 技能開關按職業儲存，不影響玩家手動施放。介面使用繁體中文；技能顯示採用[台版官網譯名](FFXIV_SKILL_NAMES_ZH_TW.md)，不改技能 ID 或執行鍵。升級時須保留既有指令和設定鍵。
 

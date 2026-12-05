@@ -50,7 +50,7 @@ internal sealed class StatusWindow : Window
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃"),
         ("職能診斷", "進階資料 連線 回歸 ACR"),
-        ("快捷列巨集", "熱鍵 快捷鍵 指令 複製 toggle"),
+        ("快捷列巨集", "熱鍵 快捷鍵 指令 複製 手動 自動 manual auto toggle"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
         ("職業循環求解器", "PvE PvP 競技 職業參考 技能 唯讀 情境 演練 離線 模擬 PVE_AI"),
     ];
@@ -224,8 +224,8 @@ internal sealed class StatusWindow : Window
         {
             try
             {
-                DrawShortcut("複製啟停指令", "/xaiver toggle");
-                DrawShortcut("複製啟動指令", "/xaiver start");
+                DrawShortcut("手動模式", "/xaiver manual");
+                DrawShortcut("自動模式", "/xaiver auto");
                 DrawShortcut("複製停止指令", "/xaiver stop");
                 DrawShortcut("小型控制", "/xaiver control");
                 DrawShortcut("技能 HUD", "/xaiver hud");

@@ -19,7 +19,7 @@ Use the packaged `XaiverRotation/latest.zip` from the **XaiverRotation-Dalamud-A
 
 ## Controls
 
-- `/xaiver` opens the main window; `/xaiver start`, `/xaiver stop` and `/xaiver toggle` operate on the same PvE controller.
+- `/xaiver` opens the main window; `/xaiver manual` selects Manual mode (the existing `/xaiver start` is an alias), `/xaiver auto` selects Auto mode, and `/xaiver stop` and `/xaiver toggle` keep their existing behavior.
 - Manual selection follows the player's target. Auto mode ranks eligible already-engaged enemies without replacing the player's target. The rotation does not initiate combat or move the character.
 - `/xaiver control` opens compact controls, `/xaiver hud` toggles the action display and `/xaiver timeline` opens timeline planning and the combat record.
 - In **設定 → 通用**, practice mode shows suggestions without submitting actions. **設定 → 顯示** contains the color and translucent appearance settings.

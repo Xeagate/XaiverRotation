@@ -33,6 +33,8 @@ See the [21-job review and in-game test checklist](docs/XAIVER_21_JOB_REVIEW_ZH_
 | Command or setting | Purpose |
 | --- | --- |
 | `/xaiver` | Open the main window. Choose job presets, single-target or AoE mode, and individual action toggles. |
+| `/xaiver manual` | Select Manual mode and follow your selected target. The legacy `/xaiver start` command remains an alias. |
+| `/xaiver auto` | Select Auto mode using the current job's targeting preference. |
 | `/xaiver toggle` | Toggle the rotation. Manual targeting follows your selected target; Auto selects an eligible enemy already in combat. Selecting a mode out of combat does not initiate combat. |
 | `/xaiver control`, `/xaiver float` | Open the compact control panel or toggle the floating controls. |
 | `/xaiver hotkeys` | Open the hotbar macro page, with Start and Stop controls and copyable commands. |
