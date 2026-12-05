@@ -414,19 +414,19 @@ internal sealed class FloatingControlWindow : Window
             var min = ImGui.GetCursorScreenPos();
             var max = min + new Vector2(cellWidth, height);
             var mode = (XaiverFloatingMode)i;
-            if (ImGui.InvisibleButton(Modes[i] + "##Mode", new Vector2(cellWidth, height)))
+            var leftClicked = ImGui.InvisibleButton(Modes[i] + "##Mode", new Vector2(cellWidth, height));
+            var rightClicked = mode == XaiverFloatingMode.Auto && ImGui.IsItemClicked(ImGuiMouseButton.Right);
+            if (leftClicked && mode != selected)
             {
-                if (mode != selected)
-                {
-                    if (mode == XaiverFloatingMode.Off) rotation.Stop();
-                    else startRotation(mode == XaiverFloatingMode.Auto);
-                    selected = rotation.SelectedMode;
-                }
-                if (mode == XaiverFloatingMode.Auto && selected == XaiverFloatingMode.Auto && rotation.ActiveJob != 0)
-                {
-                    autoTargetPopupJob = rotation.ActiveJob;
-                    ImGui.OpenPopup(AutoTargetPopup);
-                }
+                if (mode == XaiverFloatingMode.Off) rotation.Stop();
+                else startRotation(mode == XaiverFloatingMode.Auto);
+                selected = rotation.SelectedMode;
+            }
+            if (rightClicked && Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId is uint job &&
+                rotation.MayConfigureAutoTarget(job))
+            {
+                autoTargetPopupJob = job;
+                ImGui.OpenPopup(AutoTargetPopup);
             }
             var highlight = mode == selected;
             DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, ImGui.IsItemHovered(), ImGui.IsItemFocused());
@@ -447,7 +447,7 @@ internal sealed class FloatingControlWindow : Window
             {
                 var help = mode switch
                 {
-                    XaiverFloatingMode.Auto => "點擊開啟選敵選單；可直接切換優先順序並啟用或關閉各項。",
+                    XaiverFloatingMode.Auto => "左鍵切換為自動；右鍵開啟選敵選單。",
                     XaiverFloatingMode.Manual => "進入 PvE 戰鬥後，對你選取的敵對目標施放循環技能。",
                     _ => "解除預備並停止自動施放循環技能。",
                 };
@@ -464,8 +464,7 @@ internal sealed class FloatingControlWindow : Window
         try
         {
             var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
-            if (!rotation.AutomaticTargeting || job == 0 || job != autoTargetPopupJob ||
-                rotation.ActiveJob != job || Plugin.ClientState.IsPvP)
+            if (job == 0 || job != autoTargetPopupJob || !rotation.MayConfigureAutoTarget(job))
             {
                 ImGui.CloseCurrentPopup();
                 return;

@@ -156,27 +156,28 @@ internal sealed class CombatAutoRotation
         return true;
     }
 
-    private bool MayChangeAutoTarget(uint job) =>
-        AutomaticTargeting && IsEnabled &&
+    internal bool MayConfigureAutoTarget(uint job) =>
         ReadArmContext(out var actor, requireAlive: false) is null && actor is not null &&
-        actor.ClassJob.RowId == job && (job, actor.GameObjectId, Plugin.ClientState.TerritoryType) == armed;
+        actor.ClassJob.RowId == job && (!IsEnabled || (job, actor.GameObjectId, Plugin.ClientState.TerritoryType) == armed);
 
     internal bool TrySetAutoTargetPriority(uint job, XaiverTargetPriority priority)
     {
-        if (!MayChangeAutoTarget(job) || !Plugin.TrySetAutoTargetPriorityFor(job, priority)) return false;
+        if (!MayConfigureAutoTarget(job) || !Plugin.TrySetAutoTargetPriorityFor(job, priority)) return false;
         RefreshAutoTargetSelection();
         return true;
     }
 
     internal bool TrySetAutoTargetOption(uint job, XaiverTargetPriority priority, bool enabled)
     {
-        if (!MayChangeAutoTarget(job) || !Plugin.TrySetAutoTargetOptionFor(job, priority, enabled)) return false;
+        if (!MayConfigureAutoTarget(job) || !Plugin.TrySetAutoTargetOptionFor(job, priority, enabled)) return false;
         RefreshAutoTargetSelection();
         return true;
     }
 
     private void RefreshAutoTargetSelection()
     {
+        // An inactive or manual rotation only saves the preference for later.
+        if (!AutomaticTargeting) return;
         // Re-evaluate via the ordinary selector, which still protects an active
         // Wildfire/mudra sequence and never retargets on a click itself.
         nextAutoSelection = 0;

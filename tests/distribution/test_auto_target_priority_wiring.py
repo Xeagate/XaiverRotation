@@ -8,10 +8,10 @@ PLUGIN = Path(__file__).resolve().parents[2] / "src/DalamudPlugin"
 class AutoTargetPriorityWiringTests(unittest.TestCase):
     def test_choice_reaches_existing_live_auto_selector_without_retaking_target(self):
         runtime = (PLUGIN / "PvE/CombatAutoRotation.cs").read_text()
-        method = runtime.split("private bool MayChangeAutoTarget(", 1)[1].split(
+        method = runtime.split("internal bool MayConfigureAutoTarget(", 1)[1].split(
             "private unsafe void ApplyPendingAreaMode", 1
         )[0]
-        self.assertIn("AutomaticTargeting && IsEnabled", method)
+        self.assertIn("if (!AutomaticTargeting) return;", method)
         self.assertIn("actor.ClassJob.RowId == job", method)
         self.assertIn("Plugin.TrySetAutoTargetPriorityFor(job, priority)", method)
         self.assertIn("Plugin.TrySetAutoTargetOptionFor(job, priority, enabled)", method)
@@ -41,16 +41,21 @@ class AutoTargetPriorityWiringTests(unittest.TestCase):
         floating = (PLUGIN / "FloatingControlWindow.cs").read_text()
         mode = floating.split("private void DrawModes(", 1)[1].split("private void DrawAutoTargetChoices(", 1)[0]
         menu = floating.split("private void DrawAutoTargetChoices(", 1)[1].split("private void DrawRailSegment(", 1)[0]
-        self.assertIn("if (mode != selected)", mode)
-        self.assertIn("mode == XaiverFloatingMode.Auto && selected == XaiverFloatingMode.Auto", mode)
-        self.assertIn("ImGui.OpenPopup(AutoTargetPopup);", mode)
-        self.assertLess(mode.index("if (mode != selected)"), mode.index("ImGui.OpenPopup(AutoTargetPopup);"))
+        self.assertIn("if (leftClicked && mode != selected)", mode)
+        self.assertIn("mode == XaiverFloatingMode.Auto && ImGui.IsItemClicked(ImGuiMouseButton.Right)", mode)
+        left = mode.split("if (leftClicked && mode != selected)", 1)[1].split("if (rightClicked", 1)[0]
+        right = mode.split("if (rightClicked", 1)[1].split("var highlight", 1)[0]
+        self.assertNotIn("ImGui.OpenPopup", left)
+        self.assertIn("startRotation(mode == XaiverFloatingMode.Auto)", left)
+        self.assertIn("ImGui.OpenPopup(AutoTargetPopup);", right)
+        self.assertNotIn("startRotation", right)
         self.assertIn("XaiverSettingsChoices.AutoTargetChoices", menu)
         self.assertIn("ImGui.Checkbox", menu)
         self.assertIn("rotation.TrySetAutoTargetOption(job, priority, enabled)", menu)
         self.assertIn("ImGui.BeginDisabled(!rowEnabled)", menu)
         self.assertIn("rotation.TrySetAutoTargetPriority(job, priority)", menu)
         self.assertIn("job != autoTargetPopupJob", menu)
+        self.assertIn("rotation.MayConfigureAutoTarget(job)", menu)
         config = (PLUGIN / "Configuration.cs").read_text()
         self.assertIn("AutoTargetOptionsByJob[job] = updated", config)
         self.assertIn("XaiverAutoTargetPolicy.Effective(TargetOptionsFor(job)", config)
