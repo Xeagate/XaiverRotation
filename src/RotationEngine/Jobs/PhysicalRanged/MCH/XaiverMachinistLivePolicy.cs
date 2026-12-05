@@ -65,6 +65,11 @@ public static class XaiverMachinistLivePolicy
         return XaiverMachinistBurstDecision.ContinueNormalWeave;
     }
 
+    public static bool ShouldTryPriorityOpeningSaw(XaiverMachinistQuickOption options,
+        XaiverMachinistOpener step, bool sawAlreadyUsed) =>
+        (options & XaiverMachinistQuickOption.PreferSaw) != 0 &&
+        step == XaiverMachinistOpener.AirAnchor && !sawAlreadyUsed;
+
     public static bool PreferQuickSaw(XaiverMachinistQuickOption options, bool opening, bool overheated,
         bool reassembled, bool protectsBattery, bool fullMetalPending, float fullMetalSeconds, XaiverBurstPhase phase) =>
         (options & XaiverMachinistQuickOption.PreferSaw) != 0 && !opening && !overheated && !reassembled &&
@@ -236,8 +241,13 @@ public static class XaiverMachinistLivePolicy
             ? XaiverMachinistOpener.Drill : XaiverMachinistOpener.AirAnchor;
     }
 
-    public static XaiverMachinistOpener AdvanceOpener(XaiverMachinistOpener step, bool actionAccepted) =>
-        actionAccepted ? XaiverInCombatOpener.NextMachinist(step) : XaiverMachinistOpener.Done;
+    public static XaiverMachinistOpener AdvanceOpener(XaiverMachinistOpener step, bool actionAccepted,
+        bool sawAlreadyUsed = false)
+    {
+        if (!actionAccepted) return XaiverMachinistOpener.Done;
+        var next = XaiverInCombatOpener.NextMachinist(step);
+        return sawAlreadyUsed && next == XaiverMachinistOpener.ChainSaw ? XaiverMachinistOpener.Excavator : next;
+    }
 
     public static bool WaitForOpenerExcavator(XaiverMachinistOpener step, bool toolEnabled,
         bool pendingChainSawOrObservedProc, long waitedMilliseconds) =>

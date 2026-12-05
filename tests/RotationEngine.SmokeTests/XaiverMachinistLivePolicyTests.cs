@@ -283,6 +283,21 @@ internal static class XaiverMachinistLivePolicyTests
             opener = XaiverMachinistLivePolicy.AdvanceOpener(opener, true);
             if (opener != expected) throw new Exception("MCH opener tool order regressed.");
         }
+        var openerPreferSaw = XaiverMachinistQuickOption.PreferSaw;
+        var firstTool = XaiverMachinistOpener.AirAnchor;
+        if (!XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(openerPreferSaw, firstTool, false) ||
+            XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(openerPreferSaw, firstTool, true) ||
+            XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(XaiverMachinistQuickOption.None, firstTool, false) ||
+            XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(openerPreferSaw, XaiverMachinistOpener.Drill, false) ||
+            XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(openerPreferSaw, XaiverMachinistOpener.Done, false))
+            throw new Exception("Saw may only replace the first opener GCD when enabled and not already accepted.");
+        var afterAir = XaiverMachinistLivePolicy.AdvanceOpener(firstTool, true, sawAlreadyUsed: true);
+        var afterDrill = XaiverMachinistLivePolicy.AdvanceOpener(afterAir, true, sawAlreadyUsed: true);
+        if (afterAir != XaiverMachinistOpener.Drill || afterDrill != XaiverMachinistOpener.Excavator ||
+            XaiverMachinistLivePolicy.AdvanceOpener(afterAir, true, sawAlreadyUsed: false) != XaiverMachinistOpener.ChainSaw ||
+            XaiverMachinistLivePolicy.AdvanceOpener(afterDrill, true, sawAlreadyUsed: true) != XaiverMachinistOpener.Done)
+            throw new Exception("Priority Chain Saw must not duplicate the saw or change the unavailable-saw fallback.");
+
         var roomyBurst = XaiverBurstWindow.Forecast(90, 0);
         if (!XaiverMachinistLivePolicy.ShouldDeployQueen(roomyBurst, 90, false, 0, 100, false, 20) ||
             XaiverMachinistLivePolicy.ShouldDeployQueen(roomyBurst, 90, false, 0, 100, false, 10) ||

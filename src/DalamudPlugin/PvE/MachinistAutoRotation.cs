@@ -80,6 +80,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private long openerToolBlockedAt;
     private long queenPendingUntil;
     private XaiverMachinistOpener openerStep;
+    private bool openingSawUsed;
     internal XaiverMachinistOpener OpenerStep => openerStep;
     private XaiverBatteryPlan batteryPlan;
     private XaiverBatteryHorizon batteryHorizon;
@@ -149,6 +150,7 @@ internal sealed class MachinistAutoRotation : IRotation
             openerExcavatorAt = openerToolBlockedAt = 0;
             queenPendingUntil = 0;
             openerStep = XaiverMachinistOpener.Done;
+            openingSawUsed = false;
             batteryPlan = default;
             batteryHorizon = default;
             nextBatteryHorizonCheck = 0;
@@ -173,6 +175,7 @@ internal sealed class MachinistAutoRotation : IRotation
     {
         targetId = 0;
         openerStep = XaiverMachinistOpener.Done;
+        openingSawUsed = false;
         BurstStatus = "";
         Status = reason;
     }
@@ -186,6 +189,7 @@ internal sealed class MachinistAutoRotation : IRotation
             targetId = target.GameObjectId;
             // Never carry the committed opener or a pending per-target debuff to a new target.
             openerStep = XaiverMachinistOpener.Done;
+            openingSawUsed = false;
             openerToolBlockedAt = openerExcavatorAt = 0;
             wildfirePendingUntil = 0;
             wildfireObservedUntil = 0;
@@ -285,7 +289,9 @@ internal sealed class MachinistAutoRotation : IRotation
             XaiverBatteryPlanner.PreferExactCombo(robotWindow, gauge.Battery, CanCleanShot(manager, level, nextGcd));
         var preferQuickSaw = XaiverMachinistLivePolicy.PreferQuickSaw(Plugin.MachinistQuickOptions, opening,
             gauge.IsOverheated, reassembled, exactCombo || fillBeforeQueen, fullMetalPending, fullMetalSeconds, wildfire.Phase);
-        var sawNext = preferQuickSaw &&
+        var prioritizeOpeningSaw = XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(
+            Plugin.MachinistQuickOptions, openerStep, openingSawUsed);
+        var sawNext = (prioritizeOpeningSaw || preferQuickSaw) &&
             IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.ChainSaw, nextGcd);
         nextBatteryGain = exactCombo ? 10 : sawNext ? 20 : EstimateNextBatteryGain(manager, level, gauge.IsOverheated, fullMetalNow || fullMetalPending,
             nextGcd);
@@ -524,6 +530,19 @@ internal sealed class MachinistAutoRotation : IRotation
     private unsafe bool TryOpeningTool(ActionManager* manager, int level, long now)
     {
         if (openerStep == XaiverMachinistOpener.Done) return false;
+        // Only a native acceptance changes the opener. If the saw is unavailable,
+        // try the original first tool in the same GCD instead of idling.
+        if (XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(Plugin.MachinistQuickOptions, openerStep, openingSawUsed))
+        {
+            if (TrySawTool(manager, level, XaiverMachinistSawForm.ChainSaw))
+            {
+                openingSawUsed = true;
+                return true;
+            }
+            if (Plugin.IsTraining &&
+                Plugin.TrainingHint.Read(Environment.TickCount64) is { Row: ChainSawRow } hint && hint.Tick >= now)
+                return true;
+        }
         var accepted = openerStep switch
         {
             XaiverMachinistOpener.AirAnchor => TryUse(manager, "Hot Shot", "Air Anchor", targetId),
@@ -548,7 +567,7 @@ internal sealed class MachinistAutoRotation : IRotation
         }
         // Disabled or truly unavailable steps fall back without freezing the rotation.
         openerToolBlockedAt = 0;
-        openerStep = XaiverMachinistLivePolicy.AdvanceOpener(openerStep, accepted);
+        openerStep = XaiverMachinistLivePolicy.AdvanceOpener(openerStep, accepted, openingSawUsed);
         return accepted;
     }
 

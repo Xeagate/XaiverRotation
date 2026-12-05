@@ -116,7 +116,7 @@ internal sealed class JobCombatOptionsWindow : Window
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "自保", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         if (row == Machinist)
         {
-            AddPreference(XaiverMachinistQuickOption.PreferSaw, "先打飛鋸", "在不打斷開場、爆發與即將到期技能時，優先使用迴轉飛鋸。");
+            AddPreference(XaiverMachinistQuickOption.PreferSaw, "先打飛鋸", "開場第一個 GCD 優先施放迴轉飛鋸；未就緒時照原起手。戰鬥中仍保護即將到期的技能及爆發窗口。");
             AddSkills("機器人", "允許自動部署車式浮空砲塔及自走人偶后。", RobotRows);
             AddPreference(XaiverMachinistQuickOption.QuickBurst, "快速爆發", "搭配技能已就緒時，允許在較早且仍可安全插技的窗口上野火。");
             AddSkills("槍管加熱", "切換槍管加熱技能家族；同一技能鍵變化的全金屬爆發仍需符合原有判定。", 7414);
