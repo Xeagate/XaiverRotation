@@ -211,7 +211,7 @@ public sealed class Plugin : IDalamudPlugin
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
         jobCombatOptionsWindow.IsOpen = Configuration.JobCombatOptionsVisible;
-        statusWindow.OpenJobCombatOptions = () => SetJobCombatOptionsVisible(true);
+        statusWindow.ToggleJobCombatOptions = () => SetJobCombatOptionsVisible(!jobCombatOptionsWindow.IsOpen);
         settingsWindow.ChangeJobCombatOptionsVisible = SetJobCombatOptionsVisible;
         settingsWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;
         settingsWindow.SetFloating = SetFloating;

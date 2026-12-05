@@ -12,7 +12,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("windowSystem.AddWindow(jobCombatOptionsWindow);", plugin)
         self.assertIn("windowSystem.AddWindow(floatingControl);", plugin)
         self.assertIn("settingsWindow.SetFloating = SetFloating;", plugin)
-        self.assertIn("statusWindow.OpenJobCombatOptions = () => SetJobCombatOptionsVisible(true);", plugin)
+        self.assertIn("statusWindow.ToggleJobCombatOptions = () => SetJobCombatOptionsVisible(!jobCombatOptionsWindow.IsOpen);", plugin)
         self.assertIn("!floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen", plugin)
         framework_update = plugin.split("private void OnFrameworkUpdate", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
         self.assertNotIn("jobCombatOptionsWindow", framework_update)
