@@ -47,10 +47,16 @@ internal sealed class XaiverPvpPanel
     private PvpRow[] Rows(uint job)
     {
         if (cache.TryGetValue(job, out var rows)) return rows;
+        var clientSheet = Plugin.DataManager.GetExcelSheet<GameAction>();
         rows = Plugin.DataManager.GetExcelSheet<GameAction>(ClientLanguage.English)
             .Where(a => a.Icon != 0 && !a.Name.IsEmpty && XaiverPvpCatalog.AllowsAction(job,
                 new(a.RowId, a.IsPvP, a.IsPlayerAction, a.ClassJob.RowId)))
-            .Select(a => new PvpRow(a.RowId, UiZhTw.PvpLabel(a.Name.ToString())))
+            .Select(a =>
+            {
+                var clientName = clientSheet.TryGetRow(a.RowId, out var local) && local.IsPvP && !local.Name.IsEmpty
+                    ? local.Name.ToString() : null;
+                return new PvpRow(a.RowId, UiZhTw.PvpLabel(a.Name.ToString(), clientName));
+            })
             .OrderBy(a => a.Row).ToArray();
         cache[job] = rows;
         return rows;

@@ -50,6 +50,11 @@ public sealed class XaiverTimelinePlayback
 
     public bool Arm(XaiverTimelineContext context, bool alreadyInCombat, bool useBardSettings = false)
     {
+        if (Plan is { CanArm: false })
+        {
+            Status = "這份時間軸只有手動倒數清單，沒有可預備的播放內容。";
+            return false;
+        }
         if (alreadyInCombat || Plan is null || !context.IsValid || !Plan.Matches(context.Job, context.Territory))
         {
             Status = "無法預備：請先脫戰，並確認職業、副本和已載入規劃。";
@@ -130,7 +135,12 @@ public sealed class XaiverTimelinePlayback
             var cue = item;
             if (!fired.Add(cue.Key)) continue;
             // No burst of late prompts or setting changes after a stall, late cast detection, or resync.
-            if (Elapsed - cue.At > 1800) continue;
+            if (Elapsed - cue.At > 1800)
+            {
+                Journal.Record(new($"cue:{cue.Key}", cue.Label, cue.At, Elapsed,
+                    XaiverTimelineJournalState.Expired, "觀察時間已超過提示時限，未補發。", cue.ActionId));
+                continue;
+            }
             if (cue.SongDurations.HasValue)
             {
                 if (allowBardSettings) SongOverride = cue.SongDurations;

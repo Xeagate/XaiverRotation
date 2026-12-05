@@ -145,3 +145,9 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("draft.InsertFunctionalAnchor", editor)
         self.assertIn("XaiverTimelineDraft.ContainsNode(group, selection)", editor)
         self.assertIn("XaiverTimelineRuler.SpanMs(start, end)", editor)
+
+    def test_save_new_draft_never_overwrites_an_existing_file(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
+        self.assertIn('ImGui.Button("驗證並儲存新檔")', editor)
+        self.assertIn("new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)", editor)
+        self.assertNotIn("File.WriteAllText(path, snapshot", editor)

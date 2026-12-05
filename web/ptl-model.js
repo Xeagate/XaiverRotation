@@ -128,7 +128,7 @@
     if(!validName(d.title)&&!validName(d.Meta?.Name))errors.push('請填寫標題。');
     if(!num(d.durationSeconds)||d.durationSeconds<=0||d.durationSeconds>3600)errors.push('長度須大於 0，不超過 3600 秒。');
     if(!validScope(d.Meta?.JobId)||!validScope(d.Meta?.TerritoryId))errors.push('職業 ID 與區域 ID 須為非負整數。');
-    if(!d.opener?.length&&!d.events?.length)errors.push('至少需要一個提示或 GCD。');
+    if(!d.opener?.length&&!d.events?.length&&!d.countdown?.length)errors.push('至少需要一個提示、GCD 或倒數項目。');
     const run=d.executeOpener===true;
     if(run&&(!validId(d.Meta?.JobId)||!d.opener?.length))errors.push('起手設定需要指定職業與 GCD。');
     let start=0, potions=0;

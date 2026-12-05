@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace XaiverRotation.Engine;
@@ -48,6 +49,7 @@ public sealed class XaiverTimelinePlan
     public IReadOnlyList<XaiverOpenerAction> OpenerActions { get; }
     public bool ExecutesOpener => OpenerActions.Count > 0;
     public int CueCount => Preview.Count;
+    public bool CanArm => CueCount > 0 || ExecutesOpener;
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
     public IReadOnlySet<(uint NpcNameId, uint ActionId)> WatchedNpcCasts { get; }
@@ -64,7 +66,16 @@ public sealed class XaiverTimelinePlan
             using var json = JsonDocument.Parse(text.TrimStart('\uFEFF'), new JsonDocumentOptions { MaxDepth = 48 });
             var top = json.RootElement;
             if (top.ValueKind != JsonValueKind.Object) throw new FormatException("時間軸根節點必須是 JSON 物件。");
+            var legacyWeb = IsLegacyWebExport(top);
+            EnsureUniqueFields(top, allowLegacyMetaPair: legacyWeb);
             var meta = Field(top, "Meta");
+            foreach (var key in new[] { "JobId", "TerritoryId" })
+            {
+                var scope = Field(meta, key);
+                if (scope.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
+                    !uint.TryParse(Text(scope), NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                    throw new FormatException("職業 ID 與區域 ID 須為非負整數。");
+            }
             var title = Label(Text(Field(meta, "Name")) ?? Text(Field(top, "title")), "未命名時間軸");
             var job = UInt(Field(meta, "JobId"));
             var territory = UInt(Field(meta, "TerritoryId"));
@@ -81,8 +92,7 @@ public sealed class XaiverTimelinePlan
                 format = "相容 PTL";
                 segments = p.ReadSegments(anchors, entries);
             }
-            else if (Text(Field(Field(top, "meta"), "source")) == "WebTimeline" &&
-                Text(Field(root, "Name")) is (LegacyWebTitleZhHans or "WebTimeline 導出" or "WebTimeline 匯出"))
+            else if (legacyWeb)
             {
                 // Legacy exports can contain a synthetic Root with no delays at all. For that
                 // specific form the authoritative seconds live in the manual track export.
@@ -98,24 +108,46 @@ public sealed class XaiverTimelinePlan
                 tree = p.ReadNode(root);
             }
             else if (UInt(Field(top, "schemaVersion")) == 1 &&
-                (Field(top, "events").ValueKind == JsonValueKind.Array || Field(top, "opener").ValueKind != JsonValueKind.Undefined))
+                (Field(top, "events").ValueKind == JsonValueKind.Array ||
+                 Field(top, "countdown").ValueKind == JsonValueKind.Array ||
+                 Field(top, "opener").ValueKind != JsonValueKind.Undefined))
             {
                 format = "Xaiver 編輯器";
-                foreach (var key in new[] { "JobId", "TerritoryId" })
-                {
-                    var scope = Field(meta, key);
-                    if (scope.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
-                        !uint.TryParse(Text(scope), NumberStyles.None, CultureInfo.InvariantCulture, out _))
-                        throw new FormatException("職業 ID 與區域 ID 須為非負整數。");
-                }
                 tree = p.ReadOwnEvents(top, Milliseconds(Field(top, "durationSeconds"), 1000));
             }
             else throw new FormatException("不支援的 JSON：找不到 Root 觸發樹、PTL 的 Anchors／Entries 或 Xaiver 事件。");
-            if (p.Cues == 0) throw new FormatException("找不到可用的提示或支援的職業節點。");
+            if (p.Cues == 0 && p.Countdown.Count == 0)
+                throw new FormatException("找不到可用的提示或支援的職業節點。");
             return new(title, format, job, territory, tree, segments, p.Warnings, p.Watched, p.WatchedSelectedCasts,
                 p.WatchedNpcCasts, p.Preview, p.Countdown, p.OpenerActions);
         }
         catch (JsonException ex) { throw new FormatException("JSON 格式不正確或節點巢狀太深。", ex); }
+    }
+
+    private static bool IsLegacyWebExport(JsonElement top) =>
+        Text(Field(Field(top, "meta"), "source")) == "WebTimeline" &&
+        Text(Field(Field(top, "Root"), "Name")) is (LegacyWebTitleZhHans or "WebTimeline 導出" or "WebTimeline 匯出");
+
+    private static void EnsureUniqueFields(JsonElement value, bool allowLegacyMetaPair = false)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+            var sawLegacyMarker = false;
+            foreach (var property in value.EnumerateObject())
+            {
+                // The old flat export deliberately uses lower-case "meta" for its
+                // source marker and upper-case "Meta" for the plan title/scope.
+                var unique = allowLegacyMetaPair && property.Name == "meta"
+                    ? !sawLegacyMarker : names.Add(property.Name);
+                if (property.Name == "meta") sawLegacyMarker = true;
+                if (!unique)
+                    throw new FormatException("時間軸 JSON 含有重複欄位（包含只差大小寫的欄位）。");
+                EnsureUniqueFields(property.Value);
+            }
+        }
+        else if (value.ValueKind == JsonValueKind.Array)
+            foreach (var item in value.EnumerateArray()) EnsureUniqueFields(item);
     }
 
     // Evaluate against observed start events. No prediction or synthetic event can satisfy a CastStart.
@@ -346,6 +378,7 @@ public sealed class XaiverTimelinePlan
             if (source.ValueKind == JsonValueKind.Undefined) return;
             if (source.ValueKind != JsonValueKind.Array || source.GetArrayLength() > 20)
                 throw new FormatException("countdown 必須是至多 20 筆的倒數手動清單。");
+            var scheduled = new HashSet<long>();
             foreach (var item in source.EnumerateArray())
             {
                 Count();
@@ -355,6 +388,8 @@ public sealed class XaiverTimelinePlan
                 var label = RequiredName(Field(item, "name"), "倒數項目");
                 if (execute)
                 {
+                    if (!scheduled.Add(remaining))
+                        throw new FormatException("自動起手的同一倒數時間不能安排兩個動作。");
                     if (remaining <= 50) throw new FormatException("自動起手的倒數時間須大於 0.05 秒（以進入戰鬥為零點）。");
                     var itemField = Field(item, "itemId");
                     var actionField = Field(item, "actionId");
@@ -368,11 +403,11 @@ public sealed class XaiverTimelinePlan
                         if (row >= 1_000_000 || OpenerActions.Exists(a => a.Kind == XaiverOpenerActionKind.Item))
                             throw new FormatException("倒數只允許一個爆發藥，itemId 須用普通品質 ID。");
                         OpenerActions.Add(new(-remaining, Math.Min(-50, -remaining + 450),
-                            row, label, XaiverOpenerActionKind.Item, true, True(Field(item, "hq"))));
+                            row, label, XaiverOpenerActionKind.Item, true, OptionalBoolean(item, "hq")));
                     }
                     else
                     {
-                        var cast = True(Field(item, "precast"));
+                        var cast = OptionalBoolean(item, "precast");
                         var action = ReadActionRow(item, "倒數項目");
                         OpenerActions.Add(new(-remaining, Math.Min(-50, -remaining + 450), action,
                             label, cast ? XaiverOpenerActionKind.Gcd : XaiverOpenerActionKind.Ability, !cast));
@@ -401,7 +436,7 @@ public sealed class XaiverTimelinePlan
                 AddManualCue(children, start, $"第 {slotNumber} 個 GCD：{gcdLabel}");
                 if (execute)
                     OpenerActions.Add(new(start, start + Math.Min(length, 1250), ReadActionRow(slot, field),
-                        gcdLabel, XaiverOpenerActionKind.Gcd, True(Field(slot, "self")), Slot: slotNumber));
+                        gcdLabel, XaiverOpenerActionKind.Gcd, OptionalBoolean(slot, "self"), Slot: slotNumber));
                 var weaves = Field(slot, "weaves");
                 if (weaves.ValueKind != JsonValueKind.Undefined)
                 {
@@ -421,11 +456,19 @@ public sealed class XaiverTimelinePlan
                         AddManualCue(children, start + offset, $"GCD {slotNumber}｜第 {++weaveNumber} 插：{name}");
                         if (execute)
                             OpenerActions.Add(new(start + offset, start + length, ReadActionRow(weave, field),
-                                name, XaiverOpenerActionKind.Ability, True(Field(weave, "self")), Slot: slotNumber));
+                                name, XaiverOpenerActionKind.Ability, OptionalBoolean(weave, "self"), Slot: slotNumber));
                     }
                 }
                 start += length;
             }
+        }
+
+        private static bool OptionalBoolean(JsonElement row, string key)
+        {
+            var value = Field(row, key);
+            if (value.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False))
+                throw new FormatException($"{key} 必須是布林值。");
+            return True(value);
         }
 
         private static uint ReadActionRow(JsonElement value, string field)
@@ -664,6 +707,16 @@ public sealed class XaiverTimelinePlan
             throw new FormatException("時間或延遲必須是 0–3600 秒內的有效數字。");
         return (long)Math.Round(v, MidpointRounding.AwayFromZero);
     }
-    private static string Label(string? s, string fallback) =>
-        string.IsNullOrWhiteSpace(s) ? fallback : new string(s.Trim().Take(120).Where(c => !char.IsControl(c)).ToArray());
+    private static string Label(string? s, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return fallback;
+        var output = new StringBuilder(120);
+        foreach (var scalar in s.Trim().EnumerateRunes())
+        {
+            if (Rune.IsControl(scalar)) continue;
+            if (output.Length + scalar.Utf16SequenceLength > 120) break;
+            output.Append(scalar.ToString());
+        }
+        return output.Length == 0 ? fallback : output.ToString();
+    }
 }

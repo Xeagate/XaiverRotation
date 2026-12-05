@@ -375,8 +375,9 @@ internal static partial class UiZhTw
         return value;
     }
 
-    internal static string PvpLabel(string value) =>
-        OfficialPvpActionNames.TryGetValue(value, out var title) ? title : Label(value);
+    // A missing PvP translation must not silently display the PvE name of a different action.
+    internal static string PvpLabel(string value, string? clientName = null) =>
+        OfficialPvpActionNames.TryGetValue(value, out var title) ? title : clientName ?? value;
 
     internal static string LookFamilyName(string family) =>
         LookFamilies.TryGetValue(family, out var name) ? name : family;
@@ -394,6 +395,7 @@ internal static partial class UiZhTw
     internal static UnicodeRange[] FontRanges() =>
     [
         new(0x0020, 0x00e0), // Latin and basic symbols
+        new(0x0100, 0x0080), // Latin Extended-A where supported, e.g. œ and ō
         new(0x2000, 0x0070), // General punctuation
         new(0x2190, 0x0070), // Arrows
         new(0x2500, 0x0080), // Box drawing characters used in timeline labels

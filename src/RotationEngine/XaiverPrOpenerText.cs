@@ -66,10 +66,17 @@ public static class XaiverPrOpenerText
                 }
                 if (weaves is null)
                     throw Error(skill.Line, "不支援第一格 GCD 前的 0G 插技；不會移到倒數或後續 GCD。");
-                var limit = XaiverWeaveBudget.IsShortCycle((float)assumedGcd) ? 1 : 2;
+                var shortCycle = XaiverWeaveBudget.IsShortCycle((float)assumedGcd);
+                var limit = shortCycle ? 1 : 2;
                 if (weaves.Count >= limit)
                     throw Error(skill.Line, $"GCD {opener.Count} 依所選公冷長度最多容納 {limit} 筆插技。");
                 var offset = weaves.Count == 0 ? .7 : 1.4;
+                var remaining = (float)(assumedGcd - offset);
+                var meetsBudget = XaiverWeaveBudget.CanWeave(weaves.Count, remaining, shortCycle) ||
+                    (shortCycle && skill.Row is 36979 or 36980 &&
+                     XaiverMachinistLivePolicy.CanWeaveOverheatDamage(weaves.Count, remaining, 0f));
+                if (!meetsBudget)
+                    throw Error(skill.Line, $"GCD {opener.Count} 的預設插技偏移 {offset:0.00} 秒與公冷長度不相容；請修正估計公冷或改用欄位編輯。");
                 // Default offsets are character-independent estimates; users review each slot in the fields view.
                 weaves.Add(new JsonObject
                 {
@@ -120,9 +127,11 @@ public static class XaiverPrOpenerText
                     if (gotName) Fail("OpenerName 不可重複宣告。");
                     Expect("OpenerName"); Expect("=>");
                     var name = Take();
-                    if (!name.Quoted || string.IsNullOrWhiteSpace(name.Text) || name.Text.Length > 140)
-                        throw Error(name.Line, "OpenerName 必須是長度 1–140 的引號文字。");
-                    title = name.Text;
+                    if (!name.Quoted || string.IsNullOrWhiteSpace(name.Text) || name.Text.Trim().Length > 120)
+                        throw Error(name.Line, "OpenerName 必須是長度 1–120 的引號文字，以免播放時遭截斷。");
+                    if (name.Text.Any(char.IsControl))
+                        throw Error(name.Line, "OpenerName 不可包含控制字元。");
+                    title = name.Text.Trim();
                     Expect(";");
                     gotName = true;
                 }
@@ -268,12 +277,21 @@ public static class XaiverPrOpenerText
             {
                 var c = source[index];
                 if (index == 0 && c == '\uFEFF') { index++; continue; }
-                if (char.IsWhiteSpace(c)) { if (c == '\n') line++; index++; continue; }
-                if (c == '/' && index + 1 < source.Length && source[index + 1] == '/')
+                if (IsLineBreak(c)) { Advance(); continue; }
+                if (char.IsWhiteSpace(c)) { index++; continue; }
+                if (c == '/' && index + 1 < source.Length)
                 {
-                    index += 2;
-                    while (index < source.Length && source[index] != '\n') index++;
-                    continue;
+                    if (source[index + 1] == '/')
+                    {
+                        index += 2;
+                        while (index < source.Length && !IsLineBreak(source[index])) index++;
+                        continue;
+                    }
+                    if (source[index + 1] == '*')
+                    {
+                        SkipBlockComment();
+                        continue;
+                    }
                 }
                 break;
             }
@@ -282,7 +300,7 @@ public static class XaiverPrOpenerText
             var first = source[start];
             if (first == '"')
             {
-                while (index < source.Length && source[index] is not ('"' or '\n' or '\r' or '\\')) index++;
+                while (index < source.Length && source[index] is not ('"' or '\\') && !IsLineBreak(source[index])) index++;
                 if (index == source.Length || source[index] != '"')
                     throw Error(line, "只支援單行且不含跳脫字元的引號文字。");
                 return new(source[(start + 1)..index++], line, Quoted: true);
@@ -297,6 +315,28 @@ public static class XaiverPrOpenerText
             if (first is '.' or ';' or ':' or '{' or '}' or '(' or ')' or '<' or '>' or ',' or '=')
                 return new(first.ToString(), line);
             throw Error(line, "出現未支援的符號或程式碼；只讀取固定字面格式。");
+        }
+
+        private static bool IsLineBreak(char c) => c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029';
+
+        private void Advance()
+        {
+            var c = source[index++];
+            if (c == '\r' && index < source.Length && source[index] == '\n') index++;
+            if (IsLineBreak(c)) line++;
+        }
+
+        private void SkipBlockComment()
+        {
+            var startLine = line;
+            index += 2;
+            while (index < source.Length)
+            {
+                if (source[index] == '*' && index + 1 < source.Length && source[index + 1] == '/')
+                { index += 2; return; }
+                Advance();
+            }
+            throw Error(startLine, "區塊註解未關閉。");
         }
     }
 

@@ -35,6 +35,22 @@ class TraditionalChineseUi(unittest.TestCase):
             with self.subTest(codepoint=f"U+{codepoint:04X}"):
                 self.assertTrue(any(low <= codepoint < low + count for low, count in ranges))
 
+    def test_font_registers_ligatures_and_macrons_for_client_names(self):
+        text = (PLUGIN / "UiZhTw.cs").read_text(encoding="utf-8")
+        ranges = [(int(start, 16), int(length, 16)) for start, length in
+                  re.findall(r"new\(0x([\da-f]+), 0x([\da-f]+)\)", text)]
+        for name in ("Œil", "cœur", "Ōgi Namikiri", "Tōkyō"):
+            with self.subTest(name=name):
+                self.assertTrue(all(any(low <= ord(c) < low + count for low, count in ranges) for c in name))
+
+    def test_narrow_status_rows_wrap_the_label_and_the_value(self):
+        text = (PLUGIN / "XaiverGameStatusPanel.cs").read_text(encoding="utf-8")
+        pair = text.split("private static void Pair(", 1)[1].split("private static string JobName", 1)[0]
+        self.assertIn("ImGui.TextWrapped(label)", pair)
+        self.assertIn("ImGuiCol.TextDisabled", pair)
+        self.assertIn("ImGui.TextWrapped(value)", pair)
+        self.assertLess(pair.index("ImGui.TextWrapped(label)"), pair.index("ImGui.SameLine"))
+
     def test_machinist_simulation_diagnostics_are_localized(self):
         text = (PLUGIN / "UiZhTw.cs").read_text(encoding="utf-8")
         planner = (SRC / "RotationEngine/Jobs/PhysicalRanged/MCH/XaiverMachinistPlanner.cs")

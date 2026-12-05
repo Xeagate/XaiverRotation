@@ -12,5 +12,6 @@
   {"name":"Disabled delay may retain a blank draft","base":"xaiver-pr-cast-sync.json","accepted":true,"edits":{"Entries/1/EntryGroup/Children/1/DelayMs":null,"Entries/1/EntryGroup/Children/1/Enabled":false}},
   {"name":"Notes only with explicit empty opener","base":"xaiver-native-editor-sample.json","accepted":true,"cueCount":1,"edits":{"opener":[]}},
   {"name":"Automatic opener cannot be empty","base":"xaiver-native-editor-sample.json","accepted":false,"feedback":"GCD","edits":{"opener":[],"executeOpener":true}},
-  {"name":"A file with neither opener nor notes is empty","base":"xaiver-native-editor-sample.json","accepted":false,"edits":{"opener":[],"events":[]}}
+  {"name":"Countdown-only file is a read-only note","base":"xaiver-native-editor-sample.json","accepted":true,"cueCount":0,"edits":{"opener":[],"events":[]}},
+  {"name":"A file with neither opener nor notes is empty","base":"xaiver-native-editor-sample.json","accepted":false,"edits":{"opener":[],"events":[],"countdown":[]}}
 ]

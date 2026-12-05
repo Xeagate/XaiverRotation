@@ -68,7 +68,17 @@ class TraditionalChineseStrings(unittest.TestCase):
         locale = (ROOT / "src/DalamudPlugin/UiZhTw.cs").read_text(encoding="utf-8")
         self.assertLess(locale.index("OfficialPveActionNames.TryGetValue"), locale.index("Labels.TryGetValue"))
         panel = (ROOT / "src/DalamudPlugin/PvP/XaiverPvpPanel.cs").read_text(encoding="utf-8")
-        self.assertIn("UiZhTw.PvpLabel(a.Name.ToString())", panel)
+        self.assertIn("UiZhTw.PvpLabel(a.Name.ToString(), clientName)", panel)
+
+    def test_unknown_pvp_actions_do_not_reuse_pve_action_translations(self):
+        ui = ROOT / "src/DalamudPlugin"
+        text = (ui / "UiZhTw.cs").read_text(encoding="utf-8")
+        pvp_label = text.split("internal static string PvpLabel(", 1)[1].split("internal static string", 1)[0]
+        self.assertIn("OfficialPvpActionNames.TryGetValue", pvp_label)
+        self.assertNotIn(" : Label(value)", pvp_label)
+        self.assertIn(" : clientName ?? value", pvp_label)
+        panel = (ui / "PvP/XaiverPvpPanel.cs").read_text(encoding="utf-8")
+        self.assertIn("clientSheet.TryGetRow(a.RowId", panel)
 
     def test_bundled_opener_retains_numeric_ids(self):
         plan = json.loads((ROOT / "docs/examples/timeline/xaiver-mch-level100-auto-opener.json").read_text(encoding="utf-8"))

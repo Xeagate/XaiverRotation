@@ -119,3 +119,51 @@ class ReleaseIntegrity(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "package size"):
                     feed.stage_package(archive, dist, "a" * 40, "123")
             self.assertFalse((dist / "packages").exists())
+
+
+    @staticmethod
+    def replace_member(archive, name, replace):
+        with zipfile.ZipFile(archive) as package:
+            files = {member: package.read(member) for member in package.namelist()}
+        files[name] = replace(files[name])
+        with zipfile.ZipFile(archive, "w") as package:
+            for member, contents in files.items():
+                package.writestr(member, contents)
+
+    def test_duplicate_manifest_keys_cannot_disagree_with_other_readers(self):
+        with tempfile.TemporaryDirectory() as name:
+            archive, dist = self.fixture(Path(name))
+            self.replace_member(archive, "XaiverRotation.json", lambda raw:
+                b'{"DalamudApiLevel": 14,' + raw[1:])
+            with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+                feed.stage_package(archive, dist, "a" * 40, "123")
+            self.assertFalse((dist / "packages").exists())
+
+    def test_assembly_version_parts_fit_the_dotnet_assembly_format(self):
+        with tempfile.TemporaryDirectory() as name:
+            archive, dist = self.fixture(Path(name))
+            self.replace_member(archive, "XaiverRotation.json", lambda raw:
+                raw.replace(b'"AssemblyVersion": "0.1.174.0"', b'"AssemblyVersion": "0.1.65536.0"'))
+            with self.assertRaisesRegex(ValueError, "assembly version"):
+                feed.stage_package(archive, dist, "a" * 40, "123")
+            self.assertFalse((dist / "packages").exists())
+
+    def test_api_level_cannot_be_encoded_as_a_fractional_json_type(self):
+        with tempfile.TemporaryDirectory() as name:
+            archive, dist = self.fixture(Path(name))
+            self.replace_member(archive, "XaiverRotation.json", lambda raw:
+                raw.replace(b'"DalamudApiLevel": 15', b'"DalamudApiLevel": 15.0'))
+            with self.assertRaisesRegex(ValueError, "API 15"):
+                feed.stage_package(archive, dist, "a" * 40, "123")
+            self.assertFalse((dist / "packages").exists())
+
+    def test_version_parent_must_not_redirect_package_writes(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            archive, dist = self.fixture(root)
+            redirected = root / "elsewhere"
+            redirected.mkdir()
+            (dist / "packages").symlink_to(redirected, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                feed.stage_package(archive, dist, "a" * 40, "123")
+            self.assertFalse(list(redirected.iterdir()))

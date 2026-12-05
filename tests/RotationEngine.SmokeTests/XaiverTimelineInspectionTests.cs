@@ -86,7 +86,61 @@ internal static class XaiverTimelineInspectionTests
         foreach (var i in new[] { "a", "b", "c" }) bounded.Record(new(i, i, 0, 0, XaiverTimelineJournalState.Accepted));
         if (!bounded.Snapshot().Select(x => x.Key).SequenceEqual(new[] { "c", "b" }))
             throw new Exception("Journal cap or ordering changed.");
+        CheckImportBoundaries();
         Console.WriteLine("PASS: timed anchor observations, attempt isolation, and skipped action causes.");
+    }
+
+    private static void CheckImportBoundaries()
+    {
+        var ptl = XaiverTimelineDraft.NewPtl().ToJson();
+        Reject(ptl.Insert(ptl.IndexOf('{') + 1, "\"meta\": {}, "), "重複");
+        Reject(ptl.Replace("\"JobId\": 0", "\"JobId\": -1", StringComparison.Ordinal), "職業 ID");
+
+        const string opener = """
+        {"schemaVersion":1,"durationSeconds":5,"Meta":{"JobId":31},"executeOpener":true,
+         "countdown":[{"name":"first","secondsRemaining":2,"actionId":2876},
+                      {"name":"second","secondsRemaining":3,"actionId":2876}],
+         "opener":[{"gcd":"Drill","gcdSeconds":2.5,"actionId":16498,"self":false}]}
+        """;
+        Reject(opener.Replace("\"self\":false", "\"self\":\"false\"", StringComparison.Ordinal), "布林值");
+        Reject(opener.Replace("\"secondsRemaining\":3", "\"secondsRemaining\":2", StringComparison.Ordinal), "同一倒數時間");
+        if (XaiverTimelinePlan.Parse(opener).OpenerActions.Count != 3)
+            throw new Exception("Valid scoped opener dates and booleans must still parse.");
+
+        var countdownOnly = XaiverTimelinePlan.Parse("""
+            {"schemaVersion":1,"durationSeconds":5,
+             "countdown":[{"name":"手動爆發藥","secondsRemaining":2}]}
+            """);
+        var inspectOnly = new XaiverTimelinePlayback();
+        inspectOnly.Load(countdownOnly);
+        if (countdownOnly.Countdown.Count != 1 || countdownOnly.CanArm ||
+            inspectOnly.Arm(new(100, 31, 100), false))
+            throw new Exception("Countdown-only drafts must open as notes but never arm an empty playback.");
+
+        var longName = new string('x', 119) + "🙂" + "z";
+        var safeLabel = XaiverTimelinePlan.Parse(ptl.Replace("Xaiver 錨點時間軸", longName, StringComparison.Ordinal));
+        if (safeLabel.Title.Length != 119 || safeLabel.Title.Any(char.IsSurrogate))
+            throw new Exception("Timeline labels must never truncate a Unicode scalar in half.");
+
+        var playback = new XaiverTimelinePlayback();
+        var context = new XaiverTimelineContext(100, 31, 100);
+        playback.Load(XaiverTimelinePlan.Parse(ptl));
+        if (!playback.Arm(context, false)) throw new Exception("Fixture should arm.");
+        playback.Observe(context, true, 1000);
+        playback.Observe(context, true, 3000);
+        playback.Process();
+        playback.Process();
+        if (playback.Recent.Count != 0 || playback.Journal.Snapshot().Count(x =>
+                x.Key.StartsWith("cue:") && x.State == XaiverTimelineJournalState.Expired &&
+                x.PlannedAt == 0 && x.ObservedAt == 2000) != 1)
+            throw new Exception("Late skipped cues must leave one truthful diagnostic, never be redisplayed.");
+    }
+
+    private static void Reject(string source, string expected)
+    {
+        try { _ = XaiverTimelinePlan.Parse(source); }
+        catch (FormatException ex) when (ex.Message.Contains(expected, StringComparison.Ordinal)) { return; }
+        throw new Exception($"Timeline should reject invalid data: {expected}.");
     }
 
     private static XaiverOpenerAction Item(long at) =>

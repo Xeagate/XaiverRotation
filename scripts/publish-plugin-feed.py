@@ -14,7 +14,21 @@ from pathlib import Path, PurePosixPath
 def version_tuple(value):
     if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){3}", value):
         raise ValueError(f"Expected a four-part assembly version, got {value!r}")
-    return tuple(map(int, value.split(".")))
+    parts = value.split(".")
+    if any(len(part) > 5 or int(part) > 65534 for part in parts):
+        raise ValueError("Each assembly version component must fit the .NET assembly format")
+    return tuple(map(int, parts))
+
+
+def read_json(data):
+    def unique_fields(pairs):
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"Duplicate JSON key: {key!r}")
+            fields[key] = value
+        return fields
+    return json.loads(data, object_pairs_hook=unique_fields)
 
 
 MAX_PACKAGE_BYTES = 32 * 1024 * 1024  # Far above the current standalone release; both ZIP and expanded data are bounded.
@@ -28,7 +42,7 @@ PACKAGE_ALLOWED = PACKAGE_REQUIRED | {"XaiverRotation-Icon.png", "XaiverRotation
 
 
 def verify_dependency_manifest(package):
-    deps = json.loads(package.read("XaiverRotation.deps.json"))
+    deps = read_json(package.read("XaiverRotation.deps.json"))
     libraries = deps.get("libraries") if isinstance(deps, dict) else None
     if not isinstance(libraries, dict) or len(libraries) != len(OWNED_ASSEMBLIES) or {
         identity.partition("/")[0] for identity in libraries
@@ -69,6 +83,8 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
         raise ValueError("Publishing is restricted to the XaiverRotation repository")
     if not re.fullmatch(r"[0-9a-f]{40}", source_commit) or not re.fullmatch(r"[0-9]+", run_id):
         raise ValueError("A concrete source commit and CI run are required")
+    if any(path.is_symlink() for path in (dist, dist / "repo.json", dist / "latest.json", dist / "packages")):
+        raise ValueError("A distribution path cannot be a symlink")
     if not dist.is_dir() or not (dist / "repo.json").is_file():
         raise ValueError("An existing distribution checkout is required")
     if archive.stat().st_size > MAX_PACKAGE_BYTES:
@@ -93,16 +109,17 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
         if any(package.getinfo(filename).file_size == 0 for filename in PACKAGE_REQUIRED):
             raise ValueError("Required archive members are empty")
         verify_dependency_manifest(package)
-        manifest = json.loads(package.read("XaiverRotation.json"))
+        manifest = read_json(package.read("XaiverRotation.json"))
         bundled_icon = package.read("XaiverRotation-Icon.png") if icon is not None and "XaiverRotation-Icon.png" in members else None
         embedded_icon_present = bool(bundled_icon) and bundled_icon in package.read("XaiverRotation.dll")
-    if manifest.get("InternalName") != "XaiverRotation" or manifest.get("DalamudApiLevel") != 15:
+    if (not isinstance(manifest, dict) or manifest.get("InternalName") != "XaiverRotation"
+        or type(manifest.get("DalamudApiLevel")) is not int or manifest["DalamudApiLevel"] != 15):
         raise ValueError("Only XaiverRotation API 15 packages belong on this feed")
     if manifest.get("Name") != "XaiverRotation":
         raise ValueError("The XaiverRotation plugin display name must match its internal name")
 
     version = manifest["AssemblyVersion"]
-    current = json.loads((dist / "repo.json").read_text(encoding="utf-8"))
+    current = read_json((dist / "repo.json").read_text(encoding="utf-8"))
     if len(current) != 1 or current[0].get("InternalName") != "XaiverRotation":
         raise ValueError("Unexpected destination feed")
     if version_tuple(version) <= version_tuple(current[0]["AssemblyVersion"]):
@@ -110,6 +127,8 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
 
     relative = Path("packages") / version / "XaiverRotation.zip"
     destination = dist / relative
+    if destination.parent.is_symlink():
+        raise ValueError("A version directory cannot be a symlink")
     if destination.exists() or destination.is_symlink():
         raise ValueError("An immutable versioned ZIP is already present")
     prefix = f"https://raw.githubusercontent.com/{repository}/plugin-dist"

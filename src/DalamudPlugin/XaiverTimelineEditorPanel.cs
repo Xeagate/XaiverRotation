@@ -120,7 +120,10 @@ internal sealed partial class XaiverTimelineEditorPanel
             dialogs.SaveFileDialog("儲存 Xaiver 時間軸", ".json", "Xaiver-Timeline", "json",
                 (accepted, path) => { if (accepted) Attempt(() =>
                 {
-                    File.WriteAllText(path, snapshot, Utf8);
+                    if (File.Exists(path)) throw new FormatException("已有同名檔案，未覆蓋。請使用另一個檔名。");
+                    using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (var writer = new StreamWriter(output, Utf8))
+                        writer.Write(snapshot);
                     if (ReferenceEquals(document, draft) && !jsonEdited && draft.ToJson() == snapshot)
                     {
                         savedSnapshot = snapshot;

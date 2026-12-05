@@ -103,7 +103,9 @@ internal sealed class XaiverGameStatusPanel
 
     private static void Pair(string label, string value)
     {
-        ImGui.TextDisabled(label);
+        ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
+        try { ImGui.TextWrapped(label); }
+        finally { ImGui.PopStyleColor(); }
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         var labelWidth = ImGui.CalcTextSize(label).X;
         var valueWidth = ImGui.CalcTextSize(value).X;

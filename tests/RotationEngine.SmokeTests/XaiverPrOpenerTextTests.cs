@@ -52,7 +52,26 @@ internal static class XaiverPrOpenerTextTests
         Reject(() => XaiverPrOpenerText.Parse(sample.Replace("new PAction(16500", "new PAction(FindSkill()"), 2.5), "整數常值");
         Reject(() => XaiverPrOpenerText.Parse(sample.Replace("RequiresVerification", "Priority"), 2.5), "RequiresVerification");
         Reject(() => XaiverPrOpenerText.Parse(sample + "\nSystem.Console.WriteLine(1);", 2.5), "未支援");
+        const string one = "new PAction(16500, ActionType.Gcd, ActionTargetType.Target)";
+        VerifySeparated("// 說明\r" + one, 1, "CR-only line comments must not consume the next skill.");
+        VerifySeparated("// 說明\u2028" + one, 1, "Unicode line terminators must close line comments.");
+        VerifySeparated("/* 註記\r\n跨行 */ " + one, 1, "Block comments must behave like whitespace.");
+        Reject(() => XaiverPrOpenerText.Parse("/* 未結束\n" + one, 2.5), "第 1 行");
+        Reject(() => XaiverPrOpenerText.Parse(sample.Replace("測試起手", new string('測', 121)), 2.5), "120");
+        Reject(() => XaiverPrOpenerText.Parse(sample.Replace("測試起手", "測試\0起手"), 2.5), "控制字元");
+        Reject(() => XaiverPrOpenerText.Parse(sample, 2.20), "插技偏移");
+        var shortNominal = one + ", new PAction(7414, ActionType.OffGcd, ActionTargetType.Target)";
+        Reject(() => XaiverPrOpenerText.Parse(shortNominal, 1.50), "插技偏移");
         Console.WriteLine("PASS: static PR-style opener read, ordered GCD/weave and exact countdown data, explicitly blocked unsupported statements.");
+    }
+
+    private static void VerifySeparated(string source, int count, string message)
+    {
+        try
+        {
+            if (XaiverPrOpenerText.Parse(source, 2.5).GcdCount != count) throw new Exception(message);
+        }
+        catch (FormatException ex) { throw new Exception(message, ex); }
     }
 
     private static void Reject(Action run, string message)

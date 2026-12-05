@@ -196,7 +196,9 @@ internal static class XaiverTimelinePlanTests
         var blocked = XaiverTimelinePlan.Parse(text.Replace("CastStart", "ActionEffect", StringComparison.Ordinal));
         if (blocked.Evaluate(20_000, [new(900001, 16_000)]).Count != 1 || blocked.WatchedActions.Count != 0)
             throw new Exception("An observed cast may not satisfy ActionEffect.");
-        var jump = XaiverTimelinePlan.Parse(text.Replace("\"WindowAfter\": 3", "\"JumpTargetTime\": 1, \"WindowAfter\": 3", StringComparison.Ordinal));
+        var jumpDraft = XaiverTimelineDraft.Open(text);
+        jumpDraft.Root["Anchors"]![1]!["Sync"]!["JumpTargetTime"] = 1;
+        var jump = XaiverTimelinePlan.Parse(jumpDraft.ToJson());
         if (jump.Evaluate(20_000, [new(900001, 16_000)]).Count != 1 || jump.ExecutesOpener)
             throw new Exception("Unsupported custom jumps must never be treated as normal playback.");
     }
