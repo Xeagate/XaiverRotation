@@ -62,10 +62,10 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('version?.ToString(3)', footer)
         self.assertIn('TextDisabled("API 15")', footer)
         self.assertIn("MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight)", footer)
-        self.assertIn("if (index == OverviewPage && jobRow != 0)", row)
+        self.assertIn("var isJobRow = index == OverviewPage && jobRow != 0;", row)
         self.assertIn("DrawCurrentJobBadge(jobRow, label, jobName)", row)
         self.assertNotIn("JobWorkspacePage", row.split("private void Navigate", 1)[0])
-        self.assertIn('ImGui.Selectable($"{label}###XaiverNav{index}"', row)
+        self.assertIn('ImGui.Selectable($"{visibleLabel}###XaiverNav{index}"', row)
         self.assertIn("var (jobRow, jobName, jobCode) = CurrentOverviewJob()", menu)
         self.assertIn("index == OverviewPage ? jobName : Pages[index].Name", menu)
         self.assertIn("appearance.Look.Accent.ToAbgr()), PageLabel(page)", menu)
@@ -107,7 +107,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("case DiagnosticsPage: DrawDiagnostics();", source)
 
 
-    def test_overview_shows_english_abbreviation_on_left_and_icon_with_chinese_name_on_right(self):
+    def test_overview_shows_icon_then_english_abbreviation_then_larger_chinese_name(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         badge = menu.split("private void DrawCurrentJobBadge(", 1)[1].split("private void DrawOverview()", 1)[0]
         self.assertIn("ClientLanguage.English", menu)
@@ -115,11 +115,13 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("string NavLabel(int index) => index == OverviewPage && !string.IsNullOrWhiteSpace(jobCode) ? jobCode : Pages[index].Name;", menu)
         self.assertIn("Nav(i, NavLabel(i), jobRow, jobName)", menu)
         self.assertIn("Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null)", menu)
-        self.assertIn("ImGui.CalcTextSize(jobName).X", menu)
+        self.assertIn("JobBadgeNameScale = 1.2f", menu)
+        self.assertIn("ImGui.CalcTextSize(name) * JobBadgeNameScale", menu)
+        self.assertIn("3 * JobBadgeGap() + MeasureJobBadgeName(jobName).X", menu)
+        self.assertIn("var nameSize = MeasureJobBadgeName(jobName);", badge)
         self.assertIn("overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize", menu)
         self.assertIn("ImGui.GetTextLineHeight() * 1.25f", menu)
-        self.assertIn("if (textMin.X < labelEnd) return;", badge)
-        self.assertIn("textMin.X - iconSize - gap", badge)
-        self.assertIn("iconMin.X >= labelEnd", badge)
-        self.assertLess(badge.index("draw.AddImage"), badge.index("draw.AddText"))
-        self.assertIn("draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobName);", badge)
+        self.assertIn("startX + iconSize + gap", badge)
+        self.assertIn("englishMin.X + englishSize.X + gap", badge)
+        self.assertLess(badge.index("draw.AddImage"), badge.index("draw.AddText(englishMin"))
+        self.assertIn("draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * JobBadgeNameScale, textMin,", badge)

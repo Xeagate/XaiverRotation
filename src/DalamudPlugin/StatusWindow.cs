@@ -102,7 +102,7 @@ internal sealed class StatusWindow : Window
             var overviewWidth = ImGui.CalcTextSize(NavLabel(OverviewPage)).X;
             var maxLabelWidth = MathF.Max(ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X, overviewWidth);
             var style = ImGui.GetStyle();
-            var badgeWidth = jobRow == 0 ? 0 : JobBadgeIconSize() + 3 * JobBadgeGap() + ImGui.CalcTextSize(jobName).X;
+            var badgeWidth = jobRow == 0 ? 0 : JobBadgeIconSize() + 3 * JobBadgeGap() + MeasureJobBadgeName(jobName).X;
             // Set aside space for the two independent labels, padding and a possible
             // vertical scrollbar when the main window is short.
             var overviewWithBadge = overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize;
@@ -300,11 +300,13 @@ internal sealed class StatusWindow : Window
     private void Nav(int index, string label, uint jobRow, string jobName)
     {
         var height = MathF.Max(26f, ImGui.GetTextLineHeight() + 6f);
-        if (index == OverviewPage && jobRow != 0)
-            height = MathF.Max(height, JobBadgeIconSize() + JobBadgeGap());
-        if (ImGui.Selectable($"{label}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
+        var isJobRow = index == OverviewPage && jobRow != 0;
+        if (isJobRow)
+            height = MathF.Max(height, MathF.Max(JobBadgeIconSize(), MeasureJobBadgeName(jobName).Y) + JobBadgeGap());
+        var visibleLabel = isJobRow ? string.Empty : label;
+        if (ImGui.Selectable($"{visibleLabel}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
             Navigate(index);
-        if (index == OverviewPage && jobRow != 0)
+        if (isJobRow)
             DrawCurrentJobBadge(jobRow, label, jobName);
     }
 
@@ -326,6 +328,8 @@ internal sealed class StatusWindow : Window
         focusSolverTab = true;
     }
 
+    private const float JobBadgeNameScale = 1.2f;
+    private static Vector2 MeasureJobBadgeName(string name) => ImGui.CalcTextSize(name) * JobBadgeNameScale;
     private static float JobBadgeIconSize() => ImGui.GetTextLineHeight() * 1.25f;
     private static float JobBadgeGap() => MathF.Max(4f, ImGui.GetTextLineHeight() * .3f);
 
@@ -337,26 +341,24 @@ internal sealed class StatusWindow : Window
         var gap = JobBadgeGap();
         var endX = max.X - gap;
         var middleY = (min.Y + max.Y) * .5f;
-        // The Selectable bounds include half its item spacing around the visible row.
-        var labelEnd = min.X + ImGui.GetStyle().ItemSpacing.X * .5f + ImGui.CalcTextSize(label).X + gap;
-        var nameSize = ImGui.CalcTextSize(jobName);
-        var textMin = new Vector2(endX - nameSize.X, middleY - nameSize.Y * .5f);
-        if (textMin.X < labelEnd) return;
-
-        var iconMin = new Vector2(textMin.X - iconSize - gap, middleY - iconSize * .5f);
-        var badgeStartX = textMin.X;
+        // Undo the half-spacing expansion of Selectable's hit rectangle.
+        var startX = min.X + ImGui.GetStyle().ItemSpacing.X * .5f;
+        var iconMin = new Vector2(startX, middleY - iconSize * .5f);
+        var englishSize = ImGui.CalcTextSize(label);
+        var englishMin = new Vector2(startX + iconSize + gap, middleY - englishSize.Y * .5f);
+        var nameSize = MeasureJobBadgeName(jobName);
+        var textMin = new Vector2(MathF.Max(endX - nameSize.X, englishMin.X + englishSize.X + gap),
+            middleY - nameSize.Y * .5f);
         var draw = ImGui.GetWindowDrawList();
-        // Keep the full row clickable; the badge adds no separate ImGui item.
-        if (iconMin.X >= labelEnd && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
+        // Keep the full row clickable and the icon slot stable while its texture loads.
+        if (Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
             texture.TryGetWrap(out var icon, out _))
-        {
             draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
-            badgeStartX = iconMin.X;
-        }
-        // Keep the Chinese name visible even while the game icon texture is loading.
-        draw.AddText(textMin, appearance.Look.SecondaryLabel.ToAbgr(), jobName);
-        var mouse = ImGui.GetMousePos();
-        if (ImGui.IsItemHovered() && mouse.X >= badgeStartX && mouse.X <= endX)
+
+        draw.AddText(englishMin, ImGui.GetColorU32(ImGuiCol.Text), label);
+        draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * JobBadgeNameScale, textMin,
+            appearance.Look.SecondaryLabel.ToAbgr(), jobName.AsSpan());
+        if (ImGui.IsItemHovered())
         {
             ImGui.BeginTooltip();
             ImGui.TextUnformatted(jobName);
