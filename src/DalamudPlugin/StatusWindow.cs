@@ -104,7 +104,7 @@ internal sealed class StatusWindow : Window
                 + SectionNavInset() + SectionNavIconSize() + JobBadgeGap() + 2 * JobBadgeGap();
             var maxLabelWidth = MathF.Max(sectionWidth, overviewWidth);
             var style = ImGui.GetStyle();
-            var badgeWidth = jobRow == 0 ? 0 : JobBadgeIconSize() + 3 * JobBadgeGap() + MeasureJobBadgeName(jobName).X;
+            var badgeWidth = jobRow == 0 ? 0 : SectionNavInset() + JobBadgeIconSize() + 3 * JobBadgeGap() + MeasureJobBadgeName(jobName).X;
             // Set aside space for the two independent labels, padding and a possible
             // vertical scrollbar when the main window is short.
             var overviewWithBadge = overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize;
@@ -310,7 +310,7 @@ internal sealed class StatusWindow : Window
         if (ImGui.Selectable($"{visibleLabel}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
             Navigate(index);
         if (isJobRow)
-            DrawCurrentJobBadge(jobRow, label, jobName);
+            DrawCurrentJobBadge(label, jobName);
         else if (isSection)
             DrawSectionNav(index, label);
     }
@@ -416,37 +416,50 @@ internal sealed class StatusWindow : Window
     private static float JobBadgeIconSize() => ImGui.GetTextLineHeight() * 1.25f;
     private static float JobBadgeGap() => MathF.Max(4f, ImGui.GetTextLineHeight() * .3f);
 
-    private void DrawCurrentJobBadge(uint row, string label, string jobName)
+    private void DrawCurrentJobBadge(string label, string jobName)
     {
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         var iconSize = JobBadgeIconSize();
         var gap = JobBadgeGap();
-        var endX = max.X - gap;
         var middleY = (min.Y + max.Y) * .5f;
-        // Undo the half-spacing expansion of Selectable's hit rectangle.
         var startX = min.X + ImGui.GetStyle().ItemSpacing.X * .5f;
+        var iconCenter = new Vector2(startX + SectionNavInset() + iconSize * .5f, middleY);
         var nameSize = MeasureJobBadgeName(jobName);
-        var textMin = new Vector2(startX, middleY - nameSize.Y * .5f);
+        var textMin = new Vector2(iconCenter.X + iconSize * .5f + gap, middleY - nameSize.Y * .5f);
         var englishSize = ImGui.CalcTextSize(label);
-        var englishX = MathF.Max(startX + nameSize.X + gap, endX - iconSize - gap - englishSize.X);
-        var englishMin = new Vector2(englishX, middleY - englishSize.Y * .5f);
-        var iconMin = new Vector2(englishX + englishSize.X + gap, middleY - iconSize * .5f);
+        var englishMin = new Vector2(textMin.X + nameSize.X + gap, middleY - englishSize.Y * .5f);
         var draw = ImGui.GetWindowDrawList();
-        // Keep the full row clickable and the icon slot stable while its texture loads.
-        draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * JobBadgeNameScale, textMin,
-            appearance.Look.SecondaryLabel.ToAbgr(), jobName.AsSpan());
-        draw.AddText(englishMin, ImGui.GetColorU32(ImGuiCol.Text), label);
-        if (Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
-            texture.TryGetWrap(out var icon, out _))
-            draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
+        var ink = ImGui.GetColorU32(ImGuiCol.Text);
+        var font = ImGui.GetFont(); // Use the configured Chinese-capable UI font for both labels.
+        var fontSize = ImGui.GetFontSize();
 
+        DrawJobProfileIcon(draw, iconCenter, iconSize, page == OverviewPage ? 0xFFA6B3FFu : 0xFFD6B4B9u);
+        draw.AddText(font, fontSize * JobBadgeNameScale, textMin, ink, jobName.AsSpan());
+        draw.AddText(font, fontSize, englishMin, ink, label.AsSpan());
         if (ImGui.IsItemHovered())
         {
             ImGui.BeginTooltip();
             ImGui.TextUnformatted(jobName);
             ImGui.EndTooltip();
         }
+    }
+
+    private static void DrawJobProfileIcon(ImDrawListPtr draw, Vector2 center, float size, uint ink)
+    {
+        var unit = size / 20f;
+        Vector2 P(float x, float y) => center + new Vector2(x, y) * unit;
+        draw.AddCircleFilled(P(-3, -5), 3.6f * unit, ink);
+        draw.PathArcTo(P(-3, 6), 6.5f * unit, MathF.PI, 1.58f * MathF.PI, 12);
+        draw.PathLineTo(P(1, 0));
+        draw.PathLineTo(P(1, 8));
+        draw.PathLineTo(P(-6, 8));
+        draw.PathFillConvex(ink);
+
+        // A separate shield silhouette keeps the mark legible at sidebar size.
+        draw.AddQuadFilled(P(2.5f, 0), P(6, -1.5f), P(9.5f, 0), P(8.8f, 5.5f), ink);
+        draw.AddQuadFilled(P(2.5f, 0), P(8.8f, 5.5f), P(6, 8), P(3.2f, 5.5f), ink);
+        draw.AddLine(P(6, .1f), P(6, 5.7f), 0x66000000u, Math.Max(1f, unit));
     }
 
     private void DrawOverview()
