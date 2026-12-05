@@ -22,8 +22,10 @@ class JobCombatWindow(unittest.TestCase):
         self.assertNotIn('"開啟"', window)
         self.assertNotIn('"關閉"', window)
         self.assertIn("lit ? .66f : .05f", window)
-        self.assertIn('PVE戰鬥選項  職業：{UiZhTw.Label(job.Code)} ({job.Code})###XaiverJobCombatOptions', window)
+        self.assertIn('PVE戰技懸浮窗 {UiZhTw.Label(job.Code)}({job.Code})###XaiverJobCombatOptions', window)
         self.assertNotIn("目前職業：", window)
+        self.assertIn('AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹",', window)
+        self.assertNotIn('AddOption(XaiverJobCombatOption.AllowSelfProtection, "自保",', window)
         for label in ("先打飛鋸", "機器人", "快速爆發", "槍管加熱", "傾瀉資源", "野火", "超荷", "整備", "AOE"):
             self.assertIn(f'"{label}"', window)
         self.assertIn("XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob", window)

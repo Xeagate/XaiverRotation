@@ -29,7 +29,7 @@ internal sealed class JobCombatOptionsWindow : Window
     private static readonly uint[] RobotRows = [2864, 16501];
 
     internal JobCombatOptionsWindow(Configuration configuration, XaiverAppearance appearance, CombatAutoRotation rotation)
-        : base("PVE戰鬥選項###XaiverJobCombatOptions")
+        : base("PVE戰技懸浮窗###XaiverJobCombatOptions")
     {
         this.configuration = configuration;
         this.appearance = appearance;
@@ -50,8 +50,8 @@ internal sealed class JobCombatOptionsWindow : Window
         var job = XaiverRoleLab.Find(row);
         if (builtForJob != row) BuildButtons();
         // The suffix keeps position and window identity stable across job changes.
-        WindowName = job.Code is null ? "PVE戰鬥選項###XaiverJobCombatOptions"
-            : $"PVE戰鬥選項  職業：{UiZhTw.Label(job.Code)} ({job.Code})###XaiverJobCombatOptions";
+        WindowName = job.Code is null ? "PVE戰技懸浮窗###XaiverJobCombatOptions"
+            : $"PVE戰技懸浮窗 {UiZhTw.Label(job.Code)}({job.Code})###XaiverJobCombatOptions";
         var em = ImGui.GetFontSize();
         var style = ImGui.GetStyle();
         var titleWidth = ImGui.CalcTextSize(WindowName.Split("###", 2)[0]).X;
@@ -113,7 +113,7 @@ internal sealed class JobCombatOptionsWindow : Window
         buttons.Clear();
         AddOption(XaiverJobCombatOption.HoldBurst, "自動爆發", "只控制此職業列入「保留爆發技」的技能；不更改手動施放或時間軸。");
         AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", "只在符合既有條件時，對目前正在讀條且可打斷的敵人使用技能。");
-        AddOption(XaiverJobCombatOption.AllowSelfProtection, "自保", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
+        AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         if (row == Machinist)
         {
             AddPreference(XaiverMachinistQuickOption.PreferSaw, "先打飛鋸", "開場第一個 GCD 優先施放迴轉飛鋸；未就緒時照原起手。戰鬥中仍保護即將到期的技能及爆發窗口。");
