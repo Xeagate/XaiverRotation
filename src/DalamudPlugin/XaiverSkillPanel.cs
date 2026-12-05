@@ -190,7 +190,8 @@ internal sealed class XaiverSkillPanel
             .Where(a => !a.IsPvP && a.RowId != 0 && a.Icon != 0 && !a.Name.IsEmpty &&
                 ((a.IsPlayerAction && (a.ClassJob.RowId == job.Row || a.ClassJob.RowId == baseClass)) ||
                 (a.IsRoleAction && a.ClassJobCategory.IsValid && roleField?.GetValue(a.ClassJobCategory.Value) is true) ||
-                (job.Role == "Healer" && a.RowId == 7562 && a.IsRoleAction) ||
+                (XaiverMpRecovery.SupportsLucid(job.Row) && a.RowId == XaiverMpRecovery.LucidRow &&
+                    XaiverLocalActionRows.Key(a) == XaiverMpRecovery.LucidName) ||
                 IsRotationTransformation(job.Row, a) ||
                 (job.Row == 31 && a.RowId is 2876 or 7414 or 36981 or 36982) ||
                 (job.Row == 23 && a.RowId is 36976 or 36977) ||

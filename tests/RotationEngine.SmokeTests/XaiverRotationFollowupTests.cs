@@ -34,12 +34,22 @@ internal static class XaiverRotationFollowupTests
             !XaiverMeleeUptime.MayUseHarvestMoon(false, false, 90),
             "Harvest Moon ignored native morph, Soul cap or a committed sequence.");
 
-        Check(XaiverHealerLivePolicy.MayRecoverMpWhenTriageBlocked(true, true, false, 7499) &&
-            !XaiverHealerLivePolicy.MayRecoverMpWhenTriageBlocked(true, true, false, 7500) &&
-            !XaiverHealerLivePolicy.MayRecoverMpWhenTriageBlocked(true, true, true, 100) &&
-            !XaiverHealerLivePolicy.MayRecoverMpWhenTriageBlocked(false, true, false, 100) &&
-            !XaiverHealerLivePolicy.MayRecoverMpWhenTriageBlocked(true, false, false, 100),
-            "Healer MP recovery superseded a heal or ignored the hostile/weave gate.");
+        uint[] lucidJobs = [24, 25, 27, 28, 33, 35, 40, 42];
+        foreach (var job in lucidJobs)
+        {
+            var threshold = job == 25 ? 3500u : 7500u;
+            bool Lucid(uint mp, uint level = 100, bool inCombat = true, bool active = false,
+                bool fire = false, bool gcd = false, bool weave = true, bool protect = false) =>
+                XaiverMpRecovery.MayUseLucid(job, level, mp, inCombat, active, fire, gcd, weave, protect);
+            Check(Lucid(threshold - 1, level: 14) && !Lucid(threshold) &&
+                !Lucid(0, level: 13) && !Lucid(0, inCombat: false) && !Lucid(0, active: true) &&
+                !Lucid(0, protect: true) && !Lucid(0, gcd: false, weave: false) &&
+                Lucid(0, gcd: true, weave: false) && !Lucid(0, gcd: true, weave: false, protect: true) &&
+                Lucid(0, fire: true) == (job != 25),
+                $"Lucid ignored a level, MP, stance, casting window or action guard for {job}.");
+        }
+        Check(!XaiverMpRecovery.MayUseLucid(23, 100, 0, true, false, false, true, true, false),
+            "Lucid must not leak into an unsupported job.");
         Check(XaiverChargeReadiness.Allows(true, true, 0, false) &&
             XaiverChargeReadiness.Allows(false, true, 1, true) &&
             !XaiverChargeReadiness.Allows(false, true, 0, true) &&

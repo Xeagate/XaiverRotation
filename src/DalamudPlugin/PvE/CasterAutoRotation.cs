@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
@@ -60,6 +61,12 @@ internal sealed class CasterAutoRotation : IRotation
         {
             if (row.IsPvP) continue;
             if (XaiverLocalActionRows.Key(row) is not { } name) continue;
+            // Exact known PvE role row, not a caster job or base-class action.
+            if (row.RowId == XaiverMpRecovery.LucidRow && XaiverMpRecovery.SupportsLucid(selectedJob))
+            {
+                rows.TryAdd(XaiverMpRecovery.LucidName, row.RowId);
+                continue;
+            }
             if (!allowed.Contains(name)) continue;
             if (row.ClassJob.RowId == selectedJob || row.ClassJob.RowId == baseJob)
                 unlockLinks[row.RowId] = row.UnlockLink.RowId;
@@ -613,6 +620,15 @@ internal sealed class CasterAutoRotation : IRotation
                 break;
         }
 
+        if (XaiverMpRecovery.MayUseLucid(job, actor.Level, actor.CurrentMp,
+                Plugin.Condition[ConditionFlag.InCombat],
+                Own(XaiverMpRecovery.LucidStatus), job == 25 && Plugin.JobGauges.Get<BLMGauge>().InAstralFire,
+                gcd, weave, protectPlannedAction: gcd && choice.Valid))
+        {
+            var lucid = Ready(m, actor.GameObjectId, XaiverMpRecovery.LucidName, stationary, []);
+            if (lucid.Valid) choice = lucid;
+        }
+
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;
         if (XaiverCasterLivePolicy.IsSelfGroundBuff(job, choice.Row, choice.Name))
@@ -626,10 +642,11 @@ internal sealed class CasterAutoRotation : IRotation
             if (job == 27) Status = $"召喚士：遊戲未接受 {UiZhTw.Label(choice.Name)}。";
             return;
         }
-        nextAttempt = now + (weave ? XaiverWeaveBudget.RetryMilliseconds : 600);
+        var offGcd = weave || choice.Row == XaiverMpRecovery.LucidRow;
+        nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : 600);
         if (choice.Name == "Summon Carbuncle") lastCarbuncleAt = now;
         if (weave) weavesUsed++;
-        else
+        else if (!offGcd)
         {
             localGcdRecastMilliseconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, choice.Row);
             localGcdPending = true;

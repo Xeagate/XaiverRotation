@@ -81,9 +81,13 @@ internal sealed class HealerAutoRotation : IRotation
         var verified = VerifiedRows(selectedJob).Rows;
         foreach (var row in XaiverLocalActionRows.KnownPveRows())
         {
-            // Lucid Dreaming is a healer role action outside the job row; its live status checks unlock.
             if (row.IsPvP) continue;
             if (XaiverLocalActionRows.Key(row) is not { } name) continue;
+            if (row.RowId == XaiverMpRecovery.LucidRow && XaiverMpRecovery.SupportsLucid(selectedJob))
+            {
+                rows.TryAdd(XaiverMpRecovery.LucidName, row.RowId);
+                continue;
+            }
             if (verified is not null &&
                 (verified.ContainsKey(row.RowId) || verified.ContainsValue(name)))
             {
@@ -91,7 +95,7 @@ internal sealed class HealerAutoRotation : IRotation
                     rows.TryAdd(expectedName, row.RowId);
                 continue;
             }
-            if (name != "Lucid Dreaming" && row.ClassJob.RowId != selectedJob && row.ClassJob.RowId != baseJob) continue;
+            if (row.ClassJob.RowId != selectedJob && row.ClassJob.RowId != baseJob) continue;
             if (allowed.Contains(name) && !rows.TryAdd(name,row.RowId)) duplicates.Add(name);
         }
         foreach (var duplicate in duplicates) rows.Remove(duplicate);
@@ -328,18 +332,8 @@ internal sealed class HealerAutoRotation : IRotation
             action = ChooseTriage(t, need.Group && !prioritizeSingle);
             if (!action.Valid && prioritizeSingle)
                 action = ChooseTriage(t, group: true);
-            // Do not spend a damage GCD while an ally needs healing. If no healing
-            // weave is possible, let native Lucid readiness recover MP for the next GCD.
-            if (XaiverHealerLivePolicy.MayRecoverMpWhenTriageBlocked(weave, hasEnemy, action.Valid, actor.CurrentMp))
-                action = Center("Lucid Dreaming");
         }
-        else if (!hasEnemy)
-        {
-            // No hostile anchor: only the existing self/party triage lane is allowed.
-            // No offensive, card, or routine MP/resource prep can reach native submission here.
-            return;
-        }
-        else if (gcd)
+        else if (hasEnemy && gcd)
         {
             action = job switch
             {
@@ -358,8 +352,8 @@ internal sealed class HealerAutoRotation : IRotation
                 _ => ChooseSageDamage(),
             };
         }
-        else
-            action = First(actor.CurrentMp < 7500 ? Center("Lucid Dreaming") : default, job switch
+        else if (hasEnemy)
+            action = job switch
             {
                 24 => First(Center("Presence of Mind"), distance <= 20 ? Center("Assize") : default),
                 28 => ChooseScholarDamageWeave(),
@@ -367,7 +361,17 @@ internal sealed class HealerAutoRotation : IRotation
                 40 => First(Plugin.JobGauges.Get<SGEGauge>().Addersgall == 0 ? Center("Rhizomata") : default,
                     Enemy("Psyche")),
                 _ => default,
-            });
+            };
+
+        // No hostile anchor is needed for MP recovery in an active healer support
+        // session. Keep all ready heals and any planned GCD ahead of Lucid.
+        if (XaiverMpRecovery.MayUseLucid(job, actor.Level, actor.CurrentMp, true,
+                OwnLiveStatus(XaiverMpRecovery.LucidStatus), false, gcd, weave,
+                protectPlannedAction: action.Valid && (need.Target != 0 || gcd)))
+        {
+            var lucid = Ready(XaiverMpRecovery.LucidName, actor.GameObjectId);
+            if (lucid.Valid) action = lucid;
+        }
 
         if (!action.Valid || !Plugin.AllowsSkill(action.Row) || Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)) return;
         if (!manager->UseAction(ActionType.Action, action.Row, action.Target))
@@ -376,7 +380,8 @@ internal sealed class HealerAutoRotation : IRotation
             return;
         }
         XaiverLiveDiagnostics.SubmissionResult(true, action.Row);
-        nextAttempt = now + (weave ? XaiverWeaveBudget.RetryMilliseconds : 600);
+        var offGcd = weave || action.Row == XaiverMpRecovery.LucidRow;
+        nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : 600);
         if (action.Name == "Summon Eos") lastEosAt = now;
         if (job == 40)
         {
@@ -393,7 +398,7 @@ internal sealed class HealerAutoRotation : IRotation
                 cardDrawPendingUntil = now + 2_000;
         }
         if (weave) weavesUsed++;
-        else
+        else if (!offGcd)
         {
             localGcdRecastMilliseconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, action.Row);
             localGcdPending = true;

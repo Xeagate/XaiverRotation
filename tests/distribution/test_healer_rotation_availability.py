@@ -85,17 +85,20 @@ class HealerRotationAvailabilityTests(unittest.TestCase):
         self.assertNotIn('Enemy("Dosis"', held)
         self.assertNotIn('TouchEnemy(', held)
 
-    def test_anchor_loss_keeps_native_reactive_healing_only_in_combat(self):
+    def test_anchor_loss_keeps_native_healing_and_self_mp_only_in_combat(self):
         start = SOURCE.index('public unsafe void Update(IPlayerCharacter actor, IBattleNpc? enemy)')
         flow = SOURCE[start:]
         self.assertIn('!Plugin.Condition[ConditionFlag.InCombat]', flow)
         self.assertIn('if (enemy is not { IsTargetable: true, CurrentHp: > 0, GameObjectId: not 0 }) enemy = null;', flow)
         self.assertIn('var hasEnemy = enemy is not null && float.IsFinite(distance);', flow)
         triage = flow.index('if (need.Target != 0)')
-        stop = flow.index('else if (!hasEnemy)', triage)
-        offense = flow.index('else if (gcd)', stop)
-        self.assertIn('return;', flow[stop:offense])
-        self.assertIn('var t = need.Target;', flow[triage:stop])
+        offense = flow.index('else if (hasEnemy && gcd)', triage)
+        offensive_weaves = flow.index('else if (hasEnemy)', offense)
+        lucid = flow.index('XaiverMpRecovery.MayUseLucid', offensive_weaves)
+        self.assertIn('var t = need.Target;', flow[triage:offense])
+        self.assertIn('MaintainDot(', flow[offense:offensive_weaves])
+        self.assertIn('ChooseScholarDamageWeave()', flow[offensive_weaves:lucid])
+        self.assertIn('Ready(XaiverMpRecovery.LucidName, actor.GameObjectId)', flow[lucid:])
         self.assertIn('group && hasEnemy ? Center("Assize")', flow)
         submit = flow.index('manager->UseAction(ActionType.Action, action.Row, action.Target)')
         self.assertLess(flow.index('Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)'), submit)

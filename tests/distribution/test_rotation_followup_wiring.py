@@ -23,5 +23,24 @@ class RotationFollowupWiring(unittest.TestCase):
         self.assertIn('timing: new(devilmentExpected', ranged)
         healer = (ROOT / "PvE/HealerAutoRotation.cs").read_text()
         self.assertLess(healer.index("if (need.Target != 0)"),
-                        healer.index("MayRecoverMpWhenTriageBlocked(weave, hasEnemy, action.Valid, actor.CurrentMp)"))
+                        healer.index("XaiverMpRecovery.MayUseLucid("))
+        self.assertIn("protectPlannedAction: action.Valid && (need.Target != 0 || gcd)", healer)
         self.assertIn("!manager->UseAction(ActionType.Action, action.Row, action.Target)", healer)
+
+
+    def test_lucid_is_pinned_and_submitted_in_both_live_adapters(self):
+        caster = (ROOT / "PvE/CasterAutoRotation.cs").read_text()
+        healer = (ROOT / "PvE/HealerAutoRotation.cs").read_text()
+        for source in (caster, healer):
+            self.assertIn("XaiverLocalActionRows.KnownPveRows()", source)
+            self.assertIn("row.RowId == XaiverMpRecovery.LucidRow", source)
+            self.assertIn("XaiverMpRecovery.SupportsLucid(selectedJob)", source)
+            self.assertIn("XaiverMpRecovery.MayUseLucid(job, actor.Level, actor.CurrentMp,", source)
+            self.assertIn("XaiverMpRecovery.LucidStatus", source)
+            lucid = source.index("XaiverMpRecovery.MayUseLucid(")
+            submit = source.index("Plugin.TrainingBlocksSubmission", lucid)
+            self.assertIn("actor.GameObjectId", source[lucid:submit])
+            self.assertIn("else if (!offGcd)", source[submit:])
+            self.assertIn("Plugin.AllowsSkill(", source[lucid:submit])
+        self.assertIn("job == 25 && Plugin.JobGauges.Get<BLMGauge>().InAstralFire", caster)
+        self.assertIn("protectPlannedAction: gcd && choice.Valid", caster)

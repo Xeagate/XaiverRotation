@@ -63,7 +63,7 @@ class TankHealerBurstWiringTests(unittest.TestCase):
 
     def test_healer_dots_only_in_single_target_damage_gcd_branch(self):
         source = (PLUGIN / "PvE/HealerAutoRotation.cs").read_text(encoding="utf-8")
-        damage = source[source.index("else if (gcd)"):source.index("action = First(actor.CurrentMp")]
+        damage = source[source.index("else if (hasEnemy && gcd)"):source.index("else if (hasEnemy)")]
         for family in ("WhiteMageDots", "ScholarDots", "AstrologianDots"):
             self.assertIn(f"MaintainDot({family},", damage)
         self.assertIn("if (areaDamage || !canDamage || enemy is null || enemy.MaxHp == 0", source)

@@ -5,10 +5,6 @@ public readonly record struct XaiverHealingNeed(ulong Target, bool Group, double
 
 public static class XaiverHealerLivePolicy
 {
-    public static bool MayRecoverMpWhenTriageBlocked(bool nativeWeaveOpen, bool hasHostileAnchor,
-        bool healReady, uint currentMp) =>
-        nativeWeaveOpen && hasHostileAnchor && !healReady && currentMp < 7500;
-
     public static bool MayRecoverFairy(long absentMilliseconds, long sinceAcceptedSummonMilliseconds) =>
         absentMilliseconds >= 1_000 && sinceAcceptedSummonMilliseconds >= 6_000;
 

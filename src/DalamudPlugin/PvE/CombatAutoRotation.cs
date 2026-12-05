@@ -55,7 +55,7 @@ internal sealed class CombatAutoRotation
             if (PostCombatStopSeconds is { } seconds)
                 return $"已離戰，將於 {seconds} 秒後關閉循環。";
             if (waitingForTarget)
-                return supportSession ? $"沒有可攻擊目標，僅處理隊伍治療。{healer.Status}"
+                return supportSession ? $"沒有可攻擊目標，僅處理隊伍治療與自身 MP。{healer.Status}"
                     : AutomaticTargeting ? "等待已交戰且在範圍內的敵人；也可用手動模式選敵。"
                     : "等待你選擇可攻擊的 PvE 目標。";
             if (!IsRunning) return status;
