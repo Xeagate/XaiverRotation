@@ -13,7 +13,7 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn("candidate.Name == expected ? candidate : default", self.block)
         self.assertIn('Morph("Gibbet", "Void Reaping")', self.block)
         self.assertIn('Morph("Blood Stalk", "Lemure\'s Slice")', self.block)
-        self.assertIn('reaper.LemureShroud == 1 || reaper.VoidShroud >= 3', self.block)
+        self.assertIn('reaper.LemureShroud == 1 || reaper.VoidShroud >= 2', self.block)
         self.assertIn('? First(voidSpender, sacrificium) : First(sacrificium, voidSpender);', self.block)
         self.assertIn('Morph("Gluttony", "Sacrificium")', self.block)
 
@@ -30,8 +30,10 @@ class ReaperNativeSequence(unittest.TestCase):
 
     def test_final_shroud_recovers_one_native_ready_spender_without_recording_another_gcd(self):
         shroud = self.block.split("if (enshrouded)", 1)[1].split("if (hasSoulFinisher)", 1)[0]
-        self.assertIn('CanRecoverFinalWeave(reaper.LemureShroud, enshroudSeconds,', shroud)
-        self.assertIn('var owed = First(ShroudVoidSpender(), ShroudSacrificium());', shroud)
+        self.assertIn('CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,', self.block)
+        self.assertIn("reaperRecoveryAttemptedAtStack = reaper.LemureShroud", self.block)
+        self.assertIn('RecoverShroudWeave(Target("Communio"))', shroud)
+        self.assertIn('action = RecoverShroudWeave(action);', shroud)
         self.assertNotIn("action = refresh", shroud)
         self.assertIn("if (gcd && !viperLateFollowup && !reaperLateWeave)", self.source)
         self.assertIn("reaperSpentAtStack = reaperStackAtDecision;", self.source)

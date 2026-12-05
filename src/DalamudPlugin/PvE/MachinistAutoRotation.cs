@@ -280,7 +280,7 @@ internal sealed class MachinistAutoRotation : IRotation
         var protectExcavator = XaiverMachinistLivePolicy.ShouldProtectExcavator(excavatorRemaining, nextGcd,
             excavatorRemaining > 0 && IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd));
         var delayHyperchargeForTools = protectExcavator || XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(
-            tools.Drill, tools.AirAnchor, tools.ChainSaw);
+            tools.Drill, tools.AirAnchor, tools.ChainSaw, tools.DrillCharges);
         var horizonDue = level >= 80 && now >= nextBatteryHorizonCheck;
         if (gauge.Battery >= 80 || horizonDue)
         {

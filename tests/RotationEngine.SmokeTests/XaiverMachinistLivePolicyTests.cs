@@ -182,6 +182,12 @@ internal static class XaiverMachinistLivePolicyTests
         if (!XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(8.99f, null, null) ||
             !XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(20, 8f, 12) ||
             !XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(20, 10, 0) ||
+            !XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(15, 20, 20, drillCharges: 1) ||
+            !XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(null, 20, 20, drillCharges: 2) ||
+            !XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(8.99f, 20, 20, drillCharges: 0) ||
+            XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(9, 20, 20, drillCharges: 0) ||
+            XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(15, 20, 20, drillCharges: 0) ||
+            XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(null, 20, 20, drillCharges: -1) ||
             XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(9, 9, 9) ||
             XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(float.NaN, -1, null) ||
             XaiverMachinistLivePolicy.DrillChargeRemaining(40, 12, 20) != 8 ||

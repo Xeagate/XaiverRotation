@@ -44,8 +44,9 @@ public static class XaiverReaperPolicy
         };
     }
 
-    public static bool CanRecoverFinalWeave(int stack, float seconds, bool alreadyTried, bool communioReady) =>
-        stack == 1 && float.IsFinite(seconds) && seconds >= 3.2f && !alreadyTried && communioReady;
+    public static bool CanRecoverShroudWeave(int stack, float seconds, int attemptedAtStack, bool nextGcdReady) =>
+        nextGcdReady && attemptedAtStack != stack && float.IsFinite(seconds) &&
+        (stack == 1 && seconds >= 3.2f || stack == 3 && seconds >= 6.2f);
 
     public static bool IsVoidSpender(string? action) => action is "Lemure's Slice" or "Lemure's Scythe";
 

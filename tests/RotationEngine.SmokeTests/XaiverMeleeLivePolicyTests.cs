@@ -323,11 +323,14 @@ internal static class XaiverMeleeLivePolicyTests
         }
         if (XaiverReaperPolicy.ReapingLane(true, true, false, true, "Void Reaping", 5, 4) != 1 ||
             XaiverReaperPolicy.ReapingLane(false, true, true, false, "Void Reaping", 5, 4) != 0 ||
-            !XaiverReaperPolicy.CanRecoverFinalWeave(1, 3.2f, false, true) ||
-            XaiverReaperPolicy.CanRecoverFinalWeave(1, 3.19f, false, true) ||
-            XaiverReaperPolicy.CanRecoverFinalWeave(1, 4, true, true) ||
-            XaiverReaperPolicy.CanRecoverFinalWeave(2, 4, false, true) ||
-            XaiverReaperPolicy.CanRecoverFinalWeave(1, 4, false, false))
+            !XaiverReaperPolicy.CanRecoverShroudWeave(3, 6.2f, 0, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(3, 6.19f, 0, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(3, 7, 3, true) ||
+            !XaiverReaperPolicy.CanRecoverShroudWeave(1, 3.2f, 3, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(1, 3.19f, 3, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 1, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(2, 8, 0, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 0, false))
             throw new Exception("Reaper must honor observed buffs, disabled skills and the last Communio window.");
 
         XaiverViperPolicyTests.Run();

@@ -57,8 +57,9 @@ public static class XaiverMachinistLivePolicy
 
     public const float HyperchargeToolGuardSeconds = 9f;
 
-    public static bool ShouldHoldHyperchargeForTools(float? drill, float? airAnchor, float? chainSaw) =>
-        ToolDue(drill) || ToolDue(airAnchor) || ToolDue(chainSaw);
+    public static bool ShouldHoldHyperchargeForTools(float? drill, float? airAnchor, float? chainSaw, int drillCharges = -1) =>
+        // The recast can describe the NEXT charge even though one is already usable.
+        drillCharges is 1 or 2 || ToolDue(drill) || ToolDue(airAnchor) || ToolDue(chainSaw);
 
     // Starting five short GCDs pushes the next normal weaponskill out by 7.5 s.
     // Hold only for a proc that the very next slot can actually save.

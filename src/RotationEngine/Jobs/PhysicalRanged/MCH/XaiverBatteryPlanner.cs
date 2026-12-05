@@ -191,8 +191,8 @@ public static class XaiverBatteryPlanner
             }
             var holdForTool = XaiverMachinistLivePolicy.ShouldProtectExcavator(expiringExcavator - at, 0, hasExcavator) ||
                 XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(
-                chargedDrill && drillCharges == 2 ? 0 : Math.Max(0, drill - at),
-                Math.Max(0, air - at), Math.Max(0, saw - at));
+                Math.Max(0, drill - at), Math.Max(0, air - at), Math.Max(0, saw - at),
+                chargedDrill ? drillCharges : -1);
             var free = freeUntil > at;
             if (shots == 0 && canHypercharge && at >= hyper && !prepareQueen && !holdForTool && (free || heat >= 50))
             {

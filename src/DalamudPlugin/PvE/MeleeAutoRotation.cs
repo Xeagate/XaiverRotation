@@ -46,7 +46,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private bool viperLateRecoveryUsed;
     private long trueNorthPendingUntil;
     private int reaperReapedAtStack, reaperSpentAtStack;
-    private bool reaperRecoveredFinalWeave;
+    private int reaperRecoveryAttemptedAtStack;
     private XaiverMudraProgress mudra;
     private XaiverMudraRoute mudraRoute;
     private long mudraStart;
@@ -134,7 +134,7 @@ internal sealed class MeleeAutoRotation : IRotation
         viperLateRecoveryUsed = false;
         trueNorthPendingUntil = 0;
         reaperReapedAtStack = reaperSpentAtStack = 0;
-        reaperRecoveredFinalWeave = false;
+        reaperRecoveryAttemptedAtStack = 0;
         mudra = XaiverMudraProgress.Inactive;
         mudraTarget = 0;
         ClearSuitonBurst();
@@ -396,7 +396,7 @@ internal sealed class MeleeAutoRotation : IRotation
         if (reaperTiming && !reaperInShroud)
         {
             reaperReapedAtStack = reaperSpentAtStack = 0;
-            reaperRecoveredFinalWeave = false;
+            reaperRecoveryAttemptedAtStack = 0;
         }
         if (weave && !shortGcd && !reaperInShroud && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
@@ -966,6 +966,19 @@ internal sealed class MeleeAutoRotation : IRotation
                     distance <= XaiverReaperPolicy.ShroudFinisherRange && Remaining(XaiverReaperPolicy.Oblatio) > 0
                         ? Morph("Gluttony", "Sacrificium") : default;
 
+                ActionChoice RecoverShroudWeave(ActionChoice nextGcd)
+                {
+                    if (!XaiverReaperPolicy.CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,
+                        reaperRecoveryAttemptedAtStack, nextGcd.IsValid))
+                        return nextGcd;
+                    var owed = First(ShroudVoidSpender(), reaper.LemureShroud == 1 ? ShroudSacrificium() : default);
+                    if (!owed.IsValid) return nextGcd;
+                    // At most one missed-slot recovery per stage; preserve the native GCD clock.
+                    reaperLateWeave = true;
+                    if (!Plugin.IsTraining) reaperRecoveryAttemptedAtStack = reaper.LemureShroud;
+                    return owed;
+                }
+
                 if (gcd)
                 {
                     var refresh = near ? First(Area("Whorl of Death"), Target("Shadow of Death")) : default;
@@ -975,21 +988,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (reaper.LemureShroud == 0) return;
                         if (reaper.LemureShroud == 1)
                         {
-                            // Never discharge Communio before preserving an already-ready final
-                            // spender. One bounded rescue is allowed if no legal short weave fit.
-                            action = Target("Communio");
-                            if (XaiverReaperPolicy.CanRecoverFinalWeave(reaper.LemureShroud, enshroudSeconds,
-                                reaperRecoveredFinalWeave, action.IsValid))
-                            {
-                                var owed = First(ShroudVoidSpender(), ShroudSacrificium());
-                                if (owed.IsValid)
-                                {
-                                    action = owed;
-                                    reaperLateWeave = true;
-                                    reaperRecoveredFinalWeave = !Plugin.IsTraining;
-                                    break;
-                                }
-                            }
+                            action = RecoverShroudWeave(Target("Communio"));
                             if (action.IsValid) break;
                             if (XaiverReaperPolicy.PreserveLastLemure(Enabled("Communio"), enshroudSeconds)) return;
                         }
@@ -997,7 +996,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         // during an active shroud must not displace a ready transformed GCD.
                         var grim = area && distance <= XaiverReaperPolicy.GrimConeRange
                             ? Morph("Guillotine", "Grim Reaping") : default;
-                        if (grim.IsValid) { action = grim; break; }
+                        if (grim.IsValid) { action = RecoverShroudWeave(grim); break; }
                         if (!near) return;
                         var lane = XaiverReaperPolicy.ReapingLane(
                             Remaining(XaiverReaperPolicy.EnhancedVoidReaping) > 0, ReaperFamilyEnabled("Gibbet", "Void Reaping"),
@@ -1010,6 +1009,7 @@ internal sealed class MeleeAutoRotation : IRotation
                             _ => First(Morph("Gibbet", "Void Reaping"), Morph("Gallows", "Cross Reaping")),
                         };
                         if (!action.IsValid) return;
+                        action = RecoverShroudWeave(action);
                         break;
                     }
 
@@ -1062,7 +1062,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (reaper.LemureShroud == 0) return;
                         var voidSpender = ShroudVoidSpender();
                         var sacrificium = ShroudSacrificium();
-                        action = reaper.LemureShroud == 1 || reaper.VoidShroud >= 3
+                        action = reaper.LemureShroud == 1 || reaper.VoidShroud >= 2
                             ? First(voidSpender, sacrificium) : First(sacrificium, voidSpender);
                         break; // No ordinary Soul or utility ability may take a shroud slot.
                     }
