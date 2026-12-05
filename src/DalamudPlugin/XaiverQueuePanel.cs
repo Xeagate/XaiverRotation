@@ -13,6 +13,13 @@ internal static class XaiverQueuePanel
 {
     private readonly record struct Timing(bool? NativeQueued, float? AnimationLock, float? GcdRemaining, float? Cycle);
     private const int MaxVisiblePending = 8;
+    private const uint CardFill = 0xFF161415;
+    private const uint CardBorder = 0xFF756266;
+    private const uint TileFill = 0xFF2A2829;
+    private const uint LabelInk = 0xFFCAC2C4;
+    private const uint ValueInk = 0xFFF3ECEE;
+    private const uint AttentionInk = 0xFFB1A0E9;
+    private const uint UsedSlotFill = 0xFF655061;
 
     internal static void Draw(CombatAutoRotation rotation)
     {
@@ -20,7 +27,12 @@ internal static class XaiverQueuePanel
             Plugin.ViewingCutscene || Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
             Plugin.Condition[ConditionFlag.Unconscious])
         {
-            ImGui.TextWrapped("目前無法讀取 PvE 技能佇列。此頁面不會送出技能。");
+            DrawLayout(null,
+                () => DrawMetrics([("執行器狀態", "未取得"), ("戰鬥中", "—"), ("倒數", "—"),
+                    ("詠唱中", "—"), ("動畫鎖", "—"), ("循環模式", "—"), ("GCD", "—"),
+                    ("下一步動作", "—"), ("最近判定", "目前無法讀取 PvE 狀態")]),
+                () => ImGui.TextDisabled("目前無法讀取技能佇列。"),
+                () => DrawWeaveWindow(default, false, null));
             return;
         }
 
@@ -44,75 +56,141 @@ internal static class XaiverQueuePanel
         void Queue() => DrawPending(timing.NativeQueued, executor, pending);
         void Window() => DrawWeaveWindow(timing, player.IsCasting, openerActive ? executor.ConfirmedWeaves : null);
 
-        ImGui.TextDisabled("唯讀：讀取原生佇列和原有循環，不會額外排入或送出技能。");
-        if (ImGui.GetContentRegionAvail().X < 620f)
+        DrawLayout(pending + (timing.NativeQueued == true ? 1 : 0), Decision, Queue, Window);
+    }
+
+    private static void DrawLayout(int? pending, Action decision, Action queue, Action window)
+    {
+        var width = ImGui.GetContentRegionAvail().X;
+        var em = ImGui.GetFontSize();
+        var sideBySide = width >= em * 49f;
+        // The taller left card mirrors the reference, while the two right cards remain independent.
+        var decisionRows = (sideBySide ? width * .60f : width) >= em * 30f ? 8 : 15;
+        var line = em * 2f + ImGui.GetStyle().ItemSpacing.Y + 2f;
+        var decisionHeight = em * 5f + decisionRows * line;
+        var queueHeight = em * 7.5f + Math.Min(pending ?? 0, MaxVisiblePending) * line;
+        var windowHeight = em * 15f;
+
+        void Left() => Card("XaiverQueueDecisionCard", "判定鏈", decisionHeight, decision);
+        void Right()
         {
-            Decision();
-            ImGui.Separator();
-            Queue();
-            ImGui.Separator();
-            Window();
-            return;
+            Card("XaiverPendingQueueCard", "技能佇列", queueHeight, queue, pending is { } count ? $"{count} 項待執行" : "未取得");
+            ImGui.Dummy(new Vector2(1, em * .75f));
+            Card("XaiverWeaveWindowCard", "執行窗口", windowHeight, window);
         }
 
-        if (!ImGui.BeginTable("##XaiverQueueColumns", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV))
-            return;
+        if (!sideBySide) { Left(); Right(); }
+        else if (ImGui.BeginTable("##XaiverQueueColumns", 2, ImGuiTableFlags.SizingStretchProp))
+        {
+            try
+            {
+                ImGui.TableSetupColumn("判定鏈", ImGuiTableColumnFlags.WidthStretch, 1.66f);
+                ImGui.TableSetupColumn("佇列與窗口", ImGuiTableColumnFlags.WidthStretch, 1f);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Left();
+                ImGui.TableNextColumn(); Right();
+            }
+            finally { ImGui.EndTable(); }
+        }
+        ImGui.TextDisabled("唯讀監看：不會額外排入或送出技能。");
+    }
+
+    private static void Card(string id, string heading, float height, Action body, string? caption = null)
+    {
+        var em = ImGui.GetFontSize();
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, CardFill);
+        ImGui.PushStyleColor(ImGuiCol.Border, CardBorder);
+        ImGui.PushStyleColor(ImGuiCol.Text, ValueInk);
+        ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, em * .78f);
+        ImGui.PushStyleVar(ImGuiStyleVar.ChildBorderSize, 1f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(em, em * .88f));
+        var visible = ImGui.BeginChild(id, new Vector2(0, height), true);
         try
         {
-            ImGui.TableSetupColumn("判定鏈", ImGuiTableColumnFlags.WidthStretch, 1.24f);
-            ImGui.TableSetupColumn("佇列與窗口", ImGuiTableColumnFlags.WidthStretch, 1f);
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            Decision();
-            ImGui.TableNextColumn();
-            Queue();
-            ImGui.Separator();
-            Window();
+            if (!visible) return;
+            var x = ImGui.GetCursorPosX();
+            var width = ImGui.GetContentRegionAvail().X;
+            ImGui.TextUnformatted(heading);
+            if (caption is not null && width > ImGui.CalcTextSize(heading + caption).X + em)
+            {
+                ImGui.SameLine();
+                ImGui.SetCursorPosX(x + width - ImGui.CalcTextSize(caption).X);
+                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(LabelInk), caption);
+            }
+            else if (caption is not null) ImGui.TextUnformatted(caption);
+            ImGui.Dummy(new Vector2(1, em * .65f));
+            body();
         }
-        finally { ImGui.EndTable(); }
+        finally
+        {
+            ImGui.EndChild();
+            ImGui.PopStyleVar(3);
+            ImGui.PopStyleColor(3);
+        }
     }
 
     private static void DrawDecision(CombatAutoRotation rotation, bool combat, long? countdown, bool casting, Timing timing,
         XaiverNextActionCandidate? candidate, XaiverRotationDiagnostic? diagnostic, bool openerActive)
     {
-        ImGui.TextUnformatted("判定鏈");
-        ImGui.Separator();
-        Pair("執行器狀態", openerActive ? Plugin.TimelineExecutor.Status : rotation.Status);
-        Pair("循環模式", rotation.SelectedMode switch
+        var mode = rotation.SelectedMode switch
         {
             XaiverFloatingMode.Auto => "自動",
             XaiverFloatingMode.Manual => "手動",
             _ => "關閉",
-        });
-        Pair("戰鬥中", combat ? "是" : "否");
-        Pair("倒數", countdown is { } ms ? $"{ms / 1000f:0.00} 秒" : "未偵測到");
-        Pair("詠唱中", casting ? "是" : "否");
-        Pair("動畫鎖", timing.AnimationLock is { } lockSeconds ? $"{lockSeconds:0.000} 秒" : "未取得");
-        Pair("GCD", timing.GcdRemaining is { } remaining
-            ? remaining > .05f ? $"剩 {remaining:0.00} 秒" : "已就緒"
-            : "未取得");
-        Pair("下一步動作", candidate is { } c
-            ? $"{UiZhTw.Label(c.Label)}　#{c.Row}（{(c.Stage == XaiverNextActionStage.Scheduled ? "起手待排程" : "循環候選")}）"
-            : "尚無候選");
-        if (diagnostic is { } d)
+        };
+        var next = candidate is { } c ? $"{UiZhTw.Label(c.Label)}　#{c.Row}" : "—";
+        var recast = timing.GcdRemaining is { } remaining ? remaining > .05f ? $"剩 {remaining:0.00} 秒" : "已就緒" : "未取得";
+        DrawMetrics([
+            ("執行器狀態", openerActive ? Plugin.TimelineExecutor.Status : rotation.Status),
+            ("戰鬥中", combat ? "是" : "否"),
+            ("倒數", countdown is { } ms ? $"{ms / 1000f:0.00} 秒" : "未偵測到"),
+            ("詠唱中", casting ? "是" : "否"),
+            ("動畫鎖", timing.AnimationLock is { } lockSeconds ? $"{lockSeconds:0.000} 秒" : "未取得"),
+            ("循環模式", mode),
+            ("GCD", recast),
+            ("原生佇列", timing.NativeQueued is { } queued ? queued ? "有待執行" : "空" : "未取得"),
+            ("起手執行中", openerActive ? "是" : "否"),
+            ("取得候選", candidate is { } planned
+                ? planned.Stage == XaiverNextActionStage.Scheduled ? "起手待排程" : "循環候選" : "尚無候選"),
+            ("下一步動作", next),
+            ("最近判定階段", diagnostic is { } d ? Stage(d.Stage) : "尚無近期紀錄"),
+            ("最近判定原因", diagnostic is { } reason ? Reason(reason.Reason) : "—"),
+            ("判定技能", diagnostic is { Row: > 0 } action ? $"#{action.Row}" : "—"),
+            ("判定詳情", diagnostic is { } detail && !string.IsNullOrWhiteSpace(detail.Detail) ? detail.Detail : "—"),
+        ]);
+    }
+
+    private static void DrawMetrics((string Label, string Value)[] rows)
+    {
+        var wide = ImGui.GetContentRegionAvail().X >= ImGui.GetFontSize() * 27f;
+        if (!wide || !ImGui.BeginTable("##XaiverDecisionMetrics", 2, ImGuiTableFlags.SizingStretchSame))
         {
-            Pair("最近判定", $"{Stage(d.Stage)}／{Reason(d.Reason)}{(d.Row == 0 ? "" : $"　#{d.Row}")}");
-            if (!string.IsNullOrWhiteSpace(d.Detail)) ImGui.TextWrapped(d.Detail);
+            foreach (var (label, value) in rows) Pair(label, value);
+            return;
         }
-        else Pair("最近判定", "尚無近期紀錄");
+        try
+        {
+            var halfway = (rows.Length + 1) / 2;
+            for (var i = 0; i < halfway; i++)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Pair(rows[i].Label, rows[i].Value);
+                ImGui.TableNextColumn();
+                if (i + halfway < rows.Length) Pair(rows[i + halfway].Label, rows[i + halfway].Value);
+            }
+        }
+        finally { ImGui.EndTable(); }
     }
 
     private static void DrawPending(bool? nativeQueued, XaiverTimelineExecutor executor, int pending)
     {
-        ImGui.TextUnformatted("技能佇列");
-        ImGui.Separator();
-        Pair("遊戲原生佇列", nativeQueued switch
-        {
-            true => "有一項待遊戲處理",
-            false => "目前沒有待處理技能",
-            null => "未取得",
-        });
-        Pair("時間軸起手", $"{pending} 項尚未處理");
+        if (nativeQueued == false && pending == 0)
+            ImGui.TextUnformatted("目前沒有待執行的動作。");
+        else if (nativeQueued == true)
+            Pair("遊戲原生佇列", "有一項待遊戲處理");
+        else if (nativeQueued is null)
+            ImGui.TextDisabled("未取得遊戲原生佇列。");
+
         for (var i = 0; i < Math.Min(pending, MaxVisiblePending); i++)
         {
             if (executor.PeekPending(i) is not { } action) continue;
@@ -124,7 +202,7 @@ internal static class XaiverQueuePanel
                 XaiverOpenerActionKind.Item => "物品",
                 _ => "技能",
             };
-            ImGui.TextWrapped($"{i + 1}. {when}　{kind}　{UiZhTw.Label(action.Label)}　#{action.Row}");
+            Pair($"{i + 1}. {when}・{kind}", $"{UiZhTw.Label(action.Label)}　#{action.Row}");
         }
         if (pending > MaxVisiblePending) ImGui.TextDisabled($"另有 {pending - MaxVisiblePending} 項。");
         ImGui.TextDisabled("即時循環候選不是已排入的技能。");
@@ -132,36 +210,46 @@ internal static class XaiverQueuePanel
 
     private static void DrawWeaveWindow(Timing timing, bool casting, int? confirmed)
     {
-        ImGui.TextUnformatted("執行窗口");
-        ImGui.Separator();
-        if (timing.Cycle is not { } cycle || timing.GcdRemaining is not { } remaining || remaining <= .05f)
-        {
-            ImGui.TextDisabled("目前未觀察到可顯示的 GCD 窗口。");
-            return;
-        }
-        var shortCycle = XaiverWeaveBudget.IsShortCycle(cycle);
+        var cycleActive = timing.Cycle is { } && timing.GcdRemaining is > .05f;
+        var shortCycle = timing.Cycle is { } cycle && XaiverWeaveBudget.IsShortCycle(cycle);
         var slots = shortCycle ? 1 : 2;
+        var em = ImGui.GetFontSize();
+        var slotSize = new Vector2(em * 3f, em * 4.45f);
+        var gap = em * .75f;
+        ImGui.Dummy(new Vector2(1, em * .7f));
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var left = start.X + Math.Max(0, (width - slots * slotSize.X - (slots - 1) * gap) / 2);
+        var draw = ImGui.GetWindowDrawList();
         for (var i = 0; i < slots; i++)
         {
-            if (i != 0) ImGui.SameLine();
-            ImGui.BeginDisabled();
-            ImGui.Button($"{(confirmed is null ? "未取得" : i < confirmed.Value ? "已接受" : "未使用")}##XaiverWeaveSlot{i}", new Vector2(66, 34));
-            ImGui.EndDisabled();
+            var pos = new Vector2(left + i * (slotSize.X + gap), start.Y);
+            var used = cycleActive && confirmed is { } count && i < count;
+            draw.AddRectFilled(pos, pos + slotSize, used ? UsedSlotFill : TileFill, em * .65f);
+            draw.AddRect(pos, pos + slotSize, CardBorder, em * .65f);
         }
-        Pair("窗口內能力技", confirmed is { } used
-            ? $"{used} / {slots}（起手已由遊戲接受）" : $"未取得 / {slots}（依觀察到的 GCD 估計容量）");
+        ImGui.Dummy(new Vector2(width, slotSize.Y));
+        ImGui.Dummy(new Vector2(1, em * .35f));
+        Pair("窗口內能力技", cycleActive
+            ? confirmed is { } confirmedCount ? $"{confirmedCount} / {slots}" : $"未取得 / {slots}"
+            : "—");
+        if (!cycleActive || timing.GcdRemaining is not { } remaining)
+        {
+            ImGui.TextDisabled("未觀察到進行中的 GCD 窗口。");
+            return;
+        }
         if (casting || timing.NativeQueued == true)
             Pair("窗口判定", casting ? "等待詠唱結束" : "等待原生佇列");
         else if (confirmed is { } count && timing.NativeQueued == false && timing.AnimationLock is { } anim)
             Pair("窗口判定", XaiverWeaveBudget.Check(count, remaining, shortCycle, anim) switch
             {
-                XaiverWeaveCheck.Allowed => "符合一般插技窗口；仍須通過技能與職業條件",
+                XaiverWeaveCheck.Allowed => "可插技，仍須符合技能條件",
                 XaiverWeaveCheck.AnimationLock => "等待動畫鎖",
-                XaiverWeaveCheck.ShortCycleLimit or XaiverWeaveCheck.CycleLimit => "已達插技數量上限",
-                XaiverWeaveCheck.WouldClipGcd => "剩餘時間不足，避免延誤 GCD",
+                XaiverWeaveCheck.ShortCycleLimit or XaiverWeaveCheck.CycleLimit => "已達插技上限",
+                XaiverWeaveCheck.WouldClipGcd => "剩餘時間不足",
                 _ => "無法確認",
             });
-        else Pair("窗口判定", "未取得即時職業執行器的插技計數");
+        else ImGui.TextDisabled("格數為估計容量；未取得即時循環插技計數。");
     }
 
     private static unsafe Timing ReadTiming()
@@ -180,7 +268,35 @@ internal static class XaiverQueuePanel
         return new(manager->ActionQueued, lockSeconds, Math.Clamp(total - elapsed, 0f, total), total);
     }
 
-    private static void Pair(string label, string value) => ImGui.TextWrapped($"{label}：{value}");
+    private static void Pair(string label, string value)
+    {
+        var em = ImGui.GetFontSize();
+        var width = Math.Max(1f, ImGui.GetContentRegionAvail().X);
+        var size = new Vector2(width, em * 2f);
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(size);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, TileFill, em * .52f);
+        var pad = em * .62f;
+        if (width < pad * 2) return;
+        var textY = at.Y + (size.Y - em) * .5f;
+        var split = at.X + width * .50f;
+        draw.PushClipRect(at + new Vector2(pad, 0), new Vector2(split - pad * .25f, at.Y + size.Y), true);
+        draw.AddText(new Vector2(at.X + pad, textY), LabelInk, label);
+        draw.PopClipRect();
+        var valueWidth = ImGui.CalcTextSize(value).X;
+        var valueX = Math.Max(split, at.X + width - pad - valueWidth);
+        draw.PushClipRect(new Vector2(split, at.Y), at + size - new Vector2(pad, 0), true);
+        draw.AddText(new Vector2(valueX, textY), value is "否" or "關閉" ? AttentionInk : ValueInk, value);
+        draw.PopClipRect();
+        if ((valueWidth > width * .50f - pad || ImGui.CalcTextSize(label).X > width * .50f - pad * 1.25f) &&
+            ImGui.IsMouseHoveringRect(at, at + size))
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted($"{label}：{value}");
+            ImGui.EndTooltip();
+        }
+    }
     private static string Stage(XaiverDecisionStage stage) => stage switch
     {
         XaiverDecisionStage.Activation => "啟動",
