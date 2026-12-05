@@ -33,7 +33,7 @@ internal sealed class XaiverJobDefaultsPanel
         DrawJobIcons(config);
     }
 
-    internal void DrawPreset(Configuration config, CombatAutoRotation rotation)
+    internal void DrawPreset(Configuration config, CombatAutoRotation rotation, Action? openFloating)
     {
         var entry = XaiverRoleLab.Find(selected);
         ImGui.TextDisabled("目前選取");
@@ -97,6 +97,9 @@ internal sealed class XaiverJobDefaultsPanel
         }
         ImGui.TextWrapped("只影響此職業的自動選敵；手動選敵不受影響。");
         if (entry.Role == "Melee") DrawTrueNorth(config);
+        ImGui.Separator();
+        if (ImGui.Button("開啟戰技懸浮窗點擊控制")) openFloating?.Invoke();
+        ImGui.TextWrapped("開啟後，從懸浮窗點選自動、手動或關閉；此按鈕只開窗，不啟動循環。");
         DrawCombatOptions(config);
         if (entry.Code == "BRD")
         {
@@ -112,7 +115,7 @@ internal sealed class XaiverJobDefaultsPanel
         var supported = XaiverJobCombatOptions.Supported(selected);
         if (supported == XaiverJobCombatOption.None) return;
         ImGui.Separator();
-        ImGui.TextUnformatted("PvE 戰鬥選項");
+        ImGui.TextUnformatted("爆發、打斷與自保");
         var options = config.CombatOptionsFor(selected);
         var previous = options;
         if (DrawOption(XaiverJobCombatOption.HoldBurst, "保留爆發技"))

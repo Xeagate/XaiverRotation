@@ -20,10 +20,11 @@ internal sealed class StatusWindow : Window
     private readonly XaiverJobDefaultsPanel jobDefaults = new();
     private readonly XaiverSkillPanel skillPanel = new();
     private readonly XaiverPvpPanel pvpPanel = new();
-    private readonly XaiverPvpPracticePanel pveAi = new();
-    private const int PveAiPage = 9;
-    private const int PluginOptionsPage = 10;
-    private XaiverPracticeRules practiceRules = XaiverPracticeRules.Pve;
+    private readonly XaiverPvpPracticePanel pvpPractice = new();
+    private const int RotationSolverPage = 8;
+    private const int PluginOptionsPage = 9;
+    private enum SolverSection { Pve, PvpPractice, PvpReference }
+    private SolverSection solverSection;
     private readonly RangedLivePreview rangedPreview = new();
     private bool rangedPreviewArea;
     private uint labJob = 21;
@@ -33,6 +34,8 @@ internal sealed class StatusWindow : Window
 
     internal System.Action? OpenControl { get; set; }
     internal System.Action? OpenSettings { get; set; }
+    internal System.Action? OpenAppearanceSettings { get; set; }
+    internal System.Action? OpenFloating { get; set; }
     internal System.Action? ToggleHud { get; set; }
     internal System.Action? ToggleFloating { get; set; }
     private int page;
@@ -43,12 +46,11 @@ internal sealed class StatusWindow : Window
         ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 模擬"),
         ("技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("自動與目標", "目標 啟停 單體 群怪 判定 佇列 aoe 小型控制 巨集 toggle"),
-        ("外觀", "介面 字型 配色 顯示"),
+        ("主題外觀", "介面 字型 配色 顯示 液態玻璃"),
         ("診斷", "進階資料 連線 回歸 ACR"),
         ("快捷列巨集", "熱鍵 快捷鍵 指令 複製 toggle"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
-        ("PvP 職業參考", "pvp 競技 職能 職業 技能 唯讀"),
-        ("PVE_AI", "實戰情境 演練 離線 模擬 pvp 循環"),
+        ("職業循環求解器", "PvE PvP 競技 職業參考 技能 唯讀 情境 演練 離線 模擬 PVE_AI"),
         ("插件選項", "設定 系統 停止 恢復 團滅 伺服器資訊列 通用 自動選敵 真北 佇列 巨集 外觀 視窗 HUD 提示"),
     ];
     private bool copiedShortcut;
@@ -128,8 +130,7 @@ internal sealed class StatusWindow : Window
                     case 5: DrawDiagnostics(); break;
                     case 6: DrawShortcuts(); break;
                     case 7: gameStatus.Draw(); break;
-                    case 8: pvpPanel.Draw(); break;
-                    case PveAiPage: DrawPracticeWorkspace(); break;
+                    case RotationSolverPage: DrawRotationSolver(); break;
                     case PluginOptionsPage: DrawPluginOptions(); break;
                     default: DrawOverview(); break;
                 }
@@ -314,9 +315,9 @@ internal sealed class StatusWindow : Window
 
     private void DrawAppearance()
     {
-        ImGui.TextUnformatted("Xaiver 液態玻璃外觀");
+        ImGui.TextUnformatted("Xaiver 液態玻璃主題");
         ImGui.TextWrapped("主視窗、小型控制和技能 HUD 共用相同配色。");
-        if (ImGui.Button("開啟外觀選單")) OpenSettings?.Invoke();
+        if (ImGui.Button("開啟主題外觀設定")) OpenAppearanceSettings?.Invoke();
         if (ImGui.Button("切換技能 HUD")) ToggleHud?.Invoke();
     }
 
@@ -485,7 +486,7 @@ internal sealed class StatusWindow : Window
         ImGui.BulletText("通用：手動技能巨集排隊");
         ImGui.BulletText("系統：副本停止、團滅重試、伺服器資訊列");
         ImGui.BulletText("自動與目標：預設選敵、練習模式、真北");
-        ImGui.BulletText("顯示：外觀與懸浮窗");
+        ImGui.BulletText("顯示：主題外觀與懸浮窗");
         ImGui.BulletText("視窗與提示：小型控制的冷卻、技能紀錄與按下動畫");
         ImGui.BulletText("快捷指令：快速開啟視窗與啟停方式");
     }
@@ -506,7 +507,7 @@ internal sealed class StatusWindow : Window
         if (!ImGui.BeginTabBar("XaiverJobWorkspace")) return;
         try
         {
-            DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation));
+            DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, OpenFloating));
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, autoRotation, job));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
             DrawJobTab("離線模擬", () => DrawJobLab(pickJob: false));
@@ -532,19 +533,27 @@ internal sealed class StatusWindow : Window
         DrawCombat();
     }
 
-    private void DrawPracticeWorkspace()
+    private void DrawRotationSolver()
     {
-        ImGui.TextWrapped("兩套離線規則分開：PvE 用副本情境，PvP 用競技技能樣本。這裡不會向遊戲送出操作。");
-        if (ImGui.RadioButton("PvE 技能", practiceRules == XaiverPracticeRules.Pve))
-            practiceRules = XaiverPracticeRules.Pve;
+        ImGui.TextWrapped("PvE 與 PvP 使用各自的離線規則；技能參考只讀取資料，不向遊戲送出操作。");
+        if (ImGui.RadioButton("PvE 循環", solverSection == SolverSection.Pve))
+            solverSection = SolverSection.Pve;
         ImGui.SameLine();
-        if (ImGui.RadioButton("PvP 技能樣本", practiceRules == XaiverPracticeRules.Pvp))
+        if (ImGui.RadioButton("PvP 情境演練", solverSection == SolverSection.PvpPractice))
         {
-            if (practiceRules != XaiverPracticeRules.Pvp) pveAi.SelectJob(labJob);
-            practiceRules = XaiverPracticeRules.Pvp;
+            if (solverSection == SolverSection.Pve) pvpPractice.SelectJob(labJob);
+            solverSection = SolverSection.PvpPractice;
         }
-        if (practiceRules == XaiverPracticeRules.Pve) DrawJobLab(showPracticeLink: false);
-        else pveAi.Draw();
+        ImGui.SameLine();
+        if (ImGui.RadioButton("PvP 職業參考", solverSection == SolverSection.PvpReference))
+            solverSection = SolverSection.PvpReference;
+        ImGui.Separator();
+        switch (solverSection)
+        {
+            case SolverSection.PvpPractice: pvpPractice.Draw(); break;
+            case SolverSection.PvpReference: pvpPanel.Draw(); break;
+            default: DrawJobLab(showPracticeLink: false); break;
+        }
     }
 
     private void DrawJobLab(bool showPracticeLink = true, bool pickJob = true)
@@ -569,10 +578,11 @@ internal sealed class StatusWindow : Window
         }
 
         var job = XaiverRoleLab.Find(labJob);
-        if (showPracticeLink && ImGui.Button("開啟 PVE_AI 實戰情境演練"))
+        if (showPracticeLink && ImGui.Button("開啟職業循環求解器"))
         {
-            pveAi.SelectJob(labJob);
-            page = PveAiPage;
+            pvpPractice.SelectJob(labJob);
+            solverSection = SolverSection.Pve;
+            page = RotationSolverPage;
             return;
         }
         var backend = XaiverPracticeRouting.Resolve(job.Row, XaiverPracticeRules.Pve);

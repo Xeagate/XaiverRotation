@@ -1,6 +1,6 @@
 # XaiverRotation
 
-XaiverRotation is a standalone Final Fantasy XIV plugin for **Dalamud API 15**. It covers **all 21 standard combat jobs** with built-in PvE rotation logic, per-job presets, and individual action toggles. The in-game interface remains in Traditional Chinese. The rotation engine does not run in PvP. The same 21 jobs have a separate PvP action reference and optional PVE_AI offline practice with separate PvE and PvP rulesets. Neither runs actions in the game. Limited jobs are not supported.
+XaiverRotation is a standalone Final Fantasy XIV plugin for **Dalamud API 15**. It covers **all 21 standard combat jobs** with built-in PvE rotation logic, per-job presets, and individual action toggles. The in-game interface remains in Traditional Chinese. The rotation engine does not run in PvP. The Job Rotation Solver groups offline PvE and PvP practice with the read-only PvP job reference. The PvE and PvP rulesets remain separate. Neither runs actions in the game. Limited jobs are not supported.
 
 **Verification status:** The release record and CI show what was built and tested for each version. Rotation behavior, encounter transitions, and appearance still require in-game verification on the Global client.
 
@@ -38,7 +38,7 @@ See the [21-job review and in-game test checklist](docs/XAIVER_21_JOB_REVIEW_ZH_
 | `/xaiver hotkeys` | Open the hotbar macro page, with Start and Stop controls and copyable commands. |
 | `/xaiver hud` | Toggle the action HUD. It does not start the rotation. |
 | `/xaiver timeline` | Open timeline planning, opener preview, and the combat log. Ordinary timeline nodes display cues only. Native timelines that explicitly define and arm an executable opener can submit native actions. |
-| **PvP Job Reference / PVE_AI** | Browse client-tagged actions in the reference. Open the separate [PVE_AI offline PvE/PvP lab](docs/reference/XAIVER_PVP_PRACTICE_ZH_TW.md) from the sidebar or from the selected job’s offline workspace. Neither submits game actions. |
+| **Job Rotation Solver** | Open the [offline solver and read-only PvP reference](docs/reference/XAIVER_PVP_PRACTICE_ZH_TW.md) from the sidebar or the selected job’s offline workspace. Includes PvE rotation, PvP practice, and the PvP job reference. None submits game actions. |
 | **Settings → General / Auto & Target** | Set experimental manual PvE macro queueing under General. Configure practice mode, target priority and automatic True North under Auto & Target. The last option lets an eligible manually pressed /ac use the normal game queue without another plugin. Leave other macro queue modules off. It does not chain actions, shorten locks, or change /xaiver toggle. |
 | **Settings → Display** | Choose a color scheme and a self-drawn opaque or translucent appearance. Translucency is a visual style, not live scene refraction. |
 | **Job & Rotation → Bard → Job Configuration** | Configure how long to stay in each song before switching. |

@@ -56,6 +56,13 @@ internal sealed class SettingsWindow : Window
     internal bool ManualMacroQueueUnavailable { get; set; }
     internal XaiverLook SelectedLook { get; private set; }
 
+    internal void OpenAppearance()
+    {
+        optionSearch = "";
+        requestedTab = "顯示";
+        IsOpen = true;
+    }
+
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
@@ -271,7 +278,7 @@ internal sealed class SettingsWindow : Window
         }
         ImGui.TextWrapped("取消跟隨會保留原本的黑金紫晶。拖曳標題可移動；拖曳右下角可縮放。");
         ImGui.Separator();
-        ImGui.TextUnformatted("介面主題");
+        ImGui.TextUnformatted("主題外觀");
         if (ImGui.BeginTable("XaiverThemeModes", 3, ImGuiTableFlags.SizingStretchSame))
         {
             try

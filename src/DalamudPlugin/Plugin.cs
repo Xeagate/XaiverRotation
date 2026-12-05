@@ -184,12 +184,14 @@ public sealed class Plugin : IDalamudPlugin
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
+        statusWindow.OpenFloating = () => SetFloating(true);
         statusWindow.ToggleFloating = () => SetFloating(!floatingControl.IsOpen);
         settingsWindow.SetFloating = SetFloating;
         settingsWindow.ChangeTrainingMode = SetTrainingMode;
         settingsWindow.ChangeManualMacroQueue = SetManualMacroQueue;
         statusWindow.OpenControl = () => controlWindow.IsOpen = true;
         statusWindow.OpenSettings = () => settingsWindow.IsOpen = true;
+        statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;
         statusWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;

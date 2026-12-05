@@ -31,7 +31,7 @@ internal sealed class XaiverPvpPracticePanel
     internal void Draw()
     {
         ImGui.TextWrapped("實戰情境演練｜採用 PvP 技能樣本。無須進入 PvP；不讀取遊戲戰況、不送出技能。畫面上的回合與生命值是情境參數，不是遊戲數值。");
-        if (ImGui.Checkbox("啟用 PVE_AI 情境演練", ref enabled) && !enabled) Reset();
+        if (ImGui.Checkbox("啟用 PvP 情境演練", ref enabled) && !enabled) Reset();
         if (!enabled) return;
         var jobs = XaiverPvpCatalog.Jobs;
         var job = jobs[jobIndex];
