@@ -107,7 +107,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("case DiagnosticsPage: DrawDiagnostics();", source)
 
 
-    def test_overview_shows_icon_then_english_abbreviation_then_larger_chinese_name(self):
+    def test_overview_shows_larger_chinese_name_then_english_abbreviation_then_icon(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         badge = menu.split("private void DrawCurrentJobBadge(", 1)[1].split("private void DrawOverview()", 1)[0]
         self.assertIn("ClientLanguage.English", menu)
@@ -121,7 +121,8 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("var nameSize = MeasureJobBadgeName(jobName);", badge)
         self.assertIn("overviewWidth + badgeWidth + 2 * style.WindowPadding.X + style.ScrollbarSize", menu)
         self.assertIn("ImGui.GetTextLineHeight() * 1.25f", menu)
-        self.assertIn("startX + iconSize + gap", badge)
-        self.assertIn("englishMin.X + englishSize.X + gap", badge)
-        self.assertLess(badge.index("draw.AddImage"), badge.index("draw.AddText(englishMin"))
+        self.assertIn("startX + nameSize.X + gap", badge)
+        self.assertIn("englishX + englishSize.X + gap", badge)
+        self.assertLess(badge.index("draw.AddText(ImGui.GetFont()"), badge.index("draw.AddText(englishMin"))
+        self.assertLess(badge.index("draw.AddText(englishMin"), badge.index("draw.AddImage"))
         self.assertIn("draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * JobBadgeNameScale, textMin,", badge)

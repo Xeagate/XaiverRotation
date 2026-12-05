@@ -343,21 +343,21 @@ internal sealed class StatusWindow : Window
         var middleY = (min.Y + max.Y) * .5f;
         // Undo the half-spacing expansion of Selectable's hit rectangle.
         var startX = min.X + ImGui.GetStyle().ItemSpacing.X * .5f;
-        var iconMin = new Vector2(startX, middleY - iconSize * .5f);
-        var englishSize = ImGui.CalcTextSize(label);
-        var englishMin = new Vector2(startX + iconSize + gap, middleY - englishSize.Y * .5f);
         var nameSize = MeasureJobBadgeName(jobName);
-        var textMin = new Vector2(MathF.Max(endX - nameSize.X, englishMin.X + englishSize.X + gap),
-            middleY - nameSize.Y * .5f);
+        var textMin = new Vector2(startX, middleY - nameSize.Y * .5f);
+        var englishSize = ImGui.CalcTextSize(label);
+        var englishX = MathF.Max(startX + nameSize.X + gap, endX - iconSize - gap - englishSize.X);
+        var englishMin = new Vector2(englishX, middleY - englishSize.Y * .5f);
+        var iconMin = new Vector2(englishX + englishSize.X + gap, middleY - iconSize * .5f);
         var draw = ImGui.GetWindowDrawList();
         // Keep the full row clickable and the icon slot stable while its texture loads.
+        draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * JobBadgeNameScale, textMin,
+            appearance.Look.SecondaryLabel.ToAbgr(), jobName.AsSpan());
+        draw.AddText(englishMin, ImGui.GetColorU32(ImGuiCol.Text), label);
         if (Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
             texture.TryGetWrap(out var icon, out _))
             draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
 
-        draw.AddText(englishMin, ImGui.GetColorU32(ImGuiCol.Text), label);
-        draw.AddText(ImGui.GetFont(), ImGui.GetFontSize() * JobBadgeNameScale, textMin,
-            appearance.Look.SecondaryLabel.ToAbgr(), jobName.AsSpan());
         if (ImGui.IsItemHovered())
         {
             ImGui.BeginTooltip();
