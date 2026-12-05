@@ -21,6 +21,7 @@ internal sealed class StatusWindow : Window
     private readonly XaiverSkillPanel skillPanel = new();
     private readonly XaiverPvpPanel pvpPanel = new();
     private readonly XaiverPvpPracticePanel pvpPractice = new();
+    private const int JobWorkspacePage = 1;
     private const int RotationSolverPage = 8;
     private const int PluginOptionsPage = 9;
     private enum SolverSection { Pve, PvpPractice, PvpReference }
@@ -94,7 +95,8 @@ internal sealed class StatusWindow : Window
             XaiverPresentationOptions.Spacing(configuration.UiSpacingScale, configuration.UiCompactLayout));
         try
         {
-            var showNavigation = XaiverWindowSurface.BeginRegion("XaiverNavigation", new Vector2(148, 0), false,
+            var navWidth = MathF.Max(148, ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X + 64f);
+            var showNavigation = XaiverWindowSurface.BeginRegion("XaiverNavigation", new Vector2(navWidth, 0), false,
                 0.55f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr());
             if (showNavigation)
             {
@@ -120,6 +122,7 @@ internal sealed class StatusWindow : Window
                     ToggleJobCombatOptions?.Invoke();
                 if (ImGui.Button("技能 HUD", new Vector2(-1, 0))) ToggleHud?.Invoke();
                 if (ImGui.Button("開啟插件設定", new Vector2(-1, 0))) OpenSettings?.Invoke();
+                DrawSidebarFooter();
             }
             ImGui.EndChild();
             ImGui.SameLine();
@@ -129,7 +132,7 @@ internal sealed class StatusWindow : Window
                 ImGui.Separator();
                 switch (page)
                 {
-                    case 1: DrawJobWorkspace(); break;
+                    case JobWorkspacePage: DrawJobWorkspace(); break;
                     case 2: DrawActions(); break;
                     case 3: DrawTargetRules(); break;
                     case 4: DrawAppearance(); break;
@@ -148,52 +151,37 @@ internal sealed class StatusWindow : Window
 
     private void DrawBrandCard()
     {
-        var visible = XaiverWindowSurface.BeginRegion("XaiverBrand", new Vector2(0, 174), true, 0.48f,
+        const float artSize = 86f;
+        var height = artSize + ImGui.GetTextLineHeightWithSpacing() + 2 * ImGui.GetStyle().WindowPadding.Y + 4;
+        var visible = XaiverWindowSurface.BeginRegion("XaiverBrand", new Vector2(0, height), true, 0.48f,
             appearance.Look.SecondaryBackground.ToAbgr());
         try
         {
             if (!visible) return;
-            const float artSize = 86f;
             var left = ImGui.GetCursorPosX();
             var width = ImGui.GetContentRegionAvail().X;
-            ImGui.SetCursorPosX(left + System.Math.Max(0f, (width - artSize) / 2f));
+            ImGui.SetCursorPosX(left + MathF.Max(0, (width - artSize) / 2));
             if (Plugin.Textures.GetFromManifestResource(typeof(Plugin).Assembly, Plugin.BrandArtworkResource).TryGetWrap(out var icon, out _))
                 ImGui.Image(icon.Handle, new Vector2(artSize));
             else
                 ImGui.Dummy(new Vector2(artSize));
 
             ImGui.TextUnformatted("XaiverRotation");
-            var version = typeof(Plugin).Assembly.GetName().Version;
-            var row = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
-            const float badgeSize = 26f;
-            var badgeX = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - badgeSize;
-            ImGui.BeginGroup();
-            ImGui.TextDisabled($"v{version?.ToString(3) ?? "?"}");
-            ImGui.TextDisabled("API 15");
-            ImGui.EndGroup();
+        }
+        finally { ImGui.EndChild(); }
+    }
 
-            // Keep the badge in the bottom metadata row, outside the artwork and its wordmark.
-            if (row == 0) return;
-            ImGui.SameLine(badgeX);
-            var job = XaiverRoleLab.Find(row);
-            if (Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
-                texture.TryGetWrap(out var jobIcon, out _))
-                ImGui.Image(jobIcon.Handle, new Vector2(badgeSize));
-            else if (job.Code is not null)
-                ImGui.TextDisabled(job.Code);
-            else
-                ImGui.Dummy(new Vector2(badgeSize));
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.TextUnformatted(job.Code is null ? "目前職業" : UiZhTw.Label(job.Code));
-                ImGui.EndTooltip();
-            }
-        }
-        finally
-        {
-            ImGui.EndChild();
-        }
+    private static void DrawSidebarFooter()
+    {
+        // Use the empty space at the bottom when it fits. In a short window the
+        // footer follows the buttons and scrolls rather than covering them.
+        var footerHeight = 2 * ImGui.GetTextLineHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y + 2f;
+        var gap = MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight);
+        if (gap > 0) ImGui.SetCursorPosY(ImGui.GetCursorPosY() + gap);
+        ImGui.Separator();
+        var version = typeof(Plugin).Assembly.GetName().Version;
+        ImGui.TextDisabled($"v{version?.ToString(3) ?? "?"}");
+        ImGui.TextDisabled("API 15");
     }
 
     internal void OpenShortcuts()
@@ -272,8 +260,42 @@ internal sealed class StatusWindow : Window
 
     private void Nav(int index, string label)
     {
-        if (ImGui.Selectable(label, page == index, ImGuiSelectableFlags.None, new Vector2(0, 26)))
+        var height = MathF.Max(26f, ImGui.GetTextLineHeight() + 6f);
+        if (ImGui.Selectable(label, page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
             page = index;
+        if (index == JobWorkspacePage)
+            DrawCurrentJobBadge();
+    }
+
+    private void DrawCurrentJobBadge()
+    {
+        var row = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (row == 0) return;
+        var job = XaiverRoleLab.Find(row);
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        const float iconSize = 22f;
+        var endX = max.X - 5;
+        var top = (min.Y + max.Y - iconSize) / 2;
+        var iconMin = new Vector2(endX - iconSize, top);
+        var draw = ImGui.GetWindowDrawList();
+        // Draw separately so the entire row, including the icon, stays clickable.
+        if (Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
+            texture.TryGetWrap(out var icon, out _))
+            draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
+        else if (job.Code is not null)
+        {
+            var textSize = ImGui.CalcTextSize(job.Code);
+            draw.AddText(new Vector2(endX - textSize.X, (min.Y + max.Y - textSize.Y) / 2),
+                appearance.Look.SecondaryLabel.ToAbgr(), job.Code);
+        }
+        var mouse = ImGui.GetMousePos();
+        if (ImGui.IsItemHovered() && mouse.X >= iconMin.X && mouse.X <= endX)
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(job.Code is null ? "目前職業" : UiZhTw.Label(job.Code));
+            ImGui.EndTooltip();
+        }
     }
 
     private void DrawOverview()
@@ -479,7 +501,7 @@ internal sealed class StatusWindow : Window
     internal void OpenJobs()
     {
         filter = "";
-        page = 1;
+        page = JobWorkspacePage;
         IsOpen = true;
     }
 

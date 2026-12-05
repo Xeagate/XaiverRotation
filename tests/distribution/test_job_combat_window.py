@@ -36,3 +36,19 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("ToggleJobCombatOptions?.Invoke();", menu[combat:hud])
         self.assertIn("statusWindow.ToggleJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = !jobCombatOptionsWindow.IsOpen;", plugin)
         self.assertIn("statusWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;", plugin)
+
+    def test_sidebar_positions_job_badge_and_footer_without_moving_controls(self):
+        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+        card = menu.split("void DrawBrandCard()", 1)[1].split("void DrawSidebarFooter()", 1)[0]
+        footer = menu.split("void DrawSidebarFooter()", 1)[1].split("void OpenShortcuts()", 1)[0]
+        row = menu.split("void Nav(int index, string label)", 1)[1].split("void DrawOverview()", 1)[0]
+        self.assertIn("BrandArtworkResource", card)
+        self.assertNotIn('API 15', card)
+        self.assertNotIn("GetFromGameIcon", card)
+        self.assertIn('version?.ToString(3)', footer)
+        self.assertIn('TextDisabled("API 15")', footer)
+        self.assertIn("MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight)", footer)
+        self.assertIn("if (index == JobWorkspacePage)", row)
+        self.assertIn("draw.AddImage", row)
+        setting = menu.index('ImGui.Button("開啟插件設定"')
+        self.assertGreater(menu.index("DrawSidebarFooter();", setting), setting)
