@@ -25,6 +25,27 @@ internal sealed partial class XaiverTimelineEditorPanel
     private bool jsonEdited, dirty = true;
     private readonly XaiverTimelineEditHistory editHistory = new();
     private string? savedSnapshot;
+    internal Guid? RecentDraftId { get; private set; }
+
+    internal bool TryEditRecent(Guid id, string source)
+    {
+        if (jsonEdited)
+        {
+            status = "進階 JSON 尚未套用或捨棄。請先處理原草稿，再編輯清單項目。";
+            selectedTab = "進階 JSON";
+            return false;
+        }
+        return Attempt(() =>
+        {
+            if (!historyInitialized)
+            {
+                editHistory.Record(draft.ToJson());
+                historyInitialized = true;
+            }
+            Reset(XaiverTimelineDraft.Open(source), recentId: id);
+            status = "正在編輯清單項目的草稿。驗證並套用後更新這一列；不改寫原始檔。";
+        });
+    }
     private string selectedTab = "區間編輯器";
     private float rulerZoom = 1f;
     private static readonly string[] RegionSteps = ["0.1 秒", "0.25 秒", "0.5 秒", "1 秒", "2 秒", "5 秒", "10 秒"];
@@ -154,7 +175,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         Attempt(() =>
         {
             var next = XaiverTimelineDraft.Open(snapshot);
-            Reset(next, recordHistory: false, switchTab: next.Format != draft.Format);
+            Reset(next, recordHistory: false, switchTab: next.Format != draft.Format, recentId: editHistory.CurrentRecentId);
         });
     }
 
@@ -952,7 +973,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void Changed(uint? editGroup = null)
     {
         var snapshot = draft.ToJson();
-        editHistory.Record(snapshot, editGroup);
+        editHistory.Record(snapshot, editGroup, RecentDraftId);
         RefreshDraft(snapshot);
     }
 
@@ -965,14 +986,15 @@ internal sealed partial class XaiverTimelineEditorPanel
         validateAfter = Environment.TickCount64 + 250;
     }
 
-    private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true)
+    private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true, Guid? recentId = null)
     {
         draft = next; anchorIndex = entryIndex = 0; status = "";
         resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
         jsonEdited = false;
+        if (!keepJson) RecentDraftId = recentId;
         var snapshot = draft.ToJson();
         editHistory.EndGroup();
-        if (recordHistory) editHistory.Record(snapshot);
+        if (recordHistory) editHistory.Record(snapshot, recentId: RecentDraftId);
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
         else if (switchTab) selectedTab = draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :

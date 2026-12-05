@@ -51,8 +51,8 @@ class ActionTimelineWiringTests(unittest.TestCase):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         project = (PLUGIN / "XaiverRotation.Dalamud.csproj").read_text(encoding="utf-8")
-        self.assertIn('ImGui.BeginTabItem("時間軸編輯")', timeline)
-        self.assertIn("editor.Draw(dialogs, loadedSource, ApplyEditedPlan)", timeline)
+        self.assertIn('ImGui.BeginTabItem("時間軸編輯", focusEditor ? ImGuiTabItemFlags.SetSelected', timeline)
+        self.assertIn("editor.Draw(dialogs, loadedSource, ApplyEditorDraft)", timeline)
         self.assertIn(': base("Xaiver時間軸###XaiverCombatTimeline")', timeline)
         self.assertNotIn("XaiverPtlEditor.Open", timeline)
         self.assertNotIn("Xaiver.Dalamud.Ptl.", project)
@@ -112,3 +112,21 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("offsetSeconds", opener)
         self.assertIn("secondsRemaining", opener)
         self.assertNotIn(".Arm(", opener)
+
+    def test_recent_list_can_edit_and_remove_entries_without_touching_disk_or_live_playback(self):
+        timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
+        listing = timeline.split("private void DrawRecentPlans()", 1)[1].split("private void DrawRecentDeleteDialog()", 1)[0]
+        self.assertIn('ImGui.TableSetupColumn("操作", ImGuiTableColumnFlags.WidthFixed', listing)
+        self.assertIn('ImGui.SmallButton("編輯")', listing)
+        self.assertIn('ImGui.SmallButton("刪除")', listing)
+        self.assertIn("editor.TryEditRecent(id, source)", listing)
+        self.assertIn("focusEditorNextDraw = true;", listing)
+        delete = timeline.split("private void DrawRecentDeleteDialog()", 1)[1].split("private bool RunPreflight", 1)[0]
+        self.assertIn('ImGui.Button("確認刪除")', delete)
+        self.assertIn("recentPlans.RemoveAt(index);", delete)
+        for forbidden in ("File.Delete", "UnloadPlan(", "playback.", "TimelineExecutor"):
+            self.assertNotIn(forbidden, delete)
+        self.assertIn("ApplyEditedPlan(plan, source, editor.RecentDraftId)", timeline)
+        self.assertIn("row.Id == recentId || row.Source == source", timeline)
+        self.assertIn("recentId: editHistory.CurrentRecentId", editor)
