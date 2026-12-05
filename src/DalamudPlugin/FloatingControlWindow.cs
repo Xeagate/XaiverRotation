@@ -10,6 +10,7 @@ namespace Xaiver.Dalamud;
 internal sealed class FloatingControlWindow : Window
 {
     private const string Title = "XaiverRotation";
+    private const string AutoTargetPopup = "##XaiverAutoTargetChoices";
     private static readonly string VersionLabel = "v" + (typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "?");
     private uint Gold => Palette(0xFF6CA6C5, appearance.Look.Separator, .9f);
     private uint SoftGold => Palette(0xAA497C9D, appearance.Look.Separator, .52f);
@@ -40,6 +41,7 @@ internal sealed class FloatingControlWindow : Window
     private Vector2? baseWindowPosition;
     private bool heldAtViewportTop;
     private double areaShownAt;
+    private uint autoTargetPopupJob;
     private XaiverFloatingDrag drag;
 
     internal FloatingControlWindow(Configuration configuration, CombatAutoRotation rotation, XaiverAppearance appearance,
@@ -213,7 +215,7 @@ internal sealed class FloatingControlWindow : Window
         var priority = Plugin.AutoTargetPriority;
         if (clicked && overAutoStatus && !drag.WasDragged)
         {
-            var next = XaiverFloatingTargetStatus.Next(priority);
+            var next = XaiverFloatingTargetStatus.Next(priority, configuration.TargetOptionsFor(job));
             if (rotation.TrySetAutoTargetPriority(job, next)) priority = next;
         }
         var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority) : "目前：" + Modes[(int)selectedMode];
@@ -427,10 +429,19 @@ internal sealed class FloatingControlWindow : Window
             var min = ImGui.GetCursorScreenPos();
             var max = min + new Vector2(cellWidth, height);
             var mode = (XaiverFloatingMode)i;
-            if (ImGui.InvisibleButton(Modes[i] + "##Mode", new Vector2(cellWidth, height)) && mode != selected)
+            if (ImGui.InvisibleButton(Modes[i] + "##Mode", new Vector2(cellWidth, height)))
             {
-                if (mode == XaiverFloatingMode.Off) rotation.Stop();
-                else startRotation(mode == XaiverFloatingMode.Auto);
+                if (mode != selected)
+                {
+                    if (mode == XaiverFloatingMode.Off) rotation.Stop();
+                    else startRotation(mode == XaiverFloatingMode.Auto);
+                    selected = rotation.SelectedMode;
+                }
+                if (mode == XaiverFloatingMode.Auto && selected == XaiverFloatingMode.Auto && rotation.ActiveJob != 0)
+                {
+                    autoTargetPopupJob = rotation.ActiveJob;
+                    ImGui.OpenPopup(AutoTargetPopup);
+                }
             }
             var highlight = mode == selected;
             DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, ImGui.IsItemHovered(), ImGui.IsItemFocused());
@@ -451,13 +462,57 @@ internal sealed class FloatingControlWindow : Window
             {
                 var help = mode switch
                 {
-                    XaiverFloatingMode.Auto => "進入 PvE 戰鬥後自動選擇目標並施放循環技能。",
+                    XaiverFloatingMode.Auto => "點擊開啟選敵選單；可直接切換優先順序並啟用或關閉各項。",
                     XaiverFloatingMode.Manual => "進入 PvE 戰鬥後，對你選取的敵對目標施放循環技能。",
                     _ => "解除預備並停止自動施放循環技能。",
                 };
                 Tooltip(highlight && mode != XaiverFloatingMode.Off ? $"{rotation.Status}\n{help} 離開戰鬥不會施放。" : help);
             }
         }
+
+        DrawAutoTargetChoices();
+    }
+
+    private void DrawAutoTargetChoices()
+    {
+        if (!ImGui.BeginPopup(AutoTargetPopup)) return;
+        try
+        {
+            var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+            if (!rotation.AutomaticTargeting || job == 0 || job != autoTargetPopupJob ||
+                rotation.ActiveJob != job || Plugin.ClientState.IsPvP)
+            {
+                ImGui.CloseCurrentPopup();
+                return;
+            }
+
+            ImGui.TextUnformatted("自動選敵");
+            ImGui.TextDisabled("勾選啟用；點名稱切換");
+            ImGui.Separator();
+            foreach (var (priority, label) in XaiverSettingsChoices.AutoTargetChoices)
+            {
+                var options = configuration.TargetOptionsFor(job);
+                var enabled = XaiverAutoTargetPolicy.Allows(options, priority);
+                var lastEnabled = enabled && !XaiverAutoTargetPolicy.TryChange(options, priority, false, out _);
+                ImGui.PushID((int)priority);
+                ImGui.BeginDisabled(lastEnabled);
+                if (ImGui.Checkbox("##啟用", ref enabled))
+                    rotation.TrySetAutoTargetOption(job, priority, enabled);
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    Tooltip(lastEnabled ? "至少保留一種選敵方式。" : $"啟用或關閉：{label}");
+                ImGui.EndDisabled();
+
+                ImGui.SameLine();
+                var current = Plugin.AutoTargetPriority;
+                var rowEnabled = XaiverAutoTargetPolicy.Allows(configuration.TargetOptionsFor(job), priority);
+                ImGui.BeginDisabled(!rowEnabled);
+                if (ImGui.Selectable(label, priority == current))
+                    rotation.TrySetAutoTargetPriority(job, priority);
+                ImGui.EndDisabled();
+                ImGui.PopID();
+            }
+        }
+        finally { ImGui.EndPopup(); }
     }
 
     private void DrawRailSegment(Vector2 min, Vector2 max, float height, float cellWidth, float scale, float inset,

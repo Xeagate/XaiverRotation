@@ -156,19 +156,31 @@ internal sealed class CombatAutoRotation
         return true;
     }
 
+    private bool MayChangeAutoTarget(uint job) =>
+        AutomaticTargeting && IsEnabled &&
+        ReadArmContext(out var actor, requireAlive: false) is null && actor is not null &&
+        actor.ClassJob.RowId == job && (job, actor.GameObjectId, Plugin.ClientState.TerritoryType) == armed;
+
     internal bool TrySetAutoTargetPriority(uint job, XaiverTargetPriority priority)
     {
-        if (!AutomaticTargeting || !IsEnabled ||
-            ReadArmContext(out var actor, requireAlive: false) is not null || actor is null ||
-            actor.ClassJob.RowId != job || (job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed ||
-            !Plugin.TrySetAutoTargetPriorityFor(job, priority))
-            return false;
+        if (!MayChangeAutoTarget(job) || !Plugin.TrySetAutoTargetPriorityFor(job, priority)) return false;
+        RefreshAutoTargetSelection();
+        return true;
+    }
 
+    internal bool TrySetAutoTargetOption(uint job, XaiverTargetPriority priority, bool enabled)
+    {
+        if (!MayChangeAutoTarget(job) || !Plugin.TrySetAutoTargetOptionFor(job, priority, enabled)) return false;
+        RefreshAutoTargetSelection();
+        return true;
+    }
+
+    private void RefreshAutoTargetSelection()
+    {
         // Re-evaluate via the ordinary selector, which still protects an active
         // Wildfire/mudra sequence and never retargets on a click itself.
         nextAutoSelection = 0;
         nextInitialTargetCheck = 0;
-        return true;
     }
 
     private unsafe void ApplyPendingAreaMode(IPlayerCharacter actor, bool timelineOwnsActions)

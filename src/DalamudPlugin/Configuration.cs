@@ -74,6 +74,7 @@ public sealed class Configuration : IPluginConfiguration
 
     public XaiverTargetPriority AutomaticTargetPriority { get; set; } = XaiverTargetPriority.HighestHp;
     public Dictionary<uint, XaiverTargetPriority> TargetPriorityByJob { get; set; } = new();
+    public Dictionary<uint, XaiverAutoTargetOptions> AutoTargetOptionsByJob { get; set; } = new();
     public Dictionary<uint, bool> TrueNorthByJob { get; set; } = new();
 
     public Dictionary<uint, XaiverJobCombatOption> CombatOptionsByJob { get; set; } = new();
@@ -90,8 +91,32 @@ public sealed class Configuration : IPluginConfiguration
         Save();
     }
 
+    internal XaiverAutoTargetOptions TargetOptionsFor(uint job) =>
+        job != 0 && AutoTargetOptionsByJob is not null && AutoTargetOptionsByJob.TryGetValue(job, out var stored)
+            ? XaiverAutoTargetPolicy.Normalize(stored) : XaiverAutoTargetOptions.All;
+
     internal XaiverTargetPriority TargetPriorityFor(uint job) =>
-        XaiverJobOptions.TargetPriority(job, AutomaticTargetPriority, TargetPriorityByJob);
+        XaiverAutoTargetPolicy.Effective(TargetOptionsFor(job),
+            XaiverJobOptions.TargetPriority(job, AutomaticTargetPriority, TargetPriorityByJob));
+
+    internal bool TrySetTargetOptionFor(uint job, XaiverTargetPriority priority, bool enabled)
+    {
+        var before = TargetPriorityFor(job);
+        if (job == 0 || !XaiverAutoTargetPolicy.TryChange(TargetOptionsFor(job), priority, enabled, out var updated))
+            return false;
+        AutoTargetOptionsByJob ??= new();
+        if (updated == XaiverAutoTargetOptions.All) AutoTargetOptionsByJob.Remove(job);
+        else AutoTargetOptionsByJob[job] = updated;
+        // Preserve a working choice after disabling the active item, including
+        // when the former choice was inherited from the global default.
+        if (!XaiverAutoTargetPolicy.Allows(updated, before))
+        {
+            TargetPriorityByJob ??= new();
+            TargetPriorityByJob[job] = XaiverAutoTargetPolicy.Next(updated, before);
+        }
+        Save();
+        return true;
+    }
 
     internal void SetTargetPriorityFor(uint job, XaiverTargetPriority priority)
     {

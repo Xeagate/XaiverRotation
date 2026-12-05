@@ -88,9 +88,9 @@ internal sealed class XaiverJobDefaultsPanel
         ImGui.Separator();
         ImGui.TextUnformatted("自動選敵優先順序");
         XaiverTargetPriority? priority = config.TargetPriorityByJob is not null &&
-            config.TargetPriorityByJob.TryGetValue(selected, out var stored) && XaiverJobOptions.ValidPriority(stored)
+            config.TargetPriorityByJob.TryGetValue(selected, out var stored) && XaiverAutoTargetPolicy.Allows(config.TargetOptionsFor(selected), stored)
             ? stored : null;
-        if (XaiverSettingsChoices.TargetPriority("##JobTargetPriority", ref priority, allowInherit: true))
+        if (XaiverSettingsChoices.TargetPriority("##JobTargetPriority", ref priority, allowInherit: true, options: config.TargetOptionsFor(selected)))
         {
             config.TargetPriorityByJob ??= new();
             if (priority is { } value) config.TargetPriorityByJob[selected] = value;

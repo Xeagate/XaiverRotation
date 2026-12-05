@@ -32,3 +32,39 @@ class JobOptionsWiringTests(unittest.TestCase):
         self.assertIn('DrawTab("通用", DrawGeneral)', settings)
         self.assertIn('DrawTab("自動與目標", DrawCombatOptions)', settings)
         self.assertIn("ChangeManualMacroQueue?.Invoke(macroQueue)", settings)
+
+
+    def test_target_controls_and_diagnostics_move_to_settings_without_breaking_sidebar_pages(self):
+        settings = self.read("SettingsWindow.cs")
+        status = self.read("StatusWindow.cs")
+        switch = status.split("switch (page)", 1)[1].split("default:", 1)[0]
+        self.assertNotIn('("自動與目標",', status)
+        self.assertNotIn("DrawTargetRules", status)
+        self.assertIn("ShortcutsPage = 5;", status)
+        self.assertIn("page = ShortcutsPage;", status)
+        self.assertIn("case ShortcutsPage: DrawShortcuts();", switch)
+        self.assertIn("RotationSolverPage = 7;", status)
+        self.assertIn("page = RotationSolverPage;", status)
+        self.assertIn("case RotationSolverPage: DrawRotationSolver();", switch)
+        for fragment in (
+            'DrawTab("自動與目標", DrawCombatOptions)',
+            'DrawCombatSubtab("控制", DrawTargetControls);',
+            'DrawCombatSubtab("判定", () => XaiverDecisionPanel.Draw(autoRotation));',
+            'DrawCombatSubtab("選敵設定", DrawTargetSettings);',
+            'ControlWidgets.Header(autoRotation);',
+            'ControlWidgets.DrawMode(autoRotation, configuration);',
+            'configuration.AutoTargetRefreshMilliseconds',
+            'ChangeTrainingMode?.Invoke(training)',
+            'configuration.UseTrueNorthForPositionals',
+        ):
+            self.assertIn(fragment, settings)
+
+    def test_settings_remains_a_live_control_when_other_windows_are_shut(self):
+        plugin = self.read("Plugin.cs")
+        self.assertIn("new SettingsWindow(Configuration, appearance, autoRotation)", plugin)
+        self.assertIn("statusWindow.IsOpen || settingsWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen;", plugin)
+        self.assertIn("var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;", plugin)
+        self.assertIn("TimelineExecutor.ObserveWipeRetry(TimelinePlayback, autoRotation, now, controlsVisible)", plugin)
+        self.assertIn("if (!RotationControlsVisible &&", plugin)
+        self.assertIn("if (!visible && autoRotation.IsEnabled && !RotationControlsVisible &&", plugin)
+        self.assertIn("if (!RotationControlsVisible)\n            statusWindow.IsOpen = true;", plugin)

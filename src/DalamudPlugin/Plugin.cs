@@ -84,10 +84,15 @@ public sealed class Plugin : IDalamudPlugin
         skillConfiguration?.TargetPriorityFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0) ?? XaiverTargetPriority.HighestHp;
     internal static bool TrySetAutoTargetPriorityFor(uint job, XaiverTargetPriority priority)
     {
-        if (skillConfiguration is not { } config || job == 0 || !XaiverJobOptions.ValidPriority(priority)) return false;
+        if (skillConfiguration is not { } config || job == 0 ||
+            !XaiverAutoTargetPolicy.Allows(config.TargetOptionsFor(job), priority))
+            return false;
         config.SetTargetPriorityFor(job, priority);
         return true;
     }
+
+    internal static bool TrySetAutoTargetOptionFor(uint job, XaiverTargetPriority priority, bool enabled) =>
+        skillConfiguration?.TrySetTargetOptionFor(job, priority, enabled) == true;
 
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
         skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None;
@@ -186,7 +191,7 @@ public sealed class Plugin : IDalamudPlugin
         uiFont = CreateUiFont(requestedTextScale);
         appearance = new XaiverAppearance();
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance);
-        settingsWindow = new SettingsWindow(Configuration, appearance);
+        settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, Timeline, TimelinePlayback, autoRotation, Configuration);
@@ -196,20 +201,17 @@ public sealed class Plugin : IDalamudPlugin
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance);
         statusWindow.OpenJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = true;
-        statusWindow.ToggleJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = !jobCombatOptionsWindow.IsOpen;
-        statusWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;
-        statusWindow.ToggleFloating = () => SetFloating(!floatingControl.IsOpen);
+        settingsWindow.ChangeJobCombatOptionsVisible = visible => jobCombatOptionsWindow.IsOpen = visible;
+        settingsWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;
         settingsWindow.SetFloating = SetFloating;
+        settingsWindow.FloatingVisible = () => floatingControl.IsOpen;
         settingsWindow.ChangeTrainingMode = SetTrainingMode;
         settingsWindow.ChangeManualMacroQueue = SetManualMacroQueue;
-        statusWindow.ToggleControl = controlWindow.Toggle;
-        statusWindow.OpenSettings = () => settingsWindow.IsOpen = true;
         statusWindow.ToggleSettings = ToggleSettingsUi;
         statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;
         statusWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;
-        settingsWindow.OpenControl = () => controlWindow.IsOpen = true;
         settingsWindow.OpenShortcuts = statusWindow.OpenShortcuts;
         settingsWindow.OpenJobs = statusWindow.OpenJobs;
         settingsWindow.ChangeHudVisible = visible => actionHud.IsOpen = visible;
@@ -408,7 +410,7 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         var now = System.Environment.TickCount64;
-        var controlsVisible = statusWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen || actionTimeline.IsOpen;
+        var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
         var wiped = System.Threading.Interlocked.Exchange(ref dutyWipePending, 0) != 0;
         // Native UI events request a toggle; process it only on the normal framework path.
@@ -487,7 +489,7 @@ public sealed class Plugin : IDalamudPlugin
             if (!TimelineExecutor.RetryPending) TimelineExecutor.Reset();
             return;
         }
-        if (!statusWindow.IsOpen && !controlWindow.IsOpen && !floatingControl.IsOpen &&
+        if (!RotationControlsVisible &&
             !(actionTimeline.IsOpen && TimelinePlayback.IsArmed && TimelinePlayback.Plan?.ExecutesOpener == true) && !(IsTraining && actionHud.IsOpen))
         {
             autoRotation.Stop("所有 Xaiver 控制視窗都已關閉，自動循環已停止。");
@@ -619,6 +621,9 @@ public sealed class Plugin : IDalamudPlugin
         if (enabled) actionHud.IsOpen = true;
     }
 
+    private bool RotationControlsVisible =>
+        statusWindow.IsOpen || settingsWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen;
+
     private void SetFloating(bool visible)
     {
         floatingControl.IsOpen = visible;
@@ -627,7 +632,7 @@ public sealed class Plugin : IDalamudPlugin
             Configuration.FloatingControlVisible = visible;
             Configuration.Save();
         }
-        if (!visible && autoRotation.IsEnabled && !statusWindow.IsOpen && !controlWindow.IsOpen &&
+        if (!visible && autoRotation.IsEnabled && !RotationControlsVisible &&
             !(IsTraining && actionHud.IsOpen))
             autoRotation.Stop("已隱藏最後一個控制視窗，自動循環已停止。");
     }
@@ -644,7 +649,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void StartRotation(bool automatic)
     {
-        if (!controlWindow.IsOpen && !floatingControl.IsOpen)
+        if (!RotationControlsVisible)
             statusWindow.IsOpen = true;
         if (IsTraining) actionHud.IsOpen = true;
         autoRotation.Start(Configuration.AreaFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0), automatic);

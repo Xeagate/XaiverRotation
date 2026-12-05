@@ -153,6 +153,6 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("var priority = Plugin.AutoTargetPriority;", header)
         self.assertIn("var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority)", header)
         self.assertIn("clicked && overAutoStatus && !drag.WasDragged", header)
-        self.assertIn("XaiverFloatingTargetStatus.Next(priority)", header)
+        self.assertIn("XaiverFloatingTargetStatus.Next(priority, configuration.TargetOptionsFor(job))", header)
         self.assertIn("rotation.TrySetAutoTargetPriority(job, next)", header)
         self.assertNotIn("TargetManager.Target", header)

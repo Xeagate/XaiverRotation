@@ -1,3 +1,4 @@
+using System;
 using Dalamud.Bindings.ImGui;
 using XaiverRotation.Engine;
 
@@ -13,7 +14,10 @@ internal static class XaiverSettingsChoices
         (XaiverTargetPriority.LowestHpPercent, "生命％最低"),
     ];
 
-    internal static bool TargetPriority(string id, ref XaiverTargetPriority? selected, bool allowInherit)
+    internal static ReadOnlySpan<(XaiverTargetPriority Value, string Label)> AutoTargetChoices => Priorities;
+
+    internal static bool TargetPriority(string id, ref XaiverTargetPriority? selected, bool allowInherit,
+        XaiverAutoTargetOptions options = XaiverAutoTargetOptions.All)
     {
         var label = "跟隨插件設定";
         foreach (var row in Priorities)
@@ -28,7 +32,7 @@ internal static class XaiverSettingsChoices
                 return true;
             }
             foreach (var row in Priorities)
-                if (ImGui.Selectable(row.Label, row.Value == selected) && row.Value != selected)
+                if (XaiverAutoTargetPolicy.Allows(options, row.Value) && ImGui.Selectable(row.Label, row.Value == selected) && row.Value != selected)
                 {
                     selected = row.Value;
                     return true;

@@ -140,11 +140,6 @@ public static class XaiverFloatingTargetStatus
         _ => "Auto (High HP)",
     };
 
-    public static XaiverTargetPriority Next(XaiverTargetPriority priority) => priority switch
-    {
-        XaiverTargetPriority.HighestHp => XaiverTargetPriority.LowestHp,
-        XaiverTargetPriority.LowestHp => XaiverTargetPriority.HighestHpPercent,
-        XaiverTargetPriority.HighestHpPercent => XaiverTargetPriority.LowestHpPercent,
-        _ => XaiverTargetPriority.HighestHp,
-    };
+    public static XaiverTargetPriority Next(XaiverTargetPriority priority,
+        XaiverAutoTargetOptions options = XaiverAutoTargetOptions.All) => XaiverAutoTargetPolicy.Next(options, priority);
 }

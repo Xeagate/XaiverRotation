@@ -108,6 +108,33 @@ internal static class XaiverFloatingLayoutTests
             XaiverFloatingTargetStatus.Next(XaiverTargetPriority.Manual) != XaiverTargetPriority.HighestHp)
             throw new Exception("The automatic target ranking click cycle must wrap and must never select Manual.");
 
+        if (!XaiverAutoTargetPolicy.TryChange(XaiverAutoTargetOptions.All,
+                XaiverTargetPriority.LowestHp, false, out var withoutLow) ||
+            XaiverAutoTargetPolicy.Allows(withoutLow, XaiverTargetPriority.LowestHp) ||
+            XaiverFloatingTargetStatus.Next(XaiverTargetPriority.HighestHp, withoutLow) != XaiverTargetPriority.HighestHpPercent ||
+            XaiverAutoTargetPolicy.Effective(withoutLow, XaiverTargetPriority.LowestHp) != XaiverTargetPriority.HighestHpPercent ||
+            XaiverAutoTargetPolicy.TryChange(XaiverAutoTargetOptions.LowHp,
+                XaiverTargetPriority.LowestHp, false, out _) ||
+            !XaiverAutoTargetPolicy.TryChange(withoutLow, XaiverTargetPriority.LowestHp, true, out var reenabled) ||
+            reenabled != XaiverAutoTargetOptions.All)
+            throw new Exception("Auto target choices must skip disabled rules, immediately fall back and retain at least one rule.");
+
+        for (var mask = 1; mask <= (int)XaiverAutoTargetOptions.All; mask++)
+        {
+            var options = (XaiverAutoTargetOptions)mask;
+            var first = XaiverAutoTargetPolicy.Effective(options, XaiverTargetPriority.Manual);
+            var seen = new HashSet<XaiverTargetPriority>();
+            var current = first;
+            do
+            {
+                if (!seen.Add(current) || !XaiverAutoTargetPolicy.Allows(options, current))
+                    throw new Exception("The click cycle visited a disabled or repeated target choice.");
+                current = XaiverAutoTargetPolicy.Next(options, current);
+            } while (current != first);
+            if (seen.Count != System.Numerics.BitOperations.PopCount((uint)mask))
+                throw new Exception("The click cycle must visit each enabled choice exactly once.");
+        }
+
         var drag = new XaiverFloatingDrag();
         var grab = new Vector2(125, 170);
         var window = new Vector2(100, 140);

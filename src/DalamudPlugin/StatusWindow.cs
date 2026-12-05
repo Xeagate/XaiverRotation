@@ -22,8 +22,12 @@ internal sealed class StatusWindow : Window
     private readonly XaiverPvpPanel pvpPanel = new();
     private readonly XaiverPvpPracticePanel pvpPractice = new();
     private const int JobWorkspacePage = 1;
-    private const int RotationSolverPage = 8;
-    private const int PluginOptionsPage = 9;
+    private const int ActionsPage = 2;
+    private const int AppearancePage = 3;
+    private const int DiagnosticsPage = 4;
+    private const int ShortcutsPage = 5;
+    private const int GameStatusPage = 6;
+    private const int RotationSolverPage = 7;
     private enum SolverSection { Pve, PvpPractice, PvpReference }
     private SolverSection solverSection;
     private readonly RangedLivePreview rangedPreview = new();
@@ -32,15 +36,10 @@ internal sealed class StatusWindow : Window
     private bool roleGcd = true, roleWeave = true, roleReady = true, roleNeedsHealing = true;
     private int roleResource = -1;
 
-    internal System.Action? ToggleControl { get; set; }
-    internal System.Action? OpenSettings { get; set; }
     internal System.Action? ToggleSettings { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? OpenJobCombatOptions { get; set; }
-    internal System.Action? ToggleJobCombatOptions { get; set; }
-    internal System.Func<bool>? JobCombatOptionsVisible { get; set; }
     internal System.Action? ToggleHud { get; set; }
-    internal System.Action? ToggleFloating { get; set; }
     private int page;
     private string filter = "";
     private static readonly (string Name, string Keywords)[] Pages =
@@ -48,13 +47,11 @@ internal sealed class StatusWindow : Window
         ("總覽", "主頁 戰鬥 目前職業 公共冷卻 gcd 版本"),
         ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 模擬"),
         ("技能", "最近技能 記錄 公共冷卻 gcd HUD"),
-        ("自動與目標", "目標 啟停 單體 群怪 判定 佇列 aoe 小型控制 巨集 toggle"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃"),
         ("診斷", "進階資料 連線 回歸 ACR"),
         ("快捷列巨集", "熱鍵 快捷鍵 指令 複製 toggle"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
         ("職業循環求解器", "PvE PvP 競技 職業參考 技能 唯讀 情境 演練 離線 模擬 PVE_AI"),
-        ("插件選項", "設定 系統 停止 恢復 團滅 伺服器資訊列 通用 自動選敵 真北 佇列 巨集 外觀 視窗 HUD 提示"),
     ];
     private bool copiedShortcut;
     private readonly IXaiverSemanticRotation rotation = new XaiverMachinistSemanticRotation();
@@ -114,17 +111,6 @@ internal sealed class StatusWindow : Window
                 if (!string.IsNullOrWhiteSpace(filter) && !Enumerable.Range(0, Pages.Length).Any(Matches))
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
-                if (ImGui.Button("小型控制", new Vector2(-1, 0))) ToggleControl?.Invoke();
-                if (ImGui.Button("懸浮窗", new Vector2(-1, 0))) ToggleFloating?.Invoke();
-                if (ImGui.Button("戰技懸浮窗###XaiverSidebarJobCombatOptions", new Vector2(-1, 0)))
-                    ToggleJobCombatOptions?.Invoke();
-                if (ImGui.IsItemHovered())
-                {
-                    ImGui.BeginTooltip();
-                    ImGui.TextUnformatted(JobCombatOptionsVisible?.Invoke() == true ? "點擊關閉" : "點擊開啟");
-                    ImGui.EndTooltip();
-                }
-                if (ImGui.Button("技能 HUD", new Vector2(-1, 0))) ToggleHud?.Invoke();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
                 DrawSidebarFooter();
             }
@@ -137,14 +123,12 @@ internal sealed class StatusWindow : Window
                 switch (page)
                 {
                     case JobWorkspacePage: DrawJobWorkspace(); break;
-                    case 2: DrawActions(); break;
-                    case 3: DrawTargetRules(); break;
-                    case 4: DrawAppearance(); break;
-                    case 5: DrawDiagnostics(); break;
-                    case 6: DrawShortcuts(); break;
-                    case 7: gameStatus.Draw(); break;
+                    case ActionsPage: DrawActions(); break;
+                    case AppearancePage: DrawAppearance(); break;
+                    case DiagnosticsPage: DrawDiagnostics(); break;
+                    case ShortcutsPage: DrawShortcuts(); break;
+                    case GameStatusPage: gameStatus.Draw(); break;
                     case RotationSolverPage: DrawRotationSolver(); break;
-                    case PluginOptionsPage: DrawPluginOptions(); break;
                     default: DrawOverview(); break;
                 }
             }
@@ -196,7 +180,7 @@ internal sealed class StatusWindow : Window
 
     internal void OpenShortcuts()
     {
-        page = 6;
+        page = ShortcutsPage;
         filter = "";
         copiedShortcut = false;
         IsOpen = true;
@@ -359,38 +343,6 @@ internal sealed class StatusWindow : Window
         if (ImGui.Button("切換技能 HUD")) ToggleHud?.Invoke();
     }
 
-    private void DrawTargetRules()
-    {
-        if (!ImGui.BeginTabBar("XaiverAutoTabs")) return;
-        try
-        {
-            if (ImGui.BeginTabItem("控制"))
-            {
-                try { DrawTargetControls(); }
-                finally { ImGui.EndTabItem(); }
-            }
-            if (ImGui.BeginTabItem("判定"))
-            {
-                try { XaiverDecisionPanel.Draw(autoRotation); }
-                finally { ImGui.EndTabItem(); }
-            }
-        }
-        finally { ImGui.EndTabBar(); }
-    }
-
-    private void DrawTargetControls()
-    {
-        ImGui.TextUnformatted("目標與啟停");
-        ControlWidgets.Header(autoRotation);
-        ControlWidgets.DrawMode(autoRotation, configuration);
-        ImGui.Spacing();
-        ImGui.BulletText("先選好敵方目標，再手動啟動。");
-        ImGui.BulletText("職業、目標、區域或戰鬥狀態改變時停止。");
-        ImGui.BulletText("群體模式由你手動選擇，不會自動換目標。");
-        ImGui.BulletText("技能 HUD 單獨開啟不會啟動或維持循環。");
-        ImGui.TextWrapped("快捷列巨集：/xaiver start、/xaiver stop、/xaiver toggle。");
-    }
-
     private void DrawCombat()
     {
         if (Plugin.ClientState.IsPvP)
@@ -520,20 +472,6 @@ internal sealed class StatusWindow : Window
         filter = "";
         page = JobWorkspacePage;
         IsOpen = true;
-    }
-
-    private void DrawPluginOptions()
-    {
-        ImGui.TextWrapped("插件設定是所有職業的預設；可到職業選項覆寫自動選敵與近戰身位設定。");
-        if (ImGui.Button("開啟插件設定")) OpenSettings?.Invoke();
-        if (ImGui.Button("開啟職業選項")) OpenJobs();
-        ImGui.Separator();
-        ImGui.BulletText("通用：手動技能巨集排隊");
-        ImGui.BulletText("系統：副本停止、團滅重試、伺服器資訊列");
-        ImGui.BulletText("自動與目標：預設選敵、練習模式、真北");
-        ImGui.BulletText("顯示：主題外觀與懸浮窗");
-        ImGui.BulletText("視窗與提示：小型控制的冷卻、技能紀錄與按下動畫");
-        ImGui.BulletText("快捷指令：快速開啟視窗與啟停方式");
     }
 
     private void DrawJobWorkspace()

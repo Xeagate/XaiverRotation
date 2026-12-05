@@ -10,7 +10,7 @@ class JobCombatWindow(unittest.TestCase):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         self.assertIn("windowSystem.AddWindow(jobCombatOptionsWindow);", plugin)
         self.assertIn("windowSystem.AddWindow(floatingControl);", plugin)
-        self.assertIn("statusWindow.ToggleFloating = () => SetFloating(!floatingControl.IsOpen);", plugin)
+        self.assertIn("settingsWindow.SetFloating = SetFloating;", plugin)
         self.assertIn("statusWindow.OpenJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = true;", plugin)
         self.assertIn("!floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen", plugin)
         framework_update = plugin.split("private void OnFrameworkUpdate", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
@@ -24,19 +24,29 @@ class JobCombatWindow(unittest.TestCase):
         for operation in ("UseAction", "ActionManager", "StartRotation", "FloatingControlVisible"):
             self.assertNotIn(operation, window)
 
-    def test_sidebar_shortcut_is_below_existing_float_and_tracks_real_visibility(self):
-        menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
+    def test_window_switches_are_grouped_in_settings_and_track_actual_visibility(self):
+        settings = (ROOT / "SettingsWindow.cs").read_text(encoding="utf-8")
         plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
-        original = menu.index('ImGui.Button("懸浮窗", new Vector2(-1, 0))')
-        combat = menu.index("###XaiverSidebarJobCombatOptions", original)
-        hud = menu.index('ImGui.Button("技能 HUD",', original)
-        self.assertLess(original, combat)
-        self.assertLess(combat, hud)
-        self.assertIn('ImGui.Button("戰技懸浮窗###XaiverSidebarJobCombatOptions"', menu)
-        self.assertNotIn("戰技懸浮窗：", menu)
-        self.assertIn("ToggleJobCombatOptions?.Invoke();", menu[combat:hud])
-        self.assertIn("statusWindow.ToggleJobCombatOptions = () => jobCombatOptionsWindow.IsOpen = !jobCombatOptionsWindow.IsOpen;", plugin)
-        self.assertIn("statusWindow.JobCombatOptionsVisible = () => jobCombatOptionsWindow.IsOpen;", plugin)
+        self.assertIn('DrawTab("視窗與提示", DrawQuickPanelSettings);', settings)
+        switches = settings.split('ImGui.TextUnformatted("視窗開關");', 1)[1].split("ImGui.Separator();", 1)[0]
+        for label, state, handler, window in (
+            ("小型控制", "ControlVisible", "ChangeControlVisible", "controlWindow"),
+            ("懸浮窗", "FloatingVisible", "SetFloating", "floatingControl"),
+            ("戰技懸浮窗", "JobCombatOptionsVisible", "ChangeJobCombatOptionsVisible", "jobCombatOptionsWindow"),
+            ("技能 HUD", "HudVisible", "ChangeHudVisible", "actionHud"),
+        ):
+            self.assertIn(f'ImGui.Checkbox("顯示{label}", ref ', switches)
+            self.assertIn(f'{state}?.Invoke() == true;', switches)
+            self.assertIn(f'{handler}?.Invoke(', switches)
+            self.assertIn(f'settingsWindow.{state} = () => {window}.IsOpen;', plugin)
+            if handler == "SetFloating":
+                self.assertIn("settingsWindow.SetFloating = SetFloating;", plugin)
+            else:
+                self.assertIn(f'settingsWindow.{handler} = visible => {window}.IsOpen = visible;', plugin)
+
+        display = settings.split("void DrawDisplay()", 1)[1].split("void DrawQuickPanelSettings()", 1)[0]
+        self.assertNotIn('ImGui.Checkbox("顯示懸浮窗"', display)
+        self.assertIn("懸浮窗跟隨介面主題", display)
 
     def test_sidebar_positions_job_badge_and_footer_without_moving_controls(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
@@ -57,12 +67,15 @@ class JobCombatWindow(unittest.TestCase):
         setting = menu.index('ImGui.Button("插件設定", new Vector2(-1, 0))')
         self.assertGreater(menu.index("DrawSidebarFooter();", setting), setting)
 
-    def test_compact_control_sidebar_button_uses_existing_toggle(self):
+    def test_sidebar_keeps_only_settings_entry_not_the_old_options_page_or_window_buttons(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
-        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
-        self.assertIn('ImGui.Button("小型控制", new Vector2(-1, 0))) ToggleControl?.Invoke();', menu)
-        self.assertIn("statusWindow.ToggleControl = controlWindow.Toggle;", plugin)
-        self.assertIn("settingsWindow.OpenControl = () => controlWindow.IsOpen = true;", plugin)
+        nav = menu.split("var showNavigation", 1)[1].split("DrawSidebarFooter();", 1)[0]
+        for moved in ("小型控制", "懸浮窗", "戰技懸浮窗", "技能 HUD"):
+            self.assertNotIn(f'ImGui.Button("{moved}', nav)
+        self.assertEqual(nav.count('ImGui.Button("插件設定"'), 1)
+        self.assertNotIn("插件選項", menu)
+        self.assertNotIn("PluginOptionsPage", menu)
+        self.assertNotIn("DrawPluginOptions", menu)
 
     def test_sidebar_settings_button_toggles_existing_window(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
@@ -70,5 +83,4 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();', menu)
         self.assertIn('statusWindow.ToggleSettings = ToggleSettingsUi;', plugin)
         self.assertIn('private void ToggleSettingsUi() => settingsWindow.Toggle();', plugin)
-        self.assertIn('ImGui.Button("開啟插件設定")) OpenSettings?.Invoke();', menu)
         self.assertIn('statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;', plugin)

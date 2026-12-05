@@ -17,6 +17,7 @@ internal sealed class SettingsWindow : Window
         (0xA3CBFA, "天際藍"),
     ];
     private readonly Configuration configuration;
+    private readonly CombatAutoRotation autoRotation;
     private readonly XaiverAppearance appearance;
     private string optionSearch = "";
     private string? requestedTab;
@@ -24,16 +25,17 @@ internal sealed class SettingsWindow : Window
     [
         ("通用", "手動 技能 巨集 排隊 佇列 macro /ac"),
         ("系統", "副本 完成 復活 死亡 倒下 團滅 起手 重試 退戰 延時 關閉 伺服器 資訊列 DTR 模式 通知 過場 區域"),
-        ("自動與目標", "自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE"),
-        ("顯示", "主題 液態玻璃 外觀 色系 配色 透明 懸浮窗 診斷 文字 字型 縮放 間距 緊湊 排版 內距"),
-        ("視窗與提示", "小型控制 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
+        ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE"),
+        ("顯示", "主題 液態玻璃 外觀 色系 配色 透明 懸浮窗外觀 診斷 文字 字型 縮放 間距 緊湊 排版 內距"),
+        ("視窗與提示", "視窗開關 小型控制 懸浮窗 戰技懸浮窗 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
         ("快捷指令", "快捷鍵 巨集 時間軸 toggle /xaiver jobs"),
     ];
 
-    public SettingsWindow(Configuration configuration, XaiverAppearance appearance)
+    public SettingsWindow(Configuration configuration, XaiverAppearance appearance, CombatAutoRotation autoRotation)
         : base("XaiverRotation 設定###XaiverSettings")
     {
         this.configuration = configuration;
+        this.autoRotation = autoRotation;
         this.appearance = appearance;
         Flags |= ImGuiWindowFlags.NoBackground;
         SelectedLook = ResolveLook();
@@ -42,11 +44,13 @@ internal sealed class SettingsWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
-    internal Action? OpenControl { get; set; }
     internal Action? OpenShortcuts { get; set; }
     internal Action? OpenTimeline { get; set; }
     internal Action? OpenJobs { get; set; }
     internal Action<bool>? SetFloating { get; set; }
+    internal Func<bool>? FloatingVisible { get; set; }
+    internal Action<bool>? ChangeJobCombatOptionsVisible { get; set; }
+    internal Func<bool>? JobCombatOptionsVisible { get; set; }
     internal Action<bool>? ChangeHudVisible { get; set; }
     internal Func<bool>? HudVisible { get; set; }
     internal Action<bool>? ChangeControlVisible { get; set; }
@@ -185,6 +189,38 @@ internal sealed class SettingsWindow : Window
 
     private void DrawCombatOptions()
     {
+        if (!ImGui.BeginTabBar("XaiverAutoTabs")) return;
+        try
+        {
+            DrawCombatSubtab("控制", DrawTargetControls);
+            DrawCombatSubtab("判定", () => XaiverDecisionPanel.Draw(autoRotation));
+            DrawCombatSubtab("選敵設定", DrawTargetSettings);
+        }
+        finally { ImGui.EndTabBar(); }
+    }
+
+    private static void DrawCombatSubtab(string label, Action draw)
+    {
+        if (!ImGui.BeginTabItem(label)) return;
+        try { draw(); }
+        finally { ImGui.EndTabItem(); }
+    }
+
+    private void DrawTargetControls()
+    {
+        ImGui.TextUnformatted("目標與啟停");
+        ControlWidgets.Header(autoRotation);
+        ControlWidgets.DrawMode(autoRotation, configuration);
+        ImGui.Spacing();
+        ImGui.BulletText("手動模式跟隨你選擇的敵方目標；須進入戰鬥才會執行循環。");
+        ImGui.BulletText("變更角色、職業或區域會停止循環。");
+        ImGui.BulletText("切換群體模式，不會更改選敵方式。");
+        ImGui.BulletText("技能 HUD 單獨開啟不會啟動循環。");
+        ImGui.TextWrapped("快捷列巨集：/xaiver start、/xaiver stop、/xaiver toggle。");
+    }
+
+    private void DrawTargetSettings()
+    {
         ImGui.TextUnformatted("自動選敵預設優先順序");
         XaiverTargetPriority? priority = configuration.TargetPriorityFor(0);
         if (XaiverSettingsChoices.TargetPriority("##DefaultTargetPriority", ref priority, allowInherit: false) && priority is { } value)
@@ -267,9 +303,7 @@ internal sealed class SettingsWindow : Window
             DrawSurfacePreview();
         }
         ImGui.Separator();
-        ImGui.TextUnformatted("戰鬥懸浮窗");
-        var floating = configuration.FloatingControlVisible;
-        if (ImGui.Checkbox("顯示懸浮窗", ref floating)) SetFloating?.Invoke(floating);
+        ImGui.TextUnformatted("懸浮窗外觀");
         var followTheme = configuration.FloatingFollowTheme;
         if (ImGui.Checkbox("懸浮窗跟隨介面主題", ref followTheme))
         {
@@ -475,11 +509,18 @@ internal sealed class SettingsWindow : Window
 
     private void DrawQuickPanelSettings()
     {
-        ImGui.TextUnformatted("視窗顯示");
+        ImGui.TextUnformatted("視窗開關");
         var showControl = ControlVisible?.Invoke() == true;
         if (ImGui.Checkbox("顯示小型控制", ref showControl)) ChangeControlVisible?.Invoke(showControl);
+        var showFloating = FloatingVisible?.Invoke() == true;
+        if (ImGui.Checkbox("顯示懸浮窗", ref showFloating)) SetFloating?.Invoke(showFloating);
+        var showJobCombatOptions = JobCombatOptionsVisible?.Invoke() == true;
+        if (ImGui.Checkbox("顯示戰技懸浮窗", ref showJobCombatOptions))
+            ChangeJobCombatOptionsVisible?.Invoke(showJobCombatOptions);
         var showHud = HudVisible?.Invoke() == true;
         if (ImGui.Checkbox("顯示技能 HUD", ref showHud)) ChangeHudVisible?.Invoke(showHud);
+        ImGui.Separator();
+        ImGui.TextUnformatted("視窗與技能提示");
         Toggle("技能 HUD 顯示下一招與預計目標", configuration.HudShowNextAction, v => configuration.HudShowNextAction = v);
         Toggle("技能 HUD 僅在戰鬥中顯示", configuration.HudCombatOnly, v => configuration.HudCombatOnly = v);
         Toggle("鎖定技能 HUD 位置與尺寸", configuration.HudLocked, v => configuration.HudLocked = v);
@@ -531,7 +572,6 @@ internal sealed class SettingsWindow : Window
             configuration.Save();
         }
         ImGui.TextWrapped("只調整顯示，不會代按滑鼠、鍵盤或更動技能施放。");
-        if (ImGui.Button("開啟小型控制")) OpenControl?.Invoke();
     }
 
     private void DrawTab(string title, Action draw)
