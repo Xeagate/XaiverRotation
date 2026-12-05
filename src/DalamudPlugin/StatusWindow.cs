@@ -21,6 +21,7 @@ internal sealed class StatusWindow : Window
     private readonly XaiverSkillPanel skillPanel = new();
     private readonly XaiverPvpPanel pvpPanel = new();
     private readonly XaiverPvpPracticePanel pvpPractice = new();
+    private const int OverviewPage = 0;
     private const int JobWorkspacePage = 1;
     private const int ActionsPage = 2;
     private const int AppearancePage = 3;
@@ -92,7 +93,11 @@ internal sealed class StatusWindow : Window
             XaiverPresentationOptions.Spacing(configuration.UiSpacingScale, configuration.UiCompactLayout));
         try
         {
-            var navWidth = MathF.Max(148, ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X + 64f);
+            var (jobRow, jobName, jobCode) = CurrentOverviewJob();
+            string PageLabel(int index) => index == OverviewPage ? jobName : Pages[index].Name;
+            bool MatchesPage(int index) => Matches(index, PageLabel(index), index == OverviewPage ? jobCode : null);
+            var maxLabelWidth = MathF.Max(ImGui.CalcTextSize(Pages[JobWorkspacePage].Name).X, ImGui.CalcTextSize(jobName).X);
+            var navWidth = MathF.Max(148, maxLabelWidth + 64f);
             var showNavigation = XaiverWindowSurface.BeginRegion("XaiverNavigation", new Vector2(navWidth, 0), false,
                 0.55f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr());
             if (showNavigation)
@@ -103,12 +108,12 @@ internal sealed class StatusWindow : Window
                     !string.IsNullOrWhiteSpace(filter))
                 {
                     for (var i = 0; i < Pages.Length; i++)
-                        if (Matches(i)) { page = i; break; }
+                        if (MatchesPage(i)) { page = i; break; }
                 }
                 ImGui.Separator();
                 for (var i = 0; i < Pages.Length; i++)
-                    if (Matches(i)) Nav(i, Pages[i].Name);
-                if (!string.IsNullOrWhiteSpace(filter) && !Enumerable.Range(0, Pages.Length).Any(Matches))
+                    if (MatchesPage(i)) Nav(i, PageLabel(i), jobRow, jobCode);
+                if (!string.IsNullOrWhiteSpace(filter) && !Enumerable.Range(0, Pages.Length).Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
@@ -118,7 +123,7 @@ internal sealed class StatusWindow : Window
             ImGui.SameLine();
             if (XaiverWindowSurface.BeginRegion("XaiverPage", new Vector2(0, 0), false, 0.34f))
             {
-                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(appearance.Look.Accent.ToAbgr()), Pages[page].Name);
+                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(appearance.Look.Accent.ToAbgr()), PageLabel(page));
                 ImGui.Separator();
                 switch (page)
                 {
@@ -244,28 +249,40 @@ internal sealed class StatusWindow : Window
         ImGui.PopID();
     }
 
-    private bool Matches(int index)
+    private static (uint Row, string Name, string? Code) CurrentOverviewJob()
+    {
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is not { } player ||
+            player.ClassJob.RowId == 0 || !player.ClassJob.IsValid)
+            return (0, Pages[OverviewPage].Name, null);
+
+        var classJob = player.ClassJob;
+        var job = XaiverRoleLab.Find(classJob.RowId);
+        var code = job.Code ?? classJob.Value.Abbreviation.ToString();
+        var name = job.Code is not null ? UiZhTw.Label(job.Code) : classJob.Value.Name.ToString();
+        return (classJob.RowId, string.IsNullOrWhiteSpace(name) ? Pages[OverviewPage].Name : name, code);
+    }
+
+    private bool Matches(int index, string label, string? jobCode)
     {
         if (string.IsNullOrWhiteSpace(filter)) return true;
         var term = filter.Trim();
-        return Pages[index].Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-               Pages[index].Keywords.Contains(term, StringComparison.OrdinalIgnoreCase);
+        return label.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+               Pages[index].Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+               Pages[index].Keywords.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+               jobCode?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
     }
 
-    private void Nav(int index, string label)
+    private void Nav(int index, string label, uint jobRow, string? jobCode)
     {
         var height = MathF.Max(26f, ImGui.GetTextLineHeight() + 6f);
-        if (ImGui.Selectable(label, page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
+        if (ImGui.Selectable($"{label}###XaiverNav{index}", page == index, ImGuiSelectableFlags.None, new Vector2(0, height)))
             page = index;
-        if (index == JobWorkspacePage)
-            DrawCurrentJobBadge();
+        if (index == OverviewPage && jobRow != 0)
+            DrawCurrentJobBadge(jobRow, label, jobCode);
     }
 
-    private void DrawCurrentJobBadge()
+    private void DrawCurrentJobBadge(uint row, string label, string? jobCode)
     {
-        var row = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
-        if (row == 0) return;
-        var job = XaiverRoleLab.Find(row);
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         const float iconSize = 22f;
@@ -277,17 +294,17 @@ internal sealed class StatusWindow : Window
         if (Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + row), out var texture) &&
             texture.TryGetWrap(out var icon, out _))
             draw.AddImage(icon.Handle, iconMin, iconMin + new Vector2(iconSize), Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
-        else if (job.Code is not null)
+        else if (!string.IsNullOrEmpty(jobCode))
         {
-            var textSize = ImGui.CalcTextSize(job.Code);
+            var textSize = ImGui.CalcTextSize(jobCode);
             draw.AddText(new Vector2(endX - textSize.X, (min.Y + max.Y - textSize.Y) / 2),
-                appearance.Look.SecondaryLabel.ToAbgr(), job.Code);
+                appearance.Look.SecondaryLabel.ToAbgr(), jobCode);
         }
         var mouse = ImGui.GetMousePos();
         if (ImGui.IsItemHovered() && mouse.X >= iconMin.X && mouse.X <= endX)
         {
             ImGui.BeginTooltip();
-            ImGui.TextUnformatted(job.Code is null ? "目前職業" : UiZhTw.Label(job.Code));
+            ImGui.TextUnformatted(label);
             ImGui.EndTooltip();
         }
     }

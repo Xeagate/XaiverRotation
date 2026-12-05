@@ -52,7 +52,7 @@ class JobCombatWindow(unittest.TestCase):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         card = menu.split("void DrawBrandCard()", 1)[1].split("void DrawSidebarFooter()", 1)[0]
         footer = menu.split("void DrawSidebarFooter()", 1)[1].split("void OpenShortcuts()", 1)[0]
-        row = menu.split("void Nav(int index, string label)", 1)[1].split("void DrawOverview()", 1)[0]
+        row = menu.split("void Nav(int index, string label, uint jobRow, string? jobCode)", 1)[1].split("void DrawOverview()", 1)[0]
         self.assertIn("BrandArtworkResource", card)
         self.assertNotIn('TextUnformatted("XaiverRotation")', card)
         self.assertIn("MathF.Min(available.X, available.Y)", card)
@@ -62,7 +62,17 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('version?.ToString(3)', footer)
         self.assertIn('TextDisabled("API 15")', footer)
         self.assertIn("MathF.Max(0, ImGui.GetContentRegionAvail().Y - footerHeight)", footer)
-        self.assertIn("if (index == JobWorkspacePage)", row)
+        self.assertIn("if (index == OverviewPage && jobRow != 0)", row)
+        self.assertIn("DrawCurrentJobBadge(jobRow, label, jobCode)", row)
+        self.assertNotIn("JobWorkspacePage", row)
+        self.assertIn('ImGui.Selectable($"{label}###XaiverNav{index}"', row)
+        self.assertIn("var (jobRow, jobName, jobCode) = CurrentOverviewJob()", menu)
+        self.assertIn("index == OverviewPage ? jobName : Pages[index].Name", menu)
+        self.assertIn("appearance.Look.Accent.ToAbgr()), PageLabel(page)", menu)
+        self.assertIn("UiZhTw.Label(job.Code)", menu)
+        self.assertIn("return (0, Pages[OverviewPage].Name, null)", menu)
+        self.assertIn("var endX = max.X - 5", row)
+        self.assertIn("Pages[index].Name.Contains(term, StringComparison.OrdinalIgnoreCase)", menu)
         self.assertIn("draw.AddImage", row)
         setting = menu.index('ImGui.Button("插件設定", new Vector2(-1, 0))')
         self.assertGreater(menu.index("DrawSidebarFooter();", setting), setting)
