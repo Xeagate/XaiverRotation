@@ -11,6 +11,7 @@ internal sealed class XaiverJobDefaultsPanel
     private static readonly string[] Roles = ["Tank", "Healer", "Melee", "Physical ranged", "Caster"];
     private static readonly string[] RoleLabels = ["坦克", "治療", "近戰", "遠敏", "法系"];
     private uint selected;
+    private readonly XaiverJobCombatControls combatControls = new();
 
     internal uint SelectedJob => selected;
 
@@ -102,8 +103,11 @@ internal sealed class XaiverJobDefaultsPanel
         ImGui.Separator();
         if (ImGui.Button("開啟戰技懸浮窗")) toggleJobCombatOptions?.Invoke();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("點擊切換顯示，再點一次可關閉。");
-        ImGui.TextWrapped("另外開啟只對應目前職業的懸浮窗，可點選爆發、打斷與自保。不會切換循環模式。");
-        DrawCombatOptions(config);
+        ImGui.TextWrapped("懸浮窗跟隨目前職業；下方開關編輯你選取的職業，不會切換循環模式。");
+        ImGui.Separator();
+        ImGui.TextUnformatted("可啟用選項");
+        combatControls.Prepare(selected);
+        combatControls.Draw(config, rotation);
         if (entry.Code == "BRD")
         {
             ImGui.Separator();
@@ -111,37 +115,6 @@ internal sealed class XaiverJobDefaultsPanel
         }
         ImGui.Spacing();
         ImGui.TextDisabled("PvP：唯讀參考與離線練習，不會在遊戲內執行。");
-    }
-
-    private void DrawCombatOptions(Configuration config)
-    {
-        var supported = XaiverJobCombatOptions.Supported(selected);
-        if (supported == XaiverJobCombatOption.None) return;
-        ImGui.Separator();
-        ImGui.TextUnformatted("爆發、打斷與自保");
-        var options = config.CombatOptionsFor(selected);
-        var previous = options;
-        if (DrawOption(XaiverJobCombatOption.HoldBurst, "保留爆發技"))
-        {
-            var names = new System.Collections.Generic.List<string>();
-            foreach (var row in XaiverJobCombatOptions.BurstActionRows(selected))
-                if (XaiverPveActionIdentity.Key(row) is { } key) names.Add(UiZhTw.Label(key));
-            ImGui.TextWrapped($"不由自動循環施放：{string.Join("、", names)}。手動施放及明確設定的時間軸不受影響。");
-        }
-        if (DrawOption(XaiverJobCombatOption.AllowInterrupt, "允許打斷"))
-            ImGui.TextWrapped($"只在插技窗口內對目前正在讀條、且可打斷的敵人使用{UiZhTw.Label(XaiverJobCombatOptions.InterruptFor(selected).Key)}。");
-        if (DrawOption(XaiverJobCombatOption.AllowSelfProtection, "允許自保"))
-            ImGui.TextWrapped($"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且能安全插技時使用內丹。");
-        if (options != previous) config.SetCombatOptionsFor(selected, options);
-
-        bool DrawOption(XaiverJobCombatOption option, string label)
-        {
-            if ((supported & option) == 0) return false;
-            var enabled = (options & option) != 0;
-            if (ImGui.Checkbox(label, ref enabled))
-                options = enabled ? options | option : options & ~option;
-            return true;
-        }
     }
 
     private void DrawTrueNorth(Configuration config)

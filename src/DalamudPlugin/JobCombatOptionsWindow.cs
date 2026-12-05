@@ -11,29 +11,20 @@ namespace Xaiver.Dalamud;
 /// <summary>Edits existing job preferences. It is not a rotation controller or action sender.</summary>
 internal sealed class JobCombatOptionsWindow : Window
 {
-    private readonly Configuration configuration;
     private readonly XaiverAppearance appearance;
+    private readonly XaiverJobCombatControls controls;
+    private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
-    private const uint Machinist = 31, Samurai = 34;
-    private const int Columns = 3;
-    private const float ButtonHeightEm = 1.85f;
-    private bool pvp, pendingArea;
-    private XaiverJobCombatOption supported;
-    private XaiverJobCombatOption options;
-    private uint? builtForJob;
-    private readonly List<(string Label, Action Render)> buttons = new();
     internal IFontHandle? LargerFont { private get; set; }
     private IFontHandle? pushedFont;
-    private uint row;
-
-    private static readonly uint[] RobotRows = [2864, 16501];
 
     internal JobCombatOptionsWindow(Configuration configuration, XaiverAppearance appearance, CombatAutoRotation rotation)
         : base("PVE戰技懸浮窗###XaiverJobCombatOptions")
     {
-        this.configuration = configuration;
         this.appearance = appearance;
+        this.configuration = configuration;
         this.rotation = rotation;
+        controls = new XaiverJobCombatControls();
         Size = new Vector2(350, 195);
         SizeCondition = ImGuiCond.FirstUseEver;
         Flags |= ImGuiWindowFlags.NoCollapse;
@@ -46,28 +37,24 @@ internal sealed class JobCombatOptionsWindow : Window
             font.Push();
             pushedFont = font;
         }
-        row = Plugin.ClientState.IsLoggedIn ? Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0 : 0;
+        var row = Plugin.ClientState.IsLoggedIn ? Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0 : 0;
         var job = XaiverRoleLab.Find(row);
-        if (builtForJob != row) BuildButtons();
+        controls.Prepare(row);
         // The suffix keeps position and window identity stable across job changes.
         WindowName = job.Code is null ? "PVE戰技懸浮窗###XaiverJobCombatOptions"
             : $"PVE戰技懸浮窗 {UiZhTw.Label(job.Code)}({job.Code})###XaiverJobCombatOptions";
         var em = ImGui.GetFontSize();
         var style = ImGui.GetStyle();
         var titleWidth = ImGui.CalcTextSize(WindowName.Split("###", 2)[0]).X;
-        pvp = Plugin.ClientState.IsPvP;
-        supported = XaiverJobCombatOptions.Supported(row);
-        pendingArea = rotation.ActiveJob == row && rotation.PendingAreaMode is not null;
-        var rows = (buttons.Count + Columns - 1) / Columns;
+        var rows = controls.Rows;
+        var columns = XaiverJobCombatControls.Columns;
         // Keep the grid at the same row count throughout a drag. Reserve padding,
         // title buttons, and footer space before ImGui applies the resize.
-        var widestLabel = 0f;
-        foreach (var button in buttons) widestLabel = MathF.Max(widestLabel, ImGui.CalcTextSize(button.Label).X);
-        var minCellWidth = widestLabel + em + 2 * (style.CellPadding.X + style.FramePadding.X);
-        var minimumWidth = MathF.Max(titleWidth + 5f * em, Columns * minCellWidth +
+        var minCellWidth = controls.WidestLabel() + em + 2 * (style.CellPadding.X + style.FramePadding.X);
+        var minimumWidth = MathF.Max(titleWidth + 5f * em, columns * minCellWidth +
             2 * style.WindowPadding.X + style.ScrollbarSize);
-        var footerLineCount = (pvp || supported == XaiverJobCombatOption.None ? 1 : 0) + (pendingArea ? 1 : 0);
-        var minimumHeight = rows * (ButtonHeightEm * em + 2 * style.CellPadding.Y)
+        var footerLineCount = controls.FooterLines(rotation);
+        var minimumHeight = rows * (XaiverJobCombatControls.ButtonHeightEm * em + 2 * style.CellPadding.Y)
             + em + 2 * style.FramePadding.Y + 2 * style.WindowPadding.Y + .5f * em
             + footerLineCount * (em + style.ItemSpacing.Y);
         SizeConstraints = new WindowSizeConstraints
@@ -88,9 +75,60 @@ internal sealed class JobCombatOptionsWindow : Window
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, .75f);
 
+        controls.Draw(configuration, rotation, appearance);
+    }
+}
+
+/// <summary>One catalog, one way to read and update the current job's preferences.</summary>
+internal sealed class XaiverJobCombatControls
+{
+    private Configuration configuration = null!;
+    private CombatAutoRotation rotation = null!;
+    private XaiverAppearance? appearance;
+    private const uint Machinist = 31, Samurai = 34;
+    internal const int Columns = 3;
+    internal const float ButtonHeightEm = 1.85f;
+    private bool pvp, asCheckboxes;
+    private XaiverJobCombatOption supported, options;
+    private uint? builtForJob;
+    private uint row;
+    private readonly List<(string Label, Action Render)> buttons = new();
+    private static readonly uint[] RobotRows = [2864, 16501];
+
+    internal int Rows => (buttons.Count + Columns - 1) / Columns;
+
+    internal void Prepare(uint job)
+    {
+        row = job;
+        pvp = Plugin.ClientState.IsPvP;
+        supported = XaiverJobCombatOptions.Supported(row);
+        if (builtForJob != row) BuildButtons();
+    }
+
+    internal float WidestLabel()
+    {
+        var widest = 0f;
+        foreach (var button in buttons) widest = MathF.Max(widest, ImGui.CalcTextSize(button.Label).X);
+        return widest;
+    }
+
+    private bool PendingArea(CombatAutoRotation runtime) =>
+        runtime.ActiveJob == row && runtime.PendingAreaMode is not null;
+
+    internal int FooterLines(CombatAutoRotation runtime) =>
+        (pvp || supported == XaiverJobCombatOption.None ? 1 : 0) + (PendingArea(runtime) ? 1 : 0);
+
+    internal void Draw(Configuration config, CombatAutoRotation runtime, XaiverAppearance? look = null)
+    {
+        configuration = config;
+        rotation = runtime;
+        appearance = look;
+        asCheckboxes = look is null;
         options = configuration.CombatOptionsFor(row);
         var original = options;
-        if (ImGui.BeginTable("##XaiverJobCombatQuickOptions", Columns, ImGuiTableFlags.SizingStretchSame))
+        var columns = asCheckboxes && ImGui.GetContentRegionAvail().X < 3 * (WidestLabel() + 3 * ImGui.GetFontSize())
+            ? 1 : Columns;
+        if (ImGui.BeginTable("##XaiverJobCombatQuickOptions", columns, ImGuiTableFlags.SizingStretchSame))
         {
             try
             {
@@ -102,7 +140,7 @@ internal sealed class JobCombatOptionsWindow : Window
         if (pvp) ImGui.TextDisabled("PvP 區域不套用或更改 PvE 戰鬥選項。");
         else if (supported == XaiverJobCombatOption.None) ImGui.TextDisabled("登入並切換至支援的戰鬥職業。");
 
-        if (pendingArea)
+        if (PendingArea(runtime))
             ImGui.TextDisabled("群體模式將在目前技能序列結束後套用。");
 
     }
@@ -188,7 +226,7 @@ internal sealed class JobCombatOptionsWindow : Window
         var prior = configuration.SamuraiQuickOptions;
         if (!DrawButton($"samurai-{option}", label, (prior & option) != 0, !pvp, description)) return;
         configuration.SamuraiQuickOptions = XaiverSamuraiQuickPolicy.Toggle(prior, option);
-        Plugin.ClearActionHints();
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
 
@@ -199,7 +237,7 @@ internal sealed class JobCombatOptionsWindow : Window
         configuration.DisabledSkillsByJob ??= new();
         foreach (var id in ids)
             XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob, row, id, !enabled);
-        Plugin.ClearActionHints();
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
 
@@ -208,15 +246,27 @@ internal sealed class JobCombatOptionsWindow : Window
         var prior = configuration.MachinistQuickOptions;
         if (!DrawButton($"mch-style-{option}", label, (prior & option) != 0, !pvp, description)) return;
         configuration.MachinistQuickOptions = prior ^ option;
-        Plugin.ClearActionHints();
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
 
     private bool DrawButton(string id, string label, bool enabled, bool clickable, string description)
     {
         ImGui.TableNextColumn();
+        if (asCheckboxes)
+        {
+            ImGui.BeginDisabled(!clickable);
+            try
+            {
+                var checkedValue = enabled;
+                var changed = ImGui.Checkbox($"{label}##JobCombat{id}", ref checkedValue);
+                ExplainOption(description);
+                return changed && clickable;
+            }
+            finally { ImGui.EndDisabled(); }
+        }
         var lit = clickable && enabled;
-        var look = appearance.Look;
+        var look = appearance!.Look;
         // An off button always stays achromatic, even when the selected theme is tinted.
         var offFill = XaiverColor.FromHex(look.IsLight ? 0xC8C8C8u : 0x353535u);
         var offHover = XaiverColor.FromHex(look.IsLight ? 0xBDBDBDu : 0x414141u);
@@ -239,12 +289,7 @@ internal sealed class JobCombatOptionsWindow : Window
             bool pressed;
             try { pressed = ImGui.Button($"{label}##JobCombat{id}", new Vector2(-1, ButtonHeightEm * ImGui.GetFontSize())); }
             finally { ImGui.PopStyleColor(); }
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                ImGui.BeginTooltip();
-                try { ImGui.TextWrapped(pvp ? "只適用於 PvE。" : description); }
-                finally { ImGui.EndTooltip(); }
-            }
+            ExplainOption(description);
             return pressed && clickable;
         }
         finally
@@ -253,4 +298,13 @@ internal sealed class JobCombatOptionsWindow : Window
             ImGui.PopStyleColor(4);
         }
     }
+
+    private void ExplainOption(string description)
+    {
+        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) return;
+        ImGui.BeginTooltip();
+        try { ImGui.TextWrapped(pvp ? "只適用於 PvE。" : description); }
+        finally { ImGui.EndTooltip(); }
+    }
+
 }
