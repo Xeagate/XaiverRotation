@@ -466,6 +466,12 @@ internal sealed class XaiverJobCombatControls
         if (flag == XaiverMeleeQuickOption.BossModPosition && !pvp && ImGui.IsItemClicked(ImGuiMouseButton.Right))
             Plugin.OpenBossModAiWindow();
         if (!clicked) return;
+        if (flag == XaiverMeleeQuickOption.BossModPosition)
+        {
+            configuration.SetBossModPositionFor(row, !prior.Has(flag));
+            if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+            return;
+        }
         configuration.MeleeQuickOptionsByJob ??= new();
         configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();

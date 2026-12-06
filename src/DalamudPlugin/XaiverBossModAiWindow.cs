@@ -14,7 +14,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
 {
     private static readonly string[] Fields =
     [
-        "MovementMode", "FollowSlot", "DesiredPositional", "FollowRSRDesiredPositional", "ForbidMovement",
+        "MovementMode", "FollowSlot", "DesiredPositional", "ForbidMovement",
         "FollowTarget", "ForbidAIMovementMounted", "ForbidActions", "ManualTarget", "DisableObstacleMaps",
         "MaxDistanceToTarget", "MinDistance", "MaxDistanceToSlot", "PreferredDistance", "MoveDelay",
     ];
@@ -130,7 +130,6 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             Flag("手動選擇目標", "ManualTarget");
             var positionalsUsed = !full || Read("FollowTarget") == "True";
             Choice("指定身位", "DesiredPositional", PositionValues, PositionLabels, positionalsUsed);
-            Flag("使用 Xaiver Rotation 身位", "FollowRSRDesiredPositional", positionalsUsed);
 
             if (ImGui.CollapsingHeader("距離與移動時機"))
             {

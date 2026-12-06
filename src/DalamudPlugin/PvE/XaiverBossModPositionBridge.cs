@@ -22,7 +22,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         pi.GetIpcSubscriber<string, string?>("BossMod.Presets.Get");
     private static readonly HashSet<string> EditablePanelFields = new(StringComparer.Ordinal)
     {
-        "MovementMode", "FollowSlot", "DesiredPositional", "FollowRSRDesiredPositional", "ForbidMovement",
+        "MovementMode", "FollowSlot", "DesiredPositional", "ForbidMovement",
         "FollowTarget", "ForbidAIMovementMounted", "ForbidActions", "ManualTarget", "DisableObstacleMaps",
         "MaxDistanceToTarget", "MinDistance", "MaxDistanceToSlot", "PreferredDistance",
     };
@@ -242,9 +242,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (Read("ForbidMovement") != "False") return "BossMod AI 移動已暫停";
         if (aiPreset.InvokeFunc() != string.Empty) return "BossMod AI 預設須留空";
         if (manualMovementHold) return "自動移動已手動停用";
-        if (ConflictingRsr()) return "優先跟隨 XR 身位：被其他插件的身位來源阻擋";
         if (!movementPrepared) return activationNotice ?? "等待啟用自動移動";
         if (Read("ForbidActions") != "True") return "BossMod 的僅移動保護已變更";
+        if (ConflictingRsr() && !TryGiveXaiverPriority())
+            return "優先跟隨 XR 身位：無法暫停其他插件的身位來源";
         return null;
     }
 

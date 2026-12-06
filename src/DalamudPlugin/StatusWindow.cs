@@ -663,9 +663,21 @@ internal sealed class StatusWindow : Window
             configuration.TeachingHighlightColor = XaiverHotbarTeachingPolicy.SafeColor(ImGui.ColorConvertFloat4ToU32(color));
             configuration.Save();
         }
+        var thickness = XaiverHotbarTeachingPolicy.NormalizeBorderMultiplier(configuration.TeachingHighlightThickness);
+        if (ImGui.SliderFloat("高亮厚度##XaiverTeaching", ref thickness,
+                XaiverHotbarTeachingPolicy.MinimumBorderMultiplier, XaiverHotbarTeachingPolicy.MaximumBorderMultiplier, "%.1f 倍"))
+            configuration.TeachingHighlightThickness = thickness;
+        if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();
+
         if (ImGui.SmallButton("還原高亮顏色"))
         {
             configuration.TeachingHighlightColor = XaiverHotbarTeachingPolicy.DefaultColor;
+            configuration.Save();
+        }
+        ImGui.SameLine();
+        if (ImGui.SmallButton("還原高亮厚度"))
+        {
+            configuration.TeachingHighlightThickness = XaiverHotbarTeachingPolicy.DefaultBorderMultiplier;
             configuration.Save();
         }
     }

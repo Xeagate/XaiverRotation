@@ -979,7 +979,11 @@ public sealed class Plugin : IDalamudPlugin
               hint is { } suggestion && now - suggestion.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
                   ? suggestion.Row : 0
             : 0;
-        try { XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now, !ClientState.IsPvP && ShowsSkillPressFeedback); }
+        try
+        {
+            XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
+                !ClientState.IsPvP && ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness);
+        }
         catch (System.Exception ex)
         {
             if (!teachingHighlightErrorLogged) Log.Debug(ex, "Xaiver could not inspect visible hotbars for teaching mode.");

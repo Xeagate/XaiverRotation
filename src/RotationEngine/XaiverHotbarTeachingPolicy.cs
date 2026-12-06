@@ -7,7 +7,14 @@ public static class XaiverHotbarTeachingPolicy
 {
     public const uint DefaultColor = 0xff48f46a;
     public const long HintAgeMilliseconds = 250;
-    public const float BorderWidth = 5f; // Twice the original 2.5 px outline.
+    private const float OriginalBorderWidth = 2.5f;
+    public const float DefaultBorderMultiplier = 2.5f;
+    public const float MinimumBorderMultiplier = 1f;
+    public const float MaximumBorderMultiplier = 4f;
+
+    public static float NormalizeBorderMultiplier(float value) => float.IsFinite(value)
+        ? Math.Clamp(value, MinimumBorderMultiplier, MaximumBorderMultiplier)
+        : DefaultBorderMultiplier;
 
     public static bool CanDraw(bool enabled, bool hasPlan, bool inCombat, bool pvp, uint playerJob, uint runningJob,
         bool hasPreviewTarget = false) =>
@@ -15,14 +22,15 @@ public static class XaiverHotbarTeachingPolicy
 
     public readonly record struct Border(Vector2 Min, Vector2 Max, float Radius, float Width);
 
-    public static bool TryFitBorder(Vector2 min, Vector2 max, out Border border)
+    public static bool TryFitBorder(Vector2 min, Vector2 max, out Border border,
+        float multiplier = DefaultBorderMultiplier)
     {
         border = default;
         var extent = max - min;
         if (!float.IsFinite(extent.X) || !float.IsFinite(extent.Y) ||
             extent.X is < 8 or > 240 || extent.Y is < 8 or > 240) return false;
         var edge = MathF.Min(extent.X, extent.Y);
-        var width = MathF.Min(BorderWidth, edge / 4);
+        var width = MathF.Min(OriginalBorderWidth * NormalizeBorderMultiplier(multiplier), edge / 4);
         // The stroke is centred on the ImGui path; inset by half so its outside follows the game frame.
         var inset = new Vector2(width / 2);
         border = new(min + inset, max - inset, MathF.Max(0, edge / 10 - inset.X), width);

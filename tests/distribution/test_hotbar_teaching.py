@@ -105,3 +105,14 @@ class HotbarTeaching(unittest.TestCase):
             self.assertIn("XaiverActionCadence.AcceptedScanMilliseconds", source)
             self.assertIn("ActionQueued", source)
             self.assertIn("TrainingBlocksSubmission", source)
+
+
+    def test_outline_thickness_is_saved_and_used_by_the_renderer(self):
+        ui = (ROOT / "StatusWindow.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        self.assertIn('ImGui.SliderFloat("高亮厚度##XaiverTeaching"', ui)
+        self.assertIn("configuration.TeachingHighlightThickness = thickness", ui)
+        self.assertIn("if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();", ui)
+        self.assertIn("ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness", plugin)
+        self.assertIn("TryFitBorder(min, max, out var border, thickness)", draw)

@@ -41,7 +41,7 @@ internal static class XaiverTeachingHotbars
 
     internal static void ClearPresses() => Presses.Clear();
 
-    internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback)
+    internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness)
     {
         Span<uint> pulses = stackalloc uint[MaximumPressBursts];
         var pulseCount = 0;
@@ -110,7 +110,7 @@ internal static class XaiverTeachingHotbars
                         max = min + new Vector2(node->Width * scale, node->Height * scale);
                     }
                 }
-                if (!XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var border)) continue;
+                if (!XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var border, thickness)) continue;
                 // Transparent body, thin inner refraction and a small top-edge reflection.
                 // They stay inside the fitted native frame and leave the centre icon untouched.
                 draw.AddRect(border.Min, border.Max, glass.Tint, border.Radius, ImDrawFlags.None, border.Width);

@@ -76,9 +76,16 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("if (activeBossModAiWindow is { } window) window.IsOpen = true;", plugin)
 
 
-    def test_positional_toggle_copy_changes_without_changing_the_bossmod_setting(self):
+    def test_positional_toggle_is_in_combat_overlay_and_not_duplicated_in_ai_panel(self):
         panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
-        self.assertIn('Flag("使用 Xaiver Rotation 身位", "FollowRSRDesiredPositional", positionalsUsed);', panel)
+        ui = (SRC / "JobCombatOptionsWindow.cs").read_text()
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        self.assertNotIn("使用 Xaiver Rotation 身位", panel)
+        self.assertNotIn("SetBossModPositionFor", panel)
+        self.assertIn("configuration.SetBossModPositionFor(row, !prior.Has(flag))", ui)
+        self.assertNotIn("FollowRSRDesiredPositional", panel)
+        guard = bridge.split("private string? ConfigurationBlock()", 1)[1].split("internal void Offer", 1)[0]
+        self.assertLess(guard.index("!movementPrepared"), guard.index("ConflictingRsr() && !TryGiveXaiverPriority()"))
         self.assertNotIn("使用 Rotation Solver Reborn 的身位", panel)
         first = 'ImGui.TextWrapped("使用 Xaiver 控制身位時請留空。");'
         second = 'ImGui.TextWrapped("選擇預設可能使 BossModReborn 依該預設使用技能。");'

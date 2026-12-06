@@ -29,13 +29,20 @@ internal static class XaiverTrainingHintTests
         var frameMin = new Vector2(100, 200);
         var frameMax = frameMin + new Vector2(44, 36);
         if (!XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMax, out var border) ||
-            border.Width != 2.5f * 2f ||
+            border.Width != 2.5f * 2.5f ||
             border.Min - new Vector2(border.Width / 2) != frameMin ||
             border.Max + new Vector2(border.Width / 2) != frameMax ||
             XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, new Vector2(float.NaN, 240), out _) ||
             !XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMin + new Vector2(8), out var tiny) ||
             tiny.Width >= border.Width)
             throw new Exception("Teaching strokes should fit inside the native outer bounds, including reduced HUD scale.");
+
+        if (!XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMax, out var narrow, 1f) ||
+            !XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMax, out var thick, 9f) ||
+            !XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMax, out var fallback, float.NaN) ||
+            narrow.Width != 2.5f || thick.Width != 9f || fallback.Width != border.Width ||
+            XaiverHotbarTeachingPolicy.NormalizeBorderMultiplier(9f) != 4f)
+            throw new Exception("Thickness must be adjustable, clamp to safe geometry, and default to 2.5×.");
 
         var glass = XaiverHotbarTeachingPolicy.GlassColors(0xff112244);
         var transparentGlass = XaiverHotbarTeachingPolicy.GlassColors(0x80112244);

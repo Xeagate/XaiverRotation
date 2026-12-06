@@ -48,6 +48,16 @@ public sealed class Configuration : IPluginConfiguration
     internal XaiverMeleeQuickOption MeleeQuickOptionsFor(uint job) =>
         XaiverMeleeQuickPolicy.Selected(job, MeleeQuickOptionsByJob);
 
+    internal void SetBossModPositionFor(uint job, bool enabled)
+    {
+        const XaiverMeleeQuickOption flag = XaiverMeleeQuickOption.BossModPosition;
+        var current = MeleeQuickOptionsFor(job);
+        if (current.Has(flag) == enabled) return;
+        MeleeQuickOptionsByJob ??= new();
+        MeleeQuickOptionsByJob[job] = enabled ? current | flag : current & ~flag;
+        Save();
+    }
+
     public bool MachinistAreaMode { get; set; }
     public bool RangedAreaMode { get; set; }
     public bool MeleeAreaMode { get; set; }
@@ -57,6 +67,7 @@ public sealed class Configuration : IPluginConfiguration
     public bool TrainingMode { get; set; }
     public bool TeachingHotbarEnabled { get; set; }
     public uint TeachingHighlightColor { get; set; } = XaiverHotbarTeachingPolicy.DefaultColor;
+    public float TeachingHighlightThickness { get; set; } = XaiverHotbarTeachingPolicy.DefaultBorderMultiplier;
     public bool ManualMacroQueue { get; set; }
     public bool UseTrueNorthForPositionals { get; set; } = true;
     public int BardMinuetSeconds { get; set; } = XaiverBardSongDurations.DefaultMinuet;
