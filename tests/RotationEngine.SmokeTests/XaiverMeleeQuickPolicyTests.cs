@@ -7,6 +7,18 @@ internal static class XaiverMeleeQuickPolicyTests
 {
     internal static void Run()
     {
+        var hint = new XaiverPositionalHint();
+        hint.Observe(20, 42, "Demolish", 1000);
+        if (hint.Read(20, 42, 1001)?.Required != XaiverPositionalNeed.Rear ||
+            hint.Read(20, 43, 1001) is not null || hint.Read(22, 42, 1001) is not null ||
+            hint.Read(20, 42, 3400) is not null)
+            throw new Exception("A positional hint must carry the skill requirement and the current target.");
+        hint.Observe(20, 42, "Pouncing Coeurl", 1010);
+        if (hint.Read(20, 42, 1011)?.Required != XaiverPositionalNeed.Flank)
+            throw new Exception("Pouncing Coeurl needs the flank, regardless of the actor's facing.");
+        hint.Observe(20, 42, "Rockbreaker", 1020);
+        if (hint.Read(20, 42, 1021) is not null)
+            throw new Exception("A non-positional action clears the old positional hint.");
         var settings = new Dictionary<uint, XaiverMeleeQuickOption>();
         var ninjaDefaults = XaiverMeleeQuickPolicy.Selected(30, settings);
         if (!ninjaDefaults.Has(Bunshin) || !ninjaDefaults.Has(NoOvercap) || ninjaDefaults.Has(No120) ||

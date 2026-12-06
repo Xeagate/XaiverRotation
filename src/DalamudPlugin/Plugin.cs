@@ -137,6 +137,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool TryClaimMachinistOpener(ulong actor, long now) =>
         Timeline.TryClaimOpener(actor, ClientState.TerritoryType, now);
     internal static XaiverNextActionHint NextAction { get; } = new();
+    internal static XaiverPositionalHint PositionalHint { get; } = new();
     internal static XaiverActionTrace Trace { get; } = new(onAccepted: entry =>
     {
         Timeline.RecordAccepted(entry);
@@ -162,6 +163,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         TrainingHint.Clear();
         NextAction.Clear();
+        PositionalHint.Clear();
     }
 
     internal static bool ShowsSkillPressFeedback => skillConfiguration?.ShowSkillPressFeedback ?? true;

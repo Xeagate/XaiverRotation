@@ -9,7 +9,7 @@ class MeleeQuickWindow(unittest.TestCase):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         adapter = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
         shared = ui.split("else if (row == Ninja)", 1)[1].split("void Add(string label", 1)[0]
-        self.assertEqual(shared.count('Add("AOE", DrawArea)'), 4)
+        self.assertEqual(shared.count('Add("AOE", DrawArea)'), 3)
         self.assertEqual(shared.count('Add("真北", DrawTrueNorth)'), 4)
         for name in ("Bunshin", "Suiton", "Enshroud", "HarvestMoon", "DualDot", "Drakesbane", "NoBalance", "Pool"):
             key = f"XaiverMeleeQuickOption.{name}"
@@ -52,7 +52,14 @@ class MeleeQuickWindow(unittest.TestCase):
 
     def test_positional_hint_is_visual_only(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
-        hint = ui.split("private static void DrawPositionalHint()", 1)[1].split("private void DrawTrueNorth()", 1)[0]
-        self.assertIn("XaiverMeleeFacing.Read(actor, target)", hint)
+        hint = ui.split("private void DrawPositionalHint()", 1)[1].split("private void DrawTrueNorth()", 1)[0]
+        self.assertNotIn("XaiverMeleeFacing", hint)
+        self.assertIn("Plugin.PositionalHint.Read(row, rotation.SelectedEncounterTarget", hint)
+        self.assertIn("action.Required", hint)
+        self.assertIn("UiZhTw.Label(action.Skill)", hint)
+        monk = ui.split("else if (row == Monk)", 1)[1].split("void Add(string label", 1)[0]
+        self.assertNotIn('Add("AOE", DrawArea)', monk)
+        self.assertLess(monk.index("XaiverMeleeQuickOption.No60"), monk.index("XaiverMeleeQuickOption.FormShift"))
+        self.assertLess(monk.index("XaiverMeleeQuickOption.FormShift"), monk.index("XaiverMeleeQuickOption.NoBalance"))
         for forbidden in ("UseAction", "SetTarget", "Position =", "Teleport"):
             self.assertNotIn(forbidden, hint)

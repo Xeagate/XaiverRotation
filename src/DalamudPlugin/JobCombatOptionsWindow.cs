@@ -2,7 +2,6 @@ using System;
 using System.Numerics;
 using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.Windowing;
 using Dalamud.Interface.ManagedFontAtlas;
 using XaiverRotation.Engine;
@@ -246,9 +245,9 @@ internal sealed class XaiverJobCombatControls
         {
             AddMelee(XaiverMeleeQuickOption.No120, "不打120", "暫不主動開義結金蘭。");
             AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開紅蓮極意。");
+            AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
             AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
-            AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
             AddMelee(XaiverMeleeQuickOption.DelayReply, "延後絕空拳", "近身時保留至接近到期；離遠時仍可維持出手。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "只有已滿且可合法插技時，提高鬥氣技能優先度。");
             AddMelee(XaiverMeleeQuickOption.WindAlign, "疾風對齊120", "義結金蘭即將就緒時短暫保留疾風極意。");
@@ -257,7 +256,6 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.Solar, "震腳打陽", "在可用的武技形態內偏好練出陽之鬥氣，與打陰互斥。");
             AddMelee(XaiverMeleeQuickOption.Lunar, "震腳打陰", "在可用的武技形態內偏好練出陰之鬥氣，與打陽互斥。");
             AddMelee(XaiverMeleeQuickOption.Pool, "攢資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
-            Add("AOE", DrawArea);
             AddPosition();
         }
 
@@ -270,7 +268,7 @@ internal sealed class XaiverJobCombatControls
             Add(label, () => DrawSamurai(option, label, description));
         void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false) =>
             Add(label, () => DrawMeleeOption(flag, label, description, invert));
-        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "顯示你對目前目標的身位；不會瞬移或移動角色。");
+        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "顯示預計施放的技能及該技能需要的側面或背面；不會移動角色。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
     }
@@ -285,18 +283,18 @@ internal sealed class XaiverJobCombatControls
         configuration.Save();
     }
 
-    private static void DrawPositionalHint()
+    private void DrawPositionalHint()
     {
-        var arc = Plugin.ObjectTable.LocalPlayer is { } actor && Plugin.TargetManager.Target is IBattleNpc target
-            ? XaiverMeleeFacing.Read(actor, target) : XaiverEnemyArc.Unknown;
-        ImGui.TextDisabled(arc switch
+        var hint = rotation.ActiveJob == row && rotation.IsRunning && !rotation.WaitingForTarget &&
+                   !Plugin.TimelineExecutor.Active
+            ? Plugin.PositionalHint.Read(row, rotation.SelectedEncounterTarget, Environment.TickCount64)
+            : null;
+        if (hint is { } action)
         {
-            XaiverEnemyArc.Any => "身位：不限",
-            XaiverEnemyArc.Front => "身位：正面",
-            XaiverEnemyArc.Flank => "身位：側面",
-            XaiverEnemyArc.Rear => "身位：背面",
-            _ => "身位：未判定",
-        });
+            var side = action.Required == XaiverPositionalNeed.Flank ? "側面" : "背面";
+            ImGui.TextDisabled($"身位：{UiZhTw.Label(action.Skill)} → {side}");
+        }
+        else ImGui.TextDisabled("身位：目前無需提示");
     }
 
     private void DrawTrueNorth()

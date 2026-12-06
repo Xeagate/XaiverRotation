@@ -247,6 +247,7 @@ internal sealed class MeleeAutoRotation : IRotation
                        Math.Max(0, target.HitboxRadius);
         if (!float.IsFinite(distance)) return;
         var near = distance <= (area ? 5 : 3.5f);
+        if (!near && job == 20) Plugin.PositionalHint.Clear();
         var dragoonOuterLine = job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
         if (!near && job != 30 && !dragoonOuterLine &&
@@ -459,8 +460,14 @@ internal sealed class MeleeAutoRotation : IRotation
             if (!observation.HasValue) observation = XaiverMeleeFacing.Read(actor, target);
             return observation.Value;
         }
+        void PreviewPosition(ActionChoice upcoming)
+        {
+            if (Plugin.MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position))
+                Plugin.PositionalHint.Observe(job, enemy, upcoming.IsValid ? upcoming.Name : null, now);
+        }
         ActionChoice TrueNorthFor(ActionChoice upcoming)
         {
+            if (job is 22 or 30 && upcoming.IsValid) PreviewPosition(upcoming);
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
             if (!Plugin.UseTrueNorthForPositionals || !weave || !near || shortGcd || now < trueNorthPendingUntil ||
                 requiredPosition == XaiverPositionalNeed.None || !upcoming.IsValid ||
@@ -491,23 +498,33 @@ internal sealed class MeleeAutoRotation : IRotation
                 var no120 = MonkOption(XaiverMeleeQuickOption.No120);
                 var no60 = MonkOption(XaiverMeleeQuickOption.No60);
                 bool perfectBalance = Remaining(110) > 0;
-                ActionChoice Opo() => First(Area("Arm of the Destroyer","Shadow of the Destroyer"),
-                    monk.OpoOpoFury == 0 && Known("Dragon Kick") ? Target("Dragon Kick") : default,
-                    Target(firstName,"Leaping Opo"));
-                ActionChoice Raptor() => First(Area("Four-point Fury"),
-                    monk.RaptorFury == 0 && Known("Twin Snakes") ? Target("Twin Snakes") : default,
-                    Target("True Strike","Rising Raptor"));
-                ActionChoice Coeurl() => First(Area("Rockbreaker"),
-                    monk.CoeurlFury == 0 && Known("Demolish") ? Target("Demolish") : default,
-                    Target("Snap Punch","Pouncing Coeurl"));
+                var preview = !gcd;
+                ActionChoice MonkReady(ulong on, string name, params string[] upgrades)
+                {
+                    if (!preview) return Ready(m, on, name, upgrades);
+                    var choice = Resolve(m, name, upgrades);
+                    return choice.IsValid && m->GetActionStatus(ActionType.Action, choice.Id, on, false) == 0
+                        ? choice with { Target = on } : default;
+                }
+                ActionChoice MonkTarget(string name, params string[] upgrades) => MonkReady(enemy, name, upgrades);
+                ActionChoice MonkArea(string name, params string[] upgrades) => area ? MonkReady(Self, name, upgrades) : default;
+                ActionChoice Opo() => First(MonkArea("Arm of the Destroyer","Shadow of the Destroyer"),
+                    monk.OpoOpoFury == 0 && Known("Dragon Kick") ? MonkTarget("Dragon Kick") : default,
+                    MonkTarget(firstName,"Leaping Opo"));
+                ActionChoice Raptor() => First(MonkArea("Four-point Fury"),
+                    monk.RaptorFury == 0 && Known("Twin Snakes") ? MonkTarget("Twin Snakes") : default,
+                    MonkTarget("True Strike","Rising Raptor"));
+                ActionChoice Coeurl() => First(MonkArea("Rockbreaker"),
+                    monk.CoeurlFury == 0 && Known("Demolish") ? MonkTarget("Demolish") : default,
+                    MonkTarget("Snap Punch","Pouncing Coeurl"));
                 var monkFireSeconds = Remaining(3843);
                 var monkWindSeconds = Remaining(3842);
                 ActionChoice MonkFireReply() => XaiverMeleeUptime.MayUseMonkReply(monkFireSeconds, distance, wind: false)
-                    ? Target("Fire's Reply") : default;
+                    ? MonkTarget("Fire's Reply") : default;
                 ActionChoice MonkWindReply() =>
                     (!MonkOption(XaiverMeleeQuickOption.DelayReply) || !near || monkWindSeconds <= 3.5f) &&
                     XaiverMeleeUptime.MayUseMonkReply(monkWindSeconds, distance, wind: true)
-                        ? Target("Wind's Reply") : default;
+                        ? MonkTarget("Wind's Reply") : default;
                 if (!near)
                 {
                     if (!XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged)) return;
@@ -518,8 +535,10 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? First(farWind, farFire) : First(farFire, farWind);
                     break;
                 }
-                if (gcd)
+                ActionChoice SelectMonkGcd(out bool waitingOnBalance)
                 {
+                    waitingOnBalance = false;
+                    ActionChoice planned = default;
                     var blitz = useBlitz ? Resolve(m, "Masterful Blitz",
                         ["Celestial Revolution","Tornado Kick","Phantom Rush","Elixir Field","Elixir Burst","Flint Strike","Rising Phoenix"])
                         : default;
@@ -527,20 +546,20 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (blitz.IsValid && blitzShape != XaiverMeleeFinisherTarget.None)
                     {
                         var on = blitzShape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
-                        if (m->GetActionStatus(ActionType.Action, blitz.Id, on) == 0)
-                            action = blitz with { Target = on };
+                        if (m->GetActionStatus(ActionType.Action, blitz.Id, on, !preview) == 0)
+                            planned = blitz with { Target = on };
                     }
                     var fireReply = MonkFireReply();
                     var windReply = MonkWindReply();
-                    if (!action.IsValid)
-                        action = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, fireReply.IsValid,
+                    if (!planned.IsValid)
+                        planned = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, fireReply.IsValid,
                             monkWindSeconds, windReply.IsValid) switch
                         {
                             "Fire's Reply" => fireReply,
                             "Wind's Reply" => windReply,
                             _ => default,
                         };
-                    if (!action.IsValid && perfectBalance && Known("Masterful Blitz"))
+                    if (!planned.IsValid && perfectBalance && Known("Masterful Blitz"))
                     {
                         bool HasBeast(BeastChakra kind) =>
                             monk.BeastChakra1 == kind || monk.BeastChakra2 == kind || monk.BeastChakra3 == kind;
@@ -549,26 +568,40 @@ internal sealed class MeleeAutoRotation : IRotation
                         var chooseSolar = solar != lunar ? solar :
                             monk.Nadi.HasFlag(Nadi.Lunar) && !monk.Nadi.HasFlag(Nadi.Solar);
                         if (chooseSolar)
-                            action = First(!HasBeast(BeastChakra.OpoOpo) ? Opo() : default,
+                            planned = First(!HasBeast(BeastChakra.OpoOpo) ? Opo() : default,
                                 !HasBeast(BeastChakra.Raptor) ? Raptor() : default,
                                 !HasBeast(BeastChakra.Coeurl) ? Coeurl() : default,
                                 Opo(), Raptor(), Coeurl());
                         else if (lunar && !solar && monk.BeastChakra1 != BeastChakra.None)
-                            action = monk.BeastChakra1 switch
+                            planned = monk.BeastChakra1 switch
                             {
                                 BeastChakra.OpoOpo => Opo(),
                                 BeastChakra.Raptor => Raptor(),
                                 BeastChakra.Coeurl => Coeurl(),
                                 _ => default,
                             };
-                        if (!chooseSolar && !action.IsValid)
-                            action = First(Opo(), Raptor(), Coeurl());
-                        if (!action.IsValid) return;
+                        if (!chooseSolar && !planned.IsValid)
+                            planned = First(Opo(), Raptor(), Coeurl());
+                        if (!planned.IsValid)
+                        {
+                            waitingOnBalance = true;
+                            return default;
+                        }
                     }
-                    if (!action.IsValid)
-                        action = First(fireReply, windReply,
+                    if (!planned.IsValid)
+                        planned = First(fireReply, windReply,
                             Remaining(2513) > 0 ? Opo() :
                             Remaining(109) > 0 ? Coeurl() : Remaining(108) > 0 ? Raptor() : Opo());
+                    return planned;
+                }
+                if (gcd)
+                {
+                    action = SelectMonkGcd(out var waitingOnBalance);
+                    if (waitingOnBalance)
+                    {
+                        PreviewPosition(default);
+                        return;
+                    }
                 }
                 else
                 {
@@ -600,6 +633,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? (monk.CoeurlFury == 0 && Enabled("Demolish") ? Resolve(m, "Demolish", []) :
                             Resolve(m, "Snap Punch", ["Pouncing Coeurl"]))
                         : default;
+                    if (MonkOption(XaiverMeleeQuickOption.Position)) PreviewPosition(SelectMonkGcd(out _));
                     action = First(chakraAtRisk || spend ? chakraSpend : default,
                         prepareBalance ? balance : default, alignBuffs ? brotherhood : default,
                         TrueNorthFor(mnkNext), riddle, brotherhood, balance, windRiddle, pool ? default : chakraSpend);
@@ -1564,6 +1598,7 @@ internal sealed class MeleeAutoRotation : IRotation
             };
             action = fallback;
         }
+        if (gcd) PreviewPosition(action);
         // Jump-style attacks need extra headroom rather than assuming the normal weave lock.
         float actionLock = action.Name is "Jump" or "High Jump" ? 0.85f : 0.65f;
         if (action.IsValid && (!weave || XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd,
@@ -1574,7 +1609,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 weave ? XaiverWeaveBudget.RetryMilliseconds : 600))
         {
             if (weave) weavesUsed++;
-            else if (gcd && !viperLateFollowup && !reaperLateWeave) weavesUsed = 0;
+            else if (gcd && !viperLateFollowup && !reaperLateWeave)
+            {
+                Plugin.PositionalHint.Clear();
+                weavesUsed = 0;
+            }
             if (viperTiming && XaiverViperProcPolicy.IsFollowup(action.Name))
             {
                 viperLastFollowupId = action.Id;
