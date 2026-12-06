@@ -16,7 +16,7 @@ internal sealed class JobCombatOptionsWindow : Window
     private readonly XaiverJobCombatControls controls;
     private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
-    internal IFontHandle? LargerFont { private get; set; }
+    internal IFontHandle? OverlayFont { private get; set; }
     private IFontHandle? pushedFont;
     private XaiverJobCombatWindowFit fit;
 
@@ -34,7 +34,7 @@ internal sealed class JobCombatOptionsWindow : Window
 
     public override void PreDraw()
     {
-        if (LargerFont is { Available: true } font)
+        if (OverlayFont is { Available: true } font)
         {
             font.Push();
             pushedFont = font;
@@ -46,7 +46,10 @@ internal sealed class JobCombatOptionsWindow : Window
         WindowName = job.Code is null ? "PVE戰技懸浮窗###XaiverJobCombatOptions"
             : $"PVE戰技懸浮窗 {UiZhTw.Label(job.Code)}({job.Code})###XaiverJobCombatOptions";
         var em = ImGui.GetFontSize();
+        // Scope tighter padding to this overlay, not the settings panel sharing these controls.
         var style = ImGui.GetStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, style.WindowPadding * .82f);
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, style.CellPadding * .78f);
         var titleWidth = ImGui.CalcTextSize(WindowName.Split("###", 2)[0]).X;
         var minimum = XaiverJobCombatWindowFit.Measure(controls.ButtonCount, XaiverJobCombatControls.Columns,
             XaiverJobCombatControls.ButtonHeightEm, em, titleWidth, controls.WidestLabel(),
@@ -66,6 +69,7 @@ internal sealed class JobCombatOptionsWindow : Window
 
     public override void PostDraw()
     {
+        ImGui.PopStyleVar(2);
         pushedFont?.Pop();
         pushedFont = null;
     }
@@ -88,7 +92,7 @@ internal sealed class XaiverJobCombatControls
     private const uint Monk = 20, Dragoon = 22, Ninja = 30, Machinist = 31, Samurai = 34, Reaper = 39;
     private const uint Bard = 23, Summoner = 27, RedMage = 35, Dancer = 38, Viper = 41, Pictomancer = 42;
     internal const int Columns = 3;
-    internal const float ButtonHeightEm = 1.85f;
+    internal const float ButtonHeightEm = XaiverJobCombatWindowFit.ButtonHeightEm;
     private bool pvp, asCheckboxes;
     private XaiverJobCombatOption supported, options;
     private uint? builtForJob;

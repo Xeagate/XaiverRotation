@@ -224,7 +224,7 @@ public sealed class Plugin : IDalamudPlugin
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
         preferredUiFont = XaiverWindowsUiFont.FindInstalled();
         uiFont = CreateUiFont(requestedTextScale);
-        combatOptionsFont = CreateUiFont(requestedTextScale, 1.18f);
+        combatOptionsFont = CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale);
         appearance = new XaiverAppearance();
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance);
         settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
@@ -363,7 +363,7 @@ public sealed class Plugin : IDalamudPlugin
             pendingUiFont?.Dispose();
             pendingUiFont = replacement;
             pendingCombatOptionsFont?.Dispose();
-            pendingCombatOptionsFont = CreateUiFont(target, 1.18f);
+            pendingCombatOptionsFont = CreateUiFont(target, XaiverJobCombatWindowFit.FontScale);
             requestedTextScale = target;
         }
         // Continue drawing with the existing Traditional Chinese font until the atlas is ready.
@@ -388,7 +388,7 @@ public sealed class Plugin : IDalamudPlugin
             return;
 
         RefreshUiFont();
-        jobCombatOptionsWindow.LargerFont = combatOptionsFont;
+        jobCombatOptionsWindow.OverlayFont = combatOptionsFont;
         var look = settingsWindow.SelectedLook;
         if (appearance.Look != look)
             appearance.Look = look;

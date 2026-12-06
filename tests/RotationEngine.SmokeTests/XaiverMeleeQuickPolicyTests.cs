@@ -14,12 +14,15 @@ internal static class XaiverMeleeQuickPolicyTests
         if (!fit.ShouldFit(20))
             throw new Exception("Reopening on the same job returns to the content minimum.");
         static System.Numerics.Vector2 Measure(int buttons, float scale, float footerWidth = 0, int footers = 0) =>
-            XaiverJobCombatWindowFit.Measure(buttons, 3, 1.85f, 16 * scale,
+            XaiverJobCombatWindowFit.Measure(buttons, 3, XaiverJobCombatWindowFit.ButtonHeightEm, 16 * scale,
                 180 * scale, 64 * scale, footerWidth * scale, footers,
-                new(8 * scale), new(4 * scale), new(3 * scale), 4 * scale, 12 * scale, new(32 * scale), scale) * scale;
+                new(8 * .82f * scale), new(4 * .78f * scale), new(3 * scale), 4 * scale, 12 * scale, new(32 * scale), scale) * scale;
         var shortJob = Measure(3, 1);
         var reaper = Measure(15, 1);
         var withFooter = Measure(15, 1, 500, 1);
+        var compactMonk = Measure(18, 1, 175, 1);
+        if (compactMonk.X is < 320 or > 340 || compactMonk.Y is < 245 or > 282)
+            throw new Exception("Default 6-row overlay should fit near the compact reference size.");
         if (shortJob.Y >= reaper.Y || Measure(13, 1) != reaper || Measure(16, 1).Y <= reaper.Y ||
             withFooter.X <= reaper.X || withFooter.Y <= reaper.Y ||
             System.Numerics.Vector2.Distance(Measure(15, 2), reaper * 2) > 2)

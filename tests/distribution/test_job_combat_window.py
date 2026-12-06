@@ -45,7 +45,7 @@ class JobCombatWindow(unittest.TestCase):
         for operation in ("UseAction", "ActionManager", "StartRotation", "FloatingControlVisible"):
             self.assertNotIn(operation, window)
 
-    def test_samurai_controls_and_roomier_scoped_font(self):
+    def test_samurai_controls_and_compact_scoped_font(self):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
         melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
@@ -57,7 +57,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('Add("AOE", DrawArea);', samurai)
         self.assertIn("font.Push();", window)
         self.assertIn("pushedFont?.Pop();", window)
-        self.assertIn("CreateUiFont(requestedTextScale, 1.18f)", plugin)
+        self.assertIn("CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale)", plugin)
         for flag in ("ImmediateRepeat", "DelayRepeat", "DelayShoha", "SpendResources", "AoeQuickIaijutsu"):
             self.assertIn(f"XaiverSamuraiQuickOption.{flag}", melee)
 
@@ -94,6 +94,9 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("buttons[i].Render();", window)
         self.assertIn("if (builtForJob != row || builtForBurstLevel != level)", window)
         self.assertIn("MinimumSize = minimum", window)
+        self.assertIn("ImGuiStyleVar.WindowPadding, style.WindowPadding * .82f", window)
+        self.assertIn("ImGuiStyleVar.CellPadding, style.CellPadding * .78f", window)
+        self.assertIn("ImGui.PopStyleVar(2)", window)
         geometry = (ROOT.parent / "RotationEngine/PvE/XaiverJobCombatWindowFit.cs").read_text(encoding="utf-8")
         self.assertIn("(buttons + columns - 1) / columns", geometry)
         self.assertIn("rows * (buttonHeightEm * em + 2 * cellPadding.Y)", geometry)

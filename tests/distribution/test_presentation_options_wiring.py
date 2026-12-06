@@ -30,10 +30,10 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         font = plugin.split("private IFontHandle CreateUiFont", 1)[1].split("private void RefreshUiFont", 1)[0]
         self.assertLess(font.index("AddFontFromFile(preferred.Path"), font.index("MergeFont = primary"))
         self.assertIn("toolkit.Font = toolkit.AddDalamudAssetFont", font)
-        self.assertIn("combatOptionsFont = CreateUiFont(requestedTextScale, 1.18f)", plugin)
+        self.assertIn("combatOptionsFont = CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale)", plugin)
         self.assertIn("using (uiFont.Push())", plugin)
         self.assertIn("windowSystem.Draw()", plugin)
-        self.assertIn("jobCombatOptionsWindow.LargerFont = combatOptionsFont", plugin)
+        self.assertIn("jobCombatOptionsWindow.OverlayFont = combatOptionsFont", plugin)
         self.assertNotIn("FZZhunYuan", self.read("XaiverRotation.Dalamud.csproj"))
 
     def test_status_render_does_not_implicitly_start_rotation(self):
