@@ -1,0 +1,104 @@
+using System;
+using Dalamud.Game.ClientState.JobGauge.Enums;
+using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using XaiverRotation.Engine;
+using GameAction = Lumina.Excel.Sheets.Action;
+
+namespace Xaiver.Dalamud;
+
+/// <summary>Reads the player's live PvE combo and job state. Never sends an action or selects a target.</summary>
+internal static class XaiverManualPositionalPreview
+{
+    internal static bool IsMelee(uint job) => job is 20 or 22 or 30 or 34 or 39 or 41;
+
+    internal static unsafe string? Read(IPlayerCharacter actor, IBattleNpc target)
+    {
+        var job = actor.ClassJob.RowId;
+        var m = ActionManager.Instance();
+        if (m == null || !IsMelee(job) || actor.CurrentHp == 0 || !XaiverPveTarget.IsAttackable(target))
+            return null;
+
+        var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+        string? ReadAction(uint row) =>
+            row != 0 && sheet.TryGetRow(row, out var action) && action.ClassJobLevel <= actor.Level
+                ? XaiverLocalActionRows.Key(action) : null;
+        string? Adjusted(uint root) => ReadAction(m->GetAdjustedActionId(root));
+        bool Own(uint row) => Remaining(row) > 0;
+        float Remaining(uint row)
+        {
+            foreach (var status in actor.StatusList)
+                if (status.StatusId == row && status.SourceId == actor.EntityId &&
+                    float.IsFinite(status.RemainingTime) && status.RemainingTime > 0)
+                    return status.RemainingTime;
+            return 0;
+        }
+
+        var combo = float.IsFinite(m->Combo.Timer) && m->Combo.Timer > 0 ? ReadAction(m->Combo.Action) : null;
+        switch (job)
+        {
+            case 20: // Monk forms are authoritative, unlike the shared combo timer.
+                if (!Own(109) || Own(110) || Own(3842) || Own(3843)) return null;
+                var fury = Plugin.JobGauges.Get<MNKGauge>().CoeurlFury;
+                return Verify(ManualCombo("True Strike", fury), 56, 66);
+            case 22:
+                // The final step has no positional, even if native combo still shows its predecessor.
+                if (Adjusted(3554) == "Drakesbane" || Adjusted(3556) == "Drakesbane") return null;
+                return Verify(ManualCombo(combo), 88, 3554, 3556);
+            case 30:
+                if (Own(496) || Own(497) || Own(2690) || Own(2723) || Own(XaiverNinjaTenChiJin.ActiveStatus))
+                    return null;
+                var stacks = Plugin.JobGauges.Get<NINGauge>().Kazematoi;
+                return Verify(ManualCombo(combo, kazematoi: stacks, observed: XaiverMeleeFacing.Read(actor, target)), 2255, 3563);
+            case 34:
+                if (Own(1233) || Own(2959)) return null;
+                return Verify(ManualCombo(combo), 7481, 7482);
+            case 39:
+                var reaper = Plugin.JobGauges.Get<RPRGauge>();
+                if (reaper.LemureShroud > 0 || reaper.EnshroudedTimeRemaining > 0 || Own(XaiverReaperPolicy.Enshrouded) ||
+                    !Own(XaiverReaperPolicy.SoulReaver) && !Own(XaiverReaperPolicy.Executioner)) return null;
+                var gibbet = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(24382));
+                var gallows = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(24383));
+                if (gibbet is null || gallows is null) return gibbet ?? gallows;
+                var enhancedFlank = Own(XaiverReaperPolicy.EnhancedGibbet);
+                var enhancedRear = Own(XaiverReaperPolicy.EnhancedGallows);
+                return enhancedFlank != enhancedRear ? (enhancedFlank ? gibbet : gallows) :
+                    XaiverMeleeFacing.Read(actor, target) == XaiverEnemyArc.Rear ? gallows : gibbet;
+            case 41:
+                var viper = Plugin.JobGauges.Get<VPRGauge>();
+                if (viper.AnguineTribute > 0 || Own(3670)) return null;
+                if (viper.DreadCombo == DreadCombo.HuntersCoil) return Verify("Swiftskin's Coil", 34622);
+                if (viper.DreadCombo == DreadCombo.SwiftskinsCoil) return Verify("Hunter's Coil", 34621);
+                if (viper.DreadCombo == DreadCombo.Dreadwinder)
+                {
+                    var arc = XaiverMeleeFacing.Read(actor, target);
+                    return XaiverViperProcPolicy.PreferSwiftCoil(Remaining(3668), Remaining(3669),
+                        arc == XaiverEnemyArc.Flank, arc == XaiverEnemyArc.Rear)
+                        ? Verify("Swiftskin's Coil", 34622) : Verify("Hunter's Coil", 34621);
+                }
+                if (viper.DreadCombo != 0) return null; // The AoE sequence has no positional.
+                var steel = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(34606));
+                var reaving = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(34607));
+                if (steel is null || reaving is null || steel == reaving) return steel ?? reaving;
+                var steelBuff = Own(XaiverViperProcPolicy.FinisherBuff(steel));
+                var reavingBuff = Own(XaiverViperProcPolicy.FinisherBuff(reaving));
+                return steelBuff != reavingBuff ? (steelBuff ? steel : reaving) : null;
+            default:
+                return null;
+        }
+
+        string? ManualCombo(string? previous, int coeurlFury = 0, int kazematoi = 0,
+            XaiverEnemyArc observed = XaiverEnemyArc.Unknown) =>
+            XaiverPositionalForecast.AfterWeaponskill(job, previous, actor.Level, false, false, coeurlFury, kazematoi, observed);
+
+        string? Verify(string? forecast, params uint[] roots)
+        {
+            if (forecast is null) return null;
+            foreach (var root in roots)
+                if (Adjusted(root) == forecast) return forecast;
+            return null;
+        }
+    }
+}

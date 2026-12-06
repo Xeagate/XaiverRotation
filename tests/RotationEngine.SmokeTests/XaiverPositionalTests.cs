@@ -27,6 +27,23 @@ internal static class XaiverPositionalTests
             XaiverPositionalForecast.VerifiedMorph(39, "Swiftskin's Coil") is not null)
             throw new Exception("Only a legal combo lane or explicitly verified positional morph may be forecast.");
 
+        // PvE advice follows the observed combo, never a stale target or the auto sender's state.
+        var manual = new XaiverPositionalHint();
+        var automatic = new XaiverPositionalHint();
+        manual.Observe(22, 123, Forecast(22, "Spiral Blow"), 3000);
+        if (manual.Read(22, 123, 3000) is not ("Chaotic Spring", XaiverPositionalNeed.Rear) ||
+            manual.Read(22, 234, 3000) is not null || manual.Read(34, 123, 3000) is not null ||
+            automatic.Read(22, 123, 3000) is not null)
+            throw new Exception("Manual hint must be private to its own job, target and display mode.");
+        manual.Observe(22, 123, Forecast(22, "Fang and Claw"), 3001);
+        if (manual.Read(22, 123, 3001) is not null)
+            throw new Exception("A non-positional finisher must clear the preceding positional hint.");
+        if (Forecast(22, "Disembowel", 50) != "Chaos Thrust" ||
+            Forecast(22, "Full Thrust", 56) != "Fang and Claw" ||
+            Forecast(34, "Shifu") != "Kasha" ||
+            XaiverPositionalForecast.VerifiedMorph(41, "Flanksting Strike") != "Flanksting Strike")
+            throw new Exception("Manual preview must keep its synced Dragoon and melee combo routes.");
+
         if (!XaiverPositional.PreferNinjaArmorCrush(0, XaiverEnemyArc.Rear) ||
             !XaiverPositional.PreferNinjaArmorCrush(3, XaiverEnemyArc.Flank) ||
             XaiverPositional.PreferNinjaArmorCrush(4, XaiverEnemyArc.Flank) ||

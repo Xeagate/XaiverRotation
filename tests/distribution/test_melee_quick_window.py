@@ -101,6 +101,18 @@ class MeleeQuickWindow(unittest.TestCase):
         hint = ui.split("private void DrawPositionalHint()", 1)[1].split("private void DrawAutomaticPositional()", 1)[0]
         self.assertNotIn("XaiverMeleeFacing", hint)
         self.assertIn("Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget", hint)
+        self.assertIn("Plugin.ManualPositionalHint.Read(row, Plugin.TargetManager.Target?.GameObjectId", hint)
+        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
+        off_branch = plugin.split("if (!autoRotation.IsEnabled)", 1)[1].split("if (!RotationControlsVisible", 1)[0]
+        self.assertIn("XaiverManualPositionalPreview.Read(actor, target)", off_branch)
+        self.assertIn("ManualPositionalHint.Observe", off_branch)
+        manual = (ROOT / "PvE/XaiverManualPositionalPreview.cs").read_text(encoding="utf-8")
+        for job in (20, 22, 30, 34, 39, 41):
+            self.assertIn(f"case {job}:", manual)
+        for forbidden in ("UseAction", "SetTarget", "Teleport", "Plugin.AllowsSkill"):
+            self.assertNotIn(forbidden, manual)
+        self.assertIn("m->Combo.Timer", manual)
+        self.assertIn('Adjusted(3554) == "Drakesbane"', manual)
         self.assertIn("action.Required", hint)
         self.assertIn("UiZhTw.Label(action.Skill)", hint)
         monk = ui.split("else if (row == Monk)", 1)[1].split("void Add(string label", 1)[0]

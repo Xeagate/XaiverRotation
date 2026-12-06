@@ -15,7 +15,12 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("statusWindow.ToggleJobCombatOptions = () => SetJobCombatOptionsVisible(!jobCombatOptionsWindow.IsOpen);", plugin)
         self.assertIn("!floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen", plugin)
         framework_update = plugin.split("private void OnFrameworkUpdate", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
-        self.assertNotIn("jobCombatOptionsWindow", framework_update)
+        # Window visibility may gate read-only positional previews, never rotation lifecycle.
+        off_branch, enabled_branch = framework_update.split("if (!RotationControlsVisible", 1)
+        self.assertEqual(off_branch.count("jobCombatOptionsWindow"), 1)
+        self.assertIn("jobCombatOptionsWindow.IsOpen", off_branch)
+        self.assertIn("ManualPositionalHint.Observe", off_branch)
+        self.assertNotIn("jobCombatOptionsWindow", enabled_branch)
         self.assertIn("Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId", window)
         self.assertIn("configuration.CombatOptionsFor(row)", window)
         self.assertIn("configuration.SetCombatOptionsFor(row, options);", window)

@@ -408,7 +408,7 @@ internal sealed class XaiverJobCombatControls
                 if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
                 configuration.Save();
             });
-        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "從前一個公冷開始預告技能所需身位，確認後更新提示；不會移動角色。");
+        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個武器技所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
     }
@@ -427,14 +427,18 @@ internal sealed class XaiverJobCombatControls
 
     private string PositionalHint(CombatAutoRotation runtime)
     {
-        var hint = runtime.ActiveJob == row && runtime.IsRunning && !runtime.WaitingForTarget &&
-                   !Plugin.TimelineExecutor.Active
-            ? Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget, Environment.TickCount64)
-            : null;
+        var now = Environment.TickCount64;
+        var manual = !runtime.IsEnabled;
+        var hint = manual
+            ? Plugin.ManualPositionalHint.Read(row, Plugin.TargetManager.Target?.GameObjectId ?? 0, now)
+            : runtime.ActiveJob == row && runtime.IsRunning && !runtime.WaitingForTarget &&
+              !Plugin.TimelineExecutor.Active
+                ? Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget, now)
+                : null;
         if (hint is { } action)
         {
             var side = action.Required == XaiverPositionalNeed.Flank ? "側面" : "背面";
-            return $"身位：{UiZhTw.Label(action.Skill)} → {side}";
+            return $"{(manual ? "身位預判" : "身位")}：{UiZhTw.Label(action.Skill)} → {side}";
         }
         return "身位：目前無需提示";
     }

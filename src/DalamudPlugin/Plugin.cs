@@ -153,6 +153,7 @@ public sealed class Plugin : IDalamudPlugin
         Timeline.TryClaimOpener(actor, ClientState.TerritoryType, now);
     internal static XaiverNextActionHint NextAction { get; } = new();
     internal static XaiverPositionalHint PositionalHint { get; } = new();
+    internal static XaiverPositionalHint ManualPositionalHint { get; } = new();
     internal static XaiverActionTrace Trace { get; } = new(onAccepted: entry =>
     {
         Timeline.RecordAccepted(entry);
@@ -179,6 +180,7 @@ public sealed class Plugin : IDalamudPlugin
         TrainingHint.Clear();
         NextAction.Clear();
         PositionalHint.Clear();
+        ManualPositionalHint.Clear();
     }
 
     internal static bool ShowsSkillPressFeedback => skillConfiguration?.ShowSkillPressFeedback ?? true;
@@ -192,6 +194,7 @@ public sealed class Plugin : IDalamudPlugin
     private IFontHandle combatOptionsFont;
     private IFontHandle? pendingCombatOptionsFont;
     private int requestedTextScale;
+    private bool manualPreviewErrorLogged;
     private XaiverModeIndicator? previousModeIndicator;
     private readonly StatusWindow statusWindow;
     private readonly SettingsWindow settingsWindow;
@@ -474,6 +477,7 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         var now = System.Environment.TickCount64;
+        ManualPositionalHint.Clear();
         var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
         var wiped = System.Threading.Interlocked.Exchange(ref dutyWipePending, 0) != 0;
@@ -556,6 +560,23 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (!autoRotation.IsEnabled)
         {
+            if (!pvp && !dutyDone && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
+                jobCombatOptionsWindow.IsOpen && !Condition[ConditionFlag.Unconscious] &&
+                actor is { CurrentHp: > 0 } && TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
+                MeleeQuickOptions(actor.ClassJob.RowId).Has(XaiverMeleeQuickOption.Position))
+            {
+                try
+                {
+                    var nextPositional = XaiverManualPositionalPreview.Read(actor, target);
+                    ManualPositionalHint.Observe(actor.ClassJob.RowId, target.GameObjectId, nextPositional, now);
+                }
+                catch (System.Exception ex)
+                {
+                    if (!manualPreviewErrorLogged)
+                        Log.Debug(ex, "Xaiver manual positional preview failed to read live job data.");
+                    manualPreviewErrorLogged = true;
+                }
+            }
             if (TimelineExecutor.Active) TimelinePlayback.Stop("自動循環已關閉，起手已停止。");
             if (!TimelineExecutor.RetryPending) TimelineExecutor.Reset();
             return;
