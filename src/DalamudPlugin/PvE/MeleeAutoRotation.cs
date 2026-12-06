@@ -77,6 +77,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private string? lastWeaponskill;
     private uint lastWeaponskillId;
     private long lastWeaponskillAt;
+    private ulong lastPositionForecastTarget;
     private ulong dragoonLastWeaponskillTarget, dragoonFinisherWaitTarget;
     private long dragoonFinisherWaitSince;
     private byte viperFollowupStage;
@@ -171,6 +172,7 @@ internal sealed class MeleeAutoRotation : IRotation
         lastWeaponskill = null;
         lastWeaponskillId = 0;
         lastWeaponskillAt = 0;
+        lastPositionForecastTarget = 0;
         dragoonLastWeaponskillTarget = dragoonFinisherWaitTarget = 0;
         dragoonFinisherWaitSince = 0;
         viperFollowupStage = 0;
@@ -266,6 +268,7 @@ internal sealed class MeleeAutoRotation : IRotation
         if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0 ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
+            if (m != null) ForecastPosition(m, actor, target, now);
             if (monkTiming) nextAttempt = now + XaiverMonkTiming.BusyPollMilliseconds;
             return;
         }
@@ -451,7 +454,11 @@ internal sealed class MeleeAutoRotation : IRotation
             viperTiming && XaiverViperTiming.UseSingleWeave(Plugin.JobGauges.Get<VPRGauge>().AnguineTribute,
                 recentWeaponskill ? lastWeaponskill : null, viperMeasuredCycle);
         bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, m->AnimationLock);
-        if (!gcd && !weave) return;
+        if (!gcd && !weave)
+        {
+            ForecastPosition(m, actor, target, now);
+            return;
+        }
 
         // Locked mudra / Ten Chi Jin sequences have already returned; reserve short-cycle windows for their rotation.
         var reaperGauge = reaperTiming ? Plugin.JobGauges.Get<RPRGauge>() : null;
@@ -486,7 +493,7 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         ActionChoice TrueNorthFor(ActionChoice upcoming, bool beforeAbility = false)
         {
-            if (job is 22 or 30 && upcoming.IsValid) PreviewPosition(upcoming);
+            if (!beforeAbility && upcoming.IsValid) PreviewPosition(upcoming);
             if (!upcoming.IsValid || !Plugin.UseTrueNorthForPositionals || !weave || !near ||
                 now < trueNorthPendingUntil || !Enabled("True North") ||
                 !XaiverPositional.MayUseTrueNorthInWindow(weavesUsed, remaining, shortGcd,
@@ -1697,6 +1704,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskill = action.Name;
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
+                lastPositionForecastTarget = enemy;
+                ForecastPosition(m, actor, target, now);
                 if (viperTiming)
                 {
                     if (action.Name is "Vicewinder" or "Vicepit") viperUsedOpeningVice = true;
@@ -1722,6 +1731,75 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (job == 30 && action.Name is ("Trick Attack" or "Kunai's Bane" or "Meisui")) ClearSuitonBurst();
         }
+    }
+
+    // A read-only forecast during the preceding weapon GCD. The verified per-job
+    // decision overwrites it once the normal action planner can observe the next slot.
+    private unsafe void ForecastPosition(ActionManager* m, IPlayerCharacter actor, IBattleNpc target, long now)
+    {
+        if (area || lastPositionForecastTarget != target.GameObjectId ||
+            now - lastWeaponskillAt is < 0 or > 2800 ||
+            !target.IsTargetable || target.CurrentHp == 0 ||
+            !Plugin.MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position))
+            return;
+        var distance = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z)) -
+            Math.Max(0, target.HitboxRadius);
+        if (!float.IsFinite(distance) || distance > 3.5f) return;
+
+        bool Own(uint id) => actor.StatusList.Any(s => s.StatusId == id && s.SourceId == actor.EntityId &&
+            float.IsFinite(s.RemainingTime) && s.RemainingTime > 0);
+        bool CanShow(string name) =>
+            rows.TryGetValue(name, out var row) && (!unlockLevels.TryGetValue(name, out var level) || level <= actor.Level) &&
+            Plugin.AllowsSkill(row) && m->GetAdjustedActionId(row) == row;
+        var coeurlFury = job == 20 ? Plugin.JobGauges.Get<MNKGauge>().CoeurlFury : 0;
+        var kazematoi = job == 30 ? Plugin.JobGauges.Get<NINGauge>().Kazematoi : 0;
+        string? skill = XaiverPositionalForecast.AfterWeaponskill(job, lastWeaponskill, actor.Level, area,
+            job == 20 && Own(110), coeurlFury, kazematoi, job == 30 ? XaiverMeleeFacing.Read(actor, target) : XaiverEnemyArc.Unknown);
+        if (job == 34 && Own(1233) || job == 30 && (Own(496) || Own(497) || Own(2690) || Own(2723) ||
+                Own(XaiverNinjaTenChiJin.ActiveStatus)) || job == 20 && (Own(3842) || Own(3843)))
+            skill = null;
+
+        if (job == 39 && !Own(XaiverReaperPolicy.Enshrouded) &&
+            (Own(XaiverReaperPolicy.SoulReaver) || Own(XaiverReaperPolicy.Executioner)))
+        {
+            var flank = Own(XaiverReaperPolicy.EnhancedGibbet);
+            var rear = Own(XaiverReaperPolicy.EnhancedGallows);
+            if (flank != rear)
+                skill = XaiverPositionalForecast.VerifiedMorph(job,
+                    flank ? Resolve(m, "Gibbet", ["Executioner's Gibbet"]).Name :
+                    Resolve(m, "Gallows", ["Executioner's Gallows"]).Name);
+        }
+        if (job == 41)
+        {
+            var viper = Plugin.JobGauges.Get<VPRGauge>();
+            if (viper.AnguineTribute == 0 && !Own(3670))
+            {
+                var root = viper.DreadCombo switch
+                {
+                    DreadCombo.HuntersCoil => "Swiftskin's Coil",
+                    DreadCombo.SwiftskinsCoil => "Hunter's Coil",
+                    _ => null,
+                };
+                if (root is not null)
+                    skill = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, root, []).Name);
+                else if (viper.DreadCombo == 0)
+                {
+                    string[] forms = ["Flanksting Strike","Flanksbane Fang","Hindsting Strike","Hindsbane Fang"];
+                    var first = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Steel Fangs", forms).Name);
+                    var second = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Reaving Fangs", forms).Name);
+                    if (first == second || first is null || second is null) skill = first ?? second;
+                    else if (Own(XaiverViperProcPolicy.FinisherBuff(first)) !=
+                             Own(XaiverViperProcPolicy.FinisherBuff(second)))
+                        skill = Own(XaiverViperProcPolicy.FinisherBuff(first)) ? first : second;
+                }
+            }
+        }
+        // A verified replacement may not have an independently pressed button.
+        // Resolve() already validated the root + replacement for those branches.
+        if (skill is not null && (job is 39 or 41
+                ? rows.TryGetValue(skill, out _) && (!unlockLevels.TryGetValue(skill, out var level) || level <= actor.Level)
+                : CanShow(skill)))
+            Plugin.PositionalHint.Forecast(job, target.GameObjectId, skill, now, lastWeaponskillAt);
     }
 
     private unsafe ActionChoice Resolve(ActionManager* m, string baseName, string[] upgrades, bool automaticBurst = true)

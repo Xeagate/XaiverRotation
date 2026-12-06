@@ -55,3 +55,13 @@ class LiveMeleePositionals(unittest.TestCase):
         self.assertIn("First(TrueNorthFor(upcomingSoul), arcane,", SOURCE)
         self.assertIn("First(followup, TrueNorthFor(upcoming), ire)", SOURCE)
         self.assertIn("First(ViperBeforeBasic(), PlanViperBasic())", SOURCE)
+
+    def test_early_position_hint_is_display_only_and_runs_during_preceding_gcd(self):
+        source = SOURCE.split("private unsafe void ForecastPosition", 1)[1].split("private unsafe ActionChoice Resolve", 1)[0]
+        self.assertIn("lastPositionForecastTarget != target.GameObjectId", source)
+        self.assertIn("XaiverPositionalForecast.AfterWeaponskill", source)
+        self.assertIn("XaiverPositionalForecast.VerifiedMorph", source)
+        for operation in ("UseAction", "SetTarget", "Submit(", "Position =", "TrueNorthFor("):
+            self.assertNotIn(operation, source)
+        before_dispatch = SOURCE.split("if (gcd) PreviewPosition(action);", 1)[1]
+        self.assertIn("lastPositionForecastTarget = enemy;\n                ForecastPosition(m, actor, target, now);", before_dispatch)

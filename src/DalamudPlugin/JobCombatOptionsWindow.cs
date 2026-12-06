@@ -267,12 +267,10 @@ internal sealed class XaiverJobCombatControls
             AddViper(XaiverViperQuickOption.NoFury, "飛蛇之尾", "允許消耗蛇尾資源使用飛蛇之尾。", invert: true);
             AddViper(XaiverViperQuickOption.Opener, "啟用起手", "只在本場戰鬥開場短時間提高起手優先度。");
             AddViper(XaiverViperQuickOption.SpendResources, "傾瀉資源", "提高就緒資源的消耗優先度，保留已開始的技能序列。");
-            Add("真北", DrawTrueNorth);
             AddViper(XaiverViperQuickOption.NoReawaken, "祖靈降臨", "允許開始祖靈降臨。", invert: true);
             AddViper(XaiverViperQuickOption.NoIre, "蛇靈氣", "允許使用蛇靈氣，仍避免資源溢出。", invert: true);
             AddViper(XaiverViperQuickOption.NoVice, "強碎靈蛇", "允許開始強碎靈蛇的單體或群體路線。", invert: true);
             Add("AOE", DrawArea);
-            AddPosition();
         }
         else if (row == Samurai)
         {
@@ -285,7 +283,6 @@ internal sealed class XaiverJobCombatControls
             AddSkills("明鏡止水", "允許循環使用明鏡止水。", 7499);
             AddSamurai(XaiverSamuraiQuickOption.SpendResources, "傾瀉資源", "合法插技窗口內優先消耗接近上限的劍氣，仍預留殘心所需資源。");
             AddSkills("殘心", "允許使用已觸發的殘心。", 36964);
-            Add("真北", DrawTrueNorth);
             AddSkills("奧義斬浪", "允許奧義斬浪及其對應回返形態。", 25781);
             AddSamurai(XaiverSamuraiQuickOption.BufferCombo, "強制墊刀", "連段即將到期且不會覆蓋已有的閃時，先完成該段；不打斷回返或瀕臨到期的奧義。");
             AddSkills("照破", "允許使用照破。", 16487);
@@ -305,10 +302,8 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.NoOvercap, "忍術防溢出", "在已確認忍術充能將滿時提高消耗優先度。");
             AddMelee(XaiverMeleeQuickOption.Ranged, "離遠飛刀", "近戰距離外允許飛刀補空檔，保留忍術與目標安全檢查。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提早消耗忍術與忍氣，不等待爆發才消耗。");
-            Add("真北", DrawTrueNorth);
             AddMelee(XaiverMeleeQuickOption.Align120, "鎌鼬對齊120", "短暫保留殘影鎌鼬以對齊已知冷卻，不讓即將到期的觸發逾時。");
             Add("AOE", DrawArea);
-            AddPosition();
         }
         else if (row == Reaper)
         {
@@ -319,7 +314,6 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.Ranged, "遠離施法", "遠離目標時，站定且可安全施法才允許讀條勾刃。");
             AddMelee(XaiverMeleeQuickOption.Enshroud, "附體", "允許進入夜遊魂衣；不取消已開始的附體技能。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提前傾瀉可用量譜；仍保留技能安全判定。");
-            Add("真北", DrawTrueNorth);
             AddMelee(XaiverMeleeQuickOption.ReaperFiller, "隱匿揮割", "允許隱匿揮割及對應靈魂填充技能。");
             AddMelee(XaiverMeleeQuickOption.Gluttony, "暴食", "允許主動使用暴食，不取消已變化的附體技能。");
             Add("AOE", DrawArea);
@@ -338,11 +332,9 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.Stardiver, "墜星衝", "允許在近戰距離內使用已就緒的墜星衝。");
             AddMelee(XaiverMeleeQuickOption.Piercing, "貫穿尖", "允許在近戰距離外以貫穿尖填補空檔。");
             AddMelee(XaiverMeleeQuickOption.NoDash, "禁用位移", "禁止循環主動發出帶位移的跳躍動作。");
-            Add("真北", DrawTrueNorth);
             AddMelee(XaiverMeleeQuickOption.HighJump, "高跳", "允許跳躍／高跳技能家族及相應後續。");
             AddMelee(XaiverMeleeQuickOption.Align120, "對齊爆發", "戰鬥連禱即將就緒時，短暫等待再開可對齊的爆發技能。");
             Add("AOE", DrawArea);
-            AddPosition();
         }
         else if (row == Monk)
         {
@@ -354,12 +346,16 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.DelayReply, "延後絕空拳", "近身時保留至接近到期；離遠時仍可維持出手。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "只有已滿且可合法插技時，提高鬥氣技能優先度。");
             AddMelee(XaiverMeleeQuickOption.WindAlign, "疾風對齊120", "義結金蘭即將就緒時短暫保留疾風極意。");
-            Add("真北", DrawTrueNorth);
             AddMelee(XaiverMeleeQuickOption.Align120, "對齊爆發", "義結金蘭即將就緒時短暫保留紅蓮極意。");
             AddMelee(XaiverMeleeQuickOption.Solar, "震腳打陽", "在可用的武技形態內偏好練出陽之鬥氣，與打陰互斥。");
             AddMelee(XaiverMeleeQuickOption.Lunar, "震腳打陰", "在可用的武技形態內偏好練出陰之鬥氣，與打陽互斥。");
             AddMelee(XaiverMeleeQuickOption.Pool, "存資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
+        }
+
+        if (XaiverRoleLab.Find(row).Role == "Melee")
+        {
             AddPosition();
+            Add("自動身位", DrawAutomaticPositional);
         }
 
         void Add(string label, Action action) => buttons.Add((label, action));
@@ -401,7 +397,7 @@ internal sealed class XaiverJobCombatControls
                 if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
                 configuration.Save();
             });
-        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "顯示預計施放的技能及該技能需要的側面或背面；不會移動角色。");
+        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "從前一個公冷開始預告技能所需身位，確認後更新提示；不會移動角色。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
     }
@@ -432,10 +428,10 @@ internal sealed class XaiverJobCombatControls
         return "身位：目前無需提示";
     }
 
-    private void DrawTrueNorth()
+    private void DrawAutomaticPositional()
     {
-        if (!DrawButton("true-north", "真北", configuration.TrueNorthFor(row), !pvp,
-                "切換目前職業的自動真北，不會改變其他職業。")) return;
+        if (!DrawButton("true-north", "自動身位", configuration.TrueNorthFor(row), !pvp,
+                "下一個技能身位確定不符時，在安全插技窗口使用真北；不會移動或瞬移角色。")) return;
         configuration.TrueNorthByJob ??= new();
         configuration.TrueNorthByJob[row] = !configuration.TrueNorthFor(row);
         configuration.Save();

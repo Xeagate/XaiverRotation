@@ -29,7 +29,8 @@ internal static class XaiverMeleeQuickPolicyTests
         hint.Observe(20, 42, "Demolish", 1000);
         if (hint.Read(20, 42, 1001)?.Required != XaiverPositionalNeed.Rear ||
             hint.Read(20, 43, 1001) is not null || hint.Read(22, 42, 1001) is not null ||
-            hint.Read(20, 42, 3400) is not null)
+            hint.Read(20, 42, 5000)?.Required != XaiverPositionalNeed.Rear ||
+            hint.Read(20, 42, 5501) is not null)
             throw new Exception("A positional hint must carry the skill requirement and the current target.");
         hint.Observe(20, 42, "Pouncing Coeurl", 1010);
         if (hint.Read(20, 42, 1011)?.Required != XaiverPositionalNeed.Flank)
@@ -37,6 +38,18 @@ internal static class XaiverMeleeQuickPolicyTests
         hint.Observe(20, 42, "Rockbreaker", 1020);
         if (hint.Read(20, 42, 1021) is not null)
             throw new Exception("A non-positional action clears the old positional hint.");
+        hint.Clear();
+        hint.Forecast(20, 42, "Demolish", 7000, 7000);
+        if (hint.Read(20, 42, 7000)?.Required != XaiverPositionalNeed.Rear)
+            throw new Exception("The forecast must be visible during the preceding GCD.");
+        hint.Observe(20, 42, "Pouncing Coeurl", 7500);
+        hint.Forecast(20, 42, "Demolish", 7550, 7000);
+        if (hint.Read(20, 42, 7550)?.Required != XaiverPositionalNeed.Flank)
+            throw new Exception("A prior GCD forecast may not overwrite a verified plan.");
+        hint.Observe(20, 42, "Rockbreaker", 7600);
+        hint.Forecast(20, 42, "Demolish", 7650, 7000);
+        if (hint.Read(20, 42, 7700) is not null)
+            throw new Exception("A verified non-positional plan clears the forecast for that GCD.");
         var settings = new Dictionary<uint, XaiverMeleeQuickOption>();
         var ninjaDefaults = XaiverMeleeQuickPolicy.Selected(30, settings);
         if (!ninjaDefaults.Has(Bunshin) || !ninjaDefaults.Has(NoOvercap) || ninjaDefaults.Has(No120) ||

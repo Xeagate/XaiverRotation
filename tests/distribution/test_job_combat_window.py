@@ -46,7 +46,7 @@ class JobCombatWindow(unittest.TestCase):
         melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
         samurai = window.split("else if (row == Samurai)", 1)[1]
         for label in ("不打120", "立即回返", "閃影紅蓮", "延後照破", "延遲回返", "彼岸花",
-                      "明鏡止水", "傾瀉資源", "殘心", "真北", "奧義斬浪", "強制墊刀",
+                      "明鏡止水", "傾瀉資源", "殘心", "自動身位", "奧義斬浪", "強制墊刀",
                       "照破", "震天", "燕飛", "AOE疾閃"):
             self.assertIn(f'"{label}"', samurai)
         self.assertIn('Add("AOE", DrawArea);', samurai)

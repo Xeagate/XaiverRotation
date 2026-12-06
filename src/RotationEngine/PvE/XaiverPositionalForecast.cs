@@ -1,0 +1,38 @@
+namespace XaiverRotation.Engine;
+
+/// <summary>Provisional display-only forecast, superseded by the live next-GCD decision.</summary>
+public static class XaiverPositionalForecast
+{
+    public static string? AfterWeaponskill(uint job, string? prior, int level, bool area,
+        bool perfectBalance, int coeurlFury, int kazematoi, XaiverEnemyArc observed)
+    {
+        if (area || prior is null) return null;
+        return job switch
+        {
+            20 when !perfectBalance && prior is ("True Strike" or "Rising Raptor" or "Twin Snakes") =>
+                MonkAfterRaptor(level, coeurlFury),
+            22 when level >= 56 && prior is ("Full Thrust" or "Heavens' Thrust") => "Fang and Claw",
+            22 when level >= 58 && prior is ("Chaos Thrust" or "Chaotic Spring") => "Wheeling Thrust",
+            22 when level >= 86 && prior is ("Disembowel" or "Spiral Blow") => "Chaotic Spring",
+            22 when level >= 50 && prior == "Disembowel" => "Chaos Thrust",
+            30 when level >= 26 && kazematoi is >= 0 and <= 5 && prior == "Gust Slash" =>
+                level >= 54 && XaiverPositional.PreferNinjaArmorCrush(kazematoi, observed) ? "Armor Crush" : "Aeolian Edge",
+            34 when level >= 30 && prior == "Jinpu" => "Gekko",
+            34 when level >= 40 && prior == "Shifu" => "Kasha",
+            _ => null,
+        };
+    }
+
+    private static string? MonkAfterRaptor(int level, int fury) => fury is < 0 or > 2 ? null :
+        level >= 30 && fury == 0 ? "Demolish" :
+        level >= 92 ? "Pouncing Coeurl" : level >= 6 ? "Snap Punch" : null;
+
+    // These jobs' current finisher depends on a measured transformation, not the previous skill alone.
+    public static string? VerifiedMorph(uint job, string? adjusted) => (job, adjusted) switch
+    {
+        (39, "Gibbet" or "Gallows" or "Executioner's Gibbet" or "Executioner's Gallows") => adjusted,
+        (41, "Flanksting Strike" or "Flanksbane Fang" or "Hindsting Strike" or "Hindsbane Fang" or
+             "Hunter's Coil" or "Swiftskin's Coil") => adjusted,
+        _ => null,
+    };
+}

@@ -7,6 +7,26 @@ internal static class XaiverPositionalTests
 {
     public static void Run()
     {
+        static string? Forecast(uint job, string prior, int level = 100, bool area = false,
+            bool balance = false, int fury = 0, int kazematoi = 0, XaiverEnemyArc arc = XaiverEnemyArc.Rear) =>
+            XaiverPositionalForecast.AfterWeaponskill(job, prior, level, area, balance, fury, kazematoi, arc);
+        if (Forecast(20, "Rising Raptor") != "Demolish" ||
+            Forecast(20, "Twin Snakes", fury: 2) != "Pouncing Coeurl" ||
+            Forecast(20, "Twin Snakes", balance: true) is not null ||
+            Forecast(20, "True Strike", 29) != "Snap Punch" ||
+            Forecast(22, "Heavens' Thrust") != "Fang and Claw" ||
+            Forecast(22, "Spiral Blow") != "Chaotic Spring" ||
+            Forecast(22, "Fang and Claw") is not null ||
+            Forecast(30, "Gust Slash") != "Armor Crush" ||
+            Forecast(30, "Gust Slash", kazematoi: 4, arc: XaiverEnemyArc.Flank) != "Aeolian Edge" ||
+            Forecast(30, "Gust Slash", area: true) is not null ||
+            Forecast(34, "Jinpu") != "Gekko" ||
+            Forecast(34, "Shifu", 39) is not null ||
+            XaiverPositionalForecast.VerifiedMorph(39, "Executioner's Gallows") != "Executioner's Gallows" ||
+            XaiverPositionalForecast.VerifiedMorph(41, "Swiftskin's Coil") != "Swiftskin's Coil" ||
+            XaiverPositionalForecast.VerifiedMorph(39, "Swiftskin's Coil") is not null)
+            throw new Exception("Only a legal combo lane or explicitly verified positional morph may be forecast.");
+
         if (!XaiverPositional.PreferNinjaArmorCrush(0, XaiverEnemyArc.Rear) ||
             !XaiverPositional.PreferNinjaArmorCrush(3, XaiverEnemyArc.Flank) ||
             XaiverPositional.PreferNinjaArmorCrush(4, XaiverEnemyArc.Flank) ||
