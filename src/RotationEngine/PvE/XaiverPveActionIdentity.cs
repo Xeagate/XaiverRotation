@@ -120,6 +120,7 @@ public static class XaiverPveActionIdentity
         [2876] = (31, 96, false, "Reassemble"),
         [2878] = (31, 96, false, "Wildfire"),
         [2890] = (31, 96, false, "Ricochet"),
+        [XaiverMachinistLivePolicy.TacticianRow] = (31, 96, false, "Tactician"),
         [3538] = (19, 20, false, "Goring Blade"),
         [3539] = (19, 20, false, "Royal Authority"),
         [3543] = (0, 21, false, "Tornado Kick"),

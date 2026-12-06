@@ -21,6 +21,22 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertNotIn('"開啟"', ui)
         self.assertNotIn('"關閉"', ui)
 
+    def test_machinist_switches_use_shared_settings_and_live_routes(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        adapter = (ROOT / "PvE/MachinistAutoRotation.cs").read_text(encoding="utf-8")
+        shared = ui.split("if (row == Machinist)", 1)[1].split("else if (row == Samurai)", 1)[0]
+        for label in ("全金屬爆發", "自動減傷", "野火優先", "爆發藥", "存資源"):
+            self.assertIn(f'"{label}"', shared)
+        for option in ("AutoMitigation", "WildfirePriority", "BurstMedicine", "SaveResources"):
+            self.assertIn(f"XaiverMachinistQuickOption.{option}", shared)
+        for expression in ("FullMetalEnabled()", "MayUseTactician(", "TryApplyWildfire(",
+                           "TryBurstMedicine(", "ReserveResource("):
+            self.assertIn(expression, adapter)
+        self.assertIn('AddSkills("全金屬爆發"', shared)
+        self.assertIn("36982", shared)
+        self.assertIn("Plugin.AllowsSkill(BarrelStabilizerRow, row)", adapter)
+        self.assertIn("configuration.MachinistQuickOptions = XaiverMachinistLivePolicy.Toggle", ui)
+
     def test_auto_form_shift_is_shared_and_sent_only_as_self_preparation(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         runner = (ROOT / "PvE/CombatAutoRotation.cs").read_text(encoding="utf-8")

@@ -160,7 +160,12 @@ internal sealed class XaiverJobCombatControls
             AddPreference(XaiverMachinistQuickOption.PreferSaw, "先打飛鋸", "開場第一個 GCD 優先施放迴轉飛鋸；未就緒時照原起手。戰鬥中仍保護即將到期的技能及爆發窗口。");
             AddSkills("機器人", "允許自動部署車式浮空砲塔及自走人偶后。", RobotRows);
             AddPreference(XaiverMachinistQuickOption.QuickBurst, "快速爆發", "搭配技能已就緒時，允許在較早且仍可安全插技的窗口上野火。");
-            AddSkills("槍管加熱", "切換槍管加熱技能家族；同一技能鍵變化的全金屬爆發仍需符合原有判定。", 7414);
+            AddSkills("槍管加熱", "允許使用槍管加熱。若停用此技能家族，其變招也無法自動使用。", 7414);
+            AddSkills("全金屬爆發", "單獨允許或停用全金屬爆發變招，不會停用槍管加熱。", 36982);
+            AddPreference(XaiverMachinistQuickOption.AutoMitigation, "自動減傷", "自身血量不高於 50% 且有安全插技時使用策動；不覆蓋策動、行吟或防守之桑巴。");
+            AddPreference(XaiverMachinistQuickOption.WildfirePriority, "野火優先", "保留插技窗口給野火，不先送出可延後的機器人或充能傷害技；不略過防溢出與爆發搭配。");
+            AddPreference(XaiverMachinistQuickOption.BurstMedicine, "爆發藥", "爆發前有足夠插技空間時，使用背包中已確認的靈巧爆發藥；會消耗道具。");
+            AddPreference(XaiverMachinistQuickOption.SaveResources, "存資源", "已知爆發在 24 秒內時，無溢出風險才多保留熱量及電量；與傾瀉資源互斥。");
             AddPreference(XaiverMachinistQuickOption.SpendResources, "傾瀉資源", "離下次爆發較遠時優先消耗電量及接近滿額的熱量。");
             AddSkills("野火", "允許循環使用野火；仍受自動爆發和技能條件限制。", 2878);
             AddSkills("超荷", "允許循環使用超荷；保留武器技冷卻與插技檢查。", 17209);
@@ -343,7 +348,7 @@ internal sealed class XaiverJobCombatControls
     {
         var prior = configuration.MachinistQuickOptions;
         if (!DrawButton($"mch-style-{option}", label, (prior & option) != 0, !pvp, description)) return;
-        configuration.MachinistQuickOptions = prior ^ option;
+        configuration.MachinistQuickOptions = XaiverMachinistLivePolicy.Toggle(prior, option);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }

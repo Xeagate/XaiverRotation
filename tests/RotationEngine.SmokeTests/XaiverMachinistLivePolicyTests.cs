@@ -30,6 +30,25 @@ internal static class XaiverMachinistLivePolicyTests
         Expect(Step(gcd: 1.6f, quickBurst: true, pending: true), XaiverMachinistBurstDecision.HoldWeave, "quick burst cannot bypass confirmation");
         Expect(Step(gcd: 1.6f, quickBurst: true, preparing: true), XaiverMachinistBurstDecision.ContinueNormalWeave, "quick burst respects setup");
 
+        var save = XaiverMachinistQuickOption.SaveResources;
+        var window = XaiverBurstWindow.Forecast(24, 0);
+        if (XaiverMachinistLivePolicy.Toggle(save, XaiverMachinistQuickOption.SpendResources) != XaiverMachinistQuickOption.SpendResources ||
+            !XaiverMachinistLivePolicy.ReserveResource(save, window, false, 90, 10) ||
+            XaiverMachinistLivePolicy.ReserveResource(save, window, false, 90, 20) ||
+            XaiverMachinistLivePolicy.ReserveResource(save, window, false, 100, 0) ||
+            XaiverMachinistLivePolicy.ReserveResource(save, window, true, 80, 5) ||
+            XaiverMachinistLivePolicy.ReserveResource(save, XaiverBurstWindow.Forecast(null, 0), false, 80, 5) ||
+            !XaiverMachinistLivePolicy.MayUseTactician(56, 50, 100, false) ||
+            XaiverMachinistLivePolicy.MayUseTactician(55, 45, 100, false) ||
+            XaiverMachinistLivePolicy.MayUseTactician(56, 50, 100, true) ||
+            XaiverMachinistLivePolicy.MayUseTactician(56, 0, 100, false) ||
+            !XaiverMachinistLivePolicy.MayUseBurstMedicine(false, false, 1.9f, true, false) ||
+            XaiverMachinistLivePolicy.MayUseBurstMedicine(false, true, 1.9f, true, false) ||
+            XaiverMachinistLivePolicy.MayUseBurstMedicine(false, false, 1.8f, true, false) ||
+            XaiverMachinistLivePolicy.MayUseBurstMedicine(true, false, 2.4f, true, false) ||
+            XaiverMachinistLivePolicy.MayUseBurstMedicine(false, false, 2.4f, false, false))
+            throw new Exception("Machinist quick options must preserve burst, resource and mitigation guardrails.");
+
         var spend = XaiverMachinistQuickOption.SpendResources;
         if (!XaiverMachinistLivePolicy.CanDumpResources(spend, false, XaiverBurstWindow.Forecast(28.1f, 0)) ||
             XaiverMachinistLivePolicy.CanDumpResources(spend, false, XaiverBurstWindow.Forecast(28, 0)) ||

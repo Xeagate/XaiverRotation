@@ -7,6 +7,10 @@ public enum XaiverMachinistQuickOption
     PreferSaw = 1,
     QuickBurst = 2,
     SpendResources = 4,
+    SaveResources = 8,
+    WildfirePriority = 16,
+    BurstMedicine = 32,
+    AutoMitigation = 64,
 }
 
 public enum XaiverMachinistOpener { Done, AirAnchor, Drill, ChainSaw, Excavator }
@@ -24,6 +28,37 @@ public enum XaiverMachinistBurstDecision
 /// <summary>Policy only: inputs describe one observed target and one legal weave window.</summary>
 public static class XaiverMachinistLivePolicy
 {
+    public const uint TacticianRow = 16889;
+    public const int MitigationHpPercent = 50;
+
+    public static XaiverMachinistQuickOption Toggle(XaiverMachinistQuickOption current, XaiverMachinistQuickOption flag)
+    {
+        var next = current ^ flag;
+        if ((next & flag) == 0) return next;
+        return flag switch
+        {
+            XaiverMachinistQuickOption.SpendResources => next & ~XaiverMachinistQuickOption.SaveResources,
+            XaiverMachinistQuickOption.SaveResources => next & ~XaiverMachinistQuickOption.SpendResources,
+            _ => next,
+        };
+    }
+
+    public static bool ReserveResource(XaiverMachinistQuickOption options, XaiverBurstForecast window,
+        bool opening, int amount, int nextGain) =>
+        (options & XaiverMachinistQuickOption.SaveResources) != 0 && !opening &&
+        window.Phase is XaiverBurstPhase.Building or XaiverBurstPhase.Preparing &&
+        window.SecondsToWindow is > 0 and <= 24 &&
+        amount is >= 0 and <= 100 && nextGain is >= 0 and <= 20 && amount + nextGain <= 100 && amount < 100;
+
+    public static bool MayUseTactician(int level, uint hp, uint maxHp, bool sharedMitigationActive) =>
+        level >= 56 && hp > 0 && maxHp > 0 && (ulong)hp * 100 <= (ulong)maxHp * MitigationHpPercent &&
+        !sharedMitigationActive;
+
+    public static bool MayUseBurstMedicine(bool alreadyWeaved, bool shortCycle, float gcdRemaining,
+        bool readyWildfirePair, bool observedAreaBurst) =>
+        !alreadyWeaved && !shortCycle && float.IsFinite(gcdRemaining) &&
+        gcdRemaining is >= 1.85f and <= 3 && (readyWildfirePair || observedAreaBurst);
+
     public static bool ShouldWaitForOverheatShot(long unavailableMilliseconds) =>
         unavailableMilliseconds is >= 0 and < 300;
 

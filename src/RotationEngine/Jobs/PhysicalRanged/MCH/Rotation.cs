@@ -44,7 +44,7 @@ public static partial class XaiverRotationEngine
         "Hot Shot", "Air Anchor", "Rook Autoturret", "Automaton Queen",
         "Gauss Round", "Ricochet",
         "Wildfire", "Spread Shot", "Scattergun", "Auto Crossbow", "Bioblaster",
-        "Chain Saw", "Excavator", "Double Check", "Checkmate", "Reassemble", "Barrel Stabilizer", "Full Metal Field"
+        "Chain Saw", "Excavator", "Double Check", "Checkmate", "Reassemble", "Barrel Stabilizer", "Full Metal Field", "Tactician"
     ], XaiverPvpPractice.BuildMCHPvP());
 }
 

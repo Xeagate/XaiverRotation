@@ -15,7 +15,7 @@ public static class XaiverMachinistActionRows
         [2878] = "Wildfire", [2870] = "Spread Shot", [25786] = "Scattergun", [16497] = "Auto Crossbow",
         [16499] = "Bioblaster", [25788] = "Chain Saw", [36981] = "Excavator",
         [36979] = "Double Check", [36980] = "Checkmate", [2876] = "Reassemble",
-        [7414] = "Barrel Stabilizer", [36982] = "Full Metal Field"
+        [7414] = "Barrel Stabilizer", [36982] = "Full Metal Field", [XaiverMachinistLivePolicy.TacticianRow] = "Tactician"
     };
 
     public static bool Matches(uint row, string name, uint job, uint category, bool isPvp) =>
