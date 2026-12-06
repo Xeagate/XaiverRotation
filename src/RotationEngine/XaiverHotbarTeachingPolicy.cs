@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace XaiverRotation.Engine;
 
 /// <summary>Filters advice and visible hotbar slots independently of the action sender.</summary>
@@ -6,8 +8,25 @@ public static class XaiverHotbarTeachingPolicy
     public const uint DefaultColor = 0xff48f46a;
     public const long HintAgeMilliseconds = 250;
 
-    public static bool CanDraw(bool enabled, bool running, bool inCombat, bool pvp, uint playerJob, uint runningJob) =>
-        enabled && running && inCombat && !pvp && playerJob != 0 && playerJob == runningJob;
+    public static bool CanDraw(bool enabled, bool hasPlan, bool inCombat, bool pvp, uint playerJob, uint runningJob,
+        bool hasPreviewTarget = false) =>
+        enabled && hasPlan && (inCombat || hasPreviewTarget) && !pvp && playerJob != 0 && playerJob == runningJob;
+
+    public readonly record struct Border(Vector2 Min, Vector2 Max, float Radius, float Width);
+
+    public static bool TryFitBorder(Vector2 min, Vector2 max, out Border border)
+    {
+        border = default;
+        var extent = max - min;
+        if (!float.IsFinite(extent.X) || !float.IsFinite(extent.Y) ||
+            extent.X is < 8 or > 240 || extent.Y is < 8 or > 240) return false;
+        var edge = MathF.Min(extent.X, extent.Y);
+        var width = MathF.Min(6.25f, edge / 4);
+        // The stroke is centred on the ImGui path; inset by half so its outside follows the game frame.
+        var inset = new Vector2(width / 2);
+        border = new(min + inset, max - inset, MathF.Max(0, edge / 10 - inset.X), width);
+        return true;
+    }
 
     public static bool MatchesAction(uint hint, bool isActionSlot, uint apparent, uint adjusted) =>
         isActionSlot && hint != 0 && hint == (adjusted != 0 ? adjusted : apparent);

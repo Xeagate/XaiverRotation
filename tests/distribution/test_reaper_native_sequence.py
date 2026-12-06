@@ -33,7 +33,7 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn("XaiverReaperPolicy.ShroudPollMilliseconds", self.source)
         self.assertIn("XaiverReaperPolicy.AfterShroudGcdMilliseconds", self.source)
         self.assertIn("XaiverReaperPolicy.AfterShroudWeaveMilliseconds", self.source)
-        self.assertIn("m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0", self.source)
+        self.assertIn("m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active)", self.source)
         self.assertIn("XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd", self.source)
 
     def test_short_weave_follows_actual_reaping_cycle(self):

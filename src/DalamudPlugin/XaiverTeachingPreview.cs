@@ -2,39 +2,57 @@ using System;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using XaiverRotation.Engine;
+using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace Xaiver.Dalamud;
 
-/// <summary>Separate read-only planner for hand play when the real controller is off.</summary>
+/// <summary>Separate read-only planner for hand play and the first selected-target action before combat.</summary>
 internal sealed class XaiverTeachingPreview
 {
     private IRotation? planner;
-    private (uint Job, ulong Actor, uint Territory, ulong Target, bool Area)? identity;
-    private long retryAt;
+    private (uint Job, ulong Actor, uint Territory, ulong Target, bool Area, bool InCombat)? identity;
+    private long retryAt, refreshAt;
+    private ushort? completedSequence;
     internal uint Job => identity?.Job ?? 0;
-    internal bool MatchesTarget(ulong current) => identity is { } key && (key.Target == 0 || key.Target == current);
+    internal bool MatchesTarget(ulong current, bool inCombat) => identity is { } key &&
+        key.InCombat == inCombat && (key.Target == current || (inCombat && key.Target == 0));
 
-    internal void Tick(IPlayerCharacter player, IBattleNpc? target, uint territory, bool area, long now)
+    internal unsafe void Tick(IPlayerCharacter player, IBattleNpc? target, uint territory, bool area, bool inCombat, long now)
     {
         var job = player.ClassJob.RowId;
         var kind = XaiverRotationEngine.FindPve(job)?.Adapter;
         if (kind is null || !Plugin.RotationEnabledFor(job) ||
-            (target is null && kind != XaiverPveAdapterKind.Healer))
+            (target is null && (!inCombat || kind != XaiverPveAdapterKind.Healer)))
         {
             Reset();
             return;
         }
 
-        var next = (job, player.GameObjectId, territory, target?.GameObjectId ?? 0, area);
+        var next = (job, player.GameObjectId, territory, target?.GameObjectId ?? 0, area, inCombat);
         if (identity != next)
         {
             Reset();
             identity = next;
         }
 
-        if (now < retryAt) return;
+        var manager = ActionManager.Instance();
+        if (manager == null) return;
+        if (completedSequence != manager->LastHandledActionSequence)
+        {
+            completedSequence = manager->LastHandledActionSequence;
+            Plugin.TeachingPreviewSuggestion.Clear();
+            refreshAt = 0;
+        }
+        if (manager->LastUsedActionSequence != manager->LastHandledActionSequence)
+        {
+            Plugin.TeachingPreviewSuggestion.Clear();
+            return; // Recompute from the updated combo, gauges, and statuses after the client processes it.
+        }
+        if (now < retryAt || now < refreshAt) return;
+        refreshAt = now + 45;
         try
         {
+            Plugin.TeachingPreviewSuggestion.BeginFrame();
             Plugin.RunTeachingProbe(() =>
             {
                 if (planner == null)
@@ -49,7 +67,7 @@ internal sealed class XaiverTeachingPreview
                         XaiverPveAdapterKind.Healer => new HealerAutoRotation(),
                         _ => null,
                     };
-                    if (planner == null || !planner.Start(new XaiverRotationActivation(job, area, target, true, -1)))
+                    if (planner == null || !planner.Start(new XaiverRotationActivation(job, area, target, inCombat, -1)))
                     {
                         planner = null;
                         retryAt = now + 1000;
@@ -58,8 +76,12 @@ internal sealed class XaiverTeachingPreview
                 }
 
                 planner.Update(player, target);
+                if (inCombat && !player.IsCasting && !manager->ActionQueued &&
+                    !planner.Halted && !Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
+                    XaiverTeachingForecast.Run(() => planner.Update(player, target));
                 if (planner.Halted)
                 {
+                    Plugin.TeachingPreviewSuggestion.Clear();
                     planner = null;
                     retryAt = now + 1000;
                 }
@@ -67,17 +89,19 @@ internal sealed class XaiverTeachingPreview
         }
         catch (Exception ex)
         {
+            Plugin.TeachingPreviewSuggestion.Clear();
             planner = null;
             retryAt = now + 1000;
             Plugin.Log.Debug(ex, "Read-only teaching preview could not inspect the current job.");
         }
     }
 
-    internal void Reset(bool clearHint = true)
+    internal void Reset()
     {
-        if (clearHint && identity is not null) Plugin.TeachingSuggestion.Clear();
+        if (identity is not null) Plugin.TeachingPreviewSuggestion.Clear();
         planner = null;
         identity = null;
-        retryAt = 0;
+        retryAt = refreshAt = 0;
+        completedSequence = null;
     }
 }

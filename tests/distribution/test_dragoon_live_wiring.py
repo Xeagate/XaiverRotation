@@ -31,8 +31,8 @@ class DragoonLiveWiringTests(unittest.TestCase):
     def test_weaves_use_actual_next_gcd_and_observed_native_procs(self):
         self.assertIn("MayUseLifeSurge(nextDragoonGcd.Name, actor.Level", self.block)
         self.assertIn('var mirage = diveSeconds > 0 ? Target("Mirage Dive") : default;', self.block)
-        self.assertIn('var starcross = starcrossSeconds > 0 ? Target("Starcross") : default;', self.block)
-        self.assertIn('var rise = riseSeconds > 0 ? Target("Rise of the Dragon") : default;', self.block)
+        self.assertIn('var starcross = starcrossSeconds > 0 ? ReadyStarcross() : default;', self.block)
+        self.assertIn('var rise = riseSeconds > 0 ? ReadyRise() : default;', self.block)
         self.assertIn('var nastrond = nastrondSeconds > 0 ? ReadyNastrond()', self.block)
         self.assertIn('Target("Geirskogul", "Nastrond") is { Name: "Nastrond" }', self.block)
         self.assertIn('UrgentProc(rangedStar, rangedRise, rangedNastrond, rangedMirage)', self.block)
@@ -41,11 +41,12 @@ class DragoonLiveWiringTests(unittest.TestCase):
         far = self.block.split("if (!near)", 1)[1].split("var dragoon =", 1)[0]
         self.assertNotIn('Target("Stardiver")', far)
         self.assertNotIn('Target("Dragonfire Dive")', far)
-        self.assertIn('var dragoonLeaps = !DragoonOption(XaiverMeleeQuickOption.NoDash)', self.block)
-        self.assertIn('dragoon60 && canDragoonLeap && dragoon.LOTDTimer > 0', self.block)
-        self.assertIn('dragoon120 && canDragoonLeap && !powerSurgeNext && !holdEvenSetup', self.block)
-        self.assertIn('DragoonOption(XaiverMeleeQuickOption.Stardiver)', self.block)
-        self.assertIn('DragoonOption(XaiverMeleeQuickOption.Dragonfire)', self.block)
+        self.assertIn('var noDragoonLeaps = DragoonOption(XaiverMeleeQuickOption.NoDash)', self.block)
+        self.assertIn('dragoon60 && dragoon.LOTDTimer > 0', self.block)
+        self.assertIn('dragoon120 && !powerSurgeNext && !holdEvenSetup', self.block)
+        self.assertIn('Leap("Stardiver", XaiverMeleeQuickOption.Stardiver)', self.block)
+        self.assertIn('Leap("Dragonfire Dive", XaiverMeleeQuickOption.Dragonfire)', self.block)
+        self.assertIn('stardiver, dragonfire, nastrond, starcross, rise', self.block)
 
     def test_quick_route_keeps_combo_and_never_retargets(self):
         self.assertIn('other.GameObjectId != enemy', self.block)

@@ -555,7 +555,7 @@ internal sealed class SettingsWindow : Window
             configuration.ShowSkillPressFeedback = pressFeedback;
             configuration.Save();
         }
-        ImGui.TextWrapped("只調整顯示，不會代按滑鼠、鍵盤或更動技能施放。");
+        ImGui.TextWrapped("技能送出後，對應熱鍵格會短暫亮起兩到三次。只顯示按壓效果，不會重複施放或模擬鍵鼠輸入。");
     }
 
     private void DrawTab(string title, Action draw)

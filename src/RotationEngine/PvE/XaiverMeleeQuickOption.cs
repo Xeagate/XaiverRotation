@@ -23,7 +23,7 @@ public static class XaiverMeleeQuickPolicy
     {
         20 => XaiverMeleeQuickOption.Blitz,
         22 => XaiverMeleeQuickOption.Drakesbane | XaiverMeleeQuickOption.Opener | XaiverMeleeQuickOption.Piercing |
-            XaiverMeleeQuickOption.HighJump | XaiverMeleeQuickOption.NoDash,
+            XaiverMeleeQuickOption.HighJump | XaiverMeleeQuickOption.Dragonfire | XaiverMeleeQuickOption.Stardiver,
         30 => XaiverMeleeQuickOption.Bunshin | XaiverMeleeQuickOption.Suiton | XaiverMeleeQuickOption.Opener |
             XaiverMeleeQuickOption.NoOvercap | XaiverMeleeQuickOption.Ranged,
         39 => XaiverMeleeQuickOption.Hook | XaiverMeleeQuickOption.HarvestMoon | XaiverMeleeQuickOption.SoulSlice |
@@ -41,6 +41,7 @@ public static class XaiverMeleeQuickPolicy
         if (!next.Has(flag)) return next;
         return flag switch
         {
+            XaiverMeleeQuickOption.Dragonfire or XaiverMeleeQuickOption.Stardiver => next & ~XaiverMeleeQuickOption.NoDash,
             XaiverMeleeQuickOption.Straight => next & ~XaiverMeleeQuickOption.Blossom,
             XaiverMeleeQuickOption.Blossom => next & ~XaiverMeleeQuickOption.Straight,
             XaiverMeleeQuickOption.Solar => next & ~XaiverMeleeQuickOption.Lunar,

@@ -19,6 +19,8 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverTimelineExecutor
 {
     private readonly XaiverOpenerSequence sequence = new();
+    internal XaiverOpenerAction? TeachingStep =>
+        sequence.PendingStep is { Kind: not XaiverOpenerActionKind.Item } step ? step : null;
     private XaiverTimelinePlan? plan;
     private XaiverTimelinePlan? authorized;
     private XaiverTimelineContext owner;

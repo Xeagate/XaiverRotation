@@ -1,3 +1,4 @@
+using System.Numerics;
 using XaiverRotation.Engine;
 
 namespace XaiverRotation.SmokeTests;
@@ -19,6 +20,22 @@ internal static class XaiverTrainingHintTests
             XaiverHotbarTeachingPolicy.SafeColor(0x0000ff00) != 0x4000ff00 ||
             XaiverHotbarTeachingPolicy.SafeColor(XaiverHotbarTeachingPolicy.DefaultColor) != XaiverHotbarTeachingPolicy.DefaultColor)
             throw new Exception("Only a fresh eligible native skill may highlight; respect upgrades, PvE context, and visible custom color.");
+
+        if (!XaiverHotbarTeachingPolicy.CanDraw(true, true, false, false, 31, 31, hasPreviewTarget: true) ||
+            XaiverHotbarTeachingPolicy.CanDraw(true, true, false, true, 31, 31, hasPreviewTarget: true) ||
+            XaiverHotbarTeachingPolicy.CanDraw(true, false, false, false, 31, 31, hasPreviewTarget: true))
+            throw new Exception("Only valid PvE previews with a plan may highlight before combat.");
+
+        var frameMin = new Vector2(100, 200);
+        var frameMax = frameMin + new Vector2(44, 36);
+        if (!XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMax, out var border) ||
+            border.Width != 2.5f * 2.5f ||
+            border.Min - new Vector2(border.Width / 2) != frameMin ||
+            border.Max + new Vector2(border.Width / 2) != frameMax ||
+            XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, new Vector2(float.NaN, 240), out _) ||
+            !XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMin + new Vector2(8), out var tiny) ||
+            tiny.Width >= border.Width)
+            throw new Exception("Teaching strokes should fit inside the native outer bounds, including reduced HUD scale.");
 
         for (var index = 0; index < 16; index++)
         {

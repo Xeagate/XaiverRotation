@@ -235,17 +235,17 @@ internal sealed class HealerAutoRotation : IRotation
         var delta = Vector3.DistanceSquared(pos, lastPosition);
         if (!seenPosition || !float.IsFinite(delta) || delta > 0.004f) movingUntil = now + 280;
         seenPosition = true; lastPosition = pos;
-        if (now < nextAttempt) return;
+        if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var manager = ActionManager.Instance();
         if (manager == null || manager->ActionQueued || !float.IsFinite(manager->AnimationLock) ||
-            manager->AnimationLock > 0 || (actor.StatusFlags & StatusFlags.IsCasting) != 0)
+            (manager->AnimationLock > 0 && !XaiverTeachingForecast.Active) || (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             nextAttempt = now + 16;
             return;
         }
         nextAttempt = now + 30;
         var stationary = now >= movingUntil;
-        var gcd = !manager->IsRecastTimerActive(ActionType.Action, row);
+        var gcd = XaiverTeachingForecast.NextGcd(manager, row) || !manager->IsRecastTimerActive(ActionType.Action, row);
         var recast = gcd ? 0f : manager->GetRecastTime(ActionType.Action, row);
         var elapsed = gcd ? 0f : manager->GetRecastTimeElapsed(ActionType.Action, row);
         if (!float.IsFinite(recast) || !float.IsFinite(elapsed) || elapsed < 0) return;
@@ -608,6 +608,7 @@ internal sealed class HealerAutoRotation : IRotation
         var name = adjusted == baseRow ? key : upgrades.FirstOrDefault(a => rows.TryGetValue(a, out var r) && adjusted == r);
         if (name is null || !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted),stationary))
             return default;
+        if (XaiverTeachingForecast.Ready(m, adjusted, target)) return new(adjusted, target, name);
         var nativeRejected = m->GetActionStatus(ActionType.Action, adjusted, target) != 0;
         if (nativeRejected) XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, adjusted);
         var observedCharges = nativeRejected && charged ? (int)m->GetCurrentCharges(adjusted) : 0;

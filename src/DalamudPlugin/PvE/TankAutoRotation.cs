@@ -123,10 +123,10 @@ internal sealed class TankAutoRotation : IRotation
             observedPosition = true;
             previousPosition = position;
         }
-        if (now < nextAttempt)
+        if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0 ||
+        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             nextAttempt = now + 16;
@@ -157,7 +157,7 @@ internal sealed class TankAutoRotation : IRotation
             Status = "目標不在近戰範圍，請靠近後再試。";
             return;
         }
-        bool gcd = !m->IsRecastTimerActive(ActionType.Action, gcdReference);
+        bool gcd = XaiverTeachingForecast.NextGcd(m, gcdReference) || !m->IsRecastTimerActive(ActionType.Action, gcdReference);
         var cycle = gcd ? 0 : m->GetRecastTime(ActionType.Action, gcdReference);
         var elapsed = gcd ? 0 : m->GetRecastTimeElapsed(ActionType.Action, gcdReference);
         var remaining = cycle - elapsed;
@@ -601,6 +601,7 @@ internal sealed class TankAutoRotation : IRotation
         var action = Resolve(manager, name, upgrades);
         if (!action.IsValid)
             return default;
+        if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
         var nativeReady = manager->GetActionStatus(ActionType.Action, action.Id, target) == 0;
         if (!nativeReady) XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, action.Id);
         if (charged)

@@ -19,6 +19,18 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverDragoonPolicy.MayUseRangedProc("Stardiver", 1, 10, true) ||
             XaiverDragoonPolicy.MayUseRangedProc("Dragonfire Dive", 1, 10, true))
             throw new Exception("DRG may consume observed ranged procs, never auto-gap close or acquire an unengaged enemy.");
+        var dragoonDefaults = XaiverMeleeQuickPolicy.Default(22);
+        if (!dragoonDefaults.Has(XaiverMeleeQuickOption.Dragonfire) ||
+            !dragoonDefaults.Has(XaiverMeleeQuickOption.Stardiver) ||
+            dragoonDefaults.Has(XaiverMeleeQuickOption.NoDash) ||
+            XaiverMeleeQuickPolicy.Toggle(XaiverMeleeQuickOption.NoDash, XaiverMeleeQuickOption.Stardiver).Has(XaiverMeleeQuickOption.NoDash) ||
+            !XaiverDragoonPolicy.CanLeap(false, true, 3.5f, 0, 1.25f, false, 0, "Dragonfire Dive") ||
+            XaiverDragoonPolicy.CanLeap(false, true, 3.5f, 0, 1.25f, false, 0, "Stardiver") ||
+            !XaiverDragoonPolicy.CanLeap(false, true, 3, 0, 1.55f, false, 0, "Stardiver") ||
+            XaiverDragoonPolicy.CanLeap(true, true, 3, 0, 2, false, 0, "Stardiver") ||
+            XaiverDragoonPolicy.CanLeap(false, true, 4, 0, 2, false, 0, "Dragonfire Dive"))
+            throw new Exception("Dragoon dives should be enabled by default but still respect manual disables, melee range, and individual locks.");
+
         if (!XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(2.9f, 2.5f) ||
             XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(2.91f, 2.5f) ||
             XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(0, 2.5f) ||

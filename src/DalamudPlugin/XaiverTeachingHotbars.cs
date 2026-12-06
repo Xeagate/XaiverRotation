@@ -1,18 +1,20 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using FFXIVClientStructs.Attributes;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
+using Bounds = FFXIVClientStructs.FFXIV.Common.Math.Bounds;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using XaiverRotation.Engine;
 using NativeFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 
 namespace Xaiver.Dalamud;
 
-/// <summary>Draws a decoration over matching native skill icons. No native UI or input writes.</summary>
+/// <summary>Draws advice over matching skill icons and plays native visual pulses; never sends input.</summary>
 internal static class XaiverTeachingHotbars
 {
     private enum Layout { Standard, Cross, DoubleCross }
@@ -27,9 +29,33 @@ internal static class XaiverTeachingHotbars
         typeof(T).GetCustomAttributes(typeof(AddonAttribute), false)
             .OfType<AddonAttribute>().SelectMany(a => a.AddonIdentifiers).ToArray();
 
-    internal static unsafe void Draw(uint row, uint abgr)
+    private const int MaximumPressBursts = 4;
+    private readonly record struct PressBurst(uint Row, int Left, long Next, long Expires);
+    private static readonly List<PressBurst> Presses = new(MaximumPressBursts);
+
+    internal static void RecordPress(uint row, long now)
     {
-        if (row == 0) return;
+        if (Presses.Count == MaximumPressBursts) Presses.RemoveAt(0);
+        Presses.Add(new(row, Random.Shared.Next(2, 4), now, now + 650));
+    }
+
+    internal static void ClearPresses() => Presses.Clear();
+
+    internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback)
+    {
+        Span<uint> pulses = stackalloc uint[MaximumPressBursts];
+        var pulseCount = 0;
+        if (!pressFeedback) ClearPresses();
+        for (var i = Presses.Count - 1; i >= 0; i--)
+        {
+            var press = Presses[i];
+            if (now > press.Expires) { Presses.RemoveAt(i); continue; }
+            if (now < press.Next) continue;
+            pulses[pulseCount++] = press.Row;
+            if (press.Left <= 1) Presses.RemoveAt(i);
+            else Presses[i] = press with { Left = press.Left - 1, Next = now + Random.Shared.Next(100, 201) };
+        }
+        if (row == 0 && pulseCount == 0) return;
         var native = NativeFramework.Instance();
         var ui = native == null ? null : native->GetUIModule();
         var contents = ui == null ? null : ui->GetRaptureHotbarModule();
@@ -37,8 +63,6 @@ internal static class XaiverTeachingHotbars
         if (contents == null || actions == null) return;
 
         var color = XaiverHotbarTeachingPolicy.SafeColor(abgr);
-        var alpha = color >> 24;
-        var halo = (color & 0x00ffffff) | ((alpha / 4) << 24);
         var draw = ImGui.GetForegroundDrawList();
         foreach (var bar in Bars)
         {
@@ -71,19 +95,36 @@ internal static class XaiverTeachingHotbars
                     slot.ApparentSlotType == RaptureHotbarModule.HotbarSlotType.Action;
                 if (!originalAction) continue;
                 var adjusted = cell.ActionId != 0 ? actions->GetAdjustedActionId((uint)cell.ActionId) : 0;
+                var visibleRow = adjusted != 0 ? adjusted : slot.ApparentActionId;
+                if (visibleRow != 0 && pulses[..pulseCount].Contains(visibleRow))
+                    nativeBar->PulseActionBarSlot(i); // Native visual only; no keyboard, mouse, or repeated skill execution.
                 if (!XaiverHotbarTeachingPolicy.MatchesAction(row, originalAction, slot.ApparentActionId, adjusted))
                     continue;
 
                 var node = &icon->AtkResNode;
-                var extent = new Vector2(node->Width * scale, node->Height * scale);
-                var min = new Vector2(node->ScreenX, node->ScreenY);
-                if (!float.IsFinite(min.X) || !float.IsFinite(min.Y) ||
-                    extent.X is < 8 or > 240 || extent.Y is < 8 or > 240) continue;
-                var max = min + extent;
-                draw.AddRect(min - new Vector2(2), max + new Vector2(2), halo, 5f, ImDrawFlags.None, 6f);
-                draw.AddRect(min, max, color, 4f, ImDrawFlags.None, 2.5f);
+                if (!TryReadBounds(cell.IconFrame, out var min, out var max))
+                {
+                    if (!TryReadBounds(node, out min, out max))
+                    {
+                        min = new Vector2(node->ScreenX, node->ScreenY);
+                        max = min + new Vector2(node->Width * scale, node->Height * scale);
+                    }
+                }
+                if (!XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var border)) continue;
+                draw.AddRect(border.Min, border.Max, color, border.Radius, ImDrawFlags.None, border.Width);
             }
         }
+    }
+
+    private static unsafe bool TryReadBounds(AtkResNode* node, out Vector2 min, out Vector2 max)
+    {
+        min = max = default;
+        if (node == null || !Visible(node)) return false;
+        Bounds bounds = default;
+        node->GetBounds(&bounds);
+        min = new Vector2(bounds.Pos1.X, bounds.Pos1.Y);
+        max = new Vector2(bounds.Pos2.X, bounds.Pos2.Y);
+        return bounds.Width is >= 8 and <= 240 && bounds.Height is >= 8 and <= 240;
     }
 
     private static unsafe bool Visible(AtkResNode* node)

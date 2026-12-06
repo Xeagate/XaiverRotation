@@ -148,9 +148,9 @@ internal sealed class CasterAutoRotation : IRotation
         lastPosition = position;
         seenPosition = true;
 
-        if (now < nextAttempt) return;
+        if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0 ||
+        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             // A failed readiness poll is not an action attempt. Recheck the lock within
@@ -173,7 +173,7 @@ internal sealed class CasterAutoRotation : IRotation
         var referenceName = job == 35 ? XaiverCasterLivePolicy.RedJoltRoot(actor.Level) : singleRoot;
         var gcdReference = referenceName is not null && rows.TryGetValue(referenceName, out var learnedGcd)
             ? learnedGcd : rows[gcdStarter];
-        var gcd = !m->IsRecastTimerActive(ActionType.Action, gcdReference);
+        var gcd = XaiverTeachingForecast.NextGcd(m, gcdReference) || !m->IsRecastTimerActive(ActionType.Action, gcdReference);
         var recast = gcd ? 0f : m->GetRecastTime(ActionType.Action, gcdReference);
         var elapsed = gcd ? 0f : m->GetRecastTimeElapsed(ActionType.Action, gcdReference);
         if (!float.IsFinite(recast) || !float.IsFinite(elapsed) || elapsed < 0) return;
@@ -826,6 +826,7 @@ internal sealed class CasterAutoRotation : IRotation
         var name = RowMatches(baseName, adjusted) ? baseName : upgrades.FirstOrDefault(x => RowMatches(x, adjusted));
         if (name is null || !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action,adjusted), stationary))
             return default;
+        if (XaiverTeachingForecast.Ready(m, adjusted, target)) return new(adjusted, target, name);
         var nativeReady = XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, adjusted, target), adjusted) == 0;
         var observedCharges = !nativeReady && charged ? (int)m->GetCurrentCharges(adjusted) : 0;
         if (!XaiverChargeReadiness.Allows(nativeReady, charged, observedCharges,

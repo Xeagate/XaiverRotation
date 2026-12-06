@@ -61,10 +61,10 @@ internal sealed class RangedAutoRotation : IRotation
     private unsafe void Update(bool area, IPlayerCharacter player, IBattleNpc target)
     {
         var now = Environment.TickCount64;
-        if (now < nextAttempt)
+        if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0)
+        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active))
         {
             nextAttempt = now + 16;
             return;

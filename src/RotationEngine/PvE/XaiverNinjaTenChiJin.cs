@@ -41,6 +41,16 @@ public static class XaiverNinjaTenChiJin
         bool statusActive, float? cooldown) =>
         statusActive || awaitingStatus || routeEnabled && (nativeReady || cooldown is > 0 and <= 2.5f);
 
+    public static bool PrioritizeOpening(bool openerEnabled, long elapsedMilliseconds, float personalBurstSeconds) =>
+        openerEnabled && elapsedMilliseconds is >= 0 and <= 23_000 &&
+        float.IsFinite(personalBurstSeconds) && personalBurstSeconds >= 3.25f;
+
+    // The opener may wait for a confirmed personal debuff, but must not defer TCJ to the next minute.
+    public static bool AllowUnalignedAfterOpeningDelay(bool openerEnabled, long elapsedMilliseconds,
+        float? strikeRecast, bool strikeSetupPossible) =>
+        openerEnabled && elapsedMilliseconds is >= 18_000 and <= 28_000 &&
+        !strikeSetupPossible && (strikeRecast is null || strikeRecast > 8);
+
     public static bool CanStart(int level, bool mudraActive, bool kassatsu, bool area, bool canAlign,
         float targetDistance, float burstSeconds, float? strikeRecast) =>
         level >= 70 && !mudraActive && !kassatsu && float.IsFinite(targetDistance) &&

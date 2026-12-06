@@ -652,7 +652,7 @@ internal sealed class StatusWindow : Window
             Plugin.TeachingSuggestion.Clear();
             configuration.Save();
         }
-        ImGui.TextWrapped("在 PvE 戰鬥中，純手打、插件自動或手動選敵時，遊戲熱鍵列都會亮出建議技能。這個開關只管顯示，不影響循環是否代按。");
+        ImGui.TextWrapped("在 PvE 選取敵人後，開戰前就會高亮第一招；純手打、自動或手動選敵時，也會接著提示。這個開關只管顯示，不影響循環是否代按。");
 
         var color = ImGui.ColorConvertU32ToFloat4(XaiverHotbarTeachingPolicy.SafeColor(configuration.TeachingHighlightColor));
         if (ImGui.ColorEdit4("高亮顏色##XaiverTeaching", ref color, ImGuiColorEditFlags.AlphaBar))

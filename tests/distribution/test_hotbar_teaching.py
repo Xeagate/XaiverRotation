@@ -21,9 +21,17 @@ class HotbarTeaching(unittest.TestCase):
         preview = (ROOT / "XaiverTeachingPreview.cs").read_text()
         self.assertIn("Plugin.RunTeachingProbe(", preview)
         self.assertIn("finally { teachingProbeOnly = previous; }", plugin)
-        self.assertIn("if (teachingProbeOnly) return true;", plugin)
-        self.assertIn("TeachingSuggestion.Observe(entry.Row, entry.Name, entry.Tick)", plugin)
-        self.assertIn("active ? autoRotation.ActiveJob : teachingPreview.Job", plugin)
+        block = plugin.split("internal static bool TrainingBlocksSubmission", 1)[1].split("internal static void ClearActionHints", 1)[0]
+        probe = block.split("if (teachingProbeOnly)", 1)[1].split("NextAction.Observe", 1)[0]
+        self.assertIn("TeachingPreviewSuggestion.Observe", probe)
+        self.assertLess(probe.index("return true;"), probe.index("TeachingSuggestion.Observe"))
+        accepted = plugin.split("new(onAccepted: entry =>", 1)[1].split("});", 1)[0]
+        self.assertIn("TeachingSuggestion.Clear()", accepted)
+        self.assertIn("TeachingPreviewSuggestion.Clear()", accepted)
+        self.assertNotIn("TeachingSuggestion.Observe", accepted)
+        self.assertIn("TeachingTargetId(inCombat)", plugin)
+        self.assertIn("manager->LastHandledActionSequence", preview)
+        self.assertIn("XaiverTeachingForecast.Run", preview)
         for forbidden in ("UseAction", "TargetManager.Target =", "autoRotation.Start"):
             self.assertNotIn(forbidden, preview)
 
@@ -33,7 +41,7 @@ class HotbarTeaching(unittest.TestCase):
                       "ApparentSlotType", "MatchesAction",
                       "GetAdjustedActionId", "Visible(&icon->AtkResNode)", "draw.AddRect"):
             self.assertIn(token, draw)
-        for forbidden in ("UseAction", "PulseActionBarSlot", "IsItemClicked", "SetPosition", "ProcessCommand"):
+        for forbidden in ("UseAction", "IsItemClicked", "SetPosition", "ProcessCommand"):
             self.assertNotIn(forbidden, draw)
 
     def test_renderer_uses_live_page_and_expanded_cross_side(self):
@@ -45,3 +53,39 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("hotbar.Slots[slotIndex]", draw)
         self.assertNotIn("bar.Index", draw)
         self.assertNotIn("hotbar.Slots[i]", draw)
+
+    def test_teaching_first_action_while_waiting_for_combat(self):
+        plugin = (ROOT / "Plugin.cs").read_text()
+        preview = (ROOT / "XaiverTeachingPreview.cs").read_text()
+        target = (ROOT / "PvE/XaiverPveTarget.cs").read_text()
+        mch = (ROOT / "PvE/MachinistAutoRotation.cs").read_text()
+        self.assertIn("TeachingTargetId(inCombat)", plugin)
+        self.assertIn("XaiverPveTarget.IsTeachingTarget(current)", plugin)
+        self.assertIn("key.InCombat == inCombat", preview)
+        self.assertIn("!inCombat || kind != XaiverPveAdapterKind.Healer", preview)
+        self.assertIn("IsAttackable(IBattleNpc enemy) => IsEnemy(enemy, true)", target)
+        self.assertIn("IsTeachingTarget(IBattleNpc enemy) => IsEnemy(enemy, false)", target)
+        self.assertIn("!Plugin.IsTeachingProbe && !Plugin.TryClaimMachinistOpener", mch)
+
+    def test_teaching_stroke_uses_the_button_frame_before_the_icon(self):
+        draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        self.assertLess(draw.index("TryReadBounds(cell.IconFrame"), draw.index("TryReadBounds(node"))
+        self.assertIn("node->GetBounds(&bounds)", draw)
+        self.assertEqual(draw.count("draw.AddRect("), 1)
+
+    def test_skill_press_animates_only_accepted_actions(self):
+        draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        self.assertIn("Random.Shared.Next(2, 4)", draw)
+        self.assertIn("Random.Shared.Next(100, 201)", draw)
+        self.assertIn("nativeBar->PulseActionBarSlot(i)", draw)
+        self.assertIn("if (!entry.IsItem && ShowsSkillPressFeedback)", plugin)
+        self.assertNotIn("UseAction", draw)
+
+    def test_lookahead_uses_read_only_native_cooldown_checks(self):
+        forecast = (ROOT / "XaiverTeachingForecast.cs").read_text()
+        self.assertIn("primary != sharedGroup && secondary != sharedGroup", forecast)
+        self.assertIn("GetRecastGroupDetail(specific)", forecast)
+        self.assertIn("GetActionStatus(ActionType.Action, row, target, false)", forecast)
+        self.assertIn("finally { (active, sharedGroup) = prior; }", forecast)
+        self.assertNotIn("UseAction", forecast)

@@ -17,6 +17,19 @@ public static class XaiverDragoonPolicy
                _ => false
            });
 
+    public static float ActionLock(string? name) => name switch
+    {
+        "Stardiver" => 1.25f,
+        "Dragonfire Dive" => 0.95f,
+        "Jump" or "High Jump" => 0.85f,
+        _ => XaiverWeaveBudget.DefaultAbilityLockSeconds,
+    };
+
+    public static bool CanLeap(bool disabled, bool enabled, float distance, int used,
+        float remaining, bool shortGcd, float animationLock, string name) =>
+        !disabled && enabled && float.IsFinite(distance) && distance <= 3.5f &&
+        XaiverWeaveBudget.CanWeave(used, remaining, shortGcd, animationLock, ActionLock(name));
+
     public const uint PowerSurge = 2720;
     public const uint LegacyPowerSurge = 120;
     public const uint ChaosThrust = 118;

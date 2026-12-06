@@ -37,7 +37,12 @@ internal static class XaiverPveTarget
         return true;
     }
 
-    internal static bool IsAttackable(IBattleNpc enemy)
+    internal static bool IsAttackable(IBattleNpc enemy) => IsEnemy(enemy, true);
+
+    // Teaching can inspect a selected enemy before the pull; attack paths still require combat.
+    internal static bool IsTeachingTarget(IBattleNpc enemy) => IsEnemy(enemy, false);
+
+    private static bool IsEnemy(IBattleNpc enemy, bool requireCombat)
     {
         var flags = enemy.StatusFlags;
         if ((flags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
@@ -45,7 +50,7 @@ internal static class XaiverPveTarget
         var flagged = (flags & StatusFlags.Hostile) != 0;
         var classified = !flagged && IsNativeEnemy(enemy);
         return XaiverPveTargetPolicy.Allows(Plugin.ClientState.IsLoggedIn, Plugin.ClientState.IsPvP,
-            Plugin.Condition[ConditionFlag.InCombat], Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 },
+            !requireCombat || Plugin.Condition[ConditionFlag.InCombat], Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 },
             enemy.CurrentHp > 0 && enemy.IsTargetable, flagged, classified);
     }
 

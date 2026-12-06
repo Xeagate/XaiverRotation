@@ -279,7 +279,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var observedReaper = reaperTiming ? Plugin.JobGauges.Get<RPRGauge>() : null;
         var activeShroudPoll = observedReaper is { LemureShroud: > 0 } ||
             observedReaper is { EnshroudedTimeRemaining: > 0 };
-        if (now < nextAttempt)
+        if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var viperTiming = job == 41;
         var ninjaTiming = job == 30;
@@ -290,7 +290,7 @@ internal sealed class MeleeAutoRotation : IRotation
         if (reaperTiming) nextAttempt = now + (activeShroudPoll
             ? XaiverReaperPolicy.ShroudPollMilliseconds : XaiverReaperPolicy.CandidatePollMilliseconds);
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0 ||
+        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             if (m != null) ForecastPosition(m, actor, target, now);
@@ -445,7 +445,7 @@ internal sealed class MeleeAutoRotation : IRotation
 
         var firstName = gcdStarter;
         var referenceId = rows[firstName];
-        bool gcd = !m->IsRecastTimerActive(ActionType.Action, referenceId);
+        bool gcd = XaiverTeachingForecast.NextGcd(m, referenceId) || !m->IsRecastTimerActive(ActionType.Action, referenceId);
         var baseCycle = gcd ? 0 : m->GetRecastTime(ActionType.Action, referenceId);
         var remaining = gcd ? 0 : baseCycle - m->GetRecastTimeElapsed(ActionType.Action, referenceId);
         if (!float.IsFinite(remaining)) return;
@@ -463,7 +463,7 @@ internal sealed class MeleeAutoRotation : IRotation
             {
                 // Preserve both native gates. In particular a ready base combo row
                 // isn't a free weaponskill during a special Reaping/Generation recast.
-                gcd = false;
+                if (!XaiverTeachingForecast.Active) gcd = false;
                 // Ninja's verified ninjutsu rows share group 58 with Spinning Edge.
                 // Read the accepted row's actual cycle instead of its 2.5s proxy.
                 remaining = recentNinjutsu && time <= 1.75f ? extra : Math.Max(remaining, extra);
@@ -713,7 +713,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 bool DragoonOption(XaiverMeleeQuickOption option) => (drgQuick & option) != 0;
                 var dragoon120 = !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var dragoon60 = !DragoonOption(XaiverMeleeQuickOption.No60);
-                var dragoonLeaps = !DragoonOption(XaiverMeleeQuickOption.NoDash);
+                var noDragoonLeaps = DragoonOption(XaiverMeleeQuickOption.NoDash);
                 var dragoonStraight = DragoonOption(XaiverMeleeQuickOption.Straight);
                 var dragoonBlossom = DragoonOption(XaiverMeleeQuickOption.Blossom) && !dragoonStraight;
                 var dragoonDualDot = !dragoonStraight && !dragoonBlossom && DragoonOption(XaiverMeleeQuickOption.DualDot) &&
@@ -731,6 +731,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 var starcrossSeconds = Remaining(XaiverDragoonPolicy.StarcrossReady);
                 var riseSeconds = Remaining(XaiverDragoonPolicy.DragonsFlight);
                 var nastrondSeconds = Remaining(XaiverDragoonPolicy.NastrondReady);
+                ActionChoice ReadyStarcross() => First(Target("Starcross"),
+                    Target("Stardiver", "Starcross") is { Name: "Starcross" } star ? star : default);
+                ActionChoice ReadyRise() => First(Target("Rise of the Dragon"),
+                    Target("Dragonfire Dive", "Rise of the Dragon") is { Name: "Rise of the Dragon" } rise ? rise : default);
                 ActionChoice UrgentProc(ActionChoice star, ActionChoice rise, ActionChoice nastrond, ActionChoice mirage) =>
                     XaiverDragoonPolicy.EarliestExpiringFollowup(dragoonGcd,
                         [star.IsValid ? starcrossSeconds : 0, rise.IsValid ? riseSeconds : 0,
@@ -746,8 +750,10 @@ internal sealed class MeleeAutoRotation : IRotation
                             XaiverDragoonPolicy.MayUseRangedProc(name, seconds, distance, engaged)
                                 ? Target(name) : default;
                         // Consume only observed non-displacing follow-ups; do not initiate long leaps.
-                        var rangedStar = Proc("Starcross", starcrossSeconds);
-                        var rangedRise = Proc("Rise of the Dragon", riseSeconds);
+                        var rangedStar = XaiverDragoonPolicy.MayUseRangedProc("Starcross", starcrossSeconds, distance, engaged)
+                            ? ReadyStarcross() : default;
+                        var rangedRise = XaiverDragoonPolicy.MayUseRangedProc("Rise of the Dragon", riseSeconds, distance, engaged)
+                            ? ReadyRise() : default;
                         var rangedNastrond = XaiverDragoonPolicy.MayUseRangedProc("Nastrond", nastrondSeconds, distance, engaged)
                             ? ReadyNastrond() : default;
                         var rangedMirage = Proc("Mirage Dive", diveSeconds);
@@ -851,8 +857,8 @@ internal sealed class MeleeAutoRotation : IRotation
                         Remaining(XaiverDragoonPolicy.LanceCharge) > 0 ||
                         Remaining(XaiverDragoonPolicy.BattleLitany) > 0;
                     var mirage = diveSeconds > 0 ? Target("Mirage Dive") : default;
-                    var starcross = starcrossSeconds > 0 ? Target("Starcross") : default;
-                    var rise = riseSeconds > 0 ? Target("Rise of the Dragon") : default;
+                    var starcross = starcrossSeconds > 0 ? ReadyStarcross() : default;
+                    var rise = riseSeconds > 0 ? ReadyRise() : default;
                     var nastrond = nastrondSeconds > 0 ? ReadyNastrond() : default;
                     var focusNext = nextDragoonGcd.Name is "Raiden Thrust" or "Draconian Fury";
                     var focusSpend = XaiverDragoonPolicy.ShouldSpendFocus(dragoon.FirstmindsFocusCount,
@@ -863,9 +869,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     // follow-ups or a full stack resource, and at most the final small part of a cooldown.
                     var litanyLeft = dragoon120 ? CooldownLeft("Battle Litany") : null;
                     var holdEvenSetup = DragoonOption(XaiverMeleeQuickOption.Align120) && litanyLeft is > 0 and <= 6;
-                    // The opted-in dive stays inside melee range and reserves an extra-wide weave.
-                    var canDragoonLeap = dragoonLeaps && distance <= 3.5f &&
-                        XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, m->AnimationLock, 1.25f);
+                    // Reserve the first fitting weave for ready dives before ordinary proc spending.
+                    ActionChoice Leap(string name, XaiverMeleeQuickOption option) =>
+                        XaiverDragoonPolicy.CanLeap(noDragoonLeaps, DragoonOption(option),
+                            distance, weavesUsed, remaining, shortGcd, m->AnimationLock, name)
+                            ? Target(name) : default;
+                    var stardiver = dragoon60 && dragoon.LOTDTimer > 0
+                        ? Leap("Stardiver", XaiverMeleeQuickOption.Stardiver) : default;
+                    var dragonfire = dragoon120 && !powerSurgeNext && !holdEvenSetup
+                        ? Leap("Dragonfire Dive", XaiverMeleeQuickOption.Dragonfire) : default;
                     action = First(
                         UrgentProc(starcross, rise, nastrond, mirage),
                         focusNext ? focusSpend : default,
@@ -876,11 +888,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverDragoonPolicy.MayUseLifeSurge(nextDragoonGcd.Name, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)
                             ? Around("Life Surge") : default,
                         dragoon60 && !powerSurgeNext && !holdEvenSetup ? Target("Geirskogul") : default,
-                        nastrond, starcross, rise,
-                        dragoon60 && canDragoonLeap && dragoon.LOTDTimer > 0 && DragoonOption(XaiverMeleeQuickOption.Stardiver)
-                            ? Target("Stardiver") : default,
-                        dragoon120 && canDragoonLeap && !powerSurgeNext && !holdEvenSetup &&
-                            DragoonOption(XaiverMeleeQuickOption.Dragonfire) ? Target("Dragonfire Dive") : default,
+                        stardiver, dragonfire, nastrond, starcross, rise,
                         focusSpend, mirage,
                         DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump") : default);
                 }
@@ -1008,14 +1016,19 @@ internal sealed class MeleeAutoRotation : IRotation
                 var useTcjArea = area && distance <= XaiverNinjaTenChiJin.DotonDistance &&
                     Remaining(XaiverNinjaTenChiJin.DotonStatus) <= 0 && CanTenChiJinRoute(true);
                 selectedTcjArea = useTcjArea;
-                var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && ninja120 &&
+                var openingElapsed = ninjaOpenedAt < 0 ? -1 : now - ninjaOpenedAt;
+                var tcjOpeningPriority = XaiverNinjaTenChiJin.PrioritizeOpening(opener, openingElapsed, ninjaBurst);
+                var tcjAlign = canAlignStrike || trick.IsValid && shadowForTarget;
+                var allowTcjFallback = XaiverNinjaTenChiJin.AllowUnalignedAfterOpeningDelay(
+                    opener, openingElapsed, trickLeft, setupSuiton || shadowForTarget || waitingForStrikeEffect);
+                var startTcj = weave && !holdTcjForKassatsu && (!setupSuiton || tcjOpeningPriority) && ninja120 &&
                     XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(mudraPressure, ninjaBurst,
                         shadowForTarget, trickRecastActive ? trickLeft : 0) &&
                     !(waitingForStrikeEffect && ninjaBurst <= 0) &&
                     !(canAlignStrike && shadowForTarget && !trickRecastActive) &&
                     (useTcjArea || CanTenChiJinRoute(false)) &&
                     XaiverNinjaTenChiJin.CanStart(actor.Level, manualMudra, kassatsuActive, area,
-                        canAlignStrike || trick.IsValid && shadowForTarget,
+                        tcjAlign && !allowTcjFallback && !tcjOpeningPriority,
                         distance, ninjaBurst, trickLeft)
                     ? Around("Ten Chi Jin") : default;
                 var tenriSeconds = Remaining(XaiverNinjaTenChiJin.FinishStatus);
@@ -1137,6 +1150,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsu, openingTeam,
                         canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
+                        tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
+                        tcjOpeningPriority ? startTcj : default,
                         TrueNorthFor(ninjaComboNext), spendBeforeMeisui, meisui,
                         spendBeforeMug ? ninkiSpend : dokumori, endingBurst ? spendInBurst : default, finishTcj,
                         startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
@@ -1840,7 +1855,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
         }
         // Jump-style attacks need extra headroom rather than assuming the normal weave lock.
-        float actionLock = action.Name is "Jump" or "High Jump" ? 0.85f : 0.65f;
+        var actionLock = XaiverDragoonPolicy.ActionLock(action.Name);
         var pairedViperAction = pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0;
         var nativeWeave = weave || pairedViperAction;
         if (action.IsValid && (gcd || nativeWeave && XaiverWeaveBudget.CanWeave(weavesUsed, remaining,
@@ -2024,7 +2039,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private unsafe ActionChoice Ready(ActionManager* m, ulong target, string name, string[] upgrades)
     {
         var action = Resolve(m, name, upgrades);
-        return action.IsValid && XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0
+        return action.IsValid && (XaiverTeachingForecast.Ready(m, action.Id, target) ||
+            XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0)
             ? action with { Target = target } : default;
     }
 

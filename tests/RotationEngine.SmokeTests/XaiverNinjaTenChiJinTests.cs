@@ -149,6 +149,14 @@ internal static class XaiverNinjaTenChiJinTests
             Tcj.HoldForKassatsu(true, false, false, false, 59))
             throw new Exception("Choose Kassatsu first, confirm its proc, complete its Ninjutsu, and don't hold TCJ for a disabled or far cooldown.");
 
+        if (!Tcj.PrioritizeOpening(true, 9500, 11) || !Tcj.PrioritizeOpening(true, 13_000, 3.25f) ||
+            Tcj.PrioritizeOpening(true, 9500, 0) || Tcj.PrioritizeOpening(true, 47_000, 12) ||
+            Tcj.PrioritizeOpening(false, 9500, 11) ||
+            !Tcj.AllowUnalignedAfterOpeningDelay(true, 20_000, null, false) ||
+            Tcj.AllowUnalignedAfterOpeningDelay(true, 21_000, 4, false) ||
+            Tcj.AllowUnalignedAfterOpeningDelay(true, 21_000, null, true))
+            throw new Exception("Do not spend TCJ before the personal burst, or defer indefinitely if setup cannot occur.");
+
         if (!Tcj.CanStart(100, false, false, false, true, 16, 9, 45) ||
             !Tcj.CanStart(70, false, false, true, true, 3, 0, null) ||
             Tcj.CanStart(69, false, false, true, true, 3, 0, null) ||

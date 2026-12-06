@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -199,11 +200,11 @@ internal sealed class MachinistAutoRotation : IRotation
         }
 
         var now = Environment.TickCount64;
-        if (now < nextAttempt)
+        if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var manager = ActionManager.Instance();
         if (manager == null || manager->ActionQueued ||
-            !float.IsFinite(manager->AnimationLock) || manager->AnimationLock > 0)
+            !float.IsFinite(manager->AnimationLock) || (manager->AnimationLock > 0 && !XaiverTeachingForecast.Active))
         {
             // A 100 ms retry here can consume nearly all of the single short weave after the lock clears.
             nextAttempt = now + 16;
@@ -248,7 +249,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 skills.TryGetValue("Air Anchor", out var openingAir) && Plugin.AllowsSkill(openingAir)
                     ? ReadWeaponToolRecast(manager, openingAir) : null);
             if (openerStep != XaiverMachinistOpener.Done &&
-                !Plugin.TryClaimMachinistOpener(player.GameObjectId, now))
+                !Plugin.IsTeachingProbe && !Plugin.TryClaimMachinistOpener(player.GameObjectId, now))
                 openerStep = XaiverMachinistOpener.Done;
         }
         if (wildfireRemaining > 0)
@@ -263,7 +264,8 @@ internal sealed class MachinistAutoRotation : IRotation
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
         var robotWindow = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfire :
             XaiverBurstWindow.Forecast(level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null, 0);
-        var opening = !UseAreaTools && !repeatingBurst && now - startedAt <= 20_000;
+        var beforePullPreview = Plugin.IsTeachingProbe && !Plugin.Condition[ConditionFlag.InCombat];
+        var opening = !UseAreaTools && !repeatingBurst && (beforePullPreview || now - startedAt <= 20_000);
         if (!opening || gauge.IsOverheated || wildfireRemaining > 0)
             openerStep = XaiverMachinistOpener.Done;
         if (queenPendingUntil != 0 && gauge.IsRobotActive) queenPendingUntil = 0;
@@ -371,7 +373,7 @@ internal sealed class MachinistAutoRotation : IRotation
             BurstStatus += $"・雙超荷 {doubleBurst.Confirmed}/2";
         if (partyBuffSeconds > 0)
             BurstStatus += $" 團隊增益最長剩 {partyBuffSeconds:F1} 秒。";
-        if (gcdActive)
+        if (gcdActive && !XaiverTeachingForecast.NextGcd(manager, adjustedSplit))
         {
             var cycle = currentCycle;
             var elapsed = currentElapsed;
@@ -550,6 +552,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 openingSawUsed = true;
                 return true;
             }
+            if (Plugin.IsTeachingProbe && Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
+                return true;
             if (Plugin.IsTraining &&
                 Plugin.TrainingHint.Read(Environment.TickCount64) is { Row: ChainSawRow } hint && hint.Tick >= now)
                 return true;
@@ -562,6 +566,8 @@ internal sealed class MachinistAutoRotation : IRotation
             XaiverMachinistOpener.Excavator => TrySawTool(manager, level, XaiverMachinistSawForm.Excavator),
             _ => false
         };
+        if (Plugin.IsTeachingProbe && Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
+            return true;
         if (openerStep == XaiverMachinistOpener.Excavator)
         {
             if (accepted) openerExcavatorAt = now;
@@ -1156,6 +1162,7 @@ internal sealed class MachinistAutoRotation : IRotation
         var action = ResolveAction(manager, baseName, upgradeName, requiredRow);
         if (action == 0)
             return 0;
+        if (XaiverTeachingForecast.Ready(manager, action, target)) return action;
         if (charged ? manager->GetCurrentCharges(action) == 0 : manager->IsRecastTimerActive(ActionType.Action, action))
             return 0;
         return manager->GetActionStatus(ActionType.Action, action, target, !charged) == 0 ? action : 0;

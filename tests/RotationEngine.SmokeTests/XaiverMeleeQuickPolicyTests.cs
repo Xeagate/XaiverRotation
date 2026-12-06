@@ -56,7 +56,9 @@ internal static class XaiverMeleeQuickPolicyTests
         var settings = new Dictionary<uint, XaiverMeleeQuickOption>();
         var ninjaDefaults = XaiverMeleeQuickPolicy.Selected(30, settings);
         if (!ninjaDefaults.Has(Bunshin) || !ninjaDefaults.Has(NoOvercap) || ninjaDefaults.Has(No120) ||
-            !XaiverMeleeQuickPolicy.Selected(22, settings).Has(NoDash) ||
+            XaiverMeleeQuickPolicy.Selected(22, settings).Has(NoDash) ||
+            !XaiverMeleeQuickPolicy.Selected(22, settings).Has(Dragonfire) ||
+            !XaiverMeleeQuickPolicy.Selected(22, settings).Has(Stardiver) ||
             !XaiverMeleeQuickPolicy.Selected(39, settings).Has(Enshroud) ||
             !XaiverMeleeQuickPolicy.Selected(20, settings).Has(Blitz))
             throw new Exception("New options must preserve existing choices before the user sets an override.");
@@ -75,6 +77,9 @@ internal static class XaiverMeleeQuickPolicyTests
             XaiverPveActionIdentity.Resolve(4262, 20, 21, false, false) != "Form Shift" ||
             XaiverPveActionIdentity.Resolve(4262, 20, 21, true, false) is not null)
             throw new Exception("Monk preparation must match the exact PvE row and stay out of combat.");
+        settings[22] = NoDash | Stardiver;
+        if (XaiverMeleeQuickPolicy.Selected(22, settings) != (NoDash | Stardiver))
+            throw new Exception("An explicit movement restriction must survive the default change.");
         settings[30] = None;
         if (XaiverMeleeQuickPolicy.Selected(30, settings) != None ||
             XaiverMeleeQuickPolicy.Selected(39, settings) == None)

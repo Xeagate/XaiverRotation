@@ -47,7 +47,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn('Around("Kassatsu")', start)
         for former_gate in ("shadowWalker", "mudraPressure", "ninjaBurst", "kassatsuWindow", "trickRecast"):
             self.assertNotIn(former_gate, start)
-        self.assertIn("var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && ninja120", ninja)
+        self.assertIn("var startTcj = weave && !holdTcjForKassatsu && (!setupSuiton || tcjOpeningPriority) && ninja120", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("(!kassatsuActive || powered)", ninja)
         self.assertIn("m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0", ninja)

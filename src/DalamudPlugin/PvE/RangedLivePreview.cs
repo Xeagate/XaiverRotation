@@ -46,7 +46,7 @@ internal sealed class RangedLivePreview
             return;
         }
 
-        if (!Plugin.Condition[ConditionFlag.InCombat] ||
+        if ((!Plugin.Condition[ConditionFlag.InCombat] && !Plugin.IsTeachingProbe) ||
             (automatic ? explicitTarget : Plugin.TargetManager.Target) is not IBattleNpc { IsTargetable: true, CurrentHp: > 0 } enemy)
         {
             Clear("請進入 PvE 戰鬥並選取存活的目標。");
@@ -70,6 +70,12 @@ internal sealed class RangedLivePreview
         }
 
         var catalog = Catalog(job);
+        if (XaiverTeachingForecast.Active)
+        {
+            var reference = job == Bard ? Resolve(manager, catalog, "Heavy Shot", "Burst Shot") :
+                Resolve(manager, catalog, "Cascade");
+            if (!XaiverTeachingForecast.NextGcd(manager, reference)) return;
+        }
 
         if (job == Bard)
             ReadBard(manager, catalog, enemy, area, player.Level, player.EntityId, automatic);
@@ -523,7 +529,8 @@ internal sealed class RangedLivePreview
         if (!actions.TryGetValue(parentName, out var parent) || !actions.TryGetValue(procName, out var proc) ||
             !Plugin.AllowsSkill(parent, proc) ||
             (requiresReplacement && manager->GetAdjustedActionId(parent) != proc) ||
-            manager->GetActionStatus(ActionType.Action, proc, target) != 0)
+            (manager->GetActionStatus(ActionType.Action, proc, target) != 0 &&
+             !XaiverTeachingForecast.Ready(manager, proc, target)))
             return null;
         return new Candidate(proc, target, procName, false);
     }
@@ -553,6 +560,7 @@ internal sealed class RangedLivePreview
     {
         // The standard native result is authoritative even if the charge counter lags.
         // A verified partial charge can ignore only recast, never targeting or other game checks.
+        if (XaiverTeachingForecast.Ready(manager, row, target)) return true;
         return XaiverLiveDiagnostics.Ready(row, manager->GetActionStatus(ActionType.Action, row, target) == 0 ||
             (charged && manager->GetCurrentCharges(row) > 0 &&
              manager->GetActionStatus(ActionType.Action, row, target, false) == 0));
@@ -596,6 +604,7 @@ internal sealed class RangedLivePreview
     private static unsafe (bool Gcd, bool Weave, float Remaining, bool Short) GetWindow(
         ActionManager* manager, Dictionary<string, uint> actions, params string[] names)
     {
+        if (XaiverTeachingForecast.Active) return (true, false, 0, false);
         if (manager->ActionQueued || !float.IsFinite(manager->AnimationLock) || manager->AnimationLock > 0)
             return (false, false, 0, true);
         var reference = Resolve(manager, actions, names);
@@ -616,7 +625,8 @@ internal sealed class RangedLivePreview
             row.ClassJobCategory.RowId != DancerCategory || XaiverLocalActionRows.Key(row) != name ||
             !XaiverRangedAutoPolicy.IsDancerStepRow(rowId, name))
             return null;
-        return manager->GetActionStatus(ActionType.Action, rowId, NoExplicitTarget) == 0
+        return (manager->GetActionStatus(ActionType.Action, rowId, NoExplicitTarget) == 0 ||
+            XaiverTeachingForecast.Ready(manager, rowId, NoExplicitTarget))
             ? new Candidate(rowId, NoExplicitTarget, name, false) : null;
     }
 
