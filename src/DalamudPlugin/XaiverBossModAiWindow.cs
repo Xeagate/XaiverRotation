@@ -96,7 +96,9 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             ImGui.SameLine();
             if (ImGui.Button("清除戰鬥預設"))
                 Result(bossMod.TrySetPanelPreset(""), "已清除戰鬥預設。");
-            ImGui.TextWrapped("使用 Xaiver 控制身位時請留空。選擇預設可能使 BossModReborn 依該預設使用技能。");
+            ImGui.TextWrapped("使用 Xaiver 控制身位時請留空。");
+            ImGui.Spacing();
+            ImGui.TextWrapped("選擇預設可能使 BossModReborn 依該預設使用技能。");
 
             ImGui.Separator();
             ImGui.TextUnformatted("快速設定");
@@ -107,7 +109,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             Flag("手動選擇目標", "ManualTarget");
             var positionalsUsed = !full || Read("FollowTarget") == "True";
             Choice("指定身位", "DesiredPositional", PositionValues, PositionLabels, positionalsUsed);
-            Flag("使用 Rotation Solver Reborn 的身位", "FollowRSRDesiredPositional", positionalsUsed);
+            Flag("使用 Xaiver Rotation 身位", "FollowRSRDesiredPositional", positionalsUsed);
 
             if (ImGui.CollapsingHeader("距離與移動時機"))
             {

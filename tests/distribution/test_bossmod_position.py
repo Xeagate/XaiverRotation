@@ -74,3 +74,12 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(ui.index('ImGui.Button("BossMod AI"'), ui.index("DrawSidebarFooter();"))
         self.assertIn("statusWindow.ToggleBossModAi = () => bossModAiWindow.Toggle();", plugin)
         self.assertIn("if (activeBossModAiWindow is { } window) window.IsOpen = true;", plugin)
+
+
+    def test_positional_toggle_copy_changes_without_changing_the_bossmod_setting(self):
+        panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
+        self.assertIn('Flag("使用 Xaiver Rotation 身位", "FollowRSRDesiredPositional", positionalsUsed);', panel)
+        self.assertNotIn("使用 Rotation Solver Reborn 的身位", panel)
+        first = 'ImGui.TextWrapped("使用 Xaiver 控制身位時請留空。");'
+        second = 'ImGui.TextWrapped("選擇預設可能使 BossModReborn 依該預設使用技能。");'
+        self.assertIn("ImGui.Spacing();", panel.split(first, 1)[1].split(second, 1)[0])
