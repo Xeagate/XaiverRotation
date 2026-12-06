@@ -17,7 +17,7 @@ class JobCombatWindow(unittest.TestCase):
         framework_update = plugin.split("private void OnFrameworkUpdate", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
         # Window visibility may gate read-only positional previews, never rotation lifecycle.
         off_branch, enabled_branch = framework_update.split("if (!RotationControlsVisible", 1)
-        self.assertEqual(off_branch.count("jobCombatOptionsWindow"), 1)
+        self.assertIn("((jobCombatOptionsWindow.IsOpen && WantsPositionalForecast", off_branch)
         self.assertIn("jobCombatOptionsWindow.IsOpen", off_branch)
         self.assertIn("ManualPositionalHint.Observe", off_branch)
         rotation_branch, display_branch = enabled_branch.split("private void UpdatePositionalDisplayFallback", 1)
@@ -155,7 +155,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertNotIn("StartRotation(", restore)
         self.assertNotIn("Configuration.Save()", restore)
         draw = plugin.split("private void DrawWindows()", 1)[1]
-        self.assertLess(draw.index("RestoreFloatingWindowsForJob();"), draw.index("if (!statusWindow.IsOpen"))
+        self.assertLess(draw.index("RestoreFloatingWindowsForJob();"), draw.index("if (!bossModAiWindow.IsOpen"))
 
     def test_sidebar_positions_job_badge_and_footer_without_moving_controls(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
@@ -253,3 +253,13 @@ class JobCombatWindow(unittest.TestCase):
             "ShortcutsPage", "DiagnosticsPage", "AppearancePage",
         ])
         self.assertEqual(menu.count("foreach (var i in SidebarOrder)"), 2)
+
+
+    def test_active_footer_height_uses_the_same_strings_and_wrap_as_rendering(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text()
+        self.assertIn('yield return ($"AI身位：{Plugin.BossModPositionStatus}", false)', ui)
+        self.assertIn("controls.FooterHeight(rotation, configuration)", ui)
+        self.assertIn("ImGui.CalcTextSize(footer.Text, false, wrap).Y", ui)
+        self.assertIn("FooterText(runtime, configuration, overlay: !asCheckboxes)", ui)
+        self.assertIn("ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + FooterWrapWidth())", ui)
+        self.assertIn("fit.ShouldFit(row, minimum)", ui)

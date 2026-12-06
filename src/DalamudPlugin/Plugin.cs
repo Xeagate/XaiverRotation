@@ -192,15 +192,20 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool WantsPositionalForecast(uint job) =>
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
     internal static string BossModPositionStatus => activeBossModPosition?.Status ?? "未連線";
-    internal static bool BossModPositionInstalled => activeBossModPosition?.Installed == true;
-    internal static void ToggleBossModAiWindow()
+    internal static void OpenBossModAiWindow()
     {
-        if (BossModPositionInstalled && CommandManager.Commands.ContainsKey("/bmrai"))
-            CommandManager.ProcessCommand("/bmrai ui");
+        if (activeBossModAiWindow is { } window) window.IsOpen = true;
+    }
+
+    internal static bool SendBossModAiCommand(string command)
+    {
+        if (ClientState.IsPvP || activeBossModPosition?.Installed != true ||
+            !CommandManager.Commands.ContainsKey("/bmrai")) return false;
+        return CommandManager.ProcessCommand($"/bmrai {command}");
     }
 
     internal static bool BossModPositionRequested(uint job, ulong target) =>
-        !IsTraining && !ClientState.IsPvP && !TimelineExecutor.Active &&
+        activeBossModPosition?.CanHandleMovement == true && !IsTraining && !ClientState.IsPvP && !TimelineExecutor.Active &&
         !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn && Condition[ConditionFlag.InCombat] &&
         TargetManager.Target?.GameObjectId == target &&
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.BossModPosition);
@@ -254,6 +259,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly XaiverAppearance appearance;
     private readonly XaiverBossModPositionBridge bossModPosition;
     private static XaiverBossModPositionBridge? activeBossModPosition;
+    private static XaiverBossModAiWindow? activeBossModAiWindow;
+    private readonly XaiverBossModAiWindow bossModAiWindow;
     private bool bossModObservationAllowed;
     private readonly (string Path, int Index)? preferredUiFont;
     private IFontHandle uiFont;
@@ -273,6 +280,7 @@ public sealed class Plugin : IDalamudPlugin
     private uint lastFloatingJob;
     private readonly CombatAutoRotation autoRotation = new();
     private readonly XaiverTeachingPreview teachingPreview = new();
+    private readonly ReaperPreparation reaperPreparation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
     private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
@@ -296,6 +304,8 @@ public sealed class Plugin : IDalamudPlugin
         uiFont = CreateUiFont(requestedTextScale);
         combatOptionsFont = CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale);
         appearance = new XaiverAppearance();
+        bossModAiWindow = new XaiverBossModAiWindow(bossModPosition, appearance, Configuration);
+        activeBossModAiWindow = bossModAiWindow;
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance);
         settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
@@ -325,6 +335,7 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow.HudVisible = () => actionHud.IsOpen;
         settingsWindow.ChangeControlVisible = visible => controlWindow.IsOpen = visible;
         settingsWindow.ControlVisible = () => controlWindow.IsOpen;
+        windowSystem.AddWindow(bossModAiWindow);
         windowSystem.AddWindow(actionHud);
         windowSystem.AddWindow(actionTimeline);
         windowSystem.AddWindow(floatingControl);
@@ -374,6 +385,7 @@ public sealed class Plugin : IDalamudPlugin
         manualMacroQueue.Dispose();
         Framework.Update -= OnFrameworkUpdate;
         if (ReferenceEquals(activeBossModPosition, bossModPosition)) activeBossModPosition = null;
+        if (ReferenceEquals(activeBossModAiWindow, bossModAiWindow)) activeBossModAiWindow = null;
         bossModPosition.Dispose();
         DutyState.DutyWiped -= dutyWipeHandler;
         DutyState.DutyCompleted -= dutyCompletedHandler;
@@ -457,7 +469,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         RestoreFloatingWindowsForJob();
         DrawTeachingHotbars();
-        if (!statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
+        if (!bossModAiWindow.IsOpen && !statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
             return;
 
         RefreshUiFont();
@@ -474,6 +486,7 @@ public sealed class Plugin : IDalamudPlugin
         SetBackground(actionHud);
         SetBackground(actionTimeline);
         SetBackground(jobCombatOptionsWindow);
+        SetBackground(bossModAiWindow);
         SetWindowFlag(controlWindow, ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize, Configuration.ControlLocked);
         SetWindowFlag(actionHud, ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize, Configuration.HudLocked);
         SetWindowFlag(actionHud, ImGuiWindowFlags.NoInputs, Configuration.HudClickThrough);
@@ -555,6 +568,7 @@ public sealed class Plugin : IDalamudPlugin
         try { UpdateRuntime(now); }
         finally
         {
+            reaperPreparation.TryPrepare(RotationControlsVisible || actionTimeline.IsOpen || jobCombatOptionsWindow.IsOpen, now);
             UpdatePositionalDisplayFallback(now);
             UpdateTeachingPreview(now);
             UpdateBossModPosition(now);
@@ -572,6 +586,8 @@ public sealed class Plugin : IDalamudPlugin
         var pvp = ClientState.IsPvP;
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
+        reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
+            autoRotation.IsEnabled, wiped, now);
         var stop = XaiverSystemOptions.StopReason(Transitioning, ViewingCutscene, dutyDone,
             actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious],
             Configuration.StopRotationOnDutyCompleted, Configuration.StopRotationOnDeath);

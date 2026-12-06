@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
+using XaiverRotation.Engine;
+
+namespace Xaiver.Dalamud;
+
+/// <summary>Localized front end to public BossModReborn controls; no patches to the upstream windows.</summary>
+internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod, XaiverAppearance appearance, Configuration configuration)
+    : Window("BossModReborn AI 控制窗###XaiverBossModAi")
+{
+    private static readonly string[] Fields =
+    [
+        "MovementMode", "FollowSlot", "DesiredPositional", "FollowRSRDesiredPositional", "ForbidMovement",
+        "FollowTarget", "ForbidAIMovementMounted", "ForbidActions", "ManualTarget", "DisableObstacleMaps",
+        "MaxDistanceToTarget", "MinDistance", "MaxDistanceToSlot", "PreferredDistance", "MoveDelay",
+    ];
+    private static readonly string[] FollowValues = ["0", "1", "2", "3", "4", "5", "6", "7"];
+    private static readonly string[] FollowLabels = ["自己", "隊伍第 2 位", "隊伍第 3 位", "隊伍第 4 位",
+        "隊伍第 5 位", "隊伍第 6 位", "隊伍第 7 位", "隊伍第 8 位"];
+    private static readonly string[] MovementValues = ["PositionalOnly", "Full"];
+    private static readonly string[] MovementLabels = ["只走身位", "完整移動"];
+    private static readonly string[] PositionValues = ["Any", "Flank", "Rear", "Front"];
+    private static readonly string[] PositionLabels = ["不限", "側面", "背面", "正面"];
+    private readonly Dictionary<string, string> fields = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, float> drafts = new(StringComparer.Ordinal);
+    private long refreshAt;
+    private string? preset;
+    private string presetInput = "";
+    private string? notice;
+    private Vector3? destination;
+    private bool connection;
+    private XaiverBossModPositionBridge.EncounterHints encounter;
+
+    public override void OnOpen()
+    {
+        Size = new Vector2(460, 530);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        refreshAt = 0;
+        notice = null;
+        drafts.Clear();
+    }
+
+    public override void Draw()
+    {
+        if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
+            XaiverWindowSurface.DrawGlass(appearance, .78f);
+        DrawIndependentControls();
+        if (!bossMod.Installed)
+        {
+            ImGui.TextWrapped("未載入 BossModReborn 時，仍可用 Xaiver 的身位提示和真北備援。沒有可確認的安全路徑時，不會自動走路。");
+            return;
+        }
+
+        ImGui.Separator();
+        ImGui.TextUnformatted("BossModReborn 移動設定");
+        Refresh();
+        if (!connection)
+        {
+            ImGui.TextWrapped("無法讀取 BossModReborn 的設定。請確認插件已載入並支援設定介面。");
+            return;
+        }
+
+        ImGui.TextUnformatted(destination is { } end ? $"移動中：目的地 {end.X:F1}、{end.Z:F1}" : "目前沒有移動路徑");
+        ImGui.TextWrapped($"Xaiver 身位：{bossMod.Status}");
+        if (encounter.CurrentPositionSafe == false)
+            ImGui.TextWrapped("BossMod 判定目前位置不適合規劃身位路線。");
+        if (encounter.Raidwide is { } groupHit) ImGui.TextUnformatted($"預計團傷：{groupHit:F1} 秒");
+        if (encounter.Tankbuster is { } tankHit) ImGui.TextUnformatted($"預計坦克重擊：{tankHit:F1} 秒");
+        if (encounter.Raidwide.HasValue || encounter.Tankbuster.HasValue)
+            ImGui.TextDisabled("倒數只供提示，不會代替玩家施放減傷。");
+        ImGui.BeginDisabled(Plugin.ClientState.IsPvP);
+        try
+        {
+            if (ImGui.Button("啟用自動移動")) Send("on", "已送出啟用自動移動的指令。");
+            ImGui.SameLine();
+            if (ImGui.Button("停用自動移動")) Send("off", "已送出停用自動移動的指令。");
+            Choice("跟隨對象", "FollowSlot", FollowValues, FollowLabels);
+            Choice("移動模式", "MovementMode", MovementValues, MovementLabels);
+            var full = Read("MovementMode") == "Full";
+            ImGui.TextWrapped(full ? "完整移動可能跟隨目標及規避機制；Xaiver 的 AI身位只接管「只走身位」。" :
+                "只在近戰範圍內調整側面或背面，不會追怪或代替你閃避機制。");
+
+            ImGui.Separator();
+            ImGui.TextUnformatted($"戰鬥預設：{(string.IsNullOrEmpty(preset) ? "未選擇" : preset)}");
+            ImGui.InputText("既有預設名稱", ref presetInput, 160);
+            if (ImGui.Button("套用已存在的預設"))
+            {
+                var name = presetInput.Trim();
+                Result(name.Length > 0 && bossMod.TrySetPanelPreset(name), "已套用指定預設。",
+                    "找不到這個預設，或 BossModReborn 未接受。");
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("清除戰鬥預設"))
+                Result(bossMod.TrySetPanelPreset(""), "已清除戰鬥預設。");
+            ImGui.TextWrapped("使用 Xaiver 控制身位時請留空。選擇預設可能使 BossModReborn 依該預設使用技能。");
+
+            ImGui.Separator();
+            ImGui.TextUnformatted("快速設定");
+            Flag("暫停移動", "ForbidMovement");
+            Flag("跟隨目前目標", "FollowTarget", full);
+            Flag("騎乘時停止移動", "ForbidAIMovementMounted");
+            Flag("禁止使用技能", "ForbidActions");
+            Flag("手動選擇目標", "ManualTarget");
+            var positionalsUsed = !full || Read("FollowTarget") == "True";
+            Choice("指定身位", "DesiredPositional", PositionValues, PositionLabels, positionalsUsed);
+            Flag("使用 Rotation Solver Reborn 的身位", "FollowRSRDesiredPositional", positionalsUsed);
+
+            if (ImGui.CollapsingHeader("距離與移動時機"))
+            {
+                Slider("跟隨敵人的最遠距離", "MaxDistanceToTarget", 30, full && Read("FollowTarget") == "True");
+                Slider("跟隨敵人的最近距離", "MinDistance", 25, full && Read("FollowTarget") == "True");
+                Slider("跟隨隊友的距離", "MaxDistanceToSlot", 30, full);
+                Slider("與危險區的額外距離", "PreferredDistance", 3, true);
+                Slider("移動反應延遲", "MoveDelay", 2, true, "%0.2f 秒");
+                Flag("不載入障礙地圖", "DisableObstacleMaps");
+            }
+        }
+        finally { ImGui.EndDisabled(); }
+        if (Plugin.ClientState.IsPvP) ImGui.TextDisabled("PvP 場景不提供設定操作。");
+        if (notice is not null) ImGui.TextWrapped(notice);
+    }
+
+    private void DrawIndependentControls()
+    {
+        ImGui.TextUnformatted("Xaiver 獨立身位");
+        var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (!XaiverManualPositionalPreview.IsMelee(job))
+        {
+            ImGui.TextDisabled("請切換至近戰職業以調整獨立身位。");
+            return;
+        }
+        ImGui.BeginDisabled(Plugin.ClientState.IsPvP);
+        try
+        {
+            var flags = configuration.MeleeQuickOptionsFor(job);
+            var guidance = flags.Has(XaiverMeleeQuickOption.Position);
+            if (ImGui.Checkbox("顯示下一招身位", ref guidance))
+            {
+                configuration.MeleeQuickOptionsByJob ??= new();
+                configuration.MeleeQuickOptionsByJob[job] = XaiverMeleeQuickPolicy.Toggle(flags, XaiverMeleeQuickOption.Position);
+                configuration.Save();
+            }
+            var north = configuration.TrueNorthFor(job) &&
+                XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, job, XaiverPositional.TrueNorthAction);
+            if (ImGui.Checkbox("身位不符時允許循環使用真北", ref north))
+            {
+                configuration.TrueNorthByJob ??= new();
+                configuration.TrueNorthByJob[job] = north;
+                configuration.DisabledSkillsByJob ??= new();
+                XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob, job, XaiverPositional.TrueNorthAction, north);
+                configuration.Save();
+            }
+        }
+        finally { ImGui.EndDisabled(); }
+        ImGui.TextDisabled("關閉循環時只提示，不會代按真北。");
+    }
+
+    private void Refresh()
+    {
+        var now = Environment.TickCount64;
+        if (now < refreshAt) return;
+        refreshAt = now + 600;
+        connection = bossMod.ReadPanel(Fields, fields, out preset, out destination);
+        encounter = connection ? bossMod.ReadEncounterHints(Plugin.ObjectTable.LocalPlayer?.Position) : default;
+    }
+
+    private string? Read(string field) => fields.GetValueOrDefault(field);
+
+    private void Choice(string label, string field, string[] values, string[] labels, bool enabled = true)
+    {
+        var index = Array.IndexOf(values, Read(field));
+        ImGui.BeginDisabled(!enabled || index < 0);
+        try
+        {
+            ImGui.SetNextItemWidth(166);
+            if (ImGui.Combo($"{label}##{field}", ref index, labels, labels.Length) && index >= 0 && index < values.Length)
+                Write(field, values[index]);
+        }
+        finally { ImGui.EndDisabled(); }
+    }
+
+    private void Flag(string label, string field, bool enabled = true)
+    {
+        var haveValue = bool.TryParse(Read(field), out var value);
+        ImGui.BeginDisabled(!enabled || !haveValue);
+        try { if (ImGui.Checkbox($"{label}##{field}", ref value)) Write(field, value.ToString()); }
+        finally { ImGui.EndDisabled(); }
+    }
+
+    private void Slider(string label, string field, float max, bool enabled, string format = "%.1f 碼")
+    {
+        var haveValue = float.TryParse(Read(field), NumberStyles.Float, CultureInfo.CurrentCulture, out var value) &&
+            float.IsFinite(value);
+        if (drafts.TryGetValue(field, out var draft)) value = draft;
+        ImGui.BeginDisabled(!enabled || !haveValue);
+        try
+        {
+            ImGui.SetNextItemWidth(168);
+            if (ImGui.SliderFloat($"{label}##{field}", ref value, 0, max, format))
+                drafts[field] = value;
+            if (ImGui.IsItemDeactivatedAfterEdit() && drafts.Remove(field, out draft) && float.IsFinite(draft))
+            {
+                var text = Math.Clamp(draft, 0, max).ToString("0.##", CultureInfo.CurrentCulture);
+                if (field == "MoveDelay") Send($"movedelay {text}", "已送出移動延遲設定。");
+                else Write(field, text);
+            }
+        }
+        finally { ImGui.EndDisabled(); }
+    }
+
+    private void Write(string field, string value) =>
+        Result(bossMod.TryWritePanelField(field, value), "已儲存 BossModReborn 設定。");
+
+    private void Send(string command, string message) =>
+        Result(Plugin.SendBossModAiCommand(command), message);
+
+    private void Result(bool ok, string success, string failure = "BossModReborn 未接受這項設定。")
+    {
+        notice = ok ? success : failure;
+        refreshAt = 0;
+    }
+}

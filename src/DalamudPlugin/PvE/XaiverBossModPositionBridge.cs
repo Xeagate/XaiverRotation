@@ -17,9 +17,22 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private readonly ICallGateSubscriber<List<string>, List<string>> transient =
         pi.GetIpcSubscriber<List<string>, List<string>>("BossMod.Configuration.SetTransient");
     private readonly ICallGateSubscriber<string> aiPreset = pi.GetIpcSubscriber<string>("BossMod.AI.GetPreset");
+    private readonly ICallGateSubscriber<string, object> setPreset = pi.GetIpcSubscriber<string, object>("BossMod.AI.SetPreset");
+    private readonly ICallGateSubscriber<string, string?> presetLookup =
+        pi.GetIpcSubscriber<string, string?>("BossMod.Presets.Get");
+    private static readonly HashSet<string> EditablePanelFields = new(StringComparer.Ordinal)
+    {
+        "MovementMode", "FollowSlot", "DesiredPositional", "FollowRSRDesiredPositional", "ForbidMovement",
+        "FollowTarget", "ForbidAIMovementMounted", "ForbidActions", "ManualTarget", "DisableObstacleMaps",
+        "MaxDistanceToTarget", "MinDistance", "MaxDistanceToSlot", "PreferredDistance",
+    };
     private readonly ICallGateSubscriber<bool> navigation = pi.GetIpcSubscriber<bool>("BossMod.AI.IsNavigating");
     private readonly ICallGateSubscriber<Vector3, bool> isSafe =
         pi.GetIpcSubscriber<Vector3, bool>("BossMod.Hints.IsPositionSafe");
+    private readonly ICallGateSubscriber<float> raidwide =
+        pi.GetIpcSubscriber<float>("BossMod.Hints.NextRaidwideDamageIn");
+    private readonly ICallGateSubscriber<float> tankbuster =
+        pi.GetIpcSubscriber<float>("BossMod.Hints.NextTankbusterDamageIn");
     private readonly ICallGateSubscriber<Vector3?> destination =
         pi.GetIpcSubscriber<Vector3?>("BossMod.AI.NaviTargetPos");
     private string? owned;
@@ -29,7 +42,81 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private long nextPoll;
 
     internal string Status { get; private set; } = "等待戰鬥與需要走位的技能";
+    internal bool CanHandleMovement { get; private set; }
     internal bool Installed => plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn");
+
+    internal readonly record struct EncounterHints(float? Raidwide, float? Tankbuster, bool? CurrentPositionSafe);
+
+    internal EncounterHints ReadEncounterHints(Vector3? position)
+    {
+        if (!Installed) return default;
+        return new(ReadTimer(raidwide), ReadTimer(tankbuster), ReadSafety(position));
+
+        static float? ReadTimer(ICallGateSubscriber<float> timer)
+        {
+            if (!timer.HasFunction) return null;
+            try
+            {
+                var seconds = timer.InvokeFunc();
+                return float.IsFinite(seconds) && seconds is >= 0 and <= 60 ? seconds : null;
+            }
+            catch { return null; }
+        }
+
+        bool? ReadSafety(Vector3? at)
+        {
+            if (!isSafe.HasFunction || at is not { } actual ||
+                !float.IsFinite(actual.X) || !float.IsFinite(actual.Z))
+                return null;
+            try { return isSafe.InvokeFunc(actual); }
+            catch { return null; }
+        }
+    }
+
+    internal bool ReadPanel(string[] keys, Dictionary<string, string> values, out string? preset, out Vector3? goal)
+    {
+        preset = null;
+        goal = null;
+        values.Clear();
+        if (!Installed || !configuration.HasFunction) return false;
+        try
+        {
+            foreach (var field in keys)
+                if (Read(field) is { } value)
+                    values[field] = field == "DesiredPositional" && owned == value
+                        ? XaiverBossModPositionalPolicy.Neutral : value;
+            if (aiPreset.HasFunction) preset = aiPreset.InvokeFunc();
+            if (destination.HasFunction) goal = destination.InvokeFunc();
+            return values.GetValueOrDefault("MovementMode") is "PositionalOnly" or "Full";
+        }
+        catch { return false; }
+    }
+
+    // This persists only an explicit panel selection. Runtime positioning still uses the
+    // separate transient channel and never changes these settings on its own.
+    internal bool TryWritePanelField(string field, string value)
+    {
+        if (!Installed || !configuration.HasFunction || !EditablePanelFields.Contains(field)) return false;
+        try
+        {
+            if (field == "DesiredPositional") Release();
+            return configuration.InvokeFunc(["AIConfig", field, value], true) is { Count: 0 };
+        }
+        catch { return false; }
+    }
+
+    internal bool TrySetPanelPreset(string name)
+    {
+        if (!Installed || !setPreset.HasAction || !aiPreset.HasFunction) return false;
+        try
+        {
+            if (name.Length > 0 && (!presetLookup.HasFunction || presetLookup.InvokeFunc(name) is null))
+                return false;
+            setPreset.InvokeAction(name);
+            return string.Equals(aiPreset.InvokeFunc(), name, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
 
     private string? ConfigurationBlock()
     {
@@ -51,8 +138,13 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (now >= nextPoll)
             {
                 nextPoll = now + 250;
-                try { Status = ConfigurationBlock() ?? idle; }
-                catch { Status = "無法讀取 BossMod AI 狀態"; }
+                try
+                {
+                    var blocked = ConfigurationBlock();
+                    CanHandleMovement = blocked is null;
+                    Status = !Installed ? "獨立模式：身位提示及真北；不自動走路" : blocked ?? idle;
+                }
+                catch { CanHandleMovement = false; Status = "無法讀取 BossMod AI 狀態"; }
             }
             return;
         }
@@ -66,6 +158,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (ConfigurationBlock() is { } blocked)
             {
                 Release();
+                CanHandleMovement = false;
                 Status = blocked;
                 return;
             }
@@ -76,6 +169,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 // Don't start from or keep requesting a route BossMod now considers unsafe.
                 Release();
                 nextPoll = now + 250;
+                CanHandleMovement = false;
                 Status = "BossMod 判定目前位置或路徑不安全";
                 return;
             }
@@ -84,6 +178,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (!XaiverBossModPositionalPolicy.MayWrite(current, owned))
             {
                 if (current is not null) ResetOwnership();
+                CanHandleMovement = false;
                 Status = "BossMod 身位須設為不限（Any）";
                 return;
             }
@@ -91,6 +186,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             {
                 if (!Set(goal))
                 {
+                    CanHandleMovement = false;
                     Status = "BossMod 未接受身位設定";
                     return;
                 }
@@ -99,6 +195,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 goalAt = now;
             }
             navigating = navigation.HasFunction && navigation.InvokeFunc();
+            CanHandleMovement = true;
             var side = goal == "Rear" ? "背面" : "側面";
             Status = navigating ? $"BossMod 正前往{side}" :
                 $"已要求{side}；未回報路徑，請確認 BossMod AI 已開啟";
@@ -108,6 +205,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             // Missing/older BossModReborn or unloaded IPC: keep Xaiver's rotation and prompts working.
             nextPoll = now + 1000;
             Release();
+            CanHandleMovement = false;
             Status = "BossMod 身位介面未回應";
         }
     }
@@ -177,6 +275,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         Release();
         Status = "未啟用";
+        CanHandleMovement = false;
         nextPoll = 0;
     }
 

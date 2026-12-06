@@ -53,6 +53,16 @@ internal static class XaiverMeleeQuickPolicyTests
         hint.Forecast(20, 42, "Demolish", 7650, 7000);
         if (hint.Read(20, 42, 7700) is not null)
             throw new Exception("A verified non-positional plan clears the forecast for that GCD.");
+        var dynamicFit = new XaiverJobCombatWindowFit();
+        var oneLine = new System.Numerics.Vector2(326, 308);
+        var twoLines = new System.Numerics.Vector2(326, 337);
+        if (!dynamicFit.ShouldFit(34, oneLine)) throw new Exception("Initial fit must include the footer.");
+        dynamicFit.ObserveDrawnSize(oneLine);
+        if (!dynamicFit.ShouldFit(34, twoLines)) throw new Exception("A new AI status line must expand the default window.");
+        dynamicFit.ObserveDrawnSize(twoLines + new System.Numerics.Vector2(32, 30));
+        if (dynamicFit.ShouldFit(34, oneLine) || !dynamicFit.ShouldFit(39, oneLine))
+            throw new Exception("Preserve manual sizing unless the user changes jobs.");
+
         var settings = new Dictionary<uint, XaiverMeleeQuickOption>();
         var ninjaDefaults = XaiverMeleeQuickPolicy.Selected(30, settings);
         if (!ninjaDefaults.Has(Bunshin) || !ninjaDefaults.Has(NoOvercap) || ninjaDefaults.Has(No120) ||
@@ -92,6 +102,24 @@ internal static class XaiverMeleeQuickPolicyTests
             XaiverMeleeActionRows.NativeException(20, XaiverMonkMeditation.Steeled, 41, "Steeled Meditation", false) is null ||
             XaiverMeleeActionRows.NativeException(20, XaiverMonkMeditation.Forbidden, 21, "Forbidden Meditation", true) is not null)
             throw new Exception("Monk can only charge a verified self action in a genuinely empty PvE weaponskill window, below five stacks.");
+
+        var soulsow = new XaiverReaperSoulsowReset();
+        soulsow.Observe(7, 99, true, true, true, false, false, 100);
+        if (soulsow.Pending(7, 99, 100)) throw new Exception("Waiting before the first pull is not a reset.");
+        soulsow.Observe(7, 99, true, true, true, true, false, 200);
+        soulsow.Observe(7, 99, true, true, true, false, false, 400);
+        if (!soulsow.Pending(7, 99, 400) || soulsow.Pending(7, 77, 400) || soulsow.Pending(8, 99, 400))
+            throw new Exception("A normal combat reset should arm only the same actor and territory.");
+        soulsow.Complete();
+        if (soulsow.Pending(7, 99, 401)) throw new Exception("Soulsow must be one shot.");
+        soulsow.Observe(7, 99, true, true, true, true, false, 500);
+        soulsow.Observe(7, 99, true, true, false, false, false, 600);
+        soulsow.Observe(7, 99, true, false, false, false, false, 700);
+        soulsow.Observe(7, 99, true, false, false, false, true, 900);
+        if (!soulsow.Pending(7, 99, 1000) || soulsow.Pending(7, 99, 31_000))
+            throw new Exception("A verified wipe re-arms narrowly even if the controller stopped on death.");
+        soulsow.Observe(7, 99, false, false, true, false, false, 1001);
+        if (soulsow.Pending(7, 99, 1001)) throw new Exception("Disabling the feature cancels it immediately.");
 
         settings[22] = NoDash | Stardiver;
         if (XaiverMeleeQuickPolicy.Selected(22, settings) != (NoDash | Stardiver))

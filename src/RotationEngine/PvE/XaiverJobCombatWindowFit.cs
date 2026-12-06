@@ -9,20 +9,26 @@ public struct XaiverJobCombatWindowFit
     public const float ButtonHeightEm = 1.82f;
     public const float CompactWidth = 326f;
     private uint? fittedJob;
+    private Vector2 previousMinimum, lastDrawn;
 
-    public void Reopen() => fittedJob = null;
+    public void Reopen() { fittedJob = null; previousMinimum = lastDrawn = default; }
 
-    public bool ShouldFit(uint job)
+    public void ObserveDrawnSize(Vector2 size) => lastDrawn = size;
+
+    public bool ShouldFit(uint job, Vector2 minimum = default)
     {
-        if (fittedJob == job) return false;
+        var changedJob = fittedJob != job;
+        var atDefault = lastDrawn != default && Vector2.Distance(lastDrawn, previousMinimum) <= 3;
+        var contentChanged = previousMinimum != minimum;
         fittedJob = job;
-        return true;
+        previousMinimum = minimum;
+        return changedJob || (atDefault && contentChanged);
     }
 
     public static Vector2 Measure(int buttons, int columns, float buttonHeightEm, float em,
         float titleWidth, float longestLabel, float footerWidth, int footers,
         Vector2 windowPadding, Vector2 cellPadding, Vector2 framePadding,
-        float itemSpacingY, float scrollbar, Vector2 windowMinSize, float globalScale)
+        float itemSpacingY, float scrollbar, Vector2 windowMinSize, float globalScale, float measuredFooterHeight = -1)
     {
         var rows = (buttons + columns - 1) / columns;
         var cellWidth = longestLabel + .4f * em + 2 * (cellPadding.X + framePadding.X);
@@ -30,8 +36,9 @@ public struct XaiverJobCombatWindowFit
         var scale = float.IsFinite(globalScale) && globalScale > 0 ? globalScale : 1;
         var width = MathF.Max(CompactWidth * scale, MathF.Max(titleWidth + 5 * em,
             MathF.Max(tableWidth, footerWidth + 2 * windowPadding.X + scrollbar)));
+        var footerHeight = measuredFooterHeight >= 0 ? measuredFooterHeight : footers * (em + itemSpacingY);
         var height = rows * (buttonHeightEm * em + 2 * cellPadding.Y) +
-            em + 2 * framePadding.Y + 2 * windowPadding.Y + .5f * em + footers * (em + itemSpacingY);
+            em + 2 * framePadding.Y + 2 * windowPadding.Y + .5f * em + footerHeight;
         var pixels = Vector2.Max(windowMinSize, new(MathF.Ceiling(width), MathF.Ceiling(height)));
         return pixels / scale;
     }

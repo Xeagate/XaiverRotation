@@ -16,7 +16,7 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("!isSafe.InvokeFunc(actorPosition)", bridge)
         self.assertIn("!isSafe.InvokeFunc(next)", bridge)
         self.assertLess(bridge.index("!isSafe.InvokeFunc(actorPosition)"), bridge.index("Set(goal)"))
-        for forbidden in ("AI.SetPreset", "ClearTransient", "ProcessCommand", "SetPosition", "UseAction"):
+        for forbidden in ("ClearTransient", "ProcessCommand", "SetPosition", "UseAction"):
             self.assertNotIn(forbidden + '"' if forbidden == "ClearTransient" else forbidden, bridge)
 
     def test_rotation_wait_then_native_true_north_are_separate_from_prediction(self):
@@ -32,6 +32,25 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need)", plugin)
         ui = (SRC / "JobCombatOptionsWindow.cs").read_text()
         self.assertIn('BossModPosition, "AI身位"', ui)
-        self.assertIn('Plugin.ToggleBossModAiWindow()', ui)
-        self.assertIn('CommandManager.ProcessCommand("/bmrai ui")', plugin)
+        self.assertIn('Plugin.OpenBossModAiWindow()', ui)
+        self.assertNotIn('ProcessCommand("/bmrai ui")', plugin)
+        panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
+        for text in ("啟用自動移動", "停用自動移動", "只走身位", "暫停移動", "指定身位", "距離與移動時機"):
+            self.assertIn(text, panel)
+        self.assertIn('bossMod.TryWritePanelField(field, value)', panel)
+        self.assertIn("Plugin.ClientState.IsPvP", panel)
+        self.assertLess(panel.index("DrawIndependentControls();"), panel.index("if (!bossMod.Installed)"))
+        self.assertIn("身位不符時允許循環使用真北", panel)
+        self.assertIn("activeBossModPosition?.CanHandleMovement == true", plugin)
+        self.assertNotIn("setPreset", (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text().split("internal void Offer(", 1)[1])
         self.assertIn("bossModPosition.Dispose()", plugin)
+
+
+    def test_encounter_hints_are_optional_and_read_only(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        self.assertIn("BossMod.Hints.NextRaidwideDamageIn", bridge)
+        self.assertIn("BossMod.Hints.NextTankbusterDamageIn", bridge)
+        section = bridge.split("internal EncounterHints ReadEncounterHints", 1)[1].split("internal bool ReadPanel", 1)[0]
+        self.assertIn("float.IsFinite(seconds)", section)
+        for forbidden in ("UseAction", "InvokeAction", "SetPreset", "TryWritePanelField"):
+            self.assertNotIn(forbidden, section)

@@ -55,10 +55,10 @@ internal sealed class JobCombatOptionsWindow : Window
             XaiverJobCombatControls.ButtonHeightEm, em, titleWidth, controls.WidestLabel(),
             controls.FooterWidth(rotation, configuration), controls.FooterLines(rotation, configuration),
             style.WindowPadding, style.CellPadding, style.FramePadding, style.ItemSpacing.Y, style.ScrollbarSize,
-            style.WindowMinSize, ImGuiHelpers.GlobalScale);
+            style.WindowMinSize, ImGuiHelpers.GlobalScale, controls.FooterHeight(rotation, configuration));
         // Dalamud multiplies Size and SizeConstraints by GlobalScale when applying them.
         // Resize once on open/job change; clearing Size afterwards preserves manual resizing.
-        Size = fit.ShouldFit(row) ? minimum : null;
+        Size = fit.ShouldFit(row, minimum) ? minimum : null;
         SizeCondition = ImGuiCond.Always;
         SizeConstraints = new WindowSizeConstraints
         {
@@ -80,6 +80,7 @@ internal sealed class JobCombatOptionsWindow : Window
             XaiverWindowSurface.DrawGlass(appearance, .75f);
 
         controls.Draw(configuration, rotation, appearance);
+        fit.ObserveDrawnSize(ImGui.GetWindowSize() / MathF.Max(.01f, ImGuiHelpers.GlobalScale));
     }
 }
 
@@ -132,17 +133,49 @@ internal sealed class XaiverJobCombatControls
         row == 0 || XaiverRoleLab.Find(row).Row != row ? "登入並切換至支援的戰鬥職業。" : null;
     private const string AreaNotice = "群體模式將在目前技能序列結束後套用。";
 
-    internal int FooterLines(CombatAutoRotation runtime, Configuration config) =>
-        (AvailabilityNotice is not null ? 1 : 0) + (PendingArea(runtime) ? 1 : 0) +
-        (!pvp && config.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position) ? 1 : 0);
+    private IEnumerable<(string Text, bool Dim)> FooterText(CombatAutoRotation runtime, Configuration config, bool overlay)
+    {
+        if (AvailabilityNotice is { } notice) yield return (notice, true);
+        if (PendingArea(runtime)) yield return (AreaNotice, true);
+        if (!overlay || pvp) yield break;
+        var flags = config.MeleeQuickOptionsFor(row);
+        if (flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition))
+            yield return (PositionalHint(runtime), true);
+        if (row == Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId && flags.Has(XaiverMeleeQuickOption.BossModPosition))
+            yield return ($"AI身位：{Plugin.BossModPositionStatus}", false);
+    }
+
+    private static float FooterWrapWidth()
+    {
+        var style = ImGui.GetStyle();
+        return MathF.Max(110, XaiverJobCombatWindowFit.CompactWidth * ImGuiHelpers.GlobalScale -
+            2 * style.WindowPadding.X - style.ScrollbarSize);
+    }
+
+    internal int FooterLines(CombatAutoRotation runtime, Configuration config)
+    {
+        var count = 0;
+        foreach (var _ in FooterText(runtime, config, overlay: true)) count++;
+        return count;
+    }
 
     internal float FooterWidth(CombatAutoRotation runtime, Configuration config)
     {
-        var width = AvailabilityNotice is { } notice ? ImGui.CalcTextSize(notice).X : 0;
-        if (PendingArea(runtime)) width = MathF.Max(width, ImGui.CalcTextSize(AreaNotice).X);
-        if (!pvp && config.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position))
-            width = MathF.Max(width, ImGui.CalcTextSize(PositionalHint(runtime)).X);
+        var width = 0f;
+        var wrap = FooterWrapWidth();
+        foreach (var footer in FooterText(runtime, config, overlay: true))
+            width = MathF.Max(width, ImGui.CalcTextSize(footer.Text, false, wrap).X);
         return width;
+    }
+
+    internal float FooterHeight(CombatAutoRotation runtime, Configuration config)
+    {
+        var height = 0f;
+        var wrap = FooterWrapWidth();
+        var gap = ImGui.GetStyle().ItemSpacing.Y;
+        foreach (var footer in FooterText(runtime, config, overlay: true))
+            height += ImGui.CalcTextSize(footer.Text, false, wrap).Y + gap;
+        return height;
     }
 
     internal void Draw(Configuration config, CombatAutoRotation runtime, XaiverAppearance? look = null)
@@ -169,13 +202,14 @@ internal sealed class XaiverJobCombatControls
             finally { ImGui.EndTable(); }
         }
         if (options != original) configuration.SetCombatOptionsFor(row, options);
-        if (AvailabilityNotice is { } notice) ImGui.TextDisabled(notice);
-        if (PendingArea(runtime)) ImGui.TextDisabled(AreaNotice);
-        if (!asCheckboxes && !pvp && configuration.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position))
-            DrawPositionalHint();
-        if (!asCheckboxes && !pvp && row == Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId &&
-            configuration.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.BossModPosition))
-            ImGui.TextWrapped($"AI身位：{Plugin.BossModPositionStatus}");
+        if (!asCheckboxes) ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + FooterWrapWidth());
+        try
+        {
+            foreach (var footer in FooterText(runtime, configuration, overlay: !asCheckboxes))
+                if (footer.Dim) ImGui.TextDisabled(footer.Text);
+                else ImGui.TextUnformatted(footer.Text);
+        }
+        finally { if (!asCheckboxes) ImGui.PopTextWrapPos(); }
     }
 
     private void BuildButtons()
@@ -327,6 +361,7 @@ internal sealed class XaiverJobCombatControls
         else if (row == Reaper)
         {
             AddMelee(XaiverMeleeQuickOption.Hook, "勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
+            AddMelee(XaiverMeleeQuickOption.SoulsowReset, "自動播魂種", "戰鬥結束或團滅重置後，在戰鬥外對自己使用播魂種。不開怪、不重新啟動循環。");
             AddMelee(XaiverMeleeQuickOption.HarvestMoon, "收穫月", "允許使用已儲存的收穫月作為遠距填充。");
             AddMelee(XaiverMeleeQuickOption.SoulSlice, "靈魂切片", "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
             AddMelee(XaiverMeleeQuickOption.Ranged, "遠離施法", "遠離目標時，站定且可安全施法才允許讀條勾刃。");
@@ -375,7 +410,7 @@ internal sealed class XaiverJobCombatControls
             AddSkills("真北", "允許循環使用原生真北；是否依當前身位自動判定由「判定真北」控制。", XaiverPositional.TrueNorthAction);
             AddPosition();
             AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",
-                "BossModReborn 走身位，走不到且真北可用時才補真北。右鍵可開啟 BossMod 的 AI 控制窗。");
+                "BossModReborn 走身位，走不到且真北可用時才補真北。右鍵可開啟 Xaiver 的繁體中文 AI 控制窗。");
             Add("判定真北", DrawAutomaticPositional);
         }
 
@@ -427,29 +462,14 @@ internal sealed class XaiverJobCombatControls
     {
         var prior = configuration.MeleeQuickOptionsFor(row);
         var clicked = DrawButton($"melee-{flag}", label, prior.Has(flag) != invert, !pvp, description);
-        if (flag == XaiverMeleeQuickOption.BossModPosition && !pvp &&
-            ImGui.BeginPopupContextItem($"##XaiverBossModPosition-{row}"))
-        {
-            try
-            {
-                ImGui.TextWrapped(Plugin.BossModPositionStatus);
-                if (Plugin.BossModPositionInstalled && ImGui.Button("切換 BossMod AI 視窗"))
-                {
-                    Plugin.ToggleBossModAiWindow();
-                    ImGui.CloseCurrentPopup();
-                }
-                ImGui.TextWrapped("在 BossMod 開啟自動移動，選『只走身位』，並將身位設為『不限』。");
-            }
-            finally { ImGui.EndPopup(); }
-        }
+        if (flag == XaiverMeleeQuickOption.BossModPosition && !pvp && ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            Plugin.OpenBossModAiWindow();
         if (!clicked) return;
         configuration.MeleeQuickOptionsByJob ??= new();
         configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
-
-    private void DrawPositionalHint() => ImGui.TextDisabled(PositionalHint(rotation));
 
     private string PositionalHint(CombatAutoRotation runtime)
     {
