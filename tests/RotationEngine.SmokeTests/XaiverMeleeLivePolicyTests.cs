@@ -353,6 +353,22 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 0, false))
             throw new Exception("Reaper must honor observed buffs, disabled skills and the last Communio window.");
 
+        // Replay two native Void pairs, including gauge propagation lag and duplicate suppression.
+        for (var stack = 4; stack >= 1; stack--)
+        {
+            var secondOfPair = stack is 3 or 1;
+            if (XaiverReaperPolicy.OwesVoidSpender(stack, 1, 0, stack + 1) != secondOfPair ||
+                !XaiverReaperPolicy.OwesVoidSpender(stack, 2, 0, 0) ||
+                XaiverReaperPolicy.OwesVoidSpender(stack, 2, stack, stack + 1))
+                throw new Exception("RPR Void charge debt must follow the confirmed current stack and clear on acceptance.");
+        }
+        if (XaiverReaperPolicy.OwesVoidSpender(0, 2, 0, 1) ||
+            !XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 319) ||
+            XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 320) ||
+            XaiverReaperPolicy.WaitForVoidRefresh(true, false, 4, 100) ||
+            XaiverReaperPolicy.WaitForVoidRefresh(true, true, 2.6f, 100))
+            throw new Exception("A missing, disabled or late spender must not stall or misfire the final weaponskill.");
+
         XaiverViperPolicyTests.Run();
         if (XaiverViperTiming.CandidatePollMilliseconds != 16 ||
             XaiverViperTiming.AfterAcceptedWeaveMilliseconds <= XaiverViperTiming.CandidatePollMilliseconds ||

@@ -92,6 +92,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private int reaperReapedAtStack, reaperSpentAtStack;
     private int reaperRecoveryAcceptedAtStack;
     private long reaperRecoveryRetryAt;
+    private long reaperVoidWaitAt, reaperEntryPendingUntil;
+    private int reaperVoidWaitStack;
     private XaiverReaperMovementObservation reaperMovement;
     private XaiverMudraProgress mudra;
     private XaiverMudraRoute mudraRoute;
@@ -187,6 +189,8 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperReapedAtStack = reaperSpentAtStack = 0;
         reaperRecoveryAcceptedAtStack = 0;
         reaperRecoveryRetryAt = 0;
+        reaperVoidWaitAt = reaperEntryPendingUntil = 0;
+        reaperVoidWaitStack = 0;
         reaperMovement = default;
         mudra = XaiverMudraProgress.Inactive;
         mudraTarget = 0;
@@ -471,6 +475,9 @@ internal sealed class MeleeAutoRotation : IRotation
             reaperGauge.EnshroudedTimeRemaining > 0 || Remaining(XaiverReaperPolicy.Enshrouded) > 0);
         if (reaperTiming && !reaperInShroud)
         {
+            if (now < reaperEntryPendingUntil) return;
+            reaperVoidWaitAt = 0;
+            reaperVoidWaitStack = 0;
             reaperReapedAtStack = reaperSpentAtStack = 0;
             reaperRecoveryAcceptedAtStack = 0;
             reaperRecoveryRetryAt = 0;
@@ -1276,20 +1283,40 @@ internal sealed class MeleeAutoRotation : IRotation
                 var perfectioEnabled = ReaperFamilyEnabled("Communio", "Perfectio");
                 var pendingPerfectio = perfectioEnabled && parata > 0;
                 var pendingOcculta = perfectioEnabled && occulta;
-                ActionChoice ShroudVoidSpender() => reaper.VoidShroud >= 2 && reaper.LemureShroud > 0 &&
-                    reaperSpentAtStack != reaper.LemureShroud
-                    ? First(area && distance <= XaiverReaperPolicy.GrimConeRange
-                            ? Morph("Grim Swathe", "Lemure's Scythe") : default,
-                        near ? Morph("Blood Stalk", "Lemure's Slice") : default)
+                // Some replacements are natively ready before the hotbar parent reports its
+                // morph. Exact PvE row, level, parent preference, phase and live readiness still gate them.
+                ActionChoice ShroudReplacement(string root, string expected)
+                {
+                    var adjusted = Morph(root, expected);
+                    if (adjusted.IsValid) return adjusted;
+                    if (!Known(expected) || !rows.TryGetValue(root, out var parent) ||
+                        !rows.TryGetValue(expected, out var exact) || !Plugin.AllowsSkill(parent, exact) ||
+                        m->GetAdjustedActionId(exact) != exact) return default;
+                    return m->GetActionStatus(ActionType.Action, exact, enemy) == 0
+                        ? new(exact, enemy, expected) : default;
+                }
+                bool canVoidScythe = area && distance <= XaiverReaperPolicy.GrimConeRange &&
+                    ReaperFamilyEnabled("Grim Swathe", "Lemure's Scythe");
+                bool canVoidSlice = near && ReaperFamilyEnabled("Blood Stalk", "Lemure's Slice");
+                var owesVoid = XaiverReaperPolicy.OwesVoidSpender(reaper.LemureShroud, reaper.VoidShroud,
+                    reaperSpentAtStack, reaperReapedAtStack);
+                ActionChoice ShroudVoidSpender() => owesVoid && reaper.VoidShroud >= 2
+                    ? First(canVoidScythe ? ShroudReplacement("Grim Swathe", "Lemure's Scythe") : default,
+                        canVoidSlice ? ShroudReplacement("Blood Stalk", "Lemure's Slice") : default)
                     : default;
                 ActionChoice ShroudSacrificium() =>
                     distance <= XaiverReaperPolicy.ShroudFinisherRange && Remaining(XaiverReaperPolicy.Oblatio) > 0
-                        ? Morph("Gluttony", "Sacrificium") : default;
+                        ? ShroudReplacement("Gluttony", "Sacrificium") : default;
+                ActionChoice ShroudArcaneCircle() => !reaperNo120 &&
+                    (!designCanRefresh || design > 0) && Remaining(XaiverReaperPolicy.ArcaneCircle) <= 0
+                        ? Around("Arcane Circle") : default;
 
                 ActionChoice RecoverShroudWeave()
                 {
                     if (now < reaperRecoveryRetryAt || reaper.LemureShroud is not (1 or 3)) return default;
-                    var owed = First(ShroudVoidSpender(), reaper.LemureShroud == 1 ? ShroudSacrificium() : default);
+                    var owed = First(ShroudVoidSpender(),
+                        reaper.LemureShroud == 1 && !(owesVoid && (canVoidSlice || canVoidScythe))
+                            ? ShroudSacrificium() : default);
                     if (!XaiverReaperPolicy.CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,
                         reaperRecoveryAcceptedAtStack, owed.IsValid))
                         return default;
@@ -1307,12 +1334,19 @@ internal sealed class MeleeAutoRotation : IRotation
                     {
                         // A buff can appear a frame before the native gauge; don't start a non-shroud GCD.
                         if (reaper.LemureShroud == 0) return;
-                        action = RecoverShroudWeave();
-                        if (action.IsValid) break;
                         if (recentWeaponskill && XaiverReaperPolicy.IsReaping(lastWeaponskill) &&
                             XaiverReaperPolicy.WaitForReapConfirmation(
                                 reaperReapedAtStack, reaper.LemureShroud, now - lastWeaponskillAt))
                             return;
+                        action = RecoverShroudWeave();
+                        if (action.IsValid) break;
+                        if (reaperVoidWaitStack != reaper.LemureShroud)
+                        {
+                            reaperVoidWaitStack = reaper.LemureShroud;
+                            reaperVoidWaitAt = now;
+                        }
+                        if (XaiverReaperPolicy.WaitForVoidRefresh(owesVoid, canVoidSlice || canVoidScythe,
+                                enshroudSeconds, now - reaperVoidWaitAt)) return;
                         if (reaper.LemureShroud == 1)
                         {
                             var communio = Target("Communio");
@@ -1338,7 +1372,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         {
                             1 => Morph("Gibbet", "Void Reaping"),
                             2 => Morph("Gallows", "Cross Reaping"),
-                            _ => First(Morph("Gibbet", "Void Reaping"), Morph("Gallows", "Cross Reaping")),
+                            _ => First(Morph("Gallows", "Cross Reaping"), Morph("Gibbet", "Void Reaping")),
                         };
                         if (!action.IsValid) return;
                         break;
@@ -1361,7 +1395,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     var harvest = !hasSoulFinisher && distance <= 15 &&
                         XaiverReaperPolicy.MayHarvest(sacrifice, bloodsown, idealHost > 0, pendingOcculta, pendingPerfectio)
                         ? Target("Plentiful Harvest") : default;
-                    action = First(XaiverReaperPolicy.IsExpiring(parata) ? perfectio : default,
+                    action = First(XaiverReaperPolicy.IsExpiring(parata) ||
+                            Remaining(XaiverReaperPolicy.ArcaneCircle) > 0 ? perfectio : default,
                         design < (reaper.Shroud >= 50 || idealHost > 0 ? XaiverMeleeLivePolicy.ReaperDesignFloorSeconds : 6f)
                             ? refresh : default, perfectio, harvest);
                     if (!action.IsValid && near && reaperUseSoulBuilder && reaper.Soul <= 50)
@@ -1394,9 +1429,16 @@ internal sealed class MeleeAutoRotation : IRotation
                     {
                         if (reaper.LemureShroud == 0) return;
                         var voidSpender = ShroudVoidSpender();
+                        if (owesVoid && (canVoidSlice || canVoidScythe))
+                        {
+                            action = voidSpender;
+                            if (!action.IsValid) return;
+                            break;
+                        }
                         var sacrificium = ShroudSacrificium();
-                        action = reaper.LemureShroud == 1 || reaper.VoidShroud >= 2
-                            ? First(voidSpender, sacrificium) : First(sacrificium, voidSpender);
+                        var holdSacrificium = !reaperNo120 && reaper.LemureShroud == 5 &&
+                            CooldownLeft("Arcane Circle") is > 0 and <= 2.5f;
+                        action = First(ShroudArcaneCircle(), holdSacrificium ? default : sacrificium);
                         break; // No ordinary Soul or utility ability may take a shroud slot.
                     }
                     if (!near) break;
@@ -1425,11 +1467,16 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? First(area ? Target("Grim Swathe") : default,
                             Target("Blood Stalk", "Unveiled Gibbet", "Unveiled Gallows")) : default;
                     var upcomingSoul = !enshrouded && hasSoulFinisher ? ReaperSoulFinisher(preview: true) : default;
-                    action = First(TrueNorthFor(upcomingSoul), arcane,
-                        !enshrouded && canEnshroud && !holdForHarvest && XaiverMeleeLivePolicy.CanStartReaperEnshroud(reaper.Shroud,
-                            idealHost, reaperNo120 || reaperSpend ? null : CooldownLeft("Arcane Circle"),
+                    var circleCooldown = CooldownLeft("Arcane Circle");
+                    var prealign = !reaperNo120 && !reaperSpend && Enabled("Arcane Circle") &&
+                        reaper.Shroud >= 50 && !openerBuilder && (arcane.IsValid || circleCooldown is > 0 and <= 1f);
+                    var enshroudAction = canEnshroud && !holdForHarvest &&
+                        XaiverMeleeLivePolicy.CanStartReaperEnshroud(reaper.Shroud, idealHost,
+                            reaperNo120 || reaperSpend || prealign ? null : circleCooldown,
                             Remaining(XaiverReaperPolicy.ArcaneCircle), designCanRefresh ? design : null,
-                            hasSoulFinisher, pendingPerfectio) ? Around("Enshroud") : default,
+                            hasSoulFinisher, pendingPerfectio)
+                        ? Around("Enshroud") : default;
+                    action = First(TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane, enshroudAction,
                         !enshrouded && reaper.Soul >= 50 && !hasSoulFinisher && !pendingPerfectio && !(holdForHarvest && !bloodsown)
                             ? First(canGluttony ? Target("Gluttony") : default, soulFiller) : default);
                 }
@@ -1704,6 +1751,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (action.Id == XaiverPositional.TrueNorthAction)
                 trueNorthPendingUntil = now + 1500;
+            if (reaperTiming && action.Name == "Enshroud") reaperEntryPendingUntil = now + 750;
             if (reaperInShroud && XaiverReaperPolicy.IsVoidSpender(action.Name))
                 reaperSpentAtStack = reaperStackAtDecision;
             if (reaperLateWeave) reaperRecoveryAcceptedAtStack = reaperStackAtDecision;

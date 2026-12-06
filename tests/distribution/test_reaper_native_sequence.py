@@ -12,17 +12,22 @@ class ReaperNativeSequence(unittest.TestCase):
     def test_reaping_and_lemures_reject_unadjusted_parents(self):
         self.assertIn("candidate.Name == expected ? candidate : default", self.block)
         self.assertIn('Morph("Gibbet", "Void Reaping")', self.block)
-        self.assertIn('Morph("Blood Stalk", "Lemure\'s Slice")', self.block)
-        self.assertIn('reaper.LemureShroud == 1 || reaper.VoidShroud >= 2', self.block)
-        self.assertIn('? First(voidSpender, sacrificium) : First(sacrificium, voidSpender);', self.block)
-        self.assertIn('Morph("Gluttony", "Sacrificium")', self.block)
+        self.assertIn('ShroudReplacement("Blood Stalk", "Lemure\'s Slice")', self.block)
+        self.assertIn("owesVoid && reaper.VoidShroud >= 2", self.block)
+        self.assertIn("action = voidSpender;", self.block)
+        self.assertIn('ShroudReplacement("Gluttony", "Sacrificium")', self.block)
+        self.assertIn("m->GetAdjustedActionId(exact) != exact", self.block)
+        self.assertIn("m->GetActionStatus(ActionType.Action, exact, enemy) == 0", self.block)
+        self.assertIn("Plugin.AllowsSkill(parent, exact)", self.block)
+        self.assertIn("ShroudArcaneCircle() => !reaperNo120", self.block)
 
     def test_committed_finishers_and_harvest_use_native_state(self):
         self.assertIn('pendingPerfectio ? Morph("Communio", "Perfectio")', self.block)
         self.assertIn("Remaining(XaiverReaperPolicy.PerfectioParata)", self.block)
         self.assertIn("MayHarvest(sacrifice, bloodsown, idealHost > 0, pendingOcculta, pendingPerfectio)", self.block)
         self.assertIn("PreserveLastLemure(Enabled(\"Communio\"), enshroudSeconds)", self.block)
-        self.assertIn("IsExpiring(parata) ? perfectio : default", self.block)
+        self.assertIn("IsExpiring(parata) ||", self.block)
+        self.assertIn("Remaining(XaiverReaperPolicy.ArcaneCircle) > 0 ? perfectio : default", self.block)
 
     def test_short_weave_follows_actual_reaping_cycle(self):
         self.assertIn("if (reaperTiming) reaperObservedCycle = time;", self.source)
@@ -41,4 +46,6 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertNotIn("action = refresh", shroud)
         self.assertIn("if (gcd && !reaperLateWeave)", self.source)
         self.assertIn("reaperSpentAtStack = reaperStackAtDecision;", self.source)
-        self.assertIn("reaperSpentAtStack != reaper.LemureShroud", self.block)
+        self.assertIn("reaperSpentAtStack, reaperReapedAtStack", self.block)
+        self.assertIn("WaitForVoidRefresh", shroud)
+        self.assertIn("!(owesVoid && (canVoidSlice || canVoidScythe))", self.block)

@@ -46,6 +46,16 @@ public static class XaiverReaperPolicy
         nativeWeaveReady && acceptedAtStack != stack && float.IsFinite(seconds) &&
         (stack == 1 && seconds >= 3.2f || stack == 3 && seconds >= 6.2f);
 
+    // A Reaping at stacks 4 and 2 should produce the second Void charge of the pair.
+    // Prediction protects a brief observation window only; it never authorizes the action.
+    public static bool OwesVoidSpender(int stack, int voidShroud, int spentAtStack, int lastReapedAtStack) =>
+        stack is >= 1 and <= 4 && spentAtStack != stack &&
+        (voidShroud >= 2 || stack is 1 or 3 && lastReapedAtStack == stack + 1);
+
+    public static bool WaitForVoidRefresh(bool owed, bool permitted, float seconds, long waitingMilliseconds) =>
+        owed && permitted && float.IsFinite(seconds) && seconds >= 2.7f &&
+        waitingMilliseconds is >= 0 and < 320;
+
     public static bool WaitForReapConfirmation(int sentAtStack, int currentStack, long elapsed) =>
         sentAtStack > 0 && sentAtStack == currentStack && elapsed is >= 0 and <= 750;
 

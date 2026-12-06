@@ -27,17 +27,17 @@ class ReaperQuickOptions(unittest.TestCase):
         self.assertIn('near && designCanRefresh ? First(Area("Whorl of Death")', self.block)
         self.assertIn('XaiverMeleeQuickOption.Enshroud) && canReap && Enabled("Enshroud")', self.block)
         self.assertIn('reaperUseGluttony && canStartGluttony && gluttonyFits && Enabled("Gluttony")', self.block)
-        self.assertIn('Morph("Gluttony", "Sacrificium")', self.block)
+        self.assertIn('ShroudReplacement("Gluttony", "Sacrificium")', self.block)
         self.assertIn('action = RecoverShroudWeave()', self.block)
         self.assertIn('action = ReaperSoulFinisher(preview: false);', self.block)
 
     def test_spend_releases_resource_holds_without_bypassing_native_or_committed_checks(self):
         self.assertIn('XaiverMeleeQuickOption.ReaperFiller) && canStartSoul', self.block)
         self.assertIn('CooldownLeft("Gluttony"), !reaperSpend && canGluttony', self.block)
-        self.assertIn('reaperNo120 || reaperSpend ? null : CooldownLeft("Arcane Circle")', self.block)
+        self.assertIn('reaperNo120 || reaperSpend || prealign ? null : circleCooldown', self.block)
         self.assertIn('reaper.Soul >= 50 && !hasSoulFinisher && !pendingPerfectio && !(holdForHarvest && !bloodsown)', self.block)
         self.assertIn('First(canGluttony ? Target("Gluttony") : default, soulFiller)', self.block)
-        self.assertIn('TrueNorthFor(upcomingSoul), arcane', self.block)
+        self.assertIn('TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane', self.block)
 
 
 if __name__ == "__main__":
