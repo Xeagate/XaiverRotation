@@ -16,11 +16,11 @@ namespace Xaiver.Dalamud;
 internal static class XaiverTeachingHotbars
 {
     private enum Layout { Standard, Cross, DoubleCross }
-    private readonly record struct Bar(string Name, Layout Layout, int Index);
+    private readonly record struct Bar(string Name, Layout Layout);
     private static readonly Bar[] Bars = Names<AddonActionBar>().Concat(Names<AddonActionBarX>())
-        .Select((name, index) => new Bar(name, Layout.Standard, index))
-        .Concat(Names<AddonActionCross>().Select(name => new Bar(name, Layout.Cross, 0)))
-        .Concat(Names<AddonActionDoubleCrossBase>().Select(name => new Bar(name, Layout.DoubleCross, 0)))
+        .Select(name => new Bar(name, Layout.Standard))
+        .Concat(Names<AddonActionCross>().Select(name => new Bar(name, Layout.Cross)))
+        .Concat(Names<AddonActionDoubleCrossBase>().Select(name => new Bar(name, Layout.DoubleCross)))
         .ToArray();
 
     private static string[] Names<T>() where T : struct =>
@@ -47,25 +47,25 @@ internal static class XaiverTeachingHotbars
             var nativeBar = (AddonActionBarBase*)address;
             if (!nativeBar->AtkUnitBase.IsVisible || nativeBar->AtkUnitBase.VisibilityFlags == 1 ||
                 !Visible(nativeBar->AtkUnitBase.RootNode)) continue;
-            var map = bar.Layout switch
-            {
-                Layout.Cross => ((AddonActionCross*)address)->RaptureHotbarId,
-                Layout.DoubleCross => ((AddonActionDoubleCrossBase*)address)->BarTarget,
-                _ => bar.Index,
-            };
-            if (map < 0 || map >= contents->Hotbars.Length) continue;
+            // The addon can change pages without changing its name.
+            var expanded = bar.Layout == Layout.DoubleCross ? (AddonActionDoubleCrossBase*)address : null;
+            var map = expanded != null ? expanded->BarTarget : nativeBar->RaptureHotbarId;
+            var rightHalf = expanded != null && expanded->UseLeftSide == 0;
+            if (map >= contents->Hotbars.Length) continue;
             var scale = nativeBar->AtkUnitBase.Scale;
             if (!float.IsFinite(scale) || scale is <= 0 or > 4) continue;
 
             ref var hotbar = ref contents->Hotbars[map];
             var visible = nativeBar->ActionBarSlotVector.AsSpan();
-            var count = Math.Min(Math.Min(visible.Length, hotbar.Slots.Length), 16);
+            var count = Math.Min(visible.Length, expanded != null ? 8 : 16);
             for (var i = 0; i < count; i++)
             {
+                var slotIndex = XaiverHotbarTeachingPolicy.ResolveSlotIndex(i, expanded != null, rightHalf, hotbar.Slots.Length);
+                if (slotIndex < 0) continue;
                 var cell = visible[i];
                 var icon = cell.Icon;
                 if (icon == null || !Visible(&icon->AtkResNode)) continue;
-                ref var slot = ref hotbar.Slots[i];
+                ref var slot = ref hotbar.Slots[slotIndex];
                 var originalAction = slot.CommandType == RaptureHotbarModule.HotbarSlotType.Action &&
                     slot.OriginalApparentSlotType == RaptureHotbarModule.HotbarSlotType.Action &&
                     slot.ApparentSlotType == RaptureHotbarModule.HotbarSlotType.Action;

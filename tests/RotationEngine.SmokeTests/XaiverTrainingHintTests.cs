@@ -20,6 +20,21 @@ internal static class XaiverTrainingHintTests
             XaiverHotbarTeachingPolicy.SafeColor(XaiverHotbarTeachingPolicy.DefaultColor) != XaiverHotbarTeachingPolicy.DefaultColor)
             throw new Exception("Only a fresh eligible native skill may highlight; respect upgrades, PvE context, and visible custom color.");
 
+        for (var index = 0; index < 16; index++)
+        {
+            var expandedLeft = XaiverHotbarTeachingPolicy.ResolveSlotIndex(index, true, false, 16);
+            var expandedRight = XaiverHotbarTeachingPolicy.ResolveSlotIndex(index, true, true, 16);
+            if (XaiverHotbarTeachingPolicy.ResolveSlotIndex(index, false, false, 16) != index ||
+                expandedLeft != (index < 8 ? index : -1) ||
+                expandedRight != (index < 8 ? index + 8 : -1))
+                throw new Exception("Visible skill slots must use the correct half of the native cross set.");
+        }
+
+        if (XaiverHotbarTeachingPolicy.ResolveSlotIndex(-1, false, false, 16) != -1 ||
+            XaiverHotbarTeachingPolicy.ResolveSlotIndex(16, false, false, 16) != -1 ||
+            XaiverHotbarTeachingPolicy.ResolveSlotIndex(7, true, true, 15) != -1)
+            throw new Exception("A stale visible index must not read past the native hotbar.");
+
         var hint = new XaiverTrainingHint();
         hint.BeginFrame();
         hint.Observe(0, "Invalid", 100);

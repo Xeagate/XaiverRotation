@@ -35,3 +35,13 @@ class HotbarTeaching(unittest.TestCase):
             self.assertIn(token, draw)
         for forbidden in ("UseAction", "PulseActionBarSlot", "IsItemClicked", "SetPosition", "ProcessCommand"):
             self.assertNotIn(forbidden, draw)
+
+    def test_renderer_uses_live_page_and_expanded_cross_side(self):
+        draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        self.assertIn("expanded->BarTarget : nativeBar->RaptureHotbarId", draw)
+        self.assertIn("expanded->UseLeftSide == 0", draw)
+        self.assertIn("contents->Hotbars[map]", draw)
+        self.assertIn("ResolveSlotIndex(i, expanded != null, rightHalf, hotbar.Slots.Length)", draw)
+        self.assertIn("hotbar.Slots[slotIndex]", draw)
+        self.assertNotIn("bar.Index", draw)
+        self.assertNotIn("hotbar.Slots[i]", draw)
