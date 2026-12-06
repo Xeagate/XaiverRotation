@@ -15,6 +15,9 @@ public static class XaiverBossModPositionalPolicy
             _ => null,
         };
 
+    public static bool MayRequest(bool sameTarget, XaiverEnemyArc observed, XaiverPositionalNeed needed) =>
+        sameTarget && needed != XaiverPositionalNeed.None && XaiverPositional.NeedsTrueNorth(observed, needed);
+
     public static bool WaitForMovement(bool exactGoal, bool wrongSide, bool navigating, long goalAge, long elapsed) =>
         exactGoal && wrongSide && elapsed is >= 0 and < MaximumWaitMilliseconds &&
         (navigating || goalAge is >= 0 and < NavigationStartGraceMilliseconds);

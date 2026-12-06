@@ -186,6 +186,14 @@ public sealed class Plugin : IDalamudPlugin
     }
     internal static bool WantsPositionalForecast(uint job) =>
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
+    internal static string BossModPositionStatus => activeBossModPosition?.Status ?? "未連線";
+    internal static bool BossModPositionInstalled => activeBossModPosition?.Installed == true;
+    internal static void ToggleBossModAiWindow()
+    {
+        if (BossModPositionInstalled && CommandManager.Commands.ContainsKey("/bmrai"))
+            CommandManager.ProcessCommand("/bmrai ui");
+    }
+
     internal static bool BossModPositionRequested(uint job, ulong target) =>
         !IsTraining && !ClientState.IsPvP && !TimelineExecutor.Active &&
         !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn && Condition[ConditionFlag.InCombat] &&
@@ -542,9 +550,9 @@ public sealed class Plugin : IDalamudPlugin
         try { UpdateRuntime(now); }
         finally
         {
-            UpdateBossModPosition(now);
             UpdatePositionalDisplayFallback(now);
             UpdateTeachingPreview(now);
+            UpdateBossModPosition(now);
         }
     }
 
@@ -635,9 +643,10 @@ public sealed class Plugin : IDalamudPlugin
         if (!autoRotation.IsEnabled)
         {
             if (!pvp && !dutyDone && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
-                jobCombatOptionsWindow.IsOpen && !Condition[ConditionFlag.Unconscious] &&
-                actor is { CurrentHp: > 0 } && TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
-                WantsPositionalForecast(actor.ClassJob.RowId))
+                !Condition[ConditionFlag.Unconscious] && actor is { CurrentHp: > 0 } &&
+                TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
+                ((jobCombatOptionsWindow.IsOpen && WantsPositionalForecast(actor.ClassJob.RowId)) ||
+                 MeleeQuickOptions(actor.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition)))
             {
                 try
                 {
@@ -731,6 +740,13 @@ public sealed class Plugin : IDalamudPlugin
         string? goal = null;
         ulong goalTarget = 0;
         var position = default(System.Numerics.Vector3);
+        var idle = "等待戰鬥與需要走位的技能";
+        if (ObjectTable.LocalPlayer is not { } currentPlayer ||
+            !MeleeQuickOptions(currentPlayer.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition))
+        {
+            bossModPosition.Disable();
+            return;
+        }
         try
         {
             if (bossModObservationAllowed && !TimelineExecutor.Active && !ClientState.IsPvP && !IsTraining &&
@@ -748,21 +764,34 @@ public sealed class Plugin : IDalamudPlugin
                     !autoRotation.WaitingForTarget && autoRotation.ActiveJob == job &&
                     autoRotation.SelectedEncounterTarget == targetId;
                 var hint = (autoRotation.IsEnabled ? PositionalHint : ManualPositionalHint).Read(job, targetId, now);
-                // BossModReborn handles the sector boundary, path, distance and safety.
-                // Any here is a confirmed positional bypass (including True North).
-                if (hint is { } h && sameTarget && XaiverMeleeFacing.Read(actor, target) != XaiverEnemyArc.Any)
+                var need = hint?.Required ?? XaiverPositionalNeed.None;
+                // If the live controller hasn't proposed a weapon skill yet, an exact native
+                // job decision can offer movement earlier. The display-only heuristic is never used.
+                if (sameTarget && autoRotation.IsEnabled && !hint.HasValue &&
+                    !PositionalHint.HasVerifiedDecision(job, targetId, now) &&
+                    teachingPreview.Job == job && teachingPreview.MatchesTarget(targetId, true) &&
+                    TeachingPreviewSuggestion.Read(now) is { } observed &&
+                    now - observed.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds &&
+                    AllowsSkill(observed.Row))
+                    need = XaiverPositional.ForAction(observed.Name);
+
+                var facing = XaiverMeleeFacing.Read(actor, target);
+                if (XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need))
                 {
                     goalTarget = targetId;
                     position = actor.Position;
-                    goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, sameTarget, h.Required);
+                    goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, sameTarget, need);
                 }
+                else if (!sameTarget) idle = "等待遊戲目標與循環目標同步";
+                else if (need != XaiverPositionalNeed.None && XaiverPositional.Matches(facing, need))
+                    idle = "身位已正確，或已有真北效果";
             }
         }
         catch (System.Exception)
         {
             // The optional display bridge must not interfere with rotation updates.
         }
-        bossModPosition.Offer(goal, goalTarget, position, now);
+        bossModPosition.Offer(goal, goalTarget, position, now, idle);
     }
 
     private void UpdateSystemIndicator(bool pvp)
@@ -857,7 +886,10 @@ public sealed class Plugin : IDalamudPlugin
     private void UpdateTeachingPreview(long now)
     {
         var inCombat = Condition[ConditionFlag.InCombat];
-        if (!bossModObservationAllowed || !Configuration.TeachingHotbarEnabled ||
+        var aiNeedsForecast = inCombat && autoRotation.IsEnabled && !TimelineExecutor.Active && !IsTraining &&
+            ObjectTable.LocalPlayer is { } observed && XaiverManualPositionalPreview.IsMelee(observed.ClassJob.RowId) &&
+            MeleeQuickOptions(observed.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition);
+        if (!bossModObservationAllowed || (!Configuration.TeachingHotbarEnabled && !aiNeedsForecast) ||
             !ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ClientState.IsPvP ||
             Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {

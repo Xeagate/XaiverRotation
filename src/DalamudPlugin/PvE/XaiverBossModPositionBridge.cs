@@ -28,11 +28,32 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private bool navigating, haveWait;
     private long nextPoll;
 
-    internal void Offer(string? goal, ulong target, Vector3 actorPosition, long now)
+    internal string Status { get; private set; } = "等待戰鬥與需要走位的技能";
+    internal bool Installed => plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn");
+
+    private string? ConfigurationBlock()
+    {
+        if (!Available()) return "未載入支援身位介面的 BossModReborn";
+        if (Read("MovementMode") != "PositionalOnly") return "BossMod AI 須設為只走身位";
+        if (Read("ForbidMovement") != "False") return "BossMod AI 移動已暫停";
+        if (aiPreset.InvokeFunc() != string.Empty) return "BossMod AI 預設須留空";
+        if (ConflictingRsr()) return "BossMod 目前優先跟隨 RSR 身位";
+        return null;
+    }
+
+    internal void Offer(string? goal, ulong target, Vector3 actorPosition, long now, string idle = "等待戰鬥與需要走位的技能")
     {
         if (goal is null)
         {
             Release();
+            // Idle feedback also answers installation and configuration questions without
+            // polling third-party IPC on every frame.
+            if (now >= nextPoll)
+            {
+                nextPoll = now + 250;
+                try { Status = ConfigurationBlock() ?? idle; }
+                catch { Status = "無法讀取 BossMod AI 狀態"; }
+            }
             return;
         }
         if (owned is not null && ownedTarget != target) Release();
@@ -41,17 +62,11 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
         try
         {
-            if (!Available())
+            // Never take over another actor's preset, paused movement, or full movement.
+            if (ConfigurationBlock() is { } blocked)
             {
                 Release();
-                return;
-            }
-            // Don't take over an RSR positional source, full movement, an AI combat preset,
-            // paused movement, or a user's explicitly selected fixed flank/rear/front.
-            if (Read("MovementMode") != "PositionalOnly" || Read("ForbidMovement") != "False" ||
-                aiPreset.InvokeFunc() != string.Empty || ConflictingRsr())
-            {
-                Release();
+                Status = blocked;
                 return;
             }
 
@@ -60,7 +75,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             {
                 // Don't start from or keep requesting a route BossMod now considers unsafe.
                 Release();
-                nextPoll = now + 750;
+                nextPoll = now + 250;
+                Status = "BossMod 判定目前位置或路徑不安全";
                 return;
             }
 
@@ -68,22 +84,31 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (!XaiverBossModPositionalPolicy.MayWrite(current, owned))
             {
                 if (current is not null) ResetOwnership();
+                Status = "BossMod 身位須設為不限（Any）";
                 return;
             }
             if (current != goal)
             {
-                if (!Set(goal)) return;
+                if (!Set(goal))
+                {
+                    Status = "BossMod 未接受身位設定";
+                    return;
+                }
                 owned = goal;
                 ownedTarget = target;
                 goalAt = now;
             }
             navigating = navigation.HasFunction && navigation.InvokeFunc();
+            var side = goal == "Rear" ? "背面" : "側面";
+            Status = navigating ? $"BossMod 正前往{side}" :
+                $"已要求{side}；未回報路徑，請確認 BossMod AI 已開啟";
         }
         catch (Exception)
         {
             // Missing/older BossModReborn or unloaded IPC: keep Xaiver's rotation and prompts working.
             nextPoll = now + 1000;
             Release();
+            Status = "BossMod 身位介面未回應";
         }
     }
 
@@ -92,8 +117,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             string.Equals(p.Name, "Rotation Solver Reborn", StringComparison.OrdinalIgnoreCase));
 
     private bool Available() => configuration.HasFunction && transient.HasFunction && aiPreset.HasFunction &&
-        isSafe.HasFunction && destination.HasFunction &&
-        plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn");
+        isSafe.HasFunction && destination.HasFunction && navigation.HasFunction && Installed;
 
     private string? Read(string field)
     {
@@ -147,6 +171,13 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         {
             // Never issue a global transient reset: it could discard another plugin's settings.
         }
+    }
+
+    internal void Disable()
+    {
+        Release();
+        Status = "未啟用";
+        nextPoll = 0;
     }
 
     public void Dispose() => Release();

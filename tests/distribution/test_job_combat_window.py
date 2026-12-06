@@ -53,7 +53,7 @@ class JobCombatWindow(unittest.TestCase):
         melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
         samurai = window.split("else if (row == Samurai)", 1)[1]
         for label in ("立即回返", "閃影紅蓮", "延後照破", "延遲回返", "彼岸花",
-                      "明鏡止水", "傾瀉資源", "殘心", "自動身位", "奧義斬浪", "強制墊刀",
+                      "明鏡止水", "傾瀉資源", "殘心", "AI身位", "奧義斬浪", "強制墊刀",
                       "照破", "震天", "燕飛", "AOE疾閃"):
             self.assertIn(f'"{label}"', samurai)
         self.assertIn('Add("AOE", DrawArea);', samurai)
@@ -68,7 +68,7 @@ class JobCombatWindow(unittest.TestCase):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         group = window.split("positionalGroupStart = buttons.Count;", 1)[1].split("void Add(string label", 1)[0]
         self.assertLess(group.index('AddSkills("真北"'), group.index("AddPosition()"))
-        self.assertLess(group.index("AddPosition()"), group.index('AddMelee(XaiverMeleeQuickOption.BossModPosition, "自動身位",'))
+        self.assertLess(group.index("AddPosition()"), group.index('AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",'))
         self.assertIn("ImGui.TableNextRow()", window)
         self.assertIn("(Columns - positionalGroupStart % Columns) % Columns", window)
 

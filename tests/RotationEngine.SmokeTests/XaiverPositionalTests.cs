@@ -51,6 +51,22 @@ internal static class XaiverPositionalTests
             XaiverBossModPositionalPolicy.MayWrite("Rear", null) ||
             XaiverBossModPositionalPolicy.MayRestore("Front", "Rear"))
             throw new Exception("BossMod goal must be PvE opt-in, target-scoped and respect external configuration.");
+        if (!XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Flank, XaiverPositionalNeed.Rear) ||
+            XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Rear, XaiverPositionalNeed.Rear) ||
+            XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Any, XaiverPositionalNeed.Rear) ||
+            XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Unknown, XaiverPositionalNeed.Rear) ||
+            XaiverBossModPositionalPolicy.MayRequest(false, XaiverEnemyArc.Front, XaiverPositionalNeed.Flank))
+            throw new Exception("Movement must require a positively observed wrong-side, shared target.");
+
+        if (!XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 12, 5) ||
+            XaiverAutoTargetSync.NeedsHardTarget(false, true, false, false, 12, 5) ||
+            XaiverAutoTargetSync.NeedsHardTarget(true, false, false, false, 12, 5) ||
+            XaiverAutoTargetSync.NeedsHardTarget(true, true, true, false, 12, 5) ||
+            XaiverAutoTargetSync.NeedsHardTarget(true, true, false, true, 12, 5) ||
+            XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 12, 12) ||
+            XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 0, 5))
+            throw new Exception("Only a live auto selection can change the selected hard target.");
+
         if (!XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 649) ||
             XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 650) ||
             XaiverBossModPositionalPolicy.WaitForMovement(true, false, true, 300, 0) ||

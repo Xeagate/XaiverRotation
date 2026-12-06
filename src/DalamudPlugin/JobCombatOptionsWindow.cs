@@ -173,6 +173,9 @@ internal sealed class XaiverJobCombatControls
         if (PendingArea(runtime)) ImGui.TextDisabled(AreaNotice);
         if (!asCheckboxes && !pvp && configuration.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position))
             DrawPositionalHint();
+        if (!asCheckboxes && !pvp && row == Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId &&
+            configuration.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.BossModPosition))
+            ImGui.TextWrapped($"AI身位：{Plugin.BossModPositionStatus}");
     }
 
     private void BuildButtons()
@@ -370,8 +373,8 @@ internal sealed class XaiverJobCombatControls
             positionalGroupStart = buttons.Count;
             AddSkills("真北", "允許循環使用原生真北；是否依當前身位自動判定由「判定真北」控制。", XaiverPositional.TrueNorthAction);
             AddPosition();
-            AddMelee(XaiverMeleeQuickOption.BossModPosition, "自動身位",
-                "BossModReborn 先走身位，Xaiver 再出招。走不到且真北已啟用、可用時才補真北。需開啟 BossModReborn AI 的只走身位。");
+            AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",
+                "BossModReborn 走身位，走不到且真北可用時才補真北。右鍵可開啟 BossMod 的 AI 控制窗。");
             Add("判定真北", DrawAutomaticPositional);
         }
 
@@ -422,7 +425,23 @@ internal sealed class XaiverJobCombatControls
     private void DrawMeleeOption(XaiverMeleeQuickOption flag, string label, string description, bool invert)
     {
         var prior = configuration.MeleeQuickOptionsFor(row);
-        if (!DrawButton($"melee-{flag}", label, prior.Has(flag) != invert, !pvp, description)) return;
+        var clicked = DrawButton($"melee-{flag}", label, prior.Has(flag) != invert, !pvp, description);
+        if (flag == XaiverMeleeQuickOption.BossModPosition && !pvp &&
+            ImGui.BeginPopupContextItem($"##XaiverBossModPosition-{row}"))
+        {
+            try
+            {
+                ImGui.TextWrapped(Plugin.BossModPositionStatus);
+                if (Plugin.BossModPositionInstalled && ImGui.Button("切換 BossMod AI 視窗"))
+                {
+                    Plugin.ToggleBossModAiWindow();
+                    ImGui.CloseCurrentPopup();
+                }
+                ImGui.TextWrapped("在 BossMod 開啟自動移動，選『只走身位』，並將身位設為『不限』。");
+            }
+            finally { ImGui.EndPopup(); }
+        }
+        if (!clicked) return;
         configuration.MeleeQuickOptionsByJob ??= new();
         configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();

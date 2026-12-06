@@ -474,6 +474,20 @@ internal sealed class CombatAutoRotation
                 caster.Update(actor, previous, downtime: true);
             return;
         }
+        // The sender and BossMod should see the same hard target. The selector itself stays read-only.
+        // This normal live path cannot run before combat or while the timeline owns the target.
+        if (XaiverAutoTargetSync.NeedsHardTarget(AutomaticTargeting, inCombat, Plugin.IsTraining,
+                timelineOwnsActions, target.GameObjectId, Plugin.TargetManager.Target?.GameObjectId ?? 0))
+        {
+            Plugin.TargetManager.Target = target;
+            if (Plugin.TargetManager.Target?.GameObjectId != target.GameObjectId)
+            {
+                waitingForTarget = true;
+                status = "等待遊戲切換至自動選出的目標。";
+                return;
+            }
+        }
+
         if (waitingForTarget || session.Target != target.GameObjectId)
         {
             Plugin.ClearActionHints();
