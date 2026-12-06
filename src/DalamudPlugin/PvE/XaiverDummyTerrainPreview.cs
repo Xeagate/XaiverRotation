@@ -13,10 +13,11 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverDummyTerrainPreview
 {
     private XaiverDummyRoutePlanner.Route? route;
-    private (uint Zone, ulong Actor, ulong Dummy, Vector3 Start, Vector3 Target, float Rotation, long At)? snapshot;
+    private XaiverPositionalRouteProgress? progress;
+    private (XaiverPositionalRouteScope Scope, Vector3 Target, float Rotation, long At)? snapshot;
     private string? result;
 
-    internal void Reset() { snapshot = null; route = null; result = null; }
+    internal void Reset() { snapshot = null; route = null; progress = null; result = null; }
 
     internal void Draw()
     {
@@ -34,13 +35,23 @@ internal sealed class XaiverDummyTerrainPreview
         var player = actor.Position;
         var target = dummy.Position;
         var heading = dummy.Rotation;
-        var zone = Plugin.ClientState.TerritoryType;
+        var scope = new XaiverPositionalRouteScope(Plugin.ClientState.TerritoryType, actor.GameObjectId, dummy.GameObjectId);
         if (snapshot is { } old &&
-            (old.Zone != zone || old.Actor != actor.GameObjectId || old.Dummy != dummy.GameObjectId ||
-             Vector3.DistanceSquared(old.Start, player) is not <= .12f ||
+            (old.Scope != scope ||
              Vector3.DistanceSquared(old.Target, target) is not <= .025f ||
              MathF.Abs(old.Rotation - heading) is not <= .05f || now - old.At > 6_000))
             Reset();
+
+        if (progress is { } tracking)
+        {
+            var state = tracking.Observe(scope, player, now, safe: true);
+            if (state != XaiverPositionalRouteState.Following)
+            {
+                route = null;
+                progress = null;
+                result = state == XaiverPositionalRouteState.Arrived ? "已到達預覽路線終點。" : "已偏離預覽路線，請重新預覽。";
+            }
+        }
 
         ImGui.TextUnformatted("Xaiver 木人路線預覽");
         if (ImGui.SmallButton("預覽側面路線")) Plan(XaiverPositionalNeed.Flank);
@@ -52,9 +63,9 @@ internal sealed class XaiverDummyTerrainPreview
         {
             var draw = ImGui.GetBackgroundDrawList();
             var previous = player + new Vector3(0, .12f, 0);
-            foreach (var point in sample.Points)
+            for (var i = progress?.Next ?? 0; i < sample.Points.Length; i++)
             {
-                var next = point + new Vector3(0, .12f, 0);
+                var next = sample.Points[i] + new Vector3(0, .12f, 0);
                 if (Plugin.GameGui.WorldToScreen(previous, out var a) && Plugin.GameGui.WorldToScreen(next, out var b))
                     draw.AddLine(a, b, ImGui.GetColorU32(new Vector4(.2f, .86f, 1f, .9f)), 2.5f);
                 previous = next;
@@ -63,8 +74,9 @@ internal sealed class XaiverDummyTerrainPreview
 
         void Plan(XaiverPositionalNeed need)
         {
-            snapshot = (zone, actor.GameObjectId, dummy.GameObjectId, player, target, heading, now);
+            snapshot = (scope, target, heading, now);
             route = TryPlan(player, target, heading, dummy.HitboxRadius, need);
+            progress = route is { } planned && planned.Points.Length > 0 ? new(scope, player, planned.Points, now) : null;
             result = route is not { } found ? "沒有找到通過地形檢查的短路線。" :
                 found.Points.Length == 0 ? "目前已在這個身位。" :
                 $"找到地形候選路線：{found.Length:F1} yalms，{found.Points.Length} 個路點。";

@@ -24,13 +24,14 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
     private readonly ICallGateSubscriber<int> special = pi.GetIpcSubscriber<int>("BossMod.Hints.SpecialModeType");
     private Task<List<Vector3>>? pending;
     private List<Vector3>? issued;
-    private (uint Territory, ulong Target, string Goal) key;
+    private XaiverPositionalRouteProgress? progress;
+    private (XaiverPositionalRouteScope Scope, string Goal) key;
     private Vector3 requestedDestination, start;
-    private long requestedAt, issuedAt, retryAt;
+    private long requestedAt, retryAt;
     internal bool Active { get; private set; }
     internal string? Status { get; private set; }
 
-    internal void Tick(uint territory, ulong targetId, string goal, long goalAge, long now, Vector3 actor,
+    internal void Tick(uint territory, ulong actorId, ulong targetId, string goal, long goalAge, long now, Vector3 actor,
         Vector3 target, float heading, float radius, Func<Vector3, bool> safe)
     {
         try
@@ -42,7 +43,8 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
                 Status = "vnavmesh 未就緒或缺少安全介面";
                 return;
             }
-            var nextKey = (territory, targetId, goal);
+            var scope = new XaiverPositionalRouteScope(territory, actorId, targetId);
+            var nextKey = (scope, goal);
             if (key != nextKey)
             {
                 Clear();
@@ -70,13 +72,25 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
                 if (!XaiverPositionalNavFallback.OwnsSuffix(own, remaining))
                 {
                     issued = null;
+                    progress = null;
                     Active = false;
+                    Status = "vnavmesh 路線已結束或由其他路線接手";
                     return;
                 }
-                if (now - issuedAt > 1_500 || !XaiverPositionalNavFallback.Validate(actor, target, radius, destination, remaining, safe, heading, need))
+                var valid = XaiverPositionalNavFallback.Validate(actor, target, radius,
+                    requestedDestination, remaining, safe, heading, need);
+                var state = progress!.Observe(scope, actor, now, valid, providerNext: own.Count - remaining.Count);
+                if (state != XaiverPositionalRouteState.Following)
                 {
                     Clear();
-                    Status = "備援路徑失效，已停止";
+                    retryAt = now + 900;
+                    Status = state switch
+                    {
+                        XaiverPositionalRouteState.Arrived => "備援已到位",
+                        XaiverPositionalRouteState.Stalled => "備援沒有前進，已停止",
+                        XaiverPositionalRouteState.Unsafe => "備援路線不再安全，已停止",
+                        _ => "備援路線失效，已停止"
+                    };
                     return;
                 }
                 Active = true;
@@ -117,7 +131,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
                     return;
                 }
                 issued = new(path);
-                issuedAt = now;
+                progress = new(scope, actor, issued, now);
                 move.InvokeAction(path, false);
                 Active = running.InvokeFunc();
                 Status = Active ? "vnavmesh 正沿安全路徑走身位" : "vnavmesh 未接受走位";
@@ -157,6 +171,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
             catch { /* The optional provider may have unloaded. */ }
         }
         issued = null;
+        progress = null;
         Active = false;
         Status = null;
     }

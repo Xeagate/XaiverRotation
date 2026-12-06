@@ -57,6 +57,7 @@ XaiverPveTargetPolicyTests.Run();
 XaiverRangedAutoPolicyTests.Run();
 XaiverMeleeLivePolicyTests.Run();
 XaiverPositionalTests.Run();
+XaiverPositionalRouteReplayTests.Run();
 XaiverNinjaTenChiJinTests.Run();
 XaiverCasterLivePolicyTests.Run();
 XaiverActionTraceTests.Run();

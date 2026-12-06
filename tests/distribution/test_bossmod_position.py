@@ -110,10 +110,21 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("BGCollisionModule.RaycastMaterialFilter", preview)
         self.assertIn("GetBackgroundDrawList", preview)
         self.assertIn("Ground(middle)", preview)
-        self.assertIn("old.Dummy != dummy.GameObjectId", preview)
+        self.assertIn("old.Scope != scope", preview)
         for blocked in ("InvokeAction", "UseAction", "ProcessCommand", "SendInput", "SetTarget", "Path.MoveTo"):
             self.assertNotIn(blocked, preview)
 
+
+    def test_route_tracking_reuses_engine_and_respects_provider_ownership(self):
+        fallback = (SRC / "PvE/XaiverVnavPositionalFallback.cs").read_text()
+        preview = (SRC / "PvE/XaiverDummyTerrainPreview.cs").read_text()
+        for module in (fallback, preview):
+            self.assertIn("XaiverPositionalRouteProgress?", module)
+        self.assertIn("progress?.Next", preview)
+        owned = fallback.split("if (issued is { } own)", 1)[1].split("if (running.InvokeFunc())", 1)[0]
+        self.assertLess(owned.index("OwnsSuffix"), owned.index("progress!.Observe"))
+        self.assertLess(owned.index("Validate"), owned.index("progress!.Observe"))
+        self.assertIn("RouteState.Stalled", owned)
 
     def test_encounter_hints_are_optional_and_read_only(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()

@@ -1,0 +1,47 @@
+using System.Numerics;
+using XaiverRotation.Engine;
+
+namespace XaiverRotation.SmokeTests;
+
+internal static class XaiverPositionalRouteReplayTests
+{
+    public static void Run()
+    {
+        var scope = new XaiverPositionalRouteScope(10, 20, 30);
+        var route = new[] { Vector3.UnitX, Vector3.UnitX + Vector3.UnitZ };
+        XaiverPositionalRouteProgress New() => new(scope, Vector3.Zero, route, 100);
+        void Check(XaiverPositionalRouteState expected, XaiverPositionalRouteState actual)
+        {
+            if (expected != actual) throw new Exception($"Positional route replay: expected {expected}, got {actual}.");
+        }
+
+        var preview = New();
+        Check(XaiverPositionalRouteState.Following, preview.Observe(scope, new(.5f, 0, 0), 200, true));
+        Check(XaiverPositionalRouteState.Following, preview.Observe(scope, new(.9f, 0, 0), 400, true));
+        if (preview.Next != 1) throw new Exception("Preview must only display the remaining route.");
+        Check(XaiverPositionalRouteState.Following, preview.Observe(scope, new(1, 0, .5f), 1500, true));
+        Check(XaiverPositionalRouteState.Arrived, preview.Observe(scope, route[1], 2000, true));
+
+        var external = New();
+        Check(XaiverPositionalRouteState.Following, external.Observe(scope, new(.4f, 0, 0), 800, true, providerNext: 0));
+        Check(XaiverPositionalRouteState.Following, external.Observe(scope, new(1, 0, .35f), 1300, true, providerNext: 1));
+        Check(XaiverPositionalRouteState.Arrived, external.Observe(scope, new(1, 0, .95f), 1900, true, providerNext: 1));
+
+        var stall = New();
+        Check(XaiverPositionalRouteState.Following, stall.Observe(scope, new(.11f, 0, 0), 850, true, providerNext: 0));
+        Check(XaiverPositionalRouteState.Stalled, stall.Observe(scope, new(.10f, 0, 0), 950, true, providerNext: 0));
+        Check(XaiverPositionalRouteState.Stalled, stall.Observe(scope, route[1], 960, true, providerNext: 1));
+        var regression = New();
+        Check(XaiverPositionalRouteState.Following, regression.Observe(scope, route[0], 400, true, providerNext: 1));
+        Check(XaiverPositionalRouteState.OffRoute, regression.Observe(scope, route[0], 550, true, providerNext: 0));
+
+        foreach (var changed in new[] { scope with { Territory = 11 }, scope with { Actor = 21 }, scope with { Target = 31 } })
+            Check(XaiverPositionalRouteState.ScopeChanged, New().Observe(changed, route[0], 200, true, providerNext: 0));
+        Check(XaiverPositionalRouteState.OffRoute, New().Observe(scope, Vector3.UnitZ, 200, true));
+        Check(XaiverPositionalRouteState.Unsafe, New().Observe(scope, route[0], 200, false, providerNext: 0));
+        Check(XaiverPositionalRouteState.Paused, New().Observe(scope, route[0], 200, true, manualOverride: true));
+        Check(XaiverPositionalRouteState.Expired, New().Observe(scope, route[0], 3_101, true, providerNext: 0));
+        Check(XaiverPositionalRouteState.Expired, New().Observe(scope, route[0], 6_101, true));
+        Check(XaiverPositionalRouteState.Expired, New().Observe(scope, route[0], 99, true));
+    }
+}

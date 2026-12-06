@@ -325,11 +325,12 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             Status = navigating ? $"優先跟隨 XR 身位：正前往{side}" :
                 $"優先跟隨 XR 身位：已要求{side}，尚未回報可走的路徑";
             if (!navigating && Plugin.VnavPositionalFallbackEnabled &&
+                Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 } actor &&
                 Plugin.TargetManager.Target is IBattleNpc { NameId: 541 } dummy &&
                 dummy.GameObjectId == target && XaiverPveTarget.IsAttackable(dummy) &&
                 !Plugin.Condition[ConditionFlag.Mounted] && !Plugin.Condition[ConditionFlag.InFlight])
             {
-                fallback.Tick(Plugin.ClientState.TerritoryType, target, goal, now - goalAt, now,
+                fallback.Tick(Plugin.ClientState.TerritoryType, actor.GameObjectId, target, goal, now - goalAt, now,
                     actorPosition, dummy.Position, dummy.Rotation, dummy.HitboxRadius, p => isSafe.InvokeFunc(p));
                 if (fallback.Status is { } detail)
                     Status = $"已要求{side}｜{detail}";
