@@ -22,7 +22,7 @@ public static partial class XaiverRotationEngine
         ["True Thrust","Raiden Thrust","Vorpal Thrust","Lance Barrage","Full Thrust","Heavens' Thrust","Disembowel","Spiral Blow",
             "Chaos Thrust","Chaotic Spring","Fang and Claw","Wheeling Thrust","Drakesbane",
             "Doom Spike","Draconian Fury","Sonic Thrust","Coerthan Torment","Lance Charge","Battle Litany","Geirskogul","Nastrond",
-            "Mirage Dive","Wyrmwind Thrust","Jump","High Jump","Rise of the Dragon","Starcross","Life Surge","Piercing Talon"], XaiverPvpPractice.BuildDRGPvP());
+            "Mirage Dive","Wyrmwind Thrust","Jump","High Jump","Dragonfire Dive","Stardiver","Rise of the Dragon","Starcross","Life Surge","Piercing Talon"], XaiverPvpPractice.BuildDRGPvP());
 }
 
 #endregion

@@ -13,7 +13,7 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertIn("Remaining(XaiverDragoonPolicy.ChaoticSpring, onTarget: true)", self.block)
         self.assertIn("Remaining(XaiverDragoonPolicy.ChaosThrust, onTarget: true)", self.block)
         self.assertIn('First(DragoonFinishMorph("Fang and Claw"), DragoonFinishMorph("Wheeling Thrust"))', self.block)
-        self.assertIn('if (!Known("Drakesbane")) return default;', self.block)
+        self.assertIn('!DragoonOption(XaiverMeleeQuickOption.Drakesbane) || !Known("Drakesbane")', self.block)
         self.assertIn('return adjusted.Name == "Drakesbane" ? adjusted : default;', self.block)
         self.assertIn('var alreadyFinished = lastWeaponskill == "Drakesbane"', self.block)
         history = self.block.split("XaiverDragoonPolicy.MayCheckDirectDrakesbane(", 1)[1].split("var started", 1)[0]
@@ -23,7 +23,7 @@ class DragoonLiveWiringTests(unittest.TestCase):
 
     def test_finish_existing_route_before_new_mode_starter(self):
         candidate_order = self.block.split("var nextDragoonGcd = First(", 1)[1].split("if (gcd)", 1)[0]
-        aoe_spam = 'area ? DragoonAction("Doom Spike", "Draconian Fury")'
+        aoe_spam = 'dragoonArea ? DragoonAction("Doom Spike", "Draconian Fury")'
         for continuation in ("dragoonFinisher,", 'Prev("Full Thrust",',
                              'Prev("Chaos Thrust", "Chaotic Spring")', 'Prev("Sonic Thrust")'):
             self.assertLess(candidate_order.index(continuation), candidate_order.index(aoe_spam))
@@ -38,5 +38,28 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertIn('UrgentProc(rangedStar, rangedRise, rangedNastrond, rangedMirage)', self.block)
         self.assertIn('EarliestExpiringFollowup(dragoonGcd,', self.block)
         self.assertIn('WaitForFinisher(expectedDrakesbane, false, now - dragoonFinisherWaitSince)', self.block)
-        self.assertNotIn('Target("Stardiver")', self.block)
-        self.assertNotIn('Target("Dragonfire Dive")', self.block)
+        far = self.block.split("if (!near)", 1)[1].split("var dragoon =", 1)[0]
+        self.assertNotIn('Target("Stardiver")', far)
+        self.assertNotIn('Target("Dragonfire Dive")', far)
+        self.assertIn('var dragoonLeaps = !DragoonOption(XaiverMeleeQuickOption.NoDash)', self.block)
+        self.assertIn('dragoon60 && canDragoonLeap && dragoon.LOTDTimer > 0', self.block)
+        self.assertIn('dragoon120 && canDragoonLeap && !powerSurgeNext && !holdEvenSetup', self.block)
+        self.assertIn('DragoonOption(XaiverMeleeQuickOption.Stardiver)', self.block)
+        self.assertIn('DragoonOption(XaiverMeleeQuickOption.Dragonfire)', self.block)
+
+    def test_quick_route_keeps_combo_and_never_retargets(self):
+        self.assertIn('other.GameObjectId != enemy', self.block)
+        self.assertIn('Take(2).Count() == 1', self.block)
+        self.assertIn('dragoonDualDot && ownDot <= 0', self.block)
+        self.assertIn('if (dragoonStraight) powerRoute = false', self.block)
+        self.assertIn('started && !dragoonBlossom ? DragoonAction("Vorpal Thrust"', self.block)
+        self.assertNotIn('TargetManager', self.block)
+
+    def test_quick_restrictions_control_native_branches(self):
+        self.assertIn('var dragoon120 = !DragoonOption(XaiverMeleeQuickOption.No120)', self.block)
+        self.assertIn('var dragoon60 = !DragoonOption(XaiverMeleeQuickOption.No60)', self.block)
+        self.assertIn('DragoonOption(XaiverMeleeQuickOption.Align120) && litanyLeft is > 0 and <= 6', self.block)
+        self.assertIn('DragoonOption(XaiverMeleeQuickOption.Opener) && powerSurge <= 0', self.block)
+        self.assertIn('DragoonOption(XaiverMeleeQuickOption.Piercing)', self.block)
+        self.assertIn('DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump")', self.block)
+        self.assertIn('TrueNorthFor(nextDragoonGcd)', self.block)

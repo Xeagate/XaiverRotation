@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.Windowing;
 using Dalamud.Interface.ManagedFontAtlas;
 using XaiverRotation.Engine;
@@ -53,7 +54,7 @@ internal sealed class JobCombatOptionsWindow : Window
         var minCellWidth = controls.WidestLabel() + em + 2 * (style.CellPadding.X + style.FramePadding.X);
         var minimumWidth = MathF.Max(titleWidth + 5f * em, columns * minCellWidth +
             2 * style.WindowPadding.X + style.ScrollbarSize);
-        var footerLineCount = controls.FooterLines(rotation);
+        var footerLineCount = controls.FooterLines(rotation, configuration);
         var minimumHeight = rows * (XaiverJobCombatControls.ButtonHeightEm * em + 2 * style.CellPadding.Y)
             + em + 2 * style.FramePadding.Y + 2 * style.WindowPadding.Y + .5f * em
             + footerLineCount * (em + style.ItemSpacing.Y);
@@ -85,7 +86,7 @@ internal sealed class XaiverJobCombatControls
     private Configuration configuration = null!;
     private CombatAutoRotation rotation = null!;
     private XaiverAppearance? appearance;
-    private const uint Machinist = 31, Samurai = 34;
+    private const uint Monk = 20, Dragoon = 22, Ninja = 30, Machinist = 31, Samurai = 34, Reaper = 39;
     internal const int Columns = 3;
     internal const float ButtonHeightEm = 1.85f;
     private bool pvp, asCheckboxes;
@@ -115,8 +116,9 @@ internal sealed class XaiverJobCombatControls
     private bool PendingArea(CombatAutoRotation runtime) =>
         runtime.ActiveJob == row && runtime.PendingAreaMode is not null;
 
-    internal int FooterLines(CombatAutoRotation runtime) =>
-        (pvp || supported == XaiverJobCombatOption.None ? 1 : 0) + (PendingArea(runtime) ? 1 : 0);
+    internal int FooterLines(CombatAutoRotation runtime, Configuration config) =>
+        (pvp || supported == XaiverJobCombatOption.None ? 1 : 0) + (PendingArea(runtime) ? 1 : 0) +
+        (!pvp && config.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position) ? 1 : 0);
 
     internal void Draw(Configuration config, CombatAutoRotation runtime, XaiverAppearance? look = null)
     {
@@ -142,7 +144,8 @@ internal sealed class XaiverJobCombatControls
 
         if (PendingArea(runtime))
             ImGui.TextDisabled("群體模式將在目前技能序列結束後套用。");
-
+        if (!asCheckboxes && !pvp && configuration.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position))
+            DrawPositionalHint();
     }
 
     private void BuildButtons()
@@ -185,6 +188,73 @@ internal sealed class XaiverJobCombatControls
             AddSamurai(XaiverSamuraiQuickOption.AoeQuickIaijutsu, "AOE疾閃", "群體模式時，若奧義不會到期且已確認兩閃，優先使用對應的群體居合。");
         }
 
+        else if (row == Ninja)
+        {
+            AddMelee(XaiverMeleeQuickOption.No120, "不打120", "暫不主動開兩分鐘的爆發技能，已開始的技能繼續完成。");
+            AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開生殺予奪和攻其不備／百雷銃相關的 60 秒窗口。");
+            AddMelee(XaiverMeleeQuickOption.Bunshin, "分身之術", "允許循環使用分身之術。");
+            AddMelee(XaiverMeleeQuickOption.Suiton, "水遁", "允許循環以水遁或對應群體忍術準備爆發。");
+            AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "開戰初始可優先為第一個爆發窗口準備水遁；不更改自訂時間軸。");
+            AddMelee(XaiverMeleeQuickOption.NoOvercap, "忍術防溢出", "在已確認忍術充能將滿時提高消耗優先度。");
+            AddMelee(XaiverMeleeQuickOption.Ranged, "離遠飛刀", "近戰距離外允許飛刀補空檔，保留忍術與目標安全檢查。");
+            AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提早消耗忍術與忍氣，不等待爆發才消耗。");
+            Add("真北", DrawTrueNorth);
+            AddMelee(XaiverMeleeQuickOption.Align120, "鎌鼬對齊120", "短暫保留殘影鎌鼬以對齊已知冷卻，不讓即將到期的觸發逾時。");
+            Add("AOE", DrawArea);
+            AddPosition();
+        }
+        else if (row == Reaper)
+        {
+            AddMelee(XaiverMeleeQuickOption.No120, "120", "允許自動使用兩分鐘的神秘環；與自動爆發總開關共同生效。", invert: true);
+            AddMelee(XaiverMeleeQuickOption.Hook, "勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
+            AddMelee(XaiverMeleeQuickOption.HarvestMoon, "收穫月", "允許使用已儲存的收穫月作為遠距填充。");
+            AddMelee(XaiverMeleeQuickOption.SoulSlice, "靈魂切片", "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
+            AddMelee(XaiverMeleeQuickOption.Ranged, "遠離施法", "遠離目標時，站定且可安全施法才允許讀條勾刃。");
+            AddMelee(XaiverMeleeQuickOption.Enshroud, "附體", "允許進入夜遊魂衣；不取消已開始的附體技能。");
+            AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提前傾瀉可用量譜；仍保留技能安全判定。");
+            Add("真北", DrawTrueNorth);
+            AddMelee(XaiverMeleeQuickOption.ReaperFiller, "隱匿揮割", "允許隱匿揮割及對應靈魂填充技能。");
+            AddMelee(XaiverMeleeQuickOption.Gluttony, "暴食", "允許主動使用暴食，不取消已變化的附體技能。");
+            Add("AOE", DrawArea);
+            AddMelee(XaiverMeleeQuickOption.Dot, "死亡烙印", "維持死亡烙印易傷效果，不是持續傷害。");
+        }
+        else if (row == Dragoon)
+        {
+            AddMelee(XaiverMeleeQuickOption.No120, "不打120", "暫不主動開戰鬥連禱。");
+            AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開猛槍與格外的 60 秒爆發窗口。");
+            AddMelee(XaiverMeleeQuickOption.DualDot, "雙目標櫻花", "附近恰有兩個交戰目標時優先補目前目標的櫻花連段；不會自行換目標。");
+            AddMelee(XaiverMeleeQuickOption.Drakesbane, "天龍點睛", "允許在已確認的連段末尾使用天龍點睛。");
+            AddMelee(XaiverMeleeQuickOption.Straight, "只打直刺連", "優先採用直刺連；與只打櫻花連互斥。");
+            AddMelee(XaiverMeleeQuickOption.Blossom, "只打櫻花連", "優先採用櫻花連；與只打直刺連互斥。");
+            AddMelee(XaiverMeleeQuickOption.Dragonfire, "龍炎衝", "允許在接戰的近戰距離內使用龍炎衝，仍保留動畫鎖與位移開關。");
+            AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "允許先準備連段增益再啟動開場爆發。");
+            AddMelee(XaiverMeleeQuickOption.Stardiver, "墜星衝", "允許在近戰距離內使用已就緒的墜星衝。");
+            AddMelee(XaiverMeleeQuickOption.Piercing, "貫穿尖", "允許在近戰距離外以貫穿尖填補空檔。");
+            AddMelee(XaiverMeleeQuickOption.NoDash, "禁用位移", "禁止循環主動發出帶位移的跳躍動作。");
+            Add("真北", DrawTrueNorth);
+            AddMelee(XaiverMeleeQuickOption.HighJump, "高跳", "允許跳躍／高跳技能家族及相應後續。");
+            AddMelee(XaiverMeleeQuickOption.Align120, "對齊爆發", "戰鬥連禱即將就緒時，短暫等待再開可對齊的爆發技能。");
+            Add("AOE", DrawArea);
+            AddPosition();
+        }
+        else if (row == Monk)
+        {
+            AddMelee(XaiverMeleeQuickOption.No120, "不打120", "暫不主動開義結金蘭。");
+            AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開紅蓮極意。");
+            AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
+            AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
+            AddMelee(XaiverMeleeQuickOption.DelayReply, "延後絕空拳", "近身時保留至接近到期；離遠時仍可維持出手。");
+            AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "只有已滿且可合法插技時，提高鬥氣技能優先度。");
+            AddMelee(XaiverMeleeQuickOption.WindAlign, "疾風對齊120", "義結金蘭即將就緒時短暫保留疾風極意。");
+            Add("真北", DrawTrueNorth);
+            AddMelee(XaiverMeleeQuickOption.Align120, "對齊爆發", "義結金蘭即將就緒時短暫保留紅蓮極意。");
+            AddMelee(XaiverMeleeQuickOption.Solar, "震腳打陽", "在可用的武技形態內偏好練出陽之鬥氣，與打陰互斥。");
+            AddMelee(XaiverMeleeQuickOption.Lunar, "震腳打陰", "在可用的武技形態內偏好練出陰之鬥氣，與打陽互斥。");
+            AddMelee(XaiverMeleeQuickOption.Pool, "攢資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
+            Add("AOE", DrawArea);
+            AddPosition();
+        }
+
         void Add(string label, Action action) => buttons.Add((label, action));
         void AddOption(XaiverJobCombatOption option, string label, string description) =>
             Add(label, () => DrawOption(option, label, description));
@@ -192,14 +262,41 @@ internal sealed class XaiverJobCombatControls
             Add(label, () => DrawPreference(option, label, description));
         void AddSamurai(XaiverSamuraiQuickOption option, string label, string description) =>
             Add(label, () => DrawSamurai(option, label, description));
+        void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false) =>
+            Add(label, () => DrawMeleeOption(flag, label, description, invert));
+        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "顯示你對目前目標的身位；不會瞬移或移動角色。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
     }
 
+    private void DrawMeleeOption(XaiverMeleeQuickOption flag, string label, string description, bool invert)
+    {
+        var prior = configuration.MeleeQuickOptionsFor(row);
+        if (!DrawButton($"melee-{flag}", label, prior.Has(flag) != invert, !pvp, description)) return;
+        configuration.MeleeQuickOptionsByJob ??= new();
+        configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
+    }
+
+    private static void DrawPositionalHint()
+    {
+        var arc = Plugin.ObjectTable.LocalPlayer is { } actor && Plugin.TargetManager.Target is IBattleNpc target
+            ? XaiverMeleeFacing.Read(actor, target) : XaiverEnemyArc.Unknown;
+        ImGui.TextDisabled(arc switch
+        {
+            XaiverEnemyArc.Any => "身位：不限",
+            XaiverEnemyArc.Front => "身位：正面",
+            XaiverEnemyArc.Flank => "身位：側面",
+            XaiverEnemyArc.Rear => "身位：背面",
+            _ => "身位：未判定",
+        });
+    }
+
     private void DrawTrueNorth()
     {
-        if (!DrawButton("sam-true-north", "真北", configuration.TrueNorthFor(row), !pvp,
-                "切換武士的自動真北，不會改變其他職業。")) return;
+        if (!DrawButton("true-north", "真北", configuration.TrueNorthFor(row), !pvp,
+                "切換目前職業的自動真北，不會改變其他職業。")) return;
         configuration.TrueNorthByJob ??= new();
         configuration.TrueNorthByJob[row] = !configuration.TrueNorthFor(row);
         configuration.Save();

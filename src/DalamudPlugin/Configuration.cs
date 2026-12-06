@@ -38,6 +38,10 @@ public sealed class Configuration : IPluginConfiguration
 
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
+    public Dictionary<uint, XaiverMeleeQuickOption> MeleeQuickOptionsByJob { get; set; } = new();
+    internal XaiverMeleeQuickOption MeleeQuickOptionsFor(uint job) =>
+        XaiverMeleeQuickPolicy.Selected(job, MeleeQuickOptionsByJob);
+
     public bool MachinistAreaMode { get; set; }
     public bool RangedAreaMode { get; set; }
     public bool MeleeAreaMode { get; set; }

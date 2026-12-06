@@ -37,7 +37,9 @@ class LiveMeleePositionals(unittest.TestCase):
     def test_true_north_is_high_priority_without_breaking_urgent_sequences(self):
         self.assertIn("m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) != 0", SOURCE)
         self.assertIn("TrueNorthFor(mnkNext), riddle, brotherhood", SOURCE)
-        self.assertIn("focusNext ? focusSpend : default, TrueNorthFor(nextDragoonGcd)", SOURCE)
+        dragoon = SOURCE.split("case 22: // Dragoon:", 1)[1].split("case 30: // Ninja:", 1)[0]
+        self.assertLess(dragoon.index("focusNext ? focusSpend : default"),
+                        dragoon.index("TrueNorthFor(nextDragoonGcd)"))
         self.assertIn("TrueNorthFor(ninjaComboNext), finishTcj, meisui", SOURCE)
         self.assertIn("XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady)", SOURCE)
         self.assertIn("zanshinExpiring ? zanshin : default, TrueNorthFor(samNext)", SOURCE)

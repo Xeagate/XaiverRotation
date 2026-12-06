@@ -99,6 +99,9 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverMachinistQuickOption MachinistQuickOptions =>
         skillConfiguration?.MachinistQuickOptions ?? XaiverMachinistQuickOption.None;
 
+    internal static XaiverMeleeQuickOption MeleeQuickOptions(uint job) =>
+        skillConfiguration?.MeleeQuickOptionsFor(job) ?? XaiverMeleeQuickPolicy.Default(job);
+
     internal static XaiverSamuraiQuickOption SamuraiQuickOptions =>
         skillConfiguration?.SamuraiQuickOptions ?? XaiverSamuraiQuickOption.None;
 

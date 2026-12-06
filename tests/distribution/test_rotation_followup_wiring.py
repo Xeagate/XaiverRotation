@@ -12,7 +12,9 @@ class RotationFollowupWiring(unittest.TestCase):
         self.assertIn('action = Target("Throwing Dagger");', melee)
         self.assertIn('Morph("Soulsow", "Harvest Moon")', melee)
         self.assertNotIn('Target("Soulsow")', melee)
-        self.assertIn("GetAdjustedCastTime(ActionType.Action, harpe.Id) == 0", melee)
+        self.assertIn("XaiverReaperMovementObservation.MayCastHarpe(", melee)
+        self.assertIn("GetAdjustedCastTime(ActionType.Action, harpe.Id)", melee)
+        self.assertIn("reaperQuick.Has(XaiverMeleeQuickOption.Ranged), reaperStationary", melee)
         self.assertIn("baseCycle > 0 && XaiverWeaveBudget.IsShortCycle(baseCycle)", melee)
         self.assertIn('job.Row == 39 && a.RowId == 24388', (ROOT / "XaiverSkillPanel.cs").read_text())
 
