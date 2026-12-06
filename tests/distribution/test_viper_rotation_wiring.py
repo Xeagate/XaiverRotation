@@ -17,11 +17,12 @@ class ViperRotationWiringTests(unittest.TestCase):
         self.assertIn('Ready(m, tail == "Last Lash" ? Self : enemy,', self.block)
         self.assertIn("resolved.Name == tail", self.block)
 
-    def test_late_weave_does_not_replace_accepted_weaponskill_history(self):
-        self.assertIn("XaiverViperProcPolicy.CanRecoverLateFollowup(viperLateRecoveryUsed", self.block)
-        self.assertIn("viperLateFollowup = true", self.block)
-        self.assertIn("if (gcd && !viperLateFollowup && !reaperLateWeave)", self.source)
-        self.assertIn("if (viperLateFollowup) viperLateRecoveryUsed = true", self.source)
+    def test_twins_reserve_their_slots_without_delaying_ready_weaponskills(self):
+        self.assertNotIn("CanRecoverLateFollowup", self.block)
+        self.assertIn("Do not turn an expired weave into a deliberate delay", self.block)
+        self.assertIn("observedViperStage == 0", self.source)
+        self.assertIn("pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0", self.source)
+        self.assertIn("if (nativeWeave) weavesUsed++", self.source)
 
     def test_preserves_morph_rank_and_real_position(self):
         self.assertIn("XaiverMeleeFacing.Read(actor, target)", self.block)

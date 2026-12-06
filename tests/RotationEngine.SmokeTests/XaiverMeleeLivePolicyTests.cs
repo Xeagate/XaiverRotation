@@ -344,8 +344,10 @@ internal static class XaiverMeleeLivePolicyTests
             throw new Exception("Reaper must honor observed buffs, disabled skills and the last Communio window.");
 
         XaiverViperPolicyTests.Run();
-        if (XaiverViperTiming.CandidatePollMilliseconds != 16 || XaiverViperTiming.AfterAcceptedMilliseconds != 70 ||
-            XaiverViperTiming.AfterAcceptedMilliseconds <= XaiverViperTiming.CandidatePollMilliseconds)
+        if (XaiverViperTiming.CandidatePollMilliseconds != 16 ||
+            XaiverViperTiming.AfterAcceptedWeaveMilliseconds <= XaiverViperTiming.CandidatePollMilliseconds ||
+            XaiverViperTiming.AfterAcceptedWeaveMilliseconds >= XaiverViperTiming.AfterAcceptedMilliseconds ||
+            XaiverViperTiming.AfterAcceptedMilliseconds >= 70)
             throw new Exception("VPR fast polling must retain a separate post-accept allowance for native confirmation.");
         if (!XaiverViperTiming.UseSingleWeave(0, "Fourth Generation", null) ||
             !XaiverViperTiming.UseSingleWeave(0, "Reawaken", 1.87f) ||

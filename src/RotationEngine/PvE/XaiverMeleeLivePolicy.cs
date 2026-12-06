@@ -47,7 +47,8 @@ public static class XaiverMeleeLivePolicy
     {
         39 => weaponskill is "Void Reaping" or "Cross Reaping" or "Grim Reaping",
         41 => weaponskill is "Reawaken" or "First Generation" or "Second Generation" or "Third Generation" or
-            "Fourth Generation" or "Ouroboros" or "Hunter's Coil" or "Swiftskin's Coil" or "Hunter's Den" or "Swiftskin's Den",
+            "Fourth Generation" or "Ouroboros" or "Uncoiled Fury" or
+            "Hunter's Coil" or "Swiftskin's Coil" or "Hunter's Den" or "Swiftskin's Den",
         _ => false,
     };
 

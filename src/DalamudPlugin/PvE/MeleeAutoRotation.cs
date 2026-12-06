@@ -85,8 +85,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private long viperLastTwinAt;
     private int viperUsedTwinLanes;
     private uint viperLastFollowupId;
-    private long viperFollowupSince, viperLastFollowupAt, viperLateWindowSince;
-    private bool viperLateRecoveryUsed;
+    private long viperFollowupSince, viperLastFollowupAt;
     private long viperOpenedAt;
     private bool viperUsedOpeningVice;
     private long trueNorthPendingUntil;
@@ -180,8 +179,7 @@ internal sealed class MeleeAutoRotation : IRotation
         viperLastTwinAt = 0;
         viperUsedTwinLanes = 0;
         viperLastFollowupId = 0;
-        viperFollowupSince = viperLastFollowupAt = viperLateWindowSince = 0;
-        viperLateRecoveryUsed = false;
+        viperFollowupSince = viperLastFollowupAt = 0;
         viperOpenedAt = -1;
         viperUsedOpeningVice = false;
         trueNorthPendingUntil = 0;
@@ -453,8 +451,12 @@ internal sealed class MeleeAutoRotation : IRotation
                 recentWeaponskill ? lastWeaponskill : null) ||
             viperTiming && XaiverViperTiming.UseSingleWeave(Plugin.JobGauges.Get<VPRGauge>().AnguineTribute,
                 recentWeaponskill ? lastWeaponskill : null, viperMeasuredCycle);
+        var observedViperStage = viperTiming ? (byte)Plugin.JobGauges.Get<VPRGauge>().SerpentCombo : (byte)0;
+        var pairedViperWeave = !gcd && viperTiming && XaiverViperTiming.CanUseTwinWeave(
+            observedViperStage, recentWeaponskill ? lastWeaponskill : null, viperMeasuredCycle,
+            viperLastWeaponskillTarget == enemy, weavesUsed, remaining, m->AnimationLock);
         bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, m->AnimationLock);
-        if (!gcd && !weave)
+        if (!gcd && !weave && !pairedViperWeave)
         {
             ForecastPosition(m, actor, target, now);
             return;
@@ -470,7 +472,8 @@ internal sealed class MeleeAutoRotation : IRotation
             reaperReapedAtStack = reaperSpentAtStack = 0;
             reaperRecoveryAttemptedAtStack = 0;
         }
-        if (weave && !shortGcd && !reaperInShroud && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
+        if (weave && !shortGcd && !reaperInShroud && observedViperStage == 0 &&
+            XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
             if (Submit(m, new(utility.Row, utility.Target, utility.Name), XaiverWeaveBudget.RetryMilliseconds))
             {
@@ -519,7 +522,6 @@ internal sealed class MeleeAutoRotation : IRotation
 
         ActionChoice action = default;
         var selectedTcjArea = false;
-        var viperLateFollowup = false;
         var reaperLateWeave = false;
         switch (job)
         {
@@ -1431,12 +1433,6 @@ internal sealed class MeleeAutoRotation : IRotation
                     viperFollowupStage = viperStage;
                     viperFollowupSince = now;
                 }
-                if (!gcd)
-                {
-                    viperLateWindowSince = 0;
-                    viperLateRecoveryUsed = false;
-                }
-
                 var dread = viper.DreadCombo;
                 var inVice = dread is DreadCombo.Dreadwinder or DreadCombo.HuntersCoil or
                     DreadCombo.SwiftskinsCoil or DreadCombo.PitOfDread or DreadCombo.HuntersDen or DreadCombo.SwiftskinsDen;
@@ -1599,15 +1595,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 if (gcd)
                 {
-                    // Recover one natively-ready missed follow-up instead of overwriting it.
-                    if (followup.IsValid && viperLateWindowSince == 0) viperLateWindowSince = now;
-                    if (followup.IsValid && XaiverViperProcPolicy.CanRecoverLateFollowup(viperLateRecoveryUsed,
-                        now - viperLateWindowSince))
-                    {
-                        action = followup;
-                        viperLateFollowup = true;
-                        break;
-                    }
+                    // Do not turn an expired weave into a deliberate delay of the next weaponskill.
                     if (!near)
                     {
                         if (engaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice, reawakened,
@@ -1647,6 +1635,9 @@ internal sealed class MeleeAutoRotation : IRotation
                         Enabled("Uncoiled Fury"), reawakened || viper.AnguineTribute > 0, viperFree > 0)
                         ? Around("Serpent's Ire") : default;
                     action = First(followup, TrueNorthFor(upcoming), ire);
+                    if (!action.IsValid && weave && !shortGcd && viperStage is >= 7 and <= 9 && viperUsedTwinLanes == 3 &&
+                        XaiverJobUtilityWeave.Find(m, actor, target) is { } afterTwins)
+                        action = new(afterTwins.Row, afterTwins.Target, afterTwins.Name);
                 }
                 break;
         }
@@ -1667,16 +1658,19 @@ internal sealed class MeleeAutoRotation : IRotation
         if (gcd) PreviewPosition(action);
         // Jump-style attacks need extra headroom rather than assuming the normal weave lock.
         float actionLock = action.Name is "Jump" or "High Jump" ? 0.85f : 0.65f;
-        if (action.IsValid && (!weave || XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd,
-                m->AnimationLock, actionLock)) &&
-            Submit(m, action, viperTiming ? XaiverViperTiming.AfterAcceptedMilliseconds :
+        var pairedViperAction = pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0;
+        var nativeWeave = weave || pairedViperAction;
+        if (action.IsValid && (gcd || nativeWeave && XaiverWeaveBudget.CanWeave(weavesUsed, remaining,
+                shortGcd && !pairedViperAction, m->AnimationLock, actionLock)) &&
+            Submit(m, action, viperTiming
+                ? (nativeWeave ? XaiverViperTiming.AfterAcceptedWeaveMilliseconds : XaiverViperTiming.AfterAcceptedMilliseconds) :
                 ninjaTiming ? XaiverNinjaBurstPolicy.AfterInputMilliseconds :
                 reaperTiming ? XaiverReaperPolicy.AfterAcceptedMilliseconds :
                 monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds :
                 weave ? XaiverWeaveBudget.RetryMilliseconds : 600))
         {
-            if (weave) weavesUsed++;
-            else if (gcd && !viperLateFollowup && !reaperLateWeave)
+            if (nativeWeave) weavesUsed++;
+            else if (gcd && !reaperLateWeave)
             {
                 Plugin.PositionalHint.Clear();
                 weavesUsed = 0;
@@ -1691,13 +1685,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     viperUsedTwinLanes |= lane;
                     viperLastTwinAt = now;
                 }
-                if (viperLateFollowup) viperLateRecoveryUsed = true;
             }
             if (action.Id == XaiverPositional.TrueNorthAction)
                 trueNorthPendingUntil = now + 1500;
             if (reaperInShroud && XaiverReaperPolicy.IsVoidSpender(action.Name))
                 reaperSpentAtStack = reaperStackAtDecision;
-            if (gcd && !viperLateFollowup && !reaperLateWeave)
+            if (gcd && !reaperLateWeave)
             {
                 if (reaperInShroud && XaiverReaperPolicy.IsReaping(action.Name))
                     reaperReapedAtStack = reaperStackAtDecision;

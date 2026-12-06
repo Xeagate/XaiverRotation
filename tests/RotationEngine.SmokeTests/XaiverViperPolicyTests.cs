@@ -18,6 +18,16 @@ internal static class XaiverViperPolicyTests
             XaiverViperQuickPolicy.MayDumpCoils(true, 1, 3, 6, 6, 7, 20) ||
             XaiverViperQuickPolicy.MayDumpCoils(false, 1, 3, 6, 6, 0, 20))
             throw new Exception("The optional coil dump must preserve upkeep and impending burst.");
+        if (!XaiverViperTiming.CanUseTwinWeave(9, "Uncoiled Fury", 3.5f, true, 1, 1.08f, 0) ||
+            !XaiverViperTiming.CanUseTwinWeave(7, "Hunter's Coil", 2.0f, true, 1, .91f, 0) ||
+            XaiverViperTiming.CanUseTwinWeave(7, "Hunter's Coil", 2.0f, true, 1, .80f, 0) ||
+            XaiverViperTiming.CanUseTwinWeave(7, "Hunter's Coil", 2.0f, true, 1, 1.1f, .02f) ||
+            XaiverViperTiming.CanUseTwinWeave(7, "Hunter's Coil", 2.0f, false, 1, 1.1f, 0) ||
+            XaiverViperTiming.CanUseTwinWeave(7, "Hunter's Coil", null, true, 1, 1.1f, 0) ||
+            XaiverViperTiming.CanUseTwinWeave(3, "First Generation", 1.5f, true, 1, 1.1f, 0) ||
+            XaiverViperTiming.CanUseTwinWeave(9, "Uncoiled Fury", 3.5f, true, 2, 2.0f, 0) ||
+            !XaiverMeleeLivePolicy.HasMeleeSpecialRecast(41, "Uncoiled Fury"))
+            throw new Exception("Twin windows admit a safe second weave only with measured recast and preserved native lock.");
         var generations = new[] { "First Generation", "Second Generation", "Third Generation", "Fourth Generation" };
         for (var i = 0; i < generations.Length; i++)
         {
@@ -46,9 +56,6 @@ internal static class XaiverViperPolicyTests
         if (!XaiverViperProcPolicy.CanRecoverUnbuffedTwin(false, false, 2000) ||
             XaiverViperProcPolicy.CanRecoverUnbuffedTwin(false, false, 1999) ||
             XaiverViperProcPolicy.CanRecoverUnbuffedTwin(true, false, 4300) ||
-            !XaiverViperProcPolicy.CanRecoverLateFollowup(false, 600) ||
-            XaiverViperProcPolicy.CanRecoverLateFollowup(false, 601) ||
-            XaiverViperProcPolicy.CanRecoverLateFollowup(true, 10) ||
             !XaiverViperProcPolicy.OpensTwinStage("Uncoiled Fury", 9) ||
             XaiverViperProcPolicy.OpensTwinStage("Swiftskin's Coil", 8) ||
             !XaiverViperProcPolicy.OpensTwinStage("Hunter's Den", 8) ||
@@ -65,12 +72,12 @@ internal static class XaiverViperPolicyTests
             var second = 3 ^ first;
             if (XaiverViperProcPolicy.PickTwinLane(stage, false, false, precursor, 0, 179, 0) != 0 ||
                 XaiverViperProcPolicy.PickTwinLane(stage, false, false, precursor, 0, 180, 0) != first ||
-                XaiverViperProcPolicy.PickTwinLane(stage, false, false, precursor, first, 180, 0) != second ||
+                XaiverViperProcPolicy.PickTwinLane(stage, false, false, precursor, first, 45, 0) != second ||
                 XaiverViperProcPolicy.PickTwinLane(stage, true, true, precursor, 3, 500, 0) != 0)
                 throw new Exception($"The native-confirmed twin sequence stalled or repeated after {precursor}.");
         }
         if (XaiverViperProcPolicy.PickTwinLane(7, false, true, "Hunter's Coil", 0, 20, 0) != 2 ||
-            XaiverViperProcPolicy.PickTwinLane(7, true, false, "Hunter's Coil", 1, 179, 0) != 0 ||
+            XaiverViperProcPolicy.PickTwinLane(7, true, false, "Hunter's Coil", 1, 44, 0) != 0 ||
             XaiverViperProcPolicy.PickTwinLane(8, false, false, "Hunter's Coil", 0, 500, 500) != 0 ||
             XaiverViperProcPolicy.PickTwinLane(9, false, false, null, 0, 180, 1999) != 0 ||
             XaiverViperProcPolicy.PickTwinLane(9, false, false, null, 0, 2000, 2000) != 3)

@@ -4,7 +4,16 @@ namespace XaiverRotation.Engine;
 public static class XaiverViperTiming
 {
     public const int CandidatePollMilliseconds = 16;
-    public const int AfterAcceptedMilliseconds = 70;
+    public const int AfterAcceptedMilliseconds = 40;
+    public const int AfterAcceptedWeaveMilliseconds = 20;
+
+    // Only the confirmed two-twin windows may use two slots when the base-clock
+    // proxy is short. Actual remaining time and the native lock still limit each use.
+    public static bool CanUseTwinWeave(byte stage, string? recentWeaponskill, float? measuredCycle,
+        bool sameTarget, int used, float remaining, float animationLock) =>
+        sameTarget && XaiverViperProcPolicy.OpensTwinStage(recentWeaponskill, stage) &&
+        measuredCycle is >= 1.95f and <= 4f &&
+        XaiverWeaveBudget.CanWeave(used, remaining, shortGcd: false, animationLock);
 
     public static bool UseSingleWeave(int tribute, string? recentWeaponskill, float? measuredSpecialCycle) =>
         tribute > 0 ||

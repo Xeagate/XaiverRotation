@@ -66,6 +66,7 @@ public static class XaiverViperProcPolicy
         (8, "Hunter's Den" or "Swiftskin's Den") or (9, "Uncoiled Fury");
 
     public const int TwinStatusGraceMilliseconds = 180;
+    public const int SecondTwinSettleMilliseconds = 45;
 
     // Return a single lane when a status or a known just-sent precursor fixes the order.
     // The caller must still verify the exact adjusted ID and native readiness on that lane.
@@ -78,7 +79,8 @@ public static class XaiverViperProcPolicy
         if ((available & 2) != 0 && bloodBuff) return 2;
         if (OpensTwinStage(ownPrecursor, stage))
         {
-            if (sinceLastAccepted < TwinStatusGraceMilliseconds) return 0;
+            var settle = available == 3 ? TwinStatusGraceMilliseconds : SecondTwinSettleMilliseconds;
+            if (sinceLastAccepted < settle) return 0;
             if (available != 3) return available;
             return ownPrecursor is "Swiftskin's Coil" or "Swiftskin's Den" ? 2 : 1;
         }
@@ -98,9 +100,6 @@ public static class XaiverViperProcPolicy
 
     public static bool CanRecoverUnbuffedTwin(bool fangBuff, bool bloodBuff, long elapsedMilliseconds) =>
         !fangBuff && !bloodBuff && elapsedMilliseconds >= 2000;
-
-    public static bool CanRecoverLateFollowup(bool alreadyRecovered, long expiredMilliseconds) =>
-        !alreadyRecovered && expiredMilliseconds is >= 0 and <= 600;
 
     // 1 = flank, 2 = rear; AoE finishers and Generations have no positional.
     public static int Positional(string? name) => name switch

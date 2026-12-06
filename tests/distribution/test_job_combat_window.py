@@ -56,6 +56,17 @@ class JobCombatWindow(unittest.TestCase):
         for flag in ("ImmediateRepeat", "DelayRepeat", "DelayShoha", "No120", "SpendResources", "AoeQuickIaijutsu"):
             self.assertIn(f"XaiverSamuraiQuickOption.{flag}", melee)
 
+    def test_tooltips_use_short_horizontal_lines_beside_pointer(self):
+        window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        tooltip = window.split("private void ExplainOption(string description)", 1)[1]
+        self.assertIn('ImGui.CalcTextSize("說明說明說明字")', tooltip)
+        self.assertIn("mouse.X + gap + width <= max.X", tooltip)
+        self.assertIn("ImGui.SetNextWindowPos(pos, ImGuiCond.Always)", tooltip)
+        self.assertIn("ImGui.SetNextWindowSize(new Vector2(width, 0)", tooltip)
+        self.assertIn("ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + contentWidth)", tooltip)
+        self.assertIn("ImGui.TextUnformatted(text)", tooltip)
+        self.assertIn("ImGui.PopTextWrapPos()", tooltip)
+
     def test_grid_resize_reserves_every_row_for_each_job(self):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         self.assertIn("const int Columns = 3;", window)

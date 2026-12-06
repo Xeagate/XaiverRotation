@@ -13,7 +13,7 @@ class ViperNativeTiming(unittest.TestCase):
         decision = SOURCE.index("case 41: // Viper", lock)
         self.assertIn("viperTiming ? XaiverViperTiming.CandidatePollMilliseconds :", SOURCE[clock:queue])
         self.assertLess(lock, decision)
-        self.assertIn("Submit(m, action, viperTiming ? XaiverViperTiming.AfterAcceptedMilliseconds", SOURCE)
+        self.assertIn("nativeWeave ? XaiverViperTiming.AfterAcceptedWeaveMilliseconds : XaiverViperTiming.AfterAcceptedMilliseconds", SOURCE)
         self.assertIn("viperTiming && XaiverViperTiming.UseSingleWeave(", SOURCE)
 
     def test_checks_only_native_expected_generation_for_ready_action(self):

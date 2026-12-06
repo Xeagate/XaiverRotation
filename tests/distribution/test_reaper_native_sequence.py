@@ -35,6 +35,6 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn('RecoverShroudWeave(Target("Communio"))', shroud)
         self.assertIn('action = RecoverShroudWeave(action);', shroud)
         self.assertNotIn("action = refresh", shroud)
-        self.assertIn("if (gcd && !viperLateFollowup && !reaperLateWeave)", self.source)
+        self.assertIn("if (gcd && !reaperLateWeave)", self.source)
         self.assertIn("reaperSpentAtStack = reaperStackAtDecision;", self.source)
         self.assertIn("reaperSpentAtStack != reaper.LemureShroud", self.block)

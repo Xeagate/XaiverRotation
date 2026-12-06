@@ -536,9 +536,30 @@ internal sealed class XaiverJobCombatControls
     private void ExplainOption(string description)
     {
         if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) return;
+        var text = pvp ? "只適用於 PvE。" : description;
+        // Explicit width: implicit wrapping may inherit a nearly empty table column.
+        var contentWidth = ImGui.CalcTextSize("說明說明說明字").X;
+        var padding = ImGui.GetStyle().WindowPadding;
+        var width = MathF.Ceiling(contentWidth + 2 * padding.X);
+        var height = ImGui.CalcTextSize(text, false, contentWidth).Y + 2 * padding.Y;
+        var mouse = ImGui.GetMousePos();
+        var viewport = ImGui.GetMainViewport();
+        var min = viewport.WorkPos;
+        var max = min + viewport.WorkSize;
+        var gap = MathF.Max(8, ImGui.GetFontSize() * .7f);
+        var x = mouse.X + gap + width <= max.X ? mouse.X + gap : mouse.X - gap - width;
+        var pos = new Vector2(Math.Clamp(x, min.X, MathF.Max(min.X, max.X - width)),
+            Math.Clamp(mouse.Y + gap * .35f, min.Y, MathF.Max(min.Y, max.Y - height)));
+        ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(new Vector2(width, 0), ImGuiCond.Always);
         ImGui.BeginTooltip();
-        try { ImGui.TextWrapped(pvp ? "只適用於 PvE。" : description); }
-        finally { ImGui.EndTooltip(); }
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + contentWidth);
+        try { ImGui.TextUnformatted(text); }
+        finally
+        {
+            ImGui.PopTextWrapPos();
+            ImGui.EndTooltip();
+        }
     }
 
 }
