@@ -18,3 +18,7 @@
 - 若分發上游代碼或組件，應保留 BSD 著作權通知及相應的第三方授權；本版僅改寫並內嵌 BMR 7.5.8.15 的側背幾何評分，並將授權原文納入安裝包；未捆綁上游 DLL、走位引擎或其他模組。
 
 參考：[上游公開介面](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Framework/IPCProvider.cs)、[上游授權](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/LICENSE)與[第三方通知](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/THIRD_PARTY_NOTICES.md)。
+
+## 獨立木人路線預覽
+
+「移動與身位」在選取訓練木人時，可以預覽側面或背面短路線。Xaiver 用已內嵌的身位評分、客戶端地面與障礙查詢檢查候選路線；不需要 BossModReborn 或 vnavmesh。這只顯示地形候選線，不評估副本機制、不下移動指令，也不會取代現有兩種自動走位。

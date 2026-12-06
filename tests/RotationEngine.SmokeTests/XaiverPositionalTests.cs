@@ -131,6 +131,22 @@ internal static class XaiverPositionalTests
             XaiverBmrPositionalGeometry.Score(new(0, -4), 0, XaiverPositionalNeed.Rear, .8f) != 0)
             throw new Exception("Ported BMR geometry must honor facing, reach, angular border and landing cushion.");
 
+        var dummySideRoute = XaiverDummyRoutePlanner.Plan(front, origin, 0, .8f, XaiverPositionalNeed.Flank,
+            p => p, (a, b) => b.X <= .05f);
+        var dummyRearRoute = XaiverDummyRoutePlanner.Plan(front, origin, 0, .8f, XaiverPositionalNeed.Rear,
+            p => p, (a, b) => b.X >= -.05f);
+        if (dummySideRoute is not { } ds || ds.Points[^1].X >= 0 ||
+            dummyRearRoute is not { } dr || dr.Points[^1].Z >= 0 || dr.Length > 8 ||
+            XaiverDummyRoutePlanner.Plan(front, origin, 0, .8f, XaiverPositionalNeed.Rear,
+                _ => null, (a, b) => true) is not null ||
+            XaiverDummyRoutePlanner.Plan(front, origin, 0, .8f, XaiverPositionalNeed.Rear,
+                p => p + new Vector3(0, .4f, 0), (a, b) => true) is not null ||
+            XaiverDummyRoutePlanner.Plan(front, origin, 0, .8f, XaiverPositionalNeed.Flank,
+                p => p, (a, b) => false) is not null ||
+            XaiverDummyRoutePlanner.Plan(new(0, 0, 6), origin, 0, .8f, XaiverPositionalNeed.Rear,
+                p => p, (a, b) => true) is not null)
+            throw new Exception("The local planner must try the clear side, avoid obstacles and gaps, and never chase.");
+
         // Independent job/target cases for the movement path and the True North fallback.
         (uint Job, string Action, XaiverEnemyArc Correct, string Goal)[] movementCases =
         [

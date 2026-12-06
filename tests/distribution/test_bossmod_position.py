@@ -102,6 +102,19 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("manual.InvokeFunc() || special.InvokeFunc() != 0", fallback)
 
 
+    def test_independent_dummy_route_preview_has_no_movement_side_effect(self):
+        panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
+        preview = (SRC / "PvE/XaiverDummyTerrainPreview.cs").read_text()
+        self.assertIn("terrainPreview.Draw();", panel)
+        self.assertIn("NameId: 541", preview)
+        self.assertIn("BGCollisionModule.RaycastMaterialFilter", preview)
+        self.assertIn("GetBackgroundDrawList", preview)
+        self.assertIn("Ground(middle)", preview)
+        self.assertIn("old.Dummy != dummy.GameObjectId", preview)
+        for blocked in ("InvokeAction", "UseAction", "ProcessCommand", "SendInput", "SetTarget", "Path.MoveTo"):
+            self.assertNotIn(blocked, preview)
+
+
     def test_encounter_hints_are_optional_and_read_only(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         self.assertIn("BossMod.Hints.NextRaidwideDamageIn", bridge)

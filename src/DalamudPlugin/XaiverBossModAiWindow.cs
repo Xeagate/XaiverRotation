@@ -28,6 +28,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private static readonly string[] PositionLabels = ["不限", "側面", "背面", "正面"];
     private readonly Dictionary<string, string> fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, float> drafts = new(StringComparer.Ordinal);
+    private readonly XaiverDummyTerrainPreview terrainPreview = new();
     private readonly XaiverBossModEncounterPanel encounterPanel = new(Plugin.PluginInterface);
     private long refreshAt;
     private string? preset;
@@ -45,6 +46,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         notice = null;
         drafts.Clear();
         encounterPanel.Reset();
+        terrainPreview.Reset();
     }
 
     public override void Draw()
@@ -72,6 +74,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     {
         DrawIndependentControls();
         DrawDummyGeometry();
+        terrainPreview.Draw();
         var fallback = configuration.VnavPositionalFallback;
         if (ImGui.Checkbox("vnavmesh 木人走位備援", ref fallback))
         {
