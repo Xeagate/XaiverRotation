@@ -257,9 +257,11 @@ class JobCombatWindow(unittest.TestCase):
 
     def test_active_footer_height_uses_the_same_strings_and_wrap_as_rendering(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text()
-        self.assertIn('yield return ($"AI身位：{Plugin.BossModPositionStatus}", false)', ui)
+        self.assertIn('yield return ($"AI身位：{status}" + (hint is null ? "" : $"｜{hint}"), false, true);', ui)
+        self.assertIn('status = "優先跟隨 XR｜" + status[prefix.Length..];', ui)
+        self.assertIn("ImGui.PushTextWrapPos(-1f)", ui)
         self.assertIn("controls.FooterHeight(rotation, configuration)", ui)
-        self.assertIn("ImGui.CalcTextSize(footer.Text, false, wrap).Y", ui)
+        self.assertIn("ImGui.CalcTextSize(footer.Text, false, footer.SingleLine ? -1f : wrap).Y", ui)
         self.assertIn("FooterText(runtime, configuration, overlay: !asCheckboxes)", ui)
         self.assertIn("ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + FooterWrapWidth())", ui)
         self.assertIn("fit.ShouldFit(row, minimum)", ui)

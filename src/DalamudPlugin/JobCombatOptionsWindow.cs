@@ -133,16 +133,24 @@ internal sealed class XaiverJobCombatControls
         row == 0 || XaiverRoleLab.Find(row).Row != row ? "登入並切換至支援的戰鬥職業。" : null;
     private const string AreaNotice = "群體模式將在目前技能序列結束後套用。";
 
-    private IEnumerable<(string Text, bool Dim)> FooterText(CombatAutoRotation runtime, Configuration config, bool overlay)
+    private IEnumerable<(string Text, bool Dim, bool SingleLine)> FooterText(CombatAutoRotation runtime, Configuration config, bool overlay)
     {
-        if (AvailabilityNotice is { } notice) yield return (notice, true);
-        if (PendingArea(runtime)) yield return (AreaNotice, true);
+        if (AvailabilityNotice is { } notice) yield return (notice, true, false);
+        if (PendingArea(runtime)) yield return (AreaNotice, true, false);
         if (!overlay || pvp) yield break;
         var flags = config.MeleeQuickOptionsFor(row);
-        if (flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition))
-            yield return (PositionalHint(runtime), true);
+        var hint = flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition)
+            ? PositionalHint(runtime) : null;
         if (row == Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId && flags.Has(XaiverMeleeQuickOption.BossModPosition))
-            yield return ($"AI身位：{Plugin.BossModPositionStatus}", false);
+        {
+            const string prefix = "優先跟隨 XR 身位：";
+            var status = Plugin.BossModPositionStatus;
+            if (status.StartsWith(prefix, StringComparison.Ordinal))
+                status = "優先跟隨 XR｜" + status[prefix.Length..];
+            yield return ($"AI身位：{status}" + (hint is null ? "" : $"｜{hint}"), false, true);
+        }
+        else if (flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition))
+            yield return (hint ?? "身位：目前沒有提示", true, false);
     }
 
     private static float FooterWrapWidth()
@@ -164,7 +172,7 @@ internal sealed class XaiverJobCombatControls
         var width = 0f;
         var wrap = FooterWrapWidth();
         foreach (var footer in FooterText(runtime, config, overlay: true))
-            width = MathF.Max(width, ImGui.CalcTextSize(footer.Text, false, wrap).X);
+            width = MathF.Max(width, ImGui.CalcTextSize(footer.Text, false, footer.SingleLine ? -1f : wrap).X);
         return width;
     }
 
@@ -174,7 +182,7 @@ internal sealed class XaiverJobCombatControls
         var wrap = FooterWrapWidth();
         var gap = ImGui.GetStyle().ItemSpacing.Y;
         foreach (var footer in FooterText(runtime, config, overlay: true))
-            height += ImGui.CalcTextSize(footer.Text, false, wrap).Y + gap;
+            height += ImGui.CalcTextSize(footer.Text, false, footer.SingleLine ? -1f : wrap).Y + gap;
         return height;
     }
 
@@ -206,8 +214,16 @@ internal sealed class XaiverJobCombatControls
         try
         {
             foreach (var footer in FooterText(runtime, configuration, overlay: !asCheckboxes))
-                if (footer.Dim) ImGui.TextDisabled(footer.Text);
+            {
+                if (footer.SingleLine)
+                {
+                    ImGui.PushTextWrapPos(-1f);
+                    try { ImGui.TextUnformatted(footer.Text); }
+                    finally { ImGui.PopTextWrapPos(); }
+                }
+                else if (footer.Dim) ImGui.TextDisabled(footer.Text);
                 else ImGui.TextUnformatted(footer.Text);
+            }
         }
         finally { if (!asCheckboxes) ImGui.PopTextWrapPos(); }
     }
@@ -478,7 +494,7 @@ internal sealed class XaiverJobCombatControls
         configuration.Save();
     }
 
-    private string PositionalHint(CombatAutoRotation runtime)
+    private string? PositionalHint(CombatAutoRotation runtime)
     {
         var now = Environment.TickCount64;
         var manual = !runtime.IsEnabled;
@@ -496,7 +512,7 @@ internal sealed class XaiverJobCombatControls
             var side = action.Required == XaiverPositionalNeed.Flank ? "側面" : "背面";
             return $"{(manual || fallback is not null ? "身位預判" : "身位")}：{UiZhTw.Label(action.Skill)} → {side}";
         }
-        return "身位：目前沒有提示";
+        return null;
     }
 
     private void DrawAutomaticPositional()

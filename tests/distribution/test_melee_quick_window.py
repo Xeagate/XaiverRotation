@@ -98,7 +98,7 @@ class MeleeQuickWindow(unittest.TestCase):
 
     def test_positional_hint_is_visual_only(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
-        hint = ui.split("private string PositionalHint(CombatAutoRotation runtime)", 1)[1].split("private void DrawAutomaticPositional()", 1)[0]
+        hint = ui.split("private string? PositionalHint(CombatAutoRotation runtime)", 1)[1].split("private void DrawAutomaticPositional()", 1)[0]
         self.assertNotIn("XaiverMeleeFacing", hint)
         self.assertIn("Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget", hint)
         self.assertIn("Plugin.ManualPositionalHint.Read(row, Plugin.TargetManager.Target?.GameObjectId", hint)
