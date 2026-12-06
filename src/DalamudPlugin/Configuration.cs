@@ -164,7 +164,17 @@ public sealed class Configuration : IPluginConfiguration
     }
 
     internal bool TrueNorthFor(uint job) =>
-        XaiverJobOptions.TrueNorth(job, UseTrueNorthForPositionals, TrueNorthByJob);
+        XaiverJobOptions.TrueNorth(job, UseTrueNorthForPositionals, TrueNorthByJob) &&
+        XaiverSkillSwitches.Allows(DisabledSkillsByJob, job, XaiverPositional.TrueNorthAction);
+
+    internal void SetTrueNorthFor(uint job, bool enabled)
+    {
+        TrueNorthByJob ??= new();
+        TrueNorthByJob[job] = enabled;
+        DisabledSkillsByJob ??= new();
+        XaiverSkillSwitches.Set(DisabledSkillsByJob, job, XaiverPositional.TrueNorthAction, enabled);
+        Save();
+    }
 
     public bool FloatingFollowTheme { get; set; }
     public bool FloatingControlVisible { get; set; } = true;

@@ -44,10 +44,15 @@ public static class XaiverJobCombatOptions
         _ => BurstRows.TryGetValue(job, out var rows) ? rows : Array.Empty<uint>(),
     };
 
+    public const uint LegSweepRow = 7863;
+
+    public static bool UsesLegSweep(uint job) => job is 20 or 22 or 30 or 34 or 39 or 41;
+
     public static XaiverJobUtilityAction InterruptFor(uint job) => job switch
     {
         19 or 21 or 32 or 37 => new(7538, "Interject", 18),
         23 or 31 or 38 => new(7551, "Head Graze", 24),
+        var melee when UsesLegSweep(melee) => new(LegSweepRow, "Leg Sweep", 10),
         _ => default,
     };
 
@@ -81,6 +86,10 @@ public static class XaiverJobCombatOptions
         Array.IndexOf(BurstRowsFor(job, level), adjusted == 0 ? row : adjusted) >= 0;
 
     public static bool CanInterrupt(bool casting, bool interruptible) => casting && interruptible;
+
+    public static bool MaySweepCast(bool casting, bool interruptible, bool knownNonBoss, bool protectedFromStun, float remaining) =>
+        CanInterrupt(casting, interruptible) && knownNonBoss && !protectedFromStun &&
+        float.IsFinite(remaining) && remaining >= .30f;
 
     public const uint LowHpPercent = 35;
     public static bool NeedsSelfProtection(uint hp, uint maxHp) =>

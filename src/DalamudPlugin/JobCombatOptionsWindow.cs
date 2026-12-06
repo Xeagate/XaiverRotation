@@ -218,7 +218,9 @@ internal sealed class XaiverJobCombatControls
         buttons.Clear();
         positionalGroupStart = -1;
         AddOption(XaiverJobCombatOption.HoldBurst, "120爆發", BurstTooltip(row));
-        AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", "只在符合既有條件時，對目前正在讀條且可打斷的敵人使用技能。");
+        AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", XaiverJobCombatOptions.UsesLegSweep(row)
+            ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
+            : "對目前正在讀條且可打斷的敵人使用職業打斷技能。");
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         if (row == Machinist)
         {
@@ -407,11 +409,10 @@ internal sealed class XaiverJobCombatControls
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
             positionalGroupStart = buttons.Count;
-            AddSkills("真北", "允許循環使用原生真北；是否依當前身位自動判定由「判定真北」控制。", XaiverPositional.TrueNorthAction);
+            Add("真北", DrawAutomaticPositional);
             AddPosition();
             AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",
                 "BossModReborn 走身位，走不到且真北可用時才補真北。右鍵可開啟 Xaiver 的繁體中文 AI 控制窗。");
-            Add("判定真北", DrawAutomaticPositional);
         }
 
         void Add(string label, Action action) => buttons.Add((label, action));
@@ -494,11 +495,10 @@ internal sealed class XaiverJobCombatControls
 
     private void DrawAutomaticPositional()
     {
-        if (!DrawButton("true-north", "判定真北", configuration.TrueNorthFor(row), !pvp,
-                "真北允許使用時，下一個技能身位確定不符且可安全插技才自動施放；不會移動角色。")) return;
-        configuration.TrueNorthByJob ??= new();
-        configuration.TrueNorthByJob[row] = !configuration.TrueNorthFor(row);
-        configuration.Save();
+        var enabled = configuration.TrueNorthFor(row);
+        if (!DrawButton("true-north", "真北", enabled, !pvp,
+                "開啟後，只有下一招的身位確定不符且真北可安全使用時才會補真北；不會移動角色。")) return;
+        configuration.SetTrueNorthFor(row, !enabled);
     }
 
     private static uint BurstLevel(uint job) =>

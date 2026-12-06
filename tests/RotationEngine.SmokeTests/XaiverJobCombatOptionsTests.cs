@@ -24,7 +24,7 @@ internal static class XaiverJobCombatOptionsTests
             var actions = expectedBurstRows[job.Row];
             var expected = actions.Length > 0 ? XaiverJobCombatOption.HoldBurst : XaiverJobCombatOption.None;
             Check(XaiverJobCombatOptions.BurstActionRows(job.Row).SequenceEqual(actions), $"Incorrect burst actions for {job.Code}");
-            if (job.Role is "Tank" or "Physical ranged") expected |= XaiverJobCombatOption.AllowInterrupt;
+            if (job.Role is "Tank" or "Physical ranged" or "Melee") expected |= XaiverJobCombatOption.AllowInterrupt;
             if (job.Role is "Melee" or "Physical ranged") expected |= XaiverJobCombatOption.AllowSelfProtection;
             Check(supports == expected, $"Unexpected coverage for {job.Code}");
             Check(XaiverJobCombatOptions.Selected(job.Row, null) == XaiverJobCombatOption.None, "Legacy settings must preserve behavior");
@@ -115,6 +115,15 @@ internal static class XaiverJobCombatOptionsTests
 
         Check(XaiverJobCombatOptions.InterruptFor(19).Row == 7538 && XaiverJobCombatOptions.InterruptFor(31).Row == 7551 &&
               XaiverJobCombatOptions.InterruptFor(24).Row == 0, "Incorrect job-specific interrupt");
+        foreach (var job in new uint[] { 20, 22, 30, 34, 39, 41 })
+            Check(XaiverJobCombatOptions.InterruptFor(job) == new XaiverJobUtilityAction(7863, "Leg Sweep", 10),
+                $"Incorrect melee interrupt for {job}");
+        Check(XaiverJobCombatOptions.MaySweepCast(true, true, true, false, .7f) &&
+              !XaiverJobCombatOptions.MaySweepCast(true, true, false, false, 1.2f) &&
+              !XaiverJobCombatOptions.MaySweepCast(true, true, true, true, 1.2f) &&
+              !XaiverJobCombatOptions.MaySweepCast(true, false, true, false, 1.2f) &&
+              !XaiverJobCombatOptions.MaySweepCast(true, true, true, false, .29f),
+            "Leg Sweep must not be treated as a hard interrupt against bosses or immune targets.");
         Check(XaiverJobCombatOptions.ProtectionFor(20).Row == 7541 && XaiverJobCombatOptions.ProtectionFor(38).Row == 7541 &&
               XaiverJobCombatOptions.ProtectionFor(25).Row == 0, "Incorrect job-specific protection");
         Check(XaiverJobCombatOptions.CanInterrupt(true, true) && !XaiverJobCombatOptions.CanInterrupt(true, false) &&

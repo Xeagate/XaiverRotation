@@ -67,7 +67,7 @@ class JobCombatWindow(unittest.TestCase):
     def test_melee_position_controls_keep_the_requested_three_column_order(self):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         group = window.split("positionalGroupStart = buttons.Count;", 1)[1].split("void Add(string label", 1)[0]
-        self.assertLess(group.index('AddSkills("真北"'), group.index("AddPosition()"))
+        self.assertLess(group.index('Add("真北", DrawAutomaticPositional'), group.index("AddPosition()"))
         self.assertLess(group.index("AddPosition()"), group.index('AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",'))
         self.assertIn("ImGui.TableNextRow()", window)
         self.assertIn("(Columns - positionalGroupStart % Columns) % Columns", window)

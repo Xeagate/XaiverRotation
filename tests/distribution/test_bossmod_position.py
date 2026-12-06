@@ -54,3 +54,14 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("float.IsFinite(seconds)", section)
         for forbidden in ("UseAction", "InvokeAction", "SetPreset", "TryWritePanelField"):
             self.assertNotIn(forbidden, section)
+
+    def test_true_north_is_one_shared_setting_preserving_previous_disabled_states(self):
+        config = (SRC / "Configuration.cs").read_text()
+        window = (SRC / "JobCombatOptionsWindow.cs").read_text()
+        panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
+        read = config.split("internal bool TrueNorthFor", 1)[1].split("internal void SetTrueNorthFor", 1)[0]
+        self.assertIn("XaiverJobOptions.TrueNorth", read)
+        self.assertIn("XaiverSkillSwitches.Allows", read)
+        self.assertIn("configuration.SetTrueNorthFor(row, !enabled)", window)
+        self.assertIn("configuration.SetTrueNorthFor(job, north)", panel)
+        self.assertNotIn('"判定真北"', window)

@@ -144,16 +144,9 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
                 configuration.MeleeQuickOptionsByJob[job] = XaiverMeleeQuickPolicy.Toggle(flags, XaiverMeleeQuickOption.Position);
                 configuration.Save();
             }
-            var north = configuration.TrueNorthFor(job) &&
-                XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, job, XaiverPositional.TrueNorthAction);
+            var north = configuration.TrueNorthFor(job);
             if (ImGui.Checkbox("身位不符時允許循環使用真北", ref north))
-            {
-                configuration.TrueNorthByJob ??= new();
-                configuration.TrueNorthByJob[job] = north;
-                configuration.DisabledSkillsByJob ??= new();
-                XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob, job, XaiverPositional.TrueNorthAction, north);
-                configuration.Save();
-            }
+                configuration.SetTrueNorthFor(job, north);
         }
         finally { ImGui.EndDisabled(); }
         ImGui.TextDisabled("關閉循環時只提示，不會代按真北。");

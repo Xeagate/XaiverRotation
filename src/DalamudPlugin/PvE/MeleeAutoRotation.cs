@@ -494,6 +494,17 @@ internal sealed class MeleeAutoRotation : IRotation
             return;
         }
 
+        if (weave && (!viperTiming || observedViperStage == 0) &&
+            XaiverJobUtilityWeave.FindInterrupt(m, actor, target) is { } crowdControl)
+        {
+            if (Submit(m, new(crowdControl.Row, crowdControl.Target, crowdControl.Name), XaiverWeaveBudget.RetryMilliseconds))
+            {
+                weavesUsed++;
+                return;
+            }
+            if (Plugin.IsTraining) return;
+        }
+
         // Locked mudra / Ten Chi Jin sequences have already returned; reserve short-cycle windows for their rotation.
         var reaperGauge = observedReaper;
         var reaperStackAtDecision = reaperGauge?.LemureShroud ?? 0;
@@ -509,7 +520,7 @@ internal sealed class MeleeAutoRotation : IRotation
             reaperRecoveryRetryAt = 0;
         }
         if (weave && !shortGcd && !reaperInShroud && observedViperStage == 0 &&
-            XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
+            XaiverJobUtilityWeave.Find(m, actor, target, considerInterrupt: false) is { } utility)
         {
             if (Submit(m, new(utility.Row, utility.Target, utility.Name), XaiverWeaveBudget.RetryMilliseconds))
             {
@@ -1828,7 +1839,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? Around("Serpent's Ire") : default;
                     action = First(followup, TrueNorthFor(upcoming), ire);
                     if (!action.IsValid && weave && !shortGcd && viperStage is >= 7 and <= 9 && viperUsedTwinLanes == 3 &&
-                        XaiverJobUtilityWeave.Find(m, actor, target) is { } afterTwins)
+                        XaiverJobUtilityWeave.Find(m, actor, target, considerInterrupt: false) is { } afterTwins)
                         action = new(afterTwins.Row, afterTwins.Target, afterTwins.Name);
                 }
                 break;
