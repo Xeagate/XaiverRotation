@@ -30,6 +30,18 @@ internal static class XaiverJobCombatOptionsTests
             Check(XaiverJobCombatOptions.Selected(job.Row, null) == XaiverJobCombatOption.None, "Legacy settings must preserve behavior");
             Check(XaiverJobCombatOptions.Selected(job.Row, new Dictionary<uint, XaiverJobCombatOption>
                 { [job.Row] = all | (XaiverJobCombatOption)128 }) == expected, "Unknown and unsupported settings must be masked");
+            var tooltip = XaiverJobBurstTooltip.Describe(job.Row, 100, name => name);
+            if (actions.Length == 0)
+                Check(tooltip.Contains("60 秒", StringComparison.Ordinal) &&
+                    !tooltip.Contains("亮：", StringComparison.Ordinal), $"No-burst job {job.Code} must explain its grey switch");
+            else
+            {
+                Check(tooltip.Contains("暗：不自動開上述技能", StringComparison.Ordinal),
+                    $"Missing active/inactive explanation for {job.Code}");
+                foreach (var action in actions)
+                    Check(tooltip.Contains(XaiverPveActionIdentity.Key(action)!, StringComparison.Ordinal),
+                        $"Tooltip missing controlled row {action} for {job.Code}");
+            }
             foreach (var row in XaiverJobCombatOptions.BurstActionRows(job.Row))
             {
                 Check(XaiverPveActionIdentity.Key(row) is not null, $"Unverified action row {row}");
@@ -63,6 +75,21 @@ internal static class XaiverJobCombatOptionsTests
               !XaiverJobCombatOptions.HoldsBurst(23, all, 25785, 36977), "Existing burst follow-ups must still be allowed");
         Check(!XaiverJobCombatOptions.HoldsBurst(24, all, 120) &&
               !XaiverJobCombatOptions.HoldsBurst(19, all, 28), "Healing and stance must not be held");
+
+        Check(XaiverJobBurstTooltip.Describe(34, 93, name => name).Contains("Hissatsu: Senei", StringComparison.Ordinal) &&
+            !XaiverJobBurstTooltip.Describe(34, 94, name => name).Contains("Hissatsu: Senei", StringComparison.Ordinal),
+            "Samurai tooltip must follow the actual level-synced cooldown mapping");
+        Check(XaiverJobBurstTooltip.Describe(25, 83, name => name).Contains("Manafont", StringComparison.Ordinal) &&
+            !XaiverJobBurstTooltip.Describe(25, 84, name => name).Contains("Manafont", StringComparison.Ordinal),
+            "Black Mage tooltip must follow the actual level-synced cooldown mapping");
+
+        Check(XaiverJobBurstTooltip.Describe(39, 20, name => name, _ => false)
+                .Contains("目前等級尚無", StringComparison.Ordinal) &&
+            XaiverJobBurstTooltip.Describe(31, 50, name => name, row => row == 2878)
+                .Contains("Wildfire", StringComparison.Ordinal) &&
+            !XaiverJobBurstTooltip.Describe(31, 50, name => name, row => row == 2878)
+                .Contains("Barrel Stabilizer", StringComparison.Ordinal),
+            "Tooltips must not list skills that the current level cannot learn.");
 
         var quickJob = 31u; // Machinist supports all three controls.
         var hold = XaiverJobCombatOption.HoldBurst;

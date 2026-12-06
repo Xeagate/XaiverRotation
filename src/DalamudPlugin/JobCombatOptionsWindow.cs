@@ -453,17 +453,10 @@ internal sealed class XaiverJobCombatControls
 
     private static string BurstTooltip(uint job)
     {
-        var group = XaiverJobCombatOptions.BurstActionRows(job, BurstLevel(job));
-        if (group.Count == 0) return "此職業沒有獨立的 120 秒進攻爆發。";
+        var level = BurstLevel(job);
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-        var names = new List<string>(group.Count);
-        foreach (var id in group)
-        {
-            if (sheet.TryGetRow(id, out var action) && XaiverLocalActionRows.Key(action) is { } key)
-                names.Add(UiZhTw.Label(key));
-        }
-        return names.Count == 0 ? "控制已驗證的個人或隊伍兩分鐘爆發；不會中斷已開始的技能序列。" :
-            $"控制：{string.Join("、", names)}。不影響手動、時間軸或已觸發後續。";
+        return XaiverJobBurstTooltip.Describe(job, level, key => UiZhTw.Label(key),
+            id => !sheet.TryGetRow(id, out var action) || action.ClassJobLevel <= level);
     }
 
     private void DrawOption(XaiverJobCombatOption option, string label, string description)
