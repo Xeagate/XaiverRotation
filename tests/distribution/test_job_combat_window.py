@@ -58,8 +58,9 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("font.Push();", window)
         self.assertIn("pushedFont?.Pop();", window)
         self.assertIn("CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale)", plugin)
-        for flag in ("ImmediateRepeat", "DelayRepeat", "DelayShoha", "SpendResources", "AoeQuickIaijutsu"):
+        for flag in ("ImmediateRepeat", "DelayShoha", "SpendResources", "AoeQuickIaijutsu"):
             self.assertIn(f"XaiverSamuraiQuickOption.{flag}", melee)
+        self.assertIn("XaiverSamuraiQuickPolicy.CanDelayRepeatForCombo", melee)
 
     def test_melee_position_controls_keep_the_requested_three_column_order(self):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")

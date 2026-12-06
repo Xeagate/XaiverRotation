@@ -95,6 +95,9 @@ internal sealed class MeleeAutoRotation : IRotation
     private int reaperRecoveryAcceptedAtStack;
     private long reaperRecoveryRetryAt;
     private long reaperVoidWaitAt, reaperEntryPendingUntil;
+    private long samuraiRepeatWaitAt = -1;
+    private long samuraiHiganbanaPendingUntil;
+    private ulong samuraiHiganbanaTarget;
     private int reaperVoidWaitStack;
     private XaiverReaperMovementObservation reaperMovement;
     private XaiverMudraProgress mudra;
@@ -201,6 +204,9 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperRecoveryAcceptedAtStack = 0;
         reaperRecoveryRetryAt = 0;
         reaperVoidWaitAt = reaperEntryPendingUntil = 0;
+        samuraiRepeatWaitAt = -1;
+        samuraiHiganbanaPendingUntil = 0;
+        samuraiHiganbanaTarget = 0;
         reaperVoidWaitStack = 0;
         reaperMovement = default;
         mudra = XaiverMudraProgress.Inactive;
@@ -1141,16 +1147,33 @@ internal sealed class MeleeAutoRotation : IRotation
             case 34: // Samurai: keep Sen progression and only request named Iaijutsu results.
                 var sam = Plugin.JobGauges.Get<SAMGauge>();
                 var samQuick = Plugin.SamuraiQuickOptions;
+                var kaeshiForm = Resolve(m, "Tsubame-gaeshi",
+                    ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka","Kaeshi: Goken","Tendo Kaeshi Goken"]);
+                var kaeshiShape = XaiverMeleeFinisherTargets.ForKaeshi(kaeshiForm.Name);
+                var ogiForm = Resolve(m, "Ogi Namikiri", ["Kaeshi: Namikiri"]);
+                var ogiRepeatForm = ogiForm.Name == "Kaeshi: Namikiri";
+                bool RepeatEnabled(string root, string name) => Enabled(root) && Enabled(name);
+                var ordinaryRepeatSeconds = Math.Max(Remaining(XaiverSamuraiQuickPolicy.RepeatReady),
+                    Remaining(XaiverSamuraiQuickPolicy.Tsubame));
+                var tendoSingleSeconds = Remaining(XaiverSamuraiQuickPolicy.TendoSetsugekkaRepeat);
+                var tendoAreaSeconds = Remaining(XaiverSamuraiQuickPolicy.TendoGokenRepeat);
+                var compatibleRepeatStatus =
+                    ordinaryRepeatSeconds > 0 && (RepeatEnabled("Tsubame-gaeshi", "Kaeshi: Setsugekka") ||
+                        RepeatEnabled("Tsubame-gaeshi", "Kaeshi: Goken")) ||
+                    tendoSingleSeconds > 0 && RepeatEnabled("Tsubame-gaeshi", "Tendo Kaeshi Setsugekka") ||
+                    tendoAreaSeconds > 0 && RepeatEnabled("Tsubame-gaeshi", "Tendo Kaeshi Goken");
+                var observedFollowUp = XaiverSamuraiQuickPolicy.FollowUp(lastWeaponskill);
+                var enabledObservedFollowUp = observedFollowUp is not null &&
+                    RepeatEnabled(observedFollowUp == "Kaeshi: Namikiri" ? "Ogi Namikiri" : "Tsubame-gaeshi", observedFollowUp);
+                var pendingRepeat = XaiverSamuraiQuickPolicy.ProtectRepeat(
+                    ogiRepeatForm || kaeshiShape != XaiverMeleeFinisherTarget.None,
+                    compatibleRepeatStatus, enabledObservedFollowUp, now - lastWeaponskillAt);
+                if (!pendingRepeat) samuraiRepeatWaitAt = -1;
                 if (!near)
                 {
-                    var pendingRepeat = Resolve(m, "Ogi Namikiri", ["Kaeshi: Namikiri"]).Name == "Kaeshi: Namikiri" ||
-                        XaiverMeleeFinisherTargets.ForKaeshi(Resolve(m, "Tsubame-gaeshi",
-                            ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka","Kaeshi: Goken","Tendo Kaeshi Goken"]).Name)
-                            != XaiverMeleeFinisherTarget.None;
                     if (pendingRepeat || Remaining(1233) > 0 ||
                         !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
                         return;
-                    // Enpi generates ten Kenki above the trait breakpoint; don't knowingly overcap.
                     if (sam.Kenki > 90) return;
                     action = Target("Enpi");
                     break;
@@ -1161,6 +1184,17 @@ internal sealed class MeleeAutoRotation : IRotation
                     (area && Enabled("Mangetsu")) ? fugetsu : null;
                 float? maintainedFuka = Enabled("Shifu") || (Enabled("Meikyo Shisui") && Enabled("Kasha")) ||
                     (area && Enabled("Oka")) ? fuka : null;
+                var samGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f;
+                var samSen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
+                var higanbanaLeft = Remaining(1228, true);
+                var higanbanaPending = samuraiHiganbanaTarget == enemy && now < samuraiHiganbanaPendingUntil &&
+                    higanbanaLeft <= XaiverSamuraiQuickPolicy.HiganbanaRefreshWindow(samGcd);
+                var nativeComboFinisher = !area && (Prev("Jinpu") && Enabled("Gekko") ||
+                                                   Prev("Shifu") && Enabled("Kasha"));
+                var comboExpiring = nativeComboFinisher && float.IsFinite(samGcd) &&
+                    samGcd > 0 && m->Combo.Timer <= samGcd + .2f;
+                var prepareHiganbanaSen = XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(pendingRepeat, area,
+                    Enabled("Iaijutsu") && Enabled("Higanbana") && !higanbanaPending, samSen, higanbanaLeft, samGcd);
                 var samAoeFinisher = XaiverMeleeLivePolicy.SamuraiAoeFinisher(fugetsu, fuka, sam.HasGetsu, sam.HasKa);
                 ActionChoice SamAoeFinisher() => First(Around(samAoeFinisher),
                     Around(samAoeFinisher == "Oka" ? "Mangetsu" : "Oka"));
@@ -1175,45 +1209,53 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (gcd)
                 {
                     var ogi = Target("Ogi Namikiri","Kaeshi: Namikiri");
-                    var kaeshi = Resolve(m, "Tsubame-gaeshi",
-                        ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka","Kaeshi: Goken","Tendo Kaeshi Goken"]);
-                    var kaeshiShape = XaiverMeleeFinisherTargets.ForKaeshi(kaeshi.Name);
-                    var sen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
+                    var sen = samSen;
                     var repeat = default(ActionChoice);
-                    if (kaeshi.IsValid && kaeshiShape != XaiverMeleeFinisherTarget.None)
+                    if (kaeshiForm.IsValid && kaeshiShape != XaiverMeleeFinisherTarget.None)
                     {
                         var on = kaeshiShape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
-                        if (m->GetActionStatus(ActionType.Action, kaeshi.Id, on) == 0)
-                            repeat = kaeshi with { Target = on };
+                        if (m->GetActionStatus(ActionType.Action, kaeshiForm.Id, on) == 0)
+                            repeat = kaeshiForm with { Target = on };
                     }
                     var ogiRepeat = ogi.Name == "Kaeshi: Namikiri" ? ogi : default;
-                    var higanbana = default(ActionChoice);
-                    var higanbanaLeft = Remaining(1228, true);
-                    if ((!repeat.IsValid && !ogiRepeat.IsValid || samQuick.Has(XaiverSamuraiQuickOption.DelayRepeat)) &&
-                        XaiverMeleeLivePolicy.CanRefreshSamuraiHiganbana(sen, area, higanbanaLeft,
-                            maintainedFugetsu, maintainedFuka) &&
-                        Resolve(m,"Iaijutsu",["Higanbana"]).Name == "Higanbana")
-                        higanbana = Target("Iaijutsu","Higanbana");
-                    if (samQuick.Has(XaiverSamuraiQuickOption.DelayRepeat) && higanbanaLeft <= baseCycle)
-                        action = higanbana;
+                    var grantsNewSen = Prev("Jinpu") ? !sam.HasGetsu : !sam.HasKa;
+                    var repeatSeconds = kaeshiForm.Name switch
+                    {
+                        "Tendo Kaeshi Setsugekka" => tendoSingleSeconds,
+                        "Tendo Kaeshi Goken" => tendoAreaSeconds,
+                        _ => ordinaryRepeatSeconds,
+                    };
+                    if (!ogiRepeatForm && repeat.IsValid &&
+                        XaiverSamuraiQuickPolicy.CanDelayRepeatForCombo(samQuick, comboExpiring, grantsNewSen, repeatSeconds, samGcd))
+                        action = Prev("Jinpu") ? Target("Gekko") : Target("Kasha");
                     if (!action.IsValid)
                         action = samQuick.Has(XaiverSamuraiQuickOption.ImmediateRepeat)
                             ? First(ogiRepeat, repeat) : First(repeat, ogiRepeat);
 
-                    if (!action.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area,
-                            kaeshiShape != XaiverMeleeFinisherTarget.None || ogiRepeat.IsValid,
-                            !sam.HasGetsu && Prev("Jinpu") || !sam.HasKa && Prev("Shifu"),
-                            m->Combo.Timer, Remaining(2959), baseCycle))
+                    if (pendingRepeat && !action.IsValid)
+                    {
+                        // Native action morph/readiness may arrive after the status or the last GCD.
+                        if (samuraiRepeatWaitAt < 0) samuraiRepeatWaitAt = now;
+                        if (now - samuraiRepeatWaitAt < XaiverSamuraiQuickPolicy.RepeatMorphGraceMilliseconds) return;
+                    }
+                    if (!action.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area, pendingRepeat,
+                            grantsNewSen && nativeComboFinisher, m->Combo.Timer, Remaining(2959), samGcd))
                         action = Prev("Jinpu") ? Target("Gekko") : Target("Kasha");
-                    if (!action.IsValid) action = higanbana;
+                    if (!action.IsValid && !higanbanaPending &&
+                        XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
+                            sen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
+                    {
+                        var flower = Target("Iaijutsu","Higanbana");
+                        if (flower.Name == "Higanbana") action = flower;
+                    }
 
-                    var startOgi = ogi.Name == "Ogi Namikiri" &&
+                    var startOgi = !pendingRepeat && ogi.Name == "Ogi Namikiri" &&
                         XaiverMeleeLivePolicy.CanStartSamuraiOgi(Remaining(2959), maintainedFugetsu, maintainedFuka)
                         ? ogi : default;
                     var preferAoeIaijutsu = area && sen == 2 && samQuick.Has(XaiverSamuraiQuickOption.AoeQuickIaijutsu)
                         && (Remaining(2959) == 0 || Remaining(2959) > baseCycle + .25f);
                     if (!action.IsValid && !preferAoeIaijutsu) action = startOgi;
-                    if (!action.IsValid && (sen == 3 || (area && sen == 2)))
+                    if (!action.IsValid && !pendingRepeat && (sen == 3 || (area && sen == 2)))
                     {
                         var iaijutsu = Resolve(m, "Iaijutsu",
                             ["Midare Setsugekka", "Tendo Setsugekka", "Tenka Goken", "Tendo Goken"]);
@@ -1248,12 +1290,10 @@ internal sealed class MeleeAutoRotation : IRotation
                     bool comboFinisherNext = area && Known("Fuga")
                         ? Prev("Fuga","Fuko") && (Enabled("Mangetsu") || Enabled("Oka"))
                         : Prev("Jinpu") && Enabled("Gekko") || Prev("Shifu") && Enabled("Kasha");
-                    var samSen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
                     // Don't guess a combo GCD ahead of a measured Iaijutsu/Kaeshi/Ogi priority.
-                    var samIaijutsuAhead = samSen >= 3 ||
-                        samSen == 1 && XaiverMeleeLivePolicy.CanRefreshSamuraiHiganbana(samSen, area, Remaining(1228, true),
-                            Enabled("Jinpu") || (Enabled("Meikyo Shisui") && Enabled("Gekko")) ? fugetsu : null,
-                            Enabled("Shifu") || (Enabled("Meikyo Shisui") && Enabled("Kasha")) ? fuka : null) ||
+                    var samIaijutsuAhead = pendingRepeat || samSen >= 3 ||
+                        !higanbanaPending && XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
+                            samSen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd) ||
                         (Enabled("Ogi Namikiri") && Remaining(2959) > 0) ||
                         Resolve(m, "Ogi Namikiri", ["Kaeshi: Namikiri"]).Name == "Kaeshi: Namikiri" ||
                         Resolve(m, "Tsubame-gaeshi", ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka",
@@ -1275,11 +1315,13 @@ internal sealed class MeleeAutoRotation : IRotation
                         : XaiverMeleeLivePolicy.CanSpendSamuraiShinten(sam.Kenki, reserveZanshin)
                             ? Target("Hissatsu: Shinten") : default;
                     var dumpKenki = samQuick.Has(XaiverSamuraiQuickOption.SpendResources) && sam.Kenki >= 85;
+                    var meikyo = XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
+                        ? Around("Meikyo Shisui") : default;
                     action = First(zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin,
+                        prepareHiganbanaSen ? meikyo : default,
                         dumpKenki ? kenkiFiller : default, holdShoha ? default : Target("Shoha"),
                         !no120 && sam.Kenki <= 50 ? Around("Ikishoten") : default,
-                        XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
-                            ? Around("Meikyo Shisui") : default,
+                        meikyo,
                         canSpendKenki ? area ? Target("Hissatsu: Guren") : Target("Hissatsu: Senei") : default,
                         kenkiFiller);
                 }
@@ -1859,6 +1901,14 @@ internal sealed class MeleeAutoRotation : IRotation
                     dragoonFinisherWaitSince = 0;
                 }
             }
+            if (job == 34 && action.Name == "Higanbana")
+            {
+                samuraiHiganbanaTarget = enemy;
+                samuraiHiganbanaPendingUntil = now + XaiverSamuraiQuickPolicy.HiganbanaConfirmationMilliseconds;
+            }
+            if (job == 34 && (XaiverSamuraiQuickPolicy.FollowUp(action.Name) is not null ||
+                XaiverMeleeFinisherTargets.ForKaeshi(action.Name) != XaiverMeleeFinisherTarget.None ||
+                action.Name == "Kaeshi: Namikiri")) samuraiRepeatWaitAt = -1;
             if (job == 30 && action.Name == "Kassatsu")
                 kassatsuPendingUntil = now + 1100;
             if (job == 30 && action.Id == XaiverNinjaTenChiJin.ActionRow)

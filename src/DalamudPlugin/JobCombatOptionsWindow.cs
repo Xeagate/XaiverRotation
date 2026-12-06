@@ -295,7 +295,7 @@ internal sealed class XaiverJobCombatControls
             AddSamurai(XaiverSamuraiQuickOption.ImmediateRepeat, "立即回返", "已觀測到可施放的回返形態時，先打波切回返，再打其他回返。");
             AddSkills("閃影紅蓮", "允許必殺劍・閃影及紅蓮；循環依單體／群體選擇。", 16481, 7496);
             AddSamurai(XaiverSamuraiQuickOption.DelayShoha, "延後照破", "兩分鐘爆發快好時略微保留；下一招可能增加冥想時不延後，避免溢出。");
-            AddSamurai(XaiverSamuraiQuickOption.DelayRepeat, "延遲回返", "允許即將到期的彼岸花優先於回返，不額外停手等冷卻。");
+            AddSamurai(XaiverSamuraiQuickOption.DelayRepeat, "延遲回返", "回返剩餘時間充足時，可先打即將到期、且不會重複拿閃的連段尾刀。彼岸花不會插在回返前。");
             AddSkills("彼岸花", "允許循環維持彼岸花。", 7489);
             AddSkills("明鏡止水", "允許循環使用明鏡止水。", 7499);
             AddSamurai(XaiverSamuraiQuickOption.SpendResources, "傾瀉資源", "合法插技窗口內優先消耗接近上限的劍氣，仍預留殘心所需資源。");

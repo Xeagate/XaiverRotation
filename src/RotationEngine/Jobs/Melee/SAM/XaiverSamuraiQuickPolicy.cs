@@ -22,6 +22,51 @@ public static class XaiverSamuraiQuickPolicy
         return next;
     }
 
+    public const uint RepeatReady = 3852;
+    public const uint Tsubame = 4216;
+    public const uint TendoSetsugekkaRepeat = 4217;
+    public const uint TendoGokenRepeat = 4218;
+    public const int RepeatMorphGraceMilliseconds = 360;
+    public const int HiganbanaConfirmationMilliseconds = 900;
+    public const float HiganbanaCastSeconds = 1.3f;
+
+    public static string? FollowUp(string? opener) => opener switch
+    {
+        "Midare Setsugekka" => "Kaeshi: Setsugekka",
+        "Tenka Goken" => "Kaeshi: Goken",
+        "Tendo Setsugekka" => "Tendo Kaeshi Setsugekka",
+        "Tendo Goken" => "Tendo Kaeshi Goken",
+        "Ogi Namikiri" => "Kaeshi: Namikiri",
+        _ => null,
+    };
+
+    public static bool ProtectRepeat(bool visibleMorphEnabled, bool compatibleStatusEnabled,
+        bool lastOpenerFollowUpEnabled, long sinceOpener) =>
+        visibleMorphEnabled || compatibleStatusEnabled ||
+        lastOpenerFollowUpEnabled && sinceOpener is >= 0 and <= 3050;
+
+    public static float HiganbanaRefreshWindow(float gcdSeconds)
+    {
+        var gcd = float.IsFinite(gcdSeconds) && gcdSeconds is >= 1.8f and <= 3 ? gcdSeconds : 2.5f;
+        return gcd + HiganbanaCastSeconds + .35f;
+    }
+
+    public static bool CanRefreshHiganbana(bool repeatPending, bool nativeComboExpiring, int sen, bool area,
+        float dot, float? fugetsu, float? fuka, float gcdSeconds) =>
+        !repeatPending && !nativeComboExpiring && sen == 1 && !area &&
+        dot >= 0 && dot <= HiganbanaRefreshWindow(gcdSeconds) &&
+        (fugetsu is null or > 2f) && (fuka is null or > 2f);
+
+    public static bool NeedsHiganbanaSen(bool repeatPending, bool area, bool castEnabled, int sen,
+        float dot, float gcdSeconds) => !repeatPending && !area && castEnabled && sen == 0 &&
+        dot >= 0 && dot <= HiganbanaRefreshWindow(gcdSeconds) + 4.5f;
+
+    public static bool CanDelayRepeatForCombo(XaiverSamuraiQuickOption options, bool comboExpiring,
+        bool grantsNewSen, float repeatSeconds, float gcdSeconds) =>
+        options.Has(XaiverSamuraiQuickOption.DelayRepeat) && comboExpiring && grantsNewSen &&
+        float.IsFinite(repeatSeconds) && float.IsFinite(gcdSeconds) && gcdSeconds > 0 &&
+        repeatSeconds > gcdSeconds + .6f;
+
     public static bool CanBuffer(XaiverSamuraiQuickOption options, bool area, bool pendingRepeat,
         bool grantsNewSen, float comboSeconds, float ogiSeconds, float gcdSeconds) =>
         options.Has(XaiverSamuraiQuickOption.BufferCombo) && !area && !pendingRepeat && grantsNewSen &&
