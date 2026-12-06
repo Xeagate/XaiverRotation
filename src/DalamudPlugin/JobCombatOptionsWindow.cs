@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.ManagedFontAtlas;
 using XaiverRotation.Engine;
 
@@ -17,6 +18,7 @@ internal sealed class JobCombatOptionsWindow : Window
     private readonly CombatAutoRotation rotation;
     internal IFontHandle? LargerFont { private get; set; }
     private IFontHandle? pushedFont;
+    private XaiverJobCombatWindowFit fit;
 
     internal JobCombatOptionsWindow(Configuration configuration, XaiverAppearance appearance, CombatAutoRotation rotation)
         : base("PVE戰技懸浮窗###XaiverJobCombatOptions")
@@ -25,10 +27,10 @@ internal sealed class JobCombatOptionsWindow : Window
         this.configuration = configuration;
         this.rotation = rotation;
         controls = new XaiverJobCombatControls();
-        Size = new Vector2(350, 195);
-        SizeCondition = ImGuiCond.FirstUseEver;
         Flags |= ImGuiWindowFlags.NoCollapse;
     }
+
+    public override void OnOpen() => fit.Reopen();
 
     public override void PreDraw()
     {
@@ -46,21 +48,19 @@ internal sealed class JobCombatOptionsWindow : Window
         var em = ImGui.GetFontSize();
         var style = ImGui.GetStyle();
         var titleWidth = ImGui.CalcTextSize(WindowName.Split("###", 2)[0]).X;
-        var rows = controls.Rows;
-        var columns = XaiverJobCombatControls.Columns;
-        // Keep the grid at the same row count throughout a drag. Reserve padding,
-        // title buttons, and footer space before ImGui applies the resize.
-        var minCellWidth = controls.WidestLabel() + em + 2 * (style.CellPadding.X + style.FramePadding.X);
-        var minimumWidth = MathF.Max(titleWidth + 5f * em, columns * minCellWidth +
-            2 * style.WindowPadding.X + style.ScrollbarSize);
-        var footerLineCount = controls.FooterLines(rotation, configuration);
-        var minimumHeight = rows * (XaiverJobCombatControls.ButtonHeightEm * em + 2 * style.CellPadding.Y)
-            + em + 2 * style.FramePadding.Y + 2 * style.WindowPadding.Y + .5f * em
-            + footerLineCount * (em + style.ItemSpacing.Y);
+        var minimum = XaiverJobCombatWindowFit.Measure(controls.ButtonCount, XaiverJobCombatControls.Columns,
+            XaiverJobCombatControls.ButtonHeightEm, em, titleWidth, controls.WidestLabel(),
+            controls.FooterWidth(rotation, configuration), controls.FooterLines(rotation, configuration),
+            style.WindowPadding, style.CellPadding, style.FramePadding, style.ItemSpacing.Y, style.ScrollbarSize,
+            style.WindowMinSize, ImGuiHelpers.GlobalScale);
+        // Dalamud multiplies Size and SizeConstraints by GlobalScale when applying them.
+        // Resize once on open/job change; clearing Size afterwards preserves manual resizing.
+        Size = fit.ShouldFit(row) ? minimum : null;
+        SizeCondition = ImGuiCond.Always;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(MathF.Ceiling(minimumWidth), MathF.Ceiling(minimumHeight)),
-            MaximumSize = new Vector2(MathF.Max(740, MathF.Ceiling(minimumWidth)), MathF.Max(570, MathF.Ceiling(minimumHeight))),
+            MinimumSize = minimum,
+            MaximumSize = Vector2.Max(new Vector2(740, 570), minimum),
         };
     }
 
@@ -95,7 +95,7 @@ internal sealed class XaiverJobCombatControls
     private readonly List<(string Label, Action Render)> buttons = new();
     private static readonly uint[] RobotRows = [2864, 16501];
 
-    internal int Rows => (buttons.Count + Columns - 1) / Columns;
+    internal int ButtonCount => buttons.Count;
 
     internal void Prepare(uint job)
     {
@@ -115,9 +115,22 @@ internal sealed class XaiverJobCombatControls
     private bool PendingArea(CombatAutoRotation runtime) =>
         runtime.ActiveJob == row && runtime.PendingAreaMode is not null;
 
+    private string? AvailabilityNotice => pvp ? "PvP 區域不套用或更改 PvE 戰鬥選項。" :
+        supported == XaiverJobCombatOption.None ? "登入並切換至支援的戰鬥職業。" : null;
+    private const string AreaNotice = "群體模式將在目前技能序列結束後套用。";
+
     internal int FooterLines(CombatAutoRotation runtime, Configuration config) =>
-        (pvp || supported == XaiverJobCombatOption.None ? 1 : 0) + (PendingArea(runtime) ? 1 : 0) +
+        (AvailabilityNotice is not null ? 1 : 0) + (PendingArea(runtime) ? 1 : 0) +
         (!pvp && config.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position) ? 1 : 0);
+
+    internal float FooterWidth(CombatAutoRotation runtime, Configuration config)
+    {
+        var width = AvailabilityNotice is { } notice ? ImGui.CalcTextSize(notice).X : 0;
+        if (PendingArea(runtime)) width = MathF.Max(width, ImGui.CalcTextSize(AreaNotice).X);
+        if (!pvp && config.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position))
+            width = MathF.Max(width, ImGui.CalcTextSize(PositionalHint(runtime)).X);
+        return width;
+    }
 
     internal void Draw(Configuration config, CombatAutoRotation runtime, XaiverAppearance? look = null)
     {
@@ -138,11 +151,8 @@ internal sealed class XaiverJobCombatControls
             finally { ImGui.EndTable(); }
         }
         if (options != original) configuration.SetCombatOptionsFor(row, options);
-        if (pvp) ImGui.TextDisabled("PvP 區域不套用或更改 PvE 戰鬥選項。");
-        else if (supported == XaiverJobCombatOption.None) ImGui.TextDisabled("登入並切換至支援的戰鬥職業。");
-
-        if (PendingArea(runtime))
-            ImGui.TextDisabled("群體模式將在目前技能序列結束後套用。");
+        if (AvailabilityNotice is { } notice) ImGui.TextDisabled(notice);
+        if (PendingArea(runtime)) ImGui.TextDisabled(AreaNotice);
         if (!asCheckboxes && !pvp && configuration.MeleeQuickOptionsFor(row).Has(XaiverMeleeQuickOption.Position))
             DrawPositionalHint();
     }
@@ -283,18 +293,20 @@ internal sealed class XaiverJobCombatControls
         configuration.Save();
     }
 
-    private void DrawPositionalHint()
+    private void DrawPositionalHint() => ImGui.TextDisabled(PositionalHint(rotation));
+
+    private string PositionalHint(CombatAutoRotation runtime)
     {
-        var hint = rotation.ActiveJob == row && rotation.IsRunning && !rotation.WaitingForTarget &&
+        var hint = runtime.ActiveJob == row && runtime.IsRunning && !runtime.WaitingForTarget &&
                    !Plugin.TimelineExecutor.Active
-            ? Plugin.PositionalHint.Read(row, rotation.SelectedEncounterTarget, Environment.TickCount64)
+            ? Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget, Environment.TickCount64)
             : null;
         if (hint is { } action)
         {
             var side = action.Required == XaiverPositionalNeed.Flank ? "側面" : "背面";
-            ImGui.TextDisabled($"身位：{UiZhTw.Label(action.Skill)} → {side}");
+            return $"身位：{UiZhTw.Label(action.Skill)} → {side}";
         }
-        else ImGui.TextDisabled("身位：目前無需提示");
+        return "身位：目前無需提示";
     }
 
     private void DrawTrueNorth()

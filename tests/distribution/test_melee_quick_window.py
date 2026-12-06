@@ -50,11 +50,20 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn("!Plugin.AllowsSkill(row, automaticBurst: false)", prep)
         self.assertNotIn("TargetManager", prep)
 
+    def test_window_fits_actual_grid_on_open_and_job_change(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        self.assertIn("override void OnOpen() => fit.Reopen()", ui)
+        self.assertIn("Measure(controls.ButtonCount", ui)
+        self.assertIn("controls.FooterWidth(rotation, configuration)", ui)
+        self.assertIn("Size = fit.ShouldFit(row) ? minimum : null", ui)
+        self.assertIn("MinimumSize = minimum", ui)
+        self.assertNotIn("ImGuiCond.FirstUseEver", ui)
+
     def test_positional_hint_is_visual_only(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         hint = ui.split("private void DrawPositionalHint()", 1)[1].split("private void DrawTrueNorth()", 1)[0]
         self.assertNotIn("XaiverMeleeFacing", hint)
-        self.assertIn("Plugin.PositionalHint.Read(row, rotation.SelectedEncounterTarget", hint)
+        self.assertIn("Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget", hint)
         self.assertIn("action.Required", hint)
         self.assertIn("UiZhTw.Label(action.Skill)", hint)
         monk = ui.split("else if (row == Monk)", 1)[1].split("void Add(string label", 1)[0]
