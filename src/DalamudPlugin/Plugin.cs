@@ -238,15 +238,24 @@ public sealed class Plugin : IDalamudPlugin
         TargetManager.Target?.GameObjectId == target &&
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.BossModPosition);
 
-    internal static bool ShouldWaitForBossModPosition(uint job, ulong target, XaiverPositionalNeed need,
-        bool wrongSide, long previousGcdAt, long now)
+    internal static bool ShouldWaitForBossModPosition(uint job,
+        global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target, XaiverPositionalNeed need,
+        XaiverEnemyArc facing, long previousGcdAt, long now)
     {
-        if (!wrongSide || !BossModPositionRequested(job, target) || activeBossModPosition is not { } bridge ||
-            ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
+        var targetId = target.GameObjectId;
+        if (!BossModPositionRequested(job, targetId) || activeBossModPosition is not { } bridge ||
+            ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor || !XaiverPveTarget.IsAttackable(target))
             return false;
 
-        bridge.Offer(XaiverBossModPositionalPolicy.Goal(true, true, false, false, true, need), target, actor.Position, now);
-        return bridge.WaitForAction(target, need, wrongSide, previousGcdAt, now);
+        var position = actor.Position;
+        if (!XaiverBossModPositionalPolicy.HasUsableGeometry(position, target.Position, target.Rotation) ||
+            !XaiverBossModPositionalPolicy.MayRequest(true, facing, need, allowProviderGeometry: true))
+            return false;
+
+        // When the local angle is uncertain, give the same verified provider used for
+        // early requests a short chance to navigate before the ready GCD is consumed.
+        bridge.Offer(XaiverBossModPositionalPolicy.Goal(true, true, false, false, true, need), targetId, position, now);
+        return bridge.WaitForAction(targetId, need, true, previousGcdAt, now);
     }
     internal static bool UseTrueNorthForPositionals =>
         skillConfiguration?.TrueNorthFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0) == true;
@@ -858,6 +867,8 @@ public sealed class Plugin : IDalamudPlugin
                     position = scenePosition;
                     goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, sameTarget, need);
                 }
+                else if (!usableGeometry && XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need, allowProviderGeometry: true))
+                    idle = "無法確認有效的站位座標，本次不移動";
                 else
                     idle = XaiverBossModPositionalPolicy.ExplainNoGoal(sameTarget, facing, need);
             }

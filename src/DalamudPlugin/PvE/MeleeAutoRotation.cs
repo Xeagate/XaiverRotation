@@ -1873,9 +1873,10 @@ internal sealed class MeleeAutoRotation : IRotation
             if (need != XaiverPositionalNeed.None && Plugin.BossModPositionRequested(job, enemy) &&
                 m->GetActionStatus(ActionType.Action, action.Id, enemy) == 0)
             {
-                var wrongSide = XaiverPositional.NeedsTrueNorth(EnemyArc(), need);
+                var facing = EnemyArc();
+                var wrongSide = XaiverPositional.NeedsTrueNorth(facing, need);
                 var stillWaiting = now >= trueNorthPendingUntil &&
-                    Plugin.ShouldWaitForBossModPosition(job, enemy, need, wrongSide, lastWeaponskillAt, now);
+                    Plugin.ShouldWaitForBossModPosition(job, target, need, facing, lastWeaponskillAt, now);
                 if (stillWaiting) return;
                 if (XaiverBossModPositionalPolicy.UseTrueNorthFallback(
                         Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))

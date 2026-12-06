@@ -24,7 +24,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         "MovementMode", "FollowSlot", "DesiredPositional", "ForbidMovement",
         "FollowTarget", "ForbidAIMovementMounted", "ForbidActions", "ManualTarget", "DisableObstacleMaps",
-        "MaxDistanceToTarget", "MinDistance", "MaxDistanceToSlot", "PreferredDistance",
+        "MaxDistanceToTarget", "MinDistance", "MaxDistanceToSlot", "PreferredDistance", "MoveDelay",
     };
     private readonly ICallGateSubscriber<bool> navigation = pi.GetIpcSubscriber<bool>("BossMod.AI.IsNavigating");
     private readonly ICallGateSubscriber<Vector3, bool> isSafe =
@@ -352,17 +352,17 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         return messages is { Count: 0 };
     }
 
-    internal bool WaitForAction(ulong target, XaiverPositionalNeed needed, bool wrongSide, long previousGcdAt, long now)
+    internal bool WaitForAction(ulong target, XaiverPositionalNeed needed, bool movementUnresolved, long previousGcdAt, long now)
     {
         var goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, true, needed);
-        if (goal is null || ownedTarget != target || owned != goal || !wrongSide) return false;
+        if (goal is null || ownedTarget != target || owned != goal || !movementUnresolved) return false;
         if (!haveWait || cycle != previousGcdAt)
         {
             haveWait = true;
             cycle = previousGcdAt;
             waitAt = now;
         }
-        return XaiverBossModPositionalPolicy.WaitForMovement(true, wrongSide, navigating, now - goalAt, now - waitAt);
+        return XaiverBossModPositionalPolicy.WaitForMovement(true, movementUnresolved, navigating, now - goalAt, now - waitAt);
     }
 
     private void ResetOwnership()

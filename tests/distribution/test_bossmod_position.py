@@ -73,6 +73,19 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("AllowsSkill(comboRow)", fallback)
 
 
+    def test_ready_gcd_waits_for_safe_positioning_but_uncertain_angle_does_not_use_true_north(self):
+        plugin = (SRC / "Plugin.cs").read_text()
+        wait = plugin.split("internal static bool ShouldWaitForBossModPosition", 1)[1].split("internal static bool UseTrueNorthForPositionals", 1)[0]
+        self.assertIn("HasUsableGeometry", wait)
+        self.assertIn("allowProviderGeometry: true", wait)
+        self.assertLess(wait.index("bridge.Offer"), wait.index("bridge.WaitForAction"))
+        melee = (SRC / "PvE/MeleeAutoRotation.cs").read_text()
+        gate = melee.split("var stillWaiting = now >= trueNorthPendingUntil", 1)[1].split("// Jump-style attacks", 1)[0]
+        self.assertIn("need, facing, lastWeaponskillAt, now", gate)
+        self.assertIn("Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting", gate)
+        self.assertLess(gate.index("if (stillWaiting) return;"), gate.index("UseTrueNorthFallback"))
+
+
     def test_encounter_hints_are_optional_and_read_only(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         self.assertIn("BossMod.Hints.NextRaidwideDamageIn", bridge)

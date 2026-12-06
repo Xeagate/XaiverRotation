@@ -86,7 +86,9 @@ internal static class XaiverPositionalTests
         if (!XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 649) ||
             XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 650) ||
             XaiverBossModPositionalPolicy.WaitForMovement(true, false, true, 300, 0) ||
-            XaiverBossModPositionalPolicy.WaitForMovement(true, true, false, 250, 0) ||
+            !XaiverBossModPositionalPolicy.WaitForMovement(true, true, false, 349, 0) ||
+            XaiverBossModPositionalPolicy.WaitForMovement(true, true, false, 350, 0) ||
+            XaiverBossModPositionalPolicy.WaitForMovement(false, true, true, 0, 0) ||
             !XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, false, true) ||
             XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, false, false, true) ||
             XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, true, true) ||

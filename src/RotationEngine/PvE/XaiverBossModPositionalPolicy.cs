@@ -7,7 +7,7 @@ public static class XaiverBossModPositionalPolicy
 {
     public const string Neutral = "Any";
     public const int MaximumWaitMilliseconds = 650;
-    public const int NavigationStartGraceMilliseconds = 250;
+    public const int NavigationStartGraceMilliseconds = 350;
 
     public static string? Goal(bool enabled, bool inCombat, bool pvp, bool training, bool sameTarget, XaiverPositionalNeed need) =>
         !enabled || !inCombat || pvp || training || !sameTarget ? null : need switch
@@ -46,8 +46,8 @@ public static class XaiverBossModPositionalPolicy
             : $"已在正確的{side}";
     }
 
-    public static bool WaitForMovement(bool exactGoal, bool wrongSide, bool navigating, long goalAge, long elapsed) =>
-        exactGoal && wrongSide && elapsed is >= 0 and < MaximumWaitMilliseconds &&
+    public static bool WaitForMovement(bool exactGoal, bool movementUnresolved, bool navigating, long goalAge, long elapsed) =>
+        exactGoal && movementUnresolved && elapsed is >= 0 and < MaximumWaitMilliseconds &&
         (navigating || goalAge is >= 0 and < NavigationStartGraceMilliseconds);
 
     public static bool UseTrueNorthFallback(bool optedIn, bool wrongSide, bool stillWaiting, bool available) =>
