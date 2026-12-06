@@ -54,6 +54,15 @@ internal static class XaiverTrainingHintTests
             XaiverWeaveBudget.CanWeave(0, XaiverActionCadence.ProjectWeaveRemaining(1f, .4f), false))
             throw new Exception("Advance teachable weaves only after subtracting the current animation lock; bound native confirmations.");
 
+        if (XaiverEncounterTiming.ReadTargetCast(.5f, 3f) != 2.5f ||
+            XaiverEncounterTiming.ReadTargetCast(4f, 3f) is not null ||
+            XaiverEncounterTiming.ReadCountdown(3f, 1000, 1500) != 2.5f ||
+            XaiverEncounterTiming.ReadCountdown(float.MaxValue, 1000, 1500) is not null ||
+            XaiverEncounterTiming.ReadCountdown(3f, 1000, 2201) is not null ||
+            XaiverEncounterTiming.ReadCountdown(.1f, 1000, 1210) is not null ||
+            XaiverEncounterTiming.ReadCountdown(3f, 2000, 1900) is not null)
+            throw new Exception("Invalid, stale or elapsed native and optional BossMod timing must not be shown.");
+
         for (var index = 0; index < 16; index++)
         {
             var expandedLeft = XaiverHotbarTeachingPolicy.ResolveSlotIndex(index, true, false, 16);

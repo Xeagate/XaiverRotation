@@ -27,6 +27,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private static readonly string[] PositionLabels = ["不限", "側面", "背面", "正面"];
     private readonly Dictionary<string, string> fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, float> drafts = new(StringComparer.Ordinal);
+    private readonly XaiverBossModEncounterPanel encounterPanel = new(Plugin.PluginInterface);
     private long refreshAt;
     private string? preset;
     private string presetInput = "";
@@ -42,12 +43,32 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         refreshAt = 0;
         notice = null;
         drafts.Clear();
+        encounterPanel.Reset();
     }
 
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, .78f);
+        if (!ImGui.BeginTabBar("##XaiverBossModAiTabs")) return;
+        try
+        {
+            if (ImGui.BeginTabItem("移動與身位"))
+            {
+                try { DrawMovement(); }
+                finally { ImGui.EndTabItem(); }
+            }
+            if (ImGui.BeginTabItem("副本機制"))
+            {
+                try { encounterPanel.Draw(bossMod.Installed); }
+                finally { ImGui.EndTabItem(); }
+            }
+        }
+        finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawMovement()
+    {
         DrawIndependentControls();
         if (!bossMod.Installed)
         {
