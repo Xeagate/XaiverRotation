@@ -18,8 +18,7 @@ public static class XaiverPositionalNavFallback
         var offset = new Vector2(actor.X - target.X, actor.Z - target.Z);
         var distance = offset.Length();
         if (distance < hitbox + .25f || distance > hitbox + 3f) return null;
-        var observed = XaiverPositional.Classify(offset, rotation, true, false);
-        if (XaiverPositional.Matches(observed, need)) return null;
+        if (XaiverBmrPositionalGeometry.Score(offset, rotation, need, hitbox) == 2) return null;
         var side = Vector2.Dot(offset, new Vector2(MathF.Cos(rotation), -MathF.Sin(rotation))) >= 0 ? 1f : -1f;
         var angle = rotation + side * (need == XaiverPositionalNeed.Rear ? 2.62f : 1.83f);
         var radius = hitbox + 1.35f;
@@ -27,9 +26,12 @@ public static class XaiverPositionalNavFallback
     }
 
     public static bool Validate(Vector3 from, Vector3 target, float hitbox, Vector3 destination,
-        IReadOnlyList<Vector3> path, Func<Vector3, bool> isSafe)
+        IReadOnlyList<Vector3> path, Func<Vector3, bool> isSafe, float heading, XaiverPositionalNeed need)
     {
         if (path.Count is < 1 or > 24 || Vector3.DistanceSquared(path[^1], destination) is not <= .20f) return false;
+        var landing = path[^1] - target;
+        if (XaiverBmrPositionalGeometry.Score(new(landing.X, landing.Z), heading, need, hitbox,
+                cushion: XaiverBmrPositionalGeometry.LandingCushion) != 2) return false;
         var previous = from;
         var length = 0f;
         foreach (var next in path)

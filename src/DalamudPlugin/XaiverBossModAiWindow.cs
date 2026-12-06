@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
+using Dalamud.Game.ClientState.Objects.Types;
 using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
@@ -70,6 +71,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private void DrawMovement()
     {
         DrawIndependentControls();
+        DrawDummyGeometry();
         var fallback = configuration.VnavPositionalFallback;
         if (ImGui.Checkbox("vnavmesh 木人走位備援", ref fallback))
         {
@@ -151,6 +153,32 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         finally { ImGui.EndDisabled(); }
         if (Plugin.ClientState.IsPvP) ImGui.TextDisabled("PvP 場景不提供設定操作。");
         if (notice is not null) ImGui.TextWrapped(notice);
+    }
+
+    // This is geometry only, not a route or a request to move.
+    private static void DrawDummyGeometry()
+    {
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning ||
+            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
+            !XaiverManualPositionalPreview.IsMelee(player.ClassJob.RowId) ||
+            Plugin.TargetManager.Target is not IBattleNpc { NameId: 541, IsTargetable: true, CurrentHp: > 0 } dummy)
+            return;
+
+        if (XaiverMeleeFacing.Read(player, dummy) == XaiverEnemyArc.Any)
+        {
+            ImGui.TextDisabled("木人身位判定：真北生效中，或目標不需要身位。");
+            return;
+        }
+        var position = player.Position;
+        var target = dummy.Position;
+        var heading = dummy.Rotation;
+        if (!XaiverBossModPositionalPolicy.HasUsableGeometry(position, target, heading)) return;
+        var offset = new Vector2(position.X - target.X, position.Z - target.Z);
+        var flank = XaiverBmrPositionalGeometry.Score(offset, heading, XaiverPositionalNeed.Flank, dummy.HitboxRadius);
+        var rear = XaiverBmrPositionalGeometry.Score(offset, heading, XaiverPositionalNeed.Rear, dummy.HitboxRadius);
+        var state = flank == 2 ? "已在側面" : rear == 2 ? "已在背面" :
+            flank == 0 ? "超出走位判定範圍" : "目前不在側面或背面";
+        ImGui.TextWrapped($"木人身位判定：{state}（只判讀位置，不確認路徑）");
     }
 
     private void DrawIndependentControls()

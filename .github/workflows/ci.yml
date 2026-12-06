@@ -87,7 +87,7 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $opened = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $archive).Path)
           try {
-            foreach ($expected in @("XaiverRotation.dll","XaiverRotation.json","RotationEngine.dll","XaiverRotation-LICENSE.txt","XaiverRotation-Icon.png")) {
+            foreach ($expected in @("XaiverRotation.dll","XaiverRotation.json","RotationEngine.dll","XaiverRotation-LICENSE.txt","XaiverRotation-THIRD-PARTY-NOTICES.txt","XaiverRotation-Icon.png")) {
               $entry = $opened.GetEntry($expected)
               if ($null -eq $entry -or $entry.Length -le 0) { throw "Missing or empty in plugin ZIP: $expected" }
             }

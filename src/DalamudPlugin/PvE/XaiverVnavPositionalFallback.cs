@@ -73,7 +73,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
                     Active = false;
                     return;
                 }
-                if (now - issuedAt > 1_500 || !XaiverPositionalNavFallback.Validate(actor, target, radius, destination, remaining, safe))
+                if (now - issuedAt > 1_500 || !XaiverPositionalNavFallback.Validate(actor, target, radius, destination, remaining, safe, heading, need))
                 {
                     Clear();
                     Status = "備援路徑失效，已停止";
@@ -111,7 +111,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
                 var path = task.Result;
                 if (path is null || Vector3.DistanceSquared(actor, start) > .36f ||
                     Vector3.DistanceSquared(destination, requestedDestination) > .20f ||
-                    !XaiverPositionalNavFallback.Validate(actor, target, radius, destination, path, safe))
+                    !XaiverPositionalNavFallback.Validate(actor, target, radius, destination, path, safe, heading, need))
                 {
                     Status = "vnavmesh 沒有通過驗證的短路徑";
                     return;

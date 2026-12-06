@@ -39,7 +39,8 @@ PACKAGE_REQUIRED = frozenset({
     "XaiverRotation.dll", "XaiverRotation.json", "XaiverRotation.deps.json", "RotationEngine.dll",
     "XaiverRotation-LICENSE.txt",
 })
-PACKAGE_ALLOWED = PACKAGE_REQUIRED | {"XaiverRotation-Icon.png", "XaiverRotation.pdb", "RotationEngine.pdb"}
+THIRD_PARTY_NOTICES = "XaiverRotation-THIRD-PARTY-NOTICES.txt"
+PACKAGE_ALLOWED = PACKAGE_REQUIRED | {"XaiverRotation-Icon.png", "XaiverRotation.pdb", "RotationEngine.pdb", THIRD_PARTY_NOTICES}
 
 
 def verify_dependency_manifest(package):
@@ -104,7 +105,7 @@ def verify_icon(icon):
     raise ValueError("The installer icon has incomplete or corrupted PNG data")
 
 
-def verify_package(archive, *, icon=None, license_path=None, repository="Xeagate/XaiverRotation"):
+def verify_package(archive, *, icon=None, license_path=None, notices_path=None, repository="Xeagate/XaiverRotation"):
     if archive.stat().st_size > MAX_PACKAGE_BYTES:
         raise ValueError("The compressed package size exceeds the release limit")
     with zipfile.ZipFile(archive) as package:
@@ -135,6 +136,9 @@ def verify_package(archive, *, icon=None, license_path=None, repository="Xeagate
             expected_license = license_path.read_bytes().replace(b"\r\n", b"\n")
             if packaged_license != expected_license:
                 raise ValueError("The bundled license does not match the project license")
+        if notices_path is not None:
+            if THIRD_PARTY_NOTICES not in members or package.read(THIRD_PARTY_NOTICES).replace(b"\r\n", b"\n") != notices_path.read_bytes().replace(b"\r\n", b"\n"):
+                raise ValueError("The bundled third-party notices are missing or do not match")
         verify_dependency_manifest(package)
         manifest = read_json(package.read("XaiverRotation.json"))
         bundled_icon = package.read("XaiverRotation-Icon.png") if icon is not None and "XaiverRotation-Icon.png" in members else None
@@ -168,7 +172,7 @@ def verify_package(archive, *, icon=None, license_path=None, repository="Xeagate
     return manifest, icon_bytes
 
 
-def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/XaiverRotation", *, icon=None, license_path=None):
+def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/XaiverRotation", *, icon=None, license_path=None, notices_path=None):
     if repository != "Xeagate/XaiverRotation":
         raise ValueError("Publishing is restricted to the XaiverRotation repository")
     if not re.fullmatch(r"[0-9a-f]{40}", source_commit) or not re.fullmatch(r"[0-9]+", run_id):
@@ -180,7 +184,7 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
     proof_path = dist / "latest.json"
     if proof_path.exists() and not proof_path.is_file():
         raise ValueError("The distribution proof path must be an ordinary file")
-    manifest, icon_bytes = verify_package(archive, icon=icon, license_path=license_path, repository=repository)
+    manifest, icon_bytes = verify_package(archive, icon=icon, license_path=license_path, notices_path=notices_path, repository=repository)
     version = manifest["AssemblyVersion"]
     current = read_json((dist / "repo.json").read_text(encoding="utf-8"))
     if len(current) != 1 or current[0].get("InternalName") != "XaiverRotation":
@@ -236,13 +240,14 @@ def main():
     parser.add_argument("--icon", type=Path, required=True)
     args = parser.parse_args()
     license_path = Path(__file__).resolve().parents[1] / "LICENSE"
+    notices_path = license_path.with_name("THIRD-PARTY-NOTICES.txt")
     if args.verify_only:
-        verify_package(args.archive, icon=args.icon, license_path=license_path)
+        verify_package(args.archive, icon=args.icon, license_path=license_path, notices_path=notices_path)
         print("Standalone API 15 package verified.")
         return
     if not (args.dist and args.commit and args.run):
         parser.error("--dist, --commit and --run are required unless using --verify-only")
-    changed = stage_package(args.archive, args.dist, args.commit, args.run, icon=args.icon, license_path=license_path)
+    changed = stage_package(args.archive, args.dist, args.commit, args.run, icon=args.icon, license_path=license_path, notices_path=notices_path)
     print("Preview staged for publish." if changed else "No new assembly version; feed left unchanged.")
 
 

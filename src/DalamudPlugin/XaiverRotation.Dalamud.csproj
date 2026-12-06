@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.221</Version>
+    <Version>0.1.222</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>XaiverRotation</AssemblyName>
     <RootNamespace>Xaiver.Dalamud</RootNamespace>
@@ -18,5 +18,6 @@
     <EmbeddedResource Include="../../assets/xaiver-icon.png" LogicalName="Xaiver.Dalamud.Assets.BrandArtwork.png" />
     <None Include="../../assets/xaiver-icon.png" Link="XaiverRotation-Icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../LICENSE" Link="XaiverRotation-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Link="XaiverRotation-THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

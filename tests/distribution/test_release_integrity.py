@@ -242,3 +242,15 @@ class ReleaseIntegrity(unittest.TestCase):
             self.replace_member(archive, "XaiverRotation-LICENSE.txt", lambda _: windows)
             manifest, _ = feed.verify_package(archive, license_path=license_path)
             self.assertEqual(manifest["Author"], "Xaiver")
+
+
+    def test_release_requires_exact_third_party_notices_when_requested(self):
+        with tempfile.TemporaryDirectory() as name:
+            archive, _ = self.fixture(Path(name))
+            notice = ROOT / "THIRD-PARTY-NOTICES.txt"
+            with self.assertRaisesRegex(ValueError, "third-party notices"):
+                feed.verify_package(archive, notices_path=notice)
+            with zipfile.ZipFile(archive, "a") as package:
+                package.writestr(feed.THIRD_PARTY_NOTICES, notice.read_bytes())
+            manifest, _ = feed.verify_package(archive, notices_path=notice)
+            self.assertEqual(manifest["Author"], "Xaiver")

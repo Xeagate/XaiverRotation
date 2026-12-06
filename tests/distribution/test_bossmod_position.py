@@ -96,7 +96,7 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("!navigating && Plugin.VnavPositionalFallbackEnabled", bridge)
         self.assertIn("IBattleNpc { NameId: 541 }", bridge)
         self.assertLess(bridge.index("!isSafe.InvokeFunc(actorPosition)"), bridge.index("fallback.Tick("))
-        self.assertLess(fallback.index("XaiverPositionalNavFallback.Validate(actor, target, radius, destination, path, safe)"),
+        self.assertLess(fallback.index("XaiverPositionalNavFallback.Validate(actor, target, radius, destination, path, safe, heading, need)"),
                         fallback.index("move.InvokeAction(path, false)"))
         self.assertIn("OwnsSuffix(own, waypoints.InvokeFunc())", fallback)
         self.assertIn("manual.InvokeFunc() || special.InvokeFunc() != 0", fallback)

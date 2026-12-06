@@ -115,13 +115,21 @@ internal static class XaiverPositionalTests
             XaiverPositionalNavFallback.Destination(r, origin, 0, .8f, XaiverPositionalNeed.Rear) is not null)
             throw new Exception("Vnav fallback must aim for the requested directional arc without chasing distant targets.");
         Vector3[] path = [new(2, 0, 1), new(2, 0, -1), r];
-        if (!XaiverPositionalNavFallback.Validate(front, origin, .8f, r, path, _ => true) ||
-            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, [origin, r], _ => true) ||
-            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, path, p => p.Z >= 0) ||
-            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, [new(3, 1.1f, 0), r], _ => true) ||
+        if (!XaiverPositionalNavFallback.Validate(front, origin, .8f, r, path, _ => true, 0, XaiverPositionalNeed.Rear) ||
+            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, [origin, r], _ => true, 0, XaiverPositionalNeed.Rear) ||
+            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, path, p => p.Z >= 0, 0, XaiverPositionalNeed.Rear) ||
+            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, [new(3, 1.1f, 0), r], _ => true, 0, XaiverPositionalNeed.Rear) ||
             !XaiverPositionalNavFallback.OwnsSuffix(path, [path[1], r]) ||
             XaiverPositionalNavFallback.OwnsSuffix(path, [origin, r]))
             throw new Exception("Vnav fallback must reject unsafe intermediate points and never stop a foreign route.");
+
+        if (XaiverBmrPositionalGeometry.Score(new(0, -2), 0, XaiverPositionalNeed.Rear, .8f) != 2 ||
+            XaiverBmrPositionalGeometry.Score(new(-2, 0), 0, XaiverPositionalNeed.Flank, .8f) != 2 ||
+            XaiverBmrPositionalGeometry.Score(new(2, 0), MathF.PI / 2, XaiverPositionalNeed.Flank, .8f) != 1 ||
+            XaiverBmrPositionalGeometry.Score(new(1, -1), 0, XaiverPositionalNeed.Rear, .8f) != 1 ||
+            XaiverBmrPositionalGeometry.Score(new(1, -1.1f), 0, XaiverPositionalNeed.Rear, .8f, cushion: .5f) != 1 ||
+            XaiverBmrPositionalGeometry.Score(new(0, -4), 0, XaiverPositionalNeed.Rear, .8f) != 0)
+            throw new Exception("Ported BMR geometry must honor facing, reach, angular border and landing cushion.");
 
         // Independent job/target cases for the movement path and the True North fallback.
         (uint Job, string Action, XaiverEnemyArc Correct, string Goal)[] movementCases =
