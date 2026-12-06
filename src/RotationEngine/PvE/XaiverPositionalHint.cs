@@ -33,6 +33,10 @@ public sealed class XaiverPositionalHint
         pending is { } value && value.Job == job && value.Target == target && now >= value.Tick &&
         now - value.Tick <= Lifetime ? (value.Skill, value.Required) : null;
 
+    // A freshly verified non-positional action is also a decision. Display forecasts must not contradict it.
+    public bool HasVerifiedDecision(uint job, ulong target, long now) =>
+        verified is { } v && v.Job == job && v.Target == target && now >= v.Tick && now - v.Tick <= Lifetime;
+
     public void Clear()
     {
         pending = null;

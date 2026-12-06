@@ -23,6 +23,26 @@ public static class XaiverPositionalForecast
         };
     }
 
+    public static string? SamuraiMeikyo(int level, bool getsu, bool ka,
+        float fugetsu, float fuka, XaiverEnemyArc observed)
+    {
+        if (level >= 30 && !getsu && fugetsu <= 0) return "Gekko";
+        if (level >= 40 && !ka && fuka <= 0) return "Kasha";
+        if (level >= 40 && !ka && (getsu || observed == XaiverEnemyArc.Flank)) return "Kasha";
+        return level >= 30 && !getsu ? "Gekko" : null;
+    }
+
+    public static string? ViperFinisher(string? first, string? second, bool firstBoosted,
+        bool secondBoosted, XaiverEnemyArc observed)
+    {
+        first = VerifiedMorph(41, first);
+        second = VerifiedMorph(41, second);
+        if (first is null || second is null || first == second) return first ?? second;
+        return XaiverViperProcPolicy.PreferSecondFinisher(firstBoosted, secondBoosted,
+            XaiverPositional.Matches(observed, XaiverPositional.ForAction(first)),
+            XaiverPositional.Matches(observed, XaiverPositional.ForAction(second))) ? second : first;
+    }
+
     private static string? MonkAfterRaptor(int level, int fury) => fury is < 0 or > 2 ? null :
         level >= 30 && fury == 0 ? "Demolish" :
         level >= 92 ? "Pouncing Coeurl" : level >= 6 ? "Snap Punch" : null;

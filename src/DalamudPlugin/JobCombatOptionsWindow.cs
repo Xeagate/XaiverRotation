@@ -414,7 +414,7 @@ internal sealed class XaiverJobCombatControls
                 if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
                 configuration.Save();
             });
-        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個武器技所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
+        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個技能所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
     }
@@ -441,12 +441,15 @@ internal sealed class XaiverJobCombatControls
               !Plugin.TimelineExecutor.Active
                 ? Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget, now)
                 : null;
-        if (hint is { } action)
+        var fallback = !manual && hint is null && runtime.ActiveJob == row && runtime.IsRunning &&
+            !runtime.WaitingForTarget && !Plugin.TimelineExecutor.Active
+            ? Plugin.DisplayPositionalFallback.Read(row, runtime.SelectedEncounterTarget, now) : null;
+        if ((hint ?? fallback) is { } action)
         {
             var side = action.Required == XaiverPositionalNeed.Flank ? "側面" : "背面";
-            return $"{(manual ? "身位預判" : "身位")}：{UiZhTw.Label(action.Skill)} → {side}";
+            return $"{(manual || fallback is not null ? "身位預判" : "身位")}：{UiZhTw.Label(action.Skill)} → {side}";
         }
-        return "身位：目前無需提示";
+        return "身位：目前沒有提示";
     }
 
     private void DrawAutomaticPositional()

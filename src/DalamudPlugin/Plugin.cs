@@ -157,6 +157,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverNextActionHint NextAction { get; } = new();
     internal static XaiverPositionalHint PositionalHint { get; } = new();
     internal static XaiverPositionalHint ManualPositionalHint { get; } = new();
+    internal static XaiverPositionalHint DisplayPositionalFallback { get; } = new();
     internal static XaiverTrainingHint TeachingSuggestion { get; } = new();
     [System.ThreadStatic] private static bool teachingProbeOnly;
     internal static XaiverActionTrace Trace { get; } = new(onAccepted: entry =>
@@ -222,6 +223,7 @@ public sealed class Plugin : IDalamudPlugin
         NextAction.Clear();
         PositionalHint.Clear();
         ManualPositionalHint.Clear();
+        DisplayPositionalFallback.Clear();
     }
 
     internal static bool ShowsSkillPressFeedback => skillConfiguration?.ShowSkillPressFeedback ?? true;
@@ -533,6 +535,7 @@ public sealed class Plugin : IDalamudPlugin
         finally
         {
             UpdateBossModPosition(now);
+            UpdatePositionalDisplayFallback(now);
             UpdateTeachingPreview(now);
         }
     }
@@ -684,6 +687,34 @@ public sealed class Plugin : IDalamudPlugin
             TimelineExecutor.Reset();
             autoRotation.Stop("循環執行中發生錯誤，已停止。可在 /xllog 查看詳細原因。");
             Log.Error(ex, "Xaiver automatic rotation stopped.");
+        }
+    }
+
+    private void UpdatePositionalDisplayFallback(long now)
+    {
+        DisplayPositionalFallback.Clear();
+        if (!bossModObservationAllowed || !autoRotation.IsEnabled || !autoRotation.IsRunning ||
+            autoRotation.WaitingForTarget || TimelineExecutor.Active || ClientState.IsPvP ||
+            !Condition[ConditionFlag.InCombat] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor ||
+            !MeleeQuickOptions(actor.ClassJob.RowId).Has(XaiverMeleeQuickOption.Position) ||
+            !jobCombatOptionsWindow.IsOpen)
+            return;
+        var job = actor.ClassJob.RowId;
+        var targetId = autoRotation.SelectedEncounterTarget;
+        if (job != autoRotation.ActiveJob || targetId == 0 ||
+            PositionalHint.Read(job, targetId, now) is not null || PositionalHint.HasVerifiedDecision(job, targetId, now) ||
+            ObjectTable.SearchById(targetId) is not global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target)
+            return;
+        try
+        {
+            var skill = XaiverManualPositionalPreview.Read(actor, target);
+            if (autoRotation.AreaMode && skill != "Trick Attack") return;
+            DisplayPositionalFallback.Observe(job, targetId, skill, now);
+        }
+        catch (System.Exception ex)
+        {
+            if (!manualPreviewErrorLogged) Log.Debug(ex, "Xaiver positional display could not read the current job.");
+            manualPreviewErrorLogged = true;
         }
     }
 

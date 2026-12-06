@@ -119,5 +119,13 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertNotIn('Add("AOE", DrawArea)', monk)
         self.assertLess(monk.index("XaiverMeleeQuickOption.No60"), monk.index("XaiverMeleeQuickOption.FormShift"))
         self.assertLess(monk.index("XaiverMeleeQuickOption.FormShift"), monk.index("XaiverMeleeQuickOption.NoBalance"))
+        self.assertIn("DisplayPositionalFallback.Read(row, runtime.SelectedEncounterTarget", hint)
+        self.assertIn("PositionalHint.HasVerifiedDecision(job, targetId, now)", plugin)
+        bridge = plugin.split("private void UpdateBossModPosition", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
+        self.assertNotIn("DisplayPositionalFallback", bridge)
+        self.assertIn('Adjusted(2258) == "Trick Attack"', manual)
+        self.assertIn("actor.Level < 92", manual)
+        self.assertIn("XaiverPositionalForecast.SamuraiMeikyo", manual)
+        self.assertIn("XaiverPositionalForecast.ViperFinisher", manual)
         for forbidden in ("UseAction", "SetTarget", "Position =", "Teleport"):
             self.assertNotIn(forbidden, hint)

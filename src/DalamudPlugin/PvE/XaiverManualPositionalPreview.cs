@@ -48,12 +48,24 @@ internal static class XaiverManualPositionalPreview
                 if (Adjusted(3554) == "Drakesbane" || Adjusted(3556) == "Drakesbane") return null;
                 return Verify(ManualCombo(combo), 88, 3554, 3556);
             case 30:
-                if (Own(496) || Own(497) || Own(2690) || Own(2723) || Own(XaiverNinjaTenChiJin.ActiveStatus))
-                    return null;
+                if (Own(496) || Own(XaiverNinjaTenChiJin.ActiveStatus)) return null;
+                // Below the upgrade, the native personal-burst button itself has a rear bonus.
+                if (actor.Level < 92 && Own(3848) && Adjusted(2258) == "Trick Attack" &&
+                    m->GetActionStatus(ActionType.Action, 2258, target.GameObjectId, false) == 0)
+                    return "Trick Attack";
+                if (Own(497) || Own(2690) || Own(2723)) return null;
                 var stacks = Plugin.JobGauges.Get<NINGauge>().Kazematoi;
                 return Verify(ManualCombo(combo, kazematoi: stacks, observed: XaiverMeleeFacing.Read(actor, target)), 2255, 3563);
             case 34:
-                if (Own(1233) || Own(2959)) return null;
+                if (Own(2959) || Own(XaiverSamuraiQuickPolicy.RepeatReady) || Own(XaiverSamuraiQuickPolicy.Tsubame) ||
+                    Own(XaiverSamuraiQuickPolicy.TendoSetsugekkaRepeat) || Own(XaiverSamuraiQuickPolicy.TendoGokenRepeat) ||
+                    Adjusted(25781) == "Kaeshi: Namikiri") return null;
+                if (Own(1233))
+                {
+                    var sam = Plugin.JobGauges.Get<SAMGauge>();
+                    return Verify(XaiverPositionalForecast.SamuraiMeikyo(actor.Level, sam.HasGetsu, sam.HasKa,
+                        Remaining(1298), Remaining(1299), XaiverMeleeFacing.Read(actor, target)), 7481, 7482);
+                }
                 return Verify(ManualCombo(combo), 7481, 7482);
             case 39:
                 var reaper = Plugin.JobGauges.Get<RPRGauge>();
@@ -81,10 +93,9 @@ internal static class XaiverManualPositionalPreview
                 if (viper.DreadCombo != 0) return null; // The AoE sequence has no positional.
                 var steel = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(34606));
                 var reaving = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(34607));
-                if (steel is null || reaving is null || steel == reaving) return steel ?? reaving;
-                var steelBuff = Own(XaiverViperProcPolicy.FinisherBuff(steel));
-                var reavingBuff = Own(XaiverViperProcPolicy.FinisherBuff(reaving));
-                return steelBuff != reavingBuff ? (steelBuff ? steel : reaving) : null;
+                return XaiverPositionalForecast.ViperFinisher(steel, reaving,
+                    Own(XaiverViperProcPolicy.FinisherBuff(steel)), Own(XaiverViperProcPolicy.FinisherBuff(reaving)),
+                    XaiverMeleeFacing.Read(actor, target));
             default:
                 return null;
         }

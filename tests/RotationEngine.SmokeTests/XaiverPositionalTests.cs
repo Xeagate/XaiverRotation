@@ -61,6 +61,26 @@ internal static class XaiverPositionalTests
             XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, false, false))
             throw new Exception("Walk first, release when correct, use native True North only after the wait and only when eligible.");
 
+        // Compare the entire positional catalogue, not just a few example actions.
+        uint[] flank = [56, 3554, 3563, 7482, 24382, 34610, 34611, 34621, 36947, 36970];
+        uint[] rear = [66, 88, 2255, 2258, 3556, 7481, 24383, 25772, 34612, 34613, 34622, 36971];
+        if (flank.Any(row => XaiverPositional.ForAction(XaiverPveActionIdentity.Key(row)) != XaiverPositionalNeed.Flank) ||
+            rear.Any(row => XaiverPositional.ForAction(XaiverPveActionIdentity.Key(row)) != XaiverPositionalNeed.Rear) ||
+            XaiverPositional.ForAction(XaiverPveActionIdentity.Key(36952)) != XaiverPositionalNeed.None ||
+            XaiverPositional.ForAction(XaiverPveActionIdentity.Key(36958)) != XaiverPositionalNeed.None)
+            throw new Exception("All 22 positional rows and neutral finishers must retain their exact directions.");
+        if (XaiverPositionalForecast.SamuraiMeikyo(100, true, false, 15, 15, XaiverEnemyArc.Unknown) != "Kasha" ||
+            XaiverPositionalForecast.SamuraiMeikyo(100, false, true, 15, 15, XaiverEnemyArc.Flank) != "Gekko" ||
+            XaiverPositionalForecast.SamuraiMeikyo(100, true, true, 15, 15, XaiverEnemyArc.Rear) is not null ||
+            XaiverPositionalForecast.ViperFinisher("Flanksting Strike", "Hindsting Strike", false, false, XaiverEnemyArc.Rear) != "Hindsting Strike" ||
+            XaiverPositionalForecast.ViperFinisher("Flanksting Strike", "Hindsting Strike", true, false, XaiverEnemyArc.Rear) != "Flanksting Strike" ||
+            XaiverPositionalForecast.ViperFinisher("Wrong row", "Hindsbane Fang", false, false, XaiverEnemyArc.Front) != "Hindsbane Fang")
+            throw new Exception("Hand-play previews should resolve verified Viper lanes and Meikyo without invented directions.");
+        manual.Observe(22, 123, "Drakesbane", 3100);
+        if (!manual.HasVerifiedDecision(22, 123, 3150) || manual.Read(22, 123, 3150) is not null ||
+            manual.HasVerifiedDecision(22, 234, 3150) || manual.HasVerifiedDecision(22, 123, 8000))
+            throw new Exception("A verified neutral action suppresses a speculative display only for its current job and target.");
+
         if (!XaiverPositional.PreferNinjaArmorCrush(0, XaiverEnemyArc.Rear) ||
             !XaiverPositional.PreferNinjaArmorCrush(3, XaiverEnemyArc.Flank) ||
             XaiverPositional.PreferNinjaArmorCrush(4, XaiverEnemyArc.Flank) ||
