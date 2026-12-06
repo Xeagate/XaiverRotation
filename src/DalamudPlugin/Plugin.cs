@@ -312,6 +312,7 @@ public sealed class Plugin : IDalamudPlugin
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, Timeline, TimelinePlayback, autoRotation, Configuration);
         statusWindow.ToggleTimeline = ToggleTimelineUi;
+        statusWindow.ToggleBossModAi = () => bossModAiWindow.Toggle();
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;

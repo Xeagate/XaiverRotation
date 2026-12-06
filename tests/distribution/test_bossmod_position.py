@@ -65,3 +65,12 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("configuration.SetTrueNorthFor(row, !enabled)", window)
         self.assertIn("configuration.SetTrueNorthFor(job, north)", panel)
         self.assertNotIn('"判定真北"', window)
+
+
+    def test_sidebar_bossmod_button_follows_timeline_and_toggles_only_the_window(self):
+        ui = (SRC / "StatusWindow.cs").read_text()
+        plugin = (SRC / "Plugin.cs").read_text()
+        self.assertLess(ui.index('ImGui.Button("Xaiver時間軸"'), ui.index('ImGui.Button("BossMod AI"'))
+        self.assertLess(ui.index('ImGui.Button("BossMod AI"'), ui.index("DrawSidebarFooter();"))
+        self.assertIn("statusWindow.ToggleBossModAi = () => bossModAiWindow.Toggle();", plugin)
+        self.assertIn("if (activeBossModAiWindow is { } window) window.IsOpen = true;", plugin)

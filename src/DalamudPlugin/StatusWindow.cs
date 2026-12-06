@@ -47,6 +47,7 @@ internal sealed class StatusWindow : Window
 
     internal System.Action? ToggleSettings { get; set; }
     internal System.Action? ToggleTimeline { get; set; }
+    internal System.Action? ToggleBossModAi { get; set; }
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
@@ -132,6 +133,8 @@ internal sealed class StatusWindow : Window
                 ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
                 if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
+                if (ImGui.Button("BossMod AI", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("開啟或關閉繁體中文 AI 控制窗。");
                 DrawSidebarFooter();
             }
             ImGui.EndChild();

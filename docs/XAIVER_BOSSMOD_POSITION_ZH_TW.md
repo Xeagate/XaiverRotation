@@ -1,7 +1,7 @@
 # AI身位（BossModReborn，可選）
 
 1. 在 BossModReborn 開啟自動移動 AI，選 **Positional only（只走身位）**，身位設定為 **Any（不限）**，不選戰鬥預設。若同時載入 Rotation Solver Reborn，請關閉 BossModReborn 的「使用 RSR 的身位」以免兩個來源同時指揮。
-2. 右鍵 **AI身位** 開啟 Xaiver 的繁體中文 AI 控制窗。這個視窗可調整 Xaiver 身位提示、真北與已載入 BossModReborn 的設定。未安裝 BossModReborn 時，身位提示與真北照常使用；不用外掛也能開窗，但不提供無安全路徑資料的自動走位。
+2. 點擊插件左側「Xaiver時間軸」正下方的 **BossMod AI**，或在戰技懸浮窗右鍵 **AI身位**，都會開啟同一個繁體中文 AI 控制窗。這個視窗可調整 Xaiver 身位提示、真北與已載入 BossModReborn 的設定。未安裝 BossModReborn 時，身位提示與真北照常使用；不用外掛也能開窗，但不提供無安全路徑資料的自動走位。
 3. 在 Xaiver 戰技懸浮窗開啟 **AI身位**。要讓 Xaiver 施放技能，還要啟用 Xaiver 循環；關閉循環時，保持戰技懸浮窗開啟也能以手打的實際連段提供身位，但 Xaiver 不會代按技能。
 4. 要把 **真北**當備案，開啟單一的「真北」選項。走到側面／背面就直接放對應武器技；沒走到，最多等 650 ms，只有真北在原生遊戲狀態合法且可用時才補，否則繼續出招。
 
