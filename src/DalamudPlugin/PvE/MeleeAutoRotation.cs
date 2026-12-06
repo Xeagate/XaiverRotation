@@ -97,7 +97,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private bool mudraPowered;
     private uint tcjLastSubmitted;
     private bool tcjArea;
-    internal bool KeepTargetForMudra => mudra != XaiverMudraProgress.Inactive || tcjTarget != 0;
+    internal bool KeepTargetForMudra => mudra != XaiverMudraProgress.Inactive || tcjTarget != 0 ||
+        tcjPendingUntil > Environment.TickCount64;
     internal bool IsHalted { get; private set; }
     public string Status { get; private set; } = "關閉";
 
@@ -227,6 +228,16 @@ internal sealed class MeleeAutoRotation : IRotation
         awaitingSuitonStatus = false;
     }
 
+    private void RecoverNinjaMudra(string reason)
+    {
+        mudra = XaiverMudraProgress.Inactive;
+        mudraTarget = 0;
+        mudraPowered = false;
+        Status = reason;
+        // The ordinary Ninja gate still waits for a neutral native Ninjutsu slot.
+        // Never complete a mismatched route on a new target or send an unverified spell.
+    }
+
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target)
     {
         var now = Environment.TickCount64;
@@ -339,23 +350,17 @@ internal sealed class MeleeAutoRotation : IRotation
                 return;
             if (mudraTarget != enemy)
             {
-                Status = "結印期間目標已變更，循環已停止。";
-                IsHalted = true;
+                RecoverNinjaMudra("結印期間目標已變更，等待遊戲重置結印後續接。");
                 return;
             }
             if (now - mudraStart > 4500)
             {
-                Status = "未確認結印狀態，循環已停止。";
-                IsHalted = true;
+                RecoverNinjaMudra("未確認結印狀態，等待遊戲重置結印後續接。");
                 return;
             }
-            if (!Enabled("Ninjutsu") || !Enabled(XaiverMeleeLivePolicy.MudraResult(mudraRoute)) ||
-                // Holding an automatic burst must not abort an in-progress mudra sequence.
-                (XaiverMeleeLivePolicy.MudraThird(mudraRoute) is not null &&
-                 !Resolve(m, "Trick Attack", ["Kunai's Bane"], automaticBurst: false).IsValid))
+            if (!Enabled("Ninjutsu") || !Enabled(XaiverMeleeLivePolicy.MudraResult(mudraRoute)))
             {
-                Status = "結印所需技能已停用，循環已停止。";
-                IsHalted = true;
+                RecoverNinjaMudra("結印所需技能已停用，等待遊戲重置結印後續接。");
                 return;
             }
             // Observe interim forms without submitting them, even when the player has disabled
@@ -368,8 +373,7 @@ internal sealed class MeleeAutoRotation : IRotation
             var step = XaiverMeleeLivePolicy.NextMudra(mudra, mudraRoute, jutsuName);
             if (step == XaiverMudraDecision.Reject)
             {
-                Status = "結印狀態與預期不符，循環已停止。";
-                IsHalted = true;
+                RecoverNinjaMudra("結印狀態與預期不符，等待遊戲重置結印後續接。");
             }
             else if (step is XaiverMudraDecision.EnterTen or XaiverMudraDecision.EnterChi or XaiverMudraDecision.EnterJin)
             {
@@ -848,9 +852,6 @@ internal sealed class MeleeAutoRotation : IRotation
                     rows.TryGetValue("Ninjutsu", out var neutralNinjutsu) &&
                     m->GetAdjustedActionId(neutralNinjutsu) != neutralNinjutsu;
                 if (manualMudra) return;
-                var kassatsuRoute = actor.Level >= 76
-                    ? area ? XaiverMudraRoute.Goka : XaiverMudraRoute.Hyosho
-                    : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
                 bool CanBeginRoute(XaiverMudraRoute route)
                 {
                     var second = XaiverMeleeLivePolicy.MudraSecond(route);
@@ -862,6 +863,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 var standardRoute = !Known("Chi") ? XaiverMudraRoute.Fuma : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
                 var paidRoute = CanBeginRoute(standardRoute) ? standardRoute : XaiverMudraRoute.Fuma;
+                var kassatsuRoute = XaiverNinjaBurstPolicy.PoweredRoute(area, actor.Level, CanBeginRoute);
                 rows.TryGetValue("Ten", out var tenRow);
                 var adjustedTen = tenRow != 0 ? m->GetAdjustedActionId(tenRow) : 0;
                 var charges = Known("Ten") && XaiverMeleeLivePolicy.IsVerifiedMudraId("Ten", adjustedTen)
@@ -890,10 +892,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 var kassatsuSeconds = Remaining(497);
                 bool kassatsuActive = kassatsuSeconds > 0;
                 if (!kassatsuActive) kassatsuSpendPendingUntil = 0;
-                else if (now < kassatsuSpendPendingUntil) return; // Don't reuse a spent but still visible free proc.
+                var awaitingKassatsuConsumption = kassatsuActive && now < kassatsuSpendPendingUntil;
                 if (kassatsuActive) kassatsuPendingUntil = 0;
                 var kassatsuPending = now < kassatsuPendingUntil;
-                bool kassatsuRouteEnabled = CanBeginRoute(kassatsuRoute);
+                bool kassatsuRouteEnabled = kassatsuRoute.HasValue;
                 var kassatsuCanAutoStart = ninja60 && kassatsuRouteEnabled && Enabled("Kassatsu");
                 var shadowWalker = Remaining(3848);
                 if (suitonBurstTarget != 0)
@@ -906,6 +908,8 @@ internal sealed class MeleeAutoRotation : IRotation
                         suitonBurstUntil = now + (long)(shadowWalker * 1000);
                         awaitingSuitonStatus = false;
                     }
+                    if (!awaitingSuitonStatus && shadowWalker > 0)
+                        suitonBurstTarget = enemy; // Confirmed Shadow Walker belongs to the player, not the old enemy.
                 }
                 bool shadowForTarget = shadowWalker > 0 && (suitonBurstTarget == 0 || suitonBurstTarget == enemy);
                 var trick = ninja60 ? Resolve(m, "Trick Attack", ["Kunai's Bane"]) : default;
@@ -925,10 +929,14 @@ internal sealed class MeleeAutoRotation : IRotation
                     !kassatsuActive && !kassatsuPending && trickRecastActive && trickLeft is > 0 and <= 15);
                 var ninjaBurst = Math.Max(Remaining(XaiverNinjaTenChiJin.TrickStatus, onTarget: true),
                     Remaining(XaiverNinjaTenChiJin.KunaiStatus, onTarget: true));
-                var usePoweredMudra = kassatsuRouteEnabled && XaiverNinjaBurstPolicy.ShouldSpendKassatsu(
-                    kassatsuSeconds, ninjaBurst, trick.IsValid && shadowForTarget && near,
-                    trickRecastActive ? trickLeft : 0, ninjaGcd);
-                var kassatsuWindow = XaiverNinjaBurstPolicy.CanUseKassatsu(canAlignStrike, shadowForTarget, ninjaBurst);
+                var freeShadowSetup = canAlignStrike && XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(
+                    kassatsuSeconds, shadowWalker, ninjaBurst, trickRecastActive ? trickLeft : 0);
+                var usePoweredMudra = !awaitingKassatsuConsumption && (freeShadowSetup ||
+                    kassatsuRouteEnabled && XaiverNinjaBurstPolicy.ShouldSpendKassatsu(
+                        kassatsuSeconds, ninjaBurst, trick.IsValid && shadowForTarget && near,
+                        trickRecastActive ? trickLeft : 0, ninjaGcd));
+                var kassatsuWindow = XaiverNinjaBurstPolicy.CanUseKassatsu(canAlignStrike, shadowForTarget,
+                    ninjaBurst, trickRecastActive ? trickLeft : 0);
                 var kassatsu = !mudraPressure && !kassatsuActive && !kassatsuPending && kassatsuCanAutoStart && kassatsuWindow &&
                     distance <= XaiverNinjaTenChiJin.MaxTargetDistance ? Around("Kassatsu") : default;
                 var holdTcjForKassatsu = XaiverNinjaTenChiJin.HoldForKassatsu(
@@ -960,12 +968,18 @@ internal sealed class MeleeAutoRotation : IRotation
                     var nextTwoMinute = CooldownLeft("Dokumori") ?? CooldownLeft("Mug");
                     var holdPhantom = ninja120 && !ninjaSpend && NinjaOption(XaiverMeleeQuickOption.Align120) &&
                         nextTwoMinute is > 0 and <= 8 && phantomSeconds > nextTwoMinute.Value + ninjaGcd;
-                    ActionChoice NinjaProcFillers() => near && !setupSuiton && !usePoweredMudra
-                        ? First(Target("Fleeting Raiju"), holdPhantom ? default : Target("Phantom Kamaitachi")) : default;
-                    action = mudraPressure && !kassatsuActive ? default : NinjaProcFillers();
-                    var route = usePoweredMudra ? kassatsuRoute :
-                        setupSuiton ? shadowRoute : (mudraPressure ? paidRoute : standardRoute);
+                    var raiju = near ? Target("Fleeting Raiju") : default;
+                    var phantom = !holdPhantom && phantomSeconds > 0 ? Target("Phantom Kamaitachi") : default;
+                    var raijuStacks = 0;
+                    foreach (var status in actor.StatusList)
+                        if (status.StatusId == 2690 && status.SourceId == source && status.RemainingTime > 0)
+                            raijuStacks = status.Param;
+                    var route = usePoweredMudra ? (freeShadowSetup ? shadowRoute : kassatsuRoute.GetValueOrDefault()) :
+                        setupSuiton ? shadowRoute : paidRoute;
                     bool powered = usePoweredMudra;
+                    if (raiju.IsValid && XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(
+                            route, raijuStacks, Remaining(2690), ninjaGcd))
+                        action = raiju;
                     var starter = XaiverMeleeLivePolicy.MudraStarter(route);
                     var input = MudraInput(starter);
                     var jutsu = Resolve(m, "Ninjutsu", []);
@@ -973,7 +987,8 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverMeleeLivePolicy.HoldNinjaMudraForStrike(trick.IsValid,
                             suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker, trickRecastActive),
                         mudraPressure, shadowWalker);
-                    var holdPlainMudraForKassatsu = kassatsuPending || (!setupSuiton && kassatsu.IsValid);
+                    var holdPlainMudraForKassatsu = kassatsuPending || awaitingKassatsuConsumption ||
+                        (!setupSuiton && kassatsu.IsValid);
                     if (!action.IsValid && (!holdMudraForStrike || powered) && !holdPlainMudraForKassatsu &&
                         (!kassatsuActive || powered) &&
                         CanBeginRoute(route) && jutsu.IsValid && input.IsValid &&
@@ -988,8 +1003,10 @@ internal sealed class MeleeAutoRotation : IRotation
                         mudraTarget = enemy;
                         return;
                     }
-                    // A blocked or unconfirmed mudra must not prevent the normal GCD fallback.
-                    if (!action.IsValid && mudraPressure) action = NinjaProcFillers();
+                    // Finish real procs and continue the combo when preferred mudra is unavailable.
+                    if (!action.IsValid)
+                        action = First(phantomSeconds is > 0 && phantomSeconds <= ninjaGcd + .2f ? phantom : default,
+                            raiju, phantom);
                     if (!action.IsValid && near)
                         action = area && Known("Death Blossom")
                             ? Prev("Death Blossom") && Known("Hakke Mujinsatsu") ? Around("Hakke Mujinsatsu") : Around("Death Blossom")
@@ -1010,12 +1027,14 @@ internal sealed class MeleeAutoRotation : IRotation
                     var trickReady = XaiverMeleeLivePolicy.CanFinishSuitonBurst(trick.IsValid,
                         suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker > 0)
                         ? Target("Trick Attack","Kunai's Bane") : default;
-                    var dokumori = ninja120 && XaiverMeleeLivePolicy.CanGainNinkiFromMug(ninja.Ninki) ?
-                        Target("Mug","Dokumori") : default;
+                    var mugReady = ninja120 ? Target("Mug","Dokumori") : default;
+                    var roomForMug = XaiverMeleeLivePolicy.CanGainNinkiFromMug(ninja.Ninki);
+                    var dokumori = roomForMug ? mugReady : default;
+                    var spendBeforeMug = !roomForMug && mugReady.IsValid && ninkiSpend.IsValid;
                     bool canLead = trickReady.IsValid && dokumori.IsValid &&
                         XaiverMeleeLivePolicy.CanLeadNinjaBurstWithDokumori(ninja.Ninki, shadowWalker,
                             weavesUsed, remaining, shortGcd);
-                    var meisui = ninja120 && XaiverNinjaTenChiJin.CanConvertShadowWalker(ninja.Ninki, shadowWalker, trick.IsValid, trickLeft)
+                    var meisui = ninja120 && !kassatsuActive && !kassatsuPending && XaiverNinjaTenChiJin.CanConvertShadowWalker(ninja.Ninki, shadowWalker, trick.IsValid, trickLeft)
                         ? Around("Meisui") : default;
                     bool kassatsuBeforeStrike = kassatsu.IsValid && trickReady.IsValid && shadowWalker > 2.5f &&
                         weavesUsed == 0 && !shortGcd && XaiverWeaveBudget.CanFitTwo(remaining);
@@ -1028,7 +1047,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsuBeforeStrike ? kassatsu : default, canLead ? dokumori : default, northForTrick, trickReady,
                         TrueNorthFor(ninjaComboNext), finishTcj, meisui, ninjaSpend ? ninkiSpend : default,
-                        XaiverMeleeLivePolicy.CanGainNinkiFromMug(ninja.Ninki) ? dokumori : ninkiSpend,
+                        spendBeforeMug ? ninkiSpend : dokumori,
                         kassatsu, startTcj,
                         Target("Assassinate","Dream Within a Dream"), ninkiSpend);
                 }

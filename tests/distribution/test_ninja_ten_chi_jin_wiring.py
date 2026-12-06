@@ -31,7 +31,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("kassatsu, startTcj,", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("bool powered = usePoweredMudra", ninja)
-        self.assertIn("actor.Level >= 76", ninja)
+        self.assertIn("XaiverNinjaBurstPolicy.PoweredRoute(area, actor.Level, CanBeginRoute)", ninja)
         self.assertIn("kassatsuPendingUntil = now + 1100", SOURCE)
 
     def test_charge_pressure_bypasses_low_priority_fillers_but_preserves_pending_and_native_gates(self):
@@ -39,7 +39,8 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertLess(ninja.index("if (manualMudra) return;"), ninja.index("GetCurrentCharges(adjustedTen)"))
         self.assertIn('m->GetAdjustedActionId(tenRow)', ninja)
         self.assertIn("m->GetAdditionalRecastGroup(ActionType.Action, tenRow)", ninja)
-        self.assertIn("action = mudraPressure && !kassatsuActive ? default : NinjaProcFillers();", ninja)
+        self.assertIn("XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra", ninja)
+        self.assertLess(ninja.index("Submit(m, input"), ninja.index("action = First(phantomSeconds"))
         self.assertIn("var kassatsu = !mudraPressure && !kassatsuActive", ninja)
         self.assertIn("var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && !mudraPressure", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
@@ -57,3 +58,14 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("(!holdMudraForStrike || powered)", ninja)
         self.assertIn("!kassatsuActive && !kassatsuPending && trickRecastActive", ninja)
         self.assertIn("if (tcjPendingUntil > now) return;", SOURCE)
+
+    def test_mudra_recovery_and_burst_do_not_stall_the_whole_rotation(self):
+        ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
+        mudra = SOURCE.split("if (job == 30 && mudra != XaiverMudraProgress.Inactive)", 1)[1].split("var firstName", 1)[0]
+        self.assertIn("RecoverNinjaMudra(", mudra)
+        self.assertNotIn("IsHalted = true", mudra)
+        self.assertNotIn('Resolve(m, "Trick Attack"', mudra)
+        self.assertNotIn("now < kassatsuSpendPendingUntil) return", ninja)
+        self.assertIn("freeShadowSetup ? shadowRoute", ninja)
+        self.assertIn("suitonBurstTarget = enemy; // Confirmed Shadow Walker", ninja)
+        self.assertIn("spendBeforeMug ? ninkiSpend : dokumori", ninja)

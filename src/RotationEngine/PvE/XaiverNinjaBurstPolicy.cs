@@ -12,8 +12,33 @@ public static class XaiverNinjaBurstPolicy
     public static bool IsNinjutsuGcd(uint row) => row is 2265 or 2266 or 2267 or 2269 or 2270 or 2271 or
         16491 or 16492 or 18873 or 18875 or 18876 or 18877 or 18880 or 18881;
 
-    public static bool CanUseKassatsu(bool canAlignStrike, bool shadowWalkerForTarget, float burstRemaining) =>
-        !canAlignStrike || shadowWalkerForTarget || burstRemaining > 2.5f;
+    public static bool CanUseKassatsu(bool canAlignStrike, bool shadowWalkerForTarget, float burstRemaining,
+        float? strikeRecast = 0) =>
+        !canAlignStrike || burstRemaining > 2.5f || shadowWalkerForTarget && strikeRecast is >= 0 and <= 5;
+
+    public static XaiverMudraRoute? PoweredRoute(bool area, int level, Func<XaiverMudraRoute, bool> allowed)
+    {
+        if (level >= 76)
+        {
+            var enhanced = area ? XaiverMudraRoute.Goka : XaiverMudraRoute.Hyosho;
+            if (allowed(enhanced)) return enhanced;
+        }
+        // Above the trait breakpoint, powered Katon transforms into Goka rather than normal Katon.
+        var common = area && level < 76 ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
+        if (allowed(common)) return common;
+        if (common != XaiverMudraRoute.Raiton && allowed(XaiverMudraRoute.Raiton)) return XaiverMudraRoute.Raiton;
+        return allowed(XaiverMudraRoute.Fuma) ? XaiverMudraRoute.Fuma : null;
+    }
+
+    public static bool MayPrepareShadowWithKassatsu(float kassatsu, float shadow, float burst, float? strikeRecast) =>
+        float.IsFinite(kassatsu) && kassatsu is >= 2.8f and <= 30.5f &&
+        shadow == 0 && burst == 0 && strikeRecast is >= 0 and <= 10;
+
+    public static bool ShouldUseRaijuBeforeMudra(XaiverMudraRoute route, int raijuStacks,
+        float raijuSeconds, float cycle) =>
+        raijuStacks is >= 1 and <= 3 &&
+        (route == XaiverMudraRoute.Raiton && raijuStacks == 3 ||
+            float.IsFinite(raijuSeconds) && raijuSeconds > 0 && raijuSeconds <= MudraGcdSeconds(cycle) + .2f);
 
     public static float? MudraRefillSeconds(float total, float elapsed, float secondsPerCharge = 20f)
     {

@@ -7,6 +7,21 @@ internal static class XaiverNinjaTenChiJinTests
 {
     internal static void Run()
     {
+        if (XaiverNinjaBurstPolicy.PoweredRoute(true, 100, route => route != XaiverMudraRoute.Goka) != XaiverMudraRoute.Raiton ||
+            XaiverNinjaBurstPolicy.PoweredRoute(true, 75, _ => true) != XaiverMudraRoute.Katon ||
+            XaiverNinjaBurstPolicy.PoweredRoute(false, 76, route => route == XaiverMudraRoute.Fuma) != XaiverMudraRoute.Fuma ||
+            XaiverNinjaBurstPolicy.PoweredRoute(false, 100, _ => false) is not null ||
+            !XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(12, 0, 0, 10) ||
+            XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(12, 0, 0, null) ||
+            XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(12, 5, 0, 10) ||
+            XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(2, 0, 0, 0) ||
+            XaiverNinjaBurstPolicy.CanUseKassatsu(true, true, 0, 5.01f) ||
+            !XaiverNinjaBurstPolicy.CanUseKassatsu(true, true, 0, 5) ||
+            !XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(XaiverMudraRoute.Raiton, 3, 15, 2.5f) ||
+            XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(XaiverMudraRoute.Suiton, 3, 15, 2.5f) ||
+            !XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(XaiverMudraRoute.Hyosho, 1, 1.5f, 2.5f))
+            throw new Exception("Ninja plans must honor actual Kassatsu form changes, the next strike, and Raiju resource pressure.");
+
         if (!Tcj.VerifyVariant(18873, "Fuma Shuriken", 92, false) ||
             !Tcj.VerifyVariant(18880, "Doton", 92, false) ||
             Tcj.VerifyVariant(18881, "Raiton", 92, false) ||

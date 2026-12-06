@@ -12,7 +12,7 @@ class NinjaQuickToggles(unittest.TestCase):
         self.assertIn('var trick = ninja60 ? Resolve', self.ninja)
         self.assertIn('kassatsuCanAutoStart = ninja60 &&', self.ninja)
         self.assertIn('!setupSuiton && !mudraPressure && ninja120', self.ninja)
-        self.assertIn('var dokumori = ninja120 &&', self.ninja)
+        self.assertIn('var mugReady = ninja120 ?', self.ninja)
         finisher = self.ninja.split('var finishTcj =', 1)[1].split('if (finishTcj.Name', 1)[0]
         self.assertNotIn('ninja120', finisher)
 
