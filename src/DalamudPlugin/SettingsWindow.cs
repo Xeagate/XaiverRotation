@@ -253,6 +253,7 @@ internal sealed class SettingsWindow : Window
     private void DrawDisplay()
     {
         ImGui.TextUnformatted("介面尺寸");
+        ImGui.TextWrapped($"介面字型優先使用 Windows 已安裝的{XaiverWindowsUiFont.DisplayName}；找不到字型或缺字時以 Noto Sans CJK TC 補足。");
         DrawScale("文字大小", () => configuration.UiTextScale, v => configuration.UiTextScale = v, applyOnRelease: true);
         DrawScale("控制項內距", () => configuration.UiControlScale, v => configuration.UiControlScale = v);
         DrawScale("視窗與項目間距", () => configuration.UiSpacingScale, v => configuration.UiSpacingScale = v);

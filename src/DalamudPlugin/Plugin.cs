@@ -186,6 +186,7 @@ public sealed class Plugin : IDalamudPlugin
     public Configuration Configuration { get; }
     private readonly WindowSystem windowSystem = new("XaiverRotation");
     private readonly XaiverAppearance appearance;
+    private readonly (string Path, int Index)? preferredUiFont;
     private IFontHandle uiFont;
     private IFontHandle? pendingUiFont;
     private IFontHandle combatOptionsFont;
@@ -218,6 +219,7 @@ public sealed class Plugin : IDalamudPlugin
         skillConfiguration = Configuration;
         systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
+        preferredUiFont = XaiverWindowsUiFont.FindInstalled();
         uiFont = CreateUiFont(requestedTextScale);
         combatOptionsFont = CreateUiFont(requestedTextScale, 1.18f);
         appearance = new XaiverAppearance();
@@ -319,7 +321,7 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information("XaiverRotation API 15 unloaded.");
     }
 
-    private static IFontHandle CreateUiFont(int percent, float localScale = 1f) =>
+    private IFontHandle CreateUiFont(int percent, float localScale = 1f) =>
         PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e => e.OnPreBuild(toolkit =>
         {
             var config = new SafeFontConfig
@@ -328,6 +330,24 @@ public sealed class Plugin : IDalamudPlugin
                 SizePx = UiBuilder.DefaultFontSizePx * XaiverPresentationOptions.Scale(percent) * localScale,
                 GlyphRanges = ImGuiHelpers.CreateImGuiRangesFrom(UiZhTw.FontRanges()),
             };
+            if (preferredUiFont is { } preferred)
+            {
+                try
+                {
+                    var primary = toolkit.AddFontFromFile(preferred.Path, config with { FontNo = preferred.Index });
+                    if (!primary.IsNull)
+                    {
+                        // Load first so the installed face wins; let Noto fill missing glyphs only.
+                        toolkit.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular, config with { MergeFont = primary });
+                        toolkit.Font = primary;
+                        return;
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    Log.Debug(ex, "Xaiver preferred font could not be loaded; using the Traditional Chinese fallback.");
+                }
+            }
             toolkit.Font = toolkit.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular, config);
         }));
 

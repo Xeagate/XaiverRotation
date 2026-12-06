@@ -18,6 +18,24 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         self.assertIn("NotoSansCjkRegular", plugin)
         self.assertIn("ImGui.PopStyleVar(5)", plugin)
 
+    def test_installed_chinese_face_is_preferred_in_both_ui_sizes(self):
+        resolver = self.read("XaiverWindowsUiFont.cs")
+        plugin = self.read("Plugin.cs")
+        self.assertIn('"FZZhunYuan-M02"', resolver)
+        self.assertIn('"方正准圓繁體"', resolver)
+        self.assertIn("IFontFamilyId.ListSystemFonts(true)", resolver)
+        self.assertIn("Registry.CurrentUser", resolver)
+        self.assertIn("Registry.LocalMachine", resolver)
+        self.assertIn("OpenSubKey(FontsKey, writable: false)", resolver)
+        font = plugin.split("private IFontHandle CreateUiFont", 1)[1].split("private void RefreshUiFont", 1)[0]
+        self.assertLess(font.index("AddFontFromFile(preferred.Path"), font.index("MergeFont = primary"))
+        self.assertIn("toolkit.Font = toolkit.AddDalamudAssetFont", font)
+        self.assertIn("combatOptionsFont = CreateUiFont(requestedTextScale, 1.18f)", plugin)
+        self.assertIn("using (uiFont.Push())", plugin)
+        self.assertIn("windowSystem.Draw()", plugin)
+        self.assertIn("jobCombatOptionsWindow.LargerFont = combatOptionsFont", plugin)
+        self.assertNotIn("FZZhunYuan", self.read("XaiverRotation.Dalamud.csproj"))
+
     def test_status_render_does_not_implicitly_start_rotation(self):
         plugin = self.read("Plugin.cs")
         status = self.read("XaiverSystemStatus.cs")
