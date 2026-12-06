@@ -56,7 +56,23 @@ internal static class XaiverPositionalTests
             XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Any, XaiverPositionalNeed.Rear) ||
             XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Unknown, XaiverPositionalNeed.Rear) ||
             XaiverBossModPositionalPolicy.MayRequest(false, XaiverEnemyArc.Front, XaiverPositionalNeed.Flank))
-            throw new Exception("Movement must require a positively observed wrong-side, shared target.");
+            throw new Exception("Without provider geometry, requests must require a positively observed wrong-side, shared target.");
+
+        // The screenshot case: read a valid rear/flank action, but no trusted local arc.
+        // Delegate the landing/path decision only; an uncertain arc still does not spend True North.
+        foreach (var need in new[] { XaiverPositionalNeed.Rear, XaiverPositionalNeed.Flank })
+        {
+            if (!XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Unknown, need, allowProviderGeometry: true) ||
+                XaiverBossModPositionalPolicy.MayRequest(false, XaiverEnemyArc.Unknown, need, allowProviderGeometry: true) ||
+                XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Any, need, allowProviderGeometry: true) ||
+                XaiverPositional.NeedsTrueNorth(XaiverEnemyArc.Unknown, need))
+                throw new Exception("A current target with finite geometry may ask the provider to resolve its arc, without auto-using True North.");
+        }
+        if (!XaiverBossModPositionalPolicy.HasUsableGeometry(new(1, 0, 1), Vector3.Zero, 0) ||
+            XaiverBossModPositionalPolicy.HasUsableGeometry(Vector3.Zero, Vector3.Zero, 0) ||
+            XaiverBossModPositionalPolicy.HasUsableGeometry(new(float.NaN, 0, 1), Vector3.Zero, 0) ||
+            XaiverBossModPositionalPolicy.HasUsableGeometry(new(1, 0, 1), Vector3.Zero, float.NaN))
+            throw new Exception("Never delegate movement using overlapping or invalid world geometry.");
 
         if (!XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 12, 5) ||
             XaiverAutoTargetSync.NeedsHardTarget(false, true, false, false, 12, 5) ||

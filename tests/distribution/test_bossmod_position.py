@@ -41,7 +41,8 @@ class BossModPositionTests(unittest.TestCase):
         dragoon = melee.split("ActionChoice DragoonAction", 1)[1].split("ActionChoice DragoonFinishMorph", 1)[0]
         self.assertIn("Known(upcoming.Name)", dragoon)
         self.assertIn("upcoming.Id, enemy, false", dragoon)
-        self.assertIn("XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need)", plugin)
+        self.assertIn("usableGeometry && XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need, allowProviderGeometry: true)", plugin)
+        self.assertIn("HasUsableGeometry(scenePosition, target.Position, target.Rotation)", plugin)
         ui = (SRC / "JobCombatOptionsWindow.cs").read_text()
         self.assertIn('BossModPosition, "AI身位"', ui)
         self.assertIn('Plugin.OpenBossModAiWindow()', ui)

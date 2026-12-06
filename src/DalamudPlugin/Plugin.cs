@@ -850,10 +850,12 @@ public sealed class Plugin : IDalamudPlugin
                 }
 
                 var facing = XaiverMeleeFacing.Read(actor, target);
-                if (XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need))
+                var scenePosition = actor.Position;
+                var usableGeometry = XaiverBossModPositionalPolicy.HasUsableGeometry(scenePosition, target.Position, target.Rotation);
+                if (usableGeometry && XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need, allowProviderGeometry: true))
                 {
                     goalTarget = targetId;
-                    position = actor.Position;
+                    position = scenePosition;
                     goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, sameTarget, need);
                 }
                 else

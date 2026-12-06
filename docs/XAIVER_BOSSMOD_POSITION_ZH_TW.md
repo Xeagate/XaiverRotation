@@ -12,3 +12,5 @@ Xaiver 只送暫時的側面／背面偏好，不指定落點、不注入移動�
 繁體中文 AI 控制窗也可只讀顯示 BossModReborn 已辨識的團傷、坦克重擊及位置安全狀態，不會依這些資料自動施放減傷；插件未提供資料時不猜測。
 
 [BossModReborn 的身位路徑檢查](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/AI/AIBehaviour.cs#L326-L356) · [暫時設定與安全 IPC](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Framework/IPCProvider.cs#L250-L298)
+
+若 Xaiver 已辨識側面或背面技能，但無法確認目前角度，僅在目標一致、位置座標有效時將身位交給 BossModReborn 判定；仍須通過既有安全檢查。不會因為角度不明而自動施放真北。

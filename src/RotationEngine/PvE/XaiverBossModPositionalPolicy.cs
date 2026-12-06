@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace XaiverRotation.Engine;
 
 /// <summary>Only an explicit PvE positional goal may use the BossModReborn bridge.</summary>
@@ -15,8 +17,23 @@ public static class XaiverBossModPositionalPolicy
             _ => null,
         };
 
-    public static bool MayRequest(bool sameTarget, XaiverEnemyArc observed, XaiverPositionalNeed needed) =>
-        sameTarget && needed != XaiverPositionalNeed.None && XaiverPositional.NeedsTrueNorth(observed, needed);
+    // An uncertain local angle is not evidence that the skill is on the wrong side.
+    // The navigation provider independently checks the target, positionals and safe path.
+    // This exception grants only a provider request, never an action or True North.
+    public static bool MayRequest(bool sameTarget, XaiverEnemyArc observed, XaiverPositionalNeed needed,
+        bool allowProviderGeometry = false) =>
+        sameTarget && needed != XaiverPositionalNeed.None &&
+        (XaiverPositional.NeedsTrueNorth(observed, needed) ||
+         observed == XaiverEnemyArc.Unknown && allowProviderGeometry);
+
+    public static bool HasUsableGeometry(Vector3 actor, Vector3 target, float targetRotation)
+    {
+        if (!float.IsFinite(actor.X) || !float.IsFinite(actor.Y) || !float.IsFinite(actor.Z) ||
+            !float.IsFinite(target.X) || !float.IsFinite(target.Y) || !float.IsFinite(target.Z) ||
+            !float.IsFinite(targetRotation)) return false;
+        var offset = new Vector2(actor.X - target.X, actor.Z - target.Z);
+        return offset.LengthSquared() is >= .01f and < float.PositiveInfinity;
+    }
 
     public static string ExplainNoGoal(bool sameTarget, XaiverEnemyArc observed, XaiverPositionalNeed needed)
     {
