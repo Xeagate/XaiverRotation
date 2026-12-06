@@ -62,7 +62,7 @@ internal static class XaiverTeachingHotbars
         var actions = ActionManager.Instance();
         if (contents == null || actions == null) return;
 
-        var color = XaiverHotbarTeachingPolicy.SafeColor(abgr);
+        var glass = XaiverHotbarTeachingPolicy.GlassColors(abgr);
         var draw = ImGui.GetForegroundDrawList();
         foreach (var bar in Bars)
         {
@@ -111,7 +111,17 @@ internal static class XaiverTeachingHotbars
                     }
                 }
                 if (!XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var border)) continue;
-                draw.AddRect(border.Min, border.Max, color, border.Radius, ImDrawFlags.None, border.Width);
+                // Transparent body, thin inner refraction and a small top-edge reflection.
+                // They stay inside the fitted native frame and leave the centre icon untouched.
+                draw.AddRect(border.Min, border.Max, glass.Tint, border.Radius, ImDrawFlags.None, border.Width);
+                var rimWidth = MathF.Min(1.05f, border.Width * .27f);
+                var inset = new Vector2((border.Width - rimWidth) / 2);
+                draw.AddRect(border.Min + inset, border.Max - inset, glass.InnerRim,
+                    MathF.Max(0, border.Radius - inset.X), ImDrawFlags.None, rimWidth);
+                var start = border.Min + new Vector2(border.Radius + rimWidth, -inset.Y);
+                var end = new Vector2(border.Min.X + (border.Max.X - border.Min.X) * .63f, start.Y);
+                if (end.X > start.X + 1)
+                    draw.AddLine(start, end, glass.Sheen, rimWidth);
             }
         }
     }

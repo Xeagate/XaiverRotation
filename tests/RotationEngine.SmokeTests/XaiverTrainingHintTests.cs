@@ -29,13 +29,20 @@ internal static class XaiverTrainingHintTests
         var frameMin = new Vector2(100, 200);
         var frameMax = frameMin + new Vector2(44, 36);
         if (!XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMax, out var border) ||
-            border.Width != 2.5f * 2.5f ||
+            border.Width != 2.5f * 2f ||
             border.Min - new Vector2(border.Width / 2) != frameMin ||
             border.Max + new Vector2(border.Width / 2) != frameMax ||
             XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, new Vector2(float.NaN, 240), out _) ||
             !XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMin + new Vector2(8), out var tiny) ||
             tiny.Width >= border.Width)
             throw new Exception("Teaching strokes should fit inside the native outer bounds, including reduced HUD scale.");
+
+        var glass = XaiverHotbarTeachingPolicy.GlassColors(0xff112244);
+        var transparentGlass = XaiverHotbarTeachingPolicy.GlassColors(0x80112244);
+        if ((glass.Tint & 0xffffff) != 0x112244 || glass.Tint >> 24 is <= 0 or >= 255 ||
+            glass.InnerRim >> 24 >= glass.Tint >> 24 || glass.Sheen >> 24 <= glass.Tint >> 24 ||
+            transparentGlass.Tint >> 24 >= glass.Tint >> 24)
+            throw new Exception("Keep the user's tint and opacity while layering translucent glass highlights.");
 
         for (var index = 0; index < 16; index++)
         {

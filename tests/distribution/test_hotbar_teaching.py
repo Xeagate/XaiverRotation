@@ -71,7 +71,10 @@ class HotbarTeaching(unittest.TestCase):
         draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
         self.assertLess(draw.index("TryReadBounds(cell.IconFrame"), draw.index("TryReadBounds(node"))
         self.assertIn("node->GetBounds(&bounds)", draw)
-        self.assertEqual(draw.count("draw.AddRect("), 1)
+        self.assertIn("glass.Tint", draw)
+        self.assertIn("glass.InnerRim", draw)
+        self.assertIn("glass.Sheen", draw)
+        self.assertNotIn("AddRectFilled", draw)
 
     def test_skill_press_animates_only_accepted_actions(self):
         draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
