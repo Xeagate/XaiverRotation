@@ -14,7 +14,7 @@ internal static class XaiverMeleeFacing
         if (actor.Address == nint.Zero || target.Address == nint.Zero || target.CurrentHp == 0 || !target.IsTargetable)
             return XaiverEnemyArc.Unknown;
         foreach (var status in actor.StatusList)
-            if (status.StatusId == XaiverPositional.TrueNorthStatus && status.SourceId == actor.EntityId &&
+            if (status.StatusId == XaiverPositional.TrueNorthStatus &&
                 float.IsFinite(status.RemainingTime) && status.RemainingTime > 0)
                 return XaiverEnemyArc.Any;
         foreach (var status in target.StatusList)

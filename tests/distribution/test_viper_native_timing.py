@@ -11,7 +11,7 @@ class ViperNativeTiming(unittest.TestCase):
         queue = SOURCE.index("m->ActionQueued", clock)
         lock = SOURCE.index("m->AnimationLock > 0", queue)
         decision = SOURCE.index("case 41: // Viper", lock)
-        self.assertIn("viperTiming ? XaiverViperTiming.CandidatePollMilliseconds : 100", SOURCE[clock:queue])
+        self.assertIn("viperTiming ? XaiverViperTiming.CandidatePollMilliseconds :", SOURCE[clock:queue])
         self.assertLess(lock, decision)
         self.assertIn("Submit(m, action, viperTiming ? XaiverViperTiming.AfterAcceptedMilliseconds", SOURCE)
         self.assertIn("viperTiming && XaiverViperTiming.UseSingleWeave(", SOURCE)

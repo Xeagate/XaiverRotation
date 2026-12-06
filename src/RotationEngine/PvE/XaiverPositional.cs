@@ -41,6 +41,16 @@ public static class XaiverPositional
     public static bool NeedsTrueNorth(XaiverEnemyArc observed, XaiverPositionalNeed required) =>
         observed is (XaiverEnemyArc.Front or XaiverEnemyArc.Flank or XaiverEnemyArc.Rear) && !Matches(observed, required);
 
+    public static bool MayUseTrueNorthInWindow(int used, float remaining, bool shortGcd,
+        float animationLock, bool beforeAbility = false)
+    {
+        if (!XaiverWeaveBudget.CanWeave(used, remaining, shortGcd, animationLock)) return false;
+        if (beforeAbility) return !shortGcd && used == 0 && XaiverWeaveBudget.CanFitTwo(remaining);
+
+        // Prefer the last safe weave, but don't defer when this GCD can only fit one ability.
+        return shortGcd || used > 0 || remaining <= 1.35f || !XaiverWeaveBudget.CanFitTwo(remaining);
+    }
+
     public static bool PreferNinjaArmorCrush(int kazematoi, XaiverEnemyArc observed) =>
         kazematoi == 0 || (kazematoi is >= 1 and <= 3 && observed == XaiverEnemyArc.Flank);
 

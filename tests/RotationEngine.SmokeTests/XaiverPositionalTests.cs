@@ -26,6 +26,16 @@ internal static class XaiverPositionalTests
             XaiverPositional.Classify(new(1, 0), 0, false, false) != XaiverEnemyArc.Any ||
             XaiverPositional.Classify(new(1, 0), 0, true, true) != XaiverEnemyArc.Any)
             throw new Exception("Boundaries, missing/invalid data, and positional bypass must be distinguished.");
+        if (!XaiverPositional.MayUseTrueNorthInWindow(0, 1.10f, true, 0) ||
+            XaiverPositional.MayUseTrueNorthInWindow(1, 1.10f, true, 0) ||
+            XaiverPositional.MayUseTrueNorthInWindow(0, .8f, true, 0) ||
+            XaiverPositional.MayUseTrueNorthInWindow(0, 1.1f, true, .05f) ||
+            XaiverPositional.MayUseTrueNorthInWindow(0, 1.9f, false, 0) ||
+            !XaiverPositional.MayUseTrueNorthInWindow(0, 1.5f, false, 0) ||
+            !XaiverPositional.MayUseTrueNorthInWindow(1, 1.1f, false, 0) ||
+            !XaiverPositional.MayUseTrueNorthInWindow(0, 1.9f, false, 0, beforeAbility: true) ||
+            XaiverPositional.MayUseTrueNorthInWindow(0, 1.9f, true, 0, beforeAbility: true))
+            throw new Exception("True North should use the safe final slot, including a short GCD's only slot.");
         if (XaiverPositional.NeedsTrueNorth(XaiverEnemyArc.Unknown, XaiverPositionalNeed.Flank) ||
             XaiverPositional.NeedsTrueNorth(XaiverEnemyArc.Any, XaiverPositionalNeed.Flank) ||
             XaiverPositional.NeedsTrueNorth(XaiverEnemyArc.Rear, XaiverPositionalNeed.Rear) ||

@@ -255,7 +255,7 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.Align120, "對齊爆發", "義結金蘭即將就緒時短暫保留紅蓮極意。");
             AddMelee(XaiverMeleeQuickOption.Solar, "震腳打陽", "在可用的武技形態內偏好練出陽之鬥氣，與打陰互斥。");
             AddMelee(XaiverMeleeQuickOption.Lunar, "震腳打陰", "在可用的武技形態內偏好練出陰之鬥氣，與打陽互斥。");
-            AddMelee(XaiverMeleeQuickOption.Pool, "攢資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
+            AddMelee(XaiverMeleeQuickOption.Pool, "存資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
             AddPosition();
         }
 

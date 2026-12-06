@@ -236,13 +236,18 @@ internal sealed class MeleeAutoRotation : IRotation
             return;
         var viperTiming = job == 41;
         var ninjaTiming = job == 30;
-        nextAttempt = now + (viperTiming ? XaiverViperTiming.CandidatePollMilliseconds : 100);
+        var monkTiming = job == 20;
+        nextAttempt = now + (viperTiming ? XaiverViperTiming.CandidatePollMilliseconds :
+            monkTiming ? XaiverMonkTiming.PollMilliseconds : 100);
         if (ninjaTiming) nextAttempt = now + XaiverNinjaBurstPolicy.PollMilliseconds;
         if (reaperTiming) nextAttempt = now + XaiverReaperPolicy.CandidatePollMilliseconds;
         var m = ActionManager.Instance();
         if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0 ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
+        {
+            if (monkTiming) nextAttempt = now + XaiverMonkTiming.BusyPollMilliseconds;
             return;
+        }
         var distance = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z)) -
                        Math.Max(0, target.HitboxRadius);
         if (!float.IsFinite(distance)) return;
@@ -465,22 +470,30 @@ internal sealed class MeleeAutoRotation : IRotation
             if (Plugin.MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position))
                 Plugin.PositionalHint.Observe(job, enemy, upcoming.IsValid ? upcoming.Name : null, now);
         }
-        ActionChoice TrueNorthFor(ActionChoice upcoming)
+        ActionChoice TrueNorthFor(ActionChoice upcoming, bool beforeAbility = false)
         {
             if (job is 22 or 30 && upcoming.IsValid) PreviewPosition(upcoming);
+            if (!upcoming.IsValid || !Plugin.UseTrueNorthForPositionals || !weave || !near ||
+                now < trueNorthPendingUntil || !Enabled("True North") ||
+                !XaiverPositional.MayUseTrueNorthInWindow(weavesUsed, remaining, shortGcd,
+                    m->AnimationLock, beforeAbility))
+                return default;
+
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
-            if (!Plugin.UseTrueNorthForPositionals || !weave || !near || shortGcd || now < trueNorthPendingUntil ||
-                requiredPosition == XaiverPositionalNeed.None || !upcoming.IsValid ||
-                !Enabled("True North") || !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
+            if (requiredPosition == XaiverPositionalNeed.None ||
+                !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
                 m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) != 0)
                 return default;
+
             var north = Resolve(m, "True North", []);
-            if (north.Id != XaiverPositional.TrueNorthAction || m->GetCurrentCharges(north.Id) == 0)
+            if (north.Id != XaiverPositional.TrueNorthAction) return default;
+            // Native ready is enough. Bypass only the recast check, and only with a confirmed spare charge.
+            var nativeReady = m->GetActionStatus(ActionType.Action, north.Id, Self) == 0;
+            if (!nativeReady &&
+                (m->GetCurrentCharges(north.Id) == 0 || !m->IsRecastTimerActive(ActionType.Action, north.Id) ||
+                 m->GetActionStatus(ActionType.Action, north.Id, Self, false) != 0))
                 return default;
-            // A usable charge can coexist with the recharge of another charge.
-            var checkRecast = !m->IsRecastTimerActive(ActionType.Action, north.Id);
-            return m->GetActionStatus(ActionType.Action, north.Id, Self, checkRecast) == 0
-                ? north with { Target = Self } : default;
+            return north with { Target = Self };
         }
 
         ActionChoice action = default;
@@ -626,17 +639,13 @@ internal sealed class MeleeAutoRotation : IRotation
                     var chakraAtRisk = XaiverMeleeLivePolicy.ShouldPrioritizeMonkChakra(monk.Chakra, Remaining(1182));
                     var pool = MonkOption(XaiverMeleeQuickOption.Pool) && !spend && !chakraAtRisk &&
                         !no120 && toBrotherhood is > 0 and <= 8f;
-                    var coeurlFormNext = !area && !perfectBalance && Remaining(2513) <= 0 && Remaining(109) > 0 &&
-                        !(Enabled("Fire's Reply") && Remaining(3843) > 0) &&
-                        !(Enabled("Wind's Reply") && Remaining(3842) > 0);
-                    var mnkNext = coeurlFormNext
-                        ? (monk.CoeurlFury == 0 && Enabled("Demolish") ? Resolve(m, "Demolish", []) :
-                            Resolve(m, "Snap Punch", ["Pouncing Coeurl"]))
-                        : default;
-                    if (MonkOption(XaiverMeleeQuickOption.Position)) PreviewPosition(SelectMonkGcd(out _));
-                    action = First(chakraAtRisk || spend ? chakraSpend : default,
+                    var previewPosition = MonkOption(XaiverMeleeQuickOption.Position);
+                    var mnkNext = previewPosition || Plugin.UseTrueNorthForPositionals
+                        ? SelectMonkGcd(out _) : default;
+                    if (previewPosition) PreviewPosition(mnkNext);
+                    action = First(TrueNorthFor(mnkNext), chakraAtRisk || spend ? chakraSpend : default,
                         prepareBalance ? balance : default, alignBuffs ? brotherhood : default,
-                        TrueNorthFor(mnkNext), riddle, brotherhood, balance, windRiddle, pool ? default : chakraSpend);
+                        riddle, brotherhood, balance, windRiddle, pool ? default : chakraSpend);
                 }
                 break;
             }
@@ -1015,7 +1024,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? NinjaComboFinisher(preview: true) : default;
                     // The pre-upgrade Trick Attack is a rear ability. Only prep it if both weaves fit.
                     var northForTrick = trickReady.Name == "Trick Attack" && !canLead && weavesUsed == 0 &&
-                        XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady) : default;
+                        XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true) : default;
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsuBeforeStrike ? kassatsu : default, canLead ? dokumori : default, northForTrick, trickReady,
                         TrueNorthFor(ninjaComboNext), finishTcj, meisui, ninjaSpend ? ninkiSpend : default,
@@ -1606,6 +1615,7 @@ internal sealed class MeleeAutoRotation : IRotation
             Submit(m, action, viperTiming ? XaiverViperTiming.AfterAcceptedMilliseconds :
                 ninjaTiming ? XaiverNinjaBurstPolicy.AfterInputMilliseconds :
                 reaperTiming ? XaiverReaperPolicy.AfterAcceptedMilliseconds :
+                monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds :
                 weave ? XaiverWeaveBudget.RetryMilliseconds : 600))
         {
             if (weave) weavesUsed++;
