@@ -558,14 +558,13 @@ internal sealed class XaiverJobCombatControls
     private void ExplainOption(string description)
     {
         if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) return;
-        var text = pvp ? "只適用於 PvE。" : description;
-        // Explicit width: implicit wrapping may inherit a nearly empty table column.
-        var contentWidth = ImGui.CalcTextSize("說明說明說明字").X;
+        var text = (pvp ? "只適用於 PvE。" : description).TrimEnd();
+        var viewport = ImGui.GetMainViewport();
         var padding = ImGui.GetStyle().WindowPadding;
+        var contentWidth = MeasureTooltipWidth(text, viewport.WorkSize.X - 2 * padding.X);
         var width = MathF.Ceiling(contentWidth + 2 * padding.X);
         var height = ImGui.CalcTextSize(text, false, contentWidth).Y + 2 * padding.Y;
         var mouse = ImGui.GetMousePos();
-        var viewport = ImGui.GetMainViewport();
         var min = viewport.WorkPos;
         var max = min + viewport.WorkSize;
         var gap = MathF.Max(8, ImGui.GetFontSize() * .7f);
@@ -582,6 +581,26 @@ internal sealed class XaiverJobCombatControls
             ImGui.PopTextWrapPos();
             ImGui.EndTooltip();
         }
+    }
+    private static float MeasureTooltipWidth(string text, float availableWidth)
+    {
+        var naturalSize = ImGui.CalcTextSize(text);
+        var lineHeight = ImGui.GetTextLineHeight();
+        var widest = MathF.Max(1, MathF.Floor(MathF.Min(availableWidth, naturalSize.X + 2)));
+        // Keep short hints compact. Give longer hints room for ~2–3 lines at the active font size.
+        var preferred = naturalSize.Y > lineHeight * 1.5f ? naturalSize.X / 2 : naturalSize.X / 2.5f;
+        var narrowest = MathF.Min(widest, MathF.Ceiling(MathF.Max(lineHeight * 12, preferred)));
+        // Use the same ImGui wrap measurement as rendering; it handles mixed CJK/Latin text.
+        // On a very narrow viewport keep the full text even when it needs more than three lines.
+        while (narrowest < widest)
+        {
+            var mid = MathF.Floor((narrowest + widest) / 2);
+            if (ImGui.CalcTextSize(text, false, mid).Y <= 3 * lineHeight + 0.5f)
+                widest = mid;
+            else
+                narrowest = mid + 1;
+        }
+        return widest;
     }
 
 }

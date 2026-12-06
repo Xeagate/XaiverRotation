@@ -64,10 +64,13 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("ImGui.TableNextRow()", window)
         self.assertIn("(Columns - positionalGroupStart % Columns) % Columns", window)
 
-    def test_tooltips_use_short_horizontal_lines_beside_pointer(self):
+    def test_tooltips_fit_up_to_three_lines_beside_pointer(self):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         tooltip = window.split("private void ExplainOption(string description)", 1)[1]
-        self.assertIn('ImGui.CalcTextSize("說明說明說明字")', tooltip)
+        self.assertIn("MeasureTooltipWidth(text, viewport.WorkSize.X - 2 * padding.X)", tooltip)
+        self.assertIn("ImGui.CalcTextSize(text, false, mid).Y <= 3 * lineHeight", tooltip)
+        self.assertIn("ImGui.CalcTextSize(text, false, contentWidth).Y", tooltip)
+        self.assertIn("MathF.Min(availableWidth, naturalSize.X + 2)", tooltip)
         self.assertIn("mouse.X + gap + width <= max.X", tooltip)
         self.assertIn("ImGui.SetNextWindowPos(pos, ImGuiCond.Always)", tooltip)
         self.assertIn("ImGui.SetNextWindowSize(new Vector2(width, 0)", tooltip)
