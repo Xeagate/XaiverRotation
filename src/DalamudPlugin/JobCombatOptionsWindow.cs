@@ -86,6 +86,7 @@ internal sealed class XaiverJobCombatControls
     private CombatAutoRotation rotation = null!;
     private XaiverAppearance? appearance;
     private const uint Monk = 20, Dragoon = 22, Ninja = 30, Machinist = 31, Samurai = 34, Reaper = 39;
+    private const uint Bard = 23, Summoner = 27, RedMage = 35, Dancer = 38, Viper = 41, Pictomancer = 42;
     internal const int Columns = 3;
     internal const float ButtonHeightEm = 1.85f;
     private bool pvp, asCheckboxes;
@@ -161,7 +162,7 @@ internal sealed class XaiverJobCombatControls
     {
         builtForJob = row;
         buttons.Clear();
-        AddOption(XaiverJobCombatOption.HoldBurst, "自動爆發", "只控制此職業列入「保留爆發技」的技能；不更改手動施放或時間軸。");
+        AddOption(XaiverJobCombatOption.HoldBurst, "120爆發", "控制此職業列入爆發總開關的技能；不更改手動施放或時間軸。");
         AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", "只在符合既有條件時，對目前正在讀條且可打斷的敵人使用技能。");
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         if (row == Machinist)
@@ -176,10 +177,102 @@ internal sealed class XaiverJobCombatControls
             AddPreference(XaiverMachinistQuickOption.BurstMedicine, "爆發藥", "爆發前有足夠插技空間時，使用背包中已確認的靈巧爆發藥；會消耗道具。");
             AddPreference(XaiverMachinistQuickOption.SaveResources, "存資源", "已知爆發在 24 秒內時，無溢出風險才多保留熱量及電量；與傾瀉資源互斥。");
             AddPreference(XaiverMachinistQuickOption.SpendResources, "傾瀉資源", "離下次爆發較遠時優先消耗電量及接近滿額的熱量。");
-            AddSkills("野火", "允許循環使用野火；仍受自動爆發和技能條件限制。", 2878);
+            AddSkills("野火", "允許循環使用野火；仍受 120 爆發和技能條件限制。", 2878);
             AddSkills("超荷", "允許循環使用超荷；保留武器技冷卻與插技檢查。", 17209);
             AddSkills("整備", "允許循環使用整備。", 2876);
             Add("AOE", DrawArea);
+        }
+        else if (row == Bard)
+        {
+            AddSkills("九天連箭", "允許循環使用九天連箭。", 3558);
+            AddBard(XaiverBardQuickOption.AutoMinne, "大地神", "隊伍中附近有存活成員血量不高於 50% 時，允許使用大地神的抒情戀歌。");
+            AddBard(XaiverBardQuickOption.AlignMinuet, "對齊旅神", "旅神將轉好時短暫等待以維持既有歌軸。");
+            AddBard(XaiverBardQuickOption.AutoPaean, "自動驅散", "只針對遊戲已標示可驅散的自身或隊友狀態。");
+            Add("啟用多目標", () => DrawArea("啟用多目標"));
+            AddSkills("側風誘導箭", "允許使用側風誘導箭。", 3562);
+            AddSkills("絕峰箭", "允許使用絕峰箭及爆破箭。", 16496, 25784);
+            AddSkills("唱歌", "允許三首歌曲；關閉不會中斷已在播放的歌曲。", 3559, 114, 116);
+            AddBard(XaiverBardQuickOption.ClearHawksEye, "清空鷹眼", "提高已就緒鷹眼變招的優先度，不犧牲即將到期的效果。");
+            AddBard(XaiverBardQuickOption.PoolHeartbreak, "存碎心箭", "安全時保留碎心箭充能；接近上限仍先消耗。");
+            AddBard(XaiverBardQuickOption.HoldPersonalBurst, "爆發", "允許猛者強擊、紛亂箭等個人爆發。", invert: true);
+            AddBard(XaiverBardQuickOption.BurstMedicine, "爆發藥", "已觀測爆發增益且插技窗口充足時使用靈巧爆發藥；會消耗背包道具。");
+            AddSkills("DOT", "允許詩人的持續傷害技能及伶牙利齒。", 100, 113, 7406, 7407, 3560);
+        }
+        else if (row == Dancer)
+        {
+            AddDancer(XaiverDancerQuickOption.NoStandard, "不打小舞", "不開始小舞或使用完成動作替代招；已開始的舞步會完成。");
+            AddDancer(XaiverDancerQuickOption.NoFlourish, "不打百花", "不主動使用百花爭艷。");
+            AddDancer(XaiverDancerQuickOption.NoFanDance, "不打扇子", "不主動使用四種扇舞。");
+            AddDancer(XaiverDancerQuickOption.PreferTechnical, "先打大舞", "大舞就緒時優先，不先刷新小舞。");
+            AddDancer(XaiverDancerQuickOption.MultiTarget, "啟用多目標", "僅在附近有足夠的已交戰目標時選擇群體技能，不切換目標。");
+            AddDancer(XaiverDancerQuickOption.Opener, "啟用起手", "只在開戰初段優先準備舞步，復活不重打起手。");
+            AddDancer(XaiverDancerQuickOption.SpendResources, "傾瀉資源", "更積極使用羽毛和幻扇量譜，仍保護舞步與插技。");
+            AddDancer(XaiverDancerQuickOption.ForceTechnical, "強制大舞", "條件符合時優先大舞，不跳過冷卻、距離或 120 爆發總開關。");
+            AddDancer(XaiverDancerQuickOption.ForceStandard, "強制小舞", "條件符合時提高小舞優先度。");
+            AddDancer(XaiverDancerQuickOption.ForceStandardFinish, "強制小舞和打出", "優先已就緒的完成動作，否則依原生步序完成小舞。");
+        }
+        else if (row == Summoner)
+        {
+            AddSummoner(XaiverSummonerQuickOption.NoPrimals, "不打三神", "不主動開始三神，保留已開始的可用後續。");
+            AddSummoner(XaiverSummonerQuickOption.PreferIfritCast, "火神優先讀條", "適合讀條時優先使用火神的讀條技能。");
+            AddSummoner(XaiverSummonerQuickOption.NoDemi, "龍神召喚", "允許循環使用當前的大召喚形態。", invert: true);
+            AddSummoner(XaiverSummonerQuickOption.PreferTitan, "優先土神", "土神可用時優先召喚；三神優先選項互斥。");
+            AddSummoner(XaiverSummonerQuickOption.PreferIfrit, "優先火神", "火神可用時優先召喚；三神優先選項互斥。");
+            AddSummoner(XaiverSummonerQuickOption.PreferGaruda, "優先風神", "風神可用時優先召喚；三神優先選項互斥。");
+            AddSummoner(XaiverSummonerQuickOption.SwiftIfrit, "即刻火神", "有可用讀條時，允許以即刻詠唱處理火神。");
+            AddSummoner(XaiverSummonerQuickOption.SwiftSlipstream, "即刻風圈", "允許以即刻詠唱處理風神的風圈。");
+            AddSummoner(XaiverSummonerQuickOption.FastPrimals, "快打三神", "可安全進入下一個三神階段時縮短等待。");
+            AddSummoner(XaiverSummonerQuickOption.NoAetherflow, "豆子", "允許獲得及消耗以太超流；不限制已觸發的毀蕩。", invert: true);
+            AddSummoner(XaiverSummonerQuickOption.NoCrimsonGapCloser, "禁用突進", "不要主動使用深紅旋風突進，不會修改遊戲原生位移。");
+            AddSummoner(XaiverSummonerQuickOption.SpendResources, "傾瀉資源", "提高可用資源的消耗優先度。");
+            AddSummoner(XaiverSummonerQuickOption.CrimsonCyclone, "深紅旋風", "允許原生深紅旋風突進，仍受合法目標、距離及禁止位移設定限制。");
+            Add("AOE", DrawArea);
+        }
+        else if (row == RedMage)
+        {
+            AddRedMage(XaiverRedMageQuickOption.NoFleche, "飛刺反擊", "允許飛刺及六分反擊。", invert: true);
+            AddRedMage(XaiverRedMageQuickOption.NoMelee, "不打魔連擊", "不開始魔法劍連段，已開始的連段仍會完成。");
+            AddRedMage(XaiverRedMageQuickOption.Swiftcast, "即刻詠唱", "沒有其他瞬發來源時，允許使用即刻詠唱。");
+            AddRedMage(XaiverRedMageQuickOption.Opener, "啟用起手", "只在開戰初段優先使用可行的瞬發準備，不改動時間軸。");
+            AddRedMage(XaiverRedMageQuickOption.NoAcceleration, "促進", "允許使用促進。", invert: true);
+            AddRedMage(XaiverRedMageQuickOption.SpendResources, "傾瀉資源", "資源足夠時提高魔法劍連段的優先度。");
+            AddRedMage(XaiverRedMageQuickOption.Corps, "短兵相接", "允許原生突進；仍受冷卻、距離及安全插技限制。");
+            Add("AOE", DrawArea);
+        }
+        else if (row == Pictomancer)
+        {
+            AddPct(XaiverPictomancerQuickOption.PaintDuringDowntime, "上天畫畫", "戰鬥中，已交戰的原目標短暫不可選取時，補畫未完成的畫布；不移動或選敵。");
+            AddPct(XaiverPictomancerQuickOption.NoSubtractive, "不打減色", "不開始減色，已開始的色彩循環保留。");
+            AddSkills("風景畫", "允許風景彩繪。", 34691, 34669);
+            AddPct(XaiverPictomancerQuickOption.ImmediateLandscape, "立即風景畫", "可安全讀條時提高風景彩繪優先度。");
+            AddPct(XaiverPictomancerQuickOption.ImmediateCreature, "立即動物畫", "可安全讀條時提高動物彩繪優先度。");
+            AddPct(XaiverPictomancerQuickOption.ImmediateWeapon, "立即武器畫", "可安全讀條時提高武器彩繪優先度。");
+            AddSkills("動物構想", "允許動物構想及其變招。", 35347, 34670, 34671, 34672, 34673);
+            AddSkills("動物畫", "允許動物彩繪及其變招。", 34689, 34664, 34665, 34666, 34667);
+            AddSkills("動物砲", "允許兩種生物肖像技能。", 34676, 34677);
+            AddPct(XaiverPictomancerQuickOption.SwiftLandscape, "即刻風景畫", "用已確認可使用的即刻詠唱處理風景彩繪。");
+            AddPct(XaiverPictomancerQuickOption.Opener, "啟用起手", "開戰初段優先準備爆發，不影響時間軸。");
+            AddPct(XaiverPictomancerQuickOption.QuickHammer, "快打錘子", "已觸發重錘連段時提高優先度。");
+            AddSkills("武器畫", "允許武器彩繪。", 34690, 34668);
+            AddSkills("星空構想", "允許已就緒的星空構想，仍受 120 爆發限制。", 34675);
+            AddSkills("重錘構想", "允許重錘構想。", 34674);
+            AddPct(XaiverPictomancerQuickOption.SpendResources, "傾瀉資源", "偏好消耗可用資源。");
+            AddPct(XaiverPictomancerQuickOption.SpendPalette, "傾瀉減色", "提高使用減色的優先度。");
+            AddPct(XaiverPictomancerQuickOption.SpendPaint, "傾瀉彩繪", "提高消耗可用顏料的優先度。");
+            Add("AOE", DrawArea);
+        }
+        else if (row == Viper)
+        {
+            AddViper(XaiverViperQuickOption.NoSnap, "飛蛇之牙", "允許離開近戰範圍時使用飛蛇之牙。", invert: true);
+            AddViper(XaiverViperQuickOption.NoFury, "飛蛇之尾", "允許消耗蛇尾資源使用飛蛇之尾。", invert: true);
+            AddViper(XaiverViperQuickOption.Opener, "啟用起手", "只在本場戰鬥開場短時間提高起手優先度。");
+            AddViper(XaiverViperQuickOption.SpendResources, "傾瀉資源", "提高就緒資源的消耗優先度，保留已開始的技能序列。");
+            Add("真北", DrawTrueNorth);
+            AddViper(XaiverViperQuickOption.NoReawaken, "祖靈降臨", "允許開始祖靈降臨。", invert: true);
+            AddViper(XaiverViperQuickOption.NoIre, "蛇靈氣", "允許使用蛇靈氣，仍避免資源溢出。", invert: true);
+            AddViper(XaiverViperQuickOption.NoVice, "強碎靈蛇", "允許開始強碎靈蛇的單體或群體路線。", invert: true);
+            Add("AOE", DrawArea);
+            AddPosition();
         }
         else if (row == Samurai)
         {
@@ -219,7 +312,7 @@ internal sealed class XaiverJobCombatControls
         }
         else if (row == Reaper)
         {
-            AddMelee(XaiverMeleeQuickOption.No120, "120", "允許自動使用兩分鐘的神秘環；與自動爆發總開關共同生效。", invert: true);
+            AddMelee(XaiverMeleeQuickOption.No120, "120", "允許自動使用兩分鐘的神秘環；與 120 爆發總開關共同生效。", invert: true);
             AddMelee(XaiverMeleeQuickOption.Hook, "勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
             AddMelee(XaiverMeleeQuickOption.HarvestMoon, "收穫月", "允許使用已儲存的收穫月作為遠距填充。");
             AddMelee(XaiverMeleeQuickOption.SoulSlice, "靈魂切片", "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
@@ -278,6 +371,36 @@ internal sealed class XaiverJobCombatControls
             Add(label, () => DrawSamurai(option, label, description));
         void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false) =>
             Add(label, () => DrawMeleeOption(flag, label, description, invert));
+        void AddBard(XaiverBardQuickOption flag, string label, string help, bool invert = false) =>
+            AddFlag(flag, label, help, () => configuration.BardQuickOptions,
+                value => configuration.BardQuickOptions = value, (value, option) => value ^ option, invert);
+        void AddDancer(XaiverDancerQuickOption flag, string label, string help) =>
+            AddFlag(flag, label, help, () => configuration.DancerQuickOptions,
+                value => configuration.DancerQuickOptions = value, XaiverDancerQuickPolicy.Toggle);
+        void AddSummoner(XaiverSummonerQuickOption flag, string label, string help, bool invert = false) =>
+            AddFlag(flag, label, help, () => configuration.SummonerQuickOptions,
+                value => configuration.SummonerQuickOptions = value, XaiverSummonerQuickPolicy.Toggle, invert);
+        void AddRedMage(XaiverRedMageQuickOption flag, string label, string help, bool invert = false) =>
+            AddFlag(flag, label, help, () => configuration.RedMageQuickOptions,
+                value => configuration.RedMageQuickOptions = value, (value, option) => value ^ option, invert);
+        void AddPct(XaiverPictomancerQuickOption flag, string label, string help) =>
+            AddFlag(flag, label, help, () => configuration.PictomancerQuickOptions,
+                value => configuration.PictomancerQuickOptions = value, (value, option) => value ^ option);
+
+        void AddViper(XaiverViperQuickOption flag, string label, string help, bool invert = false) =>
+            AddFlag(flag, label, help, () => configuration.ViperQuickOptions,
+                value => configuration.ViperQuickOptions = value, (value, option) => value ^ option, invert);
+
+        void AddFlag<T>(T flag, string label, string help, Func<T> get, Action<T> set,
+            Func<T, T, T> toggle, bool invert = false) where T : struct, Enum =>
+            Add(label, () =>
+            {
+                var prior = get();
+                if (!DrawButton($"{row}-{flag}", label, prior.HasFlag(flag) != invert, !pvp, help)) return;
+                set(toggle(prior, flag));
+                if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+                configuration.Save();
+            });
         void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "顯示預計施放的技能及該技能需要的側面或背面；不會移動角色。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
@@ -326,10 +449,12 @@ internal sealed class XaiverJobCombatControls
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
     }
 
-    private void DrawArea()
+    private void DrawArea() => DrawArea("AOE");
+
+    private void DrawArea(string label)
     {
         var area = rotation.AreaPreferenceFor(configuration, row);
-        if (DrawButton("job-area", "AOE", area, !pvp && configuration.RotationEnabledFor(row),
+        if (DrawButton("job-area", label, area, !pvp && configuration.RotationEnabledFor(row),
                 "切換目前職業的單體／群體循環，不會改變選敵模式或重新啟動循環。"))
             rotation.TrySetAreaPreference(configuration, row, !area);
     }

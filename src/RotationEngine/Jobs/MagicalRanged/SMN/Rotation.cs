@@ -47,7 +47,7 @@ public static partial class XaiverRotationEngine
             "Ruby Ruin","Ruby Ruin II","Ruby Ruin III","Ruby Rite","Topaz Ruin","Topaz Ruin II","Topaz Ruin III","Topaz Rite",
             "Emerald Ruin","Emerald Ruin II","Emerald Ruin III","Emerald Rite","Ruby Outburst","Ruby Disaster","Ruby Catastrophe",
             "Topaz Outburst","Topaz Disaster","Topaz Catastrophe","Emerald Outburst","Emerald Disaster","Emerald Catastrophe",
-            "Energy Drain","Energy Siphon","Fester","Necrotize","Painflare","Enkindle Bahamut","Enkindle Phoenix","Enkindle Solar Bahamut","Searing Light","Searing Flash","Summon Carbuncle","Astral Flow","Deathflare","Sunflare","Mountain Buster","Slipstream","Crimson Strike"], XaiverPvpPractice.BuildSMNPvP());
+            "Energy Drain","Energy Siphon","Fester","Necrotize","Painflare","Enkindle Bahamut","Enkindle Phoenix","Enkindle Solar Bahamut","Searing Light","Searing Flash","Summon Carbuncle","Astral Flow","Deathflare","Sunflare","Mountain Buster","Slipstream","Crimson Cyclone","Crimson Strike"], XaiverPvpPractice.BuildSMNPvP());
 }
 
 #endregion

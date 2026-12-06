@@ -41,3 +41,15 @@ class SummonerLiveWiring(unittest.TestCase):
         self.assertIn("CanStartSummonerTrance(hasPet, summoner.SummonTimerRemaining, demiCurrentlyActive)", self.smn)
         self.assertIn("Math.Max(OwnTime(2701), OwnTime(1212))", self.smn)
         self.assertEqual(self.smn.count("CanCompleteSummonerSlipstream(garudaFavor,"), 2)
+
+    def test_quick_options_gate_new_sends_without_aborting_native_phases(self):
+        self.assertIn("Plugin.SummonerQuickOptions", self.smn)
+        for flag in ("NoDemi", "NoPrimals", "FastPrimals", "NoAetherflow", "SpendResources",
+                     "PreferIfritCast", "SwiftIfrit", "SwiftSlipstream"):
+            self.assertIn("XaiverSummonerQuickOption." + flag, self.smn)
+        self.assertIn("PreferredPrimal(smnOptions)", self.smn)
+        self.assertIn("MayStartCrimsonCyclone(smnOptions, targetDistance, Own(2724))", self.smn)
+        self.assertIn('ExactAstral("Crimson Cyclone")', self.smn)
+        self.assertIn('First(ExactAstral("Crimson Strike"), To("Crimson Strike"))', self.smn)
+        self.assertIn('SmnSelf("Swiftcast")', self.smn)
+        self.assertIn('row.RowId == 7561 && row.IsRoleAction', self.caster)

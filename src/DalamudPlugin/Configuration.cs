@@ -38,6 +38,12 @@ public sealed class Configuration : IPluginConfiguration
 
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
+    public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;
+    public XaiverDancerQuickOption DancerQuickOptions { get; set; }
+    public XaiverSummonerQuickOption SummonerQuickOptions { get; set; } = XaiverSummonerQuickOption.NoCrimsonGapCloser;
+    public XaiverPictomancerQuickOption PictomancerQuickOptions { get; set; }
+    public XaiverRedMageQuickOption RedMageQuickOptions { get; set; }
+    public XaiverViperQuickOption ViperQuickOptions { get; set; }
     public Dictionary<uint, XaiverMeleeQuickOption> MeleeQuickOptionsByJob { get; set; } = new();
     internal XaiverMeleeQuickOption MeleeQuickOptionsFor(uint job) =>
         XaiverMeleeQuickPolicy.Selected(job, MeleeQuickOptionsByJob);

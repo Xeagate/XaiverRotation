@@ -41,6 +41,7 @@ public static class XaiverCasterActionBindings
             (27, 25834, 28) => name == "Emerald Catastrophe",
             (27, 25836, 28) => name == "Mountain Buster",
             (27, 25837, 28) => name == "Slipstream",
+            (27, 25835, 28) => name == "Crimson Cyclone",
             (27, 25885, 28) => name == "Crimson Strike",
             (27, 36992, 28) => name == "Summon Solar Bahamut",
             (27, 36994, 28) => name == "Umbral Impulse",

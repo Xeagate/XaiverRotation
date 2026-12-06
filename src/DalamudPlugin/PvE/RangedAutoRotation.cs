@@ -13,7 +13,10 @@ internal sealed class RangedAutoRotation : IRotation
     bool IRotation.Start(XaiverRotationActivation activation)
     {
         runtimeArea = activation.Area;
-        return Start(activation.Job);
+        var started = Start(activation.Job);
+        dancerEncounterAt = started && activation.Job == 38 && !activation.Resuming
+            ? activation.EncounterStartedAt : -1;
+        return started;
     }
 
     bool IRotation.TrySetAreaMode(bool areaMode)
@@ -31,9 +34,11 @@ internal sealed class RangedAutoRotation : IRotation
 
     private readonly RangedLivePreview policy = new();
     private long nextAttempt;
+    private long nextBardMedicineAttempt;
     private int weavesUsed;
     private float lastRemaining;
     private bool acceptedShortDanceCycle;
+    private long dancerEncounterAt = -1;
     public string Status { get; private set; } = "關閉";
 
     public bool Start(uint job)
@@ -66,7 +71,7 @@ internal sealed class RangedAutoRotation : IRotation
         }
         nextAttempt = now + 30;
 
-        policy.Refresh(area, automatic: true, explicitTarget: target);
+        policy.Refresh(area, automatic: true, explicitTarget: target, dancerEncounterAt: dancerEncounterAt);
         if (policy.GcdWindow || policy.GcdRemaining > lastRemaining + 0.15f)
             weavesUsed = 0;
         lastRemaining = policy.GcdRemaining;
@@ -84,8 +89,59 @@ internal sealed class RangedAutoRotation : IRotation
                 }
                 if (Plugin.IsTraining) return;
             }
+            if (policy.OffGcdAction is { Row: 3561 or 7408 } support && Submit(m, support, weave: true))
+            {
+                weavesUsed++;
+                return;
+            }
+            if (player.ClassJob.RowId == 23 && Plugin.BardQuickOptions.Has(XaiverBardQuickOption.BurstMedicine) &&
+                !Plugin.IsTraining && BardMedicineWindow(player) &&
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
+                    policy.ShortGcd || acceptedShortDanceCycle, policy.GcdRemaining, true, false) &&
+                TryBardMedicine(m, player.GameObjectId, now))
+            {
+                weavesUsed++;
+                return;
+            }
             if (policy.OffGcdAction is { } weave && Submit(m, weave, weave: true)) weavesUsed++;
         }
+    }
+
+    private static bool BardMedicineWindow(IPlayerCharacter player)
+    {
+        foreach (var status in player.StatusList)
+            if (status.SourceId == player.EntityId && float.IsFinite(status.RemainingTime) &&
+                (status.StatusId == 125 && status.RemainingTime is >= 15 and <= 20.5f ||
+                 status.StatusId is 141 or 2722 && status.RemainingTime is >= 10 and <= 20.5f))
+                return true;
+        return false;
+    }
+
+    private unsafe bool TryBardMedicine(ActionManager* manager, ulong target, long now)
+    {
+        if (target == 0 || now < nextBardMedicineAttempt) return false;
+        nextBardMedicineAttempt = now + 1500;
+        const ulong self = 0xE000_0000;
+        var inventory = InventoryManager.Instance();
+        if (inventory == null) return false;
+        foreach (var row in XaiverMachinistMedicine.AvailableRows())
+        {
+            var hq = inventory->GetInventoryItemCount(row, true) > 0;
+            if (!hq && inventory->GetInventoryItemCount(row, false) <= 0) continue;
+            var id = row + (hq ? 1_000_000u : 0u);
+            if (manager->IsRecastTimerActive(ActionType.Item, id) ||
+                manager->GetActionStatus(ActionType.Item, id, self) != 0) return false;
+            const string label = "靈巧爆發藥";
+            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, self, 65535), row))
+                return false;
+            nextBardMedicineAttempt = now + 5000;
+            nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+            Plugin.Trace.Accepted(row, label, now, isItem: true);
+            Status = $"已送出：{label}。";
+            return true;
+        }
+        return false;
     }
 
     private unsafe bool Submit(ActionManager* manager, RangedLivePreview.Candidate action, bool weave = false)

@@ -20,7 +20,8 @@ public sealed record XaiverBardMaintenance(
     double? OwnPoisonSeconds = null, double? OwnWindSeconds = null, bool TargetWillLiveForDots = false,
     double? SongRemainingSeconds = null, XaiverBardAction NextSong = XaiverBardAction.None,
     bool MidcycleApexWindow = false, bool SharedChargeCappingSoon = false,
-    double? ResonantSeconds = null, double? EncoreSeconds = null, double? GcdSeconds = null);
+    double? ResonantSeconds = null, double? EncoreSeconds = null, double? GcdSeconds = null,
+    bool ClearHawksEye = false, bool SpendUnpooledCharges = false);
 
 public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,

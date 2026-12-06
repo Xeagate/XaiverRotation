@@ -32,7 +32,7 @@ public static partial class XaiverRotationEngine
         ["Jolt","Jolt II","Jolt III","Verthunder","Verthunder III","Veraero","Veraero III","Verfire","Verstone",
             "Scatter","Impact","Verthunder II","Veraero II","Riposte","Enchanted Riposte","Zwerchhau","Enchanted Zwerchhau",
             "Redoublement","Enchanted Redoublement","Moulinet","Enchanted Moulinet","Enchanted Moulinet Deux","Enchanted Moulinet Trois",
-            "Verholy","Verflare","Scorch","Resolution","Acceleration","Embolden","Manafication","Fleche","Contre Sixte","Grand Impact","Vice of Thorns","Prefulgence"], XaiverPvpPractice.BuildRDMPvP());
+            "Verholy","Verflare","Scorch","Resolution","Corps-a-corps","Acceleration","Embolden","Manafication","Fleche","Contre Sixte","Grand Impact","Vice of Thorns","Prefulgence"], XaiverPvpPractice.BuildRDMPvP());
 }
 
 #endregion

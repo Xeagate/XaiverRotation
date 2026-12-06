@@ -1,3 +1,4 @@
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,7 +36,7 @@ internal sealed class RangedLivePreview
     public string OffGcd { get; private set; } = "—";
     private (uint Job, ulong Target, bool Area) identity;
 
-    public unsafe void Refresh(bool area, bool automatic = false, IBattleNpc? explicitTarget = null)
+    public unsafe void Refresh(bool area, bool automatic = false, IBattleNpc? explicitTarget = null, long dancerEncounterAt = -1)
     {
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP ||
             Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
@@ -73,8 +74,21 @@ internal sealed class RangedLivePreview
         if (job == Bard)
             ReadBard(manager, catalog, enemy, area, player.Level, player.EntityId, automatic);
         else
-            ReadDancer(manager, catalog, enemy.GameObjectId, area,
-                Vector2.Distance(new(player.Position.X, player.Position.Z), new(enemy.Position.X, enemy.Position.Z)) - Math.Max(0, enemy.HitboxRadius), automatic);
+        {
+            var quick = Plugin.DancerQuickOptions;
+            var distance = DistanceTo(player, enemy);
+            var automaticArea = !area && (quick & XaiverDancerQuickOption.MultiTarget) != 0 &&
+                distance <= 5 && XaiverPveTarget.IsAttackable(enemy) &&
+                Plugin.ObjectTable.OfType<IBattleNpc>().Any(other =>
+                    other.GameObjectId != enemy.GameObjectId && DistanceTo(player, other) <= 5 &&
+                    XaiverTargetSelector.CanContinueAuto(player, other));
+            var opening = automatic && dancerEncounterAt >= 0 &&
+                XaiverDancerQuickPolicy.InOpener(now - dancerEncounterAt);
+            ReadDancer(manager, catalog, enemy.GameObjectId, area || automaticArea, distance, automatic, quick, opening);
+        }
+
+        static float DistanceTo(IPlayerCharacter actor, IBattleNpc npc) =>
+            Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(npc.Position.X, npc.Position.Z)) - Math.Max(0, npc.HitboxRadius);
     }
 
     private unsafe void ReadBard(ActionManager* manager, Dictionary<string, uint> actions, IBattleNpc enemy, bool area, uint level, uint source, bool automatic)
@@ -89,6 +103,7 @@ internal sealed class RangedLivePreview
         Gauge = $"靈魂之聲 {gauge.SoulVoice}/100・詩心 {gauge.Repertoire} · {UiZhTw.Label(gauge.Song.ToString())} {seconds:F1} 秒";
 
         var target = enemy.GameObjectId;
+        var options = automatic ? Plugin.BardQuickOptions : XaiverBardQuickPolicy.Defaults;
         var labels = new Dictionary<XaiverBardAction, Candidate>();
         Add(XaiverBardAction.SingleFiller, "Heavy Shot", "Burst Shot");
         Add(XaiverBardAction.AreaFiller, "Quick Nock", "Ladonsbite");
@@ -114,9 +129,11 @@ internal sealed class RangedLivePreview
             Add(XaiverBardAction.MagesBallad, "Mage's Ballad");
             Add(XaiverBardAction.ArmysPaeon, "Army's Paeon");
             Add(XaiverBardAction.BattleVoice, "Battle Voice");
-            Add(XaiverBardAction.RagingStrikes, "Raging Strikes");
+            if (!options.Has(XaiverBardQuickOption.HoldPersonalBurst))
+                Add(XaiverBardAction.RagingStrikes, "Raging Strikes");
             Add(XaiverBardAction.RadiantFinale, "Radiant Finale");
-            Add(XaiverBardAction.Barrage, "Barrage");
+            if (!options.Has(XaiverBardQuickOption.HoldPersonalBurst))
+                Add(XaiverBardAction.Barrage, "Barrage");
             Add(XaiverBardAction.EmpyrealArrow, "Empyreal Arrow");
             Add(XaiverBardAction.Sidewinder, "Sidewinder");
             // These proc weaponskills are separate actions. Their own status and readiness, not
@@ -145,7 +162,8 @@ internal sealed class RangedLivePreview
         var ready = new HashSet<XaiverBardAction>(labels.Keys);
         var nextSong = automatic
             ? XaiverRangedAutoPolicy.SongTransition(gauge.Song.ToString(), gauge.LastSong.ToString(), seconds, ready,
-                Plugin.BardSongDurations, allowDefaultCatchup: Plugin.TimelinePlayback.SongOverride is null)
+                Plugin.BardSongDurations, allowDefaultCatchup: options.Has(XaiverBardQuickOption.AlignMinuet) &&
+                    Plugin.TimelinePlayback.SongOverride is null)
             : XaiverBardAction.None;
         // HP is an explicit preview heuristic, not an estimate of encounter lifetime.
         var allowDots = automatic && enemy.MaxHp != 0 && (double)enemy.CurrentHp / enemy.MaxHp >= 0.3 &&
@@ -162,8 +180,50 @@ internal sealed class RangedLivePreview
                         CoolingReadyWithin(manager, actions, "Battle Voice", 25)),
                 SharedChargeCappingSoon: chargeCappingSoon,
                 ResonantSeconds: SelfSeconds(3862), EncoreSeconds: SelfSeconds(3863),
-                GcdSeconds: GcdPeriodSeconds()));
-        SetActions(labels.GetValueOrDefault(plan.Gcd), labels.GetValueOrDefault(plan.OffGcd));
+                GcdSeconds: GcdPeriodSeconds(),
+                ClearHawksEye: options.Has(XaiverBardQuickOption.ClearHawksEye) && HasOwnStatus(3861),
+                SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak)));
+        var utility = automatic && weave ? FindBardUtility() : null;
+        SetActions(labels.GetValueOrDefault(plan.Gcd), utility ?? labels.GetValueOrDefault(plan.OffGcd));
+
+        Candidate? FindBardUtility()
+        {
+            if (Plugin.ObjectTable.LocalPlayer is not { } bard) return null;
+            if (level >= 35 && options.Has(XaiverBardQuickOption.AutoPaean))
+            {
+                var statuses = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>();
+                Candidate? Cleanse(IBattleChara actor)
+                {
+                    if (!actor.IsTargetable || actor.CurrentHp == 0 || actor.GameObjectId == 0) return null;
+                    foreach (var status in actor.StatusList)
+                        if (status.StatusId != 0 && statuses.TryGetRow(status.StatusId, out var row) &&
+                            XaiverBardQuickPolicy.CanCleanse(row.CanDispel, status.RemainingTime))
+                            return TryReady(manager, actions, actor.GameObjectId, false, "The Warden's Paean", "the Warden's Paean");
+                    return null;
+                }
+
+                if (Cleanse(bard) is { } self) return self;
+                for (var i = 0; i < Math.Min(Plugin.PartyList.Length, 8); ++i)
+                    if (Plugin.PartyList[i]?.GameObject is IBattleChara member && member.GameObjectId != bard.GameObjectId &&
+                        Cleanse(member) is { } ally)
+                        return ally;
+            }
+
+            if (level >= 66 && options.Has(XaiverBardQuickOption.AutoMinne))
+            {
+                var someoneNeedsHealing = XaiverBardQuickPolicy.BenefitsFromMinne(bard.CurrentHp, bard.MaxHp);
+                for (var i = 0; !someoneNeedsHealing && i < Math.Min(Plugin.PartyList.Length, 8); ++i)
+                    if (Plugin.PartyList[i]?.GameObject is IBattleChara member &&
+                        XaiverBardQuickPolicy.BenefitsFromMinne(member.CurrentHp, member.MaxHp))
+                    {
+                        var distance = Vector3.DistanceSquared(bard.Position, member.Position);
+                        someoneNeedsHealing = float.IsFinite(distance) && distance <= 30 * 30;
+                    }
+                if (someoneNeedsHealing)
+                    return TryReady(manager, actions, NoExplicitTarget, false, "Nature's Minne");
+            }
+            return null;
+        }
 
         bool HasOwnStatus(uint status) => Plugin.ObjectTable.LocalPlayer is { } bard &&
             bard.StatusList.Any(s => s.SourceId == source && s.StatusId == status && s.RemainingTime > 0);
@@ -200,9 +260,11 @@ internal sealed class RangedLivePreview
         }
     }
 
-    private unsafe void ReadDancer(ActionManager* manager, Dictionary<string, uint> actions, ulong target, bool area, float distance, bool automatic)
+    private unsafe void ReadDancer(ActionManager* manager, Dictionary<string, uint> actions, ulong target, bool area, float distance, bool automatic, XaiverDancerQuickOption quick, bool opening)
     {
         var gauge = Plugin.JobGauges.Get<DNCGauge>();
+        bool Has(XaiverDancerQuickOption option) => (quick & option) != 0;
+        var allowStandard = !Has(XaiverDancerQuickOption.NoStandard);
         if (gauge.Esprit > 100 || gauge.Feathers > 4)
         {
             Clear("舞者量譜超出支援範圍。");
@@ -268,17 +330,21 @@ internal sealed class RangedLivePreview
             Add(XaiverDancerAction.DanceOfTheDawn, target, "Dance of the Dawn");
         if (!automatic || XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance))
         {
-            Add(XaiverDancerAction.StandardStep, NoExplicitTarget, "Standard Step");
+            if (allowStandard)
+                Add(XaiverDancerAction.StandardStep, NoExplicitTarget, "Standard Step");
             if (automatic) Add(XaiverDancerAction.TechnicalStep, NoExplicitTarget, "Technical Step");
         }
         if (ActiveProcSeconds(2698) > 0) Add(XaiverDancerAction.Tillana, NoExplicitTarget, "Tillana");
         if (ActiveProcSeconds(2700) > 0) Add(XaiverDancerAction.StarfallDance, target, "Starfall Dance");
         if (ActiveProcSeconds(3867) > 0) Add(XaiverDancerAction.LastDance, target, "Last Dance");
-        if (ActiveProcSeconds(3868) > 0) Add(XaiverDancerAction.FinishingMove, NoExplicitTarget, "Finishing Move");
-        Add(XaiverDancerAction.FanDance, target, "Fan Dance");
-        Add(XaiverDancerAction.FanDanceII, NoExplicitTarget, "Fan Dance II");
-        Add(XaiverDancerAction.FanDanceIII, target, "Fan Dance III");
-        Add(XaiverDancerAction.FanDanceIV, target, "Fan Dance IV");
+        if (allowStandard && ActiveProcSeconds(3868) > 0) Add(XaiverDancerAction.FinishingMove, NoExplicitTarget, "Finishing Move");
+        if (!Has(XaiverDancerQuickOption.NoFanDance))
+        {
+            Add(XaiverDancerAction.FanDance, target, "Fan Dance");
+            Add(XaiverDancerAction.FanDanceII, NoExplicitTarget, "Fan Dance II");
+            Add(XaiverDancerAction.FanDanceIII, target, "Fan Dance III");
+            Add(XaiverDancerAction.FanDanceIV, target, "Fan Dance IV");
+        }
 
         var technicalActive = ActiveProcSeconds(1822) > 0;
         var devilmentActive = ActiveProcSeconds(1825) > 0;
@@ -301,7 +367,8 @@ internal sealed class RangedLivePreview
             technicalApproaching = !technicalActive && Plugin.ObjectTable.LocalPlayer is { Level: >= 70 } &&
                 XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance) && XaiverSkillPanel.DanceSequenceEnabled(true) &&
                 ActionReadyWithin(manager, actions, "Technical Step", NoExplicitTarget, 4);
-            Add(XaiverDancerAction.Flourish, NoExplicitTarget, "Flourish");
+            if (!Has(XaiverDancerQuickOption.NoFlourish))
+                Add(XaiverDancerAction.Flourish, NoExplicitTarget, "Flourish");
         }
 
         double ActiveProcSeconds(params uint[] statuses) =>
@@ -343,7 +410,8 @@ internal sealed class RangedLivePreview
                 DevilmentUnavailableAtLevel: Plugin.ObjectTable.LocalPlayer is { Level: < 62 },
                 ThreefoldFanDanceActive: ActiveProcSeconds(1820) > 0 &&
                     Plugin.ObjectTable.LocalPlayer is { Level: >= 66 } &&
-                    actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree)));
+                    actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree)),
+            quick: quick, opening: opening);
         SetActions(labels.GetValueOrDefault(plan.Gcd), labels.GetValueOrDefault(plan.OffGcd));
 
         void Add(XaiverDancerAction kind, ulong onTarget, params string[] names)

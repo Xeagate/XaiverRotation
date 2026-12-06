@@ -16,7 +16,14 @@ namespace Xaiver.Dalamud;
 internal sealed class CasterAutoRotation : IRotation
 {
 
-    bool IRotation.Start(XaiverRotationActivation activation) => Start(activation.Job, activation.Area);
+    bool IRotation.Start(XaiverRotationActivation activation)
+    {
+        var started = Start(activation.Job, activation.Area);
+        redPullStartedAt = started && activation.Job == 35 && !activation.Resuming
+            ? activation.EncounterStartedAt : -1;
+        redOpenerSetupUsed = false;
+        return started;
+    }
 
     bool IRotation.TrySetAreaMode(bool areaMode)
     {
@@ -32,12 +39,16 @@ internal sealed class CasterAutoRotation : IRotation
     }
 
     private const ulong Self = 0xE000_0000;
+    private long pictoCombatObservedAt;
+    private long pictoSwiftcastPendingUntil;
     private readonly Dictionary<string, uint> rows = new(StringComparer.Ordinal);
     private readonly Dictionary<uint, uint> unlockLinks = new();
     private readonly Dictionary<string, HashSet<uint>> pinnedMorphRows = new(StringComparer.Ordinal);
     private uint job;
     private string gcdStarter = "";
     private bool area;
+    private long redPullStartedAt = -1;
+    private bool redOpenerSetupUsed;
     private bool seenPosition;
     private Vector3 lastPosition;
     private long movingSince;
@@ -65,6 +76,22 @@ internal sealed class CasterAutoRotation : IRotation
             if (row.RowId == XaiverMpRecovery.LucidRow && XaiverMpRecovery.SupportsLucid(selectedJob))
             {
                 rows.TryAdd(XaiverMpRecovery.LucidName, row.RowId);
+                continue;
+            }
+            if (selectedJob == 27 && row.RowId == 7561 && row.IsRoleAction && name == "Swiftcast")
+            {
+                rows.TryAdd(name, row.RowId);
+                continue;
+            }
+            if (selectedJob == 35 && row.RowId == XaiverRedMageQuickPolicy.SwiftcastRow &&
+                row.IsRoleAction && name == "Swiftcast")
+            {
+                rows.TryAdd(name, row.RowId);
+                continue;
+            }
+            if (selectedJob == 42 && row.RowId == 7561 && row.IsRoleAction && name == "Swiftcast")
+            {
+                rows.TryAdd(name, row.RowId);
                 continue;
             }
             if (!allowed.Contains(name)) continue;
@@ -95,13 +122,14 @@ internal sealed class CasterAutoRotation : IRotation
         }
         job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; seenPosition = false; movingSince = 0;
         movingUntil = 0; nextAttempt = 0; emboldenReadySince = 0; garudaHoldStartedAt = 0; petAbsentSince = 0; lastCarbuncleAt = 0; searingReadySince = 0; weavesUsed = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
+        if (selectedJob == 42) pictoCombatObservedAt = pictoSwiftcastPendingUntil = 0;
         Status = "已啟動法系自動循環（預覽）。";
         return true;
     }
 
     public void Stop(string reason) => Status = reason;
 
-    public unsafe void Update(IPlayerCharacter actor, IBattleNpc target)
+    public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
         var now = Environment.TickCount64;
         var position = actor.Position;
@@ -131,8 +159,9 @@ internal sealed class CasterAutoRotation : IRotation
             return;
         }
         nextAttempt = now + 100;
-        var targetDistance = Vector2.Distance(new(position.X, position.Z), new(target.Position.X, target.Position.Z)) -
-                             Math.Max(0, target.HitboxRadius);
+        var targetDistance = downtime ? 0 :
+            Vector2.Distance(new(position.X, position.Z), new(target.Position.X, target.Position.Z)) -
+            Math.Max(0, target.HitboxRadius);
         if (!float.IsFinite(targetDistance) || targetDistance > 25)
         {
             if (job == 27) Status = "召喚士：等待 25 米內的敵人。";
@@ -309,6 +338,8 @@ internal sealed class CasterAutoRotation : IRotation
 
             case 27:
                 var summoner = Plugin.JobGauges.Get<SMNGauge>();
+                var smnOptions = Plugin.SummonerQuickOptions;
+                bool SmnOption(XaiverSummonerQuickOption option) => (smnOptions & option) != 0;
                 var single = singleRoot!;
                 var multi = XaiverCasterLivePolicy.SummonerAreaRoot(actor.Level);
                 string[] demiSingle = ["Astral Impulse", "Fountain of Fire", "Umbral Impulse"];
@@ -335,9 +366,27 @@ internal sealed class CasterAutoRotation : IRotation
                         ActionManager.GetAdjustedCastTime(ActionType.Action, slipstreamRow));
                 if (!pendingSlipstream) garudaHoldStartedAt = 0;
                 else if (garudaHoldStartedAt == 0) garudaHoldStartedAt = now;
-                var waitForSlipstream = pendingSlipstream &&
+                var waitForSlipstream = pendingSlipstream && !SmnOption(XaiverSummonerQuickOption.FastPrimals) &&
                     XaiverCasterLivePolicy.ShouldHoldSummonForSlipstream(garudaFavor, now - garudaHoldStartedAt);
                 var hasPet = Plugin.BuddyList.PetBuddy is not null;
+                string[] rubySingle = ["Ruby Ruin", "Ruby Ruin II", "Ruby Ruin III", "Ruby Rite"];
+                string[] rubyArea = ["Ruby Outburst", "Ruby Disaster", "Ruby Catastrophe"];
+                Spell RubySpell() => Mode(IsAdjusted("Precious Brilliance", rubyArea)
+                        ? To("Precious Brilliance", rubyArea) : default,
+                    IsAdjusted("Gemshine", rubySingle) ? To("Gemshine", rubySingle) : default);
+                Spell ExactAstral(string name)
+                {
+                    var spell = To("Astral Flow", name);
+                    return spell.Name == name ? spell : default;
+                }
+                int PendingCastTime(string root, string[] forms)
+                {
+                    if (!rows.TryGetValue(root, out var row)) return 0;
+                    var adjusted = m->GetAdjustedActionId(row);
+                    return forms.Any(name => RowMatches(name, adjusted)) && Plugin.AllowsSkill(row, adjusted) &&
+                        m->GetActionStatus(ActionType.Action, adjusted, enemy, false) == 0
+                        ? ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted) : 0;
+                }
                 var petAbsent = XaiverCasterLivePolicy.SummonerNeedsCarbuncle(hasPet, summoner.SummonTimerRemaining,
                     summoner.AttunementTimerRemaining, summoner.AttunementCount, demiMorph);
                 if (!petAbsent) petAbsentSince = 0;
@@ -347,11 +396,11 @@ internal sealed class CasterAutoRotation : IRotation
                     if (petAbsent && XaiverCasterLivePolicy.CanRecoverCarbuncle(now - petAbsentSince,
                         lastCarbuncleAt == 0 ? long.MaxValue : now - lastCarbuncleAt))
                         choice = SmnSelf("Summon Carbuncle");
-                    // Complete a manually started Ifrit combo; never submit the movement action Crimson Cyclone.
+                    // Native strike follow-through has no displacement and remains usable after a manual Cyclone.
                     if (!choice.Valid && XaiverCasterLivePolicy.CanCompleteSummonerCrimsonStrike(targetDistance, Own(4403)))
-                        choice = To("Crimson Strike");
+                        choice = First(ExactAstral("Crimson Strike"), To("Crimson Strike"));
                     var trance = XaiverCasterLivePolicy.SummonerTranceRoot(actor.Level);
-                    if (!choice.Valid && trance is not null &&
+                    if (!choice.Valid && !SmnOption(XaiverSummonerQuickOption.NoDemi) && trance is not null &&
                         XaiverCasterLivePolicy.CanStartSummonerTrance(hasPet, summoner.SummonTimerRemaining, demiCurrentlyActive))
                     {
                         // The learned root is required above the trait breakpoint. The old
@@ -378,9 +427,15 @@ internal sealed class CasterAutoRotation : IRotation
                     if (!choice.Valid && demiCurrentlyActive)
                         choice = Mode(multi is not null ? DemiSpell(multi,"Outburst",demiArea) : default,
                             DemiSpell(single,"Ruin",demiSingle));
-                    var refillAvailable = !summoner.HasAetherflowStacks &&
+                    var refillAvailable = !SmnOption(XaiverSummonerQuickOption.NoAetherflow) && !summoner.HasAetherflowStacks &&
                         (EnabledRecast(area ? "Energy Siphon" : "Energy Drain") == 0 ||
                             area && EnabledRecast("Energy Drain") == 0);
+                    var prioritiseRuby = summoner.AttunementCount > 0 &&
+                        (SmnOption(XaiverSummonerQuickOption.PreferIfritCast) ||
+                         Own(167) && SmnOption(XaiverSummonerQuickOption.SwiftIfrit));
+                    if (!choice.Valid && prioritiseRuby) choice = RubySpell();
+                    if (!choice.Valid && XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(smnOptions, targetDistance, Own(2724)))
+                        choice = ExactAstral("Crimson Cyclone");
                     if (!choice.Valid && XaiverCasterLivePolicy.ShouldProtectSummonerFurtherRuin(
                         Math.Max(OwnTime(2701), OwnTime(1212)), refillAvailable))
                         choice = To("Ruin IV");
@@ -389,17 +444,24 @@ internal sealed class CasterAutoRotation : IRotation
                             "Topaz Disaster","Topaz Catastrophe","Emerald Outburst","Emerald Disaster","Emerald Catastrophe"),
                             To("Gemshine","Ruby Ruin","Ruby Ruin II","Ruby Ruin III","Ruby Rite","Topaz Ruin","Topaz Ruin II",
                             "Topaz Ruin III","Topaz Rite","Emerald Ruin","Emerald Ruin II","Emerald Ruin III","Emerald Rite"));
-                    if (!choice.Valid && summoner.SummonTimerRemaining == 0 && summoner.AttunementCount == 0)
+                    if (!choice.Valid && !SmnOption(XaiverSummonerQuickOption.NoPrimals) &&
+                        summoner.SummonTimerRemaining == 0 && summoner.AttunementCount == 0)
                     {
                         var titan = actor.Level >= 90 ? "Summon Titan II" : actor.Level >= 35 ? "Summon Titan" : "Summon Topaz";
                         var garuda = actor.Level >= 90 ? "Summon Garuda II" : actor.Level >= 45 ? "Summon Garuda" : "Summon Emerald";
                         var ifrit = actor.Level >= 90 ? "Summon Ifrit II" : actor.Level >= 30 ? "Summon Ifrit" : "Summon Ruby";
-                        choice = First(!waitForSlipstream && summoner.IsTitanReady ? First(To(titan),
-                                IsAdjusted("Summon Topaz", titan) ? To("Summon Topaz", titan) : default) : default,
-                            !waitForSlipstream && summoner.IsGarudaReady ? First(To(garuda),
-                                IsAdjusted("Summon Emerald", garuda) ? To("Summon Emerald", garuda) : default) : default,
-                            !waitForSlipstream && summoner.IsIfritReady ? First(To(ifrit),
-                                IsAdjusted("Summon Ruby", ifrit) ? To("Summon Ruby", ifrit) : default) : default);
+                        var earth = !waitForSlipstream && summoner.IsTitanReady ? First(To(titan),
+                            IsAdjusted("Summon Topaz", titan) ? To("Summon Topaz", titan) : default) : default;
+                        var wind = !waitForSlipstream && summoner.IsGarudaReady ? First(To(garuda),
+                            IsAdjusted("Summon Emerald", garuda) ? To("Summon Emerald", garuda) : default) : default;
+                        var fire = !waitForSlipstream && summoner.IsIfritReady ? First(To(ifrit),
+                            IsAdjusted("Summon Ruby", ifrit) ? To("Summon Ruby", ifrit) : default) : default;
+                        choice = XaiverSummonerQuickPolicy.PreferredPrimal(smnOptions) switch
+                        {
+                            XaiverSummonerPrimal.Ifrit => First(fire, earth, wind),
+                            XaiverSummonerPrimal.Garuda => First(wind, earth, fire),
+                            _ => First(earth, wind, fire),
+                        };
                     }
                     if (!choice.Valid)
                         choice = First(To("Ruin IV"), Mode(multi is not null ? To(multi) : default, To(single)));
@@ -422,14 +484,24 @@ internal sealed class CasterAutoRotation : IRotation
                         searingRecast, readyFor, damageDemi, observedPartyWindow);
                     var energyRecast = area ? EnabledRecast("Energy Siphon") ?? EnabledRecast("Energy Drain")
                         : EnabledRecast("Energy Drain");
-                    var pooling = XaiverCasterLivePolicy.ShouldPoolSummonerAetherflow(
+                    var pooling = !SmnOption(XaiverSummonerQuickOption.SpendResources) && XaiverCasterLivePolicy.ShouldPoolSummonerAetherflow(
                         energyRecast, searingRecast, readyFor, observedPartyWindow);
                     var spender = actor.Level >= 92 ? First(To("Necrotize"),
                         IsAdjusted("Fester","Necrotize") ? To("Fester","Necrotize") : default) : To("Fester");
-                    var flowAction = summoner.HasAetherflowStacks
+                    var flowAction = SmnOption(XaiverSummonerQuickOption.NoAetherflow) ? default : summoner.HasAetherflowStacks
                         ? pooling ? default : Mode(To("Painflare"),spender)
                         : Mode(To("Energy Siphon"),To("Energy Drain"));
-                    choice = First(useSearing ? SmnSelf("Searing Light") : default, astral,
+                    var swiftWind = SmnOption(XaiverSummonerQuickOption.SwiftSlipstream) &&
+                        XaiverSummonerQuickPolicy.MaySwiftcast(true, Own(167), demiCurrentlyActive,
+                            PendingCastTime("Astral Flow", ["Slipstream"]), remaining, garudaFavor);
+                    var rubyAreaCast = area && SmnOption(XaiverSummonerQuickOption.SwiftIfrit)
+                        ? PendingCastTime("Precious Brilliance", rubyArea) : 0;
+                    var swiftFire = SmnOption(XaiverSummonerQuickOption.SwiftIfrit) && summoner.AttunementCount > 0 &&
+                        XaiverSummonerQuickPolicy.MaySwiftcast(true, Own(167), demiCurrentlyActive,
+                            rubyAreaCast > 0 ? rubyAreaCast : PendingCastTime("Gemshine", rubySingle),
+                            remaining, summoner.AttunementTimerRemaining / 1000f);
+                    choice = First(useSearing ? SmnSelf("Searing Light") : default,
+                        swiftWind || swiftFire ? SmnSelf("Swiftcast") : default, astral,
                         summoner.SummonTimerRemaining > 0 ? To("Enkindle Bahamut","Enkindle Phoenix","Enkindle Solar Bahamut") : default,
                         observedPartyWindow > 0 ? flowAction : default,
                         Own(3873) ? To("Searing Flash") : default, flowAction);
@@ -438,6 +510,8 @@ internal sealed class CasterAutoRotation : IRotation
 
             case 35:
                 var red = Plugin.JobGauges.Get<RDMGauge>();
+                var redOptions = Plugin.RedMageQuickOptions;
+                var noRedMelee = redOptions.Has(XaiverRedMageQuickOption.NoMelee);
                 var previous = m->Combo.Timer > 0 ? m->Combo.Action : 0;
                 bool Prev(string key) => RowMatches(key, previous);
                 var swordplay = Own(3875);
@@ -482,7 +556,7 @@ internal sealed class CasterAutoRotation : IRotation
                             var followup = To("Zwerchhau", "Enchanted Zwerchhau");
                             if (XaiverCasterLivePolicy.IsExactForm(followup.Name, "Enchanted Zwerchhau")) choice = followup;
                         }
-                        else if (XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana, targetDistance,
+                        else if (!noRedMelee && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana, targetDistance,
                             redMeleeArea, swordplay, actor.Level))
                         {
                             var starter = redMeleeArea ? To("Moulinet","Enchanted Moulinet") : To("Riposte","Enchanted Riposte");
@@ -530,25 +604,53 @@ internal sealed class CasterAutoRotation : IRotation
                     var paidComboReady = XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana,
                         targetDistance, redMeleeArea, level: actor.Level);
                     var swordplayRange = targetDistance <= (redMeleeArea ? 8 : 25);
-                    var prepareManafication = actor.Level >= 60 &&
-                        XaiverCasterLivePolicy.ShouldPrepareManafication(embolden.Valid, insideEmbolden, comboInProgress,
-                            swordplay, prefulgenceTime > 0, paidComboReady, swordplayRange);
+                    var prepareManafication = !noRedMelee && actor.Level >= 60 &&
+                        (XaiverCasterLivePolicy.ShouldPrepareManafication(embolden.Valid, insideEmbolden, comboInProgress,
+                            swordplay, prefulgenceTime > 0, paidComboReady, swordplayRange) ||
+                         redOptions.Has(XaiverRedMageQuickOption.SpendResources) &&
+                         XaiverRedMageQuickPolicy.MaySpendManafication(paidComboReady, comboInProgress,
+                            swordplay, prefulgenceTime > 0, swordplayRange));
                     var holdEmbolden = actor.Level >= 60 &&
                         XaiverCasterLivePolicy.ShouldHoldRedEmbolden(now - emboldenReadySince, comboInProgress,
                             paidComboReady, swordplay && swordplayRange);
                     var prefulgence = To("Manafication","Prefulgence");
                     if (prefulgence.Name != "Prefulgence") prefulgence = To("Prefulgence");
-                    choice = First(prepareManafication ? Around("Manafication") : default,
-                        !holdEmbolden ? embolden : default,
+                    var instantSetup = XaiverRedMageQuickPolicy.CanSetupInstant(comboInProgress, swordplay,
+                        Own(1249) || Own(167) || Own(1238), Own(3877));
+                    var acceleration = instantSetup && !redOptions.Has(XaiverRedMageQuickOption.NoAcceleration)
+                        ? Ready(m, Self, "Acceleration", stationary, [], charged: true) : default;
+                    // This is an optional first legal weave in the live pull, never a countdown sender.
+                    var opener = redOptions.Has(XaiverRedMageQuickOption.Opener) && redPullStartedAt >= 0 &&
+                        XaiverRedMageQuickPolicy.InOpener(now - redPullStartedAt, redOpenerSetupUsed);
+                    var swift = instantSetup && redOptions.Has(XaiverRedMageQuickOption.Swiftcast) &&
+                        (opener || !stationary || !acceleration.Valid) ? Around("Swiftcast") : default;
+                    var corps = !noRedMelee && redOptions.Has(XaiverRedMageQuickOption.Corps) &&
+                        XaiverRedMageQuickPolicy.MayCloseGap(targetDistance, stationary,
+                            (target.StatusFlags & StatusFlags.InCombat) != 0,
+                            XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana, 0, false,
+                                swordplay, actor.Level), redMeleeArea, comboInProgress)
+                        ? Ready(m, enemy, "Corps-a-corps", stationary, [], charged: true) : default;
+                    var flecheEnabled = !redOptions.Has(XaiverRedMageQuickOption.NoFleche);
+                    var openingInstant = opener && prefulgenceTime <= 0 && !Own(3876)
+                        ? First(acceleration, swift) : default;
+                    choice = First(openingInstant, prepareManafication ? Around("Manafication") : default,
+                        !holdEmbolden || noRedMelee ? embolden : default,
                         XaiverCasterLivePolicy.ShouldSpendPrefulgence(prefulgenceTime, insideEmbolden) ? prefulgence : default,
-                        Own(3876) ? To("Vice of Thorns") : default,
-                        !comboInProgress && !swordplay && !Own(1249) && !Own(1238) && !Own(3877) ? Around("Acceleration") : default,
-                        To("Fleche"), To("Contre Sixte"));
+                        Own(3876) ? To("Vice of Thorns") : default, corps, swift, acceleration,
+                        flecheEnabled ? To("Fleche") : default, flecheEnabled ? To("Contre Sixte") : default);
                 }
                 break;
 
             case 42:
                 var painter = Plugin.JobGauges.Get<PCTGauge>();
+                var picto = Plugin.PictomancerQuickOptions;
+                var pictoSwiftActive = Own(167);
+                if (pictoSwiftActive) pictoSwiftcastPendingUntil = 0;
+                if (pictoCombatObservedAt == 0) pictoCombatObservedAt = now;
+                var pictoOpener = picto.Has(XaiverPictomancerQuickOption.Opener) &&
+                    XaiverPictomancerQuickPolicy.PrepareOpener(now - pictoCombatObservedAt);
+                var spendAll = picto.Has(XaiverPictomancerQuickOption.SpendResources);
+                var spendPaint = spendAll || picto.Has(XaiverPictomancerQuickOption.SpendPaint);
                 Spell Motif(bool drawn, string museRoot, string? specificMuse, string motif, params string[] variants)
                 {
                     if (drawn) return default;
@@ -566,8 +668,21 @@ internal sealed class CasterAutoRotation : IRotation
                     var secondsToMuse = TimeToNextMuseCharge(m, actor.Level, museRoot, muse);
                     var castMilliseconds = ActionManager.GetAdjustedCastTime(ActionType.Action, draw.Row);
                     return XaiverCasterLivePolicy.CanDrawPictoMotif(stationary, Own(3685), Own(3688), castMilliseconds) &&
-                        XaiverCasterLivePolicy.ShouldDrawMotifForMuse(castMilliseconds, secondsToMuse) ? draw : default;
+                        (downtime || XaiverCasterLivePolicy.ShouldDrawMotifForMuse(castMilliseconds, secondsToMuse)) ? draw : default;
                 }
+                Spell Landscape() => Motif(painter.LandscapeMotifDrawn, "Scenic Muse", "Starry Muse",
+                    "Landscape Motif", "Starry Sky Motif");
+                Spell Creature() => Motif(painter.CreatureMotifDrawn, "Living Muse", null,
+                    "Creature Motif", "Pom Motif", "Wing Motif", "Claw Motif", "Maw Motif");
+                Spell Weapon() => Motif(painter.WeaponMotifDrawn, "Steel Muse", "Striking Muse",
+                    "Weapon Motif", "Hammer Motif");
+                if (downtime)
+                {
+                    if (!gcd || !picto.Has(XaiverPictomancerQuickOption.PaintDuringDowntime)) return;
+                    choice = First(Landscape(), Creature(), Weapon());
+                    break;
+                }
+
                 if (gcd)
                 {
                     var rainbow = Own(3679) ? To("Rainbow Drip") : default;
@@ -579,13 +694,30 @@ internal sealed class CasterAutoRotation : IRotation
                     var lateHyperphantasia = inks.Valid && XaiverCasterLivePolicy.ShouldProtectPictoHyperphantasia(
                         Math.Min(OwnTime(3685), OwnTime(3688)), Own(3689), OwnTime(3680),
                         ActionManager.GetAdjustedCastTime(ActionType.Action, inks.Row));
-                    choice = First(To("Star Prism"), rainbow, lateHyperphantasia ? inks : default,
-                        To("Hammer Stamp","Hammer Brush","Polishing Hammer"),
-                        painter.Paint >= 5 || !stationary ? First(To("Comet in Black"),To("Holy in White")) : To("Comet in Black"));
+                    var hammer = To("Hammer Stamp","Hammer Brush","Polishing Hammer");
+                    var hammerFirst = XaiverPictomancerQuickPolicy.PreferHammerNow(
+                        picto.Has(XaiverPictomancerQuickOption.QuickHammer), rainbow.Valid, OwnTime(3679),
+                        ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f);
+                    var paint = (spendPaint && painter.Paint > 0 || painter.Paint >= 5 || !stationary)
+                        ? First(To("Comet in Black"), To("Holy in White")) : To("Comet in Black");
+                    var swiftLandscape = picto.Has(XaiverPictomancerQuickOption.SwiftLandscape) && pictoSwiftActive
+                        ? Landscape() : default;
+                    if (swiftLandscape.Valid && ActionManager.GetAdjustedCastTime(ActionType.Action, swiftLandscape.Row) != 0)
+                        swiftLandscape = default;
+                    var preferPicture = pictoOpener || picto.Has(XaiverPictomancerQuickOption.ImmediateLandscape |
+                        XaiverPictomancerQuickOption.ImmediateCreature | XaiverPictomancerQuickOption.ImmediateWeapon);
+                    choice = First(To("Star Prism"), !hammerFirst ? rainbow : default,
+                        lateHyperphantasia ? inks : default, hammerFirst ? hammer : default, rainbow,
+                        swiftLandscape, preferPicture && hammer.Valid && OwnTime(3680) is > 0 and <= 5 ? hammer : default,
+                        preferPicture && painter.Paint >= 5 ? paint : default);
+                    if (!choice.Valid && preferPicture && !Own(3685) && !Own(3688))
+                        choice = First(
+                            pictoOpener || picto.Has(XaiverPictomancerQuickOption.ImmediateLandscape) ? Landscape() : default,
+                            picto.Has(XaiverPictomancerQuickOption.ImmediateCreature) ? Creature() : default,
+                            picto.Has(XaiverPictomancerQuickOption.ImmediateWeapon) ? Weapon() : default);
                     if (!choice.Valid)
-                        choice = First(Motif(painter.WeaponMotifDrawn, "Steel Muse", "Striking Muse", "Weapon Motif","Hammer Motif"),
-                            Motif(painter.LandscapeMotifDrawn, "Scenic Muse", "Starry Muse", "Landscape Motif","Starry Sky Motif"),
-                            Motif(painter.CreatureMotifDrawn, "Living Muse", null, "Creature Motif","Pom Motif","Wing Motif","Claw Motif","Maw Motif"));
+                        choice = First(spendPaint && !Own(3688) ? paint : default, hammer, paint);
+                    if (!choice.Valid) choice = First(Weapon(), Landscape(), Creature());
                     if (!choice.Valid) choice = inks;
                 }
                 else
@@ -607,20 +739,32 @@ internal sealed class CasterAutoRotation : IRotation
                         var nextCharge = XaiverCasterLivePolicy.ReadNextMuseCharge(maximum,
                             m->GetRecastTime(ActionType.Action, striking.Row), m->GetRecastTimeElapsed(ActionType.Action, striking.Row),
                             charges);
-                        if (XaiverCasterLivePolicy.ShouldHoldStrikingForStarry(EnabledRecast("Starry Muse"),
+                        if (!spendAll && XaiverCasterLivePolicy.ShouldHoldStrikingForStarry(EnabledRecast("Starry Muse"),
                             charges, maximum, nextCharge))
                             striking = default;
                     }
-                    choice = First(starry, striking, creature,
-                    painter.MooglePortraitReady ? To("Mog of the Ages") : default,
-                    painter.MadeenPortraitReady ? To("Retribution of the Madeen") : default,
-                    XaiverCasterLivePolicy.CanSpendSubtractivePalette(painter.PalleteGauge, Own(3690), Own(3674), Own(3691))
-                        ? Around("Subtractive Palette") : default);
+                    var swift = default(Spell);
+                    if (now >= pictoSwiftcastPendingUntil && rows.TryGetValue("Landscape Motif", out var skyRoot) &&
+                        rows.TryGetValue("Starry Sky Motif", out var skyRow) && m->GetAdjustedActionId(skyRoot) == skyRow &&
+                        Plugin.AllowsSkill(skyRoot, skyRow) &&
+                        XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(
+                            picto.Has(XaiverPictomancerQuickOption.SwiftLandscape), painter.LandscapeMotifDrawn,
+                            pictoSwiftActive, Own(3685), Own(3688),
+                            TimeToNextMuseCharge(m, actor.Level, "Scenic Muse", "Starry Muse"), remaining))
+                        swift = Around("Swiftcast");
+                    var subtractive = !picto.Has(XaiverPictomancerQuickOption.NoSubtractive) &&
+                        XaiverCasterLivePolicy.CanSpendSubtractivePalette(painter.PalleteGauge, Own(3690), Own(3674), Own(3691))
+                        ? Around("Subtractive Palette") : default;
+                    var prioritySubtractive = XaiverPictomancerQuickPolicy.PrioritizeSubtractive(
+                        picto, painter.PalleteGauge, Own(3690), Own(3674), Own(3691)) ? subtractive : default;
+                    choice = First(starry, swift, prioritySubtractive, striking, creature,
+                        painter.MooglePortraitReady ? To("Mog of the Ages") : default,
+                        painter.MadeenPortraitReady ? To("Retribution of the Madeen") : default, subtractive);
                 }
                 break;
         }
 
-        if (XaiverMpRecovery.MayUseLucid(job, actor.Level, actor.CurrentMp,
+        if (!downtime && XaiverMpRecovery.MayUseLucid(job, actor.Level, actor.CurrentMp,
                 Plugin.Condition[ConditionFlag.InCombat],
                 Own(XaiverMpRecovery.LucidStatus), job == 25 && Plugin.JobGauges.Get<BLMGauge>().InAstralFire,
                 gcd, weave, protectPlannedAction: gcd && choice.Valid))
@@ -645,6 +789,8 @@ internal sealed class CasterAutoRotation : IRotation
         var offGcd = weave || choice.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : 600);
         if (choice.Name == "Summon Carbuncle") lastCarbuncleAt = now;
+        if (job == 42 && choice.Name == "Swiftcast") pictoSwiftcastPendingUntil = now + 1400;
+        if (job == 35 && choice.Name is ("Acceleration" or "Swiftcast")) redOpenerSetupUsed = true;
         if (weave) weavesUsed++;
         else if (!offGcd)
         {

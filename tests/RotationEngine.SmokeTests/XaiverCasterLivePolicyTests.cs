@@ -6,6 +6,23 @@ internal static class XaiverCasterLivePolicyTests
 {
     internal static void Run()
     {
+        var smn = XaiverSummonerQuickPolicy.Toggle(XaiverSummonerQuickOption.PreferGaruda |
+            XaiverSummonerQuickOption.SpendResources, XaiverSummonerQuickOption.PreferIfrit);
+        if (smn.HasFlag(XaiverSummonerQuickOption.PreferGaruda) ||
+            !smn.HasFlag(XaiverSummonerQuickOption.SpendResources) ||
+            XaiverSummonerQuickPolicy.PreferredPrimal(smn) != XaiverSummonerPrimal.Ifrit ||
+            XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(XaiverSummonerQuickOption.None, 1, true) ||
+            !XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(XaiverSummonerQuickOption.CrimsonCyclone, 3, true) ||
+            XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(XaiverSummonerQuickOption.CrimsonCyclone, 3.1f, true) ||
+            XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(
+                XaiverSummonerQuickOption.CrimsonCyclone | XaiverSummonerQuickOption.NoCrimsonGapCloser, 1, true) ||
+            !XaiverSummonerQuickPolicy.MaySwiftcast(true, false, false, 3000, 1, 3) ||
+            XaiverSummonerQuickPolicy.MaySwiftcast(true, true, false, 3000, 1, 3) ||
+            XaiverSummonerQuickPolicy.MaySwiftcast(true, false, false, 3000, 1, 1.19f) ||
+            XaiverSummonerQuickPolicy.MaySwiftcast(true, false, true, 3000, 1, 3))
+            throw new Exception("Summoner preference toggles must preserve native casting, target, and movement guards.");
+
+
         foreach (var (level, single, area, trance) in new (uint, string, string?, string?)[]
         {
             (1, "Ruin", null, null),
@@ -60,6 +77,22 @@ internal static class XaiverCasterLivePolicyTests
         if (XaiverCasterLivePolicy.CanBeginCast(2500, false) || !XaiverCasterLivePolicy.CanBeginCast(0, false) ||
             !XaiverCasterLivePolicy.CanBeginCast(2500, true) || XaiverCasterLivePolicy.CanBeginCast(-1, true))
             throw new Exception("Caster moving/invalid readiness was not rejected.");
+        if (!XaiverRedMageQuickPolicy.MayCloseGap(10, true, true, true, false, false) ||
+            XaiverRedMageQuickPolicy.MayCloseGap(3, true, true, true, false, false) ||
+            XaiverRedMageQuickPolicy.MayCloseGap(15.1f, true, true, true, false, false) ||
+            XaiverRedMageQuickPolicy.MayCloseGap(10, false, true, true, false, false) ||
+            XaiverRedMageQuickPolicy.MayCloseGap(10, true, false, true, false, false) ||
+            XaiverRedMageQuickPolicy.MayCloseGap(10, true, true, true, true, false) ||
+            XaiverRedMageQuickPolicy.MayCloseGap(10, true, true, true, false, true) ||
+            !XaiverRedMageQuickPolicy.InOpener(8000, false) ||
+            XaiverRedMageQuickPolicy.InOpener(8001, false) ||
+            XaiverRedMageQuickPolicy.InOpener(1000, true) ||
+            XaiverRedMageQuickPolicy.CanSetupInstant(false, false, true, false) ||
+            !XaiverRedMageQuickPolicy.CanSetupInstant(false, false, false, false) ||
+            XaiverRedMageQuickPolicy.MaySpendManafication(true, false, false, false, true) ||
+            !XaiverRedMageQuickPolicy.MaySpendManafication(false, false, false, false, true))
+            throw new Exception("Red Mage quick toggles must leave existing procs, targets and combo ownership intact.");
+
         if (!XaiverCasterLivePolicy.CanBeginRedMelee(50, 50, 3) ||
             XaiverCasterLivePolicy.CanBeginRedMelee(50, 50, 3.1f) ||
             XaiverCasterLivePolicy.CanBeginRedMelee(49, 50, 0) ||
@@ -230,6 +263,23 @@ internal static class XaiverCasterLivePolicyTests
             !XaiverCasterLivePolicy.CanSpendBlackFireParadox(90, 2400, 0, 0) ||
             XaiverCasterLivePolicy.CanSpendBlackFireParadox(89, 10000, 3, 0))
             throw new Exception("Spend Paradox only with a budget for the remaining Fire IVs and Despair.");
+        if (!XaiverPictomancerQuickPolicy.PrepareOpener(15000) ||
+            XaiverPictomancerQuickPolicy.PrepareOpener(15001) ||
+            !XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, false, false, false, .8f, 1.2f) ||
+            XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, true, false, false, false, .8f, 1.2f) ||
+            XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, true, false, false, .8f, 1.2f) ||
+            XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, false, true, false, .8f, 1.2f) ||
+            XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, false, false, true, .8f, 1.2f) ||
+            XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, false, false, false, null, 1.2f) ||
+            XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, false, false, false, .8f, 1.19f) ||
+            !XaiverPictomancerQuickPolicy.PreferHammerNow(true, true, 3, 2.5f) ||
+            XaiverPictomancerQuickPolicy.PreferHammerNow(true, true, 2.7f, 2.5f) ||
+            !XaiverPictomancerQuickPolicy.PrioritizeSubtractive(XaiverPictomancerQuickOption.SpendPalette, 50, false, false, false) ||
+            XaiverPictomancerQuickPolicy.PrioritizeSubtractive(XaiverPictomancerQuickOption.SpendPalette |
+                XaiverPictomancerQuickOption.NoSubtractive, 50, false, false, false) ||
+            XaiverPictomancerQuickPolicy.PrioritizeSubtractive(XaiverPictomancerQuickOption.SpendResources, 80, false, true, false))
+            throw new Exception("Picto controls must honor empty canvases, native weave timing, and pending paint statuses.");
+
         if (!XaiverCasterLivePolicy.ShouldProtectPictoHyperphantasia(7.5f, true, 10, 1100) ||
             !XaiverCasterLivePolicy.ShouldProtectPictoHyperphantasia(1, true, 0, 750) ||
             XaiverCasterLivePolicy.ShouldProtectPictoHyperphantasia(1, true, 0, 1100) ||

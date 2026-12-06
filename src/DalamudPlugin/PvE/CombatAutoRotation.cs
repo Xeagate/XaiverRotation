@@ -468,6 +468,10 @@ internal sealed class CombatAutoRotation
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.TargetUnavailable);
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
             if (supportSession) activeRotation?.Update(actor, null);
+            else if (session.Job == 42 && activeRotation == caster &&
+                Plugin.PictomancerQuickOptions.Has(XaiverPictomancerQuickOption.PaintDuringDowntime) &&
+                Plugin.ObjectTable.SearchById(session.Target) is IBattleNpc { CurrentHp: > 0, IsTargetable: false } previous)
+                caster.Update(actor, previous, downtime: true);
             return;
         }
         if (waitingForTarget || session.Target != target.GameObjectId)

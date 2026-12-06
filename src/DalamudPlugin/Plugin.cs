@@ -105,6 +105,20 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverSamuraiQuickOption SamuraiQuickOptions =>
         skillConfiguration?.SamuraiQuickOptions ?? XaiverSamuraiQuickOption.None;
 
+    internal static XaiverBardQuickOption BardQuickOptions =>
+        skillConfiguration?.BardQuickOptions ?? XaiverBardQuickPolicy.Defaults;
+    internal static XaiverDancerQuickOption DancerQuickOptions =>
+        skillConfiguration?.DancerQuickOptions ?? XaiverDancerQuickOption.None;
+    internal static XaiverSummonerQuickOption SummonerQuickOptions =>
+        skillConfiguration?.SummonerQuickOptions ?? XaiverSummonerQuickOption.NoCrimsonGapCloser;
+    internal static XaiverPictomancerQuickOption PictomancerQuickOptions =>
+        skillConfiguration?.PictomancerQuickOptions ?? XaiverPictomancerQuickOption.None;
+    internal static XaiverRedMageQuickOption RedMageQuickOptions =>
+        skillConfiguration?.RedMageQuickOptions ?? XaiverRedMageQuickOption.None;
+
+    internal static XaiverViperQuickOption ViperQuickOptions =>
+        skillConfiguration?.ViperQuickOptions ?? XaiverViperQuickOption.None;
+
     internal static bool AllowsSkill(uint row, uint adjusted = 0, bool automaticBurst = true)
     {
         var disabled = skillConfiguration?.DisabledSkillsByJob;

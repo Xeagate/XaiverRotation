@@ -37,6 +37,17 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn("Plugin.AllowsSkill(BarrelStabilizerRow, row)", adapter)
         self.assertIn("configuration.MachinistQuickOptions = XaiverMachinistLivePolicy.Toggle", ui)
 
+    def test_pve_job_options_use_shared_grid_and_global_120_label(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        self.assertIn('AddOption(XaiverJobCombatOption.HoldBurst, "120爆發"', ui)
+        self.assertNotIn('"自動爆發"', ui)
+        for job, option in (("Bard", "AutoPaean"), ("Dancer", "ForceStandardFinish"),
+                            ("Summoner", "SwiftSlipstream"), ("RedMage", "Corps"),
+                            ("Pictomancer", "QuickHammer"), ("Viper", "NoReawaken")):
+            self.assertIn(f"else if (row == {job})", ui)
+            self.assertIn(f"Add{('Pct' if job == 'Pictomancer' else job)}(Xaiver{job}QuickOption.{option}", ui)
+        self.assertIn("set(toggle(prior, flag))", ui)
+
     def test_auto_form_shift_is_shared_and_sent_only_as_self_preparation(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         runner = (ROOT / "PvE/CombatAutoRotation.cs").read_text(encoding="utf-8")

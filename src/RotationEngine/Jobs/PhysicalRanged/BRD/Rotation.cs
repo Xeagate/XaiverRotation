@@ -44,7 +44,9 @@ public static partial class XaiverRangedRotation
                 gcd = XaiverBardAction.ResonantArrow;
             else if (ready.Contains(XaiverBardAction.RadiantEncore))
                 gcd = XaiverBardAction.RadiantEncore;
-            else if (!areaMode && maintenance is { TargetWillLiveForDots: true, OwnPoisonSeconds: double poison, OwnWindSeconds: double wind })
+            else if (maintenance?.ClearHawksEye == true)
+                gcd = SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc);
+            if (gcd == XaiverBardAction.None && !areaMode && maintenance is { TargetWillLiveForDots: true, OwnPoisonSeconds: double poison, OwnWindSeconds: double wind })
                 gcd = SelectDot(ready, poison, wind);
 
             if (gcd == XaiverBardAction.None)
@@ -88,7 +90,7 @@ public static partial class XaiverRangedRotation
                     offGcd = charge;
                 else if (ready.Contains(XaiverBardAction.Sidewinder))
                     offGcd = XaiverBardAction.Sidewinder;
-                else if (burstWindow)
+                else if (burstWindow || maintenance?.SpendUnpooledCharges == true)
                     offGcd = charge;
             }
         }

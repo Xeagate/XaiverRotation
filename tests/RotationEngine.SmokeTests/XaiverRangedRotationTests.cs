@@ -6,6 +6,21 @@ internal static class XaiverRangedRotationTests
 {
     public static void Run()
     {
+        var quickReady = new HashSet<XaiverBardAction>
+        {
+            XaiverBardAction.WindBite, XaiverBardAction.SingleProc, XaiverBardAction.SingleCharge
+        };
+        var quick = new XaiverBardMaintenance(0, 0, true, ClearHawksEye: true, SpendUnpooledCharges: true);
+        var enabled = XaiverRangedRotation.EvaluateBard(true, true, false, true, true, false, 0, 0, false, quickReady, quick);
+        var disabled = XaiverRangedRotation.EvaluateBard(true, true, false, true, true, false, 0, 0, false, quickReady,
+            quick with { ClearHawksEye = false, SpendUnpooledCharges = false });
+        if (enabled.Gcd != XaiverBardAction.SingleProc || enabled.OffGcd != XaiverBardAction.SingleCharge ||
+            disabled.Gcd != XaiverBardAction.WindBite || disabled.OffGcd != XaiverBardAction.None ||
+            !XaiverBardQuickPolicy.BenefitsFromMinne(50, 100) || XaiverBardQuickPolicy.BenefitsFromMinne(51, 100) ||
+            XaiverBardQuickPolicy.BenefitsFromMinne(0, 100) || !XaiverBardQuickPolicy.CanCleanse(true, 2) ||
+            XaiverBardQuickPolicy.CanCleanse(true, 1.2f) || XaiverBardQuickPolicy.CanCleanse(false, 20))
+            throw new Exception("Bard quick controls must honor proc, charges, low HP and dispel eligibility.");
+
         var bardReady = new HashSet<XaiverBardAction>
         {
             XaiverBardAction.ApexArrow, XaiverBardAction.SingleProc, XaiverBardAction.AreaProc,
@@ -41,6 +56,34 @@ internal static class XaiverRangedRotationTests
             true, 100, 3, true, bardReady);
         if (bardLocked.Gcd != XaiverBardAction.None || bardLocked.OffGcd != XaiverBardAction.None)
             throw new Exception("BRD ignored GCD and weave availability.");
+
+        var dancerQuickReady = new HashSet<XaiverDancerAction>
+        {
+            XaiverDancerAction.StandardStep, XaiverDancerAction.TechnicalStep, XaiverDancerAction.SaberDance,
+            XaiverDancerAction.FanDance, XaiverDancerAction.SingleCombo
+        };
+        XaiverRangedPlan<XaiverDancerAction> Quick(XaiverDancerQuickOption option,
+            bool technical = true, bool opening = false, XaiverDancerTiming? timing = null, bool gcd = true, int esprit = 55) =>
+            XaiverRangedRotation.EvaluateDancer(true, true, false, gcd, !gcd, false, esprit, 2,
+                false, XaiverDancerAction.None, dancerQuickReady, technical, timing, option, opening);
+        var quickMissingStandard = new XaiverDancerTiming(StandardFinishMissingBeforeBurst: true);
+        if (Quick(XaiverDancerQuickOption.Opener, technical: false, opening: true, timing: quickMissingStandard, esprit: 90).Gcd != XaiverDancerAction.StandardStep ||
+            Quick(XaiverDancerQuickOption.PreferTechnical, timing: quickMissingStandard).Gcd != XaiverDancerAction.TechnicalStep ||
+            Quick(XaiverDancerQuickOption.ForceTechnical, technical: false).Gcd == XaiverDancerAction.TechnicalStep ||
+            Quick(XaiverDancerQuickOption.NoStandard, technical: false).Gcd == XaiverDancerAction.StandardStep ||
+            Quick(XaiverDancerQuickOption.ForceStandard | XaiverDancerQuickOption.SpendResources, technical: false).Gcd != XaiverDancerAction.StandardStep ||
+            Quick(XaiverDancerQuickOption.SpendResources, technical: false).Gcd != XaiverDancerAction.SaberDance ||
+            Quick(XaiverDancerQuickOption.SpendResources, gcd: false).OffGcd != XaiverDancerAction.FanDance ||
+            Quick(XaiverDancerQuickOption.NoFanDance | XaiverDancerQuickOption.SpendResources, gcd: false).OffGcd != XaiverDancerAction.None ||
+            XaiverDancerQuickPolicy.Toggle(XaiverDancerQuickOption.NoStandard, XaiverDancerQuickOption.ForceStandardFinish)
+                != XaiverDancerQuickOption.ForceStandardFinish ||
+            !XaiverDancerQuickPolicy.InOpener(12_000) || XaiverDancerQuickPolicy.InOpener(12_001))
+            throw new Exception("Dancer quick preferences must preserve native readiness, resource costs, and the 120 toggle.");
+        dancerQuickReady.Add(XaiverDancerAction.FinishingMove);
+        if (Quick(XaiverDancerQuickOption.ForceStandardFinish | XaiverDancerQuickOption.SpendResources, technical: false).Gcd
+                != XaiverDancerAction.FinishingMove ||
+            Quick(XaiverDancerQuickOption.NoStandard, technical: false).Gcd != XaiverDancerAction.SingleCombo)
+            throw new Exception("Forced Standard Finish requires a real follow-up; disabling Standard declines new dances.");
 
         var dancerReady = new HashSet<XaiverDancerAction>
         {

@@ -6,6 +6,18 @@ internal static class XaiverViperPolicyTests
 {
     public static void Run()
     {
+        if (!XaiverViperQuickPolicy.PreferOpeningVice(true, 12_000, false, 6, 6, 0) ||
+            XaiverViperQuickPolicy.PreferOpeningVice(true, 12_001, false, 6, 6, 0) ||
+            XaiverViperQuickPolicy.PreferOpeningVice(true, -1, false, 6, 6, 0) ||
+            XaiverViperQuickPolicy.PreferOpeningVice(true, 8_000, true, 6, 6, 0) ||
+            XaiverViperQuickPolicy.PreferOpeningVice(true, 8_000, false, 6, 6, 10))
+            throw new Exception("The optional Vice opener must not restart or spend a ready free Reawaken.");
+        if (!XaiverViperQuickPolicy.MayDumpCoils(true, 1, 3, 6, 6, 0, null) ||
+            !XaiverViperQuickPolicy.MayDumpCoils(true, 1, 2, 6, 6, 0, 20) ||
+            XaiverViperQuickPolicy.MayDumpCoils(true, 1, 3, 6, 6, 0, 5) ||
+            XaiverViperQuickPolicy.MayDumpCoils(true, 1, 3, 6, 6, 7, 20) ||
+            XaiverViperQuickPolicy.MayDumpCoils(false, 1, 3, 6, 6, 0, 20))
+            throw new Exception("The optional coil dump must preserve upkeep and impending burst.");
         var generations = new[] { "First Generation", "Second Generation", "Third Generation", "Fourth Generation" };
         for (var i = 0; i < generations.Length; i++)
         {

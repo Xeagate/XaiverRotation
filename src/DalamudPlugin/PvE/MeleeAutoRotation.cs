@@ -16,7 +16,13 @@ internal sealed class MeleeAutoRotation : IRotation
 {
     bool IRotation.Halted => IsHalted;
 
-    bool IRotation.Start(XaiverRotationActivation activation) => Start(activation.Job, activation.Area);
+    bool IRotation.Start(XaiverRotationActivation activation)
+    {
+        var started = Start(activation.Job, activation.Area);
+        if (started && activation.Job == 41)
+            viperOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
+        return started;
+    }
 
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)
     {
@@ -80,6 +86,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private uint viperLastFollowupId;
     private long viperFollowupSince, viperLastFollowupAt, viperLateWindowSince;
     private bool viperLateRecoveryUsed;
+    private long viperOpenedAt;
+    private bool viperUsedOpeningVice;
     private long trueNorthPendingUntil;
     private int reaperReapedAtStack, reaperSpentAtStack;
     private int reaperRecoveryAttemptedAtStack;
@@ -172,6 +180,8 @@ internal sealed class MeleeAutoRotation : IRotation
         viperLastFollowupId = 0;
         viperFollowupSince = viperLastFollowupAt = viperLateWindowSince = 0;
         viperLateRecoveryUsed = false;
+        viperOpenedAt = -1;
+        viperUsedOpeningVice = false;
         trueNorthPendingUntil = 0;
         reaperReapedAtStack = reaperSpentAtStack = 0;
         reaperRecoveryAttemptedAtStack = 0;
@@ -1402,6 +1412,12 @@ internal sealed class MeleeAutoRotation : IRotation
 
             case 41: // Viper: native gauge stage and exact PvE morph are both required.
                 var viper = Plugin.JobGauges.Get<VPRGauge>();
+                var viperOptions = Plugin.ViperQuickOptions;
+                var useViperSnap = !viperOptions.Has(XaiverViperQuickOption.NoSnap);
+                var useViperFury = !viperOptions.Has(XaiverViperQuickOption.NoFury);
+                var useViperIre = !viperOptions.Has(XaiverViperQuickOption.NoIre);
+                var useViperReawaken = !viperOptions.Has(XaiverViperQuickOption.NoReawaken);
+                var useViperVice = !viperOptions.Has(XaiverViperQuickOption.NoVice);
                 var viperStage = (byte)viper.SerpentCombo;
                 if (viperStage != viperFollowupStage)
                 {
@@ -1427,7 +1443,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 var useAoeButtons = area && hasAoeButtons;
                 var hunterRoute = useAoeButtons ? "Hunter's Bite" : "Hunter's Sting";
                 var swiftRoute = useAoeButtons ? "Swiftskin's Bite" : "Swiftskin's Sting";
-                var ireCooldown = CooldownLeft("Serpent's Ire");
+                var ireCooldown = useViperIre ? CooldownLeft("Serpent's Ire") : null;
 
                 bool HasPosition(string? name) => XaiverViperProcPolicy.Positional(name) switch
                 {
@@ -1524,30 +1540,44 @@ internal sealed class MeleeAutoRotation : IRotation
                     return useAoeButtons ? First(preferred, alternate) : preferred;
                 }
 
-                ActionChoice ViperBeforeBasic()
+                ActionChoice TryNewVice()
                 {
-                    if (inVice || reawakened) return default;
-                    if (XaiverViperProcPolicy.HasSafeReawakenWindow(
-                        viper.SerpentOffering, viperFree, ireCooldown, Enabled("Serpent's Ire"),
-                        Enabled(hunterRoute) ? hunters : null, Enabled(swiftRoute) ? swift : null,
-                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f))
-                    {
-                        var awaken = ViperWeapon("Reawaken", Self);
-                        if (awaken.IsValid) return awaken;
-                    }
-                    if (XaiverViperProcPolicy.ShouldSpendViperCoil(viper.RattlingCoilStacks, coilCap,
-                        hunters, swift, viperFree, ireCooldown))
-                    {
-                        var fury = ViperWeapon("Uncoiled Fury", enemy);
-                        if (fury.IsValid) return fury;
-                    }
-                    if (!XaiverMeleeLivePolicy.CanStartViperVice(inVice, viper.SerpentOffering, viper.RattlingCoilStacks, coilCap) ||
+                    if (!useViperVice ||
+                        !XaiverMeleeLivePolicy.CanStartViperVice(inVice, viper.SerpentOffering, viper.RattlingCoilStacks, coilCap) ||
                         !XaiverViperProcPolicy.CanInsertVice(m->Combo.Timer, swift)) return default;
                     bool aoeVice = area && Enabled("Vicepit");
                     var root = Resolve(m, aoeVice ? "Vicepit" : "Vicewinder", []);
                     var on = aoeVice ? Self : enemy;
                     return root.IsValid && m->GetCurrentCharges(root.Id) > 0 &&
                         m->GetActionStatus(ActionType.Action, root.Id, on, false) == 0 ? root with { Target = on } : default;
+                }
+
+                ActionChoice ViperBeforeBasic()
+                {
+                    if (inVice || reawakened) return default;
+                    if (XaiverViperQuickPolicy.PreferOpeningVice(viperOptions.Has(XaiverViperQuickOption.Opener),
+                        viperOpenedAt < 0 ? -1 : now - viperOpenedAt, viperUsedOpeningVice, hunters, swift, viperFree))
+                    {
+                        var openingVice = TryNewVice();
+                        if (openingVice.IsValid) return openingVice;
+                    }
+                    if (useViperReawaken && XaiverViperProcPolicy.HasSafeReawakenWindow(
+                        viper.SerpentOffering, viperFree, ireCooldown, useViperIre && Enabled("Serpent's Ire"),
+                        Enabled(hunterRoute) ? hunters : null, Enabled(swiftRoute) ? swift : null,
+                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f))
+                    {
+                        var awaken = ViperWeapon("Reawaken", Self);
+                        if (awaken.IsValid) return awaken;
+                    }
+                    if (useViperFury && (XaiverViperProcPolicy.ShouldSpendViperCoil(viper.RattlingCoilStacks, coilCap,
+                        hunters, swift, viperFree, ireCooldown) || XaiverViperQuickPolicy.MayDumpCoils(
+                        viperOptions.Has(XaiverViperQuickOption.SpendResources), viper.RattlingCoilStacks,
+                        coilCap, hunters, swift, viperFree, ireCooldown)))
+                    {
+                        var fury = ViperWeapon("Uncoiled Fury", enemy);
+                        if (fury.IsValid) return fury;
+                    }
+                    return TryNewVice();
                 }
 
                 var followup = near || viperStage == 9 ? ViperFollowup() : default;
@@ -1575,8 +1605,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     {
                         if (engaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice, reawakened,
                             viper.AnguineTribute, viperStage))
-                            action = First(viper.RattlingCoilStacks > 0 ? Target("Uncoiled Fury") : default,
-                                Target("Writhing Snap"));
+                            action = First(useViperFury && viper.RattlingCoilStacks > 0 ? Target("Uncoiled Fury") : default,
+                                useViperSnap ? Target("Writhing Snap") : default);
                         break;
                     }
                     if (viper.AnguineTribute > 0)
@@ -1605,7 +1635,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     // Never take a slot reserved for an active Twin/Tail proc or Reawaken.
                     var upcoming = viperStage == 0 && !reawakened && viper.AnguineTribute == 0
                         ? inVice ? ViperViceFollowup() : First(ViperBeforeBasic(), PlanViperBasic()) : default;
-                    var ire = XaiverMeleeLivePolicy.CanUseViperSerpentIre(viper.RattlingCoilStacks, coilCap,
+                    PreviewPosition(upcoming);
+                    var ire = useViperIre && XaiverMeleeLivePolicy.CanUseViperSerpentIre(viper.RattlingCoilStacks, coilCap,
                         Enabled("Uncoiled Fury"), reawakened || viper.AnguineTribute > 0, viperFree > 0)
                         ? Around("Serpent's Ire") : default;
                     action = First(followup, TrueNorthFor(upcoming), ire);
@@ -1668,6 +1699,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskillAt = now;
                 if (viperTiming)
                 {
+                    if (action.Name is "Vicewinder" or "Vicepit") viperUsedOpeningVice = true;
                     viperLastWeaponskillTarget = enemy;
                     viperUsedTwinLanes = 0;
                     viperLastTwinAt = 0;
