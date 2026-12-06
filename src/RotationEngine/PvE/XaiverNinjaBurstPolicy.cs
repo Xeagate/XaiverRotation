@@ -6,6 +6,7 @@ public static class XaiverNinjaBurstPolicy
     public const int PollMilliseconds = 30;
     public const int AfterInputMilliseconds = 90;
     public const int AfterNinjutsuMilliseconds = 90;
+    public const float KassatsuDurationSeconds = 15;
 
     // Opening thresholds are measured from combat start, never from plugin enable or revival.
     public static bool OpeningDelay(long encounterStartedAt, long now, bool openerEnabled, int milliseconds) =>
@@ -27,9 +28,10 @@ public static class XaiverNinjaBurstPolicy
     public static bool IsNinjutsuGcd(uint row) => row is 2265 or 2266 or 2267 or 2269 or 2270 or 2271 or
         16491 or 16492 or 18873 or 18875 or 18876 or 18877 or 18880 or 18881;
 
-    public static bool CanUseKassatsu(bool canAlignStrike, bool shadowWalkerForTarget, float burstRemaining,
-        float? strikeRecast = 0) =>
-        !canAlignStrike || burstRemaining > 2.5f || shadowWalkerForTarget && strikeRecast is >= 0 and <= 5;
+    // Activating the 60-second ability is separate from spending the enhanced mudra.
+    // Shadow Walker, vulnerability and paid-mudra charges must not delay this activation.
+    public static bool CanStartKassatsu(bool safeWeave, bool enabled, bool active, bool pending) =>
+        safeWeave && enabled && !active && !pending;
 
     public static XaiverMudraRoute? PoweredRoute(bool area, int level, Func<XaiverMudraRoute, bool> allowed)
     {
@@ -46,7 +48,7 @@ public static class XaiverNinjaBurstPolicy
     }
 
     public static bool MayPrepareShadowWithKassatsu(float kassatsu, float shadow, float burst, float? strikeRecast) =>
-        float.IsFinite(kassatsu) && kassatsu is >= 2.8f and <= 30.5f &&
+        float.IsFinite(kassatsu) && kassatsu is >= 2.8f and <= KassatsuDurationSeconds + .5f &&
         shadow == 0 && burst == 0 && strikeRecast is >= 0 and <= 10;
 
     public static bool ShouldUseRaijuBeforeMudra(XaiverMudraRoute route, int raijuStacks,

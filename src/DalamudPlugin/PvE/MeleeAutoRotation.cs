@@ -981,15 +981,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     kassatsuRouteEnabled && XaiverNinjaBurstPolicy.ShouldSpendKassatsu(
                         kassatsuSeconds, ninjaBurst, trick.IsValid && shadowForTarget && near,
                         trickRecastActive ? trickLeft : 0, ninjaGcd));
-                var kassatsuWindow = XaiverNinjaBurstPolicy.CanUseKassatsu(canAlignStrike, shadowForTarget,
-                    ninjaBurst, trickRecastActive ? trickLeft : 0);
-                var kassatsu = XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(mudraPressure, ninjaBurst,
-                        shadowForTarget, trickRecastActive ? trickLeft : 0) &&
-                    !kassatsuActive && !kassatsuPending && kassatsuCanAutoStart && kassatsuWindow &&
-                    distance <= XaiverNinjaTenChiJin.MaxTargetDistance ? Around("Kassatsu") : default;
+                var kassatsu = XaiverNinjaBurstPolicy.CanStartKassatsu(weave, kassatsuCanAutoStart,
+                        kassatsuActive, kassatsuPending) && distance <= XaiverNinjaTenChiJin.MaxTargetDistance
+                    ? Around("Kassatsu") : default;
                 var holdTcjForKassatsu = XaiverNinjaTenChiJin.HoldForKassatsu(
-                    kassatsuCanAutoStart && kassatsuWindow, kassatsu.IsValid, kassatsuPending,
-                    kassatsuActive, CooldownLeft("Kassatsu"));
+                    kassatsuCanAutoStart, kassatsu.IsValid, kassatsuPending, kassatsuActive, CooldownLeft("Kassatsu"));
                 var useTcjArea = area && distance <= XaiverNinjaTenChiJin.DotonDistance &&
                     Remaining(XaiverNinjaTenChiJin.DotonStatus) <= 0 && CanTenChiJinRoute(true);
                 selectedTcjArea = useTcjArea;
@@ -1010,7 +1006,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (finishTcj.Name != "Tenri Jindo") finishTcj = default;
                 if (!near && (!gcd || distance > XaiverNinjaTenChiJin.MaxTargetDistance))
                 {
-                    action = First(finishTcj, kassatsu, startTcj);
+                    action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle)
+                        ? finishTcj : default, kassatsu, finishTcj, startTcj);
                     break;
                 }
                 if (gcd)
@@ -1039,8 +1036,7 @@ internal sealed class MeleeAutoRotation : IRotation
                             suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker, trickRecastActive),
                         mudraPressure, shadowWalker) ||
                         openingOverlap && canAlignStrike && shadowForTarget && !trickRecastActive;
-                    var holdPlainMudraForKassatsu = kassatsuPending || awaitingKassatsuConsumption ||
-                        (!setupSuiton && kassatsu.IsValid);
+                    var holdPlainMudraForKassatsu = kassatsuPending || awaitingKassatsuConsumption;
                     if (!action.IsValid && (!holdMudraForStrike || powered) && !holdPlainMudraForKassatsu &&
                         (!kassatsuActive || powered) &&
                         CanBeginRoute(route) && jutsu.IsValid && input.IsValid &&
@@ -1098,8 +1094,6 @@ internal sealed class MeleeAutoRotation : IRotation
                     var meisui = ninja120 && !waitingForStrikeEffect && !kassatsuActive && !kassatsuPending &&
                         XaiverNinjaTenChiJin.CanConvertShadowWalker(ninja.Ninki, shadowWalker, trick.IsValid, trickLeft)
                         ? Around("Meisui") : default;
-                    bool kassatsuBeforeStrike = kassatsu.IsValid && trickReady.IsValid && shadowWalker > 2.5f &&
-                        weavesUsed == 0 && !shortGcd && XaiverWeaveBudget.CanFitTwo(remaining);
                     var ninjaComboNext = !area && Prev("Gust Slash") && !kassatsuActive && !kassatsuPending &&
                         !setupSuiton && !mudraPressure && ninjaBurst <= 1.5f && Remaining(2690) <= 0 && Remaining(2723) <= 0
                         ? NinjaComboFinisher(preview: true) : default;
@@ -1111,10 +1105,10 @@ internal sealed class MeleeAutoRotation : IRotation
                     var dream = !openingOverlap || !canAlignStrike || ninjaBurst > 0
                         ? Target("Assassinate","Dream Within a Dream") : default;
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
-                        kassatsuBeforeStrike || openingOverlap ? kassatsu : default, openingTeam,
+                        kassatsu, openingTeam,
                         canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
                         TrueNorthFor(ninjaComboNext), meisui, finishTcj, spendBeforeMug ? ninkiSpend : dokumori,
-                        kassatsu, startTcj, bunshin, dream, ninjaSpend || !openingOverlap || ninjaBurst > 0 || ninja.Ninki == 100
+                        startTcj, bunshin, dream, ninjaSpend || !openingOverlap || ninjaBurst > 0 || ninja.Ninki == 100
                             ? ninkiDamage : default);
                 }
                 break;

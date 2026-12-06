@@ -15,8 +15,7 @@ internal static class XaiverNinjaTenChiJinTests
             XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(12, 0, 0, null) ||
             XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(12, 5, 0, 10) ||
             XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(2, 0, 0, 0) ||
-            XaiverNinjaBurstPolicy.CanUseKassatsu(true, true, 0, 5.01f) ||
-            !XaiverNinjaBurstPolicy.CanUseKassatsu(true, true, 0, 5) ||
+            XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(16, 0, 0, 10) ||
             !XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(XaiverMudraRoute.Raiton, 3, 15, 2.5f) ||
             XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(XaiverMudraRoute.Suiton, 3, 15, 2.5f) ||
             !XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(XaiverMudraRoute.Hyosho, 1, 1.5f, 2.5f))
@@ -48,12 +47,14 @@ internal static class XaiverNinjaTenChiJinTests
             Tcj.Next(0, 0, 18881, false, 18881) != 0)
             throw new Exception("Native slots may not skip expected transitions or cross the selected route.");
 
-        if (!XaiverNinjaBurstPolicy.CanUseKassatsu(true, true, 0) ||
-            !XaiverNinjaBurstPolicy.CanUseKassatsu(false, false, 0) ||
-            !XaiverNinjaBurstPolicy.CanUseKassatsu(true, false, 10) ||
-            XaiverNinjaBurstPolicy.CanUseKassatsu(true, false, 0) ||
-            XaiverNinjaBurstPolicy.CanUseKassatsu(true, false, 2.5f))
-            throw new Exception("Kassatsu aligns to Shadow Walker or active vulnerability, with no disabled-route stall.");
+        if (!XaiverNinjaBurstPolicy.CanStartKassatsu(true, true, false, false) ||
+            XaiverNinjaBurstPolicy.CanStartKassatsu(false, true, false, false) ||
+            XaiverNinjaBurstPolicy.CanStartKassatsu(true, false, false, false) ||
+            XaiverNinjaBurstPolicy.CanStartKassatsu(true, true, true, false) ||
+            XaiverNinjaBurstPolicy.CanStartKassatsu(true, true, false, true) ||
+            XaiverNinjaBurstPolicy.ShouldSpendKassatsu(14, 0, true, 4, 2.5f) ||
+            !XaiverNinjaBurstPolicy.ShouldSpendKassatsu(14, 7, true, 4, 2.5f))
+            throw new Exception("Activate at the first legal weave; spend the enhanced ninjutsu separately in the strike window.");
 
         if (XaiverNinjaBurstPolicy.CanSpendMudra(1, true, false, false, 0) ||
             !XaiverNinjaBurstPolicy.CanSpendMudra(2, true, false, false, 0) ||

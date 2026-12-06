@@ -28,7 +28,8 @@ class NinjaTenChiJinWiring(unittest.TestCase):
     def test_kassatsu_gets_first_legal_weave_and_precedes_tcj(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
         self.assertIn("var startTcj = weave && !holdTcjForKassatsu", ninja)
-        self.assertIn("kassatsu, startTcj,", ninja)
+        self.assertIn("kassatsu, openingTeam", ninja)
+        self.assertLess(ninja.index("kassatsu, openingTeam"), ninja.index("startTcj, bunshin, dream"))
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("bool powered = usePoweredMudra", ninja)
         self.assertIn("XaiverNinjaBurstPolicy.PoweredRoute(area, actor.Level, CanBeginRoute)", ninja)
@@ -41,7 +42,11 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("m->GetAdditionalRecastGroup(ActionType.Action, tenRow)", ninja)
         self.assertIn("XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra", ninja)
         self.assertLess(ninja.index("Submit(m, input"), ninja.index("action = First(phantomSeconds"))
-        self.assertIn("var kassatsu = XaiverNinjaBurstPolicy.PreferBurstOverMudraCap", ninja)
+        start = ninja.split("var kassatsu =", 1)[1].split("var holdTcjForKassatsu", 1)[0]
+        self.assertIn("CanStartKassatsu(weave, kassatsuCanAutoStart", start)
+        self.assertIn('Around("Kassatsu")', start)
+        for former_gate in ("shadowWalker", "mudraPressure", "ninjaBurst", "kassatsuWindow", "trickRecast"):
+            self.assertNotIn(former_gate, start)
         self.assertIn("var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && ninja120", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("(!kassatsuActive || powered)", ninja)
@@ -69,7 +74,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("!waitingForTeam && !teamBeforeStrike", ninja)
         self.assertIn("waitingForStrikeEffect && ninjaBurst <= 0", ninja)
         self.assertIn("ninjaStrikePendingTarget = enemy", SOURCE)
-        self.assertIn("kassatsu, startTcj, bunshin, dream", ninja)
+        self.assertIn("startTcj, bunshin, dream", ninja)
 
     def test_mudra_recovery_and_burst_do_not_stall_the_whole_rotation(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
