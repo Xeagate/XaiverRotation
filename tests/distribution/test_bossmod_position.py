@@ -86,6 +86,22 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(gate.index("if (stillWaiting) return;"), gate.index("UseTrueNorthFallback"))
 
 
+    def test_vnav_fallback_is_opt_in_dummy_only_and_never_replaces_native_safety(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        fallback = (SRC / "PvE/XaiverVnavPositionalFallback.cs").read_text()
+        settings = (SRC / "XaiverBossModAiWindow.cs").read_text()
+        config = (SRC / "Configuration.cs").read_text()
+        self.assertIn("public bool VnavPositionalFallback { get; set; }", config)
+        self.assertIn('ImGui.Checkbox("vnavmesh 木人走位備援"', settings)
+        self.assertIn("!navigating && Plugin.VnavPositionalFallbackEnabled", bridge)
+        self.assertIn("IBattleNpc { NameId: 541 }", bridge)
+        self.assertLess(bridge.index("!isSafe.InvokeFunc(actorPosition)"), bridge.index("fallback.Tick("))
+        self.assertLess(fallback.index("XaiverPositionalNavFallback.Validate(actor, target, radius, destination, path, safe)"),
+                        fallback.index("move.InvokeAction(path, false)"))
+        self.assertIn("OwnsSuffix(own, waypoints.InvokeFunc())", fallback)
+        self.assertIn("manual.InvokeFunc() || special.InvokeFunc() != 0", fallback)
+
+
     def test_encounter_hints_are_optional_and_read_only(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         self.assertIn("BossMod.Hints.NextRaidwideDamageIn", bridge)

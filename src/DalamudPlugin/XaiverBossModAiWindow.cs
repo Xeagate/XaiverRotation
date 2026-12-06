@@ -70,6 +70,13 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private void DrawMovement()
     {
         DrawIndependentControls();
+        var fallback = configuration.VnavPositionalFallback;
+        if (ImGui.Checkbox("vnavmesh 木人走位備援", ref fallback))
+        {
+            configuration.VnavPositionalFallback = fallback;
+            configuration.Save();
+        }
+        ImGui.TextWrapped("預設關閉。只用於訓練木人；BossModReborn 沒有路徑時，才請 vnavmesh 找路並確認安全。");
         if (!bossMod.Installed)
         {
             ImGui.TextWrapped("未載入 BossModReborn 時，仍可用 Xaiver 的身位提示和真北備援。沒有可確認的安全路徑時，不會自動走路。");

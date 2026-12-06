@@ -104,6 +104,25 @@ internal static class XaiverPositionalTests
             !XaiverBossModPositionalPolicy.ExplainNoGoal(true, XaiverEnemyArc.Rear, XaiverPositionalNeed.Rear).Contains("正確的背面"))
             throw new Exception("Dragoon native combo fallback must preserve each rear and flank action and explain blocked routes.");
 
+        var origin = Vector3.Zero;
+        var front = new Vector3(0, 0, 2);
+        var flankDestination = XaiverPositionalNavFallback.Destination(front, origin, 0, 0.8f, XaiverPositionalNeed.Flank);
+        var rearDestination = XaiverPositionalNavFallback.Destination(front, origin, 0, 0.8f, XaiverPositionalNeed.Rear);
+        if (flankDestination is not { } f || rearDestination is not { } r ||
+            XaiverPositional.Classify(new(f.X, f.Z), 0, true, false) != XaiverEnemyArc.Flank ||
+            XaiverPositional.Classify(new(r.X, r.Z), 0, true, false) != XaiverEnemyArc.Rear ||
+            XaiverPositionalNavFallback.Destination(new(0, 0, 9), origin, 0, .8f, XaiverPositionalNeed.Rear) is not null ||
+            XaiverPositionalNavFallback.Destination(r, origin, 0, .8f, XaiverPositionalNeed.Rear) is not null)
+            throw new Exception("Vnav fallback must aim for the requested directional arc without chasing distant targets.");
+        Vector3[] path = [new(2, 0, 1), new(2, 0, -1), r];
+        if (!XaiverPositionalNavFallback.Validate(front, origin, .8f, r, path, _ => true) ||
+            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, [origin, r], _ => true) ||
+            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, path, p => p.Z >= 0) ||
+            XaiverPositionalNavFallback.Validate(front, origin, .8f, r, [new(3, 1.1f, 0), r], _ => true) ||
+            !XaiverPositionalNavFallback.OwnsSuffix(path, [path[1], r]) ||
+            XaiverPositionalNavFallback.OwnsSuffix(path, [origin, r]))
+            throw new Exception("Vnav fallback must reject unsafe intermediate points and never stop a foreign route.");
+
         // Independent job/target cases for the movement path and the True North fallback.
         (uint Job, string Action, XaiverEnemyArc Correct, string Goal)[] movementCases =
         [

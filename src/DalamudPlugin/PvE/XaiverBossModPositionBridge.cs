@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Plugin;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Ipc;
 using XaiverRotation.Engine;
 
@@ -12,6 +14,7 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : IDisposable
 {
     private readonly IDalamudPluginInterface plugin = pi;
+    private readonly XaiverVnavPositionalFallback fallback = new(pi);
     private readonly ICallGateSubscriber<List<string>, bool, List<string>> configuration =
         pi.GetIpcSubscriber<List<string>, bool, List<string>>("BossMod.Configuration");
     private readonly ICallGateSubscriber<List<string>, List<string>> transient =
@@ -321,6 +324,22 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             var side = goal == "Rear" ? "背面" : "側面";
             Status = navigating ? $"優先跟隨 XR 身位：正前往{side}" :
                 $"優先跟隨 XR 身位：已要求{side}，尚未回報可走的路徑";
+            if (!navigating && Plugin.VnavPositionalFallbackEnabled &&
+                Plugin.TargetManager.Target is IBattleNpc { NameId: 541 } dummy &&
+                dummy.GameObjectId == target && XaiverPveTarget.IsAttackable(dummy) &&
+                !Plugin.Condition[ConditionFlag.Mounted] && !Plugin.Condition[ConditionFlag.InFlight])
+            {
+                fallback.Tick(Plugin.ClientState.TerritoryType, target, goal, now - goalAt, now,
+                    actorPosition, dummy.Position, dummy.Rotation, dummy.HitboxRadius, p => isSafe.InvokeFunc(p));
+                if (fallback.Status is { } detail)
+                    Status = $"已要求{side}｜{detail}";
+            }
+            else
+            {
+                fallback.Clear();
+                if (!navigating && Plugin.VnavPositionalFallbackEnabled)
+                    Status += "｜備援只在地面訓練木人旁使用";
+            }
         }
         catch (Exception)
         {
@@ -362,7 +381,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             cycle = previousGcdAt;
             waitAt = now;
         }
-        return XaiverBossModPositionalPolicy.WaitForMovement(true, movementUnresolved, navigating, now - goalAt, now - waitAt);
+        return XaiverBossModPositionalPolicy.WaitForMovement(true, movementUnresolved, navigating || fallback.Active, now - goalAt, now - waitAt);
     }
 
     private void ResetOwnership()
@@ -374,6 +393,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     private void Release()
     {
+        fallback.Clear();
         if (owned is null) return;
         try
         {
