@@ -87,6 +87,15 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn("MinimumSize = minimum", ui)
         self.assertNotIn("ImGuiCond.FirstUseEver", ui)
 
+    def test_samurai_reserve_applies_only_to_automatic_shinten(self):
+        source = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
+        samurai = source.split("case 34: // Samurai", 1)[1].split("case 39: // Reaper", 1)[0]
+        filler = samurai.split("var kenkiFiller =", 1)[1].split("var dumpKenki", 1)[0]
+        self.assertIn('canSpendKenki ? Around("Hissatsu: Kyuten")', filler)
+        self.assertIn('CanSpendSamuraiShinten(sam.Kenki, reserveZanshin)', filler)
+        self.assertIn('Target("Hissatsu: Shinten")', filler)
+        self.assertEqual(samurai.count('Target("Hissatsu: Shinten")'), 1)
+
     def test_positional_hint_is_visual_only(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         hint = ui.split("private void DrawPositionalHint()", 1)[1].split("private void DrawAutomaticPositional()", 1)[0]

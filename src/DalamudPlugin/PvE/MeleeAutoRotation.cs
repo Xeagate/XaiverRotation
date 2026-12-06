@@ -1205,10 +1205,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     var no120 = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                     var holdShoha = samQuick.Has(XaiverSamuraiQuickOption.DelayShoha) && !no120 && !samIaijutsuAhead
                         && CooldownLeft("Ikishoten") is > 0 and <= 6;
-                    var canSpendKenki = XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki,
-                        Enabled("Zanshin") && Remaining(3855) > 0);
-                    var kenkiFiller = canSpendKenki
-                        ? area ? Around("Hissatsu: Kyuten") : Target("Hissatsu: Shinten") : default;
+                    var reserveZanshin = Enabled("Zanshin") && Remaining(3855) > 0;
+                    var canSpendKenki = XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki, reserveZanshin);
+                    var kenkiFiller = area
+                        ? canSpendKenki ? Around("Hissatsu: Kyuten") : default
+                        : XaiverMeleeLivePolicy.CanSpendSamuraiShinten(sam.Kenki, reserveZanshin)
+                            ? Target("Hissatsu: Shinten") : default;
                     var dumpKenki = samQuick.Has(XaiverSamuraiQuickOption.SpendResources) && sam.Kenki >= 85;
                     action = First(zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin,
                         dumpKenki ? kenkiFiller : default, holdShoha ? default : Target("Shoha"),

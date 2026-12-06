@@ -197,6 +197,13 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverMeleeLivePolicy.CanLeadNinjaBurstWithDokumori(60, 8, 0, 2.0f, true))
             throw new Exception("NIN may lead with Dokumori only when a safe second weave remains for Kunai.");
 
+        if (XaiverMeleeLivePolicy.CanSpendSamuraiShinten(34, false) ||
+            !XaiverMeleeLivePolicy.CanSpendSamuraiShinten(35, false) ||
+            !XaiverMeleeLivePolicy.CanSpendSamuraiShinten(40, false) ||
+            XaiverMeleeLivePolicy.CanSpendSamuraiShinten(74, true) ||
+            !XaiverMeleeLivePolicy.CanSpendSamuraiShinten(75, true) ||
+            XaiverMeleeLivePolicy.CanSpendSamuraiShinten(101, false))
+            throw new Exception("Shinten should leave at least 10 Kenki and preserve the Zanshin reserve.");
         if (XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(74, true) ||
             !XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(75, true) ||
             !XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(25, false))

@@ -82,6 +82,13 @@ public static class XaiverMeleeLivePolicy
     public static bool CanSpendSamuraiFillerKenki(int kenki, bool zanshinReady) =>
         kenki >= (zanshinReady ? 75 : 25);
 
+    public const int SamuraiShintenKenkiCost = 25;
+    public const int SamuraiShintenKenkiReserve = 10;
+
+    public static bool CanSpendSamuraiShinten(int kenki, bool zanshinReady) =>
+        kenki is >= 0 and <= 100 && kenki - SamuraiShintenKenkiCost >= SamuraiShintenKenkiReserve &&
+        CanSpendSamuraiFillerKenki(kenki, zanshinReady);
+
     public static bool PreferViperSwift(float huntersSeconds, float swiftSeconds) =>
         swiftSeconds < huntersSeconds;
 

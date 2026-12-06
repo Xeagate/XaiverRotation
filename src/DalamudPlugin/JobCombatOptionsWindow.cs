@@ -299,7 +299,7 @@ internal sealed class XaiverJobCombatControls
             AddSkills("奧義斬浪", "允許奧義斬浪及其對應回返形態。", 25781);
             AddSamurai(XaiverSamuraiQuickOption.BufferCombo, "強制墊刀", "連段即將到期且不會覆蓋已有的閃時，先完成該段；不打斷回返或瀕臨到期的奧義。");
             AddSkills("照破", "允許使用照破。", 16487);
-            AddSkills("震天", "允許必殺劍・震天。", 7490);
+            AddSkills("震天", "允許必殺劍・震天。自動施放前至少 35 劍氣，扣除 25 點後保留至少 10 點；仍優先預留殘心。", 7490);
             AddSkills("燕飛", "允許離開近戰距離時使用燕飛，仍保護待回返技能。", 7486);
             Add("AOE", DrawArea);
             AddSamurai(XaiverSamuraiQuickOption.AoeQuickIaijutsu, "AOE疾閃", "群體模式時，若奧義不會到期且已確認兩閃，優先使用對應的群體居合。");
