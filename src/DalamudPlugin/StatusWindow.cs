@@ -56,7 +56,7 @@ internal sealed class StatusWindow : Window
     private static readonly (string Name, string Keywords)[] Pages =
     [
         ("總覽", "主頁 戰鬥 目前職業 公共冷卻 gcd 版本"),
-        ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI"),
+        ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 熱鍵列 高亮 顏色"),
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃"),
         ("職能診斷", "進階資料 連線 回歸 ACR"),
@@ -634,12 +634,37 @@ internal sealed class StatusWindow : Window
         try
         {
             DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions));
+            DrawJobTab("教學模式", DrawTeachingSettings);
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
             if (DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab))
                 focusSolverTab = false;
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawTeachingSettings()
+    {
+        var enabled = configuration.TeachingHotbarEnabled;
+        if (ImGui.Checkbox("教學模式：高亮下一招", ref enabled))
+        {
+            configuration.TeachingHotbarEnabled = enabled;
+            Plugin.TeachingSuggestion.Clear();
+            configuration.Save();
+        }
+        ImGui.TextWrapped("在 PvE 戰鬥中，純手打、插件自動或手動選敵時，遊戲熱鍵列都會亮出建議技能。這個開關只管顯示，不影響循環是否代按。");
+
+        var color = ImGui.ColorConvertU32ToFloat4(XaiverHotbarTeachingPolicy.SafeColor(configuration.TeachingHighlightColor));
+        if (ImGui.ColorEdit4("高亮顏色##XaiverTeaching", ref color, ImGuiColorEditFlags.AlphaBar))
+        {
+            configuration.TeachingHighlightColor = XaiverHotbarTeachingPolicy.SafeColor(ImGui.ColorConvertFloat4ToU32(color));
+            configuration.Save();
+        }
+        if (ImGui.SmallButton("還原高亮顏色"))
+        {
+            configuration.TeachingHighlightColor = XaiverHotbarTeachingPolicy.DefaultColor;
+            configuration.Save();
+        }
     }
 
     private static bool DrawJobTab(string label, System.Action draw, bool focus = false)

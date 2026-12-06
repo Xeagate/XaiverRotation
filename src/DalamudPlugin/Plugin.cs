@@ -21,6 +21,9 @@ public sealed class Plugin : IDalamudPlugin
     internal const string BrandArtworkResource = "Xaiver.Dalamud.Assets.BrandArtwork.png";
 
     [PluginService]
+    internal static IGameGui GameGui { get; private set; } = null!;
+
+    [PluginService]
     internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
 
     [PluginService]
@@ -154,13 +157,29 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverNextActionHint NextAction { get; } = new();
     internal static XaiverPositionalHint PositionalHint { get; } = new();
     internal static XaiverPositionalHint ManualPositionalHint { get; } = new();
+    internal static XaiverTrainingHint TeachingSuggestion { get; } = new();
+    [System.ThreadStatic] private static bool teachingProbeOnly;
     internal static XaiverActionTrace Trace { get; } = new(onAccepted: entry =>
     {
         Timeline.RecordAccepted(entry);
         NextAction.Accepted();
+        if (skillConfiguration?.TeachingHotbarEnabled == true)
+        {
+            TeachingSuggestion.Clear();
+            if (!entry.IsItem) TeachingSuggestion.Observe(entry.Row, entry.Name, entry.Tick);
+        }
     });
     internal static XaiverTrainingHint TrainingHint { get; } = new();
-    internal static bool IsTraining => skillConfiguration?.TrainingMode == true;
+    internal static bool IsTraining => teachingProbeOnly || skillConfiguration?.TrainingMode == true;
+    internal static bool IsTeachingProbe => teachingProbeOnly;
+
+    internal static void RunTeachingProbe(System.Action read)
+    {
+        var previous = teachingProbeOnly;
+        teachingProbeOnly = true;
+        try { read(); }
+        finally { teachingProbeOnly = previous; }
+    }
     internal static bool WantsPositionalForecast(uint job) =>
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
     internal static bool BossModPositionRequested(uint job, ulong target) =>
@@ -187,6 +206,9 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool TrainingBlocksSubmission(uint row, string label, ulong target)
     {
         var now = System.Environment.TickCount64;
+        if (skillConfiguration?.TeachingHotbarEnabled == true)
+            TeachingSuggestion.Observe(row, label, now);
+        if (teachingProbeOnly) return true;
         NextAction.Observe(row, label, target, now, XaiverNextActionStage.Ready);
         if (!IsTraining) return false;
         TrainingHint.Observe(row, label, now);
@@ -196,6 +218,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static void ClearActionHints()
     {
         TrainingHint.Clear();
+        TeachingSuggestion.Clear();
         NextAction.Clear();
         PositionalHint.Clear();
         ManualPositionalHint.Clear();
@@ -226,6 +249,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly JobCombatOptionsWindow jobCombatOptionsWindow;
     private uint lastFloatingJob;
     private readonly CombatAutoRotation autoRotation = new();
+    private readonly XaiverTeachingPreview teachingPreview = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
     private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
@@ -409,6 +433,7 @@ public sealed class Plugin : IDalamudPlugin
     private void DrawWindows()
     {
         RestoreFloatingWindowsForJob();
+        DrawTeachingHotbars();
         if (!statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
             return;
 
@@ -503,8 +528,13 @@ public sealed class Plugin : IDalamudPlugin
     {
         var now = System.Environment.TickCount64;
         bossModObservationAllowed = false;
+        if (Configuration.TeachingHotbarEnabled) TeachingSuggestion.BeginFrame();
         try { UpdateRuntime(now); }
-        finally { UpdateBossModPosition(now); }
+        finally
+        {
+            UpdateBossModPosition(now);
+            UpdateTeachingPreview(now);
+        }
     }
 
     private void UpdateRuntime(long now)
@@ -775,6 +805,44 @@ public sealed class Plugin : IDalamudPlugin
             case "":
                 ToggleMainUi();
                 break;
+        }
+    }
+
+    private bool teachingHighlightErrorLogged;
+
+    private void UpdateTeachingPreview(long now)
+    {
+        if (!bossModObservationAllowed || !Configuration.TeachingHotbarEnabled || autoRotation.IsEnabled ||
+            !ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ClientState.IsPvP ||
+            !Condition[ConditionFlag.InCombat] || Condition[ConditionFlag.Unconscious] ||
+            ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
+        {
+            teachingPreview.Reset(clearHint: !autoRotation.IsEnabled);
+            return;
+        }
+        var current = TargetManager.Target as global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc;
+        var target = current != null && XaiverPveTarget.IsAttackable(current) ? current : null;
+        teachingPreview.Tick(player, target, ClientState.TerritoryType, Configuration.AreaFor(player.ClassJob.RowId), now);
+    }
+
+    private void DrawTeachingHotbars()
+    {
+        if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
+            return;
+        var active = autoRotation.IsEnabled;
+        var observedJob = active ? autoRotation.ActiveJob : teachingPreview.Job;
+        var hasPlan = active ? autoRotation.IsRunning :
+            observedJob != 0 && teachingPreview.MatchesTarget(TargetManager.Target?.GameObjectId ?? 0);
+        if (!XaiverHotbarTeachingPolicy.CanDraw(Configuration.TeachingHotbarEnabled, hasPlan,
+                Condition[ConditionFlag.InCombat], ClientState.IsPvP, player.ClassJob.RowId, observedJob)) return;
+        var now = System.Environment.TickCount64;
+        if (TeachingSuggestion.Read(now) is not { } hint ||
+            now - hint.Tick > XaiverHotbarTeachingPolicy.HintAgeMilliseconds) return;
+        try { XaiverTeachingHotbars.Draw(hint.Row, Configuration.TeachingHighlightColor); }
+        catch (System.Exception ex)
+        {
+            if (!teachingHighlightErrorLogged) Log.Debug(ex, "Xaiver could not inspect visible hotbars for teaching mode.");
+            teachingHighlightErrorLogged = true;
         }
     }
 

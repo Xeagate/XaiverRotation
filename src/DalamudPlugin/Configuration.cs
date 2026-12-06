@@ -55,6 +55,8 @@ public sealed class Configuration : IPluginConfiguration
     public bool HealerAreaMode { get; set; }
     public bool TankAreaMode { get; set; }
     public bool TrainingMode { get; set; }
+    public bool TeachingHotbarEnabled { get; set; }
+    public uint TeachingHighlightColor { get; set; } = XaiverHotbarTeachingPolicy.DefaultColor;
     public bool ManualMacroQueue { get; set; }
     public bool UseTrueNorthForPositionals { get; set; } = true;
     public int BardMinuetSeconds { get; set; } = XaiverBardSongDurations.DefaultMinuet;

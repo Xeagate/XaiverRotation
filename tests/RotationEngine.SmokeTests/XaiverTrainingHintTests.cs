@@ -6,6 +6,20 @@ internal static class XaiverTrainingHintTests
 {
     internal static void Run()
     {
+        if (!XaiverHotbarTeachingPolicy.CanDraw(true, true, true, false, 22, 22) ||
+            XaiverHotbarTeachingPolicy.CanDraw(false, true, true, false, 22, 22) ||
+            XaiverHotbarTeachingPolicy.CanDraw(true, true, true, true, 22, 22) ||
+            XaiverHotbarTeachingPolicy.CanDraw(true, true, true, false, 22, 39) ||
+            XaiverHotbarTeachingPolicy.CanDraw(true, true, false, false, 22, 22) ||
+            !XaiverHotbarTeachingPolicy.MatchesAction(25772, true, 88, 25772) ||
+            XaiverHotbarTeachingPolicy.MatchesAction(88, true, 88, 25772) ||
+            XaiverHotbarTeachingPolicy.MatchesAction(25772, false, 88, 25772) ||
+            !XaiverHotbarTeachingPolicy.MatchesAction(9, true, 9, 0) ||
+            XaiverHotbarTeachingPolicy.MatchesAction(0, true, 0, 0) ||
+            XaiverHotbarTeachingPolicy.SafeColor(0x0000ff00) != 0x4000ff00 ||
+            XaiverHotbarTeachingPolicy.SafeColor(XaiverHotbarTeachingPolicy.DefaultColor) != XaiverHotbarTeachingPolicy.DefaultColor)
+            throw new Exception("Only a fresh eligible native skill may highlight; respect upgrades, PvE context, and visible custom color.");
+
         var hint = new XaiverTrainingHint();
         hint.BeginFrame();
         hint.Observe(0, "Invalid", 100);

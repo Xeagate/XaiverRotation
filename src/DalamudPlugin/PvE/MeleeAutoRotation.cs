@@ -295,7 +295,7 @@ internal sealed class MeleeAutoRotation : IRotation
                        Math.Max(0, target.HitboxRadius);
         if (!float.IsFinite(distance)) return;
         var near = distance <= (area ? 5 : 3.5f);
-        if (!near && job == 20) Plugin.PositionalHint.Clear();
+        if (!near && job == 20 && !Plugin.IsTeachingProbe) Plugin.PositionalHint.Clear();
         var dragoonOuterLine = job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
         if (!near && job != 30 && !dragoonOuterLine &&
@@ -516,7 +516,7 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         void PreviewPosition(ActionChoice upcoming)
         {
-            if (Plugin.WantsPositionalForecast(job))
+            if (!Plugin.IsTeachingProbe && Plugin.WantsPositionalForecast(job))
                 Plugin.PositionalHint.Observe(job, enemy, upcoming.IsValid ? upcoming.Name : null, now);
         }
         ActionChoice TrueNorthFor(ActionChoice upcoming, bool beforeAbility = false)
@@ -1895,7 +1895,7 @@ internal sealed class MeleeAutoRotation : IRotation
     // decision overwrites it once the normal action planner can observe the next slot.
     private unsafe void ForecastPosition(ActionManager* m, IPlayerCharacter actor, IBattleNpc target, long now)
     {
-        if (area || lastPositionForecastTarget != target.GameObjectId ||
+        if (Plugin.IsTeachingProbe || area || lastPositionForecastTarget != target.GameObjectId ||
             now - lastWeaponskillAt is < 0 or > 2800 ||
             !target.IsTargetable || target.CurrentHp == 0 ||
             !Plugin.WantsPositionalForecast(job))

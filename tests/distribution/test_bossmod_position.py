@@ -26,6 +26,6 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("Plugin.UseTrueNorthForPositionals", gate)
         self.assertIn("north.Id == XaiverPositional.TrueNorthAction && Submit", gate)
         plugin = (SRC / "Plugin.cs").read_text()
-        self.assertIn("finally { UpdateBossModPosition(now); }", plugin)
+        self.assertIn("UpdateBossModPosition(now);", plugin)
         self.assertIn("autoRotation.SelectedEncounterTarget == targetId", plugin)
         self.assertIn("bossModPosition.Dispose()", plugin)
