@@ -39,7 +39,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private ulong ownedTarget;
     private long goalAt, cycle, waitAt;
     private bool navigating, haveWait;
-    private long nextPoll;
+    private long nextPoll, nextActivationPoll;
+    private bool movementPrepared, startedByXaiver, manualMovementHold;
+    private bool ownsActionGuard, ownsRsrPriority;
+    private string? activationNotice;
 
     internal string Status { get; private set; } = "等待戰鬥與需要走位的技能";
     internal bool CanHandleMovement { get; private set; }
@@ -100,6 +103,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         try
         {
             if (field == "DesiredPositional") Release();
+            if (field == "MovementMode" && value == "Full" || field == "ForbidActions" && value == "False")
+            {
+                if (!PauseOwnedMovement(stop: true)) return false;
+            }
             return configuration.InvokeFunc(["AIConfig", field, value], true) is { Count: 0 };
         }
         catch { return false; }
@@ -112,10 +119,120 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         {
             if (name.Length > 0 && (!presetLookup.HasFunction || presetLookup.InvokeFunc(name) is null))
                 return false;
+            if (name.Length > 0 && !PauseOwnedMovement(stop: true)) return false;
             setPreset.InvokeAction(name);
             return string.Equals(aiPreset.InvokeFunc(), name, StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
+    }
+
+    // BossMod's public command starts its own pathfinder. Never inject movement directly.
+    internal bool EnsureAutoMovement(long now)
+    {
+        if (manualMovementHold) return false;
+        if (movementPrepared) return true;
+        if (now < nextActivationPoll) return false;
+        nextActivationPoll = now + 1000;
+        if (!Available()) return false;
+
+        string? blocked = null;
+        try
+        {
+            var preexistingNavigation = navigation.InvokeFunc();
+            if (Read("ForbidMovement") != "False") blocked = "BossMod AI 移動已暫停";
+            else if (Read("FollowSlot") != "0" || Read("FocusTargetMaster") != "False")
+                blocked = "自動啟用前，請將跟隨對象設為自己，並停用跟隨者焦點";
+            else if (aiPreset.InvokeFunc() != string.Empty) blocked = "BossMod AI 預設須留空";
+            else if (!XaiverBossModPositionalPolicy.MayWrite(Read("DesiredPositional"), owned))
+                blocked = "BossMod 身位須設為不限（Any）";
+            else if (Read("MovementMode") != "PositionalOnly" &&
+                     (configuration.InvokeFunc(["AIConfig", "MovementMode", "PositionalOnly"], true) is not { Count: 0 } ||
+                      Read("MovementMode") != "PositionalOnly"))
+                blocked = "無法切換為只走身位；未啟用自動移動";
+            else if (!TryGuardActions())
+                blocked = "無法確認僅移動、不施放技能；未啟用自動移動";
+            else if (!TryGiveXaiverPriority())
+                blocked = "無法暫停其他插件的身位來源";
+            else if (!preexistingNavigation && !Plugin.TrySetBossModNativeMovement(true))
+                blocked = "BossMod 未接受啟用自動移動的指令";
+            else
+            {
+                startedByXaiver = !preexistingNavigation;
+                movementPrepared = true;
+                activationNotice = null;
+                nextPoll = 0;
+                Status = "優先跟隨 XR 身位：等待目標";
+                return true;
+            }
+        }
+        catch { blocked = "BossMod 自動移動介面未回應"; }
+        activationNotice = blocked;
+        CanHandleMovement = false;
+        RestoreStartupFields();
+        return false;
+    }
+
+    private bool TryGuardActions()
+    {
+        var actions = Read("ForbidActions");
+        if (actions == "True") return true;
+        if (actions != "False" || !SetScoped("ForbidActions", "True")) return false;
+        ownsActionGuard = true;
+        return Read("ForbidActions") == "True";
+    }
+
+    private bool TryGiveXaiverPriority()
+    {
+        if (!ConflictingRsr()) return true;
+        if (Read("FollowRSRDesiredPositional") != "True" ||
+            !SetScoped("FollowRSRDesiredPositional", "False")) return false;
+        ownsRsrPriority = true;
+        return !ConflictingRsr();
+    }
+
+    private bool SetScoped(string field, string value) =>
+        transient.InvokeFunc(["AIConfig", field, value]) is { Count: 0 };
+
+    private void RestoreStartupFields()
+    {
+        try
+        {
+            if (!configuration.HasFunction || !transient.HasFunction) return;
+            if (ownsRsrPriority && RestoreField("FollowRSRDesiredPositional", "False", "True"))
+                ownsRsrPriority = false;
+            if (ownsActionGuard && RestoreField("ForbidActions", "True", "False"))
+                ownsActionGuard = false;
+        }
+        catch { /* Keep the protective flags if restoration cannot be verified. */ }
+    }
+
+    private bool RestoreField(string field, string ours, string original) =>
+        Read(field) is { } current && (current == original || current == ours && SetScoped(field, original));
+
+    private bool StopOwnedMovement()
+    {
+        Release();
+        if (startedByXaiver && Installed && !Plugin.TrySetBossModNativeMovement(false)) return false;
+        startedByXaiver = movementPrepared = false;
+        RestoreStartupFields();
+        CanHandleMovement = false;
+        return true;
+    }
+
+    private bool PauseOwnedMovement(bool stop)
+    {
+        manualMovementHold = true;
+        if (stop) return StopOwnedMovement();
+        startedByXaiver = movementPrepared = false; // Manual off was already sent.
+        return StopOwnedMovement();
+    }
+
+    internal void OnManualMovementStopped() => PauseOwnedMovement(stop: false);
+
+    internal void ClearManualMovementHold()
+    {
+        manualMovementHold = false;
+        nextActivationPoll = 0;
     }
 
     private string? ConfigurationBlock()
@@ -124,7 +241,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (Read("MovementMode") != "PositionalOnly") return "BossMod AI 須設為只走身位";
         if (Read("ForbidMovement") != "False") return "BossMod AI 移動已暫停";
         if (aiPreset.InvokeFunc() != string.Empty) return "BossMod AI 預設須留空";
-        if (ConflictingRsr()) return "BossMod 目前優先跟隨 RSR 身位";
+        if (manualMovementHold) return "自動移動已手動停用";
+        if (ConflictingRsr()) return "優先跟隨 XR 身位：被其他插件的身位來源阻擋";
+        if (!movementPrepared) return activationNotice ?? "等待啟用自動移動";
+        if (Read("ForbidActions") != "True") return "BossMod 的僅移動保護已變更";
         return null;
     }
 
@@ -142,7 +262,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 {
                     var blocked = ConfigurationBlock();
                     CanHandleMovement = blocked is null;
-                    Status = !Installed ? "獨立模式：身位提示及真北；不自動走路" : blocked ?? idle;
+                    Status = !Installed ? "獨立模式：身位提示及真北；不自動走路" :
+                        manualMovementHold ? "自動移動已手動停用" : activationNotice ?? blocked ?? $"優先跟隨 XR 身位：{idle}";
                 }
                 catch { CanHandleMovement = false; Status = "無法讀取 BossMod AI 狀態"; }
             }
@@ -197,8 +318,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             navigating = navigation.HasFunction && navigation.InvokeFunc();
             CanHandleMovement = true;
             var side = goal == "Rear" ? "背面" : "側面";
-            Status = navigating ? $"BossMod 正前往{side}" :
-                $"已要求{side}；未回報路徑，請確認 BossMod AI 已開啟";
+            Status = navigating ? $"優先跟隨 XR 身位：正前往{side}" :
+                $"優先跟隨 XR 身位：已要求{side}，尚未回報可走的路徑";
         }
         catch (Exception)
         {
@@ -212,7 +333,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     private bool ConflictingRsr() => Read("FollowRSRDesiredPositional") != "False" &&
         plugin.InstalledPlugins.Any(p => p.IsLoaded &&
-            string.Equals(p.Name, "Rotation Solver Reborn", StringComparison.OrdinalIgnoreCase));
+            (p.InternalName is "RotationSolver" or "RotationSolverReborn" ||
+             string.Equals(p.Name, "Rotation Solver Reborn", StringComparison.OrdinalIgnoreCase)));
 
     private bool Available() => configuration.HasFunction && transient.HasFunction && aiPreset.HasFunction &&
         isSafe.HasFunction && destination.HasFunction && navigation.HasFunction && Installed;
@@ -271,13 +393,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         }
     }
 
-    internal void Disable()
+    internal void Disable(bool resetManualHold = true)
     {
-        Release();
-        Status = "未啟用";
+        var stopped = StopOwnedMovement();
+        if (resetManualHold) manualMovementHold = false;
+        activationNotice = null;
+        Status = stopped ? "未啟用" : "等待 BossMod 停止自動移動";
         CanHandleMovement = false;
-        nextPoll = 0;
+        nextPoll = nextActivationPoll = 0;
     }
 
-    public void Dispose() => Release();
+    public void Dispose() => StopOwnedMovement();
 }

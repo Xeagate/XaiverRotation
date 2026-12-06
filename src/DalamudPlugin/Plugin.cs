@@ -201,8 +201,32 @@ public sealed class Plugin : IDalamudPlugin
     {
         if (ClientState.IsPvP || activeBossModPosition?.Installed != true ||
             !CommandManager.Commands.ContainsKey("/bmrai")) return false;
-        return CommandManager.ProcessCommand($"/bmrai {command}");
+        if (command == "on" && ObjectTable.LocalPlayer is { } player &&
+            MeleeQuickOptions(player.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition) &&
+            activeBossModPosition is { } bridge)
+        {
+            bridge.ClearManualMovementHold();
+            return MayActivateBossModMovement(player) && bridge.EnsureAutoMovement(System.Environment.TickCount64);
+        }
+        var sent = CommandManager.ProcessCommand($"/bmrai {command}");
+        if (sent && command == "off") activeBossModPosition?.OnManualMovementStopped();
+        return sent;
     }
+
+    internal static bool TrySetBossModNativeMovement(bool enabled)
+    {
+        try
+        {
+            if (!CommandManager.Commands.ContainsKey("/bmrai")) return false;
+            return CommandManager.ProcessCommand(enabled ? "/bmrai on" : "/bmrai off");
+        }
+        catch { return false; }
+    }
+
+    private static bool MayActivateBossModMovement(global::Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter actor) =>
+        ClientState.IsLoggedIn && !ClientState.IsPvP && !Transitioning && !ViewingCutscene && !IsTraining &&
+        !Condition[ConditionFlag.Unconscious] && actor.CurrentHp > 0 &&
+        XaiverManualPositionalPreview.IsMelee(actor.ClassJob.RowId);
 
     internal static bool BossModPositionRequested(uint job, ulong target) =>
         activeBossModPosition?.CanHandleMovement == true && !IsTraining && !ClientState.IsPvP && !TimelineExecutor.Active &&
@@ -763,12 +787,20 @@ public sealed class Plugin : IDalamudPlugin
         ulong goalTarget = 0;
         var position = default(System.Numerics.Vector3);
         var idle = "等待戰鬥與需要走位的技能";
-        if (ObjectTable.LocalPlayer is not { } currentPlayer ||
-            !MeleeQuickOptions(currentPlayer.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition))
+        if (ObjectTable.LocalPlayer is not { } currentPlayer || !MayActivateBossModMovement(currentPlayer))
+        {
+            bossModPosition.Disable(resetManualHold: false);
+            return;
+        }
+        if (!MeleeQuickOptions(currentPlayer.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition))
         {
             bossModPosition.Disable();
             return;
         }
+
+        if (bossModObservationAllowed && !TimelineExecutor.Active)
+            bossModPosition.EnsureAutoMovement(now);
+
         try
         {
             if (bossModObservationAllowed && !TimelineExecutor.Active && !ClientState.IsPvP && !IsTraining &&

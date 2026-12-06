@@ -5,7 +5,7 @@ SRC = Path(__file__).resolve().parents[2] / "src/DalamudPlugin"
 
 
 class BossModPositionTests(unittest.TestCase):
-    def test_bridge_only_owns_one_temporary_bossmod_setting(self):
+    def test_bridge_routes_positional_writes_through_scoped_bossmod_settings(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         for endpoint in ("BossMod.Configuration.SetTransient", "BossMod.AI.IsNavigating", "BossMod.AI.GetPreset",
                          "BossMod.Hints.IsPositionSafe", "BossMod.AI.NaviTargetPos"):
@@ -83,3 +83,24 @@ class BossModPositionTests(unittest.TestCase):
         first = 'ImGui.TextWrapped("使用 Xaiver 控制身位時請留空。");'
         second = 'ImGui.TextWrapped("選擇預設可能使 BossModReborn 依該預設使用技能。");'
         self.assertIn("ImGui.Spacing();", panel.split(first, 1)[1].split(second, 1)[0])
+
+    def test_auto_movement_activation_is_positional_only_guarded_and_owned(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        plugin = (SRC / "Plugin.cs").read_text()
+        activate = bridge.split("internal bool EnsureAutoMovement", 1)[1].split("private bool TryGuardActions", 1)[0]
+        self.assertLess(activate.index('["AIConfig", "MovementMode", "PositionalOnly"]'),
+                        activate.index("Plugin.TrySetBossModNativeMovement(true)"))
+        self.assertLess(activate.index('Read("MovementMode") != "PositionalOnly"'),
+                        activate.index("TryGuardActions()"))
+        self.assertLess(activate.index("TryGuardActions()"), activate.index("TryGiveXaiverPriority()"))
+        self.assertLess(activate.index("TryGiveXaiverPriority()"), activate.index("Plugin.TrySetBossModNativeMovement(true)"))
+        self.assertIn("startedByXaiver = !preexistingNavigation", activate)
+        self.assertIn("if (movementPrepared) return true;", activate)
+        self.assertIn("if (manualMovementHold) return false;", activate)
+        self.assertIn('SetScoped("ForbidActions", "True")', bridge)
+        self.assertIn('SetScoped("FollowRSRDesiredPositional", "False")', bridge)
+        stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
+        self.assertLess(stop.index("Plugin.TrySetBossModNativeMovement(false)"), stop.index("RestoreStartupFields()"))
+        self.assertIn("startedByXaiver && Installed", stop)
+        self.assertIn("優先跟隨 XR 身位：等待目標", bridge)
+        self.assertIn("!IsTraining", plugin.split("private static bool MayActivateBossModMovement", 1)[1].split("internal static bool BossModPositionRequested", 1)[0])

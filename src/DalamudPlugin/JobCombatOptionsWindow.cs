@@ -412,7 +412,7 @@ internal sealed class XaiverJobCombatControls
             Add("真北", DrawAutomaticPositional);
             AddPosition();
             AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",
-                "BossModReborn 走身位，走不到且真北可用時才補真北。右鍵可開啟 Xaiver 的繁體中文 AI 控制窗。");
+                "啟用時將 BossMod 的移動模式設為只走身位。走不到且真北可用時才補真北；右鍵開啟 AI 控制窗。");
         }
 
         void Add(string label, Action action) => buttons.Add((label, action));
