@@ -31,7 +31,8 @@ public static partial class XaiverRotationEngine
         ["Bootshine","Leaping Opo","Dragon Kick","True Strike","Rising Raptor","Twin Snakes","Snap Punch","Pouncing Coeurl","Demolish",
             "Arm of the Destroyer","Shadow of the Destroyer","Four-point Fury","Rockbreaker","Form Shift","Perfect Balance","Masterful Blitz","Elixir Field","Elixir Burst",
             "Flint Strike","Rising Phoenix","Celestial Revolution","Tornado Kick","Phantom Rush","Steel Peak","The Forbidden Chakra",
-            "Howling Fist","Enlightenment","Brotherhood","Riddle of Fire","Riddle of Wind","Wind's Reply","Fire's Reply"], XaiverPvpPractice.BuildMNKPvP());
+            "Howling Fist","Enlightenment","Brotherhood","Riddle of Fire","Riddle of Wind","Wind's Reply","Fire's Reply",
+            "Steeled Meditation","Forbidden Meditation"], XaiverPvpPractice.BuildMNKPvP());
 }
 
 #endregion

@@ -19,6 +19,8 @@ public static class XaiverMeleeActionRows
         [25765] = new(20, 21, "Celestial Revolution"),
         [3543] = new(20, 21, "Tornado Kick"),
         [25769] = new(20, 21, "Phantom Rush"),
+        [36940] = new(20, 41, "Steeled Meditation"),
+        [36942] = new(20, 21, "Forbidden Meditation"),
         [3547] = new(20, 21, "the Forbidden Chakra", "The Forbidden Chakra"),
         [16479] = new(22, 23, "Raiden Thrust"),
         [36952] = new(22, 23, "Drakesbane"),

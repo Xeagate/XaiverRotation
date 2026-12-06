@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.JobGauge.Enums;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.Enums;
@@ -304,7 +305,9 @@ internal sealed class MeleeAutoRotation : IRotation
         if (!near && job == 20 && !Plugin.IsTeachingProbe) Plugin.PositionalHint.Clear();
         var dragoonOuterLine = job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
-        if (!near && job != 30 && !dragoonOuterLine &&
+        var monkMeditatesAtRange = job == 20 && !Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) &&
+            Plugin.Condition[ConditionFlag.InCombat] && XaiverMonkMeditation.OutOfReach(distance, area);
+        if (!near && job != 30 && !dragoonOuterLine && !monkMeditatesAtRange &&
             !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, true, engaged)) return;
         var enemy = target.GameObjectId;
         var source = actor.EntityId;
@@ -600,12 +603,23 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? MonkTarget("Wind's Reply") : default;
                 if (!near)
                 {
-                    if (!XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged)) return;
-                    var farFire = MonkFireReply();
-                    var farWind = MonkWindReply();
-                    action = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, farFire.IsValid,
-                        monkWindSeconds, farWind.IsValid) == "Wind's Reply"
-                        ? First(farWind, farFire) : First(farFire, farWind);
+                    if (!gcd) return;
+                    if (XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
+                    {
+                        var farFire = MonkFireReply();
+                        var farWind = MonkWindReply();
+                        action = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, farFire.IsValid,
+                            monkWindSeconds, farWind.IsValid) == "Wind's Reply"
+                            ? First(farWind, farFire) : First(farFire, farWind);
+                    }
+                    if (XaiverMonkMeditation.CanMeditate(monkMeditatesAtRange, Plugin.Condition[ConditionFlag.InCombat],
+                            gcd, actor.Level, monk.Chakra, distance, area, action.IsValid))
+                    {
+                        var meditation = Around("Steeled Meditation", "Forbidden Meditation");
+                        if (meditation.Id is XaiverMonkMeditation.Steeled or XaiverMonkMeditation.Forbidden)
+                            Submit(m, meditation, XaiverMonkTiming.AfterAcceptedMilliseconds);
+                        return; // Self-only skill; never record it as a form/weapon combo step.
+                    }
                     break;
                 }
                 ActionChoice SelectMonkGcd(out bool waitingOnBalance)

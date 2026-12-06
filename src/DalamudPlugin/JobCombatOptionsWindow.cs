@@ -357,6 +357,7 @@ internal sealed class XaiverJobCombatControls
         {
             AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開紅蓮極意。");
             AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
+            AddMelee(XaiverMeleeQuickOption.NoMeditation, "離敵補鬥氣", "戰鬥中離開攻擊範圍且沒有可用遠距攻擊時，使用陰陽鬥氣。滿五層或回到近身就停止。", invert: true);
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
             AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
             AddMelee(XaiverMeleeQuickOption.DelayReply, "延後絕空拳", "近身時保留至接近到期；離遠時仍可維持出手。");

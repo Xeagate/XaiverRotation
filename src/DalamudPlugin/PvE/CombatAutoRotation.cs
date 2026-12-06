@@ -350,6 +350,16 @@ internal sealed class CombatAutoRotation
         return true;
     }
 
+    private IBattleNpc? SelectedDistantMonkTarget(IPlayerCharacter actor)
+    {
+        if (armed.Job != 20 || Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) ||
+            Plugin.TargetManager.Target is not IBattleNpc target || !XaiverPveTarget.IsAttackable(target))
+            return null;
+        var offset = actor.Position - target.Position;
+        var distance = new System.Numerics.Vector2(offset.X, offset.Z).Length() - Math.Max(0, target.HitboxRadius);
+        return XaiverMonkMeditation.OutOfReach(distance, area) ? target : null;
+    }
+
     public void Update(bool timelineOwnsActions = false)
     {
         if (!IsEnabled)
@@ -432,7 +442,8 @@ internal sealed class CombatAutoRotation
             if (now < nextInitialTargetCheck) return;
             nextInitialTargetCheck = now + 250;
             var first = XaiverTargetSelector.Select(actor,
-                AutomaticTargeting ? Plugin.AutoTargetPriority : XaiverTargetPriority.Manual, 0, dragonLine, area);
+                AutomaticTargeting ? Plugin.AutoTargetPriority : XaiverTargetPriority.Manual, 0, dragonLine, area)
+                ?? SelectedDistantMonkTarget(actor);
             if (first == null && PickRotation(armed.Job)?.AllowsTargetless != true)
             {
                 waitingForTarget = true;
@@ -467,7 +478,9 @@ internal sealed class CombatAutoRotation
             waitingForTarget = true;
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.TargetUnavailable);
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
-            if (supportSession) activeRotation?.Update(actor, null);
+            if (activeRotation == melee && SelectedDistantMonkTarget(actor) is { } distantMonkTarget)
+                melee.Update(actor, distantMonkTarget); // No retarget if the only activity is charging Chakra.
+            else if (supportSession) activeRotation?.Update(actor, null);
             else if (session.Job == 42 && activeRotation == caster &&
                 Plugin.PictomancerQuickOptions.Has(XaiverPictomancerQuickOption.PaintDuringDowntime) &&
                 Plugin.ObjectTable.SearchById(session.Target) is IBattleNpc { CurrentHp: > 0, IsTargetable: false } previous)

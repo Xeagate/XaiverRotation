@@ -77,6 +77,22 @@ internal static class XaiverMeleeQuickPolicyTests
             XaiverPveActionIdentity.Resolve(4262, 20, 21, false, false) != "Form Shift" ||
             XaiverPveActionIdentity.Resolve(4262, 20, 21, true, false) is not null)
             throw new Exception("Monk preparation must match the exact PvE row and stay out of combat.");
+        if (XaiverMeleeQuickPolicy.Selected(20, settings).Has(NoMeditation) ||
+            !XaiverMeleeQuickPolicy.Toggle(Blitz, NoMeditation).Has(NoMeditation) ||
+            !XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 8f, false, false) ||
+            !XaiverMonkMeditation.CanMeditate(true, true, true, 15, 0, 30f, false, false) ||
+            XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 8f, false, true) ||
+            XaiverMonkMeditation.CanMeditate(true, true, true, 54, 5, 9f, false, false) ||
+            XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 4.8f, true, false) ||
+            XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 3.5f, false, false) ||
+            XaiverMonkMeditation.CanMeditate(true, false, true, 54, 4, 8f, false, false) ||
+            XaiverMonkMeditation.CanMeditate(true, true, false, 54, 4, 8f, false, false) ||
+            XaiverMonkMeditation.CanMeditate(false, true, true, 54, 4, 8f, false, false) ||
+            XaiverMonkMeditation.CanMeditate(true, true, true, 14, 4, 8f, false, false) ||
+            XaiverMeleeActionRows.NativeException(20, XaiverMonkMeditation.Steeled, 41, "Steeled Meditation", false) is null ||
+            XaiverMeleeActionRows.NativeException(20, XaiverMonkMeditation.Forbidden, 21, "Forbidden Meditation", true) is not null)
+            throw new Exception("Monk can only charge a verified self action in a genuinely empty PvE weaponskill window, below five stacks.");
+
         settings[22] = NoDash | Stardiver;
         if (XaiverMeleeQuickPolicy.Selected(22, settings) != (NoDash | Stardiver))
             throw new Exception("An explicit movement restriction must survive the default change.");

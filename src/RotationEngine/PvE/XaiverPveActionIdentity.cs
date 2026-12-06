@@ -125,6 +125,8 @@ public static class XaiverPveActionIdentity
         [3539] = (19, 20, false, "Royal Authority"),
         [3543] = (0, 21, false, "Tornado Kick"),
         [3545] = (0, 21, false, "Elixir Field"),
+        [36940] = (2, 41, false, "Steeled Meditation"),
+        [36942] = (20, 21, false, "Forbidden Meditation"),
         [3547] = (20, 21, false, "the Forbidden Chakra"),
         [3549] = (21, 22, false, "Fell Cleave"),
         [3550] = (21, 22, false, "Decimate"),

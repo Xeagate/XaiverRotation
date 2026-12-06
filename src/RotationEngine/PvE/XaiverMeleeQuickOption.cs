@@ -12,7 +12,7 @@ public enum XaiverMeleeQuickOption : ulong
     Dragonfire = 1UL << 21, Stardiver = 1UL << 22, Piercing = 1UL << 23, NoDash = 1UL << 24, HighJump = 1UL << 25,
     NoBalance = 1UL << 27, Blitz = 1UL << 29,
     DelayReply = 1UL << 31, WindAlign = 1UL << 32,
-    Solar = 1UL << 34, Lunar = 1UL << 35, Pool = 1UL << 36, FormShift = 1UL << 37, BossModPosition = 1UL << 38,
+    Solar = 1UL << 34, Lunar = 1UL << 35, Pool = 1UL << 36, FormShift = 1UL << 37, BossModPosition = 1UL << 38, NoMeditation = 1UL << 39,
 }
 
 public static class XaiverMeleeQuickPolicy
