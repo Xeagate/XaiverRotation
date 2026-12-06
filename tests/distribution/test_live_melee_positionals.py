@@ -49,7 +49,7 @@ class LiveMeleePositionals(unittest.TestCase):
         dragoon = SOURCE.split("case 22: // Dragoon:", 1)[1].split("case 30: // Ninja:", 1)[0]
         self.assertLess(dragoon.index("focusNext ? focusSpend : default"),
                         dragoon.index("TrueNorthFor(nextDragoonGcd)"))
-        self.assertIn("TrueNorthFor(ninjaComboNext), finishTcj, meisui", SOURCE)
+        self.assertIn("TrueNorthFor(ninjaComboNext), meisui, finishTcj", SOURCE)
         self.assertIn("XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true)", SOURCE)
         self.assertIn("zanshinExpiring ? zanshin : default, TrueNorthFor(samNext)", SOURCE)
         self.assertIn("First(TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane,", SOURCE)

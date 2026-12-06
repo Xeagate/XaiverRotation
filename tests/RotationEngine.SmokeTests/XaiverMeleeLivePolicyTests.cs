@@ -189,6 +189,26 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverMeleeLivePolicy.CanFinishSuitonBurst(false, true, true))
             throw new Exception("Trick Attack/Kunai must wait for the same target and observed Shadow Walker.");
 
+        if (!XaiverNinjaBurstPolicy.OpeningDelay(100, 5099, true, 5000) ||
+            XaiverNinjaBurstPolicy.OpeningDelay(100, 5100, true, 5000) ||
+            !XaiverNinjaBurstPolicy.OpeningDelay(100, 5100, true, 6000) ||
+            XaiverNinjaBurstPolicy.OpeningDelay(100, 6100, true, 6000) ||
+            XaiverNinjaBurstPolicy.OpeningDelay(-1, 200, true, 6000) ||
+            XaiverNinjaBurstPolicy.OpeningDelay(100, 200, false, 6000))
+            throw new Exception("Ninja team window opens first; resume/disabled opener must not replay its timers.");
+        if (!XaiverNinjaBurstPolicy.HoldOpeningStrikeForTeam(true, true, true, false, 8) ||
+            !XaiverNinjaBurstPolicy.HoldOpeningStrikeForTeam(true, true, false, true, 8) ||
+            XaiverNinjaBurstPolicy.HoldOpeningStrikeForTeam(true, true, false, false, 8) ||
+            XaiverNinjaBurstPolicy.HoldOpeningStrikeForTeam(true, false, true, false, 8) ||
+            XaiverNinjaBurstPolicy.HoldOpeningStrikeForTeam(true, true, true, false, 3) ||
+            XaiverNinjaBurstPolicy.HoldOpeningStrikeForTeam(false, true, true, false, 8))
+            throw new Exception("Ninja waits only within the opener, and only for an actually available team burst.");
+        if (!XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(true, 9, false, 55) ||
+            !XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(true, 0, true, 5) ||
+            XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(true, 0, true, 5.01f) ||
+            XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(true, 0, false, 0))
+            throw new Exception("Mudra refill pressure yields to the opening strike and confirmed burst, not to an unknown proc.");
+
         if (!XaiverMeleeLivePolicy.CanLeadNinjaBurstWithDokumori(60, 8, 0, 2.0f, false) ||
             XaiverMeleeLivePolicy.CanLeadNinjaBurstWithDokumori(61, 8, 0, 2.0f, false) ||
             XaiverMeleeLivePolicy.CanLeadNinjaBurstWithDokumori(60, 2.5f, 0, 2.0f, false) ||

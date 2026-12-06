@@ -7,6 +7,21 @@ public static class XaiverNinjaBurstPolicy
     public const int AfterInputMilliseconds = 90;
     public const int AfterNinjutsuMilliseconds = 90;
 
+    // Opening thresholds are measured from combat start, never from plugin enable or revival.
+    public static bool OpeningDelay(long encounterStartedAt, long now, bool openerEnabled, int milliseconds) =>
+        openerEnabled && encounterStartedAt >= 0 && now >= encounterStartedAt &&
+        now - encounterStartedAt < milliseconds;
+
+    public static bool HoldOpeningStrikeForTeam(bool openingOverlap, bool teamNativeReady,
+        bool roomForTeamNinki, bool canDumpNinki, float shadowWalkerSeconds) =>
+        openingOverlap && teamNativeReady && (roomForTeamNinki || canDumpNinki) &&
+        float.IsFinite(shadowWalkerSeconds) && shadowWalkerSeconds > 3f;
+
+    // In an admitted personal burst, safety/routing matter more than an ordinary charge-refill goal.
+    public static bool PreferBurstOverMudraCap(bool pressure, float burstSeconds,
+        bool shadowWalker, float? strikeRecast) =>
+        !pressure || burstSeconds > 1.5f || shadowWalker && strikeRecast is >= 0 and <= 5;
+
     // Both ordinary and TCJ ninjutsu have native GCD group 58, but their own
     // recasts are 1.5s and 1.0–1.5s, not Spinning Edge's nominal 2.5s.
     public static bool IsNinjutsuGcd(uint row) => row is 2265 or 2266 or 2267 or 2269 or 2270 or 2271 or

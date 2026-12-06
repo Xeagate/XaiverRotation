@@ -41,8 +41,8 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("m->GetAdditionalRecastGroup(ActionType.Action, tenRow)", ninja)
         self.assertIn("XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra", ninja)
         self.assertLess(ninja.index("Submit(m, input"), ninja.index("action = First(phantomSeconds"))
-        self.assertIn("var kassatsu = !mudraPressure && !kassatsuActive", ninja)
-        self.assertIn("var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && !mudraPressure", ninja)
+        self.assertIn("var kassatsu = XaiverNinjaBurstPolicy.PreferBurstOverMudraCap", ninja)
+        self.assertIn("var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && ninja120", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("(!kassatsuActive || powered)", ninja)
         self.assertIn("m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0", ninja)
@@ -58,6 +58,18 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("(!holdMudraForStrike || powered)", ninja)
         self.assertIn("!kassatsuActive && !kassatsuPending && trickRecastActive", ninja)
         self.assertIn("if (tcjPendingUntil > now) return;", SOURCE)
+
+    def test_opening_windows_and_effect_confirmation_are_independent(self):
+        ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
+        self.assertIn("ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt", SOURCE)
+        self.assertIn("opener, 5000", ninja)
+        self.assertIn("opener, 6000", ninja)
+        self.assertIn("ninja120 && !teamOpeningDelay", ninja)
+        self.assertIn("!strikeOpeningDelay && !waitingForStrikeEffect", ninja)
+        self.assertIn("!waitingForTeam && !teamBeforeStrike", ninja)
+        self.assertIn("waitingForStrikeEffect && ninjaBurst <= 0", ninja)
+        self.assertIn("ninjaStrikePendingTarget = enemy", SOURCE)
+        self.assertIn("kassatsu, startTcj, bunshin, dream", ninja)
 
     def test_mudra_recovery_and_burst_do_not_stall_the_whole_rotation(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]

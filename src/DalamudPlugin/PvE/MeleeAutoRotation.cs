@@ -21,6 +21,8 @@ internal sealed class MeleeAutoRotation : IRotation
         var started = Start(activation.Job, activation.Area);
         if (started && activation.Job == 41)
             viperOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
+        if (started && activation.Job == 30)
+            ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
         return started;
     }
 
@@ -104,6 +106,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private bool awaitingSuitonStatus;
     private ulong tcjTarget;
     private long tcjPendingUntil;
+    private long ninjaOpenedAt, ninjaTeamPendingUntil, ninjaStrikePendingUntil;
+    private ulong ninjaStrikePendingTarget;
     private long kassatsuPendingUntil, kassatsuSpendPendingUntil;
     private bool mudraPowered;
     private uint tcjLastSubmitted;
@@ -165,6 +169,9 @@ internal sealed class MeleeAutoRotation : IRotation
             Status = "無法驗證該近戰職業的起手技能，未啟動。";
             return false;
         }
+        ninjaOpenedAt = -1;
+        ninjaTeamPendingUntil = ninjaStrikePendingUntil = 0;
+        ninjaStrikePendingTarget = 0;
         job = selectedJob;
         gcdStarter = rules.StarterAction;
         area = areaMode;
@@ -868,6 +875,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 var ninja60 = !NinjaOption(XaiverMeleeQuickOption.No60);
                 var ninja120 = !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var ninjaSpend = NinjaOption(XaiverMeleeQuickOption.Spend);
+                var opener = NinjaOption(XaiverMeleeQuickOption.Opener);
+                var teamOpeningDelay = XaiverNinjaBurstPolicy.OpeningDelay(ninjaOpenedAt, now, opener, 5000);
+                var strikeOpeningDelay = XaiverNinjaBurstPolicy.OpeningDelay(ninjaOpenedAt, now, opener, 6000);
+                var openingOverlap = XaiverNinjaBurstPolicy.OpeningDelay(ninjaOpenedAt, now, opener, 8500);
                 ActionChoice NinjaComboFinisher(bool preview)
                 {
                     var chooseArmor = Known("Armor Crush") &&
@@ -941,6 +952,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         suitonBurstTarget = enemy; // Confirmed Shadow Walker belongs to the player, not the old enemy.
                 }
                 bool shadowForTarget = shadowWalker > 0 && (suitonBurstTarget == 0 || suitonBurstTarget == enemy);
+                var waitingForStrikeEffect = now < ninjaStrikePendingUntil && ninjaStrikePendingTarget == enemy;
                 var trick = ninja60 ? Resolve(m, "Trick Attack", ["Kunai's Bane"]) : default;
                 bool trickRecastActive = trick.IsValid && m->IsRecastTimerActive(ActionType.Action, trick.Id);
                 float? trickLeft = trickRecastActive
@@ -960,13 +972,17 @@ internal sealed class MeleeAutoRotation : IRotation
                     Remaining(XaiverNinjaTenChiJin.KunaiStatus, onTarget: true));
                 var freeShadowSetup = canAlignStrike && XaiverNinjaBurstPolicy.MayPrepareShadowWithKassatsu(
                     kassatsuSeconds, shadowWalker, ninjaBurst, trickRecastActive ? trickLeft : 0);
-                var usePoweredMudra = !awaitingKassatsuConsumption && (freeShadowSetup ||
+                var holdForStrikeEffect = ninjaBurst <= 0 && kassatsuSeconds > 3 &&
+                    (waitingForStrikeEffect || openingOverlap && canAlignStrike && shadowForTarget && !trickRecastActive);
+                var usePoweredMudra = !awaitingKassatsuConsumption && !holdForStrikeEffect && (freeShadowSetup ||
                     kassatsuRouteEnabled && XaiverNinjaBurstPolicy.ShouldSpendKassatsu(
                         kassatsuSeconds, ninjaBurst, trick.IsValid && shadowForTarget && near,
                         trickRecastActive ? trickLeft : 0, ninjaGcd));
                 var kassatsuWindow = XaiverNinjaBurstPolicy.CanUseKassatsu(canAlignStrike, shadowForTarget,
                     ninjaBurst, trickRecastActive ? trickLeft : 0);
-                var kassatsu = !mudraPressure && !kassatsuActive && !kassatsuPending && kassatsuCanAutoStart && kassatsuWindow &&
+                var kassatsu = XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(mudraPressure, ninjaBurst,
+                        shadowForTarget, trickRecastActive ? trickLeft : 0) &&
+                    !kassatsuActive && !kassatsuPending && kassatsuCanAutoStart && kassatsuWindow &&
                     distance <= XaiverNinjaTenChiJin.MaxTargetDistance ? Around("Kassatsu") : default;
                 var holdTcjForKassatsu = XaiverNinjaTenChiJin.HoldForKassatsu(
                     kassatsuCanAutoStart && kassatsuWindow, kassatsu.IsValid, kassatsuPending,
@@ -974,7 +990,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 var useTcjArea = area && distance <= XaiverNinjaTenChiJin.DotonDistance &&
                     Remaining(XaiverNinjaTenChiJin.DotonStatus) <= 0 && CanTenChiJinRoute(true);
                 selectedTcjArea = useTcjArea;
-                var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && !mudraPressure && ninja120 &&
+                var startTcj = weave && !holdTcjForKassatsu && !setupSuiton && ninja120 &&
+                    XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(mudraPressure, ninjaBurst,
+                        shadowForTarget, trickRecastActive ? trickLeft : 0) &&
+                    !(waitingForStrikeEffect && ninjaBurst <= 0) &&
                     !(canAlignStrike && shadowForTarget && !trickRecastActive) &&
                     (useTcjArea || CanTenChiJinRoute(false)) &&
                     XaiverNinjaTenChiJin.CanStart(actor.Level, manualMudra, kassatsuActive, area,
@@ -1015,7 +1034,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     bool holdMudraForStrike = XaiverNinjaBurstPolicy.KeepsImminentStrike(
                         XaiverMeleeLivePolicy.HoldNinjaMudraForStrike(trick.IsValid,
                             suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker, trickRecastActive),
-                        mudraPressure, shadowWalker);
+                        mudraPressure, shadowWalker) ||
+                        openingOverlap && canAlignStrike && shadowForTarget && !trickRecastActive;
                     var holdPlainMudraForKassatsu = kassatsuPending || awaitingKassatsuConsumption ||
                         (!setupSuiton && kassatsu.IsValid);
                     if (!action.IsValid && (!holdMudraForStrike || powered) && !holdPlainMudraForKassatsu &&
@@ -1050,20 +1070,30 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 else
                 {
-                    var ninkiSpend = ninja.Ninki >= 50 ? First(
-                        NinjaOption(XaiverMeleeQuickOption.Bunshin) ? Around("Bunshin") : default,
-                        area ? Target("Hellfrog Medium","Deathfrog Medium") : Target("Bhavacakra","Zesho Meppo")) : default;
-                    var trickReady = XaiverMeleeLivePolicy.CanFinishSuitonBurst(trick.IsValid,
+                    var bunshin = ninja.Ninki >= 50 && !teamOpeningDelay && NinjaOption(XaiverMeleeQuickOption.Bunshin)
+                        ? Around("Bunshin") : default;
+                    var ninkiDamage = ninja.Ninki >= 50
+                        ? area ? Target("Hellfrog Medium","Deathfrog Medium") : Target("Bhavacakra","Zesho Meppo")
+                        : default;
+                    var ninkiSpend = First(bunshin, ninkiDamage);
+                    var trickReady = !strikeOpeningDelay && !waitingForStrikeEffect &&
+                        XaiverMeleeLivePolicy.CanFinishSuitonBurst(trick.IsValid,
                         suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker > 0)
                         ? Target("Trick Attack","Kunai's Bane") : default;
-                    var mugReady = ninja120 ? Target("Mug","Dokumori") : default;
+                    var mugReady = ninja120 && !teamOpeningDelay && now >= ninjaTeamPendingUntil
+                        ? Target("Mug","Dokumori") : default;
                     var roomForMug = XaiverMeleeLivePolicy.CanGainNinkiFromMug(ninja.Ninki);
+                    var teamBeforeStrike = trickReady.IsValid &&
+                        XaiverNinjaBurstPolicy.HoldOpeningStrikeForTeam(openingOverlap, mugReady.IsValid,
+                            roomForMug, ninkiSpend.IsValid, shadowWalker);
+                    var waitingForTeam = now < ninjaTeamPendingUntil && openingOverlap && shadowWalker > 3;
                     var dokumori = roomForMug ? mugReady : default;
                     var spendBeforeMug = !roomForMug && mugReady.IsValid && ninkiSpend.IsValid;
                     bool canLead = trickReady.IsValid && dokumori.IsValid &&
                         XaiverMeleeLivePolicy.CanLeadNinjaBurstWithDokumori(ninja.Ninki, shadowWalker,
                             weavesUsed, remaining, shortGcd);
-                    var meisui = ninja120 && !kassatsuActive && !kassatsuPending && XaiverNinjaTenChiJin.CanConvertShadowWalker(ninja.Ninki, shadowWalker, trick.IsValid, trickLeft)
+                    var meisui = ninja120 && !waitingForStrikeEffect && !kassatsuActive && !kassatsuPending &&
+                        XaiverNinjaTenChiJin.CanConvertShadowWalker(ninja.Ninki, shadowWalker, trick.IsValid, trickLeft)
                         ? Around("Meisui") : default;
                     bool kassatsuBeforeStrike = kassatsu.IsValid && trickReady.IsValid && shadowWalker > 2.5f &&
                         weavesUsed == 0 && !shortGcd && XaiverWeaveBudget.CanFitTwo(remaining);
@@ -1073,12 +1103,16 @@ internal sealed class MeleeAutoRotation : IRotation
                     // The pre-upgrade Trick Attack is a rear ability. Only prep it if both weaves fit.
                     var northForTrick = trickReady.Name == "Trick Attack" && !canLead && weavesUsed == 0 &&
                         XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true) : default;
+                    var strikeNow = !waitingForTeam && !teamBeforeStrike ? trickReady : default;
+                    var openingTeam = teamBeforeStrike ? First(dokumori, ninkiSpend) : default;
+                    var dream = !openingOverlap || !canAlignStrike || ninjaBurst > 0
+                        ? Target("Assassinate","Dream Within a Dream") : default;
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
-                        kassatsuBeforeStrike ? kassatsu : default, canLead ? dokumori : default, northForTrick, trickReady,
-                        TrueNorthFor(ninjaComboNext), finishTcj, meisui, ninjaSpend ? ninkiSpend : default,
-                        spendBeforeMug ? ninkiSpend : dokumori,
-                        kassatsu, startTcj,
-                        Target("Assassinate","Dream Within a Dream"), ninkiSpend);
+                        kassatsuBeforeStrike || openingOverlap ? kassatsu : default, openingTeam,
+                        canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
+                        TrueNorthFor(ninjaComboNext), meisui, finishTcj, spendBeforeMug ? ninkiSpend : dokumori,
+                        kassatsu, startTcj, bunshin, dream, ninjaSpend || !openingOverlap || ninjaBurst > 0 || ninja.Ninki == 100
+                            ? ninkiDamage : default);
                 }
                 break;
 
@@ -1787,7 +1821,14 @@ internal sealed class MeleeAutoRotation : IRotation
                 tcjLastSubmitted = 0;
                 tcjPendingUntil = now + 1800;
             }
-            if (job == 30 && action.Name is ("Trick Attack" or "Kunai's Bane" or "Meisui")) ClearSuitonBurst();
+            if (job == 30 && action.Name is ("Mug" or "Dokumori")) ninjaTeamPendingUntil = now + 750;
+            if (job == 30 && action.Name is ("Trick Attack" or "Kunai's Bane"))
+            {
+                ninjaStrikePendingUntil = now + 750;
+                ninjaStrikePendingTarget = enemy;
+                ClearSuitonBurst();
+            }
+            if (job == 30 && action.Name == "Meisui") ClearSuitonBurst();
         }
     }
 
