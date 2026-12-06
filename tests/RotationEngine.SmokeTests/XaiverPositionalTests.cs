@@ -44,6 +44,23 @@ internal static class XaiverPositionalTests
             XaiverPositionalForecast.VerifiedMorph(41, "Flanksting Strike") != "Flanksting Strike")
             throw new Exception("Manual preview must keep its synced Dragoon and melee combo routes.");
 
+        if (XaiverBossModPositionalPolicy.Goal(true, true, false, false, true, XaiverPositionalNeed.Rear) != "Rear" ||
+            XaiverBossModPositionalPolicy.Goal(true, true, true, false, true, XaiverPositionalNeed.Rear) is not null ||
+            XaiverBossModPositionalPolicy.Goal(true, true, false, false, false, XaiverPositionalNeed.Flank) is not null ||
+            !XaiverBossModPositionalPolicy.MayWrite("Any", null) ||
+            XaiverBossModPositionalPolicy.MayWrite("Rear", null) ||
+            XaiverBossModPositionalPolicy.MayRestore("Front", "Rear"))
+            throw new Exception("BossMod goal must be PvE opt-in, target-scoped and respect external configuration.");
+        if (!XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 649) ||
+            XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 650) ||
+            XaiverBossModPositionalPolicy.WaitForMovement(true, false, true, 300, 0) ||
+            XaiverBossModPositionalPolicy.WaitForMovement(true, true, false, 250, 0) ||
+            !XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, false, true) ||
+            XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, false, false, true) ||
+            XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, true, true) ||
+            XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, false, false))
+            throw new Exception("Walk first, release when correct, use native True North only after the wait and only when eligible.");
+
         if (!XaiverPositional.PreferNinjaArmorCrush(0, XaiverEnemyArc.Rear) ||
             !XaiverPositional.PreferNinjaArmorCrush(3, XaiverEnemyArc.Flank) ||
             XaiverPositional.PreferNinjaArmorCrush(4, XaiverEnemyArc.Flank) ||

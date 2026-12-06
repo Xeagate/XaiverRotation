@@ -13,7 +13,7 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertNotIn('Add("真北", DrawTrueNorth)', ui)
         melee_shared = ui.split('if (XaiverRoleLab.Find(row).Role == "Melee")', 1)[1].split("void Add(string label", 1)[0]
         self.assertIn('AddPosition();', melee_shared)
-        self.assertIn('Add("自動身位", DrawAutomaticPositional)', melee_shared)
+        self.assertIn('AddMelee(XaiverMeleeQuickOption.BossModPosition, "自動身位",', melee_shared)
         for name in ("Bunshin", "Suiton", "Enshroud", "HarvestMoon", "DualDot", "Drakesbane", "NoBalance", "Pool"):
             key = f"XaiverMeleeQuickOption.{name}"
             self.assertIn(key, shared)

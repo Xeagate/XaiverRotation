@@ -508,7 +508,7 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         void PreviewPosition(ActionChoice upcoming)
         {
-            if (Plugin.MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position))
+            if (Plugin.WantsPositionalForecast(job))
                 Plugin.PositionalHint.Observe(job, enemy, upcoming.IsValid ? upcoming.Name : null, now);
         }
         ActionChoice TrueNorthFor(ActionChoice upcoming, bool beforeAbility = false)
@@ -521,6 +521,9 @@ internal sealed class MeleeAutoRotation : IRotation
                 return default;
 
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
+            // In movement mode the verified weapon GCD owns the one post-walk True North fallback.
+            if (!beforeAbility && Plugin.BossModPositionRequested(job, enemy))
+                return default;
             if (requiredPosition == XaiverPositionalNeed.None ||
                 !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
                 m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) != 0)
@@ -1753,6 +1756,28 @@ internal sealed class MeleeAutoRotation : IRotation
             action = fallback;
         }
         if (gcd) PreviewPosition(action);
+        if (gcd && action.IsValid && !reaperLateWeave)
+        {
+            var need = XaiverPositional.ForAction(action.Name);
+            if (need != XaiverPositionalNeed.None && Plugin.BossModPositionRequested(job, enemy) &&
+                m->GetActionStatus(ActionType.Action, action.Id, enemy) == 0)
+            {
+                var wrongSide = XaiverPositional.NeedsTrueNorth(EnemyArc(), need);
+                var stillWaiting = now >= trueNorthPendingUntil &&
+                    Plugin.ShouldWaitForBossModPosition(job, enemy, need, wrongSide, lastWeaponskillAt, now);
+                if (stillWaiting) return;
+                if (XaiverBossModPositionalPolicy.UseTrueNorthFallback(
+                        Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))
+                {
+                    var north = Around("True North");
+                    if (north.Id == XaiverPositional.TrueNorthAction && Submit(m, north, XaiverWeaveBudget.RetryMilliseconds))
+                    {
+                        trueNorthPendingUntil = now + 1500;
+                        return;
+                    }
+                }
+            }
+        }
         // Jump-style attacks need extra headroom rather than assuming the normal weave lock.
         float actionLock = action.Name is "Jump" or "High Jump" ? 0.85f : 0.65f;
         var pairedViperAction = pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0;
@@ -1839,7 +1864,7 @@ internal sealed class MeleeAutoRotation : IRotation
         if (area || lastPositionForecastTarget != target.GameObjectId ||
             now - lastWeaponskillAt is < 0 or > 2800 ||
             !target.IsTargetable || target.CurrentHp == 0 ||
-            !Plugin.MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position))
+            !Plugin.WantsPositionalForecast(job))
             return;
         var distance = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z)) -
             Math.Max(0, target.HitboxRadius);

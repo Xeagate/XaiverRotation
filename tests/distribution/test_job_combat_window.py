@@ -65,7 +65,7 @@ class JobCombatWindow(unittest.TestCase):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         group = window.split("positionalGroupStart = buttons.Count;", 1)[1].split("void Add(string label", 1)[0]
         self.assertLess(group.index('AddSkills("真北"'), group.index("AddPosition()"))
-        self.assertLess(group.index("AddPosition()"), group.index('Add("自動身位", DrawAutomaticPositional)'))
+        self.assertLess(group.index("AddPosition()"), group.index('AddMelee(XaiverMeleeQuickOption.BossModPosition, "自動身位",'))
         self.assertIn("ImGui.TableNextRow()", window)
         self.assertIn("(Columns - positionalGroupStart % Columns) % Columns", window)
 

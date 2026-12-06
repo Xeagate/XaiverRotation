@@ -1,0 +1,29 @@
+namespace XaiverRotation.Engine;
+
+/// <summary>Only an explicit PvE positional goal may use the BossModReborn bridge.</summary>
+public static class XaiverBossModPositionalPolicy
+{
+    public const string Neutral = "Any";
+    public const int MaximumWaitMilliseconds = 650;
+    public const int NavigationStartGraceMilliseconds = 250;
+
+    public static string? Goal(bool enabled, bool inCombat, bool pvp, bool training, bool sameTarget, XaiverPositionalNeed need) =>
+        !enabled || !inCombat || pvp || training || !sameTarget ? null : need switch
+        {
+            XaiverPositionalNeed.Flank => "Flank",
+            XaiverPositionalNeed.Rear => "Rear",
+            _ => null,
+        };
+
+    public static bool WaitForMovement(bool exactGoal, bool wrongSide, bool navigating, long goalAge, long elapsed) =>
+        exactGoal && wrongSide && elapsed is >= 0 and < MaximumWaitMilliseconds &&
+        (navigating || goalAge is >= 0 and < NavigationStartGraceMilliseconds);
+
+    public static bool UseTrueNorthFallback(bool optedIn, bool wrongSide, bool stillWaiting, bool available) =>
+        optedIn && wrongSide && !stillWaiting && available;
+
+    // Do not overwrite an existing preference. After acquiring neutral, only edit while the
+    // externally observed value is still our last write.
+    public static bool MayWrite(string? observed, string? owned) => observed == (owned ?? Neutral);
+    public static bool MayRestore(string? observed, string? owned) => owned is not null && observed == owned;
+}

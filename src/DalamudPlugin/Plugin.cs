@@ -161,6 +161,24 @@ public sealed class Plugin : IDalamudPlugin
     });
     internal static XaiverTrainingHint TrainingHint { get; } = new();
     internal static bool IsTraining => skillConfiguration?.TrainingMode == true;
+    internal static bool WantsPositionalForecast(uint job) =>
+        MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
+    internal static bool BossModPositionRequested(uint job, ulong target) =>
+        !IsTraining && !ClientState.IsPvP && !TimelineExecutor.Active &&
+        !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn && Condition[ConditionFlag.InCombat] &&
+        TargetManager.Target?.GameObjectId == target &&
+        MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.BossModPosition);
+
+    internal static bool ShouldWaitForBossModPosition(uint job, ulong target, XaiverPositionalNeed need,
+        bool wrongSide, long previousGcdAt, long now)
+    {
+        if (!wrongSide || !BossModPositionRequested(job, target) || activeBossModPosition is not { } bridge ||
+            ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
+            return false;
+
+        bridge.Offer(XaiverBossModPositionalPolicy.Goal(true, true, false, false, true, need), target, actor.Position, now);
+        return bridge.WaitForAction(target, need, wrongSide, previousGcdAt, now);
+    }
     internal static bool UseTrueNorthForPositionals =>
         skillConfiguration?.TrueNorthFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0) == true;
 
@@ -188,6 +206,9 @@ public sealed class Plugin : IDalamudPlugin
     public Configuration Configuration { get; }
     private readonly WindowSystem windowSystem = new("XaiverRotation");
     private readonly XaiverAppearance appearance;
+    private readonly XaiverBossModPositionBridge bossModPosition;
+    private static XaiverBossModPositionBridge? activeBossModPosition;
+    private bool bossModObservationAllowed;
     private readonly (string Path, int Index)? preferredUiFont;
     private IFontHandle uiFont;
     private IFontHandle? pendingUiFont;
@@ -220,6 +241,8 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.MigrateBardSongDefaults();
         Configuration.MergeLegacy120Switches();
         skillConfiguration = Configuration;
+        bossModPosition = new XaiverBossModPositionBridge(PluginInterface);
+        activeBossModPosition = bossModPosition;
         systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
         preferredUiFont = XaiverWindowsUiFont.FindInstalled();
@@ -303,6 +326,8 @@ public sealed class Plugin : IDalamudPlugin
     {
         manualMacroQueue.Dispose();
         Framework.Update -= OnFrameworkUpdate;
+        if (ReferenceEquals(activeBossModPosition, bossModPosition)) activeBossModPosition = null;
+        bossModPosition.Dispose();
         DutyState.DutyWiped -= dutyWipeHandler;
         DutyState.DutyCompleted -= dutyCompletedHandler;
         systemStatus.Dispose();
@@ -477,6 +502,13 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         var now = System.Environment.TickCount64;
+        bossModObservationAllowed = false;
+        try { UpdateRuntime(now); }
+        finally { UpdateBossModPosition(now); }
+    }
+
+    private void UpdateRuntime(long now)
+    {
         ManualPositionalHint.Clear();
         var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
@@ -558,12 +590,13 @@ public sealed class Plugin : IDalamudPlugin
             TimelinePlayback.Stop("時間軸觀察發生錯誤，已停止規劃；原循環不受影響。");
             Log.Error(ex, "Xaiver timeline observation stopped.");
         }
+        bossModObservationAllowed = !dutyDone && !wiped;
         if (!autoRotation.IsEnabled)
         {
             if (!pvp && !dutyDone && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
                 jobCombatOptionsWindow.IsOpen && !Condition[ConditionFlag.Unconscious] &&
                 actor is { CurrentHp: > 0 } && TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
-                MeleeQuickOptions(actor.ClassJob.RowId).Has(XaiverMeleeQuickOption.Position))
+                WantsPositionalForecast(actor.ClassJob.RowId))
             {
                 try
                 {
@@ -622,6 +655,45 @@ public sealed class Plugin : IDalamudPlugin
             autoRotation.Stop("循環執行中發生錯誤，已停止。可在 /xllog 查看詳細原因。");
             Log.Error(ex, "Xaiver automatic rotation stopped.");
         }
+    }
+
+    private void UpdateBossModPosition(long now)
+    {
+        string? goal = null;
+        ulong goalTarget = 0;
+        var position = default(System.Numerics.Vector3);
+        try
+        {
+            if (bossModObservationAllowed && !TimelineExecutor.Active && !ClientState.IsPvP && !IsTraining &&
+                ClientState.IsLoggedIn && !ViewingCutscene && !Transitioning &&
+                Condition[ConditionFlag.InCombat] && !Condition[ConditionFlag.Unconscious] &&
+                ObjectTable.LocalPlayer is { CurrentHp: > 0 } actor &&
+                TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
+                XaiverManualPositionalPreview.IsMelee(actor.ClassJob.RowId) &&
+                MeleeQuickOptions(actor.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition) &&
+                XaiverPveTarget.IsAttackable(target))
+            {
+                var job = actor.ClassJob.RowId;
+                var targetId = target.GameObjectId;
+                var sameTarget = !autoRotation.IsEnabled || autoRotation.IsRunning &&
+                    !autoRotation.WaitingForTarget && autoRotation.ActiveJob == job &&
+                    autoRotation.SelectedEncounterTarget == targetId;
+                var hint = (autoRotation.IsEnabled ? PositionalHint : ManualPositionalHint).Read(job, targetId, now);
+                // BossModReborn handles the sector boundary, path, distance and safety.
+                // Any here is a confirmed positional bypass (including True North).
+                if (hint is { } h && sameTarget && XaiverMeleeFacing.Read(actor, target) != XaiverEnemyArc.Any)
+                {
+                    goalTarget = targetId;
+                    position = actor.Position;
+                    goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, sameTarget, h.Required);
+                }
+            }
+        }
+        catch (System.Exception)
+        {
+            // The optional display bridge must not interfere with rotation updates.
+        }
+        bossModPosition.Offer(goal, goalTarget, position, now);
     }
 
     private void UpdateSystemIndicator(bool pvp)

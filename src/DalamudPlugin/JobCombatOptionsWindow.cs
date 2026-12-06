@@ -368,9 +368,11 @@ internal sealed class XaiverJobCombatControls
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
             positionalGroupStart = buttons.Count;
-            AddSkills("真北", "允許循環使用原生真北；是否依當前身位自動判定由「自動身位」控制。", XaiverPositional.TrueNorthAction);
+            AddSkills("真北", "允許循環使用原生真北；是否依當前身位自動判定由「判定真北」控制。", XaiverPositional.TrueNorthAction);
             AddPosition();
-            Add("自動身位", DrawAutomaticPositional);
+            AddMelee(XaiverMeleeQuickOption.BossModPosition, "自動身位",
+                "BossModReborn 先走身位，Xaiver 再出招。走不到且真北已啟用、可用時才補真北。需開啟 BossModReborn AI 的只走身位。");
+            Add("判定真北", DrawAutomaticPositional);
         }
 
         void Add(string label, Action action) => buttons.Add((label, action));
@@ -449,7 +451,7 @@ internal sealed class XaiverJobCombatControls
 
     private void DrawAutomaticPositional()
     {
-        if (!DrawButton("true-north", "自動身位", configuration.TrueNorthFor(row), !pvp,
+        if (!DrawButton("true-north", "判定真北", configuration.TrueNorthFor(row), !pvp,
                 "真北允許使用時，下一個技能身位確定不符且可安全插技才自動施放；不會移動角色。")) return;
         configuration.TrueNorthByJob ??= new();
         configuration.TrueNorthByJob[row] = !configuration.TrueNorthFor(row);
