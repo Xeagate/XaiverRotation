@@ -56,6 +56,34 @@ internal static class XaiverNinjaTenChiJinTests
             !XaiverNinjaBurstPolicy.ShouldSpendKassatsu(14, 7, true, 4, 2.5f))
             throw new Exception("Activate at the first legal weave; spend the enhanced ninjutsu separately in the strike window.");
 
+        if (!XaiverNinjaNinkiPolicy.HasRoom(60, 40) || XaiverNinjaNinkiPolicy.HasRoom(61, 40) ||
+            !XaiverNinjaNinkiPolicy.HasRoom(50, 50) || XaiverNinjaNinkiPolicy.HasRoom(51, 50) ||
+            XaiverNinjaNinkiPolicy.CanSpend(49) || !XaiverNinjaNinkiPolicy.CanSpend(50) ||
+            !XaiverNinjaNinkiPolicy.ShouldSpendDamage(50, 3, 0, null, true, false) ||
+            !XaiverNinjaNinkiPolicy.ShouldSpendDamage(50, 0, 4, 6, false, false) ||
+            XaiverNinjaNinkiPolicy.ShouldSpendDamage(49, 5, 8, null, true, false) ||
+            XaiverNinjaNinkiPolicy.ShouldSpendDamage(80, 0, 0, 7, false, false) ||
+            !XaiverNinjaNinkiPolicy.ShouldSpendDamage(90, 0, 0, 7, false, false) ||
+            !XaiverNinjaNinkiPolicy.EndsBeforeAnotherWeave(2.8f, 0, 2.5f) ||
+            XaiverNinjaNinkiPolicy.EndsBeforeAnotherWeave(3f, 0, 2.5f))
+            throw new Exception("Spend only whole 50-point blocks, prevent overcap and drain during the opener or active burst.");
+        if (!XaiverNinjaNinkiPolicy.GaugePending(55, 60, 40, 100, 650) ||
+            XaiverNinjaNinkiPolicy.GaugePending(55, 95, 40, 100, 650) ||
+            !XaiverNinjaNinkiPolicy.GaugePending(100, 100, -50, 100, 650) ||
+            XaiverNinjaNinkiPolicy.GaugePending(100, 55, -50, 100, 650) ||
+            XaiverNinjaNinkiPolicy.GaugePending(100, 100, -50, 650, 650))
+            throw new Exception("Do not double-spend or schedule the next gain from a stale native gauge.");
+        static int Drain(int ninki)
+        {
+            while (XaiverNinjaNinkiPolicy.ShouldSpendDamage(ninki, 10, 0, null, false, false))
+                ninki -= XaiverNinjaNinkiPolicy.Cost;
+            return ninki;
+        }
+        if (Drain(55 + XaiverNinjaNinkiPolicy.MugGain + 5) != 0 ||
+            Drain(100 - XaiverNinjaNinkiPolicy.Cost + XaiverNinjaNinkiPolicy.MeisuiGain) != 0 ||
+            Drain(95) != 45)
+            throw new Exception("Typical opener and 120s examples must drain to zero when possible, with sub-50 remainder unchanged.");
+
         if (XaiverNinjaBurstPolicy.CanSpendMudra(1, true, false, false, 0) ||
             !XaiverNinjaBurstPolicy.CanSpendMudra(2, true, false, false, 0) ||
             !XaiverNinjaBurstPolicy.CanSpendMudra(1, true, true, false, 0) ||

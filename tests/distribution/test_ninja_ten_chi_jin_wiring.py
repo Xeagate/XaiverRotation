@@ -29,7 +29,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
         self.assertIn("var startTcj = weave && !holdTcjForKassatsu", ninja)
         self.assertIn("kassatsu, openingTeam", ninja)
-        self.assertLess(ninja.index("kassatsu, openingTeam"), ninja.index("startTcj, bunshin, dream"))
+        self.assertLess(ninja.index("kassatsu, openingTeam"), ninja.index("startTcj, enhancedDamage"))
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("bool powered = usePoweredMudra", ninja)
         self.assertIn("XaiverNinjaBurstPolicy.PoweredRoute(area, actor.Level, CanBeginRoute)", ninja)
@@ -74,7 +74,17 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("!waitingForTeam && !teamBeforeStrike", ninja)
         self.assertIn("waitingForStrikeEffect && ninjaBurst <= 0", ninja)
         self.assertIn("ninjaStrikePendingTarget = enemy", SOURCE)
-        self.assertIn("startTcj, bunshin, dream", ninja)
+        self.assertIn("startTcj, enhancedDamage", ninja)
+
+    def test_ninki_drain_is_tied_to_same_target_burst_and_confirmed_gauge(self):
+        ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
+        self.assertIn("Remaining(XaiverNinjaNinkiPolicy.DokumoriStatus, onTarget: true)", ninja)
+        self.assertIn("Remaining(XaiverNinjaNinkiPolicy.MugStatus, onTarget: true)", ninja)
+        self.assertIn("spendBeforeMeisui, meisui", ninja)
+        self.assertIn("endingBurst ? spendInBurst : default", ninja)
+        self.assertIn("ninjaNinkiDelta, now, ninjaNinkiPendingUntil", ninja)
+        self.assertIn("ninjaNinkiBefore = ninjaNinkiAtDecision", SOURCE)
+        self.assertIn('ninkiDamage.Name is "Zesho Meppo" or "Deathfrog Medium"', ninja)
 
     def test_mudra_recovery_and_burst_do_not_stall_the_whole_rotation(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]

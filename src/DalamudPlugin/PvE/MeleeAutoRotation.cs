@@ -108,6 +108,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private long tcjPendingUntil;
     private long ninjaOpenedAt, ninjaTeamPendingUntil, ninjaStrikePendingUntil;
     private ulong ninjaStrikePendingTarget;
+    private long ninjaNinkiPendingUntil;
+    private int ninjaNinkiBefore, ninjaNinkiDelta;
     private long kassatsuPendingUntil, kassatsuSpendPendingUntil;
     private bool mudraPowered;
     private uint tcjLastSubmitted;
@@ -172,6 +174,8 @@ internal sealed class MeleeAutoRotation : IRotation
         ninjaOpenedAt = -1;
         ninjaTeamPendingUntil = ninjaStrikePendingUntil = 0;
         ninjaStrikePendingTarget = 0;
+        ninjaNinkiPendingUntil = 0;
+        ninjaNinkiBefore = ninjaNinkiDelta = 0;
         job = selectedJob;
         gcdStarter = rules.StarterAction;
         area = areaMode;
@@ -543,6 +547,7 @@ internal sealed class MeleeAutoRotation : IRotation
         ActionChoice action = default;
         var selectedTcjArea = false;
         var reaperLateWeave = false;
+        var ninjaNinkiAtDecision = 0;
         switch (job)
         {
             case 20: // Monk: observed forms and selective resource/burst actions.
@@ -873,6 +878,10 @@ internal sealed class MeleeAutoRotation : IRotation
 
             case 30: // Ninja: never guess a mudra or take over a manually started one.
                 var ninja = Plugin.JobGauges.Get<NINGauge>();
+                ninjaNinkiAtDecision = ninja.Ninki;
+                var waitingForNinki = XaiverNinjaNinkiPolicy.GaugePending(ninjaNinkiBefore,
+                    ninjaNinkiAtDecision, ninjaNinkiDelta, now, ninjaNinkiPendingUntil);
+                if (!waitingForNinki) ninjaNinkiPendingUntil = 0;
                 var ninjaQuick = Plugin.MeleeQuickOptions(30);
                 bool NinjaOption(XaiverMeleeQuickOption option) => (ninjaQuick & option) != 0;
                 var ninja60 = !NinjaOption(XaiverMeleeQuickOption.No60);
@@ -1069,17 +1078,25 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 else
                 {
-                    var bunshin = ninja.Ninki >= 50 && !teamOpeningDelay && NinjaOption(XaiverMeleeQuickOption.Bunshin)
+                    var canSpendNinki = !waitingForNinki && XaiverNinjaNinkiPolicy.CanSpend(ninja.Ninki);
+                    var bunshin = canSpendNinki && !teamOpeningDelay && NinjaOption(XaiverMeleeQuickOption.Bunshin)
                         ? Around("Bunshin") : default;
-                    var ninkiDamage = ninja.Ninki >= 50
-                        ? area ? Target("Hellfrog Medium","Deathfrog Medium") : Target("Bhavacakra","Zesho Meppo")
-                        : default;
-                    var ninkiSpend = First(bunshin, ninkiDamage);
+                    var ninkiDamage = canSpendNinki
+                        ? First(area ? Target("Hellfrog Medium","Deathfrog Medium") : default,
+                            Target("Bhavacakra","Zesho Meppo")) : default;
+                    var enhancedDamage = ninkiDamage.Name is "Zesho Meppo" or "Deathfrog Medium";
+                    var ninkiSpend = enhancedDamage ? ninkiDamage : First(bunshin, ninkiDamage);
+                    var teamRemaining = Math.Max(Remaining(XaiverNinjaNinkiPolicy.DokumoriStatus, onTarget: true),
+                        Remaining(XaiverNinjaNinkiPolicy.MugStatus, onTarget: true));
+                    var teamRecast = ninja120 ? CooldownLeft("Dokumori") ?? CooldownLeft("Mug") : null;
+                    var spendInBurst = XaiverNinjaNinkiPolicy.ShouldSpendDamage(ninja.Ninki, teamRemaining,
+                        ninjaBurst, teamRecast, openingOverlap, ninjaSpend) ? ninkiDamage : default;
+                    var endingBurst = XaiverNinjaNinkiPolicy.EndsBeforeAnotherWeave(teamRemaining, ninjaBurst, ninjaGcd);
                     var trickReady = !strikeOpeningDelay && !waitingForStrikeEffect &&
                         XaiverMeleeLivePolicy.CanFinishSuitonBurst(trick.IsValid,
                         suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker > 0)
                         ? Target("Trick Attack","Kunai's Bane") : default;
-                    var mugReady = ninja120 && !teamOpeningDelay && now >= ninjaTeamPendingUntil
+                    var mugReady = ninja120 && !teamOpeningDelay && !waitingForNinki && now >= ninjaTeamPendingUntil
                         ? Target("Mug","Dokumori") : default;
                     var roomForMug = XaiverMeleeLivePolicy.CanGainNinkiFromMug(ninja.Ninki);
                     var teamBeforeStrike = trickReady.IsValid &&
@@ -1091,9 +1108,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     bool canLead = trickReady.IsValid && dokumori.IsValid &&
                         XaiverMeleeLivePolicy.CanLeadNinjaBurstWithDokumori(ninja.Ninki, shadowWalker,
                             weavesUsed, remaining, shortGcd);
-                    var meisui = ninja120 && !waitingForStrikeEffect && !kassatsuActive && !kassatsuPending &&
-                        XaiverNinjaTenChiJin.CanConvertShadowWalker(ninja.Ninki, shadowWalker, trick.IsValid, trickLeft)
+                    var meisuiReady = ninja120 && !waitingForNinki && !waitingForStrikeEffect && !kassatsuActive && !kassatsuPending &&
+                        XaiverNinjaTenChiJin.MeisuiShadowWindow(shadowWalker, trick.IsValid, trickLeft)
                         ? Around("Meisui") : default;
+                    var roomForMeisui = XaiverNinjaNinkiPolicy.HasRoom(ninja.Ninki, XaiverNinjaNinkiPolicy.MeisuiGain);
+                    var meisui = roomForMeisui ? meisuiReady : default;
+                    var spendBeforeMeisui = meisuiReady.IsValid && !roomForMeisui ? ninkiSpend : default;
                     var ninjaComboNext = !area && Prev("Gust Slash") && !kassatsuActive && !kassatsuPending &&
                         !setupSuiton && !mudraPressure && ninjaBurst <= 1.5f && Remaining(2690) <= 0 && Remaining(2723) <= 0
                         ? NinjaComboFinisher(preview: true) : default;
@@ -1107,9 +1127,10 @@ internal sealed class MeleeAutoRotation : IRotation
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsu, openingTeam,
                         canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
-                        TrueNorthFor(ninjaComboNext), meisui, finishTcj, spendBeforeMug ? ninkiSpend : dokumori,
-                        startTcj, bunshin, dream, ninjaSpend || !openingOverlap || ninjaBurst > 0 || ninja.Ninki == 100
-                            ? ninkiDamage : default);
+                        TrueNorthFor(ninjaComboNext), spendBeforeMeisui, meisui,
+                        spendBeforeMug ? ninkiSpend : dokumori, endingBurst ? spendInBurst : default, finishTcj,
+                        startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
+                        bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, dream, spendInBurst);
                 }
                 break;
 
@@ -1841,6 +1862,18 @@ internal sealed class MeleeAutoRotation : IRotation
                 tcjPendingUntil = now + 1800;
             }
             if (job == 30 && action.Name is ("Mug" or "Dokumori")) ninjaTeamPendingUntil = now + 750;
+            if (job == 30 && action.Name is ("Mug" or "Dokumori" or "Meisui" or "Bunshin" or
+                "Bhavacakra" or "Hellfrog Medium" or "Zesho Meppo" or "Deathfrog Medium"))
+            {
+                ninjaNinkiBefore = ninjaNinkiAtDecision;
+                ninjaNinkiDelta = action.Name switch
+                {
+                    "Mug" or "Dokumori" => XaiverNinjaNinkiPolicy.MugGain,
+                    "Meisui" => XaiverNinjaNinkiPolicy.MeisuiGain,
+                    _ => -XaiverNinjaNinkiPolicy.Cost,
+                };
+                ninjaNinkiPendingUntil = now + XaiverNinjaNinkiPolicy.GaugeConfirmationMilliseconds;
+            }
             if (job == 30 && action.Name is ("Trick Attack" or "Kunai's Bane"))
             {
                 ninjaStrikePendingUntil = now + 750;

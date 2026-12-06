@@ -48,7 +48,11 @@ public static class XaiverNinjaTenChiJin
             strikeRecast is > 22 and <= 60);
 
     public static bool CanConvertShadowWalker(int ninki, float shadowWalker, bool strikeEnabled, float? strikeRecast) =>
-        ninki is >= 0 and <= 50 && shadowWalker > 0 &&
+        XaiverNinjaNinkiPolicy.HasRoom(ninki, XaiverNinjaNinkiPolicy.MeisuiGain) &&
+        MeisuiShadowWindow(shadowWalker, strikeEnabled, strikeRecast);
+
+    public static bool MeisuiShadowWindow(float shadowWalker, bool strikeEnabled, float? strikeRecast) =>
+        float.IsFinite(shadowWalker) && shadowWalker > 0 &&
         (!strikeEnabled || strikeRecast is > 18 and <= 60);
 
     /// <summary>Never invent a stage. The client reveals permitted next actions in the three slots.</summary>
