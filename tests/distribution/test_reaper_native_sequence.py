@@ -31,9 +31,13 @@ class ReaperNativeSequence(unittest.TestCase):
     def test_final_shroud_recovers_one_native_ready_spender_without_recording_another_gcd(self):
         shroud = self.block.split("if (enshrouded)", 1)[1].split("if (hasSoulFinisher)", 1)[0]
         self.assertIn('CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,', self.block)
-        self.assertIn("reaperRecoveryAttemptedAtStack = reaper.LemureShroud", self.block)
-        self.assertIn('RecoverShroudWeave(Target("Communio"))', shroud)
-        self.assertIn('action = RecoverShroudWeave(action);', shroud)
+        self.assertIn("reaperRecoveryAcceptedAtStack = reaperStackAtDecision", self.source)
+        self.assertNotIn("reaperRecoveryAcceptedAtStack =", self.block)
+        self.assertLess(shroud.index("action = RecoverShroudWeave();"), shroud.index('Target("Communio")'))
+        self.assertIn("WaitForReapConfirmation(", shroud)
+        self.assertIn("GetAdjustedCastTime(ActionType.Action, communio.Id) == 0", shroud)
+        self.assertIn("reaperStationary", shroud)
+        self.assertIn("reaperRecoveryRetryAt = now + 120", self.block)
         self.assertNotIn("action = refresh", shroud)
         self.assertIn("if (gcd && !reaperLateWeave)", self.source)
         self.assertIn("reaperSpentAtStack = reaperStackAtDecision;", self.source)

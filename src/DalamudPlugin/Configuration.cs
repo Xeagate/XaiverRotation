@@ -94,6 +94,30 @@ public sealed class Configuration : IPluginConfiguration
     internal XaiverJobCombatOption CombatOptionsFor(uint job) =>
         XaiverJobCombatOptions.Selected(job, CombatOptionsByJob);
 
+    internal void MergeLegacy120Switches()
+    {
+        var touched = false;
+        // These old buttons independently disabled the same automatic burst lane.
+        // Preserve a previously disabled lane without overwriting interrupt or heal preferences.
+        foreach (var job in new uint[] { 20, 22, 30, 39 })
+        {
+            if (MeleeQuickOptionsByJob is null || !MeleeQuickOptionsByJob.TryGetValue(job, out var saved) ||
+                !saved.Has(XaiverMeleeQuickOption.No120)) continue;
+            MeleeQuickOptionsByJob[job] = saved & ~XaiverMeleeQuickOption.No120;
+            CombatOptionsByJob ??= new();
+            CombatOptionsByJob[job] = CombatOptionsByJob.GetValueOrDefault(job) | XaiverJobCombatOption.HoldBurst;
+            touched = true;
+        }
+        if (SamuraiQuickOptions.Has(XaiverSamuraiQuickOption.No120))
+        {
+            SamuraiQuickOptions &= ~XaiverSamuraiQuickOption.No120;
+            CombatOptionsByJob ??= new();
+            CombatOptionsByJob[34] = CombatOptionsByJob.GetValueOrDefault(34u) | XaiverJobCombatOption.HoldBurst;
+            touched = true;
+        }
+        if (touched) Save();
+    }
+
     internal void SetCombatOptionsFor(uint job, XaiverJobCombatOption options)
     {
         var enabled = options & XaiverJobCombatOptions.Supported(job);

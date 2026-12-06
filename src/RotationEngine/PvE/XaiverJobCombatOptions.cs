@@ -14,22 +14,35 @@ public readonly record struct XaiverJobUtilityAction(uint Row, string Key, uint 
 /// <summary>Explicitly supported PvE combat preferences. Persist only opt-ins so old installs retain their behavior.</summary>
 public static class XaiverJobCombatOptions
 {
+    // Base/upgrade action rows which initiate each job's two-minute PvE package.
+    // PLD, WAR, GNB and SGE have no independent two-minute offensive starter.
     private static readonly IReadOnlyDictionary<uint, uint[]> BurstRows = new Dictionary<uint, uint[]>
     {
-        [19] = [20], // Fight or Flight; don't stop an active magic combo
-        [21] = [38, 7389], // Berserk / Inner Release
-        [32] = [16472], // Living Shadow; leave Blood Weapon / Delirium resource handling alone
-        [37] = [16138], // No Mercy
-        [24] = [136], [28] = [7436], [33] = [16552], [40] = [37033], // offensive healer actions only
-        [20] = [7395, 7396], [22] = [85, 3557],
-        [30] = [2248, 36957, 2258, 36958], // Mug/Dokumori and Trick Attack/Kunai's Bane
-        [34] = [16482], [39] = [24405], [41] = [34647],
-        [23] = [101, 107, 118, 25785], [31] = [2878], [38] = [15998, 16011],
-        [25] = [3573], [27] = [25801], [35] = [7520], [42] = [34675], // Starry Muse (Scenic Muse is only its button root)
+        [32] = [16472], // Living Shadow
+        [24] = [136], [28] = [7436], [33] = [16552], // Presence of Mind / Chain Stratagem / Divination
+        [20] = [7396], // Brotherhood (Riddle of Fire is 60s)
+        [22] = [96, 3557], // Dragonfire Dive / Battle Litany (Lance Charge is 60s)
+        [30] = [2248, 36957, XaiverNinjaTenChiJin.ActionRow, 16489], // Mug / Dokumori, Ten Chi Jin and Meisui
+        [34] = [16482], [39] = [24405], [41] = [34647], // Ikishoten / Arcane Circle / Serpent's Ire
+        [23] = [101, 107, 118, 25785], // Raging Strikes, Barrage, Battle Voice; Radiant Finale (110s) is a song-cycle companion
+        [31] = [2878, 7414], // Wildfire and Barrel Stabilizer
+        [38] = [15998, 16011], // Technical Step and Devilment
+        [25] = [3573, 25796], // Ley Lines and Amplifier
+        [27] = [25801], [35] = [7520], [42] = [34675], // Searing Light / Embolden / Starry Muse
     };
 
-    public static IReadOnlyList<uint> BurstActionRows(uint job) =>
-        BurstRows.TryGetValue(job, out var rows) ? rows : Array.Empty<uint>();
+    private static readonly uint[] SamuraiSyncedBurstRows = [16482, 7496, 16481];
+    private static readonly uint[] BlackMageSyncedBurstRows = [3573, 25796, 158];
+
+    public static IReadOnlyList<uint> BurstActionRows(uint job, uint level = 100) => BurstRowsFor(job, level);
+
+    private static uint[] BurstRowsFor(uint job, uint level) => job switch
+    {
+        // Enhanced Hissatsu and Enhanced Manafont reduce these cooldowns out of the two-minute package.
+        34 when level is >= 70 and < 94 => SamuraiSyncedBurstRows,
+        25 when level is >= 30 and < 84 => BlackMageSyncedBurstRows,
+        _ => BurstRows.TryGetValue(job, out var rows) ? rows : Array.Empty<uint>(),
+    };
 
     public static XaiverJobUtilityAction InterruptFor(uint job) => job switch
     {
@@ -63,9 +76,9 @@ public static class XaiverJobCombatOptions
         (option is XaiverJobCombatOption.HoldBurst or XaiverJobCombatOption.AllowInterrupt or XaiverJobCombatOption.AllowSelfProtection) &&
         (Supported(job) & option) != 0;
 
-    public static bool HoldsBurst(uint job, XaiverJobCombatOption options, uint row, uint adjusted = 0) =>
+    public static bool HoldsBurst(uint job, XaiverJobCombatOption options, uint row, uint adjusted = 0, uint level = 100) =>
         (options & XaiverJobCombatOption.HoldBurst) != 0 &&
-        BurstRows.TryGetValue(job, out var held) && Array.IndexOf(held, adjusted == 0 ? row : adjusted) >= 0;
+        Array.IndexOf(BurstRowsFor(job, level), adjusted == 0 ? row : adjusted) >= 0;
 
     public static bool CanInterrupt(bool casting, bool interruptible) => casting && interruptible;
 

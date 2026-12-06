@@ -8,10 +8,22 @@ internal static class XaiverJobCombatOptionsTests
     {
         const XaiverJobCombatOption all = XaiverJobCombatOption.HoldBurst |
             XaiverJobCombatOption.AllowInterrupt | XaiverJobCombatOption.AllowSelfProtection;
+        var expectedBurstRows = new Dictionary<uint, uint[]>
+        {
+            [19] = [], [21] = [], [32] = [16472], [37] = [],
+            [24] = [136], [28] = [7436], [33] = [16552], [40] = [],
+            [20] = [7396], [22] = [96, 3557], [30] = [2248, 36957, 7403, 16489],
+            [34] = [16482], [39] = [24405], [41] = [34647],
+            [23] = [101, 107, 118, 25785], [31] = [2878, 7414], [38] = [15998, 16011],
+            [25] = [3573, 25796], [27] = [25801], [35] = [7520], [42] = [34675],
+        };
+        Check(XaiverRoleLab.Jobs.Count == expectedBurstRows.Count, "Fixture must cover every supported PvE job");
         foreach (var job in XaiverRoleLab.Jobs)
         {
             var supports = XaiverJobCombatOptions.Supported(job.Row);
-            var expected = XaiverJobCombatOption.HoldBurst;
+            var actions = expectedBurstRows[job.Row];
+            var expected = actions.Length > 0 ? XaiverJobCombatOption.HoldBurst : XaiverJobCombatOption.None;
+            Check(XaiverJobCombatOptions.BurstActionRows(job.Row).SequenceEqual(actions), $"Incorrect burst actions for {job.Code}");
             if (job.Role is "Tank" or "Physical ranged") expected |= XaiverJobCombatOption.AllowInterrupt;
             if (job.Role is "Melee" or "Physical ranged") expected |= XaiverJobCombatOption.AllowSelfProtection;
             Check(supports == expected, $"Unexpected coverage for {job.Code}");
@@ -30,11 +42,23 @@ internal static class XaiverJobCombatOptionsTests
         var stored = new Dictionary<uint, XaiverJobCombatOption> { [31] = all };
         Check(XaiverJobCombatOptions.Selected(31, stored) == all && XaiverJobCombatOptions.Selected(23, stored) == 0,
             "One job must not inherit another job's choices");
-        Check(XaiverJobCombatOptions.HoldsBurst(21, all, 38, 7389), "Upgraded Inner Release must be held");
-        Check(XaiverJobCombatOptions.HoldsBurst(30, all, 2248, 36957) &&
-              XaiverJobCombatOptions.HoldsBurst(30, all, 2258, 36958), "Ninja aliases must be held");
+        Check(XaiverJobCombatOptions.HoldsBurst(30, all, 2248, 36957), "Upgraded Dokumori must be held");
+        foreach (var (job, row) in new (uint Job, uint Row)[]
+        {
+            (19, 20), (21, 7389), (37, 16138), (37, 16164), (40, 37033),
+            (20, 7395), (22, 85), (30, 2258), (30, 36958), (35, 7521),
+        })
+            Check(!XaiverJobCombatOptions.HoldsBurst(job, all, row), $"Regular action {row} for {job} must not be held.");
+        Check(XaiverJobCombatOptions.HoldsBurst(25, all, 158, level: 83) &&
+              !XaiverJobCombatOptions.HoldsBurst(25, all, 158, level: 84) &&
+              XaiverJobCombatOptions.HoldsBurst(34, all, 7496, level: 70) &&
+              XaiverJobCombatOptions.HoldsBurst(34, all, 16481, level: 93) &&
+              !XaiverJobCombatOptions.HoldsBurst(34, all, 16481, level: 94),
+            "Cooldown traits must change what the burst switch holds when synced");
         Check(XaiverJobCombatOptions.HoldsBurst(42, all, 35349, 34675), "Starry Muse native button morph must be held");
-        Check(!XaiverJobCombatOptions.HoldsBurst(21, all, 7389, 36924) &&
+        Check(!XaiverJobCombatOptions.HoldsBurst(30, all, 7403, 36961) &&
+              !XaiverJobCombatOptions.HoldsBurst(31, all, 7414, 36982) &&
+              !XaiverJobCombatOptions.HoldsBurst(21, all, 7389, 36924) &&
               !XaiverJobCombatOptions.HoldsBurst(38, all, 15998, 33218) &&
               !XaiverJobCombatOptions.HoldsBurst(23, all, 25785, 36977), "Existing burst follow-ups must still be allowed");
         Check(!XaiverJobCombatOptions.HoldsBurst(24, all, 120) &&

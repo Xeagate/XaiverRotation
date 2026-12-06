@@ -92,18 +92,26 @@ internal sealed class XaiverJobCombatControls
     private bool pvp, asCheckboxes;
     private XaiverJobCombatOption supported, options;
     private uint? builtForJob;
+    private uint builtForBurstLevel;
     private uint row;
     private readonly List<(string Label, Action Render)> buttons = new();
+    private int positionalGroupStart = -1;
     private static readonly uint[] RobotRows = [2864, 16501];
 
-    internal int ButtonCount => buttons.Count;
+    internal int ButtonCount => buttons.Count +
+        (positionalGroupStart < 0 ? 0 : (Columns - positionalGroupStart % Columns) % Columns);
 
     internal void Prepare(uint job)
     {
         row = job;
         pvp = Plugin.ClientState.IsPvP;
         supported = XaiverJobCombatOptions.Supported(row);
-        if (builtForJob != row) BuildButtons();
+        var level = BurstLevel(row);
+        if (builtForJob != row || builtForBurstLevel != level)
+        {
+            builtForBurstLevel = level;
+            BuildButtons();
+        }
     }
 
     internal float WidestLabel()
@@ -117,7 +125,7 @@ internal sealed class XaiverJobCombatControls
         runtime.ActiveJob == row && runtime.PendingAreaMode is not null;
 
     private string? AvailabilityNotice => pvp ? "PvP 區域不套用或更改 PvE 戰鬥選項。" :
-        supported == XaiverJobCombatOption.None ? "登入並切換至支援的戰鬥職業。" : null;
+        row == 0 || XaiverRoleLab.Find(row).Row != row ? "登入並切換至支援的戰鬥職業。" : null;
     private const string AreaNotice = "群體模式將在目前技能序列結束後套用。";
 
     internal int FooterLines(CombatAutoRotation runtime, Configuration config) =>
@@ -147,7 +155,12 @@ internal sealed class XaiverJobCombatControls
         {
             try
             {
-                foreach (var button in buttons) button.Render();
+                for (var i = 0; i < buttons.Count; i++)
+                {
+                    if (columns == Columns && i == positionalGroupStart && i % Columns != 0)
+                        ImGui.TableNextRow();
+                    buttons[i].Render();
+                }
             }
             finally { ImGui.EndTable(); }
         }
@@ -162,7 +175,8 @@ internal sealed class XaiverJobCombatControls
     {
         builtForJob = row;
         buttons.Clear();
-        AddOption(XaiverJobCombatOption.HoldBurst, "120爆發", "控制此職業列入爆發總開關的技能；不更改手動施放或時間軸。");
+        positionalGroupStart = -1;
+        AddOption(XaiverJobCombatOption.HoldBurst, "120爆發", BurstTooltip(row));
         AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", "只在符合既有條件時，對目前正在讀條且可打斷的敵人使用技能。");
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         if (row == Machinist)
@@ -274,7 +288,6 @@ internal sealed class XaiverJobCombatControls
         }
         else if (row == Samurai)
         {
-            AddSamurai(XaiverSamuraiQuickOption.No120, "不打120", "暫不主動開兩分鐘爆發，包括意氣衝天與閃影／紅蓮；仍可打完已觸發的後續技能。");
             AddSamurai(XaiverSamuraiQuickOption.ImmediateRepeat, "立即回返", "已觀測到可施放的回返形態時，先打波切回返，再打其他回返。");
             AddSkills("閃影紅蓮", "允許必殺劍・閃影及紅蓮；循環依單體／群體選擇。", 16481, 7496);
             AddSamurai(XaiverSamuraiQuickOption.DelayShoha, "延後照破", "兩分鐘爆發快好時略微保留；下一招可能增加冥想時不延後，避免溢出。");
@@ -294,7 +307,6 @@ internal sealed class XaiverJobCombatControls
 
         else if (row == Ninja)
         {
-            AddMelee(XaiverMeleeQuickOption.No120, "不打120", "暫不主動開兩分鐘的爆發技能，已開始的技能繼續完成。");
             AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開生殺予奪和攻其不備／百雷銃相關的 60 秒窗口。");
             AddMelee(XaiverMeleeQuickOption.Bunshin, "分身之術", "允許循環使用分身之術。");
             AddMelee(XaiverMeleeQuickOption.Suiton, "水遁", "允許循環以水遁或對應群體忍術準備爆發。");
@@ -307,7 +319,6 @@ internal sealed class XaiverJobCombatControls
         }
         else if (row == Reaper)
         {
-            AddMelee(XaiverMeleeQuickOption.No120, "120", "允許自動使用兩分鐘的神秘環；與 120 爆發總開關共同生效。", invert: true);
             AddMelee(XaiverMeleeQuickOption.Hook, "勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
             AddMelee(XaiverMeleeQuickOption.HarvestMoon, "收穫月", "允許使用已儲存的收穫月作為遠距填充。");
             AddMelee(XaiverMeleeQuickOption.SoulSlice, "靈魂切片", "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
@@ -321,7 +332,6 @@ internal sealed class XaiverJobCombatControls
         }
         else if (row == Dragoon)
         {
-            AddMelee(XaiverMeleeQuickOption.No120, "不打120", "暫不主動開戰鬥連禱。");
             AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開猛槍與格外的 60 秒爆發窗口。");
             AddMelee(XaiverMeleeQuickOption.DualDot, "雙目標櫻花", "附近恰有兩個交戰目標時優先補目前目標的櫻花連段；不會自行換目標。");
             AddMelee(XaiverMeleeQuickOption.Drakesbane, "天龍點睛", "允許在已確認的連段末尾使用天龍點睛。");
@@ -338,7 +348,6 @@ internal sealed class XaiverJobCombatControls
         }
         else if (row == Monk)
         {
-            AddMelee(XaiverMeleeQuickOption.No120, "不打120", "暫不主動開義結金蘭。");
             AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開紅蓮極意。");
             AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
@@ -354,6 +363,8 @@ internal sealed class XaiverJobCombatControls
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
+            positionalGroupStart = buttons.Count;
+            AddSkills("真北", "允許循環使用原生真北；是否依當前身位自動判定由「自動身位」控制。", XaiverPositional.TrueNorthAction);
             AddPosition();
             Add("自動身位", DrawAutomaticPositional);
         }
@@ -431,17 +442,35 @@ internal sealed class XaiverJobCombatControls
     private void DrawAutomaticPositional()
     {
         if (!DrawButton("true-north", "自動身位", configuration.TrueNorthFor(row), !pvp,
-                "下一個技能身位確定不符時，在安全插技窗口使用真北；不會移動或瞬移角色。")) return;
+                "真北允許使用時，下一個技能身位確定不符且可安全插技才自動施放；不會移動角色。")) return;
         configuration.TrueNorthByJob ??= new();
         configuration.TrueNorthByJob[row] = !configuration.TrueNorthFor(row);
         configuration.Save();
+    }
+
+    private static uint BurstLevel(uint job) =>
+        Plugin.ObjectTable.LocalPlayer is { } active && active.ClassJob.RowId == job ? active.Level : 100u;
+
+    private static string BurstTooltip(uint job)
+    {
+        var group = XaiverJobCombatOptions.BurstActionRows(job, BurstLevel(job));
+        if (group.Count == 0) return "此職業沒有獨立的 120 秒進攻爆發。";
+        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+        var names = new List<string>(group.Count);
+        foreach (var id in group)
+        {
+            if (sheet.TryGetRow(id, out var action) && XaiverLocalActionRows.Key(action) is { } key)
+                names.Add(UiZhTw.Label(key));
+        }
+        return names.Count == 0 ? "控制已驗證的個人或隊伍兩分鐘爆發；不會中斷已開始的技能序列。" :
+            $"控制：{string.Join("、", names)}。不影響手動、時間軸或已觸發後續。";
     }
 
     private void DrawOption(XaiverJobCombatOption option, string label, string description)
     {
         var enabledForJob = (supported & option) != 0;
         if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, options, option),
-                enabledForJob && !pvp, enabledForJob ? description : "目前職業不支援這個選項。"))
+                enabledForJob && !pvp, enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。"))
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
     }
 

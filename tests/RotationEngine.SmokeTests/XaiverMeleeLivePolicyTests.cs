@@ -331,8 +331,11 @@ internal static class XaiverMeleeLivePolicyTests
                 XaiverReaperPolicy.ReapingLane(false, true, false, true, reaping[i], 5 - i, 5 - i) != 0)
                 throw new Exception("Reaper must alternate after the actual Lemure spend, not while the gauge lags.");
         }
-        if (XaiverReaperPolicy.ReapingLane(true, true, false, true, "Void Reaping", 5, 4) != 1 ||
+        if (XaiverReaperPolicy.ReapingLane(true, true, false, true, "Void Reaping", 5, 4) != 2 ||
             XaiverReaperPolicy.ReapingLane(false, true, true, false, "Void Reaping", 5, 4) != 0 ||
+            !XaiverReaperPolicy.WaitForReapConfirmation(4, 4, 750) ||
+            XaiverReaperPolicy.WaitForReapConfirmation(4, 3, 750) ||
+            XaiverReaperPolicy.WaitForReapConfirmation(4, 4, 751) ||
             !XaiverReaperPolicy.CanRecoverShroudWeave(3, 6.2f, 0, true) ||
             XaiverReaperPolicy.CanRecoverShroudWeave(3, 6.19f, 0, true) ||
             XaiverReaperPolicy.CanRecoverShroudWeave(3, 7, 3, true) ||

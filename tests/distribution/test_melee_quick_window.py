@@ -51,6 +51,20 @@ class MeleeQuickWindow(unittest.TestCase):
             self.assertIn(f"Add{('Pct' if job == 'Pictomancer' else job)}(Xaiver{job}QuickOption.{option}", ui)
         self.assertIn("set(toggle(prior, flag))", ui)
 
+    def test_legacy_duplicate_burst_buttons_migrate_to_one_toggle(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        config = (ROOT / "Configuration.cs").read_text(encoding="utf-8")
+        plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
+        melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
+        self.assertEqual(ui.count('"120爆發"'), 1)
+        self.assertNotIn('"不打120"', ui)
+        self.assertNotIn('No120, "120"', ui)
+        self.assertIn("BurstTooltip(row)", ui)
+        self.assertIn("saved & ~XaiverMeleeQuickOption.No120", config)
+        self.assertIn("CombatOptionsByJob.GetValueOrDefault(job) | XaiverJobCombatOption.HoldBurst", config)
+        self.assertIn("Configuration.MergeLegacy120Switches()", plugin)
+        self.assertEqual(melee.count("Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst)"), 5)
+
     def test_auto_form_shift_is_shared_and_sent_only_as_self_preparation(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         runner = (ROOT / "PvE/CombatAutoRotation.cs").read_text(encoding="utf-8")

@@ -90,7 +90,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private bool viperUsedOpeningVice;
     private long trueNorthPendingUntil;
     private int reaperReapedAtStack, reaperSpentAtStack;
-    private int reaperRecoveryAttemptedAtStack;
+    private int reaperRecoveryAcceptedAtStack;
+    private long reaperRecoveryRetryAt;
     private XaiverReaperMovementObservation reaperMovement;
     private XaiverMudraProgress mudra;
     private XaiverMudraRoute mudraRoute;
@@ -184,7 +185,8 @@ internal sealed class MeleeAutoRotation : IRotation
         viperUsedOpeningVice = false;
         trueNorthPendingUntil = 0;
         reaperReapedAtStack = reaperSpentAtStack = 0;
-        reaperRecoveryAttemptedAtStack = 0;
+        reaperRecoveryAcceptedAtStack = 0;
+        reaperRecoveryRetryAt = 0;
         reaperMovement = default;
         mudra = XaiverMudraProgress.Inactive;
         mudraTarget = 0;
@@ -470,7 +472,8 @@ internal sealed class MeleeAutoRotation : IRotation
         if (reaperTiming && !reaperInShroud)
         {
             reaperReapedAtStack = reaperSpentAtStack = 0;
-            reaperRecoveryAttemptedAtStack = 0;
+            reaperRecoveryAcceptedAtStack = 0;
+            reaperRecoveryRetryAt = 0;
         }
         if (weave && !shortGcd && !reaperInShroud && observedViperStage == 0 &&
             XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
@@ -531,7 +534,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 var monkOptions = Plugin.MeleeQuickOptions(20);
                 bool MonkOption(XaiverMeleeQuickOption option) => (monkOptions & option) != 0;
                 var useBlitz = MonkOption(XaiverMeleeQuickOption.Blitz);
-                var no120 = MonkOption(XaiverMeleeQuickOption.No120);
+                var no120 = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var no60 = MonkOption(XaiverMeleeQuickOption.No60);
                 bool perfectBalance = Remaining(110) > 0;
                 var preview = !gcd;
@@ -676,7 +679,7 @@ internal sealed class MeleeAutoRotation : IRotation
             case 22: // Dragoon: share the observed weaponskill route between GCDs and their setup.
                 var drgQuick = Plugin.MeleeQuickOptions(22);
                 bool DragoonOption(XaiverMeleeQuickOption option) => (drgQuick & option) != 0;
-                var dragoon120 = !DragoonOption(XaiverMeleeQuickOption.No120);
+                var dragoon120 = !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var dragoon60 = !DragoonOption(XaiverMeleeQuickOption.No60);
                 var dragoonLeaps = !DragoonOption(XaiverMeleeQuickOption.NoDash);
                 var dragoonStraight = DragoonOption(XaiverMeleeQuickOption.Straight);
@@ -856,7 +859,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 var ninjaQuick = Plugin.MeleeQuickOptions(30);
                 bool NinjaOption(XaiverMeleeQuickOption option) => (ninjaQuick & option) != 0;
                 var ninja60 = !NinjaOption(XaiverMeleeQuickOption.No60);
-                var ninja120 = !NinjaOption(XaiverMeleeQuickOption.No120);
+                var ninja120 = !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var ninjaSpend = NinjaOption(XaiverMeleeQuickOption.Spend);
                 ActionChoice NinjaComboFinisher(bool preview)
                 {
@@ -1199,7 +1202,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
-                    var no120 = samQuick.Has(XaiverSamuraiQuickOption.No120);
+                    var no120 = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                     var holdShoha = samQuick.Has(XaiverSamuraiQuickOption.DelayShoha) && !no120 && !samIaijutsuAhead
                         && CooldownLeft("Ikishoten") is > 0 and <= 6;
                     var canSpendKenki = XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki,
@@ -1212,7 +1215,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         !no120 && sam.Kenki <= 50 ? Around("Ikishoten") : default,
                         XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
                             ? Around("Meikyo Shisui") : default,
-                        canSpendKenki && !no120 ? area ? Target("Hissatsu: Guren") : Target("Hissatsu: Senei") : default,
+                        canSpendKenki ? area ? Target("Hissatsu: Guren") : Target("Hissatsu: Senei") : default,
                         kenkiFiller);
                 }
                 break;
@@ -1220,7 +1223,7 @@ internal sealed class MeleeAutoRotation : IRotation
             case 39: // Reaper: follow true native transformations and retain pending GCD finishers.
                 var reaper = reaperGauge!;
                 var reaperQuick = Plugin.MeleeQuickOptions(job);
-                var reaperNo120 = reaperQuick.Has(XaiverMeleeQuickOption.No120);
+                var reaperNo120 = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var reaperSpend = reaperQuick.Has(XaiverMeleeQuickOption.Spend);
                 var reaperUseSoulBuilder = reaperQuick.Has(XaiverMeleeQuickOption.SoulSlice);
                 var reaperUseGluttony = reaperQuick.Has(XaiverMeleeQuickOption.Gluttony);
@@ -1281,16 +1284,17 @@ internal sealed class MeleeAutoRotation : IRotation
                     distance <= XaiverReaperPolicy.ShroudFinisherRange && Remaining(XaiverReaperPolicy.Oblatio) > 0
                         ? Morph("Gluttony", "Sacrificium") : default;
 
-                ActionChoice RecoverShroudWeave(ActionChoice nextGcd)
+                ActionChoice RecoverShroudWeave()
                 {
-                    if (!XaiverReaperPolicy.CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,
-                        reaperRecoveryAttemptedAtStack, nextGcd.IsValid))
-                        return nextGcd;
+                    if (now < reaperRecoveryRetryAt || reaper.LemureShroud is not (1 or 3)) return default;
                     var owed = First(ShroudVoidSpender(), reaper.LemureShroud == 1 ? ShroudSacrificium() : default);
-                    if (!owed.IsValid) return nextGcd;
-                    // At most one missed-slot recovery per stage; preserve the native GCD clock.
+                    if (!XaiverReaperPolicy.CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,
+                        reaperRecoveryAcceptedAtStack, owed.IsValid))
+                        return default;
+                    // The owed oGCD must be natively ready; Communio may not be (e.g. moving).
+                    // Confirm recovery only when the native client accepts the exact spender.
                     reaperLateWeave = true;
-                    if (!Plugin.IsTraining) reaperRecoveryAttemptedAtStack = reaper.LemureShroud;
+                    reaperRecoveryRetryAt = now + 120;
                     return owed;
                 }
 
@@ -1301,17 +1305,28 @@ internal sealed class MeleeAutoRotation : IRotation
                     {
                         // A buff can appear a frame before the native gauge; don't start a non-shroud GCD.
                         if (reaper.LemureShroud == 0) return;
+                        action = RecoverShroudWeave();
+                        if (action.IsValid) break;
+                        if (recentWeaponskill && XaiverReaperPolicy.IsReaping(lastWeaponskill) &&
+                            XaiverReaperPolicy.WaitForReapConfirmation(
+                                reaperReapedAtStack, reaper.LemureShroud, now - lastWeaponskillAt))
+                            return;
                         if (reaper.LemureShroud == 1)
                         {
-                            action = RecoverShroudWeave(Target("Communio"));
-                            if (action.IsValid) break;
+                            var communio = Target("Communio");
+                            if (communio.IsValid && (reaperStationary ||
+                                ActionManager.GetAdjustedCastTime(ActionType.Action, communio.Id) == 0))
+                            {
+                                action = communio;
+                                break;
+                            }
                             if (XaiverReaperPolicy.PreserveLastLemure(Enabled("Communio"), enshroudSeconds)) return;
                         }
                         // Death's Design is prepared before Enshroud. A stale/absent debuff
                         // during an active shroud must not displace a ready transformed GCD.
                         var grim = area && distance <= XaiverReaperPolicy.GrimConeRange
                             ? Morph("Guillotine", "Grim Reaping") : default;
-                        if (grim.IsValid) { action = RecoverShroudWeave(grim); break; }
+                        if (grim.IsValid) { action = grim; break; }
                         if (!near) return;
                         var lane = XaiverReaperPolicy.ReapingLane(
                             Remaining(XaiverReaperPolicy.EnhancedVoidReaping) > 0, ReaperFamilyEnabled("Gibbet", "Void Reaping"),
@@ -1324,7 +1339,6 @@ internal sealed class MeleeAutoRotation : IRotation
                             _ => First(Morph("Gibbet", "Void Reaping"), Morph("Gallows", "Cross Reaping")),
                         };
                         if (!action.IsValid) return;
-                        action = RecoverShroudWeave(action);
                         break;
                     }
 
@@ -1690,6 +1704,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 trueNorthPendingUntil = now + 1500;
             if (reaperInShroud && XaiverReaperPolicy.IsVoidSpender(action.Name))
                 reaperSpentAtStack = reaperStackAtDecision;
+            if (reaperLateWeave) reaperRecoveryAcceptedAtStack = reaperStackAtDecision;
             if (gcd && !reaperLateWeave)
             {
                 if (reaperInShroud && XaiverReaperPolicy.IsReaping(action.Name))

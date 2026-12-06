@@ -32,21 +32,22 @@ public static class XaiverReaperPolicy
     public static int ReapingLane(bool voidBuff, bool voidEnabled, bool crossBuff, bool crossEnabled,
         string? previousReaping, int previousStack, int stack)
     {
-        var observed = EnhancedLane(voidBuff, voidEnabled, crossBuff, crossEnabled);
-        if (observed != 0 || voidBuff || crossBuff || stack is < 1 or > 4 || previousStack != stack + 1)
-            return observed;
-        // Only infer when the native stack actually decreased after our own exact Reaping.
-        return previousReaping switch
+        // A native decrement after our exact sent Reaping is stronger evidence than
+        // the old enhancement still lingering in the status list for a frame.
+        if (stack is >= 1 and <= 4 && previousStack == stack + 1)
         {
-            "Void Reaping" when crossEnabled => 2,
-            "Cross Reaping" when voidEnabled => 1,
-            _ => 0,
-        };
+            if (previousReaping == "Void Reaping" && crossEnabled) return 2;
+            if (previousReaping == "Cross Reaping" && voidEnabled) return 1;
+        }
+        return EnhancedLane(voidBuff, voidEnabled, crossBuff, crossEnabled);
     }
 
-    public static bool CanRecoverShroudWeave(int stack, float seconds, int attemptedAtStack, bool nextGcdReady) =>
-        nextGcdReady && attemptedAtStack != stack && float.IsFinite(seconds) &&
+    public static bool CanRecoverShroudWeave(int stack, float seconds, int acceptedAtStack, bool nativeWeaveReady) =>
+        nativeWeaveReady && acceptedAtStack != stack && float.IsFinite(seconds) &&
         (stack == 1 && seconds >= 3.2f || stack == 3 && seconds >= 6.2f);
+
+    public static bool WaitForReapConfirmation(int sentAtStack, int currentStack, long elapsed) =>
+        sentAtStack > 0 && sentAtStack == currentStack && elapsed is >= 0 and <= 750;
 
     public static bool IsVoidSpender(string? action) => action is "Lemure's Slice" or "Lemure's Scythe";
 

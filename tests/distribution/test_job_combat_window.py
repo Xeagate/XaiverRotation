@@ -45,7 +45,7 @@ class JobCombatWindow(unittest.TestCase):
         plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
         melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
         samurai = window.split("else if (row == Samurai)", 1)[1]
-        for label in ("不打120", "立即回返", "閃影紅蓮", "延後照破", "延遲回返", "彼岸花",
+        for label in ("立即回返", "閃影紅蓮", "延後照破", "延遲回返", "彼岸花",
                       "明鏡止水", "傾瀉資源", "殘心", "自動身位", "奧義斬浪", "強制墊刀",
                       "照破", "震天", "燕飛", "AOE疾閃"):
             self.assertIn(f'"{label}"', samurai)
@@ -53,8 +53,16 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("font.Push();", window)
         self.assertIn("pushedFont?.Pop();", window)
         self.assertIn("CreateUiFont(requestedTextScale, 1.18f)", plugin)
-        for flag in ("ImmediateRepeat", "DelayRepeat", "DelayShoha", "No120", "SpendResources", "AoeQuickIaijutsu"):
+        for flag in ("ImmediateRepeat", "DelayRepeat", "DelayShoha", "SpendResources", "AoeQuickIaijutsu"):
             self.assertIn(f"XaiverSamuraiQuickOption.{flag}", melee)
+
+    def test_melee_position_controls_keep_the_requested_three_column_order(self):
+        window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        group = window.split("positionalGroupStart = buttons.Count;", 1)[1].split("void Add(string label", 1)[0]
+        self.assertLess(group.index('AddSkills("真北"'), group.index("AddPosition()"))
+        self.assertLess(group.index("AddPosition()"), group.index('Add("自動身位", DrawAutomaticPositional)'))
+        self.assertIn("ImGui.TableNextRow()", window)
+        self.assertIn("(Columns - positionalGroupStart % Columns) % Columns", window)
 
     def test_tooltips_use_short_horizontal_lines_beside_pointer(self):
         window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
@@ -73,10 +81,10 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('ImGui.BeginTable("##XaiverJobCombatQuickOptions", columns,', window)
         self.assertIn("? 1 : Columns;", window)
         self.assertIn("ButtonHeightEm * ImGui.GetFontSize()", window)
-        self.assertIn("ButtonCount => buttons.Count;", window)
+        self.assertIn("ButtonCount => buttons.Count +", window)
         self.assertIn("ImGui.CalcTextSize(button.Label).X", window)
-        self.assertIn("foreach (var button in buttons) button.Render();", window)
-        self.assertIn("if (builtForJob != row) BuildButtons();", window)
+        self.assertIn("buttons[i].Render();", window)
+        self.assertIn("if (builtForJob != row || builtForBurstLevel != level)", window)
         self.assertIn("MinimumSize = minimum", window)
         geometry = (ROOT.parent / "RotationEngine/PvE/XaiverJobCombatWindowFit.cs").read_text(encoding="utf-8")
         self.assertIn("(buttons + columns - 1) / columns", geometry)

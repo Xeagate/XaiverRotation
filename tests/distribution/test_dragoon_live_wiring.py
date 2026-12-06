@@ -56,7 +56,7 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertNotIn('TargetManager', self.block)
 
     def test_quick_restrictions_control_native_branches(self):
-        self.assertIn('var dragoon120 = !DragoonOption(XaiverMeleeQuickOption.No120)', self.block)
+        self.assertIn('var dragoon120 = !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst)', self.block)
         self.assertIn('var dragoon60 = !DragoonOption(XaiverMeleeQuickOption.No60)', self.block)
         self.assertIn('DragoonOption(XaiverMeleeQuickOption.Align120) && litanyLeft is > 0 and <= 6', self.block)
         self.assertIn('DragoonOption(XaiverMeleeQuickOption.Opener) && powerSurge <= 0', self.block)

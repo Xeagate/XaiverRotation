@@ -122,14 +122,15 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool AllowsSkill(uint row, uint adjusted = 0, bool automaticBurst = true)
     {
         var disabled = skillConfiguration?.DisabledSkillsByJob;
-        var job = ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        var player = ObjectTable.LocalPlayer;
+        var job = player?.ClassJob.RowId ?? 0;
         var allowed = XaiverSkillSwitches.Allows(disabled, job, row, adjusted);
         if (!allowed && job != 0 && row != 0)
         {
             var blockedRow = adjusted != 0 && XaiverSkillSwitches.Allows(disabled, job, row) ? adjusted : row;
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.SkillDisabled, blockedRow);
         }
-        if (allowed && automaticBurst && XaiverJobCombatOptions.HoldsBurst(job, CombatOptionsFor(job), row, adjusted))
+        if (allowed && automaticBurst && XaiverJobCombatOptions.HoldsBurst(job, CombatOptionsFor(job), row, adjusted, player?.Level ?? 100))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
             return false;
@@ -213,6 +214,7 @@ public sealed class Plugin : IDalamudPlugin
         TimelinePlayback.ResetForNewSession();
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Configuration.MigrateBardSongDefaults();
+        Configuration.MergeLegacy120Switches();
         skillConfiguration = Configuration;
         systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
