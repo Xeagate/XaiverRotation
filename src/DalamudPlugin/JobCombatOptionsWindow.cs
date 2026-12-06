@@ -135,22 +135,22 @@ internal sealed class XaiverJobCombatControls
 
     private IEnumerable<(string Text, bool Dim, bool SingleLine)> FooterText(CombatAutoRotation runtime, Configuration config, bool overlay)
     {
+        if (overlay && !pvp)
+        {
+            var flags = config.MeleeQuickOptionsFor(row);
+            if (flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition))
+                yield return (PositionalHint(runtime) ?? "身位：目前沒有提示", true, true);
+            if (row == Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId && flags.Has(XaiverMeleeQuickOption.BossModPosition))
+            {
+                const string prefix = "優先跟隨 XR 身位：";
+                var status = Plugin.BossModPositionStatus;
+                if (status.StartsWith(prefix, StringComparison.Ordinal))
+                    status = "優先跟隨 XR｜" + status[prefix.Length..];
+                yield return ($"AI身位：{status}", false, true);
+            }
+        }
         if (AvailabilityNotice is { } notice) yield return (notice, true, false);
         if (PendingArea(runtime)) yield return (AreaNotice, true, false);
-        if (!overlay || pvp) yield break;
-        var flags = config.MeleeQuickOptionsFor(row);
-        var hint = flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition)
-            ? PositionalHint(runtime) : null;
-        if (row == Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId && flags.Has(XaiverMeleeQuickOption.BossModPosition))
-        {
-            const string prefix = "優先跟隨 XR 身位：";
-            var status = Plugin.BossModPositionStatus;
-            if (status.StartsWith(prefix, StringComparison.Ordinal))
-                status = "優先跟隨 XR｜" + status[prefix.Length..];
-            yield return ($"AI身位：{status}" + (hint is null ? "" : $"｜{hint}"), false, true);
-        }
-        else if (flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition))
-            yield return (hint ?? "身位：目前沒有提示", true, false);
     }
 
     private static float FooterWrapWidth()
@@ -218,7 +218,11 @@ internal sealed class XaiverJobCombatControls
                 if (footer.SingleLine)
                 {
                     ImGui.PushTextWrapPos(-1f);
-                    try { ImGui.TextUnformatted(footer.Text); }
+                    try
+                    {
+                        if (footer.Dim) ImGui.TextDisabled(footer.Text);
+                        else ImGui.TextUnformatted(footer.Text);
+                    }
                     finally { ImGui.PopTextWrapPos(); }
                 }
                 else if (footer.Dim) ImGui.TextDisabled(footer.Text);

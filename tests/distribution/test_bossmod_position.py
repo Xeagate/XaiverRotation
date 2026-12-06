@@ -58,6 +58,20 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("bossModPosition.Dispose()", plugin)
 
 
+    def test_idle_status_cannot_delay_first_positional_request(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        offer = bridge.split("internal void Offer(", 1)[1].split("private bool ConflictingRsr", 1)[0]
+        idle, goal = offer.split("if (owned is not null && ownedTarget != target)", 1)
+        self.assertIn("nextIdlePoll = now + 250", idle)
+        self.assertNotIn("nextPoll = now", idle)
+        self.assertIn("nextPoll = now + 120", goal)
+        self.assertIn("!isSafe.InvokeFunc(actorPosition)", goal)
+        plugin = (SRC / "Plugin.cs").read_text()
+        fallback = plugin.split("var comboSkill = XaiverManualPositionalPreview.Read(actor, target);", 1)[1]
+        self.assertIn("XaiverPositionalForecast.DragoonPositionalRow(comboSkill)", fallback)
+        self.assertIn("AllowsSkill(comboRow)", fallback)
+
+
     def test_encounter_hints_are_optional_and_read_only(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         self.assertIn("BossMod.Hints.NextRaidwideDamageIn", bridge)

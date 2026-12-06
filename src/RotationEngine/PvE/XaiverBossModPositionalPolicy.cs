@@ -18,6 +18,17 @@ public static class XaiverBossModPositionalPolicy
     public static bool MayRequest(bool sameTarget, XaiverEnemyArc observed, XaiverPositionalNeed needed) =>
         sameTarget && needed != XaiverPositionalNeed.None && XaiverPositional.NeedsTrueNorth(observed, needed);
 
+    public static string ExplainNoGoal(bool sameTarget, XaiverEnemyArc observed, XaiverPositionalNeed needed)
+    {
+        if (!sameTarget) return "等待遊戲目標與循環目標同步";
+        if (needed == XaiverPositionalNeed.None) return "下一招無身位，或尚未確認技能";
+        if (observed == XaiverEnemyArc.Any) return "已有真北，或目標不需身位";
+        var side = needed == XaiverPositionalNeed.Rear ? "背面" : "側面";
+        return observed == XaiverEnemyArc.Unknown
+            ? $"需要{side}，但無法確認目前站位"
+            : $"已在正確的{side}";
+    }
+
     public static bool WaitForMovement(bool exactGoal, bool wrongSide, bool navigating, long goalAge, long elapsed) =>
         exactGoal && wrongSide && elapsed is >= 0 and < MaximumWaitMilliseconds &&
         (navigating || goalAge is >= 0 and < NavigationStartGraceMilliseconds);

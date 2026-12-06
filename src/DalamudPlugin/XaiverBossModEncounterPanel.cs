@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
+using GameAction = Lumina.Excel.Sheets.Action;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin;
@@ -16,6 +18,9 @@ internal sealed class XaiverBossModEncounterPanel
     private readonly (string Label, ICallGateSubscriber<float> Endpoint)[] sources;
     private readonly (string Label, float Seconds)[] samples;
     private readonly List<(string Label, float Seconds)> visible = new();
+    private const int VisibleCastLimit = 8;
+    private const float NearbyCastRadius = 50;
+    private readonly List<(IBattleNpc Enemy, uint Action, float Seconds, bool Interruptible, bool Selected)> casts = new();
     private bool? active;
     private string? name;
     private uint territory;
@@ -63,25 +68,70 @@ internal sealed class XaiverBossModEncounterPanel
             samples[i] = (sources[i].Label, active == true ? Call(sources[i].Endpoint) ?? float.NaN : float.NaN);
     }
 
+    private void DrawNativeCasts()
+    {
+        ImGui.TextUnformatted("敵方讀條");
+        casts.Clear();
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning ||
+            Plugin.ObjectTable.LocalPlayer is not { } player)
+        {
+            ImGui.TextDisabled("目前沒有可顯示的敵方讀條。");
+            return;
+        }
+
+        var selected = Plugin.TargetManager.Target?.GameObjectId;
+        var position = player.Position;
+        foreach (var entry in Plugin.ObjectTable)
+        {
+            if (entry is not IBattleNpc { IsCasting: true, CastActionId: > 0 } enemy ||
+                !XaiverPveTarget.IsAttackable(enemy) ||
+                XaiverEncounterTiming.ReadTargetCast(enemy.CurrentCastTime, enemy.TotalCastTime) is not { } seconds ||
+                seconds <= 0) continue;
+            var isSelected = enemy.GameObjectId == selected;
+            if (!isSelected)
+            {
+                var distance = Vector3.DistanceSquared(position, enemy.Position);
+                if (!float.IsFinite(distance) || distance > NearbyCastRadius * NearbyCastRadius) continue;
+            }
+            casts.Add((enemy, enemy.CastActionId, seconds, enemy.IsCastInterruptible, isSelected));
+        }
+
+        casts.Sort(static (left, right) =>
+        {
+            var selectedFirst = right.Selected.CompareTo(left.Selected);
+            if (selectedFirst != 0) return selectedFirst;
+            var sooner = left.Seconds.CompareTo(right.Seconds);
+            return sooner != 0 ? sooner : left.Enemy.GameObjectId.CompareTo(right.Enemy.GameObjectId);
+        });
+        if (casts.Count == 0)
+        {
+            ImGui.TextDisabled("目前沒有可顯示的敵方讀條。");
+            return;
+        }
+        var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+        for (var i = 0; i < Math.Min(casts.Count, VisibleCastLimit); i++)
+        {
+            var (enemy, actionId, seconds, interruptible, isSelected) = casts[i];
+            var actionName = sheet.TryGetRow(actionId, out var action) ? XaiverLocalActionRows.DisplayName(action) : "";
+            if (string.IsNullOrWhiteSpace(actionName)) actionName = $"技能 ID：{actionId}";
+            var mark = isSelected ? "目前目標： " : "";
+            ImGui.TextWrapped($"{mark}{enemy.Name}　{actionName}　{seconds:F1} 秒" +
+                (interruptible ? "　可打斷" : ""));
+        }
+        if (casts.Count > VisibleCastLimit)
+            ImGui.TextDisabled($"另有 {casts.Count - VisibleCastLimit} 個讀條未列出。");
+    }
+
     internal void Draw(bool providerInstalled)
     {
-        ImGui.TextUnformatted("目前目標讀條");
-        if (Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP && !Plugin.Transitioning &&
-            Plugin.TargetManager.Target is IBattleNpc { IsCasting: true, CastActionId: > 0 } enemy &&
-            XaiverPveTarget.IsAttackable(enemy) &&
-            XaiverEncounterTiming.ReadTargetCast(enemy.CurrentCastTime, enemy.TotalCastTime) is { } cast)
-        {
-            ImGui.TextUnformatted($"{enemy.Name}　技能 ID：{enemy.CastActionId}");
-            ImGui.TextUnformatted($"剩餘 {cast:F1} 秒　{(enemy.IsCastInterruptible ? "可打斷" : "未標示可打斷")}");
-        }
-        else ImGui.TextDisabled("目前沒有可顯示的目標讀條。");
+        DrawNativeCasts();
 
         ImGui.Separator();
         ImGui.TextUnformatted("副本模組預測");
         if (!providerInstalled || !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning)
         {
             Reset();
-            ImGui.TextWrapped("此處的副本倒數需要已載入的 BossModReborn。上方的目前目標讀條不需要另外安裝。");
+            ImGui.TextWrapped("此處的副本倒數需要已載入的 BossModReborn。上方的敵方讀條不需要另外安裝。");
             return;
         }
 

@@ -19,7 +19,11 @@ class BossModEncounterPanelTests(unittest.TestCase):
 
     def test_native_cast_works_without_the_optional_provider(self):
         panel = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
-        self.assertLess(panel.index("XaiverEncounterTiming.ReadTargetCast"),
-                        panel.index("if (!providerInstalled"))
+        self.assertLess(panel.index("DrawNativeCasts();"), panel.index("if (!providerInstalled"))
+        self.assertIn("XaiverEncounterTiming.ReadTargetCast", panel)
+        self.assertIn("foreach (var entry in Plugin.ObjectTable)", panel)
+        self.assertIn("right.Selected.CompareTo(left.Selected)", panel)
+        self.assertIn("left.Seconds.CompareTo(right.Seconds)", panel)
+        self.assertIn("Math.Min(casts.Count, VisibleCastLimit)", panel)
         self.assertIn("if (territory != currentTerritory)", panel)
         self.assertIn("ReadCountdown(seconds, observedAt, now)", panel)

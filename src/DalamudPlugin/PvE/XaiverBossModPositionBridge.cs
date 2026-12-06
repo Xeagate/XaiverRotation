@@ -39,7 +39,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private ulong ownedTarget;
     private long goalAt, cycle, waitAt;
     private bool navigating, haveWait;
-    private long nextPoll, nextActivationPoll;
+    private long nextPoll, nextIdlePoll, nextActivationPoll;
     private bool movementPrepared, startedByXaiver, manualMovementHold;
     private bool ownsActionGuard, ownsRsrPriority;
     private string? activationNotice;
@@ -160,7 +160,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 startedByXaiver = !preexistingNavigation;
                 movementPrepared = true;
                 activationNotice = null;
-                nextPoll = 0;
+                nextPoll = nextIdlePoll = 0;
                 Status = "優先跟隨 XR 身位：等待目標";
                 return true;
             }
@@ -256,9 +256,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             Release();
             // Idle feedback also answers installation and configuration questions without
             // polling third-party IPC on every frame.
-            if (now >= nextPoll)
+            if (now >= nextIdlePoll)
             {
-                nextPoll = now + 250;
+                nextIdlePoll = now + 250;
                 try
                 {
                     var blocked = ConfigurationBlock();

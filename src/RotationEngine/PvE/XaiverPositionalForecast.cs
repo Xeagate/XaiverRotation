@@ -23,6 +23,15 @@ public static class XaiverPositionalForecast
         };
     }
 
+    public static uint DragoonPositionalRow(string? skill) => skill switch
+    {
+        "Chaos Thrust" => 88,
+        "Chaotic Spring" => 25772,
+        "Fang and Claw" => 3554,
+        "Wheeling Thrust" => 3556,
+        _ => 0,
+    };
+
     public static string? SamuraiMeikyo(int level, bool getsu, bool ka,
         float fugetsu, float fuka, XaiverEnemyArc observed)
     {

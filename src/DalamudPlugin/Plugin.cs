@@ -794,7 +794,8 @@ public sealed class Plugin : IDalamudPlugin
         string? goal = null;
         ulong goalTarget = 0;
         var position = default(System.Numerics.Vector3);
-        var idle = "等待戰鬥與需要走位的技能";
+        var idle = !Condition[ConditionFlag.InCombat] ? "尚未進入戰鬥" :
+            TimelineExecutor.Active ? "起手時間軸執行中，不接管移動" : "沒有可用的敵方目標";
         if (ObjectTable.LocalPlayer is not { } currentPlayer || !MayActivateBossModMovement(currentPlayer))
         {
             bossModPosition.Disable(resetManualHold: false);
@@ -837,6 +838,17 @@ public sealed class Plugin : IDalamudPlugin
                     AllowsSkill(observed.Row))
                     need = XaiverPositional.ForAction(observed.Name);
 
+                // The native Dragoon combo pins the next positional button even while the
+                // automatic planner is waiting for its GCD or still showing an ability.
+                if (sameTarget && job == 22 && autoRotation.IsEnabled && !autoRotation.AreaMode &&
+                    !verified && need == XaiverPositionalNeed.None)
+                {
+                    var comboSkill = XaiverManualPositionalPreview.Read(actor, target);
+                    var comboRow = XaiverPositionalForecast.DragoonPositionalRow(comboSkill);
+                    if (comboRow != 0 && AllowsSkill(comboRow))
+                        need = XaiverPositional.ForAction(comboSkill);
+                }
+
                 var facing = XaiverMeleeFacing.Read(actor, target);
                 if (XaiverBossModPositionalPolicy.MayRequest(sameTarget, facing, need))
                 {
@@ -844,14 +856,13 @@ public sealed class Plugin : IDalamudPlugin
                     position = actor.Position;
                     goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, sameTarget, need);
                 }
-                else if (!sameTarget) idle = "等待遊戲目標與循環目標同步";
-                else if (need != XaiverPositionalNeed.None && XaiverPositional.Matches(facing, need))
-                    idle = "身位已正確，或已有真北效果";
+                else
+                    idle = XaiverBossModPositionalPolicy.ExplainNoGoal(sameTarget, facing, need);
             }
         }
         catch (System.Exception)
         {
-            // The optional display bridge must not interfere with rotation updates.
+            idle = "讀取技能或敵人身位失敗，本次不移動";
         }
         bossModPosition.Offer(goal, goalTarget, position, now, idle);
     }

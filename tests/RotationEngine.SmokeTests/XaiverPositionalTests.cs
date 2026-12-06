@@ -77,6 +77,15 @@ internal static class XaiverPositionalTests
             XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, false, false))
             throw new Exception("Walk first, release when correct, use native True North only after the wait and only when eligible.");
 
+        if (XaiverPositionalForecast.DragoonPositionalRow(Forecast(22, "Spiral Blow")) != 25772 ||
+            XaiverPositionalForecast.DragoonPositionalRow(Forecast(22, "Chaotic Spring")) != 3556 ||
+            XaiverPositionalForecast.DragoonPositionalRow(Forecast(22, "Disembowel", 50)) != 88 ||
+            XaiverPositionalForecast.DragoonPositionalRow(Forecast(22, "Heavens' Thrust")) != 3554 ||
+            XaiverPositionalForecast.DragoonPositionalRow("Drakesbane") != 0 ||
+            !XaiverBossModPositionalPolicy.ExplainNoGoal(true, XaiverEnemyArc.Unknown, XaiverPositionalNeed.Rear).Contains("需要背面") ||
+            !XaiverBossModPositionalPolicy.ExplainNoGoal(true, XaiverEnemyArc.Rear, XaiverPositionalNeed.Rear).Contains("正確的背面"))
+            throw new Exception("Dragoon native combo fallback must preserve each rear and flank action and explain blocked routes.");
+
         // Independent job/target cases for the movement path and the True North fallback.
         (uint Job, string Action, XaiverEnemyArc Correct, string Goal)[] movementCases =
         [
