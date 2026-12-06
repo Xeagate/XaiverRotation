@@ -19,7 +19,7 @@ class RangedNativeRecoveryWiringTests(unittest.TestCase):
     def test_short_window_retries_do_not_change_weave_slot_cap(self):
         live = (PLUGIN / "PvE/RangedAutoRotation.cs").read_text(encoding="utf-8")
         self.assertIn("nextAttempt = now + 16", live)
-        self.assertIn("nextAttempt = now + 30", live)
+        self.assertIn("nextAttempt = now + XaiverActionCadence.PollMilliseconds", live)
         self.assertIn("shortGcd: policy.ShortGcd || acceptedShortDanceCycle", live)
 
     def test_overheat_recovery_preserves_training_and_normal_action_checks(self):

@@ -126,13 +126,13 @@ internal sealed class TankAutoRotation : IRotation
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
+        if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             nextAttempt = now + 16;
             return;
         }
-        nextAttempt = now + 30;
+        nextAttempt = now + XaiverActionCadence.PollMilliseconds;
         var first = job switch
         {
             XaiverTankJob.Paladin => "Fast Blade", XaiverTankJob.Warrior => "Heavy Swing",
@@ -160,13 +160,13 @@ internal sealed class TankAutoRotation : IRotation
         bool gcd = XaiverTeachingForecast.NextGcd(m, gcdReference) || !m->IsRecastTimerActive(ActionType.Action, gcdReference);
         var cycle = gcd ? 0 : m->GetRecastTime(ActionType.Action, gcdReference);
         var elapsed = gcd ? 0 : m->GetRecastTimeElapsed(ActionType.Action, gcdReference);
-        var remaining = cycle - elapsed;
+        var remaining = XaiverTeachingForecast.WeaveRemaining(cycle - elapsed, m->AnimationLock);
         if (!float.IsFinite(remaining))
             return;
         if (gcd || XaiverWeaveBudget.ObservedNewCycle(lastGcdElapsed, elapsed))
             weavesUsed = 0;
         lastGcdElapsed = elapsed;
-        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: m->AnimationLock);
+        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
             return;
 
@@ -625,7 +625,7 @@ internal sealed class TankAutoRotation : IRotation
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) || Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target) ||
             !XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
             return false;
-        nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : 600);
+        nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (!weave) weavesUsed = 0;
         Plugin.Trace.Accepted(action.Id, action.Name, Environment.TickCount64);
         Status = $"已送出：{UiZhTw.Label(action.Name)}";

@@ -150,15 +150,15 @@ internal sealed class CasterAutoRotation : IRotation
 
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
+        if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             // A failed readiness poll is not an action attempt. Recheck the lock within
             // short real weave windows without redispatching a native rejection.
-            nextAttempt = now + 25;
+            nextAttempt = now + XaiverActionCadence.PreviewPollMilliseconds;
             return;
         }
-        nextAttempt = now + 100;
+        nextAttempt = now + XaiverActionCadence.PollMilliseconds;
         var targetDistance = downtime ? 0 :
             Vector2.Distance(new(position.X, position.Z), new(target.Position.X, target.Position.Z)) -
             Math.Max(0, target.HitboxRadius);
@@ -177,7 +177,7 @@ internal sealed class CasterAutoRotation : IRotation
         var recast = gcd ? 0f : m->GetRecastTime(ActionType.Action, gcdReference);
         var elapsed = gcd ? 0f : m->GetRecastTimeElapsed(ActionType.Action, gcdReference);
         if (!float.IsFinite(recast) || !float.IsFinite(elapsed) || elapsed < 0) return;
-        var remaining = recast - elapsed;
+        var remaining = XaiverTeachingForecast.WeaveRemaining(recast - elapsed, m->AnimationLock);
         if (gcd || localGcdPending || elapsed + 0.15f < lastGcdElapsed)
         {
             weavesUsed = 0;
@@ -186,7 +186,7 @@ internal sealed class CasterAutoRotation : IRotation
         }
         lastGcdElapsed = elapsed;
         var shortGcd = recast < 2.2f || localGcdRecastMilliseconds is > 0 and < 2200;
-        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, m->AnimationLock);
+        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave) return;
 
         float OwnTime(uint status) => actor.StatusList.FirstOrDefault(s => s.SourceId == actor.EntityId &&
@@ -787,7 +787,7 @@ internal sealed class CasterAutoRotation : IRotation
             return;
         }
         var offGcd = weave || choice.Row == XaiverMpRecovery.LucidRow;
-        nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : 600);
+        nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (choice.Name == "Summon Carbuncle") lastCarbuncleAt = now;
         if (job == 42 && choice.Name == "Swiftcast") pictoSwiftcastPendingUntil = now + 1400;
         if (job == 35 && choice.Name is ("Acceleration" or "Swiftcast")) redOpenerSetupUsed = true;

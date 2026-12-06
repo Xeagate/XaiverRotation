@@ -44,6 +44,16 @@ internal static class XaiverTrainingHintTests
             transparentGlass.Tint >> 24 >= glass.Tint >> 24)
             throw new Exception("Keep the user's tint and opacity while layering translucent glass highlights.");
 
+        if (!XaiverActionCadence.WaitingForConfirmation(25, 24, 100) ||
+            XaiverActionCadence.WaitingForConfirmation(25, 25, 64) ||
+            XaiverActionCadence.WaitingForConfirmation(25, 24, 120) ||
+            XaiverActionCadence.ProjectWeaveRemaining(2f, .5f) != 1.5f ||
+            XaiverActionCadence.ProjectWeaveRemaining(.45f, .5f) != 0 ||
+            !float.IsNaN(XaiverActionCadence.ProjectWeaveRemaining(2f, float.NaN)) ||
+            !XaiverWeaveBudget.CanWeave(0, XaiverActionCadence.ProjectWeaveRemaining(2f, .5f), false) ||
+            XaiverWeaveBudget.CanWeave(0, XaiverActionCadence.ProjectWeaveRemaining(1f, .4f), false))
+            throw new Exception("Advance teachable weaves only after subtracting the current animation lock; bound native confirmations.");
+
         for (var index = 0; index < 16; index++)
         {
             var expandedLeft = XaiverHotbarTeachingPolicy.ResolveSlotIndex(index, true, false, 16);

@@ -30,7 +30,7 @@ class LiveMeleePositionals(unittest.TestCase):
         self.assertIn("monkTiming ? XaiverMonkTiming.PollMilliseconds", SOURCE)
         self.assertIn("if (monkTiming) nextAttempt = now + XaiverMonkTiming.BusyPollMilliseconds", SOURCE)
         self.assertIn("monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds", SOURCE)
-        self.assertIn("m->ActionQueued || !float.IsFinite(m->AnimationLock)", SOURCE)
+        self.assertIn("m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock)", SOURCE)
         self.assertIn("m->AnimationLock > 0", SOURCE)
 
     def test_positional_selection_does_not_override_buffs_forms_or_combo(self):

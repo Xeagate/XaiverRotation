@@ -1,33 +1,42 @@
 using System;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
 
 /// <summary>Read-only lookahead: relax only the shared GCD for the teaching probe.</summary>
 internal static unsafe class XaiverTeachingForecast
 {
-    [ThreadStatic] private static bool active;
+    private enum Phase { None, Weave, Gcd }
+    [ThreadStatic] private static Phase phase;
     [ThreadStatic] private static int sharedGroup;
-    internal static bool Active => active;
+    internal static bool Active => phase != Phase.None;
+    internal static bool Weave => phase == Phase.Weave;
+    internal static bool Gcd => phase == Phase.Gcd;
 
-    internal static void Run(Action forecast)
+    internal static void Run(Action forecast, bool weave)
     {
-        var prior = (active, sharedGroup);
-        (active, sharedGroup) = (true, -1);
+        var prior = (phase, sharedGroup);
+        (phase, sharedGroup) = (weave ? Phase.Weave : Phase.Gcd, -1);
         try { forecast(); }
-        finally { (active, sharedGroup) = prior; }
+        finally { (phase, sharedGroup) = prior; }
     }
+
+    internal static float WeaveRemaining(float remaining, float animationLock) =>
+        Weave ? XaiverActionCadence.ProjectWeaveRemaining(remaining, animationLock) : remaining;
+
+    internal static float WeaveLock(float animationLock) => Weave ? 0 : animationLock;
 
     internal static bool NextGcd(ActionManager* manager, uint reference)
     {
-        if (!active || reference == 0) return false;
+        if (!Gcd || reference == 0) return false;
         sharedGroup = manager->GetRecastGroup((int)ActionType.Action, reference);
         return sharedGroup >= 0;
     }
 
     internal static bool Ready(ActionManager* manager, uint row, ulong target)
     {
-        if (!active || sharedGroup < 0 || row == 0) return false;
+        if (!Gcd || sharedGroup < 0 || row == 0) return false;
         var primary = manager->GetRecastGroup((int)ActionType.Action, row);
         var secondary = manager->GetAdditionalRecastGroup(ActionType.Action, row);
         if (primary != sharedGroup && secondary != sharedGroup) return false;

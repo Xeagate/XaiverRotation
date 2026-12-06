@@ -90,5 +90,18 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("primary != sharedGroup && secondary != sharedGroup", forecast)
         self.assertIn("GetRecastGroupDetail(specific)", forecast)
         self.assertIn("GetActionStatus(ActionType.Action, row, target, false)", forecast)
-        self.assertIn("finally { (active, sharedGroup) = prior; }", forecast)
+        self.assertIn("finally { (phase, sharedGroup) = prior; }", forecast)
         self.assertNotIn("UseAction", forecast)
+
+    def test_legal_weave_lookahead_precedes_shared_gcd_lookahead(self):
+        preview = (ROOT / "XaiverTeachingPreview.cs").read_text()
+        self.assertLess(preview.index("weave: true"), preview.index("weave: false"))
+        self.assertIn("if (!Plugin.TeachingPreviewSuggestion.ProposedThisFrame)", preview)
+        self.assertIn("XaiverActionCadence.PreviewPollMilliseconds", preview)
+        for adapter in ("Caster", "Healer", "Tank", "Melee", "Machinist", "Ranged"):
+            source = (ROOT / f"PvE/{adapter}AutoRotation.cs").read_text()
+            self.assertIn("WaitingForActionConfirmation", source)
+            self.assertIn("XaiverActionCadence.PollMilliseconds", source)
+            self.assertIn("XaiverActionCadence.AcceptedScanMilliseconds", source)
+            self.assertIn("ActionQueued", source)
+            self.assertIn("TrainingBlocksSubmission", source)

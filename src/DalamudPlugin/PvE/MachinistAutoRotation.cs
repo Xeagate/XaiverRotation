@@ -203,14 +203,14 @@ internal sealed class MachinistAutoRotation : IRotation
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var manager = ActionManager.Instance();
-        if (manager == null || manager->ActionQueued ||
+        if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
             !float.IsFinite(manager->AnimationLock) || (manager->AnimationLock > 0 && !XaiverTeachingForecast.Active))
         {
             // A 100 ms retry here can consume nearly all of the single short weave after the lock clears.
             nextAttempt = now + 16;
             return;
         }
-        nextAttempt = now + 30;
+        nextAttempt = now + XaiverActionCadence.PollMilliseconds;
 
         if (AreaMode && now >= nextAreaSample)
         {
@@ -377,14 +377,14 @@ internal sealed class MachinistAutoRotation : IRotation
         {
             var cycle = currentCycle;
             var elapsed = currentElapsed;
-            var remaining = cycle - elapsed;
+            var remaining = XaiverTeachingForecast.WeaveRemaining(cycle - elapsed, manager->AnimationLock);
             if (XaiverMachinistLivePolicy.ObservedNewWeaponCycle(lastGcdElapsed, elapsed))
                 weavesUsed = 0;
             lastGcdElapsed = elapsed;
             // Keep the cap for the final Heat Blast/Blazing Shot even after the status itself expires.
             var shortCycle = shortAcceptedCycle || XaiverWeaveBudget.IsShortCycle(cycle);
             var actualOverheatShot = shortAcceptedCycle || (gauge.IsOverheated && XaiverWeaveBudget.IsShortCycle(cycle));
-            var animationLock = manager->AnimationLock;
+            var animationLock = XaiverTeachingForecast.WeaveLock(manager->AnimationLock);
             var legalWeave = XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortCycle, animationLock, out var weaveCheck);
             var queenFirst = level >= 80 && (openQueen ||
                 XaiverBatteryPlanner.QueenTakesNextLegalWeave(robotWindow, gauge.Battery, batteryPlan));
@@ -411,7 +411,7 @@ internal sealed class MachinistAutoRotation : IRotation
             if ((legalWeave && queenFirst &&
                     TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow)) ||
                 (actualOverheatShot && (overheatCheck = XaiverMachinistLivePolicy.CheckOverheatDamageWeave(
-                    weavesUsed, remaining, manager->AnimationLock)) == XaiverWeaveCheck.Allowed &&
+                    weavesUsed, remaining, animationLock)) == XaiverWeaveCheck.Allowed &&
                     TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, true)) ||
                 (legalWeave && TryWeave(manager, player.GameObjectId, gauge, level, remaining, now, wildfireRemaining, freeHypercharge,
                     fullMetalReady, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
@@ -1152,7 +1152,7 @@ internal sealed class MachinistAutoRotation : IRotation
         XaiverLiveDiagnostics.SubmissionResult(true, action);
         Plugin.Trace.Accepted(action, label, Environment.TickCount64);
         Status = $"已送出：{UiZhTw.Label(label)}。";
-        nextAttempt = Environment.TickCount64 + 600;
+        nextAttempt = Environment.TickCount64 + XaiverActionCadence.AcceptedScanMilliseconds;
         return true;
     }
 

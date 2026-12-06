@@ -64,12 +64,12 @@ internal sealed class RangedAutoRotation : IRotation
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active))
+        if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active))
         {
             nextAttempt = now + 16;
             return;
         }
-        nextAttempt = now + 30;
+        nextAttempt = now + XaiverActionCadence.PollMilliseconds;
 
         policy.Refresh(area, automatic: true, explicitTarget: target, dancerEncounterAt: dancerEncounterAt);
         if (policy.GcdWindow || policy.GcdRemaining > lastRemaining + 0.15f)
@@ -77,7 +77,7 @@ internal sealed class RangedAutoRotation : IRotation
         lastRemaining = policy.GcdRemaining;
         if (policy.GcdAction is { } gcd && Submit(m, gcd)) return;
         if (!policy.GcdWindow && XaiverWeaveBudget.CanWeave(weavesUsed, policy.GcdRemaining,
-                shortGcd: policy.ShortGcd || acceptedShortDanceCycle, animationLock: m->AnimationLock))
+                shortGcd: policy.ShortGcd || acceptedShortDanceCycle, animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock)))
         {
             if (!policy.ShortGcd && !acceptedShortDanceCycle &&
                 XaiverJobUtilityWeave.Find(m, player, target) is { } utility)
@@ -151,7 +151,7 @@ internal sealed class RangedAutoRotation : IRotation
             Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target) ||
             !XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Row, action.Target), action.Row))
             return false;
-        nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : 600);
+        nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (!weave)
         {
             weavesUsed = 0;

@@ -285,12 +285,12 @@ internal sealed class MeleeAutoRotation : IRotation
         var ninjaTiming = job == 30;
         var monkTiming = job == 20;
         nextAttempt = now + (viperTiming ? XaiverViperTiming.CandidatePollMilliseconds :
-            monkTiming ? XaiverMonkTiming.PollMilliseconds : 100);
+            monkTiming ? XaiverMonkTiming.PollMilliseconds : XaiverActionCadence.PollMilliseconds);
         if (ninjaTiming) nextAttempt = now + XaiverNinjaBurstPolicy.PollMilliseconds;
         if (reaperTiming) nextAttempt = now + (activeShroudPoll
             ? XaiverReaperPolicy.ShroudPollMilliseconds : XaiverReaperPolicy.CandidatePollMilliseconds);
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
+        if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             if (m != null) ForecastPosition(m, actor, target, now);
@@ -463,7 +463,7 @@ internal sealed class MeleeAutoRotation : IRotation
             {
                 // Preserve both native gates. In particular a ready base combo row
                 // isn't a free weaponskill during a special Reaping/Generation recast.
-                if (!XaiverTeachingForecast.Active) gcd = false;
+                if (!XaiverTeachingForecast.Gcd) gcd = false;
                 // Ninja's verified ninjutsu rows share group 58 with Spinning Edge.
                 // Read the accepted row's actual cycle instead of its 2.5s proxy.
                 remaining = recentNinjutsu && time <= 1.75f ? extra : Math.Max(remaining, extra);
@@ -471,6 +471,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (reaperTiming) reaperObservedCycle = time;
             }
         }
+        remaining = XaiverTeachingForecast.WeaveRemaining(remaining, m->AnimationLock);
+        var weaveLock = XaiverTeachingForecast.WeaveLock(m->AnimationLock);
         if (gcd || remaining > lastRemaining + 0.15f) weavesUsed = 0;
         lastRemaining = remaining;
         // These transformation GCDs can run shorter than the ordinary melee clock.
@@ -481,8 +483,8 @@ internal sealed class MeleeAutoRotation : IRotation
         var observedViperStage = viperTiming ? (byte)Plugin.JobGauges.Get<VPRGauge>().SerpentCombo : (byte)0;
         var pairedViperWeave = !gcd && viperTiming && XaiverViperTiming.CanUseTwinWeave(
             observedViperStage, recentWeaponskill ? lastWeaponskill : null, viperMeasuredCycle,
-            viperLastWeaponskillTarget == enemy, weavesUsed, remaining, m->AnimationLock);
-        bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, m->AnimationLock);
+            viperLastWeaponskillTarget == enemy, weavesUsed, remaining, weaveLock);
+        bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock);
         if (!gcd && !weave && !pairedViperWeave)
         {
             ForecastPosition(m, actor, target, now);
@@ -531,7 +533,7 @@ internal sealed class MeleeAutoRotation : IRotation
             if (!upcoming.IsValid || !Plugin.UseTrueNorthForPositionals || !weave || !near ||
                 now < trueNorthPendingUntil || !Enabled("True North") ||
                 !XaiverPositional.MayUseTrueNorthInWindow(weavesUsed, remaining, shortGcd,
-                    m->AnimationLock, beforeAbility))
+                    weaveLock, beforeAbility))
                 return default;
 
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
@@ -872,7 +874,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     // Reserve the first fitting weave for ready dives before ordinary proc spending.
                     ActionChoice Leap(string name, XaiverMeleeQuickOption option) =>
                         XaiverDragoonPolicy.CanLeap(noDragoonLeaps, DragoonOption(option),
-                            distance, weavesUsed, remaining, shortGcd, m->AnimationLock, name)
+                            distance, weavesUsed, remaining, shortGcd, weaveLock, name)
                             ? Target(name) : default;
                     var stardiver = dragoon60 && dragoon.LOTDTimer > 0
                         ? Leap("Stardiver", XaiverMeleeQuickOption.Stardiver) : default;
@@ -1859,7 +1861,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var pairedViperAction = pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0;
         var nativeWeave = weave || pairedViperAction;
         if (action.IsValid && (gcd || nativeWeave && XaiverWeaveBudget.CanWeave(weavesUsed, remaining,
-                shortGcd && !pairedViperAction, m->AnimationLock, actionLock)) &&
+                shortGcd && !pairedViperAction, weaveLock, actionLock)) &&
             Submit(m, action, viperTiming
                 ? (nativeWeave ? XaiverViperTiming.AfterAcceptedWeaveMilliseconds : XaiverViperTiming.AfterAcceptedMilliseconds) :
                 ninjaTiming ? XaiverNinjaBurstPolicy.AfterInputMilliseconds :
@@ -1868,7 +1870,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         : XaiverReaperPolicy.AfterShroudGcdMilliseconds)
                     : XaiverReaperPolicy.AfterAcceptedMilliseconds) :
                 monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds :
-                weave ? XaiverWeaveBudget.RetryMilliseconds : 600))
+                weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds))
         {
             if (nativeWeave) weavesUsed++;
             else if (gcd && !reaperLateWeave)

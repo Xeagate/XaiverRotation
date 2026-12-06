@@ -74,7 +74,7 @@ internal sealed class RangedLivePreview
         {
             var reference = job == Bard ? Resolve(manager, catalog, "Heavy Shot", "Burst Shot") :
                 Resolve(manager, catalog, "Cascade");
-            if (!XaiverTeachingForecast.NextGcd(manager, reference)) return;
+            if (XaiverTeachingForecast.Gcd && !XaiverTeachingForecast.NextGcd(manager, reference)) return;
         }
 
         if (job == Bard)
@@ -604,8 +604,9 @@ internal sealed class RangedLivePreview
     private static unsafe (bool Gcd, bool Weave, float Remaining, bool Short) GetWindow(
         ActionManager* manager, Dictionary<string, uint> actions, params string[] names)
     {
-        if (XaiverTeachingForecast.Active) return (true, false, 0, false);
-        if (manager->ActionQueued || !float.IsFinite(manager->AnimationLock) || manager->AnimationLock > 0)
+        if (XaiverTeachingForecast.Gcd) return (true, false, 0, false);
+        if (manager->ActionQueued || !float.IsFinite(manager->AnimationLock) ||
+            (manager->AnimationLock > 0 && !XaiverTeachingForecast.Weave))
             return (false, false, 0, true);
         var reference = Resolve(manager, actions, names);
         if (reference == 0)
@@ -613,8 +614,10 @@ internal sealed class RangedLivePreview
         if (!manager->IsRecastTimerActive(ActionType.Action, reference))
             return (true, false, 0, true);
         var cycle = manager->GetRecastTime(ActionType.Action, reference);
-        var remaining = cycle - manager->GetRecastTimeElapsed(ActionType.Action, reference);
-        return (false, XaiverWeaveBudget.CanWeave(0, remaining, false, manager->AnimationLock),
+        var remaining = XaiverTeachingForecast.WeaveRemaining(
+            cycle - manager->GetRecastTimeElapsed(ActionType.Action, reference), manager->AnimationLock);
+        return (false, XaiverWeaveBudget.CanWeave(0, remaining, false,
+            XaiverTeachingForecast.WeaveLock(manager->AnimationLock)),
             remaining, XaiverWeaveBudget.IsShortCycle(cycle));
     }
 

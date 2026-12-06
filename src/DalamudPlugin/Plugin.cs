@@ -1,3 +1,4 @@
+using FFXIVClientStructs.FFXIV.Client.Game;
 using Dalamud;
 using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
@@ -176,6 +177,10 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverTrainingHint TrainingHint { get; } = new();
     internal static bool IsTraining => teachingProbeOnly || skillConfiguration?.TrainingMode == true;
     internal static bool IsTeachingProbe => teachingProbeOnly;
+    internal static unsafe bool WaitingForActionConfirmation(ActionManager* manager, long now) =>
+        !teachingProbeOnly && manager != null && Trace.LatestAcceptedAt > 0 &&
+        XaiverActionCadence.WaitingForConfirmation(manager->LastUsedActionSequence,
+            manager->LastHandledActionSequence, now - Trace.LatestAcceptedAt);
 
     internal static void RunTeachingProbe(System.Action read)
     {
@@ -911,7 +916,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         var inCombat = Condition[ConditionFlag.InCombat];
         var now = System.Environment.TickCount64;
-        var live = TeachingSuggestion.Read(now);
+        var live = TeachingSuggestion.ProposedThisFrame ? TeachingSuggestion.Read(now) : null;
         var scheduled = TimelineExecutor.Active ? TimelineExecutor.TeachingStep : null;
         var targetMatches = teachingPreview.MatchesTarget(TeachingTargetId(inCombat), inCombat);
         var candidate = targetMatches ? TeachingPreviewSuggestion.Read(now) : null;

@@ -12,7 +12,8 @@ internal sealed class XaiverTeachingPreview
     private IRotation? planner;
     private (uint Job, ulong Actor, uint Territory, ulong Target, bool Area, bool InCombat)? identity;
     private long retryAt, refreshAt;
-    private ushort? completedSequence;
+    private ushort? completedSequence, pendingSequence;
+    private long pendingAt;
     internal uint Job => identity?.Job ?? 0;
     internal bool MatchesTarget(ulong current, bool inCombat) => identity is { } key &&
         key.InCombat == inCombat && (key.Target == current || (inCombat && key.Target == 0));
@@ -43,13 +44,18 @@ internal sealed class XaiverTeachingPreview
             Plugin.TeachingPreviewSuggestion.Clear();
             refreshAt = 0;
         }
-        if (manager->LastUsedActionSequence != manager->LastHandledActionSequence)
+        var submitted = manager->LastUsedActionSequence;
+        if (pendingSequence != submitted)
         {
-            Plugin.TeachingPreviewSuggestion.Clear();
-            return; // Recompute from the updated combo, gauges, and statuses after the client processes it.
+            pendingSequence = submitted;
+            pendingAt = now;
+            if (submitted != manager->LastHandledActionSequence)
+                Plugin.TeachingPreviewSuggestion.Clear();
         }
+        if (XaiverActionCadence.WaitingForConfirmation(submitted, manager->LastHandledActionSequence, now - pendingAt))
+            return;
         if (now < retryAt || now < refreshAt) return;
-        refreshAt = now + 45;
+        refreshAt = now + XaiverActionCadence.PreviewPollMilliseconds;
         try
         {
             Plugin.TeachingPreviewSuggestion.BeginFrame();
@@ -76,9 +82,14 @@ internal sealed class XaiverTeachingPreview
                 }
 
                 planner.Update(player, target);
-                if (inCombat && !player.IsCasting && !manager->ActionQueued &&
-                    !planner.Halted && !Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
-                    XaiverTeachingForecast.Run(() => planner.Update(player, target));
+                if (inCombat && !player.IsCasting && !manager->ActionQueued && !planner.Halted &&
+                    !Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
+                {
+                    if (float.IsFinite(manager->AnimationLock) && manager->AnimationLock > 0)
+                        XaiverTeachingForecast.Run(() => planner.Update(player, target), weave: true);
+                    if (!Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
+                        XaiverTeachingForecast.Run(() => planner.Update(player, target), weave: false);
+                }
                 if (planner.Halted)
                 {
                     Plugin.TeachingPreviewSuggestion.Clear();
@@ -102,6 +113,7 @@ internal sealed class XaiverTeachingPreview
         planner = null;
         identity = null;
         retryAt = refreshAt = 0;
-        completedSequence = null;
+        completedSequence = pendingSequence = null;
+        pendingAt = 0;
     }
 }

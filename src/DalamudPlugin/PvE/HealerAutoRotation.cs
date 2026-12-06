@@ -237,19 +237,19 @@ internal sealed class HealerAutoRotation : IRotation
         seenPosition = true; lastPosition = pos;
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var manager = ActionManager.Instance();
-        if (manager == null || manager->ActionQueued || !float.IsFinite(manager->AnimationLock) ||
+        if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) || !float.IsFinite(manager->AnimationLock) ||
             (manager->AnimationLock > 0 && !XaiverTeachingForecast.Active) || (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
             nextAttempt = now + 16;
             return;
         }
-        nextAttempt = now + 30;
+        nextAttempt = now + XaiverActionCadence.PollMilliseconds;
         var stationary = now >= movingUntil;
         var gcd = XaiverTeachingForecast.NextGcd(manager, row) || !manager->IsRecastTimerActive(ActionType.Action, row);
         var recast = gcd ? 0f : manager->GetRecastTime(ActionType.Action, row);
         var elapsed = gcd ? 0f : manager->GetRecastTimeElapsed(ActionType.Action, row);
         if (!float.IsFinite(recast) || !float.IsFinite(elapsed) || elapsed < 0) return;
-        var remain = recast - elapsed;
+        var remain = XaiverTeachingForecast.WeaveRemaining(recast - elapsed, manager->AnimationLock);
         if (gcd || localGcdPending || elapsed + 0.15f < lastGcdElapsed)
         {
             weavesUsed = 0;
@@ -258,7 +258,7 @@ internal sealed class HealerAutoRotation : IRotation
         }
         lastGcdElapsed = elapsed;
         var shortGcd = recast < 2.2f || localGcdRecastMilliseconds is > 0 and < 2200;
-        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remain, shortGcd, manager->AnimationLock);
+        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remain, shortGcd, XaiverTeachingForecast.WeaveLock(manager->AnimationLock));
         if (!gcd && !weave) return;
 
         var need = GetNeed(actor);
@@ -381,7 +381,7 @@ internal sealed class HealerAutoRotation : IRotation
         }
         XaiverLiveDiagnostics.SubmissionResult(true, action.Row);
         var offGcd = weave || action.Row == XaiverMpRecovery.LucidRow;
-        nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : 600);
+        nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (action.Name == "Summon Eos") lastEosAt = now;
         if (job == 40)
         {
