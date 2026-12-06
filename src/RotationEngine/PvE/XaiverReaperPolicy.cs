@@ -20,6 +20,11 @@ public static class XaiverReaperPolicy
 
     public const int CandidatePollMilliseconds = 16;
     public const int AfterAcceptedMilliseconds = 75;
+    public const int ShroudPollMilliseconds = 8;
+    public const int AfterShroudGcdMilliseconds = 36;
+    public const int AfterShroudWeaveMilliseconds = 24;
+    public const int ShroudRecoveryRetryMilliseconds = 45;
+    public const int VoidRefreshWaitMilliseconds = 120;
 
     // A known buff selects its enabled action even on the frame before it becomes
     // usable. A deliberately disabled action does not suppress the remaining route.
@@ -54,7 +59,7 @@ public static class XaiverReaperPolicy
 
     public static bool WaitForVoidRefresh(bool owed, bool permitted, float seconds, long waitingMilliseconds) =>
         owed && permitted && float.IsFinite(seconds) && seconds >= 2.7f &&
-        waitingMilliseconds is >= 0 and < 320;
+        waitingMilliseconds is >= 0 and < VoidRefreshWaitMilliseconds;
 
     public static bool WaitForReapConfirmation(int sentAtStack, int currentStack, long elapsed) =>
         sentAtStack > 0 && sentAtStack == currentStack && elapsed is >= 0 and <= 750;

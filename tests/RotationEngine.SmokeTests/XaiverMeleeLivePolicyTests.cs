@@ -383,11 +383,25 @@ internal static class XaiverMeleeLivePolicyTests
                 throw new Exception("RPR Void charge debt must follow the confirmed current stack and clear on acceptance.");
         }
         if (XaiverReaperPolicy.OwesVoidSpender(0, 2, 0, 1) ||
-            !XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 319) ||
-            XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 320) ||
+            !XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 119) ||
+            XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 120) ||
             XaiverReaperPolicy.WaitForVoidRefresh(true, false, 4, 100) ||
             XaiverReaperPolicy.WaitForVoidRefresh(true, true, 2.6f, 100))
             throw new Exception("A missing, disabled or late spender must not stall or misfire the final weaponskill.");
+
+        if (XaiverReaperPolicy.ShroudPollMilliseconds >= XaiverReaperPolicy.CandidatePollMilliseconds ||
+            XaiverReaperPolicy.AfterShroudGcdMilliseconds >= XaiverReaperPolicy.AfterAcceptedMilliseconds ||
+            XaiverReaperPolicy.AfterShroudWeaveMilliseconds >= XaiverReaperPolicy.AfterShroudGcdMilliseconds ||
+            XaiverReaperPolicy.ShroudRecoveryRetryMilliseconds <= XaiverReaperPolicy.AfterShroudWeaveMilliseconds)
+            throw new Exception("Reaper shroud must observe changes sooner without removing retry pacing.");
+        var shortStationary = new XaiverReaperMovementObservation();
+        shortStationary.Observe(new System.Numerics.Vector3(1, 0, 0), 1000);
+        if (shortStationary.CommunioStationary(1119) ||
+            shortStationary.Observe(new System.Numerics.Vector3(1, 0, 0), 1120) ||
+            !shortStationary.CommunioStationary(1120) ||
+            shortStationary.Observe(new System.Numerics.Vector3(2, 0, 0), 1121) ||
+            shortStationary.CommunioStationary(1121) || shortStationary.CommunioStationary(2000))
+            throw new Exception("Communio may react sooner to stopping, but movement and stale position samples still block it.");
 
         XaiverViperPolicyTests.Run();
         if (XaiverViperTiming.CandidatePollMilliseconds != 16 ||

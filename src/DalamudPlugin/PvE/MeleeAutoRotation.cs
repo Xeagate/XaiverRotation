@@ -270,6 +270,9 @@ internal sealed class MeleeAutoRotation : IRotation
         var now = Environment.TickCount64;
         var reaperTiming = job == 39;
         var reaperStationary = reaperTiming && reaperMovement.Observe(actor.Position, now);
+        var observedReaper = reaperTiming ? Plugin.JobGauges.Get<RPRGauge>() : null;
+        var activeShroudPoll = observedReaper is { LemureShroud: > 0 } ||
+            observedReaper is { EnshroudedTimeRemaining: > 0 };
         if (now < nextAttempt)
             return;
         var viperTiming = job == 41;
@@ -278,7 +281,8 @@ internal sealed class MeleeAutoRotation : IRotation
         nextAttempt = now + (viperTiming ? XaiverViperTiming.CandidatePollMilliseconds :
             monkTiming ? XaiverMonkTiming.PollMilliseconds : 100);
         if (ninjaTiming) nextAttempt = now + XaiverNinjaBurstPolicy.PollMilliseconds;
-        if (reaperTiming) nextAttempt = now + XaiverReaperPolicy.CandidatePollMilliseconds;
+        if (reaperTiming) nextAttempt = now + (activeShroudPoll
+            ? XaiverReaperPolicy.ShroudPollMilliseconds : XaiverReaperPolicy.CandidatePollMilliseconds);
         var m = ActionManager.Instance();
         if (m == null || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0 ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
@@ -480,7 +484,7 @@ internal sealed class MeleeAutoRotation : IRotation
         }
 
         // Locked mudra / Ten Chi Jin sequences have already returned; reserve short-cycle windows for their rotation.
-        var reaperGauge = reaperTiming ? Plugin.JobGauges.Get<RPRGauge>() : null;
+        var reaperGauge = observedReaper;
         var reaperStackAtDecision = reaperGauge?.LemureShroud ?? 0;
         var reaperInShroud = reaperGauge is not null && (reaperGauge.LemureShroud > 0 ||
             reaperGauge.EnshroudedTimeRemaining > 0 || Remaining(XaiverReaperPolicy.Enshrouded) > 0);
@@ -1375,7 +1379,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     // The owed oGCD must be natively ready; Communio may not be (e.g. moving).
                     // Confirm recovery only when the native client accepts the exact spender.
                     reaperLateWeave = true;
-                    reaperRecoveryRetryAt = now + 120;
+                    reaperRecoveryRetryAt = now + XaiverReaperPolicy.ShroudRecoveryRetryMilliseconds;
                     return owed;
                 }
 
@@ -1402,7 +1406,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (reaper.LemureShroud == 1)
                         {
                             var communio = Target("Communio");
-                            if (communio.IsValid && (reaperStationary ||
+                            if (communio.IsValid && (reaperMovement.CommunioStationary(now) ||
                                 ActionManager.GetAdjustedCastTime(ActionType.Action, communio.Id) == 0))
                             {
                                 action = communio;
@@ -1802,7 +1806,10 @@ internal sealed class MeleeAutoRotation : IRotation
             Submit(m, action, viperTiming
                 ? (nativeWeave ? XaiverViperTiming.AfterAcceptedWeaveMilliseconds : XaiverViperTiming.AfterAcceptedMilliseconds) :
                 ninjaTiming ? XaiverNinjaBurstPolicy.AfterInputMilliseconds :
-                reaperTiming ? XaiverReaperPolicy.AfterAcceptedMilliseconds :
+                reaperTiming ? (reaperInShroud || action.Name == "Enshroud"
+                    ? (nativeWeave || reaperLateWeave ? XaiverReaperPolicy.AfterShroudWeaveMilliseconds
+                        : XaiverReaperPolicy.AfterShroudGcdMilliseconds)
+                    : XaiverReaperPolicy.AfterAcceptedMilliseconds) :
                 monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds :
                 weave ? XaiverWeaveBudget.RetryMilliseconds : 600))
         {

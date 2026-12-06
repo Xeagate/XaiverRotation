@@ -29,6 +29,13 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn("IsExpiring(parata) ||", self.block)
         self.assertIn("Remaining(XaiverReaperPolicy.ArcaneCircle) > 0 ? perfectio : default", self.block)
 
+    def test_shroud_poll_is_faster_without_changing_the_client_lock(self):
+        self.assertIn("XaiverReaperPolicy.ShroudPollMilliseconds", self.source)
+        self.assertIn("XaiverReaperPolicy.AfterShroudGcdMilliseconds", self.source)
+        self.assertIn("XaiverReaperPolicy.AfterShroudWeaveMilliseconds", self.source)
+        self.assertIn("m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock > 0", self.source)
+        self.assertIn("XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd", self.source)
+
     def test_short_weave_follows_actual_reaping_cycle(self):
         self.assertIn("if (reaperTiming) reaperObservedCycle = time;", self.source)
         self.assertIn("XaiverReaperPolicy.UseSingleWeave(reaperObservedCycle,", self.source)
@@ -41,8 +48,8 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertLess(shroud.index("action = RecoverShroudWeave();"), shroud.index('Target("Communio")'))
         self.assertIn("WaitForReapConfirmation(", shroud)
         self.assertIn("GetAdjustedCastTime(ActionType.Action, communio.Id) == 0", shroud)
-        self.assertIn("reaperStationary", shroud)
-        self.assertIn("reaperRecoveryRetryAt = now + 120", self.block)
+        self.assertIn("reaperMovement.CommunioStationary(now)", shroud)
+        self.assertIn("reaperRecoveryRetryAt = now + XaiverReaperPolicy.ShroudRecoveryRetryMilliseconds", self.block)
         self.assertNotIn("action = refresh", shroud)
         self.assertIn("if (gcd && !reaperLateWeave)", self.source)
         self.assertIn("reaperSpentAtStack = reaperStackAtDecision;", self.source)

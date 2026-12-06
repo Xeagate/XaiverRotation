@@ -6,7 +6,10 @@ namespace XaiverRotation.Engine;
 public struct XaiverReaperMovementObservation
 {
     private const long StationaryMilliseconds = 280;
+    private const long CommunioStationaryMilliseconds = 120;
     private const long MaximumSampleGap = 150;
+    public bool CommunioStationary(long now) => hasSample && now >= lastSample &&
+        now - lastSample <= MaximumSampleGap && now - stationarySince >= CommunioStationaryMilliseconds;
     private const float PositionToleranceSquared = 0.0001f;
     private Vector3 anchor;
     private long stationarySince;
