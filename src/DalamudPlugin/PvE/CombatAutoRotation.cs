@@ -15,6 +15,7 @@ internal sealed class CombatAutoRotation
     private readonly TankAutoRotation tank = new();
     private readonly RangedAutoRotation ranged = new();
     private readonly MeleeAutoRotation melee = new();
+    private readonly MonkPreparation monkPreparation = new();
     private readonly CasterAutoRotation caster = new();
     private readonly HealerAutoRotation healer = new();
     private XaiverAutoRun session;
@@ -403,6 +404,14 @@ internal sealed class CombatAutoRotation
             if (IsRunning) ResetSession("模式已選擇；等待進入戰鬥。");
             waitingForTarget = false;
             status = "模式已選擇；等待進入戰鬥。";
+            if (alive && armed.Job == XaiverMonkFormShift.JobRow && !timelineOwnsActions &&
+                !Plugin.TimelineExecutor.Active && !Plugin.IsTraining &&
+                Plugin.MeleeQuickOptions(armed.Job).Has(XaiverMeleeQuickOption.FormShift))
+            {
+                using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
+                if (monkPreparation.TryFormShift(actor, now))
+                    status = "已送出演武；等待進入戰鬥。";
+            }
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.WaitingForCombat);
             return;
         }

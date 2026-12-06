@@ -243,6 +243,7 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開紅蓮極意。");
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
             AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
+            AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
             AddMelee(XaiverMeleeQuickOption.DelayReply, "延後絕空拳", "近身時保留至接近到期；離遠時仍可維持出手。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "只有已滿且可合法插技時，提高鬥氣技能優先度。");
             AddMelee(XaiverMeleeQuickOption.WindAlign, "疾風對齊120", "義結金蘭即將就緒時短暫保留疾風極意。");

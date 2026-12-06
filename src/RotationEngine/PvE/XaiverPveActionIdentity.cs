@@ -34,6 +34,7 @@ public static class XaiverPveActionIdentity
         [69] = (20, 21, false, "Perfect Balance"),
         [70] = (20, 21, false, "Rockbreaker"),
         [74] = (2, 41, false, "Dragon Kick"),
+        [XaiverMonkFormShift.ActionRow] = (20, 21, false, "Form Shift"),
         [75] = (4, 47, false, "True Thrust"),
         [78] = (4, 47, false, "Vorpal Thrust"),
         [83] = (4, 47, false, "Life Surge"),

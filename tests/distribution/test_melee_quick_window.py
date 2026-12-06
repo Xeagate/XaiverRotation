@@ -21,6 +21,19 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertNotIn('"開啟"', ui)
         self.assertNotIn('"關閉"', ui)
 
+    def test_auto_form_shift_is_shared_and_sent_only_as_self_preparation(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        runner = (ROOT / "PvE/CombatAutoRotation.cs").read_text(encoding="utf-8")
+        prep = (ROOT / "PvE/MonkPreparation.cs").read_text(encoding="utf-8")
+        self.assertIn('XaiverMeleeQuickOption.FormShift, "自動演武"', ui)
+        waiting = runner.split("== XaiverRotationPhase.WaitingForCombat", 1)[1].split("var dragonLine", 1)[0]
+        for gate in ("!timelineOwnsActions", "!Plugin.TimelineExecutor.Active", "!Plugin.IsTraining",
+                     "XaiverMeleeQuickOption.FormShift", "monkPreparation.TryFormShift"):
+            self.assertIn(gate, waiting)
+        self.assertIn("UseAction(ActionType.Action, row, Self)", prep)
+        self.assertIn("!Plugin.AllowsSkill(row, automaticBurst: false)", prep)
+        self.assertNotIn("TargetManager", prep)
+
     def test_positional_hint_is_visual_only(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         hint = ui.split("private static void DrawPositionalHint()", 1)[1].split("private void DrawTrueNorth()", 1)[0]
