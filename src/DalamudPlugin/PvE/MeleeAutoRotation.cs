@@ -810,8 +810,16 @@ internal sealed class MeleeAutoRotation : IRotation
                     powerRoute = true;
                 if (dragoonStraight) powerRoute = false;
 
-                ActionChoice DragoonAction(string name, params string[] upgrades) =>
-                    gcd ? Target(name, upgrades) : Resolve(m, name, upgrades);
+                ActionChoice DragoonAction(string name, params string[] upgrades)
+                {
+                    if (gcd) return Target(name, upgrades);
+                    var upcoming = Resolve(m, name, upgrades);
+                    // A resolved row is not proof of a usable combo at the current synced level.
+                    // Ignore only the shared recast while inspecting the next weaponskill.
+                    return upcoming.IsValid && Known(upcoming.Name) &&
+                        m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) == 0
+                        ? upcoming : default;
+                }
                 ActionChoice DragoonFinishMorph(string parent)
                 {
                     if (!DragoonOption(XaiverMeleeQuickOption.Drakesbane) || !Known("Drakesbane")) return default;

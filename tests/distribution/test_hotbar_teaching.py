@@ -20,10 +20,10 @@ class HotbarTeaching(unittest.TestCase):
         plugin = (ROOT / "Plugin.cs").read_text()
         preview = (ROOT / "XaiverTeachingPreview.cs").read_text()
         self.assertIn("Plugin.RunTeachingProbe(", preview)
-        self.assertIn("finally { teachingProbeOnly = previous; }", plugin)
-        block = plugin.split("internal static bool TrainingBlocksSubmission", 1)[1].split("internal static void ClearActionHints", 1)[0]
+        self.assertIn("finally { (teachingProbeOnly, probeOutput, positionProbe) = previous; }", plugin)
+        block = plugin.split("internal static unsafe bool TrainingBlocksSubmission", 1)[1].split("internal static void ClearActionHints", 1)[0]
         probe = block.split("if (teachingProbeOnly)", 1)[1].split("NextAction.Observe", 1)[0]
-        self.assertIn("TeachingPreviewSuggestion.Observe", probe)
+        self.assertIn("probeOutput?.Observe", probe)
         self.assertLess(probe.index("return true;"), probe.index("TeachingSuggestion.Observe"))
         accepted = plugin.split("new(onAccepted: entry =>", 1)[1].split("});", 1)[0]
         self.assertIn("TeachingSuggestion.Clear()", accepted)
@@ -95,8 +95,9 @@ class HotbarTeaching(unittest.TestCase):
 
     def test_legal_weave_lookahead_precedes_shared_gcd_lookahead(self):
         preview = (ROOT / "XaiverTeachingPreview.cs").read_text()
-        self.assertLess(preview.index("weave: true"), preview.index("weave: false"))
-        self.assertIn("if (!Plugin.TeachingPreviewSuggestion.ProposedThisFrame)", preview)
+        normal = preview.split("                planner.Update(player, target);", 1)[1]
+        self.assertLess(normal.index("weave: true"), normal.index("weave: false"))
+        self.assertIn("if (!suggestion.ProposedThisFrame)", preview)
         self.assertIn("XaiverActionCadence.PreviewPollMilliseconds", preview)
         for adapter in ("Caster", "Healer", "Tank", "Melee", "Machinist", "Ranged"):
             source = (ROOT / f"PvE/{adapter}AutoRotation.cs").read_text()

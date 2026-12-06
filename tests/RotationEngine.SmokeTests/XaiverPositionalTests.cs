@@ -77,6 +77,31 @@ internal static class XaiverPositionalTests
             XaiverBossModPositionalPolicy.UseTrueNorthFallback(true, true, false, false))
             throw new Exception("Walk first, release when correct, use native True North only after the wait and only when eligible.");
 
+        // Independent job/target cases for the movement path and the True North fallback.
+        (uint Job, string Action, XaiverEnemyArc Correct, string Goal)[] movementCases =
+        [
+            (20, "Demolish", XaiverEnemyArc.Rear, "Rear"),
+            (22, "Chaotic Spring", XaiverEnemyArc.Rear, "Rear"),
+            (22, "Wheeling Thrust", XaiverEnemyArc.Rear, "Rear"),
+            (22, "Fang and Claw", XaiverEnemyArc.Flank, "Flank"),
+            (30, "Armor Crush", XaiverEnemyArc.Flank, "Flank"),
+            (34, "Gekko", XaiverEnemyArc.Rear, "Rear"),
+            (39, "Executioner's Gibbet", XaiverEnemyArc.Flank, "Flank"),
+            (41, "Swiftskin's Coil", XaiverEnemyArc.Rear, "Rear"),
+        ];
+        foreach (var (job, action, correct, goal) in movementCases)
+        {
+            automatic.Observe(job, 123, action, 9000);
+            var need = automatic.Read(job, 123, 9000)?.Required ?? XaiverPositionalNeed.None;
+            if (!XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Front, need) ||
+                XaiverBossModPositionalPolicy.Goal(true, true, false, false, true, need) != goal ||
+                XaiverBossModPositionalPolicy.MayRequest(true, correct, need) ||
+                XaiverBossModPositionalPolicy.MayRequest(true, XaiverEnemyArc.Any, need) ||
+                XaiverBossModPositionalPolicy.MayRequest(false, XaiverEnemyArc.Front, need) ||
+                automatic.Read(job, 456, 9000) is not null)
+                throw new Exception($"Invalid AI positional request for {job}: {action}.");
+        }
+
         // Compare the entire positional catalogue, not just a few example actions.
         uint[] flank = [56, 3554, 3563, 7482, 24382, 34610, 34611, 34621, 36947, 36970];
         uint[] rear = [66, 88, 2255, 2258, 3556, 7481, 24383, 25772, 34612, 34613, 34622, 36971];

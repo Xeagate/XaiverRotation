@@ -7,7 +7,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 namespace Xaiver.Dalamud;
 
 /// <summary>Separate read-only planner for hand play and the first selected-target action before combat.</summary>
-internal sealed class XaiverTeachingPreview
+internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool positionOnly = false)
 {
     private IRotation? planner;
     private (uint Job, ulong Actor, uint Territory, ulong Target, bool Area, bool InCombat)? identity;
@@ -41,7 +41,7 @@ internal sealed class XaiverTeachingPreview
         if (completedSequence != manager->LastHandledActionSequence)
         {
             completedSequence = manager->LastHandledActionSequence;
-            Plugin.TeachingPreviewSuggestion.Clear();
+            suggestion.Clear();
             refreshAt = 0;
         }
         var submitted = manager->LastUsedActionSequence;
@@ -50,7 +50,7 @@ internal sealed class XaiverTeachingPreview
             pendingSequence = submitted;
             pendingAt = now;
             if (submitted != manager->LastHandledActionSequence)
-                Plugin.TeachingPreviewSuggestion.Clear();
+                suggestion.Clear();
         }
         if (XaiverActionCadence.WaitingForConfirmation(submitted, manager->LastHandledActionSequence, now - pendingAt))
             return;
@@ -58,7 +58,7 @@ internal sealed class XaiverTeachingPreview
         refreshAt = now + XaiverActionCadence.PreviewPollMilliseconds;
         try
         {
-            Plugin.TeachingPreviewSuggestion.BeginFrame();
+            suggestion.BeginFrame();
             Plugin.RunTeachingProbe(() =>
             {
                 if (planner == null)
@@ -81,26 +81,34 @@ internal sealed class XaiverTeachingPreview
                     }
                 }
 
+                if (positionOnly)
+                {
+                    if (inCombat && !player.IsCasting && !manager->ActionQueued)
+                        XaiverTeachingForecast.Run(() => planner.Update(player, target), weave: false);
+                    if (!suggestion.ProposedThisFrame) suggestion.Clear();
+                    return;
+                }
+
                 planner.Update(player, target);
                 if (inCombat && !player.IsCasting && !manager->ActionQueued && !planner.Halted &&
-                    !Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
+                    !suggestion.ProposedThisFrame)
                 {
                     if (float.IsFinite(manager->AnimationLock) && manager->AnimationLock > 0)
                         XaiverTeachingForecast.Run(() => planner.Update(player, target), weave: true);
-                    if (!Plugin.TeachingPreviewSuggestion.ProposedThisFrame)
+                    if (!suggestion.ProposedThisFrame)
                         XaiverTeachingForecast.Run(() => planner.Update(player, target), weave: false);
                 }
                 if (planner.Halted)
                 {
-                    Plugin.TeachingPreviewSuggestion.Clear();
+                    suggestion.Clear();
                     planner = null;
                     retryAt = now + 1000;
                 }
-            });
+            }, suggestion, positionOnly);
         }
         catch (Exception ex)
         {
-            Plugin.TeachingPreviewSuggestion.Clear();
+            suggestion.Clear();
             planner = null;
             retryAt = now + 1000;
             Plugin.Log.Debug(ex, "Read-only teaching preview could not inspect the current job.");
@@ -109,7 +117,7 @@ internal sealed class XaiverTeachingPreview
 
     internal void Reset()
     {
-        if (identity is not null) Plugin.TeachingPreviewSuggestion.Clear();
+        if (identity is not null) suggestion.Clear();
         planner = null;
         identity = null;
         retryAt = refreshAt = 0;

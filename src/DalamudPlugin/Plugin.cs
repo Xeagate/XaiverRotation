@@ -161,11 +161,15 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverPositionalHint DisplayPositionalFallback { get; } = new();
     internal static XaiverTrainingHint TeachingSuggestion { get; } = new();
     internal static XaiverTrainingHint TeachingPreviewSuggestion { get; } = new();
+    private static XaiverTrainingHint PositionalGcdSuggestion { get; } = new();
     [System.ThreadStatic] private static bool teachingProbeOnly;
+    [System.ThreadStatic] private static XaiverTrainingHint? probeOutput;
+    [System.ThreadStatic] private static bool positionProbe;
     internal static XaiverActionTrace Trace { get; } = new(onAccepted: entry =>
     {
         Timeline.RecordAccepted(entry);
         NextAction.Accepted();
+        PositionalGcdSuggestion.Clear();
         if (skillConfiguration?.TeachingHotbarEnabled == true)
         {
             TeachingSuggestion.Clear();
@@ -182,12 +186,12 @@ public sealed class Plugin : IDalamudPlugin
         XaiverActionCadence.WaitingForConfirmation(manager->LastUsedActionSequence,
             manager->LastHandledActionSequence, now - Trace.LatestAcceptedAt);
 
-    internal static void RunTeachingProbe(System.Action read)
+    internal static void RunTeachingProbe(System.Action read, XaiverTrainingHint output, bool positionOnly)
     {
-        var previous = teachingProbeOnly;
-        teachingProbeOnly = true;
+        var previous = (teachingProbeOnly, probeOutput, positionProbe);
+        (teachingProbeOnly, probeOutput, positionProbe) = (true, output, positionOnly);
         try { read(); }
-        finally { teachingProbeOnly = previous; }
+        finally { (teachingProbeOnly, probeOutput, positionProbe) = previous; }
     }
     internal static bool WantsPositionalForecast(uint job) =>
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
@@ -249,12 +253,14 @@ public sealed class Plugin : IDalamudPlugin
 
     // In training every native submission boundary exits before the native call.
     // A suggestion never advances an accepted-action counter or updates the sent trace.
-    internal static bool TrainingBlocksSubmission(uint row, string label, ulong target)
+    internal static unsafe bool TrainingBlocksSubmission(uint row, string label, ulong target)
     {
         var now = System.Environment.TickCount64;
         if (teachingProbeOnly)
         {
-            TeachingPreviewSuggestion.Observe(row, label, now);
+            var manager = ActionManager.Instance();
+            if (!positionProbe || manager != null && XaiverTeachingForecast.Ready(manager, row, target))
+                probeOutput?.Observe(row, label, now);
             return true;
         }
         if (skillConfiguration?.TeachingHotbarEnabled == true)
@@ -268,6 +274,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static void ClearActionHints()
     {
         TrainingHint.Clear();
+        PositionalGcdSuggestion.Clear();
         TeachingSuggestion.Clear();
         TeachingPreviewSuggestion.Clear();
         NextAction.Clear();
@@ -303,7 +310,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly JobCombatOptionsWindow jobCombatOptionsWindow;
     private uint lastFloatingJob;
     private readonly CombatAutoRotation autoRotation = new();
-    private readonly XaiverTeachingPreview teachingPreview = new();
+    private readonly XaiverTeachingPreview teachingPreview = new(TeachingPreviewSuggestion);
+    private readonly XaiverTeachingPreview positionalPreview = new(PositionalGcdSuggestion, positionOnly: true);
     private readonly ReaperPreparation reaperPreparation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
@@ -818,13 +826,13 @@ public sealed class Plugin : IDalamudPlugin
                     !autoRotation.WaitingForTarget && autoRotation.ActiveJob == job &&
                     autoRotation.SelectedEncounterTarget == targetId;
                 var hint = (autoRotation.IsEnabled ? PositionalHint : ManualPositionalHint).Read(job, targetId, now);
-                var need = hint?.Required ?? XaiverPositionalNeed.None;
+                var verified = !autoRotation.IsEnabled || PositionalHint.HasVerifiedDecision(job, targetId, now);
+                var need = verified ? hint?.Required ?? XaiverPositionalNeed.None : XaiverPositionalNeed.None;
                 // If the live controller hasn't proposed a weapon skill yet, an exact native
                 // job decision can offer movement earlier. The display-only heuristic is never used.
-                if (sameTarget && autoRotation.IsEnabled && !hint.HasValue &&
-                    !PositionalHint.HasVerifiedDecision(job, targetId, now) &&
-                    teachingPreview.Job == job && teachingPreview.MatchesTarget(targetId, true) &&
-                    TeachingPreviewSuggestion.Read(now) is { } observed &&
+                if (sameTarget && autoRotation.IsEnabled && !verified &&
+                    positionalPreview.Job == job && positionalPreview.MatchesTarget(targetId, true) &&
+                    PositionalGcdSuggestion.Read(now) is { } observed &&
                     now - observed.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds &&
                     AllowsSkill(observed.Row))
                     need = XaiverPositional.ForAction(observed.Name);
@@ -948,12 +956,23 @@ public sealed class Plugin : IDalamudPlugin
             Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
             teachingPreview.Reset();
+            positionalPreview.Reset();
             return;
         }
         var id = TeachingTargetId(inCombat);
         var current = id == 0 ? null : ObjectTable.SearchById(id) as global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc;
         var target = current != null && XaiverPveTarget.IsTeachingTarget(current) ? current : null;
-        teachingPreview.Tick(player, target, ClientState.TerritoryType, autoRotation.AreaPreferenceFor(Configuration, player.ClassJob.RowId), inCombat, now);
+        var area = autoRotation.AreaPreferenceFor(Configuration, player.ClassJob.RowId);
+        if (Configuration.TeachingHotbarEnabled)
+            teachingPreview.Tick(player, target, ClientState.TerritoryType, area, inCombat, now);
+        else
+            teachingPreview.Reset();
+        if (aiNeedsForecast && autoRotation.IsRunning && !autoRotation.WaitingForTarget && target is not null &&
+            TargetManager.Target?.GameObjectId == target.GameObjectId &&
+            !PositionalHint.HasVerifiedDecision(player.ClassJob.RowId, target.GameObjectId, now))
+            positionalPreview.Tick(player, target, ClientState.TerritoryType, area, inCombat, now);
+        else
+            positionalPreview.Reset();
     }
 
     private void DrawTeachingHotbars()

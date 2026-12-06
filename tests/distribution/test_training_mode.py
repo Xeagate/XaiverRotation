@@ -34,7 +34,7 @@ class TrainingMode(unittest.TestCase):
         source = (PLUGIN / "Plugin.cs").read_text()
         setter = source.split("private void SetTrainingMode", 1)[1].split("private void SetFloating", 1)[0]
         self.assertLess(setter.index("autoRotation.Stop("), setter.index("Configuration.TrainingMode = enabled"))
-        blockers = source.split("internal static bool TrainingBlocksSubmission", 1)[1].split("internal static bool Shows", 1)[0]
+        blockers = source.split("internal static unsafe bool TrainingBlocksSubmission", 1)[1].split("internal static bool Shows", 1)[0]
         self.assertIn("if (!IsTraining) return false;", blockers)
         self.assertNotIn("Trace.Accepted", blockers)
         self.assertIn("TrainingHint.Observe", blockers)
