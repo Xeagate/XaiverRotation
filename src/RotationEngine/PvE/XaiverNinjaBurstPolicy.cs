@@ -71,10 +71,11 @@ public static class XaiverNinjaBurstPolicy
     public static bool MeasuredNormalNinjutsu(uint row, float cycle) =>
         cycle is >= 1.4f and <= 1.6f && row is 2265 or 2266 or 2267 or 2269 or 2270 or 2271 or 16491 or 16492;
 
-    public static bool CanWeaveAfterNinjutsu(int used, float remaining, float animationLock) =>
+    public static bool CanWeaveAfterNinjutsu(int used, float remaining, float animationLock,
+        float actionLock = XaiverWeaveBudget.DefaultAbilityLockSeconds) =>
+        float.IsFinite(actionLock) && actionLock is >= .45f and <= 2f &&
         XaiverWeaveBudget.CheckWindow(used, remaining, true, animationLock, 1.5f,
-            animationLock + XaiverWeaveBudget.DefaultAbilityLockSeconds + NinjutsuQueueMarginSeconds) ==
-                XaiverWeaveCheck.Allowed;
+            animationLock + actionLock + NinjutsuQueueMarginSeconds) == XaiverWeaveCheck.Allowed;
 
     // Activating the 60-second ability is separate from spending the enhanced mudra.
     // Shadow Walker, vulnerability and paid-mudra charges must not delay this activation.

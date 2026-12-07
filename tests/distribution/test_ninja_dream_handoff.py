@@ -28,3 +28,10 @@ class NinjaDreamHandoffTests(unittest.TestCase):
         self.assertLess(self.nin.index("dreamBeforeTcj ? dreamBurst : default"),
                         self.nin.index("tcjOpeningPriority ? startTcj : default"))
         self.assertIn("var dreamBurst = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Burst", self.nin)
+
+    def test_native_submission_reuses_validated_short_ninjutsu_window(self):
+        self.assertIn("var ninjaNinjutsuWindow = ninjaTiming &&", self.live)
+        self.assertIn("bool weave = !gcd && (ninjaNinjutsuWindow", self.live)
+        self.assertIn("!(reaperInShroud || ninjaNinjutsuWindow)", self.live)
+        end = self.live.split("var actionFitsWeave =", 1)[1].split("if (action.IsValid &&", 1)[0]
+        self.assertIn("ninjaNinjutsuWindow ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock, actionLock)", end)

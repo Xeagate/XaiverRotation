@@ -138,6 +138,8 @@ internal static class XaiverNinjaTenChiJinTests
             !XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .78f, 0f) ||
             XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .67f, 0f) ||
             XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .78f, .11f) ||
+            XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .78f, 0f, .8f) ||
+            XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .78f, 0f, float.NaN) ||
             XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(1, 1.2f, 0f))
             throw new Exception("Use a single safe weave only on a confirmed 1.5s ninjutsu clock, never on a TCJ morph.");
 

@@ -541,7 +541,8 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         var waitingForShroudStack = recentReaping &&
             XaiverReaperPolicy.WaitForReapConfirmation(reaperReapedAtStack, reaperStackAtDecision, now - lastWeaponskillAt);
-        bool weave = !gcd && (ninjaTiming && XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(lastWeaponskillId, ninjaMeasuredCycle)
+        var ninjaNinjutsuWindow = ninjaTiming && XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(lastWeaponskillId, ninjaMeasuredCycle);
+        bool weave = !gcd && (ninjaNinjutsuWindow
             ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock)
             : XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock));
         var shroudWindow = reaperInShroud &&
@@ -554,7 +555,8 @@ internal sealed class MeleeAutoRotation : IRotation
             return;
         }
 
-        if (weave && (!reaperInShroud || XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock)) &&
+        if (weave && (!(reaperInShroud || ninjaNinjutsuWindow) ||
+                      XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock)) &&
             (!viperTiming || observedViperStage == 0) &&
             XaiverJobUtilityWeave.FindInterrupt(m, actor, target) is { } crowdControl)
         {
@@ -2043,6 +2045,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var pairedViperAction = pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0;
         var nativeWeave = weave || pairedViperAction;
         var actionFitsWeave = reaperInShroud ? shroudWindow :
+            ninjaNinjutsuWindow ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock, actionLock) :
             XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd && !pairedViperAction, weaveLock, actionLock);
         if (action.IsValid && (gcd || nativeWeave && actionFitsWeave) &&
             Submit(m, action, viperTiming
