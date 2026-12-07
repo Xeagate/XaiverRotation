@@ -121,6 +121,14 @@ internal static class XaiverPositionalTests
 
         var origin = Vector3.Zero;
         var front = new Vector3(0, 0, 2);
+        if (XaiverPositionalNavFallback.ProviderHeadStart(0) != 120 ||
+            XaiverPositionalNavFallback.ProviderHeadStart(.5) != 620 ||
+            XaiverPositionalNavFallback.ProviderHeadStart(.0001) != 121 ||
+            XaiverPositionalNavFallback.ProviderHeadStart(2) != 2120 ||
+            XaiverPositionalNavFallback.ProviderHeadStart(-1) is not null ||
+            XaiverPositionalNavFallback.ProviderHeadStart(2.1) is not null ||
+            XaiverPositionalNavFallback.ProviderHeadStart(double.NaN) is not null)
+            throw new Exception("Fallback must honor the native reaction delay, conservatively rounded, or stay disabled on invalid settings.");
         var flankDestination = XaiverPositionalNavFallback.Destination(front, origin, 0, 0.8f, XaiverPositionalNeed.Flank);
         var rearDestination = XaiverPositionalNavFallback.Destination(front, origin, 0, 0.8f, XaiverPositionalNeed.Rear);
         if (flankDestination is not { } f || rearDestination is not { } r ||

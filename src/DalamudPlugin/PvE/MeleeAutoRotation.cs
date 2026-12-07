@@ -783,10 +783,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     var chakraAtRisk = XaiverMeleeLivePolicy.ShouldPrioritizeMonkChakra(monk.Chakra, Remaining(1182));
                     var pool = MonkOption(XaiverMeleeQuickOption.Pool) && !spend && !chakraAtRisk &&
                         !no120 && toBrotherhood is > 0 and <= 8f;
-                    var previewPosition = MonkOption(XaiverMeleeQuickOption.Position);
+                    var previewPosition = Plugin.WantsPositionalForecast(job);
+                    var blockedPosition = false;
                     var mnkNext = previewPosition || Plugin.UseTrueNorthForPositionals
-                        ? SelectMonkGcd(out _) : default;
-                    if (previewPosition) PreviewPosition(mnkNext);
+                        ? SelectMonkGcd(out blockedPosition) : default;
+                    if (previewPosition) PreviewPosition(mnkNext, blocked: blockedPosition);
                     action = First(TrueNorthFor(mnkNext), chakraAtRisk || spend ? chakraSpend : default,
                         prepareBalance ? balance : default, alignBuffs ? brotherhood : default,
                         riddle, brotherhood, balance, windRiddle, pool ? default : chakraSpend);
@@ -1253,6 +1254,22 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true) : default;
                     var strikeNow = !waitingForTeam && !teamBeforeStrike ? trickReady : default;
                     var openingTeam = teamBeforeStrike ? First(dokumori, ninkiSpend) : default;
+                    var steerForRearTrick = XaiverNinjaBurstPolicy.IsRearTrickPositional(
+                        strikeNow.Id, actor.Level, shadowForTarget, strikeNow.Target == enemy) &&
+                        !kassatsu.IsValid && !canLead && !(finishTcj.IsValid &&
+                            XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle));
+                    if (steerForRearTrick)
+                    {
+                        PreviewPosition(strikeNow);
+                        // Only wait while there is still enough measured weave time to resume Trick Attack.
+                        // A ready weaponskill never waits for this ability's movement.
+                        if (!Plugin.IsTeachingProbe && now >= trueNorthPendingUntil &&
+                            XaiverNinjaBurstPolicy.MayWaitForRearTrick(remaining, shadowWalker) &&
+                            Plugin.ShouldWaitForBossModPosition(job, target, XaiverPositionalNeed.Rear,
+                                EnemyArc(), lastWeaponskillAt, now))
+                            return;
+                    }
+                    var ninjaComboNorth = steerForRearTrick ? default : TrueNorthFor(ninjaComboNext);
                     // The 60s damage weave follows confirmed vulnerability whenever practical, not
                     // just the opener. A missing/disabled setup must fall back without holding a GCD.
                     var dream = Target("Assassinate","Dream Within a Dream");
@@ -1282,7 +1299,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         dreamBeforeTcj ? dreamBurst : default,
                         tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
                         tcjOpeningPriority ? startTcj : default, dreamBurst,
-                        TrueNorthFor(ninjaComboNext), spendBeforeMeisui, meisui,
+                        ninjaComboNorth, spendBeforeMeisui, meisui,
                         spendBeforeMug ? ninkiSpend : dokumori, endingBurst ? spendInBurst : default, finishTcj,
                         startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
                         bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, dreamFiller, spendInBurst);
@@ -1341,25 +1358,36 @@ internal sealed class MeleeAutoRotation : IRotation
                 var prepareHiganbanaSen = XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(pendingRepeat, area,
                     Enabled("Iaijutsu") && Enabled("Higanbana") && !higanbanaPending, samSen, higanbanaLeft, samGcd);
                 var samAoeFinisher = XaiverMeleeLivePolicy.SamuraiAoeFinisher(fugetsu, fuka, sam.HasGetsu, sam.HasKa);
-                ActionChoice SamAoeFinisher() => First(Around(samAoeFinisher),
-                    Around(samAoeFinisher == "Oka" ? "Mangetsu" : "Oka"));
-                ActionChoice SamuraiSingleMeikyo(bool preview)
+                // The same native candidates determine both the imminent movement goal and the actual GCD.
+                ActionChoice SelectSamuraiGcd(bool preview, out bool waitingOnRepeat)
                 {
-                    ActionChoice ByName(string name) => preview ? Resolve(m, name, []) : Target(name);
-                    foreach (var finisher in XaiverSamuraiQuickPolicy.MeikyoFinisherOrder(actor.Level, sam.HasGetsu,
-                        sam.HasKa, sam.HasSetsu, fugetsu, fuka, EnemyArc()))
-                        if (ByName(finisher) is { IsValid: true } ready) return ready;
-                    return default;
-                }
-                if (gcd)
-                {
-                    var ogi = Target("Ogi Namikiri","Kaeshi: Namikiri");
+                    waitingOnRepeat = false;
+                    ActionChoice planned = default;
+                    ActionChoice Checked(ulong on, string name, params string[] upgrades)
+                    {
+                        if (!preview) return Ready(m, on, name, upgrades);
+                        var candidate = Resolve(m, name, upgrades);
+                        return candidate.IsValid && m->GetActionStatus(ActionType.Action, candidate.Id, on, false) == 0
+                            ? candidate with { Target = on } : default;
+                    }
+                    ActionChoice To(string name, params string[] upgrades) => Checked(enemy, name, upgrades);
+                    ActionChoice Centered(string name, params string[] upgrades) => Checked(Self, name, upgrades);
+                    ActionChoice SamAoeFinisher() => First(Centered(samAoeFinisher),
+                        Centered(samAoeFinisher == "Oka" ? "Mangetsu" : "Oka"));
+                    ActionChoice SamuraiSingleMeikyo()
+                    {
+                        foreach (var finisher in XaiverSamuraiQuickPolicy.MeikyoFinisherOrder(actor.Level, sam.HasGetsu,
+                            sam.HasKa, sam.HasSetsu, fugetsu, fuka, EnemyArc()))
+                            if (To(finisher) is { IsValid: true } ready) return ready;
+                        return default;
+                    }
+                    var ogi = To("Ogi Namikiri","Kaeshi: Namikiri");
                     var sen = samSen;
                     var repeat = default(ActionChoice);
                     if (kaeshiForm.IsValid && kaeshiShape != XaiverMeleeFinisherTarget.None)
                     {
                         var on = kaeshiShape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
-                        if (m->GetActionStatus(ActionType.Action, kaeshiForm.Id, on) == 0)
+                        if (m->GetActionStatus(ActionType.Action, kaeshiForm.Id, on, !preview) == 0)
                             repeat = kaeshiForm with { Target = on };
                     }
                     var ogiRepeat = ogi.Name == "Kaeshi: Namikiri" ? ogi : default;
@@ -1372,35 +1400,41 @@ internal sealed class MeleeAutoRotation : IRotation
                     };
                     if (!ogiRepeatForm && repeat.IsValid &&
                         XaiverSamuraiQuickPolicy.CanDelayRepeatForCombo(samQuick, comboExpiring, grantsNewSen, repeatSeconds, samGcd))
-                        action = Prev("Jinpu") ? Target("Gekko") : Target("Kasha");
-                    if (!action.IsValid)
-                        action = samQuick.Has(XaiverSamuraiQuickOption.ImmediateRepeat)
+                        planned = Prev("Jinpu") ? To("Gekko") : To("Kasha");
+                    if (!planned.IsValid)
+                        planned = samQuick.Has(XaiverSamuraiQuickOption.ImmediateRepeat)
                             ? First(ogiRepeat, repeat) : First(repeat, ogiRepeat);
 
-                    if (pendingRepeat && !action.IsValid)
+                    if (pendingRepeat && !planned.IsValid)
                     {
                         // Native action morph/readiness may arrive after the status or the last GCD.
-                        if (samuraiRepeatWaitAt < 0) samuraiRepeatWaitAt = now;
-                        if (now - samuraiRepeatWaitAt < XaiverSamuraiQuickPolicy.RepeatMorphGraceMilliseconds) return;
+                        // A read-only positional preview never starts or advances the live grace period.
+                        if (!preview && samuraiRepeatWaitAt < 0) samuraiRepeatWaitAt = now;
+                        if (samuraiRepeatWaitAt < 0 ||
+                            now - samuraiRepeatWaitAt < XaiverSamuraiQuickPolicy.RepeatMorphGraceMilliseconds)
+                        {
+                            waitingOnRepeat = true;
+                            return default;
+                        }
                     }
-                    if (!action.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area, pendingRepeat,
+                    if (!planned.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area, pendingRepeat,
                             grantsNewSen && nativeComboFinisher, m->Combo.Timer, Remaining(2959), samGcd))
-                        action = Prev("Jinpu") ? Target("Gekko") : Target("Kasha");
-                    if (!action.IsValid && !higanbanaPending &&
+                        planned = Prev("Jinpu") ? To("Gekko") : To("Kasha");
+                    if (!planned.IsValid && !higanbanaPending &&
                         XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
                             sen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
                     {
-                        var flower = Target("Iaijutsu","Higanbana");
-                        if (flower.Name == "Higanbana") action = flower;
+                        var flower = To("Iaijutsu","Higanbana");
+                        if (flower.Name == "Higanbana") planned = flower;
                     }
 
                     var startOgi = !pendingRepeat && ogi.Name == "Ogi Namikiri" &&
                         XaiverMeleeLivePolicy.CanStartSamuraiOgi(Remaining(2959), maintainedFugetsu, maintainedFuka)
                         ? ogi : default;
                     var preferAoeIaijutsu = area && sen == 2 && samQuick.Has(XaiverSamuraiQuickOption.AoeQuickIaijutsu)
-                        && (Remaining(2959) == 0 || Remaining(2959) > baseCycle + .25f);
-                    if (!action.IsValid && !preferAoeIaijutsu) action = startOgi;
-                    if (!action.IsValid && !pendingRepeat && (sen == 3 || (area && sen == 2)))
+                        && (Remaining(2959) == 0 || Remaining(2959) > .25f);
+                    if (!planned.IsValid && !preferAoeIaijutsu) planned = startOgi;
+                    if (!planned.IsValid && !pendingRepeat && (sen == 3 || (area && sen == 2)))
                     {
                         var iaijutsu = Resolve(m, "Iaijutsu",
                             ["Midare Setsugekka", "Tendo Setsugekka", "Tenka Goken", "Tendo Goken"]);
@@ -1409,28 +1443,39 @@ internal sealed class MeleeAutoRotation : IRotation
                         {
                             var on = shape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
                             // A teaching lookahead may waive only the observed shared GCD.
-                            // Exact native morph, target, action switches and live readiness stay unchanged.
-                            if (XaiverTeachingForecast.Ready(m, iaijutsu.Id, on) ||
+                            // Exact native morph, target, action switches and all non-recast checks are enforced.
+                            if (preview ? m->GetActionStatus(ActionType.Action, iaijutsu.Id, on, false) == 0 :
+                                XaiverTeachingForecast.Ready(m, iaijutsu.Id, on) ||
                                 m->GetActionStatus(ActionType.Action, iaijutsu.Id, on) == 0)
-                                action = iaijutsu with { Target = on };
+                                planned = iaijutsu with { Target = on };
                         }
                     }
-                    if (!action.IsValid) action = startOgi;
-                    if (!action.IsValid && meikyoActive)
-                        action = First(area ? SamAoeFinisher() : default, SamuraiSingleMeikyo(preview: false));
-                    if (!action.IsValid && area && Known("Fuga"))
-                        action = Prev("Fuga","Fuko") && (Known("Mangetsu") || Known("Oka"))
+                    if (!planned.IsValid) planned = startOgi;
+                    if (!planned.IsValid && meikyoActive)
+                        planned = First(area ? SamAoeFinisher() : default, SamuraiSingleMeikyo());
+                    if (!planned.IsValid && area && Known("Fuga"))
+                        planned = Prev("Fuga","Fuko") && (Known("Mangetsu") || Known("Oka"))
                             ? SamAoeFinisher()
-                            : First(Target("Fuga"), Around("Fuga","Fuko"));
-                    if (!action.IsValid)
+                            : First(To("Fuga"), Centered("Fuga","Fuko"));
+                    if (!planned.IsValid)
                     {
-                        if (Prev("Jinpu") && Known("Gekko")) action = Target("Gekko");
-                        else if (Prev("Shifu") && Known("Kasha")) action = Target("Kasha");
+                        if (Prev("Jinpu") && Known("Gekko")) planned = To("Gekko");
+                        else if (Prev("Shifu") && Known("Kasha")) planned = To("Kasha");
                         else if (Prev("Hakaze","Gyofu"))
-                            action = First(fugetsu == 0 ? Target("Jinpu") : default, fuka == 0 ? Target("Shifu") : default,
-                                !sam.HasGetsu ? Target("Jinpu") : default,
-                                !sam.HasKa ? Target("Shifu") : default, !sam.HasSetsu ? Target("Yukikaze") : default, Target("Jinpu"));
-                        else action = Target(firstName,"Gyofu");
+                            planned = First(fugetsu == 0 ? To("Jinpu") : default, fuka == 0 ? To("Shifu") : default,
+                                !sam.HasGetsu ? To("Jinpu") : default,
+                                !sam.HasKa ? To("Shifu") : default, !sam.HasSetsu ? To("Yukikaze") : default, To("Jinpu"));
+                        else planned = To(firstName,"Gyofu");
+                    }
+                    return planned;
+                }
+                if (gcd)
+                {
+                    action = SelectSamuraiGcd(preview: false, out var waitingOnRepeat);
+                    if (waitingOnRepeat)
+                    {
+                        PreviewPosition(default, blocked: true);
+                        return;
                     }
                 }
                 else
@@ -1438,18 +1483,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     bool comboFinisherNext = area && Known("Fuga")
                         ? Prev("Fuga","Fuko") && (Enabled("Mangetsu") || Enabled("Oka"))
                         : Prev("Jinpu") && Enabled("Gekko") || Prev("Shifu") && Enabled("Kasha");
-                    // Don't guess a combo GCD ahead of a measured Iaijutsu/Kaeshi/Ogi priority.
-                    var samIaijutsuAhead = pendingRepeat || samSen >= 3 ||
-                        !higanbanaPending && XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
-                            samSen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd) ||
-                        (Enabled("Ogi Namikiri") && Remaining(2959) > 0) ||
-                        Resolve(m, "Ogi Namikiri", ["Kaeshi: Namikiri"]).Name == "Kaeshi: Namikiri" ||
-                        Resolve(m, "Tsubame-gaeshi", ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka",
-                            "Kaeshi: Goken","Tendo Kaeshi Goken"]).Name is ("Kaeshi: Setsugekka" or "Tendo Kaeshi Setsugekka");
-                    var samNext = area || samIaijutsuAhead ? default :
-                        meikyoActive ? SamuraiSingleMeikyo(preview: true) :
-                        Prev("Jinpu") ? Resolve(m, "Gekko", []) :
-                        Prev("Shifu") ? Resolve(m, "Kasha", []) : default;
+                    var previewPosition = Plugin.WantsPositionalForecast(job);
+                    var blockedPosition = false;
+                    var samNext = previewPosition || Plugin.UseTrueNorthForPositionals
+                        ? SelectSamuraiGcd(preview: true, out blockedPosition) : default;
+                    if (previewPosition) PreviewPosition(samNext, blocked: blockedPosition);
                     var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
@@ -2158,6 +2196,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (job == 30 && action.Name is ("Trick Attack" or "Kunai's Bane"))
             {
+                if (action.Id == XaiverNinjaBurstPolicy.RearTrickAction) BlockNinjaPosition();
                 ninjaStrikePendingUntil = now + 750;
                 ninjaStrikePendingTarget = enemy;
                 ClearSuitonBurst();
@@ -2192,47 +2231,71 @@ internal sealed class MeleeAutoRotation : IRotation
                 Own(XaiverNinjaTenChiJin.ActiveStatus)) || job == 20 && (Own(3842) || Own(3843)))
             skill = null;
 
+        var committedPositional = false;
         if (job == 39 && !Own(XaiverReaperPolicy.Enshrouded) &&
-            (Own(XaiverReaperPolicy.SoulReaver) || Own(XaiverReaperPolicy.Executioner)))
+            Plugin.JobGauges.Get<RPRGauge>() is { LemureShroud: 0, EnshroudedTimeRemaining: 0 })
         {
-            var flank = Own(XaiverReaperPolicy.EnhancedGibbet);
-            var rear = Own(XaiverReaperPolicy.EnhancedGallows);
-            if (flank != rear)
-                skill = XaiverPositionalForecast.VerifiedMorph(job,
-                    flank ? Resolve(m, "Gibbet", ["Executioner's Gibbet"]).Name :
-                    Resolve(m, "Gallows", ["Executioner's Gallows"]).Name);
+            var executioner = Own(XaiverReaperPolicy.Executioner);
+            var gibbet = Resolve(m, "Gibbet", ["Executioner's Gibbet"]).Name;
+            var gallows = Resolve(m, "Gallows", ["Executioner's Gallows"]).Name;
+            executioner = executioner || gibbet == "Executioner's Gibbet" || gallows == "Executioner's Gallows";
+            var flank = gibbet == (executioner ? "Executioner's Gibbet" : "Gibbet") ? gibbet : null;
+            var rear = gallows == (executioner ? "Executioner's Gallows" : "Gallows") ? gallows : null;
+            if (executioner || Own(XaiverReaperPolicy.SoulReaver))
+            {
+                var lane = XaiverReaperPolicy.EnhancedLane(
+                    Own(XaiverReaperPolicy.EnhancedGibbet), flank is not null,
+                    Own(XaiverReaperPolicy.EnhancedGallows), rear is not null);
+                skill = lane == 1 ? flank : lane == 2 ? rear :
+                    XaiverMeleeFacing.Read(actor, target) == XaiverEnemyArc.Rear ? rear ?? flank : flank ?? rear;
+                committedPositional = skill is not null;
+            }
         }
         if (job == 41)
         {
             var viper = Plugin.JobGauges.Get<VPRGauge>();
-            if (viper.AnguineTribute == 0 && !Own(3670))
+            if ((byte)viper.SerpentCombo != 0 || viper.AnguineTribute > 0 || Own(3670))
             {
-                var root = viper.DreadCombo switch
-                {
-                    DreadCombo.HuntersCoil => "Swiftskin's Coil",
-                    DreadCombo.SwiftskinsCoil => "Hunter's Coil",
-                    _ => null,
-                };
-                if (root is not null)
-                    skill = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, root, []).Name);
-                else if (viper.DreadCombo == 0)
-                {
-                    string[] forms = ["Flanksting Strike","Flanksbane Fang","Hindsting Strike","Hindsbane Fang"];
-                    var first = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Steel Fangs", forms).Name);
-                    var second = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Reaving Fangs", forms).Name);
-                    if (first == second || first is null || second is null) skill = first ?? second;
-                    else if (Own(XaiverViperProcPolicy.FinisherBuff(first)) !=
-                             Own(XaiverViperProcPolicy.FinisherBuff(second)))
-                        skill = Own(XaiverViperProcPolicy.FinisherBuff(first)) ? first : second;
-                }
+                Plugin.PositionalHint.Observe(job, target.GameObjectId, null, now);
+                return;
+            }
+            var arc = XaiverMeleeFacing.Read(actor, target);
+            bool MatchesPosition(string? name) => XaiverPositional.Matches(arc, XaiverPositional.ForAction(name));
+            float OwnSeconds(uint id) => actor.StatusList.FirstOrDefault(s => s.StatusId == id &&
+                s.SourceId == actor.EntityId && float.IsFinite(s.RemainingTime) && s.RemainingTime > 0)?.RemainingTime ?? 0;
+            if (viper.DreadCombo is DreadCombo.Dreadwinder or DreadCombo.HuntersCoil or DreadCombo.SwiftskinsCoil)
+            {
+                var hunter = viper.DreadCombo != DreadCombo.HuntersCoil
+                    ? XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Hunter's Coil", []).Name) : null;
+                var swift = viper.DreadCombo != DreadCombo.SwiftskinsCoil
+                    ? XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Swiftskin's Coil", []).Name) : null;
+                skill = XaiverViperProcPolicy.PreferSwiftCoil(OwnSeconds(3668), OwnSeconds(3669),
+                    MatchesPosition(hunter), MatchesPosition(swift)) ? swift ?? hunter : hunter ?? swift;
+                committedPositional = skill is not null;
+            }
+            else if (viper.DreadCombo == 0)
+            {
+                string[] forms = ["Flanksting Strike","Flanksbane Fang","Hindsting Strike","Hindsbane Fang"];
+                var first = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Steel Fangs", forms).Name);
+                var second = XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Reaving Fangs", forms).Name);
+                skill = first is null || second is null ? first ?? second :
+                    XaiverViperProcPolicy.PreferSecondFinisher(Own(XaiverViperProcPolicy.FinisherBuff(first)),
+                        Own(XaiverViperProcPolicy.FinisherBuff(second)), MatchesPosition(first), MatchesPosition(second))
+                        ? second : first;
             }
         }
-        // A verified replacement may not have an independently pressed button.
-        // Resolve() already validated the root + replacement for those branches.
+        // Confirm only committed job routes for movement. Basic Viper alternatives
+        // can still be outranked by a legal neutral GCD, so remain advisory.
         if (skill is not null && (job is 39 or 41
                 ? rows.TryGetValue(skill, out _) && (!unlockLevels.TryGetValue(skill, out var level) || level <= actor.Level)
                 : CanShow(skill)))
-            Plugin.PositionalHint.Forecast(job, target.GameObjectId, skill, now, lastWeaponskillAt);
+        {
+            if (committedPositional && rows.TryGetValue(skill, out var exact) &&
+                m->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) == 0)
+                Plugin.PositionalHint.Observe(job, target.GameObjectId, skill, now);
+            else
+                Plugin.PositionalHint.Forecast(job, target.GameObjectId, skill, now, lastWeaponskillAt);
+        }
     }
 
     private unsafe ActionChoice Resolve(ActionManager* m, string baseName, string[] upgrades, bool automaticBurst = true)

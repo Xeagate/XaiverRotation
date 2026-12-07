@@ -32,7 +32,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
     internal string? Status { get; private set; }
 
     internal void Tick(uint territory, ulong actorId, ulong targetId, string goal, long goalAge, long now, Vector3 actor,
-        Vector3 target, float heading, float radius, Func<Vector3, bool> safe)
+        Vector3 target, float heading, float radius, Func<Vector3, bool> safe, long providerHeadStart)
     {
         try
         {
@@ -138,7 +138,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
                 return;
             }
 
-            if (goalAge < XaiverPositionalNavFallback.ProviderHeadStartMs || now < retryAt || !safe(destination))
+            if (goalAge < providerHeadStart || now < retryAt || !safe(destination))
                 return;
             retryAt = now + 900;
             requestedAt = now;

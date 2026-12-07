@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Plugin;
@@ -333,8 +334,14 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 dummy.GameObjectId == target && XaiverPveTarget.IsAttackable(dummy) &&
                 !Plugin.Condition[ConditionFlag.Mounted] && !Plugin.Condition[ConditionFlag.InFlight])
             {
+                if (ReadProviderHeadStart() is not { } providerHeadStart)
+                {
+                    fallback.Clear();
+                    Status += "｜無法確認 BossMod 移動延遲，未啟動備援";
+                    return;
+                }
                 fallback.Tick(Plugin.ClientState.TerritoryType, actor.GameObjectId, target, goal, now - goalAt, now,
-                    actorPosition, dummy.Position, dummy.Rotation, dummy.HitboxRadius, p => isSafe.InvokeFunc(p));
+                    actorPosition, dummy.Position, dummy.Rotation, dummy.HitboxRadius, p => isSafe.InvokeFunc(p), providerHeadStart);
                 if (fallback.Status is { } detail)
                     Status = $"已要求{side}｜{detail}";
             }
@@ -353,6 +360,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             CanHandleMovement = false;
             Status = "BossMod 身位介面未回應";
         }
+    }
+
+    private long? ReadProviderHeadStart()
+    {
+        var delay = Read("MoveDelay");
+        return double.TryParse(delay, NumberStyles.Float, CultureInfo.CurrentCulture, out var seconds) ||
+               double.TryParse(delay, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds)
+            ? XaiverPositionalNavFallback.ProviderHeadStart(seconds)
+            : null;
     }
 
     private bool ConflictingRsr() => Read("FollowRSRDesiredPositional") != "False" &&
@@ -378,7 +394,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     internal bool WaitForAction(ulong target, XaiverPositionalNeed needed, bool movementUnresolved, long previousGcdAt, long now)
     {
         var goal = XaiverBossModPositionalPolicy.Goal(true, true, false, false, true, needed);
-        if (goal is null || ownedTarget != target || owned != goal || !movementUnresolved) return false;
+        if (!CanHandleMovement || goal is null || ownedTarget != target || owned != goal || !movementUnresolved)
+            return false;
         if (!haveWait || cycle != previousGcdAt)
         {
             haveWait = true;

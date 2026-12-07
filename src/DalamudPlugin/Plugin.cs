@@ -890,13 +890,12 @@ public sealed class Plugin : IDalamudPlugin
                     AllowsSkill(observed.Row))
                     need = XaiverPositional.ForAction(observed.Name);
 
-                // The native Dragoon combo pins the next positional button even while the
-                // automatic planner is waiting for its GCD or still showing an ability.
+                // An already-started Dragoon single-target combo finishes before the
+                // area's opener. Require its exact usable native row, not a heuristic.
                 if (sameTarget && job == 22 && autoRotation.IsEnabled && !verified &&
-                    need == XaiverPositionalNeed.None && !HasEffectivePositionalAreaRoute(actor, target))
+                    need == XaiverPositionalNeed.None)
                 {
-                    var comboSkill = XaiverManualPositionalPreview.Read(actor, target);
-                    var comboRow = XaiverPositionalForecast.DragoonPositionalRow(comboSkill);
+                    var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow);
                     if (comboRow != 0 && AllowsSkill(comboRow))
                         need = XaiverPositional.ForAction(comboSkill);
                 }

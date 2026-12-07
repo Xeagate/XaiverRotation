@@ -9,6 +9,13 @@ public static class XaiverPositionalNavFallback
     private const float MaximumPathLength = 9f;
     private const float SampleStep = .25f;
 
+    // BMR deliberately reports no navigation destination during its configured reaction delay.
+    // The fallback's extra head start belongs after that delay, not in place of it.
+    public static long? ProviderHeadStart(double movementDelaySeconds) =>
+        double.IsFinite(movementDelaySeconds) && movementDelaySeconds is >= 0 and <= 2
+            ? ProviderHeadStartMs + (long)Math.Ceiling(movementDelaySeconds * 1000)
+            : null;
+
     public static Vector3? Destination(Vector3 actor, Vector3 target, float rotation,
         float hitbox, XaiverPositionalNeed need)
     {

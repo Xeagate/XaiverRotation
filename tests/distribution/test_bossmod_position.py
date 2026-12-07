@@ -68,8 +68,8 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("nextPoll = now + 120", goal)
         self.assertIn("!isSafe.InvokeFunc(actorPosition)", goal)
         plugin = (SRC / "Plugin.cs").read_text()
-        fallback = plugin.split("var comboSkill = XaiverManualPositionalPreview.Read(actor, target);", 1)[1]
-        self.assertIn("XaiverPositionalForecast.DragoonPositionalRow(comboSkill)", fallback)
+        fallback = plugin.split("var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow);", 1)[1]
+        self.assertIn("need = XaiverPositional.ForAction(comboSkill)", fallback)
         self.assertIn("AllowsSkill(comboRow)", fallback)
 
 
@@ -154,6 +154,21 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("OwnsSuffix(own, waypoints.InvokeFunc())", fallback)
         self.assertIn("manual.InvokeFunc() || special.InvokeFunc() != 0", fallback)
 
+
+    def test_fallback_honors_native_reaction_delay_and_failed_provider_cannot_hold_gcd(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        read = bridge.split("private long? ReadProviderHeadStart()", 1)[1].split("private bool ConflictingRsr", 1)[0]
+        self.assertIn('Read("MoveDelay")', read)
+        self.assertIn("CultureInfo.CurrentCulture", read)
+        self.assertIn("XaiverPositionalNavFallback.ProviderHeadStart(seconds)", read)
+        offer = bridge.split("internal void Offer(", 1)[1].split("private long? ReadProviderHeadStart()", 1)[0]
+        self.assertLess(offer.index("ReadProviderHeadStart() is not { } providerHeadStart"),
+                        offer.index("fallback.Tick("))
+        self.assertIn("p => isSafe.InvokeFunc(p), providerHeadStart", offer)
+        fallback = (SRC / "PvE/XaiverVnavPositionalFallback.cs").read_text()
+        self.assertLess(fallback.index("if (goalAge < providerHeadStart"), fallback.index("pending = find.InvokeFunc"))
+        wait = bridge.split("internal bool WaitForAction(", 1)[1].split("private void ResetOwnership()", 1)[0]
+        self.assertIn("if (!CanHandleMovement || goal is null || ownedTarget != target", wait)
 
     def test_independent_dummy_route_preview_has_no_movement_side_effect(self):
         panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
