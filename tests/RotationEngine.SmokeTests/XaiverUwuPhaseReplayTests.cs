@@ -30,6 +30,10 @@ internal static class XaiverUwuPhaseReplayTests
         Step(XaiverUwuPhase.Ifrit, garuda with { Hp = 1, Targetable = false });
         Step(XaiverUwuPhase.Ifrit, ifrit, ifrit with { Instance = 66 }); // ambiguous
         Step(XaiverUwuPhase.Ifrit, ifrit);
+        tick += 901; // Step advances another 100 ms: a 1,001 ms gap in the same pull.
+        Step(XaiverUwuPhase.Unknown, ifrit with { Instance = 66 }, titan);
+        Step(XaiverUwuPhase.Unknown, ifrit with { Targetable = false });
+        Step(XaiverUwuPhase.Ifrit, ifrit);
         Step(XaiverUwuPhase.Ifrit, ifrit with { Instance = 66, Hp = 1, Targetable = false });
         Step(XaiverUwuPhase.Titan, ifrit with { Hp = 1, Targetable = false });
         Step(XaiverUwuPhase.Titan, titan);
@@ -42,5 +46,12 @@ internal static class XaiverUwuPhaseReplayTests
         Step(XaiverUwuPhase.Garuda, garuda);
         if (uwu.Observe(scope with { Player = 99 }, tick + 100, inCombat: true, wipe: false, [ultima]) != XaiverUwuPhase.Unknown)
             throw new Exception("Scope change must not leak phase state.");
+        Step(XaiverUwuPhase.Garuda, garuda);
+        tick += 901;
+        Step(XaiverUwuPhase.Unknown);
+        if (uwu.Observe(scope, tick - 1, inCombat: true, wipe: false, [garuda with { Targetable = false }])
+            != XaiverUwuPhase.Unknown)
+            throw new Exception("A seek must not reuse the old pull's phase evidence.");
+        Step(XaiverUwuPhase.Unknown, garuda with { Targetable = false });
     }
 }

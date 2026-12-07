@@ -169,7 +169,7 @@ internal sealed class XaiverBossModEncounterPanel
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning ||
             Plugin.ViewingCutscene || !XaiverEmbeddedEncounterHazards.IsSupported(duty))
         {
-            ImGui.TextDisabled("此處僅支援伊弗利特、泰坦與迦樓羅普通討伐戰的部分範圍技。");
+            ImGui.TextDisabled("此處僅支援伊弗利特、泰坦與迦樓羅普通討伐戰，以及絕神兵的部分範圍技。");
             return;
         }
         if (!Plugin.Condition[ConditionFlag.InCombat] ||

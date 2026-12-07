@@ -4,7 +4,7 @@
 
 | 優先 | 副本 | CFC | 上游模組 | Xaiver 狀態 |
 | --- | --- | ---: | --- | --- |
-| 1 | 絕神兵 | 539 | Stormblood/Ultimate/UWU，Verified | 已回放 5 個階段的切換與重置；機制、提示、時間軸及路線尚未移植 |
+| 1 | 絕神兵 | 539 | Stormblood/Ultimate/UWU，Verified | 離線回放 5 階段切換與重置；迦樓羅部分已發生讀條可提示，完整機制、時間軸及路線未移植 |
 | 2 | 絕亞歷山大 | 694 | Shadowbringers/Ultimate/TEA，Verified | 核對來源，未移植 |
 | 3 | 絕巴哈姆特 | 280 | Stormblood/Ultimate/UCOB，Verified | 核對來源，未移植 |
 | 4 | 絕伊甸 | 1006 | Dawntrail/Ultimate/FRU，Verified | 核對來源，未移植 |
@@ -13,3 +13,7 @@
 | 7 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | 核對來源；需逐階段驗證上游覆蓋，不沿用其他難度資料 |
 
 第一版絕神兵回放只吃明確戰鬥快照；不猜讀取中斷、跳過的階段、缺失角色或中途進場狀態。完整條件包含所有階段、機制提示、時間軸、既有路線功能、轉階／團滅／重進、移除 BMR 與 vnavmesh 的依賴，再以 Windows 國際服確認。開發分支不會改正式衛月更新來源，也不代表支援已完成。
+
+絕神兵第一階段的讀條提示，僅涵蓋 Slipstream、Feather Rain、Great Whirlwind、Eye of the Storm、Gigastorm 的已觀測效果。不預測標記、狀態、連續技或安全區。回放在同一場戰鬥的資料中斷後先收起階段提示；看到同一個已識別且可選取的敵方實體才恢復，不猜跳過的機制。上述修改仍需遊戲內驗證。
+
+絕妖星亂舞應把隊伍打法與遊戲語言分開驗證：上游第一階段提供 LPDU／Kefka Bin，第二階段有 EU／NA Forsaken。EN／JP 客戶端只影響顯示，不能用來推斷隊伍打法。未指定打法或分工時不得輸出對應的站位指令。

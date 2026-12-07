@@ -10,13 +10,17 @@ public sealed class XaiverUwuPhaseReplay
     private const uint Garuda = 0x2212, Ifrit = 0x221A, Titan = 0x2217, Ultima = 0x221E, Suppression = 11597;
     private XaiverEncounterScope? scope;
     private long previous;
-    private ulong ifritId;
+    private ulong ifritId, titanId, ultimaId;
+    private bool waitingForFreshEvidence;
+    private XaiverUwuPhase confirmedPhase;
     public XaiverUwuPhase Phase { get; private set; }
 
     public void Reset()
     {
         scope = null;
-        ifritId = 0;
+        ifritId = titanId = ultimaId = 0;
+        waitingForFreshEvidence = false;
+        confirmedPhase = XaiverUwuPhase.Unknown;
         previous = 0;
         Phase = XaiverUwuPhase.Unknown;
     }
@@ -30,12 +34,25 @@ public sealed class XaiverUwuPhaseReplay
             Reset();
             return Phase;
         }
-        if (scope != observed || now < previous || now - previous > 1_000)
+        if (scope != observed || now < previous)
         {
             Reset();
             scope = observed;
         }
+        else if (now - previous > 1_000)
+        {
+            waitingForFreshEvidence = confirmedPhase is not (XaiverUwuPhase.Unknown or XaiverUwuPhase.Finished);
+        }
         previous = now;
+        if (waitingForFreshEvidence)
+        {
+            // The same pull can survive a missing snapshot. Do not show the previous phase or infer
+            // a missed transition from a different actor. Resume on positive evidence from its own actor.
+            if (!CanResume(observed.Boss, actors))
+                return Phase = XaiverUwuPhase.Unknown;
+            waitingForFreshEvidence = false;
+        }
+        Phase = confirmedPhase;
         switch (Phase)
         {
             case XaiverUwuPhase.Unknown:
@@ -51,16 +68,33 @@ public sealed class XaiverUwuPhaseReplay
                 if (ifritId != 0 && Ended(Match(actors, Ifrit, ifritId))) Phase = XaiverUwuPhase.Titan;
                 break;
             case XaiverUwuPhase.Titan:
-                if (Ended(Match(actors, Titan))) Phase = XaiverUwuPhase.LahabreaAndUltima;
+                titanId = titanId == 0 ? Match(actors, Titan, targetable: true)?.Instance ?? 0 : titanId;
+                if (titanId != 0 && Ended(Match(actors, Titan, titanId))) Phase = XaiverUwuPhase.LahabreaAndUltima;
                 break;
             case XaiverUwuPhase.LahabreaAndUltima:
-                if (Match(actors, Ultima) is { Cast: Suppression }) Phase = XaiverUwuPhase.UltimaSuppression;
+                var ultima = Match(actors, Ultima, ultimaId);
+                if (ultima is { } seen && seen is { Hp: > 1, Targetable: true } or { Cast: Suppression })
+                    ultimaId = seen.Instance;
+                if (ultima is { Cast: Suppression }) Phase = XaiverUwuPhase.UltimaSuppression;
                 break;
             case XaiverUwuPhase.UltimaSuppression:
-                if (Match(actors, Ultima) is { Hp: 0 }) Phase = XaiverUwuPhase.Finished;
+                if (Match(actors, Ultima, ultimaId) is { Hp: 0 }) Phase = XaiverUwuPhase.Finished;
                 break;
         }
-        return Phase;
+        return confirmedPhase = Phase;
+    }
+
+    private bool CanResume(ulong garudaId, ReadOnlySpan<XaiverEncounterActor> actors)
+    {
+        var (type, id) = confirmedPhase switch
+        {
+            XaiverUwuPhase.Garuda => (Garuda, garudaId),
+            XaiverUwuPhase.Ifrit => (Ifrit, ifritId),
+            XaiverUwuPhase.Titan => (Titan, titanId),
+            XaiverUwuPhase.LahabreaAndUltima or XaiverUwuPhase.UltimaSuppression => (Ultima, ultimaId),
+            _ => (0u, 0ul)
+        };
+        return id != 0 && Match(actors, type, id) is { Hp: > 1, Targetable: true };
     }
 
     private static bool Ended(XaiverEncounterActor? actor) => actor is { Hp: <= 1, Targetable: false };

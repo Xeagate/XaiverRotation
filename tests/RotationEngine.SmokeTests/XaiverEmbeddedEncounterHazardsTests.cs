@@ -41,5 +41,21 @@ internal static class XaiverEmbeddedEncounterHazardsTests
             Require(58, 0xEF, 661).Contains(new(0, 0, -20), Vector3.Zero, 0) != true ||
             Require(58, 0xEF, 661).Contains(new(float.PositiveInfinity, 0, 0), Vector3.Zero, 0) is not null)
             throw new Exception("Garuda cone widths are cast-specific; circle ignores facing.");
+
+        var eye = Require(539, 0x233C, 11090);
+        var feathers = Require(539, 0x233C, 11085);
+        if (!XaiverEmbeddedEncounterHazards.IsSupported(539) ||
+            XaiverEmbeddedEncounterHazards.Find(539, 0x2212, 11090) is not null ||
+            XaiverEmbeddedEncounterHazards.Find(539, 0x2212, 11088) is not null ||
+            XaiverEmbeddedEncounterHazards.Find(58, 0x2212, 11091) is not null ||
+            eye.Contains(new(11.9f, 0, 0), Vector3.Zero, 0) != false ||
+            eye.Contains(new(12, 0, 0), Vector3.Zero, float.NaN) != true ||
+            eye.Contains(new(25, 0, 0), Vector3.Zero, float.NaN) != true ||
+            eye.Contains(new(25.1f, 0, 0), Vector3.Zero, 0) != false ||
+            !feathers.GroundTarget || feathers.Range != 3 ||
+            Require(539, 0x233C, 11073).Range != 8 ||
+            Require(539, 0x2216, 11078).Range != 6.5f ||
+            Require(539, 0x2212, 11091).Contains(new(0, 0, -3), Vector3.Zero, 0) != false)
+            throw new Exception("UWU must match exact cast effects, including the annulus and ground origins.");
     }
 }
