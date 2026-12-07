@@ -94,3 +94,40 @@ var late = new P1FeatherRain(feathersHost);
 Check(late.CastsActive && !late.CastsPredicted && late.ActiveAOEs(0, firstPlayer).Length == 1,
     "A module attached mid-cast only loads observed matching helper casts, not predicted markers.");
 Console.WriteLine("PASS: BMR UWU Feather Rain cue, observed casts, ordered resolution, and mid-cast attach replay.");
+
+var openingBoss = new Actor((uint)OID.Garuda, new Vector2(100, 100)) { InstanceID = 20, TargetID = 21 };
+var mainTank = new Actor(0, new Vector2(98, 100)) { InstanceID = 21, Role = Role.Tank };
+var offTank = new Actor(0, new Vector2(102, 100)) { InstanceID = 22, Role = Role.Tank };
+var marked = new Actor(0, new Vector2(101, 99)) { InstanceID = 23, Role = Role.Healer };
+var other = new Actor(0, new Vector2(95, 100)) { InstanceID = 24, Role = Role.Melee };
+var mistralHost = new BossModule(clock) { PrimaryActor = openingBoss };
+mistralHost.Raid.Slots = [(5, marked), (1, offTank), (0, mainTank), (7, other)];
+var mistral = new P1MistralSongBoss(mistralHost);
+var assignment = PartyRolesConfig.Assignment.Unassigned;
+AIHints MistralHints(P1MistralSongBoss component, int slot, Actor actor)
+{
+    var captured = new AIHints();
+    component.AddAIHints(slot, actor, assignment, captured);
+    return captured;
+}
+Check(mistral.ConstructorInputs == (5f, (uint)AID.MistralSongBoss, 40f) &&
+      (uint)AID.MistralSongBoss == 11074 && (uint)IconID.MistralSong == 16,
+    "The component is bound to the pinned boss action and icon; not the sisters' action.");
+Check(MistralHints(mistral, 5, marked).ShapeDescriptors.Count == 0, "No cue must not predict a zone.");
+mistral.OnEventIcon(marked, (uint)IconID.MistralSong + 1, marked.InstanceID);
+Check(MistralHints(mistral, 5, marked).ShapeDescriptors.Count == 0, "Unrelated icon must not create a hint.");
+mistral.OnEventIcon(marked, (uint)IconID.MistralSong, marked.InstanceID);
+var deadline = clock.Now.AddSeconds(5.2);
+Check(MistralHints(mistral, 5, marked).ShapeDescriptors.Single().Equals(
+    ((object)new SDPrecisePosition(new(107.2f, 100f), new(0, 1), .5f, marked.Position, .1f), deadline)),
+    "The marked actor receives the original target descriptor with its own position and deadline.");
+Check(MistralHints(mistral, 1, offTank).ShapeDescriptors.Single().Equals(
+    ((object)new SDPrecisePosition(new(106.2f, 100f), new(0, 1), .5f, offTank.Position, .1f), deadline)),
+    "The tank not targeted by Garuda receives the original share role, not the main tank.");
+var avoid = ((object)new SDRect(openingBoss.Position, new(1, 0), 100, 0, 50), deadline);
+Check(MistralHints(mistral, 0, mainTank).ShapeDescriptors.Single().Equals(avoid) &&
+      MistralHints(mistral, 7, other).ShapeDescriptors.Single().Equals(avoid) &&
+      MistralHints(mistral, 2, other).ShapeDescriptors.Count == 0, "Other occupied slots avoid east; empty slots do not receive an arbitrary role.");
+Check(MistralHints(new P1MistralSongBoss(mistralHost), 5, marked).ShapeDescriptors.Count == 0,
+    "Fresh component instance does not carry over the opener.");
+Console.WriteLine("PASS: original BMR UWU P1 Mistral Song boss icon, assigned slots, and offline shape-descriptor replay.");

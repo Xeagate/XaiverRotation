@@ -8,6 +8,9 @@ namespace BossMod
     internal sealed class Actor(uint oid, Vector2 position)
     {
         public uint OID { get; } = oid;
+        public ulong InstanceID { get; init; }
+        public ulong TargetID { get; set; }
+        public Role Role { get; init; }
         public Vector2 Position { get; set; } = position;
         public float Rotation { get; set; }
         public ActorCastInfo? CastInfo { get; set; }
@@ -31,6 +34,8 @@ namespace BossMod
         public List<Actor> ObservedEnemies { get; } = [];
         public List<Actor> Enemies(uint oid) => ObservedEnemies.Where(a => a.OID == oid).ToList();
         public ReplayRaid Raid { get; } = new();
+        public Actor PrimaryActor { get; init; } = new(0, Vector2.Zero);
+        public ReplayArena Arena { get; } = new();
     }
 
     // Fixture provides the already validated party cohort; production participation rules are not inferred here.
@@ -38,6 +43,8 @@ namespace BossMod
     {
         public Actor[] Party { get; set; } = [];
         public Actor[] WithoutSlot(bool _, bool __, bool ___) => Party;
+        public (int Slot, Actor Actor)[] Slots { get; set; } = [];
+        public (int Slot, Actor Actor)[] WithSlot(bool _, bool __, bool ___) => Slots;
     }
 
     internal abstract record AOEShape;
@@ -49,6 +56,9 @@ namespace BossMod
     {
         public List<(SDInvertedCircle Zone, DateTime Activation)> Zones { get; } = [];
         public void AddForbiddenZone(SDInvertedCircle zone, DateTime activation) => Zones.Add((zone, activation));
+        public List<(object Zone, DateTime Activation)> ShapeDescriptors { get; } = [];
+        public void AddForbiddenZone(SDPrecisePosition zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public void AddForbiddenZone(SDRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
     }
     internal static class PartyRolesConfig { public enum Assignment { Unassigned } }
 }
