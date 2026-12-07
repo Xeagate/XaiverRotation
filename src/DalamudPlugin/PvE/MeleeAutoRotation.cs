@@ -1253,6 +1253,22 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true) : default;
                     var strikeNow = !waitingForTeam && !teamBeforeStrike ? trickReady : default;
                     var openingTeam = teamBeforeStrike ? First(dokumori, ninkiSpend) : default;
+                    var steerForRearTrick = XaiverNinjaBurstPolicy.IsRearTrickPositional(
+                        strikeNow.Id, actor.Level, shadowForTarget, strikeNow.Target == enemy) &&
+                        !kassatsu.IsValid && !canLead && !(finishTcj.IsValid &&
+                            XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle));
+                    if (steerForRearTrick)
+                    {
+                        PreviewPosition(strikeNow);
+                        // Only wait while there is still enough measured weave time to resume Trick Attack.
+                        // A ready weaponskill never waits for this ability's movement.
+                        if (!Plugin.IsTeachingProbe && now >= trueNorthPendingUntil &&
+                            XaiverNinjaBurstPolicy.MayWaitForRearTrick(remaining, shadowWalker) &&
+                            Plugin.ShouldWaitForBossModPosition(job, target, XaiverPositionalNeed.Rear,
+                                EnemyArc(), lastWeaponskillAt, now))
+                            return;
+                    }
+                    var ninjaComboNorth = steerForRearTrick ? default : TrueNorthFor(ninjaComboNext);
                     // The 60s damage weave follows confirmed vulnerability whenever practical, not
                     // just the opener. A missing/disabled setup must fall back without holding a GCD.
                     var dream = Target("Assassinate","Dream Within a Dream");
@@ -1282,7 +1298,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         dreamBeforeTcj ? dreamBurst : default,
                         tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
                         tcjOpeningPriority ? startTcj : default, dreamBurst,
-                        TrueNorthFor(ninjaComboNext), spendBeforeMeisui, meisui,
+                        ninjaComboNorth, spendBeforeMeisui, meisui,
                         spendBeforeMug ? ninkiSpend : dokumori, endingBurst ? spendInBurst : default, finishTcj,
                         startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
                         bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, dreamFiller, spendInBurst);
@@ -2158,6 +2174,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (job == 30 && action.Name is ("Trick Attack" or "Kunai's Bane"))
             {
+                if (action.Id == XaiverNinjaBurstPolicy.RearTrickAction) BlockNinjaPosition();
                 ninjaStrikePendingUntil = now + 750;
                 ninjaStrikePendingTarget = enemy;
                 ClearSuitonBurst();

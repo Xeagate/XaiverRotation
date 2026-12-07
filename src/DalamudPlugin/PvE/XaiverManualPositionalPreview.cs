@@ -38,6 +38,21 @@ internal static class XaiverManualPositionalPreview
                manager->GetActionStatus(ActionType.Action, row, target.GameObjectId, false) == 0 ? row : 0;
     }
 
+    internal static unsafe string? ReadVerifiedDragoonPositional(IPlayerCharacter actor, IBattleNpc target, out uint row)
+    {
+        row = 0;
+        if (actor.ClassJob.RowId != 22) return null;
+        var manager = ActionManager.Instance();
+        if (manager == null) return null;
+        var skill = Read(actor, target);
+        var exact = XaiverPositionalForecast.DragoonPositionalRow(skill);
+        // Read rejects Drakesbane and non-positional combos. Ignore shared recast only.
+        if (exact == 0 || manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) != 0)
+            return null;
+        row = exact;
+        return skill;
+    }
+
     internal static unsafe string? Read(IPlayerCharacter actor, IBattleNpc target)
     {
         var job = actor.ClassJob.RowId;

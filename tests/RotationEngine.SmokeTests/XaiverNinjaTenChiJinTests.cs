@@ -160,6 +160,18 @@ internal static class XaiverNinjaTenChiJinTests
             XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(float.NaN, 0))
             throw new Exception("Only wait for credible near-term personal burst; spend Dream before starting a sequence that would miss it.");
 
+        if (!XaiverNinjaBurstPolicy.IsRearTrickPositional(2258, 91, true, true) ||
+            XaiverNinjaBurstPolicy.IsRearTrickPositional(2258, 92, true, true) ||
+            XaiverNinjaBurstPolicy.IsRearTrickPositional(36958, 91, true, true) ||
+            XaiverNinjaBurstPolicy.IsRearTrickPositional(2258, 17, true, true) ||
+            XaiverNinjaBurstPolicy.IsRearTrickPositional(2258, 91, false, true) ||
+            XaiverNinjaBurstPolicy.IsRearTrickPositional(2258, 91, true, false) ||
+            !XaiverNinjaBurstPolicy.MayWaitForRearTrick(1.2f, 1.51f) ||
+            XaiverNinjaBurstPolicy.MayWaitForRearTrick(1.19f, 5f) ||
+            XaiverNinjaBurstPolicy.MayWaitForRearTrick(1.4f, 1.5f) ||
+            XaiverNinjaBurstPolicy.MayWaitForRearTrick(float.NaN, 5f))
+            throw new Exception("Legacy rear Trick can only briefly wait for an exact, admitted weave while Shadow Walker persists.");
+
         var huton = XaiverMudraRoute.Huton;
         if (XaiverMeleeLivePolicy.MudraStarter(huton) != "Jin" ||
             XaiverMeleeLivePolicy.MudraSecond(huton) != "Chi" ||

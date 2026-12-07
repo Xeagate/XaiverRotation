@@ -8,6 +8,14 @@ public static class XaiverNinjaBurstPolicy
     public const int AfterNinjutsuMilliseconds = 90;
     public const float KassatsuDurationSeconds = 15;
     private const float NinjutsuQueueMarginSeconds = .05f;
+    public const uint RearTrickAction = 2258;
+
+    public static bool IsRearTrickPositional(uint row, int level, bool sameTargetShadow, bool sameTarget) =>
+        row == RearTrickAction && level is >= 18 and < 92 && sameTargetShadow && sameTarget;
+
+    public static bool MayWaitForRearTrick(float weaveRemaining, float shadowSeconds) =>
+        float.IsFinite(weaveRemaining) && weaveRemaining is >= 1.2f and <= 3.5f &&
+        float.IsFinite(shadowSeconds) && shadowSeconds > 1.5f;
 
     // Opening thresholds are measured from combat start, never from plugin enable or revival.
     public static bool OpeningDelay(long encounterStartedAt, long now, bool openerEnabled, int milliseconds) =>
