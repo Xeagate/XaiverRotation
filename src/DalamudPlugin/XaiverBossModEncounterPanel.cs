@@ -24,6 +24,7 @@ internal sealed class XaiverBossModEncounterPanel
     private const int VisibleCastLimit = 8;
     private const float NearbyCastRadius = 50;
     private readonly List<(IBattleNpc Enemy, uint Action, float Seconds, bool Interruptible, bool Selected)> casts = new();
+    private readonly XaiverEncounterModule embeddedModule = new();
     private bool? active;
     private string? name;
     private uint territory;
@@ -50,6 +51,12 @@ internal sealed class XaiverBossModEncounterPanel
 
     internal void Reset()
     {
+        embeddedModule.Reset();
+        ResetProvider();
+    }
+
+    private void ResetProvider()
+    {
         observedAt = -1;
         active = null;
         name = null;
@@ -61,7 +68,7 @@ internal sealed class XaiverBossModEncounterPanel
         if (territory != currentTerritory)
         {
             territory = currentTerritory;
-            Reset();
+            ResetProvider();
         }
         if (observedAt >= 0 && now - observedAt < 250) return;
         observedAt = now;
@@ -135,7 +142,7 @@ internal sealed class XaiverBossModEncounterPanel
         ImGui.TextUnformatted("副本模組預測");
         if (!providerInstalled || !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning)
         {
-            Reset();
+            ResetProvider();
             ImGui.TextWrapped("此處的副本倒數需要已載入的 BossModReborn。上方的敵方讀條與內建機制提示不需要另外安裝。");
             return;
         }
@@ -160,23 +167,26 @@ internal sealed class XaiverBossModEncounterPanel
         ImGui.TextWrapped("預測只供參考，不會指揮移動、施放技能或更改已載入的 Xaiver時間軸。");
     }
 
-    private static unsafe void DrawEmbeddedHazards()
+    private unsafe void DrawEmbeddedHazards()
     {
         ImGui.TextUnformatted("Xaiver 內建機制提示");
         var duty = Plugin.DutyState.ContentFinderCondition.RowId;
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning ||
             Plugin.ViewingCutscene || !XaiverEmbeddedEncounterHazards.IsSupported(duty))
         {
+            embeddedModule.Reset();
             ImGui.TextDisabled("此處僅支援伊弗利特、泰坦與迦樓羅普通討伐戰的部分範圍技。");
             return;
         }
         if (!Plugin.Condition[ConditionFlag.InCombat] ||
             Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
+            embeddedModule.Reset();
             ImGui.TextDisabled("等待進入戰鬥。");
             return;
         }
 
+        DrawEmbeddedObjective(duty, player.GameObjectId);
         var playerPosition = player.Position;
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
         var shown = 0;
@@ -204,6 +214,56 @@ internal sealed class XaiverBossModEncounterPanel
 
         if (shown == 0) ImGui.TextDisabled("目前沒有可判定的已支援讀條。");
         ImGui.TextWrapped("依目前讀條提示，不代表場地安全；不會移動或施放技能。");
+    }
+
+    private void DrawEmbeddedObjective(uint duty, ulong playerId)
+    {
+        if (XaiverEncounterModule.FindSubject(duty) is not { } module)
+        {
+            embeddedModule.Reset();
+            return;
+        }
+
+        ulong boss = 0;
+        var objective = false;
+        foreach (var entry in Plugin.ObjectTable)
+        {
+            if (entry is not IBattleNpc { CurrentHp: > 0 } enemy) continue;
+            if (enemy.BaseId == module.BossBaseId)
+            {
+                if (boss != 0 && boss != enemy.GameObjectId)
+                {
+                    embeddedModule.Reset();
+                    return;
+                }
+                boss = enemy.GameObjectId;
+            }
+            else if (enemy.BaseId == module.ObjectiveBaseId && enemy.IsTargetable)
+                objective = true;
+        }
+
+        var scope = new XaiverEncounterScope(Plugin.ClientState.TerritoryType, duty, playerId, boss);
+        if (embeddedModule.Observe(scope, Environment.TickCount64, inCombat: true, objective) is not { } status)
+            return;
+        var label = duty == 56 ? "伊弗利特：火獄之楔" : "泰坦：泰坦之心";
+        switch (status.Stage)
+        {
+            case XaiverObjectiveStage.Active when status.RemainingSeconds is > 0:
+                ImGui.TextUnformatted($"{label}　估計剩餘 {status.RemainingSeconds:F1} 秒");
+                break;
+            case XaiverObjectiveStage.Active when status.RemainingSeconds == 0:
+                ImGui.TextUnformatted($"{label}　估計倒數已到");
+                break;
+            case XaiverObjectiveStage.Active:
+                ImGui.TextUnformatted($"{label}　已出現，未觀察到起點");
+                break;
+            case XaiverObjectiveStage.Resolved:
+                ImGui.TextDisabled($"{label}　已不再可選取");
+                break;
+            default:
+                ImGui.TextDisabled($"{label}　等待出現");
+                break;
+        }
     }
 
     private static T? Call<T>(ICallGateSubscriber<T> ipc) where T : struct

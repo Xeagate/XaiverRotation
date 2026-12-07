@@ -1,6 +1,6 @@
-Third-party notice: BossModReborn positional geometry and selected encounter cast shapes
+Third-party notice: BossModReborn positional geometry and selected encounter mechanics
 Source: https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/7.5.8.15/BossMod/BossModule/AIHints.cs
-Cast-shape sources (7.5.8.15, 30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f):
+Encounter cast-shape and objective-timer sources (7.5.8.15, 30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f):
 https://github.com/FFXIV-CombatReborn/BossmodReborn/tree/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/RealmReborn/Trial
 Adapted components only; no BossModReborn DLL or full engine is bundled.
 

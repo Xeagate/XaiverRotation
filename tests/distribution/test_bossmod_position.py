@@ -130,7 +130,7 @@ class BossModPositionTests(unittest.TestCase):
         panel = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
         method = panel.split("internal void Draw(bool providerInstalled)", 1)[1]
         self.assertLess(method.index("DrawEmbeddedHazards();"), method.index("if (!providerInstalled"))
-        overlay = method.split("private static unsafe void DrawEmbeddedHazards()", 1)[1].split("private static T? Call<T>", 1)[0]
+        overlay = method.split("private unsafe void DrawEmbeddedHazards()", 1)[1].split("private static T? Call<T>", 1)[0]
         self.assertIn("DutyState.ContentFinderCondition.RowId", overlay)
         self.assertIn("Find(duty, enemy.BaseId, enemy.CastActionId)", overlay)
         self.assertIn("cast->ActionId != actionId", overlay)
