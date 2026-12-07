@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/UWUEnums.cs" Link="Upstream/UWUEnums.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1WickedWheel.cs" Link="Upstream/P1WickedWheel.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1FeatherRain.cs" Link="Upstream/P1FeatherRain.cs" />
   </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+global using WPos = System.Numerics.Vector2;
 using System.Numerics;
 
 namespace BossMod
@@ -9,12 +10,13 @@ namespace BossMod
         public uint OID { get; } = oid;
         public Vector2 Position { get; set; } = position;
         public float Rotation { get; set; }
+        public ActorCastInfo? CastInfo { get; set; }
         public HashSet<uint> Statuses { get; } = [];
         public uint? FindStatus(uint id) => Statuses.Contains(id) ? id : null;
     }
 
     internal readonly record struct ActionID(uint ID);
-    internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt);
+    internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default);
     internal readonly record struct ActorCastEvent(ActionID Action);
     internal sealed class ReplayClock
     {
@@ -26,6 +28,16 @@ namespace BossMod
     {
         public ReplayClock WorldState { get; } = clock;
         public DateTime CastFinishAt(ActorCastInfo spell) => spell.FinishAt;
+        public List<Actor> ObservedEnemies { get; } = [];
+        public List<Actor> Enemies(uint oid) => ObservedEnemies.Where(a => a.OID == oid).ToList();
+        public ReplayRaid Raid { get; } = new();
+    }
+
+    // Fixture provides the already validated party cohort; production participation rules are not inferred here.
+    internal sealed class ReplayRaid
+    {
+        public Actor[] Party { get; set; } = [];
+        public Actor[] WithoutSlot(bool _, bool __, bool ___) => Party;
     }
 
     internal abstract record AOEShape;
@@ -43,13 +55,17 @@ namespace BossMod
 
 namespace BossMod.Components
 {
-    internal abstract class GenericAOEs(BossModule module)
+    internal abstract class GenericAOEs(BossModule module, uint watchedAction = 0)
     {
         protected BossModule Module { get; } = module;
         protected ReplayClock WorldState => Module.WorldState;
+        protected ReplayRaid Raid => Module.Raid;
+        protected uint WatchedAction { get; } = watchedAction;
+        public bool KeepOnPhaseChange { get; protected set; }
         public int NumCasts { get; protected set; }
         public abstract ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor);
         public virtual void OnCastStarted(Actor caster, ActorCastInfo spell) { }
+        public virtual void OnCastFinished(Actor caster, ActorCastInfo spell) { }
         public virtual void OnEventCast(Actor caster, ActorCastEvent spell) { }
         public virtual void OnActorPlayActionTimelineEvent(Actor actor, ushort id) { }
         public virtual void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) { }
