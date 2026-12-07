@@ -10,11 +10,16 @@ namespace BossMod
         public Vector2 Center { get; init; } = new(100, 100);
         public List<(Vector2 From, Vector2 To, uint Color)> Lines { get; } = [];
         public List<(Vector2 Center, float Radius, uint Color)> Circles { get; } = [];
+        public List<(Vector2 Center, float Radius, uint Color)> FilledZones { get; } = [];
+        public List<(Vector2 Center, float Radius, uint Color, float Thickness)> CustomOutlines { get; } = [];
         public List<Actor> MarkedActors { get; } = [];
         public void Actor(Actor a) => MarkedActors.Add(a);
         public void Actor(Actor a, uint color, bool emphasize) => MarkedActors.Add(a);
         public void AddLine(Vector2 from, Vector2 to, uint color) => Lines.Add((from, to, color));
         public void AddCircleUnfilled(Vector2 center, float radius, uint color) => Circles.Add((center, radius, color));
+        public void AddCircleUnfilled(Vector2 center, float radius, uint color, float thickness) =>
+            CustomOutlines.Add((center, radius, color, thickness));
+        public void ZoneCircle(Vector2 center, float radius, uint color) => FilledZones.Add((center, radius, color));
     }
     internal sealed record ReplayArenaBounds(float MapResolution = 0.5f);
     // Retain emitted descriptors for assertions only. No navigation, collision or distance-field evaluation.

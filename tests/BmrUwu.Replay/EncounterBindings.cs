@@ -20,10 +20,12 @@ namespace BossMod
             ? new ReplayStatus(StatusExtras.GetValueOrDefault(id)) : null;
         public ReplayTether Tether { get; set; }
         public bool IsTargetable { get; set; }
+        public byte EventState { get; set; }
         public float PendingHPRatio { get; set; } = 1f;
     }
 
     internal readonly record struct ReplayStatus(byte Extra);
+    internal readonly record struct ActorStatus(uint ID, byte Extra);
     internal readonly record struct ReplayTether(uint ID);
     internal readonly record struct ActionID(uint ID);
     internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default,
@@ -48,6 +50,12 @@ namespace BossMod
         protected BossModule Module { get; } = module;
         protected ReplayClock WorldState => Module.WorldState;
         protected ReplayArena Arena => Module.Arena;
+        protected ReplayRaid Raid => Module.Raid;
+        public virtual void Update() { }
+        public virtual void OnEventCast(Actor caster, ActorCastEvent spell) { }
+        public virtual void OnStatusGain(Actor actor, ref ActorStatus status) { }
+        public virtual void AddHints(int slot, Actor actor, TextHints hints) { }
+        public virtual void DrawArenaBackground(int slot, Actor actor) { }
         public virtual void OnActorCreated(Actor actor) { }
         public virtual void OnActorDestroyed(Actor actor) { }
         public virtual void DrawArenaForeground(int slot, Actor actor) { }
@@ -116,7 +124,7 @@ namespace BossMod
         public void AddForbiddenZone(SDPrecisePosition zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDInvertedRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
-        public void AddForbiddenZone(SDCircle zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public void AddForbiddenZone(SDCircle zone, DateTime activation = default) => ShapeDescriptors.Add((zone, activation));
         public sealed class Enemy
         {
             public const int PriorityForbidden = -4;

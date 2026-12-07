@@ -13,5 +13,6 @@
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/SimpleAOEs.cs" Link="Upstream/SimpleAOEs.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1GreatWhirlwind.cs" Link="Upstream/P1GreatWhirlwind.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1Plumes.cs" Link="Upstream/P1Plumes.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1SpinyShield.cs" Link="Upstream/P1SpinyShield.cs" />
   </ItemGroup>
 </Project>

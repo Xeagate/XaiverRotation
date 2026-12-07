@@ -207,3 +207,6 @@ Console.WriteLine("PASS: original BMR UWU Great Whirlwind plus SimpleAOEs, groun
 
 PlumesReplay.Run(Check);
 Console.WriteLine("PASS: original BMR UWU P1 Plumes, add lifecycle, Spiny eligibility, and Satin timing.");
+
+SpinyShieldReplay.Run(Check);
+Console.WriteLine("PASS: original BMR UWU Spiny Shield, provisional and observed bubble, slot order, timers, and reset.");
