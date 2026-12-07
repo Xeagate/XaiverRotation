@@ -93,6 +93,15 @@ internal static class XaiverPositionalTests
             XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 0, 5))
             throw new Exception("Only a live auto selection can change the selected hard target.");
 
+        // Model it 30 ms after checking target 123's back. A switch to a new
+        // target or new side needs a freshly checked path during this GCD.
+        if (XaiverBossModPositionalPolicy.MayPollGoal(1030, 0, 1120, 123, "Rear", 123, "Rear") ||
+            !XaiverBossModPositionalPolicy.MayPollGoal(1030, 0, 1120, 123, "Rear", 124, "Rear") ||
+            !XaiverBossModPositionalPolicy.MayPollGoal(1030, 0, 1120, 123, "Rear", 123, "Flank") ||
+            !XaiverBossModPositionalPolicy.MayPollGoal(1120, 0, 1120, 123, "Rear", 123, "Rear") ||
+            XaiverBossModPositionalPolicy.MayPollGoal(1120, 2000, 1120, 123, "Rear", 124, "Flank"))
+            throw new Exception("Target and side changes get fresh polls, but an offline provider retains global backoff.");
+
         if (!XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 649) ||
             XaiverBossModPositionalPolicy.WaitForMovement(true, true, true, 300, 650) ||
             XaiverBossModPositionalPolicy.WaitForMovement(true, false, true, 300, 0) ||

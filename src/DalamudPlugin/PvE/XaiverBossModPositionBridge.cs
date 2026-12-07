@@ -43,7 +43,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private ulong ownedTarget;
     private long goalAt, cycle, waitAt;
     private bool navigating, haveWait;
-    private long nextPoll, nextIdlePoll, nextActivationPoll;
+    private long nextPoll, nextIdlePoll, nextActivationPoll, providerRetryAt;
+    private ulong lastPolledTarget;
+    private string? lastPolledGoal;
     private bool movementPrepared, startedByXaiver, manualMovementHold;
     private bool ownsActionGuard, ownsRsrPriority;
     private string? activationNotice;
@@ -290,7 +292,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 return;
             }
         }
-        if (now < nextPoll && (owned is null || owned == goal)) return;
+        if (!XaiverBossModPositionalPolicy.MayPollGoal(now, providerRetryAt, nextPoll,
+                lastPolledTarget, lastPolledGoal, target, goal)) return;
+        lastPolledTarget = target;
+        lastPolledGoal = goal;
         nextPoll = now + 120;
 
         try
@@ -373,7 +378,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         catch (Exception)
         {
             // Missing/older BossModReborn or unloaded IPC: keep Xaiver's rotation and prompts working.
-            nextPoll = now + 1000;
+            providerRetryAt = now + 1000;
             Release();
             CanHandleMovement = false;
             Status = "BossMod 身位介面未回應";

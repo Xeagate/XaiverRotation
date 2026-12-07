@@ -49,6 +49,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
             {
                 Clear();
                 key = nextKey;
+                retryAt = 0; // The previous target/side's retry must not delay this new request.
             }
             if (manual.InvokeFunc() || special.InvokeFunc() != 0)
             {

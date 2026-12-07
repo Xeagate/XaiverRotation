@@ -46,6 +46,12 @@ public static class XaiverBossModPositionalPolicy
             : $"已在正確的{side}";
     }
 
+    // Provider connection failures back off globally. Successful or unsafe checks
+    // are target/side scoped so they cannot swallow the next distinct request.
+    public static bool MayPollGoal(long now, long providerRetryAt, long nextPoll,
+        ulong lastTarget, string? lastGoal, ulong target, string goal) =>
+        now >= providerRetryAt && (now >= nextPoll || target != lastTarget || lastGoal != goal);
+
     public static bool WaitForMovement(bool exactGoal, bool movementUnresolved, bool navigating, long goalAge, long elapsed) =>
         exactGoal && movementUnresolved && elapsed is >= 0 and < MaximumWaitMilliseconds &&
         (navigating || goalAge is >= 0 and < NavigationStartGraceMilliseconds);
