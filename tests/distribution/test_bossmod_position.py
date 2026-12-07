@@ -126,6 +126,18 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(owned.index("Validate"), owned.index("progress!.Observe"))
         self.assertIn("RouteState.Stalled", owned)
 
+    def test_embedded_cast_shapes_do_not_require_external_provider_or_send_input(self):
+        panel = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
+        method = panel.split("internal void Draw(bool providerInstalled)", 1)[1]
+        self.assertLess(method.index("DrawEmbeddedHazards();"), method.index("if (!providerInstalled"))
+        overlay = method.split("private static unsafe void DrawEmbeddedHazards()", 1)[1].split("private static T? Call<T>", 1)[0]
+        self.assertIn("DutyState.ContentFinderCondition.RowId", overlay)
+        self.assertIn("Find(duty, enemy.BaseId, enemy.CastActionId)", overlay)
+        self.assertIn("cast->ActionId != actionId", overlay)
+        self.assertIn("cast->TargetLocation", overlay)
+        for blocked in ("InvokeAction", "UseAction", "SendInput", "SetTarget", "Path.MoveTo"):
+            self.assertNotIn(blocked, overlay)
+
     def test_encounter_hints_are_optional_and_read_only(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         self.assertIn("BossMod.Hints.NextRaidwideDamageIn", bridge)

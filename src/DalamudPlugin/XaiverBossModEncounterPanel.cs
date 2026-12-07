@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Numerics;
 using GameAction = Lumina.Excel.Sheets.Action;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Conditions;
+using NativeCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
+using NativeActionType = FFXIVClientStructs.FFXIV.Client.Game.ActionType;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
@@ -127,11 +130,13 @@ internal sealed class XaiverBossModEncounterPanel
         DrawNativeCasts();
 
         ImGui.Separator();
+        DrawEmbeddedHazards();
+        ImGui.Separator();
         ImGui.TextUnformatted("副本模組預測");
         if (!providerInstalled || !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning)
         {
             Reset();
-            ImGui.TextWrapped("此處的副本倒數需要已載入的 BossModReborn。上方的敵方讀條不需要另外安裝。");
+            ImGui.TextWrapped("此處的副本倒數需要已載入的 BossModReborn。上方的敵方讀條與內建機制提示不需要另外安裝。");
             return;
         }
 
@@ -153,6 +158,52 @@ internal sealed class XaiverBossModEncounterPanel
         foreach (var (label, seconds) in visible)
             ImGui.TextUnformatted($"{label}　{seconds:F1} 秒");
         ImGui.TextWrapped("預測只供參考，不會指揮移動、施放技能或更改已載入的 Xaiver時間軸。");
+    }
+
+    private static unsafe void DrawEmbeddedHazards()
+    {
+        ImGui.TextUnformatted("Xaiver 內建機制提示");
+        var duty = Plugin.DutyState.ContentFinderCondition.RowId;
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning ||
+            Plugin.ViewingCutscene || !XaiverEmbeddedEncounterHazards.IsSupported(duty))
+        {
+            ImGui.TextDisabled("此處僅支援伊弗利特、泰坦與迦樓羅普通討伐戰的部分範圍技。");
+            return;
+        }
+        if (!Plugin.Condition[ConditionFlag.InCombat] ||
+            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
+        {
+            ImGui.TextDisabled("等待進入戰鬥。");
+            return;
+        }
+
+        var playerPosition = player.Position;
+        var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+        var shown = 0;
+        foreach (var entry in Plugin.ObjectTable)
+        {
+            // Native helpers can be untargetable. Match the exact duty, caster and effect row instead.
+            if (entry is not IBattleNpc { IsCasting: true, CastActionId: > 0 } enemy || enemy.Address == nint.Zero ||
+                XaiverEmbeddedEncounterHazards.Find(duty, enemy.BaseId, enemy.CastActionId) is not { } rule ||
+                XaiverEncounterTiming.ReadTargetCast(enemy.CurrentCastTime, enemy.TotalCastTime) is not > 0)
+                continue;
+
+            var actionId = enemy.CastActionId;
+            var caster = (NativeCharacter*)enemy.Address;
+            var cast = caster->GetCastInfo();
+            if (cast == null || !cast->IsCasting || cast->ActionId != actionId ||
+                (NativeActionType)cast->ActionType != NativeActionType.Action) continue;
+            Vector3 origin = rule.GroundTarget ? cast->TargetLocation : enemy.Position;
+            if (rule.Contains(playerPosition, origin, caster->CastRotation) is not { } inArea) continue;
+
+            var skill = sheet.TryGetRow(actionId, out var row) ? XaiverLocalActionRows.DisplayName(row) : "";
+            if (string.IsNullOrWhiteSpace(skill)) skill = $"技能 ID：{actionId}";
+            ImGui.TextUnformatted(inArea ? $"{skill}：目前站位在範圍內" : $"{skill}：目前站位不在此技能範圍內");
+            if (++shown >= VisibleCastLimit) break;
+        }
+
+        if (shown == 0) ImGui.TextDisabled("目前沒有可判定的已支援讀條。");
+        ImGui.TextWrapped("依目前讀條提示，不代表場地安全；不會移動或施放技能。");
     }
 
     private static T? Call<T>(ICallGateSubscriber<T> ipc) where T : struct
