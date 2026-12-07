@@ -55,8 +55,7 @@ internal static class XaiverManualPositionalPreview
         var skill = Read(actor, target);
         var exact = XaiverPositionalForecast.DragoonPositionalRow(skill);
         // Read rejects Drakesbane and non-positional combos. Ignore shared recast only.
-        if (exact == 0 || !Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(exact), exact) ||
-            manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) != 0)
+        if (exact == 0 || manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) != 0)
             return null;
         row = exact;
         return skill;

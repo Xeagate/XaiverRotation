@@ -896,7 +896,7 @@ public sealed class Plugin : IDalamudPlugin
                     need == XaiverPositionalNeed.None)
                 {
                     var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow);
-                    if (comboRow != 0 && AllowsSkill(comboRow))
+                    if (comboRow != 0 && AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow))
                         need = XaiverPositional.ForAction(comboSkill);
                 }
 

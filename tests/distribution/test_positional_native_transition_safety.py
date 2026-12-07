@@ -23,9 +23,12 @@ class PositionalNativeTransitionSafetyTests(unittest.TestCase):
     def test_dragoon_checks_action_root_and_upgrade_before_offering_movement(self):
         native = (PVE / "XaiverManualPositionalPreview.cs").read_text()
         gate = native.split("ReadVerifiedDragoonPositional", 1)[1].split("string? Read(", 1)[0]
-        order = ["Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(exact), exact)",
-                 "GetActionStatus(ActionType.Action, exact, target.GameObjectId, false)", "row = exact;"]
-        self.assertEqual(sorted(gate.index(item) for item in order), [gate.index(item) for item in order])
+        self.assertLess(gate.index("GetActionStatus(ActionType.Action, exact, target.GameObjectId, false)"),
+                        gate.index("row = exact;"))
+        self.assertNotIn("AllowsSkill", gate)  # Keep the manual preview observation-only.
+        plug = (PVE.parent / "Plugin.cs").read_text()
+        fallback = plug.split("if (sameTarget && job == 22", 1)[1].split("// As with DRG", 1)[0]
+        self.assertIn("AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow)", fallback)
 
     def test_tcj_status_gap_preserves_pinned_target_and_stage_without_sending(self):
         melee = (PVE / "MeleeAutoRotation.cs").read_text()
