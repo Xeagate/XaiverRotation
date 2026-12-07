@@ -841,7 +841,7 @@ public sealed class Plugin : IDalamudPlugin
             TimelineExecutor.Active ? "起手時間軸執行中，不接管移動" : "沒有可用的敵方目標";
         if (ObjectTable.LocalPlayer is not { } currentPlayer || !MayActivateBossModMovement(currentPlayer))
         {
-            bossModPosition.Disable(resetManualHold: false);
+            bossModPosition.Disable();
             return;
         }
         if (!MeleeQuickOptions(currentPlayer.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition))

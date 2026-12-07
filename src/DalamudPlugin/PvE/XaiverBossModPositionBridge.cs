@@ -529,10 +529,11 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         }
     }
 
-    internal void Disable(bool resetManualHold = true)
+    // Per-job options and framework state may suspend the bridge, but only an
+    // explicit Start may lift the player's manual movement hold.
+    internal void Disable()
     {
         var stopped = StopOwnedMovement();
-        if (resetManualHold) manualMovementHold = false;
         activationNotice = null;
         Status = stopped ? "未啟用" : "等待 BossMod 停止自動移動";
         CanHandleMovement = false;

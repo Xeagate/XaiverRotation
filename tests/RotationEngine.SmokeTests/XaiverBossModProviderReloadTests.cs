@@ -118,6 +118,7 @@ internal static class XaiverBossModProviderReloadTests
         Require(!bridge.EnsureAutoMovement(2000) && Plugin.MovementCommands.SequenceEqual([true, true]),
             "Provider reload must not remove an explicit manual movement hold.");
         CheckPanelRearm(Require);
+        CheckManualHoldThroughJobChange(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
     }
 
@@ -148,5 +149,27 @@ internal static class XaiverBossModProviderReloadTests
         require(!bridge.StartFromPanel(3350) && Plugin.MovementCommands.SequenceEqual([true, true]),
             "The explicit Start must not bypass the movement-only guard.");
         Console.WriteLine("PASS: explicit BossMod start rearms an idle provider without frame restarts or bypassing guards.");
+    }
+
+    private static void CheckManualHoldThroughJobChange(Action<bool, string> require)
+    {
+        Plugin.MovementCommands.Clear();
+        var provider = new Provider();
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        require(bridge.EnsureAutoMovement(4100), "Initial job can use XR movement.");
+        bridge.Offer("Rear", 541, default, 4100);
+        bridge.OnManualMovementStopped();
+        require(provider.Fields["DesiredPositional"] == "Any", "Manual off clears the position owned by Xaiver.");
+
+        // Framework takes the disabled job branch, then sees a job with XR movement checked again.
+        bridge.Disable();
+        require(!bridge.EnsureAutoMovement(4200) && Plugin.MovementCommands.SequenceEqual([true]),
+            "Switching through a job with its positional option off must not cancel the global manual hold.");
+        bridge.Offer("Rear", 541, default, 4200);
+        require(!bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Any",
+            "An otherwise valid rear skill must not move while the hold is set.");
+        require(bridge.StartFromPanel(4300) && Plugin.MovementCommands.SequenceEqual([true, true]),
+            "A deliberate Start clears the hold and resumes guarded movement.");
+        Console.WriteLine("PASS: a melee job option transition preserves explicit BossMod movement off.");
     }
 }
