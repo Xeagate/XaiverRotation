@@ -29,3 +29,24 @@ class MonkSamuraiPositionals(unittest.TestCase):
         self.assertIn("PreviewPosition(default, blocked: true);", dispatch)
         self.assertNotIn("samIaijutsuAhead", SAM)
         self.assertIn("return planned;", SAM)
+
+    def test_out_of_reach_cancels_verified_job_before_lock_or_repeat_can_return(self):
+        update = SOURCE.split("public unsafe void Update(IPlayerCharacter actor, IBattleNpc target)", 1)[1]
+        self.assertIn("job is 20 or 34 ? ReadDistance()", update)
+        invalidate = update.index("!XaiverMonkSamuraiPositionals.InReach(observedDistance)")
+        self.assertLess(invalidate, update.index("if (now < nextAttempt"))
+        self.assertLess(invalidate, update.index("m->ActionQueued"))
+        self.assertIn("Plugin.PositionalHint.Observe(job, target.GameObjectId, null, now);", update)
+
+    def test_samurai_can_spend_true_north_in_legal_last_weave_not_after_ready_gcd(self):
+        self.assertIn("job is not (20 or 22 or 34) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)", SOURCE)
+        self.assertIn("if (job is not (20 or 22 or 34) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", SOURCE)
+        self.assertIn("WithinSamuraiGcdHandoff(enemy == samuraiLastWeaponskillTarget,", SOURCE)
+        self.assertIn("samuraiLastWeaponskillTarget = 0;", SOURCE)
+        self.assertIn("if (job == 34) samuraiLastWeaponskillTarget = enemy;", SOURCE)
+        self.assertEqual(SOURCE.count("samuraiLastWeaponskillTarget ="), 2)
+
+    def test_accepted_state_changing_weave_withdraws_pre_weave_positional(self):
+        accepted = SOURCE.split("if (action.IsValid && (gcd || nativeWeave && actionFitsWeave)", 1)[1]
+        self.assertIn("if (nativeWeave && XaiverMonkSamuraiPositionals.Supersedes(job, actor.Level, action.Name))", accepted)
+        self.assertIn("PreviewPosition(default, blocked: true);", accepted)
