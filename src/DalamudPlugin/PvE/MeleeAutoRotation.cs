@@ -783,10 +783,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     var chakraAtRisk = XaiverMeleeLivePolicy.ShouldPrioritizeMonkChakra(monk.Chakra, Remaining(1182));
                     var pool = MonkOption(XaiverMeleeQuickOption.Pool) && !spend && !chakraAtRisk &&
                         !no120 && toBrotherhood is > 0 and <= 8f;
-                    var previewPosition = MonkOption(XaiverMeleeQuickOption.Position);
+                    var previewPosition = Plugin.WantsPositionalForecast(job);
+                    var blockedPosition = false;
                     var mnkNext = previewPosition || Plugin.UseTrueNorthForPositionals
-                        ? SelectMonkGcd(out _) : default;
-                    if (previewPosition) PreviewPosition(mnkNext);
+                        ? SelectMonkGcd(out blockedPosition) : default;
+                    if (previewPosition) PreviewPosition(mnkNext, blocked: blockedPosition);
                     action = First(TrueNorthFor(mnkNext), chakraAtRisk || spend ? chakraSpend : default,
                         prepareBalance ? balance : default, alignBuffs ? brotherhood : default,
                         riddle, brotherhood, balance, windRiddle, pool ? default : chakraSpend);
@@ -1341,25 +1342,36 @@ internal sealed class MeleeAutoRotation : IRotation
                 var prepareHiganbanaSen = XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(pendingRepeat, area,
                     Enabled("Iaijutsu") && Enabled("Higanbana") && !higanbanaPending, samSen, higanbanaLeft, samGcd);
                 var samAoeFinisher = XaiverMeleeLivePolicy.SamuraiAoeFinisher(fugetsu, fuka, sam.HasGetsu, sam.HasKa);
-                ActionChoice SamAoeFinisher() => First(Around(samAoeFinisher),
-                    Around(samAoeFinisher == "Oka" ? "Mangetsu" : "Oka"));
-                ActionChoice SamuraiSingleMeikyo(bool preview)
+                // The same native candidates determine both the imminent movement goal and the actual GCD.
+                ActionChoice SelectSamuraiGcd(bool preview, out bool waitingOnRepeat)
                 {
-                    ActionChoice ByName(string name) => preview ? Resolve(m, name, []) : Target(name);
-                    foreach (var finisher in XaiverSamuraiQuickPolicy.MeikyoFinisherOrder(actor.Level, sam.HasGetsu,
-                        sam.HasKa, sam.HasSetsu, fugetsu, fuka, EnemyArc()))
-                        if (ByName(finisher) is { IsValid: true } ready) return ready;
-                    return default;
-                }
-                if (gcd)
-                {
-                    var ogi = Target("Ogi Namikiri","Kaeshi: Namikiri");
+                    waitingOnRepeat = false;
+                    ActionChoice planned = default;
+                    ActionChoice Checked(ulong on, string name, params string[] upgrades)
+                    {
+                        if (!preview) return Ready(m, on, name, upgrades);
+                        var candidate = Resolve(m, name, upgrades);
+                        return candidate.IsValid && m->GetActionStatus(ActionType.Action, candidate.Id, on, false) == 0
+                            ? candidate with { Target = on } : default;
+                    }
+                    ActionChoice To(string name, params string[] upgrades) => Checked(enemy, name, upgrades);
+                    ActionChoice Centered(string name, params string[] upgrades) => Checked(Self, name, upgrades);
+                    ActionChoice SamAoeFinisher() => First(Centered(samAoeFinisher),
+                        Centered(samAoeFinisher == "Oka" ? "Mangetsu" : "Oka"));
+                    ActionChoice SamuraiSingleMeikyo()
+                    {
+                        foreach (var finisher in XaiverSamuraiQuickPolicy.MeikyoFinisherOrder(actor.Level, sam.HasGetsu,
+                            sam.HasKa, sam.HasSetsu, fugetsu, fuka, EnemyArc()))
+                            if (To(finisher) is { IsValid: true } ready) return ready;
+                        return default;
+                    }
+                    var ogi = To("Ogi Namikiri","Kaeshi: Namikiri");
                     var sen = samSen;
                     var repeat = default(ActionChoice);
                     if (kaeshiForm.IsValid && kaeshiShape != XaiverMeleeFinisherTarget.None)
                     {
                         var on = kaeshiShape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
-                        if (m->GetActionStatus(ActionType.Action, kaeshiForm.Id, on) == 0)
+                        if (m->GetActionStatus(ActionType.Action, kaeshiForm.Id, on, !preview) == 0)
                             repeat = kaeshiForm with { Target = on };
                     }
                     var ogiRepeat = ogi.Name == "Kaeshi: Namikiri" ? ogi : default;
@@ -1372,35 +1384,41 @@ internal sealed class MeleeAutoRotation : IRotation
                     };
                     if (!ogiRepeatForm && repeat.IsValid &&
                         XaiverSamuraiQuickPolicy.CanDelayRepeatForCombo(samQuick, comboExpiring, grantsNewSen, repeatSeconds, samGcd))
-                        action = Prev("Jinpu") ? Target("Gekko") : Target("Kasha");
-                    if (!action.IsValid)
-                        action = samQuick.Has(XaiverSamuraiQuickOption.ImmediateRepeat)
+                        planned = Prev("Jinpu") ? To("Gekko") : To("Kasha");
+                    if (!planned.IsValid)
+                        planned = samQuick.Has(XaiverSamuraiQuickOption.ImmediateRepeat)
                             ? First(ogiRepeat, repeat) : First(repeat, ogiRepeat);
 
-                    if (pendingRepeat && !action.IsValid)
+                    if (pendingRepeat && !planned.IsValid)
                     {
                         // Native action morph/readiness may arrive after the status or the last GCD.
-                        if (samuraiRepeatWaitAt < 0) samuraiRepeatWaitAt = now;
-                        if (now - samuraiRepeatWaitAt < XaiverSamuraiQuickPolicy.RepeatMorphGraceMilliseconds) return;
+                        // A read-only positional preview never starts or advances the live grace period.
+                        if (!preview && samuraiRepeatWaitAt < 0) samuraiRepeatWaitAt = now;
+                        if (samuraiRepeatWaitAt < 0 ||
+                            now - samuraiRepeatWaitAt < XaiverSamuraiQuickPolicy.RepeatMorphGraceMilliseconds)
+                        {
+                            waitingOnRepeat = true;
+                            return default;
+                        }
                     }
-                    if (!action.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area, pendingRepeat,
+                    if (!planned.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area, pendingRepeat,
                             grantsNewSen && nativeComboFinisher, m->Combo.Timer, Remaining(2959), samGcd))
-                        action = Prev("Jinpu") ? Target("Gekko") : Target("Kasha");
-                    if (!action.IsValid && !higanbanaPending &&
+                        planned = Prev("Jinpu") ? To("Gekko") : To("Kasha");
+                    if (!planned.IsValid && !higanbanaPending &&
                         XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
                             sen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
                     {
-                        var flower = Target("Iaijutsu","Higanbana");
-                        if (flower.Name == "Higanbana") action = flower;
+                        var flower = To("Iaijutsu","Higanbana");
+                        if (flower.Name == "Higanbana") planned = flower;
                     }
 
                     var startOgi = !pendingRepeat && ogi.Name == "Ogi Namikiri" &&
                         XaiverMeleeLivePolicy.CanStartSamuraiOgi(Remaining(2959), maintainedFugetsu, maintainedFuka)
                         ? ogi : default;
                     var preferAoeIaijutsu = area && sen == 2 && samQuick.Has(XaiverSamuraiQuickOption.AoeQuickIaijutsu)
-                        && (Remaining(2959) == 0 || Remaining(2959) > baseCycle + .25f);
-                    if (!action.IsValid && !preferAoeIaijutsu) action = startOgi;
-                    if (!action.IsValid && !pendingRepeat && (sen == 3 || (area && sen == 2)))
+                        && (Remaining(2959) == 0 || Remaining(2959) > .25f);
+                    if (!planned.IsValid && !preferAoeIaijutsu) planned = startOgi;
+                    if (!planned.IsValid && !pendingRepeat && (sen == 3 || (area && sen == 2)))
                     {
                         var iaijutsu = Resolve(m, "Iaijutsu",
                             ["Midare Setsugekka", "Tendo Setsugekka", "Tenka Goken", "Tendo Goken"]);
@@ -1409,28 +1427,39 @@ internal sealed class MeleeAutoRotation : IRotation
                         {
                             var on = shape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
                             // A teaching lookahead may waive only the observed shared GCD.
-                            // Exact native morph, target, action switches and live readiness stay unchanged.
-                            if (XaiverTeachingForecast.Ready(m, iaijutsu.Id, on) ||
+                            // Exact native morph, target, action switches and all non-recast checks are enforced.
+                            if (preview ? m->GetActionStatus(ActionType.Action, iaijutsu.Id, on, false) == 0 :
+                                XaiverTeachingForecast.Ready(m, iaijutsu.Id, on) ||
                                 m->GetActionStatus(ActionType.Action, iaijutsu.Id, on) == 0)
-                                action = iaijutsu with { Target = on };
+                                planned = iaijutsu with { Target = on };
                         }
                     }
-                    if (!action.IsValid) action = startOgi;
-                    if (!action.IsValid && meikyoActive)
-                        action = First(area ? SamAoeFinisher() : default, SamuraiSingleMeikyo(preview: false));
-                    if (!action.IsValid && area && Known("Fuga"))
-                        action = Prev("Fuga","Fuko") && (Known("Mangetsu") || Known("Oka"))
+                    if (!planned.IsValid) planned = startOgi;
+                    if (!planned.IsValid && meikyoActive)
+                        planned = First(area ? SamAoeFinisher() : default, SamuraiSingleMeikyo());
+                    if (!planned.IsValid && area && Known("Fuga"))
+                        planned = Prev("Fuga","Fuko") && (Known("Mangetsu") || Known("Oka"))
                             ? SamAoeFinisher()
-                            : First(Target("Fuga"), Around("Fuga","Fuko"));
-                    if (!action.IsValid)
+                            : First(To("Fuga"), Centered("Fuga","Fuko"));
+                    if (!planned.IsValid)
                     {
-                        if (Prev("Jinpu") && Known("Gekko")) action = Target("Gekko");
-                        else if (Prev("Shifu") && Known("Kasha")) action = Target("Kasha");
+                        if (Prev("Jinpu") && Known("Gekko")) planned = To("Gekko");
+                        else if (Prev("Shifu") && Known("Kasha")) planned = To("Kasha");
                         else if (Prev("Hakaze","Gyofu"))
-                            action = First(fugetsu == 0 ? Target("Jinpu") : default, fuka == 0 ? Target("Shifu") : default,
-                                !sam.HasGetsu ? Target("Jinpu") : default,
-                                !sam.HasKa ? Target("Shifu") : default, !sam.HasSetsu ? Target("Yukikaze") : default, Target("Jinpu"));
-                        else action = Target(firstName,"Gyofu");
+                            planned = First(fugetsu == 0 ? To("Jinpu") : default, fuka == 0 ? To("Shifu") : default,
+                                !sam.HasGetsu ? To("Jinpu") : default,
+                                !sam.HasKa ? To("Shifu") : default, !sam.HasSetsu ? To("Yukikaze") : default, To("Jinpu"));
+                        else planned = To(firstName,"Gyofu");
+                    }
+                    return planned;
+                }
+                if (gcd)
+                {
+                    action = SelectSamuraiGcd(preview: false, out var waitingOnRepeat);
+                    if (waitingOnRepeat)
+                    {
+                        PreviewPosition(default, blocked: true);
+                        return;
                     }
                 }
                 else
@@ -1438,18 +1467,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     bool comboFinisherNext = area && Known("Fuga")
                         ? Prev("Fuga","Fuko") && (Enabled("Mangetsu") || Enabled("Oka"))
                         : Prev("Jinpu") && Enabled("Gekko") || Prev("Shifu") && Enabled("Kasha");
-                    // Don't guess a combo GCD ahead of a measured Iaijutsu/Kaeshi/Ogi priority.
-                    var samIaijutsuAhead = pendingRepeat || samSen >= 3 ||
-                        !higanbanaPending && XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
-                            samSen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd) ||
-                        (Enabled("Ogi Namikiri") && Remaining(2959) > 0) ||
-                        Resolve(m, "Ogi Namikiri", ["Kaeshi: Namikiri"]).Name == "Kaeshi: Namikiri" ||
-                        Resolve(m, "Tsubame-gaeshi", ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka",
-                            "Kaeshi: Goken","Tendo Kaeshi Goken"]).Name is ("Kaeshi: Setsugekka" or "Tendo Kaeshi Setsugekka");
-                    var samNext = area || samIaijutsuAhead ? default :
-                        meikyoActive ? SamuraiSingleMeikyo(preview: true) :
-                        Prev("Jinpu") ? Resolve(m, "Gekko", []) :
-                        Prev("Shifu") ? Resolve(m, "Kasha", []) : default;
+                    var previewPosition = Plugin.WantsPositionalForecast(job);
+                    var blockedPosition = false;
+                    var samNext = previewPosition || Plugin.UseTrueNorthForPositionals
+                        ? SelectSamuraiGcd(preview: true, out blockedPosition) : default;
+                    if (previewPosition) PreviewPosition(samNext, blocked: blockedPosition);
                     var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;

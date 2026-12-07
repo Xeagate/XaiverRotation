@@ -11,14 +11,14 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertIn("samuraiHiganbanaTarget == enemy", SAM)
         self.assertIn("prepareHiganbanaSen ? meikyo : default", SAM)
         self.assertIn("XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,", SAM)
-        self.assertIn('if (flower.Name == "Higanbana") action = flower;', SAM)
+        self.assertIn('if (flower.Name == "Higanbana") planned = flower;', SAM)
 
     def test_repeat_protection_precedes_higanbana_and_new_iaijutsu(self):
         self.assertIn("XaiverSamuraiQuickPolicy.ProtectRepeat(", SAM)
         self.assertIn("RepeatMorphGraceMilliseconds", SAM)
-        self.assertLess(SAM.index("if (pendingRepeat && !action.IsValid)"),
-                        SAM.index('var flower = Target("Iaijutsu","Higanbana")'))
-        self.assertIn("if (!action.IsValid && !pendingRepeat && (sen == 3", SAM)
+        self.assertLess(SAM.index("if (pendingRepeat && !planned.IsValid)"),
+                        SAM.index('var flower = To("Iaijutsu","Higanbana")'))
+        self.assertIn("if (!planned.IsValid && !pendingRepeat && (sen == 3", SAM)
         self.assertIn("!pendingRepeat && ogi.Name", SAM)
 
     def test_enpi_keeps_gcd_running_with_high_kenki_when_no_melee_spend_is_available(self):
@@ -35,7 +35,7 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertNotIn("Submit(m,", opener)
 
     def test_snow_moon_flower_teaching_preserves_the_exact_native_form(self):
-        finisher = SAM.split('var iaijutsu = Resolve(m, "Iaijutsu",', 1)[1].split("action = startOgi;", 1)[0]
+        finisher = SAM.split('var iaijutsu = Resolve(m, "Iaijutsu",', 1)[1].split("planned = startOgi;", 1)[0]
         self.assertIn('"Midare Setsugekka", "Tendo Setsugekka"', finisher)
         self.assertIn("ForIaijutsu(iaijutsu.Name, sen, area)", finisher)
         self.assertIn("XaiverTeachingForecast.Ready(m, iaijutsu.Id, on)", finisher)
