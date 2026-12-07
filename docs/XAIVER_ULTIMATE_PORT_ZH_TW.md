@@ -37,3 +37,5 @@
 第一階段的原版 `P1Plumes` 已從釘住版 `BossMod/Modules/Stormblood/Ultimate/UWU/P1Plumes.cs` 原樣擷取（上游整檔 SHA256：`f799dc74b5c1d96d9f95b69b1dd7b16e1a96f8a00011bb96910e38f4a43f05d2`）。隔離回放驗證三類羽毛出現、移除與標示，Spiny 的副坦分工及 15% 血量／兩層 Thermal Low 判定，以及 Satin 在預估睡眠前五秒內提高優先順序。測試只記錄上游提示，不切換遊戲目標、執行技能或接上即時事件。本輪不含同檔的 `P1Friction`、`P1SpinyShield`、後續羽毛機制及整場時間軸。
 
 同一上游檔案的 `P1SpinyShield` 已原樣保存並通過隔離回放。核對 Gigastorm 預告與實際護罩位置、Thermal Low／High 狀態、三個指定槽位依序進場、兩秒延遲及護罩消失後清除提示。回放只接收測試事件並記錄畫面／區域描述；同檔的 `P1Friction` 與完整時間軸仍未接入。上游原註記保留：部分清除用固定延遲估計，可能偏早，國際服實測前不視為已驗收。
+
+第一階段 `P1Friction` 與原版 `StackWithCastTargets`／`CastStackSpread` 已納入隔離回放。共用類別只調整可見性，來源為釘住版 `BossMod/Components/StackSpread.cs`（整檔 SHA256：`dfa026fe59432c1e35d1344ef6fe3f00415447f9d5e16838a9bccbcec5531058`）。已驗證真實讀條目標資料進入及結束、護罩生成後才給站位提示、被點名者的範圍與期限，以及護罩消失後撤回提示。一般隊員只驗證交給上游共用邏輯的分支，隔離宿主未實作完整 `UniformStackSpread`、隊伍尋路或遊戲時間軸。

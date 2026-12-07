@@ -9,7 +9,7 @@ internal static class SuppressionReplay
         var host = new BossModule(clock);
         var west = new Actor((uint)OID.GarudaSister, new(100, 100));
         var east = new Actor((uint)OID.GarudaSister, new(160, 100));
-        host.ObservedEnemies.AddRange([west, east, new Actor((uint)OID.Garuda, new(101, 100))]);
+        host.ObserveEnemy([west, east, new Actor((uint)OID.Garuda, new(101, 100))]);
         var marked = new Actor(0, new(115, 100)) { InstanceID = 501, Role = Role.Healer };
         var wrongSide = new Actor(0, new(99, 100)) { InstanceID = 502, Role = Role.Melee };
         var near = new Actor(0, new(103, 102)) { InstanceID = 503, Role = Role.Melee };

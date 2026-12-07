@@ -29,7 +29,7 @@ namespace BossMod
     internal readonly record struct ReplayTether(uint ID);
     internal readonly record struct ActionID(uint ID);
     internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default,
-        float Rotation = default, Vector3 Location = default);
+        float Rotation = default, Vector3 Location = default, ulong TargetID = default);
     internal readonly record struct ActorCastEvent(ActionID Action);
     internal sealed class ReplayClock
     {
@@ -52,6 +52,8 @@ namespace BossMod
         protected ReplayArena Arena => Module.Arena;
         protected ReplayRaid Raid => Module.Raid;
         public virtual void Update() { }
+        public virtual void OnCastStarted(Actor caster, ActorCastInfo spell) { }
+        public virtual void OnCastFinished(Actor caster, ActorCastInfo spell) { }
         public virtual void OnEventCast(Actor caster, ActorCastEvent spell) { }
         public virtual void OnStatusGain(Actor actor, ref ActorStatus status) { }
         public virtual void AddHints(int slot, Actor actor, TextHints hints) { }
@@ -66,8 +68,27 @@ namespace BossMod
     {
         public ReplayClock WorldState { get; } = clock;
         public DateTime CastFinishAt(ActorCastInfo spell) => spell.FinishAt;
-        public List<Actor> ObservedEnemies { get; } = [];
-        public List<Actor> Enemies(uint oid) => ObservedEnemies.Where(a => a.OID == oid).ToList();
+        private readonly List<Actor> observedEnemies = [];
+        private readonly Dictionary<uint, List<Actor>> enemiesByOid = [];
+        public List<Actor> Enemies(uint oid)
+        {
+            if (!enemiesByOid.TryGetValue(oid, out var matching))
+                enemiesByOid[oid] = matching = observedEnemies.Where(a => a.OID == oid).ToList();
+            return matching;
+        }
+        public void ObserveEnemy(params Actor[] actors)
+        {
+            foreach (var actor in actors)
+            {
+                observedEnemies.Add(actor);
+                if (enemiesByOid.TryGetValue(actor.OID, out var matching)) matching.Add(actor);
+            }
+        }
+        public void ForgetEnemy(Actor actor)
+        {
+            observedEnemies.Remove(actor);
+            if (enemiesByOid.TryGetValue(actor.OID, out var matching)) matching.Remove(actor);
+        }
         public ReplayRaid Raid { get; } = new();
         public Actor PrimaryActor { get; init; } = new(0, Vector2.Zero);
         public ReplayArena Arena { get; } = new();
@@ -118,6 +139,7 @@ namespace BossMod
     internal readonly record struct SDInvertedCircle(Vector2 Center, float Radius);
     internal sealed class AIHints
     {
+        public List<(int Slot, Actor Actor, int ActiveStacks)> BaseStackHintCalls { get; } = [];
         public List<(SDInvertedCircle Zone, DateTime Activation)> Zones { get; } = [];
         public void AddForbiddenZone(SDInvertedCircle zone, DateTime activation) => Zones.Add((zone, activation));
         public List<(object Zone, DateTime Activation)> ShapeDescriptors { get; } = [];

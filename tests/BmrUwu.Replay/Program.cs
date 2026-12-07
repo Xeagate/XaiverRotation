@@ -89,7 +89,7 @@ feathers.OnCastFinished(unrelatedHelper, secondFeather);
 Check(!feathers.CastsActive, "The final completion clears the remaining puddle.");
 featherHelper.CastInfo = firstFeather;
 unrelatedHelper.CastInfo = new ActorCastInfo(wheel, firstFeather.FinishAt, original);
-feathersHost.ObservedEnemies.AddRange([featherHelper, unrelatedHelper]);
+feathersHost.ObserveEnemy([featherHelper, unrelatedHelper]);
 var late = new P1FeatherRain(feathersHost);
 Check(late.CastsActive && !late.CastsPredicted && late.ActiveAOEs(0, firstPlayer).Length == 1,
     "A module attached mid-cast only loads observed matching helper casts, not predicted markers.");
@@ -136,7 +136,7 @@ var sisterClock = new ReplayClock { Now = start.AddSeconds(15) };
 var sisterHost = new BossModule(sisterClock);
 var eastSister = new Actor((uint)OID.GarudaSister, new(111, 100)) { InstanceID = 1002 };
 var westSister = new Actor((uint)OID.GarudaSister, new(89, 100)) { InstanceID = 1001 };
-sisterHost.ObservedEnemies.AddRange([eastSister, new Actor((uint)OID.Garuda, new(100, 100)), westSister]);
+sisterHost.ObserveEnemy([eastSister, new Actor((uint)OID.Garuda, new(100, 100)), westSister]);
 var eastPlayer = new Actor(0, new(110, 100)) { Role = Role.Melee };
 var westTank = new Actor(0, new(90, 100)) { Role = Role.Tank };
 var spareTank = new Actor(0, new(102, 100)) { Role = Role.Tank };
@@ -210,3 +210,6 @@ Console.WriteLine("PASS: original BMR UWU P1 Plumes, add lifecycle, Spiny eligib
 
 SpinyShieldReplay.Run(Check);
 Console.WriteLine("PASS: original BMR UWU Spiny Shield, provisional and observed bubble, slot order, timers, and reset.");
+
+FrictionReplay.Run(Check);
+Console.WriteLine("PASS: original BMR UWU Friction, shared cast target lifecycle, and shield-adjacent positioning.");

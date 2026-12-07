@@ -14,5 +14,7 @@
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1GreatWhirlwind.cs" Link="Upstream/P1GreatWhirlwind.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1Plumes.cs" Link="Upstream/P1Plumes.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1SpinyShield.cs" Link="Upstream/P1SpinyShield.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1Friction.cs" Link="Upstream/P1Friction.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UWU/StackWithCastTargets.cs" Link="Upstream/StackWithCastTargets.cs" />
   </ItemGroup>
 </Project>
