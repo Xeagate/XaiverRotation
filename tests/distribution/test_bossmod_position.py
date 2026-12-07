@@ -70,7 +70,7 @@ class BossModPositionTests(unittest.TestCase):
         plugin = (SRC / "Plugin.cs").read_text()
         fallback = plugin.split("var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow);", 1)[1]
         self.assertIn("need = XaiverPositional.ForAction(comboSkill)", fallback)
-        self.assertIn("AllowsSkill(comboRow)", fallback)
+        self.assertIn("AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow)", fallback)
 
 
     def test_dragon_ninja_viper_native_positional_recovery_retains_movement_guards(self):

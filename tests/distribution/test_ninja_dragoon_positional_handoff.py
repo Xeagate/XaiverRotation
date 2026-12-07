@@ -27,7 +27,7 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         dragoon = recover.split("// As with DRG", 1)[0]
         self.assertIn("!verified", dragoon)
         self.assertIn("ReadVerifiedDragoonPositional(actor, target, out var comboRow)", dragoon)
-        self.assertIn("AllowsSkill(comboRow)", dragoon)
+        self.assertIn("AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow)", dragoon)
         self.assertNotIn("HasEffectivePositionalAreaRoute", dragoon)
         native = (PVE / "XaiverManualPositionalPreview.cs").read_text()
         reader = native.split("string? ReadVerifiedDragoonPositional", 1)[1].split("string? Read(", 1)[0]

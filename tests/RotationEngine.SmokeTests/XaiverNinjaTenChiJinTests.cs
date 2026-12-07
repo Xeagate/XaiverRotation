@@ -181,6 +181,17 @@ internal static class XaiverNinjaTenChiJinTests
             !XaiverNinjaBurstPolicy.HasNativeSequenceMorph(2260, 2259, 2261, 18879))
             throw new Exception("Verified Ninjutsu and TCJ morphs inhibit positional movement even before native statuses arrive.");
 
+        var nextTcjIsStillMorphed = XaiverNinjaBurstPolicy.HasNativeTenChiJinMorph(0, Tcj.Raiton, 0);
+        var stitched = XaiverNinjaBurstPolicy.KeepAcceptedTenChiJinStage(true, Tcj.FumaTen, 850, nextTcjIsStillMorphed)
+            ? Tcj.FumaTen : 0u;
+        if (Tcj.Next(0, Tcj.Raiton, 0, false, stitched) != Tcj.Raiton ||
+            Tcj.Next(0, Tcj.Raiton, 0, false, 0) != 0 ||
+            XaiverNinjaBurstPolicy.KeepAcceptedTenChiJinStage(false, Tcj.FumaTen, 850, true) ||
+            XaiverNinjaBurstPolicy.KeepAcceptedTenChiJinStage(true, Tcj.FumaTen, 850, false) ||
+            XaiverNinjaBurstPolicy.KeepAcceptedTenChiJinStage(true, Tcj.FumaTen, 1800, true) ||
+            XaiverNinjaBurstPolicy.KeepAcceptedTenChiJinStage(true, 2265, 850, true))
+            throw new Exception("A transient missing TCJ status must not stall the observed second stage, but recovery must be bounded.");
+
         var huton = XaiverMudraRoute.Huton;
         if (XaiverMeleeLivePolicy.MudraStarter(huton) != "Jin" ||
             XaiverMeleeLivePolicy.MudraSecond(huton) != "Chi" ||

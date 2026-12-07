@@ -881,6 +881,10 @@ public sealed class Plugin : IDalamudPlugin
                 var hint = (autoRotation.IsEnabled ? PositionalHint : ManualPositionalHint).Read(job, targetId, now);
                 var verified = !autoRotation.IsEnabled || PositionalHint.HasVerifiedDecision(job, targetId, now);
                 var need = verified ? hint?.Required ?? XaiverPositionalNeed.None : XaiverPositionalNeed.None;
+                // Manual UI hints remain advisory. For these two jobs only, movement
+                // independently confirms the enabled, native-ready positional action.
+                if (!autoRotation.IsEnabled && job is (20 or 34))
+                    need = XaiverPositional.ForAction(XaiverVerifiedMonkSamuraiPositionals.Read(actor, target));
                 // If the live controller hasn't proposed a weapon skill yet, an exact native
                 // job decision can offer movement earlier. The display-only heuristic is never used.
                 if (sameTarget && autoRotation.IsEnabled && !verified &&
@@ -896,7 +900,7 @@ public sealed class Plugin : IDalamudPlugin
                     need == XaiverPositionalNeed.None)
                 {
                     var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow);
-                    if (comboRow != 0 && AllowsSkill(comboRow))
+                    if (comboRow != 0 && AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow))
                         need = XaiverPositional.ForAction(comboSkill);
                 }
 
