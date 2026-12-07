@@ -95,7 +95,6 @@ internal sealed class MeleeAutoRotation : IRotation
     private int reaperReapedAtStack, reaperSpentAtStack;
     private int reaperWeaveAcceptedAtStack;
     private bool reaperSacrificiumAccepted;
-    private long reaperRecoveryRetryAt;
     private long reaperVoidWaitAt, reaperEntryPendingUntil;
     private long samuraiRepeatWaitAt = -1;
     private long samuraiHiganbanaPendingUntil;
@@ -205,7 +204,6 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperReapedAtStack = reaperSpentAtStack = 0;
         reaperWeaveAcceptedAtStack = 0;
         reaperSacrificiumAccepted = false;
-        reaperRecoveryRetryAt = 0;
         reaperVoidWaitAt = reaperEntryPendingUntil = 0;
         samuraiRepeatWaitAt = -1;
         samuraiHiganbanaPendingUntil = 0;
@@ -458,6 +456,8 @@ internal sealed class MeleeAutoRotation : IRotation
         bool recentWeaponskill = lastWeaponskillId != 0 && now - lastWeaponskillAt <= 4000;
         float? viperMeasuredCycle = null;
         var reaperObservedCycle = reaperTiming && !gcd ? baseCycle : float.NaN;
+        var recentReaping = reaperTiming && recentWeaponskill && XaiverReaperPolicy.IsReaping(lastWeaponskill);
+        var nativeReapingRemaining = float.NaN;
         var recentNinjutsu = ninjaTiming && recentWeaponskill && now - lastWeaponskillAt <= 1900 &&
             XaiverNinjaBurstPolicy.IsNinjutsuGcd(lastWeaponskillId);
         if (recentWeaponskill && (recentNinjutsu || XaiverMeleeLivePolicy.HasMeleeSpecialRecast(job, lastWeaponskill)) &&
@@ -475,8 +475,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 remaining = recentNinjutsu && time <= 1.75f ? extra : Math.Max(remaining, extra);
                 if (viperTiming) viperMeasuredCycle = time;
                 if (reaperTiming) reaperObservedCycle = time;
+                if (recentReaping) nativeReapingRemaining = extra;
             }
         }
+        if (recentReaping && !gcd)
+            remaining = XaiverReaperPolicy.ReapingWeaveRemaining(remaining, nativeReapingRemaining, now - lastWeaponskillAt);
         remaining = XaiverTeachingForecast.WeaveRemaining(remaining, m->AnimationLock);
         var weaveLock = XaiverTeachingForecast.WeaveLock(m->AnimationLock);
         if (gcd || remaining > lastRemaining + 0.15f) weavesUsed = 0;
@@ -490,26 +493,6 @@ internal sealed class MeleeAutoRotation : IRotation
         var pairedViperWeave = !gcd && viperTiming && XaiverViperTiming.CanUseTwinWeave(
             observedViperStage, recentWeaponskill ? lastWeaponskill : null, viperMeasuredCycle,
             viperLastWeaponskillTarget == enemy, weavesUsed, remaining, weaveLock);
-        bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock);
-        if (!gcd && !weave && !pairedViperWeave)
-        {
-            ForecastPosition(m, actor, target, now);
-            return;
-        }
-
-        if (weave && (!viperTiming || observedViperStage == 0) &&
-            XaiverJobUtilityWeave.FindInterrupt(m, actor, target) is { } crowdControl)
-        {
-            if (Submit(m, new(crowdControl.Row, crowdControl.Target, crowdControl.Name), XaiverWeaveBudget.RetryMilliseconds))
-            {
-                weavesUsed++;
-                if (observedReaper is not null && observedReaper.LemureShroud > 0)
-                    reaperWeaveAcceptedAtStack = observedReaper.LemureShroud;
-                return;
-            }
-            if (Plugin.IsTraining) return;
-        }
-
         // Locked mudra / Ten Chi Jin sequences have already returned; reserve short-cycle windows for their rotation.
         var reaperGauge = observedReaper;
         var reaperStackAtDecision = reaperGauge?.LemureShroud ?? 0;
@@ -523,8 +506,32 @@ internal sealed class MeleeAutoRotation : IRotation
             reaperReapedAtStack = reaperSpentAtStack = 0;
             reaperWeaveAcceptedAtStack = 0;
             reaperSacrificiumAccepted = false;
-            reaperRecoveryRetryAt = 0;
         }
+        var waitingForShroudStack = recentReaping &&
+            XaiverReaperPolicy.WaitForReapConfirmation(reaperReapedAtStack, reaperStackAtDecision, now - lastWeaponskillAt);
+        bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock);
+        if (reaperInShroud)
+            weave = XaiverReaperPolicy.CanUseShroudWindow(gcd, reaperStackAtDecision, reaperWeaveAcceptedAtStack,
+                waitingForShroudStack, weavesUsed, remaining, weaveLock, shortGcd);
+        if (!gcd && !weave && !pairedViperWeave)
+        {
+            ForecastPosition(m, actor, target, now);
+            return;
+        }
+
+        if (weave && (!viperTiming || observedViperStage == 0) &&
+            XaiverJobUtilityWeave.FindInterrupt(m, actor, target) is { } crowdControl)
+        {
+            if (Submit(m, new(crowdControl.Row, crowdControl.Target, crowdControl.Name), XaiverWeaveBudget.RetryMilliseconds))
+            {
+                weavesUsed++;
+                if (reaperInShroud)
+                    reaperWeaveAcceptedAtStack = reaperStackAtDecision;
+                return;
+            }
+            if (Plugin.IsTraining) return;
+        }
+
         if (weave && !shortGcd && !reaperInShroud && observedViperStage == 0 &&
             XaiverJobUtilityWeave.Find(m, actor, target, considerInterrupt: false) is { } utility)
         {
@@ -582,7 +589,6 @@ internal sealed class MeleeAutoRotation : IRotation
 
         ActionChoice action = default;
         var selectedTcjArea = false;
-        var reaperLateWeave = false;
         var ninjaNinkiAtDecision = 0;
         switch (job)
         {
@@ -1490,28 +1496,6 @@ internal sealed class MeleeAutoRotation : IRotation
                     (!designCanRefresh || design > 0) && Remaining(XaiverReaperPolicy.ArcaneCircle) <= 0
                         ? Around("Arcane Circle") : default;
 
-                var waitingForShroudStack = recentWeaponskill && XaiverReaperPolicy.IsReaping(lastWeaponskill) &&
-                    XaiverReaperPolicy.WaitForReapConfirmation(reaperReapedAtStack, reaper.LemureShroud, now - lastWeaponskillAt);
-                ActionChoice RecoverShroudWeave(bool communioReady)
-                {
-                    if (now < reaperRecoveryRetryAt || reaper.LemureShroud is < 1 or > 4 ||
-                        reaperWeaveAcceptedAtStack == reaper.LemureShroud) return default;
-                    var candidate = ShroudVoidSpender();
-                    if (!XaiverReaperPolicy.CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,
-                            reaperWeaveAcceptedAtStack, candidate.IsValid))
-                    {
-                        candidate = ShroudSacrificium();
-                        if (!XaiverReaperPolicy.CanRecoverSacrificium(reaper.LemureShroud, enshroudSeconds,
-                                reaperWeaveAcceptedAtStack, candidate.IsValid, owesVoid, communioReady))
-                            return default;
-                    }
-                    // Recover at most one native-ready oGCD in an unused slot while there's time.
-                    // Arcane never clips here; Sacrificium never pushes back a castable Communio.
-                    reaperLateWeave = true;
-                    reaperRecoveryRetryAt = now + XaiverReaperPolicy.ShroudRecoveryRetryMilliseconds;
-                    return candidate;
-                }
-
                 if (gcd)
                 {
                     var refresh = near && designCanRefresh ? First(Area("Whorl of Death"), Target("Shadow of Death")) : default;
@@ -1523,16 +1507,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         var communio = reaper.LemureShroud == 1 ? Target("Communio") : default;
                         var communioReady = communio.IsValid && (reaperMovement.CommunioStationary(now) ||
                             ActionManager.GetAdjustedCastTime(ActionType.Action, communio.Id) == 0);
-                        action = RecoverShroudWeave(communioReady);
-                        if (action.IsValid) break;
-                        if (reaperVoidWaitStack != reaper.LemureShroud)
-                        {
-                            reaperVoidWaitStack = reaper.LemureShroud;
-                            reaperVoidWaitAt = now;
-                        }
-                        if (XaiverReaperPolicy.WaitForVoidRefresh(owesVoid,
-                                reaperWeaveAcceptedAtStack != reaper.LemureShroud,
-                                enshroudSeconds, now - reaperVoidWaitAt)) return;
+                        // The next planned GCD gets the slot once ready; do not poll for a late oGCD.
                         if (reaper.LemureShroud == 1)
                         {
                             if (communioReady)
@@ -1623,7 +1598,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         var holdSacrificium = !reaperNo120 && reaper.LemureShroud == 5 &&
                             CooldownLeft("Arcane Circle") is > 0 and <= 2.5f;
                         var reserveVoid = XaiverReaperPolicy.WaitForVoidRefresh(owesVoid,
-                            reaperWeaveAcceptedAtStack != reaper.LemureShroud, enshroudSeconds, now - reaperVoidWaitAt);
+                            enshroudSeconds, now - reaperVoidWaitAt);
                         action = XaiverReaperPolicy.ShroudWeave(reaper.LemureShroud, voidSpender.IsValid,
                             reserveVoid, arcaneCircle.IsValid, sacrificium.IsValid, holdSacrificium) switch
                         {
@@ -1913,7 +1888,7 @@ internal sealed class MeleeAutoRotation : IRotation
             action = fallback;
         }
         if (gcd) PreviewPosition(action);
-        if (gcd && action.IsValid && !reaperLateWeave)
+        if (gcd && action.IsValid)
         {
             var need = XaiverPositional.ForAction(action.Name);
             if (need != XaiverPositionalNeed.None && Plugin.BossModPositionRequested(job, enemy) &&
@@ -1946,14 +1921,14 @@ internal sealed class MeleeAutoRotation : IRotation
                 ? (nativeWeave ? XaiverViperTiming.AfterAcceptedWeaveMilliseconds : XaiverViperTiming.AfterAcceptedMilliseconds) :
                 ninjaTiming ? XaiverNinjaBurstPolicy.AfterInputMilliseconds :
                 reaperTiming ? (reaperInShroud || action.Name == "Enshroud"
-                    ? (nativeWeave || reaperLateWeave ? XaiverReaperPolicy.AfterShroudWeaveMilliseconds
+                    ? (nativeWeave ? XaiverReaperPolicy.AfterShroudWeaveMilliseconds
                         : XaiverReaperPolicy.AfterShroudGcdMilliseconds)
                     : XaiverReaperPolicy.AfterAcceptedMilliseconds) :
                 monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds :
                 weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds))
         {
             if (nativeWeave) weavesUsed++;
-            else if (gcd && !reaperLateWeave)
+            else if (gcd)
             {
                 Plugin.PositionalHint.Clear();
                 weavesUsed = 0;
@@ -1974,12 +1949,12 @@ internal sealed class MeleeAutoRotation : IRotation
             if (reaperTiming && action.Name == "Enshroud") reaperEntryPendingUntil = now + 750;
             if (reaperInShroud && XaiverReaperPolicy.IsVoidSpender(action.Name))
                 reaperSpentAtStack = reaperStackAtDecision;
-            if (reaperInShroud && (nativeWeave || reaperLateWeave))
+            if (reaperInShroud && nativeWeave)
             {
                 reaperWeaveAcceptedAtStack = reaperStackAtDecision;
                 if (action.Name == "Sacrificium") reaperSacrificiumAccepted = true;
             }
-            if (gcd && !reaperLateWeave)
+            if (gcd)
             {
                 if (reaperInShroud && XaiverReaperPolicy.IsReaping(action.Name))
                     reaperReapedAtStack = reaperStackAtDecision;

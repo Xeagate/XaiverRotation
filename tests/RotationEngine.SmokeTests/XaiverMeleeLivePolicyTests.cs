@@ -130,7 +130,7 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.HoldForHarvest(true, true, true, true))
             throw new Exception("RPR must not overlap Harvest with Bloodsown, Ideal Host or Perfectio staging.");
         if (!XaiverReaperPolicy.UseSingleWeave(1.5f, "Cross Reaping") ||
-            XaiverReaperPolicy.UseSingleWeave(2.5f, "Cross Reaping") ||
+            !XaiverReaperPolicy.UseSingleWeave(2.5f, "Cross Reaping") ||
             !XaiverReaperPolicy.UseSingleWeave(float.NaN, "Grim Reaping") ||
             XaiverReaperPolicy.UseSingleWeave(2.5f, "Communio") ||
             !XaiverReaperPolicy.PreserveLastLemure(true, 6) ||
@@ -374,19 +374,7 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.ReapingLane(false, true, true, false, "Void Reaping", 5, 4) != 0 ||
             !XaiverReaperPolicy.WaitForReapConfirmation(4, 4, 750) ||
             XaiverReaperPolicy.WaitForReapConfirmation(4, 3, 750) ||
-            XaiverReaperPolicy.WaitForReapConfirmation(4, 4, 751) ||
-            !XaiverReaperPolicy.CanRecoverShroudWeave(3, 6.2f, 0, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(3, 6.19f, 0, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(3, 7, 3, true) ||
-            !XaiverReaperPolicy.CanRecoverShroudWeave(1, 3.2f, 3, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(1, 3.19f, 3, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 1, true) ||
-            !XaiverReaperPolicy.CanRecoverShroudWeave(2, 4.7f, 0, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(2, 4.69f, 0, true) ||
-            !XaiverReaperPolicy.CanRecoverShroudWeave(4, 7.7f, 0, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(4, 7.69f, 0, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(5, 15f, 0, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 0, false))
+            XaiverReaperPolicy.WaitForReapConfirmation(4, 4, 751))
             throw new Exception("Reaper must honor observed buffs, disabled skills and the last Communio window.");
 
         // The same 0GCD slot cannot be promised to a pending Void charge and a burst button.
@@ -401,15 +389,52 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.ShroudWeave(0, true, false, true, true, false) != XaiverReaperWeave.None)
             throw new Exception("Reaper must arbitrate one native-ready Shroud oGCD candidate, then release an unconfirmed slot.");
 
-        if (!XaiverReaperPolicy.CanRecoverSacrificium(4, 7.7f, 0, true, false, false) ||
-            !XaiverReaperPolicy.CanRecoverSacrificium(2, 4.7f, 0, true, false, false) ||
-            !XaiverReaperPolicy.CanRecoverSacrificium(1, 3.2f, 0, true, false, false) ||
-            XaiverReaperPolicy.CanRecoverSacrificium(1, 10, 0, true, false, true) ||
-            XaiverReaperPolicy.CanRecoverSacrificium(2, 8, 2, true, false, false) ||
-            XaiverReaperPolicy.CanRecoverSacrificium(2, 8, 0, true, true, false) ||
-            XaiverReaperPolicy.CanRecoverSacrificium(2, 4.6f, 0, true, false, false) ||
-            XaiverReaperPolicy.CanRecoverSacrificium(2, 8, 0, false, false, false))
-            throw new Exception("Sacrificium recovery must not compete with an accepted weave, an owed Void or a castable Communio.");
+        // Replay real 1.5 s Reaping against a longer generic recast. All
+        // contenders (including defensive interrupt) use the same occupied stack.
+        var nativeWindow = XaiverReaperPolicy.ReapingWeaveRemaining(1.9f, .90f, 600);
+        var tooLate = XaiverReaperPolicy.ReapingWeaveRemaining(1.8f, .80f, 700);
+        var fallbackLate = XaiverReaperPolicy.ReapingWeaveRemaining(1.8f, float.NaN, 700);
+        if (nativeWindow != .90f || tooLate != .80f || fallbackLate >= .87f ||
+            XaiverReaperPolicy.ReapingWeaveRemaining(.7f, .90f, 600) != .7f ||
+            !XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 0, nativeWindow, 0) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 0, tooLate, 0) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 0, fallbackLate, 0) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, true, 0, nativeWindow, 0) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 0, nativeWindow, .10f) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 3, 3, false, 0, 1.5f, 0) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 1, 1.5f, 0) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 0, 4, false, 0, 1.5f, 0) ||
+            !XaiverReaperPolicy.CanUseShroudWindow(false, 5, 0, false, 1, 1.5f, 0) ||
+            XaiverReaperPolicy.CanUseShroudWindow(false, 5, 0, false, 1, 1.5f, 0, shortGcd: true) ||
+            XaiverReaperPolicy.CanUseShroudWindow(true, 1, 4, false, 0, 1.5f, 0))
+            throw new Exception("A stale, consumed, locked or expired Reaping window must not admit an oGCD.");
+
+        var occupied = 0;
+        var spent = 0;
+        var expectedShroudWeaves = new[] { XaiverReaperWeave.Arcane, XaiverReaperWeave.Sacrificium,
+            XaiverReaperWeave.Void, XaiverReaperWeave.None, XaiverReaperWeave.Void };
+        for (var stack = 5; stack >= 1; stack--)
+        {
+            var pair = stack is 3 or 1;
+            var hasSac = stack >= 4;
+            if (!XaiverReaperPolicy.CanUseShroudWindow(false, stack, occupied, false, 0, nativeWindow, 0))
+                throw new Exception("Each new Lemure stack must provide its own legal window.");
+            if (pair)
+            {
+                var pending = XaiverReaperPolicy.OwesVoidSpender(stack, 1, spent, stack + 1);
+                var reserve = XaiverReaperPolicy.WaitForVoidRefresh(pending, 10, 15);
+                if (XaiverReaperPolicy.ShroudWeave(stack, false, reserve, false, true, false) != XaiverReaperWeave.None)
+                    throw new Exception("A predicted Void charge may reserve a window, but cannot spend.");
+            }
+            var action = XaiverReaperPolicy.ShroudWeave(stack, pair, false, stack == 5, hasSac, false);
+            if (action != expectedShroudWeaves[5 - stack])
+                throw new Exception("Shroud weave sequence must retain Arcane, Sacrificium, and both native Void pairs.");
+            if (pair) spent = stack;
+            if (action != XaiverReaperWeave.None) occupied = stack;
+            if (action != XaiverReaperWeave.None &&
+                XaiverReaperPolicy.CanUseShroudWindow(false, stack, occupied, false, 0, 1.5f, 0))
+                throw new Exception("A generic weave counter reset must not reopen an accepted Lemure stack.");
+        }
 
         // Replay two native Void pairs, including gauge propagation lag and duplicate suppression.
         for (var stack = 4; stack >= 1; stack--)
@@ -421,16 +446,15 @@ internal static class XaiverMeleeLivePolicyTests
                 throw new Exception("RPR Void charge debt must follow the confirmed current stack and clear on acceptance.");
         }
         if (XaiverReaperPolicy.OwesVoidSpender(0, 2, 0, 1) ||
-            !XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 119) ||
-            XaiverReaperPolicy.WaitForVoidRefresh(true, true, 4, 120) ||
-            XaiverReaperPolicy.WaitForVoidRefresh(true, false, 4, 100) ||
-            XaiverReaperPolicy.WaitForVoidRefresh(true, true, 2.6f, 100))
+            !XaiverReaperPolicy.WaitForVoidRefresh(true, 4, 119) ||
+            XaiverReaperPolicy.WaitForVoidRefresh(true, 4, 120) ||
+            XaiverReaperPolicy.WaitForVoidRefresh(false, 4, 100) ||
+            XaiverReaperPolicy.WaitForVoidRefresh(true, 2.6f, 100))
             throw new Exception("A missing, disabled or late spender must not stall or misfire the final weaponskill.");
 
         if (XaiverReaperPolicy.ShroudPollMilliseconds >= XaiverReaperPolicy.CandidatePollMilliseconds ||
             XaiverReaperPolicy.AfterShroudGcdMilliseconds >= XaiverReaperPolicy.AfterAcceptedMilliseconds ||
-            XaiverReaperPolicy.AfterShroudWeaveMilliseconds >= XaiverReaperPolicy.AfterShroudGcdMilliseconds ||
-            XaiverReaperPolicy.ShroudRecoveryRetryMilliseconds <= XaiverReaperPolicy.AfterShroudWeaveMilliseconds)
+            XaiverReaperPolicy.AfterShroudWeaveMilliseconds >= XaiverReaperPolicy.AfterShroudGcdMilliseconds)
             throw new Exception("Reaper shroud must observe changes sooner without removing retry pacing.");
         var shortStationary = new XaiverReaperMovementObservation();
         shortStationary.Observe(new System.Numerics.Vector3(1, 0, 0), 1000);

@@ -25,7 +25,6 @@ public static class XaiverReaperPolicy
     public const int ShroudPollMilliseconds = 8;
     public const int AfterShroudGcdMilliseconds = 36;
     public const int AfterShroudWeaveMilliseconds = 24;
-    public const int ShroudRecoveryRetryMilliseconds = 45;
     public const int VoidRefreshWaitMilliseconds = 120;
 
     // A known buff selects its enabled action even on the frame before it becomes
@@ -62,21 +61,17 @@ public static class XaiverReaperPolicy
         return arcaneReady ? XaiverReaperWeave.Arcane : XaiverReaperWeave.None;
     }
 
-    public static bool CanRecoverShroudWeave(int stack, float seconds, int acceptedAtStack, bool nativeWeaveReady) =>
-        nativeWeaveReady && acceptedAtStack != stack && float.IsFinite(seconds) &&
-        (stack switch
-        {
-            1 => seconds >= 3.2f, // preserve the Communio cast window
-            2 => seconds >= 4.7f, // a delayed verified pair can be recovered one stack later
-            3 => seconds >= 6.2f,
-            4 => seconds >= 7.7f,
-            _ => false,
-        });
+    // The generic starter's recast can outlive the short native Reaping recast.
+    // Under missing native data, the fallback only reduces an already-active window.
+    public static float ReapingWeaveRemaining(float remaining, float nativeRemaining, long elapsedMilliseconds) =>
+        Math.Min(remaining, float.IsFinite(nativeRemaining) && nativeRemaining > 0
+            ? nativeRemaining
+            : Math.Max(0f, 1.5f - elapsedMilliseconds / 1000f));
 
-    public static bool CanRecoverSacrificium(int stack, float seconds, int acceptedAtStack,
-        bool nativeSacrificiumReady, bool confirmedVoidOwed, bool communioReady) =>
-        (stack is 2 or 4 || stack == 1 && !communioReady) &&
-        !confirmedVoidOwed && CanRecoverShroudWeave(stack, seconds, acceptedAtStack, nativeSacrificiumReady);
+    public static bool CanUseShroudWindow(bool gcdReady, int stack, int occupiedStack,
+        bool gaugePending, int used, float remaining, float animationLock, bool shortGcd = false) =>
+        !gcdReady && stack is >= 1 and <= 5 && stack != occupiedStack && !gaugePending &&
+        XaiverWeaveBudget.CanWeave(used, remaining, shortGcd: stack < 5 || shortGcd, animationLock: animationLock);
 
     // A Reaping at stacks 4 and 2 should produce the second Void charge of the pair.
     // Prediction protects a brief observation window only; it never authorizes the action.
@@ -84,8 +79,8 @@ public static class XaiverReaperPolicy
         stack is >= 1 and <= 4 && spentAtStack != stack &&
         (voidShroud >= 2 || stack is 1 or 3 && lastReapedAtStack == stack + 1);
 
-    public static bool WaitForVoidRefresh(bool owed, bool permitted, float seconds, long waitingMilliseconds) =>
-        owed && permitted && float.IsFinite(seconds) && seconds >= 2.7f &&
+    public static bool WaitForVoidRefresh(bool owed, float seconds, long waitingMilliseconds) =>
+        owed && float.IsFinite(seconds) && seconds >= 2.7f &&
         waitingMilliseconds is >= 0 and < VoidRefreshWaitMilliseconds;
 
     public static bool WaitForReapConfirmation(int sentAtStack, int currentStack, long elapsed) =>
@@ -106,8 +101,7 @@ public static class XaiverReaperPolicy
     public static bool IsReaping(string? action) => action is "Void Reaping" or "Cross Reaping" or "Grim Reaping";
 
     public static bool UseSingleWeave(float observedCycle, string? latestWeaponskill) =>
-        observedCycle is > 0 and <= 2.05f ||
-        !float.IsFinite(observedCycle) && IsReaping(latestWeaponskill);
+        observedCycle is > 0 and <= 2.05f || IsReaping(latestWeaponskill);
 
     public static bool MayHarvest(bool sacrifice, bool bloodsown, bool idealHost, bool occulta, bool parata) =>
         sacrifice && !bloodsown && !idealHost && !occulta && !parata;
