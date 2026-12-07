@@ -42,6 +42,28 @@ public static class XaiverHotbarTeachingPolicy
     public static bool MatchesAction(uint hint, bool isActionSlot, uint apparent, uint adjusted) =>
         isActionSlot && hint != 0 && hint == (adjusted != 0 ? adjusted : apparent);
 
+    // Presses describe an action already accepted by the game, not a prediction. A Ninja
+    // button can morph back (or to the next mudra) before the next Draw and repeated pulses.
+    // Resolve only known aliases against its actual assigned command, not a different
+    // button that now happens to expose the same adjusted ID.
+    public static bool MatchesPress(uint accepted, bool isActionSlot, uint command, uint apparent, uint adjusted)
+    {
+        if (!isActionSlot || accepted == 0) return false;
+        var root = accepted switch
+        {
+            18805 => 2259u, 18806 => 2261u, 18807 => 2263u, // Ten / Chi / Jin while chaining
+            2265 or 2266 or 2267 or 2269 or 2270 or 2271 or 2272 or 16491 or 16492 => 2260u,
+            3566 => 2246u, // Dream Within a Dream / Assassinate
+            36957 => 2248u, 36958 => 2258u, // Dokumori / Mug; Kunai's Bane / Trick Attack
+            25774 => 16493u, // Phantom Kamaitachi / Bunshin
+            36959 => 7401u, 36960 => 7402u, 36961 => 7403u, // Proc follow-ups
+            _ => XaiverNinjaTenChiJin.Slot(accepted),
+        };
+        return root != 0
+            ? command == root || command == accepted
+            : MatchesAction(accepted, true, apparent, adjusted);
+    }
+
     public const uint SamuraiIaijutsuRoot = 7867;
 
     // The concrete three-Sen actions are not separately assigned to the hotbar.
