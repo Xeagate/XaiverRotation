@@ -110,6 +110,13 @@ public static class XaiverReaperPolicy
     public static bool PreserveLastLemure(bool communioEnabled, float enshroudSeconds) =>
         communioEnabled && enshroudSeconds > 1.6f;
 
+    // Native Parata can reach us one or more frames after Communio completes.
+    public static int PerfectioHandoffMilliseconds(int castMilliseconds) =>
+        Math.Clamp(castMilliseconds, 0, 3000) + 750;
+
+    public static bool HasPendingPerfectio(bool enabled, float parataSeconds, long now, long handoffUntil) =>
+        enabled && (parataSeconds > 0 || now < handoffUntil);
+
     public static bool IsExpiring(float seconds) => seconds is > 0 and <= 3;
 
     public static bool HoldForHarvest(bool harvestEnabled, bool sacrifice, bool bloodsown, bool idealHost) =>

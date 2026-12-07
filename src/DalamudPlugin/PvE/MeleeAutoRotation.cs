@@ -95,7 +95,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private int reaperReapedAtStack, reaperSpentAtStack;
     private int reaperWeaveAcceptedAtStack;
     private bool reaperSacrificiumAccepted;
-    private long reaperVoidWaitAt, reaperEntryPendingUntil;
+    private long reaperVoidWaitAt, reaperEntryPendingUntil, reaperPerfectioPendingUntil;
     private long samuraiRepeatWaitAt = -1;
     private long samuraiHiganbanaPendingUntil;
     private ulong samuraiHiganbanaTarget;
@@ -204,7 +204,7 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperReapedAtStack = reaperSpentAtStack = 0;
         reaperWeaveAcceptedAtStack = 0;
         reaperSacrificiumAccepted = false;
-        reaperVoidWaitAt = reaperEntryPendingUntil = 0;
+        reaperVoidWaitAt = reaperEntryPendingUntil = reaperPerfectioPendingUntil = 0;
         samuraiRepeatWaitAt = -1;
         samuraiHiganbanaPendingUntil = 0;
         samuraiHiganbanaTarget = 0;
@@ -590,6 +590,7 @@ internal sealed class MeleeAutoRotation : IRotation
         ActionChoice action = default;
         var selectedTcjArea = false;
         var ninjaNinkiAtDecision = 0;
+        var reaperCommunioGrantsPerfectio = false;
         switch (job)
         {
             case 20: // Monk: observed forms and selective resource/burst actions.
@@ -1460,7 +1461,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     return First(EnemyArc() == XaiverEnemyArc.Rear ? rear : default, flank, rear);
                 }
                 var perfectioEnabled = ReaperFamilyEnabled("Communio", "Perfectio");
-                var pendingPerfectio = perfectioEnabled && parata > 0;
+                var pendingPerfectio = XaiverReaperPolicy.HasPendingPerfectio(perfectioEnabled, parata, now,
+                    reaperPerfectioPendingUntil);
                 var pendingOcculta = perfectioEnabled && occulta;
                 // Some replacements are natively ready before the hotbar parent reports its
                 // morph. Exact PvE row, level, parent preference, phase and live readiness still gate them.
@@ -1513,6 +1515,7 @@ internal sealed class MeleeAutoRotation : IRotation
                             if (communioReady)
                             {
                                 action = communio;
+                                reaperCommunioGrantsPerfectio = pendingOcculta;
                                 break;
                             }
                             if (XaiverReaperPolicy.PreserveLastLemure(Enabled("Communio"), enshroudSeconds)) return;
@@ -1947,6 +1950,11 @@ internal sealed class MeleeAutoRotation : IRotation
             if (action.Id == XaiverPositional.TrueNorthAction)
                 trueNorthPendingUntil = now + 1500;
             if (reaperTiming && action.Name == "Enshroud") reaperEntryPendingUntil = now + 750;
+            if (reaperCommunioGrantsPerfectio && action.Name == "Communio")
+                reaperPerfectioPendingUntil = now + XaiverReaperPolicy.PerfectioHandoffMilliseconds(
+                    ActionManager.GetAdjustedCastTime(ActionType.Action, action.Id));
+            else if (reaperTiming && action.Name == "Perfectio")
+                reaperPerfectioPendingUntil = 0;
             if (reaperInShroud && XaiverReaperPolicy.IsVoidSpender(action.Name))
                 reaperSpentAtStack = reaperStackAtDecision;
             if (reaperInShroud && nativeWeave)

@@ -64,3 +64,11 @@ class ReaperNativeSequence(unittest.TestCase):
         sacr = self.block.split("ActionChoice ShroudSacrificium()", 1)[1].split("ActionChoice ShroudArcaneCircle()", 1)[0]
         self.assertLess(sacr.index('Morph("Gluttony", "Sacrificium")'), sacr.index("Remaining(XaiverReaperPolicy.Oblatio)"))
         self.assertIn("if (reaperSacrificiumAccepted || distance >", sacr)
+
+    def test_perfectio_handoff_only_arms_after_communio_is_accepted(self):
+        self.assertIn("reaperCommunioGrantsPerfectio = pendingOcculta;", self.block)
+        self.assertIn("HasPendingPerfectio(perfectioEnabled, parata, now,", self.block)
+        self.assertIn("hasSoulFinisher, pendingPerfectio)", self.block)
+        submit = self.source.split("Submit(m, action, viperTiming", 1)[1]
+        self.assertIn('reaperCommunioGrantsPerfectio && action.Name == "Communio"', submit)
+        self.assertIn("ActionManager.GetAdjustedCastTime(ActionType.Action, action.Id)", submit)

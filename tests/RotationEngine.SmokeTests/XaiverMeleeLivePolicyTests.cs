@@ -409,6 +409,18 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.CanUseShroudWindow(true, 1, 4, false, 0, 1.5f, 0))
             throw new Exception("A stale, consumed, locked or expired Reaping window must not admit an oGCD.");
 
+        const long communioAccepted = 1000;
+        var handoffUntil = communioAccepted + XaiverReaperPolicy.PerfectioHandoffMilliseconds(1300);
+        var waitingForParata = XaiverReaperPolicy.HasPendingPerfectio(true, 0, 2800, handoffUntil);
+        if (!waitingForParata ||
+            XaiverMeleeLivePolicy.CanStartReaperEnshroud(100, 0, null, 0, 20, false, waitingForParata) ||
+            XaiverReaperPolicy.MayHarvest(true, false, false, false, waitingForParata) ||
+            XaiverReaperPolicy.HasPendingPerfectio(true, 0, handoffUntil, handoffUntil) ||
+            !XaiverReaperPolicy.HasPendingPerfectio(true, 10, handoffUntil + 1, handoffUntil) ||
+            XaiverReaperPolicy.HasPendingPerfectio(false, 10, communioAccepted, handoffUntil) ||
+            XaiverReaperPolicy.PerfectioHandoffMilliseconds(0) != 750)
+            throw new Exception("Communio handoff must reserve Perfectio through cast and status delay without blocking indefinitely.");
+
         var occupied = 0;
         var spent = 0;
         var expectedShroudWeaves = new[] { XaiverReaperWeave.Arcane, XaiverReaperWeave.Sacrificium,
