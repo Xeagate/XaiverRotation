@@ -45,7 +45,8 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertIn('Target("Geirskogul", "Nastrond") is { Name: "Nastrond" }', self.block)
         self.assertIn('UrgentProc(rangedStar, rangedRise, rangedNastrond, rangedMirage)', self.block)
         self.assertIn('EarliestExpiringFollowup(dragoonGcd,', self.block)
-        self.assertIn('WaitForFinisher(expectedDrakesbane, false, now - dragoonFinisherWaitSince)', self.block)
+        self.assertIn('gcd && expectedDrakesbane && !dragoonFinisher.IsValid', self.block)
+        self.assertIn('WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget', self.block)
         far = self.block.split("if (!near)", 1)[1].split("var dragoon =", 1)[0]
         self.assertNotIn('Target("Stardiver")', far)
         self.assertNotIn('Target("Dragonfire Dive")', far)
@@ -72,3 +73,9 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertIn('DragoonOption(XaiverMeleeQuickOption.Piercing)', self.block)
         self.assertIn('DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump")', self.block)
         self.assertIn('TrueNorthFor(nextDragoonGcd)', self.block)
+
+    def test_positional_handoff_does_not_restart_wait_or_force_late_ability(self):
+        self.assertIn("MayWeaveMovementTrueNorth(remaining)", self.source)
+        gate = self.source.split("var stillWaiting = now >= trueNorthPendingUntil", 1)[1].split("// Jump-style attacks", 1)[0]
+        self.assertIn("stillWaiting &= XaiverDragoonPolicy.WithinGcdHandoff", gate)
+        self.assertIn("if (job != 22 && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", gate)

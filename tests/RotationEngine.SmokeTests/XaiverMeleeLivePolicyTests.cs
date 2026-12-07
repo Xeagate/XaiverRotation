@@ -97,11 +97,15 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverMeleeLivePolicy.CanStartReaperEnshroud(100, 0, null, 10, 30, false, true))
             throw new Exception("RPR must reserve shroud only for a known imminent window and not cancel existing procs.");
 
-        if (!XaiverDragoonPolicy.WaitForFinisher(true, false, 0) ||
-            !XaiverDragoonPolicy.WaitForFinisher(true, false, 199) ||
-            XaiverDragoonPolicy.WaitForFinisher(true, false, 200) ||
-            XaiverDragoonPolicy.WaitForFinisher(true, true, 0) ||
-            XaiverDragoonPolicy.WaitForFinisher(false, false, 0) ||
+        if (!XaiverDragoonPolicy.WithinGcdHandoff(true, 2599, 2500) ||
+            XaiverDragoonPolicy.WithinGcdHandoff(true, 2600, 2500) ||
+            XaiverDragoonPolicy.WithinGcdHandoff(true, 3150, 2500) ||
+            XaiverDragoonPolicy.WithinGcdHandoff(false, 2200, 2500) ||
+            XaiverDragoonPolicy.WithinGcdHandoff(true, 0, 0) ||
+            XaiverDragoonPolicy.WithinGcdHandoff(true, -1, 2500) ||
+            !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(1.05f) ||
+            XaiverDragoonPolicy.MayWeaveMovementTrueNorth(1.5f) ||
+            XaiverDragoonPolicy.MayWeaveMovementTrueNorth(float.NaN) ||
             XaiverDragoonPolicy.EarliestExpiringFollowup(2.5f, [2.8f, 1.1f, 0, .6f]) != 3 ||
             XaiverDragoonPolicy.EarliestExpiringFollowup(2.5f, [3, 0, float.NaN, 5]) != -1 ||
             XaiverDragoonPolicy.EarliestExpiringFollowup(2.5f, [1f, 1f, 0f]) != 0)

@@ -81,8 +81,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private uint lastWeaponskillId;
     private long lastWeaponskillAt;
     private ulong lastPositionForecastTarget;
-    private ulong dragoonLastWeaponskillTarget, dragoonFinisherWaitTarget;
-    private long dragoonFinisherWaitSince;
+    private ulong dragoonLastWeaponskillTarget;
     private byte viperFollowupStage;
     private ulong viperLastWeaponskillTarget;
     private long viperLastTwinAt;
@@ -192,8 +191,7 @@ internal sealed class MeleeAutoRotation : IRotation
         lastWeaponskillId = 0;
         lastWeaponskillAt = 0;
         lastPositionForecastTarget = 0;
-        dragoonLastWeaponskillTarget = dragoonFinisherWaitTarget = 0;
-        dragoonFinisherWaitSince = 0;
+        dragoonLastWeaponskillTarget = 0;
         viperFollowupStage = 0;
         viperLastWeaponskillTarget = 0;
         viperLastTwinAt = 0;
@@ -585,8 +583,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 return default;
 
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
-            // In movement mode the verified weapon GCD owns the one post-walk True North fallback.
-            if (!beforeAbility && Plugin.BossModPositionRequested(job, enemy))
+            // Dragoon can finish its movement attempt in the last safe weave, rather than
+            // insert True North after a ready weaponskill. Other jobs keep their existing fallback.
+            if (!beforeAbility && Plugin.BossModPositionRequested(job, enemy) &&
+                (job != 22 || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
                 return default;
             if (requiredPosition == XaiverPositionalNeed.None ||
                 !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
@@ -883,23 +883,10 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoonFinisher = direct;
                 }
 
-                if (!expectedDrakesbane)
-                {
-                    dragoonFinisherWaitTarget = 0;
-                    dragoonFinisherWaitSince = 0;
-                }
-                else if (gcd && !dragoonFinisher.IsValid)
-                {
-                    // The previous combo can be visible before the new morph is ready.
-                    // Give an expected, enabled fifth step finite time, rather than restarting immediately.
-                    if (dragoonFinisherWaitTarget != enemy)
-                    {
-                        dragoonFinisherWaitTarget = enemy;
-                        dragoonFinisherWaitSince = now;
-                    }
-                    if (XaiverDragoonPolicy.WaitForFinisher(expectedDrakesbane, false, now - dragoonFinisherWaitSince))
-                        return;
-                }
+                if (gcd && expectedDrakesbane && !dragoonFinisher.IsValid &&
+                    XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId)))
+                    return;
 
                 // Delayed hotbar morphs must not replace a native-ready positional with the opener.
                 ActionChoice DragoonPositionalAction(string root, params string[] upgrades)
@@ -1969,8 +1956,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 var wrongSide = XaiverPositional.NeedsTrueNorth(facing, need);
                 var stillWaiting = now >= trueNorthPendingUntil &&
                     Plugin.ShouldWaitForBossModPosition(job, target, need, facing, lastWeaponskillAt, now);
+                if (job == 22)
+                    stillWaiting &= XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
                 if (stillWaiting) return;
-                if (XaiverBossModPositionalPolicy.UseTrueNorthFallback(
+                if (job != 22 && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
                         Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))
                 {
                     var north = Around("True North");
@@ -2052,8 +2042,6 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (job == 22)
                 {
                     dragoonLastWeaponskillTarget = action.Target;
-                    dragoonFinisherWaitTarget = 0;
-                    dragoonFinisherWaitSince = 0;
                 }
             }
             if (job == 34 && action.Name == "Higanbana")

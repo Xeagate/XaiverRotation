@@ -57,8 +57,14 @@ public static class XaiverDragoonPolicy
             (lastAcceptedGcd == "Fang and Claw" && comboStillShowsDamageRoute ||
                 lastAcceptedGcd == "Wheeling Thrust" && comboStillShowsBuffRoute));
 
-    public static bool WaitForFinisher(bool expected, bool nativelyReady, long waitedMilliseconds) =>
-        expected && !nativelyReady && waitedMilliseconds is >= 0 and < 200;
+    // The ready-GCD path cannot start a new 650 ms movement or 200 ms morph
+    // timer. Anchor the final settling allowance to the last accepted GCD.
+    public static bool WithinGcdHandoff(bool sameTarget, long sinceAcceptedMilliseconds, int recastMilliseconds) =>
+        sameTarget && recastMilliseconds is >= 1800 and <= 3500 &&
+        sinceAcceptedMilliseconds >= 0 && sinceAcceptedMilliseconds < recastMilliseconds + 100;
+
+    public static bool MayWeaveMovementTrueNorth(float remaining) =>
+        float.IsFinite(remaining) && remaining is > 0 and <= 1.2f;
 
     public static int EarliestExpiringFollowup(float gcdSeconds, ReadOnlySpan<float> readyDurations)
     {
