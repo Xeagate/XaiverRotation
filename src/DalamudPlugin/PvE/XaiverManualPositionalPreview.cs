@@ -14,6 +14,15 @@ internal static class XaiverManualPositionalPreview
 {
     internal static bool IsMelee(uint job) => job is 20 or 22 or 30 or 34 or 39 or 41;
 
+    internal static unsafe uint ReadVerifiedNinjaRearRow(IPlayerCharacter actor, IBattleNpc target)
+    {
+        if (actor.ClassJob.RowId != 30) return 0;
+        var row = XaiverPositionalForecast.NinjaRearPositionalRow(Read(actor, target));
+        var manager = ActionManager.Instance();
+        return row != 0 && manager != null &&
+               manager->GetActionStatus(ActionType.Action, row, target.GameObjectId, false) == 0 ? row : 0;
+    }
+
     internal static unsafe string? Read(IPlayerCharacter actor, IBattleNpc target)
     {
         var job = actor.ClassJob.RowId;
@@ -46,7 +55,11 @@ internal static class XaiverManualPositionalPreview
             case 22:
                 // The final step has no positional, even if native combo still shows its predecessor.
                 if (Adjusted(3554) == "Drakesbane" || Adjusted(3556) == "Drakesbane") return null;
-                return Verify(ManualCombo(combo), 88, 3554, 3556);
+                // The base Chaos Thrust slot and upgraded Chaotic Spring row can expose
+                // different adjusted IDs. Check the exact action of the confirmed combo too.
+                var dragoonSkill = ManualCombo(combo);
+                return dragoonSkill == "Chaotic Spring" ? Verify(dragoonSkill, 88, 25772) :
+                    Verify(dragoonSkill, 88, 3554, 3556);
             case 30:
                 if (Own(496) || Own(XaiverNinjaTenChiJin.ActiveStatus)) return null;
                 // Below the upgrade, the native personal-burst button itself has a rear bonus.

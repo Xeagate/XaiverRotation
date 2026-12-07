@@ -146,8 +146,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             else if (Read("FollowSlot") != "0" || Read("FocusTargetMaster") != "False")
                 blocked = "自動啟用前，請將跟隨對象設為自己，並停用跟隨者焦點";
             else if (aiPreset.InvokeFunc() != string.Empty) blocked = "BossMod AI 預設須留空";
-            else if (!XaiverBossModPositionalPolicy.MayWrite(Read("DesiredPositional"), owned))
-                blocked = "BossMod 身位須設為不限（Any）";
+            else if (Read("DesiredPositional") is not { } current)
+                blocked = "無法讀取 BossMod 身位設定，本次不移動";
+            else if (!XaiverBossModPositionalPolicy.MayWrite(current, owned))
+                blocked = $"BossMod 目前身位為 {current}，請設為不限（Any）";
             else if (Read("MovementMode") != "PositionalOnly" &&
                      (configuration.InvokeFunc(["AIConfig", "MovementMode", "PositionalOnly"], true) is not { Count: 0 } ||
                       Read("MovementMode") != "PositionalOnly"))
@@ -304,7 +306,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             {
                 if (current is not null) ResetOwnership();
                 CanHandleMovement = false;
-                Status = "BossMod 身位須設為不限（Any）";
+                Status = current is null ? "無法讀取 BossMod 身位設定，本次不移動" :
+                    $"BossMod 目前身位為 {current}，請設為不限（Any）";
                 return;
             }
             if (current != goal)

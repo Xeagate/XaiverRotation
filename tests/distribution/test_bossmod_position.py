@@ -73,6 +73,18 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("AllowsSkill(comboRow)", fallback)
 
 
+    def test_dragon_and_ninja_native_positional_recovery_retains_movement_guards(self):
+        manual = (SRC / "PvE/XaiverManualPositionalPreview.cs").read_text()
+        self.assertIn("Verify(dragoonSkill, 88, 25772)", manual)
+        self.assertIn('Adjusted(3554) == "Drakesbane"', manual)
+        self.assertIn("manager->GetActionStatus(ActionType.Action, row, target.GameObjectId, false) == 0", manual)
+        plugin = (SRC / "Plugin.cs").read_text()
+        start = plugin.index("if (sameTarget && job == 30 && target.NameId == 541")
+        ninja = plugin[start:plugin.index("var facing", start)]
+        self.assertIn("!autoRotation.AreaMode", ninja)
+        self.assertIn("!verified && need == XaiverPositionalNeed.None", ninja)
+        self.assertIn("rearRow != 0 && AllowsSkill(rearRow)", ninja)
+
     def test_ready_gcd_waits_for_safe_positioning_but_uncertain_angle_does_not_use_true_north(self):
         plugin = (SRC / "Plugin.cs").read_text()
         wait = plugin.split("internal static bool ShouldWaitForBossModPosition", 1)[1].split("internal static bool UseTrueNorthForPositionals", 1)[0]

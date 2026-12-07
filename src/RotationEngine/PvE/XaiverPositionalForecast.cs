@@ -32,6 +32,13 @@ public static class XaiverPositionalForecast
         _ => 0,
     };
 
+    public static uint NinjaRearPositionalRow(string? skill) => skill switch
+    {
+        "Trick Attack" => 2258,
+        "Aeolian Edge" => 2255,
+        _ => 0,
+    };
+
     public static string? SamuraiMeikyo(int level, bool getsu, bool ka,
         float fugetsu, float fuka, XaiverEnemyArc observed)
     {

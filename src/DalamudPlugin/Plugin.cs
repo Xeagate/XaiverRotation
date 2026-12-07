@@ -780,7 +780,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!bossModObservationAllowed || !autoRotation.IsEnabled || !autoRotation.IsRunning ||
             autoRotation.WaitingForTarget || TimelineExecutor.Active || ClientState.IsPvP ||
             !Condition[ConditionFlag.InCombat] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor ||
-            !MeleeQuickOptions(actor.ClassJob.RowId).Has(XaiverMeleeQuickOption.Position) ||
+            !WantsPositionalForecast(actor.ClassJob.RowId) ||
             !jobCombatOptionsWindow.IsOpen)
             return;
         var job = actor.ClassJob.RowId;
@@ -860,6 +860,16 @@ public sealed class Plugin : IDalamudPlugin
                     var comboRow = XaiverPositionalForecast.DragoonPositionalRow(comboSkill);
                     if (comboRow != 0 && AllowsSkill(comboRow))
                         need = XaiverPositional.ForAction(comboSkill);
+                }
+
+                // As with DRG, wait for an exact native row rather than moving on a display forecast.
+                // Only the rear NIN buttons are recovered here; verified planner choices still win.
+                if (sameTarget && job == 30 && target.NameId == 541 && autoRotation.IsEnabled && !autoRotation.AreaMode &&
+                    !verified && need == XaiverPositionalNeed.None)
+                {
+                    var rearRow = XaiverManualPositionalPreview.ReadVerifiedNinjaRearRow(actor, target);
+                    if (rearRow != 0 && AllowsSkill(rearRow))
+                        need = XaiverPositionalNeed.Rear;
                 }
 
                 var facing = XaiverMeleeFacing.Read(actor, target);

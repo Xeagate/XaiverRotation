@@ -104,6 +104,13 @@ internal static class XaiverPositionalTests
             !XaiverBossModPositionalPolicy.ExplainNoGoal(true, XaiverEnemyArc.Rear, XaiverPositionalNeed.Rear).Contains("正確的背面"))
             throw new Exception("Dragoon native combo fallback must preserve each rear and flank action and explain blocked routes.");
 
+        if (XaiverPositionalForecast.NinjaRearPositionalRow("Aeolian Edge") != 2255 ||
+            XaiverPositionalForecast.NinjaRearPositionalRow("Trick Attack") != 2258 ||
+            XaiverPositionalForecast.NinjaRearPositionalRow("Armor Crush") != 0 ||
+            XaiverPositionalForecast.NinjaRearPositionalRow("Kunai's Bane") != 0 ||
+            XaiverPositionalForecast.NinjaRearPositionalRow(null) != 0)
+            throw new Exception("Ninja early movement must only forward known rear PvE action rows.");
+
         var origin = Vector3.Zero;
         var front = new Vector3(0, 0, 2);
         var flankDestination = XaiverPositionalNavFallback.Destination(front, origin, 0, 0.8f, XaiverPositionalNeed.Flank);
