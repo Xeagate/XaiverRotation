@@ -26,6 +26,8 @@ public static class XaiverReaperPolicy
     public const int AfterShroudGcdMilliseconds = 36;
     public const int AfterShroudWeaveMilliseconds = 24;
     public const int VoidRefreshWaitMilliseconds = 120;
+    public const int ExecutionerHandoffMilliseconds = 750;
+    public const float ReapingQueueMarginSeconds = .05f;
 
     // A known buff selects its enabled action even on the frame before it becomes
     // usable. A deliberately disabled action does not suppress the remaining route.
@@ -71,7 +73,19 @@ public static class XaiverReaperPolicy
     public static bool CanUseShroudWindow(bool gcdReady, int stack, int occupiedStack,
         bool gaugePending, int used, float remaining, float animationLock, bool shortGcd = false) =>
         !gcdReady && stack is >= 1 and <= 5 && stack != occupiedStack && !gaugePending &&
-        XaiverWeaveBudget.CanWeave(used, remaining, shortGcd: stack < 5 || shortGcd, animationLock: animationLock);
+        (stack == 5
+            ? XaiverWeaveBudget.CanWeave(used, remaining, shortGcd, animationLock)
+            // 1.5-second Reaping already waits for the actual preceding client lock.
+            // Reserve a complete ordinary ability lock, with a short Reaping-only queue margin.
+            : XaiverWeaveBudget.CheckWindow(used, remaining, true, animationLock, 1.5f,
+                animationLock + XaiverWeaveBudget.DefaultAbilityLockSeconds + ReapingQueueMarginSeconds) ==
+                    XaiverWeaveCheck.Allowed);
+
+    public static bool HasExecutioner(int level, bool hasStatus, bool hasExactNativeMorph) =>
+        level >= 96 && (hasStatus || hasExactNativeMorph);
+
+    public static bool WaitForExecutioner(int level, bool hasExecutioner, long now, long acceptedUntil) =>
+        level >= 96 && !hasExecutioner && now < acceptedUntil;
 
     // A Reaping at stacks 4 and 2 should produce the second Void charge of the pair.
     // Prediction protects a brief observation window only; it never authorizes the action.

@@ -35,7 +35,8 @@ class ReaperQuickOptions(unittest.TestCase):
         self.assertIn('XaiverMeleeQuickOption.ReaperFiller) && canStartSoul', self.block)
         self.assertIn('CooldownLeft("Gluttony"), !reaperSpend && canGluttony', self.block)
         self.assertIn('reaperNo120 || reaperSpend || prealign ? null : circleCooldown', self.block)
-        self.assertIn('reaper.Soul >= 50 && !hasSoulFinisher && !pendingPerfectio && !(holdForHarvest && !bloodsown)', self.block)
+        self.assertIn('reaper.Soul >= 50 && !hasSoulFinisher && !waitingForExecutioner &&', self.block)
+        self.assertIn('!pendingPerfectio && !(holdForHarvest && !bloodsown)', self.block)
         self.assertIn('First(canGluttony ? Target("Gluttony") : default, soulFiller)', self.block)
         self.assertIn('TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane', self.block)
 

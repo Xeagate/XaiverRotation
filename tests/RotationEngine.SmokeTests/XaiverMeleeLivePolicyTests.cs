@@ -392,9 +392,14 @@ internal static class XaiverMeleeLivePolicyTests
         // Replay real 1.5 s Reaping against a longer generic recast. All
         // contenders (including defensive interrupt) use the same occupied stack.
         var nativeWindow = XaiverReaperPolicy.ReapingWeaveRemaining(1.9f, .90f, 600);
-        var tooLate = XaiverReaperPolicy.ReapingWeaveRemaining(1.8f, .80f, 700);
-        var fallbackLate = XaiverReaperPolicy.ReapingWeaveRemaining(1.8f, float.NaN, 700);
-        if (nativeWindow != .90f || tooLate != .80f || fallbackLate >= .87f ||
+        var typical = XaiverReaperPolicy.ReapingWeaveRemaining(1.8f, .77f, 730);
+        var tooLate = XaiverReaperPolicy.ReapingWeaveRemaining(1.8f, .66f, 840);
+        var fallbackLate = XaiverReaperPolicy.ReapingWeaveRemaining(1.8f, float.NaN, 840);
+        if (nativeWindow != .90f || typical != .77f || tooLate != .66f || fallbackLate >= .70f ||
+            XaiverWeaveBudget.CanWeave(0, typical, true) ||
+            !XaiverReaperPolicy.CanUseShroudWindow(false, 4, 5, false, 0, typical, 0) ||
+            !XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 0, typical, 0) ||
+            !XaiverReaperPolicy.CanUseShroudWindow(false, 1, 2, false, 0, typical, 0) ||
             XaiverReaperPolicy.ReapingWeaveRemaining(.7f, .90f, 600) != .7f ||
             !XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 0, nativeWindow, 0) ||
             XaiverReaperPolicy.CanUseShroudWindow(false, 3, 4, false, 0, tooLate, 0) ||
@@ -408,6 +413,17 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.CanUseShroudWindow(false, 5, 0, false, 1, 1.5f, 0, shortGcd: true) ||
             XaiverReaperPolicy.CanUseShroudWindow(true, 1, 4, false, 0, 1.5f, 0))
             throw new Exception("A stale, consumed, locked or expired Reaping window must not admit an oGCD.");
+
+        var executionerUntil = 2000 + XaiverReaperPolicy.ExecutionerHandoffMilliseconds;
+        var exactExecutioner = XaiverReaperPolicy.HasExecutioner(96, false, true);
+        if (!exactExecutioner || !XaiverReaperPolicy.HasExecutioner(96, true, false) ||
+            XaiverReaperPolicy.HasExecutioner(95, true, true) ||
+            XaiverMeleeLivePolicy.CanStartReaperEnshroud(100, 0, null, 0, 20, exactExecutioner, false) ||
+            !XaiverReaperPolicy.WaitForExecutioner(96, false, executionerUntil - 1, executionerUntil) ||
+            XaiverReaperPolicy.WaitForExecutioner(96, false, executionerUntil, executionerUntil) ||
+            XaiverReaperPolicy.WaitForExecutioner(96, true, executionerUntil - 1, executionerUntil) ||
+            XaiverReaperPolicy.WaitForExecutioner(95, false, executionerUntil - 1, executionerUntil))
+            throw new Exception("Executioner morphs take priority over Enshroud and Gluttony status lag is bounded.");
 
         const long communioAccepted = 1000;
         var handoffUntil = communioAccepted + XaiverReaperPolicy.PerfectioHandoffMilliseconds(1300);

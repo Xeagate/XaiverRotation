@@ -95,7 +95,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private int reaperReapedAtStack, reaperSpentAtStack;
     private int reaperWeaveAcceptedAtStack;
     private bool reaperSacrificiumAccepted;
-    private long reaperVoidWaitAt, reaperEntryPendingUntil, reaperPerfectioPendingUntil;
+    private long reaperVoidWaitAt, reaperEntryPendingUntil, reaperPerfectioPendingUntil, reaperExecutionerPendingUntil;
     private long samuraiRepeatWaitAt = -1;
     private long samuraiHiganbanaPendingUntil;
     private ulong samuraiHiganbanaTarget;
@@ -204,7 +204,7 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperReapedAtStack = reaperSpentAtStack = 0;
         reaperWeaveAcceptedAtStack = 0;
         reaperSacrificiumAccepted = false;
-        reaperVoidWaitAt = reaperEntryPendingUntil = reaperPerfectioPendingUntil = 0;
+        reaperVoidWaitAt = reaperEntryPendingUntil = reaperPerfectioPendingUntil = reaperExecutionerPendingUntil = 0;
         samuraiRepeatWaitAt = -1;
         samuraiHiganbanaPendingUntil = 0;
         samuraiHiganbanaTarget = 0;
@@ -523,16 +523,18 @@ internal sealed class MeleeAutoRotation : IRotation
         var waitingForShroudStack = recentReaping &&
             XaiverReaperPolicy.WaitForReapConfirmation(reaperReapedAtStack, reaperStackAtDecision, now - lastWeaponskillAt);
         bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock);
-        if (reaperInShroud)
-            weave = XaiverReaperPolicy.CanUseShroudWindow(gcd, reaperStackAtDecision, reaperWeaveAcceptedAtStack,
+        var shroudWindow = reaperInShroud &&
+            XaiverReaperPolicy.CanUseShroudWindow(gcd, reaperStackAtDecision, reaperWeaveAcceptedAtStack,
                 waitingForShroudStack, weavesUsed, remaining, weaveLock, shortGcd);
+        if (reaperInShroud) weave = shroudWindow;
         if (!gcd && !weave && !pairedViperWeave)
         {
             ForecastPosition(m, actor, target, now, area);
             return;
         }
 
-        if (weave && (!viperTiming || observedViperStage == 0) &&
+        if (weave && (!reaperInShroud || XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock)) &&
+            (!viperTiming || observedViperStage == 0) &&
             XaiverJobUtilityWeave.FindInterrupt(m, actor, target) is { } crowdControl)
         {
             if (Submit(m, new(crowdControl.Row, crowdControl.Target, crowdControl.Name), XaiverWeaveBudget.RetryMilliseconds))
@@ -1448,8 +1450,6 @@ internal sealed class MeleeAutoRotation : IRotation
                 var designCanRefresh = reaperMaintainDesign &&
                     (Enabled("Shadow of Death") || (area && Enabled("Whorl of Death")));
                 var soulReaver = Remaining(XaiverReaperPolicy.SoulReaver) > 0;
-                var executioner = Remaining(XaiverReaperPolicy.Executioner) > 0;
-                var hasSoulFinisher = soulReaver || executioner;
                 var enshroudSeconds = Math.Max(reaper.EnshroudedTimeRemaining / 1000f, Remaining(XaiverReaperPolicy.Enshrouded));
                 var enshrouded = reaperInShroud;
                 var idealHost = Remaining(XaiverReaperPolicy.IdealHost);
@@ -1464,6 +1464,18 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 bool ReaperFamilyEnabled(string root, string alternative) =>
                     Enabled(root) && Enabled(alternative);
+                bool ExactExecutionerMorph(string root, string expected) =>
+                    ReaperFamilyEnabled(root, expected) &&
+                    m->GetAdjustedActionId(rows[root]) == rows[expected];
+                var executioner = XaiverReaperPolicy.HasExecutioner(actor.Level,
+                    Remaining(XaiverReaperPolicy.Executioner) > 0,
+                    !enshrouded && actor.Level >= 96 &&
+                    (ExactExecutionerMorph("Gibbet", "Executioner's Gibbet") ||
+                     ExactExecutionerMorph("Gallows", "Executioner's Gallows") ||
+                     (area && ExactExecutionerMorph("Guillotine", "Executioner's Guillotine"))));
+                var waitingForExecutioner = XaiverReaperPolicy.WaitForExecutioner(actor.Level, executioner, now,
+                    reaperExecutionerPendingUntil);
+                var hasSoulFinisher = soulReaver || executioner;
                 ActionChoice ReaperSoulFinisher(bool preview)
                 {
                     ActionChoice Exact(string root, string expected)
@@ -1567,6 +1579,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         break;
                     }
 
+                    if (waitingForExecutioner && !hasSoulFinisher) return;
                     if (hasSoulFinisher)
                     {
                         var gibbet = executioner ? "Executioner's Gibbet" : "Gibbet";
@@ -1668,14 +1681,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     var circleCooldown = CooldownLeft("Arcane Circle");
                     var prealign = !reaperNo120 && !reaperSpend && Enabled("Arcane Circle") &&
                         reaper.Shroud >= 50 && !openerBuilder && (arcane.IsValid || circleCooldown is > 0 and <= 1f);
-                    var enshroudAction = canEnshroud && !holdForHarvest &&
+                    var enshroudAction = canEnshroud && !holdForHarvest && !waitingForExecutioner &&
                         XaiverMeleeLivePolicy.CanStartReaperEnshroud(reaper.Shroud, idealHost,
                             reaperNo120 || reaperSpend || prealign ? null : circleCooldown,
                             Remaining(XaiverReaperPolicy.ArcaneCircle), designCanRefresh ? design : null,
                             hasSoulFinisher, pendingPerfectio)
                         ? Around("Enshroud") : default;
                     action = First(TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane, enshroudAction,
-                        !enshrouded && reaper.Soul >= 50 && !hasSoulFinisher && !pendingPerfectio && !(holdForHarvest && !bloodsown)
+                        !enshrouded && reaper.Soul >= 50 && !hasSoulFinisher && !waitingForExecutioner &&
+                            !pendingPerfectio && !(holdForHarvest && !bloodsown)
                             ? First(canGluttony ? Target("Gluttony") : default, soulFiller) : default);
                 }
                 break;
@@ -1951,8 +1965,9 @@ internal sealed class MeleeAutoRotation : IRotation
         var actionLock = XaiverDragoonPolicy.ActionLock(action.Name);
         var pairedViperAction = pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0;
         var nativeWeave = weave || pairedViperAction;
-        if (action.IsValid && (gcd || nativeWeave && XaiverWeaveBudget.CanWeave(weavesUsed, remaining,
-                shortGcd && !pairedViperAction, weaveLock, actionLock)) &&
+        var actionFitsWeave = reaperInShroud ? shroudWindow :
+            XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd && !pairedViperAction, weaveLock, actionLock);
+        if (action.IsValid && (gcd || nativeWeave && actionFitsWeave) &&
             Submit(m, action, viperTiming
                 ? (nativeWeave ? XaiverViperTiming.AfterAcceptedWeaveMilliseconds : XaiverViperTiming.AfterAcceptedMilliseconds) :
                 ninjaTiming ? XaiverNinjaBurstPolicy.AfterInputMilliseconds :
@@ -1983,6 +1998,8 @@ internal sealed class MeleeAutoRotation : IRotation
             if (action.Id == XaiverPositional.TrueNorthAction)
                 trueNorthPendingUntil = now + 1500;
             if (reaperTiming && action.Name == "Enshroud") reaperEntryPendingUntil = now + 750;
+            if (reaperTiming && actor.Level >= 96 && action.Name == "Gluttony")
+                reaperExecutionerPendingUntil = now + XaiverReaperPolicy.ExecutionerHandoffMilliseconds;
             if (reaperCommunioGrantsPerfectio && action.Name == "Communio")
                 reaperPerfectioPendingUntil = now + XaiverReaperPolicy.PerfectioHandoffMilliseconds(
                     ActionManager.GetAdjustedCastTime(ActionType.Action, action.Id));

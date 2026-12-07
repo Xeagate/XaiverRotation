@@ -72,3 +72,17 @@ class ReaperNativeSequence(unittest.TestCase):
         submit = self.source.split("Submit(m, action, viperTiming", 1)[1]
         self.assertIn('reaperCommunioGrantsPerfectio && action.Name == "Communio"', submit)
         self.assertIn("ActionManager.GetAdjustedCastTime(ActionType.Action, action.Id)", submit)
+
+    def test_shroud_weaves_do_not_reenter_generic_budget_at_dispatch(self):
+        self.assertIn("var actionFitsWeave = reaperInShroud ? shroudWindow :", self.source)
+        self.assertIn("if (action.IsValid && (gcd || nativeWeave && actionFitsWeave)", self.source)
+        self.assertIn("m->GetActionStatus(ActionType.Action, exact, enemy) == 0", self.block)
+
+    def test_executioner_morph_and_delayed_status_precede_enshroud(self):
+        self.assertIn("""ExactExecutionerMorph("Gibbet", "Executioner's Gibbet")""", self.block)
+        self.assertIn("""ExactExecutionerMorph("Gallows", "Executioner's Gallows")""", self.block)
+        self.assertIn("canEnshroud && !holdForHarvest && !waitingForExecutioner", self.block)
+        self.assertIn("hasSoulFinisher, pendingPerfectio)", self.block)
+        self.assertIn("if (waitingForExecutioner && !hasSoulFinisher) return;", self.block)
+        accepted = self.source.split("Submit(m, action, viperTiming", 1)[1]
+        self.assertIn('actor.Level >= 96 && action.Name == "Gluttony"', accepted)
