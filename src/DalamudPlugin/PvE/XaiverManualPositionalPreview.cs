@@ -17,7 +17,7 @@ internal static class XaiverManualPositionalPreview
     internal static unsafe uint ReadVerifiedDummyRearRow(IPlayerCharacter actor, IBattleNpc target)
     {
         if (target.NameId != 541) return 0;
-        var row = actor.ClassJob.RowId switch
+        uint row = actor.ClassJob.RowId switch
         {
             30 => XaiverPositionalForecast.NinjaRearPositionalRow(Read(actor, target)),
             41 => XaiverPositionalForecast.ViperRearPositionalRow(Read(actor, target)),
