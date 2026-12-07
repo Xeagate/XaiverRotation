@@ -11,6 +11,11 @@ namespace BossMod
     internal struct BitMask(uint raw)
     {
         public uint Raw { get; private set; } = raw;
+        public bool this[int slot] => slot is >= 0 and < 32 && (Raw & (1u << slot)) != 0;
+        public static bool operator ==(BitMask lhs, BitMask rhs) => lhs.Raw == rhs.Raw;
+        public static bool operator !=(BitMask lhs, BitMask rhs) => !(lhs == rhs);
+        public override bool Equals(object? obj) => obj is BitMask mask && this == mask;
+        public override int GetHashCode() => Raw.GetHashCode();
         public void Set(int slot)
         {
             if (slot is >= 0 and < 32) Raw |= 1u << slot;
@@ -53,6 +58,7 @@ namespace BossMod.Components
         protected ReplayRaid Raid => module.Raid;
         protected ReplayArena Arena => module.Arena;
         public uint WatchedAction { get; } = watchedAction;
+        public virtual void Update() { }
         public virtual void OnEventIcon(Actor actor, uint iconID, ulong targetID) { }
         public virtual void AddHints(int slot, Actor actor, TextHints hints) { }
         public virtual PlayerPriority CalcPriority(int pcSlot, Actor pc, int playerSlot, Actor player, ref uint customColor) => PlayerPriority.Irrelevant;

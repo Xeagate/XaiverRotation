@@ -44,6 +44,13 @@ namespace BossMod
         public Actor[] Party { get; set; } = [];
         public Actor[] WithoutSlot(bool _ = false, bool __ = false, bool ___ = false) => Party;
         public (int Slot, Actor Actor)[] Slots { get; set; } = [];
+        public int FindSlot(ulong instanceId)
+        {
+            if (instanceId == 0) return -1;
+            foreach (var (slot, actor) in Slots)
+                if (actor.InstanceID == instanceId) return slot;
+            return -1;
+        }
         public (int Slot, Actor Actor)[] WithSlot(bool _ = false, bool __ = false, bool ___ = false) => Slots;
     }
 

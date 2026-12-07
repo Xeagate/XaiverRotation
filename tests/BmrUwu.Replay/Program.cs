@@ -198,3 +198,6 @@ Check(SisterText(adds, 5, eastPlayer).Items.Count == 0 &&
     "Disabling hints removes the guarded text and tank positioning outputs.");
 Service.Config.Mistral.P1MistralSong2 = UWUConfig.MistralSong2Strategy.NA;
 Console.WriteLine("PASS: original BMR UWU P1 Mistral Song sisters, icon, assignments, shape/damage descriptors, reset.");
+
+SuppressionReplay.Run(clock, Check);
+Console.WriteLine("PASS: original BMR UWU Suppression Mistral Song mark, range, intercept, and reset replay.");
