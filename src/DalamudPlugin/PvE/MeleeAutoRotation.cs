@@ -600,10 +600,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 return default;
 
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
-            // Dragoon can finish its movement attempt in the last safe weave, rather than
-            // insert True North after a ready weaponskill. Other jobs keep their existing fallback.
+            // Monk and Dragoon can finish movement during the last safe weave, rather
+            // than insert True North after a ready weaponskill.
             if (!beforeAbility && Plugin.BossModPositionRequested(job, enemy) &&
-                (job != 22 || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
+                (job is not (20 or 22) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
                 return default;
             if (requiredPosition == XaiverPositionalNeed.None ||
                 !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
@@ -687,8 +687,16 @@ internal sealed class MeleeAutoRotation : IRotation
                 ActionChoice SelectMonkGcd(out bool waitingOnBalance)
                 {
                     waitingOnBalance = false;
-                    ActionChoice planned = default;
-                    var blitz = useBlitz ? Resolve(m, "Masterful Blitz",
+                    var fireReply = MonkFireReply();
+                    var windReply = MonkWindReply();
+                    ActionChoice planned = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, fireReply.IsValid,
+                        monkWindSeconds, windReply.IsValid) switch
+                    {
+                        "Fire's Reply" => fireReply,
+                        "Wind's Reply" => windReply,
+                        _ => default,
+                    };
+                    var blitz = !planned.IsValid && useBlitz ? Resolve(m, "Masterful Blitz",
                         ["Celestial Revolution","Tornado Kick","Phantom Rush","Elixir Field","Elixir Burst","Flint Strike","Rising Phoenix"])
                         : default;
                     var blitzShape = XaiverMeleeFinisherTargets.ForBlitz(blitz.Name);
@@ -698,39 +706,31 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (m->GetActionStatus(ActionType.Action, blitz.Id, on, !preview) == 0)
                             planned = blitz with { Target = on };
                     }
-                    var fireReply = MonkFireReply();
-                    var windReply = MonkWindReply();
-                    if (!planned.IsValid)
-                        planned = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, fireReply.IsValid,
-                            monkWindSeconds, windReply.IsValid) switch
-                        {
-                            "Fire's Reply" => fireReply,
-                            "Wind's Reply" => windReply,
-                            _ => default,
-                        };
                     if (!planned.IsValid && perfectBalance && Known("Masterful Blitz"))
                     {
-                        bool HasBeast(BeastChakra kind) =>
-                            monk.BeastChakra1 == kind || monk.BeastChakra2 == kind || monk.BeastChakra3 == kind;
+                        static XaiverMonkBeastForm Form(BeastChakra kind) => kind switch
+                        {
+                            BeastChakra.OpoOpo => XaiverMonkBeastForm.Opo,
+                            BeastChakra.Raptor => XaiverMonkBeastForm.Raptor,
+                            BeastChakra.Coeurl => XaiverMonkBeastForm.Coeurl,
+                            _ => XaiverMonkBeastForm.None,
+                        };
                         var solar = MonkOption(XaiverMeleeQuickOption.Solar);
                         var lunar = MonkOption(XaiverMeleeQuickOption.Lunar);
                         var chooseSolar = solar != lunar ? solar :
                             monk.Nadi.HasFlag(Nadi.Lunar) && !monk.Nadi.HasFlag(Nadi.Solar);
-                        if (chooseSolar)
-                            planned = First(!HasBeast(BeastChakra.OpoOpo) ? Opo() : default,
-                                !HasBeast(BeastChakra.Raptor) ? Raptor() : default,
-                                !HasBeast(BeastChakra.Coeurl) ? Coeurl() : default,
-                                Opo(), Raptor(), Coeurl());
-                        else if (lunar && !solar && monk.BeastChakra1 != BeastChakra.None)
-                            planned = monk.BeastChakra1 switch
-                            {
-                                BeastChakra.OpoOpo => Opo(),
-                                BeastChakra.Raptor => Raptor(),
-                                BeastChakra.Coeurl => Coeurl(),
-                                _ => default,
-                            };
-                        if (!chooseSolar && !planned.IsValid)
-                            planned = First(Opo(), Raptor(), Coeurl());
+                        var first = Form(monk.BeastChakra1);
+                        var second = Form(monk.BeastChakra2);
+                        var third = Form(monk.BeastChakra3);
+                        var candidates = third != XaiverMonkBeastForm.None ? XaiverMonkBeastForm.None :
+                            XaiverMonkLivePolicy.BalanceCandidates(chooseSolar, first, first | second);
+                        planned = First(
+                            candidates.HasFlag(XaiverMonkBeastForm.Opo) ? Opo() : default,
+                            candidates.HasFlag(XaiverMonkBeastForm.Raptor) ? Raptor() : default,
+                            candidates.HasFlag(XaiverMonkBeastForm.Coeurl) ? Coeurl() : default);
+                        // A legal Reply does not add Beast Chakra. It can fill a temporarily
+                        // blocked Balance window without substituting the wrong form.
+                        if (!planned.IsValid) planned = First(fireReply, windReply);
                         if (!planned.IsValid)
                         {
                             waitingOnBalance = true;
@@ -2018,8 +2018,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (job == 22)
                     stillWaiting &= XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
+                if (job == 20)
+                    stillWaiting &= XaiverMonkLivePolicy.WithinGcdHandoff(enemy == lastPositionForecastTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
                 if (stillWaiting) return;
-                if (job != 22 && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
+                if (job is not (20 or 22) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
                         Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))
                 {
                     var north = Around("True North");

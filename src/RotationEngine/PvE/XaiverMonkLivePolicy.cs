@@ -1,0 +1,28 @@
+namespace XaiverRotation.Engine;
+
+[Flags]
+public enum XaiverMonkBeastForm : byte { None = 0, Opo = 1, Raptor = 2, Coeurl = 4 }
+
+/// <summary>Routes based only on observed native Beast Chakra, never an inferred form.</summary>
+public static class XaiverMonkLivePolicy
+{
+    private const XaiverMonkBeastForm AllForms = XaiverMonkBeastForm.Opo |
+        XaiverMonkBeastForm.Raptor | XaiverMonkBeastForm.Coeurl;
+
+    public static XaiverMonkBeastForm BalanceCandidates(bool solar, XaiverMonkBeastForm first,
+        XaiverMonkBeastForm seen)
+    {
+        if (solar) return AllForms & ~seen;
+        return first switch
+        {
+            XaiverMonkBeastForm.Opo or XaiverMonkBeastForm.Raptor or XaiverMonkBeastForm.Coeurl => first,
+            _ => AllForms,
+        };
+    }
+
+    // After the observed GCD deadline do not hold a ready form attack for a movement goal.
+    // The small handoff window is only for an accepted previous GCD on this same target.
+    public static bool WithinGcdHandoff(bool sameTarget, long sinceAcceptedMilliseconds, int recastMilliseconds) =>
+        sameTarget && recastMilliseconds is >= 1500 and <= 3000 &&
+        sinceAcceptedMilliseconds >= 0 && sinceAcceptedMilliseconds <= recastMilliseconds + 100;
+}

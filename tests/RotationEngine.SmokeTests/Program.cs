@@ -57,6 +57,7 @@ Console.WriteLine($"PASS: {pvpAudit.Count} synthetic PvP scenarios; {pvpAudit.Co
 XaiverPveTargetPolicyTests.Run();
 XaiverRangedAutoPolicyTests.Run();
 XaiverMeleeLivePolicyTests.Run();
+XaiverMonkLivePolicyTests.Run();
 XaiverPositionalTests.Run();
 XaiverPositionalRouteReplayTests.Run();
 XaiverEmbeddedEncounterHazardsTests.Run();
