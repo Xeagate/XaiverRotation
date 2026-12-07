@@ -82,6 +82,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private long lastWeaponskillAt;
     private ulong lastPositionForecastTarget;
     private ulong dragoonLastWeaponskillTarget;
+    private ulong monkLastWeaponskillTarget;
     private byte viperFollowupStage;
     private ulong viperLastWeaponskillTarget;
     private long viperLastTwinAt;
@@ -192,6 +193,7 @@ internal sealed class MeleeAutoRotation : IRotation
         lastWeaponskillAt = 0;
         lastPositionForecastTarget = 0;
         dragoonLastWeaponskillTarget = 0;
+        monkLastWeaponskillTarget = 0;
         viperFollowupStage = 0;
         viperLastWeaponskillTarget = 0;
         viperLastTwinAt = 0;
@@ -486,6 +488,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var nativeReapingRemaining = float.NaN;
         var recentNinjutsu = ninjaTiming && recentWeaponskill && now - lastWeaponskillAt <= 1900 &&
             XaiverNinjaBurstPolicy.IsNinjutsuGcd(lastWeaponskillId);
+        var ninjaMeasuredCycle = float.NaN;
         if (recentWeaponskill && (recentNinjutsu || XaiverMeleeLivePolicy.HasMeleeSpecialRecast(job, lastWeaponskill)) &&
             m->IsRecastTimerActive(ActionType.Action, lastWeaponskillId))
         {
@@ -499,6 +502,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 // Ninja's verified ninjutsu rows share group 58 with Spinning Edge.
                 // Read the accepted row's actual cycle instead of its 2.5s proxy.
                 remaining = recentNinjutsu && time <= 1.75f ? extra : Math.Max(remaining, extra);
+                if (recentNinjutsu) ninjaMeasuredCycle = time;
                 if (viperTiming)
                 {
                     viperMeasuredCycle = time;
@@ -539,7 +543,10 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         var waitingForShroudStack = recentReaping &&
             XaiverReaperPolicy.WaitForReapConfirmation(reaperReapedAtStack, reaperStackAtDecision, now - lastWeaponskillAt);
-        bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock);
+        var ninjaNinjutsuWindow = ninjaTiming && XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(lastWeaponskillId, ninjaMeasuredCycle);
+        bool weave = !gcd && (ninjaNinjutsuWindow
+            ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock)
+            : XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock));
         var shroudWindow = reaperInShroud &&
             XaiverReaperPolicy.CanUseShroudWindow(gcd, reaperStackAtDecision, reaperWeaveAcceptedAtStack,
                 waitingForShroudStack, weavesUsed, remaining, weaveLock, shortGcd);
@@ -550,7 +557,8 @@ internal sealed class MeleeAutoRotation : IRotation
             return;
         }
 
-        if (weave && (!reaperInShroud || XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock)) &&
+        if (weave && (!(reaperInShroud || ninjaNinjutsuWindow) ||
+                      XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock)) &&
             (!viperTiming || observedViperStage == 0) &&
             XaiverJobUtilityWeave.FindInterrupt(m, actor, target) is { } crowdControl)
         {
@@ -600,10 +608,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 return default;
 
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
-            // Dragoon can finish its movement attempt in the last safe weave, rather than
-            // insert True North after a ready weaponskill. Other jobs keep their existing fallback.
+            // Monk and Dragoon can finish movement during the last safe weave, rather
+            // than insert True North after a ready weaponskill.
             if (!beforeAbility && Plugin.BossModPositionRequested(job, enemy) &&
-                (job != 22 || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
+                (job is not (20 or 22) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
                 return default;
             if (requiredPosition == XaiverPositionalNeed.None ||
                 !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
@@ -687,8 +695,16 @@ internal sealed class MeleeAutoRotation : IRotation
                 ActionChoice SelectMonkGcd(out bool waitingOnBalance)
                 {
                     waitingOnBalance = false;
-                    ActionChoice planned = default;
-                    var blitz = useBlitz ? Resolve(m, "Masterful Blitz",
+                    var fireReply = MonkFireReply();
+                    var windReply = MonkWindReply();
+                    ActionChoice planned = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, fireReply.IsValid,
+                        monkWindSeconds, windReply.IsValid) switch
+                    {
+                        "Fire's Reply" => fireReply,
+                        "Wind's Reply" => windReply,
+                        _ => default,
+                    };
+                    var blitz = !planned.IsValid && useBlitz ? Resolve(m, "Masterful Blitz",
                         ["Celestial Revolution","Tornado Kick","Phantom Rush","Elixir Field","Elixir Burst","Flint Strike","Rising Phoenix"])
                         : default;
                     var blitzShape = XaiverMeleeFinisherTargets.ForBlitz(blitz.Name);
@@ -698,39 +714,31 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (m->GetActionStatus(ActionType.Action, blitz.Id, on, !preview) == 0)
                             planned = blitz with { Target = on };
                     }
-                    var fireReply = MonkFireReply();
-                    var windReply = MonkWindReply();
-                    if (!planned.IsValid)
-                        planned = XaiverMeleeLivePolicy.ExpiringMonkReply(monkFireSeconds, fireReply.IsValid,
-                            monkWindSeconds, windReply.IsValid) switch
-                        {
-                            "Fire's Reply" => fireReply,
-                            "Wind's Reply" => windReply,
-                            _ => default,
-                        };
                     if (!planned.IsValid && perfectBalance && Known("Masterful Blitz"))
                     {
-                        bool HasBeast(BeastChakra kind) =>
-                            monk.BeastChakra1 == kind || monk.BeastChakra2 == kind || monk.BeastChakra3 == kind;
+                        static XaiverMonkBeastForm Form(BeastChakra kind) => kind switch
+                        {
+                            BeastChakra.OpoOpo => XaiverMonkBeastForm.Opo,
+                            BeastChakra.Raptor => XaiverMonkBeastForm.Raptor,
+                            BeastChakra.Coeurl => XaiverMonkBeastForm.Coeurl,
+                            _ => XaiverMonkBeastForm.None,
+                        };
                         var solar = MonkOption(XaiverMeleeQuickOption.Solar);
                         var lunar = MonkOption(XaiverMeleeQuickOption.Lunar);
                         var chooseSolar = solar != lunar ? solar :
                             monk.Nadi.HasFlag(Nadi.Lunar) && !monk.Nadi.HasFlag(Nadi.Solar);
-                        if (chooseSolar)
-                            planned = First(!HasBeast(BeastChakra.OpoOpo) ? Opo() : default,
-                                !HasBeast(BeastChakra.Raptor) ? Raptor() : default,
-                                !HasBeast(BeastChakra.Coeurl) ? Coeurl() : default,
-                                Opo(), Raptor(), Coeurl());
-                        else if (lunar && !solar && monk.BeastChakra1 != BeastChakra.None)
-                            planned = monk.BeastChakra1 switch
-                            {
-                                BeastChakra.OpoOpo => Opo(),
-                                BeastChakra.Raptor => Raptor(),
-                                BeastChakra.Coeurl => Coeurl(),
-                                _ => default,
-                            };
-                        if (!chooseSolar && !planned.IsValid)
-                            planned = First(Opo(), Raptor(), Coeurl());
+                        var first = Form(monk.BeastChakra1);
+                        var second = Form(monk.BeastChakra2);
+                        var third = Form(monk.BeastChakra3);
+                        var candidates = third != XaiverMonkBeastForm.None ? XaiverMonkBeastForm.None :
+                            XaiverMonkLivePolicy.BalanceCandidates(chooseSolar, first, first | second);
+                        planned = First(
+                            candidates.HasFlag(XaiverMonkBeastForm.Opo) ? Opo() : default,
+                            candidates.HasFlag(XaiverMonkBeastForm.Raptor) ? Raptor() : default,
+                            candidates.HasFlag(XaiverMonkBeastForm.Coeurl) ? Coeurl() : default);
+                        // A legal Reply does not add Beast Chakra. It can fill a temporarily
+                        // blocked Balance window without substituting the wrong form.
+                        if (!planned.IsValid) planned = First(fireReply, windReply);
                         if (!planned.IsValid)
                         {
                             waitingOnBalance = true;
@@ -1252,11 +1260,11 @@ internal sealed class MeleeAutoRotation : IRotation
                         ninjaDreamReadySince = now;
                     else if (!dream.IsValid && (CooldownLeft("Dream Within a Dream") ?? CooldownLeft("Assassinate")) is > 2)
                         ninjaDreamReadySince = -1; // A manually used Dream also starts a new cycle.
-                    var strikeExpected = waitingForStrikeEffect || trick.IsValid &&
-                        (!trickRecastActive || XaiverNinjaBurstPolicy.DreamPartnerImminent(trickLeft, ninjaGcd)) &&
-                        (shadowForTarget || canAlignStrike &&
-                         (setupSuiton || awaitingSuitonStatus && suitonBurstTarget == enemy ||
-                          openingOverlap && charges > 0));
+                    var strikeExpected = XaiverNinjaBurstPolicy.DreamStrikeExpected(
+                        waitingForStrikeEffect, trick.IsValid && near, trickRecastActive ? trickLeft : 0, ninjaGcd,
+                        shadowForTarget,
+                        canAlignStrike && awaitingSuitonStatus && suitonBurstTarget == enemy,
+                        setupSuiton && charges > 0, usePoweredMudra && freeShadowSetup);
                     var teamExpected = ninja120 &&
                         (now < ninjaTeamPendingUntil && ninjaTeamPendingTarget == enemy ||
                          (roomForMug || ninkiSpend.IsValid) && (mugReady.IsValid ||
@@ -1266,9 +1274,12 @@ internal sealed class MeleeAutoRotation : IRotation
                         : XaiverNinjaBurstPolicy.DreamTiming.Hold;
                     var dreamBurst = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Burst ? dream : default;
                     var dreamFiller = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Filler ? dream : default;
+                    var dreamBeforeTcj = startTcj.IsValid && dreamBurst.IsValid &&
+                        XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(ninjaBurst, teamRemaining);
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsu, openingTeam,
                         canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
+                        dreamBeforeTcj ? dreamBurst : default,
                         tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
                         tcjOpeningPriority ? startTcj : default, dreamBurst,
                         TrueNorthFor(ninjaComboNext), spendBeforeMeisui, meisui,
@@ -2018,8 +2029,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (job == 22)
                     stillWaiting &= XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
+                if (job == 20)
+                    stillWaiting &= XaiverMonkLivePolicy.WithinGcdHandoff(enemy == monkLastWeaponskillTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
                 if (stillWaiting) return;
-                if (job != 22 && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
+                if (job is not (20 or 22) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
                         Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))
                 {
                     var north = Around("True North");
@@ -2036,6 +2050,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var pairedViperAction = pairedViperWeave && XaiverViperProcPolicy.TwinBuff(action.Name) != 0;
         var nativeWeave = weave || pairedViperAction;
         var actionFitsWeave = reaperInShroud ? shroudWindow :
+            ninjaNinjutsuWindow ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock, actionLock) :
             XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd && !pairedViperAction, weaveLock, actionLock);
         if (action.IsValid && (gcd || nativeWeave && actionFitsWeave) &&
             Submit(m, action, viperTiming
@@ -2089,6 +2104,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskill = action.Name;
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
+                if (job == 20) monkLastWeaponskillTarget = enemy;
                 lastPositionForecastTarget = enemy;
                 ForecastPosition(m, actor, target, now, area);
                 if (viperTiming)

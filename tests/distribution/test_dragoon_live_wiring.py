@@ -78,4 +78,4 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertIn("MayWeaveMovementTrueNorth(remaining)", self.source)
         gate = self.source.split("var stillWaiting = now >= trueNorthPendingUntil", 1)[1].split("// Jump-style attacks", 1)[0]
         self.assertIn("stillWaiting &= XaiverDragoonPolicy.WithinGcdHandoff", gate)
-        self.assertIn("if (job != 22 && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", gate)
+        self.assertIn("if (job is not (20 or 22) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", gate)

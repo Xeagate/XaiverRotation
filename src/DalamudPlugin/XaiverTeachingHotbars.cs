@@ -96,9 +96,13 @@ internal static class XaiverTeachingHotbars
                     slot.ApparentSlotType == RaptureHotbarModule.HotbarSlotType.Action;
                 if (!originalAction) continue;
                 var adjusted = cell.ActionId != 0 ? actions->GetAdjustedActionId((uint)cell.ActionId) : 0;
-                var visibleRow = adjusted != 0 ? adjusted : slot.ApparentActionId;
-                if (visibleRow != 0 && pulses[..pulseCount].Contains(visibleRow))
-                    nativeBar->PulseActionBarSlot(i); // Native visual only; no keyboard, mouse, or repeated skill execution.
+                for (var pulse = 0; pulse < pulseCount; pulse++)
+                {
+                    if (!XaiverHotbarTeachingPolicy.MatchesPress(pulses[pulse], originalAction, slot.CommandId,
+                            slot.ApparentActionId, adjusted)) continue;
+                    nativeBar->PulseActionBarSlot(i); // Native visual only; never sends input or repeats the action.
+                    break;
+                }
                 var highlight = row is 7487 or 36966
                     ? slot.CommandId == XaiverHotbarTeachingPolicy.SamuraiIaijutsuRoot &&
                       XaiverHotbarTeachingPolicy.MatchesSamuraiSnowMoonFlower(row, originalAction, slot.CommandId,

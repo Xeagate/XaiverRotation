@@ -7,6 +7,7 @@ public static class XaiverNinjaBurstPolicy
     public const int AfterInputMilliseconds = 90;
     public const int AfterNinjutsuMilliseconds = 90;
     public const float KassatsuDurationSeconds = 15;
+    private const float NinjutsuQueueMarginSeconds = .05f;
 
     // Opening thresholds are measured from combat start, never from plugin enable or revival.
     public static bool OpeningDelay(long encounterStartedAt, long now, bool openerEnabled, int milliseconds) =>
@@ -23,6 +24,21 @@ public static class XaiverNinjaBurstPolicy
     public static bool DreamPartnerImminent(float? remaining, float cycle) =>
         remaining is float seconds && float.IsFinite(seconds) && seconds >= 0 &&
         seconds <= 2 * MudraGcdSeconds(cycle);
+
+    public static bool DreamStrikeExpected(bool pendingPersonalEffect, bool strikeEnabledInRange,
+        float? strikeRecast, float cycle, bool hasShadowWalker, bool pendingShadowWalker,
+        bool paidShadowSetup, bool kassatsuShadowSetup) =>
+        pendingPersonalEffect || strikeEnabledInRange && DreamPartnerImminent(strikeRecast, cycle) &&
+        (hasShadowWalker || pendingShadowWalker || paidShadowSetup || kassatsuShadowSetup);
+
+    // TCJ prevents ordinary weaves throughout three ninjutsu. If even the longest
+    // currently observed window is about to close, take ready Dream before starting TCJ.
+    public static bool ShouldWeaveDreamBeforeTcj(float personal, float team)
+    {
+        var confirmedWindow = Math.Max(float.IsFinite(personal) ? personal : 0,
+            float.IsFinite(team) ? team : 0);
+        return confirmedWindow is > 0 and <= 5;
+    }
 
     // Dream is an independent damage weave. Align it with a demonstrated burst (or a near,
     // credible setup), but never wait indefinitely for a debuff or hold any GCD.
@@ -49,6 +65,17 @@ public static class XaiverNinjaBurstPolicy
     // recasts are 1.5s and 1.0–1.5s, not Spinning Edge's nominal 2.5s.
     public static bool IsNinjutsuGcd(uint row) => row is 2265 or 2266 or 2267 or 2269 or 2270 or 2271 or
         16491 or 16492 or 18873 or 18875 or 18876 or 18877 or 18880 or 18881;
+
+    // Normal 1.5s ninjutsu uses the actual native remaining time and the normal
+    // ability lock plus queue margin. No fallback to a guessed clock or a second weave.
+    public static bool MeasuredNormalNinjutsu(uint row, float cycle) =>
+        cycle is >= 1.4f and <= 1.6f && row is 2265 or 2266 or 2267 or 2269 or 2270 or 2271 or 16491 or 16492;
+
+    public static bool CanWeaveAfterNinjutsu(int used, float remaining, float animationLock,
+        float actionLock = XaiverWeaveBudget.DefaultAbilityLockSeconds) =>
+        float.IsFinite(actionLock) && actionLock is >= .45f and <= 2f &&
+        XaiverWeaveBudget.CheckWindow(used, remaining, true, animationLock, 1.5f,
+            animationLock + actionLock + NinjutsuQueueMarginSeconds) == XaiverWeaveCheck.Allowed;
 
     // Activating the 60-second ability is separate from spending the enhanced mudra.
     // Shadow Walker, vulnerability and paid-mudra charges must not delay this activation.
