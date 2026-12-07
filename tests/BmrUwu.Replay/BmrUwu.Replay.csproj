@@ -10,5 +10,7 @@
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1MistralSongBoss.cs" Link="Upstream/P1MistralSongBoss.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1MistralSongAdds.cs" Link="Upstream/P1MistralSongAdds.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P4MistralSong.cs" Link="Upstream/P4MistralSong.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UWU/SimpleAOEs.cs" Link="Upstream/SimpleAOEs.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1GreatWhirlwind.cs" Link="Upstream/P1GreatWhirlwind.cs" />
   </ItemGroup>
 </Project>

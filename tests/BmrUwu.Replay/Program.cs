@@ -201,3 +201,6 @@ Console.WriteLine("PASS: original BMR UWU P1 Mistral Song sisters, icon, assignm
 
 SuppressionReplay.Run(clock, Check);
 Console.WriteLine("PASS: original BMR UWU Suppression Mistral Song mark, range, intercept, and reset replay.");
+
+GreatWhirlwindReplay.Run(clock, Check);
+Console.WriteLine("PASS: original BMR UWU Great Whirlwind plus SimpleAOEs, ground location and caster-scoped cleanup.");

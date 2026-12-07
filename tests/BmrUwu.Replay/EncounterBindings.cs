@@ -19,11 +19,13 @@ namespace BossMod
     }
 
     internal readonly record struct ActionID(uint ID);
-    internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default);
+    internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default,
+        float Rotation = default, Vector3 Location = default);
     internal readonly record struct ActorCastEvent(ActionID Action);
     internal sealed class ReplayClock
     {
         public DateTime Now { get; set; }
+        public DateTime CurrentTime => Now;
         public DateTime FutureTime(double seconds) => Now.AddSeconds(seconds);
     }
 
@@ -54,10 +56,32 @@ namespace BossMod
         public (int Slot, Actor Actor)[] WithSlot(bool _ = false, bool __ = false, bool ___ = false) => Slots;
     }
 
-    internal abstract record AOEShape;
+    // Shape distance is captured, not used for navigation by the harness.
+    internal readonly record struct ReplayShapeDistance(AOEShape Shape, Vector2 Origin, float Rotation);
+    internal abstract record AOEShape
+    {
+        public ReplayShapeDistance Distance(Vector2 origin, float rotation) => new(this, origin, rotation);
+    }
     internal sealed record AOEShapeCircle(float Radius) : AOEShape;
     internal sealed record AOEShapeDonut(float InnerRadius, float OuterRadius) : AOEShape;
-    internal readonly record struct AOEInstance(AOEShape Shape, Vector2 Origin, float Rotation, DateTime Activation);
+    internal record struct AOEInstance(AOEShape Shape, Vector2 Origin, float Rotation, DateTime Activation)
+    {
+        public AOEInstance(AOEShape shape, Vector2 origin, float rotation, DateTime activation,
+            ulong actorID, ReplayShapeDistance shapeDistance, int? arenaProjectionLayer, bool? restrictToArenaProjectionLayer)
+            : this(shape, origin, rotation, activation)
+        {
+            ActorID = actorID;
+            ShapeDistance = shapeDistance;
+            ArenaProjectionLayer = arenaProjectionLayer;
+            RestrictToArenaProjectionLayer = restrictToArenaProjectionLayer;
+        }
+        public uint Color { get; set; }
+        public bool Risky { get; set; } = true;
+        public ulong ActorID { get; }
+        public ReplayShapeDistance? ShapeDistance { get; }
+        public int? ArenaProjectionLayer { get; }
+        public bool? RestrictToArenaProjectionLayer { get; }
+    }
     internal readonly record struct SDInvertedCircle(Vector2 Center, float Radius);
     internal sealed class AIHints
     {
@@ -84,6 +108,14 @@ namespace BossMod.Components
         protected ReplayClock WorldState => Module.WorldState;
         protected ReplayRaid Raid => Module.Raid;
         protected uint WatchedAction { get; } = watchedAction;
+        // Replay binding for the pinned base class's closest floor helper.
+        protected static int IndexOfClosestLayer(ReadOnlySpan<float> values, float y)
+        {
+            var bestIndex = 0;
+            for (int i = 1; i < values.Length; ++i)
+                if (Math.Abs(values[i] - y) < Math.Abs(values[bestIndex] - y)) bestIndex = i;
+            return bestIndex;
+        }
         public bool KeepOnPhaseChange { get; protected set; }
         public int NumCasts { get; protected set; }
         public abstract ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor);
