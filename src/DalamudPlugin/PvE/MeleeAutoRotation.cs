@@ -402,6 +402,17 @@ internal sealed class MeleeAutoRotation : IRotation
                 BlockNinjaPosition();
                 return;
             }
+            if (XaiverNinjaBurstPolicy.KeepAcceptedTenChiJinStage(tcjTarget != 0, tcjLastSubmitted,
+                    now - lastWeaponskillAt, XaiverNinjaBurstPolicy.HasNativeTenChiJinMorph(
+                        m->GetAdjustedActionId(XaiverNinjaTenChiJin.Ten),
+                        m->GetAdjustedActionId(XaiverNinjaTenChiJin.Chi),
+                        m->GetAdjustedActionId(XaiverNinjaTenChiJin.Jin))))
+            {
+                // Preserve a verified stage briefly if the native replacement survives
+                // a stale status snapshot. Don't send until active status is observed.
+                BlockNinjaPosition();
+                return;
+            }
             if (tcjTarget != 0) ClearTenChiJin();
         }
 

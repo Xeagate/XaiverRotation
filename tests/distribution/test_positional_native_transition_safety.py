@@ -26,3 +26,13 @@ class PositionalNativeTransitionSafetyTests(unittest.TestCase):
         order = ["Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(exact), exact)",
                  "GetActionStatus(ActionType.Action, exact, target.GameObjectId, false)", "row = exact;"]
         self.assertEqual(sorted(gate.index(item) for item in order), [gate.index(item) for item in order])
+
+    def test_tcj_status_gap_preserves_pinned_target_and_stage_without_sending(self):
+        melee = (PVE / "MeleeAutoRotation.cs").read_text()
+        transition = melee.split("if (XaiverNinjaBurstPolicy.KeepAcceptedTenChiJinStage", 1)[1].split("ClearTenChiJin();", 1)[0]
+        self.assertIn("HasNativeTenChiJinMorph", transition)
+        self.assertIn("BlockNinjaPosition();", transition)
+        self.assertIn("return;", transition)
+        self.assertNotIn("Submit(", transition)
+        self.assertNotIn("tcjLastSubmitted =", transition)
+        self.assertNotIn("tcjTarget =", transition)
