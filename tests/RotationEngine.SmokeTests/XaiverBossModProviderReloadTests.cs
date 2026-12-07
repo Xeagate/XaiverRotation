@@ -1,0 +1,104 @@
+using System.Numerics;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Ipc;
+using Xaiver.Dalamud;
+
+namespace XaiverRotation.SmokeTests;
+
+internal static class XaiverBossModProviderReloadTests
+{
+    private sealed class Provider : IDalamudPluginInterface
+    {
+        private readonly Dictionary<string, object> gates;
+        internal Provider()
+        {
+            gates = new()
+            {
+                ["BossMod.Configuration"] = new Gate<List<string>, bool, List<string>>((args, _) =>
+                {
+                    if (args.Count == 2) return Fields.TryGetValue(args[1], out var field) ? [field] : [];
+                    Fields[args[1]] = args[2];
+                    return [];
+                }),
+                ["BossMod.Configuration.SetTransient"] = new Gate<List<string>, List<string>>(args =>
+                {
+                    Fields[args[1]] = args[2];
+                    return [];
+                }),
+                ["BossMod.AI.GetPreset"] = new Gate<string>(() => ""),
+                ["BossMod.AI.SetPreset"] = new Gate<string, object>(_ => new()),
+                ["BossMod.Presets.Get"] = new Gate<string, string?>(_ => null),
+                ["BossMod.AI.IsNavigating"] = new Gate<bool>(() => false),
+                ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(_ => true),
+                ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => -1),
+                ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
+                ["BossMod.AI.NaviTargetPos"] = new Gate<Vector3?>(() => null)
+            };
+            ResetConfiguration();
+        }
+
+        internal bool Loaded { get; set; } = true;
+        internal Dictionary<string, string> Fields { get; } = [];
+        internal void ResetConfiguration()
+        {
+            Fields["ForbidMovement"] = "False";
+            Fields["FollowSlot"] = "0";
+            Fields["FocusTargetMaster"] = "False";
+            Fields["DesiredPositional"] = "Any";
+            Fields["MovementMode"] = "PositionalOnly";
+            Fields["ForbidActions"] = "False";
+            Fields["FollowRSRDesiredPositional"] = "True";
+        }
+        internal void SetTransientAvailable(bool available) =>
+            ((Gate<List<string>, List<string>>)gates["BossMod.Configuration.SetTransient"]).HasFunction = available;
+        public IEnumerable<ReplayPlugin> InstalledPlugins =>
+            [new(Loaded, "BossModReborn", "BossMod Reborn"), new(true, "RotationSolverReborn", "Rotation Solver Reborn")];
+        public ICallGateSubscriber<R> GetIpcSubscriber<R>(string key) => (ICallGateSubscriber<R>)gates[key];
+        public ICallGateSubscriber<T, R> GetIpcSubscriber<T, R>(string key) => (ICallGateSubscriber<T, R>)gates[key];
+        public ICallGateSubscriber<T, U, R> GetIpcSubscriber<T, U, R>(string key) => (ICallGateSubscriber<T, U, R>)gates[key];
+    }
+
+    public static void Run()
+    {
+        static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+
+        var provider = new Provider();
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        Require(bridge.EnsureAutoMovement(1000), "First instance should start with the movement-only guard.");
+        bridge.Offer("Rear", 541, default, 1000);
+        Require(bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear" &&
+            provider.Fields["ForbidActions"] == "True" && provider.Fields["FollowRSRDesiredPositional"] == "False",
+            "First provider should accept the exact goal with the action guard and XR priority enabled.");
+
+        provider.SetTransientAvailable(false);
+        bridge.Offer("Flank", 541, default, 1150);
+        Require(!bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear" &&
+            Plugin.MovementCommands.SequenceEqual([true]), "A temporary IPC gap must not be treated as a provider unload.");
+        provider.SetTransientAvailable(true);
+
+        provider.Loaded = false;
+        Require(!bridge.EnsureAutoMovement(1160) && !bridge.CanHandleMovement && Plugin.MovementCommands.SequenceEqual([true]),
+            "Confirmed unload must invalidate the old activation receipt without issuing a stop to a dead provider.");
+
+        provider.Loaded = true;
+        provider.ResetConfiguration();
+        Require(bridge.EnsureAutoMovement(1200), "The new provider should go through complete guarded activation, with no old throttle.");
+        bridge.Offer("Rear", 541, default, 1200);
+        Require(bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear" &&
+            provider.Fields["ForbidActions"] == "True" && provider.Fields["FollowRSRDesiredPositional"] == "False" &&
+            Plugin.MovementCommands.SequenceEqual([true, true]),
+            "Reload should reacquire guards, start the new provider and send the same target/side when ready.");
+
+        bridge.OnManualMovementStopped();
+        provider.Loaded = false;
+        bridge.Offer(null, 0, default, 1500);
+        provider.Loaded = true;
+        provider.ResetConfiguration();
+        Require(!bridge.EnsureAutoMovement(2000) && Plugin.MovementCommands.SequenceEqual([true, true]),
+            "Provider reload must not remove an explicit manual movement hold.");
+        Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
+    }
+}

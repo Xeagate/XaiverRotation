@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/DalamudPlugin/PvE/XaiverBossModPositionBridge.cs" Link="Bridge/XaiverBossModPositionBridge.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
     <ProjectReference Include="../../src/Simulation/Simulation.csproj" />
     <ProjectReference Include="../../src/Spatial/Spatial.csproj" />

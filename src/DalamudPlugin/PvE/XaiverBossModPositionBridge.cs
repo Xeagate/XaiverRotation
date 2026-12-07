@@ -136,7 +136,12 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     internal bool EnsureAutoMovement(long now)
     {
         if (manualMovementHold) return false;
-        if (movementPrepared) return true;
+        if (movementPrepared)
+        {
+            if (Installed) return true;
+            ForgetUnloadedProvider();
+            return false;
+        }
         if (now < nextActivationPoll) return false;
         nextActivationPoll = now + 1000;
         if (!Available()) return false;
@@ -245,7 +250,11 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     private string? ConfigurationBlock()
     {
-        if (!Available()) return "未載入支援身位介面的 BossModReborn";
+        if (!Available())
+        {
+            if (!Installed) ForgetUnloadedProvider();
+            return "未載入支援身位介面的 BossModReborn";
+        }
         if (Read("MovementMode") != "PositionalOnly") return "BossMod AI 須設為只走身位";
         if (Read("ForbidMovement") != "False") return "BossMod AI 移動已暫停";
         if (aiPreset.InvokeFunc() != string.Empty) return "BossMod AI 預設須留空";
@@ -435,6 +444,23 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         navigating = false;
     }
 
+    // A confirmed unload destroys this instance's transient state. Do not carry
+    // its activation receipt, ownership or action guard over to the replacement.
+    // Missing IPC alone is not proof of unload, and manual holds are user-owned.
+    private void ForgetUnloadedProvider()
+    {
+        if (!movementPrepared && !startedByXaiver && !ownsActionGuard && !ownsRsrPriority && owned is null)
+            return;
+        fallback.Clear();
+        ResetOwnership();
+        movementPrepared = startedByXaiver = false;
+        ownsActionGuard = ownsRsrPriority = false;
+        haveWait = CanHandleMovement = false;
+        nextPoll = nextIdlePoll = nextActivationPoll = providerRetryAt = 0;
+        lastPolledTarget = 0;
+        lastPolledGoal = activationNotice = null;
+    }
+
     private bool Release()
     {
         fallback.Clear();
@@ -444,8 +470,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (!Installed)
             {
                 // The provider was unloaded: its temporary overrides died with that instance.
-                ResetOwnership();
-                ownsActionGuard = ownsRsrPriority = false;
+                ForgetUnloadedProvider();
                 return true;
             }
             // A temporarily unavailable endpoint is not proof our override has gone away.

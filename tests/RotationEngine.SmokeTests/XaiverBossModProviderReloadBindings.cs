@@ -1,0 +1,105 @@
+using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Plugin.Ipc;
+
+namespace Dalamud.Plugin.Ipc
+{
+    internal interface IGate { bool HasFunction { get; } bool HasAction { get; } }
+    internal interface ICallGateSubscriber<TResult> : IGate { TResult InvokeFunc(); }
+    internal interface ICallGateSubscriber<T, TResult> : IGate { TResult InvokeFunc(T a); void InvokeAction(T a); }
+    internal interface ICallGateSubscriber<T, U, TResult> : IGate { TResult InvokeFunc(T a, U b); }
+
+    internal sealed class Gate<TResult>(Func<TResult> f) : ICallGateSubscriber<TResult>
+    {
+        public bool HasFunction { get; set; } = true;
+        public bool HasAction => false;
+        public TResult InvokeFunc() => f();
+    }
+
+    internal sealed class Gate<T, TResult>(Func<T, TResult> f) : ICallGateSubscriber<T, TResult>
+    {
+        public bool HasFunction { get; set; } = true;
+        public Action<T>? Action { private get; init; }
+        public bool HasAction => Action != null;
+        public TResult InvokeFunc(T a) => f(a);
+        public void InvokeAction(T a) => Action!(a);
+    }
+
+    internal sealed class Gate<T, U, TResult>(Func<T, U, TResult> f) : ICallGateSubscriber<T, U, TResult>
+    {
+        public bool HasFunction { get; set; } = true;
+        public bool HasAction => false;
+        public TResult InvokeFunc(T a, U b) => f(a, b);
+    }
+}
+
+namespace Dalamud.Plugin
+{
+    internal sealed record ReplayPlugin(bool IsLoaded, string InternalName, string Name);
+    internal interface IDalamudPluginInterface
+    {
+        IEnumerable<ReplayPlugin> InstalledPlugins { get; }
+        ICallGateSubscriber<R> GetIpcSubscriber<R>(string key);
+        ICallGateSubscriber<T, R> GetIpcSubscriber<T, R>(string key);
+        ICallGateSubscriber<T, U, R> GetIpcSubscriber<T, U, R>(string key);
+    }
+}
+
+namespace Dalamud.Game.ClientState.Conditions
+{
+    internal enum ConditionFlag { Mounted, InFlight }
+}
+
+namespace Dalamud.Game.ClientState.Objects.Types
+{
+    internal interface IBattleNpc
+    {
+        uint NameId { get; }
+        ulong GameObjectId { get; }
+        Vector3 Position { get; }
+        float Rotation { get; }
+        float HitboxRadius { get; }
+    }
+}
+
+namespace Xaiver.Dalamud
+{
+    // Only IPC descriptors and command receipts are observed; no native sessions or movement.
+    internal sealed class XaiverVnavPositionalFallback
+    {
+        internal XaiverVnavPositionalFallback(global::Dalamud.Plugin.IDalamudPluginInterface _) { }
+        internal bool Active => false;
+        internal string? Status => null;
+        internal void Clear() { }
+        internal void Tick(uint territory, ulong actorId, ulong targetId, string goal, long age, long now,
+            Vector3 actor, Vector3 target, float heading, float radius, Func<Vector3, bool> safe, long headStart) =>
+            throw new InvalidOperationException("Fallback should not run in this fixture.");
+    }
+
+    internal static class XaiverPveTarget
+    {
+        internal static bool IsAttackable(IBattleNpc npc) => false;
+    }
+
+    internal static class Plugin
+    {
+        internal static List<bool> MovementCommands { get; } = [];
+        internal static bool TrySetBossModNativeMovement(bool enabled)
+        {
+            MovementCommands.Add(enabled);
+            return true;
+        }
+
+        internal static bool VnavPositionalFallbackEnabled => false;
+        internal static ReplayObjectTable ObjectTable { get; } = new();
+        internal static ReplayTargetManager TargetManager { get; } = new();
+        internal static ReplayCondition Condition { get; } = new();
+        internal static ReplayClientState ClientState { get; } = new();
+        internal sealed record ReplayActor(uint CurrentHp, ulong GameObjectId);
+        internal sealed class ReplayObjectTable { public ReplayActor? LocalPlayer => null; }
+        internal sealed class ReplayTargetManager { public object? Target => null; }
+        internal sealed class ReplayCondition { public bool this[ConditionFlag key] => false; }
+        internal sealed class ReplayClientState { public uint TerritoryType => 0; }
+    }
+}

@@ -301,7 +301,7 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(activate.index("TryGuardActions()"), activate.index("TryGiveXaiverPriority()"))
         self.assertLess(activate.index("TryGiveXaiverPriority()"), activate.index("Plugin.TrySetBossModNativeMovement(true)"))
         self.assertIn("startedByXaiver = !preexistingNavigation", activate)
-        self.assertIn("if (movementPrepared) return true;", activate)
+        self.assertRegex(activate, r"if \(movementPrepared\)\s*\{\s*if \(Installed\) return true;\s*ForgetUnloadedProvider\(\);")
         self.assertIn("if (manualMovementHold) return false;", activate)
         self.assertIn('SetScoped("ForbidActions", "True")', bridge)
         self.assertIn('SetScoped("FollowRSRDesiredPositional", "False")', bridge)
