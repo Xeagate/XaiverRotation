@@ -14,7 +14,7 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn('ShroudReplacement("Gibbet", "Void Reaping")', self.block)
         self.assertIn('ShroudReplacement("Blood Stalk", "Lemure\'s Slice")', self.block)
         self.assertIn("owesVoid && reaper.VoidShroud >= 2", self.block)
-        self.assertIn("action = voidSpender;", self.block)
+        self.assertIn("XaiverReaperWeave.Void => voidSpender", self.block)
         self.assertIn('ShroudReplacement("Gluttony", "Sacrificium")', self.block)
         self.assertIn("m->GetAdjustedActionId(exact) != exact", self.block)
         self.assertIn("m->GetActionStatus(ActionType.Action, exact, enemy) == 0", self.block)
@@ -43,10 +43,12 @@ class ReaperNativeSequence(unittest.TestCase):
     def test_final_shroud_recovers_one_native_ready_spender_without_recording_another_gcd(self):
         shroud = self.block.split("if (enshrouded)", 1)[1].split("if (hasSoulFinisher)", 1)[0]
         self.assertIn('CanRecoverShroudWeave(reaper.LemureShroud, enshroudSeconds,', self.block)
-        self.assertIn("reaperRecoveryAcceptedAtStack = reaperStackAtDecision", self.source)
-        self.assertNotIn("reaperRecoveryAcceptedAtStack =", self.block)
-        self.assertLess(shroud.index("action = RecoverShroudWeave();"), shroud.index('Target("Communio")'))
-        self.assertIn("WaitForReapConfirmation(", shroud)
+        self.assertIn("reaperWeaveAcceptedAtStack = reaperStackAtDecision", self.source)
+        self.assertNotIn("reaperWeaveAcceptedAtStack = reaperStackAtDecision", self.block)
+        self.assertLess(shroud.index('Target("Communio")'), shroud.index("action = RecoverShroudWeave(communioReady);"))
+        self.assertIn("WaitForReapConfirmation(", self.block)
+        self.assertIn("if (waitingForShroudStack) return;", shroud)
+        self.assertIn("reaper.LemureShroud == 0 || waitingForShroudStack", self.block)
         self.assertIn("GetAdjustedCastTime(ActionType.Action, communio.Id) == 0", shroud)
         self.assertIn("reaperMovement.CommunioStationary(now)", shroud)
         self.assertIn("reaperRecoveryRetryAt = now + XaiverReaperPolicy.ShroudRecoveryRetryMilliseconds", self.block)
@@ -55,4 +57,15 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn("reaperSpentAtStack = reaperStackAtDecision;", self.source)
         self.assertIn("reaperSpentAtStack, reaperReapedAtStack", self.block)
         self.assertIn("WaitForVoidRefresh", shroud)
-        self.assertIn("!(owesVoid && (canVoidSlice || canVoidScythe))", self.block)
+        recovery = self.block.split("ActionChoice RecoverShroudWeave(bool communioReady)", 1)[1].split("if (gcd)", 1)[0]
+        self.assertIn("var candidate = ShroudVoidSpender();", recovery)
+        self.assertIn("CanRecoverSacrificium(", recovery)
+        self.assertNotIn("ShroudArcaneCircle()", recovery)
+        self.assertIn("reaperWeaveAcceptedAtStack, candidate.IsValid", recovery)
+        self.assertIn("reaperInShroud && (nativeWeave || reaperLateWeave)", self.source)
+        self.assertIn('if (action.Name == "Sacrificium") reaperSacrificiumAccepted = true;', self.source)
+
+    def test_sacrificium_accepts_exact_morph_before_status_list_updates(self):
+        sacr = self.block.split("ActionChoice ShroudSacrificium()", 1)[1].split("ActionChoice ShroudArcaneCircle()", 1)[0]
+        self.assertLess(sacr.index('Morph("Gluttony", "Sacrificium")'), sacr.index("Remaining(XaiverReaperPolicy.Oblatio)"))
+        self.assertIn("if (reaperSacrificiumAccepted || distance >", sacr)

@@ -21,9 +21,9 @@ class CasterNativeRecovery(unittest.TestCase):
         self.assertIn('First(To("Fire III"), To("Fire"))', self.blm)
 
     def test_rdm_uses_learned_rows_and_requires_native_adjustment_for_old_roots(self):
-        self.assertIn('RankedEnemy(joltRank, "Jolt", "Grand Impact")', self.rdm)
+        self.assertIn('Exact("Grand Impact", joltRoots)', self.rdm)
         self.assertIn('RankedEnemy(areaRank, "Scatter")', self.rdm)
-        self.assertIn('RankedEnemy(thunderRank,"Verthunder")', self.rdm)
+        self.assertIn('RankedEnemy(thunderRank, "Verthunder")', self.rdm)
         self.assertIn("IsAdjusted(original, verifiedForms) ? To(original, verifiedForms)", self.caster)
         ranked = self.caster.split("Spell RankedEnemy(", 1)[1].split("Spell Around(", 1)[0]
         self.assertLess(ranked.index("IsAdjusted(original, subsequent)"), ranked.index("var direct = To(learned"))
@@ -40,8 +40,9 @@ class CasterNativeRecovery(unittest.TestCase):
     def test_exact_ice_paradox_precedes_leave_phase_and_raw_combo_is_rejected(self):
         ice = self.blm.split("else if (black.InUmbralIce)", 1)[1]
         self.assertLess(ice.index('IsExactForm(iceParadox.Name, "Paradox")'), ice.index('CanEnterBlackSingleFire('))
-        self.assertIn('IsExactForm(followup.Name, "Enchanted Zwerchhau")', self.rdm)
-        self.assertIn('IsExactForm(followup.Name, "Enchanted Redoublement")', self.rdm)
+        self.assertIn('Exact("Enchanted Zwerchhau", "Zwerchhau")', self.rdm)
+        self.assertIn('Exact("Enchanted Redoublement", "Redoublement")', self.rdm)
+        self.assertIn('return direct.Name == exact ? direct : default;', self.rdm)
 
     def test_motifs_require_live_cast_time_and_muses_require_exact_forms(self):
         self.assertIn("CanDrawPictoMotif(stationary, Own(3685), Own(3688), castMilliseconds)", self.pct)

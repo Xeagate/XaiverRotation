@@ -33,6 +33,33 @@ if (!groupedFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(persi
     AppearanceCatalog.SelectFamily("Clear Green", "Clear Pink Light", AppearanceCatalog.Original) != "Clear Green Light")
     throw new InvalidOperationException("Theme groups must retain legacy keys and combine visibly similar variants.");
 
+var modes = new[] { AppearanceCatalog.Original, AppearanceCatalog.Day, AppearanceCatalog.Night };
+foreach (var previous in appearances)
+    foreach (var family in groupedFamilies)
+        foreach (var mode in modes)
+        {
+            var selected = AppearanceCatalog.SelectFamily(family, previous.Name, mode);
+            var expectLight = mode == AppearanceCatalog.Day || (mode == AppearanceCatalog.Original && previous.IsLight);
+            var expected = AppearanceCatalog.Resolve(family + (expectLight ? " Light" : ""));
+            if (AppearanceCatalog.ResolveDisplay(selected, mode, 0) != expected)
+                throw new InvalidOperationException($"From {previous.Name}: unable to switch to {family} in mode {mode}.");
+            var pinned = AppearanceCatalog.ResolveDisplay(selected, mode, 0xBEA6F4);
+            if (pinned.Name != expected.Name || pinned.Accent != XaiverColor.FromHex(0xBEA6F4))
+                throw new InvalidOperationException($"Custom accent did not survive switching to {family} in mode {mode}.");
+        }
+
+const uint legacyPanel = 0xFF130D14u;
+var visiblePanels = new HashSet<uint>();
+foreach (var preset in appearances)
+{
+    var selected = AppearanceCatalog.ResolveDisplay(preset.Name, AppearanceCatalog.Original, 0);
+    var panel = AppearanceCatalog.FloatingColor(true, legacyPanel, selected.Background, 1f);
+    if (!visiblePanels.Add(panel) || panel != selected.Background.ToAbgr() ||
+        AppearanceCatalog.FloatingColor(false, legacyPanel, selected.Background, 1f) != legacyPanel)
+        throw new InvalidOperationException($"Floating theme following failed for {preset.Name}.");
+}
+Console.WriteLine("PASS: every family switch in all three modes, independent custom accent, and 30 distinct floating panel colors when following.");
+
 var amethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Night, 0);
 var lightAmethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Day, 0);
 var tinted = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Night, 0xBEA6F4);

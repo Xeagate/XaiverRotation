@@ -113,6 +113,7 @@ internal sealed class TankAutoRotation : IRotation
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target)
     {
+        var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         if (job == XaiverTankJob.Paladin)
         {

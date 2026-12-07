@@ -389,6 +389,28 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 0, false))
             throw new Exception("Reaper must honor observed buffs, disabled skills and the last Communio window.");
 
+        // The same 0GCD slot cannot be promised to a pending Void charge and a burst button.
+        if (XaiverReaperPolicy.ShroudWeave(5, false, false, true, true, true) != XaiverReaperWeave.Arcane ||
+            XaiverReaperPolicy.ShroudWeave(5, false, false, false, true, true) != XaiverReaperWeave.None ||
+            XaiverReaperPolicy.ShroudWeave(4, false, false, false, true, false) != XaiverReaperWeave.Sacrificium ||
+            XaiverReaperPolicy.ShroudWeave(3, false, true, true, true, false) != XaiverReaperWeave.None ||
+            XaiverReaperPolicy.ShroudWeave(3, true, true, true, true, false) != XaiverReaperWeave.Void ||
+            XaiverReaperPolicy.ShroudWeave(3, false, false, true, true, false) != XaiverReaperWeave.Sacrificium ||
+            XaiverReaperPolicy.ShroudWeave(1, false, false, true, true, false) != XaiverReaperWeave.Sacrificium ||
+            XaiverReaperPolicy.ShroudWeave(1, true, false, true, true, false) != XaiverReaperWeave.Void ||
+            XaiverReaperPolicy.ShroudWeave(0, true, false, true, true, false) != XaiverReaperWeave.None)
+            throw new Exception("Reaper must arbitrate one native-ready Shroud oGCD candidate, then release an unconfirmed slot.");
+
+        if (!XaiverReaperPolicy.CanRecoverSacrificium(4, 7.7f, 0, true, false, false) ||
+            !XaiverReaperPolicy.CanRecoverSacrificium(2, 4.7f, 0, true, false, false) ||
+            !XaiverReaperPolicy.CanRecoverSacrificium(1, 3.2f, 0, true, false, false) ||
+            XaiverReaperPolicy.CanRecoverSacrificium(1, 10, 0, true, false, true) ||
+            XaiverReaperPolicy.CanRecoverSacrificium(2, 8, 2, true, false, false) ||
+            XaiverReaperPolicy.CanRecoverSacrificium(2, 8, 0, true, true, false) ||
+            XaiverReaperPolicy.CanRecoverSacrificium(2, 4.6f, 0, true, false, false) ||
+            XaiverReaperPolicy.CanRecoverSacrificium(2, 8, 0, false, false, false))
+            throw new Exception("Sacrificium recovery must not compete with an accepted weave, an owed Void or a castable Communio.");
+
         // Replay two native Void pairs, including gauge propagation lag and duplicate suppression.
         for (var stack = 4; stack >= 1; stack--)
         {

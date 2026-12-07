@@ -83,6 +83,9 @@ internal static class AppearanceCatalog
         return Resolve(family + (light ? " Light" : "")).Name;
     }
 
+    internal static uint FloatingColor(bool followTheme, uint legacy, XaiverColor themed, float alpha) =>
+        followTheme ? themed.WithAlpha(alpha).ToAbgr() : legacy;
+
     internal static XaiverLook ResolveDisplay(string? storedName, int variant, uint accent)
     {
         var look = Resolve(storedName);

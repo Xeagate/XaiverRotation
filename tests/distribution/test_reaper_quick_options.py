@@ -28,7 +28,7 @@ class ReaperQuickOptions(unittest.TestCase):
         self.assertIn('XaiverMeleeQuickOption.Enshroud) && canReap && Enabled("Enshroud")', self.block)
         self.assertIn('reaperUseGluttony && canStartGluttony && gluttonyFits && Enabled("Gluttony")', self.block)
         self.assertIn('ShroudReplacement("Gluttony", "Sacrificium")', self.block)
-        self.assertIn('action = RecoverShroudWeave()', self.block)
+        self.assertIn('action = RecoverShroudWeave(communioReady)', self.block)
         self.assertIn('action = ReaperSoulFinisher(preview: false);', self.block)
 
     def test_spend_releases_resource_holds_without_bypassing_native_or_committed_checks(self):

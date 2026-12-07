@@ -23,7 +23,7 @@ internal sealed class FloatingControlWindow : Window
         AppearanceCatalog.FamilyOf(appearance.Look.Name) == AppearanceCatalog.Amethyst;
 
     private uint Palette(uint legacy, XaiverColor color, float alpha) =>
-        configuration.FloatingFollowTheme ? color.WithAlpha(alpha).ToAbgr() : legacy;
+        AppearanceCatalog.FloatingColor(configuration.FloatingFollowTheme, legacy, color, alpha);
 
     private static uint WithOpacity(uint color, float alpha) =>
         (color & 0x00FFFFFFu) | ((uint)MathF.Round(Math.Clamp(alpha, 0, 1) * 255) << 24);
@@ -621,8 +621,9 @@ internal sealed class FloatingControlWindow : Window
         draw.AddLine(at + x, at + y, keyline, stroke);
         draw.AddLine(at + y, at - x, keyline, stroke);
         draw.AddTriangleFilled(at - x, at - y, at + x, Lavender);
-        draw.AddTriangleFilled(at - x, at + x, at + y, 0xFF956791);
-        draw.AddLine(at - y, at + y, 0xFFD1A6D2, Math.Max(1, scale));
+        draw.AddTriangleFilled(at - x, at + x, at + y,
+            Palette(0xFF956791, XaiverColor.Lerp(appearance.Look.Background, appearance.Look.Accent, .65f), 1f));
+        draw.AddLine(at - y, at + y, Palette(0xFFD1A6D2, appearance.Look.Label, .75f), Math.Max(1, scale));
     }
 
     private void DrawLock(Vector2 center, float scale, bool locked)

@@ -13,6 +13,15 @@ public sealed class XaiverPositionalHint
         Publish(job, target, skill, now);
     }
 
+    // A planner poll without a valid GCD cannot suppress a later native probe. Clear a
+    // stale verified hint for this target only; an independent UI forecast stays advisory.
+    public void InvalidateDecision(uint job, ulong target)
+    {
+        if (verified is not { } value || value.Job != job || value.Target != target) return;
+        verified = null;
+        if (pending is { } hint && hint.Job == job && hint.Target == target) pending = null;
+    }
+
     public void Forecast(uint job, ulong target, string? skill, long now, long precedingGcdAt)
     {
         if (now < precedingGcdAt || now - precedingGcdAt > Lifetime ||

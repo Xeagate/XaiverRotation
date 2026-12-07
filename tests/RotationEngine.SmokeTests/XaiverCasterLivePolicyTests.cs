@@ -104,6 +104,9 @@ internal static class XaiverCasterLivePolicyTests
             throw new Exception("RDM must distinguish aimed AoE melee range from single-target range.");
         if (!XaiverCasterLivePolicy.CanBeginRedMelee(0, 0, 25f, swordplay: true) ||
             XaiverCasterLivePolicy.CanBeginRedMelee(0, 0, 25.1f, swordplay: true) ||
+            XaiverCasterLivePolicy.CanBeginRedMelee(0, 0, 25f, swordplay: true, extendedRange: false) ||
+            !XaiverCasterLivePolicy.CanBeginRedMelee(50, 50, 25f, extendedRange: true) ||
+            XaiverCasterLivePolicy.CanBeginRedMelee(49, 50, 25f, extendedRange: true) ||
             XaiverCasterLivePolicy.CanBeginRedMelee(0, 0, 8.1f, area: true, swordplay: true))
             throw new Exception("Swordplay removes the mana cost and extends the single-target combo only.");
         if (!XaiverCasterLivePolicy.CanSpendSubtractivePalette(25, true, false, false) ||

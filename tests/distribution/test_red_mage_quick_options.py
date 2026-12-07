@@ -8,11 +8,26 @@ SOURCE = (ROOT / "src/DalamudPlugin/PvE/CasterAutoRotation.cs").read_text(encodi
 class RedMageQuickOptions(unittest.TestCase):
     def test_only_new_melee_is_opted_out(self):
         red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
-        self.assertIn('choice = First(To("Scorch","Resolution"), finish, manaFinisher)', red)
-        self.assertIn('Prev("Enchanted Zwerchhau")', red)
-        self.assertIn('Prev("Enchanted Riposte")', red)
-        self.assertIn("else if (!noRedMelee && XaiverCasterLivePolicy.CanBeginRedMelee(", red)
+        self.assertIn('choice = Exact("Resolution"', red)
+        self.assertIn('choice = Exact("Scorch"', red)
+        self.assertIn('After("Enchanted Zwerchhau", "Zwerchhau", 2)', red)
+        self.assertIn('After("Enchanted Riposte", "Riposte", 1)', red)
+        self.assertIn('comboStage is null && !noRedMelee', red)
         self.assertIn("prepareManafication = !noRedMelee", red)
+
+    def test_native_finisher_roots_and_bounded_recovery(self):
+        red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
+        self.assertIn('Exact("Verflare", thunderRank, "Verthunder", "Verthunder II")', red)
+        self.assertIn('Exact("Verholy", aeroRank, "Veraero", "Veraero II")', red)
+        self.assertIn("redBlockedComboUntil = now + 1500", red)
+        self.assertIn("now >= redBlockedComboUntil", red)
+
+    def test_instant_setup_is_not_spent_on_filler_when_long_spell_is_ready(self):
+        red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
+        self.assertIn('choice = Instant(RankedEnemy(areaRank, "Scatter"));', red)
+        self.assertNotIn('areaRank is not null ? RankedEnemy(areaRank, "Scatter") : default', red)
+        self.assertLess(red.index('var thunder = Instant'), red.index('choice = grand'))
+        self.assertIn('Own(3877) ? Exact("Grand Impact"', red)
 
     def test_all_quick_controls_respect_live_policies(self):
         red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]

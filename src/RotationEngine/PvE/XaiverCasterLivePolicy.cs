@@ -12,13 +12,13 @@ public static partial class XaiverCasterLivePolicy
         white is >= 0 and <= 100 && black is >= 0 and <= 100 && black <= white;
 
     public static bool CanBeginRedMelee(int white, int black, float targetDistance, bool area = false,
-        bool swordplay = false, int level = 100)
+        bool swordplay = false, int level = 100, bool? extendedRange = null)
     {
         if (level < 1 || (area && level < 52)) return false;
         var manaCost = level < 35 ? 20 : level < 50 ? 35 : 50;
         return white is >= 0 and <= 100 && black is >= 0 and <= 100 &&
             (swordplay || white >= manaCost && black >= manaCost) &&
-            float.IsFinite(targetDistance) && targetDistance <= (area ? 8 : swordplay ? 25 : 3);
+            float.IsFinite(targetDistance) && targetDistance <= (area ? 8 : (extendedRange ?? swordplay) ? 25 : 3);
     }
 
     public static bool CanSpendSubtractivePalette(int gauge, bool spectrum, bool paletteActive, bool monochromeActive) =>

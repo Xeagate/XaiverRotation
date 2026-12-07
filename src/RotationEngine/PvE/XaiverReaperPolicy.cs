@@ -1,5 +1,7 @@
 namespace XaiverRotation.Engine;
 
+public enum XaiverReaperWeave { None, Void, Arcane, Sacrificium }
+
 public static class XaiverReaperPolicy
 {
     public const uint DeathsDesign = 2586;
@@ -47,6 +49,19 @@ public static class XaiverReaperPolicy
         return EnhancedLane(voidBuff, voidEnabled, crossBuff, crossEnabled);
     }
 
+    public static XaiverReaperWeave ShroudWeave(int stack, bool voidReady, bool reserveVoid,
+        bool arcaneReady, bool sacrificiumReady, bool holdSacrificium)
+    {
+        if (stack is < 1 or > 5) return XaiverReaperWeave.None;
+        if (voidReady) return XaiverReaperWeave.Void;
+        if (reserveVoid) return XaiverReaperWeave.None;
+        // Align the opening buff at five; once the phase is underway, don't keep delaying
+        // the one-use Oblatio action against the buff, which remains usable after Communio.
+        if (stack == 5 && arcaneReady) return XaiverReaperWeave.Arcane;
+        if (sacrificiumReady && !holdSacrificium) return XaiverReaperWeave.Sacrificium;
+        return arcaneReady ? XaiverReaperWeave.Arcane : XaiverReaperWeave.None;
+    }
+
     public static bool CanRecoverShroudWeave(int stack, float seconds, int acceptedAtStack, bool nativeWeaveReady) =>
         nativeWeaveReady && acceptedAtStack != stack && float.IsFinite(seconds) &&
         (stack switch
@@ -57,6 +72,11 @@ public static class XaiverReaperPolicy
             4 => seconds >= 7.7f,
             _ => false,
         });
+
+    public static bool CanRecoverSacrificium(int stack, float seconds, int acceptedAtStack,
+        bool nativeSacrificiumReady, bool confirmedVoidOwed, bool communioReady) =>
+        (stack is 2 or 4 || stack == 1 && !communioReady) &&
+        !confirmedVoidOwed && CanRecoverShroudWeave(stack, seconds, acceptedAtStack, nativeSacrificiumReady);
 
     // A Reaping at stacks 4 and 2 should produce the second Void charge of the pair.
     // Prediction protects a brief observation window only; it never authorizes the action.

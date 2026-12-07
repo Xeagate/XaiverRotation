@@ -49,6 +49,9 @@ internal sealed class CasterAutoRotation : IRotation
     private bool area;
     private long redPullStartedAt = -1;
     private bool redOpenerSetupUsed;
+    private string? redBlockedCombo;
+    private ulong redBlockedComboTarget;
+    private long redBlockedComboUntil;
     private bool seenPosition;
     private Vector3 lastPosition;
     private long movingSince;
@@ -62,6 +65,7 @@ internal sealed class CasterAutoRotation : IRotation
     public bool Start(uint selectedJob, bool areaMode)
     {
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Caster } rules) return false;
+        redBlockedCombo = null;
         rows.Clear();
         unlockLinks.Clear();
         pinnedMorphRows.Clear();
@@ -131,6 +135,7 @@ internal sealed class CasterAutoRotation : IRotation
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
+        var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         var position = actor.Position;
         var delta = Vector3.DistanceSquared(position, lastPosition);
@@ -520,72 +525,98 @@ internal sealed class CasterAutoRotation : IRotation
                 var areaRank = XaiverCasterLivePolicy.RedAreaRoot(actor.Level);
                 var thunderRank = actor.Level >= 82 ? "Verthunder III" : "Verthunder";
                 var aeroRank = actor.Level >= 82 ? "Veraero III" : "Veraero";
+                // Swordplay pays the mana cost; the separate Manafication status grants
+                // the extended range and can remain while its last free charge is consumed.
+                var redLongMelee = Own(1971);
+                bool After(string enchanted, string original, int stacks) => Prev(enchanted) ||
+                    red.ManaStacks == stacks && Prev(original);
+                bool Morphs(string exact, params string?[] roots) =>
+                    roots.Any(root => root is not null && IsAdjusted(root, exact));
+                Spell Exact(string exact, params string?[] roots)
+                {
+                    foreach (var root in roots)
+                    {
+                        if (root is not null && IsAdjusted(root, exact))
+                        {
+                            var candidate = To(root, exact);
+                            if (candidate.Name == exact) return candidate;
+                        }
+                    }
+                    var direct = To(exact);
+                    return direct.Name == exact ? direct : default;
+                }
+                var joltRoots = new[] { joltRank, "Jolt", areaRank, "Scatter" };
+                var afterSecond = actor.Level >= 50 && After("Enchanted Zwerchhau", "Zwerchhau", 2);
+                var afterFirst = actor.Level >= 35 && After("Enchanted Riposte", "Riposte", 1);
+                var afterMultiSecond = actor.Level >= 52 && Prev("Enchanted Moulinet Deux");
+                var afterMultiFirst = actor.Level >= 52 && After("Enchanted Moulinet", "Moulinet", 1);
+                var resolutionPending = actor.Level >= 90 && (Prev("Scorch") || Morphs("Resolution", joltRank, "Jolt", areaRank, "Scatter", "Scorch"));
+                var scorchPending = actor.Level >= 80 && !resolutionPending &&
+                    (Prev("Verflare") || Prev("Verholy") || Morphs("Scorch", joltRoots));
+                var comboStage = resolutionPending ? "Resolution" : scorchPending ? "Scorch"
+                    : red.ManaStacks == 3 && actor.Level >= 68 ? "ManaFinisher"
+                    : afterMultiSecond ? "Enchanted Moulinet Trois" : afterMultiFirst ? "Enchanted Moulinet Deux"
+                    : afterSecond ? "Enchanted Redoublement" : afterFirst ? "Enchanted Zwerchhau" : null;
                 if (gcd)
                 {
                     var blackMana = XaiverCasterLivePolicy.PreferBlackMana(red.WhiteMana, red.BlackMana);
-                    // Verholy grants White Mana; Verflare grants Black Mana.
-                    var finish = RankedEnemy(joltRank,"Jolt","Scorch","Resolution");
-                    if (finish.Name is not ("Scorch" or "Resolution") && areaRank is not null)
-                        finish = RankedEnemy(areaRank,"Scatter","Scorch","Resolution");
-                    if (finish.Name is not ("Scorch" or "Resolution")) finish = default;
-                    var manaFinisher = default(Spell);
-                    if (red.ManaStacks == 3)
+                    if (resolutionPending)
+                        choice = Exact("Resolution", joltRank, "Jolt", areaRank, "Scatter", "Scorch");
+                    else if (scorchPending)
+                        choice = Exact("Scorch", joltRoots);
+                    else if (red.ManaStacks == 3 && actor.Level >= 68)
                     {
                         var preferBlackFinisher = XaiverCasterLivePolicy.PreferBlackRedFinisher(
                             red.WhiteMana, red.BlackMana, Own(1234), Own(1235), Own(1239));
-                        var verflare = To("Verflare");
-                        var verholy = To("Verholy");
-                        manaFinisher = preferBlackFinisher ? First(verflare, verholy) : First(verholy, verflare);
+                        var verflare = Exact("Verflare", thunderRank, "Verthunder", "Verthunder II");
+                        var verholy = actor.Level >= 70 ? Exact("Verholy", aeroRank, "Veraero", "Veraero II") : default;
+                        choice = preferBlackFinisher ? First(verflare, verholy) : First(verholy, verflare);
                     }
-                    choice = First(To("Scorch","Resolution"), finish, manaFinisher);
-                    if (!choice.Valid)
+                    else if (afterMultiSecond || afterMultiFirst)
+                        choice = Exact(afterMultiSecond ? "Enchanted Moulinet Trois" : "Enchanted Moulinet Deux", "Moulinet");
+                    else if (afterSecond || afterFirst)
+                        choice = afterSecond ? Exact("Enchanted Redoublement", "Redoublement")
+                            : Exact("Enchanted Zwerchhau", "Zwerchhau");
+                    if (comboStage is null || choice.Valid) redBlockedCombo = null;
+                    else if (redBlockedCombo != comboStage || redBlockedComboTarget != enemy)
                     {
-                        var meleeRange = swordplay ? 25 : 3;
-                        var aoeContinuation = XaiverCasterLivePolicy.CanContinueRedAoe(red.ManaStacks,
-                            Prev("Enchanted Moulinet") || Prev("Enchanted Moulinet Deux"), targetDistance)
-                            ? To("Moulinet","Enchanted Moulinet Deux","Enchanted Moulinet Trois") : default;
-                        if (aoeContinuation.Name is "Enchanted Moulinet Deux" or "Enchanted Moulinet Trois")
-                            choice = aoeContinuation;
-                        else if (targetDistance <= meleeRange && Prev("Enchanted Zwerchhau"))
-                        {
-                            var followup = To("Redoublement", "Enchanted Redoublement");
-                            if (XaiverCasterLivePolicy.IsExactForm(followup.Name, "Enchanted Redoublement")) choice = followup;
-                        }
-                        else if (targetDistance <= meleeRange && Prev("Enchanted Riposte"))
-                        {
-                            var followup = To("Zwerchhau", "Enchanted Zwerchhau");
-                            if (XaiverCasterLivePolicy.IsExactForm(followup.Name, "Enchanted Zwerchhau")) choice = followup;
-                        }
-                        else if (!noRedMelee && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana, targetDistance,
-                            redMeleeArea, swordplay, actor.Level))
-                        {
-                            var starter = redMeleeArea ? To("Moulinet","Enchanted Moulinet") : To("Riposte","Enchanted Riposte");
-                            if (starter.Name is "Enchanted Moulinet" or "Enchanted Riposte") choice = starter;
-                        }
+                        redBlockedCombo = comboStage;
+                        redBlockedComboTarget = enemy;
+                        redBlockedComboUntil = now + 1500;
                     }
-                    if (!choice.Valid)
+                    if (!choice.Valid && comboStage is null && !noRedMelee &&
+                        XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana, targetDistance,
+                            redMeleeArea, swordplay, actor.Level, redLongMelee))
+                    {
+                        var starter = redMeleeArea ? To("Moulinet", "Enchanted Moulinet")
+                            : To("Riposte", "Enchanted Riposte");
+                        if (starter.Name is "Enchanted Moulinet" or "Enchanted Riposte") choice = starter;
+                    }
+                    // Give delayed combo rows a chance to arrive; disabled/out-of-range forms
+                    // must not leave PvE rotation permanently unable to cast.
+                    if (!choice.Valid && (comboStage is null || now >= redBlockedComboUntil))
                     {
                         var dualcast = Own(1249) || Own(167);
                         var acceleration = Own(1238);
-                        var grand = area && areaRank is not null
-                            ? RankedEnemy(areaRank, "Scatter", "Grand Impact") : RankedEnemy(joltRank, "Jolt", "Grand Impact");
+                        var grand = actor.Level >= 96 && Own(3877) ? Exact("Grand Impact", joltRoots) : default;
                         Spell Instant(Spell action) => action.Valid &&
                             XaiverCasterLivePolicy.CanSpendRedInstantSetup(dualcast, acceleration,
                                 ActionManager.GetAdjustedCastTime(ActionType.Action, action.Row)) ? action : default;
-                        if (grand.Name == "Grand Impact") choice = grand;
-                        else if (area)
-                            choice = First(areaRank is not null ? Instant(RankedEnemy(areaRank, "Scatter")) : default,
-                                blackMana ? To("Verthunder II") : To("Veraero II"),
-                                blackMana ? To("Veraero II") : To("Verthunder II"),
-                                areaRank is not null ? RankedEnemy(areaRank, "Scatter") : default);
+                        if (area && areaRank is not null)
+                            choice = Instant(RankedEnemy(areaRank, "Scatter"));
                         if (!choice.Valid && (dualcast || acceleration))
-                            choice = blackMana
-                                ? First(Instant(RankedEnemy(thunderRank,"Verthunder")), Instant(RankedEnemy(aeroRank,"Veraero")))
-                                : First(Instant(RankedEnemy(aeroRank,"Veraero")), Instant(RankedEnemy(thunderRank,"Verthunder")));
+                        {
+                            var thunder = Instant(RankedEnemy(thunderRank, "Verthunder"));
+                            var aero = Instant(RankedEnemy(aeroRank, "Veraero"));
+                            choice = blackMana ? First(thunder, aero) : First(aero, thunder);
+                        }
+                        if (!choice.Valid) choice = grand;
+                        if (!choice.Valid && area)
+                            choice = blackMana ? First(To("Verthunder II"), To("Veraero II"))
+                                : First(To("Veraero II"), To("Verthunder II"));
                         if (!choice.Valid)
                             choice = First(blackMana ? To("Verfire") : To("Verstone"),
-                                blackMana ? To("Verstone") : To("Verfire"), grand,
-                                RankedEnemy(joltRank, "Jolt", "Grand Impact"));
+                                blackMana ? To("Verstone") : To("Verfire"), RankedEnemy(joltRank, "Jolt"));
                     }
                 }
                 else
@@ -595,12 +626,8 @@ internal sealed class CasterAutoRotation : IRotation
                     else if (emboldenReadySince == 0) emboldenReadySince = now;
                     var insideEmbolden = Own(1239);
                     var prefulgenceTime = OwnTime(3878);
-                    var comboInProgress = red.ManaStacks > 0 ||
-                        Prev("Enchanted Riposte") || Prev("Enchanted Zwerchhau") ||
-                        Prev("Enchanted Moulinet") || Prev("Enchanted Moulinet Deux") ||
-                        IsAdjusted(joltRank,"Scorch","Resolution") || IsAdjusted("Jolt","Scorch","Resolution") ||
-                        areaRank is not null && IsAdjusted(areaRank,"Scorch","Resolution") ||
-                        IsAdjusted("Scatter","Scorch","Resolution") || IsAdjusted("Scorch","Resolution");
+                    var comboInProgress = red.ManaStacks > 0 || afterFirst || afterSecond ||
+                        afterMultiFirst || afterMultiSecond || scorchPending || resolutionPending;
                     var paidComboReady = XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana,
                         targetDistance, redMeleeArea, level: actor.Level);
                     var swordplayRange = targetDistance <= (redMeleeArea ? 8 : 25);
@@ -628,15 +655,15 @@ internal sealed class CasterAutoRotation : IRotation
                         XaiverRedMageQuickPolicy.MayCloseGap(targetDistance, stationary,
                             (target.StatusFlags & StatusFlags.InCombat) != 0,
                             XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana, 0, false,
-                                swordplay, actor.Level), redMeleeArea, comboInProgress)
+                                swordplay, actor.Level, redLongMelee), redMeleeArea, comboInProgress)
                         ? Ready(m, enemy, "Corps-a-corps", stationary, [], charged: true) : default;
                     var flecheEnabled = !redOptions.Has(XaiverRedMageQuickOption.NoFleche);
                     var openingInstant = opener && prefulgenceTime <= 0 && !Own(3876)
                         ? First(acceleration, swift) : default;
-                    choice = First(openingInstant, prepareManafication ? Around("Manafication") : default,
+                    choice = First(prepareManafication ? Around("Manafication") : default,
                         !holdEmbolden || noRedMelee ? embolden : default,
                         XaiverCasterLivePolicy.ShouldSpendPrefulgence(prefulgenceTime, insideEmbolden) ? prefulgence : default,
-                        Own(3876) ? To("Vice of Thorns") : default, corps, swift, acceleration,
+                        Own(3876) ? To("Vice of Thorns") : default, openingInstant, corps, swift, acceleration,
                         flecheEnabled ? To("Fleche") : default, flecheEnabled ? To("Contre Sixte") : default);
                 }
                 break;

@@ -4,7 +4,7 @@ public enum XaiverDecisionStage { Activation, RotationGate, Candidate, Submissio
 public enum XaiverDecisionReason
 {
     HostUnavailable, JobDisabled, SkillData, TargetUnavailable, WaitingForCombat, Recovery,
-    ClientBusy, AnimationLock, Recast, SkillDisabled, NativeNotReady, NoCandidate, Training, NativeRejected, Accepted, BurstHeldByJob
+    ClientBusy, AnimationLock, Recast, SkillDisabled, NativeNotReady, NoCandidate, Training, NativeRejected, Accepted, BurstHeldByJob, InsufficientAoeTargets
 }
 
 public readonly record struct XaiverRotationDiagnostic(

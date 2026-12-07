@@ -262,6 +262,10 @@ internal sealed class XaiverTimelineExecutor
                 return Block(XaiverTimelineJournalState.WeaveWindow, "插技次數或剩餘 GCD 窗口不足");
         }
 
+        using var aoe = XaiverOffensiveAoeGuard.Begin(player, enemy);
+        if (!XaiverOffensiveAoeGuard.SubmissionAllowed(step.Row, targetId) ||
+            !XaiverOffensiveAoeGuard.SubmissionAllowed(manager->GetAdjustedActionId(step.Row), targetId))
+            return Block(XaiverTimelineJournalState.InvalidCondition, "群體攻擊需要命中至少 3 個已交戰目標");
         return SubmitNative(manager, ActionType.Action, step.Row, step, targetId);
     }
 

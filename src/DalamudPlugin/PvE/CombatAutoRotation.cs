@@ -478,6 +478,7 @@ internal sealed class CombatAutoRotation
             waitingForTarget = true;
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.TargetUnavailable);
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
+            using var aoe = XaiverOffensiveAoeGuard.Begin(actor, null);
             if (activeRotation == melee && SelectedDistantMonkTarget(actor) is { } distantMonkTarget)
                 melee.Update(actor, distantMonkTarget); // No retarget if the only activity is charging Chakra.
             else if (supportSession) activeRotation?.Update(actor, null);
@@ -512,6 +513,7 @@ internal sealed class CombatAutoRotation
         if (activeRotation is { } executor)
         {
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
+            using var aoe = XaiverOffensiveAoeGuard.Begin(actor, target);
             executor.Update(actor, target);
             if (executor.Halted)
             {

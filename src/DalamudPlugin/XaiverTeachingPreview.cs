@@ -59,6 +59,7 @@ internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool 
         try
         {
             suggestion.BeginFrame();
+            using var aoe = XaiverOffensiveAoeGuard.Begin(player, target);
             Plugin.RunTeachingProbe(() =>
             {
                 if (planner == null)

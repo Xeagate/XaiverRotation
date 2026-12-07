@@ -293,7 +293,7 @@ internal sealed class SettingsWindow : Window
             configuration.FloatingFollowTheme = followTheme;
             configuration.Save();
         }
-        ImGui.TextWrapped("取消跟隨會保留原本的黑金紫晶。拖曳標題可移動；拖曳右下角可縮放。");
+        ImGui.TextWrapped("只控制「自動／手動／關閉」小懸浮窗。未勾選時保留黑金紫晶；戰技懸浮窗依介面主題顯示，關閉的按鈕仍為灰色。");
         ImGui.Separator();
         ImGui.TextUnformatted("主題外觀");
         if (ImGui.BeginTable("XaiverThemeModes", 3, ImGuiTableFlags.SizingStretchSame))
@@ -309,6 +309,7 @@ internal sealed class SettingsWindow : Window
 
         ImGui.Spacing();
         ImGui.TextUnformatted("整體配色");
+        ImGui.TextWrapped("選「主題原色」以使用各主題自己的強調色；其他色票會固定強調色，切換主題時仍保留。教學高亮顏色另行設定。");
         for (var i = 0; i < AccentChoices.Length; i++)
         {
             if (i > 0) ImGui.SameLine();

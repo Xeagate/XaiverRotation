@@ -14,7 +14,7 @@ class ViperQuickToggles(unittest.TestCase):
         self.assertIn('useViperFury && viper.RattlingCoilStacks > 0', block)
         self.assertIn("!action.IsValid && inVice) action = ViperViceFollowup()", block)
         self.assertIn("if (viper.AnguineTribute > 0)", block)
-        self.assertIn("PreviewPosition(upcoming);", block)
+        self.assertIn("PreviewPosition(upcoming, blocked: positionBlocked);", block)
         self.assertNotIn("SetTarget(", block)
         self.assertNotIn("Teleport(", block)
         self.assertIn('if (action.Name is "Vicewinder" or "Vicepit") viperUsedOpeningVice = true;', SOURCE)

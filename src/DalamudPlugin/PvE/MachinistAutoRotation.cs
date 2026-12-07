@@ -93,7 +93,8 @@ internal sealed class MachinistAutoRotation : IRotation
     private string queenNote = "";
     private int areaTargets = 1;
     private long nextAreaSample;
-    private bool UseAreaTools => AreaMode && XaiverMachinistAreaPolicy.PreferAreaFiller(areaTargets);
+    private bool UseAreaTools => AreaMode && XaiverMachinistAreaPolicy.PreferAreaFiller(areaTargets) &&
+        XaiverOffensiveAoeGuard.CandidateAllowed(2870);
     private bool UseAreaOverheat(int level) => AreaMode && level >= 52 &&
         XaiverMachinistAreaPolicy.PreferAutoCrossbow(areaTargets);
 

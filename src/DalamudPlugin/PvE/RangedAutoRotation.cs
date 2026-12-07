@@ -60,6 +60,7 @@ internal sealed class RangedAutoRotation : IRotation
 
     private unsafe void Update(bool area, IPlayerCharacter player, IBattleNpc target)
     {
+        area = area && XaiverOffensiveAoeGuard.AreaRoute(player.ClassJob.RowId, player.Level);
         var now = Environment.TickCount64;
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;

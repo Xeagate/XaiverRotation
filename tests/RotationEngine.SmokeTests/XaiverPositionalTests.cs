@@ -207,6 +207,28 @@ internal static class XaiverPositionalTests
             manual.HasVerifiedDecision(22, 234, 3150) || manual.HasVerifiedDecision(22, 123, 8000))
             throw new Exception("A verified neutral action suppresses a speculative display only for its current job and target.");
 
+        var nonPositional = new XaiverPositionalHint();
+        foreach (uint job in new uint[] { 20, 22, 30, 34, 39, 41 })
+        {
+            nonPositional.Observe(job, 123, null, 3200); // Explicit reserved/unsafe GCD.
+            nonPositional.Forecast(job, 123, "Wheeling Thrust", 3201, 3200);
+            nonPositional.InvalidateDecision(job, 456);
+            if (!nonPositional.HasVerifiedDecision(job, 123, 3201) || nonPositional.Read(job, 123, 3201) is not null)
+                throw new Exception("An explicit blocked decision must suppress forecasts for the same target.");
+            nonPositional.InvalidateDecision(job, 123); // Live poll could no longer choose a valid GCD.
+            if (nonPositional.HasVerifiedDecision(job, 123, 3202))
+                throw new Exception("A missing live candidate must not suppress native positional recovery.");
+            nonPositional.Forecast(job, 123, "Wheeling Thrust", 3202, 3200);
+            nonPositional.InvalidateDecision(job, 123);
+            if (nonPositional.HasVerifiedDecision(job, 123, 3203) ||
+                nonPositional.Read(job, 123, 3203)?.Required != XaiverPositionalNeed.Rear)
+                throw new Exception("The advisory hint is not movement authority and can survive an unknown poll.");
+            nonPositional.Observe(job, 123, "Wheeling Thrust", 3203);
+            nonPositional.InvalidateDecision(job, 123);
+            if (nonPositional.Read(job, 123, 3203) is not null)
+                throw new Exception("Unverifiable old movement direction must be cleared.");
+        }
+
         if (!XaiverPositional.PreferNinjaArmorCrush(0, XaiverEnemyArc.Rear) ||
             !XaiverPositional.PreferNinjaArmorCrush(3, XaiverEnemyArc.Flank) ||
             XaiverPositional.PreferNinjaArmorCrush(4, XaiverEnemyArc.Flank) ||

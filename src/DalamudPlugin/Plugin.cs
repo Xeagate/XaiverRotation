@@ -139,6 +139,12 @@ public sealed class Plugin : IDalamudPlugin
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
             return false;
         }
+        var effectiveRow = adjusted == 0 ? row : adjusted;
+        if (allowed && !XaiverOffensiveAoeGuard.CandidateAllowed(effectiveRow))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.InsufficientAoeTargets, effectiveRow);
+            return false;
+        }
         return allowed;
     }
 
@@ -265,10 +271,20 @@ public sealed class Plugin : IDalamudPlugin
     // A suggestion never advances an accepted-action counter or updates the sent trace.
     internal static unsafe bool TrainingBlocksSubmission(uint row, string label, ulong target)
     {
+        if (!XaiverOffensiveAoeGuard.SubmissionAllowed(row, target))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.InsufficientAoeTargets, row);
+            return true;
+        }
+        var manager = ActionManager.Instance();
+        if (manager != null && !XaiverOffensiveAoeGuard.SubmissionAllowed(manager->GetAdjustedActionId(row), target))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.InsufficientAoeTargets, row);
+            return true;
+        }
         var now = System.Environment.TickCount64;
         if (teachingProbeOnly)
         {
-            var manager = ActionManager.Instance();
             if (!positionProbe || manager != null && XaiverTeachingForecast.Ready(manager, row, target))
                 probeOutput?.Observe(row, label, now);
             return true;

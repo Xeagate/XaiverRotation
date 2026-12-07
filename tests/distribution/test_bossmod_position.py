@@ -87,6 +87,16 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("XaiverPositionalForecast.ViperRearPositionalRow(Read(actor, target))", manual)
         self.assertIn("if (target.NameId != 541) return 0;", manual)
 
+    def test_missing_live_candidate_does_not_mask_native_probe_for_every_melee(self):
+        melee = (SRC / "PvE/MeleeAutoRotation.cs").read_text()
+        plugin = (SRC / "Plugin.cs").read_text()
+        preview = melee.split("void PreviewPosition(", 1)[1].split("ActionChoice TrueNorthFor", 1)[0]
+        self.assertIn("if (blocked || upcoming.IsValid)", preview)
+        self.assertIn("InvalidateDecision(job, enemy)", preview)
+        self.assertIn("PreviewPosition(default, blocked: true)", melee)
+        self.assertIn("PreviewPosition(upcoming, blocked: positionBlocked)", melee)
+        self.assertIn("!PositionalHint.HasVerifiedDecision(player.ClassJob.RowId, target.GameObjectId, now)", plugin)
+
     def test_ready_gcd_waits_for_safe_positioning_but_uncertain_angle_does_not_use_true_north(self):
         plugin = (SRC / "Plugin.cs").read_text()
         wait = plugin.split("internal static bool ShouldWaitForBossModPosition", 1)[1].split("internal static bool UseTrueNorthForPositionals", 1)[0]

@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
+using XaiverRotation.Engine;
+
+namespace Xaiver.Dalamud;
+
+internal static class XaiverOffensiveAoeGuard
+{
+    [ThreadStatic] private static Frame? current;
+
+    internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target)
+    {
+        var previous = current;
+        current = new Frame(actor, target);
+        return new Scope(previous);
+    }
+
+    internal readonly struct Scope(Frame? previous) : IDisposable
+    {
+        public void Dispose() => current = previous;
+    }
+
+    internal static bool CandidateAllowed(uint row) =>
+        current is not { } frame || frame.Allows(row, frame.Target);
+
+    internal static bool SubmissionAllowed(uint row, ulong target) =>
+        current is not { } frame || XaiverOffensiveAoePolicy.Footprint(row) is null || frame.Allows(row,
+            frame.Target?.GameObjectId == target ? frame.Target : Plugin.ObjectTable.SearchById(target) as IBattleNpc);
+
+    internal static bool AreaRoute(uint job, byte level) => CandidateAllowed(job switch
+    {
+        19 => 7381, 21 => 41, 32 => 3621, 37 => 16141,
+        20 => 62, 22 => 86, 30 => 2254, 34 => level >= 86 ? 25780u : 7483u, 39 => 24376, 41 => 34614,
+        23 => 106, 38 => 15993,
+        25 => 147, 27 => 16511, 35 => 16524, 42 => 34656,
+        _ => 0,
+    });
+
+    internal sealed class Frame(IPlayerCharacter actor, IBattleNpc? target)
+    {
+        internal IBattleNpc? Target => target;
+        private List<XaiverAoeEnemy>? enemies;
+
+        internal bool Allows(uint row, IBattleNpc? aim)
+        {
+            if (XaiverOffensiveAoePolicy.Footprint(row) is not { } footprint) return true;
+            if (footprint.Shape is XaiverAoeShape.Unverified ||
+                footprint.Shape is not XaiverAoeShape.SelfCircle &&
+                (aim is null || !XaiverTargetSelector.CanContinueAuto(actor, aim))) return false;
+            if (enemies is null)
+            {
+                enemies = new List<XaiverAoeEnemy>();
+                if (Plugin.Condition[ConditionFlag.InCombat])
+                    foreach (var obj in Plugin.ObjectTable)
+                        if (obj is IBattleNpc enemy && XaiverTargetSelector.CanContinueAuto(actor, enemy))
+                            enemies.Add(new XaiverAoeEnemy(enemy.GameObjectId, ToPlane(enemy.Position)));
+            }
+            return XaiverOffensiveAoePolicy.Allows(row, ToPlane(actor.Position),
+                aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(enemies));
+        }
+    }
+
+    private static Vector2 ToPlane(Vector3 position) => new(position.X, position.Z);
+}
