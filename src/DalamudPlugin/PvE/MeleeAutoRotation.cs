@@ -867,12 +867,26 @@ internal sealed class MeleeAutoRotation : IRotation
                         return;
                 }
 
+                // Delayed hotbar morphs must not replace a native-ready positional with the opener.
+                ActionChoice DragoonPositionalAction(string root, params string[] upgrades)
+                {
+                    var regular = DragoonAction(root, upgrades);
+                    if (regular.IsValid) return regular;
+                    var exactName = XaiverManualPositionalPreview.Read(actor, target);
+                    if (exactName is null || exactName != root && !upgrades.Contains(exactName) ||
+                        !Known(exactName) || !rows.TryGetValue(root, out var parent)) return default;
+                    var exact = XaiverPositionalForecast.DragoonPositionalRow(exactName);
+                    return exact != 0 && Plugin.AllowsSkill(parent, exact) &&
+                        m->GetActionStatus(ActionType.Action, exact, enemy, gcd) == 0
+                        ? new(exact, enemy, exactName) : default;
+                }
+
                 var started = Prev("True Thrust", "Raiden Thrust");
                 var nextDragoonGcd = First(
                     dragoonFinisher,
-                    Prev("Full Thrust", "Heavens' Thrust") ? DragoonAction("Fang and Claw") : default,
-                    Prev("Chaos Thrust", "Chaotic Spring") ? DragoonAction("Wheeling Thrust") : default,
-                    Prev("Disembowel", "Spiral Blow") ? DragoonAction("Chaos Thrust", "Chaotic Spring") : default,
+                    Prev("Full Thrust", "Heavens' Thrust") ? DragoonPositionalAction("Fang and Claw") : default,
+                    Prev("Chaos Thrust", "Chaotic Spring") ? DragoonPositionalAction("Wheeling Thrust") : default,
+                    Prev("Disembowel", "Spiral Blow") ? DragoonPositionalAction("Chaos Thrust", "Chaotic Spring") : default,
                     Prev("Vorpal Thrust", "Lance Barrage") ? DragoonAction("Full Thrust", "Heavens' Thrust") : default,
                     Prev("Sonic Thrust") ? DragoonAction("Coerthan Torment") : default,
                     Prev("Doom Spike", "Draconian Fury") ? DragoonAction("Sonic Thrust") : default,
@@ -1461,7 +1475,7 @@ internal sealed class MeleeAutoRotation : IRotation
 
                 ActionChoice RecoverShroudWeave()
                 {
-                    if (now < reaperRecoveryRetryAt || reaper.LemureShroud is not (1 or 3)) return default;
+                    if (now < reaperRecoveryRetryAt || reaper.LemureShroud is < 1 or > 4) return default;
                     var owed = First(ShroudVoidSpender(),
                         reaper.LemureShroud == 1 && !(owesVoid && (canVoidSlice || canVoidScythe))
                             ? ShroudSacrificium() : default);
@@ -1509,7 +1523,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         // Death's Design is prepared before Enshroud. A stale/absent debuff
                         // during an active shroud must not displace a ready transformed GCD.
                         var grim = area && distance <= XaiverReaperPolicy.GrimConeRange
-                            ? Morph("Guillotine", "Grim Reaping") : default;
+                            ? ShroudReplacement("Guillotine", "Grim Reaping") : default;
                         if (grim.IsValid) { action = grim; break; }
                         if (!near) return;
                         var lane = XaiverReaperPolicy.ReapingLane(
@@ -1518,9 +1532,9 @@ internal sealed class MeleeAutoRotation : IRotation
                             recentWeaponskill ? lastWeaponskill : null, reaperReapedAtStack, reaper.LemureShroud);
                         action = lane switch
                         {
-                            1 => Morph("Gibbet", "Void Reaping"),
-                            2 => Morph("Gallows", "Cross Reaping"),
-                            _ => First(Morph("Gallows", "Cross Reaping"), Morph("Gibbet", "Void Reaping")),
+                            1 => ShroudReplacement("Gibbet", "Void Reaping"),
+                            2 => ShroudReplacement("Gallows", "Cross Reaping"),
+                            _ => First(ShroudReplacement("Gallows", "Cross Reaping"), ShroudReplacement("Gibbet", "Void Reaping")),
                         };
                         if (!action.IsValid) return;
                         break;

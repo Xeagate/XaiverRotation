@@ -28,6 +28,14 @@ class DragoonLiveWiringTests(unittest.TestCase):
                              'Prev("Chaos Thrust", "Chaotic Spring")', 'Prev("Sonic Thrust")'):
             self.assertLess(candidate_order.index(continuation), candidate_order.index(aoe_spam))
 
+    def test_exact_native_positional_recovers_delayed_hotbar_morph(self):
+        recovery = self.block.split("ActionChoice DragoonPositionalAction", 1)[1].split("var started", 1)[0]
+        self.assertIn("XaiverManualPositionalPreview.Read(actor, target)", recovery)
+        self.assertIn("Plugin.AllowsSkill(parent, exact)", recovery)
+        self.assertIn("m->GetActionStatus(ActionType.Action, exact, enemy, gcd) == 0", recovery)
+        self.assertIn('DragoonPositionalAction("Wheeling Thrust")', self.block)
+        self.assertIn('DragoonPositionalAction("Chaos Thrust", "Chaotic Spring")', self.block)
+
     def test_weaves_use_actual_next_gcd_and_observed_native_procs(self):
         self.assertIn("MayUseLifeSurge(nextDragoonGcd.Name, actor.Level", self.block)
         self.assertIn('var mirage = diveSeconds > 0 ? Target("Mirage Dive") : default;', self.block)

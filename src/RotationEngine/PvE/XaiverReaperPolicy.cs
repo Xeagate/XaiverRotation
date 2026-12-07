@@ -49,7 +49,14 @@ public static class XaiverReaperPolicy
 
     public static bool CanRecoverShroudWeave(int stack, float seconds, int acceptedAtStack, bool nativeWeaveReady) =>
         nativeWeaveReady && acceptedAtStack != stack && float.IsFinite(seconds) &&
-        (stack == 1 && seconds >= 3.2f || stack == 3 && seconds >= 6.2f);
+        (stack switch
+        {
+            1 => seconds >= 3.2f, // preserve the Communio cast window
+            2 => seconds >= 4.7f, // a delayed verified pair can be recovered one stack later
+            3 => seconds >= 6.2f,
+            4 => seconds >= 7.7f,
+            _ => false,
+        });
 
     // A Reaping at stacks 4 and 2 should produce the second Void charge of the pair.
     // Prediction protects a brief observation window only; it never authorizes the action.

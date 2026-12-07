@@ -11,7 +11,7 @@ class ReaperNativeSequence(unittest.TestCase):
 
     def test_reaping_and_lemures_reject_unadjusted_parents(self):
         self.assertIn("candidate.Name == expected ? candidate : default", self.block)
-        self.assertIn('Morph("Gibbet", "Void Reaping")', self.block)
+        self.assertIn('ShroudReplacement("Gibbet", "Void Reaping")', self.block)
         self.assertIn('ShroudReplacement("Blood Stalk", "Lemure\'s Slice")', self.block)
         self.assertIn("owesVoid && reaper.VoidShroud >= 2", self.block)
         self.assertIn("action = voidSpender;", self.block)

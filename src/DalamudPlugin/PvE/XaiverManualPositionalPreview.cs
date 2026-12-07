@@ -58,8 +58,12 @@ internal static class XaiverManualPositionalPreview
                 // The base Chaos Thrust slot and upgraded Chaotic Spring row can expose
                 // different adjusted IDs. Check the exact action of the confirmed combo too.
                 var dragoonSkill = ManualCombo(combo);
-                return dragoonSkill == "Chaotic Spring" ? Verify(dragoonSkill, 88, 25772) :
+                var verifiedDragoon = dragoonSkill == "Chaotic Spring" ? Verify(dragoonSkill, 88, 25772) :
                     Verify(dragoonSkill, 88, 3554, 3556);
+                var dragoonRow = XaiverPositionalForecast.DragoonPositionalRow(dragoonSkill);
+                return verifiedDragoon ?? (dragoonRow != 0 && ReadAction(dragoonRow) == dragoonSkill &&
+                    m->GetActionStatus(ActionType.Action, dragoonRow, target.GameObjectId, false) == 0
+                    ? dragoonSkill : null);
             case 30:
                 if (Own(496) || Own(XaiverNinjaTenChiJin.ActiveStatus)) return null;
                 // Below the upgrade, the native personal-burst button itself has a rear bonus.

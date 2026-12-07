@@ -381,7 +381,11 @@ internal static class XaiverMeleeLivePolicyTests
             !XaiverReaperPolicy.CanRecoverShroudWeave(1, 3.2f, 3, true) ||
             XaiverReaperPolicy.CanRecoverShroudWeave(1, 3.19f, 3, true) ||
             XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 1, true) ||
-            XaiverReaperPolicy.CanRecoverShroudWeave(2, 8, 0, true) ||
+            !XaiverReaperPolicy.CanRecoverShroudWeave(2, 4.7f, 0, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(2, 4.69f, 0, true) ||
+            !XaiverReaperPolicy.CanRecoverShroudWeave(4, 7.7f, 0, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(4, 7.69f, 0, true) ||
+            XaiverReaperPolicy.CanRecoverShroudWeave(5, 15f, 0, true) ||
             XaiverReaperPolicy.CanRecoverShroudWeave(1, 4, 0, false))
             throw new Exception("Reaper must honor observed buffs, disabled skills and the last Communio window.");
 
