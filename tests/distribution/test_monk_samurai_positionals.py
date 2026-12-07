@@ -50,3 +50,22 @@ class MonkSamuraiPositionals(unittest.TestCase):
         accepted = SOURCE.split("if (action.IsValid && (gcd || nativeWeave && actionFitsWeave)", 1)[1]
         self.assertIn("if (nativeWeave && XaiverMonkSamuraiPositionals.Supersedes(job, actor.Level, action.Name))", accepted)
         self.assertIn("PreviewPosition(default, blocked: true);", accepted)
+
+    def test_manual_movement_uses_exact_enabled_native_action_without_expanding_manual_hints(self):
+        plugin_path = Path(__file__).resolve().parents[2] / "src/DalamudPlugin/Plugin.cs"
+        bridge = plugin_path.read_text(encoding="utf-8").split("private void UpdateBossModPosition", 1)[1]
+        self.assertIn("if (!autoRotation.IsEnabled && job is (20 or 34))", bridge)
+        self.assertIn("XaiverVerifiedMonkSamuraiPositionals.Read(actor, target)", bridge)
+        manual_path = plugin_path.parent / "PvE/XaiverManualPositionalPreview.cs"
+        self.assertNotIn("Plugin.AllowsSkill", manual_path.read_text(encoding="utf-8"))
+        native = (plugin_path.parent / "PvE/XaiverVerifiedMonkSamuraiPositionals.cs").read_text(encoding="utf-8")
+        self.assertIn("m->GetAdjustedActionId(root)", native)
+        self.assertIn("Plugin.AllowsSkill(root, adjusted)", native)
+        self.assertIn("GetActionStatus(ActionType.Action, adjusted, target.GameObjectId, false) == 0", native)
+        self.assertIn("VerifyAvailable(coeurl, 66)", native)
+        self.assertIn("VerifyAvailable(flank, 56)", native)
+        self.assertIn("sam.HasGetsu, sam.HasKa, sam.HasSetsu", native)
+        self.assertIn("if (!VerifyAvailable(finisher, SamuraiRoot(finisher))) continue;", native)
+        self.assertIn("XaiverPositionalNeed.None ? null : finisher", native)
+        for forbidden in ("UseAction", "SetTarget", "Teleport", "Position ="):
+            self.assertNotIn(forbidden, native)
