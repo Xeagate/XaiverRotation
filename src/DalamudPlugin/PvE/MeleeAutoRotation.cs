@@ -2094,8 +2094,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskill = action.Name;
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
-                lastPositionForecastTarget = enemy;
                 if (job == 20) monkLastWeaponskillTarget = enemy;
+                lastPositionForecastTarget = enemy;
                 ForecastPosition(m, actor, target, now, area);
                 if (viperTiming)
                 {

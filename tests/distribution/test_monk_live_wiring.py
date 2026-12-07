@@ -30,8 +30,7 @@ class MonkLiveWiringTests(unittest.TestCase):
         gate = self.src.split("var stillWaiting = now >= trueNorthPendingUntil", 1)[1].split("// Jump-style attacks", 1)[0]
         self.assertIn("if (job == 20)", gate)
         self.assertIn("monkLastWeaponskillTarget = 0;", self.src)
-        accepted = self.src.split("lastWeaponskillAt = now;\n                lastPositionForecastTarget", 1)[1]
-        self.assertIn("if (job == 20) monkLastWeaponskillTarget = enemy;", accepted)
+        self.assertIn("lastWeaponskillAt = now;\n                if (job == 20) monkLastWeaponskillTarget = enemy;", self.src)
         self.assertEqual(self.src.count("monkLastWeaponskillTarget ="), 2)
         self.assertIn("XaiverMonkLivePolicy.WithinGcdHandoff(enemy == monkLastWeaponskillTarget", gate)
         self.assertIn("if (job is not (20 or 22) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", gate)
