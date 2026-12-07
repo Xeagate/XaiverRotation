@@ -131,3 +131,70 @@ Check(MistralHints(mistral, 0, mainTank).ShapeDescriptors.Single().Equals(avoid)
 Check(MistralHints(new P1MistralSongBoss(mistralHost), 5, marked).ShapeDescriptors.Count == 0,
     "Fresh component instance does not carry over the opener.");
 Console.WriteLine("PASS: original BMR UWU P1 Mistral Song boss icon, assigned slots, and offline shape-descriptor replay.");
+
+var sisterClock = new ReplayClock { Now = start.AddSeconds(15) };
+var sisterHost = new BossModule(sisterClock);
+var eastSister = new Actor((uint)OID.GarudaSister, new(111, 100)) { InstanceID = 1002 };
+var westSister = new Actor((uint)OID.GarudaSister, new(89, 100)) { InstanceID = 1001 };
+sisterHost.ObservedEnemies.AddRange([eastSister, new Actor((uint)OID.Garuda, new(100, 100)), westSister]);
+var eastPlayer = new Actor(0, new(110, 100)) { Role = Role.Melee };
+var westTank = new Actor(0, new(90, 100)) { Role = Role.Tank };
+var spareTank = new Actor(0, new(102, 100)) { Role = Role.Tank };
+var stackPlayer = new Actor(0, new(107, 107)) { Role = Role.Healer };
+sisterHost.Raid.Slots = [(7, stackPlayer), (5, eastPlayer), (2, westTank), (0, spareTank)];
+sisterHost.Raid.Party = [stackPlayer, eastPlayer, westTank, spareTank];
+
+var adds = new P1MistralSongAdds(sisterHost) { EnableHints = true };
+var sisterDeadline = sisterClock.Now.AddSeconds(6.9);
+TextHints SisterText(P1MistralSongAdds component, int slot, Actor who)
+{
+    var result = new TextHints();
+    component.AddHints(slot, who, result);
+    return result;
+}
+AIHints SisterAI(int slot, Actor who, PartyRolesConfig.Assignment assignment)
+{
+    var result = new AIHints();
+    adds.AddAIHints(slot, who, assignment, result);
+    return result;
+}
+uint unusedColor = 0;
+adds.OnEventIcon(eastPlayer, uint.MaxValue, 0);
+Check(SisterText(adds, 5, eastPlayer).Items.Count == 0 &&
+      adds.CalcPriority(0, spareTank, 5, eastPlayer, ref unusedColor) == PlayerPriority.Irrelevant,
+    "Unrelated icon does not enable sister text or mark the actor.");
+adds.OnEventIcon(eastPlayer, (uint)IconID.MistralSong, eastPlayer.InstanceID);
+Check(SisterText(adds, 5, eastPlayer).Items.Single() == "GTFO from add!" &&
+      SisterText(adds, 0, spareTank).Items.Single() == "Intercept add!" &&
+      adds.CalcPriority(0, spareTank, 5, eastPlayer, ref unusedColor) == PlayerPriority.Interesting,
+    "The original icon drives nearest-player warnings and marks only its actor.");
+Check(SisterText(new P1MistralSongAdds(sisterHost) { EnableHints = true }, 5, eastPlayer).Items.Count == 0,
+    "A recreated sister component has no prior queued icon.");
+
+var lead = SisterAI(0, spareTank, PartyRolesConfig.Assignment.MT);
+var secondTank = SisterAI(2, westTank, PartyRolesConfig.Assignment.OT);
+Check(lead.ShapeDescriptors.Single().Equals(((object)new SDInvertedRect(eastSister.Position, new(-1, 0), 6, 0, 2), sisterDeadline)) &&
+      secondTank.ShapeDescriptors.Single().Equals(((object)new SDInvertedRect(westSister.Position, new(1, 0), 6, 0, 2), sisterDeadline)),
+    "Tank sister assignment follows the opening geometry rather than input list order.");
+var partyStack = SisterAI(7, stackPlayer, PartyRolesConfig.Assignment.Unassigned);
+Check(partyStack.Zones.Single() == (new SDInvertedCircle(new(107, 107), 1.5f), sisterDeadline) &&
+      partyStack.Damage.SequenceEqual(new[] {
+          (0x24u, sisterDeadline, AIHints.PredictedDamageType.Tankbuster),
+          (0xDBu, sisterDeadline, AIHints.PredictedDamageType.Raidwide) }),
+    "Default party stack and complementary sparse-slot damage hints use the pinned activation.");
+Service.Config.Mistral.P1MistralSong2 = UWUConfig.MistralSong2Strategy.Outrange;
+Check(SisterAI(7, stackPlayer, PartyRolesConfig.Assignment.Unassigned).ShapeDescriptors.Select(z => z.Zone).ToHashSet()
+    .SetEquals(new object[] { new SDCircle(eastSister.Position, 19.5f), new SDCircle(westSister.Position, 19.5f) }),
+    "Outrange emits the original two sister exclusion circles.");
+adds.DrawArenaForeground(7, stackPlayer);
+Check(sisterHost.Arena.MarkedActors.Count == 2 &&
+      sisterHost.Arena.Lines.Contains((eastSister.Position, eastPlayer.Position, Colors.Danger)) &&
+      sisterHost.Arena.Lines.Contains((westSister.Position, westTank.Position, Colors.Danger)) &&
+      sisterHost.Arena.Circles.Single() == (new Vector2(107, 107), 2f, Colors.Safe),
+    "The replay captures actor markers, nearest-player line descriptors and configured stack marker.");
+adds.EnableHints = false;
+Check(SisterText(adds, 5, eastPlayer).Items.Count == 0 &&
+      SisterAI(0, spareTank, PartyRolesConfig.Assignment.MT).ShapeDescriptors.Count == 0,
+    "Disabling hints removes the guarded text and tank positioning outputs.");
+Service.Config.Mistral.P1MistralSong2 = UWUConfig.MistralSong2Strategy.NA;
+Console.WriteLine("PASS: original BMR UWU P1 Mistral Song sisters, icon, assignments, shape/damage descriptors, reset.");

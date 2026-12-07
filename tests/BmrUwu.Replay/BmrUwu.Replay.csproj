@@ -8,5 +8,6 @@
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1WickedWheel.cs" Link="Upstream/P1WickedWheel.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1FeatherRain.cs" Link="Upstream/P1FeatherRain.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1MistralSongBoss.cs" Link="Upstream/P1MistralSongBoss.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1MistralSongAdds.cs" Link="Upstream/P1MistralSongAdds.cs" />
   </ItemGroup>
 </Project>

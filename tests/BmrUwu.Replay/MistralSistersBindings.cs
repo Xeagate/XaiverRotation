@@ -1,0 +1,62 @@
+using System.Numerics;
+
+namespace BossMod
+{
+    // Offline-only stand-ins: store outputs without rendering, simulating damage or controlling movement.
+    internal readonly record struct SDInvertedRect(Vector2 Origin, Vector2 Direction, float Front, float Back, float HalfWidth);
+    internal readonly record struct SDCircle(Vector2 Center, float Radius);
+    internal static class Colors { internal const uint Object = 1, Danger = 2, Safe = 3; }
+    internal enum PlayerPriority { Irrelevant, Interesting }
+    internal sealed class TextHints { public List<string> Items { get; } = []; public void Add(string text) => Items.Add(text); }
+    internal struct BitMask(uint raw)
+    {
+        public uint Raw { get; private set; } = raw;
+        public void Set(int slot)
+        {
+            if (slot is >= 0 and < 32) Raw |= 1u << slot;
+        }
+    }
+    internal static class Service { public static ReplayConfiguration Config { get; } = new(); }
+    internal sealed class ReplayConfiguration
+    {
+        public Stormblood.Ultimate.UWU.UWUConfig Mistral { get; } = new();
+        public T Get<T>() where T : class => (Mistral as T) ?? throw new NotSupportedException(typeof(T).Name);
+    }
+    internal static class SisterGeometry
+    {
+        internal readonly record struct Degrees(float Deg);
+        public static float LengthSq(this Vector2 pos) => pos.LengthSquared();
+        public static Degrees ToAngle(this Vector2 pos) => new(MathF.Atan2(pos.X, pos.Y) * (180 / MathF.PI));
+        public static Vector2 Normalized(this Vector2 pos) => pos == Vector2.Zero ? Vector2.Zero : Vector2.Normalize(pos);
+        public static bool InCircle(this Vector2 pos, Vector2 origin, float radius) => Vector2.DistanceSquared(pos, origin) <= radius * radius;
+        public static Actor? ClosestTo(this IEnumerable<Actor> party, Vector2 origin) =>
+            party.MinBy(a => Vector2.DistanceSquared(a.Position, origin));
+    }
+}
+
+namespace BossMod.Stormblood.Ultimate.UWU
+{
+    // Only settings read by the ported component, with the pinned defaults.
+    internal sealed class UWUConfig
+    {
+        public enum MistralSong2Strategy { NA, Outrange }
+        public bool P1MistralSongFixedLocation = true;
+        public MistralSong2Strategy P1MistralSong2 = MistralSong2Strategy.NA;
+    }
+}
+
+namespace BossMod.Components
+{
+    internal abstract class CastCounter(BossModule module, uint watchedAction)
+    {
+        protected ReplayClock WorldState => module.WorldState;
+        protected ReplayRaid Raid => module.Raid;
+        protected ReplayArena Arena => module.Arena;
+        public uint WatchedAction { get; } = watchedAction;
+        public virtual void OnEventIcon(Actor actor, uint iconID, ulong targetID) { }
+        public virtual void AddHints(int slot, Actor actor, TextHints hints) { }
+        public virtual PlayerPriority CalcPriority(int pcSlot, Actor pc, int playerSlot, Actor player, ref uint customColor) => PlayerPriority.Irrelevant;
+        public virtual void DrawArenaForeground(int pcSlot, Actor pc) { }
+        public virtual void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) { }
+    }
+}

@@ -42,9 +42,9 @@ namespace BossMod
     internal sealed class ReplayRaid
     {
         public Actor[] Party { get; set; } = [];
-        public Actor[] WithoutSlot(bool _, bool __, bool ___) => Party;
+        public Actor[] WithoutSlot(bool _ = false, bool __ = false, bool ___ = false) => Party;
         public (int Slot, Actor Actor)[] Slots { get; set; } = [];
-        public (int Slot, Actor Actor)[] WithSlot(bool _, bool __, bool ___) => Slots;
+        public (int Slot, Actor Actor)[] WithSlot(bool _ = false, bool __ = false, bool ___ = false) => Slots;
     }
 
     internal abstract record AOEShape;
@@ -59,8 +59,14 @@ namespace BossMod
         public List<(object Zone, DateTime Activation)> ShapeDescriptors { get; } = [];
         public void AddForbiddenZone(SDPrecisePosition zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public void AddForbiddenZone(SDInvertedRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public void AddForbiddenZone(SDCircle zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public enum PredictedDamageType { Tankbuster, Raidwide }
+        public List<(uint Slots, DateTime Activation, PredictedDamageType Type)> Damage { get; } = [];
+        public void AddPredictedDamage(BitMask slots, DateTime activation, PredictedDamageType type) =>
+            Damage.Add((slots.Raw, activation, type));
     }
-    internal static class PartyRolesConfig { public enum Assignment { Unassigned } }
+    internal static class PartyRolesConfig { public enum Assignment { Unassigned, MT, OT } }
 }
 
 namespace BossMod.Components
