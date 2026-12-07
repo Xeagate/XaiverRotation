@@ -17,7 +17,7 @@ class LiveSessionRecovery(unittest.TestCase):
         target = (PLUGIN / "PvE/XaiverTargetSelector.cs").read_text()
         self.assertIn("!IsFighting(enemy) || !engagedTargets.Contains(enemy.TargetObjectId)", target)
         self.assertIn("if (best is null && Plugin.TargetManager.Target is IBattleNpc selected", target)
-        self.assertIn("if (attacked == 0) return IsSelectedEngagedDummy(enemy)", target)
+        self.assertIn("if (XaiverTargetRanking.IsNoTarget(attacked)) return IsSelectedEngagedDummy(enemy)", target)
         self.assertIn("dragonLine && toHitbox <= 10 ? 1 : 2", target)
         self.assertIn("21 or 32 or 37 => 20", target)
         self.assertIn("rangeBand > bestRangeBand", target)

@@ -863,11 +863,11 @@ public sealed class Plugin : IDalamudPlugin
                 }
 
                 // As with DRG, wait for an exact native row rather than moving on a display forecast.
-                // Only the rear NIN buttons are recovered here; verified planner choices still win.
-                if (sameTarget && job == 30 && target.NameId == 541 && autoRotation.IsEnabled && !autoRotation.AreaMode &&
+                // Only the rear NIN/VPR buttons on an engaged dummy are recovered; verified planner choices still win.
+                if (sameTarget && job is (30 or 41) && target.NameId == 541 && autoRotation.IsEnabled && !autoRotation.AreaMode &&
                     !verified && need == XaiverPositionalNeed.None)
                 {
-                    var rearRow = XaiverManualPositionalPreview.ReadVerifiedNinjaRearRow(actor, target);
+                    var rearRow = XaiverManualPositionalPreview.ReadVerifiedDummyRearRow(actor, target);
                     if (rearRow != 0 && AllowsSkill(rearRow))
                         need = XaiverPositionalNeed.Rear;
                 }

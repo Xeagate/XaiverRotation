@@ -16,11 +16,14 @@ public readonly record struct XaiverTargetSample(ulong Id, uint CurrentHp, uint 
 
 public static class XaiverTargetRanking
 {
+    public const ulong NoNativeTarget = 0xE0000000;
+    public static bool IsNoTarget(ulong target) => target is 0 or NoNativeTarget;
+
     // Dummy fallback is deliberately narrower than ordinary combat target ranking.
     // The game must already report PvE combat and a fighting, manually selected dummy.
     public static bool AllowsEngagedDummy(bool enabledCombat, bool selectedByPlayer, bool isFighting,
         uint bNpcName, ulong targetOfEnemy) =>
-        enabledCombat && selectedByPlayer && isFighting && bNpcName == 541 && targetOfEnemy == 0;
+        enabledCombat && selectedByPlayer && isFighting && bNpcName == 541 && IsNoTarget(targetOfEnemy);
 
     public static bool AllowsAutoCandidate(bool inCombat, bool targetingLocalOrParty,
         float distanceToHitbox)

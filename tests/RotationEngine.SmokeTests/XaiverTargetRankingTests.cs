@@ -29,6 +29,10 @@ internal static class XaiverTargetRankingTests
             throw new Exception("Auto target eligibility must require nearby enemies actively engaged with our group.");
 
         if (!XaiverTargetRanking.AllowsEngagedDummy(true, true, true, 541, 0) ||
+            !XaiverTargetRanking.AllowsEngagedDummy(true, true, true, 541, 0xE0000000) ||
+            XaiverTargetRanking.AllowsEngagedDummy(true, false, true, 541, 0xE0000000) ||
+            XaiverTargetRanking.AllowsEngagedDummy(true, true, false, 541, 0xE0000000) ||
+            XaiverTargetRanking.AllowsEngagedDummy(true, true, true, 540, 0xE0000000) ||
             XaiverTargetRanking.AllowsEngagedDummy(false, true, true, 541, 0) ||
             XaiverTargetRanking.AllowsEngagedDummy(true, false, true, 541, 0) ||
             XaiverTargetRanking.AllowsEngagedDummy(true, true, false, 541, 0) ||

@@ -39,6 +39,14 @@ public static class XaiverPositionalForecast
         _ => 0,
     };
 
+    public static uint ViperRearPositionalRow(string? skill) => skill switch
+    {
+        "Hindsting Strike" => 34612,
+        "Hindsbane Fang" => 34613,
+        "Swiftskin's Coil" => 34622,
+        _ => 0,
+    };
+
     public static string? SamuraiMeikyo(int level, bool getsu, bool ka,
         float fugetsu, float fuka, XaiverEnemyArc observed)
     {

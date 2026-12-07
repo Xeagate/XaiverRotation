@@ -111,6 +111,14 @@ internal static class XaiverPositionalTests
             XaiverPositionalForecast.NinjaRearPositionalRow(null) != 0)
             throw new Exception("Ninja early movement must only forward known rear PvE action rows.");
 
+        if (XaiverPositionalForecast.ViperRearPositionalRow("Hindsting Strike") != 34612 ||
+            XaiverPositionalForecast.ViperRearPositionalRow("Hindsbane Fang") != 34613 ||
+            XaiverPositionalForecast.ViperRearPositionalRow("Swiftskin's Coil") != 34622 ||
+            XaiverPositionalForecast.ViperRearPositionalRow("Hunter's Coil") != 0 ||
+            XaiverPositionalForecast.ViperRearPositionalRow("Flanksting Strike") != 0 ||
+            XaiverPositionalForecast.ViperRearPositionalRow(null) != 0)
+            throw new Exception("Viper dummy rear recovery must never treat a flank or unknown skill as rear.");
+
         var origin = Vector3.Zero;
         var front = new Vector3(0, 0, 2);
         var flankDestination = XaiverPositionalNavFallback.Destination(front, origin, 0, 0.8f, XaiverPositionalNeed.Flank);

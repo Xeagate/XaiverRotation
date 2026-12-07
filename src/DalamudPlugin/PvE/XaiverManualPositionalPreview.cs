@@ -14,10 +14,15 @@ internal static class XaiverManualPositionalPreview
 {
     internal static bool IsMelee(uint job) => job is 20 or 22 or 30 or 34 or 39 or 41;
 
-    internal static unsafe uint ReadVerifiedNinjaRearRow(IPlayerCharacter actor, IBattleNpc target)
+    internal static unsafe uint ReadVerifiedDummyRearRow(IPlayerCharacter actor, IBattleNpc target)
     {
-        if (actor.ClassJob.RowId != 30) return 0;
-        var row = XaiverPositionalForecast.NinjaRearPositionalRow(Read(actor, target));
+        if (target.NameId != 541) return 0;
+        var row = actor.ClassJob.RowId switch
+        {
+            30 => XaiverPositionalForecast.NinjaRearPositionalRow(Read(actor, target)),
+            41 => XaiverPositionalForecast.ViperRearPositionalRow(Read(actor, target)),
+            _ => 0,
+        };
         var manager = ActionManager.Instance();
         return row != 0 && manager != null &&
                manager->GetActionStatus(ActionType.Action, row, target.GameObjectId, false) == 0 ? row : 0;

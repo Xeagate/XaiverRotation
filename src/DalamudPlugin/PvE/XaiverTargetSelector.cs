@@ -70,7 +70,7 @@ internal static class XaiverTargetSelector
             Math.Max(0, separation - Math.Max(0, enemy.HitboxRadius)) > maximumRange)
             return false;
         var attacked = enemy.TargetObjectId;
-        if (attacked == 0) return IsSelectedEngagedDummy(enemy);
+        if (XaiverTargetRanking.IsNoTarget(attacked)) return IsSelectedEngagedDummy(enemy);
         if (attacked == actor.GameObjectId) return true;
         for (var i = 0; i < Math.Min(Plugin.PartyList.Length, 8); i++)
             if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter { CurrentHp: > 0 } ally &&
