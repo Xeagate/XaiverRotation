@@ -9,6 +9,16 @@ public static class XaiverNinjaBurstPolicy
     public const float KassatsuDurationSeconds = 15;
     private const float NinjutsuQueueMarginSeconds = .05f;
     public const uint RearTrickAction = 2258;
+    public const uint NinjutsuAction = 2260;
+
+    public static bool HasNativeSequenceMorph(uint ninjutsu, uint ten, uint chi, uint jin)
+    {
+        // The cluster contains TCJ-only PvE action rows, including the alternate
+        // initial Fuma slots and transforms not used by the automatic TCJ routes.
+        static bool TenChiJinMorph(uint row) => row is >= 18873 and <= 18881;
+        return ninjutsu is 2265 or 2266 or 2267 or 2268 or 2269 or 2270 or 2271 or 2272 or 16491 or 16492 ||
+            TenChiJinMorph(ten) || TenChiJinMorph(chi) || TenChiJinMorph(jin);
+    }
 
     public static bool IsRearTrickPositional(uint row, int level, bool sameTargetShadow, bool sameTarget) =>
         row == RearTrickAction && level is >= 18 and < 92 && sameTargetShadow && sameTarget;
