@@ -41,7 +41,8 @@ internal static class XaiverTeachingHotbars
 
     internal static void ClearPresses() => Presses.Clear();
 
-    internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness)
+    internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness,
+        bool effects, XaiverTeachingEffect effect)
     {
         Span<uint> pulses = stackalloc uint[MaximumPressBursts];
         var pulseCount = 0;
@@ -62,7 +63,7 @@ internal static class XaiverTeachingHotbars
         var actions = ActionManager.Instance();
         if (contents == null || actions == null) return;
 
-        var glass = XaiverHotbarTeachingPolicy.GlassColors(abgr);
+        var glass = XaiverHotbarTeachingPolicy.EffectColors(abgr, effects, effect, now);
         var draw = ImGui.GetForegroundDrawList();
         foreach (var bar in Bars)
         {
@@ -114,6 +115,7 @@ internal static class XaiverTeachingHotbars
                 // Transparent body, thin inner refraction and a small top-edge reflection.
                 // They stay inside the fitted native frame and leave the centre icon untouched.
                 draw.AddRect(border.Min, border.Max, glass.Tint, border.Radius, ImDrawFlags.None, border.Width);
+                if (!effects) continue;
                 var rimWidth = MathF.Min(1.05f, border.Width * .27f);
                 var inset = new Vector2((border.Width - rimWidth) / 2);
                 draw.AddRect(border.Min + inset, border.Max - inset, glass.InnerRim,

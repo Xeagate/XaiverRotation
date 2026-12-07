@@ -108,6 +108,16 @@ class HotbarTeaching(unittest.TestCase):
             self.assertIn("TrainingBlocksSubmission", source)
 
 
+    def test_teaching_effects_are_independent_of_teaching_and_press_feedback(self):
+        ui = (ROOT / "StatusWindow.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        self.assertIn("configuration.TeachingEffectsEnabled = effects", ui)
+        self.assertIn("configuration.TeachingEffect =", ui)
+        self.assertIn("Configuration.TeachingEffectsEnabled, Configuration.TeachingEffect", plugin)
+        self.assertIn("EffectColors(abgr, effects, effect, now)", draw)
+        self.assertLess(draw.index("draw.AddRect(border.Min"), draw.index("if (!effects) continue;"))
+
     def test_outline_thickness_is_saved_and_used_by_the_renderer(self):
         ui = (ROOT / "StatusWindow.cs").read_text()
         plugin = (ROOT / "Plugin.cs").read_text()

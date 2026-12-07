@@ -51,6 +51,18 @@ internal static class XaiverTrainingHintTests
             transparentGlass.Tint >> 24 >= glass.Tint >> 24)
             throw new Exception("Keep the user's tint and opacity while layering translucent glass highlights.");
 
+        const uint tint = 0x80112244;
+        if (XaiverHotbarTeachingPolicy.EffectColors(tint, false, XaiverTeachingEffect.Spectrum, 1000) != new XaiverHotbarTeachingPolicy.GlassPalette(tint, 0, 0) ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, (XaiverTeachingEffect)999, 0) != transparentGlass ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Neon, 0) == transparentGlass ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Gold, 0) == transparentGlass ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 0).Tint >> 24 is 0 ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 0) ==
+                XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 1400) ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Spectrum, 0) ==
+                XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Spectrum, 1600))
+            throw new Exception("Teaching effects must honor the separate off switch, preserve a legible outline, and animate smoothly.");
+
         if (!XaiverActionCadence.WaitingForConfirmation(25, 24, 100) ||
             XaiverActionCadence.WaitingForConfirmation(25, 25, 64) ||
             XaiverActionCadence.WaitingForConfirmation(25, 24, 120) ||

@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace XaiverRotation.Engine;
 
+public enum XaiverTeachingEffect { Glass, Neon, Breath, Spectrum, Gold }
+
 /// <summary>Filters advice and visible hotbar slots independently of the action sender.</summary>
 public static class XaiverHotbarTeachingPolicy
 {
@@ -57,6 +59,42 @@ public static class XaiverHotbarTeachingPolicy
         return new(WithAlpha(color, alpha * 54 / 100),
             WithAlpha(Lighten(color, 24), alpha * 43 / 100),
             WithAlpha(Lighten(color, 62), alpha * 78 / 100));
+    }
+
+    public static XaiverTeachingEffect NormalizeEffect(XaiverTeachingEffect effect) => effect switch
+    {
+        XaiverTeachingEffect.Glass or XaiverTeachingEffect.Neon or XaiverTeachingEffect.Breath or
+            XaiverTeachingEffect.Spectrum or XaiverTeachingEffect.Gold => effect,
+        _ => XaiverTeachingEffect.Glass,
+    };
+
+    public static GlassPalette EffectColors(uint abgr, bool enabled, XaiverTeachingEffect effect, long now)
+    {
+        var color = SafeColor(abgr);
+        if (!enabled) return new(color, 0, 0); // Keep a plain configured outline, not a second teaching switch.
+        var alpha = color >> 24;
+        switch (NormalizeEffect(effect))
+        {
+            case XaiverTeachingEffect.Neon:
+                return new(WithAlpha(color, alpha * 82 / 100), WithAlpha(Lighten(color, 50), alpha * 80 / 100),
+                    WithAlpha(Lighten(color, 82), alpha));
+            case XaiverTeachingEffect.Breath:
+                // 2.8-second smooth local pulse. Never black out or flash the icon.
+                var wave = .5f - .5f * MathF.Cos(MathF.Tau * (now % 2800) / 2800f);
+                return new(WithAlpha(color, (uint)(alpha * (.40f + .42f * wave))),
+                    WithAlpha(Lighten(color, 34), (uint)(alpha * (.26f + .28f * wave))),
+                    WithAlpha(Lighten(color, 58), (uint)(alpha * (.44f + .34f * wave))));
+            case XaiverTeachingEffect.Spectrum:
+                var phase = MathF.Tau * (now % 6500) / 6500f;
+                uint Channel(float shift) => (uint)(160 + 95 * MathF.Sin(phase + shift));
+                var spectrum = Channel(0) | (Channel(MathF.Tau / 3) << 8) | (Channel(2 * MathF.Tau / 3) << 16);
+                return GlassColors(WithAlpha(spectrum, alpha));
+            case XaiverTeachingEffect.Gold:
+                return new(WithAlpha(0x0039bcff, alpha * 73 / 100), WithAlpha(0x008ee2ff, alpha * 51 / 100),
+                    WithAlpha(0x00d6f8ff, alpha * 92 / 100));
+            default:
+                return GlassColors(color);
+        }
     }
 
     private static uint WithAlpha(uint color, uint alpha) => (color & 0x00ffffffu) | (alpha << 24);

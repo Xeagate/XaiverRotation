@@ -646,6 +646,8 @@ internal sealed class StatusWindow : Window
         finally { ImGui.EndTabBar(); }
     }
 
+    private static readonly string[] TeachingEffectLabels = ["玻璃光邊", "霓虹描邊", "柔和呼吸", "流光幻彩", "琥珀金邊"];
+
     private void DrawTeachingSettings()
     {
         var enabled = configuration.TeachingHotbarEnabled;
@@ -656,6 +658,22 @@ internal sealed class StatusWindow : Window
             configuration.Save();
         }
         ImGui.TextWrapped("在 PvE 選取敵人後，開戰前就會高亮第一招；純手打、自動或手動選敵時，也會接著提示。這個開關只管顯示，不影響循環是否代按。");
+
+        var effects = configuration.TeachingEffectsEnabled;
+        if (ImGui.Checkbox($"高亮特效：{(effects ? "開" : "關")}###XaiverTeachingEffects", ref effects))
+        {
+            configuration.TeachingEffectsEnabled = effects;
+            configuration.Save();
+        }
+        var effect = (int)XaiverHotbarTeachingPolicy.NormalizeEffect(configuration.TeachingEffect);
+        ImGui.BeginDisabled(!effects);
+        if (ImGui.Combo("特效模式##XaiverTeaching", ref effect, TeachingEffectLabels, TeachingEffectLabels.Length))
+        {
+            configuration.TeachingEffect = XaiverHotbarTeachingPolicy.NormalizeEffect((XaiverTeachingEffect)effect);
+            configuration.Save();
+        }
+        ImGui.EndDisabled();
+        ImGui.TextWrapped("關閉特效仍保留基本高亮框；幻彩與琥珀使用各自配色，其餘沿用下方顏色。");
 
         var color = ImGui.ColorConvertU32ToFloat4(XaiverHotbarTeachingPolicy.SafeColor(configuration.TeachingHighlightColor));
         if (ImGui.ColorEdit4("高亮顏色##XaiverTeaching", ref color, ImGuiColorEditFlags.AlphaBar))
