@@ -27,6 +27,16 @@ internal static class XaiverPositionalTests
             XaiverPositionalForecast.VerifiedMorph(39, "Swiftskin's Coil") is not null)
             throw new Exception("Only a legal combo lane or explicitly verified positional morph may be forecast.");
 
+        if (XaiverOtherMeleePositionalPolicy.Roots(30, "Trick Attack") != (2258u, 0u) ||
+            !XaiverOtherMeleePositionalPolicy.RequiresOwnRecast("Trick Attack") ||
+            XaiverOtherMeleePositionalPolicy.RequiresOwnRecast("Aeolian Edge") ||
+            XaiverOtherMeleePositionalPolicy.Roots(39, "Executioner's Gallows") != (24383u, 0u) ||
+            XaiverOtherMeleePositionalPolicy.Roots(41, "Hindsbane Fang") != (34606u, 34607u) ||
+            XaiverOtherMeleePositionalPolicy.Roots(41, "Swiftskin's Coil") != (34622u, 0u) ||
+            XaiverOtherMeleePositionalPolicy.Roots(41, "Uncoiled Fury") != (0u, 0u) ||
+            XaiverOtherMeleePositionalPolicy.Roots(39, "Aeolian Edge") != (0u, 0u))
+            throw new Exception("Manual movement needs an exact job/action root and must respect independent recasts.");
+
         // PvE advice follows the observed combo, never a stale target or the auto sender's state.
         var manual = new XaiverPositionalHint();
         var automatic = new XaiverPositionalHint();

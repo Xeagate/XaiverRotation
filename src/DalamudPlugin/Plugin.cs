@@ -881,10 +881,12 @@ public sealed class Plugin : IDalamudPlugin
                 var hint = (autoRotation.IsEnabled ? PositionalHint : ManualPositionalHint).Read(job, targetId, now);
                 var verified = !autoRotation.IsEnabled || PositionalHint.HasVerifiedDecision(job, targetId, now);
                 var need = verified ? hint?.Required ?? XaiverPositionalNeed.None : XaiverPositionalNeed.None;
-                // Manual UI hints remain advisory. For these two jobs only, movement
-                // independently confirms the enabled, native-ready positional action.
-                if (!autoRotation.IsEnabled && job is (20 or 34))
-                    need = XaiverPositional.ForAction(XaiverVerifiedMonkSamuraiPositionals.Read(actor, target));
+                // Manual UI hints remain advisory: all six movement paths independently
+                // confirm the enabled, native-ready action before offering a goal.
+                if (!autoRotation.IsEnabled)
+                    need = XaiverPositional.ForAction(job is (20 or 34)
+                        ? XaiverVerifiedMonkSamuraiPositionals.Read(actor, target)
+                        : XaiverVerifiedOtherMeleePositionals.Read(actor, target));
                 // If the live controller hasn't proposed a weapon skill yet, an exact native
                 // job decision can offer movement earlier. The display-only heuristic is never used.
                 if (sameTarget && autoRotation.IsEnabled && !verified &&
@@ -910,7 +912,8 @@ public sealed class Plugin : IDalamudPlugin
                     need == XaiverPositionalNeed.None && !HasEffectivePositionalAreaRoute(actor, target))
                 {
                     var rearRow = XaiverManualPositionalPreview.ReadVerifiedDummyRearRow(actor, target);
-                    if (rearRow != 0 && AllowsSkill(rearRow))
+                    if (rearRow != 0 && AllowsSkill(rearRow) &&
+                        XaiverVerifiedOtherMeleePositionals.IsNativeUsable(job, XaiverPveActionIdentity.Key(rearRow), targetId))
                         need = XaiverPositionalNeed.Rear;
                 }
 

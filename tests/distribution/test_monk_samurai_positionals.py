@@ -54,7 +54,7 @@ class MonkSamuraiPositionals(unittest.TestCase):
     def test_manual_movement_uses_exact_enabled_native_action_without_expanding_manual_hints(self):
         plugin_path = Path(__file__).resolve().parents[2] / "src/DalamudPlugin/Plugin.cs"
         bridge = plugin_path.read_text(encoding="utf-8").split("private void UpdateBossModPosition", 1)[1]
-        self.assertIn("if (!autoRotation.IsEnabled && job is (20 or 34))", bridge)
+        self.assertIn("if (!autoRotation.IsEnabled)\n                    need = XaiverPositional.ForAction(job is (20 or 34)", bridge)
         self.assertIn("XaiverVerifiedMonkSamuraiPositionals.Read(actor, target)", bridge)
         manual_path = plugin_path.parent / "PvE/XaiverManualPositionalPreview.cs"
         self.assertNotIn("Plugin.AllowsSkill", manual_path.read_text(encoding="utf-8"))

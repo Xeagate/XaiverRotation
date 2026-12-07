@@ -135,7 +135,7 @@ internal static class XaiverManualPositionalPreview
                     XaiverMeleeFacing.Read(actor, target) == XaiverEnemyArc.Rear ? gallows : gibbet;
             case 41:
                 var viper = Plugin.JobGauges.Get<VPRGauge>();
-                if (viper.AnguineTribute > 0 || Own(3670)) return null;
+                if (viper.SerpentCombo != 0 || viper.AnguineTribute > 0 || Own(3670)) return null;
                 if (viper.DreadCombo == DreadCombo.HuntersCoil) return Verify("Swiftskin's Coil", 34622);
                 if (viper.DreadCombo == DreadCombo.SwiftskinsCoil) return Verify("Hunter's Coil", 34621);
                 if (viper.DreadCombo == DreadCombo.Dreadwinder)
