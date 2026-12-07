@@ -3,6 +3,7 @@ Source: https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/7.5.8.15/BossMo
 Encounter cast-shape and objective-timer sources (7.5.8.15, 30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f):
 https://github.com/FFXIV-CombatReborn/BossmodReborn/tree/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/RealmReborn/Trial
 Ultimates work-in-progress phase sources: https://github.com/FFXIV-CombatReborn/BossmodReborn/tree/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Stormblood/Ultimate/UWU
+Original UWU replay source files (unchanged, BSD-3-Clause): https://github.com/FFXIV-CombatReborn/BossmodReborn/tree/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Stormblood/Ultimate/UWU
 Adapted components only; no BossModReborn DLL or full engine is bundled.
 
 BSD 3-Clause License
