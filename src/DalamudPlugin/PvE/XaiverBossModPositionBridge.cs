@@ -14,6 +14,7 @@ namespace Xaiver.Dalamud;
 /// <summary>Offers one temporary positional preference; BossModReborn owns all actual movement.</summary>
 internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : IDisposable
 {
+    private const string SelfFollowRequired = "請將 BossMod 跟隨對象設為自己，並停用跟隨者焦點";
     private readonly IDalamudPluginInterface plugin = pi;
     private readonly XaiverVnavPositionalFallback fallback = new(pi);
     private readonly ICallGateSubscriber<List<string>, bool, List<string>> configuration =
@@ -151,8 +152,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         {
             var preexistingNavigation = navigation.InvokeFunc();
             if (Read("ForbidMovement") != "False") blocked = "BossMod AI 移動已暫停";
-            else if (Read("FollowSlot") != "0" || Read("FocusTargetMaster") != "False")
-                blocked = "自動啟用前，請將跟隨對象設為自己，並停用跟隨者焦點";
+            else if (!FollowsSelf()) blocked = SelfFollowRequired;
             else if (aiPreset.InvokeFunc() != string.Empty) blocked = "BossMod AI 預設須留空";
             else if (Read("DesiredPositional") is not { } current)
                 blocked = "無法讀取 BossMod 身位設定，本次不移動";
@@ -248,6 +248,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         nextActivationPoll = 0;
     }
 
+    private bool FollowsSelf() => Read("FollowSlot") == "0" && Read("FocusTargetMaster") == "False";
+
     private string? ConfigurationBlock()
     {
         if (!Available())
@@ -260,6 +262,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (aiPreset.InvokeFunc() != string.Empty) return "BossMod AI 預設須留空";
         if (manualMovementHold) return "自動移動已手動停用";
         if (!movementPrepared) return activationNotice ?? "等待啟用自動移動";
+        // These settings may change after the provider started; a stale activation receipt
+        // cannot authorize XR to submit a positional for someone else's follow context.
+        if (!FollowsSelf()) return SelfFollowRequired;
         if (Read("ForbidActions") != "True") return "BossMod 的僅移動保護已變更";
         if (ConflictingRsr() && !TryGiveXaiverPriority())
             return "優先跟隨 XR 身位：無法暫停其他插件的身位來源";

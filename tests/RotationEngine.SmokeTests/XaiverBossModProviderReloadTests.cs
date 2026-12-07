@@ -92,9 +92,26 @@ internal static class XaiverBossModProviderReloadTests
             Plugin.MovementCommands.SequenceEqual([true, true]),
             "Reload should reacquire guards, start the new provider and send the same target/side when ready.");
 
+        provider.Fields["FollowSlot"] = "2";
+        bridge.Offer("Flank", 541, default, 1350);
+        Require(!bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Any" &&
+            provider.Fields["FollowSlot"] == "2" && Plugin.MovementCommands.SequenceEqual([true, true]),
+            "A live follow-slot change must withdraw the XR goal without altering foreign settings.");
+        provider.Fields["FollowSlot"] = "0";
+        provider.Fields["FocusTargetMaster"] = "True";
+        bridge.Offer("Rear", 541, default, 1500);
+        Require(!bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Any" &&
+            provider.Fields["FocusTargetMaster"] == "True",
+            "Live focus-target following must also prevent XR goals.");
+        provider.Fields["FocusTargetMaster"] = "False";
+        bridge.Offer("Rear", 541, default, 1650);
+        Require(bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear",
+            "Once self-follow is restored, confirm and reissue the current goal.");
+        Console.WriteLine("PASS: actual BossMod bridge honors live manual follow changes.");
+
         bridge.OnManualMovementStopped();
         provider.Loaded = false;
-        bridge.Offer(null, 0, default, 1500);
+        bridge.Offer(null, 0, default, 1750);
         provider.Loaded = true;
         provider.ResetConfiguration();
         Require(!bridge.EnsureAutoMovement(2000) && Plugin.MovementCommands.SequenceEqual([true, true]),
