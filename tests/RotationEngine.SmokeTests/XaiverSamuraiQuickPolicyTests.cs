@@ -6,6 +6,41 @@ internal static class XaiverSamuraiQuickPolicyTests
 {
     internal static void Run()
     {
+        bool Hold(XaiverSamuraiQuickOption opt, bool enabled, bool ready, float? cooldown, bool kenki) =>
+            XaiverSamuraiQuickPolicy.ShouldHoldShoha(opt, enabled, ready, cooldown, kenki);
+        var baseline = XaiverSamuraiQuickOption.None;
+        var extended = XaiverSamuraiQuickOption.DelayShoha;
+        if (!Hold(baseline, true, true, null, true) ||
+            !Hold(baseline, true, false, 4f, true) ||
+            !Hold(baseline, true, false, 4f, false) ||
+            Hold(baseline, true, false, 4.01f, true) ||
+            !Hold(extended, true, false, 6f, true) ||
+            Hold(extended, true, false, 6.01f, true) ||
+            Hold(baseline, false, true, 1, true) ||
+            Hold(baseline, true, true, null, false) ||
+            Hold(baseline, true, false, null, true) ||
+            Hold(baseline, true, false, float.NaN, true) ||
+            Hold(baseline, true, false, 120, true))
+            throw new Exception("Shoha reserves only the bounded measured Ikishoten window, including native ready.");
+
+        if (!XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(100, true, false, false) ||
+            XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(49, true, false, false) ||
+            XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(100, false, false, false) ||
+            XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(100, true, true, false) ||
+            XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(100, true, false, true))
+            throw new Exception("Meikyo opener must remain a read-only, level-gated pre-pull hint.");
+
+        string[] Order(int level, bool getsu, bool ka, bool setsu, float fugetsu, float fuka, XaiverEnemyArc arc) =>
+            XaiverSamuraiQuickPolicy.MeikyoFinisherOrder(level, getsu, ka, setsu, fugetsu, fuka, arc).ToArray();
+
+        if (!Order(100, false, false, false, 0, 0, XaiverEnemyArc.Flank).SequenceEqual(["Gekko", "Kasha", "Yukikaze"]) ||
+            !Order(50, true, false, false, 0, 0, XaiverEnemyArc.Rear).SequenceEqual(["Kasha", "Yukikaze"]) ||
+            !Order(100, true, true, false, 0, 0, XaiverEnemyArc.Rear).SequenceEqual(["Yukikaze"]) ||
+            Order(100, true, true, true, 0, 0, XaiverEnemyArc.Rear).Length != 0 ||
+            Order(49, false, false, false, 0, 0, XaiverEnemyArc.Rear).Length != 0 ||
+            !Order(100, false, false, false, 25, 25, XaiverEnemyArc.Flank).SequenceEqual(["Kasha", "Gekko", "Yukikaze"]))
+            throw new Exception("Meikyo follow-up ordering must prioritize missing buffs without wasting existing Sen.");
+
         if (!XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, 1, false, 4.1f, 20, 20, 2.5f) ||
             XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, 1, false, 4.3f, 20, 20, 2.5f) ||
             XaiverSamuraiQuickPolicy.CanRefreshHiganbana(true, false, 1, false, 0, 20, 20, 2.5f) ||

@@ -7,6 +7,20 @@ internal static class XaiverTrainingHintTests
 {
     internal static void Run()
     {
+        const uint iaijutsu = XaiverHotbarTeachingPolicy.SamuraiIaijutsuRoot;
+        bool Snow(uint hint, bool action, uint command, uint apparent, uint morph) =>
+            XaiverHotbarTeachingPolicy.MatchesSamuraiSnowMoonFlower(hint, action, command, apparent, morph);
+        if (!Snow(7487, true, iaijutsu, iaijutsu, 7487) ||
+            !Snow(36966, true, iaijutsu, 0, 36966) ||
+            !Snow(36966, true, iaijutsu, 7487, 36966) ||
+            Snow(7487, true, iaijutsu, iaijutsu, 36966) ||
+            Snow(36966, true, 16483, iaijutsu, 36966) ||
+            Snow(36966, true, iaijutsu, 25781, 36966) ||
+            Snow(36966, false, iaijutsu, iaijutsu, 36966) ||
+            Snow(36968, true, iaijutsu, iaijutsu, 36968))
+            throw new Exception("Snow Moon Flower must highlight only the real Iaijutsu button and its exact native morph.");
+
+
         if (!XaiverHotbarTeachingPolicy.CanDraw(true, true, true, false, 22, 22) ||
             XaiverHotbarTeachingPolicy.CanDraw(false, true, true, false, 22, 22) ||
             XaiverHotbarTeachingPolicy.CanDraw(true, true, true, true, 22, 22) ||

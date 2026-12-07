@@ -267,6 +267,12 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool UseTrueNorthForPositionals =>
         skillConfiguration?.TrueNorthFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0) == true;
 
+    internal static void ObserveReadOnlyTeachingHint(uint row, string name, long now)
+    {
+        if (teachingProbeOnly && !positionProbe)
+            probeOutput?.Observe(row, name, now);
+    }
+
     // In training every native submission boundary exits before the native call.
     // A suggestion never advances an accepted-action counter or updates the sent trace.
     internal static unsafe bool TrainingBlocksSubmission(uint row, string label, ulong target)

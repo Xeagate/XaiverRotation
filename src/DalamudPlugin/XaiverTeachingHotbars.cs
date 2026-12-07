@@ -99,8 +99,12 @@ internal static class XaiverTeachingHotbars
                 var visibleRow = adjusted != 0 ? adjusted : slot.ApparentActionId;
                 if (visibleRow != 0 && pulses[..pulseCount].Contains(visibleRow))
                     nativeBar->PulseActionBarSlot(i); // Native visual only; no keyboard, mouse, or repeated skill execution.
-                if (!XaiverHotbarTeachingPolicy.MatchesAction(row, originalAction, slot.ApparentActionId, adjusted))
-                    continue;
+                var highlight = row is 7487 or 36966
+                    ? slot.CommandId == XaiverHotbarTeachingPolicy.SamuraiIaijutsuRoot &&
+                      XaiverHotbarTeachingPolicy.MatchesSamuraiSnowMoonFlower(row, originalAction, slot.CommandId,
+                          slot.ApparentActionId, actions->GetAdjustedActionId(slot.CommandId))
+                    : XaiverHotbarTeachingPolicy.MatchesAction(row, originalAction, slot.ApparentActionId, adjusted);
+                if (!highlight) continue;
 
                 var node = &icon->AtkResNode;
                 if (!TryReadBounds(cell.IconFrame, out var min, out var max))

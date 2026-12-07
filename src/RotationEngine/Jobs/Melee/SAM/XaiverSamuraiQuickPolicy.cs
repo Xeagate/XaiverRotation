@@ -22,6 +22,39 @@ public static class XaiverSamuraiQuickPolicy
         return next;
     }
 
+    public const float ShohaDefaultHoldSeconds = 4f;
+    public const float ShohaExtendedHoldSeconds = 6f;
+
+    public static bool ShouldHoldShoha(XaiverSamuraiQuickOption options, bool ikishotenAllowed,
+        bool ikishotenReady, float? ikishotenCooldown, bool canPrepareKenki) =>
+        ikishotenAllowed &&
+        (ikishotenReady && canPrepareKenki || ikishotenCooldown is { } seconds && float.IsFinite(seconds) && seconds > 0 &&
+            seconds <= (options.Has(XaiverSamuraiQuickOption.DelayShoha) ? ShohaExtendedHoldSeconds : ShohaDefaultHoldSeconds));
+
+    public const uint MeikyoShisui = 7499;
+    public const uint MeikyoActive = 1233;
+
+    public static bool MaySuggestMeikyoOpener(int level, bool teachingProbe, bool inCombat, bool active) =>
+        level >= 50 && teachingProbe && !inCombat && !active;
+
+    public static IEnumerable<string> MeikyoFinisherOrder(int level, bool getsu, bool ka, bool setsu,
+        float fugetsu, float fuka, XaiverEnemyArc observed)
+    {
+        if (level < 50) yield break;
+        // Establish both buffs via distinct Sen; never overwrite a held Sen to refresh its buff.
+        if (!getsu && (fugetsu <= 0 || ka || fuka > 0 && observed != XaiverEnemyArc.Flank))
+        {
+            yield return "Gekko";
+            if (!ka) yield return "Kasha";
+        }
+        else
+        {
+            if (!ka) yield return "Kasha";
+            if (!getsu) yield return "Gekko";
+        }
+        if (!setsu) yield return "Yukikaze";
+    }
+
     public const uint RepeatReady = 3852;
     public const uint Tsubame = 4216;
     public const uint TendoSetsugekkaRepeat = 4217;

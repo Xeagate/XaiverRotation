@@ -50,10 +50,9 @@ public static class XaiverPositionalForecast
     public static string? SamuraiMeikyo(int level, bool getsu, bool ka,
         float fugetsu, float fuka, XaiverEnemyArc observed)
     {
-        if (level >= 30 && !getsu && fugetsu <= 0) return "Gekko";
-        if (level >= 40 && !ka && fuka <= 0) return "Kasha";
-        if (level >= 40 && !ka && (getsu || observed == XaiverEnemyArc.Flank)) return "Kasha";
-        return level >= 30 && !getsu ? "Gekko" : null;
+        var first = XaiverSamuraiQuickPolicy.MeikyoFinisherOrder(level, getsu, ka, false, fugetsu, fuka, observed)
+            .FirstOrDefault();
+        return first is "Gekko" or "Kasha" ? first : null;
     }
 
     public static string? ViperFinisher(string? first, string? second, bool firstBoosted,

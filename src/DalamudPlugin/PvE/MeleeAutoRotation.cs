@@ -308,8 +308,6 @@ internal sealed class MeleeAutoRotation : IRotation
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
         var monkMeditatesAtRange = job == 20 && !Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) &&
             Plugin.Condition[ConditionFlag.InCombat] && XaiverMonkMeditation.OutOfReach(distance, area);
-        if (!near && job != 30 && !dragoonOuterLine && !monkMeditatesAtRange &&
-            !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, true, engaged)) return;
         var enemy = target.GameObjectId;
         var source = actor.EntityId;
         float Remaining(uint id, bool onTarget = false)
@@ -337,6 +335,21 @@ internal sealed class MeleeAutoRotation : IRotation
         ActionChoice Around(string action, params string[] upgrades) => Ready(m, Self, action, upgrades);
         ActionChoice Area(string action, params string[] upgrades) => area ? Around(action, upgrades) : default;
         ActionChoice First(params ActionChoice[] actions) => actions.FirstOrDefault(a => a.IsValid);
+
+        var meikyoActive = job == 34 && Remaining(XaiverSamuraiQuickPolicy.MeikyoActive) > 0;
+        if (job == 34 && XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(actor.Level, Plugin.IsTeachingProbe,
+                Plugin.Condition[ConditionFlag.InCombat], meikyoActive) && Enabled("Meikyo Shisui"))
+        {
+            var prep = Around("Meikyo Shisui");
+            if (prep.Id == XaiverSamuraiQuickPolicy.MeikyoShisui)
+            {
+                // Read-only: never route a pre-pull suggestion through native submission.
+                Plugin.ObserveReadOnlyTeachingHint(prep.Id, prep.Name, now);
+                return;
+            }
+        }
+        if (!near && job != 30 && !dragoonOuterLine && !monkMeditatesAtRange &&
+            !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, true, engaged)) return;
 
         // Mudra and Ten Chi Jin explicitly supersede ordinary positional weaponskills.
         // Cancel a prior BossMod goal before the stationary TCJ sequence sees a movement frame.
@@ -1292,7 +1305,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (!pendingRepeat) samuraiRepeatWaitAt = -1;
                 if (!near)
                 {
-                    if (pendingRepeat || Remaining(1233) > 0 ||
+                    if (pendingRepeat || meikyoActive ||
                         !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
                         return;
                     // At range we cannot dump Kenki on melee spenders. Overflow must not idle the GCD.
@@ -1322,10 +1335,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 ActionChoice SamuraiSingleMeikyo(bool preview)
                 {
                     ActionChoice ByName(string name) => preview ? Resolve(m, name, []) : Target(name);
-                    return First(fugetsu == 0 ? ByName("Gekko") : default, fuka == 0 ? ByName("Kasha") : default,
-                        !sam.HasGetsu && !sam.HasKa && EnemyArc() == XaiverEnemyArc.Flank ? ByName("Kasha") : default,
-                        !sam.HasGetsu ? ByName("Gekko") : default, !sam.HasKa ? ByName("Kasha") : default,
-                        !sam.HasSetsu ? ByName("Yukikaze") : default);
+                    foreach (var finisher in XaiverSamuraiQuickPolicy.MeikyoFinisherOrder(actor.Level, sam.HasGetsu,
+                        sam.HasKa, sam.HasSetsu, fugetsu, fuka, EnemyArc()))
+                        if (ByName(finisher) is { IsValid: true } ready) return ready;
+                    return default;
                 }
                 if (gcd)
                 {
@@ -1384,12 +1397,15 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (iaijutsu.IsValid && shape != XaiverMeleeFinisherTarget.None)
                         {
                             var on = shape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
-                            if (m->GetActionStatus(ActionType.Action, iaijutsu.Id, on) == 0)
+                            // A teaching lookahead may waive only the observed shared GCD.
+                            // Exact native morph, target, action switches and live readiness stay unchanged.
+                            if (XaiverTeachingForecast.Ready(m, iaijutsu.Id, on) ||
+                                m->GetActionStatus(ActionType.Action, iaijutsu.Id, on) == 0)
                                 action = iaijutsu with { Target = on };
                         }
                     }
                     if (!action.IsValid) action = startOgi;
-                    if (!action.IsValid && Remaining(1233) > 0)
+                    if (!action.IsValid && meikyoActive)
                         action = First(area ? SamAoeFinisher() : default, SamuraiSingleMeikyo(preview: false));
                     if (!action.IsValid && area && Known("Fuga"))
                         action = Prev("Fuga","Fuko") && (Known("Mangetsu") || Known("Oka"))
@@ -1420,15 +1436,13 @@ internal sealed class MeleeAutoRotation : IRotation
                         Resolve(m, "Tsubame-gaeshi", ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka",
                             "Kaeshi: Goken","Tendo Kaeshi Goken"]).Name is ("Kaeshi: Setsugekka" or "Tendo Kaeshi Setsugekka");
                     var samNext = area || samIaijutsuAhead ? default :
-                        Remaining(1233) > 0 ? SamuraiSingleMeikyo(preview: true) :
+                        meikyoActive ? SamuraiSingleMeikyo(preview: true) :
                         Prev("Jinpu") ? Resolve(m, "Gekko", []) :
                         Prev("Shifu") ? Resolve(m, "Kasha", []) : default;
                     var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
                     var no120 = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
-                    var holdShoha = samQuick.Has(XaiverSamuraiQuickOption.DelayShoha) && !no120 && !samIaijutsuAhead
-                        && CooldownLeft("Ikishoten") is > 0 and <= 6;
                     var reserveZanshin = Enabled("Zanshin") && Remaining(3855) > 0;
                     var canSpendKenki = XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki, reserveZanshin);
                     var kenkiFiller = First(
@@ -1437,13 +1451,21 @@ internal sealed class MeleeAutoRotation : IRotation
                             ? Target("Hissatsu: Shinten") : default);
                     var kenkiBurst = canSpendKenki ? First(
                         area ? Target("Hissatsu: Guren") : default, Target("Hissatsu: Senei")) : default;
+                    var ikishotenAllowed = !no120 && Enabled("Ikishoten");
+                    var ikishotenNative = ikishotenAllowed ? Around("Ikishoten") : default;
+                    var ikishoten = sam.Kenki <= 50 ? ikishotenNative : default;
+                    var freeKenkiSpace = sam.Kenki > 50 ? First(kenkiFiller, kenkiBurst) : default;
+                    var holdShoha = XaiverSamuraiQuickPolicy.ShouldHoldShoha(samQuick, ikishotenAllowed,
+                        ikishotenNative.IsValid, ikishotenAllowed ? CooldownLeft("Ikishoten") : null,
+                        sam.Kenki <= 50 || freeKenkiSpace.IsValid);
+                    var prepareIkishoten = holdShoha && ikishotenNative.IsValid ? freeKenkiSpace : default;
                     var dumpKenki = samQuick.Has(XaiverSamuraiQuickOption.SpendResources) && sam.Kenki >= 85;
-                    var meikyo = XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
+                    var meikyo = XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(meikyoActive, comboFinisherNext)
                         ? Around("Meikyo Shisui") : default;
                     action = First(zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin,
                         prepareHiganbanaSen ? meikyo : default,
-                        dumpKenki ? kenkiFiller : default, holdShoha ? default : Target("Shoha"),
-                        !no120 && sam.Kenki <= 50 ? Around("Ikishoten") : default,
+                        prepareIkishoten, dumpKenki ? kenkiFiller : default, ikishoten,
+                        holdShoha ? default : Target("Shoha"),
                         meikyo,
                         kenkiBurst,
                         kenkiFiller);

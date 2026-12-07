@@ -24,6 +24,33 @@ class SamuraiHiganbana(unittest.TestCase):
     def test_enpi_keeps_gcd_running_with_high_kenki_when_no_melee_spend_is_available(self):
         ranged = SAM.split("if (!near)", 1)[1].split("var fugetsu", 1)[0]
         self.assertIn('MayUseRangedFiller(job, distance, near, gcd, engaged)', ranged)
-        self.assertIn('pendingRepeat || Remaining(1233) > 0', ranged)
+        self.assertIn('pendingRepeat || meikyoActive', ranged)
         self.assertIn('action = Target("Enpi")', ranged)
         self.assertNotIn('sam.Kenki', ranged)
+
+    def test_meikyo_is_a_read_only_pre_pull_hint_and_respects_skill_switch(self):
+        opener = SOURCE.split("MaySuggestMeikyoOpener", 1)[1].split("if (!near && job != 30", 1)[0]
+        self.assertIn('Plugin.Condition[ConditionFlag.InCombat], meikyoActive) && Enabled("Meikyo Shisui")', opener)
+        self.assertIn('Plugin.ObserveReadOnlyTeachingHint(prep.Id, prep.Name, now)', opener)
+        self.assertNotIn("Submit(m,", opener)
+
+    def test_snow_moon_flower_teaching_preserves_the_exact_native_form(self):
+        finisher = SAM.split('var iaijutsu = Resolve(m, "Iaijutsu",', 1)[1].split("action = startOgi;", 1)[0]
+        self.assertIn('"Midare Setsugekka", "Tendo Setsugekka"', finisher)
+        self.assertIn("ForIaijutsu(iaijutsu.Name, sen, area)", finisher)
+        self.assertIn("XaiverTeachingForecast.Ready(m, iaijutsu.Id, on)", finisher)
+        self.assertIn("m->GetActionStatus(ActionType.Action, iaijutsu.Id, on) == 0", finisher)
+        hotbars = (Path(__file__).resolve().parents[2] / "src/DalamudPlugin/XaiverTeachingHotbars.cs").read_text()
+        self.assertIn("slot.CommandId == XaiverHotbarTeachingPolicy.SamuraiIaijutsuRoot", hotbars)
+        self.assertIn("actions->GetAdjustedActionId(slot.CommandId)", hotbars)
+
+    def test_shoha_waits_for_ikishoten_even_before_iaijutsu(self):
+        hold = SAM.split("var holdShoha =", 1)[1].split("var prepareIkishoten", 1)[0]
+        self.assertNotIn("samIaijutsuAhead", hold)
+        self.assertIn('var ikishotenAllowed = !no120 && Enabled("Ikishoten")', SAM)
+        self.assertIn("ikishotenNative.IsValid", hold)
+        self.assertIn("sam.Kenki <= 50 || freeKenkiSpace.IsValid", hold)
+        selection = SAM.split("action = First(zanshinExpiring", 1)[1]
+        self.assertLess(selection.index("prepareIkishoten"), selection.index('Target("Shoha")'))
+        self.assertLess(selection.index(", ikishoten,"), selection.index('Target("Shoha")'))
+        self.assertIn('holdShoha ? default : Target("Shoha")', selection)

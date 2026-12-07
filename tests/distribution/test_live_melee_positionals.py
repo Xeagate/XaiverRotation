@@ -38,7 +38,8 @@ class LiveMeleePositionals(unittest.TestCase):
         self.assertIn("TrueNorthFor(mnkNext)", SOURCE)
         self.assertIn("TrueNorthFor(samNext)", SOURCE)
         self.assertIn("TrueNorthFor(upcomingSoul)", SOURCE)
-        self.assertIn("!sam.HasGetsu && !sam.HasKa && EnemyArc() == XaiverEnemyArc.Flank", SOURCE)
+        self.assertIn("MeikyoFinisherOrder(actor.Level, sam.HasGetsu,", SOURCE)
+        self.assertIn("sam.HasKa, sam.HasSetsu, fugetsu, fuka, EnemyArc()", SOURCE)
         self.assertIn('Remaining(XaiverReaperPolicy.EnhancedGibbet) > 0, ReaperFamilyEnabled("Gibbet", gibbet)', SOURCE)
         self.assertIn("EnemyArc() == XaiverEnemyArc.Rear ? rear : default, flank, rear);", SOURCE)
 

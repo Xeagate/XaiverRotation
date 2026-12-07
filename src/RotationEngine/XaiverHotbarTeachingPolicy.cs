@@ -42,6 +42,15 @@ public static class XaiverHotbarTeachingPolicy
     public static bool MatchesAction(uint hint, bool isActionSlot, uint apparent, uint adjusted) =>
         isActionSlot && hint != 0 && hint == (adjusted != 0 ? adjusted : apparent);
 
+    public const uint SamuraiIaijutsuRoot = 7867;
+
+    // The concrete three-Sen actions are not separately assigned to the hotbar.
+    // Only accept the actual Iaijutsu command, and require its native morph to match the hint.
+    public static bool MatchesSamuraiSnowMoonFlower(uint hint, bool isActionSlot, uint command,
+        uint apparent, uint adjustedIaijutsu) =>
+        isActionSlot && command == SamuraiIaijutsuRoot && hint is 7487 or 36966 &&
+        hint == adjustedIaijutsu && apparent is 0 or SamuraiIaijutsuRoot or 7487 or 36966 or 7488 or 7489 or 36965;
+
     // The expanded cross hotbar shows one half of a 16-slot cross set.
     public static int ResolveSlotIndex(int visibleIndex, bool expanded, bool rightHalf, int slotCount)
     {
