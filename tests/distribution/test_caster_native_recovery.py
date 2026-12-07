@@ -80,3 +80,16 @@ class CasterNativeRecovery(unittest.TestCase):
         self.assertIn('choice = First(hammer, paint, inks);', gcd[moving:])
         self.assertLess(moving, gcd.index('if (!choice.Valid && preferPicture'))
         self.assertLess(moving, gcd.index('choice = First(Weapon(), Landscape(), Creature());'))
+
+    def test_summoner_and_red_mage_keep_their_native_moving_options(self):
+        smn = self.caster.split("case 27:", 1)[1].split("case 35:", 1)[0]
+        self.assertIn('DemiSpell(single,"Ruin",demiSingle)', smn)
+        self.assertIn('First(To("Ruin IV"), Mode(', smn)
+        self.assertIn('ExactAstral("Crimson Strike")', smn)
+        self.assertIn('var dualcast = Own(1249) || Own(167);', self.rdm)
+        self.assertIn('var acceleration = Own(1238);', self.rdm)
+        self.assertIn('XaiverCasterLivePolicy.CanSpendRedInstantSetup(dualcast, acceleration,', self.rdm)
+        self.assertIn('if (!choice.Valid) choice = grand;', self.rdm)
+        ready = self.caster.split("private unsafe Spell Ready(", 1)[1]
+        self.assertLess(ready.index("Plugin.AllowsSkill(row, adjusted)"),
+                        ready.index("ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true)"))
