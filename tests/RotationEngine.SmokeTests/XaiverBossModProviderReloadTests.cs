@@ -28,7 +28,7 @@ internal static class XaiverBossModProviderReloadTests
                 ["BossMod.AI.GetPreset"] = new Gate<string>(() => ""),
                 ["BossMod.AI.SetPreset"] = new Gate<string, object>(_ => new()),
                 ["BossMod.Presets.Get"] = new Gate<string, string?>(_ => null),
-                ["BossMod.AI.IsNavigating"] = new Gate<bool>(() => false),
+                ["BossMod.AI.IsNavigating"] = new Gate<bool>(() => Navigating),
                 ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(_ => true),
                 ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => -1),
                 ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
@@ -38,6 +38,7 @@ internal static class XaiverBossModProviderReloadTests
         }
 
         internal bool Loaded { get; set; } = true;
+        internal bool Navigating { get; set; }
         internal Dictionary<string, string> Fields { get; } = [];
         internal void ResetConfiguration()
         {
@@ -116,6 +117,36 @@ internal static class XaiverBossModProviderReloadTests
         provider.ResetConfiguration();
         Require(!bridge.EnsureAutoMovement(2000) && Plugin.MovementCommands.SequenceEqual([true, true]),
             "Provider reload must not remove an explicit manual movement hold.");
+        CheckPanelRearm(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
+    }
+
+    private static void CheckPanelRearm(Action<bool, string> require)
+    {
+        Plugin.MovementCommands.Clear();
+        var provider = new Provider();
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        require(bridge.EnsureAutoMovement(3000) && Plugin.MovementCommands.SequenceEqual([true]),
+            "Automatic entry sends the initial native start.");
+        require(bridge.EnsureAutoMovement(3100) && Plugin.MovementCommands.SequenceEqual([true]),
+            "Normal frame updates never continually restart the provider while waiting for its destination.");
+
+        // A stop outside the Xaiver panel is not observable as a reload: the
+        // provider still exposes IPC/config, but has no navigation destination.
+        require(bridge.StartFromPanel(3150) && Plugin.MovementCommands.SequenceEqual([true, true]),
+            "The explicit Start button must re-issue native start despite the cached activation.");
+        provider.Navigating = true;
+        require(bridge.StartFromPanel(3200) && Plugin.MovementCommands.SequenceEqual([true, true]),
+            "Don't interrupt an already active navigation route.");
+        provider.Navigating = false;
+        provider.Fields["DesiredPositional"] = "Flank";
+        require(!bridge.StartFromPanel(3300) && Plugin.MovementCommands.SequenceEqual([true, true]) &&
+            provider.Fields["DesiredPositional"] == "Flank",
+            "The explicit Start must preserve a positional supplied by someone else.");
+        provider.Fields["DesiredPositional"] = "Any";
+        provider.Fields["ForbidActions"] = "False";
+        require(!bridge.StartFromPanel(3350) && Plugin.MovementCommands.SequenceEqual([true, true]),
+            "The explicit Start must not bypass the movement-only guard.");
+        Console.WriteLine("PASS: explicit BossMod start rearms an idle provider without frame restarts or bypassing guards.");
     }
 }

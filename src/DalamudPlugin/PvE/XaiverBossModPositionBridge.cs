@@ -242,10 +242,45 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal void OnManualMovementStopped() => PauseOwnedMovement(stop: false);
 
-    internal void ClearManualMovementHold()
+    internal bool StartFromPanel(long now)
     {
         manualMovementHold = false;
         nextActivationPoll = 0;
+        if (!Installed) ForgetUnloadedProvider();
+        if (!movementPrepared) return EnsureAutoMovement(now);
+
+        // The provider reports a destination, not whether AI is enabled. A manual
+        // /bmrai off can leave IPC and our activation receipt intact. Only an
+        // explicit Start request retries the command; framework ticks never do.
+        try
+        {
+            if (ConfigurationBlock() is { } blocked)
+            {
+                Status = blocked;
+            }
+            else if (!XaiverBossModPositionalPolicy.MayWrite(Read("DesiredPositional"), owned))
+            {
+                Status = "BossMod 身位已由其他來源設定，本次不啟動移動";
+            }
+            else if (navigation.InvokeFunc())
+            {
+                return true;
+            }
+            else if (Plugin.TrySetBossModNativeMovement(true))
+            {
+                startedByXaiver = true;
+                nextPoll = nextIdlePoll = 0;
+                Status = "優先跟隨 XR 身位：等待目標";
+                return true;
+            }
+            else
+            {
+                Status = "BossMod 未接受啟用自動移動的指令";
+            }
+        }
+        catch { Status = "BossMod 自動移動介面未回應"; }
+        CanHandleMovement = false;
+        return false;
     }
 
     private bool FollowsSelf() => Read("FollowSlot") == "0" && Read("FocusTargetMaster") == "False";

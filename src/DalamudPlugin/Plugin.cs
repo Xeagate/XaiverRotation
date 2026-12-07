@@ -216,8 +216,7 @@ public sealed class Plugin : IDalamudPlugin
             MeleeQuickOptions(player.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition) &&
             activeBossModPosition is { } bridge)
         {
-            bridge.ClearManualMovementHold();
-            return MayActivateBossModMovement(player) && bridge.EnsureAutoMovement(System.Environment.TickCount64);
+            return MayActivateBossModMovement(player) && bridge.StartFromPanel(System.Environment.TickCount64);
         }
         var sent = CommandManager.ProcessCommand($"/bmrai {command}");
         if (sent && command == "off") activeBossModPosition?.OnManualMovementStopped();
