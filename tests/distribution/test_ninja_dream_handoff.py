@@ -1,0 +1,30 @@
+from pathlib import Path
+import unittest
+
+
+class NinjaDreamHandoffTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2]
+        cls.live = (root / "src/DalamudPlugin/PvE/MeleeAutoRotation.cs").read_text()
+        cls.nin = cls.live.split("case 30: // Ninja:", 1)[1].split("case 34: // Samurai:", 1)[0]
+
+    def test_active_tcj_cannot_be_interrupted_by_normal_damage_candidates(self):
+        tcj = self.live.split("if (Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)", 1)[1]
+        active, after = tcj.split("if (tcjPendingUntil", 1)
+        self.assertIn("XaiverNinjaTenChiJin.Next", active)
+        self.assertIn("TenChiJinVariantAllowed(row)", active)
+        self.assertIn("GetActionStatus(ActionType.Action, row, on)", active)
+        self.assertTrue(active.rstrip().endswith("}"))
+        self.assertIn("return;\n            }", active)
+        self.assertNotIn("Dream Within a Dream", active)
+        self.assertIn("Dream Within a Dream", after)
+
+    def test_dream_uses_exact_ready_action_and_holds_only_for_credible_setup(self):
+        self.assertIn('var dream = Target("Assassinate","Dream Within a Dream");', self.nin)
+        self.assertIn("setupSuiton && charges > 0, usePoweredMudra && freeShadowSetup", self.nin)
+        self.assertIn("canAlignStrike && awaitingSuitonStatus && suitonBurstTarget == enemy", self.nin)
+        self.assertIn("startTcj.IsValid && dreamBurst.IsValid", self.nin)
+        self.assertLess(self.nin.index("dreamBeforeTcj ? dreamBurst : default"),
+                        self.nin.index("tcjOpeningPriority ? startTcj : default"))
+        self.assertIn("var dreamBurst = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Burst", self.nin)

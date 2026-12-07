@@ -131,6 +131,33 @@ internal static class XaiverNinjaTenChiJinTests
             XaiverWeaveBudget.CanWeave(1, 1.5f, true))
             throw new Exception("Track actual Ninjutsu windows and never enable two short-cycle weaves.");
 
+        if (!XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(2271, 1.5f) ||
+            XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(18881, 1.5f) ||
+            XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(2271, 2.12f) ||
+            XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(2271, float.NaN) ||
+            !XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .78f, 0f) ||
+            XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .67f, 0f) ||
+            XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(0, .78f, .11f) ||
+            XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(1, 1.2f, 0f))
+            throw new Exception("Use a single safe weave only on a confirmed 1.5s ninjutsu clock, never on a TCJ morph.");
+
+        var paidOrFreeStrikeExpected = XaiverNinjaBurstPolicy.DreamStrikeExpected(false, true, 1, 2.12f,
+            false, false, false, true);
+        if (!paidOrFreeStrikeExpected ||
+            XaiverNinjaBurstPolicy.DreamStrikeExpected(false, true, 8, 2.12f, false, false, false, true) ||
+            XaiverNinjaBurstPolicy.DreamStrikeExpected(false, true, 0, 2.12f, false, false, false, false) ||
+            XaiverNinjaBurstPolicy.DreamStrikeExpected(false, false, 0, 2.12f, true, false, false, false) ||
+            !XaiverNinjaBurstPolicy.DreamStrikeExpected(true, false, null, 2.12f, false, false, false, false) ||
+            XaiverNinjaBurstPolicy.DreamWeave(0, 0, paidOrFreeStrikeExpected, false, 100, false, 2.12f) !=
+                XaiverNinjaBurstPolicy.DreamTiming.Hold ||
+            XaiverNinjaBurstPolicy.DreamWeave(0, 0, paidOrFreeStrikeExpected, false, 4250, false, 2.12f) !=
+                XaiverNinjaBurstPolicy.DreamTiming.Filler ||
+            !XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(3.5f, 0) ||
+            !XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(0, 4.5f) ||
+            XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(3.5f, 10) ||
+            XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(float.NaN, 0))
+            throw new Exception("Only wait for credible near-term personal burst; spend Dream before starting a sequence that would miss it.");
+
         var huton = XaiverMudraRoute.Huton;
         if (XaiverMeleeLivePolicy.MudraStarter(huton) != "Jin" ||
             XaiverMeleeLivePolicy.MudraSecond(huton) != "Chi" ||

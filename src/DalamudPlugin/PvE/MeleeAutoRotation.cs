@@ -486,6 +486,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var nativeReapingRemaining = float.NaN;
         var recentNinjutsu = ninjaTiming && recentWeaponskill && now - lastWeaponskillAt <= 1900 &&
             XaiverNinjaBurstPolicy.IsNinjutsuGcd(lastWeaponskillId);
+        var ninjaMeasuredCycle = float.NaN;
         if (recentWeaponskill && (recentNinjutsu || XaiverMeleeLivePolicy.HasMeleeSpecialRecast(job, lastWeaponskill)) &&
             m->IsRecastTimerActive(ActionType.Action, lastWeaponskillId))
         {
@@ -499,6 +500,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 // Ninja's verified ninjutsu rows share group 58 with Spinning Edge.
                 // Read the accepted row's actual cycle instead of its 2.5s proxy.
                 remaining = recentNinjutsu && time <= 1.75f ? extra : Math.Max(remaining, extra);
+                if (recentNinjutsu) ninjaMeasuredCycle = time;
                 if (viperTiming)
                 {
                     viperMeasuredCycle = time;
@@ -539,7 +541,9 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         var waitingForShroudStack = recentReaping &&
             XaiverReaperPolicy.WaitForReapConfirmation(reaperReapedAtStack, reaperStackAtDecision, now - lastWeaponskillAt);
-        bool weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock);
+        bool weave = !gcd && (ninjaTiming && XaiverNinjaBurstPolicy.MeasuredNormalNinjutsu(lastWeaponskillId, ninjaMeasuredCycle)
+            ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock)
+            : XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock));
         var shroudWindow = reaperInShroud &&
             XaiverReaperPolicy.CanUseShroudWindow(gcd, reaperStackAtDecision, reaperWeaveAcceptedAtStack,
                 waitingForShroudStack, weavesUsed, remaining, weaveLock, shortGcd);
@@ -1252,11 +1256,11 @@ internal sealed class MeleeAutoRotation : IRotation
                         ninjaDreamReadySince = now;
                     else if (!dream.IsValid && (CooldownLeft("Dream Within a Dream") ?? CooldownLeft("Assassinate")) is > 2)
                         ninjaDreamReadySince = -1; // A manually used Dream also starts a new cycle.
-                    var strikeExpected = waitingForStrikeEffect || trick.IsValid &&
-                        (!trickRecastActive || XaiverNinjaBurstPolicy.DreamPartnerImminent(trickLeft, ninjaGcd)) &&
-                        (shadowForTarget || canAlignStrike &&
-                         (setupSuiton || awaitingSuitonStatus && suitonBurstTarget == enemy ||
-                          openingOverlap && charges > 0));
+                    var strikeExpected = XaiverNinjaBurstPolicy.DreamStrikeExpected(
+                        waitingForStrikeEffect, trick.IsValid && near, trickRecastActive ? trickLeft : 0, ninjaGcd,
+                        shadowForTarget,
+                        canAlignStrike && awaitingSuitonStatus && suitonBurstTarget == enemy,
+                        setupSuiton && charges > 0, usePoweredMudra && freeShadowSetup);
                     var teamExpected = ninja120 &&
                         (now < ninjaTeamPendingUntil && ninjaTeamPendingTarget == enemy ||
                          (roomForMug || ninkiSpend.IsValid) && (mugReady.IsValid ||
@@ -1266,9 +1270,12 @@ internal sealed class MeleeAutoRotation : IRotation
                         : XaiverNinjaBurstPolicy.DreamTiming.Hold;
                     var dreamBurst = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Burst ? dream : default;
                     var dreamFiller = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Filler ? dream : default;
+                    var dreamBeforeTcj = startTcj.IsValid && dreamBurst.IsValid &&
+                        XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(ninjaBurst, teamRemaining);
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsu, openingTeam,
                         canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
+                        dreamBeforeTcj ? dreamBurst : default,
                         tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
                         tcjOpeningPriority ? startTcj : default, dreamBurst,
                         TrueNorthFor(ninjaComboNext), spendBeforeMeisui, meisui,
