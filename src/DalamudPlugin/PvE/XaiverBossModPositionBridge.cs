@@ -217,12 +217,12 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     private bool StopOwnedMovement()
     {
-        Release();
+        var released = Release();
+        CanHandleMovement = false;
         if (startedByXaiver && Installed && !Plugin.TrySetBossModNativeMovement(false)) return false;
         startedByXaiver = movementPrepared = false;
-        RestoreStartupFields();
-        CanHandleMovement = false;
-        return true;
+        if (released) RestoreStartupFields();
+        return released;
     }
 
     private bool PauseOwnedMovement(bool stop)
@@ -259,7 +259,12 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         if (goal is null)
         {
-            Release();
+            if (!Release())
+            {
+                CanHandleMovement = false;
+                Status = "正在清除 BossMod 身位，未接管移動";
+                return;
+            }
             // Idle feedback also answers installation and configuration questions without
             // polling third-party IPC on every frame.
             if (now >= nextIdlePoll)
@@ -276,7 +281,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             }
             return;
         }
-        if (owned is not null && ownedTarget != target) Release();
+        if (owned is not null && ownedTarget != target)
+        {
+            if (!Release())
+            {
+                CanHandleMovement = false;
+                Status = "仍在清除上一個目標的 BossMod 身位，未接管新目標";
+                return;
+            }
+        }
         if (now < nextPoll && (owned is null || owned == goal)) return;
         nextPoll = now + 120;
 
@@ -305,6 +318,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             var current = Read("DesiredPositional");
             if (!XaiverBossModPositionalPolicy.MayWrite(current, owned))
             {
+                // Settings from another owner invalidate the route immediately. Only the
+                // fallback may stop its own verified suffix; the third-party goal stays intact.
+                fallback.Clear();
                 if (current is not null) ResetOwnership();
                 CanHandleMovement = false;
                 Status = current is null ? "無法讀取 BossMod 身位設定，本次不移動" :
@@ -313,8 +329,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             }
             if (current != goal)
             {
+                fallback.Clear(); // A previous flank/rear route no longer represents this choice.
                 if (!Set(goal))
                 {
+                    Release();
                     CanHandleMovement = false;
                     Status = "BossMod 未接受身位設定";
                     return;
@@ -412,26 +430,32 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         navigating = false;
     }
 
-    private void Release()
+    private bool Release()
     {
         fallback.Clear();
-        if (owned is null) return;
+        if (owned is null) return true;
         try
         {
-            if (!transient.HasFunction || !configuration.HasFunction)
+            if (!Installed)
             {
+                // The provider was unloaded: its temporary overrides died with that instance.
                 ResetOwnership();
-                return;
+                ownsActionGuard = ownsRsrPriority = false;
+                return true;
             }
+            // A temporarily unavailable endpoint is not proof our override has gone away.
+            // Keep ownership so the next call can verify/clear it before targeting elsewhere.
+            if (!transient.HasFunction || !configuration.HasFunction) return false;
             var current = Read("DesiredPositional");
-            if (current is null) return;
-            if (!XaiverBossModPositionalPolicy.MayRestore(current, owned) ||
-                Set(XaiverBossModPositionalPolicy.Neutral))
-                ResetOwnership();
+            if (current is null || XaiverBossModPositionalPolicy.MayRestore(current, owned) &&
+                !Set(XaiverBossModPositionalPolicy.Neutral)) return false;
+            ResetOwnership();
+            return true;
         }
         catch (Exception)
         {
             // Never issue a global transient reset: it could discard another plugin's settings.
+            return false;
         }
     }
 

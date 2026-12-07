@@ -109,8 +109,12 @@ class MeleeQuickWindow(unittest.TestCase):
         manual = (ROOT / "PvE/XaiverManualPositionalPreview.cs").read_text(encoding="utf-8")
         for job in (20, 22, 30, 34, 39, 41):
             self.assertIn(f"case {job}:", manual)
-        for forbidden in ("UseAction", "SetTarget", "Teleport", "Plugin.AllowsSkill"):
+        for forbidden in ("UseAction", "SetTarget", "Teleport"):
             self.assertNotIn(forbidden, manual)
+        visual = manual.split("internal static unsafe string? Read(IPlayerCharacter", 1)[1]
+        self.assertNotIn("Plugin.AllowsSkill", visual)
+        movement = manual.split("ReadVerifiedDragoonPositional", 1)[1].split("internal static unsafe string? Read(IPlayerCharacter", 1)[0]
+        self.assertIn("Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(exact), exact)", movement)
         self.assertIn("m->Combo.Timer", manual)
         self.assertIn('Adjusted(3554) == "Drakesbane"', manual)
         self.assertIn("action.Required", hint)

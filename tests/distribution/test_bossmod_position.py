@@ -170,6 +170,32 @@ class BossModPositionTests(unittest.TestCase):
         wait = bridge.split("internal bool WaitForAction(", 1)[1].split("private void ResetOwnership()", 1)[0]
         self.assertIn("if (!CanHandleMovement || goal is null || ownedTarget != target", wait)
 
+    def test_cross_target_and_rejected_goal_withdraw_previous_route(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        offer = bridge.split("internal void Offer(", 1)[1].split("private long? ReadProviderHeadStart", 1)[0]
+        switch = offer.split("if (owned is not null && ownedTarget != target)", 1)[1].split("if (now < nextPoll", 1)[0]
+        self.assertIn("if (!Release())", switch)
+        self.assertIn("CanHandleMovement = false;", switch)
+        self.assertIn("return;", switch)
+        foreign = offer.split("if (!XaiverBossModPositionalPolicy.MayWrite(current, owned))", 1)[1].split("if (current != goal)", 1)[0]
+        self.assertLess(foreign.index("fallback.Clear()"), foreign.index("ResetOwnership()"))
+        changed = offer.split("if (current != goal)", 1)[1].split("navigating = navigation", 1)[0]
+        self.assertLess(changed.index("fallback.Clear()"), changed.index("if (!Set(goal))"))
+        self.assertIn("Release();", changed.split("if (!Set(goal))", 1)[1])
+        fallback = (SRC / "PvE/XaiverVnavPositionalFallback.cs").read_text().split("internal void Clear()", 1)[1]
+        self.assertLess(fallback.index("OwnsSuffix(own, waypoints.InvokeFunc())"), fallback.index("stop.InvokeAction()"))
+
+    def test_unavailable_channel_is_not_proof_of_release(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        release = bridge.split("private bool Release()", 1)[1].split("internal void Disable(", 1)[0]
+        self.assertLess(release.index("fallback.Clear()"), release.index("if (owned is null)"))
+        self.assertIn("if (!transient.HasFunction || !configuration.HasFunction) return false;", release)
+        self.assertRegex(release, r"MayRestore\(current, owned\) &&\s+!Set\(XaiverBossModPositionalPolicy.Neutral\)\) return false;")
+        stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
+        self.assertIn("var released = Release();", stop)
+        self.assertIn("if (released) RestoreStartupFields();", stop)
+        self.assertIn("return released;", stop)
+
     def test_independent_dummy_route_preview_has_no_movement_side_effect(self):
         panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
         preview = (SRC / "PvE/XaiverDummyTerrainPreview.cs").read_text()

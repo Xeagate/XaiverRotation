@@ -83,6 +83,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private ulong lastPositionForecastTarget;
     private ulong dragoonLastWeaponskillTarget;
     private ulong monkLastWeaponskillTarget;
+    private ulong samuraiLastWeaponskillTarget;
     private byte viperFollowupStage;
     private ulong viperLastWeaponskillTarget;
     private long viperLastTwinAt;
@@ -194,6 +195,7 @@ internal sealed class MeleeAutoRotation : IRotation
         lastPositionForecastTarget = 0;
         dragoonLastWeaponskillTarget = 0;
         monkLastWeaponskillTarget = 0;
+        samuraiLastWeaponskillTarget = 0;
         viperFollowupStage = 0;
         viperLastWeaponskillTarget = 0;
         viperLastTwinAt = 0;
@@ -278,6 +280,14 @@ internal sealed class MeleeAutoRotation : IRotation
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
+        float ReadDistance() => Vector2.Distance(new(actor.Position.X, actor.Position.Z),
+            new(target.Position.X, target.Position.Z)) - Math.Max(0, target.HitboxRadius);
+        var scopedPositionDistance = job is 20 or 34 ? ReadDistance() : (float?)null;
+        // Invalidate a prior verified goal even during a queue/animation lock or far-range
+        // repeat hold; none of those early returns may leave an obsolete direction active.
+        if (scopedPositionDistance is float observedDistance && !Plugin.IsTeachingProbe &&
+            Plugin.WantsPositionalForecast(job) && !XaiverMonkSamuraiPositionals.InReach(observedDistance))
+            Plugin.PositionalHint.Observe(job, target.GameObjectId, null, now);
         var reaperTiming = job == 39;
         var reaperStationary = reaperTiming && reaperMovement.Observe(actor.Position, now);
         var observedReaper = reaperTiming ? Plugin.JobGauges.Get<RPRGauge>() : null;
@@ -301,11 +311,9 @@ internal sealed class MeleeAutoRotation : IRotation
             if (monkTiming) nextAttempt = now + XaiverMonkTiming.BusyPollMilliseconds;
             return;
         }
-        var distance = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z)) -
-                       Math.Max(0, target.HitboxRadius);
+        var distance = scopedPositionDistance ?? ReadDistance();
         if (!float.IsFinite(distance)) return;
         var near = distance <= (area ? 5 : 3.5f);
-        if (!near && job == 20 && !Plugin.IsTeachingProbe) Plugin.PositionalHint.Clear();
         var dragoonOuterLine = job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
         var monkMeditatesAtRange = job == 20 && !Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) &&
@@ -608,10 +616,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 return default;
 
             var requiredPosition = XaiverPositional.ForAction(upcoming.Name);
-            // Monk and Dragoon can finish movement during the last safe weave, rather
-            // than insert True North after a ready weaponskill.
+            // Monk, Dragoon and Samurai finish movement during the last safe weave,
+            // rather than inserting True North after a ready weaponskill.
             if (!beforeAbility && Plugin.BossModPositionRequested(job, enemy) &&
-                (job is not (20 or 22) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
+                (job is not (20 or 22 or 34) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
                 return default;
             if (requiredPosition == XaiverPositionalNeed.None ||
                 !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
@@ -2070,8 +2078,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (job == 20)
                     stillWaiting &= XaiverMonkLivePolicy.WithinGcdHandoff(enemy == monkLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
+                if (job == 34)
+                    stillWaiting &= XaiverMonkSamuraiPositionals.WithinSamuraiGcdHandoff(enemy == samuraiLastWeaponskillTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
                 if (stillWaiting) return;
-                if (job is not (20 or 22) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
+                if (job is not (20 or 22 or 34) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
                         Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))
                 {
                     var north = Around("True North");
@@ -2120,6 +2131,10 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (action.Id == XaiverPositional.TrueNorthAction)
                 trueNorthPendingUntil = now + 1500;
+            // A state-changing accepted weave supersedes the pre-weave GCD decision
+            // immediately, not after the native buff arrives and its animation lock clears.
+            if (nativeWeave && XaiverMonkSamuraiPositionals.Supersedes(job, actor.Level, action.Name))
+                PreviewPosition(default, blocked: true);
             if (reaperTiming && action.Name == "Enshroud") reaperEntryPendingUntil = now + 750;
             if (reaperTiming && actor.Level >= 96 && action.Name == "Gluttony")
                 reaperExecutionerPendingUntil = now + XaiverReaperPolicy.ExecutionerHandoffMilliseconds;
@@ -2143,6 +2158,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
                 if (job == 20) monkLastWeaponskillTarget = enemy;
+                if (job == 34) samuraiLastWeaponskillTarget = enemy;
                 lastPositionForecastTarget = enemy;
                 ForecastPosition(m, actor, target, now, area);
                 if (viperTiming)
@@ -2232,9 +2248,16 @@ internal sealed class MeleeAutoRotation : IRotation
             skill = null;
 
         var committedPositional = false;
-        if (job == 39 && !Own(XaiverReaperPolicy.Enshrouded) &&
-            Plugin.JobGauges.Get<RPRGauge>() is { LemureShroud: 0, EnshroudedTimeRemaining: 0 })
+        bool NativeReady(string? candidate) => candidate is not null && rows.TryGetValue(candidate, out var exact) &&
+            m->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) == 0;
+        if (job == 39)
         {
+            if (Own(XaiverReaperPolicy.Enshrouded) ||
+                Plugin.JobGauges.Get<RPRGauge>() is not { LemureShroud: 0, EnshroudedTimeRemaining: 0 })
+            {
+                Plugin.PositionalHint.Observe(job, target.GameObjectId, null, now);
+                return;
+            }
             var executioner = Own(XaiverReaperPolicy.Executioner);
             var gibbet = Resolve(m, "Gibbet", ["Executioner's Gibbet"]).Name;
             var gallows = Resolve(m, "Gallows", ["Executioner's Gallows"]).Name;
@@ -2246,8 +2269,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 var lane = XaiverReaperPolicy.EnhancedLane(
                     Own(XaiverReaperPolicy.EnhancedGibbet), flank is not null,
                     Own(XaiverReaperPolicy.EnhancedGallows), rear is not null);
+                var readyFlank = NativeReady(flank) ? flank : null;
+                var readyRear = NativeReady(rear) ? rear : null;
                 skill = lane == 1 ? flank : lane == 2 ? rear :
-                    XaiverMeleeFacing.Read(actor, target) == XaiverEnemyArc.Rear ? rear ?? flank : flank ?? rear;
+                    XaiverMeleeFacing.Read(actor, target) == XaiverEnemyArc.Rear ? readyRear ?? readyFlank : readyFlank ?? readyRear;
                 committedPositional = skill is not null;
             }
         }
@@ -2269,6 +2294,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     ? XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Hunter's Coil", []).Name) : null;
                 var swift = viper.DreadCombo != DreadCombo.SwiftskinsCoil
                     ? XaiverPositionalForecast.VerifiedMorph(job, Resolve(m, "Swiftskin's Coil", []).Name) : null;
+                if (!NativeReady(hunter)) hunter = null;
+                if (!NativeReady(swift)) swift = null;
                 skill = XaiverViperProcPolicy.PreferSwiftCoil(OwnSeconds(3668), OwnSeconds(3669),
                     MatchesPosition(hunter), MatchesPosition(swift)) ? swift ?? hunter : hunter ?? swift;
                 committedPositional = skill is not null;
@@ -2290,8 +2317,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 ? rows.TryGetValue(skill, out _) && (!unlockLevels.TryGetValue(skill, out var level) || level <= actor.Level)
                 : CanShow(skill)))
         {
-            if (committedPositional && rows.TryGetValue(skill, out var exact) &&
-                m->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) == 0)
+            if (committedPositional && NativeReady(skill))
                 Plugin.PositionalHint.Observe(job, target.GameObjectId, skill, now);
             else
                 Plugin.PositionalHint.Forecast(job, target.GameObjectId, skill, now, lastWeaponskillAt);

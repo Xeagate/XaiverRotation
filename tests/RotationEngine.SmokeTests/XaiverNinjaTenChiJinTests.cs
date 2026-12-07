@@ -172,6 +172,15 @@ internal static class XaiverNinjaTenChiJinTests
             XaiverNinjaBurstPolicy.MayWaitForRearTrick(float.NaN, 5f))
             throw new Exception("Legacy rear Trick can only briefly wait for an exact, admitted weave while Shadow Walker persists.");
 
+        if (XaiverNinjaBurstPolicy.HasNativeSequenceMorph(2260, 2259, 2261, 2263) ||
+            XaiverNinjaBurstPolicy.HasNativeSequenceMorph(2260, 18882, 0, 0) ||
+            !XaiverNinjaBurstPolicy.HasNativeSequenceMorph(2268, 2259, 2261, 2263) ||
+            !XaiverNinjaBurstPolicy.HasNativeSequenceMorph(2272, 2259, 2261, 2263) ||
+            !XaiverNinjaBurstPolicy.HasNativeSequenceMorph(16491, 2259, 2261, 2263) ||
+            !XaiverNinjaBurstPolicy.HasNativeSequenceMorph(2260, 2259, 18874, 2263) ||
+            !XaiverNinjaBurstPolicy.HasNativeSequenceMorph(2260, 2259, 2261, 18879))
+            throw new Exception("Verified Ninjutsu and TCJ morphs inhibit positional movement even before native statuses arrive.");
+
         var huton = XaiverMudraRoute.Huton;
         if (XaiverMeleeLivePolicy.MudraStarter(huton) != "Jin" ||
             XaiverMeleeLivePolicy.MudraSecond(huton) != "Chi" ||

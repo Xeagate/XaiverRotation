@@ -34,7 +34,7 @@ class MonkLiveWiringTests(unittest.TestCase):
         self.assertIn("if (job == 20) monkLastWeaponskillTarget = enemy;", accepted)
         self.assertEqual(self.src.count("monkLastWeaponskillTarget ="), 2)
         self.assertIn("XaiverMonkLivePolicy.WithinGcdHandoff(enemy == monkLastWeaponskillTarget", gate)
-        self.assertIn("if (job is not (20 or 22) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", gate)
+        self.assertIn("if (job is not (20 or 22 or 34) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", gate)
 
 
 if __name__ == "__main__":

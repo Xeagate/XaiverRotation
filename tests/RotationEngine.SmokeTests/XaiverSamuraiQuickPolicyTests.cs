@@ -6,6 +6,28 @@ internal static class XaiverSamuraiQuickPolicyTests
 {
     internal static void Run()
     {
+        if (!XaiverMonkSamuraiPositionals.InReach(3.5f) || XaiverMonkSamuraiPositionals.InReach(3.501f) ||
+            XaiverMonkSamuraiPositionals.InReach(float.NaN) || XaiverMonkSamuraiPositionals.InReach(float.NegativeInfinity))
+            throw new Exception("An out-of-range or invalid positional observation must cancel movement.");
+
+        if (!XaiverMonkSamuraiPositionals.WithinSamuraiGcdHandoff(true, 2250, 2150) ||
+            XaiverMonkSamuraiPositionals.WithinSamuraiGcdHandoff(true, 2251, 2150) ||
+            XaiverMonkSamuraiPositionals.WithinSamuraiGcdHandoff(false, 50, 2150) ||
+            XaiverMonkSamuraiPositionals.WithinSamuraiGcdHandoff(true, 0, 0))
+            throw new Exception("Samurai waits only through the bounded same-target native weaponskill handoff.");
+
+        if (!XaiverMonkSamuraiPositionals.Supersedes(20, 60, "Perfect Balance") ||
+            !XaiverMonkSamuraiPositionals.Supersedes(20, 96, "Riddle of Wind") ||
+            XaiverMonkSamuraiPositionals.Supersedes(20, 95, "Riddle of Wind") ||
+            !XaiverMonkSamuraiPositionals.Supersedes(20, 100, "Riddle of Fire") ||
+            XaiverMonkSamuraiPositionals.Supersedes(20, 99, "Riddle of Fire") ||
+            !XaiverMonkSamuraiPositionals.Supersedes(34, 50, "Meikyo Shisui") ||
+            !XaiverMonkSamuraiPositionals.Supersedes(34, 90, "Ikishoten") ||
+            XaiverMonkSamuraiPositionals.Supersedes(34, 89, "Ikishoten") ||
+            !XaiverMonkSamuraiPositionals.Supersedes(34, 50, "True North") ||
+            XaiverMonkSamuraiPositionals.Supersedes(34, 100, "Shoha"))
+            throw new Exception("Only an accepted, relevant state-changing weave cancels the stale positional plan.");
+
         bool Hold(XaiverSamuraiQuickOption opt, bool enabled, bool ready, float? cooldown, bool kenki) =>
             XaiverSamuraiQuickPolicy.ShouldHoldShoha(opt, enabled, ready, cooldown, kenki);
         var baseline = XaiverSamuraiQuickOption.None;

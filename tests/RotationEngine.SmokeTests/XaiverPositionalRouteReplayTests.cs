@@ -7,6 +7,12 @@ internal static class XaiverPositionalRouteReplayTests
 {
     public static void Run()
     {
+        if (XaiverPositionalForecast.DragoonPositionalParentRow(25772) != 88 ||
+            XaiverPositionalForecast.DragoonPositionalParentRow(88) != 88 ||
+            XaiverPositionalForecast.DragoonPositionalParentRow(3554) != 3554 ||
+            XaiverPositionalForecast.DragoonPositionalParentRow(3556) != 3556)
+            throw new Exception("Readiness and movement use identical Dragoon root and upgrade preferences.");
+
         var scope = new XaiverPositionalRouteScope(10, 20, 30);
         var route = new[] { Vector3.UnitX, Vector3.UnitX + Vector3.UnitZ };
         XaiverPositionalRouteProgress New() => new(scope, Vector3.Zero, route, 100);

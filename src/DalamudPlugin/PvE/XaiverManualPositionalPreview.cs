@@ -14,14 +14,22 @@ internal static class XaiverManualPositionalPreview
 {
     internal static bool IsMelee(uint job) => job is 20 or 22 or 30 or 34 or 39 or 41;
 
-    internal static bool HasActiveNinjaMudraOrTenChiJin(IPlayerCharacter actor)
+    internal static unsafe bool HasActiveNinjaMudraOrTenChiJin(IPlayerCharacter actor)
     {
         if (actor.ClassJob.RowId != 30) return false;
         foreach (var status in actor.StatusList)
             if (status.StatusId is (496 or XaiverNinjaTenChiJin.ActiveStatus) && status.SourceId == actor.EntityId &&
                 float.IsFinite(status.RemainingTime) && status.RemainingTime > 0)
                 return true;
-        return false;
+
+        // Native buttons can morph before the corresponding status appears on the player.
+        // Cancel positional movement in that transition as well as during confirmed status.
+        var manager = ActionManager.Instance();
+        return manager != null && XaiverNinjaBurstPolicy.HasNativeSequenceMorph(
+            manager->GetAdjustedActionId(XaiverNinjaBurstPolicy.NinjutsuAction),
+            manager->GetAdjustedActionId(XaiverNinjaTenChiJin.Ten),
+            manager->GetAdjustedActionId(XaiverNinjaTenChiJin.Chi),
+            manager->GetAdjustedActionId(XaiverNinjaTenChiJin.Jin));
     }
 
     internal static unsafe uint ReadVerifiedDummyRearRow(IPlayerCharacter actor, IBattleNpc target)
@@ -47,7 +55,8 @@ internal static class XaiverManualPositionalPreview
         var skill = Read(actor, target);
         var exact = XaiverPositionalForecast.DragoonPositionalRow(skill);
         // Read rejects Drakesbane and non-positional combos. Ignore shared recast only.
-        if (exact == 0 || manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) != 0)
+        if (exact == 0 || !Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(exact), exact) ||
+            manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) != 0)
             return null;
         row = exact;
         return skill;
@@ -95,7 +104,7 @@ internal static class XaiverManualPositionalPreview
                     m->GetActionStatus(ActionType.Action, dragoonRow, target.GameObjectId, false) == 0
                     ? dragoonSkill : null);
             case 30:
-                if (Own(496) || Own(XaiverNinjaTenChiJin.ActiveStatus)) return null;
+                if (HasActiveNinjaMudraOrTenChiJin(actor)) return null;
                 // Below the upgrade, the native personal-burst button itself has a rear bonus.
                 if (actor.Level < 92 && Own(3848) && Adjusted(2258) == "Trick Attack" &&
                     m->GetActionStatus(ActionType.Action, 2258, target.GameObjectId, false) == 0)
