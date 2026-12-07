@@ -49,3 +49,14 @@ class CasterNativeRecovery(unittest.TestCase):
         self.assertIn('IsExactForm(starry.Name, "Starry Muse")', self.pct)
         self.assertIn('IsExactForm(striking.Name, "Striking Muse")', self.pct)
         self.assertIn("IsPictoCreatureMuseForm(creature.Name)", self.pct)
+
+    def test_red_spell_radius_does_not_authorize_combo_cone_and_native_riposte_falls_back(self):
+        shape = self.rdm.split("var redMeleeArea", 1)[1].split("var joltRank", 1)[0]
+        self.assertIn("this.area && actor.Level >= 52 && targetDistance <= 8", shape)
+        self.assertIn('rows.TryGetValue("Enchanted Moulinet", out var moulinetRow)', shape)
+        self.assertIn("Plugin.AllowsSkill(moulinetRoot, moulinetRow)", shape)
+        starter = self.rdm.split("if (!choice.Valid && comboStage is null && !noRedMelee)", 1)[1]
+        self.assertLess(starter.index('To("Moulinet", "Enchanted Moulinet")'),
+                        starter.index('To("Riposte", "Enchanted Riposte")'))
+        self.assertIn("area: false, swordplay: swordplay", starter)
+        self.assertIn('singleStarter.Name == "Enchanted Riposte"', starter)

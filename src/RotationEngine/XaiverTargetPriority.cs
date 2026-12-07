@@ -30,6 +30,13 @@ public static class XaiverTargetRanking
         => inCombat && targetingLocalOrParty &&
            float.IsFinite(distanceToHitbox) && distanceToHitbox is >= 0 and <= 25;
 
+    // The group toggle can fall back to single-target in the live planner. Do not
+    // let a target in the outer group-only band outrank an in-melee enemy by HP.
+    public static int RangeBand(float distance, float ordinaryRange, bool meleeArea, bool dragonLine) =>
+        distance <= ordinaryRange ? 0 :
+        meleeArea && distance <= 5f ? 1 :
+        dragonLine && distance <= 10f ? 2 : 3;
+
     public static bool Prefers(XaiverTargetPriority priority, XaiverTargetSample candidate,
         XaiverTargetSample incumbent, ulong previousTarget)
     {

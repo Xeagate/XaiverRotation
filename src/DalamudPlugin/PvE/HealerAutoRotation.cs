@@ -54,6 +54,7 @@ internal sealed class HealerAutoRotation : IRotation
     private long movingUntil, nextAttempt;
     private readonly XaiverSagePreparation sagePreparation = new();
     private ulong sageActor;
+    private uint sageShortGcdRow;
     private int weavesUsed, localGcdRecastMilliseconds;
     private long eosAbsentSince, lastEosAt;
     private bool localGcdPending;
@@ -105,7 +106,7 @@ internal sealed class HealerAutoRotation : IRotation
             return false;
         }
         job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; seenPosition = false; weavesUsed = 0;
-        movingUntil = nextAttempt = 0; sagePreparation.Reset(); sageActor = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
+        movingUntil = nextAttempt = 0; sagePreparation.Reset(); sageActor = 0; sageShortGcdRow = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
         CancelCardRequest();
         cardDrawPendingUntil = eosAbsentSince = lastEosAt = 0;
         Status = "已啟動治療優先循環（預覽）。";
@@ -137,6 +138,7 @@ internal sealed class HealerAutoRotation : IRotation
         cardDrawPendingUntil = 0;
         sagePreparation.Reset();
         sageActor = 0;
+        sageShortGcdRow = 0;
         Status = reason;
     }
 
@@ -227,6 +229,7 @@ internal sealed class HealerAutoRotation : IRotation
             {
                 sagePreparation.Reset();
                 sageActor = actor.GameObjectId;
+                sageShortGcdRow = 0;
                 if (actor.CurrentHp == 0) return;
             }
             sagePreparation.Observe(now, Plugin.JobGauges.Get<SGEGauge>().Eukrasia);
@@ -249,6 +252,20 @@ internal sealed class HealerAutoRotation : IRotation
         var recast = gcd ? 0f : manager->GetRecastTime(ActionType.Action, row);
         var elapsed = gcd ? 0f : manager->GetRecastTimeElapsed(ActionType.Action, row);
         if (!float.IsFinite(recast) || !float.IsFinite(elapsed) || elapsed < 0) return;
+        // The starter can look ready while the accepted Eukrasian action's own
+        // short GCD is still running. Keep the later active gate in that case.
+        if (!XaiverTeachingForecast.Gcd && sageShortGcdRow != 0 &&
+            manager->IsRecastTimerActive(ActionType.Action, sageShortGcdRow))
+        {
+            var sageRecast = manager->GetRecastTime(ActionType.Action, sageShortGcdRow);
+            var sageElapsed = manager->GetRecastTimeElapsed(ActionType.Action, sageShortGcdRow);
+            if (XaiverHealerLivePolicy.TryObserveSageShortNativeGcd(sageRecast, sageElapsed, out var sageRemaining))
+            {
+                if (gcd || sageRemaining >= recast - elapsed)
+                    (recast, elapsed) = (sageRecast, sageElapsed);
+                gcd = false;
+            }
+        }
         var remain = XaiverTeachingForecast.WeaveRemaining(recast - elapsed, manager->AnimationLock);
         if (gcd || localGcdPending || elapsed + 0.15f < lastGcdElapsed)
         {
@@ -324,6 +341,10 @@ internal sealed class HealerAutoRotation : IRotation
                 eosAbsentSince = now;
         }
 
+        Spell RecoverFairy() => eosAbsentSince != 0 && XaiverHealerLivePolicy.MayRecoverFairy(
+            now - eosAbsentSince, lastEosAt == 0 ? long.MaxValue : now - lastEosAt)
+            ? Ready("Summon Eos", actor.GameObjectId) : default;
+
         var action = default(Spell);
         if (need.Target != 0)
         {
@@ -341,10 +362,7 @@ internal sealed class HealerAutoRotation : IRotation
                     OwnLiveStatus(SacredSightStatus) ? Enemy("Glare IV") : default, MaintainDot(WhiteMageDots, "Aero","Aero II","Dia"),
                     areaDamage ? TouchEnemy(8, "Holy","Holy III") : default,
                     Enemy("Stone","Stone II","Stone III","Stone IV","Glare","Glare III")),
-                28 => First(eosAbsentSince != 0 && XaiverHealerLivePolicy.MayRecoverFairy(
-                        now - eosAbsentSince, lastEosAt == 0 ? long.MaxValue : now - lastEosAt)
-                        ? Ready("Summon Eos", actor.GameObjectId) : default,
-                    MaintainDot(ScholarDots, "Bio","Bio II","Biolysis"),
+                28 => First(RecoverFairy(), MaintainDot(ScholarDots, "Bio","Bio II","Biolysis"),
                     areaDamage ? TouchEnemy(5, "Art of War","Art of War II") : default, Enemy("Ruin","Broil","Broil II","Broil III","Broil IV"),
                     Enemy("Ruin II")),
                 33 => First(MaintainDot(AstrologianDots, "Combust","Combust II","Combust III"),
@@ -363,11 +381,22 @@ internal sealed class HealerAutoRotation : IRotation
                 _ => default,
             };
 
+        else if (gcd && job == 28)
+            action = RecoverFairy();
+
+        var targetlessCard = false;
+        if (job == 33 && XaiverHealerLivePolicy.MayPlayTargetlessCard(hasEnemy, need.Target != 0,
+            action.Valid, gcd, weave, cardTarget))
+        {
+            action = ChooseRequestedCard();
+            targetlessCard = action.Valid;
+        }
+
         // No hostile anchor is needed for MP recovery in an active healer support
         // session. Keep all ready heals and any planned GCD ahead of Lucid.
         if (XaiverMpRecovery.MayUseLucid(job, actor.Level, actor.CurrentMp, true,
                 OwnLiveStatus(XaiverMpRecovery.LucidStatus), false, gcd, weave,
-                protectPlannedAction: action.Valid && (need.Target != 0 || gcd)))
+                protectPlannedAction: action.Valid && (need.Target != 0 || gcd || targetlessCard)))
         {
             var lucid = Ready(XaiverMpRecovery.LucidName, actor.GameObjectId);
             if (lucid.Valid) action = lucid;
@@ -380,7 +409,7 @@ internal sealed class HealerAutoRotation : IRotation
             return;
         }
         XaiverLiveDiagnostics.SubmissionResult(true, action.Row);
-        var offGcd = weave || action.Row == XaiverMpRecovery.LucidRow;
+        var offGcd = weave || targetlessCard || action.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (action.Name == "Summon Eos") lastEosAt = now;
         if (job == 40)
@@ -400,6 +429,7 @@ internal sealed class HealerAutoRotation : IRotation
         if (weave) weavesUsed++;
         else if (!offGcd)
         {
+            sageShortGcdRow = XaiverHealerLivePolicy.UsesSageShortNativeGcd(job, action.Name) ? action.Row : 0;
             localGcdRecastMilliseconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, action.Row);
             localGcdPending = true;
         }
@@ -464,6 +494,23 @@ internal sealed class HealerAutoRotation : IRotation
             var partyBuff = Center("Divination");
             if (partyBuff.Valid) return partyBuff;
 
+            var requestedCard = ChooseRequestedCard();
+            if (requestedCard.Valid) return requestedCard;
+
+            // Read the actual PvE Divining proc, then verify the exact Oracle row natively.
+            // This does not depend on whether the player has enabled hotbar action changes.
+            var oracle = OwnLiveStatus(DiviningStatus) ? Enemy("Oracle") : default;
+            if (oracle.Valid) return oracle;
+            var divinationEnabled = rows.TryGetValue("Divination", out var buffRow) && Plugin.AllowsSkill(buffRow);
+            var drawReady = now >= cardDrawPendingUntil && Center("Astral Draw", "Umbral Draw").Valid;
+            if (!XaiverHealerLivePolicy.CanSpendLordOfCrowns(distance, divination, divinationEnabled, drawReady))
+                return default;
+            var crown = Center("Minor Arcana", "Lord of Crowns");
+            return crown.Name is "Lord of Crowns" ? crown : default;
+        }
+
+        Spell ChooseRequestedCard()
+        {
             if (cardTarget != 0)
             {
                 if (now >= cardRequestUntil || Plugin.TargetManager.FocusTarget is not
@@ -490,16 +537,7 @@ internal sealed class HealerAutoRotation : IRotation
                 }
             }
 
-            // Read the actual PvE Divining proc, then verify the exact Oracle row natively.
-            // This does not depend on whether the player has enabled hotbar action changes.
-            var oracle = OwnLiveStatus(DiviningStatus) ? Enemy("Oracle") : default;
-            if (oracle.Valid) return oracle;
-            var divinationEnabled = rows.TryGetValue("Divination", out var buffRow) && Plugin.AllowsSkill(buffRow);
-            var drawReady = now >= cardDrawPendingUntil && Center("Astral Draw", "Umbral Draw").Valid;
-            if (!XaiverHealerLivePolicy.CanSpendLordOfCrowns(distance, divination, divinationEnabled, drawReady))
-                return default;
-            var crown = Center("Minor Arcana", "Lord of Crowns");
-            return crown.Name is "Lord of Crowns" ? crown : default;
+            return default;
         }
 
         bool CardSlotEmpty(string slot) => rows.TryGetValue(slot, out var parent) &&

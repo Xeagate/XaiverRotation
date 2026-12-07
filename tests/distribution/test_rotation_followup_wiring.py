@@ -26,7 +26,7 @@ class RotationFollowupWiring(unittest.TestCase):
         healer = (ROOT / "PvE/HealerAutoRotation.cs").read_text()
         self.assertLess(healer.index("if (need.Target != 0)"),
                         healer.index("XaiverMpRecovery.MayUseLucid("))
-        self.assertIn("protectPlannedAction: action.Valid && (need.Target != 0 || gcd)", healer)
+        self.assertIn("protectPlannedAction: action.Valid && (need.Target != 0 || gcd || targetlessCard)", healer)
         self.assertIn("!manager->UseAction(ActionType.Action, action.Row, action.Target)", healer)
 
 

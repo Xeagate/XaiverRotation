@@ -225,6 +225,17 @@ internal sealed class TankAutoRotation : IRotation
             if (gcd && !Submit(m, RangedAnchor())) Status = "目前沒有可用的坦克遠距技能。";
             return;
         }
+        bool TryPaladinRangedFiller()
+        {
+            if (job != XaiverTankJob.Paladin || !paladinRanged) return false;
+            var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
+            var holy = Ready("Holy Spirit", singleTarget);
+            if (holy.IsValid && XaiverTankBurstPreparation.MayCastRangedHolySpirit(actor.Level, engaged, toHitbox,
+                ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy))
+                return true;
+            return XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
+                Submit(m, Ready("Shield Lob", singleTarget));
+        }
         float EnabledCooldown(string name)
         {
             var action = Resolve(m, name, []);
@@ -291,17 +302,8 @@ internal sealed class TankAutoRotation : IRotation
                     RankedReady("Spirits Within", "Expiacion", 86, singleTarget))) return;
                 if (!near)
                 {
-                    if (gcd)
-                    {
-                        var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
-                        var holy = Ready("Holy Spirit", singleTarget);
-                        if (holy.IsValid && XaiverTankBurstPreparation.MayCastRangedHolySpirit(actor.Level, engaged, toHitbox,
-                            ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy))
-                            return;
-                        if (XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
-                            Submit(m, Ready("Shield Lob", singleTarget))) return;
-                    }
-                    if (gcd) Status = "目標在近戰範圍外，目前沒有可用的遠距技能。";
+                    if (gcd && !TryPaladinRangedFiller())
+                        Status = "目標在近戰範圍外，目前沒有可用的遠距技能。";
                     return;
                 }
                 break;
@@ -542,11 +544,16 @@ internal sealed class TankAutoRotation : IRotation
         {
             if (!choices.TryGetValue(plan.Gcd, out var action))
             {
-                if (Submit(m, RangedAnchor())) return;
+                if (TryPaladinRangedFiller() || Submit(m, RangedAnchor())) return;
                 Status = "公共冷卻已就緒，但沒有可用的坦克技能。請檢查距離、等級同步和技能開關。";
             }
             else if (!Submit(m, action))
+            {
+                // The 5-yalm area band includes space outside 3-yalm weaponskill range.
+                // Keep the chosen teaching hint, and never replace a valid in-range melee GCD.
+                if (toHitbox > 3 && !Plugin.IsTraining && !Plugin.IsTeachingProbe && TryPaladinRangedFiller()) return;
                 Status = "遊戲未接受技能，請檢查目標距離與目前狀態。";
+            }
         }
         if (weave && choices.TryGetValue(plan.OffGcd, out var off) && Submit(m, off, weave: true)) weavesUsed++;
     }

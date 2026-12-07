@@ -13,3 +13,13 @@ class TankRangedFallbackWiringTests(unittest.TestCase):
         self.assertIn('group = near ? (Prior("Unleash")', drk)
         self.assertIn("if (near && !single.IsValid)", fallback)
         self.assertIn("if (near && !group.IsValid)", fallback)
+
+    def test_paladin_range_fallback_remains_available_inside_five_yalm_band(self):
+        ranged = SOURCE.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
+        planner = SOURCE.split("var plan = XaiverTankRotation.Evaluate", 1)[1].split("private static int CountEngagedSplash", 1)[0]
+        self.assertIn('MayCastRangedHolySpirit(actor.Level, engaged, toHitbox', ranged)
+        self.assertIn('MayUseRangedAnchor(toHitbox, 20, engaged)', ranged)
+        self.assertLess(ranged.index('Ready("Holy Spirit"'), ranged.index('Ready("Shield Lob"'))
+        self.assertIn('if (TryPaladinRangedFiller() || Submit(m, RangedAnchor()))', planner)
+        self.assertIn('else if (!Submit(m, action))', planner)
+        self.assertIn('toHitbox > 3 && !Plugin.IsTraining && !Plugin.IsTeachingProbe && TryPaladinRangedFiller()', planner)

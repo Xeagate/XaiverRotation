@@ -486,7 +486,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 // Ninja's verified ninjutsu rows share group 58 with Spinning Edge.
                 // Read the accepted row's actual cycle instead of its 2.5s proxy.
                 remaining = recentNinjutsu && time <= 1.75f ? extra : Math.Max(remaining, extra);
-                if (viperTiming) viperMeasuredCycle = time;
+                if (viperTiming)
+                {
+                    viperMeasuredCycle = time;
+                    remaining = XaiverViperTiming.NativeWeaveRemaining(remaining, extra);
+                }
                 if (reaperTiming) reaperObservedCycle = time;
                 if (recentReaping) nativeReapingRemaining = extra;
             }
@@ -1291,7 +1295,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (pendingRepeat || Remaining(1233) > 0 ||
                         !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
                         return;
-                    if (sam.Kenki > 90) return;
+                    // At range we cannot dump Kenki on melee spenders. Overflow must not idle the GCD.
                     action = Target("Enpi");
                     break;
                 }
@@ -1831,35 +1835,67 @@ internal sealed class MeleeAutoRotation : IRotation
                     return useAoeButtons ? First(preferred, alternate) : preferred;
                 }
 
-                ActionChoice TryNewVice()
+                (ActionChoice Action, bool Capping) ReadVice()
                 {
-                    if (!useViperVice ||
-                        !XaiverMeleeLivePolicy.CanStartViperVice(inVice, viper.SerpentOffering, viper.RattlingCoilStacks, coilCap) ||
-                        !XaiverViperProcPolicy.CanInsertVice(m->Combo.Timer, swift)) return default;
-                    bool aoeVice = area && Enabled("Vicepit");
-                    var root = Resolve(m, aoeVice ? "Vicepit" : "Vicewinder", []);
-                    var on = aoeVice ? Self : enemy;
-                    return root.IsValid && m->GetCurrentCharges(root.Id) > 0 &&
-                        m->GetActionStatus(ActionType.Action, root.Id, on, false) == 0 ? root with { Target = on } : default;
+                    if (!useViperVice || inVice || reawakened || viper.AnguineTribute > 0) return default;
+                    (ActionChoice Action, bool Capping) Observe(string name, ulong on)
+                    {
+                        if (!Enabled(name)) return default;
+                        var root = Resolve(m, name, []);
+                        if (!root.IsValid || m->GetActionStatus(ActionType.Action, root.Id, on, false) != 0)
+                            return default;
+                        var charges = (int)m->GetCurrentCharges(root.Id);
+                        if (charges is < 1 or > 2) return default;
+                        var weaponGcdGroup = m->GetRecastGroup((int)ActionType.Action, referenceId);
+                        float? ReadRefillGroup(int group)
+                        {
+                            if (group < 0 || group == weaponGcdGroup) return null;
+                            var timer = m->GetRecastGroupDetail(group);
+                            return timer != null && timer->IsActive
+                                ? XaiverViperProcPolicy.ViceRefillSeconds(timer->Total, timer->Elapsed) : null;
+                        }
+                        var toCap = charges == 1
+                            ? ReadRefillGroup(m->GetRecastGroup((int)ActionType.Action, root.Id)) ??
+                              ReadRefillGroup(m->GetAdditionalRecastGroup(ActionType.Action, root.Id))
+                            : null;
+                        return (root with { Target = on }, XaiverViperProcPolicy.ViceChargeAtRisk(charges, toCap));
+                    }
+                    var aoeVice = area ? Observe("Vicepit", Self) : default;
+                    return aoeVice.Action.IsValid ? aoeVice : Observe("Vicewinder", enemy);
                 }
 
                 ActionChoice ViperBeforeBasic()
                 {
-                    if (inVice || reawakened) return default;
-                    if (XaiverViperQuickPolicy.PreferOpeningVice(viperOptions.Has(XaiverViperQuickOption.Opener),
-                        viperOpenedAt < 0 ? -1 : now - viperOpenedAt, viperUsedOpeningVice, hunters, swift, viperFree))
-                    {
-                        var openingVice = TryNewVice();
-                        if (openingVice.IsValid) return openingVice;
-                    }
-                    if (useViperReawaken && XaiverViperProcPolicy.HasSafeReawakenWindow(
+                    if (inVice || reawakened || viper.AnguineTribute > 0) return default;
+                    var vice = ReadVice();
+                    var canInsertVice = XaiverViperProcPolicy.CanInsertVice(m->Combo.Timer, swift, vice.Capping);
+                    var canSpendOffering = useViperReawaken && Enabled("Reawaken");
+                    var trackedOffering = canSpendOffering ? viper.SerpentOffering : 0;
+                    var viceReady = vice.Action.IsValid && canInsertVice &&
+                        XaiverMeleeLivePolicy.CanStartViperVice(inVice, trackedOffering, viper.RattlingCoilStacks, coilCap)
+                        ? vice.Action : default;
+                    var awaken = canSpendOffering && XaiverViperProcPolicy.HasSafeReawakenWindow(
                         viper.SerpentOffering, viperFree, ireCooldown, useViperIre && Enabled("Serpent's Ire"),
                         Enabled(hunterRoute) ? hunters : null, Enabled(swiftRoute) ? swift : null,
-                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f))
+                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f)
+                        ? ViperWeapon("Reawaken", Self) : default;
+                    // Do not let a ready-to-Reawaken proc expire just to restart charge recovery.
+                    if (awaken.IsValid && viperFree is > 0 and <= 5) return awaken;
+                    var upcomingIre = useViperIre && viperFree <= 0 && Around("Serpent's Ire").IsValid;
+                    var viceCanUseRoom = vice.Capping && canInsertVice && trackedOffering <= 90;
+                    if (useViperFury && XaiverViperProcPolicy.ShouldMakeCoilRoom(viper.RattlingCoilStacks, coilCap,
+                        viceCanUseRoom, upcomingIre))
                     {
-                        var awaken = ViperWeapon("Reawaken", Self);
-                        if (awaken.IsValid) return awaken;
+                        // Spend one GCD first; the generator is considered again only after its
+                        // own native readiness and the refreshed gauge confirm there is room.
+                        var makeRoom = ViperWeapon("Uncoiled Fury", enemy);
+                        if (makeRoom.IsValid) return makeRoom;
                     }
+                    if (viceReady.IsValid && (vice.Capping ||
+                        XaiverViperQuickPolicy.PreferOpeningVice(viperOptions.Has(XaiverViperQuickOption.Opener),
+                            viperOpenedAt < 0 ? -1 : now - viperOpenedAt, viperUsedOpeningVice, hunters, swift, viperFree)))
+                        return viceReady;
+                    if (awaken.IsValid) return awaken;
                     if (useViperFury && (XaiverViperProcPolicy.ShouldSpendViperCoil(viper.RattlingCoilStacks, coilCap,
                         hunters, swift, viperFree, ireCooldown) || XaiverViperQuickPolicy.MayDumpCoils(
                         viperOptions.Has(XaiverViperQuickOption.SpendResources), viper.RattlingCoilStacks,
@@ -1868,17 +1904,18 @@ internal sealed class MeleeAutoRotation : IRotation
                         var fury = ViperWeapon("Uncoiled Fury", enemy);
                         if (fury.IsValid) return fury;
                     }
-                    return TryNewVice();
+                    return viceReady;
                 }
 
-                var followup = near || viperStage == 9 ? ViperFollowup() : default;
+                var rangedViperFollowup = XaiverViperTiming.MayUseFiveYalmFollowup(viperStage, reawakened, distance, engaged);
+                var followup = near || viperStage == 9 || rangedViperFollowup ? ViperFollowup() : default;
                 if (followup.Id == viperLastFollowupId && now - viperLastFollowupAt is >= 0 and < 1250)
                     followup = default;
                 if (!near && !gcd)
                 {
-                    // The Uncoiled twins share the native ranged target; other follow-ups
-                    // belong to their committed melee sequence, not the ranged fallback.
-                    action = engaged && viperStage == 9 ? followup : default;
+                    // Only the exact Uncoiled twin or 5-yalm Coil twin/Legacy may leave the melee
+                    // branch. Never substitute unrelated ranged filler during Reawaken.
+                    action = engaged && (viperStage == 9 || rangedViperFollowup) ? followup : default;
                     break;
                 }
                 if (gcd)

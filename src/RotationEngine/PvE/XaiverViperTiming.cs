@@ -7,6 +7,15 @@ public static class XaiverViperTiming
     public const int AfterAcceptedMilliseconds = 40;
     public const int AfterAcceptedWeaveMilliseconds = 20;
 
+    // Generations, Coils and Uncoiled Fury use independent native recasts.
+    // A shorter starter proxy must not invent extra time or hide a real second weave.
+    public static float NativeWeaveRemaining(float proxyRemaining, float exactRemaining) =>
+        float.IsFinite(exactRemaining) && exactRemaining > 0 ? exactRemaining : proxyRemaining;
+
+    public static bool MayUseFiveYalmFollowup(byte stage, bool reawakened, float distance, bool engaged) =>
+        engaged && (stage == 7 && !reawakened || stage is >= 3 and <= 6 && reawakened) &&
+        float.IsFinite(distance) && distance is > 0 and <= 5;
+
     // Only the confirmed two-twin windows may use two slots when the base-clock
     // proxy is short. Actual remaining time and the native lock still limit each use.
     public static bool CanUseTwinWeave(byte stage, string? recentWeaponskill, float? measuredCycle,

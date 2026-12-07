@@ -8,6 +8,22 @@ public static class XaiverHealerLivePolicy
     public static bool MayRecoverFairy(long absentMilliseconds, long sinceAcceptedSummonMilliseconds) =>
         absentMilliseconds >= 1_000 && sinceAcceptedSummonMilliseconds >= 6_000;
 
+    public static bool UsesSageShortNativeGcd(uint job, string? name) =>
+        job == 40 && (name == "Eukrasia" || name?.StartsWith("Eukrasian ", StringComparison.Ordinal) == true);
+
+    public static bool TryObserveSageShortNativeGcd(float cycle, float elapsed, out float remaining)
+    {
+        remaining = cycle - elapsed;
+        return float.IsFinite(remaining) && float.IsFinite(cycle) && cycle is > 0 and <= 2.05f &&
+            elapsed >= 0 && remaining > 0;
+    }
+
+    // An explicitly requested, already verified friendly focus needs no hostile anchor.
+    // Never steal a pending healing or attack action, and never run outside a usable slot.
+    public static bool MayPlayTargetlessCard(bool hasEnemy, bool hasTriageNeed, bool hasAction,
+        bool gcdReady, bool weave, ulong requestedFocus) =>
+        !hasEnemy && !hasTriageNeed && !hasAction && requestedFocus != 0 && (gcdReady || weave);
+
     public static bool UseBenediction(double hpPercent) => double.IsFinite(hpPercent) && hpPercent is > 0 and <= 25;
 
     public static bool PrioritizeCriticalRecipient(bool groupNeedsHealing, double recipientHpPercent) =>

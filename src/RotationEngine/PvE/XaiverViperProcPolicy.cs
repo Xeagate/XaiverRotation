@@ -138,12 +138,36 @@ public static class XaiverViperProcPolicy
         return freeSeconds > 0 || offering == 100 || !ireEnabled || ireSeconds is not (> 0 and <= 45);
     }
 
+    // Vicewinder and Vicepit share two charges in PvE. At one charge,
+    // reserve the next GCDs if the native second charge will land soon.
+    public static float? ViceRefillSeconds(float total, float elapsed)
+    {
+        const float secondsPerCharge = 40f;
+        // The native group may expose a single or doubled clock. Reject ordinary
+        // weapon GCDs and inconsistent elapsed values rather than guessing.
+        if (!float.IsFinite(total) || !float.IsFinite(elapsed) || elapsed < 0 || elapsed > total ||
+            Math.Abs(total - secondsPerCharge) > .5f && Math.Abs(total - 2 * secondsPerCharge) > .5f)
+            return null;
+        var remaining = total - elapsed;
+        return remaining <= secondsPerCharge + .1f ? Math.Min(remaining, secondsPerCharge)
+            : remaining - secondsPerCharge;
+    }
+
+    public static bool ViceChargeAtRisk(int charges, float? timeToCap) =>
+        charges == 2 || charges == 1 && timeToCap is float remaining &&
+            float.IsFinite(remaining) && remaining is >= 0 and <= 6;
+
+    public static bool ShouldMakeCoilRoom(int coils, int capacity, bool viceCapAtRisk, bool serpentIreReady) =>
+        capacity is 2 or 3 && coils == capacity && (viceCapAtRisk || serpentIreReady);
+
     public static bool ShouldSpendViperCoil(int coils, int cap, float huntersSeconds, float swiftSeconds,
         float freeSeconds, float? ireSeconds) =>
         cap is 2 or 3 && coils > 0 && coils <= cap && freeSeconds == 0 &&
         huntersSeconds > 5 && swiftSeconds > 5 &&
         (coils == cap || coils > 1 && ireSeconds is >= 90 and <= 120);
 
-    public static bool CanInsertVice(float comboSeconds, float swiftSeconds) =>
-        float.IsFinite(comboSeconds) && (comboSeconds <= 0 || comboSeconds > 7.5f) && swiftSeconds > 0;
+    public static bool CanInsertVice(float comboSeconds, float swiftSeconds, bool chargeAtRisk = false) =>
+        float.IsFinite(comboSeconds) && float.IsFinite(swiftSeconds) &&
+        (swiftSeconds > 0 ? comboSeconds <= 0 || comboSeconds > 7.5f
+            : chargeAtRisk && (comboSeconds <= 0 || comboSeconds > 9));
 }

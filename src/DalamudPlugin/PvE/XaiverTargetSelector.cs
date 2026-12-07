@@ -29,7 +29,8 @@ internal static class XaiverTargetSelector
 
         IBattleNpc? best = null;
         XaiverTargetSample bestSample = default;
-        var ordinaryRange = EffectiveRange(actor, area);
+        var ordinaryRange = EffectiveRange(actor);
+        var hasMeleeAreaBand = area && XaiverMeleeUptime.RangedAnchor(actor.ClassJob.RowId) > 0;
         var maximumRange = MaximumRange(actor);
         var bestRangeBand = int.MaxValue;
         foreach (var obj in Plugin.ObjectTable)
@@ -42,7 +43,7 @@ internal static class XaiverTargetSelector
                 continue;
             var toHitbox = Math.Max(0, distance - Math.Max(0, enemy.HitboxRadius));
             var sample = new XaiverTargetSample(enemy.GameObjectId, enemy.CurrentHp, enemy.MaxHp);
-            var rangeBand = toHitbox <= ordinaryRange ? 0 : dragonLine && toHitbox <= 10 ? 1 : 2;
+            var rangeBand = XaiverTargetRanking.RangeBand(toHitbox, ordinaryRange, hasMeleeAreaBand, dragonLine);
             var comparisonSample = rangeBand < bestRangeBand ? default : bestSample;
             if (toHitbox > maximumRange || rangeBand > bestRangeBand ||
                 !XaiverTargetRanking.AllowsAutoCandidate(true, true, toHitbox) ||
@@ -87,8 +88,8 @@ internal static class XaiverTargetSelector
         _ => EffectiveRange(actor)
     };
 
-    private static float EffectiveRange(IPlayerCharacter actor, bool area = false) =>
-        XaiverMeleeUptime.RangedAnchor(actor.ClassJob.RowId) > 0 && !area
+    private static float EffectiveRange(IPlayerCharacter actor) =>
+        XaiverMeleeUptime.RangedAnchor(actor.ClassJob.RowId) > 0
             ? 3.5f
             : XaiverRoleLab.Find(actor.ClassJob.RowId).Role is "Melee" or "Tank" ? 5 : 25;
 

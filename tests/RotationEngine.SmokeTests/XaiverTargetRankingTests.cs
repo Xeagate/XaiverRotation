@@ -21,6 +21,14 @@ internal static class XaiverTargetRankingTests
         Expect(XaiverTargetPriority.HighestHp, new(11, 200, 100), large, 0, false);
         Expect(XaiverTargetPriority.Manual, large, default, 0, false);
 
+        if (XaiverTargetRanking.RangeBand(3.4f, 3.5f, true, false) != 0 ||
+            XaiverTargetRanking.RangeBand(4.5f, 3.5f, true, false) != 1 ||
+            XaiverTargetRanking.RangeBand(4.5f, 3.5f, false, false) != 3 ||
+            XaiverTargetRanking.RangeBand(9f, 3.5f, true, true) != 2 ||
+            XaiverTargetRanking.RangeBand(10.1f, 3.5f, true, true) != 3 ||
+            XaiverTargetRanking.RangeBand(24f, 25f, false, false) != 0)
+            throw new InvalidOperationException("Melee-range ranking must survive group-to-single fallback and retain ranged bands.");
+
         if (!XaiverTargetRanking.AllowsAutoCandidate(true, true, 25) ||
             XaiverTargetRanking.AllowsAutoCandidate(false, true, 5) ||
             XaiverTargetRanking.AllowsAutoCandidate(true, false, 5) ||

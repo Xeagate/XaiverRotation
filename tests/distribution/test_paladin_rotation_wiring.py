@@ -11,12 +11,14 @@ class PaladinRotationWiringTests(unittest.TestCase):
         self.assertIn("job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25", SOURCE)
         self.assertIn('if (near) Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self)', PALADIN)
         self.assertIn('near ? Ready("Circle of Scorn", Self)', PALADIN)
-        self.assertIn('var holy = Ready("Holy Spirit", singleTarget);', PALADIN)
-        self.assertIn("MayCastRangedHolySpirit(actor.Level, engaged, toHitbox", PALADIN)
-        self.assertIn("GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy)", PALADIN)
-        self.assertIn("var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;", PALADIN)
-        self.assertIn("MayUseRangedAnchor(toHitbox, 20, engaged)", PALADIN)
-        self.assertIn('Submit(m, Ready("Shield Lob", singleTarget))', PALADIN)
+        helper = SOURCE.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
+        self.assertIn("TryPaladinRangedFiller()", PALADIN)
+        self.assertIn('var holy = Ready("Holy Spirit", singleTarget);', helper)
+        self.assertIn("MayCastRangedHolySpirit(actor.Level, engaged, toHitbox", helper)
+        self.assertIn("GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy)", helper)
+        self.assertIn("var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;", helper)
+        self.assertIn("MayUseRangedAnchor(toHitbox, 20, engaged)", helper)
+        self.assertIn('Submit(m, Ready("Shield Lob", singleTarget))', helper)
 
     def test_paladin_ranked_actions_respect_sync_and_both_switches(self):
         self.assertIn('RankedReady("Rage of Halone", "Royal Authority", 60, singleTarget)', PALADIN)

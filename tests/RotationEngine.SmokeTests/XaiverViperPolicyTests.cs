@@ -12,12 +12,44 @@ internal static class XaiverViperPolicyTests
             XaiverViperQuickPolicy.PreferOpeningVice(true, 8_000, true, 6, 6, 0) ||
             XaiverViperQuickPolicy.PreferOpeningVice(true, 8_000, false, 6, 6, 10))
             throw new Exception("The optional Vice opener must not restart or spend a ready free Reawaken.");
+        if (XaiverViperProcPolicy.ViceRefillSeconds(40, 35) != 5 ||
+            XaiverViperProcPolicy.ViceRefillSeconds(80, 35) != 5 ||
+            XaiverViperProcPolicy.ViceRefillSeconds(80, 75) != 5 ||
+            XaiverViperProcPolicy.ViceRefillSeconds(2.5f, 2) is not null ||
+            XaiverViperProcPolicy.ViceRefillSeconds(40, 41) is not null ||
+            !XaiverViperProcPolicy.ViceChargeAtRisk(1, 0) ||
+            !XaiverViperProcPolicy.ViceChargeAtRisk(2, null) ||
+            !XaiverViperProcPolicy.ViceChargeAtRisk(1, 6) ||
+            XaiverViperProcPolicy.ViceChargeAtRisk(1, 6.01f) ||
+            XaiverViperProcPolicy.ViceChargeAtRisk(1, float.NaN) ||
+            XaiverViperProcPolicy.ViceChargeAtRisk(0, 1) ||
+            !XaiverViperProcPolicy.ShouldMakeCoilRoom(2, 2, true, false) ||
+            !XaiverViperProcPolicy.ShouldMakeCoilRoom(3, 3, false, true) ||
+            XaiverViperProcPolicy.ShouldMakeCoilRoom(2, 3, true, true) ||
+            XaiverViperProcPolicy.ShouldMakeCoilRoom(3, 3, false, false) ||
+            !XaiverViperProcPolicy.CanInsertVice(0, 0, chargeAtRisk: true) ||
+            !XaiverViperProcPolicy.CanInsertVice(10, 0, chargeAtRisk: true) ||
+            XaiverViperProcPolicy.CanInsertVice(9, 0, chargeAtRisk: true) ||
+            XaiverViperProcPolicy.CanInsertVice(0, 0, chargeAtRisk: false))
+            throw new Exception("Vice charge overcap and coil resource overcap must be budgeted separately.");
+
         if (!XaiverViperQuickPolicy.MayDumpCoils(true, 1, 3, 6, 6, 0, null) ||
             !XaiverViperQuickPolicy.MayDumpCoils(true, 1, 2, 6, 6, 0, 20) ||
             XaiverViperQuickPolicy.MayDumpCoils(true, 1, 3, 6, 6, 0, 5) ||
             XaiverViperQuickPolicy.MayDumpCoils(true, 1, 3, 6, 6, 7, 20) ||
             XaiverViperQuickPolicy.MayDumpCoils(false, 1, 3, 6, 6, 0, 20))
             throw new Exception("The optional coil dump must preserve upkeep and impending burst.");
+        if (XaiverViperTiming.NativeWeaveRemaining(1.4f, .45f) != .45f ||
+            XaiverViperTiming.NativeWeaveRemaining(0, 2.3f) != 2.3f ||
+            XaiverViperTiming.NativeWeaveRemaining(1.15f, 2.3f) != 2.3f ||
+            !XaiverViperTiming.MayUseFiveYalmFollowup(6, true, 5, true) ||
+            XaiverViperTiming.MayUseFiveYalmFollowup(6, true, 5.1f, true) ||
+            XaiverViperTiming.MayUseFiveYalmFollowup(6, true, 4, false) ||
+            XaiverViperTiming.MayUseFiveYalmFollowup(7, true, 4, true) ||
+            !XaiverViperTiming.MayUseFiveYalmFollowup(7, false, 4, true) ||
+            XaiverViperTiming.MayUseFiveYalmFollowup(8, false, 4, true))
+            throw new Exception("Viper native special recast must cap the weave, and Legacy keeps its exact range.");
+
         if (!XaiverViperTiming.CanUseTwinWeave(9, "Uncoiled Fury", 3.5f, true, 1, 1.08f, 0) ||
             !XaiverViperTiming.CanUseTwinWeave(7, "Hunter's Coil", 2.0f, true, 1, .91f, 0) ||
             XaiverViperTiming.CanUseTwinWeave(7, "Hunter's Coil", 2.0f, true, 1, .80f, 0) ||

@@ -25,3 +25,12 @@ class ViperQuickToggles(unittest.TestCase):
         self.assertIn("!XaiverOffensiveAoeGuard.CandidateAllowed(denRow)", block)
         self.assertIn("!reawakened && (!inVice || areaViceBlocked)", block)
         self.assertIn("areaViceBlocked ? ViperBasic(false) : PlanViperBasic();", block)
+
+    def test_native_vice_charge_overcap_uses_distinct_coil_budget(self):
+        block = SOURCE.split("case 41: // Viper:", 1)[1].split("if (gcd && !action.IsValid && near)", 1)[0]
+        self.assertIn('GetCurrentCharges(root.Id)', block)
+        self.assertIn('aoeVice.Action.IsValid ? aoeVice : Observe("Vicewinder", enemy)', block)
+        self.assertIn('trackedOffering = canSpendOffering ? viper.SerpentOffering : 0', block)
+        self.assertIn('CanInsertVice(m->Combo.Timer, swift, vice.Capping)', block)
+        self.assertLess(block.index('if (makeRoom.IsValid) return makeRoom;'),
+                        block.index('if (viceReady.IsValid && (vice.Capping'))

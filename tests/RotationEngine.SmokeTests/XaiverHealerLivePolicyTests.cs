@@ -7,6 +7,28 @@ internal static class XaiverHealerLivePolicyTests
     internal static void Run()
     {
         CheckSagePreparation();
+        if (!XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Eukrasia") ||
+            !XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Eukrasian Dosis III") ||
+            !XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Eukrasian Diagnosis") ||
+            XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Psyche") ||
+            XaiverHealerLivePolicy.UsesSageShortNativeGcd(28, "Eukrasia") ||
+            !XaiverHealerLivePolicy.TryObserveSageShortNativeGcd(1f, .25f, out var eukrasiaRemaining) ||
+            eukrasiaRemaining != .75f ||
+            !XaiverHealerLivePolicy.TryObserveSageShortNativeGcd(1.5f, .5f, out var transformedRemaining) ||
+            transformedRemaining != 1f ||
+            XaiverHealerLivePolicy.TryObserveSageShortNativeGcd(1f, 1f, out _) ||
+            XaiverHealerLivePolicy.TryObserveSageShortNativeGcd(1.5f, float.NaN, out _) ||
+            XaiverHealerLivePolicy.TryObserveSageShortNativeGcd(40, .2f, out _))
+            throw new Exception("Sage must use the exact accepted short spell's native recast without reading permanent cooldowns.");
+
+        if (!XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, false, true, false, 1) ||
+            !XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, false, false, true, 1) ||
+            XaiverHealerLivePolicy.MayPlayTargetlessCard(false, true, false, true, false, 1) ||
+            XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, true, true, false, 1) ||
+            XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, false, false, false, 1) ||
+            XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, false, true, false, 0))
+            throw new Exception("Requested AST focus card can run without an enemy but must not displace triage or another action.");
+
         var result = XaiverHealerLivePolicy.Observe(
         [
             new(1, 49, 100, 10), new(2, 20, 100, 28), new(3, 55, 100, 15),

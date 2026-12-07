@@ -20,3 +20,10 @@ class SamuraiHiganbana(unittest.TestCase):
                         SAM.index('var flower = Target("Iaijutsu","Higanbana")'))
         self.assertIn("if (!action.IsValid && !pendingRepeat && (sen == 3", SAM)
         self.assertIn("!pendingRepeat && ogi.Name", SAM)
+
+    def test_enpi_keeps_gcd_running_with_high_kenki_when_no_melee_spend_is_available(self):
+        ranged = SAM.split("if (!near)", 1)[1].split("var fugetsu", 1)[0]
+        self.assertIn('MayUseRangedFiller(job, distance, near, gcd, engaged)', ranged)
+        self.assertIn('pendingRepeat || Remaining(1233) > 0', ranged)
+        self.assertIn('action = Target("Enpi")', ranged)
+        self.assertNotIn('sam.Kenki', ranged)

@@ -520,7 +520,12 @@ internal sealed class CasterAutoRotation : IRotation
                 var previous = m->Combo.Timer > 0 ? m->Combo.Action : 0;
                 bool Prev(string key) => RowMatches(key, previous);
                 var swordplay = Own(3875);
-                var redMeleeArea = area && actor.Level >= 52;
+                // A target-centered spell pack does not establish three targets in the
+                // caster-centered Moulinet cone. Keep the spell AoE and melee decisions separate.
+                var redMeleeArea = this.area && actor.Level >= 52 && targetDistance <= 8 &&
+                    rows.TryGetValue("Moulinet", out var moulinetRoot) &&
+                    rows.TryGetValue("Enchanted Moulinet", out var moulinetRow) &&
+                    Plugin.AllowsSkill(moulinetRoot, moulinetRow);
                 var joltRank = XaiverCasterLivePolicy.RedJoltRoot(actor.Level);
                 var areaRank = XaiverCasterLivePolicy.RedAreaRoot(actor.Level);
                 var thunderRank = actor.Level >= 82 ? "Verthunder III" : "Verthunder";
@@ -584,13 +589,22 @@ internal sealed class CasterAutoRotation : IRotation
                         redBlockedComboTarget = enemy;
                         redBlockedComboUntil = now + 1500;
                     }
-                    if (!choice.Valid && comboStage is null && !noRedMelee &&
-                        XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana, red.BlackMana, targetDistance,
-                            redMeleeArea, swordplay, actor.Level, redLongMelee))
+                    if (!choice.Valid && comboStage is null && !noRedMelee)
                     {
-                        var starter = redMeleeArea ? To("Moulinet", "Enchanted Moulinet")
-                            : To("Riposte", "Enchanted Riposte");
-                        if (starter.Name is "Enchanted Moulinet" or "Enchanted Riposte") choice = starter;
+                        if (redMeleeArea && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana,
+                            red.BlackMana, targetDistance, area: true, swordplay: swordplay,
+                            level: actor.Level, extendedRange: redLongMelee))
+                        {
+                            var areaStarter = To("Moulinet", "Enchanted Moulinet");
+                            if (areaStarter.Name == "Enchanted Moulinet") choice = areaStarter;
+                        }
+                        if (!choice.Valid && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana,
+                            red.BlackMana, targetDistance, area: false, swordplay: swordplay,
+                            level: actor.Level, extendedRange: redLongMelee))
+                        {
+                            var singleStarter = To("Riposte", "Enchanted Riposte");
+                            if (singleStarter.Name == "Enchanted Riposte") choice = singleStarter;
+                        }
                     }
                     // Give delayed combo rows a chance to arrive; disabled/out-of-range forms
                     // must not leave PvE rotation permanently unable to cast.

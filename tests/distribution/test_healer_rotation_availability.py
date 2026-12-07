@@ -103,3 +103,18 @@ class HealerRotationAvailabilityTests(unittest.TestCase):
         submit = flow.index('manager->UseAction(ActionType.Action, action.Row, action.Target)')
         self.assertLess(flow.index('Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)'), submit)
         self.assertIn('m->GetActionStatus(ActionType.Action, adjusted, target) != 0', flow)
+
+    def test_accepted_sage_short_spell_owns_its_native_gcd_when_starter_is_ready(self):
+        self.assertIn("IsRecastTimerActive(ActionType.Action, sageShortGcdRow)", SOURCE)
+        self.assertIn("TryObserveSageShortNativeGcd(sageRecast, sageElapsed,", SOURCE)
+        self.assertIn("if (gcd || sageRemaining >= recast - elapsed)", SOURCE)
+        self.assertIn("UsesSageShortNativeGcd(job, action.Name) ? action.Row : 0", SOURCE)
+        self.assertLess(SOURCE.index("manager->UseAction(ActionType.Action, action.Row, action.Target)"),
+                        SOURCE.index("UsesSageShortNativeGcd(job, action.Name)"))
+
+    def test_targetless_scholar_recovery_and_explicit_ast_card_do_not_replace_triage(self):
+        self.assertIn("else if (gcd && job == 28)\n            action = RecoverFairy();", SOURCE)
+        self.assertIn("MayPlayTargetlessCard(hasEnemy, need.Target != 0,", SOURCE)
+        self.assertIn("var offGcd = weave || targetlessCard ||", SOURCE)
+        self.assertIn("protectPlannedAction: action.Valid && (need.Target != 0 || gcd || targetlessCard)", SOURCE)
+        self.assertIn("ally.GameObjectId != cardTarget || !IsCardPartyMember(cardTarget)", SOURCE)
