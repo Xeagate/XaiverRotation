@@ -82,6 +82,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private long lastWeaponskillAt;
     private ulong lastPositionForecastTarget;
     private ulong dragoonLastWeaponskillTarget;
+    private ulong monkLastWeaponskillTarget;
     private byte viperFollowupStage;
     private ulong viperLastWeaponskillTarget;
     private long viperLastTwinAt;
@@ -192,6 +193,7 @@ internal sealed class MeleeAutoRotation : IRotation
         lastWeaponskillAt = 0;
         lastPositionForecastTarget = 0;
         dragoonLastWeaponskillTarget = 0;
+        monkLastWeaponskillTarget = 0;
         viperFollowupStage = 0;
         viperLastWeaponskillTarget = 0;
         viperLastTwinAt = 0;
@@ -2019,7 +2021,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     stillWaiting &= XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
                 if (job == 20)
-                    stillWaiting &= XaiverMonkLivePolicy.WithinGcdHandoff(enemy == lastPositionForecastTarget,
+                    stillWaiting &= XaiverMonkLivePolicy.WithinGcdHandoff(enemy == monkLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
                 if (stillWaiting) return;
                 if (job is not (20 or 22) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
@@ -2093,6 +2095,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
                 lastPositionForecastTarget = enemy;
+                if (job == 20) monkLastWeaponskillTarget = enemy;
                 ForecastPosition(m, actor, target, now, area);
                 if (viperTiming)
                 {
