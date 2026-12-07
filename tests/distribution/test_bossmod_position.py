@@ -138,6 +138,19 @@ class BossModPositionTests(unittest.TestCase):
         for blocked in ("InvokeAction", "UseAction", "SendInput", "SetTarget", "Path.MoveTo"):
             self.assertNotIn(blocked, overlay)
 
+    def test_embedded_objective_is_sampled_even_when_encounter_window_is_hidden(self):
+        plugin = (SRC / "Plugin.cs").read_text()
+        self.assertIn("encounterObservation.Observe(now, wiped || dutyDone)", plugin)
+        panel = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
+        objective = panel.split("private void DrawEmbeddedObjective", 1)[1]
+        self.assertIn("observation.Read(", objective)
+        self.assertNotIn(".Observe(", objective)
+        sampler = (SRC / "XaiverEncounterObservation.cs").read_text()
+        for term in ("IsPvP", "ViewingCutscene", "ConditionFlag.InCombat", "runtime.Reset()"):
+            self.assertIn(term, sampler)
+        for blocked in ("InvokeAction", "UseAction", "SendInput", "SetTarget", "Path.MoveTo", "IsOpen"):
+            self.assertNotIn(blocked, sampler)
+
     def test_encounter_hints_are_optional_and_read_only(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         self.assertIn("BossMod.Hints.NextRaidwideDamageIn", bridge)

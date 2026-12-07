@@ -10,7 +10,7 @@ using XaiverRotation.Engine;
 namespace Xaiver.Dalamud;
 
 /// <summary>Localized front end to public BossModReborn controls; no patches to the upstream windows.</summary>
-internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod, XaiverAppearance appearance, Configuration configuration)
+internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod, XaiverAppearance appearance, Configuration configuration, XaiverEncounterObservation observation)
     : Window("BossModReborn AI 控制窗###XaiverBossModAi")
 {
     private static readonly string[] Fields =
@@ -29,7 +29,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private readonly Dictionary<string, string> fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, float> drafts = new(StringComparer.Ordinal);
     private readonly XaiverDummyTerrainPreview terrainPreview = new();
-    private readonly XaiverBossModEncounterPanel encounterPanel = new(Plugin.PluginInterface);
+    private readonly XaiverBossModEncounterPanel encounterPanel = new(Plugin.PluginInterface, observation);
     private long refreshAt;
     private string? preset;
     private string presetInput = "";

@@ -6,6 +6,25 @@ internal static class XaiverEncounterModuleTests
 {
     public static void Run()
     {
+        var runtime = new XaiverEncounterRuntime();
+        var world = new XaiverEncounterScope(10, 57, 22, 42);
+        runtime.Observe(world, 0, true, false);
+        runtime.Observe(world, 130, true, true);
+        runtime.Observe(world, 250, true, true);
+        // First UI read happens after the spawn: it does not need to witness a transition itself.
+        if (runtime.Read(10, 57, 22, 630) is not { Stage: XaiverObjectiveStage.Active, RemainingSeconds: 61.5f } ||
+            runtime.Read(10, 57, 22, 801) is not null ||
+            runtime.Read(11, 57, 22, 630) is not null ||
+            runtime.Read(10, 56, 22, 630) is not null ||
+            runtime.Read(10, 57, 23, 630) is not null)
+            throw new Exception("First UI read may reuse a fresh, correctly scoped world observation only.");
+        runtime.Reset();
+        if (runtime.Read(10, 57, 22, 630) is not null)
+            throw new Exception("Wipe reset must discard the previous world state.");
+        runtime.Observe(world, 670, true, true);
+        if (runtime.Read(10, 57, 22, 670) is not { Stage: XaiverObjectiveStage.Active, RemainingSeconds: null })
+            throw new Exception("A restart without observing objective appearance may not imply a full timer.");
+
         foreach (var (duty, duration) in new (uint, int)[] { (56, 35), (57, 62) })
         {
             var module = new XaiverEncounterModule();

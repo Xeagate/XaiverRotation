@@ -24,14 +24,15 @@ internal sealed class XaiverBossModEncounterPanel
     private const int VisibleCastLimit = 8;
     private const float NearbyCastRadius = 50;
     private readonly List<(IBattleNpc Enemy, uint Action, float Seconds, bool Interruptible, bool Selected)> casts = new();
-    private readonly XaiverEncounterModule embeddedModule = new();
+    private readonly XaiverEncounterObservation observation;
     private bool? active;
     private string? name;
     private uint territory;
     private long observedAt = -1;
 
-    internal XaiverBossModEncounterPanel(IDalamudPluginInterface pi)
+    internal XaiverBossModEncounterPanel(IDalamudPluginInterface pi, XaiverEncounterObservation observation)
     {
+        this.observation = observation;
         activeModule = pi.GetIpcSubscriber<bool>("BossMod.HasActiveModule");
         moduleName = pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleName");
         sources =
@@ -51,12 +52,6 @@ internal sealed class XaiverBossModEncounterPanel
 
     internal void Reset()
     {
-        embeddedModule.Reset();
-        ResetProvider();
-    }
-
-    private void ResetProvider()
-    {
         observedAt = -1;
         active = null;
         name = null;
@@ -68,7 +63,7 @@ internal sealed class XaiverBossModEncounterPanel
         if (territory != currentTerritory)
         {
             territory = currentTerritory;
-            ResetProvider();
+            Reset();
         }
         if (observedAt >= 0 && now - observedAt < 250) return;
         observedAt = now;
@@ -142,7 +137,7 @@ internal sealed class XaiverBossModEncounterPanel
         ImGui.TextUnformatted("副本模組預測");
         if (!providerInstalled || !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning)
         {
-            ResetProvider();
+            Reset();
             ImGui.TextWrapped("此處的副本倒數需要已載入的 BossModReborn。上方的敵方讀條與內建機制提示不需要另外安裝。");
             return;
         }
@@ -174,14 +169,12 @@ internal sealed class XaiverBossModEncounterPanel
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning ||
             Plugin.ViewingCutscene || !XaiverEmbeddedEncounterHazards.IsSupported(duty))
         {
-            embeddedModule.Reset();
             ImGui.TextDisabled("此處僅支援伊弗利特、泰坦與迦樓羅普通討伐戰的部分範圍技。");
             return;
         }
         if (!Plugin.Condition[ConditionFlag.InCombat] ||
             Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
-            embeddedModule.Reset();
             ImGui.TextDisabled("等待進入戰鬥。");
             return;
         }
@@ -218,32 +211,7 @@ internal sealed class XaiverBossModEncounterPanel
 
     private void DrawEmbeddedObjective(uint duty, ulong playerId)
     {
-        if (XaiverEncounterModule.FindSubject(duty) is not { } module)
-        {
-            embeddedModule.Reset();
-            return;
-        }
-
-        ulong boss = 0;
-        var objective = false;
-        foreach (var entry in Plugin.ObjectTable)
-        {
-            if (entry is not IBattleNpc { CurrentHp: > 0 } enemy) continue;
-            if (enemy.BaseId == module.BossBaseId)
-            {
-                if (boss != 0 && boss != enemy.GameObjectId)
-                {
-                    embeddedModule.Reset();
-                    return;
-                }
-                boss = enemy.GameObjectId;
-            }
-            else if (enemy.BaseId == module.ObjectiveBaseId && enemy.IsTargetable)
-                objective = true;
-        }
-
-        var scope = new XaiverEncounterScope(Plugin.ClientState.TerritoryType, duty, playerId, boss);
-        if (embeddedModule.Observe(scope, Environment.TickCount64, inCombat: true, objective) is not { } status)
+        if (observation.Read(Plugin.ClientState.TerritoryType, duty, playerId, Environment.TickCount64) is not { } status)
             return;
         var label = duty == 56 ? "伊弗利特：火獄之楔" : "泰坦：泰坦之心";
         switch (status.Stage)

@@ -302,6 +302,7 @@ public sealed class Plugin : IDalamudPlugin
     private static XaiverBossModPositionBridge? activeBossModPosition;
     private static XaiverBossModAiWindow? activeBossModAiWindow;
     private readonly XaiverBossModAiWindow bossModAiWindow;
+    private readonly XaiverEncounterObservation encounterObservation = new();
     private bool bossModObservationAllowed;
     private readonly (string Path, int Index)? preferredUiFont;
     private IFontHandle uiFont;
@@ -346,7 +347,7 @@ public sealed class Plugin : IDalamudPlugin
         uiFont = CreateUiFont(requestedTextScale);
         combatOptionsFont = CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale);
         appearance = new XaiverAppearance();
-        bossModAiWindow = new XaiverBossModAiWindow(bossModPosition, appearance, Configuration);
+        bossModAiWindow = new XaiverBossModAiWindow(bossModPosition, appearance, Configuration, encounterObservation);
         activeBossModAiWindow = bossModAiWindow;
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance);
         settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
@@ -627,6 +628,8 @@ public sealed class Plugin : IDalamudPlugin
         // Native UI events request a mode change; process it only on the normal framework path.
         var dtrModeCycle = System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 0) != 0;
         var pvp = ClientState.IsPvP;
+        try { encounterObservation.Observe(now, wiped || dutyDone); }
+        catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
         reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
