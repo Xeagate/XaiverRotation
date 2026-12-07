@@ -81,11 +81,27 @@ class BossModPositionTests(unittest.TestCase):
         plugin = (SRC / "Plugin.cs").read_text()
         start = plugin.index("if (sameTarget && job is (30 or 41) && target.NameId == 541")
         ninja = plugin[start:plugin.index("var facing", start)]
-        self.assertIn("!autoRotation.AreaMode", ninja)
-        self.assertIn("!verified && need == XaiverPositionalNeed.None", ninja)
+        self.assertIn("!HasEffectivePositionalAreaRoute(actor, target)", ninja)
+        self.assertIn("!verified", ninja)
+        self.assertIn("need == XaiverPositionalNeed.None", ninja)
         self.assertIn("rearRow != 0 && AllowsSkill(rearRow)", ninja)
         self.assertIn("XaiverPositionalForecast.ViperRearPositionalRow(Read(actor, target))", manual)
         self.assertIn("if (target.NameId != 541) return 0;", manual)
+
+    def test_single_target_fallback_keeps_positionals_with_group_selected(self):
+        plugin = (SRC / "Plugin.cs").read_text()
+        helper = plugin.split("private bool HasEffectivePositionalAreaRoute(", 1)[1].split(
+            "private void UpdatePositionalDisplayFallback", 1)[0]
+        self.assertIn("XaiverOffensiveAoeGuard.Begin(actor, target)", helper)
+        self.assertIn("XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level)", helper)
+        display = plugin.split("private void UpdatePositionalDisplayFallback", 1)[1].split(
+            "private void UpdateBossModPosition", 1)[0]
+        self.assertIn("HasEffectivePositionalAreaRoute(actor, target)", display)
+        melee = (SRC / "PvE/MeleeAutoRotation.cs").read_text()
+        forecast = melee.split("private unsafe void ForecastPosition", 1)[1]
+        self.assertIn("this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level)", melee)
+        self.assertIn("ForecastPosition(m, actor, target, now, area)", melee)
+        self.assertIn("Plugin.IsTeachingProbe || effectiveArea", forecast)
 
     def test_missing_live_candidate_does_not_mask_native_probe_for_every_melee(self):
         melee = (SRC / "PvE/MeleeAutoRotation.cs").read_text()
@@ -96,6 +112,19 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("PreviewPosition(default, blocked: true)", melee)
         self.assertIn("PreviewPosition(upcoming, blocked: positionBlocked)", melee)
         self.assertIn("!PositionalHint.HasVerifiedDecision(player.ClassJob.RowId, target.GameObjectId, now)", plugin)
+
+    def test_native_ninja_channel_releases_position_while_the_planner_cannot_run(self):
+        plugin = (SRC / "Plugin.cs").read_text()
+        movement = plugin.split("private void UpdateBossModPosition", 1)[1].split("private void UpdateSystemIndicator", 1)[0]
+        guard = movement.index("if (XaiverManualPositionalPreview.HasActiveNinjaMudraOrTenChiJin(actor))")
+        release = movement.index("bossModPosition.Offer(null, 0, default, now", guard)
+        self.assertLess(release, movement.index("PositionalHint).Read"))
+        self.assertIn("return;", movement[release:movement.index("var sameTarget", release)])
+        manual = (SRC / "PvE/XaiverManualPositionalPreview.cs").read_text()
+        active = manual.split("bool HasActiveNinjaMudraOrTenChiJin", 1)[1].split("ReadVerifiedDummyRearRow", 1)[0]
+        self.assertIn("actor.ClassJob.RowId != 30", active)
+        self.assertIn("496 or XaiverNinjaTenChiJin.ActiveStatus", active)
+        self.assertIn("status.SourceId == actor.EntityId", active)
 
     def test_ready_gcd_waits_for_safe_positioning_but_uncertain_angle_does_not_use_true_north(self):
         plugin = (SRC / "Plugin.cs").read_text()

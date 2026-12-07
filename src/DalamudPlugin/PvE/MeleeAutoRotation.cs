@@ -295,7 +295,7 @@ internal sealed class MeleeAutoRotation : IRotation
         if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
-            if (m != null) ForecastPosition(m, actor, target, now);
+            if (m != null) ForecastPosition(m, actor, target, now, area);
             if (monkTiming) nextAttempt = now + XaiverMonkTiming.BusyPollMilliseconds;
             return;
         }
@@ -338,10 +338,18 @@ internal sealed class MeleeAutoRotation : IRotation
         ActionChoice Area(string action, params string[] upgrades) => area ? Around(action, upgrades) : default;
         ActionChoice First(params ActionChoice[] actions) => actions.FirstOrDefault(a => a.IsValid);
 
+        // Mudra and Ten Chi Jin explicitly supersede ordinary positional weaponskills.
+        // Cancel a prior BossMod goal before the stationary TCJ sequence sees a movement frame.
+        void BlockNinjaPosition()
+        {
+            if (!Plugin.IsTeachingProbe && Plugin.WantsPositionalForecast(job))
+                Plugin.PositionalHint.Observe(job, enemy, null, now);
+        }
         if (job == 30)
         {
             if (Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)
             {
+                BlockNinjaPosition();
                 if (tcjTarget == 0)
                 {
                     tcjTarget = enemy;
@@ -374,7 +382,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 return;
             }
-            if (tcjPendingUntil > now) return;
+            if (tcjPendingUntil > now)
+            {
+                BlockNinjaPosition();
+                return;
+            }
             if (tcjTarget != 0) ClearTenChiJin();
         }
 
@@ -388,6 +400,7 @@ internal sealed class MeleeAutoRotation : IRotation
 
         if (job == 30 && mudra != XaiverMudraProgress.Inactive)
         {
+            BlockNinjaPosition();
             if (distance > XaiverNinjaTenChiJin.MaxTargetDistance && mudraTarget == enemy && now - mudraStart <= 4500)
                 return;
             if (mudraTarget != enemy)
@@ -515,7 +528,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 waitingForShroudStack, weavesUsed, remaining, weaveLock, shortGcd);
         if (!gcd && !weave && !pairedViperWeave)
         {
-            ForecastPosition(m, actor, target, now);
+            ForecastPosition(m, actor, target, now, area);
             return;
         }
 
@@ -980,14 +993,25 @@ internal sealed class MeleeAutoRotation : IRotation
                     var chooseArmor = Known("Armor Crush") &&
                         XaiverPositional.PreferNinjaArmorCrush(ninja.Kazematoi,
                             EnemyArc());
-                    ActionChoice Finisher(string name) => preview ? Resolve(m, name, []) : Target(name);
+                    ActionChoice Finisher(string name)
+                    {
+                        if (!Known(name)) return default;
+                        if (!preview) return Target(name);
+                        var upcoming = Resolve(m, name, []);
+                        return upcoming.IsValid && m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) == 0
+                            ? upcoming : default;
+                    }
                     return First(chooseArmor ? Finisher("Armor Crush") : default, Finisher("Aeolian Edge"),
                         ninja.Kazematoi < 4 ? Finisher("Armor Crush") : default);
                 }
                 var manualMudra = Remaining(496) > 0 ||
                     rows.TryGetValue("Ninjutsu", out var neutralNinjutsu) &&
                     m->GetAdjustedActionId(neutralNinjutsu) != neutralNinjutsu;
-                if (manualMudra) return;
+                if (manualMudra)
+                {
+                    BlockNinjaPosition();
+                    return;
+                }
                 bool CanBeginRoute(XaiverMudraRoute route)
                 {
                     var second = XaiverMeleeLivePolicy.MudraSecond(route);
@@ -1143,6 +1167,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0 &&
                         Submit(m, input, XaiverNinjaBurstPolicy.AfterInputMilliseconds))
                     {
+                        BlockNinjaPosition();
                         mudraRoute = route;
                         mudraPowered = powered;
                         mudra = route == XaiverMudraRoute.Fuma ? XaiverMudraProgress.AwaitingSingle : XaiverMudraProgress.AwaitingFirst;
@@ -1351,14 +1376,14 @@ internal sealed class MeleeAutoRotation : IRotation
                     }
                     if (!action.IsValid) action = startOgi;
                     if (!action.IsValid && Remaining(1233) > 0)
-                        action = area ? SamAoeFinisher() : SamuraiSingleMeikyo(preview: false);
+                        action = First(area ? SamAoeFinisher() : default, SamuraiSingleMeikyo(preview: false));
+                    if (!action.IsValid && area && Known("Fuga"))
+                        action = Prev("Fuga","Fuko") && (Known("Mangetsu") || Known("Oka"))
+                            ? SamAoeFinisher()
+                            : First(Target("Fuga"), Around("Fuga","Fuko"));
                     if (!action.IsValid)
                     {
-                        if (area && Known("Fuga"))
-                            action = Prev("Fuga","Fuko") && Known("Mangetsu")
-                                ? SamAoeFinisher()
-                                : First(Target("Fuga"), Around("Fuga","Fuko"));
-                        else if (Prev("Jinpu") && Known("Gekko")) action = Target("Gekko");
+                        if (Prev("Jinpu") && Known("Gekko")) action = Target("Gekko");
                         else if (Prev("Shifu") && Known("Kasha")) action = Target("Kasha");
                         else if (Prev("Hakaze","Gyofu"))
                             action = First(fugetsu == 0 ? Target("Jinpu") : default, fuka == 0 ? Target("Shifu") : default,
@@ -1392,10 +1417,12 @@ internal sealed class MeleeAutoRotation : IRotation
                         && CooldownLeft("Ikishoten") is > 0 and <= 6;
                     var reserveZanshin = Enabled("Zanshin") && Remaining(3855) > 0;
                     var canSpendKenki = XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki, reserveZanshin);
-                    var kenkiFiller = area
-                        ? canSpendKenki ? Around("Hissatsu: Kyuten") : default
-                        : XaiverMeleeLivePolicy.CanSpendSamuraiShinten(sam.Kenki, reserveZanshin)
-                            ? Target("Hissatsu: Shinten") : default;
+                    var kenkiFiller = First(
+                        area && canSpendKenki ? Around("Hissatsu: Kyuten") : default,
+                        XaiverMeleeLivePolicy.CanSpendSamuraiShinten(sam.Kenki, reserveZanshin)
+                            ? Target("Hissatsu: Shinten") : default);
+                    var kenkiBurst = canSpendKenki ? First(
+                        area ? Target("Hissatsu: Guren") : default, Target("Hissatsu: Senei")) : default;
                     var dumpKenki = samQuick.Has(XaiverSamuraiQuickOption.SpendResources) && sam.Kenki >= 85;
                     var meikyo = XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(Remaining(1233) > 0, comboFinisherNext)
                         ? Around("Meikyo Shisui") : default;
@@ -1404,7 +1431,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         dumpKenki ? kenkiFiller : default, holdShoha ? default : Target("Shoha"),
                         !no120 && sam.Kenki <= 50 ? Around("Ikishoten") : default,
                         meikyo,
-                        canSpendKenki ? area ? Target("Hissatsu: Guren") : Target("Hissatsu: Senei") : default,
+                        kenkiBurst,
                         kenkiFiller);
                 }
                 break;
@@ -1670,6 +1697,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 var dread = viper.DreadCombo;
                 var inVice = dread is DreadCombo.Dreadwinder or DreadCombo.HuntersCoil or
                     DreadCombo.SwiftskinsCoil or DreadCombo.PitOfDread or DreadCombo.HuntersDen or DreadCombo.SwiftskinsDen;
+                var inAreaVice = dread is DreadCombo.PitOfDread or DreadCombo.HuntersDen or DreadCombo.SwiftskinsDen;
+                // The pack can shrink after Vicepit. A blocked Den must not freeze all
+                // eligible single-target GCDs while the abandoned native combo expires.
+                var areaViceBlocked = inAreaVice && rows.TryGetValue("Hunter's Den", out var denRow) &&
+                    !XaiverOffensiveAoeGuard.CandidateAllowed(denRow);
                 var reawakened = Remaining(3670) > 0;
                 var hunters = Remaining(3668);
                 var swift = Remaining(3669);
@@ -1832,7 +1864,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     // Do not turn an expired weave into a deliberate delay of the next weaponskill.
                     if (!near)
                     {
-                        if (engaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice, reawakened,
+                        if (engaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice && !areaViceBlocked, reawakened,
                             viper.AnguineTribute, viperStage))
                             action = First(useViperFury && viper.RattlingCoilStacks > 0 ? Target("Uncoiled Fury") : default,
                                 useViperSnap ? Target("Writhing Snap") : default);
@@ -1854,17 +1886,18 @@ internal sealed class MeleeAutoRotation : IRotation
                         action = First(ConfirmGeneration(roots.Primary), ConfirmGeneration(roots.Alternate));
                         if (action.Name != expected) return;
                     }
-                    if (!action.IsValid && inVice) action = ViperViceFollowup();
+                    if (!action.IsValid && inVice && !areaViceBlocked) action = ViperViceFollowup();
                     if (!action.IsValid) action = ViperBeforeBasic();
-                    if (!action.IsValid && !reawakened && !inVice)
-                        action = PlanViperBasic();
+                    if (!action.IsValid && !reawakened && (!inVice || areaViceBlocked))
+                        action = areaViceBlocked ? ViperBasic(false) : PlanViperBasic();
                 }
                 else
                 {
                     // Never take a slot reserved for an active Twin/Tail proc or Reawaken.
                     var positionBlocked = viperStage != 0 || reawakened || viper.AnguineTribute != 0;
                     var upcoming = !positionBlocked
-                        ? inVice ? ViperViceFollowup() : First(ViperBeforeBasic(), PlanViperBasic()) : default;
+                        ? areaViceBlocked ? ViperBasic(false) : inVice ? ViperViceFollowup()
+                            : First(ViperBeforeBasic(), PlanViperBasic()) : default;
                     PreviewPosition(upcoming, blocked: positionBlocked);
                     var ire = useViperIre && XaiverMeleeLivePolicy.CanUseViperSerpentIre(viper.RattlingCoilStacks, coilCap,
                         Enabled("Uncoiled Fury"), reawakened || viper.AnguineTribute > 0, viperFree > 0)
@@ -1970,7 +2003,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 lastWeaponskillId = action.Id;
                 lastWeaponskillAt = now;
                 lastPositionForecastTarget = enemy;
-                ForecastPosition(m, actor, target, now);
+                ForecastPosition(m, actor, target, now, area);
                 if (viperTiming)
                 {
                     if (action.Name is "Vicewinder" or "Vicepit") viperUsedOpeningVice = true;
@@ -1997,6 +2030,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 kassatsuPendingUntil = now + 1100;
             if (job == 30 && action.Id == XaiverNinjaTenChiJin.ActionRow)
             {
+                BlockNinjaPosition();
                 tcjTarget = enemy;
                 tcjArea = selectedTcjArea;
                 tcjLastSubmitted = 0;
@@ -2027,9 +2061,9 @@ internal sealed class MeleeAutoRotation : IRotation
 
     // A read-only forecast during the preceding weapon GCD. The verified per-job
     // decision overwrites it once the normal action planner can observe the next slot.
-    private unsafe void ForecastPosition(ActionManager* m, IPlayerCharacter actor, IBattleNpc target, long now)
+    private unsafe void ForecastPosition(ActionManager* m, IPlayerCharacter actor, IBattleNpc target, long now, bool effectiveArea)
     {
-        if (Plugin.IsTeachingProbe || area || lastPositionForecastTarget != target.GameObjectId ||
+        if (Plugin.IsTeachingProbe || effectiveArea || lastPositionForecastTarget != target.GameObjectId ||
             now - lastWeaponskillAt is < 0 or > 2800 ||
             !target.IsTargetable || target.CurrentHp == 0 ||
             !Plugin.WantsPositionalForecast(job))
@@ -2045,7 +2079,7 @@ internal sealed class MeleeAutoRotation : IRotation
             Plugin.AllowsSkill(row) && m->GetAdjustedActionId(row) == row;
         var coeurlFury = job == 20 ? Plugin.JobGauges.Get<MNKGauge>().CoeurlFury : 0;
         var kazematoi = job == 30 ? Plugin.JobGauges.Get<NINGauge>().Kazematoi : 0;
-        string? skill = XaiverPositionalForecast.AfterWeaponskill(job, lastWeaponskill, actor.Level, area,
+        string? skill = XaiverPositionalForecast.AfterWeaponskill(job, lastWeaponskill, actor.Level, effectiveArea,
             job == 20 && Own(110), coeurlFury, kazematoi, job == 30 ? XaiverMeleeFacing.Read(actor, target) : XaiverEnemyArc.Unknown);
         if (job == 34 && Own(1233) || job == 30 && (Own(496) || Own(497) || Own(2690) || Own(2723) ||
                 Own(XaiverNinjaTenChiJin.ActiveStatus)) || job == 20 && (Own(3842) || Own(3843)))

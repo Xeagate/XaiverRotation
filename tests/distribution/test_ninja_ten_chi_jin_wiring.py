@@ -23,7 +23,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("XaiverNinjaTenChiJin.CanStart(actor.Level", ninja)
         self.assertNotIn("IsMoving", ninja)
         self.assertIn("action.Id == XaiverNinjaTenChiJin.ActionRow", SOURCE)
-        self.assertIn("if (tcjPendingUntil > now) return;", SOURCE)
+        self.assertRegex(SOURCE, r"if \(tcjPendingUntil > now\)\s*\{\s*BlockNinjaPosition\(\);\s*return;")
 
     def test_kassatsu_gets_first_legal_weave_and_precedes_tcj(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
@@ -37,7 +37,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
 
     def test_charge_pressure_bypasses_low_priority_fillers_but_preserves_pending_and_native_gates(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
-        self.assertLess(ninja.index("if (manualMudra) return;"), ninja.index("GetCurrentCharges(adjustedTen)"))
+        self.assertLess(ninja.index("if (manualMudra)"), ninja.index("GetCurrentCharges(adjustedTen)"))
         self.assertIn('m->GetAdjustedActionId(tenRow)', ninja)
         self.assertIn("m->GetAdditionalRecastGroup(ActionType.Action, tenRow)", ninja)
         self.assertIn("XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra", ninja)
@@ -62,7 +62,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("gcd ? 0 : remaining, ninjaGcd)", ninja)
         self.assertIn("(!holdMudraForStrike || powered)", ninja)
         self.assertIn("!kassatsuActive && !kassatsuPending && trickRecastActive", ninja)
-        self.assertIn("if (tcjPendingUntil > now) return;", SOURCE)
+        self.assertRegex(SOURCE, r"if \(tcjPendingUntil > now\)\s*\{\s*BlockNinjaPosition\(\);\s*return;")
 
     def test_opening_windows_and_effect_confirmation_are_independent(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
@@ -96,3 +96,17 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("freeShadowSetup ? shadowRoute", ninja)
         self.assertIn("suitonBurstTarget = enemy; // Confirmed Shadow Walker", ninja)
         self.assertIn("spendBeforeMug ? ninkiSpend : dokumori", ninja)
+
+    def test_mudra_and_tcj_block_previous_positional_and_synced_preview_requires_native_row(self):
+        guard = SOURCE.split("void BlockNinjaPosition()", 1)[1].split("if (job == 30)", 1)[0]
+        self.assertIn("!Plugin.IsTeachingProbe", guard)
+        self.assertIn("Plugin.PositionalHint.Observe(job, enemy, null, now);", guard)
+        for phase in ("if (Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)",
+                      "if (job == 30 && mudra != XaiverMudraProgress.Inactive)",
+                      "if (manualMudra)", "if (job == 30 && action.Id == XaiverNinjaTenChiJin.ActionRow)"):
+            self.assertTrue(SOURCE.split(phase, 1)[1].split("{", 1)[1].lstrip().startswith("BlockNinjaPosition();"))
+        starter = SOURCE.split("Submit(m, input, XaiverNinjaBurstPolicy.AfterInputMilliseconds))", 1)[1]
+        self.assertIn("BlockNinjaPosition();", starter.split("mudraRoute = route;", 1)[0])
+        finisher = SOURCE.split("ActionChoice NinjaComboFinisher(bool preview)", 1)[1].split("var manualMudra", 1)[0]
+        self.assertIn("if (!Known(name)) return default;", finisher)
+        self.assertIn("m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) == 0", finisher)

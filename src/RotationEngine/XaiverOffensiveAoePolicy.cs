@@ -48,6 +48,7 @@ public static class XaiverOffensiveAoePolicy
         70 => new(XaiverAoeShape.SelfCircle, 5, 0), // Rockbreaker
         16473 => new(XaiverAoeShape.SelfCircle, 5, 0), // Four-point Fury
         25767 => new(XaiverAoeShape.SelfCircle, 5, 0), // Shadow of the Destroyer
+        25763 => new(XaiverAoeShape.Line, 10, 4), // Howling Fist
         16474 => new(XaiverAoeShape.Line, 10, 4), // Enlightenment
         // DRG
         86 => new(XaiverAoeShape.Line, 10, 4), // Doom Spike
@@ -177,6 +178,11 @@ public static class XaiverOffensiveAoePolicy
         37032 => new(XaiverAoeShape.SelfCircle, 5, 0), // Eukrasian Dyskrasia
         _ => null
     };
+
+    // Before Fuko, SAM opens with a cone but its combo finishers are point-blank circles.
+    public static bool SamuraiAreaRoute(int level, Func<uint, bool> allows) =>
+        level >= 86 ? allows(25780) :
+        level >= 26 && allows(7483) && (level < 35 || allows(7484));
 
     public static bool Allows(uint row, Vector2 actor, Vector2? aim, ReadOnlySpan<XaiverAoeEnemy> enemies)
     {

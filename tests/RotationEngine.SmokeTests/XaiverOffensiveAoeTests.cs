@@ -22,6 +22,16 @@ internal static class XaiverOffensiveAoeTests
         XaiverAoeEnemy[] duplicates = [enemies[0], enemies[1], enemies[0]];
         Expect(!XaiverOffensiveAoePolicy.Allows(41, Vector2.Zero, aim, duplicates), "distinct IDs");
         XaiverAoeEnemy[] outsideLine = [enemies[0], enemies[1], new(4, new(3, 2.01f))];
+        Expect(!XaiverOffensiveAoePolicy.Allows(25763, Vector2.Zero, aim, outsideLine), "level-synced Monk line");
+        Expect(XaiverOffensiveAoePolicy.Allows(25763, Vector2.Zero, aim, enemies), "three in Howling Fist line");
+        XaiverAoeEnemy[] fugaOnly = [enemies[0], enemies[1], new(4, new(6, 0))];
+        bool SamuraiAllows(uint row) => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, fugaOnly);
+        Expect(XaiverOffensiveAoePolicy.SamuraiAreaRoute(34, SamuraiAllows), "Fuga-only levels may use cone");
+        Expect(!XaiverOffensiveAoePolicy.SamuraiAreaRoute(35, SamuraiAllows), "Fuga combo requires circular follow-up coverage");
+        Expect(!XaiverOffensiveAoePolicy.SamuraiAreaRoute(85, SamuraiAllows), "level-synced Fuga combo must fall back");
+        Expect(!XaiverOffensiveAoePolicy.SamuraiAreaRoute(86, SamuraiAllows), "Fuko requires three in its circle");
+        Expect(XaiverOffensiveAoePolicy.SamuraiAreaRoute(85,
+            row => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies)), "three in both Samurai shapes");
         Expect(!XaiverOffensiveAoePolicy.Allows(86, Vector2.Zero, aim, outsideLine), "line half-width");
         XaiverAoeEnemy[] behindCone = [enemies[0], enemies[1], new(4, new(-2, 0))];
         Expect(!XaiverOffensiveAoePolicy.Allows(2870, Vector2.Zero, aim, behindCone), "cone heading");

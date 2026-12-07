@@ -64,4 +64,4 @@ class LiveMeleePositionals(unittest.TestCase):
         for operation in ("UseAction", "SetTarget", "Submit(", "Position =", "TrueNorthFor("):
             self.assertNotIn(operation, source)
         before_dispatch = SOURCE.split("if (gcd) PreviewPosition(action);", 1)[1]
-        self.assertIn("lastPositionForecastTarget = enemy;\n                ForecastPosition(m, actor, target, now);", before_dispatch)
+        self.assertIn("lastPositionForecastTarget = enemy;\n                ForecastPosition(m, actor, target, now, area);", before_dispatch)

@@ -32,10 +32,12 @@ internal static class XaiverOffensiveAoeGuard
         current is not { } frame || XaiverOffensiveAoePolicy.Footprint(row) is null || frame.Allows(row,
             frame.Target?.GameObjectId == target ? frame.Target : Plugin.ObjectTable.SearchById(target) as IBattleNpc);
 
-    internal static bool AreaRoute(uint job, byte level) => CandidateAllowed(job switch
+    internal static bool AreaRoute(uint job, byte level) => job == 34
+        ? XaiverOffensiveAoePolicy.SamuraiAreaRoute(level, CandidateAllowed)
+        : CandidateAllowed(job switch
     {
         19 => 7381, 21 => 41, 32 => 3621, 37 => 16141,
-        20 => 62, 22 => 86, 30 => 2254, 34 => level >= 86 ? 25780u : 7483u, 39 => 24376, 41 => 34614,
+        20 => 62, 22 => 86, 30 => 2254, 39 => 24376, 41 => 34614,
         23 => 106, 38 => 15993,
         25 => 147, 27 => 16511, 35 => 16524, 42 => 34656,
         _ => 0,

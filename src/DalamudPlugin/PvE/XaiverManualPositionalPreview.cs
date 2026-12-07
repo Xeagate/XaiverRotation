@@ -14,6 +14,16 @@ internal static class XaiverManualPositionalPreview
 {
     internal static bool IsMelee(uint job) => job is 20 or 22 or 30 or 34 or 39 or 41;
 
+    internal static bool HasActiveNinjaMudraOrTenChiJin(IPlayerCharacter actor)
+    {
+        if (actor.ClassJob.RowId != 30) return false;
+        foreach (var status in actor.StatusList)
+            if (status.StatusId is (496 or XaiverNinjaTenChiJin.ActiveStatus) && status.SourceId == actor.EntityId &&
+                float.IsFinite(status.RemainingTime) && status.RemainingTime > 0)
+                return true;
+        return false;
+    }
+
     internal static unsafe uint ReadVerifiedDummyRearRow(IPlayerCharacter actor, IBattleNpc target)
     {
         if (target.NameId != 541) return 0;
