@@ -18,6 +18,28 @@ public static class XaiverNinjaBurstPolicy
         openingOverlap && teamNativeReady && (roomForTeamNinki || canDumpNinki) &&
         float.IsFinite(shadowWalkerSeconds) && shadowWalkerSeconds > 3f;
 
+    public enum DreamTiming { Hold, Filler, Burst }
+
+    public static bool DreamPartnerImminent(float? remaining, float cycle) =>
+        remaining is float seconds && float.IsFinite(seconds) && seconds >= 0 &&
+        seconds <= 2 * MudraGcdSeconds(cycle);
+
+    // Dream is an independent damage weave. Align it with a demonstrated burst (or a near,
+    // credible setup), but never wait indefinitely for a debuff or hold any GCD.
+    public static DreamTiming DreamWeave(float personal, float team, bool strikeExpected,
+        bool teamExpected, long readyAge, bool opening, float cycle)
+    {
+        if (float.IsFinite(personal) && personal > 0) return DreamTiming.Burst;
+        var teamActive = float.IsFinite(team) && team > 0;
+        var gcd = MudraGcdSeconds(cycle);
+        if (teamActive && team <= gcd + .25f) return DreamTiming.Burst;
+        var maximumHold = opening ? 8500 : (long)(2 * gcd * 1000);
+        if (readyAge >= 0 && readyAge < maximumHold &&
+            (strikeExpected || teamExpected && !teamActive))
+            return DreamTiming.Hold;
+        return teamActive ? DreamTiming.Burst : DreamTiming.Filler;
+    }
+
     // In an admitted personal burst, safety/routing matter more than an ordinary charge-refill goal.
     public static bool PreferBurstOverMudraCap(bool pressure, float burstSeconds,
         bool shadowWalker, float? strikeRecast) =>

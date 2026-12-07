@@ -111,7 +111,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private ulong tcjTarget;
     private long tcjPendingUntil;
     private long ninjaOpenedAt, ninjaTeamPendingUntil, ninjaStrikePendingUntil;
-    private ulong ninjaStrikePendingTarget;
+    private ulong ninjaStrikePendingTarget, ninjaTeamPendingTarget;
+    private long ninjaDreamReadySince;
     private long ninjaNinkiPendingUntil;
     private int ninjaNinkiBefore, ninjaNinkiDelta;
     private long kassatsuPendingUntil, kassatsuSpendPendingUntil;
@@ -177,7 +178,8 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         ninjaOpenedAt = -1;
         ninjaTeamPendingUntil = ninjaStrikePendingUntil = 0;
-        ninjaStrikePendingTarget = 0;
+        ninjaStrikePendingTarget = ninjaTeamPendingTarget = 0;
+        ninjaDreamReadySince = -1;
         ninjaNinkiPendingUntil = 0;
         ninjaNinkiBefore = ninjaNinkiDelta = 0;
         job = selectedJob;
@@ -1239,17 +1241,36 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true) : default;
                     var strikeNow = !waitingForTeam && !teamBeforeStrike ? trickReady : default;
                     var openingTeam = teamBeforeStrike ? First(dokumori, ninkiSpend) : default;
-                    var dream = !openingOverlap || !canAlignStrike || ninjaBurst > 0
-                        ? Target("Assassinate","Dream Within a Dream") : default;
+                    // The 60s damage weave follows confirmed vulnerability whenever practical, not
+                    // just the opener. A missing/disabled setup must fall back without holding a GCD.
+                    var dream = Target("Assassinate","Dream Within a Dream");
+                    if (dream.IsValid && ninjaDreamReadySince < 0)
+                        ninjaDreamReadySince = now;
+                    else if (!dream.IsValid && (CooldownLeft("Dream Within a Dream") ?? CooldownLeft("Assassinate")) is > 2)
+                        ninjaDreamReadySince = -1; // A manually used Dream also starts a new cycle.
+                    var strikeExpected = waitingForStrikeEffect || trick.IsValid &&
+                        (!trickRecastActive || XaiverNinjaBurstPolicy.DreamPartnerImminent(trickLeft, ninjaGcd)) &&
+                        (shadowForTarget || canAlignStrike &&
+                         (setupSuiton || awaitingSuitonStatus && suitonBurstTarget == enemy ||
+                          openingOverlap && charges > 0));
+                    var teamExpected = ninja120 &&
+                        (now < ninjaTeamPendingUntil && ninjaTeamPendingTarget == enemy ||
+                         (roomForMug || ninkiSpend.IsValid) && (mugReady.IsValid ||
+                          XaiverNinjaBurstPolicy.DreamPartnerImminent(teamRecast, ninjaGcd)));
+                    var dreamTiming = dream.IsValid ? XaiverNinjaBurstPolicy.DreamWeave(ninjaBurst, teamRemaining,
+                        strikeExpected, teamExpected, now - ninjaDreamReadySince, openingOverlap, ninjaGcd)
+                        : XaiverNinjaBurstPolicy.DreamTiming.Hold;
+                    var dreamBurst = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Burst ? dream : default;
+                    var dreamFiller = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Filler ? dream : default;
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsu, openingTeam,
                         canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
                         tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
-                        tcjOpeningPriority ? startTcj : default,
+                        tcjOpeningPriority ? startTcj : default, dreamBurst,
                         TrueNorthFor(ninjaComboNext), spendBeforeMeisui, meisui,
                         spendBeforeMug ? ninkiSpend : dokumori, endingBurst ? spendInBurst : default, finishTcj,
                         startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
-                        bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, dream, spendInBurst);
+                        bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, dreamFiller, spendInBurst);
                 }
                 break;
 
@@ -2053,7 +2074,13 @@ internal sealed class MeleeAutoRotation : IRotation
                 tcjLastSubmitted = 0;
                 tcjPendingUntil = now + 1800;
             }
-            if (job == 30 && action.Name is ("Mug" or "Dokumori")) ninjaTeamPendingUntil = now + 750;
+            if (job == 30 && action.Name is ("Mug" or "Dokumori"))
+            {
+                ninjaTeamPendingUntil = now + 750;
+                ninjaTeamPendingTarget = enemy;
+            }
+            if (job == 30 && action.Name is ("Assassinate" or "Dream Within a Dream"))
+                ninjaDreamReadySince = -1;
             if (job == 30 && action.Name is ("Mug" or "Dokumori" or "Meisui" or "Bunshin" or
                 "Bhavacakra" or "Hellfrog Medium" or "Zesho Meppo" or "Deathfrog Medium"))
             {

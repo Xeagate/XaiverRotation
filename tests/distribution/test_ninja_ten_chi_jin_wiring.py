@@ -110,3 +110,19 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         finisher = SOURCE.split("ActionChoice NinjaComboFinisher(bool preview)", 1)[1].split("var manualMudra", 1)[0]
         self.assertIn("if (!Known(name)) return default;", finisher)
         self.assertIn("m->GetActionStatus(ActionType.Action, upcoming.Id, enemy, false) == 0", finisher)
+
+    def test_dream_aligns_to_confirmed_target_buffs_without_blocking_gcds(self):
+        ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
+        weave = ninja.split("var canSpendNinki", 1)[1]
+        self.assertIn('Target("Assassinate","Dream Within a Dream")', weave)
+        self.assertIn("DreamWeave(ninjaBurst, teamRemaining,", weave)
+        self.assertIn("suitonBurstTarget == enemy", weave)
+        self.assertIn("ninjaTeamPendingTarget == enemy", weave)
+        self.assertIn('CooldownLeft("Dream Within a Dream") ?? CooldownLeft("Assassinate")', weave)
+        order = weave.split("action = First(", 1)[1]
+        self.assertLess(order.index("FinishExpiresBeforeNextWeave"), order.index("dreamBurst"))
+        self.assertLess(order.index("strikeNow"), order.index("dreamBurst"))
+        self.assertLess(order.index("dreamBurst"), order.index("bunshin"))
+        self.assertIn("dreamFiller, spendInBurst", order)
+        self.assertIn('action.Name is ("Assassinate" or "Dream Within a Dream")', SOURCE)
+        self.assertIn("now < ninjaStrikePendingUntil && ninjaStrikePendingTarget == enemy", ninja)

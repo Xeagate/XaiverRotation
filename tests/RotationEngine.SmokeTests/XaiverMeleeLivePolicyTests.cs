@@ -201,6 +201,32 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverMeleeLivePolicy.CanFinishSuitonBurst(false, true, true))
             throw new Exception("Trick Attack/Kunai must wait for the same target and observed Shadow Walker.");
 
+        // One-minute Dream: launch after observed personal vulnerability, not just a fixed opener time.
+        var dreamCases = new (string Name, float Personal, float Team, bool StrikeExpected,
+            bool TeamExpected, long Age, bool Opening, XaiverNinjaBurstPolicy.DreamTiming Expected)[]
+        {
+            ("opener waits for confirmed debuff", 0, 0, true, true, 4100, true, XaiverNinjaBurstPolicy.DreamTiming.Hold),
+            ("opener Mug alone waits for near personal", 0, 18, true, false, 5000, true, XaiverNinjaBurstPolicy.DreamTiming.Hold),
+            ("opener after confirmed Kunai", 14, 18, false, false, 5100, true, XaiverNinjaBurstPolicy.DreamTiming.Burst),
+            ("odd minute waits one weave for strike", 0, 0, true, false, 2250, false, XaiverNinjaBurstPolicy.DreamTiming.Hold),
+            ("odd minute after confirmed Trick", 13, 0, false, false, 2400, false, XaiverNinjaBurstPolicy.DreamTiming.Burst),
+            ("even minute seeks short raid window", 0, 0, false, true, 1400, false, XaiverNinjaBurstPolicy.DreamTiming.Hold),
+            ("already in raid-only window", 0, 17, false, false, 1500, false, XaiverNinjaBurstPolicy.DreamTiming.Burst),
+            ("last raid weave isn't lost awaiting personal", 0, 1, true, false, 1800, false, XaiverNinjaBurstPolicy.DreamTiming.Burst),
+            ("new target/no viable setup", 0, 0, false, false, 1200, false, XaiverNinjaBurstPolicy.DreamTiming.Filler),
+            ("opener failed to apply debuff", 0, 0, true, true, 8500, true, XaiverNinjaBurstPolicy.DreamTiming.Filler),
+            ("repeat failed to apply debuff", 0, 0, true, true, 5000, false, XaiverNinjaBurstPolicy.DreamTiming.Filler),
+            ("invalid native durations aren't active", float.NaN, float.PositiveInfinity, false, false, 0, false, XaiverNinjaBurstPolicy.DreamTiming.Filler),
+        };
+        foreach (var c in dreamCases)
+            if (XaiverNinjaBurstPolicy.DreamWeave(c.Personal, c.Team, c.StrikeExpected,
+                c.TeamExpected, c.Age, c.Opening, 2.5f) != c.Expected)
+                throw new Exception($"Dream Within a Dream timing: {c.Name}.");
+        if (!XaiverNinjaBurstPolicy.DreamPartnerImminent(5f, 2.5f) ||
+            XaiverNinjaBurstPolicy.DreamPartnerImminent(5.01f, 2.5f) ||
+            XaiverNinjaBurstPolicy.DreamPartnerImminent(null, 2.5f))
+            throw new Exception("Dream should only delay for a finite imminent partner recast.");
+
         if (!XaiverNinjaBurstPolicy.OpeningDelay(100, 5099, true, 5000) ||
             XaiverNinjaBurstPolicy.OpeningDelay(100, 5100, true, 5000) ||
             !XaiverNinjaBurstPolicy.OpeningDelay(100, 5100, true, 6000) ||
