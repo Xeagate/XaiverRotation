@@ -204,3 +204,6 @@ Console.WriteLine("PASS: original BMR UWU Suppression Mistral Song mark, range, 
 
 GreatWhirlwindReplay.Run(clock, Check);
 Console.WriteLine("PASS: original BMR UWU Great Whirlwind plus SimpleAOEs, ground location and caster-scoped cleanup.");
+
+PlumesReplay.Run(Check);
+Console.WriteLine("PASS: original BMR UWU P1 Plumes, add lifecycle, Spiny eligibility, and Satin timing.");

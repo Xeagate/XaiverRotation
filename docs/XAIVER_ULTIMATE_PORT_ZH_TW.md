@@ -33,3 +33,5 @@
 絕神兵後段 Suppression 的姐妹衝鋒已另存釘住版的原始 `P4MistralSong` 類別。隔離回放確認由圖示的目標編號找隊伍槽位、排除另一側或超過 40 yalms 的對象、站位改變後重算攔截者，以及重建元件後清除點名。本輪仍只驗證原元件的提示文字及線條描述；沒有接入完整時間軸、即時事件或遊戲內走位。第一階段原版 Great Whirlwind 元件及其共用依賴仍待移植。
 
 第一階段的原版 `P1GreatWhirlwind` 和它使用的共用 `SimpleAOEs` 類別都已納入隔離回放。原宣告不改；共用類別只由 public 改為 internal 以配合隔離宿主。共用來源是釘住版 `BossMod/Components/GenericAOEs.cs`（整檔 SHA256：`73f77c4507a0208e7a998983ce90a9c0b657dc7247bda56831315a9daa5e7853`）。驗證半徑 8 yalms、依實際讀條位置與完成時刻顯示，以及兩個相同落點的讀條亂序結束時各自移除。共用類別的顯示數與投影層、延後危險判定另有離線用例；不代表完整 `GenericAOEs`、畫面顯示、尋路、時間軸或國際服事件已接通。
+
+第一階段的原版 `P1Plumes` 已從釘住版 `BossMod/Modules/Stormblood/Ultimate/UWU/P1Plumes.cs` 原樣擷取（上游整檔 SHA256：`f799dc74b5c1d96d9f95b69b1dd7b16e1a96f8a00011bb96910e38f4a43f05d2`）。隔離回放驗證三類羽毛出現、移除與標示，Spiny 的副坦分工及 15% 血量／兩層 Thermal Low 判定，以及 Satin 在預估睡眠前五秒內提高優先順序。測試只記錄上游提示，不切換遊戲目標、執行技能或接上即時事件。本輪不含同檔的 `P1Friction`、`P1SpinyShield`、後續羽毛機制及整場時間軸。

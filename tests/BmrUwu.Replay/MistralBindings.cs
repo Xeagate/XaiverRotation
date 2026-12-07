@@ -11,6 +11,7 @@ namespace BossMod
         public List<(Vector2 From, Vector2 To, uint Color)> Lines { get; } = [];
         public List<(Vector2 Center, float Radius, uint Color)> Circles { get; } = [];
         public List<Actor> MarkedActors { get; } = [];
+        public void Actor(Actor a) => MarkedActors.Add(a);
         public void Actor(Actor a, uint color, bool emphasize) => MarkedActors.Add(a);
         public void AddLine(Vector2 from, Vector2 to, uint color) => Lines.Add((from, to, color));
         public void AddCircleUnfilled(Vector2 center, float radius, uint color) => Circles.Add((center, radius, color));

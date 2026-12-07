@@ -15,9 +15,16 @@ namespace BossMod
         public float Rotation { get; set; }
         public ActorCastInfo? CastInfo { get; set; }
         public HashSet<uint> Statuses { get; } = [];
-        public uint? FindStatus(uint id) => Statuses.Contains(id) ? id : null;
+        public Dictionary<uint, byte> StatusExtras { get; } = [];
+        public ReplayStatus? FindStatus(uint id, DateTime? _ = null) => Statuses.Contains(id) || StatusExtras.ContainsKey(id)
+            ? new ReplayStatus(StatusExtras.GetValueOrDefault(id)) : null;
+        public ReplayTether Tether { get; set; }
+        public bool IsTargetable { get; set; }
+        public float PendingHPRatio { get; set; } = 1f;
     }
 
+    internal readonly record struct ReplayStatus(byte Extra);
+    internal readonly record struct ReplayTether(uint ID);
     internal readonly record struct ActionID(uint ID);
     internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default,
         float Rotation = default, Vector3 Location = default);
@@ -26,7 +33,25 @@ namespace BossMod
     {
         public DateTime Now { get; set; }
         public DateTime CurrentTime => Now;
+        public ReplayActorLookup Actors { get; } = new();
         public DateTime FutureTime(double seconds) => Now.AddSeconds(seconds);
+    }
+
+    internal sealed class ReplayActorLookup
+    {
+        public Dictionary<ulong, Actor> ByInstance { get; } = [];
+        public Actor? Find(ulong id) => ByInstance.GetValueOrDefault(id);
+    }
+
+    internal abstract class BossComponent(BossModule module)
+    {
+        protected BossModule Module { get; } = module;
+        protected ReplayClock WorldState => Module.WorldState;
+        protected ReplayArena Arena => Module.Arena;
+        public virtual void OnActorCreated(Actor actor) { }
+        public virtual void OnActorDestroyed(Actor actor) { }
+        public virtual void DrawArenaForeground(int slot, Actor actor) { }
+        public virtual void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) { }
     }
 
     internal sealed class BossModule(ReplayClock clock)
@@ -92,6 +117,15 @@ namespace BossMod
         public void AddForbiddenZone(SDRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDInvertedRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDCircle zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public sealed class Enemy
+        {
+            public const int PriorityForbidden = -4;
+            public int Priority { get; set; }
+            public bool ForbidDOTs { get; set; }
+            public Vector2 DesiredPosition { get; set; }
+        }
+        public Dictionary<Actor, Enemy> ObservedEnemies { get; } = [];
+        public Enemy? FindEnemy(Actor actor) => ObservedEnemies.GetValueOrDefault(actor);
         public enum PredictedDamageType { Tankbuster, Raidwide }
         public List<(uint Slots, DateTime Activation, PredictedDamageType Type)> Damage { get; } = [];
         public void AddPredictedDamage(BitMask slots, DateTime activation, PredictedDamageType type) =>
