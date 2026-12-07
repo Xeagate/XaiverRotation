@@ -63,6 +63,7 @@ XaiverEmbeddedEncounterHazardsTests.Run();
 XaiverEncounterModuleTests.Run();
 XaiverNinjaTenChiJinTests.Run();
 XaiverCasterLivePolicyTests.Run();
+XaiverCasterMovementTests.Run();
 XaiverActionTraceTests.Run();
 XaiverTimelinePlanTests.Run();
 XaiverTimelineRobustnessTests.Run();

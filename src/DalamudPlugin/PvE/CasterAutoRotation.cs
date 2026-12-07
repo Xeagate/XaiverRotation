@@ -52,10 +52,8 @@ internal sealed class CasterAutoRotation : IRotation
     private string? redBlockedCombo;
     private ulong redBlockedComboTarget;
     private long redBlockedComboUntil;
-    private bool seenPosition;
-    private Vector3 lastPosition;
-    private long movingSince;
-    private long movingUntil, nextAttempt, emboldenReadySince, garudaHoldStartedAt;
+    private readonly XaiverCasterMovement movement = new();
+    private long nextAttempt, emboldenReadySince, garudaHoldStartedAt;
     private long petAbsentSince, lastCarbuncleAt, searingReadySince;
     private int weavesUsed, localGcdRecastMilliseconds;
     private bool localGcdPending;
@@ -124,8 +122,8 @@ internal sealed class CasterAutoRotation : IRotation
             Status = "無法驗證法系職業的起手技能，未啟動。";
             return false;
         }
-        job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; seenPosition = false; movingSince = 0;
-        movingUntil = 0; nextAttempt = 0; emboldenReadySince = 0; garudaHoldStartedAt = 0; petAbsentSince = 0; lastCarbuncleAt = 0; searingReadySince = 0; weavesUsed = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
+        job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset();
+        nextAttempt = 0; emboldenReadySince = 0; garudaHoldStartedAt = 0; petAbsentSince = 0; lastCarbuncleAt = 0; searingReadySince = 0; weavesUsed = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
         if (selectedJob == 42) pictoCombatObservedAt = pictoSwiftcastPendingUntil = 0;
         Status = "已啟動法系自動循環（預覽）。";
         return true;
@@ -138,20 +136,7 @@ internal sealed class CasterAutoRotation : IRotation
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         var position = actor.Position;
-        var delta = Vector3.DistanceSquared(position, lastPosition);
-        if (!seenPosition || !float.IsFinite(delta))
-        {
-            movingSince = 0;
-            movingUntil = now + 280;
-        }
-        else if (delta > 0.004f)
-        {
-            if (movingSince == 0 || now >= movingUntil) movingSince = now;
-            movingUntil = now + 280;
-        }
-        else if (now >= movingUntil) movingSince = 0;
-        lastPosition = position;
-        seenPosition = true;
+        var (stationary, movementAge) = movement.Observe(position, now);
 
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var m = ActionManager.Instance();
@@ -172,7 +157,6 @@ internal sealed class CasterAutoRotation : IRotation
             if (job == 27) Status = "召喚士：等待 25 米內的敵人。";
             return;
         }
-        var stationary = now >= movingUntil;
         var enemy = target.GameObjectId;
         var singleRoot = job == 27 ? XaiverCasterLivePolicy.SummonerSingleRoot(actor.Level) : null;
         var referenceName = job == 35 ? XaiverCasterLivePolicy.RedJoltRoot(actor.Level) : singleRoot;
@@ -290,6 +274,11 @@ internal sealed class CasterAutoRotation : IRotation
                                 : First(XaiverCasterLivePolicy.CanBridgeBlackFlareStar(mp, black.UmbralHearts, black.AstralSoulStacks)
                                         ? To("Flare") : default,
                                     mp <= 1900 ? To("Despair") : default, To("Fire IV"), To("Fire"));
+                        // Firestarter also makes Fire III instant while already in Astral Fire.
+                        // Don't replace a legal Fire-phase spell, but use the confirmed proc before
+                        // switching phase or wasting this movement GCD on Scathe.
+                        if (!choice.Valid && !stationary && Own(165))
+                            choice = To("Fire III");
                         if (!choice.Valid)
                             choice = First(area ? RankedEnemy(iceArea, "Blizzard II") : To("Blizzard III"),
                                 To("Blizzard"), polyglot);
@@ -327,7 +316,7 @@ internal sealed class CasterAutoRotation : IRotation
                     else choice = First(area ? RankedEnemy(iceArea, "Blizzard II") : To("Blizzard III"), To("Blizzard"), To("Fire"));
                     // The movement filler is last, never ahead of a legal proc/phase spell.
                     if (XaiverCasterLivePolicy.MayUseBlackMovementFiller(choice.Valid, stationary,
-                        movingSince == 0 ? 0 : now - movingSince))
+                        movementAge))
                         choice = To("Scathe");
                 }
                 else choice = First(actor.Level >= 4 &&
@@ -751,6 +740,10 @@ internal sealed class CasterAutoRotation : IRotation
                         lateHyperphantasia ? inks : default, hammerFirst ? hammer : default, rainbow,
                         swiftLandscape, preferPicture && hammer.Valid && OwnTime(3680) is > 0 and <= 5 ? hammer : default,
                         preferPicture && painter.Paint >= 5 ? paint : default);
+                    // While moving, spend ready instant damage before ordinary motif upkeep.
+                    // An explicitly Swiftcast-prepared Landscape above still keeps its priority.
+                    if (!choice.Valid && !stationary)
+                        choice = First(hammer, paint, inks);
                     if (!choice.Valid && preferPicture && !Own(3685) && !Own(3688))
                         choice = First(
                             pictoOpener || picto.Has(XaiverPictomancerQuickOption.ImmediateLandscape) ? Landscape() : default,
@@ -865,7 +858,9 @@ internal sealed class CasterAutoRotation : IRotation
         var adjusted = m->GetAdjustedActionId(row);
         if (!Plugin.AllowsSkill(row, adjusted)) return default;
         var name = RowMatches(baseName, adjusted) ? baseName : upgrades.FirstOrDefault(x => RowMatches(x, adjusted));
-        if (name is null || !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action,adjusted), stationary))
+        // Measure the exact native row with proc adjustments, not its nominal sheet cast time.
+        if (name is null || !XaiverCasterLivePolicy.CanBeginCast(
+            ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true), stationary))
             return default;
         if (XaiverTeachingForecast.Ready(m, adjusted, target)) return new(adjusted, target, name);
         var nativeReady = XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, adjusted, target), adjusted) == 0;

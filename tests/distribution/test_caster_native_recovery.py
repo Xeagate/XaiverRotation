@@ -60,3 +60,23 @@ class CasterNativeRecovery(unittest.TestCase):
                         starter.index('To("Riposte", "Enchanted Riposte")'))
         self.assertIn("area: false, swordplay: swordplay", starter)
         self.assertIn('singleStarter.Name == "Enchanted Riposte"', starter)
+
+    def test_moving_black_mage_uses_native_firestarter_before_phase_exit_or_scathe(self):
+        fire = self.blm.split("else if (black.InAstralFire)", 1)[1].split("else if (black.InUmbralIce)", 1)[0]
+        proc = fire.index('if (!choice.Valid && !stationary && Own(165))')
+        self.assertIn('choice = To("Fire III");', fire[proc:])
+        self.assertLess(fire.index('To("Fire IV")'), proc)
+        self.assertLess(proc, fire.index('To("Blizzard III")'))
+        self.assertIn('MayUseBlackMovementFiller(choice.Valid, stationary', self.blm)
+        self.assertIn('choice = To("Scathe");', self.blm)
+        ready = self.caster.split("private unsafe Spell Ready(", 1)[1]
+        self.assertIn("ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true), stationary", ready)
+        self.assertIn("m->GetActionStatus(ActionType.Action, adjusted, target)", ready)
+
+    def test_moving_pictomancer_prefers_proc_damage_without_overriding_reserved_landscape(self):
+        gcd = self.pct.split('var swiftLandscape', 1)[1].split('var starry', 1)[0]
+        moving = gcd.index('if (!choice.Valid && !stationary)')
+        self.assertLess(gcd.index('swiftLandscape, preferPicture'), moving)
+        self.assertIn('choice = First(hammer, paint, inks);', gcd[moving:])
+        self.assertLess(moving, gcd.index('if (!choice.Valid && preferPicture'))
+        self.assertLess(moving, gcd.index('choice = First(Weapon(), Landscape(), Creature());'))
