@@ -62,6 +62,7 @@ XaiverEmbeddedEncounterHazardsTests.Run();
 XaiverEncounterModuleTests.Run();
 XaiverUwuPhaseReplayTests.Run();
 XaiverUwuMistralSongReplayTests.Run();
+XaiverUwuEncounterReplayTests.Run();
 XaiverNinjaTenChiJinTests.Run();
 XaiverCasterLivePolicyTests.Run();
 XaiverActionTraceTests.Run();

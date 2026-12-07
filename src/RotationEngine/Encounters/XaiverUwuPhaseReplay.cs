@@ -25,6 +25,13 @@ public sealed class XaiverUwuPhaseReplay
         Phase = XaiverUwuPhase.Unknown;
     }
 
+    // Explicit stream loss uses the same corroboration requirement as a timestamp gap.
+    internal void InvalidateObservation()
+    {
+        waitingForFreshEvidence = confirmedPhase is not (XaiverUwuPhase.Unknown or XaiverUwuPhase.Finished);
+        Phase = XaiverUwuPhase.Unknown;
+    }
+
     public XaiverUwuPhase Observe(XaiverEncounterScope observed, long now, bool inCombat, bool wipe,
         ReadOnlySpan<XaiverEncounterActor> actors)
     {
@@ -41,7 +48,7 @@ public sealed class XaiverUwuPhaseReplay
         }
         else if (now - previous > 1_000)
         {
-            waitingForFreshEvidence = confirmedPhase is not (XaiverUwuPhase.Unknown or XaiverUwuPhase.Finished);
+            InvalidateObservation();
         }
         previous = now;
         if (waitingForFreshEvidence)
