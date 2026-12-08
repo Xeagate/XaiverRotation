@@ -20,14 +20,14 @@ internal sealed class XaiverSkillPanel
 
     private static readonly string[] GroupNames =
         ["公共冷卻・攻擊", "公共冷卻・治療／輔助", "能力・攻擊", "能力・治療／輔助", "職能技能"];
-    private readonly Dictionary<uint, Skill[]> catalog = new();
+    private static readonly Dictionary<uint, Skill[]> catalog = new();
     private uint jobOverride, selection, displayedJob, previousIconPress;
     private int lastQuickToggleFrame = -1;
     private string search = "";
     private int groupFilter;
     private bool confirmReset;
     private static readonly string[] FilterNames = ["全部技能", .. GroupNames];
-    private readonly record struct Skill(uint Id, uint Icon, string Label, int Group, string SearchText);
+    internal readonly record struct Skill(uint Id, uint Icon, string Label, int Group, string SearchText, bool UsesGcd);
 
     internal static bool DanceSequenceEnabled(bool technical) =>
         DanceSteps.All(id => Plugin.AllowsSkill(id)) &&
@@ -198,7 +198,7 @@ internal sealed class XaiverSkillPanel
                (job == 30 && XaiverNinjaTenChiJin.VerifyVariant(id, key, category, row.IsPvP));
     }
 
-    private Skill[] GetSkills(XaiverJobEntry job)
+    internal static Skill[] GetSkills(XaiverJobEntry job)
     {
         if (catalog.TryGetValue(job.Row, out var skills)) return skills;
         uint baseClass = job.Row switch
@@ -227,7 +227,7 @@ internal sealed class XaiverSkillPanel
                 var canonicalName = XaiverLocalActionRows.Key(a);
                 var searchText = UiZhTw.SearchKey(string.Join('\n', label, name, canonicalName,
                     a.RowId.ToString(CultureInfo.InvariantCulture)));
-                return new Skill(a.RowId, a.Icon, label, a.IsRoleAction ? 4 : (gcd ? 0 : 2) + (friendly ? 1 : 0), searchText);
+                return new Skill(a.RowId, a.Icon, label, a.IsRoleAction ? 4 : (gcd ? 0 : 2) + (friendly ? 1 : 0), searchText, gcd);
             }).OrderBy(a => a.Group).ThenBy(a => a.Id).ToArray();
         catalog[job.Row] = skills;
         return skills;

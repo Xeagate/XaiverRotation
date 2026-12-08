@@ -39,7 +39,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.SameLine();
             ImGui.TextDisabled(dirty ? "● 未儲存" : "已儲存");
             ImGui.TextWrapped("換職會切換草稿；這裡的修改不會啟動技能、覆蓋內建循環或替換已載入的時間軸。");
-            DrawJobOpenerPreferences();
+            ImGui.TextDisabled("從目前職業的 PvE 清單選技能；使用技能 ID 儲存，換語言不會選錯。");
+            DrawJobOpenerPreferences(job);
             DrawEditHistory();
             if (ImGui.Button("驗證並儲存此職業起手")) SaveJobOpener(job, config, profile);
             ImGui.SameLine();
@@ -61,7 +62,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         finally { ImGui.PopID(); }
     }
 
-    private void DrawJobOpenerPreferences()
+    private void DrawJobOpenerPreferences(uint job)
     {
         var (enabled, leadMs) = XaiverJobOpenerDraft.Preferences(draft);
         if (ImGui.Checkbox("啟用起手", ref enabled))
@@ -75,11 +76,11 @@ internal sealed partial class XaiverTimelineEditorPanel
             XaiverJobOpenerDraft.SetPreferences(draft, enabled, leadMs);
             Changed(EditGroup("預讀時間（ms）"));
         }
-        DrawQuickCountdown(potion: true);
-        DrawQuickCountdown(potion: false);
+        DrawQuickCountdown(job, potion: true);
+        DrawQuickCountdown(job, potion: false);
     }
 
-    private void DrawQuickCountdown(bool potion)
+    private void DrawQuickCountdown(uint job, bool potion)
     {
         var label = potion ? "開場爆發藥" : "倒數技能";
         if (!ImGui.TreeNode(label)) return;
@@ -95,7 +96,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 }
                 return;
             }
-            EditText(row, "name", "倒數名稱");
+            if (potion) EditText(row, "name", "倒數名稱");
             Number(row, "secondsRemaining", "剩餘秒數", 4);
             if (potion)
             {
@@ -104,7 +105,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             else
             {
-                Id(row, "actionId", "PvE 技能 ID", true, true);
+                DrawOpenerSkill(row, job, XaiverOpenerSkillSlot.Countdown, "倒數技能");
                 Boolean(row, "precast", "對敵預讀技能");
                 if (ImGui.Button("套用預讀時間到倒數"))
                 {

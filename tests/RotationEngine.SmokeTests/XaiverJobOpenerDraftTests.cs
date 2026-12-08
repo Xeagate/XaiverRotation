@@ -15,6 +15,36 @@ internal static class XaiverJobOpenerDraftTests
             Require(plan.Job == job.Row && !plan.ExecutesOpener, "A supported job needs its own inactive opener draft.");
         }
 
+        // Picker writes a numeric row even when the displayed name is translated or reused.
+        var pickerDraft = XaiverJobOpenerDraft.Create(19, "騎士");
+        AddGcd(pickerDraft, "舊名稱", 9);
+        var pickerGcd = (JsonObject)((JsonArray)pickerDraft.Root["opener"]!)[0]!;
+        pickerGcd["self"] = false;
+        var pickerWeave = new JsonObject { ["name"] = "舊插技", ["offsetSeconds"] = .7, ["self"] = true };
+        pickerGcd["weaves"] = new JsonArray(pickerWeave);
+        var pickerCountdown = new JsonObject { ["name"] = "物品", ["secondsRemaining"] = 4, ["itemId"] = 100, ["hq"] = true };
+        ((JsonArray)pickerDraft.Root["countdown"]!).Add(pickerCountdown);
+        Require(XaiverJobOpenerDraft.ApplySkillSelection(pickerGcd, XaiverOpenerSkillSlot.Gcd, 9, "快速劍") &&
+            XaiverJobOpenerDraft.ApplySkillSelection(pickerWeave, XaiverOpenerSkillSlot.Weave, 20, "戰逃反應") &&
+            XaiverJobOpenerDraft.ApplySkillSelection(pickerCountdown, XaiverOpenerSkillSlot.Countdown, 7384, "Holy Spirit"),
+            "A selection writes the localized cue and numeric action identity.");
+        Require(!XaiverJobOpenerDraft.ApplySkillSelection(pickerGcd, XaiverOpenerSkillSlot.Gcd, 1_000_000, "Invalid") &&
+            !XaiverJobOpenerDraft.ApplySkillSelection(pickerGcd, XaiverOpenerSkillSlot.Gcd, 15, " "),
+            "Invalid choices must not overwrite a valid selection.");
+        var roundTrip = XaiverJobOpenerDraft.Open(19, XaiverJobOpenerDraft.Serialize(19, pickerDraft));
+        var roundGcd = roundTrip.Root["opener"]![0]!;
+        var roundWeave = roundGcd["weaves"]![0]!;
+        var roundCountdown = roundTrip.Root["countdown"]![0]!;
+        Require(roundGcd["actionId"]!.GetValue<uint>() == 9 && roundGcd["gcd"]!.GetValue<string>() == "快速劍" &&
+            roundGcd["gcdSeconds"]!.GetValue<double>() == 2.5 && !roundGcd["self"]!.GetValue<bool>() &&
+            roundWeave["actionId"]!.GetValue<uint>() == 20 && roundWeave["offsetSeconds"]!.GetValue<double>() == .7 &&
+            roundWeave["self"]!.GetValue<bool>() && roundCountdown["actionId"]!.GetValue<uint>() == 7384 &&
+            roundCountdown["itemId"] is null && roundCountdown["hq"] is null && !roundTrip.Validate().ExecutesOpener,
+            "Selecting a skill preserves timing, targeting, and inactive drafts; a countdown cannot also be an item.");
+        Require(XaiverJobOpenerDraft.ApplySkillSelection(pickerWeave, XaiverOpenerSkillSlot.Weave, 0, "") &&
+            pickerWeave["actionId"] is null && pickerWeave["offsetSeconds"]!.GetValue<double>() == .7,
+            "Clearing a skill leaves the draft row and timing intact.");
+
         const uint nin = 30, mch = 31;
         var ninja = XaiverJobOpenerDraft.Create(nin, "忍者");
         var machinist = XaiverJobOpenerDraft.Create(mch, "機工士");

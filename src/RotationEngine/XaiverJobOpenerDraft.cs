@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace XaiverRotation.Engine;
 
+public enum XaiverOpenerSkillSlot { Countdown, Gcd, Weave }
+
 /// <summary>Validates the per-job, data-only opener store independently of live playback.</summary>
 public static class XaiverJobOpenerDraft
 {
@@ -35,6 +37,39 @@ public static class XaiverJobOpenerDraft
         if (draft.Validate().Job != job)
             throw new FormatException("無法驗證起手草稿的職業範圍。");
         return draft.ToJson();
+    }
+
+    // The localized label is for cues only; the selected action row is the persisted identity.
+    public static bool ApplySkillSelection(JsonObject row, XaiverOpenerSkillSlot slot, uint actionId, string label)
+    {
+        if (actionId >= 1_000_000 || actionId != 0 && string.IsNullOrWhiteSpace(label)) return false;
+        var key = slot switch
+        {
+            XaiverOpenerSkillSlot.Gcd => "gcd",
+            XaiverOpenerSkillSlot.Weave or XaiverOpenerSkillSlot.Countdown => "name",
+            _ => throw new ArgumentOutOfRangeException(nameof(slot)),
+        };
+        if (actionId == 0)
+        {
+            if (!row.Remove("actionId")) return false;
+            row[key] = slot switch
+            {
+                XaiverOpenerSkillSlot.Gcd => "未指定 GCD",
+                XaiverOpenerSkillSlot.Weave => "未指定插技",
+                _ => "未指定倒數技能",
+            };
+        }
+        else
+        {
+            row["actionId"] = actionId;
+            row[key] = label;
+            if (slot == XaiverOpenerSkillSlot.Countdown)
+            {
+                row.Remove("itemId");
+                row.Remove("hq");
+            }
+        }
+        return true;
     }
 
     public static (bool Enabled, int PrecastLeadMs) Preferences(XaiverTimelineDraft draft)

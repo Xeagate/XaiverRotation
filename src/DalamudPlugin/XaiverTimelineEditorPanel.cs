@@ -816,8 +816,17 @@ internal sealed partial class XaiverTimelineEditorPanel
                 row =>
                 {
                     EditText(row, "name", "倒數名稱"); Number(row, "secondsRemaining", "剩餘秒數", 4);
-                    Id(row, "actionId", "技能 ID（選填）", true, true);
-                    Id(row, "itemId", "物品 ID（選填）", true, false);
+                    if (fixedJob == 0) Id(row, "actionId", "技能 ID（選填）", true, true);
+                    else DrawOpenerSkill(row, fixedJob, XaiverOpenerSkillSlot.Countdown, "倒數技能");
+                    Id(row, "itemId", "物品 ID（選填）", true, false,
+                        fixedJob == 0 ? null : () =>
+                        {
+                            if (row["itemId"] is not null)
+                            {
+                                row.Remove("actionId");
+                                row.Remove("precast");
+                            }
+                        });
                     Boolean(row, "hq", "HQ 物品"); Boolean(row, "precast", "對敵預讀技能");
                 });
             ImGui.TreePop();
@@ -828,8 +837,14 @@ internal sealed partial class XaiverTimelineEditorPanel
             DrawRows(opener, "GCD", 100, () => new JsonObject { ["gcd"] = "新 GCD", ["gcdSeconds"] = 2.5 },
                 row =>
                 {
-                    EditText(row, "gcd", "GCD 名稱"); Number(row, "gcdSeconds", "公冷秒數", 2.5);
-                    Id(row, "actionId", "GCD 技能 ID", true, true); Boolean(row, "self", "GCD 對自身");
+                    if (fixedJob == 0)
+                    {
+                        EditText(row, "gcd", "GCD 名稱");
+                        Id(row, "actionId", "GCD 技能 ID", true, true);
+                    }
+                    else DrawOpenerSkill(row, fixedJob, XaiverOpenerSkillSlot.Gcd, "GCD 技能");
+                    Number(row, "gcdSeconds", "公冷秒數", 2.5);
+                    Boolean(row, "self", "GCD 對自身");
                     if (Rows(row, "weaves", true) is { } weaves)
                     {
                         var len = XaiverTimelineDraft.Seconds(row, "gcdSeconds");
@@ -838,8 +853,14 @@ internal sealed partial class XaiverTimelineEditorPanel
                             () => new JsonObject { ["name"] = "新插技", ["offsetSeconds"] = weaves.Count == 0 ? .7 : 1.4 },
                             w =>
                             {
-                                EditText(w, "name", "插技名稱"); Number(w, "offsetSeconds", "當格偏移秒數", .7);
-                                Id(w, "actionId", "插技技能 ID", true, true); Boolean(w, "self", "插技對自身");
+                                if (fixedJob == 0)
+                                {
+                                    EditText(w, "name", "插技名稱");
+                                    Id(w, "actionId", "插技技能 ID", true, true);
+                                }
+                                else DrawOpenerSkill(w, fixedJob, XaiverOpenerSkillSlot.Weave, "插技技能");
+                                Number(w, "offsetSeconds", "當格偏移秒數", .7);
+                                Boolean(w, "self", "插技對自身");
                             });
                     }
                 });
