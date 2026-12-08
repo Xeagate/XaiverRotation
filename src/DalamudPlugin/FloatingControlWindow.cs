@@ -131,6 +131,8 @@ internal sealed class FloatingControlWindow : Window
     {
         var scale = layout.Scale;
         var draw = ImGui.GetWindowDrawList();
+        using var chrome = XaiverWindowSurface.OpenWindowChromeClip(draw);
+        if (!chrome.Active) return;
         var start = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();
         var end = start + size;

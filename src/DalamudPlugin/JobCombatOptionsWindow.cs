@@ -77,7 +77,7 @@ internal sealed class JobCombatOptionsWindow : Window
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
-            XaiverWindowSurface.DrawGlass(appearance, .75f);
+            XaiverWindowSurface.DrawGlass(appearance, .75f, fullChrome: true);
 
         controls.Draw(configuration, rotation, appearance);
         fit.ObserveDrawnSize(ImGui.GetWindowSize() / MathF.Max(.01f, ImGuiHelpers.GlobalScale));

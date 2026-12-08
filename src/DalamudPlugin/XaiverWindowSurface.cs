@@ -68,7 +68,28 @@ internal static class XaiverWindowSurface
         }
     }
 
-    internal static void DrawGlass(XaiverAppearance appearance, float amount)
+    // ImGui's body clip is typically narrower than the window itself. Expand only the
+    // decorative layer, in the same draw list and within this window and its viewport.
+    internal static WindowChromeClip OpenWindowChromeClip(ImDrawListPtr draw)
+    {
+        var viewport = ImGui.GetMainViewport();
+        var start = ImGui.GetWindowPos();
+        var end = start + ImGui.GetWindowSize();
+        var min = Vector2.Max(start, viewport.Pos);
+        var max = Vector2.Min(end, viewport.Pos + viewport.Size);
+        if (!float.IsFinite(min.X) || !float.IsFinite(min.Y) || !float.IsFinite(max.X) || !float.IsFinite(max.Y) ||
+            max.X <= min.X || max.Y <= min.Y) return default;
+        draw.PushClipRect(min, max, false);
+        return new WindowChromeClip(draw);
+    }
+
+    internal readonly struct WindowChromeClip(ImDrawListPtr draw) : IDisposable
+    {
+        internal bool Active { get; } = true;
+        public void Dispose() { if (Active) draw.PopClipRect(); }
+    }
+
+    internal static void DrawGlass(XaiverAppearance appearance, float amount, bool fullChrome = false)
     {
         var look = appearance.Look;
         var scale = appearance.Scale;
@@ -84,8 +105,18 @@ internal static class XaiverWindowSurface
         var end = start + size;
         var radius = Math.Clamp(ImGui.GetStyle().WindowRounding, 0, MathF.Min(size.X, size.Y) * .5f);
         var draw = ImGui.GetWindowDrawList();
-        // This window's body clip stays in force; the title bar and adjacent windows remain untouched.
-        draw.AddRectFilled(start, end, look.Background.WithAlpha(fillOpacity).ToAbgr(), radius);
+        using var chrome = fullChrome ? OpenWindowChromeClip(draw) : default;
+        if (fullChrome && !chrome.Active) return;
+        var fill = look.Background.WithAlpha(fillOpacity).ToAbgr();
+        if (fullChrome)
+        {
+            // Begin already drew the native title, menu and X. Unclip the frame, not the fill beneath those controls.
+            var bodyY = Math.Clamp(ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().WindowPadding.Y, start.Y, end.Y);
+            draw.PushClipRect(new Vector2(start.X, bodyY), end, true);
+            try { draw.AddRectFilled(start, end, fill, radius); }
+            finally { draw.PopClipRect(); }
+        }
+        else draw.AddRectFilled(start, end, fill, radius);
         var edge = look.Separator.WithAlpha(metalRim ? .86f : .52f).ToAbgr();
         DrawRim(start, end, edge, radius, MathF.Max(1, scale), MathF.Max(1, scale));
         if (metalRim)
