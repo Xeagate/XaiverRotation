@@ -26,6 +26,20 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private static readonly string[] MovementLabels = ["只走身位", "完整移動"];
     private static readonly string[] PositionValues = ["Any", "Flank", "Rear", "Front"];
     private static readonly string[] PositionLabels = ["不限", "側面", "背面", "正面"];
+    private static readonly (string Field, string Label)[] DisplayOptions =
+    [
+        ("EnableRadar", "啟用副本雷達"),
+        ("ShowDemo", "顯示測試雷達與提示"),
+        ("ShowMechanicTimers", "顯示機制順序與倒數"),
+        ("ShowGlobalHints", "顯示全隊機制提示"),
+        ("ShowPlayerHints", "顯示個人提示與警告"),
+        ("HintsInSeparateWindow", "提示另開視窗"),
+        ("ShowWaymarks", "顯示場地標記"),
+    ];
+    private readonly Dictionary<string, bool?> displayOptions = new(StringComparer.Ordinal);
+    private long displayRefreshAt;
+    private string? displayNotice;
+
     private readonly Dictionary<string, string> fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, float> drafts = new(StringComparer.Ordinal);
     private readonly XaiverDummyTerrainPreview terrainPreview = new();
@@ -43,7 +57,9 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         Size = new Vector2(460, 530);
         SizeCondition = ImGuiCond.FirstUseEver;
         refreshAt = 0;
-        notice = null;
+        notice = displayNotice = null;
+        displayRefreshAt = 0;
+        displayOptions.Clear();
         drafts.Clear();
         encounterPanel.Reset();
         terrainPreview.Reset();
@@ -56,6 +72,11 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         if (!ImGui.BeginTabBar("##XaiverBossModAiTabs")) return;
         try
         {
+            if (ImGui.BeginTabItem("雷達與提示"))
+            {
+                try { DrawNativeDisplay(); }
+                finally { ImGui.EndTabItem(); }
+            }
             if (ImGui.BeginTabItem("移動與身位"))
             {
                 try { DrawMovement(); }
@@ -68,6 +89,55 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             }
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawNativeDisplay()
+    {
+        if (!bossMod.Installed)
+        {
+            ImGui.TextWrapped("請先安裝並啟用 BossMod Reborn。此頁使用它的原生雷達與副本模組，不會另啟一份。");
+            return;
+        }
+
+        if (ImGui.Button("開啟 BossMod Reborn 原生設定"))
+            displayNotice = Plugin.TryOpenBossModNativeSettings()
+                ? "已送出開啟原生設定的指令。" : "找不到可用的 BossMod Reborn 設定指令。";
+        ImGui.TextDisabled("Xaiver 操作介面為繁中；原生視窗與原始機制提示的語言由 BossMod Reborn 決定。");
+
+        var now = Environment.TickCount64;
+        if (now >= displayRefreshAt)
+        {
+            displayRefreshAt = now + 700;
+            foreach (var (field, _) in DisplayOptions)
+                displayOptions[field] = bossMod.ReadDisplayOption(field);
+        }
+
+        ImGui.Separator();
+        ImGui.TextUnformatted("副本顯示設定");
+        foreach (var (field, label) in DisplayOptions)
+        {
+            var observed = displayOptions.GetValueOrDefault(field);
+            var next = observed ?? false;
+            ImGui.BeginDisabled(observed is null || Plugin.ClientState.IsPvP ||
+                field == "ShowDemo" && displayOptions.GetValueOrDefault("EnableRadar") != true);
+            try
+            {
+                if (ImGui.Checkbox($"{label}##BmrDisplay{field}", ref next))
+                {
+                    var saved = bossMod.TryWriteDisplayOption(field, next);
+                    displayNotice = saved ? $"已確認：{label}{(next ? "已開啟" : "已關閉")}。" :
+                        $"BossMod Reborn 未確認「{label}」的變更。";
+                    displayOptions[field] = bossMod.ReadDisplayOption(field);
+                    displayRefreshAt = 0;
+                }
+            }
+            finally { ImGui.EndDisabled(); }
+        }
+        ImGui.TextWrapped("非副本時可開啟測試雷達預覽。這一頁只調整顯示，不會開啟移動或代放技能。");
+        if (displayOptions.GetValueOrDefault("EnableRadar") is null)
+            ImGui.TextWrapped("無法讀取部分原生設定；請更新 BossMod Reborn，或從原生視窗操作。");
+        if (Plugin.ClientState.IsPvP) ImGui.TextDisabled("PvP 場景只顯示狀態，不更改設定。");
+        if (displayNotice is not null) ImGui.TextWrapped(displayNotice);
     }
 
     private void DrawMovement()

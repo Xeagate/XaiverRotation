@@ -121,6 +121,7 @@ internal static class XaiverBossModProviderReloadTests
         CheckPanelRearm(Require);
         CheckManualHoldThroughJobChange(Require);
         CheckRepeatRearGoal(Require);
+        CheckNativeDisplayControls(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
     }
 
@@ -151,6 +152,30 @@ internal static class XaiverBossModProviderReloadTests
         require(!bridge.StartFromPanel(3350) && Plugin.MovementCommands.SequenceEqual([true, true]),
             "The explicit Start must not bypass the movement-only guard.");
         Console.WriteLine("PASS: explicit BossMod start rearms an idle provider without frame restarts or bypassing guards.");
+    }
+
+    private static void CheckNativeDisplayControls(Action<bool, string> require)
+    {
+        Plugin.MovementCommands.Clear();
+        var provider = new Provider();
+        provider.Fields["EnableRadar"] = "True";
+        provider.Fields["ShowDemo"] = "False";
+        provider.Fields["AllowAutomaticActions"] = "True";
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        require(bridge.ReadDisplayOption("EnableRadar") == true, "The actual native radar state is shown.");
+        require(bridge.TryWriteDisplayOption("EnableRadar", false) && bridge.ReadDisplayOption("EnableRadar") == false,
+            "The write only succeeds when the new display setting can be read back.");
+        require(bridge.TryWriteDisplayOption("ShowDemo", true) && provider.Fields["ShowDemo"] == "True",
+            "The native demo can be enabled without starting native movement.");
+        require(!bridge.TryWriteDisplayOption("AllowAutomaticActions", false) &&
+            provider.Fields["AllowAutomaticActions"] == "True" && Plugin.MovementCommands.Count == 0,
+            "The display bridge cannot change combat settings or start AI.");
+        require(bridge.ReadDisplayOption("ShowWaymarks") == null && !bridge.TryWriteDisplayOption("ShowWaymarks", true),
+            "An older provider with no readable field must not receive a write.");
+        provider.Loaded = false;
+        require(bridge.ReadDisplayOption("EnableRadar") == null && !bridge.TryWriteDisplayOption("EnableRadar", true),
+            "An unloaded provider cannot be written.");
+        Console.WriteLine("PASS: native BossMod display controls verify the provider readback and preserve movement.");
     }
 
     private static void CheckRepeatRearGoal(Action<bool, string> require)

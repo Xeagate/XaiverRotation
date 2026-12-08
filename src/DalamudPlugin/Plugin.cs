@@ -208,6 +208,16 @@ public sealed class Plugin : IDalamudPlugin
         if (activeBossModAiWindow is { } window) window.IsOpen = true;
     }
 
+    internal static bool TryOpenBossModNativeSettings()
+    {
+        try
+        {
+            return activeBossModPosition?.Installed == true && CommandManager.Commands.ContainsKey("/bmr") &&
+                CommandManager.ProcessCommand("/bmr");
+        }
+        catch { return false; }
+    }
+
     internal static bool SendBossModAiCommand(string command)
     {
         if (ClientState.IsPvP || activeBossModPosition?.Installed != true ||

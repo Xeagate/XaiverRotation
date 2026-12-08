@@ -52,7 +52,8 @@ class BossModPositionTests(unittest.TestCase):
             self.assertIn(text, panel)
         self.assertIn('bossMod.TryWritePanelField(field, value)', panel)
         self.assertIn("Plugin.ClientState.IsPvP", panel)
-        self.assertLess(panel.index("DrawIndependentControls();"), panel.index("if (!bossMod.Installed)"))
+        movement_panel = panel.split("private void DrawMovement()", 1)[1].split("private static void DrawDummyGeometry()", 1)[0]
+        self.assertLess(movement_panel.index("DrawIndependentControls();"), movement_panel.index("if (!bossMod.Installed)"))
         self.assertIn("身位不符時允許循環使用真北", panel)
         self.assertIn("activeBossModPosition?.CanHandleMovement == true", plugin)
         self.assertNotIn("setPreset", (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text().split("internal void Offer(", 1)[1])

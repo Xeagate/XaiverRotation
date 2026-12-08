@@ -31,6 +31,34 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         "FollowTarget", "ForbidAIMovementMounted", "ForbidActions", "ManualTarget", "DisableObstacleMaps",
         "MaxDistanceToTarget", "MinDistance", "MaxDistanceToSlot", "PreferredDistance", "MoveDelay",
     };
+    private static readonly HashSet<string> DisplayFields = new(StringComparer.Ordinal)
+    {
+        "EnableRadar", "ShowDemo", "ShowMechanicTimers", "ShowGlobalHints",
+        "ShowPlayerHints", "HintsInSeparateWindow", "ShowWaymarks",
+    };
+
+    internal bool? ReadDisplayOption(string field)
+    {
+        if (!DisplayFields.Contains(field) || !Installed || !configuration.HasFunction) return null;
+        try
+        {
+            var values = configuration.InvokeFunc(["BossModuleConfig", field], false);
+            return values is { Count: 1 } && bool.TryParse(values[0], out var state) ? state : null;
+        }
+        catch { return null; }
+    }
+
+    internal bool TryWriteDisplayOption(string field, bool state)
+    {
+        if (ReadDisplayOption(field) is null) return false;
+        try
+        {
+            return configuration.InvokeFunc(["BossModuleConfig", field, state.ToString()], true) is { Count: 0 } &&
+                ReadDisplayOption(field) == state;
+        }
+        catch { return false; }
+    }
+
     private readonly ICallGateSubscriber<bool> navigation = pi.GetIpcSubscriber<bool>("BossMod.AI.IsNavigating");
     private readonly ICallGateSubscriber<Vector3, bool> isSafe =
         pi.GetIpcSubscriber<Vector3, bool>("BossMod.Hints.IsPositionSafe");
