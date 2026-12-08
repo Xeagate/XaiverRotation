@@ -422,7 +422,7 @@ internal sealed class SettingsWindow : Window
         {
             var look = SelectedLook;
             var fill = look.IsTactical
-                ? XaiverColor.Composite(look.Accent, look.SecondaryBackground, look.Fill.A)
+                ? XaiverSurfaceStyle.Composite(look.Accent, look.SecondaryBackground, look.Fill.A)
                 : look.Accent;
             ImGui.PushStyleColor(ImGuiCol.Button, fill.ToAbgr());
             ImGui.PushStyleColor(ImGuiCol.Text, (look.IsTactical ? look.Label : look.OnAccent).ToAbgr());
