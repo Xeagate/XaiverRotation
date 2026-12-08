@@ -7,6 +7,28 @@ internal static class XaiverCasterLivePolicyTests
 {
     internal static void Run()
     {
+        if (!XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1600, 0, 5) ||
+            !XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 800, 1, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1599, 0, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 799, 1, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(99, 1900, 0, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1600, 0, 4))
+            throw new Exception("BLM final Fire IV must require exactly one missing Soul and native-level affordable MP.");
+
+        if (!XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(.8f, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(4, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(0, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(float.NaN, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(1, float.NaN))
+            throw new Exception("RDM must only rescue Grand Impact with a valid imminent deadline.");
+        if (XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 2, 3, 500, 1.4f) ||
+            XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 0, 1, 0, 1.4f) ||
+            !XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 1, 3, 500, 1.4f) ||
+            !XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 2, 3, 2800, 1.4f) ||
+            XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 3, 3, 2800, 1.4f) ||
+            XaiverCasterLivePolicy.CanUseBlackAmplifier(false, 1, 3, 2800, 1.4f))
+            throw new Exception("BLM Amplifier wasted the last Polyglot slot or unnecessarily delayed an available slot.");
+
         var smn = XaiverSummonerQuickPolicy.Toggle(XaiverSummonerQuickOption.PreferGaruda |
             XaiverSummonerQuickOption.SpendResources, XaiverSummonerQuickOption.PreferIfrit);
         if (smn.HasFlag(XaiverSummonerQuickOption.PreferGaruda) ||

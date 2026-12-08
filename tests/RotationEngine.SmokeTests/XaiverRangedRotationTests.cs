@@ -180,6 +180,24 @@ internal static class XaiverRangedRotationTests
         if (XaiverRangedRotation.EvaluateDancer(true, true, false, true, false,
                 true, 80, 0, false, XaiverDancerAction.None, dancerReady, timing: urgent).Gcd != XaiverDancerAction.LastDance)
             throw new Exception("DNC let an expiring usable proc lose to generic Esprit spending.");
+        var tillanaOnly = new HashSet<XaiverDancerAction>
+            { XaiverDancerAction.Tillana, XaiverDancerAction.SingleCombo };
+        var expiringTillana = new XaiverDancerTiming(ProcSeconds: new Dictionary<XaiverDancerAction, double>
+            { [XaiverDancerAction.Tillana] = 0.8 });
+        XaiverDancerAction WithEsprit(XaiverDancerTiming? timing) =>
+            XaiverRangedRotation.EvaluateDancer(true, true, false, true, false, false, 80, 0, false,
+                XaiverDancerAction.None, tillanaOnly, timing: timing).Gcd;
+        if (WithEsprit(expiringTillana) != XaiverDancerAction.Tillana)
+            throw new Exception("DNC lost a confirmed expiring Tillana with neither Esprit spender ready.");
+        if (WithEsprit(null) != XaiverDancerAction.SingleCombo ||
+            WithEsprit(expiringTillana with { DevilmentExpected = true }) != XaiverDancerAction.SingleCombo)
+            throw new Exception("DNC must preserve normal Esprit timing and the intentional Devilment hold.");
+        tillanaOnly.Add(XaiverDancerAction.SaberDance);
+        if (WithEsprit(expiringTillana) != XaiverDancerAction.SaberDance)
+            throw new Exception("DNC should still spend Esprit first when Saber Dance is available.");
+        tillanaOnly.Add(XaiverDancerAction.DanceOfTheDawn);
+        if (WithEsprit(expiringTillana) != XaiverDancerAction.DanceOfTheDawn)
+            throw new Exception("DNC should still spend Esprit first when Dance of the Dawn is available.");
         var flourishOnly = new HashSet<XaiverDancerAction> { XaiverDancerAction.Flourish };
         if (XaiverRangedRotation.EvaluateDancer(true, true, false, false, true,
                 true, 0, 0, false, XaiverDancerAction.None, flourishOnly,

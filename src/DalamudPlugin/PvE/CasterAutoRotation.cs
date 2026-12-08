@@ -41,6 +41,7 @@ internal sealed class CasterAutoRotation : IRotation
     }
 
     private const ulong Self = 0xE000_0000;
+    private const uint BlackTriplecastStatus = 1211;
     private long pictoPullStartedAt = -1;
     private long pictoSwiftcastPendingUntil;
     private readonly Dictionary<string, uint> rows = new(StringComparer.Ordinal);
@@ -282,6 +283,8 @@ internal sealed class CasterAutoRotation : IRotation
                                     actor.Level is >= 12 and < 18 ? To("Fire") : default)
                                 : First(XaiverCasterLivePolicy.CanBridgeBlackFlareStar(mp, black.UmbralHearts, black.AstralSoulStacks)
                                         ? ReadyBlackFlare() : default,
+                                    XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(actor.Level, mp, black.UmbralHearts, black.AstralSoulStacks)
+                                        ? To("Fire IV") : default,
                                     mp <= 1900 ? To("Despair") : default, To("Fire IV"), To("Fire"));
                         // Firestarter also makes Fire III instant while already in Astral Fire.
                         // Don't replace a legal Fire-phase spell, but use the confirmed proc before
@@ -338,8 +341,9 @@ internal sealed class CasterAutoRotation : IRotation
                             black.InUmbralIce && !fireTransitionAvailable &&
                             XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
                             ? Around("Transpose") : default,
-                    !stationary ? Around("Triplecast") : default,
-                    black.PolyglotStacks < cap && black.IsEnochianActive ? Around("Amplifier") : default, Around("Ley Lines"));
+                    !stationary && !Own(BlackTriplecastStatus) ? Around("Triplecast") : default,
+                    XaiverCasterLivePolicy.CanUseBlackAmplifier(black.IsEnochianActive, black.PolyglotStacks, cap,
+                        black.EnochianTimer, recast - elapsed) ? Around("Amplifier") : default, Around("Ley Lines"));
                 break;
 
             case 27:
@@ -596,6 +600,14 @@ internal sealed class CasterAutoRotation : IRotation
                         redBlockedComboTarget = enemy;
                         redBlockedComboUntil = now + 1500;
                     }
+                    var grandSeconds = OwnTime(3877);
+                    var grand = actor.Level >= 96 && grandSeconds > 0 ? Exact("Grand Impact", joltRoots) : default;
+                    // An established melee/finisher sequence keeps ownership. Before starting
+                    // a new one, save a verified Grand Impact that cannot wait another GCD.
+                    if (!choice.Valid && comboStage is null && grand.Valid &&
+                        XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(grandSeconds,
+                            ActionManager.GetAdjustedRecastTime(ActionType.Action, grand.Row) / 1000f))
+                        choice = grand;
                     if (!choice.Valid && comboStage is null && !noRedMelee)
                     {
                         if (redMeleeArea && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana,
@@ -619,7 +631,6 @@ internal sealed class CasterAutoRotation : IRotation
                     {
                         var dualcast = Own(1249) || Own(167);
                         var acceleration = Own(1238);
-                        var grand = actor.Level >= 96 && Own(3877) ? Exact("Grand Impact", joltRoots) : default;
                         Spell Instant(Spell action) => action.Valid &&
                             XaiverCasterLivePolicy.CanSpendRedInstantSetup(dualcast, acceleration,
                                 ActionManager.GetAdjustedCastTime(ActionType.Action, action.Row)) ? action : default;

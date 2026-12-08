@@ -26,8 +26,8 @@ class RedMageQuickOptions(unittest.TestCase):
         red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
         self.assertIn('choice = Instant(RankedEnemy(areaRank, "Scatter"));', red)
         self.assertNotIn('areaRank is not null ? RankedEnemy(areaRank, "Scatter") : default', red)
-        self.assertLess(red.index('var thunder = Instant'), red.index('choice = grand'))
-        self.assertIn('Own(3877) ? Exact("Grand Impact"', red)
+        self.assertLess(red.index('var thunder = Instant'), red.index('if (!choice.Valid) choice = grand;'))
+        self.assertIn('grandSeconds > 0 ? Exact("Grand Impact"', red)
 
     def test_all_quick_controls_respect_live_policies(self):
         red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]

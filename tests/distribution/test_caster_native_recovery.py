@@ -94,3 +94,11 @@ class CasterNativeRecovery(unittest.TestCase):
         ready = self.caster.split("private unsafe Spell Ready(", 1)[1]
         self.assertLess(ready.index("Plugin.AllowsSkill(row, adjusted)"),
                         ready.index("ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true)"))
+
+    def test_expiring_grand_impact_precedes_starting_fresh_melee(self):
+        self.assertIn("XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(", self.rdm)
+        priority = self.rdm.index("XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(")
+        self.assertLess(self.rdm.index('if (comboStage is null || choice.Valid) redBlockedCombo = null;'), priority)
+        self.assertLess(priority, self.rdm.index('if (!choice.Valid && comboStage is null && !noRedMelee)'))
+        self.assertIn('!choice.Valid && comboStage is null && grand.Valid &&', self.rdm)
+        self.assertIn('OwnTime(3877)', self.rdm)

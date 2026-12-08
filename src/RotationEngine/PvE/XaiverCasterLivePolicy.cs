@@ -11,6 +11,21 @@ public static partial class XaiverCasterLivePolicy
     public static bool PreferBlackMana(int white, int black) =>
         white is >= 0 and <= 100 && black is >= 0 and <= 100 && black <= white;
 
+    public static bool ShouldRescueRedGrandImpact(float remaining, float nextGcd) =>
+        float.IsFinite(remaining) && remaining > 0 &&
+        float.IsFinite(nextGcd) && nextGcd is > 0 and <= 4 && remaining <= nextGcd + .15f;
+
+    public static bool CanUseBlackAmplifier(bool enochian, int stacks, int capacity, int enochianMs, float nextGcd)
+    {
+        if (!enochian || capacity is < 1 or > 3 || stacks < 0 || stacks >= capacity)
+            return false;
+        // With one space left, preserve it when the passive stack arrives
+        // before the next chance to spend a Polyglot on the GCD.
+        bool incomingTick = enochianMs is >= 0 and <= 30000 && float.IsFinite(nextGcd) &&
+            nextGcd is > 0 and <= 4 && enochianMs <= nextGcd * 1000 + 100;
+        return stacks < capacity - 1 || !incomingTick;
+    }
+
     public static bool CanBeginRedMelee(int white, int black, float targetDistance, bool area = false,
         bool swordplay = false, int level = 100, bool? extendedRange = null)
     {
@@ -73,6 +88,11 @@ public static partial class XaiverCasterLivePolicy
 
     public static bool CanRecoverCarbuncle(long absentMilliseconds, long sinceAcceptedSummonMilliseconds) =>
         absentMilliseconds >= 1000 && sinceAcceptedSummonMilliseconds >= 6000;
+
+    // A last affordable Fire IV completes the gauge, while Despair drains MP and grants no Soul.
+    public static bool CanFinishBlackSoulWithFireFour(int level, int mp, int hearts, int soul) =>
+        level == 100 && soul == 5 && hearts is >= 0 and <= 3 &&
+        mp <= 10000 && mp >= (hearts > 0 ? 800 : 1600);
 
     public static bool CanBridgeBlackFlareStar(int mp, int hearts, int soul)
     {
