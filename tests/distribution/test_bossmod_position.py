@@ -272,8 +272,8 @@ class BossModPositionTests(unittest.TestCase):
         plugin = (SRC / "Plugin.cs").read_text()
         self.assertLess(ui.index('ImGui.Button("Xaiver時間軸"'), ui.index('ImGui.Button("BossMod AI"'))
         self.assertLess(ui.index('ImGui.Button("BossMod AI"'), ui.index("DrawSidebarFooter();"))
-        self.assertIn("statusWindow.ToggleBossModAi = () => bossModAiWindow.Toggle();", plugin)
-        self.assertIn("if (activeBossModAiWindow is { } window) window.IsOpen = true;", plugin)
+        self.assertIn("statusWindow.ToggleBossModAi = bossModAiWindow.ToggleDisplay;", plugin)
+        self.assertIn("activeBossModAiWindow?.OpenMovement();", plugin)
 
 
     def test_positional_toggle_is_in_combat_overlay_and_not_duplicated_in_ai_panel(self):

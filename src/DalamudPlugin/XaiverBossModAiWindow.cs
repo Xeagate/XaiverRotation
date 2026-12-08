@@ -11,7 +11,7 @@ namespace Xaiver.Dalamud;
 
 /// <summary>Localized front end to public BossModReborn controls; no patches to the upstream windows.</summary>
 internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod, XaiverAppearance appearance, Configuration configuration, XaiverEncounterObservation observation)
-    : Window("BossModReborn AI 控制窗###XaiverBossModAi")
+    : Window("BossMod Reborn｜繁中控制窗###XaiverBossModAi")
 {
     private static readonly string[] Fields =
     [
@@ -49,8 +49,23 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private string presetInput = "";
     private string? notice;
     private Vector3? destination;
+    private enum Pane { None, Radar, Movement }
+    private Pane requestedPane;
     private bool connection;
     private XaiverBossModPositionBridge.EncounterHints encounter;
+
+    internal void ToggleDisplay()
+    {
+        if (IsOpen) { IsOpen = false; return; }
+        requestedPane = Pane.Radar;
+        IsOpen = true;
+    }
+
+    internal void OpenMovement()
+    {
+        requestedPane = Pane.Movement;
+        IsOpen = true;
+    }
 
     public override void OnOpen()
     {
@@ -72,13 +87,15 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         if (!ImGui.BeginTabBar("##XaiverBossModAiTabs")) return;
         try
         {
-            if (ImGui.BeginTabItem("雷達與提示"))
+            if (ImGui.BeginTabItem("雷達與提示", requestedPane == Pane.Radar ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             {
+                if (requestedPane == Pane.Radar) requestedPane = Pane.None;
                 try { DrawNativeDisplay(); }
                 finally { ImGui.EndTabItem(); }
             }
-            if (ImGui.BeginTabItem("移動與身位"))
+            if (ImGui.BeginTabItem("移動與身位", requestedPane == Pane.Movement ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             {
+                if (requestedPane == Pane.Movement) requestedPane = Pane.None;
                 try { DrawMovement(); }
                 finally { ImGui.EndTabItem(); }
             }
@@ -98,11 +115,6 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             ImGui.TextWrapped("請先安裝並啟用 BossMod Reborn。此頁使用它的原生雷達與副本模組，不會另啟一份。");
             return;
         }
-
-        if (ImGui.Button("開啟 BossMod Reborn 原生設定"))
-            displayNotice = Plugin.TryOpenBossModNativeSettings()
-                ? "已送出開啟原生設定的指令。" : "找不到可用的 BossMod Reborn 設定指令。";
-        ImGui.TextDisabled("Xaiver 操作介面為繁中；原生視窗與原始機制提示的語言由 BossMod Reborn 決定。");
 
         var now = Environment.TickCount64;
         if (now >= displayRefreshAt)
@@ -135,7 +147,14 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         }
         ImGui.TextWrapped("非副本時可開啟測試雷達預覽。這一頁只調整顯示，不會開啟移動或代放技能。");
         if (displayOptions.GetValueOrDefault("EnableRadar") is null)
-            ImGui.TextWrapped("無法讀取部分原生設定；請更新 BossMod Reborn，或從原生視窗操作。");
+            ImGui.TextWrapped("無法讀取部分原生設定。請確認 BossMod Reborn 已更新；必要時可用下方的相容性入口。");
+        if (ImGui.CollapsingHeader("相容性備援：原生設定"))
+        {
+            ImGui.TextWrapped("常用設定可直接在此使用。下方只供相容性備援，另外開啟的視窗與原始機制提示由 BossMod Reborn 決定語言。");
+            if (ImGui.Button("開啟 BossMod Reborn 原生設定"))
+                displayNotice = Plugin.TryOpenBossModNativeSettings()
+                    ? "已送出開啟原生設定的指令。" : "找不到可用的 BossMod Reborn 設定指令。";
+        }
         if (Plugin.ClientState.IsPvP) ImGui.TextDisabled("PvP 場景只顯示狀態，不更改設定。");
         if (displayNotice is not null) ImGui.TextWrapped(displayNotice);
     }

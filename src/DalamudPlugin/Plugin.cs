@@ -207,7 +207,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static string BossModPositionStatus => activeBossModPosition?.Status ?? "未連線";
     internal static void OpenBossModAiWindow()
     {
-        if (activeBossModAiWindow is { } window) window.IsOpen = true;
+        activeBossModAiWindow?.OpenMovement();
     }
 
     internal static bool TryOpenBossModNativeSettings()
@@ -390,7 +390,7 @@ public sealed class Plugin : IDalamudPlugin
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, Timeline, TimelinePlayback, autoRotation, Configuration, jobOpeners);
         statusWindow.ToggleTimeline = ToggleTimelineUi;
-        statusWindow.ToggleBossModAi = () => bossModAiWindow.Toggle();
+        statusWindow.ToggleBossModAi = bossModAiWindow.ToggleDisplay;
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
