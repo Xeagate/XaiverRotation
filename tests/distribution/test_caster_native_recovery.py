@@ -102,3 +102,17 @@ class CasterNativeRecovery(unittest.TestCase):
         self.assertLess(priority, self.rdm.index('if (!choice.Valid && comboStage is null && !noRedMelee)'))
         self.assertIn('!choice.Valid && comboStage is null && grand.Valid &&', self.rdm)
         self.assertIn('OwnTime(3877)', self.rdm)
+
+    def test_red_group_long_cast_is_available_when_no_faster_candidate_exists(self):
+        fallback = 'if (!choice.Valid && area && stationary && areaRank is not null)'
+        self.assertIn(fallback, self.rdm)
+        self.assertLess(self.rdm.index('RankedEnemy(joltRank, "Jolt")'), self.rdm.index(fallback))
+        self.assertIn('RankedEnemy(areaRank, "Scatter")', self.rdm.split(fallback, 1)[1])
+
+    def test_red_movement_fallback_uses_verified_enchanted_form_only(self):
+        marker = 'XaiverCasterLivePolicy.CanUseRedMovementReprise('
+        self.assertIn(marker, self.rdm)
+        self.assertIn('!choice.Valid && comboStage is null &&', self.rdm)
+        self.assertLess(self.rdm.index('if (!choice.Valid) choice = grand;'), self.rdm.index(marker))
+        self.assertIn('To("Reprise", "Enchanted Reprise")', self.rdm.split(marker, 1)[1])
+        self.assertIn('reprise is { Row: 16528, Name: "Enchanted Reprise" }', self.rdm)

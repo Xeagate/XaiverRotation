@@ -188,7 +188,10 @@ internal sealed class RangedLivePreview
                 ResonantSeconds: SelfSeconds(3862), EncoreSeconds: SelfSeconds(3863),
                 GcdSeconds: GcdPeriodSeconds(),
                 ClearHawksEye: options.Has(XaiverBardQuickOption.ClearHawksEye) && HasOwnStatus(3861),
-                SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak)));
+                SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak),
+                HawkSpenderAfterRecast: automatic && weave && options.Has(XaiverBardQuickOption.ClearHawksEye) &&
+                    HasOwnStatus(3861) && (CanClearHawkAfterRecast("Straight Shot", "Refulgent Arrow") ||
+                        area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite"))));
         var utility = automatic && weave ? FindBardUtility() : null;
         SetActions(labels.GetValueOrDefault(plan.Gcd), utility ?? labels.GetValueOrDefault(plan.OffGcd));
 
@@ -245,6 +248,21 @@ internal sealed class RangedLivePreview
             if (row == 0) return null;
             var milliseconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, row);
             return milliseconds is > 0 and <= 4000 ? milliseconds / 1000d : null;
+        }
+        bool CanClearHawkAfterRecast(string baseName, string learned)
+        {
+            foreach (var name in new[] { baseName, learned })
+            {
+                if (!actions.TryGetValue(name, out var row)) continue;
+                var adjusted = manager->GetAdjustedActionId(row);
+                if (adjusted != actions.GetValueOrDefault(baseName) && adjusted != actions.GetValueOrDefault(learned))
+                    continue;
+                if (adjusted != 0 && Plugin.AllowsSkill(row, adjusted) &&
+                    XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, target) &&
+                    manager->GetActionStatus(ActionType.Action, adjusted, target, false) == 0)
+                    return true;
+            }
+            return false;
         }
         bool rowsHaveBothBites() => (actions.ContainsKey("Venomous Bite") || actions.ContainsKey("Caustic Bite")) &&
                                     (actions.ContainsKey("Windbite") || actions.ContainsKey("Stormbite"));

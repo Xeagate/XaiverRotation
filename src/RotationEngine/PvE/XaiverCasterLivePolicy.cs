@@ -26,6 +26,10 @@ public static partial class XaiverCasterLivePolicy
         return stacks < capacity - 1 || !incomingTick;
     }
 
+    // Last-resort ranged instant only, after the faster and free choices have failed.
+    public static bool CanUseRedMovementReprise(int level, bool stationary, long movementMs, int white, int black) =>
+        level >= 76 && !stationary && movementMs >= 450 && white is >= 5 and <= 100 && black is >= 5 and <= 100;
+
     public static bool CanBeginRedMelee(int white, int black, float targetDistance, bool area = false,
         bool swordplay = false, int level = 100, bool? extendedRange = null)
     {

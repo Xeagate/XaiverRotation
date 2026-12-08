@@ -29,6 +29,15 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanUseBlackAmplifier(false, 1, 3, 2800, 1.4f))
             throw new Exception("BLM Amplifier wasted the last Polyglot slot or unnecessarily delayed an available slot.");
 
+        if (!XaiverCasterLivePolicy.CanUseRedMovementReprise(76, false, 450, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(75, false, 900, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(76, true, 900, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(76, false, 449, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(76, false, 900, 4, 10) ||
+            !XaiverCasterActionBindings.MatchesMorph(35, 16528, 112, "Enchanted Reprise") ||
+            XaiverCasterActionBindings.MatchesMorph(35, 16529, 112, "Enchanted Reprise"))
+            throw new Exception("RDM movement fallback must respect level, movement, gauge, and verified skill identity.");
+
         var smn = XaiverSummonerQuickPolicy.Toggle(XaiverSummonerQuickOption.PreferGaruda |
             XaiverSummonerQuickOption.SpendResources, XaiverSummonerQuickOption.PreferIfrit);
         if (smn.HasFlag(XaiverSummonerQuickOption.PreferGaruda) ||

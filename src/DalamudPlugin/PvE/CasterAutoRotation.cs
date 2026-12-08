@@ -649,6 +649,22 @@ internal sealed class CasterAutoRotation : IRotation
                         if (!choice.Valid)
                             choice = First(blackMana ? To("Verfire") : To("Verstone"),
                                 blackMana ? To("Verstone") : To("Verfire"), RankedEnemy(joltRank, "Jolt"));
+                        // When synced below the short group casts, or when the player
+                        // disabled those and Jolt, the learned long AoE remains legal.
+                        if (!choice.Valid && area && stationary && areaRank is not null)
+                        {
+                            var areaFallback = RankedEnemy(areaRank, "Scatter");
+                            if (areaFallback.Valid && XaiverOffensiveAoeGuard.SubmissionAllowed(areaFallback.Row, areaFallback.Target))
+                                choice = areaFallback;
+                        }
+                        if (!choice.Valid && comboStage is null &&
+                            XaiverCasterLivePolicy.CanUseRedMovementReprise(actor.Level, stationary, movementAge,
+                                red.WhiteMana, red.BlackMana))
+                        {
+                            var reprise = To("Reprise", "Enchanted Reprise");
+                            if (reprise is { Row: 16528, Name: "Enchanted Reprise" })
+                                choice = reprise;
+                        }
                     }
                 }
                 else

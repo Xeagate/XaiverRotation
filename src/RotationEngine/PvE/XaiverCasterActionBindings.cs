@@ -54,6 +54,7 @@ public static class XaiverCasterActionBindings
             (35, 7528, 112) => name == "Enchanted Zwerchhau",
             (35, 7529, 112) => name == "Enchanted Redoublement",
             (35, 7530, 112) => name == "Enchanted Moulinet",
+            (35, 16528, 112) => name == "Enchanted Reprise",
             (35, 16530, 112) => name == "Scorch",
             (35, 25858, 112) => name == "Resolution",
             (35, 37002, 112) => name == "Enchanted Moulinet Deux",

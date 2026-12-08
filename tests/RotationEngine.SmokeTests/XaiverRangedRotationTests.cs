@@ -207,6 +207,26 @@ internal static class XaiverRangedRotationTests
                 timing: new()).OffGcd != XaiverDancerAction.Flourish)
             throw new Exception("DNC either overwrote a Flourish proc or never released Flourish.");
 
+        var hawkPlan = new XaiverBardMaintenance(ClearHawksEye: true);
+        var barrageReady = new HashSet<XaiverBardAction>
+            { XaiverBardAction.Barrage, XaiverBardAction.SingleProc, XaiverBardAction.Sidewinder };
+        XaiverBardAction BardHawkWeave(bool area, XaiverBardMaintenance? state) =>
+            XaiverRangedRotation.EvaluateBard(true, true, area, false, true, false,
+                0, 0, false, barrageReady, state).OffGcd;
+        if (BardHawkWeave(false, hawkPlan) != XaiverBardAction.Sidewinder ||
+            BardHawkWeave(true, hawkPlan) != XaiverBardAction.Sidewinder ||
+            BardHawkWeave(false, null) != XaiverBardAction.Barrage)
+            throw new Exception("BRD with clear-Hawk enabled must preserve a ready Hawk proc before Barrage.");
+        barrageReady.Remove(XaiverBardAction.SingleProc);
+        if (BardHawkWeave(false, hawkPlan) != XaiverBardAction.Barrage)
+            throw new Exception("BRD should not hold Barrage for a Hawk proc with no legal spender.");
+        if (BardHawkWeave(false, hawkPlan with { HawkSpenderAfterRecast = true }) != XaiverBardAction.Sidewinder)
+            throw new Exception("BRD ignored a spender blocked only until the shared recast ends.");
+        barrageReady.Add(XaiverBardAction.AreaProc);
+        if (BardHawkWeave(true, hawkPlan) != XaiverBardAction.Sidewinder ||
+            BardHawkWeave(false, hawkPlan) != XaiverBardAction.Barrage)
+            throw new Exception("BRD must check spender availability in the active damage lane.");
+
         var songState = new XaiverBardMaintenance(SongRemainingSeconds: 10);
         var orderedBurst = new[] { XaiverBardAction.BattleVoice, XaiverBardAction.RadiantFinale,
             XaiverBardAction.RagingStrikes, XaiverBardAction.Barrage };

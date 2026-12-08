@@ -82,7 +82,9 @@ public static partial class XaiverRangedRotation
                 offGcd = XaiverBardAction.RadiantFinale;
             else if (ready.Contains(XaiverBardAction.RagingStrikes))
                 offGcd = XaiverBardAction.RagingStrikes;
-            else if (ready.Contains(XaiverBardAction.Barrage))
+            else if (ready.Contains(XaiverBardAction.Barrage) &&
+                !(maintenance?.ClearHawksEye == true && (maintenance.HawkSpenderAfterRecast ||
+                    SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc) != XaiverBardAction.None)))
                 offGcd = XaiverBardAction.Barrage;
             else if (pitchReady && repertoire == 3)
                 offGcd = XaiverBardAction.PitchPerfect;
