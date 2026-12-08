@@ -589,8 +589,8 @@ public sealed class Plugin : IDalamudPlugin
         {
             // Metal surfaces paint their own paired rim; omit the native frame edge.
             ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
-            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, MathF.Min(10, look.RadiusMedium) * appearance.Scale);
-            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, MathF.Min(10, look.RadiusMedium) * appearance.Scale);
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, System.MathF.Min(10, look.RadiusMedium) * appearance.Scale);
+            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, System.MathF.Min(10, look.RadiusMedium) * appearance.Scale);
             ImGui.PushStyleVar(ImGuiStyleVar.PopupBorderSize, 1f);
         }
         var colorCount = 0;
