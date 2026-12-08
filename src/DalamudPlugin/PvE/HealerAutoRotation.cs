@@ -286,32 +286,20 @@ internal sealed class HealerAutoRotation : IRotation
             : float.PositiveInfinity;
         var hasEnemy = enemy is not null && float.IsFinite(distance);
         var canDamage = hasEnemy && distance <= 25;
-        bool CountSelfArea(IBattleNpc reference, float radius)
-        {
-            if (!area || !canDamage || reference.GameObjectId == 0 || !XaiverPveTarget.IsAttackable(reference)) return false;
-            var xy = new Vector2(actor.Position.X, actor.Position.Z);
-            var verified = XaiverHealerLivePolicy.InSelfAreaDamageRange(distance, radius) ? 1 : 0;
-            foreach (var entry in Plugin.ObjectTable)
-            {
-                if (entry is not IBattleNpc { IsTargetable: true, CurrentHp: > 0, GameObjectId: not 0 } candidate ||
-                    candidate.GameObjectId == reference.GameObjectId)
-                    continue;
-                var d = Vector2.Distance(xy, new(candidate.Position.X, candidate.Position.Z));
-                if (!XaiverHealerLivePolicy.InSelfAreaDamageRange(XaiverHealerLivePolicy.AreaDamageEdge(d, candidate.HitboxRadius), radius) ||
-                    !XaiverTargetSelector.CanContinueAuto(actor, candidate))
-                    continue;
-                if (XaiverHealerLivePolicy.MultipleTargetsForAreaDamage(area, ++verified)) return true;
-            }
-            // Self-centered spells use the selected hostile as the attack anchor; do not cast
-            // just because a different cluster happens to be standing near the player.
-            return false;
-        }
-        // Gravity is centered on the target and both rows have the same 8-yalm
-        // footprint. Pick its group lane using the same rule as final submission.
+        // Select the group lane with the same conservative shape and combat
+        // cohort used at submission, so a rejected AoE cannot consume our best
+        // candidate every frame. Self-centered damage still needs a local anchor.
         var areaDamage = gcd && need.Target == 0 && area && canDamage && enemy is { } areaAnchor &&
+            XaiverPveTarget.IsAttackable(areaAnchor) &&
             (job == 33
                 ? XaiverOffensiveAoeGuard.CandidateAllowed(3615)
-                : distance <= (job == 24 ? 8 : 5) && CountSelfArea(areaAnchor, job == 24 ? 8 : 5));
+                : job switch
+                {
+                    24 => distance <= 8 && XaiverOffensiveAoeGuard.CandidateAllowed(139),
+                    28 => distance <= 5 && XaiverOffensiveAoeGuard.CandidateAllowed(16539),
+                    40 => distance <= 5 && XaiverOffensiveAoeGuard.CandidateAllowed(24297),
+                    _ => false,
+                });
         Spell Ready(string name, ulong target, params string[] upgrades) => Resolve(manager, target, name, upgrades, stationary);
         Spell First(params Spell[] xs) => xs.FirstOrDefault(x => x.Valid);
         Spell Enemy(string name, params string[] upgrades) => canDamage ? Ready(name,to,upgrades) : default;

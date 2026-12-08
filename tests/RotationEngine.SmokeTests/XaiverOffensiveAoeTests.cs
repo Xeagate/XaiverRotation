@@ -33,6 +33,20 @@ internal static class XaiverOffensiveAoeTests
         Expect(XaiverOffensiveAoePolicy.SamuraiAreaRoute(85,
             row => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies)), "three in both Samurai shapes");
         Expect(!XaiverOffensiveAoePolicy.Allows(86, Vector2.Zero, aim, outsideLine), "line half-width");
+        // A third large enemy can have its edge inside while its center
+        // remains outside the shared guard. Do not enter an unsendable group lane.
+        foreach (var (row, radius) in new (uint, float)[] { (139, 8), (25860, 8), (16539, 5), (25866, 5), (24297, 5), (24315, 5), (37032, 5) })
+        {
+            var thirdCenter = radius + 1;
+            XaiverAoeEnemy[] edgePack = [new(1, new(2, 0)), new(2, new(3, 0)), new(3, new(thirdCenter, 0))];
+            Expect(XaiverHealerLivePolicy.AreaDamageEdge(thirdCenter, 2) < radius &&
+                !XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, edgePack),
+                "A nearby edge alone must not open the self AoE lane and starve the single-target fallback");
+            edgePack[2] = new(3, new(radius, 0));
+            Expect(XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, edgePack),
+                "Three confirmed centers at or inside the radius preserve the AoE lane");
+        }
+
         // Gravity is centered around the selected enemy, not around the caster.
         var gravityAim = new Vector2(12, 0);
         XaiverAoeEnemy[] gravityPack = [new(1, gravityAim), new(2, new(18, 0)), new(3, new(12, 7.9f))];
