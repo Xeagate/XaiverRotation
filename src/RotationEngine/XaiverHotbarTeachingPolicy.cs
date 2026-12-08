@@ -82,6 +82,11 @@ public static class XaiverHotbarTeachingPolicy
     }
 
     public readonly record struct GlassPalette(uint Tint, uint InnerRim, uint Sheen);
+    public readonly record struct HighlightLayers(uint Outline, GlassPalette Effects);
+
+    public static HighlightLayers Layers(uint abgr, bool outline, bool effects, XaiverTeachingEffect effect, long now) =>
+        new(outline ? SafeColor(abgr) : 0, effects ? EffectColors(abgr, true, effect, now) : default);
+
 
     public static GlassPalette GlassColors(uint abgr)
     {

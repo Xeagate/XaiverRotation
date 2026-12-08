@@ -1113,7 +1113,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
                 !ClientState.IsPvP && ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness,
-                Configuration.TeachingEffectsEnabled, Configuration.TeachingEffect);
+                Configuration.TeachingOutlineEnabled, Configuration.TeachingEffectsEnabled, Configuration.TeachingEffect);
         }
         catch (System.Exception ex)
         {

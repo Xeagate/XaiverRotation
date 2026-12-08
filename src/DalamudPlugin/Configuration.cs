@@ -69,6 +69,7 @@ public sealed class Configuration : IPluginConfiguration
     public bool VnavPositionalFallback { get; set; }
     public bool TeachingHotbarEnabled { get; set; }
     public uint TeachingHighlightColor { get; set; } = XaiverHotbarTeachingPolicy.DefaultColor;
+    public bool TeachingOutlineEnabled { get; set; } = true;
     public bool TeachingEffectsEnabled { get; set; } = true;
     public XaiverTeachingEffect TeachingEffect { get; set; } = XaiverTeachingEffect.Glass;
     public float TeachingHighlightThickness { get; set; } = XaiverHotbarTeachingPolicy.DefaultBorderMultiplier;

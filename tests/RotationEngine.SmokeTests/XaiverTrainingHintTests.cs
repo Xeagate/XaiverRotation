@@ -77,6 +77,17 @@ internal static class XaiverTrainingHintTests
                 XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Spectrum, 1600))
             throw new Exception("Teaching effects must honor the separate off switch, preserve a legible outline, and animate smoothly.");
 
+        foreach (var outline in new[] { false, true })
+        foreach (var effects in new[] { false, true })
+        {
+            var layers = XaiverHotbarTeachingPolicy.Layers(tint, outline, effects, XaiverTeachingEffect.Spectrum, 1000);
+            if (layers.Outline != (outline ? tint : 0u) ||
+                (effects ? layers.Effects.Tint == 0 || layers.Effects.Sheen == 0 : layers.Effects != default))
+                throw new Exception("All four toggle combinations must keep base outline and animation genuinely independent.");
+            if (layers.Outline != XaiverHotbarTeachingPolicy.Layers(tint, outline, effects, XaiverTeachingEffect.Gold, 2200).Outline)
+                throw new Exception("Switching effects mode or phase must never change a separate base outline.");
+        }
+
         if (!XaiverActionCadence.WaitingForConfirmation(25, 24, 100) ||
             XaiverActionCadence.WaitingForConfirmation(25, 25, 64) ||
             XaiverActionCadence.WaitingForConfirmation(25, 24, 120) ||

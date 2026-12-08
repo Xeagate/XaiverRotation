@@ -42,7 +42,7 @@ internal static class XaiverTeachingHotbars
     internal static void ClearPresses() => Presses.Clear();
 
     internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness,
-        bool effects, XaiverTeachingEffect effect)
+        bool outline, bool effects, XaiverTeachingEffect effect)
     {
         Span<uint> pulses = stackalloc uint[MaximumPressBursts];
         var pulseCount = 0;
@@ -56,6 +56,7 @@ internal static class XaiverTeachingHotbars
             if (press.Left <= 1) Presses.RemoveAt(i);
             else Presses[i] = press with { Left = press.Left - 1, Next = now + Random.Shared.Next(100, 201) };
         }
+        if (!outline && !effects) row = 0;
         if (row == 0 && pulseCount == 0) return;
         var native = NativeFramework.Instance();
         var ui = native == null ? null : native->GetUIModule();
@@ -63,7 +64,7 @@ internal static class XaiverTeachingHotbars
         var actions = ActionManager.Instance();
         if (contents == null || actions == null) return;
 
-        var glass = XaiverHotbarTeachingPolicy.EffectColors(abgr, effects, effect, now);
+        var layers = XaiverHotbarTeachingPolicy.Layers(abgr, outline, effects, effect, now);
         var draw = ImGui.GetForegroundDrawList();
         foreach (var bar in Bars)
         {
@@ -119,17 +120,26 @@ internal static class XaiverTeachingHotbars
                         max = min + new Vector2(node->Width * scale, node->Height * scale);
                     }
                 }
-                if (!XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var border, thickness)) continue;
-                // Transparent body, thin inner refraction and a small top-edge reflection.
-                // They stay inside the fitted native frame and leave the centre icon untouched.
-                draw.AddRect(border.Min, border.Max, glass.Tint, border.Radius, ImDrawFlags.None, border.Width);
-                if (!effects) continue;
-                var rimWidth = MathF.Min(1.05f, border.Width * .27f);
-                var inset = new Vector2((border.Width - rimWidth) / 2);
-                draw.AddRect(border.Min + inset, border.Max - inset, glass.InnerRim,
-                    MathF.Max(0, border.Radius - inset.X), ImDrawFlags.None, rimWidth);
-                var start = border.Min + new Vector2(border.Radius + rimWidth, -inset.Y);
-                var end = new Vector2(border.Min.X + (border.Max.X - border.Min.X) * .63f, start.Y);
+                if (layers.Outline != 0 && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var outlineFrame, thickness))
+                    draw.AddRect(outlineFrame.Min, outlineFrame.Max, layers.Outline, outlineFrame.Radius, ImDrawFlags.None, outlineFrame.Width);
+                if (!effects || !XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var effectFrame)) continue;
+
+                // Effect geometry is its own inset layer, so the outline width and toggle do not control it.
+                var glass = layers.Effects;
+                var inset = new Vector2(MathF.Max(1.25f, effectFrame.Width * .55f));
+                var edgeMin = effectFrame.Min + inset;
+                var edgeMax = effectFrame.Max - inset;
+                if (edgeMax.X <= edgeMin.X + 3 || edgeMax.Y <= edgeMin.Y + 3) continue;
+                var radius = MathF.Max(0, effectFrame.Radius - inset.X);
+                var effectWidth = MathF.Min(2.0f, effectFrame.Width);
+                draw.AddRect(edgeMin, edgeMax, glass.Tint, radius, ImDrawFlags.None, effectWidth);
+                var rimWidth = MathF.Min(1.05f, effectWidth * .55f);
+                var rimInset = new Vector2(effectWidth);
+                if (edgeMax.X - edgeMin.X > 2 * effectWidth + 2 && edgeMax.Y - edgeMin.Y > 2 * effectWidth + 2)
+                    draw.AddRect(edgeMin + rimInset, edgeMax - rimInset, glass.InnerRim,
+                        MathF.Max(0, radius - rimInset.X), ImDrawFlags.None, rimWidth);
+                var start = edgeMin + new Vector2(radius + rimWidth, 0);
+                var end = new Vector2(edgeMin.X + (edgeMax.X - edgeMin.X) * .63f, start.Y);
                 if (end.X > start.X + 1)
                     draw.AddLine(start, end, glass.Sheen, rimWidth);
             }

@@ -654,14 +654,21 @@ internal sealed class StatusWindow : Window
     private void DrawTeachingSettings()
     {
         var enabled = configuration.TeachingHotbarEnabled;
-        if (ImGui.Checkbox("教學模式：高亮下一招", ref enabled))
+        if (ImGui.Checkbox("教學模式：提示下一招", ref enabled))
         {
             configuration.TeachingHotbarEnabled = enabled;
             Plugin.TeachingSuggestion.Clear();
             configuration.Save();
         }
-        ImGui.TextWrapped("在 PvE 選取敵人後，開戰前就會高亮第一招；純手打、自動或手動選敵時，也會接著提示。這個開關只管顯示，不影響循環是否代按。");
+        ImGui.TextWrapped("在 PvE 選取敵人後，可以提示下一招。下方兩個開關只決定怎麼顯示，不影響循環是否代按。");
 
+        var outline = configuration.TeachingOutlineEnabled;
+        if (ImGui.Checkbox("基本高亮框##XaiverTeachingOutline", ref outline))
+        {
+            configuration.TeachingOutlineEnabled = outline;
+            configuration.Save();
+        }
+        ImGui.SameLine();
         var effects = configuration.TeachingEffectsEnabled;
         if (ImGui.Checkbox($"高亮特效：{(effects ? "開" : "關")}###XaiverTeachingEffects", ref effects))
         {
@@ -669,14 +676,12 @@ internal sealed class StatusWindow : Window
             configuration.Save();
         }
         var effect = (int)XaiverHotbarTeachingPolicy.NormalizeEffect(configuration.TeachingEffect);
-        ImGui.BeginDisabled(!effects);
         if (ImGui.Combo("特效模式##XaiverTeaching", ref effect, TeachingEffectLabels, TeachingEffectLabels.Length))
         {
             configuration.TeachingEffect = XaiverHotbarTeachingPolicy.NormalizeEffect((XaiverTeachingEffect)effect);
             configuration.Save();
         }
-        ImGui.EndDisabled();
-        ImGui.TextWrapped("關閉特效仍保留基本高亮框；幻彩與琥珀使用各自配色，其餘沿用下方顏色。");
+        ImGui.TextWrapped("基本高亮框和特效可各自開關。關閉特效時仍可選模式；重新開啟後套用已選模式。");
 
         var color = ImGui.ColorConvertU32ToFloat4(XaiverHotbarTeachingPolicy.SafeColor(configuration.TeachingHighlightColor));
         if (ImGui.ColorEdit4("高亮顏色##XaiverTeaching", ref color, ImGuiColorEditFlags.AlphaBar))
