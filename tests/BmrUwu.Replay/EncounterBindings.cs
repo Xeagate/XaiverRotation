@@ -129,6 +129,7 @@ namespace BossMod
         public ReplayShapeDistance Distance(Vector2 origin, float rotation) => new(this, origin, rotation);
     }
     internal sealed record AOEShapeCircle(float Radius) : AOEShape;
+    internal sealed record AOEShapeRect(float LengthFront, float HalfWidth) : AOEShape;
     internal sealed record AOEShapeDonut(float InnerRadius, float OuterRadius) : AOEShape;
     internal record struct AOEInstance(AOEShape Shape, Vector2 Origin, float Rotation, DateTime Activation)
     {

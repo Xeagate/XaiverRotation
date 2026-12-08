@@ -4,13 +4,13 @@
 
 | 優先 | 副本 | CFC | 上游模組 | Xaiver 狀態 |
 | --- | --- | ---: | --- | --- |
-| 1 | 絕神兵 | 539 | Stormblood/Ultimate/UWU，Verified | 離線回放 5 階段切換與重置；迦樓羅部分已發生讀條可提示，完整機制、時間軸及路線未移植 |
-| 2 | 絕亞歷山大 | 694 | Shadowbringers/Ultimate/TEA，Verified | 核對來源，未移植 |
-| 3 | 絕巴哈姆特 | 280 | Stormblood/Ultimate/UCOB，Verified | 核對來源，未移植 |
-| 4 | 絕伊甸 | 1006 | Dawntrail/Ultimate/FRU，Verified | 核對來源，未移植 |
-| 5 | 絕龍詩 | 788 | Endwalker/Ultimate/DSW1、DSW2，均 Verified | 兩份模組共用副本 ID，必須驗證兩者及中繼，不可只載入其一 |
-| 6 | 絕歐米茄 | 908 | Endwalker/Ultimate/TOP，Verified | 核對來源，未移植 |
-| 7 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | 核對來源；需逐階段驗證上游覆蓋，不沿用其他難度資料 |
+| 1 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | P3 Thunder III、P4 Edge of Death 原版讀條回放已通過，未整合 |
+| 2 | 絕巴哈姆特 | 280 | Stormblood/Ultimate/UCOB，Verified | P3 Quickmarch Trio 三種俯衝原版讀條回放已通過，未整合 |
+| 3 | 絕神兵 | 539 | Stormblood/Ultimate/UWU，Verified | 離線回放 5 階段切換與重置；迦樓羅部分已發生讀條可提示，完整機制、時間軸及路線未移植 |
+| 4 | 絕亞歷山大 | 694 | Shadowbringers/Ultimate/TEA，Verified | 核對來源，未移植 |
+| 5 | 絕伊甸 | 1006 | Dawntrail/Ultimate/FRU，Verified | 核對來源，未移植 |
+| 6 | 絕龍詩 | 788 | Endwalker/Ultimate/DSW1、DSW2，均 Verified | 兩份模組共用副本 ID，必須驗證兩者及中繼，不可只載入其一 |
+| 7 | 絕歐米茄 | 908 | Endwalker/Ultimate/TOP，Verified | 核對來源，未移植 |
 
 第一版絕神兵回放只吃明確戰鬥快照；不猜讀取中斷、跳過的階段、缺失角色或中途進場狀態。完整條件包含所有階段、機制提示、時間軸、既有路線功能、轉階／團滅／重進、移除 BMR 與 vnavmesh 的依賴，再以 Windows 國際服確認。開發分支不會改正式衛月更新來源，也不代表支援已完成。
 
@@ -41,3 +41,12 @@
 第一階段 `P1Friction` 與原版 `StackWithCastTargets`／`CastStackSpread` 已納入隔離回放。共用類別只調整可見性，來源為釘住版 `BossMod/Components/StackSpread.cs`（整檔 SHA256：`dfa026fe59432c1e35d1344ef6fe3f00415447f9d5e16838a9bccbcec5531058`）。已驗證真實讀條目標資料進入及結束、護罩生成後才給站位提示、被點名者的範圍與期限，以及護罩消失後撤回提示。一般隊員只驗證交給上游共用邏輯的分支，隔離宿主未實作完整 `UniformStackSpread`、隊伍尋路或遊戲時間軸。
 
 原版 `Mesohigh` 基底及 `P1Mesohigh` 同步納入隔離回放，來源為釘住版 `P1Mesohigh.cs`（整檔 SHA256：`5fde64038f490b1648f0c3051d3a82eba867ebb4ae697fa1edfef2a704bcc042`）。驗證兩隻姐妹的東西分工、兩層 Thermal Low 的坦克、指定 DPS 與缺位備援、首次牽線的 5.1 秒時點，以及重建元件不帶入先前計時。只驗證提示與範圍描述，未接入遊戲移動、時間軸或同檔 `P4Mesohigh`。
+
+
+## 優先適配：絕妖星亂舞，再絕巴哈
+
+保留絕神兵既有測試。釘住版的 DMU 定義 P1–P5，但上游仍在 TODO 明列 P5 待完成；不能以複製模組視為整場完成。UCOB 定義雙塔尼亞（含三個血量區段）、奈爾、巴哈姆特與小怪，以及金巴哈；上游 Verified 不是本專案驗收結果。
+
+本輪以相同隔離宿主編譯原版原始碼，採用已移植的共用 SimpleAOEs。DMU 取自 Phase3.cs 的 ThunderIII、Phase4.cs 的 EdgeOfDeath；UCOB 取自 P3QuickmarchTrio.cs 的 P3TwistingDive、P3LunarDive 和 P3MegaflareDive。兩份 enum 檔、類別宣告與 BSD 授權保留上游內容。每個用例驗證忽略不相符技能、保留原本的範圍以及觀測到的落點／角度／完成時間、重疊區域依施法者獨立清理、重建元件清空狀態。
+
+這是五個已觀測讀條的離線元件，不是接好副本階段、完整機制、時間軸、提示畫面或安全路線。尚未接遊戲、未在 Windows 國際服實測、未上架。下一步先補絕妖星亂舞 P1 狀態與機制依賴，再拓展絕巴哈雙塔尼亞起手及轉階。兩者均未達整場驗收。

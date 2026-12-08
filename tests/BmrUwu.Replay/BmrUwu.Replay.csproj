@@ -17,5 +17,9 @@
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1Friction.cs" Link="Upstream/P1Friction.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/StackWithCastTargets.cs" Link="Upstream/StackWithCastTargets.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UWU/P1Mesohigh.cs" Link="Upstream/P1Mesohigh.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/DMU/DMUEnums.cs" Link="Upstream/DMU/DMUEnums.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/DMU/ObservedCastAOEs.cs" Link="Upstream/DMU/ObservedCastAOEs.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UCOB/UCOBEnums.cs" Link="Upstream/UCOB/UCOBEnums.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/UCOB/ObservedCastAOEs.cs" Link="Upstream/UCOB/ObservedCastAOEs.cs" />
   </ItemGroup>
 </Project>
