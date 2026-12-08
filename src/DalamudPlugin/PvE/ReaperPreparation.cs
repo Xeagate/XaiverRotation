@@ -18,21 +18,17 @@ internal sealed class ReaperPreparation
         !Plugin.Transitioning && !Plugin.ViewingCutscene &&
         Plugin.MeleeQuickOptions(XaiverReaperSoulsowReset.Job).Has(XaiverMeleeQuickOption.SoulsowReset);
 
-    internal void Observe(IPlayerCharacter? actor, bool controlsVisible, bool armed, bool wiped, long now)
+    internal void Observe(IPlayerCharacter? actor, bool controlsVisible, bool wiped, long now)
     {
         var allowed = Enabled(actor, controlsVisible);
-        reset.Observe(actor?.GameObjectId ?? 0, Plugin.ClientState.TerritoryType, allowed, armed,
-            actor is { CurrentHp: > 0 } && !Plugin.Condition[ConditionFlag.Unconscious],
-            Plugin.Condition[ConditionFlag.InCombat], wiped, now);
-        if (wiped) nextPoll = now + 350;
-        else if (!allowed) nextPoll = 0;
+        reset.Observe(actor?.GameObjectId ?? 0, Plugin.ClientState.TerritoryType, allowed, wiped, now);
+        if (!allowed) nextPoll = 0;
     }
 
     internal unsafe void TryPrepare(bool controlsVisible, long now)
     {
         if (now < nextPoll || Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor ||
-            !Enabled(actor, controlsVisible) || !reset.Pending(actor.GameObjectId, Plugin.ClientState.TerritoryType, now) ||
-            actor.Level < XaiverReaperSoulsowReset.UnlockLevel || actor.IsCasting ||
+            !Enabled(actor, controlsVisible) || actor.IsCasting ||
             Plugin.Condition[ConditionFlag.InCombat] || Plugin.Condition[ConditionFlag.Unconscious] ||
             Plugin.TimelineExecutor.Active || Plugin.TimelinePlayback.IsArmed ||
             XaiverTimelineExecutor.ReadCountdown() is <= 3000)
@@ -40,19 +36,24 @@ internal sealed class ReaperPreparation
 
         nextPoll = now + 180;
         const uint row = XaiverReaperSoulsowReset.Action;
+        var hasSoulsow = false;
+        // Read the player's own status list; the indefinite buff does not need a positive timer.
         foreach (var status in actor.StatusList)
             if (status.StatusId == XaiverReaperSoulsowReset.Status)
             {
-                reset.Complete();
-                return;
+                hasSoulsow = true;
+                break;
             }
+        if (!reset.CanPrepare(actor.GameObjectId, Plugin.ClientState.TerritoryType, actor.Level,
+                alive: true, inCombat: false, hasSoulsow, now)) return;
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
         if (!sheet.TryGetRow(row, out var action) || action.IsPvP || !action.CanTargetSelf ||
             action.CanTargetHostile || action.TargetArea || XaiverLocalActionRows.Key(action) != "Soulsow")
             return;
 
         var manager = ActionManager.Instance();
-        if (manager == null || manager->ActionQueued || !float.IsFinite(manager->AnimationLock) ||
+        if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
+            !float.IsFinite(manager->AnimationLock) ||
             manager->AnimationLock != 0 || manager->GetAdjustedActionId(row) != row ||
             !Plugin.AllowsSkill(row, automaticBurst: false) || manager->IsRecastTimerActive(ActionType.Action, row) ||
             manager->GetActionStatus(ActionType.Action, row, Self) != 0 ||
@@ -61,7 +62,7 @@ internal sealed class ReaperPreparation
 
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, row, Self), row))
             return;
-        reset.Complete();
+        reset.Accepted(now);
         Plugin.Trace.Accepted(row, "Soulsow", now);
     }
 }

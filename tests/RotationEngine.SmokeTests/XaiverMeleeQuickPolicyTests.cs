@@ -104,22 +104,21 @@ internal static class XaiverMeleeQuickPolicyTests
             throw new Exception("Monk can only charge a verified self action in a genuinely empty PvE weaponskill window, below five stacks.");
 
         var soulsow = new XaiverReaperSoulsowReset();
-        soulsow.Observe(7, 99, true, true, true, false, false, 100);
-        if (soulsow.Pending(7, 99, 100)) throw new Exception("Waiting before the first pull is not a reset.");
-        soulsow.Observe(7, 99, true, true, true, true, false, 200);
-        soulsow.Observe(7, 99, true, true, true, false, false, 400);
-        if (!soulsow.Pending(7, 99, 400) || soulsow.Pending(7, 77, 400) || soulsow.Pending(8, 99, 400))
-            throw new Exception("A normal combat reset should arm only the same actor and territory.");
-        soulsow.Complete();
-        if (soulsow.Pending(7, 99, 401)) throw new Exception("Soulsow must be one shot.");
-        soulsow.Observe(7, 99, true, true, true, true, false, 500);
-        soulsow.Observe(7, 99, true, true, false, false, false, 600);
-        soulsow.Observe(7, 99, true, false, false, false, false, 700);
-        soulsow.Observe(7, 99, true, false, false, false, true, 900);
-        if (!soulsow.Pending(7, 99, 1000) || soulsow.Pending(7, 99, 31_000))
-            throw new Exception("A verified wipe re-arms narrowly even if the controller stopped on death.");
-        soulsow.Observe(7, 99, false, false, true, false, false, 1001);
-        if (soulsow.Pending(7, 99, 1001)) throw new Exception("Disabling the feature cancels it immediately.");
+        bool Prepare(long now, bool buff = false, int level = 82, bool combat = false, bool alive = true,
+            ulong actor = 7, uint territory = 99) => soulsow.CanPrepare(actor, territory, level, alive, combat, buff, now);
+        soulsow.Observe(7, 99, true, false, 100);
+        if (!Prepare(100) || Prepare(100, buff: true) || Prepare(100, level: 81) || Prepare(100, combat: true) ||
+            Prepare(100, alive: false) || Prepare(100, actor: 8) || Prepare(100, territory: 77))
+            throw new Exception("An enabled missing-buff Soulsow can prepare before the first pull, only for a verified living Reaper.");
+        soulsow.Accepted(110);
+        if (Prepare(500) || Prepare(1609) || !Prepare(1610) || Prepare(1700, buff: true))
+            throw new Exception("Do not spam casts while waiting for the self status or while it is active.");
+        soulsow.Observe(7, 99, true, true, 2000);
+        if (Prepare(2100) || !Prepare(2350))
+            throw new Exception("Wipe preparation waits briefly and can recover once confirmed out of combat.");
+        soulsow.Observe(7, 99, false, false, 2450);
+        if (Prepare(2500))
+            throw new Exception("Disabling the feature cancels it immediately.");
 
         settings[22] = NoDash | Stardiver;
         if (XaiverMeleeQuickPolicy.Selected(22, settings) != (NoDash | Stardiver))

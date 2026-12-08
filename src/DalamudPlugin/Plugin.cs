@@ -647,10 +647,13 @@ public sealed class Plugin : IDalamudPlugin
         var now = System.Environment.TickCount64;
         bossModObservationAllowed = false;
         if (Configuration.TeachingHotbarEnabled) TeachingSuggestion.BeginFrame();
-        try { UpdateRuntime(now); }
+        try
+        {
+            UpdateRuntime(now);
+            reaperPreparation.TryPrepare(RotationControlsVisible || actionTimeline.IsOpen || jobCombatOptionsWindow.IsOpen, now);
+        }
         finally
         {
-            reaperPreparation.TryPrepare(RotationControlsVisible || actionTimeline.IsOpen || jobCombatOptionsWindow.IsOpen, now);
             UpdatePositionalDisplayFallback(now);
             UpdateTeachingPreview(now);
             UpdateBossModPosition(now);
@@ -671,7 +674,7 @@ public sealed class Plugin : IDalamudPlugin
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
         reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
-            autoRotation.IsEnabled, wiped, now);
+            wiped, now);
         var stop = XaiverSystemOptions.StopReason(Transitioning, ViewingCutscene, dutyDone,
             actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious],
             Configuration.StopRotationOnDutyCompleted, Configuration.StopRotationOnDeath);

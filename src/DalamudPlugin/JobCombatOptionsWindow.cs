@@ -26,7 +26,7 @@ internal sealed class JobCombatOptionsWindow : Window
         this.appearance = appearance;
         this.configuration = configuration;
         this.rotation = rotation;
-        controls = new XaiverJobCombatControls();
+        controls = new XaiverJobCombatControls(floatingOverlay: true);
         Flags |= ImGuiWindowFlags.NoCollapse;
     }
 
@@ -85,7 +85,7 @@ internal sealed class JobCombatOptionsWindow : Window
 }
 
 /// <summary>One catalog, one way to read and update the current job's preferences.</summary>
-internal sealed class XaiverJobCombatControls
+internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 {
     private Configuration configuration = null!;
     private CombatAutoRotation rotation = null!;
@@ -410,7 +410,8 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開生殺予奪和攻其不備／百雷銃相關的 60 秒窗口。");
             AddMelee(XaiverMeleeQuickOption.Bunshin, "分身之術", "允許循環使用分身之術。");
             AddMelee(XaiverMeleeQuickOption.Suiton, "水遁", "允許循環以水遁或對應群體忍術準備爆發。");
-            AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "開戰初始可優先為第一個爆發窗口準備水遁；不更改自訂時間軸。");
+            if (!floatingOverlay)
+                AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "開戰初始可優先為第一個爆發窗口準備水遁；不更改自訂時間軸。");
             AddMelee(XaiverMeleeQuickOption.NoOvercap, "忍術防溢出", "在已確認忍術充能將滿時提高消耗優先度。");
             AddMelee(XaiverMeleeQuickOption.Ranged, "離遠飛刀", "近戰距離外允許飛刀補空檔，保留忍術與目標安全檢查。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提早消耗忍術與忍氣，不等待爆發才消耗。");
@@ -420,7 +421,7 @@ internal sealed class XaiverJobCombatControls
         else if (row == Reaper)
         {
             AddMelee(XaiverMeleeQuickOption.Hook, "勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
-            AddMelee(XaiverMeleeQuickOption.SoulsowReset, "自動播魂種", "戰鬥結束或團滅重置後，在戰鬥外對自己使用播魂種。不開怪、不重新啟動循環。");
+            AddMelee(XaiverMeleeQuickOption.SoulsowReset, "自動播魂種", "在戰鬥外，自己身上沒有「播魂種」效果時補上。不開怪、不使用收穫月、不重新啟動循環。");
             AddMelee(XaiverMeleeQuickOption.HarvestMoon, "收穫月", "允許使用已儲存的收穫月作為遠距填充。");
             AddMelee(XaiverMeleeQuickOption.SoulSlice, "靈魂切片", "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
             AddMelee(XaiverMeleeQuickOption.Ranged, "遠離施法", "遠離目標時，站定且可安全施法才允許讀條勾刃。");
@@ -439,7 +440,8 @@ internal sealed class XaiverJobCombatControls
             AddMelee(XaiverMeleeQuickOption.Straight, "只打直刺連", "優先採用直刺連；與只打櫻花連互斥。");
             AddMelee(XaiverMeleeQuickOption.Blossom, "只打櫻花連", "優先採用櫻花連；與只打直刺連互斥。");
             AddMelee(XaiverMeleeQuickOption.Dragonfire, "龍炎衝", "允許在接戰的近戰距離內使用龍炎衝，仍保留動畫鎖與位移開關。");
-            AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "允許先準備連段增益再啟動開場爆發。");
+            if (!floatingOverlay)
+                AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "允許先準備連段增益再啟動開場爆發。");
             AddMelee(XaiverMeleeQuickOption.Stardiver, "墜星衝", "允許在近戰距離內使用已就緒的墜星衝。");
             AddMelee(XaiverMeleeQuickOption.Piercing, "貫穿尖", "允許在近戰距離外以貫穿尖填補空檔。");
             AddMelee(XaiverMeleeQuickOption.NoDash, "禁用位移", "禁止循環主動發出帶位移的跳躍動作。");

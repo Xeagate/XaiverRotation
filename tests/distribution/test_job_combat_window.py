@@ -120,6 +120,17 @@ class JobCombatWindow(unittest.TestCase):
         self.assertNotIn("config.SetCombatOptionsFor(selected", settings)
         self.assertIn("LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();", window)
 
+    def test_dragoon_and_ninja_opener_preparation_is_removed_from_floating_only(self):
+        window = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        settings = (ROOT / "XaiverJobDefaultsPanel.cs").read_text(encoding="utf-8")
+        self.assertIn("new XaiverJobCombatControls(floatingOverlay: true)", window)
+        self.assertIn("XaiverJobCombatControls(bool floatingOverlay = false)", window)
+        self.assertIn("XaiverJobCombatControls combatControls = new();", settings)
+        dragoon = window.split("else if (row == Dragoon)", 1)[1].split("else if (row == Monk)", 1)[0]
+        ninja = window.split("else if (row == Ninja)", 1)[1].split("else if (row == Reaper)", 1)[0]
+        for job in (dragoon, ninja):
+            self.assertRegex(job, r'if \(!floatingOverlay\)\s+AddMelee\(XaiverMeleeQuickOption\.Opener, "起手準備",')
+
     def test_window_switches_are_grouped_in_settings_and_track_actual_visibility(self):
         settings = (ROOT / "SettingsWindow.cs").read_text(encoding="utf-8")
         plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
