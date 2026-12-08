@@ -1,0 +1,35 @@
+import hashlib
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class UltimateTimelineLibraryTests(unittest.TestCase):
+    def test_seven_embedded_files_and_source_metadata(self):
+        engine = ROOT / 'src' / 'RotationEngine'
+        expected = {
+            'dancing_mad.txt': '0f3adb9261252af4b440fc01d96921c6271cab6c51e2328b102bfffca8d691bd',
+            'dragonsongs_reprise_ultimate.txt': '7f422829f58c8113a996423222e14291794d2e78eda57ad3cf955967c37f328b',
+            'futures_rewritten.txt': 'd66d91d156ec6eb64ffc1e6768fc5c8ecd7830df879a9e9f8d136615c724a007',
+            'the_epic_of_alexander.txt': '19a76d1ecd995830caf7797eebbbf78019014918043512bb4d5b685c11248476',
+            'the_omega_protocol.txt': '4d5346ab35e53219431f8b020847f73016bf767e1c38847cb6c88c4bbe9df0d4',
+            'ultima_weapon_ultimate.txt': '7f46b87fc39f9dc5bd5ced1f27750d41a635c3321361c3e2a634f4b42f6e440f',
+            'unending_coil_ultimate.txt': 'c83ef98a584d2e4c3d6f5385b6b82fcaca2de6e4437adb1fa608a9930935a044',
+        }
+        self.assertEqual({p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (engine / "Ultimates").glob("*.txt")}, expected)
+        self.assertIn('EmbeddedResource Include="Ultimates/*.txt"', (engine / 'RotationEngine.csproj').read_text())
+        notices = (ROOT / 'THIRD-PARTY-NOTICES.txt').read_text()
+        self.assertIn('OverlayPlugin/cactbot', notices)
+        self.assertIn('Apache License', notices)
+        self.assertIn('82629dcfad4850e46f23bb352986f97c2aa1dd30', notices)
+
+    def test_ui_opens_editable_draft_without_arming_or_applying(self):
+        plugin = ROOT / 'src' / 'DalamudPlugin'
+        editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
+        library = (plugin / 'XaiverTimelineEditorPanel.Ultimates.cs').read_text()
+        self.assertIn('if (tab == "七絕內建參考") { DrawUltimateLibrary(); return; }', editor)
+        self.assertIn('Reset(XaiverUltimateTimelines.CreateDraft(encounter, selected))', library)
+        self.assertNotIn('UseAction(', library)
+        self.assertNotIn('ApplyTimeline', library)
+        self.assertNotIn('Arm(', library)

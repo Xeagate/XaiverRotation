@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using XaiverRotation.Engine;
+
+namespace Xaiver.Dalamud;
+
+internal sealed partial class XaiverTimelineEditorPanel
+{
+    private int ultimateEncounter, ultimatePhase, ultimateSegment;
+    private readonly Dictionary<(int, int), IReadOnlyList<XaiverUltimateSegment>> ultimateCache = new();
+
+    private void DrawUltimateLibrary()
+    {
+        ImGui.TextWrapped("七絕均附 cactbot 原始時間點。選副本、階段和片段，再建立可編輯草稿；不需 BossMod。");
+        ImGui.TextWrapped("這是分段練習參考，不是即時同步軸。片段第一筆歸零，保留原始秒數供對照；沒有自動接階段、跳轉或代放技能。");
+        var entries = XaiverUltimateTimelines.Encounters;
+        if (UltimateChoice("絕本", entries.Select(e => e.Name).ToArray(), ref ultimateEncounter))
+            ultimatePhase = ultimateSegment = 0;
+        var encounter = entries[ultimateEncounter];
+        if (UltimateChoice("階段", encounter.Phases.Select(p => p.Name).ToArray(), ref ultimatePhase))
+            ultimateSegment = 0;
+        if (!ultimateCache.TryGetValue((ultimateEncounter, ultimatePhase), out var segments))
+            ultimateCache[(ultimateEncounter, ultimatePhase)] = segments = XaiverUltimateTimelines.ReadPhase(encounter, ultimatePhase);
+
+        if (ImGui.Button("複製 cactbot 原始時間軸")) ImGui.SetClipboardText(XaiverUltimateTimelines.ReadSource(encounter));
+        ImGui.TextDisabled("來源：OverlayPlugin/cactbot v0.37.5；技能名稱保留原文。");
+        if (segments.Count == 0)
+        {
+            ImGui.TextWrapped("這一段只有同步或分支標記，沒有可轉成提示的事件。");
+            return;
+        }
+        UltimateChoice("片段", segments.Select(s =>
+            $"{s.Name}（原始 {s.SourceOrigin:F1} 秒起，{s.Cues.Count} 筆）").ToArray(), ref ultimateSegment);
+        var selected = segments[ultimateSegment];
+        if (ImGui.Button("開成可編輯的提示草稿"))
+            Attempt(() =>
+            {
+                Reset(XaiverUltimateTimelines.CreateDraft(encounter, selected));
+                status = "已開啟練習用草稿。在「自訂起手 → 時間提示」可調整秒數；尚未套用或預備。";
+            });
+        if (!ImGui.BeginTable("##UltimateSourceCues", 3,
+                ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY,
+                new Vector2(0, Math.Clamp(ImGui.GetContentRegionAvail().Y, 120, 420)))) return;
+        try
+        {
+            ImGui.TableSetupScrollFreeze(0, 1);
+            ImGui.TableSetupColumn("片段秒數", ImGuiTableColumnFlags.WidthFixed, 85);
+            ImGui.TableSetupColumn("原始秒數", ImGuiTableColumnFlags.WidthFixed, 85);
+            ImGui.TableSetupColumn("機制／技能");
+            ImGui.TableHeadersRow();
+            foreach (var cue in selected.Cues)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted((cue.SourceSeconds - selected.SourceOrigin).ToString("F2", CultureInfo.InvariantCulture));
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(cue.SourceSeconds.ToString("F2", CultureInfo.InvariantCulture));
+                ImGui.TableNextColumn();
+                ImGui.TextWrapped(cue.Name);
+            }
+        }
+        finally { ImGui.EndTable(); }
+    }
+
+    private static bool UltimateChoice(string label, string[] choices, ref int index)
+    {
+        if (choices.Length == 0) return false;
+        index = Math.Clamp(index, 0, choices.Length - 1);
+        return ImGui.Combo(label, ref index, choices, choices.Length);
+    }
+}

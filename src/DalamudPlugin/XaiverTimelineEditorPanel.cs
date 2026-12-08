@@ -57,7 +57,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "七絕內建參考", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -194,6 +194,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
+        if (tab == "七絕內建參考") { DrawUltimateLibrary(); return; }
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
         if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }
         if (tab == "自訂起手")

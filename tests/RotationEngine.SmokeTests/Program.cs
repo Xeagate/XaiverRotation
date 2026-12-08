@@ -71,6 +71,7 @@ XaiverActionTraceTests.Run();
 XaiverTimelinePlanTests.Run();
 XaiverTimelineRobustnessTests.Run();
 XaiverTimelineDraftTests.Run();
+XaiverUltimateTimelinesTests.Run();
 XaiverJobOpenerDraftTests.Run();
 XaiverPrOpenerTextTests.Run();
 XaiverTimelineInspectionTests.Run();

@@ -8,7 +8,7 @@ class BossModEncounterPanelTests(unittest.TestCase):
     def test_mechanics_has_its_own_tab_and_reads_only_public_endpoints(self):
         window = (SRC / "XaiverBossModAiWindow.cs").read_text()
         panel = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
-        self.assertIn('ImGui.BeginTabItem("副本機制")', window)
+        self.assertRegex(window, r'ImGui\.BeginTabItem\("副本機制"(?:\)|,)')
         self.assertIn("encounterPanel.Draw(bossMod.Installed)", window)
         self.assertIn("BossMod.Timeline.{key}", panel)
         for endpoint in ("NextRaidwideIn", "NextTankbusterIn", "NextKnockbackIn", "NextDowntimeIn",

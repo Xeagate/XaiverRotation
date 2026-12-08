@@ -49,7 +49,9 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private string presetInput = "";
     private string? notice;
     private Vector3? destination;
-    private enum Pane { None, Radar, Movement }
+    private enum Pane { None, Radar, Movement, Encounter, Windows }
+    private enum NativeWindow { Settings, Rotation, Ai, Replay }
+    private string? windowsNotice;
     private Pane requestedPane;
     private bool connection;
     private XaiverBossModPositionBridge.EncounterHints encounter;
@@ -72,7 +74,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         Size = new Vector2(460, 530);
         SizeCondition = ImGuiCond.FirstUseEver;
         refreshAt = 0;
-        notice = displayNotice = null;
+        notice = displayNotice = windowsNotice = null;
         displayRefreshAt = 0;
         displayOptions.Clear();
         drafts.Clear();
@@ -99,13 +101,65 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
                 try { DrawMovement(); }
                 finally { ImGui.EndTabItem(); }
             }
-            if (ImGui.BeginTabItem("副本機制"))
+            if (ImGui.BeginTabItem("副本機制", requestedPane == Pane.Encounter ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             {
+                if (requestedPane == Pane.Encounter) requestedPane = Pane.None;
                 try { encounterPanel.Draw(bossMod.Installed); }
+                finally { ImGui.EndTabItem(); }
+            }
+            if (ImGui.BeginTabItem("功能視窗", requestedPane == Pane.Windows ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+            {
+                if (requestedPane == Pane.Windows) requestedPane = Pane.None;
+                try { DrawWindowsDirectory(); }
                 finally { ImGui.EndTabItem(); }
             }
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawWindowsDirectory()
+    {
+        ImGui.TextUnformatted("Xaiver 繁體中文功能");
+        if (ImGui.Button("雷達與機制提示")) requestedPane = Pane.Radar;
+        if (ImGui.Button("移動與身位控制")) requestedPane = Pane.Movement;
+        if (ImGui.Button("副本機制與倒數")) requestedPane = Pane.Encounter;
+
+        ImGui.Separator();
+        ImGui.TextUnformatted("BossMod Reborn 原生視窗");
+        var installed = bossMod.Installed;
+        ImGui.TextDisabled(installed ? "BossMod Reborn 已載入。" : "未偵測到已載入的 BossMod Reborn。");
+        ImGui.TextWrapped("入口為繁體中文；另外開啟的原生視窗與原始提示由 BossMod Reborn 決定語言。");
+        DrawNativeWindowButton("開啟原生設定", NativeWindow.Settings, installed);
+        DrawNativeWindowButton("顯示／隱藏循環與戰鬥預設", NativeWindow.Rotation, installed);
+        DrawNativeWindowButton("顯示／隱藏 AI 控制", NativeWindow.Ai, installed);
+        DrawNativeWindowButton("顯示／隱藏錄影回放管理", NativeWindow.Replay, installed);
+        ImGui.TextWrapped("副本個別設定與技能冷卻計畫：原生設定 → 支援的副本（Supported Fights），點該副本的齒輪或剪貼簿。只在上游支援時顯示。");
+        ImGui.TextDisabled("這些入口只開啟或切換視窗，不啟用 AI、套用預設或開始錄影。");
+        if (windowsNotice is not null) ImGui.TextWrapped(windowsNotice);
+    }
+
+    private void DrawNativeWindowButton(string label, NativeWindow window, bool installed)
+    {
+        // Fixed UI routes only. The replay route deliberately has no recording arguments.
+        var route = window switch
+        {
+            NativeWindow.Settings => ("/bmr", "/bmr"),
+            NativeWindow.Rotation => ("/bmr", "/bmr ar ui"),
+            NativeWindow.Ai => ("/bmrai", "/bmrai ui"),
+            NativeWindow.Replay => ("/bmr", "/bmr r"),
+            _ => throw new ArgumentOutOfRangeException(nameof(window)),
+        };
+        var available = installed && Plugin.CommandManager.Commands.ContainsKey(route.Item1);
+        ImGui.BeginDisabled(!available);
+        try
+        {
+            if (!ImGui.Button(label) || !available) return;
+            var sent = false;
+            try { sent = Plugin.CommandManager.ProcessCommand(route.Item2); }
+            catch { /* BMR may unload after the availability check. */ }
+            windowsNotice = sent ? "已送出切換視窗的指令。" : "未能送出視窗指令。請確認 BossMod Reborn 仍在載入。";
+        }
+        finally { ImGui.EndDisabled(); }
     }
 
     private void DrawNativeDisplay()
@@ -146,6 +200,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             finally { ImGui.EndDisabled(); }
         }
         ImGui.TextWrapped("非副本時可開啟測試雷達預覽。這一頁只調整顯示，不會開啟移動或代放技能。");
+        if (ImGui.Button("查看所有功能視窗入口")) requestedPane = Pane.Windows;
         if (displayOptions.GetValueOrDefault("EnableRadar") is null)
             ImGui.TextWrapped("無法讀取部分原生設定。請確認 BossMod Reborn 已更新；必要時可用下方的相容性入口。");
         if (ImGui.CollapsingHeader("相容性備援：原生設定"))
