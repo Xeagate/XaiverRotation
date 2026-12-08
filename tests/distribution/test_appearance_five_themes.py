@@ -33,3 +33,13 @@ class FiveThemes(unittest.TestCase):
                       'quickColumns', 'ImGui.IsItemFocused()', 'palette.Accent'):
             self.assertIn(token, quick)
         self.assertNotIn('AccentColor', quick)
+
+    def test_appearance_has_one_visible_editor_and_keeps_window_settings(self):
+        ui = (PLUGIN / "SettingsWindow.cs").read_text()
+        status = (PLUGIN / "StatusWindow.cs").read_text()
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        self.assertNotIn('DrawTab("顯示", DrawDisplay)', ui)
+        self.assertNotIn('("顯示", "主題', ui)
+        self.assertIn('DrawTab("視窗與提示", DrawQuickPanelSettings)', ui)
+        self.assertIn('DrawAppearanceSettings?.Invoke()', status)
+        self.assertIn('statusWindow.DrawAppearanceSettings = settingsWindow.DrawDisplay;', plugin)

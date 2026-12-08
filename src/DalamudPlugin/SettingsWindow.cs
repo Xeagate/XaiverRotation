@@ -26,7 +26,6 @@ internal sealed class SettingsWindow : Window
         ("通用", "手動 技能 巨集 排隊 佇列 macro /ac"),
         ("系統", "副本 完成 復活 死亡 倒下 團滅 起手 重試 退戰 延時 關閉 伺服器 資訊列 DTR 模式 通知 過場 區域"),
         ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE"),
-        ("顯示", "主題 液態玻璃 外觀 色系 配色 透明 懸浮窗外觀 診斷 文字 字型 縮放 間距 緊湊 排版 內距"),
         ("視窗與提示", "視窗開關 小型控制 懸浮窗 戰技懸浮窗 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
     ];
 
@@ -67,7 +66,6 @@ internal sealed class SettingsWindow : Window
             DrawTab("通用", DrawGeneral);
             DrawTab("系統", DrawSystem);
             DrawTab("自動與目標", DrawCombatOptions);
-            DrawTab("顯示", DrawDisplay);
             DrawTab("視窗與提示", DrawQuickPanelSettings);
         }
         finally { ImGui.EndTabBar(); }
