@@ -129,16 +129,9 @@ internal sealed class TankAutoRotation : IRotation
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
-        (XaiverDecisionReason Reason, string Detail)? wait =
-            m == null ? (XaiverDecisionReason.HostUnavailable, "遊戲技能資料暫時無法讀取。") :
-            m->ActionQueued ? (XaiverDecisionReason.ClientBusy, "遊戲原生佇列已有一招，Xaiver 暫不送出。") :
-            Plugin.WaitingForActionConfirmation(m, now) ? (XaiverDecisionReason.ClientBusy, "上一招已送出，還在等遊戲確認。") :
-            !float.IsFinite(m->AnimationLock) ? (XaiverDecisionReason.HostUnavailable, "暫時讀不到動畫鎖時間。") :
-            m->AnimationLock > 0 && !XaiverTeachingForecast.Active ? (XaiverDecisionReason.AnimationLock, "正在等遊戲原本的動畫鎖結束。") :
-            (actor.StatusFlags & StatusFlags.IsCasting) != 0 ? (XaiverDecisionReason.ClientBusy, "遊戲仍在詠唱。") : null;
-        if (wait is { } waiting)
+        if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
+            (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
-            XaiverLiveDiagnostics.RotationWait(waiting.Reason, waiting.Detail);
             nextAttempt = now + 16;
             return;
         }
@@ -176,20 +169,9 @@ internal sealed class TankAutoRotation : IRotation
         if (gcd || XaiverWeaveBudget.ObservedNewCycle(lastGcdElapsed, elapsed))
             weavesUsed = 0;
         lastGcdElapsed = elapsed;
-        var weaveCheck = gcd ? XaiverWeaveCheck.InvalidTiming : XaiverWeaveBudget.Check(
-            weavesUsed, remaining, XaiverWeaveBudget.IsShortCycle(cycle), XaiverTeachingForecast.WeaveLock(m->AnimationLock));
-        var weave = !gcd && weaveCheck == XaiverWeaveCheck.Allowed;
+        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
-        {
-            XaiverLiveDiagnostics.RotationWait(XaiverDecisionReason.Recast, weaveCheck switch
-            {
-                XaiverWeaveCheck.ShortCycleLimit => "這次短公冷的插招已用完，等下一次。",
-                XaiverWeaveCheck.CycleLimit => "這次公冷的插招已用完，等下一次。",
-                XaiverWeaveCheck.WouldClipGcd => "Xaiver 保留下一個公冷：剩餘時間不足以安全插招。",
-                _ => "目前沒有可確認的插招窗口。",
-            });
             return;
-        }
 
         if (weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
