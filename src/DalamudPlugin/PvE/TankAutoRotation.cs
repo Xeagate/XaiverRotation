@@ -7,6 +7,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Enums;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
@@ -247,6 +248,22 @@ internal sealed class TankAutoRotation : IRotation
             return m->GetRecastTime(ActionType.Action, action.Id) -
                    m->GetRecastTimeElapsed(ActionType.Action, action.Id);
         }
+        float RawCooldown(uint row)
+        {
+            if (row == 0) return float.PositiveInfinity;
+            if (!m->IsRecastTimerActive(ActionType.Action, row)) return 0;
+            var left = m->GetRecastTime(ActionType.Action, row) - m->GetRecastTimeElapsed(ActionType.Action, row);
+            return float.IsFinite(left) && left >= 0 ? left : float.PositiveInfinity;
+        }
+        bool UnlockedQuestAction(uint row)
+        {
+            if (row == 0 || !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(row, out var action))
+                return false;
+            var link = action.UnlockLink.RowId;
+            if (link == 0) return true;
+            var ui = UIState.Instance();
+            return ui != null && ui->IsUnlockLinkUnlockedOrQuestCompleted(link);
+        }
         void Add(XaiverTankIntent intent, string name, ulong on, params string[] upgrades)
         {
             if (Ready(name, on, upgrades) is { IsValid: true } a)
@@ -263,8 +280,8 @@ internal sealed class TankAutoRotation : IRotation
                     group = Prior("Total Eclipse") && Known("Prominence") ? Ready("Prominence", Self) : Ready("Total Eclipse", Self);
                 if (gcd)
                 {
-                    var spell = Ready("Confiteor", singleTarget, "Blade of Faith", "Blade of Truth", "Blade of Valor");
-                    if (spell.Name is not ("Blade of Faith" or "Blade of Truth" or "Blade of Valor"))
+                    var spell = actor.Level >= 80 ? Ready("Confiteor", singleTarget, "Blade of Faith", "Blade of Truth", "Blade of Valor") : default;
+                    if (actor.Level >= 80 && spell.Name is not ("Blade of Faith" or "Blade of Truth" or "Blade of Valor"))
                     {
                         // Sustained combo history can recover a stale hotbar adjustment without guessing a blade.
                         var expectedBlade = Prior("Confiteor") ? "Blade of Faith" : Prior("Blade of Faith") ? "Blade of Truth"
@@ -274,19 +291,23 @@ internal sealed class TankAutoRotation : IRotation
                     }
                     if (spell.IsValid && Submit(m, spell)) return;
                     var recast = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
-                    if (near && XaiverTankBurstPreparation.MayUseGoringBlade(area, Remaining(GoringBladeReadyStatus),
+                    var goring = Remaining(GoringBladeReadyStatus);
+                    var preferGoringToSmallPack = area && near && goring > 0 && actor.Level is >= 68 and < 72 &&
+                        XaiverTankBurstPreparation.MayUseSyncedPaladinGoringBlade(actor.Level,
+                            CountEngagedSplash(actor, target, actor.Position, 5, limit: 4));
+                    if (near && XaiverTankBurstPreparation.MayUseGoringBlade(area && !preferGoringToSmallPack, goring,
                         Own(FightOrFlightStatus), recast) && Submit(m, Ready("Goring Blade", singleTarget))) return;
-                    var follow = near && !area
+                    var follow = actor.Level >= 76 && near && !area
                         ? Own(SepulchreReadyStatus) ? ProvenFollowup("Atonement", "Sepulchre", singleTarget) :
                           Own(SupplicationReadyStatus) ? ProvenFollowup("Atonement", "Supplication", singleTarget) :
                           Own(AtonementReadyStatus) ? Ready("Atonement", singleTarget) : default
                         : default;
                     if (follow.IsValid && Submit(m, follow)) return;
                 }
-                if (Own(DivineMightStatus) || Own(RequiescatStatus))
+                if (actor.Level >= 64 && (Own(DivineMightStatus) || Own(RequiescatStatus)))
                 {
                     Add(XaiverTankIntent.HolySpirit, "Holy Spirit", singleTarget);
-                    if (near) Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self);
+                    if (near && actor.Level >= 72) Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self);
                 }
                 var fightOrFlight = rows.GetValueOrDefault("Fight or Flight");
                 var alignMagicBurst = fightOrFlight != 0 && Plugin.AllowsSkill(fightOrFlight);
@@ -298,11 +319,21 @@ internal sealed class TankAutoRotation : IRotation
                     if (!honor.IsValid) honor = Ready("Imperator", singleTarget, "Blade of Honor");
                     if (honor.Name != "Blade of Honor") honor = Ready("Blade of Honor", singleTarget);
                 }
-                if (weave && TryOffGcd(m, honor.Name == "Blade of Honor" ? honor : default,
-                    Ready("Fight or Flight", Self),
-                    !alignMagicBurst || Own(FightOrFlightStatus) ? RankedReady("Requiescat", "Imperator", 96, singleTarget) : default,
-                    near ? Ready("Circle of Scorn", Self) : default,
-                    RankedReady("Spirits Within", "Expiacion", 86, singleTarget))) return;
+                if (weave)
+                {
+                    var requiescat = rows.GetValueOrDefault("Requiescat");
+                    var requiescatSoon = actor.Level is >= 68 and < 72 && toHitbox > 3 &&
+                        EnabledCooldown("Requiescat") is >= 0 and <= 3 && UnlockedQuestAction(requiescat);
+                    var physicalBurst = XaiverTankBurstPreparation.MayStartSyncedPaladinFightOrFlight(actor.Level,
+                        toHitbox, requiescatSoon) ? Ready("Fight or Flight", Self) : default;
+                    var magicBurst = actor.Level >= 68 && XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(
+                        actor.Level, alignMagicBurst, Own(FightOrFlightStatus),
+                        actor.Level is >= 68 and < 72 ? RawCooldown(fightOrFlight) : float.PositiveInfinity)
+                        ? RankedReady("Requiescat", "Imperator", 96, singleTarget) : default;
+                    if (TryOffGcd(m, honor.Name == "Blade of Honor" ? honor : default, physicalBurst, magicBurst,
+                            near ? Ready("Circle of Scorn", Self) : default,
+                            RankedReady("Spirits Within", "Expiacion", 86, singleTarget))) return;
+                }
                 if (!near)
                 {
                     if (gcd && !TryPaladinRangedFiller())
@@ -561,7 +592,7 @@ internal sealed class TankAutoRotation : IRotation
         if (weave && choices.TryGetValue(plan.OffGcd, out var off) && Submit(m, off, weave: true)) weavesUsed++;
     }
 
-    private static int CountEngagedSplash(IPlayerCharacter actor, IBattleNpc anchor, Vector3 center, float radius)
+    private static int CountEngagedSplash(IPlayerCharacter actor, IBattleNpc anchor, Vector3 center, float radius, int limit = 3)
     {
         var count = 0;
         foreach (var obj in Plugin.ObjectTable)
@@ -576,7 +607,7 @@ internal sealed class TankAutoRotation : IRotation
             if (enemy.GameObjectId == anchor.GameObjectId ? !XaiverPveTarget.IsAttackable(enemy) :
                 !XaiverTargetSelector.CanContinueAuto(actor, enemy))
                 continue;
-            if (++count >= 3) break;
+            if (++count >= limit) break;
         }
         return count;
     }

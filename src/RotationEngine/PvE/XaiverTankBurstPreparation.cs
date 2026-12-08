@@ -32,6 +32,22 @@ public static class XaiverTankBurstPreparation
         !area && float.IsFinite(readySeconds) && readySeconds > 0 && (fightOrFlight ||
             float.IsFinite(gcdSeconds) && gcdSeconds > 0 && readySeconds <= gcdSeconds + .35f);
 
+    // At 68–71, Requiescat is a 3-yalm attack and the entire bonus spell
+    // route is Holy Spirit. Do not start its paired buff from ranged uptime.
+    public static bool MayStartSyncedPaladinFightOrFlight(int level, float distance, bool requiescatSoon) =>
+        level is < 68 or >= 72 || !requiescatSoon || float.IsFinite(distance) && distance is >= 0 and <= 3;
+
+    // If the previous window was missed, don't sit on a ready Requiescat for most
+    // of a minute. This short-range, low-level recovery still requires native readiness.
+    public static bool MayUseSyncedPaladinRequiescat(int level, bool align, bool fightActive, float fightCooldown) =>
+        !align || fightActive || level is >= 68 and < 72 &&
+        float.IsFinite(fightCooldown) && fightCooldown is >= 30 and <= 40;
+
+    // At this sync level, Goring's single hit beats a three-target AoE GCD.
+    // Do not guess when fewer or more than three nearby targets were confirmed.
+    public static bool MayUseSyncedPaladinGoringBlade(int level, int nearbyTargets) =>
+        level is >= 68 and < 72 && nearbyTargets == 3;
+
     public static bool ShouldApplyDarkside(bool hasDarkside, int mp, bool darkArts, int defensiveReserve) =>
         !hasDarkside && (darkArts || (defensiveReserve is >= 0 and <= 7000 && mp >= defensiveReserve + 3000));
 

@@ -31,6 +31,23 @@ internal static class XaiverTankRotationTests
             !XaiverTankBurstPreparation.MayStartWarriorBurst(true, true) ||
             !XaiverTankBurstPreparation.MayStartWarriorBurst(false, false))
             throw new Exception("WAR should only wait for a buff it can actually apply at this level/configuration.");
+        if (XaiverTankBurstPreparation.MayStartSyncedPaladinFightOrFlight(70, 4, true) ||
+            !XaiverTankBurstPreparation.MayStartSyncedPaladinFightOrFlight(70, 3, true) ||
+            !XaiverTankBurstPreparation.MayStartSyncedPaladinFightOrFlight(70, 4, false) ||
+            !XaiverTankBurstPreparation.MayStartSyncedPaladinFightOrFlight(96, 4, true) ||
+            !XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(70, true, false, 40) ||
+            XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(70, true, false, 29.99f) ||
+            XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(70, true, false, 54f) ||
+            XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(70, true, false, float.PositiveInfinity) ||
+            XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(72, true, false, 40) ||
+            !XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(70, true, true, 12) ||
+            !XaiverTankBurstPreparation.MayUseSyncedPaladinRequiescat(70, false, false, 0))
+            throw new Exception("Level-70 Paladin must preserve the available magic burst without assuming later ranks.");
+        if (!XaiverTankBurstPreparation.MayUseSyncedPaladinGoringBlade(70, 3) ||
+            XaiverTankBurstPreparation.MayUseSyncedPaladinGoringBlade(70, 2) ||
+            XaiverTankBurstPreparation.MayUseSyncedPaladinGoringBlade(70, 4) ||
+            XaiverTankBurstPreparation.MayUseSyncedPaladinGoringBlade(72, 3))
+            throw new Exception("Only the proved level-sync three-target Goring lane may override the normal AoE lane.");
         if (!XaiverTankBurstPreparation.MayUseGoringBlade(false, 10, true, 2.5f) ||
             !XaiverTankBurstPreparation.MayUseGoringBlade(false, 2, false, 2.5f) ||
             XaiverTankBurstPreparation.MayUseGoringBlade(false, 10, false, 2.5f) ||

@@ -26,7 +26,7 @@ class TankHealerBurstWiringTests(unittest.TestCase):
 
     def test_tank_burst_setup_and_temporary_ammo_use_live_state(self):
         source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
-        self.assertIn('MayUseGoringBlade(area, Remaining(GoringBladeReadyStatus)', source)
+        self.assertIn('MayUseGoringBlade(area && !preferGoringToSmallPack, goring', source)
         self.assertIn('MayStartWarriorBurst(canEstablishTempest, tempest > 0)', source)
         self.assertIn('MayActivateWarriorBurst(canEstablishTempest, tempest)', source)
         self.assertIn('var bloodfestSeconds = Remaining(BloodfestStatus);', source)
@@ -43,7 +43,7 @@ class TankHealerBurstWiringTests(unittest.TestCase):
         source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
         self.assertIn('fightOrFlight != 0 && Plugin.AllowsSkill(fightOrFlight)', source)
         self.assertIn(
-            '!alignMagicBurst || Own(FightOrFlightStatus) ? RankedReady("Requiescat", "Imperator", 96, singleTarget)',
+            'actor.Level, alignMagicBurst, Own(FightOrFlightStatus),',
             source,
         )
 

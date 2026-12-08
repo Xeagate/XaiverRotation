@@ -9,7 +9,7 @@ PALADIN = SOURCE[SOURCE.index("case XaiverTankJob.Paladin:"):SOURCE.index("case 
 class PaladinRotationWiringTests(unittest.TestCase):
     def test_ranged_pve_does_not_need_melee_or_send_unanchored_aoe(self):
         self.assertIn("job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25", SOURCE)
-        self.assertIn('if (near) Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self)', PALADIN)
+        self.assertIn('if (near && actor.Level >= 72) Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self)', PALADIN)
         self.assertIn('near ? Ready("Circle of Scorn", Self)', PALADIN)
         helper = SOURCE.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
         self.assertIn("TryPaladinRangedFiller()", PALADIN)
@@ -29,7 +29,7 @@ class PaladinRotationWiringTests(unittest.TestCase):
         self.assertIn("var direct = Ready(upgrade, on);", SOURCE)
 
     def test_single_target_sword_oath_filler_does_not_preempt_manual_aoe(self):
-        self.assertIn("var follow = near && !area", PALADIN)
+        self.assertIn("var follow = actor.Level >= 76 && near && !area", PALADIN)
         self.assertIn('Own(AtonementReadyStatus) ? Ready("Atonement", singleTarget)', PALADIN)
         self.assertIn('Own(SupplicationReadyStatus) ? ProvenFollowup("Atonement", "Supplication", singleTarget)', PALADIN)
         self.assertIn('Own(SepulchreReadyStatus) ? ProvenFollowup("Atonement", "Sepulchre", singleTarget)', PALADIN)
