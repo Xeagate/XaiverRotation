@@ -38,38 +38,26 @@ internal sealed partial class XaiverTimelineEditorPanel
             var key = UiZhTw.SearchKey(openerSkillSearch);
             if (current > 0 && ImGui.Selectable("清除已選技能") &&
                 XaiverJobOpenerDraft.ApplySkillSelection(row, slot, 0, "")) Changed();
-            if (slot == XaiverOpenerSkillSlot.Gcd)
-            {
-                if (DrawGcdSkillGrid(candidates, current, key) is { } chosen &&
-                    XaiverJobOpenerDraft.ApplySkillSelection(row, slot, chosen.Id, chosen.Label)) Changed();
-                return;
-            }
-            var hasMatches = false;
-            foreach (var skill in candidates)
-            {
-                if (slot == XaiverOpenerSkillSlot.Weave && skill.UsesGcd ||
-                    (key.Length != 0 && !skill.SearchText.Contains(key, StringComparison.Ordinal))) continue;
-                hasMatches = true;
-                if (ImGui.Selectable($"{skill.Label}##OpenerSkill{skill.Id}", current == skill.Id) &&
-                    XaiverJobOpenerDraft.ApplySkillSelection(row, slot, skill.Id, skill.Label)) Changed();
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip($"技能 ID：{skill.Id}");
-            }
-            if (!hasMatches) ImGui.TextDisabled("找不到符合的職業技能。");
+            if (DrawOpenerSkillGrid(candidates, current, key, slot) is { } skill &&
+                XaiverJobOpenerDraft.ApplySkillSelection(row, slot, skill.Id, skill.Label)) Changed();
         }
         finally { ImGui.EndCombo(); }
     }
 
-    private static XaiverSkillPanel.Skill? DrawGcdSkillGrid(XaiverSkillPanel.Skill[] candidates, uint current, string key)
+    private static XaiverSkillPanel.Skill? DrawOpenerSkillGrid(XaiverSkillPanel.Skill[] candidates, uint current,
+        string key, XaiverOpenerSkillSlot slot)
     {
         const float tileSize = 36f;
         var gap = ImGui.GetStyle().ItemSpacing.X;
         var columns = Math.Clamp((int)MathF.Floor((ImGui.GetContentRegionAvail().X + gap) / (tileSize + gap)), 1, 10);
         var lastGroup = -1;
         var column = 0;
-        ImGui.TextDisabled("點一下圖示選擇 GCD；將滑鼠移到圖示上可看技能名稱。");
+        ImGui.TextDisabled("點一下圖示選擇技能；將滑鼠移到圖示上可看名稱。");
         foreach (var skill in candidates)
         {
-            if (!skill.UsesGcd || key.Length != 0 && !skill.SearchText.Contains(key, StringComparison.Ordinal)) continue;
+            if (slot == XaiverOpenerSkillSlot.Gcd && !skill.UsesGcd ||
+                slot == XaiverOpenerSkillSlot.Weave && skill.UsesGcd ||
+                key.Length != 0 && !skill.SearchText.Contains(key, StringComparison.Ordinal)) continue;
             if (skill.Group != lastGroup)
             {
                 lastGroup = skill.Group;
@@ -78,12 +66,14 @@ internal sealed partial class XaiverTimelineEditorPanel
                 {
                     0 => "公共冷卻・攻擊",
                     1 => "公共冷卻・治療／輔助",
+                    2 => "能力・攻擊",
+                    3 => "能力・治療／輔助",
                     _ => "職能技能",
                 });
             }
             if (column > 0) ImGui.SameLine();
             column = (column + 1) % columns;
-            var chosen = ImGui.Selectable($"##OpenerGcdIcon{skill.Id}", current == skill.Id,
+            var chosen = ImGui.Selectable($"##OpenerActionIcon{skill.Id}", current == skill.Id,
                 ImGuiSelectableFlags.None, new Vector2(tileSize));
             var hovered = ImGui.IsItemHovered();
             var min = ImGui.GetItemRectMin();
@@ -106,7 +96,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (hovered) ImGui.SetTooltip($"{skill.Label}（技能 ID：{skill.Id}）");
             if (chosen) return skill;
         }
-        if (lastGroup < 0) ImGui.TextDisabled("找不到符合的 GCD 技能。");
+        if (lastGroup < 0) ImGui.TextDisabled("找不到符合的技能。");
         return null;
     }
 }

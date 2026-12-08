@@ -6,11 +6,11 @@ PICKER = (Path(__file__).resolve().parents[2] /
 
 
 class OpenerGcdIconGrid(unittest.TestCase):
-    def test_only_gcd_uses_the_direct_icon_grid(self):
-        self.assertIn('if (slot == XaiverOpenerSkillSlot.Gcd)', PICKER)
-        self.assertIn('DrawGcdSkillGrid(candidates, current, key)', PICKER)
-        self.assertIn('if (slot == XaiverOpenerSkillSlot.Weave && skill.UsesGcd', PICKER)
-        grid = PICKER.split('private static XaiverSkillPanel.Skill? DrawGcdSkillGrid', 1)[1]
+    def test_gcd_weave_and_countdown_share_the_direct_icon_grid(self):
+        self.assertIn('slot == XaiverOpenerSkillSlot.Gcd && !skill.UsesGcd', PICKER)
+        self.assertIn('DrawOpenerSkillGrid(candidates, current, key, slot)', PICKER)
+        self.assertIn('slot == XaiverOpenerSkillSlot.Weave && skill.UsesGcd', PICKER)
+        grid = PICKER.split('private static XaiverSkillPanel.Skill? DrawOpenerSkillGrid', 1)[1]
         self.assertIn('!skill.UsesGcd', grid)
         self.assertIn('ImGui.Selectable(', grid)
         self.assertIn('new GameIconLookup(skill.Icon)', grid)
