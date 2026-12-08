@@ -113,10 +113,10 @@ internal static class XaiverWindowSurface
             // Begin already drew the native title, menu and X. Unclip the frame, not the fill beneath those controls.
             var bodyY = Math.Clamp(ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().WindowPadding.Y, start.Y, end.Y);
             draw.PushClipRect(new Vector2(start.X, bodyY), end, true);
-            try { draw.AddRectFilled(start, end, fill, radius); }
+            try { DrawBackground(); }
             finally { draw.PopClipRect(); }
         }
-        else draw.AddRectFilled(start, end, fill, radius);
+        else DrawBackground();
         var edge = look.Separator.WithAlpha(metalRim ? .86f : .52f).ToAbgr();
         DrawRim(start, end, edge, radius, MathF.Max(1, scale), MathF.Max(1, scale));
         if (metalRim)
@@ -136,6 +136,31 @@ internal static class XaiverWindowSurface
                     gleam.WithAlpha(alpha).ToAbgr(), MathF.Max(1, scale));
             }
         }
+
+        void DrawBackground()
+        {
+            draw.AddRectFilled(start, end, fill, radius);
+            if (look.IsMetallic) DrawMatteWash(draw, start, end, radius, XaiverSurfaceStyle.MatteTint(look));
+        }
+    }
+
+    // A passive, position-relative wash over the translucent body only.
+    // It does not sample or blur the scene. Fade to zero before rounded corners.
+    internal static void DrawMatteWash(ImDrawListPtr draw, Vector2 start, Vector2 end, float inset, XaiverColor tint)
+    {
+        var p = start + new Vector2(inset);
+        var q = end - new Vector2(inset);
+        if (q.X <= p.X + 1 || q.Y <= p.Y + 1) return;
+
+        var cx = p.X + (q.X - p.X) * .64f;
+        var cy = p.Y + (q.Y - p.Y) * .37f;
+        var mid = new Vector2(cx, cy);
+        var clear = tint.WithAlpha(0).ToAbgr();
+        var haze = tint.WithAlpha(XaiverSurfaceStyle.MatteWashOpacity).ToAbgr();
+        draw.AddRectFilledMultiColor(p, mid, clear, clear, haze, clear);
+        draw.AddRectFilledMultiColor(new Vector2(cx, p.Y), new Vector2(q.X, cy), clear, clear, clear, haze);
+        draw.AddRectFilledMultiColor(new Vector2(p.X, cy), new Vector2(cx, q.Y), clear, haze, clear, clear);
+        draw.AddRectFilledMultiColor(mid, q, haze, clear, clear, clear);
     }
 
     private static void DrawRim(Vector2 start, Vector2 end, uint color, float radius, float inset, float thickness)

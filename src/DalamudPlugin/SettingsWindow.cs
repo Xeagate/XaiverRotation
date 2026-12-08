@@ -270,8 +270,10 @@ internal sealed class SettingsWindow : Window
             configuration.UseNativeGlass = native;
             ApplyTheme();
         }
-        ImGui.TextWrapped("Xaiver 自繪半透明面板與柔光邊框。不擷取畫面；遇到太亮的場景可提高底色濃度。");
-        if (native || configuration.UseGlassBackground || configuration.FloatingControlVisible)
+        ImGui.TextWrapped(SelectedLook.IsMetallic
+            ? "金屬主題自帶輕霧半透明背景，文字與按鈕不會一起變淡。場景太亮時可提高底色濃度。"
+            : "Xaiver 自繪半透明面板與柔光邊框。不擷取畫面；遇到太亮的場景可提高底色濃度。");
+        if (SelectedLook.IsMetallic || native || configuration.UseGlassBackground || configuration.FloatingControlVisible)
         {
             var density = Math.Clamp(configuration.DensityFor(SelectedLook), 0, 100);
             ImGui.SetNextItemWidth(-1);
@@ -346,8 +348,8 @@ internal sealed class SettingsWindow : Window
 
     private void DrawSurfacePreview()
     {
-        var opacity = XaiverSurfaceStyle.PanelOpacity(
-            XaiverSurfaceStyle.Density(configuration.DensityFor(SelectedLook)), SelectedLook.IsLight);
+        var opacity = XaiverSurfaceStyle.MattePanelOpacity(SelectedLook,
+            XaiverSurfaceStyle.Density(configuration.DensityFor(SelectedLook)));
         if (!ImGui.BeginTable("##XaiverSurfacePreview", 2, ImGuiTableFlags.SizingStretchSame)) return;
         try
         {
@@ -368,6 +370,8 @@ internal sealed class SettingsWindow : Window
             draw.AddRectFilled(p, p + bounds, background.ToAbgr(), 5);
             var fill = XaiverSurfaceStyle.Composite(SelectedLook.Background, background, opacity);
             draw.AddRectFilled(p + new Vector2(3), p + bounds - new Vector2(3), fill.ToAbgr(), 5);
+            if (SelectedLook.IsMetallic)
+                XaiverWindowSurface.DrawMatteWash(draw, p + new Vector2(3), p + bounds - new Vector2(3), 5, XaiverSurfaceStyle.MatteTint(SelectedLook));
             draw.AddText(p + new Vector2(9, 5), SelectedLook.Label.ToAbgr(), label);
             ImGui.Dummy(bounds);
         }

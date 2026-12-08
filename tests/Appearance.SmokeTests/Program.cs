@@ -164,6 +164,41 @@ foreach (var look in appearances)
 }
 Console.WriteLine("PASS: bounded surface density and text contrast on dark and light reference backgrounds.");
 
+// The approved matte layer preserves both text inks at the worst bright
+// and dark scene endpoints, including manually pinned accents.
+foreach (var preset in appearances)
+foreach (var accent in new uint[] { 0, 0xFFFFFF, 0x000001, 0xF4BA11, 0x174FB2, 0xF0B5C6 })
+{
+    var look = AppearanceCatalog.ResolveDisplay(preset.Name, 0, accent);
+    var opacity = XaiverSurfaceStyle.MattePanelOpacity(look, .4f);
+    if (!look.IsMetallic)
+    {
+        if (opacity != XaiverSurfaceStyle.PanelOpacity(.4f, look.IsLight))
+            throw new InvalidOperationException($"Matte spilled over to legacy theme {look.Name}.");
+        continue;
+    }
+    if (opacity >= .97f || XaiverSurfaceStyle.MattePanelOpacity(look, 1) != 1)
+        throw new InvalidOperationException($"Matte density lost transparency or its solid upper endpoint for {look.Name} (accent {accent:X}, base {opacity}, max {XaiverSurfaceStyle.MattePanelOpacity(look, 1)}).");
+    var last = 0f;
+    for (var n = 0; n <= 10; n++)
+    {
+        var alpha = XaiverSurfaceStyle.MattePanelOpacity(look, n / 10f);
+        if (alpha < last - .0001f || alpha > 1)
+            throw new InvalidOperationException($"Matte density is not monotone for {look.Name}.");
+        last = alpha;
+        foreach (var back in new[] { XaiverColor.Black, XaiverColor.White })
+        {
+            var fill = XaiverSurfaceStyle.Composite(look.Background, back, alpha);
+            var wash = XaiverSurfaceStyle.Composite(XaiverSurfaceStyle.MatteTint(look), fill, XaiverSurfaceStyle.MatteWashOpacity);
+            foreach (var paint in new[] { fill, wash })
+                if (XaiverColor.ContrastRatio(look.Label, paint) < 4.5f ||
+                    XaiverColor.ContrastRatio(look.SecondaryInk, paint) < 4.5f)
+                    throw new InvalidOperationException($"Matte compromised the foreground inks for {look.Name}.");
+        }
+    }
+}
+Console.WriteLine("PASS: metallic matte background remains transparent, with density control and both text inks readable.");
+
 foreach (var theme in AppearanceCatalog.Looks)
 {
     foreach (var accent in new uint[] { 0, 0xFFFFFF, 0x000001, 0xF4BA11, 0x174FB2 })

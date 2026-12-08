@@ -7,6 +7,19 @@ internal sealed class XaiverAppearance
 {
     internal XaiverLook Look { get; set; } = AppearanceCatalog.Resolve(null);
     internal float Density { get; set; } = XaiverSurfaceStyle.Density(XaiverSurfaceStyle.DefaultDensityPercent);
-    internal float PanelOpacity() => XaiverSurfaceStyle.PanelOpacity(Density, Look.IsLight);
+    private XaiverLook? matteLook;
+    private float matteDensity, matteOpacity;
+
+    internal float PanelOpacity()
+    {
+        if (!Look.IsMetallic) return XaiverSurfaceStyle.PanelOpacity(Density, Look.IsLight);
+        if (matteLook != Look || matteDensity != Density)
+        {
+            matteLook = Look;
+            matteDensity = Density;
+            matteOpacity = XaiverSurfaceStyle.MattePanelOpacity(Look, Density);
+        }
+        return matteOpacity;
+    }
     internal float Scale => System.Math.Clamp(ImGui.GetFontSize() / 16f, .75f, 2.5f);
 }

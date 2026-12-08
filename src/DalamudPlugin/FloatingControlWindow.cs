@@ -143,6 +143,7 @@ internal sealed class FloatingControlWindow : Window
         // Retain a legible base at low density rather than letting bright scenes wash out the ink.
         draw.AddRectFilled(panelMin, panelMax, WithOpacity(panelTint, Metallic ? appearance.PanelOpacity() : .72f + .24f * SurfaceDensity), radius);
 
+        if (Metallic) XaiverWindowSurface.DrawMatteWash(draw, panelMin, panelMax, radius, XaiverSurfaceStyle.MatteTint(appearance.Look));
         var outerInset = new Vector2(3 * scale);
         var innerInset = new Vector2(7 * scale);
         var outerMin = start + outerInset;
