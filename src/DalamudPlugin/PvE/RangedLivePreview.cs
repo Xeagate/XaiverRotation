@@ -54,6 +54,8 @@ internal sealed class RangedLivePreview
         }
 
         var job = player.ClassJob.RowId;
+        using var aoe = XaiverOffensiveAoeGuard.Begin(player, enemy);
+        area = area && XaiverOffensiveAoeGuard.AreaRoute(job, player.Level);
         var key = (job, enemy.GameObjectId, area);
         var now = Environment.TickCount64;
         if (!automatic && key == identity && now < refreshAt)
@@ -85,9 +87,7 @@ internal sealed class RangedLivePreview
             var distance = DistanceTo(player, enemy);
             var automaticArea = !area && (quick & XaiverDancerQuickOption.MultiTarget) != 0 &&
                 distance <= 5 && XaiverPveTarget.IsAttackable(enemy) &&
-                Plugin.ObjectTable.OfType<IBattleNpc>().Any(other =>
-                    other.GameObjectId != enemy.GameObjectId && DistanceTo(player, other) <= 5 &&
-                    XaiverTargetSelector.CanContinueAuto(player, other));
+                XaiverOffensiveAoeGuard.CandidateAllowed(15993);
             var opening = automatic && dancerEncounterAt >= 0 &&
                 XaiverDancerQuickPolicy.InOpener(now - dancerEncounterAt);
             ReadDancer(manager, catalog, enemy.GameObjectId, area || automaticArea, distance, automatic, quick, opening);
@@ -544,7 +544,7 @@ internal sealed class RangedLivePreview
             if (!actions.TryGetValue(name, out var row))
                 continue;
             var adjusted = manager->GetAdjustedActionId(row);
-            if (!Plugin.AllowsSkill(row, adjusted)) continue;
+            if (!Plugin.AllowsSkill(row, adjusted) || !XaiverOffensiveAoeGuard.CandidateAllowed(adjusted)) continue;
             foreach (var known in names)
             {
                 if (!actions.TryGetValue(known, out var allowed) || adjusted != allowed)

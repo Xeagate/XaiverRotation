@@ -47,6 +47,17 @@ internal static class XaiverOffensiveAoeTests
                 "Three confirmed centers at or inside the radius preserve the AoE lane");
         }
 
+        Expect(!XaiverOffensiveAoePolicy.Allows(15993, Vector2.Zero, aim, enemies.AsSpan(0, 2)),
+            "Dancer quick group route cannot reopen at two");
+        Expect(XaiverOffensiveAoePolicy.Allows(15993, Vector2.Zero, aim, enemies),
+            "Dancer quick group route remains available at three");
+        var bardAim = new Vector2(11, 0);
+        XaiverAoeEnemy[] bardPack = [new(1, bardAim), new(2, new(2, 0)), new(3, new(3, 0))];
+        Expect(XaiverOffensiveAoePolicy.Allows(106, Vector2.Zero, bardAim, bardPack) &&
+            !XaiverOffensiveAoePolicy.Allows(36974, Vector2.Zero, bardAim, bardPack) &&
+            !XaiverOffensiveAoePolicy.Allows(16494, Vector2.Zero, bardAim, bardPack),
+            "A legal Quick Nock lane does not establish Wide Volley or Shadowbite coverage");
+
         // Gravity is centered around the selected enemy, not around the caster.
         var gravityAim = new Vector2(12, 0);
         XaiverAoeEnemy[] gravityPack = [new(1, gravityAim), new(2, new(18, 0)), new(3, new(12, 7.9f))];

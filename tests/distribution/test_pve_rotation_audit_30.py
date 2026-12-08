@@ -24,3 +24,17 @@ class RotationAuditTests(unittest.TestCase):
         self.assertNotIn("CountSelfArea", healer)
         self.assertIn('Enemy("Ruin","Broil"', healer)
         self.assertIn('Enemy("Dosis","Dosis II","Dosis III")', healer)
+
+    def test_dancer_quick_area_does_not_reopen_two_target_lane(self):
+        ranged = (ROOT / "src/DalamudPlugin/PvE/RangedLivePreview.cs").read_text()
+        self.assertIn("using var aoe = XaiverOffensiveAoeGuard.Begin(player, enemy);", ranged)
+        quick = ranged.split("var automaticArea =", 1)[1].split("var opening", 1)[0]
+        self.assertIn("XaiverOffensiveAoeGuard.CandidateAllowed(15993)", quick)
+        self.assertNotIn(".Any(", quick)
+
+    def test_ranged_procs_validate_exact_footprint_before_taking_candidate_slot(self):
+        ranged = (ROOT / "src/DalamudPlugin/PvE/RangedLivePreview.cs").read_text()
+        ready = ranged.split("private static unsafe Candidate? TryReady(", 1)[1].split(
+            "internal static unsafe bool IsCandidateReady", 1)[0]
+        self.assertIn("!XaiverOffensiveAoeGuard.CandidateAllowed(adjusted)", ready)
+        self.assertIn("continue;", ready.split("!XaiverOffensiveAoeGuard.CandidateAllowed(adjusted)", 1)[1])
