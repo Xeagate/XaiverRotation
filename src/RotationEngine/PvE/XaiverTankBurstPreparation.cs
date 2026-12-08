@@ -104,6 +104,19 @@ public static class XaiverTankBurstPreparation
         float.IsFinite(burstSeconds) && burstSeconds > gcdSeconds + .35f &&
         float.IsFinite(doubleDownCooldown) && doubleDownCooldown >= 0 && doubleDownCooldown <= gcdSeconds;
 
+    // Gnashing Fang has two charges at level 60+. The recast group total
+    // covers both charges; at one charge the remaining group time is time to cap.
+    public static bool GunbreakerFangChargeAtRisk(int charges, int maximum, float total,
+        float elapsed, float gcdSeconds)
+    {
+        if (maximum != 2 || charges < 1 || charges > maximum) return false;
+        if (charges == maximum) return true;
+        if (!float.IsFinite(total) || !float.IsFinite(elapsed) || total <= 0 ||
+            elapsed < 0 || elapsed > total || !float.IsFinite(gcdSeconds) ||
+            gcdSeconds is < .5f or > 5f) return false;
+        return total - elapsed <= gcdSeconds + .35f;
+    }
+
     public static bool UseGunbreakerContinuationBeforeGcd(bool gcdReady, bool safeWeave, bool hasReadyContinuation) =>
         hasReadyContinuation && (safeWeave || gcdReady);
 

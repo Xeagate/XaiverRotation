@@ -14,4 +14,4 @@ class TankNativeChargeWiringTests(unittest.TestCase):
 
     def test_standard_readiness_does_not_infer_two_charges(self):
         self.assertIn("Math.Max(1, (int)manager->GetCurrentCharges(action.Id))", SOURCE)
-        self.assertIn("m->GetCurrentCharges(fang.Id) >= 2", SOURCE)
+        self.assertIn("(int)m->GetCurrentCharges(fang.Id), (int)ActionManager.GetMaxCharges(fang.Id, actor.Level)", SOURCE)

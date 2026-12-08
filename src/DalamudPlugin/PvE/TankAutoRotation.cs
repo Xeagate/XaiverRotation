@@ -594,14 +594,20 @@ internal sealed class TankAutoRotation : IRotation
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;
                 if (gcd && gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(sonicSeconds, nextGcd) &&
                     Submit(m, Ready("Sonic Break", singleTarget))) return;
+                // Protect the charge before ordinary burst priorities, but never break a
+                // running chain or an expiring proc, nor bypass the selected AoE route.
+                if (gcd && !bankForDoubleDown && gun.AmmoComboStep == 0 && gauge >= 1 &&
+                    choices.ContainsKey(XaiverTankIntent.GnashingFang) &&
+                    XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(
+                        (int)m->GetCurrentCharges(fang.Id), (int)ActionManager.GetMaxCharges(fang.Id, actor.Level),
+                        m->GetRecastTime(ActionType.Action, fang.Id),
+                        m->GetRecastTimeElapsed(ActionType.Action, fang.Id), nextGcd) &&
+                    Submit(m, fang)) return;
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || !noMercyEnabled) &&
                     gnbOptions.HasFlag(XaiverGunbreakerQuickOption.PreferReign) &&
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;
                 if (gcd && gun.AmmoComboStep == 0 && burst && gauge >= 2 &&
                     Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))) return;
-                if (gcd && !area && !bankForDoubleDown && gun.AmmoComboStep == 0 && gauge >= 1 && fang.IsValid &&
-                    ActionManager.GetMaxCharges(fang.Id, actor.Level) >= 2 && m->GetCurrentCharges(fang.Id) >= 2 &&
-                    Submit(m, fang)) return;
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || reignSeconds <= 8 ||
                     !noMercyEnabled || noMercyCooldown >= reignSeconds) &&
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;

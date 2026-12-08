@@ -269,6 +269,14 @@ internal static class XaiverTankRotationTests
             XaiverTankBurstPreparation.PreferGunbreakerFatedCircle(100, true, false))
             throw new Exception("An eligible high-level area spender must not be preempted by a fresh single-target Gnashing Fang.");
 
+        if (!XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(2, 2, 60, 60, 2.5f) ||
+            !XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(1, 2, 60, 57.5f, 2.5f) ||
+            XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(1, 2, 60, 56, 2.5f) ||
+            XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(0, 2, 60, 57.5f, 2.5f) ||
+            XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(1, 1, 30, 30, 2.5f) ||
+            XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(1, 2, 60, float.NaN, 2.5f))
+            throw new Exception("Gnashing Fang charge pressure must precede overcap without consuming unavailable charges.");
+
         var gunbreaker = state with { Job = XaiverTankJob.Gunbreaker, Gauge = 2, GaugeCapacity = 3 };
         AssertPlan(gunbreaker, XaiverTankIntent.DoubleDown, XaiverTankIntent.Continuation);
         AssertPlan(gunbreaker with { Gauge = 6, GaugeCapacity = 6 }, XaiverTankIntent.DoubleDown, XaiverTankIntent.Continuation);

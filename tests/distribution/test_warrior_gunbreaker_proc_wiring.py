@@ -30,6 +30,14 @@ class WarriorGunbreakerProcWiringTests(unittest.TestCase):
         self.assertLess(reign, sonic)
         self.assertLess(sonic, double)
 
+    def test_gunbreaker_anticipates_charge_cap_before_ordinary_burst(self):
+        pressure = GNB.index("GunbreakerFangChargeAtRisk(")
+        sonic = GNB.index("ProcExpiresBeforeNextGcd(sonicSeconds, nextGcd)")
+        double = GNB.index("Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))")
+        self.assertLess(sonic, pressure)
+        self.assertLess(pressure, double)
+        self.assertIn("choices.ContainsKey(XaiverTankIntent.GnashingFang)", GNB)
+
     def test_ready_continuation_and_verified_cartridge_recovery_use_live_order(self):
         continuation = GNB.index("TryOffGcd(m, continueGunbreaker)")
         self.assertLess(continuation, GNB.index("GunbreakerNativeCombo(gun.AmmoComboStep)"))
