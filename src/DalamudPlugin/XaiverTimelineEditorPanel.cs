@@ -75,67 +75,12 @@ internal sealed partial class XaiverTimelineEditorPanel
             historyInitialized = true;
         }
         if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
-        var title = Text(draft.Root["Meta"] as JsonObject, "Name");
-        if (string.IsNullOrWhiteSpace(title)) title = Text(draft.Root, "title");
-        ImGui.TextUnformatted(string.IsNullOrWhiteSpace(title) ? "Xaiver 時間軸草稿" : title);
-        ImGui.SameLine();
-        ImGui.TextDisabled(dirty || jsonEdited ? "● 未儲存" : "已儲存／未修改");
+        DrawDocumentToolbar(dialogs, loadedSource);
         if (draft.IsFullUltimateReference)
             ImGui.TextWrapped("完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘，不可預備播放。");
-        ImGui.Separator();
         DrawEditHistory();
+        ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);
-        if (ImGui.BeginCombo("##NewTimelineDraft", "新增草稿"))
-        {
-            if (ImGui.Selectable("錨點／行為組")) Reset(XaiverTimelineDraft.NewPtl());
-            if (ImGui.Selectable("倒數／GCD 起手")) Reset(XaiverTimelineDraft.NewOpener());
-            ImGui.EndCombo();
-        }
-        if (ImGui.Button("開啟草稿檔"))
-            dialogs.OpenFileDialog("開啟時間軸草稿", ".json,.ptl", (accepted, path) =>
-            {
-                if (accepted) Attempt(() =>
-                {
-                    if (jsonEdited) throw new FormatException("請先套用或捨棄進階 JSON 的修改，再開啟另一份草稿。");
-                    var (opened, origin) = ReadDraftFile(path);
-                    Reset(opened, fileOrigin: origin);
-                    savedSnapshot = draft.ToJson();
-                    dirty = false;
-                });
-            });
-        ImGui.SameLine();
-        if (ImGui.Button("從剪貼簿開啟草稿")) Attempt(() => Reset(XaiverTimelineDraft.Open(ImGui.GetClipboardText())));
-        if (loadedSource is not null)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("編輯已載入的時間軸")) Attempt(() => Reset(XaiverTimelineDraft.Open(loadedSource)));
-        }
-
-        ImGui.Separator();
-        if (ImGui.Button("驗證並儲存新檔") && Check())
-        {
-            var snapshot = draft.ToJson();
-            var document = draft;
-            dialogs.SaveFileDialog("儲存 Xaiver 時間軸", ".json", "Xaiver-Timeline", "json",
-                (accepted, path) => { if (accepted) Attempt(() =>
-                {
-                    WriteNewDraftFile(path, snapshot);
-                    if (ReferenceEquals(document, draft) && !jsonEdited && draft.ToJson() == snapshot)
-                    {
-                        savedSnapshot = snapshot;
-                        dirty = false;
-                        var saved = XaiverTimelineFileOrigin.Capture(path, EncodeDraft(snapshot));
-                        if (RecentDraftId is null && (DraftFileOrigin is null ||
-                            string.Equals(DraftFileOrigin.FullPath, saved.FullPath, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            DraftFileOrigin = saved;
-                            editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
-                        }
-                    }
-                    status = "已儲存時間軸 JSON。";
-                }); });
-        }
-        ImGui.SameLine();
         ImGui.BeginDisabled(draft.IsFullUltimateReference);
         if (ImGui.Button("驗證並套用") && Check() && validated is { } plan)
             status = apply(plan, draft.ToJson()) ? "已套用。請在「時間軸規劃」確認後再預備。" :
@@ -161,6 +106,139 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawDocumentToolbar(FileDialogManager dialogs, string? loadedSource)
+    {
+        var title = Text(draft.Root["Meta"] as JsonObject, "Name");
+        if (string.IsNullOrWhiteSpace(title)) title = Text(draft.Root, "title");
+        if (string.IsNullOrWhiteSpace(title)) title = "Xaiver 時間軸草稿";
+        var fileState = dirty || jsonEdited ? "● 未儲存" : "已儲存";
+        var style = ImGui.GetStyle();
+        var frame = ImGui.GetFrameHeight();
+        var gap = style.ItemSpacing.X;
+        var verticalGap = style.ItemSpacing.Y;
+        var leftInset = Math.Max(4, style.FramePadding.X);
+        const float padY = 4;
+        var x = ImGui.GetCursorPosX();
+        var y = ImGui.GetCursorPosY();
+        var width = ImGui.GetContentRegionAvail().X;
+        float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + Math.Max(20, style.FramePadding.X * 4);
+        var newWidth = ButtonWidth("新建");
+        var loadWidth = ButtonWidth("載入");
+        var saveWidth = ButtonWidth("儲存目前");
+        var actionsWidth = newWidth + loadWidth + saveWidth + 2 * gap;
+        var stateWidth = ImGui.CalcTextSize(fileState).X;
+        var stack = width < actionsWidth + stateWidth + 3 * leftInset + 8 * ImGui.GetFontSize();
+        var height = 2 * padY + frame + (stack ? frame + verticalGap : 0);
+        var origin = ImGui.GetCursorScreenPos();
+        var background = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
+        background.W = Math.Max(.7f, background.W);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(origin, origin + new Vector2(width, height), ImGui.GetColorU32(background), 5);
+        draw.AddRect(origin, origin + new Vector2(width, height), ImGui.GetColorU32(ImGuiCol.Border), 5);
+
+        ImGui.SetCursorPos(new Vector2(x + leftInset, y + padY));
+        ImGui.AlignTextToFramePadding();
+        var availableTitleWidth = width - 2 * leftInset - stateWidth - gap - (stack ? 0 : actionsWidth + gap);
+        var displayTitle = FitDocumentTitle(title.Replace('\r', ' ').Replace('\n', ' '), availableTitleWidth);
+        ImGui.TextUnformatted(displayTitle);
+        if (displayTitle != title && ImGui.IsItemHovered())
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(title);
+            ImGui.EndTooltip();
+        }
+        ImGui.SameLine();
+        ImGui.TextDisabled(fileState);
+        if (!stack) ImGui.SameLine();
+        ImGui.SetCursorPos(new Vector2(Math.Max(x + leftInset, x + width - leftInset - actionsWidth),
+            y + padY + (stack ? frame + verticalGap : 0)));
+
+        ImGui.BeginDisabled(jsonEdited);
+        try
+        {
+            if (ImGui.Button("新建", new Vector2(newWidth, frame))) ImGui.OpenPopup("##NewTimelineDraft");
+            if (ImGui.BeginPopup("##NewTimelineDraft"))
+            {
+                if (ImGui.MenuItem("錨點／行為組")) Reset(XaiverTimelineDraft.NewPtl());
+                if (ImGui.MenuItem("倒數／GCD 起手")) Reset(XaiverTimelineDraft.NewOpener());
+                ImGui.EndPopup();
+            }
+            ImGui.SameLine();
+            if (ImGui.Button("載入", new Vector2(loadWidth, frame))) ImGui.OpenPopup("##LoadTimelineDraft");
+            if (ImGui.BeginPopup("##LoadTimelineDraft"))
+            {
+                if (ImGui.MenuItem("開啟草稿檔")) OpenEditorDraftFile(dialogs);
+                if (ImGui.MenuItem("從剪貼簿開啟草稿")) Attempt(() => Reset(XaiverTimelineDraft.Open(ImGui.GetClipboardText())));
+                if (loadedSource is not null && ImGui.MenuItem("編輯已載入的時間軸"))
+                    Attempt(() => Reset(XaiverTimelineDraft.Open(loadedSource)));
+                ImGui.EndPopup();
+            }
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.HeaderActive));
+            try
+            {
+                if (ImGui.Button("儲存目前", new Vector2(saveWidth, frame)) && Check())
+                    SaveEditorDraftCopy(dialogs);
+            }
+            finally { ImGui.PopStyleColor(); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("驗證並儲存新檔；不覆寫原始檔，也不會套用。");
+        }
+        finally { ImGui.EndDisabled(); }
+        ImGui.SetCursorPos(new Vector2(x, y + height + verticalGap));
+    }
+
+    private static string FitDocumentTitle(string title, float available)
+    {
+        if (ImGui.CalcTextSize(title).X <= available) return title;
+        var elements = new StringInfo(title);
+        var lo = 0;
+        var hi = elements.LengthInTextElements;
+        while (lo < hi)
+        {
+            var mid = (lo + hi + 1) / 2;
+            if (ImGui.CalcTextSize(elements.SubstringByTextElements(0, mid) + "…").X <= available) lo = mid;
+            else hi = mid - 1;
+        }
+        return elements.SubstringByTextElements(0, lo) + "…";
+    }
+
+    private void OpenEditorDraftFile(FileDialogManager dialogs) =>
+        dialogs.OpenFileDialog("開啟時間軸草稿", ".json,.ptl", (accepted, path) =>
+        {
+            if (accepted) Attempt(() =>
+            {
+                if (jsonEdited) throw new FormatException("請先套用或捨棄進階 JSON 的修改，再開啟另一份草稿。");
+                var (opened, origin) = ReadDraftFile(path);
+                Reset(opened, fileOrigin: origin);
+                savedSnapshot = draft.ToJson();
+                dirty = false;
+            });
+        });
+
+    private void SaveEditorDraftCopy(FileDialogManager dialogs)
+    {
+        var snapshot = draft.ToJson();
+        var document = draft;
+        dialogs.SaveFileDialog("儲存 Xaiver 時間軸", ".json", "Xaiver-Timeline", "json",
+            (accepted, path) => { if (accepted) Attempt(() =>
+            {
+                WriteNewDraftFile(path, snapshot);
+                if (ReferenceEquals(document, draft) && !jsonEdited && draft.ToJson() == snapshot)
+                {
+                    savedSnapshot = snapshot;
+                    dirty = false;
+                    var saved = XaiverTimelineFileOrigin.Capture(path, EncodeDraft(snapshot));
+                    if (RecentDraftId is null && (DraftFileOrigin is null ||
+                        string.Equals(DraftFileOrigin.FullPath, saved.FullPath, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        DraftFileOrigin = saved;
+                        editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
+                    }
+                }
+                status = "已儲存時間軸 JSON。";
+            }); });
     }
 
     private void DrawEditHistory()

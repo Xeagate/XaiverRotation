@@ -160,7 +160,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
 
     def test_save_new_draft_never_overwrites_an_existing_file(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
-        self.assertIn('ImGui.Button("驗證並儲存新檔")', editor)
+        self.assertIn('ImGui.Button("儲存目前",', editor)
         data = (PLUGIN / "XaiverTimelineEditorData.cs").read_text(encoding="utf-8")
         self.assertIn("WriteNewDraftFile(path, snapshot)", editor)
         self.assertIn("new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)", data)
@@ -189,3 +189,21 @@ class ActionTimelineWiringTests(unittest.TestCase):
         for call in ("DrawRuler(anchors)", "DrawAnchorProperties(anchors, entries)", "DrawUltimateBossTrack(phase)",
                      "DrawRegionRuler(anchors, entries)", "DrawEntryProperties(anchors, entries)", "DrawRegionNodes(anchors, entries)"):
             self.assertIn(call, view)
+
+
+    def test_document_toolbar_precedes_workspace_and_keeps_name_status_and_actions(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
+        self.assertLess(editor.index("DrawDocumentToolbar(dialogs, loadedSource)"), editor.index("ImGui.BeginTabBar"))
+        bar = editor.split("private void DrawDocumentToolbar", 1)[1].split("private static string FitDocumentTitle", 1)[0]
+        self.assertIn('Text(draft.Root["Meta"] as JsonObject, "Name")', bar)
+        self.assertIn('dirty || jsonEdited ? "● 未儲存" : "已儲存"', bar)
+        self.assertIn("ImGui.TextUnformatted(displayTitle)", bar)
+        self.assertIn("ImGui.BeginTooltip()", bar)
+        self.assertIn("ImGui.TextUnformatted(title)", bar)
+        labels = ('ImGui.Button("新建"', 'ImGui.Button("載入"', 'ImGui.Button("儲存目前"')
+        positions = [bar.index(label) for label in labels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("stack ? frame + verticalGap", bar)
+        self.assertIn('if (ImGui.Button("儲存目前", new Vector2(saveWidth, frame)) && Check())', bar)
+        self.assertIn("SaveEditorDraftCopy(dialogs);", bar)
+        self.assertNotIn("apply(", bar)
