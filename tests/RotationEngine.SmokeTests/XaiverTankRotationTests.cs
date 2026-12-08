@@ -116,6 +116,22 @@ internal static class XaiverTankRotationTests
             XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(false, true, true, 22))
             throw new Exception("Warrior restores Tempest with an available lane while respecting area mode.");
 
+        if (XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(100, 18f, 2.5f, false, false) ||
+            !XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(100, 18f, 2.5f, true, false) ||
+            !XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(72, 18f, 2.5f, false, true) ||
+            XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(70, 18f, 2.5f, false, true) ||
+            !XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(70, 2.6f, 2.5f, false, false) ||
+            XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(70, 3f, 2.5f, false, false) ||
+            XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(100, 0, 2.5f, true, false) ||
+            XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(100, float.NaN, 2.5f, true, true) ||
+            XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(63, 1, 2.5f, true, false))
+            throw new Exception("Paladin Holy Spirit should bank Divine Might until a confirmed refresh or the final usable GCD.");
+        if (XaiverTankBurstPreparation.ShouldUsePaladinHonorBeforeFightOrFlight(true, false, 14f, 2.5f) ||
+            !XaiverTankBurstPreparation.ShouldUsePaladinHonorBeforeFightOrFlight(true, false, 2f, 2.5f) ||
+            !XaiverTankBurstPreparation.ShouldUsePaladinHonorBeforeFightOrFlight(true, true, 14f, 2.5f) ||
+            !XaiverTankBurstPreparation.ShouldUsePaladinHonorBeforeFightOrFlight(false, false, 14f, 2.5f))
+            throw new Exception("Paladin should weave Fight or Flight before honor outside burst unless honor is about to expire.");
+
         if (!XaiverTankBurstPreparation.MayCastRangedHolySpirit(64, true, 25, 1500, true) ||
             !XaiverTankBurstPreparation.MayCastRangedHolySpirit(100, true, 20, 0, false) ||
             XaiverTankBurstPreparation.MayCastRangedHolySpirit(63, true, 20, 1500, true) ||

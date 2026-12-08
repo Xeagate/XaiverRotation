@@ -9,7 +9,7 @@ PALADIN = SOURCE[SOURCE.index("case XaiverTankJob.Paladin:"):SOURCE.index("case 
 class PaladinRotationWiringTests(unittest.TestCase):
     def test_ranged_pve_does_not_need_melee_or_send_unanchored_aoe(self):
         self.assertIn("job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25", SOURCE)
-        self.assertIn('if (near && actor.Level >= 72) Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self)', PALADIN)
+        self.assertIn('if (near && actor.Level >= 72 && (divineMight > 0 || requiescatActive))', PALADIN)
         self.assertIn('near && actor.Level >= 50 ? Ready("Circle of Scorn", Self)', PALADIN)
         helper = SOURCE.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
         self.assertIn("TryPaladinRangedFiller()", PALADIN)

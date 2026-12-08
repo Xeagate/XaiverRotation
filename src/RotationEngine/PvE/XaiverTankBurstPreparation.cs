@@ -34,6 +34,15 @@ public static class XaiverTankBurstPreparation
         float.IsFinite(seconds) && seconds > 0 && float.IsFinite(gcdSeconds) &&
         gcdSeconds is >= 0.5f and <= 5 && seconds <= gcdSeconds + .35f;
 
+    public static bool ShouldSpendPaladinDivineMight(int level, float seconds, float gcdSeconds,
+        bool royalAuthorityNext, bool prominenceNext) =>
+        level >= 64 && float.IsFinite(seconds) && seconds > 0 &&
+        (royalAuthorityNext || (level >= 72 && prominenceNext) || ProcExpiresBeforeNextGcd(seconds, gcdSeconds));
+
+    public static bool ShouldUsePaladinHonorBeforeFightOrFlight(bool fightReady, bool fightActive,
+        float honorSeconds, float gcdSeconds) =>
+        !fightReady || fightActive || ProcExpiresBeforeNextGcd(honorSeconds, gcdSeconds);
+
     public static bool MayUseGoringBlade(bool area, float readySeconds, bool fightOrFlight, float gcdSeconds) =>
         !area && float.IsFinite(readySeconds) && readySeconds > 0 && (fightOrFlight ||
             float.IsFinite(gcdSeconds) && gcdSeconds > 0 && readySeconds <= gcdSeconds + .35f);

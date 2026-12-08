@@ -274,6 +274,19 @@ internal sealed class TankAutoRotation : IRotation
                     Prior("Fast Blade") && Known("Riot Blade") ? Ready("Riot Blade", singleTarget) : Ready(first, singleTarget);
                 if (near)
                     group = Prior("Total Eclipse") && Known("Prominence") ? Ready("Prominence", Self) : Ready("Total Eclipse", Self);
+                var recast = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
+                var divineMight = Remaining(DivineMightStatus);
+                var requiescatActive = Own(RequiescatStatus);
+                var paladinFiller = area && group.IsValid ? group.Name : single.Name;
+                var spendDivineMight = XaiverTankBurstPreparation.ShouldSpendPaladinDivineMight(actor.Level,
+                    divineMight, recast, paladinFiller == "Royal Authority", paladinFiller == "Prominence");
+                if (actor.Level >= 64)
+                {
+                    if (requiescatActive || spendDivineMight || (!near && divineMight > 0))
+                        Add(XaiverTankIntent.HolySpirit, "Holy Spirit", singleTarget);
+                    if (near && actor.Level >= 72 && (divineMight > 0 || requiescatActive))
+                        Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self);
+                }
                 if (gcd)
                 {
                     var spell = actor.Level >= 80 ? Ready("Confiteor", singleTarget, "Blade of Faith", "Blade of Truth", "Blade of Valor") : default;
@@ -286,13 +299,19 @@ internal sealed class TankAutoRotation : IRotation
                             Own(ConfiteorReadyStatus) ? Ready("Confiteor", singleTarget) : default;
                     }
                     if (spell.IsValid && Submit(m, spell)) return;
-                    var recast = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
                     var goring = Remaining(GoringBladeReadyStatus);
                     var preferGoringToSmallPack = area && near && goring > 0 && actor.Level is >= 68 and < 72 &&
                         XaiverTankBurstPreparation.MayUseSyncedPaladinGoringBlade(actor.Level,
                             CountEngagedSplash(actor, target, actor.Position, 5, limit: 4));
-                    if (near && XaiverTankBurstPreparation.MayUseGoringBlade(area && !preferGoringToSmallPack, goring,
-                        Own(FightOrFlightStatus), recast) && Submit(m, Ready("Goring Blade", singleTarget))) return;
+                    var useGoring = near && XaiverTankBurstPreparation.MayUseGoringBlade(area && !preferGoringToSmallPack, goring,
+                        Own(FightOrFlightStatus), recast);
+                    var lastDivineGcd = near && mp >= 1000 &&
+                        XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(divineMight, recast) &&
+                        !(area && choices.ContainsKey(XaiverTankIntent.HolyCircle));
+                    // An expiring proc beats Goring inside the buff window, unless both are expiring.
+                    if (lastDivineGcd && !(useGoring && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(goring, recast)) &&
+                        Submit(m, choices.GetValueOrDefault(XaiverTankIntent.HolySpirit))) return;
+                    if (useGoring && Submit(m, Ready("Goring Blade", singleTarget))) return;
                     var follow = actor.Level >= 76 && near && !area
                         ? Own(SepulchreReadyStatus) ? ProvenFollowup("Atonement", "Sepulchre", singleTarget) :
                           Own(SupplicationReadyStatus) ? ProvenFollowup("Atonement", "Supplication", singleTarget) :
@@ -300,15 +319,11 @@ internal sealed class TankAutoRotation : IRotation
                         : default;
                     if (follow.IsValid && Submit(m, follow)) return;
                 }
-                if (actor.Level >= 64 && (Own(DivineMightStatus) || Own(RequiescatStatus)))
-                {
-                    Add(XaiverTankIntent.HolySpirit, "Holy Spirit", singleTarget);
-                    if (near && actor.Level >= 72) Add(XaiverTankIntent.HolyCircle, "Holy Circle", Self);
-                }
                 var fightOrFlight = rows.GetValueOrDefault("Fight or Flight");
                 var alignMagicBurst = fightOrFlight != 0 && Plugin.AllowsSkill(fightOrFlight);
                 var honor = default(ResolvedAction);
-                if (weave && Own(BladeOfHonorReadyStatus) &&
+                var honorSeconds = Remaining(BladeOfHonorReadyStatus);
+                if (weave && honorSeconds > 0 &&
                     Plugin.AllowsSkill(rows.GetValueOrDefault("Requiescat"), rows.GetValueOrDefault("Imperator")))
                 {
                     honor = Ready("Requiescat", singleTarget, "Blade of Honor");
@@ -326,7 +341,11 @@ internal sealed class TankAutoRotation : IRotation
                         actor.Level, alignMagicBurst, Own(FightOrFlightStatus),
                         actor.Level is >= 68 and < 72 ? RawCooldown(fightOrFlight) : float.PositiveInfinity)
                         ? RankedReady("Requiescat", "Imperator", 96, singleTarget) : default;
-                    if (TryOffGcd(m, honor.Name == "Blade of Honor" ? honor : default, physicalBurst, magicBurst,
+                    var honorReady = honor.Name == "Blade of Honor" ? honor : default;
+                    var honorFirst = XaiverTankBurstPreparation.ShouldUsePaladinHonorBeforeFightOrFlight(
+                        physicalBurst.IsValid, Own(FightOrFlightStatus), honorSeconds, recast);
+                    if (TryOffGcd(m, honorFirst ? honorReady : default, physicalBurst,
+                            honorFirst ? default : honorReady, magicBurst,
                             near && actor.Level >= 50 ? Ready("Circle of Scorn", Self) : default,
                             RankedReady("Spirits Within", "Expiacion", 86, singleTarget))) return;
                 }

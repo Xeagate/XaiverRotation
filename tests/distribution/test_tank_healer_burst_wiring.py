@@ -17,7 +17,8 @@ class TankHealerBurstWiringTests(unittest.TestCase):
 
     def test_tank_followups_follow_observed_procs_and_native_adjustments(self):
         source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
-        self.assertIn("Own(BladeOfHonorReadyStatus)", source)
+        self.assertIn("Remaining(BladeOfHonorReadyStatus)", source)
+        self.assertIn("if (weave && honorSeconds > 0 &&", source)
         self.assertIn('honor.Name == "Blade of Honor" ? honor : default', source)
         self.assertLess(source.index('fangChain.Name is "Savage Claw" or "Wicked Talon"'),
                         source.index("Remaining(ReadyToReignStatus)"))
