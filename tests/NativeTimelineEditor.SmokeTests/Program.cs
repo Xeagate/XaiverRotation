@@ -3,6 +3,66 @@ using System.Text.Json.Nodes;
 using XaiverRotation.Engine;
 using static Xaiver.Dalamud.XaiverTimelineEditorData;
 
+var ffLogsJson = """
+{"data":{"reportData":{"report":{
+  "fights":[{"id":1,"name":"測試一","startTime":10000,"endTime":15000.0},{"id":2,"startTime":15000,"endTime":20000}],
+  "masterData":{"actors":[{"id":7,"name":"甲"},{"id":8,"name":"乙"}],"abilities":[{"gameID":16500,"name":"原技能"}]},
+  "events":{"nextPageTimestamp":null,"data":[
+    {"type":"cast","timestamp":11235,"sourceID":7,"abilityGameID":16500},
+    {"type":"begincast","timestamp":10100,"sourceID":7,"abilityGameID":16500},
+    {"type":"cast","timestamp":10000,"sourceID":7,"abilityGameID":16498},
+    {"type":"cast","timestamp":10100,"sourceID":8,"abilityGameID":36979},
+    {"type":"cast","timestamp":10900,"sourceID":7,"abilityGameID":36979,"isFake":true},
+    {"type":"cast","timestamp":15000,"sourceID":7,"abilityGameID":36979},
+    {"type":"damage","timestamp":10150,"sourceID":7,"abilityGameID":16500}
+  ]}
+}}}}
+""";
+var ffLogs = XaiverFfLogsTimelineImport.Read(ffLogsJson);
+if (ffLogs.Fights.Count != 2 || ffLogs.Skipped != 3 ||
+    !XaiverFfLogsTimelineImport.ActorsFor(ffLogs, ffLogs.Fights[0]).Select(x => x.Id).SequenceEqual([7, 8]))
+    throw new InvalidOperationException("FF Logs choice must filter completed casts to valid sources.");
+var ffPreview = XaiverFfLogsTimelineImport.CreatePreview(ffLogs, 1, 7);
+if (!ffPreview.Rows.Select(x => x.OffsetMs).SequenceEqual([0L, 1235L]) ||
+    !ffPreview.Rows.Select(x => x.ActionId).SequenceEqual([16498u, 16500u]) ||
+    ffPreview.Rows[1].Name != "原技能" || ffPreview.Draft.Validate().ExecutesOpener)
+    throw new InvalidOperationException("Report offsets must subtract the selected fight start, never arm the draft, and omit other sources.");
+var ffEntry = (JsonObject)((JsonArray)ffPreview.Draft.Root["Entries"]!)[1]!;
+var ffAction = (JsonObject)((JsonArray)ffEntry["EntryGroup"]!["Actions"]!)[0]!;
+ffAction["ActionId"] = 36979;
+ffEntry["Offset"] = 1.5;
+var ffEdited = XaiverTimelineDraft.Open(ffPreview.Draft.ToJson()).Validate();
+if (!ffEdited.Evaluate(1500, []).Any(x => x.ActionId == 36979 && x.At == 1500) || ffEdited.ExecutesOpener)
+    throw new InvalidOperationException("FF Logs cues must use the same editable PTL schema, without executing.");
+if (XaiverFfLogsTimelineImport.CreatePreview(ffLogs, 2, 7).Rows.Single().OffsetMs != 0)
+    throw new InvalidOperationException("An event at the second fight start belongs to the second fight.");
+Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read(ffLogsJson.Replace("nextPageTimestamp\":null", "nextPageTimestamp\":12000")));
+Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read(ffLogsJson.Replace("\"nextPageTimestamp\":null,", "")));
+Throws<FormatException>(() => XaiverFfLogsTimelineImport.CreatePreview(ffLogs, 2, 8));
+Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read("https://www.fflogs.com/reports/example"));
+var ffLegacy = XaiverFfLogsTimelineImport.Read("""
+{"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],
+"events":[{"type":"cast","timestamp":1040,"sourceID":2,"ability":{"guid":251,"name":"技能"}}]}
+""");
+var ffLegacyRow = XaiverFfLogsTimelineImport.CreatePreview(ffLegacy, 1, 2).Rows.Single();
+if (ffLegacyRow is not { OffsetMs: 900, ActionId: 251, Name: "技能" })
+    throw new InvalidOperationException("FF Logs flat event envelopes preserve exact v1 cast keys.");
+var prLog = XaiverFfLogsTimelineImport.Read("""
+{"$type":"LogsTimeline","version":1,"name":"NIN 對照","lengthMs":125000,"offsetMs":-3000,
+ "events":[{"timeMs":900,"skillId":9000,"text":"敵人讀條"}],
+ "gcds":[{"timeMs":0,"skill":"雙刃旋","skillId":2240},{"timeMs":1500,"skill":"無 ID"}],
+ "columns":[{"id":"burst","kind":"ability","name":"夢幻三段","skillId":3566},
+            {"id":"other","kind":"gcd","name":"不在能力列","skillId":2222}],
+ "skillUses":{"burst":[{"timeMs":781},{"timeMs":781},{"timeMs":125000}],"other":[{"timeMs":500}]}}
+""");
+var prRows = XaiverFfLogsTimelineImport.CreatePreview(prLog, 1, 1);
+if (!prRows.Rows.Select(x => x.OffsetMs).SequenceEqual([0L, 781L]) ||
+    !prRows.Rows.Select(x => x.ActionId).SequenceEqual([2240u, 3566u]) || !prLog.IsMappedExport ||
+    prRows.Draft.Validate().ExecutesOpener)
+    throw new InvalidOperationException("PureTimeline reference export uses existing relative timestamps, no enemy casts, and an advisory draft.");
+Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read("""{"$type":"LogsTimeline","version":2}"""));
+Console.WriteLine("PASS: FF Logs fight/source selection, millisecond cast offsets and editable non-executing hints.");
+
 var dir = Directory.CreateTempSubdirectory("xaiver-native-editor-");
 try
 {

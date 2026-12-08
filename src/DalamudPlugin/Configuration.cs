@@ -222,6 +222,7 @@ public sealed class Configuration : IPluginConfiguration
     public bool ModeChangeNotifications { get; set; }
     public bool CompactServerBarStatus { get; set; }
     public bool TimelineLocked { get; set; }
+    public Dictionary<uint, string> OpenerDraftsByJob { get; set; } = new();
     public bool TimelineRecordCombatOnly { get; set; }
     public bool TimelineRecordActiveOnly { get; set; }
     public bool TimelineRecordShowAbilities { get; set; } = true;

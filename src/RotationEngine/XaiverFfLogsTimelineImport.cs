@@ -1,0 +1,203 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace XaiverRotation.Engine;
+
+/// <summary>Offline conversion of bounded FF Logs event data to advisory PTL rows.</summary>
+public static class XaiverFfLogsTimelineImport
+{
+    public readonly record struct Fight(int Id, long StartMs, long EndMs, string Name);
+    public readonly record struct Actor(int Id, string Name);
+    public readonly record struct Cast(long ReportTimeMs, int SourceId, uint ActionId, string Name);
+    public readonly record struct Row(long OffsetMs, uint ActionId, string Name);
+    public sealed record Report(IReadOnlyList<Fight> Fights, IReadOnlyList<Actor> Actors, IReadOnlyList<Cast> Casts, int Skipped, bool IsMappedExport = false);
+    public sealed record Preview(XaiverTimelineDraft Draft, IReadOnlyList<Row> Rows);
+
+    public static Report Read(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > XaiverTimelinePlan.MaxJsonChars)
+            throw new FormatException("請貼上不超過 100 萬字元的 FF Logs 事件 JSON。");
+        try
+        {
+            using var doc = JsonDocument.Parse(text.TrimStart('\uFEFF'), new JsonDocumentOptions { MaxDepth = 40 });
+            var root = doc.RootElement;
+            if (Label(Field(root, "$type"), "") == "LogsTimeline") return ReadMappedExport(root);
+            var data = Field(root, "data");
+            var report = Field(Field(data, "reportData"), "report");
+            var wrappedV2 = report.ValueKind == JsonValueKind.Object;
+            if (!wrappedV2) report = root;
+            if (Field(root, "errors").ValueKind == JsonValueKind.Array && Field(root, "errors").GetArrayLength() > 0)
+                throw new FormatException("FF Logs 回應含錯誤，請先重新取得完整事件。");
+
+            var fightList = Field(report, "fights");
+            var eventPage = Field(report, "events");
+            var eventList = eventPage.ValueKind == JsonValueKind.Array ? eventPage : Field(eventPage, "data");
+            var next = Field(eventPage.ValueKind == JsonValueKind.Array ? report : eventPage, "nextPageTimestamp");
+            if (wrappedV2 && next.ValueKind == JsonValueKind.Undefined)
+                throw new FormatException("FF Logs v2 請在查詢中一併取得 nextPageTimestamp，以確認事件已讀完。");
+            if (next.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+                throw new FormatException("事件仍有後續分頁；請先彙整分頁，或縮小查詢範圍後再匯入。");
+            if (fightList.ValueKind != JsonValueKind.Array || eventList.ValueKind != JsonValueKind.Array)
+                throw new FormatException("需要同一份 FF Logs 回應的 fights 與 events 資料，不能只貼戰報網址。");
+
+            var fights = new List<Fight>();
+            var fightIds = new HashSet<int>();
+            foreach (var f in fightList.EnumerateArray())
+            {
+                if (!PositiveId(Field(f, "id"), out var id) || !Milliseconds(Field(f, "startTime"), out var start) ||
+                    !Milliseconds(Field(f, "endTime"), out var end) || end <= start || end - start >= 3_600_000)
+                    continue;
+                if (!fightIds.Add(id)) throw new FormatException("戰鬥 ID 重複，無法判定正確的起點。");
+                fights.Add(new(id, start, end, Label(Field(f, "name"), $"戰鬥 #{id}")));
+            }
+            if (fights.Count == 0) throw new FormatException("找不到有效的戰鬥 ID、開始與結束毫秒。");
+
+            var master = Field(report, "masterData");
+            var actors = Names(Field(master, "actors"), "id", "name");
+            foreach (var type in new string[] { "friendlies", "enemies" })
+                foreach (var (id, label) in Names(Field(report, type), "id", "name"))
+                    actors.TryAdd(id, label);
+            var names = Names(Field(master, "abilities"), "gameID", "name");
+            var casts = new List<Cast>();
+            var skipped = 0;
+            foreach (var e in eventList.EnumerateArray())
+            {
+                var ability = Field(e, "ability");
+                var idField = Field(e, "abilityGameID");
+                if (idField.ValueKind == JsonValueKind.Undefined) idField = Field(ability, "guid");
+                if (Label(Field(e, "type"), "") != "cast" || Field(e, "isFake").ValueKind is not
+                        (JsonValueKind.False or JsonValueKind.Undefined) ||
+                    !Milliseconds(Field(e, "timestamp"), out var at) ||
+                    !PositiveId(Field(e, "sourceID"), out var actor) ||
+                    idField.ValueKind != JsonValueKind.Number || !idField.TryGetUInt32(out var id) || id == 0)
+                {
+                    skipped++;
+                    continue;
+                }
+                var label = Label(Field(ability, "name"),
+                    id <= int.MaxValue && names.TryGetValue((int)id, out var a) ? a : $"技能 #{id}");
+                casts.Add(new(at, actor, id, label));
+                actors.TryAdd(actor, $"來源 #{actor}");
+            }
+            if (casts.Count == 0) throw new FormatException("找不到可匯入的完成施放事件（cast）。");
+            return new(fights, actors.OrderBy(x => x.Key).Select(x => new Actor(x.Key, x.Value)).ToArray(),
+                casts.OrderBy(x => x.ReportTimeMs).ToArray(), skipped);
+        }
+        catch (JsonException ex) { throw new FormatException("FF Logs JSON 格式不正確，或資料巢狀太深。", ex); }
+    }
+
+    private static Report ReadMappedExport(JsonElement root)
+    {
+        var gcds = Field(root, "gcds");
+        var columns = Field(root, "columns");
+        var usesByColumn = Field(root, "skillUses");
+        if (!PositiveId(Field(root, "version"), out var version) || version != 1 ||
+            !Milliseconds(Field(root, "lengthMs"), out var end) || end is <= 0 or >= 3_600_000 ||
+            gcds.ValueKind != JsonValueKind.Array || columns.ValueKind != JsonValueKind.Array ||
+            usesByColumn.ValueKind != JsonValueKind.Object)
+            throw new FormatException("無法讀取這份 PR 參考編輯器的戰鬥紀錄，請以 LogsTimeline v1 格式儲存。");
+
+        var casts = new List<Cast>();
+        var unique = new HashSet<(long Time, uint Action)>();
+        var usedColumns = new HashSet<string>(StringComparer.Ordinal);
+        var skipped = 0;
+        foreach (var gcd in gcds.EnumerateArray())
+            Add(gcd, Field(gcd, "skillId"), Field(gcd, "skill"));
+        foreach (var col in columns.EnumerateArray())
+        {
+            if (Label(Field(col, "kind"), "") != "ability") continue;
+            var key = Label(Field(col, "id"), "");
+            if (key.Length == 0) continue;
+            if (!usedColumns.Add(key)) throw new FormatException("匯出檔的技能欄 ID 重複，無法判定對應技能。");
+            var castsForColumn = Field(usesByColumn, key);
+            if (castsForColumn.ValueKind == JsonValueKind.Array)
+                foreach (var use in castsForColumn.EnumerateArray())
+                    Add(use, Field(col, "skillId"), Field(col, "name"));
+        }
+        if (casts.Count == 0) throw new FormatException("匯出檔沒有帶有效技能 ID 的玩家時間軸事件。");
+        // The reference editor already maps casts to chosen player lanes before export;
+        // neither boss events nor its global display offset represent those cast timestamps.
+        return new([new(1, 0, end, Label(Field(root, "name"), "PR 戰鬥紀錄"))],
+            [new(1, "匯出時已對應的玩家技能")], casts.OrderBy(c => c.ReportTimeMs).ToArray(), skipped, true);
+
+        void Add(JsonElement row, JsonElement skill, JsonElement label)
+        {
+            if (!Milliseconds(Field(row, "timeMs"), out var at) || at >= end ||
+                skill.ValueKind != JsonValueKind.Number || !skill.TryGetUInt32(out var id) || id == 0 ||
+                !unique.Add((at, id)))
+            {
+                skipped++;
+                return;
+            }
+            casts.Add(new(at, 1, id, Label(label, $"技能 #{id}")));
+        }
+    }
+
+    public static IReadOnlyList<Actor> ActorsFor(Report report, Fight fight)
+    {
+        var seen = report.Casts.Where(x => InFight(x, fight)).Select(x => x.SourceId).ToHashSet();
+        return report.Actors.Where(x => seen.Contains(x.Id)).ToArray();
+    }
+
+    public static Preview CreatePreview(Report report, int fightId, int sourceId)
+    {
+        var fight = report.Fights.FirstOrDefault(x => x.Id == fightId);
+        if (fight.Id <= 0 || sourceId <= 0) throw new FormatException("請選擇一場戰鬥與一個施放來源。");
+        var rows = report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight))
+            .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, c.Name)).Take(301).ToArray();
+        if (rows.Length == 0) throw new FormatException("此來源在所選戰鬥期間沒有完成的施放事件。");
+        if (rows.Length > 300) throw new FormatException("一次最多匯入 300 筆；請縮小 FF Logs 事件查詢範圍。");
+
+        var draft = XaiverTimelineDraft.NewPtl();
+        var anchors = (JsonArray)draft.Root["Anchors"]!;
+        var entries = (JsonArray)draft.Root["Entries"]!;
+        entries.Clear();
+        ((JsonObject)draft.Root["Meta"]!)["Name"] = $"FF Logs 戰鬥 #{fight.Id} · 來源 #{sourceId}";
+        ((JsonObject)anchors[^1]!)["Time"] = Math.Max(.001, (fight.EndMs - fight.StartMs) / 1000d);
+        var start = XaiverTimelineDraft.Text((JsonObject)anchors[0]!, "Guid");
+        foreach (var row in rows)
+        {
+            var node = XaiverTimelineDraft.NewNode("action");
+            node["Name"] = row.Name;
+            node["Actions"] = new JsonArray(new JsonObject { ["Type"] = "enqueueskill", ["ActionId"] = row.ActionId });
+            draft.AddEntry(start, row.Name, node);
+            ((JsonObject)entries[^1]!)["Offset"] = row.OffsetMs / 1000d;
+        }
+        var validated = draft.Validate();
+        if (validated.ExecutesOpener || validated.CueCount != rows.Length)
+            throw new FormatException("匯入草稿未能保留所有技能提示；目前草稿未變更。");
+        return new(draft, rows);
+    }
+
+    private static bool InFight(Cast cast, Fight fight) => cast.ReportTimeMs >= fight.StartMs && cast.ReportTimeMs < fight.EndMs;
+    private static JsonElement Field(JsonElement obj, string key) =>
+        obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var value) ? value : default;
+    private static bool PositiveId(JsonElement value, out int id)
+    {
+        id = 0;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out id) && id > 0;
+    }
+    private static bool Milliseconds(JsonElement value, out long at)
+    {
+        at = 0;
+        if (value.ValueKind != JsonValueKind.Number) return false;
+        if (value.TryGetInt64(out at)) return at >= 0;
+        // GraphQL Float timestamps can serialize integral milliseconds with a decimal point.
+        if (!value.TryGetDecimal(out var time) || time < 0 || time > long.MaxValue || time != decimal.Truncate(time))
+            return false;
+        at = (long)time;
+        return true;
+    }
+    private static string Label(JsonElement value, string fallback) =>
+        value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } text &&
+        !text.Any(char.IsControl) ? text[..Math.Min(text.Length, 100)] : fallback;
+    private static Dictionary<int, string> Names(JsonElement values, string idKey, string nameKey)
+    {
+        var names = new Dictionary<int, string>();
+        if (values.ValueKind == JsonValueKind.Array)
+            foreach (var row in values.EnumerateArray())
+                if (PositiveId(Field(row, idKey), out var id) &&
+                    Label(Field(row, nameKey), "") is { Length: > 0 } name) names.TryAdd(id, name);
+        return names;
+    }
+}

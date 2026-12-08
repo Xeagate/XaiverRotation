@@ -27,6 +27,7 @@ internal sealed class ActionTimelineWindow : Window
     private List<XaiverTimelineExecutor.PreflightFinding>? preflight;
     private readonly FileDialogManager dialogs = new();
     private readonly XaiverTimelineEditorPanel editor = new();
+    private readonly Dictionary<uint, XaiverTimelineEditorPanel> jobOpeners = new();
     private string? loadedSource;
     private readonly List<(Guid Id, XaiverTimelinePlan Plan, string Source, XaiverTimelineFileOrigin? Origin)> recentPlans = new();
     private Guid? pendingRecentDelete;
@@ -404,13 +405,29 @@ internal sealed class ActionTimelineWindow : Window
 
     private void DrawOpener()
     {
-        ImGui.TextUnformatted(XaiverInCombatOpener.MachinistTitle);
-        ImGui.TextWrapped("這是進入戰鬥後使用的內建起手序列，不是時間軸匯入或倒數腳本。只在偵測到進入戰鬥後的前 5 秒內進入流程；每場一次。不符合等級、量譜或冷卻條件就走正常循環。");
-        var current = rotation.MachinistOpenerStep;
-        foreach (var step in XaiverInCombatOpener.MachinistSequence)
-            ImGui.TextUnformatted($"{(current == step ? "下一步：" : "・")} {XaiverInCombatOpener.Label(step)}");
-        ImGui.TextWrapped("標記是下一個內建步驟，不代表已施放。原生技能不可用時會回到一般循環。");
-        ImGui.TextDisabled("其他職業目前維持既有的循環規則。");
+        var player = Plugin.ObjectTable.LocalPlayer;
+        if (!Plugin.ClientState.IsLoggedIn || player is null)
+        {
+            ImGui.TextDisabled("登入並切換至戰鬥職業後，即可編輯該職業的起手。");
+            return;
+        }
+
+        var job = XaiverRoleLab.Find(player.ClassJob.RowId);
+        if (job.Row == 0)
+        {
+            ImGui.TextDisabled("目前職業不支援起手編輯。");
+            return;
+        }
+
+        var label = UiZhTw.Label(job.Code);
+        if (!jobOpeners.TryGetValue(job.Row, out var panel))
+        {
+            panel = new XaiverTimelineEditorPanel();
+            var stored = configuration.OpenerDraftsByJob?.GetValueOrDefault(job.Row);
+            panel.LoadJobOpener(job.Row, label, stored);
+            jobOpeners[job.Row] = panel;
+        }
+        panel.DrawJobOpener(job.Row, label, configuration);
     }
 
     private void DrawExecutionJournal()

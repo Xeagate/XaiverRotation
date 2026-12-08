@@ -57,7 +57,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -152,7 +152,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             foreach (var tab in Tabs)
             {
                 if (!ImGui.BeginTabItem(tab, requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) continue;
-                try { DrawTab(tab); } finally { ImGui.EndTabItem(); }
+                try { DrawTab(tab, dialogs); } finally { ImGui.EndTabItem(); }
             }
         }
         finally { ImGui.EndTabBar(); }
@@ -185,7 +185,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         });
     }
 
-    private void DrawTab(string tab)
+    private void DrawTab(string tab, FileDialogManager dialogs)
     {
         if (tab == "進階 JSON") { DrawJson(); return; }
         if (tab == "除錯資訊") { DrawDiagnostics(); return; }
@@ -195,6 +195,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             return;
         }
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
+        if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }
         if (tab == "自訂起手")
         {
             DrawPrOpenerImport();
@@ -792,19 +793,23 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
     }
 
-    private void DrawOpener()
+    private void DrawOpener(uint fixedJob = 0)
     {
         var doc = draft.Root;
         if (Object(doc, "Meta") is { } meta)
         {
             if (!string.IsNullOrWhiteSpace(Text(meta, "Name"))) EditText(meta, "Name", "名稱");
             else EditText(doc, "title", "名稱");
-            Scope(meta);
+            if (fixedJob == 0) Scope(meta);
+            else Id(meta, "TerritoryId", "區域 ID（0＝不限）", false, false);
         }
         else EditText(doc, "title", "名稱");
         Number(doc, "durationSeconds", "總長度（秒）", 45);
-        Boolean(doc, "executeOpener", "允許之後預備自動起手");
-        ImGui.TextDisabled("只有在「時間軸規劃」另行預備才可能執行；技能及物品以 ID 為準。");
+        if (fixedJob == 0)
+        {
+            Boolean(doc, "executeOpener", "允許之後預備自動起手");
+            ImGui.TextDisabled("只有在「時間軸規劃」另行預備才可能執行；技能及物品以 ID 為準。");
+        }
         if (Rows(doc, "countdown", true) is { } countdown && ImGui.TreeNode("倒數（技能／物品）"))
         {
             DrawRows(countdown, "倒數項目", 20, () => new JsonObject { ["name"] = "新倒數", ["secondsRemaining"] = 4 },
@@ -817,7 +822,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                 });
             ImGui.TreePop();
         }
-        if (Rows(doc, "opener", true) is { } opener && ImGui.TreeNode("起手 GCD／插技"))
+        if (Rows(doc, "opener", true) is { } opener && ImGui.TreeNodeEx("起手 GCD／插技",
+                fixedJob == 0 ? ImGuiTreeNodeFlags.None : ImGuiTreeNodeFlags.DefaultOpen))
         {
             DrawRows(opener, "GCD", 100, () => new JsonObject { ["gcd"] = "新 GCD", ["gcdSeconds"] = 2.5 },
                 row =>
