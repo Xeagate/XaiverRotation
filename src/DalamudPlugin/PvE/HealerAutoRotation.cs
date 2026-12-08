@@ -574,21 +574,34 @@ internal sealed class HealerAutoRotation : IRotation
             if (!finishPreparedCast && enemy.StatusList.Any(s => s.SourceId == actor.EntityId &&
                 Array.IndexOf(SageDots, s.StatusId) >= 0 && (!float.IsFinite(s.RemainingTime) || s.RemainingTime > 2.5f)))
                 return default;
-            var areaDot = areaDamage && actor.Level >= 82 && distance <= 5;
-            var parent = areaDot ? "Dyskrasia II" : "Dosis";
-            if (!rows.TryGetValue(parent, out var baseRow)) return default;
-            var names = areaDot ? new[] { "Eukrasian Dyskrasia" } :
-                new[] { "Eukrasian Dosis","Eukrasian Dosis II","Eukrasian Dosis III" };
-            if (armed)
+            var wantArea = areaDamage && actor.Level >= 82 && distance <= 5 &&
+                XaiverOffensiveAoeGuard.CandidateAllowed(37032);
+            if (wantArea)
             {
-                var chosen = Ready(parent, areaDot ? Self : to, names);
-                return chosen.Name != null && names.Contains(chosen.Name) ? chosen : default;
+                var group = TryRoute(areaDot: true);
+                if (group.Valid) return group;
             }
-            var desired = areaDot ? names[0] : actor.Level >= 82 ? names[2] : actor.Level >= 72 ? names[1] : names[0];
-            if (actor.Level < 30 || actor.CurrentMp < 400 || !rows.TryGetValue(desired, out var final) ||
-                !Plugin.AllowsSkill(baseRow, final))
-                return default;
-            return Center("Eukrasia");
+            // A disabled or unavailable group morph must not strand an owned
+            // preparation. Only the exact legal single-target morph may replace it.
+            return TryRoute(areaDot: false);
+
+            Spell TryRoute(bool areaDot)
+            {
+                var parent = areaDot ? "Dyskrasia II" : "Dosis";
+                if (!rows.TryGetValue(parent, out var baseRow)) return default;
+                var names = areaDot ? new[] { "Eukrasian Dyskrasia" } :
+                    new[] { "Eukrasian Dosis","Eukrasian Dosis II","Eukrasian Dosis III" };
+                if (armed)
+                {
+                    var chosen = Ready(parent, areaDot ? Self : to, names);
+                    return chosen.Name != null && names.Contains(chosen.Name) ? chosen : default;
+                }
+                var desired = areaDot ? names[0] : actor.Level >= 82 ? names[2] : actor.Level >= 72 ? names[1] : names[0];
+                if (actor.Level < 30 || actor.CurrentMp < 400 || !rows.TryGetValue(desired, out var final) ||
+                    !Plugin.AllowsSkill(baseRow, final))
+                    return default;
+                return Center("Eukrasia");
+            }
         }
         bool CanApplyTaurochole(ulong recipient)
         {

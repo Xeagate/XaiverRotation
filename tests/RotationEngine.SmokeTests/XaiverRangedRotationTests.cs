@@ -338,6 +338,18 @@ internal static class XaiverRangedRotationTests
             ChooseRefresh(droppingDot, area: true) != XaiverBardAction.ResonantArrow)
             throw new Exception("BRD must prevent a proven DoT drop without sacrificing a pending/unknown GCD proc.");
 
+        var procs = droppingDot with { OwnPoisonSeconds = 10, ResonantSeconds = 4, EncoreSeconds = .8 };
+        if (ChooseRefresh(procs) != XaiverBardAction.RadiantEncore ||
+            ChooseRefresh(procs, area: true) != XaiverBardAction.RadiantEncore ||
+            ChooseRefresh(procs with { EncoreSeconds = 2.7 }) != XaiverBardAction.RadiantEncore ||
+            ChooseRefresh(procs with { EncoreSeconds = 2.71 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { ResonantSeconds = .8, EncoreSeconds = 4 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { ResonantSeconds = .8 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { ResonantSeconds = null }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { EncoreSeconds = 0 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { GcdSeconds = null }) != XaiverBardAction.ResonantArrow)
+            throw new Exception("BRD must rescue Encore only when Encore expires before the next GCD and Resonant survives.");
+
         if (FanWeave(false, true, 4, lowLevel with { ThreefoldFanDanceActive = true }) != XaiverDancerAction.None ||
             FanWeave(true, true, 4, lowLevel with { ThreefoldFanDanceActive = true }) != XaiverDancerAction.None ||
             FanWeave(false, true, 4, lowLevel with { ThreefoldFanDanceActive = false }) != XaiverDancerAction.FanDance)

@@ -39,7 +39,8 @@ class CasterNativeRecovery(unittest.TestCase):
 
     def test_exact_ice_paradox_precedes_leave_phase_and_raw_combo_is_rejected(self):
         ice = self.blm.split("else if (black.InUmbralIce)", 1)[1]
-        self.assertLess(ice.index('IsExactForm(iceParadox.Name, "Paradox")'), ice.index('CanEnterBlackSingleFire('))
+        single_ice = ice.split("var canGenerateHearts = actor.Level >= 58 && CanUseQuestAbility", 1)[1]
+        self.assertLess(single_ice.index('IsExactForm(iceParadox.Name, "Paradox")'), single_ice.index('CanEnterBlackSingleFire('))
         self.assertIn('Exact("Enchanted Zwerchhau", "Zwerchhau")', self.rdm)
         self.assertIn('Exact("Enchanted Redoublement", "Redoublement")', self.rdm)
         self.assertIn('return direct.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(direct.Row) ? direct : default;', self.rdm)

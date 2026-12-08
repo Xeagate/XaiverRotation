@@ -40,6 +40,10 @@ public static partial class XaiverRangedRotation
                 gcd = XaiverBardAction.ApexArrow;
             else if (!areaMode && NeedsIronJawsBeforeFlexibleProcs(ready, maintenance))
                 gcd = XaiverBardAction.IronJaws;
+            else if (ready.Contains(XaiverBardAction.RadiantEncore) &&
+                     ready.Contains(XaiverBardAction.ResonantArrow) &&
+                     ShouldRescueEncore(maintenance))
+                gcd = XaiverBardAction.RadiantEncore;
             else if (ready.Contains(XaiverBardAction.ResonantArrow))
                 gcd = XaiverBardAction.ResonantArrow;
             else if (ready.Contains(XaiverBardAction.RadiantEncore))
@@ -96,6 +100,10 @@ public static partial class XaiverRangedRotation
         }
         return new(gcd, offGcd);
     }
+
+    private static bool ShouldRescueEncore(XaiverBardMaintenance? state) =>
+        state is { GcdSeconds: > 0 and <= 4, EncoreSeconds: > 0, ResonantSeconds: > 0 } &&
+        state.EncoreSeconds <= state.GcdSeconds + .2 && state.ResonantSeconds > state.GcdSeconds + .2;
 
     private static bool NeedsIronJawsBeforeFlexibleProcs(IReadOnlySet<XaiverBardAction> ready, XaiverBardMaintenance? state)
     {

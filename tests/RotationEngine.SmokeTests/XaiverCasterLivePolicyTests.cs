@@ -1,3 +1,4 @@
+using System.Numerics;
 using XaiverRotation.Engine;
 
 namespace XaiverRotation.SmokeTests;
@@ -150,6 +151,19 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanBridgeBlackFlareStar(799, 0, 3) ||
             XaiverCasterLivePolicy.CanBridgeBlackFlareStar(1600, 0, 2))
             throw new Exception("Flare should bridge to six Soul only when Fire IVs cannot afford to do so.");
+        var flareTarget = new Vector2(10, 0);
+        XaiverAoeEnemy[] flarePack = [new(1, flareTarget), new(2, new(11, 0)), new(3, new(12, 0))];
+        if (XaiverOffensiveAoePolicy.Allows(162, Vector2.Zero, flareTarget, flarePack.AsSpan(0, 1)) ||
+            XaiverOffensiveAoePolicy.Allows(162, Vector2.Zero, flareTarget, flarePack.AsSpan(0, 2)) ||
+            !XaiverOffensiveAoePolicy.Allows(162, Vector2.Zero, flareTarget, flarePack))
+            throw new Exception("A valid Flare Star bridge gauge never authorizes an exact Flare below three enemies.");
+
+        if (XaiverCasterLivePolicy.CanEnterBlackAoeFire(17, 6000, 0) ||
+            !XaiverCasterLivePolicy.CanEnterBlackAoeFire(18, 6000, 0) ||
+            !XaiverCasterLivePolicy.CanEnterBlackSingleFire(12, 4000, 0, false) ||
+            !XaiverCasterLivePolicy.CanEnterBlackSingleFire(17, 4000, 0, false) ||
+            XaiverCasterLivePolicy.CanEnterBlackSingleFire(17, 3999, 0, false))
+            throw new Exception("BLM uses the single Fire transition threshold only before Fire II becomes eligible.");
         if (!XaiverCasterLivePolicy.CanContinueRedAoe(2, false, 8f) ||
             !XaiverCasterLivePolicy.CanContinueRedAoe(0, true, 8f) ||
             XaiverCasterLivePolicy.CanContinueRedAoe(0, false, 8f) ||

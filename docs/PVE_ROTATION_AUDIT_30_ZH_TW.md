@@ -2,7 +2,7 @@
 
 基線：衛月 0.1.233.0，`3d5ac562937d6bdceb38be1881da39251ce651af`。每一項必須有獨立根因、同一回歸修前失敗修後通過，以及可核對提交。既有修正、身位專案、BMR、只新增測試或重跑均不計入。
 
-## 有效修正 18／30
+## 有效修正 22／30
 
 | 編號 | 職業 | 重現與修正 | 驗證 |
 | --- | --- | --- | --- |
@@ -24,12 +24,16 @@
 | 16 | 召喚士 | 鳳凰、日神巴哈群攻原被 5-yalm Outburst 預先擋掉；日神巴哈漏列 8-yalm 正式範圍。兩者改以實際變形技能評估 8 yalms，保留 Astral Flare 的 5 yalms、手動單體與其他召喚循環。 | 接線修前失敗、修後通過；2／3 敵、5 與 8 yalms 之間及第三敵在 8 外的用例。 |
 | 17 | 機工士 | 只有自動弩可用時，舊的取樣數（含敵人碰撞邊緣）可能讓超荷開始，但正式範圍檢查拒絕自動弩。啟動、預覽及執行共用自動弩本身的範圍檢查，保留六目標偏好與已啟用單體射擊。 | 接線修前失敗、修後通過；離線測取樣六但範圍內僅兩個中心，及補足第三中心。 |
 | 18 | 機工士 | 94 等以上鑽頭沒剩充能時，舊預覽完全忽略下一個 GCD 前的補充時點，可能錯過整備。現在只在原生技能檢查通過、觀察到有效的補充倒數，而且倒數不晚於下個 GCD 時才允許預備。不放寬鑽頭實際送出檢查。 | 接線修前失敗、修後通過；離線覆蓋先補、同時、太晚、缺值與不可信讀值。 |
+| 19 | 黑魔法師 | 單體中繼 Flare 曾因範圍不合法而在送出時被攔下，卻每次優先黏住同一技能。決策先驗實際 Flare 送出範圍，不合法即考慮 Despair／Fire IV，群攻模式也驗同一張實際技能。 | 修前接線失敗、修後通過；1／2／3 敵與原生可用條件有回歸。 |
+| 20 | 黑魔法師（等級同步） | 等級 12～17 有 Blizzard II 卻還沒 Fire II。群攻模式原本可以錯過合法 Fire 或提早離開星極火；該等級窗口保留已解鎖的 Fire，仍按原生是否可用與魔量進出。 | 接線修前失敗、修後通過；有 Fire II 或不足魔時不強制維持。 |
+| 21 | 吟遊詩人 | Encore 即將到期、Resonant 還能等一個 GCD 時，舊固定排序先按 Resonant，丟失 Encore。僅兩技能皆可用及有效計時確認時搶救 Encore；保留 DOT 與其他爆發優先。 | 同一輸入修前失敗、修後通過（0.8 秒與 4 秒；2.5 秒 GCD），並覆蓋未知計時與兩招皆能等。 |
+| 22 | 賢者 | 交戰中已有自己啟動的優克拉西亞時，原先選定群體變招若被停用或不可用，會反覆重選而不試合法單體變招。群體不合法時檢查同目標單體替代；不消耗玩家手動開的狀態。 | 同一接線測試修前失敗、修後通過；既有原生變招、所有權、治療優先和不更換目標回歸通過。 |
 
 第 10 項延伸覆蓋：四補師也改用跨幀移動觀察，避免慢速移動時選中需要站定的法術。與騎士屬相同根因，不另外計數。
 
 [官方占星術士指南](https://na.finalfantasyxiv.com/jobguide/astrologian/) PvE 章節：重力、中重力均為 8-yalm 半徑。共用規則保守使用已確認交戰目標的中心點，不把未驗證的大型碰撞邊緣計入。
 
-第 14～17 項通過 [Windows CI](https://github.com/Xeagate/XaiverRotation/actions/runs/48009808017)。第 18 項通過 API 15 本機建置、388 項分發回歸與 21 職合成測試；未在遊戲內實測。技能範圍與等級另核對[官方武士指南](https://na.finalfantasyxiv.com/jobguide/samurai/)、[官方武僧指南](https://na.finalfantasyxiv.com/jobguide/monk/)、[官方召喚士指南](https://na.finalfantasyxiv.com/jobguide/summoner/)及[官方機工士指南](https://na.finalfantasyxiv.com/jobguide/machinist/)。
+第 14～17 項通過 [Windows CI](https://github.com/Xeagate/XaiverRotation/actions/runs/48009808017)。第 18 項也通過 [Windows CI](https://github.com/Xeagate/XaiverRotation/actions/runs/48010060487)。第 19～22 項通過 391 項分發回歸與 21 職合成測試，未在遊戲內實測。黑魔等級同步參照[官方黑魔法師指南](https://na.finalfantasyxiv.com/jobguide/blackmage/)。技能範圍與等級另核對[官方武士指南](https://na.finalfantasyxiv.com/jobguide/samurai/)、[官方武僧指南](https://na.finalfantasyxiv.com/jobguide/monk/)、[官方召喚士指南](https://na.finalfantasyxiv.com/jobguide/summoner/)及[官方機工士指南](https://na.finalfantasyxiv.com/jobguide/machinist/)。
 
 ## 覆蓋狀態
 

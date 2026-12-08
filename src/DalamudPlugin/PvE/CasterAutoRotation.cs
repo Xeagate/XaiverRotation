@@ -240,6 +240,11 @@ internal sealed class CasterAutoRotation : IRotation
                 var cap = actor.Level >= 98 ? 3 : actor.Level >= 80 ? 2 : 1;
                 var fireArea = actor.Level >= 82 ? "High Fire II" : "Fire II";
                 var iceArea = actor.Level >= 82 ? "High Blizzard II" : "Blizzard II";
+                Spell ReadyBlackFlare()
+                {
+                    var flare = To("Flare");
+                    return flare.Valid && XaiverOffensiveAoeGuard.SubmissionAllowed(flare.Row, flare.Target) ? flare : default;
+                }
                 var iceTransitionAvailable = area
                     ? actor.Level >= 12 && CanUseQuestAbility(iceArea)
                     : actor.Level >= 35 && CanUseQuestAbility("Blizzard III");
@@ -273,9 +278,10 @@ internal sealed class CasterAutoRotation : IRotation
                         if (paradox.Name == "Paradox") choice = paradox;
                         if (!choice.Valid && mp >= 800)
                             choice = area
-                                ? First(To("Flare"), RankedEnemy(fireArea, "Fire II"))
+                                ? First(ReadyBlackFlare(), RankedEnemy(fireArea, "Fire II"),
+                                    actor.Level is >= 12 and < 18 ? To("Fire") : default)
                                 : First(XaiverCasterLivePolicy.CanBridgeBlackFlareStar(mp, black.UmbralHearts, black.AstralSoulStacks)
-                                        ? To("Flare") : default,
+                                        ? ReadyBlackFlare() : default,
                                     mp <= 1900 ? To("Despair") : default, To("Fire IV"), To("Fire"));
                         // Firestarter also makes Fire III instant while already in Astral Fire.
                         // Don't replace a legal Fire-phase spell, but use the confirmed proc before
@@ -295,6 +301,9 @@ internal sealed class CasterAutoRotation : IRotation
                                 (CanUseQuestAbility("Freeze") || CanUseQuestAbility("Blizzard IV"));
                             if (XaiverCasterLivePolicy.CanEnterBlackAoeFire(actor.Level, mp, black.UmbralHearts, canGenerateHearts))
                                 choice = First(RankedEnemy(fireArea, "Fire II"), To("Fire"));
+                            else if (actor.Level is >= 12 and < 18 &&
+                                XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
+                                choice = To("Fire"); // Blizzard II unlocks before Fire II.
                             if (!choice.Valid)
                                 choice = First(To("Freeze"), To("Blizzard IV"), RankedEnemy(iceArea, "Blizzard II"),
                                     polyglot, To("Blizzard"));
