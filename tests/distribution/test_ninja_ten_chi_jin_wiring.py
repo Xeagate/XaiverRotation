@@ -123,6 +123,6 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertLess(order.index("FinishExpiresBeforeNextWeave"), order.index("dreamBurst"))
         self.assertLess(order.index("strikeNow"), order.index("dreamBurst"))
         self.assertLess(order.index("dreamBurst"), order.index("bunshin"))
-        self.assertIn("dreamFiller, spendInBurst", order)
+        self.assertLess(order.index("dreamFiller"), order.index("startTcj, enhancedDamage"))
         self.assertIn('action.Name is ("Assassinate" or "Dream Within a Dream")', SOURCE)
         self.assertIn("now < ninjaStrikePendingUntil && ninjaStrikePendingTarget == enemy", ninja)

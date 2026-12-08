@@ -1310,18 +1310,15 @@ internal sealed class MeleeAutoRotation : IRotation
                         : XaiverNinjaBurstPolicy.DreamTiming.Hold;
                     var dreamBurst = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Burst ? dream : default;
                     var dreamFiller = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Filler ? dream : default;
-                    var dreamBeforeTcj = startTcj.IsValid && dreamBurst.IsValid &&
-                        XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(ninjaBurst, teamRemaining);
                     action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(tenriSeconds, baseCycle) ? finishTcj : default,
                         kassatsu, openingTeam,
-                        canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow,
-                        dreamBeforeTcj ? dreamBurst : default,
+                        canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow, dreamBurst,
                         tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
-                        tcjOpeningPriority ? startTcj : default, dreamBurst,
+                        tcjOpeningPriority ? startTcj : default,
                         ninjaComboNorth, spendBeforeMeisui, meisui,
                         spendBeforeMug ? ninkiSpend : dokumori, endingBurst ? spendInBurst : default, finishTcj,
-                        startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
-                        bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, dreamFiller, spendInBurst);
+                        dreamFiller, startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
+                        bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, spendInBurst);
                 }
                 break;
 

@@ -24,9 +24,13 @@ class NinjaDreamHandoffTests(unittest.TestCase):
         self.assertIn('var dream = Target("Assassinate","Dream Within a Dream");', self.nin)
         self.assertIn("setupSuiton && charges > 0, usePoweredMudra && freeShadowSetup", self.nin)
         self.assertIn("canAlignStrike && awaitingSuitonStatus && suitonBurstTarget == enemy", self.nin)
-        self.assertIn("startTcj.IsValid && dreamBurst.IsValid", self.nin)
-        self.assertLess(self.nin.index("dreamBeforeTcj ? dreamBurst : default"),
-                        self.nin.index("tcjOpeningPriority ? startTcj : default"))
+        order = self.nin.split("var dreamFiller", 1)[1].split("action = First(XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave", 1)[1]
+        self.assertIn("strikeNow, dreamBurst,", order)
+        self.assertLess(order.index("dreamBurst"), order.index("tcjOpeningPriority ? startTcj : default"))
+        self.assertLess(order.index("endingBurst ? spendInBurst"), order.index("dreamFiller"))
+        self.assertLess(order.index("dreamFiller"), order.index("startTcj, enhancedDamage"))
+        self.assertLess(order.index("dreamFiller"), order.index("bunshin"))
+        self.assertNotIn("ShouldWeaveDreamBeforeTcj", self.nin)
         self.assertIn("var dreamBurst = dreamTiming == XaiverNinjaBurstPolicy.DreamTiming.Burst", self.nin)
 
     def test_native_submission_reuses_validated_short_ninjutsu_window(self):

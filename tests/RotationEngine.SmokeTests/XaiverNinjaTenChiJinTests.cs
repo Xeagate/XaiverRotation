@@ -154,11 +154,11 @@ internal static class XaiverNinjaTenChiJinTests
                 XaiverNinjaBurstPolicy.DreamTiming.Hold ||
             XaiverNinjaBurstPolicy.DreamWeave(0, 0, paidOrFreeStrikeExpected, false, 4250, false, 2.12f) !=
                 XaiverNinjaBurstPolicy.DreamTiming.Filler ||
-            !XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(3.5f, 0) ||
-            !XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(0, 4.5f) ||
-            XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(3.5f, 10) ||
-            XaiverNinjaBurstPolicy.ShouldWeaveDreamBeforeTcj(float.NaN, 0))
-            throw new Exception("Only wait for credible near-term personal burst; spend Dream before starting a sequence that would miss it.");
+            XaiverNinjaBurstPolicy.DreamWeave(14, 18, false, false, 5100, true, 2.12f) !=
+                XaiverNinjaBurstPolicy.DreamTiming.Burst ||
+            XaiverNinjaBurstPolicy.DreamWeave(0, 0, false, false, 0, false, 2.12f) !=
+                XaiverNinjaBurstPolicy.DreamTiming.Filler)
+            throw new Exception("Confirmed Dream is available throughout the current burst, not just in its last seconds.");
 
         if (!XaiverNinjaBurstPolicy.IsRearTrickPositional(2258, 91, true, true) ||
             XaiverNinjaBurstPolicy.IsRearTrickPositional(2258, 92, true, true) ||

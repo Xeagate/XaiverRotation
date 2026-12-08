@@ -53,15 +53,6 @@ public static class XaiverNinjaBurstPolicy
         pendingPersonalEffect || strikeEnabledInRange && DreamPartnerImminent(strikeRecast, cycle) &&
         (hasShadowWalker || pendingShadowWalker || paidShadowSetup || kassatsuShadowSetup);
 
-    // TCJ prevents ordinary weaves throughout three ninjutsu. If even the longest
-    // currently observed window is about to close, take ready Dream before starting TCJ.
-    public static bool ShouldWeaveDreamBeforeTcj(float personal, float team)
-    {
-        var confirmedWindow = Math.Max(float.IsFinite(personal) ? personal : 0,
-            float.IsFinite(team) ? team : 0);
-        return confirmedWindow is > 0 and <= 5;
-    }
-
     // Dream is an independent damage weave. Align it with a demonstrated burst (or a near,
     // credible setup), but never wait indefinitely for a debuff or hold any GCD.
     public static DreamTiming DreamWeave(float personal, float team, bool strikeExpected,
