@@ -8,6 +8,7 @@ namespace BossMod
     internal static class Colors { internal const uint Object = 1, Danger = 2, Safe = 3, AOE = 4; }
     internal enum PlayerPriority { Irrelevant, Interesting, Normal, Danger }
     internal sealed class TextHints { public List<string> Items { get; } = []; public void Add(string text) => Items.Add(text); }
+    internal sealed class GlobalHints { public List<string> Items { get; } = []; public void Add(string text) => Items.Add(text); }
     internal struct BitMask(uint raw)
     {
         public uint Raw { get; private set; } = raw;
@@ -76,6 +77,19 @@ namespace BossMod.Components
         protected ReplayRaid Raid => Module.Raid;
         protected ReplayArena Arena => Module.Arena;
         public uint WatchedAction { get; } = watchedAction;
+        public int NumCasts { get; private set; }
+        public virtual void OnCastStarted(Actor caster, ActorCastInfo spell) { }
+        public virtual void OnCastFinished(Actor caster, ActorCastInfo spell) { }
+        public virtual void OnEventCast(Actor caster, ActorCastEvent spell)
+        {
+            if (spell.Action.ID == WatchedAction) ++NumCasts;
+        }
+        public virtual void AddGlobalHints(Actor actor, GlobalHints hints) { }
+        // This fixture only represents a single-floor arena. Reject any authored floor instead of simulating it.
+        protected static bool ArenaProjectionLayerApplies(Actor actor, int? layer, bool? restrict) =>
+            layer is null ? true : throw new NotSupportedException("Projection layers are not represented in the replay.");
+        protected static bool ArenaProjectionLayerParticipantApplies(Actor actor, int? layer, bool? restrict) =>
+            ArenaProjectionLayerApplies(actor, layer, restrict);
         public virtual void Update() { }
         public virtual void OnTethered(Actor source, in ActorTetherInfo tether) { }
         public virtual void OnEventIcon(Actor actor, uint iconID, ulong targetID) { }

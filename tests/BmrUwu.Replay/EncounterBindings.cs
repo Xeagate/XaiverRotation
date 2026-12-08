@@ -31,7 +31,7 @@ namespace BossMod
     internal readonly record struct ActorTetherInfo(uint ID, ulong Target = 0);
     internal readonly record struct ActionID(uint ID);
     internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default,
-        float Rotation = default, Vector3 Location = default, ulong TargetID = default);
+        float Rotation = default, Vector3 Location = default, ulong TargetID = default, double NPCRemainingTime = default);
     internal readonly record struct ActorCastEvent(ActionID Action);
     internal sealed class ReplayClock
     {
@@ -71,6 +71,7 @@ namespace BossMod
     {
         public ReplayClock WorldState { get; } = clock;
         public DateTime CastFinishAt(ActorCastInfo spell) => spell.FinishAt;
+        public DateTime CastFinishAt(ActorCastInfo? spell) => spell?.FinishAt ?? WorldState.Now;
         private readonly List<Actor> observedEnemies = [];
         private readonly Dictionary<uint, List<Actor>> enemiesByOid = [];
         public List<Actor> Enemies(uint oid)
@@ -171,7 +172,7 @@ namespace BossMod
         public Enemy? FindEnemy(Actor actor) => ObservedEnemies.GetValueOrDefault(actor);
         public enum PredictedDamageType { Tankbuster, Raidwide }
         public List<(uint Slots, DateTime Activation, PredictedDamageType Type)> Damage { get; } = [];
-        public void AddPredictedDamage(BitMask slots, DateTime activation, PredictedDamageType type) =>
+        public void AddPredictedDamage(BitMask slots, DateTime activation, PredictedDamageType type = PredictedDamageType.Raidwide) =>
             Damage.Add((slots.Raw, activation, type));
     }
     internal enum ReplayClass { None, Damage, Support }

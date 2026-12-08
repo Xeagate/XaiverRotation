@@ -17,3 +17,5 @@ class LightningSafeSpots : Components.SimpleAOEGroups
         Risky = false;
     }
 }
+
+sealed class LightOfJudgment(BossModule module) : Components.RaidwideCast(module, (uint)AID.P1LightOfJudgment);

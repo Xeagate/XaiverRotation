@@ -222,3 +222,4 @@ PriorityUltimatesReplay.Run();
 DmuGravitationalWaveReplay.Run();
 
 DmuElementalReplay.Run();
+DmuRaidwideReplay.Run();
