@@ -173,7 +173,8 @@ internal sealed class ActionTimelineWindow : Window
                 var elapsed = Math.Max(0, Environment.TickCount64 - referenceStart);
                 if (ImGui.Button("停止離線演練")) referenceStart = 0;
                 DrawCueText($"演練時間：{FormatTime(elapsed)}");
-                foreach (var cue in referenceCues.Where(x => x.At <= elapsed).TakeLast(5))
+                foreach (var cue in referenceCues.Where(x => x.At <= elapsed).OrderByDescending(x => x.At)
+                    .ThenByDescending(x => x.SkillMode).Take(5))
                     DrawCueText($"{FormatTime(cue.At)}　{CueLabel(cue)}");
                 if (referenceCues.Count == 0 || elapsed > referenceCues[^1].At + 5000) referenceStart = 0;
             }
@@ -424,8 +425,14 @@ internal sealed class ActionTimelineWindow : Window
     internal static string CueLabel(XaiverTimelineCue cue)
     {
         if (cue.ActionId == 0) return cue.Label;
-        return Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(cue.ActionId, out var row) && !row.IsPvP
+        var name = Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(cue.ActionId, out var row) && !row.IsPvP
             ? XaiverLocalActionRows.DisplayName(row) : $"{cue.Label}（技能 {cue.ActionId}）";
+        return cue.SkillMode switch
+        {
+            XaiverTimelineSkillMode.Force => $"強制使用（提示）｜{name}",
+            XaiverTimelineSkillMode.Queue => $"加入佇列（提示）｜{name}",
+            _ => name,
+        };
     }
 
     private static string FormatTime(long elapsed) =>

@@ -24,8 +24,9 @@ public sealed class XaiverTimelinePlayback
     public long Elapsed => started >= 0 ? Math.Max(0, now - started) : 0;
     public XaiverBardSongDurations? SongOverride { get; private set; }
     public string Status { get; private set; } = "尚未載入規劃。";
-    public IReadOnlyList<XaiverTimelineCue> Recent => recent.Reverse().ToArray();
-    public XaiverTimelineCue? LatestCue => recent.TryPeek(out _) ? recent.Last() : null;
+    public IReadOnlyList<XaiverTimelineCue> Recent => recent.Reverse().OrderByDescending(x => x.At)
+        .ThenByDescending(x => x.SkillMode).ToArray();
+    public XaiverTimelineCue? LatestCue => recent.Count > 0 ? Recent[0] : null;
 
     public void Load(XaiverTimelinePlan plan)
     {

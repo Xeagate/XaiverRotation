@@ -18,7 +18,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
         "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
     private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
-    private static readonly string[] ActionTypes = ["showhint", "enqueueskill", "enqueueskillgroup", "bardsongduration"];
+    private static readonly string[] ActionTypes = ["forceskill", "queueskill"];
     private static readonly string[] Templates = ["減傷提示", "爆發藥提示", "GCD 雙插提示", "短 GCD 單插提示"];
     private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
     private int anchorIndex, entryIndex;
@@ -637,7 +637,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         var actionGroup = node?["EntryGroup"] as JsonObject;
         var skillNames = (actionGroup?["Actions"] as JsonArray)?.OfType<JsonObject>()
             .Where(action => XaiverTimelineDraft.Enabled(action) &&
-                Text(action, "Type").Equals("enqueueskill", StringComparison.OrdinalIgnoreCase))
+                Text(action, "Type").ToLowerInvariant() is ("enqueueskill" or "forceskill" or "queueskill"))
             .Select(action => Text(action, "Name")).Where(name => name.Length != 0).Take(2).ToArray();
         var scheduled = skillNames is { Length: > 0 } ? $"　[{string.Join("、", skillNames)}]" : "";
         var prefix = Text(piece, "sourceLabel").Length != 0 ? "分支・" : "";
@@ -838,7 +838,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                         actions.Add(XaiverTimelineDraft.NewSkillHint(skillJob, planned.Id, planned.Label));
                         Changed();
                     }
-                    DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "showhint", ["Message"] = "確認技能。" },
+                    DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "queueskill", ["ActionId"] = 0 },
                         action => DrawAction(action, skillJob), row => Text(row, "Name"));
                 }
                 else if (SingleAction(node) is { } single)
@@ -870,12 +870,18 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawAction(JsonObject action, uint skillJob)
     {
-        Choice(action, "Type", "動作類型", ActionTypes);
+        Choice(action, "Type", "使用技能", ActionTypes);
         switch (Text(action, "Type").ToLowerInvariant())
         {
             case "showhint": case "hint":
                 var (hint, key) = ResolveHintText(action);
                 EditText(hint, key, "提示文字", 500);
+                break;
+            case "forceskill": case "queueskill":
+                ImGui.TextDisabled(Text(action, "Type").Equals("forceskill", StringComparison.OrdinalIgnoreCase)
+                    ? "演練中，同一時間優先提示此技能；不會略過冷卻或自動施放。"
+                    : "演練中，依時間軸順序提示；不會自動施放。");
+                DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
             case "enqueueskill": case "action":
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
@@ -1089,7 +1095,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         "npcyell" => "NPC 喊話（相容）", "lua" => "Lua 事件（相容）", "manual" => "手動同步（相容）",
         "action" => "動作", "serial" => "依序", "parallel" => "並行",
         "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
-        "enqueueskill" => "單一技能提示", "enqueueskillgroup" => "技能組提示", "bardsongduration" => "詩人歌長",
+        "forceskill" => "強制使用", "queueskill" => "加入佇列",
+        "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組提示", "bardsongduration" => "詩人歌長",
         _ => kind,
     };
     private void EditText(JsonObject row, string key, string label, int max = 140)

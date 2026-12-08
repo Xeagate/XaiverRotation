@@ -46,6 +46,30 @@ internal static class XaiverTimelinePlanTests
             trigger.Evaluate(1600, [new(402, 1000)]).Last().ActionId != 90)
             throw new Exception("PR branches must align with observed conditions, support durations, and never guess unknown triggers.");
 
+        var skillModes = XaiverTimelinePlan.Parse("""
+          {"Root":{"Type":"action","Actions":[
+            {"Type":"queueskill","ActionId":10},
+            {"Type":"enqueueskill","ActionId":11},
+            {"Type":"forceskill","ActionId":12},
+            {"Type":"queueskill","ActionId":13}
+          ]}}
+          """);
+        var ordered = skillModes.Evaluate(0, []);
+        if (skillModes.ExecutesOpener || ordered.Count != 4 ||
+            ordered[0].SkillMode != XaiverTimelineSkillMode.Force || ordered[0].ActionId != 12 ||
+            ordered[1].ActionId != 10 || ordered[2].ActionId != 13 ||
+            ordered[3].SkillMode != XaiverTimelineSkillMode.Hint)
+            throw new Exception("Explicit timeline skill modes retain legacy hints and prioritize simultaneous rehearsal cues without executing actions.");
+
+        var modePlayback = new XaiverTimelinePlayback();
+        modePlayback.Load(skillModes);
+        XaiverTimelineContext modeContext = new(1, 23, 55);
+        if (!modePlayback.Arm(modeContext, false)) throw new Exception("Skill-mode hint plan could not be armed.");
+        modePlayback.Observe(modeContext, true, 1000);
+        modePlayback.Process();
+        if (modePlayback.LatestCue?.SkillMode != XaiverTimelineSkillMode.Force)
+            throw new Exception("Highest-priority simultaneous hint must appear first.");
+
         var ptl = XaiverTimelinePlan.Parse("""
           {"Version":1,"Meta":{"Name":"PTL"},"Anchors":[
             {"Guid":"a","Time":0,"Sync":{"Type":"InCombat"}},

@@ -5,8 +5,9 @@ using System.Text.Json;
 
 namespace XaiverRotation.Engine;
 
+public enum XaiverTimelineSkillMode { Hint, Queue, Force }
 public readonly record struct XaiverTimelineCue(string Key, string Label, long At, uint ActionId,
-    XaiverBardSongDurations? SongDurations);
+    XaiverBardSongDurations? SongDurations, XaiverTimelineSkillMode SkillMode = XaiverTimelineSkillMode.Hint);
 public readonly record struct XaiverCountdownNote(long RemainingMs, string Label);
 public enum XaiverOpenerActionKind { Gcd, Ability, Item }
 public readonly record struct XaiverOpenerAction(
@@ -269,7 +270,7 @@ public sealed class XaiverTimelinePlan
                 Walk(entry.Tree, anchor + entry.Offset, elapsed, casts, output, observe);
             previous = anchor;
         }
-        return output.Where(x => x.At >= 0).OrderBy(x => x.At).ThenBy(x => int.Parse(x.Key, CultureInfo.InvariantCulture)).ToArray();
+        return output.Where(x => x.At >= 0).OrderBy(x => x.At).ThenByDescending(x => x.SkillMode).ThenBy(x => int.Parse(x.Key, CultureInfo.InvariantCulture)).ToArray();
     }
 
     /// <summary>Nominal rehearsal only; no game observation or action dispatch.</summary>
@@ -280,7 +281,7 @@ public sealed class XaiverTimelinePlan
         foreach (var section in segments)
             foreach (var entry in section.Entries)
                 Walk(entry.Tree, section.Nominal + entry.Offset, MaxTime, [], output, null);
-        return output.OrderBy(x => x.At).ToArray();
+        return output.OrderBy(x => x.At).ThenByDescending(x => x.SkillMode).ToArray();
     }
 
     private static long? Walk(Node node, long from, long elapsed, IReadOnlyList<XaiverTimelineCast> casts,
@@ -748,10 +749,12 @@ public sealed class XaiverTimelinePlan
             if (type is "showhint" or "hint")
                 return Cue(Label(Text(Field(action, "Message")) ?? Text(Field(action, "Text")) ??
                     Text(Field(param, "message")) ?? Text(Field(param, "text")), nodeName), 0, null);
-            if (type is "action" or "enqueueskill")
+            if (type is "action" or "enqueueskill" or "forceskill" or "queueskill")
             {
                 var id = UInt(Field(action, "ActionId"));
-                if (id != 0) return Cue(Label(Text(Field(action, "Name")), nodeName), id, null);
+                if (id != 0) return Cue(Label(Text(Field(action, "Name")), nodeName), id, null,
+                    skillMode: type == "forceskill" ? XaiverTimelineSkillMode.Force :
+                        type == "queueskill" ? XaiverTimelineSkillMode.Queue : XaiverTimelineSkillMode.Hint);
             }
             if (XaiverTimelineJobNodes.TryRead(type, param, out var songs))
                 return Cue($"詩人歌長：{songs.WanderersMinuet}／{songs.MagesBallad}／{songs.ArmysPaeon} 秒", 0, songs);
@@ -759,9 +762,10 @@ public sealed class XaiverTimelinePlan
             return null;
         }
 
-        private XaiverTimelineCue Cue(string name, uint id, XaiverBardSongDurations? songs, long at = 0)
+        private XaiverTimelineCue Cue(string name, uint id, XaiverBardSongDurations? songs, long at = 0,
+            XaiverTimelineSkillMode skillMode = XaiverTimelineSkillMode.Hint)
         {
-            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs);
+            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs, skillMode);
         }
     }
 
