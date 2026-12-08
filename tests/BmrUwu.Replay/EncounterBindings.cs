@@ -149,6 +149,10 @@ namespace BossMod
         public ReplayShapeDistance? ShapeDistance { get; }
         public int? ArenaProjectionLayer { get; }
         public bool? RestrictToArenaProjectionLayer { get; }
+        public bool Check(Vector2 position) => Shape is AOEShapeCone cone
+            ? Vector2.DistanceSquared(position, Origin) <= cone.Radius * cone.Radius &&
+                position.InCone(Origin, new(MathF.Sin(Rotation), MathF.Cos(Rotation)), cone.HalfAngle)
+            : throw new NotSupportedException("Only a cone predicate is needed for this replay.");
     }
     internal readonly record struct SDInvertedCircle(Vector2 Center, float Radius);
     internal sealed class AIHints
@@ -161,6 +165,10 @@ namespace BossMod
         public void AddForbiddenZone(SDRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDInvertedRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDCircle zone, DateTime activation = default) => ShapeDescriptors.Add((zone, activation));
+        public void AddForbiddenZone(SDCone zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public List<ReplayProximityGoal> GoalZones { get; } = [];
+        public static ReplayProximityGoal GoalProximity(Vector2 spot, float radius, float weight) =>
+            new(spot, radius, weight);
         public sealed class Enemy
         {
             public const int PriorityForbidden = -4;
@@ -213,6 +221,11 @@ namespace BossMod.Components
         public virtual void OnEventCast(Actor caster, ActorCastEvent spell) { }
         public virtual void OnActorEAnim(Actor actor, uint state) { }
         public virtual void OnActorPlayActionTimelineEvent(Actor actor, ushort id) { }
-        public virtual void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) { }
+        public virtual void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+        {
+            foreach (var aoe in ActiveAOEs(slot, actor))
+                if (aoe.Risky && aoe.ArenaProjectionLayer is null)
+                    hints.ShapeDescriptors.Add((aoe.ShapeDistance ?? aoe.Shape.Distance(aoe.Origin, aoe.Rotation), aoe.Activation));
+        }
     }
 }

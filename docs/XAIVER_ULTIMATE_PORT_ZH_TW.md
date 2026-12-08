@@ -4,7 +4,7 @@
 
 | 優先 | 副本 | CFC | 上游模組 | Xaiver 狀態 |
 | --- | --- | ---: | --- | --- |
-| 1 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | P1 Gravitational Wave、P1 Light of Judgment、P1／P4 冰雷兩元件、P3 Thunder III、P4 Edge of Death 原版元件通過離線回放，未整合 |
+| 1 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | P1 Gravitational Wave、P1 Light of Judgment、P1 Graven Image 1 擊退與特化冰錐、P1／P4 冰雷兩元件、P3 Thunder III、P4 Edge of Death 原版元件通過離線回放，未整合 |
 | 2 | 絕巴哈姆特 | 280 | Stormblood/Ultimate/UCOB，Verified | P3 Quickmarch Trio 三種俯衝原版讀條回放已通過，未整合 |
 | 3 | 絕神兵 | 539 | Stormblood/Ultimate/UWU，Verified | 離線回放 5 階段切換與重置；迦樓羅部分已發生讀條可提示，完整機制、時間軸及路線未移植 |
 | 4 | 絕亞歷山大 | 694 | Shadowbringers/Ultimate/TEA，Verified | 核對來源，未移植 |
@@ -56,3 +56,6 @@
 絕妖星亂舞 P1／P4 共用的 `BlizzardIIIBlowout`、`LightningSafeSpots` 原版類別已納入隔離回放，出自 `P1Common.cs`（整檔 SHA256：`41f747f5381a28c361e8eaf33f1a5bfde239673ef4d8f1dd2e17be4ff47fc400`）；共用 `SimpleAOEGroups` 取自 `GenericAOEs.cs`（整檔 SHA256：`a495a607ac2fb4b0a012174d019364d0287b11442ecbae300017f2645f26f945`），本地僅縮小類別可見度。驗證兩套原始讀條 ID、實際落點和朝向、預告危險開關、命中計數及分別結束，另驗證達到施法者數量後依結算時間排序。排序宿主只對比時間；未移植通用畫面、完整時間軸、真假詠唱辨識、Graven Image 1 特化走位與隊伍分工。這輪不含同檔的 Light of Judgment，也不視為 P1／P4 完成或可上架。
 
 絕妖星亂舞 P1 團傷 `LightOfJudgment` 現已保留在原版 `P1Common.cs` 切片。其依賴 `CastHint` 與 `RaidwideCast` 擷取自同一釘版 `CastHint.cs`（整檔 SHA256：`dc3c3a0f94c43a6816b41ec8608abd42bae295124d5ae630431ba9196b078f43`）與 `UnavoidableDamage.cs`（整檔 SHA256：`70e1e714c721fbbded5134994dc718419ad353d119bec0bf7c35352dc657df46`），只調整相容可見性。離線單層回放驗證正式讀條的全隊警示、已觀測的小隊席位及讀條結束時間、同名狂暴不誤觸、結算後清除及重開重置；未接實機事件、介面、減傷執行或 P1 時間軸。全隊預測為回放紀錄，並不觸發任何遊戲操作。
+
+
+絕妖星亂舞 P1 Graven Image 1 新增上游 `PulseWave` 與 `BlizzardIIIBlowoutGravenImage1`。類別原樣取自 `P1GravenImage1.cs`（整檔 SHA256：`95c054193099abb03d052de31ba35f3106278859bbf05584dab4a73961a46342`）；角色預站座標與半徑、權重常數取自 `P1Data.cs`（整檔 SHA256：`5782bbd86af58ad6a4c32c971b5791ad8b4f90d130932437628a7bcb2f1be0fc`）。離線回放驗證了有效／無關／非隊員連線、四條結算、原版角色預站提示、兩種冰錐的安全側辨識以及啟用危險後的角色半場描述。這些描述不會移動角色；宿主只回放單層場地，尚未驗證擊退撞牆、路徑、`FlagrantFire` 或真實時間軸交接。重新核對上游主要分支及同系列最新版本皆為釘住的 7.5.8.15，該版 TODO 仍將 P5 列為未完成。七本整場驗收仍為 0／7。

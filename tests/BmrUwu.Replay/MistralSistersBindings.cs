@@ -12,7 +12,11 @@ namespace BossMod
     internal struct BitMask(uint raw)
     {
         public uint Raw { get; private set; } = raw;
-        public bool this[int slot] => slot is >= 0 and < 32 && (Raw & (1u << slot)) != 0;
+        public bool this[int slot]
+        {
+            get => slot is >= 0 and < 32 && (Raw & (1u << slot)) != 0;
+            set { if (value) Set(slot); else Clear(slot); }
+        }
         public static bool operator ==(BitMask lhs, BitMask rhs) => lhs.Raw == rhs.Raw;
         public static bool operator !=(BitMask lhs, BitMask rhs) => !(lhs == rhs);
         public override bool Equals(object? obj) => obj is BitMask mask && this == mask;
@@ -33,7 +37,8 @@ namespace BossMod
     {
         public Stormblood.Ultimate.UWU.UWUConfig Mistral { get; } = new();
         public PartyRolesConfig Roles { get; } = new();
-        public T Get<T>() where T : class => (Mistral as T) ?? (Roles as T) ?? throw new NotSupportedException(typeof(T).Name);
+        public Dawntrail.Ultimate.DMU.DMUConfig Dmu { get; } = new();
+        public T Get<T>() where T : class => (Mistral as T) ?? (Roles as T) ?? (Dmu as T) ?? throw new NotSupportedException(typeof(T).Name);
     }
     internal static class SisterGeometry
     {
@@ -77,7 +82,7 @@ namespace BossMod.Components
         protected ReplayRaid Raid => Module.Raid;
         protected ReplayArena Arena => Module.Arena;
         public uint WatchedAction { get; } = watchedAction;
-        public int NumCasts { get; private set; }
+        public int NumCasts { get; protected set; }
         public virtual void OnCastStarted(Actor caster, ActorCastInfo spell) { }
         public virtual void OnCastFinished(Actor caster, ActorCastInfo spell) { }
         public virtual void OnEventCast(Actor caster, ActorCastEvent spell)
@@ -92,6 +97,7 @@ namespace BossMod.Components
             ArenaProjectionLayerApplies(actor, layer, restrict);
         public virtual void Update() { }
         public virtual void OnTethered(Actor source, in ActorTetherInfo tether) { }
+        public virtual void OnUntethered(Actor source, in ActorTetherInfo tether) { }
         public virtual void OnEventIcon(Actor actor, uint iconID, ulong targetID) { }
         public virtual void AddHints(int slot, Actor actor, TextHints hints) { }
         public virtual PlayerPriority CalcPriority(int pcSlot, Actor pc, int playerSlot, Actor player, ref uint customColor) => PlayerPriority.Irrelevant;

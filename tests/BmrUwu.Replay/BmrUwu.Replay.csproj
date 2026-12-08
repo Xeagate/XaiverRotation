@@ -26,5 +26,7 @@
     <Compile Include="../../src/ThirdParty/BossModReborn/DMU/SimpleAOEGroups.cs" Link="Upstream/DMU/SimpleAOEGroups.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/DMU/CastHint.cs" Link="Upstream/DMU/CastHint.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/DMU/RaidwideCast.cs" Link="Upstream/DMU/RaidwideCast.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/DMU/P1GravenImage1Openers.cs" Link="Upstream/DMU/P1GravenImage1Openers.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/DMU/P1GravenImage1PulseWaveData.cs" Link="Upstream/DMU/P1GravenImage1PulseWaveData.cs" />
   </ItemGroup>
 </Project>

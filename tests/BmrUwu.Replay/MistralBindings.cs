@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace BossMod
 {
-    internal enum Role { None, Tank, Healer, Melee }
+    internal enum Role { None, Tank, Healer, Melee, Ranged }
     internal sealed class ReplayArena
     {
         public ReplayArenaBounds Bounds { get; } = new();
