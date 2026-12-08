@@ -4,7 +4,7 @@
 
 | 優先 | 副本 | CFC | 上游模組 | Xaiver 狀態 |
 | --- | --- | ---: | --- | --- |
-| 1 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | P3 Thunder III、P4 Edge of Death 原版讀條回放已通過，未整合 |
+| 1 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | P1 Gravitational Wave、P3 Thunder III、P4 Edge of Death 原版元件通過離線回放，未整合 |
 | 2 | 絕巴哈姆特 | 280 | Stormblood/Ultimate/UCOB，Verified | P3 Quickmarch Trio 三種俯衝原版讀條回放已通過，未整合 |
 | 3 | 絕神兵 | 539 | Stormblood/Ultimate/UWU，Verified | 離線回放 5 階段切換與重置；迦樓羅部分已發生讀條可提示，完整機制、時間軸及路線未移植 |
 | 4 | 絕亞歷山大 | 694 | Shadowbringers/Ultimate/TEA，Verified | 核對來源，未移植 |
@@ -50,3 +50,5 @@
 本輪以相同隔離宿主編譯原版原始碼，採用已移植的共用 SimpleAOEs。DMU 取自 Phase3.cs 的 ThunderIII、Phase4.cs 的 EdgeOfDeath；UCOB 取自 P3QuickmarchTrio.cs 的 P3TwistingDive、P3LunarDive 和 P3MegaflareDive。兩份 enum 檔、類別宣告與 BSD 授權保留上游內容。每個用例驗證忽略不相符技能、保留原本的範圍以及觀測到的落點／角度／完成時間、重疊區域依施法者獨立清理、重建元件清空狀態。
 
 這是五個已觀測讀條的離線元件，不是接好副本階段、完整機制、時間軸、提示畫面或安全路線。尚未接遊戲、未在 Windows 國際服實測、未上架。下一步先補絕妖星亂舞 P1 狀態與機制依賴，再拓展絕巴哈雙塔尼亞起手及轉階。兩者均未達整場驗收。
+
+絕妖星亂舞 P1 的原版 `GravitationalWave` 已原樣擷取自 `P1Gravitas.cs`（整檔 SHA256：`ac01ac104efa8e15651107fcf171381ab49807a8b4029accd7a928e4df1c87a8`）。離線回放核對兩種球體動畫、左右範圍與量化後的場地中心、預告切為危險後的顯示、兩種結算事件依序移除範圍，以及新元件清空狀態。原版未提供這個預告的結算時間，本輪未補造時間；回放只注入原時間軸設定的危險開關，沒有移植或測通完整 P1 時間軸、Gravitas 分組、場地移動、重複事件去重、即時世界接線或 Windows 國際服。

@@ -131,7 +131,7 @@ namespace BossMod
     internal sealed record AOEShapeCircle(float Radius) : AOEShape;
     internal sealed record AOEShapeRect(float LengthFront, float HalfWidth) : AOEShape;
     internal sealed record AOEShapeDonut(float InnerRadius, float OuterRadius) : AOEShape;
-    internal record struct AOEInstance(AOEShape Shape, Vector2 Origin, float Rotation, DateTime Activation)
+    internal record struct AOEInstance(AOEShape Shape, Vector2 Origin, float Rotation, DateTime Activation = default)
     {
         public AOEInstance(AOEShape shape, Vector2 origin, float rotation, DateTime activation,
             ulong actorID, ReplayShapeDistance shapeDistance, int? arenaProjectionLayer, bool? restrictToArenaProjectionLayer)
@@ -194,6 +194,7 @@ namespace BossMod.Components
         protected BossModule Module { get; } = module;
         protected ReplayClock WorldState => Module.WorldState;
         protected ReplayRaid Raid => Module.Raid;
+        protected ReplayArena Arena => Module.Arena;
         protected uint WatchedAction { get; } = watchedAction;
         // Replay binding for the pinned base class's closest floor helper.
         protected static int IndexOfClosestLayer(ReadOnlySpan<float> values, float y)
@@ -209,6 +210,7 @@ namespace BossMod.Components
         public virtual void OnCastStarted(Actor caster, ActorCastInfo spell) { }
         public virtual void OnCastFinished(Actor caster, ActorCastInfo spell) { }
         public virtual void OnEventCast(Actor caster, ActorCastEvent spell) { }
+        public virtual void OnActorEAnim(Actor actor, uint state) { }
         public virtual void OnActorPlayActionTimelineEvent(Actor actor, ushort id) { }
         public virtual void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints) { }
     }
