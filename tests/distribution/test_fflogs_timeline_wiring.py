@@ -12,7 +12,7 @@ class FfLogsTimelineWiring(unittest.TestCase):
         importer = (ROOT / "src/DalamudPlugin/XaiverTimelineEditorPanel.FfLogsImport.cs").read_text(encoding="utf-8")
         self.assertLess(importer.index("XaiverFfLogsTimelineImport.CreatePreview"), importer.index('ImGui.Button("確認取代")'))
         self.assertLess(importer.index('ImGui.Button("確認取代")'), importer.index("Reset(preview.Draft)"))
-        self.assertIn('selectedTab = "時間軸編輯器"', importer)
+        self.assertIn('selectedTab = EditorTab', importer)
         self.assertIn('dialogs.OpenFileDialog("選擇 FF Logs 或 PR 戰鬥紀錄"', importer)
         for side_effect in ("TimelineExecutor", ".Arm(", ".Start(", ".Load(", ".Submit(", "HttpClient", "ProcessCommand"):
             self.assertNotIn(side_effect, importer)

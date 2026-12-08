@@ -84,7 +84,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
     def test_timeline_workspace_has_native_tabs_and_no_implicit_playback(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
-        for label in ("基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"):
+        for label in ("基本設定", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"):
             self.assertIn(f'"{label}"', editor)
         self.assertIn('BeginTable("XaiverTimelineRegionColumns", 4', editor)
         self.assertIn("DrawRuler(anchors);", editor)
@@ -173,3 +173,19 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("XaiverTimelineEditorData.WriteNewDraftFile(path, json)", window)
         self.assertNotIn("ImGui.TextWrapped(text)", window)
         self.assertIn("try { ImGui.TextUnformatted(text); }", window)
+
+
+    def test_anchor_and_region_tools_share_one_workspace(self):
+        ui = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
+        library = (PLUGIN / "XaiverTimelineEditorPanel.Ultimates.cs").read_text()
+        tabs = ui.split("string[] Tabs = [", 1)[1].split("];", 1)[0]
+        self.assertEqual(tabs.count("EditorTab"), 1)
+        self.assertNotIn("區間編輯器", tabs)
+        self.assertIn('const string EditorTab = "時間軸編輯器"', ui)
+        self.assertIn("if (tab == EditorTab) DrawTimelineWorkspace(anchors, entries);", ui)
+        self.assertIn("selectedTab = EditorTab;", library)
+        self.assertNotIn("DrawAnchorWorkspace", ui)
+        view = ui.split("private void DrawTimelineWorkspace", 1)[1].split("private static void Region", 1)[0]
+        for call in ("DrawRuler(anchors)", "DrawAnchorProperties(anchors, entries)", "DrawUltimateBossTrack(phase)",
+                     "DrawRegionRuler(anchors, entries)", "DrawEntryProperties(anchors, entries)", "DrawRegionNodes(anchors, entries)"):
+            self.assertIn(call, view)

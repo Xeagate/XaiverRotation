@@ -36,7 +36,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                     selected = XaiverUltimateTimelines.EditablePhaseAnchorIndex(draft, encounter, ultimatePhase);
                 }
                 if (selected is { } index) anchorIndex = index;
-                selectedTab = "區間編輯器";
+                selectedTab = EditorTab;
                 status = selected is not null ? "正在編輯完整時間軸。可切換 Phase，修改會留在這份草稿。" :
                     "已回到目前草稿；所選 Phase 錨點已改動，請在左側清單確認。";
             });

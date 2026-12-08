@@ -121,7 +121,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (ImGui.Button("確認取代"))
             {
                 Reset(preview.Draft);
-                selectedTab = "時間軸編輯器";
+                selectedTab = EditorTab;
                 ClearFfLogsPreview();
                 ffLogsJson = "";
                 ImGui.CloseCurrentPopup();

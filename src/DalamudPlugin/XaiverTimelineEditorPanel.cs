@@ -47,7 +47,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             status = "正在編輯清單項目的草稿。驗證並套用後更新這一列；不改寫原始檔。";
         });
     }
-    private string selectedTab = "區間編輯器";
+    private const string EditorTab = "時間軸編輯器";
+    private string selectedTab = EditorTab;
     private float rulerZoom = 1f;
     private static readonly string[] RegionSteps = ["0.1 秒", "0.25 秒", "0.5 秒", "1 秒", "2 秒", "5 秒", "10 秒"];
     private static readonly int[] StepMilliseconds = [100, 250, 500, 1000, 2000, 5000, 10000];
@@ -57,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "區間編輯器", "時間軸編輯器", "自訂起手", "七絕內建參考", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", EditorTab, "自訂起手", "七絕內建參考", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -225,8 +226,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         var anchors = (JsonArray)draft.Root["Anchors"]!;
         var entries = (JsonArray)draft.Root["Entries"]!;
         anchorIndex = Math.Clamp(anchorIndex, 0, Math.Max(0, anchors.Count - 1));
-        if (tab == "區間編輯器") DrawRegions(anchors, entries);
-        else DrawAnchorWorkspace(anchors, entries);
+        if (tab == EditorTab) DrawTimelineWorkspace(anchors, entries);
     }
 
     private void DrawJson()
@@ -506,7 +506,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             .ToArray();
         if (span < 1)
         {
-            ImGui.TextDisabled("先在「時間軸編輯器」設定有效的區間長度。");
+            ImGui.TextDisabled("請展開「錨點屬性」，確認起始與下一個錨點的秒數。");
         }
         else
         {
@@ -625,24 +625,20 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.Separator();
     }
 
-    private void DrawRegions(JsonArray anchors, JsonArray entries)
+    private void DrawTimelineWorkspace(JsonArray anchors, JsonArray entries)
     {
+        ImGui.SetNextItemWidth(150);
+        ImGui.SliderFloat("縮放", ref rulerZoom, 1f, 6f, "%.1fx");
+        ImGui.SameLine();
+        ImGui.TextDisabled(draft.IsFullUltimateReference ? "全場 Phase 刻度（可點選）" : "時間軸刻度（可點選錨點）");
+        DrawRuler(anchors);
+        if (ImGui.CollapsingHeader("錨點屬性"))
+            DrawAnchorProperties(anchors, entries);
+        if (draft.IsFullUltimateReference && At(anchors, anchorIndex) is { } phase &&
+            XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor"))
+            DrawUltimateBossTrack(phase);
+
         DrawRegionTools(anchors, entries);
-        if (draft.IsFullUltimateReference)
-        {
-            ImGui.TextUnformatted("全場 Phase 刻度（可點選）");
-            DrawRuler(anchors, fullWidth: true);
-            if (At(anchors, anchorIndex) is { } phase && XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor"))
-            {
-                ImGui.PushID("XaiverFullPhaseFields");
-                EditText(phase, "Name", "Phase 名稱");
-                ImGui.BeginDisabled(anchorIndex == 0);
-                Number(phase, "Time", "Phase 起始秒數", 0);
-                ImGui.EndDisabled();
-                ImGui.PopID();
-                DrawUltimateBossTrack(phase);
-            }
-        }
         if (ImGui.GetContentRegionAvail().X < 1040)
         {
             Region("錨點／區間", 155, () => DrawAnchorList(anchors, filterTechnical: true));
@@ -681,32 +677,14 @@ internal sealed partial class XaiverTimelineEditorPanel
         finally { ImGui.EndChild(); }
     }
 
-    private void DrawAnchorWorkspace(JsonArray anchors, JsonArray entries)
-    {
-        ImGui.SetNextItemWidth(150);
-        ImGui.SliderFloat("縮放", ref rulerZoom, 1f, 6f, "%.1fx");
-        DrawRuler(anchors);
-        var height = Math.Max(245, ImGui.GetContentRegionAvail().Y - 3);
-        if (!ImGui.BeginTable("XaiverAnchorWorkspace", 2, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
-        try
-        {
-            ImGui.TableSetupColumn("錨點列表", ImGuiTableColumnFlags.WidthStretch, .65f);
-            ImGui.TableSetupColumn("錨點屬性", ImGuiTableColumnFlags.WidthStretch, 1.35f);
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn(); Region("錨點列表", height, () => DrawAnchorList(anchors));
-            ImGui.TableNextColumn(); Region("錨點屬性", height, () => DrawAnchorProperties(anchors, entries));
-        }
-        finally { ImGui.EndTable(); }
-    }
-
-    private void DrawRuler(JsonArray anchors, bool fullWidth = false)
+    private void DrawRuler(JsonArray anchors)
     {
         var times = anchors.OfType<JsonObject>().Select(a => XaiverTimelineDraft.Seconds(a, "Time"))
             .Where(t => double.IsFinite(t) && t >= 0 && t <= 3600);
         var duration = Math.Max(5d, times.DefaultIfEmpty(5d).Max());
         var frameWidth = Math.Max(120, ImGui.GetContentRegionAvail().X);
         var width = Math.Max(80, frameWidth - 40);
-        var visibleSpan = duration / (fullWidth ? 1f : rulerZoom);
+        var visibleSpan = duration / rulerZoom;
         var selected = XaiverTimelineDraft.Seconds(At(anchors, anchorIndex), "Time");
         if (!double.IsFinite(selected)) selected = 0;
         var start = Math.Clamp(selected - visibleSpan / 2, 0, duration - visibleSpan);
@@ -732,7 +710,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         for (var i = 0; i < Math.Min(anchors.Count, 300); i++)
         {
-            var t = XaiverTimelineDraft.Seconds(At(anchors, i), "Time");
+            var anchor = At(anchors, i);
+            if (!showTechnical && anchor is not null && XaiverTimelineDraft.Flag(anchor, "IsTechnicalAnchor"))
+                continue;
+            var t = XaiverTimelineDraft.Seconds(anchor, "Time");
             if (!double.IsFinite(t) || t < start || t > start + visibleSpan) continue;
             var x = X(t);
             draw.AddCircleFilled(new Vector2(x, y - 13), i == anchorIndex ? 5 : 3, i == anchorIndex ? accent : ink);
@@ -1117,7 +1098,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
         else if (switchTab) selectedTab = draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
-            draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : "區間編輯器";
+            draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
     }
     private bool Check()
     {
