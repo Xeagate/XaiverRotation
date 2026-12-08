@@ -145,7 +145,8 @@ internal sealed class StatusWindow : Window
             ImGui.SameLine();
             if (XaiverWindowSurface.BeginRegion("XaiverPage", new Vector2(0, 0), false, 0.34f))
             {
-                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(appearance.Look.Accent.ToAbgr()), PageLabel(page));
+                var pageInk = appearance.Look.IsTactical ? appearance.Look.Label : appearance.Look.Accent;
+                ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(pageInk.ToAbgr()), PageLabel(page));
                 ImGui.Separator();
                 switch (page)
                 {

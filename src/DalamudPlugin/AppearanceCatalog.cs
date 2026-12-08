@@ -19,6 +19,11 @@ internal static class AppearanceCatalog
         new("Aurora", "深海藍綠面板搭薄荷亮色，日間轉為海玻璃。"),
         new("Eorzea", "暖棕與琥珀，日間像羊皮紙，夜間像皮革。"),
         new("High contrast", "深藍底搭亮黃提示；日間改為冷白底搭高對比鈷藍。"),
+        new("NIGHT CITY", "消光石墨、舊金屬邊框與低亮度琥珀。"),
+        new("GHOST PROTOCOL", "冷青軍用終端，藍綠細邊與灰青狀態燈。"),
+        new("NEON SHADOW", "消光墨紫搭霧玫瑰，不使用霓虹發光。"),
+        new("WASTELAND", "低彩度橄欖、灰苔與耐用軍綠面板。"),
+        new("SILVER TERMINAL", "槍灰藍底、銀藍控制面板與冷灰分隔線。"),
     ]);
 
     private readonly record struct Palette(uint Background, uint Panel, uint Hover, uint Accent, uint Edge);
@@ -38,8 +43,38 @@ internal static class AppearanceCatalog
             new(0xF4F5FF, 0xFFFFFF, 0xCED6FF, 0x173FB5, 0x24468F)),
     ];
 
+    // Approved Issue #63 night tokens. Day tones are derived separately for readability.
+    private static readonly (string Family, uint Background, uint Panel, uint Edge, uint Accent, uint Text, uint Muted)[] TacticalPalettes =
+    [
+        ("NIGHT CITY",      0x191B1D, 0x262729, 0x625744, 0xC7A264, 0xE3DED5, 0xA6A09A),
+        ("GHOST PROTOCOL",  0x141C20, 0x202C31, 0x405C64, 0x80BCC5, 0xDCE7E9, 0x92A5AD),
+        ("NEON SHADOW",     0x201B23, 0x2C2630, 0x5D485B, 0xC28CA9, 0xE8DFE9, 0xAC9BAF),
+        ("WASTELAND",       0x1C201D, 0x292E28, 0x555E49, 0xA7B58A, 0xE0E4D9, 0xA1A99A),
+        ("SILVER TERMINAL", 0x1C2027, 0x2A3039, 0x525E70, 0xA0B5D0, 0xE2E8F1, 0x9DA8B8),
+    ];
+
     internal static IReadOnlyList<XaiverLook> Looks { get; } = Array.AsReadOnly(Palettes
-        .SelectMany(p => new[] { Create(p.Family, false, p.Dark), Create(p.Family, true, p.Light) }).ToArray());
+        .SelectMany(p => new[] { Create(p.Family, false, p.Dark), Create(p.Family, true, p.Light) })
+        .Concat(TacticalPalettes.SelectMany(p => new[] { CreateTactical(p, false), CreateTactical(p, true) }))
+        .ToArray());
+
+    private static XaiverLook CreateTactical(
+        (string Family, uint Background, uint Panel, uint Edge, uint Accent, uint Text, uint Muted) p, bool light)
+    {
+        var ng = XaiverColor.FromHex(p.Background);
+        var np = XaiverColor.FromHex(p.Panel);
+        var na = XaiverColor.FromHex(p.Accent);
+        var ne = XaiverColor.FromHex(p.Edge);
+        var background = light ? XaiverColor.Lerp(XaiverColor.FromHex(0xF8F8F7), np, .10f) : ng;
+        var panel = light ? XaiverColor.Lerp(XaiverColor.White, ng, .06f) : np;
+        var edge = light ? XaiverColor.Lerp(ne, XaiverColor.White, .20f) : ne;
+        var accent = light ? XaiverColor.Lerp(na, XaiverColor.Black, .37f) : na;
+        var text = XaiverColor.FromHex(light ? 0x202B33u : p.Text);
+        var muted = XaiverColor.FromHex(light ? 0x44545Du : p.Muted);
+        return new(p.Family + (light ? " Light" : ""), light, background, panel,
+            XaiverColor.Lerp(panel, light ? na : accent, light ? .15f : .08f), text, muted, accent.WithAlpha(.16f),
+            edge, accent, ContrastInk(accent)) { IsTactical = true };
+    }
 
     private static XaiverLook Create(string family, bool light, Palette p)
     {
@@ -81,8 +116,23 @@ internal static class AppearanceCatalog
             look = Resolve(FamilyOf(look.Name) + (variant == Day ? " Light" : ""));
         if (accent is not (> 0 and <= 0xFFFFFF)) return look;
         var chosen = XaiverColor.FromHex(accent);
-        // Accent is a detail. Never recolor the theme's surfaces or border with a fixed accent.
-        return look with { Accent = chosen, Fill = chosen.WithAlpha(.25f), OnAccent = ContrastInk(chosen) };
+        // An overall swatch tints the entire interface, not just the checkboxes and selected labels.
+        // Preserve daylight/darkness by using the swatch's hue at each surface's brightness.
+        var min = MathF.Min(chosen.R, MathF.Min(chosen.G, chosen.B));
+        var spread = MathF.Max(chosen.R, MathF.Max(chosen.G, chosen.B)) - min;
+        XaiverColor Tone(float lower, float upper)
+        {
+            float Channel(float value) => spread < .015f ? (lower + upper) * .5f :
+                lower + (upper - lower) * (value - min) / spread;
+            return new(Channel(chosen.R), Channel(chosen.G), Channel(chosen.B));
+        }
+        var background = XaiverColor.Lerp(look.Background, look.IsLight ? Tone(.75f, .97f) : Tone(.06f, .31f), .55f);
+        var panel = XaiverColor.Lerp(look.SecondaryBackground, look.IsLight ? Tone(.80f, .99f) : Tone(.10f, .35f), .55f);
+        var hover = XaiverColor.Lerp(look.TertiaryBackground, look.IsLight ? Tone(.67f, .93f) : Tone(.15f, .43f), .50f);
+        var edge = XaiverColor.Lerp(look.Separator, look.IsLight ? Tone(.30f, .55f) : Tone(.28f, .65f), .46f)
+            .WithAlpha(look.Separator.A);
+        return look with { Background = background, SecondaryBackground = panel, TertiaryBackground = hover,
+            Separator = edge, Accent = chosen, Fill = chosen.WithAlpha(look.IsTactical ? .16f : .25f), OnAccent = ContrastInk(chosen) };
     }
 
     internal static XaiverLook Resolve(string? name)
@@ -96,6 +146,7 @@ internal static class AppearanceCatalog
             "AURORA" or "LIQUID" or "NORD" or "WINTER MIST" or "CLEAR BLUE" or "CLEAR GREEN" => "Aurora",
             "EORZEA" or "RETRO" => "Eorzea",
             "HIGH CONTRAST" => "High contrast",
+            "NIGHT CITY" or "GHOST PROTOCOL" or "NEON SHADOW" or "WASTELAND" or "SILVER TERMINAL" => family.ToUpperInvariant(),
             _ => "Neutral",
         };
         var normalized = mapped + (name.Length != family.Length ? " Light" : "");

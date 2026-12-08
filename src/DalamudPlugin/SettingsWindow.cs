@@ -273,10 +273,13 @@ internal sealed class SettingsWindow : Window
         ImGui.TextWrapped("Xaiver 自繪半透明面板與柔光邊框。不擷取畫面；遇到太亮的場景可提高底色濃度。");
         if (native || configuration.UseGlassBackground || configuration.FloatingControlVisible)
         {
-            var density = Math.Clamp(configuration.AppearanceDensity, 0, 100);
+            var density = Math.Clamp(configuration.DensityFor(SelectedLook), 0, 100);
             ImGui.SetNextItemWidth(-1);
             if (ImGui.SliderInt("##AppearanceDensity", ref density, 0, 100, "底色濃度：%d%%"))
+            {
                 configuration.AppearanceDensity = density;
+                configuration.AppearanceDensityCustomized = true;
+            }
             if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();
             DrawSurfacePreview();
         }
@@ -303,7 +306,7 @@ internal sealed class SettingsWindow : Window
 
         ImGui.Spacing();
         ImGui.TextUnformatted("整體配色");
-        ImGui.TextWrapped("各主題有自己的面板、按鈕與邊框。色票只改強調色，不會蓋掉主題底色；教學高亮另行設定。");
+        ImGui.TextWrapped("選色票時，主題底色、面板和邊框會一起染色。第一枚是主題原色；教學高亮另行設定。");
         for (var i = 0; i < AccentChoices.Length; i++)
         {
             if (i > 0) ImGui.SameLine();
@@ -327,6 +330,7 @@ internal sealed class SettingsWindow : Window
             configuration.UseGlassBackground = false;
             configuration.UseNativeGlass = false;
             configuration.AppearanceDensity = XaiverSurfaceStyle.DefaultDensityPercent;
+            configuration.AppearanceDensityCustomized = false;
             ApplyTheme();
         }
         ImGui.Separator();
@@ -343,7 +347,7 @@ internal sealed class SettingsWindow : Window
     private void DrawSurfacePreview()
     {
         var opacity = XaiverSurfaceStyle.PanelOpacity(
-            XaiverSurfaceStyle.Density(configuration.AppearanceDensity), SelectedLook.IsLight);
+            XaiverSurfaceStyle.Density(configuration.DensityFor(SelectedLook)), SelectedLook.IsLight);
         if (!ImGui.BeginTable("##XaiverSurfacePreview", 2, ImGuiTableFlags.SizingStretchSame)) return;
         try
         {
@@ -377,6 +381,12 @@ internal sealed class SettingsWindow : Window
             try
             {
                 foreach (var option in AppearanceCatalog.Themes)
+                {
+                    if (option.Family == "NIGHT CITY")
+                    {
+                        ImGui.Separator();
+                        ImGui.TextDisabled("低調賽博龐克");
+                    }
                     if (ImGui.Selectable(UiZhTw.LookFamilyName(option.Family), option == theme) && option != theme)
                     {
                         configuration.Appearance = AppearanceCatalog.SelectFamily(option.Family, configuration.Appearance,
@@ -384,12 +394,12 @@ internal sealed class SettingsWindow : Window
                         ApplyTheme();
                         theme = option;
                     }
+                }
             }
             finally { ImGui.EndCombo(); }
         }
         ImGui.TextWrapped(theme.Description);
-        var accent = AppearanceCatalog.ResolveDisplay(configuration.Appearance, configuration.AppearanceVariant, 0).Accent;
-        var palette = new[] { SelectedLook.Background, SelectedLook.SecondaryBackground, SelectedLook.Separator, accent };
+        var palette = new[] { SelectedLook.Background, SelectedLook.SecondaryBackground, SelectedLook.Separator, SelectedLook.Accent };
         for (var i = 0; i < palette.Length; i++)
         {
             if (i > 0) ImGui.SameLine();
@@ -410,11 +420,16 @@ internal sealed class SettingsWindow : Window
         var selected = SelectedLook.IsLight == (mode == AppearanceCatalog.Day);
         if (selected)
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, SelectedLook.Accent.ToAbgr());
-            ImGui.PushStyleColor(ImGuiCol.Text, SelectedLook.OnAccent.ToAbgr());
+            var look = SelectedLook;
+            var fill = look.IsTactical
+                ? XaiverColor.Composite(look.Accent, look.SecondaryBackground, look.Fill.A)
+                : look.Accent;
+            ImGui.PushStyleColor(ImGuiCol.Button, fill.ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.Text, (look.IsTactical ? look.Label : look.OnAccent).ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.Border, (look.IsTactical ? look.Accent : look.Separator).ToAbgr());
         }
         var clicked = ImGui.Button(title, new Vector2(-1, 30));
-        if (selected) ImGui.PopStyleColor(2);
+        if (selected) ImGui.PopStyleColor(3);
         if (clicked && !selected)
         {
             configuration.AppearanceVariant = mode;

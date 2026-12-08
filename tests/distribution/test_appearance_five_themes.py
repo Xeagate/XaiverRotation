@@ -15,9 +15,13 @@ class FiveThemes(unittest.TestCase):
         self.assertIn('AppearanceCatalog.Themes', ui)
         self.assertIn('SelectedLook.SecondaryBackground, SelectedLook.Separator', ui)
 
-    def test_custom_accent_does_not_replace_themes_surfaces(self):
+    def test_overall_swatch_updates_all_surfaces_and_keeps_saved_appearance(self):
         code = (PLUGIN / "AppearanceCatalog.cs").read_text()
         fn = code.split('internal static XaiverLook ResolveDisplay', 1)[1].split('internal static XaiverLook Resolve', 1)[0]
-        self.assertIn('return look with { Accent', fn)
-        for surface in ('Background =', 'Separator =', 'TertiaryBackground ='):
-            self.assertNotIn(surface, fn)
+        for surface in ('Background = background', 'SecondaryBackground = panel', 'Separator = edge', 'TertiaryBackground = hover'):
+            self.assertIn(surface, fn)
+        ui = (PLUGIN / "SettingsWindow.cs").read_text()
+        theme = ui.split('private void DrawThemeSelector()', 1)[1].split('private void DrawMode', 1)[0]
+        self.assertIn('低調賽博龐克', theme)
+        for setting in ('TeachingOutlineEnabled', 'TeachingEffectsEnabled', 'TeachingHighlightColor', 'AppearanceDensity ='):
+            self.assertNotIn(setting, theme)

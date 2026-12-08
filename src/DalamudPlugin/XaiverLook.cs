@@ -38,7 +38,8 @@ internal sealed record XaiverLook(
     XaiverColor TertiaryBackground, XaiverColor Label, XaiverColor SecondaryLabel,
     XaiverColor Fill, XaiverColor Separator, XaiverColor Accent, XaiverColor OnAccent)
 {
-    public float RadiusMedium => 11f;
+    internal bool IsTactical { get; init; }
+    public float RadiusMedium => IsTactical ? 4f : 11f;
     public float ControlHeightSmall => 27f;
     public float ControlHeight => 33f;
     public float MinHit => 24f;

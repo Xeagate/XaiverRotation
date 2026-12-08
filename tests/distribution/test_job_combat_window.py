@@ -189,7 +189,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('ImGui.Selectable($"###XaiverNav{index}"', row)
         self.assertIn("var (jobName, jobCode) = CurrentOverviewJob()", menu)
         self.assertIn("index == OverviewPage ? jobName : Pages[index].Name", menu)
-        self.assertIn("appearance.Look.Accent.ToAbgr()), PageLabel(page)", menu)
+        self.assertIn("pageInk.ToAbgr()), PageLabel(page)", menu)
         self.assertIn("UiZhTw.Label(job.Code)", menu)
         self.assertIn("return (Pages[OverviewPage].Name, null)", menu)
         self.assertIn("var iconCenter = new Vector2(left + SidebarInset()", row)

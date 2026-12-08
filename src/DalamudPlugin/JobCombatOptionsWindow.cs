@@ -648,8 +648,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var offFill = XaiverColor.FromHex(look.IsLight ? 0xC8C8C8u : 0x353535u);
         var offHover = XaiverColor.FromHex(look.IsLight ? 0xBDBDBDu : 0x414141u);
         var offBorder = XaiverColor.FromHex(look.IsLight ? 0x848484u : 0x6B6B6Bu);
-        var fill = lit ? XaiverColor.Lerp(look.SecondaryBackground, look.Accent, .66f).WithAlpha(1) : offFill;
-        var hover = lit ? XaiverColor.Lerp(look.SecondaryBackground, look.Accent, .75f).WithAlpha(1) : offHover;
+        var fill = lit && look.IsTactical ? look.Fill.WithAlpha(1) :
+            lit ? XaiverColor.Lerp(look.SecondaryBackground, look.Accent, .66f).WithAlpha(1) : offFill;
+        var hover = lit && look.IsTactical ? XaiverColor.Lerp(look.SecondaryBackground, look.Accent, .22f).WithAlpha(1) :
+            lit ? XaiverColor.Lerp(look.SecondaryBackground, look.Accent, .75f).WithAlpha(1) : offHover;
         var border = lit ? look.Accent.WithAlpha(.95f) : offBorder;
         var ink = MathF.Min(XaiverColor.ContrastRatio(XaiverColor.White, fill),
             XaiverColor.ContrastRatio(XaiverColor.White, hover)) >=
