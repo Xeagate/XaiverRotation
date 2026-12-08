@@ -8,6 +8,28 @@ internal static class XaiverJobOpenerDraftTests
 {
     internal static void Run()
     {
+        var selection = new XaiverJobWorkspaceSelection();
+        selection.Observe(21);
+        Require(selection.Selected == 21, "Opening this page follows the live Warrior.");
+        selection.Browse(19);
+        selection.Observe(21);
+        Require(selection.Selected == 19, "Browsing Paladin stays possible until a genuine job change.");
+        selection.Observe(0);
+        selection.Observe(8);
+        Require(selection.Selected == 19, "Temporary absence or an unsupported job cannot replace a read-only job selection.");
+        selection.Observe(30);
+        Require(selection.Selected == 30, "Actually switching to Ninja updates the selected job at once.");
+        selection.Browse(19);
+        selection.FollowOnNextView();
+        selection.Observe(0);
+        selection.Observe(30);
+        Require(selection.Selected == 30, "Re-entry picks the live job once the actor is available.");
+        foreach (var entry in XaiverRoleLab.Jobs)
+        {
+            selection.Observe(entry.Row);
+            Require(selection.Selected == entry.Row, "All supported jobs follow live job switches.");
+        }
+
         foreach (var job in XaiverRoleLab.Jobs)
         {
             var draft = XaiverJobOpenerDraft.Create(job.Row, job.Code);

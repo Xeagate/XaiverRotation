@@ -98,6 +98,8 @@ internal sealed class StatusWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
+    public override void OnOpen() => jobDefaults.FollowOnNextView();
+
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
@@ -403,6 +405,7 @@ internal sealed class StatusWindow : Window
 
     private void Navigate(int index)
     {
+        if (index == JobWorkspacePage && page != index) jobDefaults.FollowOnNextView();
         page = index;
         if (index != JobWorkspacePage || string.IsNullOrWhiteSpace(filter)) return;
         bool Has(string term) => filter.Contains(term, StringComparison.OrdinalIgnoreCase);
@@ -614,13 +617,14 @@ internal sealed class StatusWindow : Window
     internal void OpenJobs()
     {
         filter = "";
+        jobDefaults.FollowOnNextView();
         page = JobWorkspacePage;
         IsOpen = true;
     }
 
     private void DrawJobWorkspace()
     {
-        jobDefaults.EnsureSelection();
+        jobDefaults.FollowCurrentJob();
         jobDefaults.DrawPicker(configuration);
         var job = jobDefaults.SelectedJob;
         if (labJob != job)

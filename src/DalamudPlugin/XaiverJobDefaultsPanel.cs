@@ -10,27 +10,17 @@ internal sealed class XaiverJobDefaultsPanel
 {
     private static readonly string[] Roles = ["Tank", "Healer", "Melee", "Physical ranged", "Caster"];
     private static readonly string[] RoleLabels = ["坦克", "治療", "近戰", "遠敏", "法系"];
-    private uint selected;
+    private readonly XaiverJobWorkspaceSelection selection = new();
+    private uint selected => selection.Selected;
     private readonly XaiverJobCombatControls combatControls = new();
 
     internal uint SelectedJob => selected;
-
-    internal void EnsureSelection()
-    {
-        if (selected != 0) return;
-        var live = XaiverRoleLab.Find(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0).Row;
-        selected = live == 0 ? XaiverRoleLab.Jobs[0].Row : live;
-    }
+    internal void FollowOnNextView() => selection.FollowOnNextView();
+    internal void FollowCurrentJob() => selection.Observe(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
 
     internal void DrawPicker(Configuration config)
     {
-        ImGui.TextUnformatted("依職能選擇職業");
-        var live = XaiverRoleLab.Find(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0).Row;
-        if (live != 0 && live != selected)
-        {
-            ImGui.SameLine();
-            if (ImGui.SmallButton("跳至目前職業")) selected = live;
-        }
+        ImGui.TextWrapped("開啟本頁或換職時自動跟隨目前職業；也可以點圖示查看其他職業。");
         DrawJobIcons(config);
     }
 
@@ -179,7 +169,7 @@ internal sealed class XaiverJobDefaultsPanel
                     tex.TryGetWrap(out var wrap, out _) ? wrap : null;
                 if (chosen) ImGui.PushStyleColor(ImGuiCol.Button, 0xff654787u);
                 var label = icon is not null ? $"     {job.Code}##Job" : $"{(enabled ? job.Code : job.Code + " ×")}##Job";
-                if (ImGui.Button(label, new Vector2(tile, height))) selected = job.Row;
+                if (ImGui.Button(label, new Vector2(tile, height))) selection.Browse(job.Row);
                 if (chosen) ImGui.PopStyleColor();
                 if (icon is not null)
                 {
