@@ -67,7 +67,7 @@ class TankHealerBurstWiringTests(unittest.TestCase):
         for family in ("WhiteMageDots", "ScholarDots", "AstrologianDots"):
             self.assertIn(f"MaintainDot({family},", damage)
         self.assertIn("if (areaDamage || !canDamage || enemy is null || enemy.MaxHp == 0", source)
-        self.assertIn("CountAreaAround(areaAnchor, job == 24 ? 8 : 5, centeredOnTarget: job == 33)", source)
+        self.assertIn("CountSelfArea(areaAnchor, job == 24 ? 8 : 5)", source)
         self.assertIn("!XaiverTargetSelector.CanContinueAuto(actor, candidate)", source)
         self.assertIn("s.SourceId == actor.EntityId && Array.IndexOf(statuses, s.StatusId) >= 0", source)
         self.assertIn("!float.IsFinite(s.RemainingTime) || s.RemainingTime > 2.5f", source)

@@ -286,13 +286,11 @@ internal sealed class HealerAutoRotation : IRotation
             : float.PositiveInfinity;
         var hasEnemy = enemy is not null && float.IsFinite(distance);
         var canDamage = hasEnemy && distance <= 25;
-        bool CountAreaAround(IBattleNpc reference, float radius, bool centeredOnTarget)
+        bool CountSelfArea(IBattleNpc reference, float radius)
         {
             if (!area || !canDamage || reference.GameObjectId == 0 || !XaiverPveTarget.IsAttackable(reference)) return false;
-            var center = centeredOnTarget ? reference.Position : actor.Position;
-            var xy = new Vector2(center.X, center.Z);
-            var selectedEdge = centeredOnTarget ? 0 : distance;
-            var verified = XaiverHealerLivePolicy.InSelfAreaDamageRange(selectedEdge, radius) ? 1 : 0;
+            var xy = new Vector2(actor.Position.X, actor.Position.Z);
+            var verified = XaiverHealerLivePolicy.InSelfAreaDamageRange(distance, radius) ? 1 : 0;
             foreach (var entry in Plugin.ObjectTable)
             {
                 if (entry is not IBattleNpc { IsTargetable: true, CurrentHp: > 0, GameObjectId: not 0 } candidate ||
@@ -308,9 +306,12 @@ internal sealed class HealerAutoRotation : IRotation
             // just because a different cluster happens to be standing near the player.
             return false;
         }
-        var areaDamage = gcd && need.Target == 0 && enemy is { } areaAnchor &&
-            (job == 33 || distance <= (job == 24 ? 8 : 5)) &&
-            CountAreaAround(areaAnchor, job == 24 ? 8 : 5, centeredOnTarget: job == 33);
+        // Gravity is centered on the target and both rows have the same 8-yalm
+        // footprint. Pick its group lane using the same rule as final submission.
+        var areaDamage = gcd && need.Target == 0 && area && canDamage && enemy is { } areaAnchor &&
+            (job == 33
+                ? XaiverOffensiveAoeGuard.CandidateAllowed(3615)
+                : distance <= (job == 24 ? 8 : 5) && CountSelfArea(areaAnchor, job == 24 ? 8 : 5));
         Spell Ready(string name, ulong target, params string[] upgrades) => Resolve(manager, target, name, upgrades, stationary);
         Spell First(params Spell[] xs) => xs.FirstOrDefault(x => x.Valid);
         Spell Enemy(string name, params string[] upgrades) => canDamage ? Ready(name,to,upgrades) : default;

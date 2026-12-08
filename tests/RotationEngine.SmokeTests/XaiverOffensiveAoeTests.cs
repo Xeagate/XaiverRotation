@@ -33,6 +33,20 @@ internal static class XaiverOffensiveAoeTests
         Expect(XaiverOffensiveAoePolicy.SamuraiAreaRoute(85,
             row => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies)), "three in both Samurai shapes");
         Expect(!XaiverOffensiveAoePolicy.Allows(86, Vector2.Zero, aim, outsideLine), "line half-width");
+        // Gravity is centered around the selected enemy, not around the caster.
+        var gravityAim = new Vector2(12, 0);
+        XaiverAoeEnemy[] gravityPack = [new(1, gravityAim), new(2, new(18, 0)), new(3, new(12, 7.9f))];
+        foreach (var row in new uint[] { 3615, 25872 })
+        {
+            Expect(XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, gravityAim, gravityPack),
+                "Gravity must count three engaged centers at 0, 6, and 7.9 yalms from the selected enemy");
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, gravityAim, gravityPack.AsSpan(0, 2)),
+                "Gravity must still fall back to single target below three");
+            gravityPack[2] = new(3, new(12, 8.1f));
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, gravityAim, gravityPack),
+                "Gravity must not count the third center beyond 8 yalms");
+            gravityPack[2] = new(3, new(12, 7.9f));
+        }
         // Three for Verthunder II's target circle do not establish three for the
         // Enchanted Moulinet cone; an extended-range Riposte is still a legal fallback.
         var redAim = new Vector2(6, 0);
