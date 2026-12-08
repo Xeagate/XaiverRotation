@@ -220,3 +220,5 @@ Console.WriteLine("PASS: original BMR UWU P1 Mesohigh, tether timing, assignment
 PriorityUltimatesReplay.Run();
 
 DmuGravitationalWaveReplay.Run();
+
+DmuElementalReplay.Run();

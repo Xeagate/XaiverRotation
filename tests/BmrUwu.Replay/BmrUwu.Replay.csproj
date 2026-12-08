@@ -22,5 +22,7 @@
     <Compile Include="../../src/ThirdParty/BossModReborn/UCOB/UCOBEnums.cs" Link="Upstream/UCOB/UCOBEnums.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/UCOB/ObservedCastAOEs.cs" Link="Upstream/UCOB/ObservedCastAOEs.cs" />
     <Compile Include="../../src/ThirdParty/BossModReborn/DMU/P1GravitationalWave.cs" Link="Upstream/DMU/P1GravitationalWave.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/DMU/P1ElementalAOEs.cs" Link="Upstream/DMU/P1ElementalAOEs.cs" />
+    <Compile Include="../../src/ThirdParty/BossModReborn/DMU/SimpleAOEGroups.cs" Link="Upstream/DMU/SimpleAOEGroups.cs" />
   </ItemGroup>
 </Project>

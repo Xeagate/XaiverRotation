@@ -4,7 +4,7 @@
 
 | 優先 | 副本 | CFC | 上游模組 | Xaiver 狀態 |
 | --- | --- | ---: | --- | --- |
-| 1 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | P1 Gravitational Wave、P3 Thunder III、P4 Edge of Death 原版元件通過離線回放，未整合 |
+| 1 | 絕妖星亂舞 | 1094 | Dawntrail/Ultimate/DMU，Contributed | P1 Gravitational Wave、P1／P4 冰雷兩元件、P3 Thunder III、P4 Edge of Death 原版元件通過離線回放，未整合 |
 | 2 | 絕巴哈姆特 | 280 | Stormblood/Ultimate/UCOB，Verified | P3 Quickmarch Trio 三種俯衝原版讀條回放已通過，未整合 |
 | 3 | 絕神兵 | 539 | Stormblood/Ultimate/UWU，Verified | 離線回放 5 階段切換與重置；迦樓羅部分已發生讀條可提示，完整機制、時間軸及路線未移植 |
 | 4 | 絕亞歷山大 | 694 | Shadowbringers/Ultimate/TEA，Verified | 核對來源，未移植 |
@@ -52,3 +52,5 @@
 這是五個已觀測讀條的離線元件，不是接好副本階段、完整機制、時間軸、提示畫面或安全路線。尚未接遊戲、未在 Windows 國際服實測、未上架。下一步先補絕妖星亂舞 P1 狀態與機制依賴，再拓展絕巴哈雙塔尼亞起手及轉階。兩者均未達整場驗收。
 
 絕妖星亂舞 P1 的原版 `GravitationalWave` 已原樣擷取自 `P1Gravitas.cs`（整檔 SHA256：`ac01ac104efa8e15651107fcf171381ab49807a8b4029accd7a928e4df1c87a8`）。離線回放核對兩種球體動畫、左右範圍與量化後的場地中心、預告切為危險後的顯示、兩種結算事件依序移除範圍，以及新元件清空狀態。原版未提供這個預告的結算時間，本輪未補造時間；回放只注入原時間軸設定的危險開關，沒有移植或測通完整 P1 時間軸、Gravitas 分組、場地移動、重複事件去重、即時世界接線或 Windows 國際服。
+
+絕妖星亂舞 P1／P4 共用的 `BlizzardIIIBlowout`、`LightningSafeSpots` 原版類別已納入隔離回放，出自 `P1Common.cs`（整檔 SHA256：`41f747f5381a28c361e8eaf33f1a5bfde239673ef4d8f1dd2e17be4ff47fc400`）；共用 `SimpleAOEGroups` 取自 `GenericAOEs.cs`（整檔 SHA256：`a495a607ac2fb4b0a012174d019364d0287b11442ecbae300017f2645f26f945`），本地僅縮小類別可見度。驗證兩套原始讀條 ID、實際落點和朝向、預告危險開關、命中計數及分別結束，另驗證達到施法者數量後依結算時間排序。排序宿主只對比時間；未移植通用畫面、完整時間軸、真假詠唱辨識、Graven Image 1 特化走位與隊伍分工。這輪不含同檔的 Light of Judgment，也不視為 P1／P4 完成或可上架。
