@@ -6,6 +6,15 @@ internal static class XaiverMachinistLivePolicyTests
 {
     public static void Run()
     {
+        if (!XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.4f, 0.8f) ||
+            !XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.8f, 0.8f) ||
+            XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.81f, 0.8f) ||
+            XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(null, 0.8f) ||
+            XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0f, 0.8f) ||
+            XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.4f, 0f) ||
+            XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(float.PositiveInfinity, 0.8f))
+            throw new Exception("Zero held charges requires a verified positive refill inside the next GCD window.");
+
         if (!XaiverMachinistLivePolicy.ShouldWaitForOverheatShot(0) ||
             !XaiverMachinistLivePolicy.ShouldWaitForOverheatShot(299) ||
             XaiverMachinistLivePolicy.ShouldWaitForOverheatShot(300) ||

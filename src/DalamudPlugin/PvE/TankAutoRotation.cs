@@ -69,9 +69,7 @@ internal sealed class TankAutoRotation : IRotation
     private long nextAttempt;
     private int weavesUsed;
     private float lastGcdElapsed;
-    private Vector3 previousPosition;
-    private bool observedPosition;
-    private long movingUntil;
+    private readonly XaiverCasterMovement paladinMovement = new();
     public string Status { get; private set; } = "關閉";
 
     public bool Start(uint jobRow, bool areaMode)
@@ -105,8 +103,7 @@ internal sealed class TankAutoRotation : IRotation
         nextAttempt = 0;
         weavesUsed = 0;
         lastGcdElapsed = 0;
-        observedPosition = false;
-        movingUntil = 0;
+        paladinMovement.Reset();
         Status = area ? "已啟動坦克群體模式（預覽）。" : "已啟動坦克單體模式（預覽）。";
         return true;
     }
@@ -121,15 +118,8 @@ internal sealed class TankAutoRotation : IRotation
             : (XaiverOffensiveAoeGuard.Scope?)null;
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
-        if (job == XaiverTankJob.Paladin)
-        {
-            var position = actor.Position;
-            var delta = Vector3.DistanceSquared(position, previousPosition);
-            if (!observedPosition || !float.IsFinite(delta) || delta > .004f)
-                movingUntil = now + 280;
-            observedPosition = true;
-            previousPosition = position;
-        }
+        var stationary = job != XaiverTankJob.Paladin ||
+            paladinMovement.Observe(actor.Position, now).Stationary;
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
@@ -239,7 +229,7 @@ internal sealed class TankAutoRotation : IRotation
             var holy = rangedOptions.HasFlag(XaiverPaladinRangedOptions.HolySpirit)
                 ? Ready("Holy Spirit", singleTarget) : default;
             if (holy.IsValid && XaiverTankBurstPreparation.MayCastRangedHolySpirit(actor.Level, engaged, toHitbox,
-                ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy))
+                ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), stationary) && Submit(m, holy))
                 return true;
             return rangedOptions.HasFlag(XaiverPaladinRangedOptions.ShieldLob) &&
                 XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
@@ -361,9 +351,11 @@ internal sealed class TankAutoRotation : IRotation
                     Resolve(m, "Storm's Eye", []).IsValid;
                 var mythrilAvailable = actor.Level >= 40 && UnlockedQuestAction(rows.GetValueOrDefault("Mythril Tempest")) &&
                     Resolve(m, "Mythril Tempest", []).IsValid;
-                var canEstablishTempest =
-                    (eyeAvailable && Resolve(m, "Maim", []).IsValid && Resolve(m, first, []).IsValid) ||
-                    (area && mythrilAvailable && Resolve(m, "Overpower", []).IsValid);
+                var singleTempestRoute = eyeAvailable && Resolve(m, "Maim", []).IsValid && Resolve(m, first, []).IsValid;
+                var groupTempestRoute = area && mythrilAvailable && Resolve(m, "Overpower", []).IsValid;
+                var canEstablishTempest = singleTempestRoute || groupTempestRoute;
+                area = XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(
+                    area, singleTempestRoute, groupTempestRoute, tempest);
                 var canBeginWarriorBurst = XaiverTankBurstPreparation.MayStartWarriorBurst(canEstablishTempest, tempest > 0);
                 var canActivateWarriorBurst = XaiverTankBurstPreparation.MayActivateWarriorBurst(canEstablishTempest, tempest);
                 burst = !free && canActivateWarriorBurst;
@@ -567,8 +559,9 @@ internal sealed class TankAutoRotation : IRotation
                 {
                     ResolvedAction ReadyContinuation(int unlock, uint proc, string actionName, ulong on) =>
                         actor.Level >= unlock && Own(proc) ? ProvenFollowup("Continuation", actionName, on) : default;
-                    var comboGenerator = area && Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", []) :
-                        Prior("Brutal Shell") ? Resolve(m, "Solid Barrel", []) : default;
+                    var comboGenerator = area
+                        ? (Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", []) : default)
+                        : (Prior("Brutal Shell") ? Resolve(m, "Solid Barrel", []) : default);
                     var generatorTarget = comboGenerator.Name == "Demon Slaughter" ? Self : singleTarget;
                     var generatorNext = comboGenerator.IsValid && gun.AmmoComboStep == 0 &&
                         m->GetActionStatus(ActionType.Action, comboGenerator.Id, generatorTarget, false) == 0;

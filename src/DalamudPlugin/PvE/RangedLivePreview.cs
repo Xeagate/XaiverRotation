@@ -54,6 +54,8 @@ internal sealed class RangedLivePreview
         }
 
         var job = player.ClassJob.RowId;
+        using var aoe = XaiverOffensiveAoeGuard.Begin(player, enemy);
+        area = area && XaiverOffensiveAoeGuard.AreaRoute(job, player.Level);
         var key = (job, enemy.GameObjectId, area);
         var now = Environment.TickCount64;
         if (!automatic && key == identity && now < refreshAt)
@@ -85,9 +87,7 @@ internal sealed class RangedLivePreview
             var distance = DistanceTo(player, enemy);
             var automaticArea = !area && (quick & XaiverDancerQuickOption.MultiTarget) != 0 &&
                 distance <= 5 && XaiverPveTarget.IsAttackable(enemy) &&
-                Plugin.ObjectTable.OfType<IBattleNpc>().Any(other =>
-                    other.GameObjectId != enemy.GameObjectId && DistanceTo(player, other) <= 5 &&
-                    XaiverTargetSelector.CanContinueAuto(player, other));
+                XaiverOffensiveAoeGuard.CandidateAllowed(15993);
             var opening = automatic && dancerEncounterAt >= 0 &&
                 XaiverDancerQuickPolicy.InOpener(now - dancerEncounterAt);
             ReadDancer(manager, catalog, enemy.GameObjectId, area || automaticArea, distance, automatic, quick, opening);
@@ -188,7 +188,10 @@ internal sealed class RangedLivePreview
                 ResonantSeconds: SelfSeconds(3862), EncoreSeconds: SelfSeconds(3863),
                 GcdSeconds: GcdPeriodSeconds(),
                 ClearHawksEye: options.Has(XaiverBardQuickOption.ClearHawksEye) && HasOwnStatus(3861),
-                SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak)));
+                SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak),
+                HawkSpenderAfterRecast: automatic && weave && options.Has(XaiverBardQuickOption.ClearHawksEye) &&
+                    HasOwnStatus(3861) && (CanClearHawkAfterRecast("Straight Shot", "Refulgent Arrow") ||
+                        area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite"))));
         var utility = automatic && weave ? FindBardUtility() : null;
         SetActions(labels.GetValueOrDefault(plan.Gcd), utility ?? labels.GetValueOrDefault(plan.OffGcd));
 
@@ -245,6 +248,21 @@ internal sealed class RangedLivePreview
             if (row == 0) return null;
             var milliseconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, row);
             return milliseconds is > 0 and <= 4000 ? milliseconds / 1000d : null;
+        }
+        bool CanClearHawkAfterRecast(string baseName, string learned)
+        {
+            foreach (var name in new[] { baseName, learned })
+            {
+                if (!actions.TryGetValue(name, out var row)) continue;
+                var adjusted = manager->GetAdjustedActionId(row);
+                if (adjusted != actions.GetValueOrDefault(baseName) && adjusted != actions.GetValueOrDefault(learned))
+                    continue;
+                if (adjusted != 0 && Plugin.AllowsSkill(row, adjusted) &&
+                    XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, target) &&
+                    manager->GetActionStatus(ActionType.Action, adjusted, target, false) == 0)
+                    return true;
+            }
+            return false;
         }
         bool rowsHaveBothBites() => (actions.ContainsKey("Venomous Bite") || actions.ContainsKey("Caustic Bite")) &&
                                     (actions.ContainsKey("Windbite") || actions.ContainsKey("Stormbite"));
@@ -544,7 +562,7 @@ internal sealed class RangedLivePreview
             if (!actions.TryGetValue(name, out var row))
                 continue;
             var adjusted = manager->GetAdjustedActionId(row);
-            if (!Plugin.AllowsSkill(row, adjusted)) continue;
+            if (!Plugin.AllowsSkill(row, adjusted) || !XaiverOffensiveAoeGuard.CandidateAllowed(adjusted)) continue;
             foreach (var known in names)
             {
                 if (!actions.TryGetValue(known, out var allowed) || adjusted != allowed)

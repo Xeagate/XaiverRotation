@@ -15,7 +15,7 @@ class PaladinRotationWiringTests(unittest.TestCase):
         self.assertIn("TryPaladinRangedFiller()", PALADIN)
         self.assertIn('? Ready("Holy Spirit", singleTarget) : default;', helper)
         self.assertIn("MayCastRangedHolySpirit(actor.Level, engaged, toHitbox", helper)
-        self.assertIn("GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy)", helper)
+        self.assertIn("GetAdjustedCastTime(ActionType.Action, holy.Id), stationary) && Submit(m, holy)", helper)
         self.assertIn("var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;", helper)
         self.assertIn("MayUseRangedAnchor(toHitbox, 20, engaged)", helper)
         self.assertIn('Submit(m, Ready("Shield Lob", singleTarget))', helper)

@@ -21,6 +21,8 @@ internal sealed class CasterAutoRotation : IRotation
         var started = Start(activation.Job, activation.Area);
         redPullStartedAt = started && activation.Job == 35 && !activation.Resuming
             ? activation.EncounterStartedAt : -1;
+        pictoPullStartedAt = started && activation.Job == 42 && !activation.Resuming && activation.ObservedPull
+            ? activation.EncounterStartedAt : -1;
         redOpenerSetupUsed = false;
         return started;
     }
@@ -39,7 +41,8 @@ internal sealed class CasterAutoRotation : IRotation
     }
 
     private const ulong Self = 0xE000_0000;
-    private long pictoCombatObservedAt;
+    private const uint BlackTriplecastStatus = 1211;
+    private long pictoPullStartedAt = -1;
     private long pictoSwiftcastPendingUntil;
     private readonly Dictionary<string, uint> rows = new(StringComparer.Ordinal);
     private readonly Dictionary<uint, uint> unlockLinks = new();
@@ -124,7 +127,8 @@ internal sealed class CasterAutoRotation : IRotation
         }
         job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset();
         nextAttempt = 0; emboldenReadySince = 0; garudaHoldStartedAt = 0; petAbsentSince = 0; lastCarbuncleAt = 0; searingReadySince = 0; weavesUsed = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
-        if (selectedJob == 42) pictoCombatObservedAt = pictoSwiftcastPendingUntil = 0;
+        pictoPullStartedAt = -1;
+        if (selectedJob == 42) pictoSwiftcastPendingUntil = 0;
         Status = "已啟動法系自動循環（預覽）。";
         return true;
     }
@@ -237,6 +241,11 @@ internal sealed class CasterAutoRotation : IRotation
                 var cap = actor.Level >= 98 ? 3 : actor.Level >= 80 ? 2 : 1;
                 var fireArea = actor.Level >= 82 ? "High Fire II" : "Fire II";
                 var iceArea = actor.Level >= 82 ? "High Blizzard II" : "Blizzard II";
+                Spell ReadyBlackFlare()
+                {
+                    var flare = To("Flare");
+                    return flare.Valid && XaiverOffensiveAoeGuard.SubmissionAllowed(flare.Row, flare.Target) ? flare : default;
+                }
                 var iceTransitionAvailable = area
                     ? actor.Level >= 12 && CanUseQuestAbility(iceArea)
                     : actor.Level >= 35 && CanUseQuestAbility("Blizzard III");
@@ -270,9 +279,12 @@ internal sealed class CasterAutoRotation : IRotation
                         if (paradox.Name == "Paradox") choice = paradox;
                         if (!choice.Valid && mp >= 800)
                             choice = area
-                                ? First(To("Flare"), RankedEnemy(fireArea, "Fire II"))
+                                ? First(ReadyBlackFlare(), RankedEnemy(fireArea, "Fire II"),
+                                    actor.Level is >= 12 and < 18 ? To("Fire") : default)
                                 : First(XaiverCasterLivePolicy.CanBridgeBlackFlareStar(mp, black.UmbralHearts, black.AstralSoulStacks)
-                                        ? To("Flare") : default,
+                                        ? ReadyBlackFlare() : default,
+                                    XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(actor.Level, mp, black.UmbralHearts, black.AstralSoulStacks)
+                                        ? To("Fire IV") : default,
                                     mp <= 1900 ? To("Despair") : default, To("Fire IV"), To("Fire"));
                         // Firestarter also makes Fire III instant while already in Astral Fire.
                         // Don't replace a legal Fire-phase spell, but use the confirmed proc before
@@ -292,6 +304,9 @@ internal sealed class CasterAutoRotation : IRotation
                                 (CanUseQuestAbility("Freeze") || CanUseQuestAbility("Blizzard IV"));
                             if (XaiverCasterLivePolicy.CanEnterBlackAoeFire(actor.Level, mp, black.UmbralHearts, canGenerateHearts))
                                 choice = First(RankedEnemy(fireArea, "Fire II"), To("Fire"));
+                            else if (actor.Level is >= 12 and < 18 &&
+                                XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
+                                choice = To("Fire"); // Blizzard II unlocks before Fire II.
                             if (!choice.Valid)
                                 choice = First(To("Freeze"), To("Blizzard IV"), RankedEnemy(iceArea, "Blizzard II"),
                                     polyglot, To("Blizzard"));
@@ -319,15 +334,16 @@ internal sealed class CasterAutoRotation : IRotation
                         movementAge))
                         choice = To("Scathe");
                 }
-                else choice = First(actor.Level >= 4 &&
+                else choice = First(black.InAstralFire && XaiverCasterLivePolicy.ShouldSpendBlackManafont(
+                        mp, black.UmbralHearts, black.AstralSoulStacks, area) ? Around("Manafont") : default,
+                    actor.Level >= 4 &&
                         (black.InAstralFire && !iceTransitionAvailable && mp < 800 ||
                             black.InUmbralIce && !fireTransitionAvailable &&
                             XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
                             ? Around("Transpose") : default,
-                    black.InAstralFire && XaiverCasterLivePolicy.ShouldSpendBlackManafont(
-                        mp, black.UmbralHearts, black.AstralSoulStacks, area) ? Around("Manafont") : default,
-                    !stationary ? Around("Triplecast") : default,
-                    black.PolyglotStacks < cap && black.IsEnochianActive ? Around("Amplifier") : default, Around("Ley Lines"));
+                    !stationary && !Own(BlackTriplecastStatus) ? Around("Triplecast") : default,
+                    XaiverCasterLivePolicy.CanUseBlackAmplifier(black.IsEnochianActive, black.PolyglotStacks, cap,
+                        black.EnochianTimer, recast - elapsed) ? Around("Amplifier") : default, Around("Ley Lines"));
                 break;
 
             case 27:
@@ -419,8 +435,12 @@ internal sealed class CasterAutoRotation : IRotation
                             ActionManager.GetAdjustedCastTime(ActionType.Action, slipstream.Row)))
                         choice = slipstream;
                     if (!choice.Valid && demiCurrentlyActive)
-                        choice = Mode(multi is not null ? DemiSpell(multi,"Outburst",demiArea) : default,
-                            DemiSpell(single,"Ruin",demiSingle));
+                    {
+                        // Phoenix and Solar Bahamut have a wider splash than the Outburst family.
+                        var group = this.area && multi is not null ? DemiSpell(multi,"Outburst",demiArea) : default;
+                        choice = group.Valid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Row)
+                            ? group : DemiSpell(single,"Ruin",demiSingle);
+                    }
                     var refillAvailable = !SmnOption(XaiverSummonerQuickOption.NoAetherflow) && !summoner.HasAetherflowStacks &&
                         (EnabledRecast(area ? "Energy Siphon" : "Energy Drain") == 0 ||
                             area && EnabledRecast("Energy Drain") == 0);
@@ -514,7 +534,8 @@ internal sealed class CasterAutoRotation : IRotation
                 var redMeleeArea = this.area && actor.Level >= 52 && targetDistance <= 8 &&
                     rows.TryGetValue("Moulinet", out var moulinetRoot) &&
                     rows.TryGetValue("Enchanted Moulinet", out var moulinetRow) &&
-                    Plugin.AllowsSkill(moulinetRoot, moulinetRow);
+                    Plugin.AllowsSkill(moulinetRoot, moulinetRow) &&
+                    XaiverOffensiveAoeGuard.CandidateAllowed(moulinetRow);
                 var joltRank = XaiverCasterLivePolicy.RedJoltRoot(actor.Level);
                 var areaRank = XaiverCasterLivePolicy.RedAreaRoot(actor.Level);
                 var thunderRank = actor.Level >= 82 ? "Verthunder III" : "Verthunder";
@@ -533,11 +554,12 @@ internal sealed class CasterAutoRotation : IRotation
                         if (root is not null && IsAdjusted(root, exact))
                         {
                             var candidate = To(root, exact);
-                            if (candidate.Name == exact) return candidate;
+                            if (candidate.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(candidate.Row))
+                                return candidate;
                         }
                     }
                     var direct = To(exact);
-                    return direct.Name == exact ? direct : default;
+                    return direct.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(direct.Row) ? direct : default;
                 }
                 var joltRoots = new[] { joltRank, "Jolt", areaRank, "Scatter" };
                 var afterSecond = actor.Level >= 50 && After("Enchanted Zwerchhau", "Zwerchhau", 2);
@@ -578,6 +600,14 @@ internal sealed class CasterAutoRotation : IRotation
                         redBlockedComboTarget = enemy;
                         redBlockedComboUntil = now + 1500;
                     }
+                    var grandSeconds = OwnTime(3877);
+                    var grand = actor.Level >= 96 && grandSeconds > 0 ? Exact("Grand Impact", joltRoots) : default;
+                    // An established melee/finisher sequence keeps ownership. Before starting
+                    // a new one, save a verified Grand Impact that cannot wait another GCD.
+                    if (!choice.Valid && comboStage is null && grand.Valid &&
+                        XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(grandSeconds,
+                            ActionManager.GetAdjustedRecastTime(ActionType.Action, grand.Row) / 1000f))
+                        choice = grand;
                     if (!choice.Valid && comboStage is null && !noRedMelee)
                     {
                         if (redMeleeArea && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana,
@@ -601,7 +631,6 @@ internal sealed class CasterAutoRotation : IRotation
                     {
                         var dualcast = Own(1249) || Own(167);
                         var acceleration = Own(1238);
-                        var grand = actor.Level >= 96 && Own(3877) ? Exact("Grand Impact", joltRoots) : default;
                         Spell Instant(Spell action) => action.Valid &&
                             XaiverCasterLivePolicy.CanSpendRedInstantSetup(dualcast, acceleration,
                                 ActionManager.GetAdjustedCastTime(ActionType.Action, action.Row)) ? action : default;
@@ -620,6 +649,22 @@ internal sealed class CasterAutoRotation : IRotation
                         if (!choice.Valid)
                             choice = First(blackMana ? To("Verfire") : To("Verstone"),
                                 blackMana ? To("Verstone") : To("Verfire"), RankedEnemy(joltRank, "Jolt"));
+                        // When synced below the short group casts, or when the player
+                        // disabled those and Jolt, the learned long AoE remains legal.
+                        if (!choice.Valid && area && stationary && areaRank is not null)
+                        {
+                            var areaFallback = RankedEnemy(areaRank, "Scatter");
+                            if (areaFallback.Valid && XaiverOffensiveAoeGuard.SubmissionAllowed(areaFallback.Row, areaFallback.Target))
+                                choice = areaFallback;
+                        }
+                        if (!choice.Valid && comboStage is null &&
+                            XaiverCasterLivePolicy.CanUseRedMovementReprise(actor.Level, stationary, movementAge,
+                                red.WhiteMana, red.BlackMana))
+                        {
+                            var reprise = To("Reprise", "Enchanted Reprise");
+                            if (reprise is { Row: 16528, Name: "Enchanted Reprise" })
+                                choice = reprise;
+                        }
                     }
                 }
                 else
@@ -676,9 +721,8 @@ internal sealed class CasterAutoRotation : IRotation
                 var picto = Plugin.PictomancerQuickOptions;
                 var pictoSwiftActive = Own(167);
                 if (pictoSwiftActive) pictoSwiftcastPendingUntil = 0;
-                if (pictoCombatObservedAt == 0) pictoCombatObservedAt = now;
                 var pictoOpener = picto.Has(XaiverPictomancerQuickOption.Opener) &&
-                    XaiverPictomancerQuickPolicy.PrepareOpener(now - pictoCombatObservedAt);
+                    XaiverPictomancerQuickPolicy.PrepareOpener(now, pictoPullStartedAt);
                 var spendAll = picto.Has(XaiverPictomancerQuickOption.SpendResources);
                 var spendPaint = spendAll || picto.Has(XaiverPictomancerQuickOption.SpendPaint);
                 Spell Motif(bool drawn, string museRoot, string? specificMuse, string motif, params string[] variants)

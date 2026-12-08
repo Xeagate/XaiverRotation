@@ -39,10 +39,11 @@ class CasterNativeRecovery(unittest.TestCase):
 
     def test_exact_ice_paradox_precedes_leave_phase_and_raw_combo_is_rejected(self):
         ice = self.blm.split("else if (black.InUmbralIce)", 1)[1]
-        self.assertLess(ice.index('IsExactForm(iceParadox.Name, "Paradox")'), ice.index('CanEnterBlackSingleFire('))
+        single_ice = ice.split("var canGenerateHearts = actor.Level >= 58 && CanUseQuestAbility", 1)[1]
+        self.assertLess(single_ice.index('IsExactForm(iceParadox.Name, "Paradox")'), single_ice.index('CanEnterBlackSingleFire('))
         self.assertIn('Exact("Enchanted Zwerchhau", "Zwerchhau")', self.rdm)
         self.assertIn('Exact("Enchanted Redoublement", "Redoublement")', self.rdm)
-        self.assertIn('return direct.Name == exact ? direct : default;', self.rdm)
+        self.assertIn('return direct.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(direct.Row) ? direct : default;', self.rdm)
 
     def test_motifs_require_live_cast_time_and_muses_require_exact_forms(self):
         self.assertIn("CanDrawPictoMotif(stationary, Own(3685), Own(3688), castMilliseconds)", self.pct)
@@ -93,3 +94,25 @@ class CasterNativeRecovery(unittest.TestCase):
         ready = self.caster.split("private unsafe Spell Ready(", 1)[1]
         self.assertLess(ready.index("Plugin.AllowsSkill(row, adjusted)"),
                         ready.index("ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true)"))
+
+    def test_expiring_grand_impact_precedes_starting_fresh_melee(self):
+        self.assertIn("XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(", self.rdm)
+        priority = self.rdm.index("XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(")
+        self.assertLess(self.rdm.index('if (comboStage is null || choice.Valid) redBlockedCombo = null;'), priority)
+        self.assertLess(priority, self.rdm.index('if (!choice.Valid && comboStage is null && !noRedMelee)'))
+        self.assertIn('!choice.Valid && comboStage is null && grand.Valid &&', self.rdm)
+        self.assertIn('OwnTime(3877)', self.rdm)
+
+    def test_red_group_long_cast_is_available_when_no_faster_candidate_exists(self):
+        fallback = 'if (!choice.Valid && area && stationary && areaRank is not null)'
+        self.assertIn(fallback, self.rdm)
+        self.assertLess(self.rdm.index('RankedEnemy(joltRank, "Jolt")'), self.rdm.index(fallback))
+        self.assertIn('RankedEnemy(areaRank, "Scatter")', self.rdm.split(fallback, 1)[1])
+
+    def test_red_movement_fallback_uses_verified_enchanted_form_only(self):
+        marker = 'XaiverCasterLivePolicy.CanUseRedMovementReprise('
+        self.assertIn(marker, self.rdm)
+        self.assertIn('!choice.Valid && comboStage is null &&', self.rdm)
+        self.assertLess(self.rdm.index('if (!choice.Valid) choice = grand;'), self.rdm.index(marker))
+        self.assertIn('To("Reprise", "Enchanted Reprise")', self.rdm.split(marker, 1)[1])
+        self.assertIn('reprise is { Row: 16528, Name: "Enchanted Reprise" }', self.rdm)

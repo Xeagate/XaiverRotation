@@ -180,6 +180,24 @@ internal static class XaiverRangedRotationTests
         if (XaiverRangedRotation.EvaluateDancer(true, true, false, true, false,
                 true, 80, 0, false, XaiverDancerAction.None, dancerReady, timing: urgent).Gcd != XaiverDancerAction.LastDance)
             throw new Exception("DNC let an expiring usable proc lose to generic Esprit spending.");
+        var tillanaOnly = new HashSet<XaiverDancerAction>
+            { XaiverDancerAction.Tillana, XaiverDancerAction.SingleCombo };
+        var expiringTillana = new XaiverDancerTiming(ProcSeconds: new Dictionary<XaiverDancerAction, double>
+            { [XaiverDancerAction.Tillana] = 0.8 });
+        XaiverDancerAction WithEsprit(XaiverDancerTiming? timing) =>
+            XaiverRangedRotation.EvaluateDancer(true, true, false, true, false, false, 80, 0, false,
+                XaiverDancerAction.None, tillanaOnly, timing: timing).Gcd;
+        if (WithEsprit(expiringTillana) != XaiverDancerAction.Tillana)
+            throw new Exception("DNC lost a confirmed expiring Tillana with neither Esprit spender ready.");
+        if (WithEsprit(null) != XaiverDancerAction.SingleCombo ||
+            WithEsprit(expiringTillana with { DevilmentExpected = true }) != XaiverDancerAction.SingleCombo)
+            throw new Exception("DNC must preserve normal Esprit timing and the intentional Devilment hold.");
+        tillanaOnly.Add(XaiverDancerAction.SaberDance);
+        if (WithEsprit(expiringTillana) != XaiverDancerAction.SaberDance)
+            throw new Exception("DNC should still spend Esprit first when Saber Dance is available.");
+        tillanaOnly.Add(XaiverDancerAction.DanceOfTheDawn);
+        if (WithEsprit(expiringTillana) != XaiverDancerAction.DanceOfTheDawn)
+            throw new Exception("DNC should still spend Esprit first when Dance of the Dawn is available.");
         var flourishOnly = new HashSet<XaiverDancerAction> { XaiverDancerAction.Flourish };
         if (XaiverRangedRotation.EvaluateDancer(true, true, false, false, true,
                 true, 0, 0, false, XaiverDancerAction.None, flourishOnly,
@@ -188,6 +206,26 @@ internal static class XaiverRangedRotationTests
                 true, 0, 0, false, XaiverDancerAction.None, flourishOnly,
                 timing: new()).OffGcd != XaiverDancerAction.Flourish)
             throw new Exception("DNC either overwrote a Flourish proc or never released Flourish.");
+
+        var hawkPlan = new XaiverBardMaintenance(ClearHawksEye: true);
+        var barrageReady = new HashSet<XaiverBardAction>
+            { XaiverBardAction.Barrage, XaiverBardAction.SingleProc, XaiverBardAction.Sidewinder };
+        XaiverBardAction BardHawkWeave(bool area, XaiverBardMaintenance? state) =>
+            XaiverRangedRotation.EvaluateBard(true, true, area, false, true, false,
+                0, 0, false, barrageReady, state).OffGcd;
+        if (BardHawkWeave(false, hawkPlan) != XaiverBardAction.Sidewinder ||
+            BardHawkWeave(true, hawkPlan) != XaiverBardAction.Sidewinder ||
+            BardHawkWeave(false, null) != XaiverBardAction.Barrage)
+            throw new Exception("BRD with clear-Hawk enabled must preserve a ready Hawk proc before Barrage.");
+        barrageReady.Remove(XaiverBardAction.SingleProc);
+        if (BardHawkWeave(false, hawkPlan) != XaiverBardAction.Barrage)
+            throw new Exception("BRD should not hold Barrage for a Hawk proc with no legal spender.");
+        if (BardHawkWeave(false, hawkPlan with { HawkSpenderAfterRecast = true }) != XaiverBardAction.Sidewinder)
+            throw new Exception("BRD ignored a spender blocked only until the shared recast ends.");
+        barrageReady.Add(XaiverBardAction.AreaProc);
+        if (BardHawkWeave(true, hawkPlan) != XaiverBardAction.Sidewinder ||
+            BardHawkWeave(false, hawkPlan) != XaiverBardAction.Barrage)
+            throw new Exception("BRD must check spender availability in the active damage lane.");
 
         var songState = new XaiverBardMaintenance(SongRemainingSeconds: 10);
         var orderedBurst = new[] { XaiverBardAction.BattleVoice, XaiverBardAction.RadiantFinale,
@@ -337,6 +375,18 @@ internal static class XaiverRangedRotationTests
             ChooseRefresh(droppingDot with { OwnPoisonSeconds = 10 }) != XaiverBardAction.ResonantArrow ||
             ChooseRefresh(droppingDot, area: true) != XaiverBardAction.ResonantArrow)
             throw new Exception("BRD must prevent a proven DoT drop without sacrificing a pending/unknown GCD proc.");
+
+        var procs = droppingDot with { OwnPoisonSeconds = 10, ResonantSeconds = 4, EncoreSeconds = .8 };
+        if (ChooseRefresh(procs) != XaiverBardAction.RadiantEncore ||
+            ChooseRefresh(procs, area: true) != XaiverBardAction.RadiantEncore ||
+            ChooseRefresh(procs with { EncoreSeconds = 2.7 }) != XaiverBardAction.RadiantEncore ||
+            ChooseRefresh(procs with { EncoreSeconds = 2.71 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { ResonantSeconds = .8, EncoreSeconds = 4 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { ResonantSeconds = .8 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { ResonantSeconds = null }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { EncoreSeconds = 0 }) != XaiverBardAction.ResonantArrow ||
+            ChooseRefresh(procs with { GcdSeconds = null }) != XaiverBardAction.ResonantArrow)
+            throw new Exception("BRD must rescue Encore only when Encore expires before the next GCD and Resonant survives.");
 
         if (FanWeave(false, true, 4, lowLevel with { ThreefoldFanDanceActive = true }) != XaiverDancerAction.None ||
             FanWeave(true, true, 4, lowLevel with { ThreefoldFanDanceActive = true }) != XaiverDancerAction.None ||

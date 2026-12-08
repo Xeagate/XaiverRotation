@@ -40,6 +40,49 @@ internal static class XaiverOffensiveAoeTests
         XaiverAoeEnemy[] outsideLine = [enemies[0], enemies[1], new(4, new(3, 2.01f))];
         Expect(!XaiverOffensiveAoePolicy.Allows(25763, Vector2.Zero, aim, outsideLine), "level-synced Monk line");
         Expect(XaiverOffensiveAoePolicy.Allows(25763, Vector2.Zero, aim, enemies), "three in Howling Fist line");
+        var splitAim = new Vector2(2, 0);
+        XaiverAoeEnemy[] splitMelee = [new(1, splitAim), new(2, new(0, 3)), new(3, new(-3, 0))];
+        foreach (uint row in new uint[] { 25763, 16474, 7496, 24384, 24392, 24397, 24400, 36972 })
+        {
+            uint starter = row is 25763 or 16474 ? 62u : row == 7496 ? 25780u : 24376u;
+            Expect(XaiverOffensiveAoePolicy.Allows(starter, Vector2.Zero, splitAim, splitMelee) &&
+                !XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, splitAim, splitMelee) &&
+                XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, splitAim, enemies),
+                $"Three inside the source circle do not authorize exact melee line or cone {row}");
+        }
+        foreach (uint row in new uint[] { 34616, 34617, 34618, 34619 })
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies.AsSpan(0, 2)) &&
+                XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies),
+                $"Viper alternate continuation {row} needs three after target count drops");
+        var outerAim = new Vector2(6, 0);
+        XaiverAoeEnemy[] outerFuga = [new(1, outerAim), new(2, new(7, 1)), new(3, new(8, 0))];
+        bool OuterFuga(int level, int count, float distance) => XaiverSamuraiQuickPolicy.CanUseOuterFuga(level,
+            XaiverOffensiveAoePolicy.SamuraiAreaRoute(level,
+                row => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, outerAim, outerFuga.AsSpan(0, count))), distance);
+        Expect(OuterFuga(26, 3, 6) && OuterFuga(34, 3, 8), "Fuga reaches an outer trio before the circle combo unlock");
+        Expect(!OuterFuga(25, 3, 6) && !OuterFuga(35, 3, 6) && !OuterFuga(34, 2, 6) &&
+            !OuterFuga(34, 3, 8.01f) && !OuterFuga(34, 3, float.NaN), "Fuga respects level, target count and outer range");
+        Expect(!XaiverSamuraiQuickPolicy.CanUseOuterFuga(34, false, 6), "Fuga does not override the single lane");
+        XaiverAoeEnemy[] demiSpread = [new(1, new(10, 0)), new(2, new(16, 0)), new(3, new(17.9f, 0))];
+        var demiAim = demiSpread[0].Center;
+        foreach (uint row in new uint[] { 16515, 36995 })
+            Expect(XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, demiAim, demiSpread) &&
+                !XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, demiAim, demiSpread.AsSpan(0, 2)),
+                "Phoenix and Solar use their actual eight-yalm splash and still require three");
+        Expect(!XaiverOffensiveAoePolicy.Allows(16511, Vector2.Zero, demiAim, demiSpread) &&
+            !XaiverOffensiveAoePolicy.Allows(25821, Vector2.Zero, demiAim, demiSpread),
+            "Outburst and Astral Flare keep their shorter radius");
+        demiSpread[2] = new(3, new(18.01f, 0));
+        Expect(!XaiverOffensiveAoePolicy.Allows(36995, Vector2.Zero, demiAim, demiSpread),
+            "A third target outside eight yalms cannot authorize Umbral Flare");
+        XaiverAoeEnemy[] crossbowCenters = [new(1, new(2, 0)), new(2, new(3, 0)), new(3, new(12.1f, 0)),
+            new(4, new(12.2f, 0)), new(5, new(12.3f, 0)), new(6, new(12.4f, 0))];
+        Expect(XaiverMachinistAreaPolicy.PreferAutoCrossbow(crossbowCenters.Length) &&
+            !XaiverOffensiveAoePolicy.Allows(16497, Vector2.Zero, aim, crossbowCenters),
+            "The sampled six may include edges; two legal centers cannot authorize the sole burst route");
+        crossbowCenters[2] = new(3, new(5, 0));
+        Expect(XaiverOffensiveAoePolicy.Allows(16497, Vector2.Zero, aim, crossbowCenters),
+            "Three legal centers retain the sampled-six preference");
         XaiverAoeEnemy[] fugaOnly = [enemies[0], enemies[1], new(4, new(6, 0))];
         bool SamuraiAllows(uint row) => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, fugaOnly);
         Expect(XaiverOffensiveAoePolicy.SamuraiAreaRoute(34, SamuraiAllows), "Fuga-only levels may use cone");
@@ -49,6 +92,65 @@ internal static class XaiverOffensiveAoeTests
         Expect(XaiverOffensiveAoePolicy.SamuraiAreaRoute(85,
             row => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies)), "three in both Samurai shapes");
         Expect(!XaiverOffensiveAoePolicy.Allows(86, Vector2.Zero, aim, outsideLine), "line half-width");
+        // A third large enemy can have its edge inside while its center
+        // remains outside the shared guard. Do not enter an unsendable group lane.
+        foreach (var (row, radius) in new (uint, float)[] { (139, 8), (25860, 8), (16539, 5), (25866, 5), (24297, 5), (24315, 5), (37032, 5) })
+        {
+            var thirdCenter = radius + 1;
+            XaiverAoeEnemy[] edgePack = [new(1, new(2, 0)), new(2, new(3, 0)), new(3, new(thirdCenter, 0))];
+            Expect(XaiverHealerLivePolicy.AreaDamageEdge(thirdCenter, 2) < radius &&
+                !XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, edgePack),
+                "A nearby edge alone must not open the self AoE lane and starve the single-target fallback");
+            edgePack[2] = new(3, new(radius, 0));
+            Expect(XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, edgePack),
+                "Three confirmed centers at or inside the radius preserve the AoE lane");
+        }
+
+        Expect(!XaiverOffensiveAoePolicy.Allows(15993, Vector2.Zero, aim, enemies.AsSpan(0, 2)),
+            "Dancer quick group route cannot reopen at two");
+        Expect(XaiverOffensiveAoePolicy.Allows(15993, Vector2.Zero, aim, enemies),
+            "Dancer quick group route remains available at three");
+        var bardAim = new Vector2(11, 0);
+        XaiverAoeEnemy[] bardPack = [new(1, bardAim), new(2, new(2, 0)), new(3, new(3, 0))];
+        Expect(XaiverOffensiveAoePolicy.Allows(106, Vector2.Zero, bardAim, bardPack) &&
+            !XaiverOffensiveAoePolicy.Allows(36974, Vector2.Zero, bardAim, bardPack) &&
+            !XaiverOffensiveAoePolicy.Allows(16494, Vector2.Zero, bardAim, bardPack),
+            "A legal Quick Nock lane does not establish Wide Volley or Shadowbite coverage");
+
+        var ninjaAim = new Vector2(4, 0);
+        XaiverAoeEnemy[] spreadMudra = [new(1, ninjaAim), new(2, new(-4, 0)), new(3, new(-3, 0))];
+        Expect(XaiverOffensiveAoePolicy.Allows(2254, Vector2.Zero, ninjaAim, spreadMudra),
+            "Ninja may enter its nearby GCD AoE lane");
+        foreach (var mudra in new uint[] { 2266, 2269, 16491, 18876 })
+        {
+            Expect(!XaiverOffensiveAoePolicy.Allows(mudra, Vector2.Zero, ninjaAim, spreadMudra),
+                "The GCD lane does not authorize the distant side of a target splash");
+            Expect(XaiverOffensiveAoePolicy.Allows(mudra, Vector2.Zero, ninjaAim, enemies),
+                "A packed trio still permits the matching area mudra route");
+        }
+        Expect(XaiverOffensiveAoePolicy.Allows(3621, Vector2.Zero, aim, spreadMudra) &&
+            !XaiverOffensiveAoePolicy.Allows(16466, Vector2.Zero, aim, spreadMudra) &&
+            XaiverOffensiveAoePolicy.Allows(16469, Vector2.Zero, aim, enemies),
+            "Dark Knight's circular combo route does not establish Flood line coverage");
+        foreach (var dragoon in new uint[] { 86, 7397, 16477, 25770 })
+            Expect(!XaiverOffensiveAoePolicy.Allows(dragoon, Vector2.Zero, aim, enemies.AsSpan(0, 2)) &&
+                XaiverOffensiveAoePolicy.Allows(dragoon, Vector2.Zero, aim, enemies),
+                "Every Dragoon line combo step shares the two-to-three boundary");
+
+        // Gravity is centered around the selected enemy, not around the caster.
+        var gravityAim = new Vector2(12, 0);
+        XaiverAoeEnemy[] gravityPack = [new(1, gravityAim), new(2, new(18, 0)), new(3, new(12, 7.9f))];
+        foreach (var row in new uint[] { 3615, 25872 })
+        {
+            Expect(XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, gravityAim, gravityPack),
+                "Gravity must count three engaged centers at 0, 6, and 7.9 yalms from the selected enemy");
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, gravityAim, gravityPack.AsSpan(0, 2)),
+                "Gravity must still fall back to single target below three");
+            gravityPack[2] = new(3, new(12, 8.1f));
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, gravityAim, gravityPack),
+                "Gravity must not count the third center beyond 8 yalms");
+            gravityPack[2] = new(3, new(12, 7.9f));
+        }
         // Three for Verthunder II's target circle do not establish three for the
         // Enchanted Moulinet cone; an extended-range Riposte is still a legal fallback.
         var redAim = new Vector2(6, 0);

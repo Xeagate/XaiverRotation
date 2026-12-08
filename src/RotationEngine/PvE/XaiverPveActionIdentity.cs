@@ -351,6 +351,8 @@ public static class XaiverPveActionIdentity
         [16524] = (35, 112, false, "Verthunder II"),
         [16525] = (35, 112, false, "Veraero II"),
         [16526] = (35, 112, false, "Impact"),
+        [16528] = (0, 112, false, "Enchanted Reprise"),
+        [16529] = (35, 112, false, "Reprise"),
         [16530] = (0, 112, false, "Scorch"),
         [16531] = (24, 25, false, "Afflatus Solace"),
         [16532] = (24, 25, false, "Dia"),

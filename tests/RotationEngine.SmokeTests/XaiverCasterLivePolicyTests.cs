@@ -1,3 +1,4 @@
+using System.Numerics;
 using XaiverRotation.Engine;
 
 namespace XaiverRotation.SmokeTests;
@@ -6,6 +7,37 @@ internal static class XaiverCasterLivePolicyTests
 {
     internal static void Run()
     {
+        if (!XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1600, 0, 5) ||
+            !XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 800, 1, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1599, 0, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 799, 1, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(99, 1900, 0, 5) ||
+            XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1600, 0, 4))
+            throw new Exception("BLM final Fire IV must require exactly one missing Soul and native-level affordable MP.");
+
+        if (!XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(.8f, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(4, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(0, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(float.NaN, 2.5f) ||
+            XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(1, float.NaN))
+            throw new Exception("RDM must only rescue Grand Impact with a valid imminent deadline.");
+        if (XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 2, 3, 500, 1.4f) ||
+            XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 0, 1, 0, 1.4f) ||
+            !XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 1, 3, 500, 1.4f) ||
+            !XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 2, 3, 2800, 1.4f) ||
+            XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 3, 3, 2800, 1.4f) ||
+            XaiverCasterLivePolicy.CanUseBlackAmplifier(false, 1, 3, 2800, 1.4f))
+            throw new Exception("BLM Amplifier wasted the last Polyglot slot or unnecessarily delayed an available slot.");
+
+        if (!XaiverCasterLivePolicy.CanUseRedMovementReprise(76, false, 450, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(75, false, 900, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(76, true, 900, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(76, false, 449, 5, 5) ||
+            XaiverCasterLivePolicy.CanUseRedMovementReprise(76, false, 900, 4, 10) ||
+            !XaiverCasterActionBindings.MatchesMorph(35, 16528, 112, "Enchanted Reprise") ||
+            XaiverCasterActionBindings.MatchesMorph(35, 16529, 112, "Enchanted Reprise"))
+            throw new Exception("RDM movement fallback must respect level, movement, gauge, and verified skill identity.");
+
         var smn = XaiverSummonerQuickPolicy.Toggle(XaiverSummonerQuickOption.PreferGaruda |
             XaiverSummonerQuickOption.SpendResources, XaiverSummonerQuickOption.PreferIfrit);
         if (smn.HasFlag(XaiverSummonerQuickOption.PreferGaruda) ||
@@ -150,6 +182,19 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanBridgeBlackFlareStar(799, 0, 3) ||
             XaiverCasterLivePolicy.CanBridgeBlackFlareStar(1600, 0, 2))
             throw new Exception("Flare should bridge to six Soul only when Fire IVs cannot afford to do so.");
+        var flareTarget = new Vector2(10, 0);
+        XaiverAoeEnemy[] flarePack = [new(1, flareTarget), new(2, new(11, 0)), new(3, new(12, 0))];
+        if (XaiverOffensiveAoePolicy.Allows(162, Vector2.Zero, flareTarget, flarePack.AsSpan(0, 1)) ||
+            XaiverOffensiveAoePolicy.Allows(162, Vector2.Zero, flareTarget, flarePack.AsSpan(0, 2)) ||
+            !XaiverOffensiveAoePolicy.Allows(162, Vector2.Zero, flareTarget, flarePack))
+            throw new Exception("A valid Flare Star bridge gauge never authorizes an exact Flare below three enemies.");
+
+        if (XaiverCasterLivePolicy.CanEnterBlackAoeFire(17, 6000, 0) ||
+            !XaiverCasterLivePolicy.CanEnterBlackAoeFire(18, 6000, 0) ||
+            !XaiverCasterLivePolicy.CanEnterBlackSingleFire(12, 4000, 0, false) ||
+            !XaiverCasterLivePolicy.CanEnterBlackSingleFire(17, 4000, 0, false) ||
+            XaiverCasterLivePolicy.CanEnterBlackSingleFire(17, 3999, 0, false))
+            throw new Exception("BLM uses the single Fire transition threshold only before Fire II becomes eligible.");
         if (!XaiverCasterLivePolicy.CanContinueRedAoe(2, false, 8f) ||
             !XaiverCasterLivePolicy.CanContinueRedAoe(0, true, 8f) ||
             XaiverCasterLivePolicy.CanContinueRedAoe(0, false, 8f) ||
@@ -266,6 +311,12 @@ internal static class XaiverCasterLivePolicyTests
             !XaiverCasterLivePolicy.CanSpendBlackFireParadox(90, 2400, 0, 0) ||
             XaiverCasterLivePolicy.CanSpendBlackFireParadox(89, 10000, 3, 0))
             throw new Exception("Spend Paradox only with a budget for the remaining Fire IVs and Despair.");
+        if (!XaiverPictomancerQuickPolicy.PrepareOpener(15_100, 100) ||
+            XaiverPictomancerQuickPolicy.PrepareOpener(15_101, 100) ||
+            XaiverPictomancerQuickPolicy.PrepareOpener(15_100, -1) ||
+            XaiverPictomancerQuickPolicy.PrepareOpener(99, 100))
+            throw new Exception("Painter's opener belongs to measured pull, not late activation, recovery or an invalid clock.");
+
         if (!XaiverPictomancerQuickPolicy.PrepareOpener(15000) ||
             XaiverPictomancerQuickPolicy.PrepareOpener(15001) ||
             !XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, false, false, false, .8f, 1.2f) ||

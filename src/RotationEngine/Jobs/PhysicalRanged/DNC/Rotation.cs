@@ -114,7 +114,11 @@ public static partial class XaiverRangedRotation
         Consider(XaiverDancerAction.StarfallDance);
         Consider(XaiverDancerAction.LastDance);
         Consider(XaiverDancerAction.FinishingMove, allowStandard);
-        Consider(XaiverDancerAction.Tillana, mayUseTillana && esprit <= 50);
+        // A confirmed expiring finish is better than losing the whole GCD proc
+        // when neither native Esprit spender can make room this window.
+        var canSpendEsprit = esprit >= 50 &&
+            (ready.Contains(XaiverDancerAction.SaberDance) || ready.Contains(XaiverDancerAction.DanceOfTheDawn));
+        Consider(XaiverDancerAction.Tillana, mayUseTillana && (esprit <= 50 || !canSpendEsprit));
         var proc = area && ready.Contains(XaiverDancerAction.AreaProc)
             ? XaiverDancerAction.AreaProc : XaiverDancerAction.SingleProc;
         Consider(proc, !area || proc == XaiverDancerAction.AreaProc || !ready.Contains(XaiverDancerAction.AreaCombo));

@@ -96,7 +96,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private bool UseAreaTools => AreaMode && XaiverMachinistAreaPolicy.PreferAreaFiller(areaTargets) &&
         XaiverOffensiveAoeGuard.CandidateAllowed(2870);
     private bool UseAreaOverheat(int level) => AreaMode && level >= 52 &&
-        XaiverMachinistAreaPolicy.PreferAutoCrossbow(areaTargets);
+        XaiverMachinistAreaPolicy.PreferAutoCrossbow(areaTargets) && XaiverOffensiveAoeGuard.CandidateAllowed(16497);
 
     public bool AreaMode { get; private set; }
 
@@ -1113,7 +1113,16 @@ internal sealed class MachinistAutoRotation : IRotation
             return false;
 
         if (charged)
-            return manager->GetCurrentCharges(action) > 0;
+        {
+            if (manager->GetCurrentCharges(action) > 0) return true;
+            // Zero charges can still refill by the next GCD. A missing or
+            // contradictory timer cannot authorize the preparation weave.
+            if (baseName != "Drill" || secondsUntilGcd is not (> 0 and <= 5)) return false;
+            var interval = ActionManager.GetAdjustedRecastTime(ActionType.Action, action) / 1000f;
+            if (interval <= 0) return false;
+            var refill = ReadWeaponToolRecast(manager, action, interval);
+            return XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(refill, secondsUntilGcd);
+        }
 
         // Split Shot establishes the live GCD group. Every other recast group has to be ready.
         // This is only a preview for Reassemble; the subsequent tool checks all recasts again.

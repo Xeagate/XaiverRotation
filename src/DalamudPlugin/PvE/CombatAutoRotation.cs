@@ -24,6 +24,7 @@ internal sealed class CombatAutoRotation
     private readonly XaiverPostCombatStop postCombatStop = new();
     private bool resumePending;
     private long encounterStartedAt = -1;
+    private bool observedPeaceBeforePull;
     private ulong suspendedEnemy;
     private ulong timelineEnemy;
     private bool area;
@@ -119,6 +120,7 @@ internal sealed class CombatAutoRotation
             recovery.Reset();
             resumePending = false;
             encounterStartedAt = -1;
+            observedPeaceBeforePull = !Plugin.Condition[ConditionFlag.InCombat];
         }
         armed = context;
         var nextMode = automatic ? XaiverFloatingMode.Auto : XaiverFloatingMode.Manual;
@@ -230,7 +232,7 @@ internal sealed class CombatAutoRotation
         var startingJob = XaiverRotationEngine.FindPve(candidate.Job)?.Code ?? candidate.Job.ToString();
         try
         {
-            if (!executor.Start(new XaiverRotationActivation(candidate.Job, area, current, resumePending, encounterStartedAt)))
+            if (!executor.Start(new XaiverRotationActivation(candidate.Job, area, current, resumePending, encounterStartedAt, observedPeaceBeforePull)))
             {
                 status = $"{startingJob} 啟動失敗：{executor.Status}";
                 XaiverLiveDiagnostics.Record(candidate.Job, XaiverDecisionStage.Activation, XaiverDecisionReason.SkillData, status);
@@ -315,6 +317,7 @@ internal sealed class CombatAutoRotation
         recovery.Reset();
         resumePending = false;
         encounterStartedAt = -1;
+        observedPeaceBeforePull = false;
         suspendedEnemy = timelineEnemy = 0;
         ResetSession(reason);
     }
@@ -410,6 +413,7 @@ internal sealed class CombatAutoRotation
                 return;
             }
             encounterStartedAt = -1;
+            observedPeaceBeforePull = alive;
             timelineEnemy = 0;
             if (IsRunning) ResetSession("模式已選擇；等待進入戰鬥。");
             waitingForTarget = false;

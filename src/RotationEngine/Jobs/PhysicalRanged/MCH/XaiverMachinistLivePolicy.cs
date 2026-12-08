@@ -146,6 +146,9 @@ public static class XaiverMachinistLivePolicy
     public static bool ToolDue(float? remaining) =>
         remaining is float seconds && float.IsFinite(seconds) && seconds is >= 0 and < HyperchargeToolGuardSeconds;
 
+    public static bool ChargedDrillRefillsBeforeGcd(float? refill, float secondsUntilGcd) =>
+        refill is float remaining && remaining > 0 && XaiverBatteryPlanner.RecastFinishesBeforeNextGcd(remaining, secondsUntilGcd);
+
     public static float? DrillChargeRemaining(float total, float elapsed, float chargeInterval) =>
         float.IsFinite(total) && float.IsFinite(elapsed) && float.IsFinite(chargeInterval) &&
         total > 0 && elapsed >= 0 && elapsed <= total && chargeInterval is > 0 and <= 30

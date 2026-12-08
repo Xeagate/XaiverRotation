@@ -25,6 +25,9 @@ public static class XaiverPictomancerQuickPolicy
     public static bool PrepareOpener(long elapsedMilliseconds) =>
         elapsedMilliseconds is >= 0 and <= 15_000;
 
+    public static bool PrepareOpener(long now, long encounterStartedAt) =>
+        encounterStartedAt >= 0 && now >= encounterStartedAt && PrepareOpener(now - encounterStartedAt);
+
     public static bool MaySwiftcastLandscape(bool option, bool landscapeDrawn, bool swiftcastActive,
         bool insideStarryMuse, bool hyperphantasia, float? secondsToStarry, float gcdRemaining) =>
         option && !landscapeDrawn && !swiftcastActive && !insideStarryMuse && !hyperphantasia &&

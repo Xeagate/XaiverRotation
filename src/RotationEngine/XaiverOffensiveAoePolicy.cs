@@ -141,6 +141,7 @@ public static class XaiverOffensiveAoePolicy
         25815 => new(XaiverAoeShape.TargetCircle, 5, 0), // Topaz Outburst
         25816 => new(XaiverAoeShape.TargetCircle, 5, 0), // Emerald Outburst
         25821 => new(XaiverAoeShape.TargetCircle, 5, 0), // Astral Flare
+        36995 => new(XaiverAoeShape.TargetCircle, 8, 0), // Umbral Flare
         25827 => new(XaiverAoeShape.TargetCircle, 5, 0), // Ruby Disaster
         25828 => new(XaiverAoeShape.TargetCircle, 5, 0), // Topaz Disaster
         25829 => new(XaiverAoeShape.TargetCircle, 5, 0), // Emerald Disaster

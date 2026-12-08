@@ -67,8 +67,9 @@ class TankHealerBurstWiringTests(unittest.TestCase):
         for family in ("WhiteMageDots", "ScholarDots", "AstrologianDots"):
             self.assertIn(f"MaintainDot({family},", damage)
         self.assertIn("if (areaDamage || !canDamage || enemy is null || enemy.MaxHp == 0", source)
-        self.assertIn("CountAreaAround(areaAnchor, job == 24 ? 8 : 5, centeredOnTarget: job == 33)", source)
-        self.assertIn("!XaiverTargetSelector.CanContinueAuto(actor, candidate)", source)
+        self.assertIn("XaiverPveTarget.IsAttackable(areaAnchor)", source)
+        guard = (PLUGIN / "PvE/XaiverOffensiveAoeGuard.cs").read_text(encoding="utf-8")
+        self.assertIn("XaiverTargetSelector.CanContinueAuto(actor, enemy)", guard)
         self.assertIn("s.SourceId == actor.EntityId && Array.IndexOf(statuses, s.StatusId) >= 0", source)
         self.assertIn("!float.IsFinite(s.RemainingTime) || s.RemainingTime > 2.5f", source)
         self.assertIn("return Enemy(root, upgrades)", source)

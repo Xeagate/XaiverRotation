@@ -49,9 +49,9 @@ internal sealed class HealerAutoRotation : IRotation
     private readonly Dictionary<string,uint> rows = new(StringComparer.Ordinal);
     private uint job;
     private string gcdStarter = "";
-    private bool area, seenPosition;
-    private Vector3 lastPosition;
-    private long movingUntil, nextAttempt;
+    private bool area;
+    private readonly XaiverCasterMovement movement = new();
+    private long nextAttempt;
     private readonly XaiverSagePreparation sagePreparation = new();
     private ulong sageActor;
     private uint sageShortGcdRow;
@@ -105,8 +105,8 @@ internal sealed class HealerAutoRotation : IRotation
             Status = "無法驗證治療職業的起手技能，未啟動。";
             return false;
         }
-        job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; seenPosition = false; weavesUsed = 0;
-        movingUntil = nextAttempt = 0; sagePreparation.Reset(); sageActor = 0; sageShortGcdRow = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
+        job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset(); weavesUsed = 0;
+        nextAttempt = 0; sagePreparation.Reset(); sageActor = 0; sageShortGcdRow = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
         CancelCardRequest();
         cardDrawPendingUntil = eosAbsentSince = lastEosAt = 0;
         Status = "已啟動治療優先循環（預覽）。";
@@ -235,9 +235,7 @@ internal sealed class HealerAutoRotation : IRotation
             sagePreparation.Observe(now, Plugin.JobGauges.Get<SGEGauge>().Eukrasia);
         }
         var pos = actor.Position;
-        var delta = Vector3.DistanceSquared(pos, lastPosition);
-        if (!seenPosition || !float.IsFinite(delta) || delta > 0.004f) movingUntil = now + 280;
-        seenPosition = true; lastPosition = pos;
+        var stationary = movement.Observe(pos, now).Stationary;
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var manager = ActionManager.Instance();
         if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) || !float.IsFinite(manager->AnimationLock) ||
@@ -247,7 +245,6 @@ internal sealed class HealerAutoRotation : IRotation
             return;
         }
         nextAttempt = now + XaiverActionCadence.PollMilliseconds;
-        var stationary = now >= movingUntil;
         var gcd = XaiverTeachingForecast.NextGcd(manager, row) || !manager->IsRecastTimerActive(ActionType.Action, row);
         var recast = gcd ? 0f : manager->GetRecastTime(ActionType.Action, row);
         var elapsed = gcd ? 0f : manager->GetRecastTimeElapsed(ActionType.Action, row);
@@ -286,31 +283,20 @@ internal sealed class HealerAutoRotation : IRotation
             : float.PositiveInfinity;
         var hasEnemy = enemy is not null && float.IsFinite(distance);
         var canDamage = hasEnemy && distance <= 25;
-        bool CountAreaAround(IBattleNpc reference, float radius, bool centeredOnTarget)
-        {
-            if (!area || !canDamage || reference.GameObjectId == 0 || !XaiverPveTarget.IsAttackable(reference)) return false;
-            var center = centeredOnTarget ? reference.Position : actor.Position;
-            var xy = new Vector2(center.X, center.Z);
-            var selectedEdge = centeredOnTarget ? 0 : distance;
-            var verified = XaiverHealerLivePolicy.InSelfAreaDamageRange(selectedEdge, radius) ? 1 : 0;
-            foreach (var entry in Plugin.ObjectTable)
-            {
-                if (entry is not IBattleNpc { IsTargetable: true, CurrentHp: > 0, GameObjectId: not 0 } candidate ||
-                    candidate.GameObjectId == reference.GameObjectId)
-                    continue;
-                var d = Vector2.Distance(xy, new(candidate.Position.X, candidate.Position.Z));
-                if (!XaiverHealerLivePolicy.InSelfAreaDamageRange(XaiverHealerLivePolicy.AreaDamageEdge(d, candidate.HitboxRadius), radius) ||
-                    !XaiverTargetSelector.CanContinueAuto(actor, candidate))
-                    continue;
-                if (XaiverHealerLivePolicy.MultipleTargetsForAreaDamage(area, ++verified)) return true;
-            }
-            // Self-centered spells use the selected hostile as the attack anchor; do not cast
-            // just because a different cluster happens to be standing near the player.
-            return false;
-        }
-        var areaDamage = gcd && need.Target == 0 && enemy is { } areaAnchor &&
-            (job == 33 || distance <= (job == 24 ? 8 : 5)) &&
-            CountAreaAround(areaAnchor, job == 24 ? 8 : 5, centeredOnTarget: job == 33);
+        // Select the group lane with the same conservative shape and combat
+        // cohort used at submission, so a rejected AoE cannot consume our best
+        // candidate every frame. Self-centered damage still needs a local anchor.
+        var areaDamage = gcd && need.Target == 0 && area && canDamage && enemy is { } areaAnchor &&
+            XaiverPveTarget.IsAttackable(areaAnchor) &&
+            (job == 33
+                ? XaiverOffensiveAoeGuard.CandidateAllowed(3615)
+                : job switch
+                {
+                    24 => distance <= 8 && XaiverOffensiveAoeGuard.CandidateAllowed(139),
+                    28 => distance <= 5 && XaiverOffensiveAoeGuard.CandidateAllowed(16539),
+                    40 => distance <= 5 && XaiverOffensiveAoeGuard.CandidateAllowed(24297),
+                    _ => false,
+                });
         Spell Ready(string name, ulong target, params string[] upgrades) => Resolve(manager, target, name, upgrades, stationary);
         Spell First(params Spell[] xs) => xs.FirstOrDefault(x => x.Valid);
         Spell Enemy(string name, params string[] upgrades) => canDamage ? Ready(name,to,upgrades) : default;
@@ -588,21 +574,34 @@ internal sealed class HealerAutoRotation : IRotation
             if (!finishPreparedCast && enemy.StatusList.Any(s => s.SourceId == actor.EntityId &&
                 Array.IndexOf(SageDots, s.StatusId) >= 0 && (!float.IsFinite(s.RemainingTime) || s.RemainingTime > 2.5f)))
                 return default;
-            var areaDot = areaDamage && actor.Level >= 82 && distance <= 5;
-            var parent = areaDot ? "Dyskrasia II" : "Dosis";
-            if (!rows.TryGetValue(parent, out var baseRow)) return default;
-            var names = areaDot ? new[] { "Eukrasian Dyskrasia" } :
-                new[] { "Eukrasian Dosis","Eukrasian Dosis II","Eukrasian Dosis III" };
-            if (armed)
+            var wantArea = areaDamage && actor.Level >= 82 && distance <= 5 &&
+                XaiverOffensiveAoeGuard.CandidateAllowed(37032);
+            if (wantArea)
             {
-                var chosen = Ready(parent, areaDot ? Self : to, names);
-                return chosen.Name != null && names.Contains(chosen.Name) ? chosen : default;
+                var group = TryRoute(areaDot: true);
+                if (group.Valid) return group;
             }
-            var desired = areaDot ? names[0] : actor.Level >= 82 ? names[2] : actor.Level >= 72 ? names[1] : names[0];
-            if (actor.Level < 30 || actor.CurrentMp < 400 || !rows.TryGetValue(desired, out var final) ||
-                !Plugin.AllowsSkill(baseRow, final))
-                return default;
-            return Center("Eukrasia");
+            // A disabled or unavailable group morph must not strand an owned
+            // preparation. Only the exact legal single-target morph may replace it.
+            return TryRoute(areaDot: false);
+
+            Spell TryRoute(bool areaDot)
+            {
+                var parent = areaDot ? "Dyskrasia II" : "Dosis";
+                if (!rows.TryGetValue(parent, out var baseRow)) return default;
+                var names = areaDot ? new[] { "Eukrasian Dyskrasia" } :
+                    new[] { "Eukrasian Dosis","Eukrasian Dosis II","Eukrasian Dosis III" };
+                if (armed)
+                {
+                    var chosen = Ready(parent, areaDot ? Self : to, names);
+                    return chosen.Name != null && names.Contains(chosen.Name) ? chosen : default;
+                }
+                var desired = areaDot ? names[0] : actor.Level >= 82 ? names[2] : actor.Level >= 72 ? names[1] : names[0];
+                if (actor.Level < 30 || actor.CurrentMp < 400 || !rows.TryGetValue(desired, out var final) ||
+                    !Plugin.AllowsSkill(baseRow, final))
+                    return default;
+                return Center("Eukrasia");
+            }
         }
         bool CanApplyTaurochole(ulong recipient)
         {
