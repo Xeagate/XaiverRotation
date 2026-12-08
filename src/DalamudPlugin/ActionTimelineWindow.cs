@@ -32,7 +32,7 @@ internal sealed class ActionTimelineWindow : Window
     private readonly List<(Guid Id, XaiverTimelinePlan Plan, string Source, XaiverTimelineFileOrigin? Origin)> recentPlans = new();
     private Guid? pendingRecentDelete;
     private string recentDeleteError = "";
-    private bool focusEditorNextDraw;
+    internal XaiverTimelineEditorWindow EditorWindow { get; }
     private readonly Dictionary<uint, uint> categories = new();
 
     internal ActionTimelineWindow(XaiverAppearance appearance, XaiverCombatTimeline timeline,
@@ -45,6 +45,8 @@ internal sealed class ActionTimelineWindow : Window
         this.rotation = rotation;
         this.configuration = configuration;
         this.jobOpeners = jobOpeners;
+        EditorWindow = new XaiverTimelineEditorWindow(appearance,
+            editorDialogs => editor.Draw(editorDialogs, loadedSource, ApplyEditorDraft));
         Flags |= ImGuiWindowFlags.NoBackground;
         Size = new Vector2(1160, 670);
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(560, 400), MaximumSize = new Vector2(2400, 1600) };
@@ -56,18 +58,14 @@ internal sealed class ActionTimelineWindow : Window
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f);
         dialogs.Draw();
+        if (ImGui.Button("開啟時間軸編輯器"))
+            EditorWindow.Open();
         if (!ImGui.BeginTabBar("XaiverTimelineTabs")) return;
-        var focusEditor = focusEditorNextDraw;
-        focusEditorNextDraw = false;
         try
         {
             if (ImGui.BeginTabItem("時間軸規劃"))
             {
                 try { DrawPlan(); } finally { ImGui.EndTabItem(); }
-            }
-            if (ImGui.BeginTabItem("時間軸編輯", focusEditor ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
-            {
-                try { editor.Draw(dialogs, loadedSource, ApplyEditorDraft); } finally { ImGui.EndTabItem(); }
             }
             if (ImGui.BeginTabItem("起手"))
             {
@@ -94,7 +92,6 @@ internal sealed class ActionTimelineWindow : Window
             foreach (var node in XaiverTimelineJobNodes.Supported) DrawCueText($"{node.Label}（{node.Type}）：{node.Description}");
             ImGui.TreePop();
         }
-        ImGui.TextDisabled("可在本視窗的「時間軸編輯」直接修改，不用開啟瀏覽器。");
         if (ImGui.Button("匯入 JSON 檔"))
             dialogs.OpenFileDialog("選擇時間軸", ".json,.ptl", (accepted, path) =>
             {
@@ -233,7 +230,7 @@ internal sealed class ActionTimelineWindow : Window
                     if (ImGui.SmallButton("編輯"))
                     {
                         editor.TryEditRecent(id, source);
-                        focusEditorNextDraw = true;
+                        EditorWindow.Open();
                     }
                     ImGui.SameLine();
                     if (ImGui.SmallButton("刪除"))

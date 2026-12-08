@@ -640,6 +640,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 Number(phase, "Time", "Phase 起始秒數", 0);
                 ImGui.EndDisabled();
                 ImGui.PopID();
+                DrawUltimateBossTrack(phase);
             }
         }
         if (ImGui.GetContentRegionAvail().X < 1040)

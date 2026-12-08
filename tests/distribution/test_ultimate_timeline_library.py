@@ -61,3 +61,13 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         self.assertIn('row.ClassJobLevel <= level', picker)
         self.assertIn('XaiverSkillPanel.GetSkills(role)', picker)
         self.assertNotIn('UseAction(', picker)
+
+
+    def test_phase_boss_lane_is_above_the_editing_regions(self):
+        plugin = ROOT / 'src' / 'DalamudPlugin'
+        editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
+        lane = (plugin / 'XaiverTimelineEditorPanel.Ultimates.cs').read_text()
+        self.assertLess(editor.index('DrawUltimateBossTrack(phase)'), editor.index('Region("錨點／區間"'))
+        self.assertIn('XaiverUltimateTimelines.BossTrack(draft, phase)', lane)
+        for token in ('全場秒數', 'Phase 內', '原始秒數', '副本技能／機制', 'entryIndex = row.EntryIndex'):
+            self.assertIn(token, lane)

@@ -129,6 +129,27 @@ internal static class XaiverUltimateTimelinesTests
         }
         catch (ArgumentException) { }
 
+        var bossDraft = XaiverUltimateTimelines.CreateFullDraft(raids[0]);
+        var bossAnchors = bossDraft.Root["Anchors"]!.AsArray();
+        var phaseOne = bossAnchors[0]!.AsObject();
+        var track = XaiverUltimateTimelines.BossTrack(bossDraft, phaseOne);
+        if (track.Count != 22 || track[0].Name != "Plummet" || track[0].Kind != XaiverUltimateBossCueKind.ActionEffect ||
+            track[0].SourceSeconds != 6.5m || track[0].PhaseSeconds != 6.5 || track[0].TimelineSeconds != 6.5)
+            throw new Exception("The boss track should expose the source skill and both reference clocks.");
+        var raw = bossDraft.Root["Entries"]!.AsArray()[track[0].EntryIndex]!.AsObject();
+        raw["Name"] = "自訂名稱";
+        raw["Offset"] = 4.25;
+        raw["Enabled"] = false;
+        bossDraft.AddEntry(XaiverTimelineDraft.Text(phaseOne, "Guid"), "玩家安排的技能", group: group);
+        var editedTrack = XaiverUltimateTimelines.BossTrack(bossDraft, phaseOne);
+        if (editedTrack.Count != track.Count || editedTrack[0].Name != "Plummet" ||
+            editedTrack[0].PhaseSeconds != 4.25 || editedTrack[0].SourceSeconds != 6.5m || editedTrack[0].Enabled)
+            throw new Exception("Player actions never masquerade as boss cues; provenance survives editing and disabling.");
+        var secondTrack = XaiverUltimateTimelines.BossTrack(bossDraft, bossAnchors[1]!.AsObject());
+        if (secondTrack.Count != 83 || secondTrack[0].TimelineSeconds <= secondTrack[0].PhaseSeconds ||
+            !secondTrack.Any(cue => cue.SourceLabel.Length > 0))
+            throw new Exception("Phase changes must show the correct encounter cues, full offsets and branch evidence.");
+
         var dmu = raids[^1];
         var fragments = Enumerable.Range(0, dmu.Phases.Count).SelectMany(i => XaiverUltimateTimelines.ReadPhase(dmu, i)).ToArray();
         if (!fragments.Any(x => x.SourceOrigin >= 10_000) || fragments.Any(x => x.Cues[^1].SourceSeconds - x.SourceOrigin > 500))

@@ -421,6 +421,7 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(bossModAiWindow);
         windowSystem.AddWindow(actionHud);
         windowSystem.AddWindow(actionTimeline);
+        windowSystem.AddWindow(actionTimeline.EditorWindow);
         windowSystem.AddWindow(floatingControl);
         windowSystem.AddWindow(jobCombatOptionsWindow);
         windowSystem.AddWindow(controlWindow);

@@ -47,12 +47,21 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertNotIn('"/xaiver options"', commands)
         self.assertNotRegex(commands, r"(Open|Toggle)Timeline")
 
-    def test_native_editor_is_embedded_in_the_timeline_not_a_shell_browser(self):
+    def test_native_editor_opens_in_independent_window_not_a_shell_browser(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         project = (PLUGIN / "XaiverRotation.Dalamud.csproj").read_text(encoding="utf-8")
-        self.assertIn('ImGui.BeginTabItem("時間軸編輯", focusEditor ? ImGuiTabItemFlags.SetSelected', timeline)
-        self.assertIn("editor.Draw(dialogs, loadedSource, ApplyEditorDraft)", timeline)
+        window = (PLUGIN / "XaiverTimelineEditorWindow.cs").read_text(encoding="utf-8")
+        plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
+        self.assertIn('if (ImGui.Button("開啟時間軸編輯器"))\n            EditorWindow.Open();', timeline)
+        self.assertNotIn('ImGui.BeginTabItem("時間軸編輯"', timeline)
+        self.assertIn("editor.Draw(editorDialogs, loadedSource, ApplyEditorDraft)", timeline)
+        self.assertIn("windowSystem.AddWindow(actionTimeline.EditorWindow);", plugin)
+        self.assertIn(': base("Xaiver 時間軸編輯器###XaiverTimelineEditor")', window)
+        self.assertIn("IsOpen = true;", window)
+        self.assertIn("ImGui.SetNextWindowFocus();", window)
+        self.assertIn("dialogs.Draw();", window)
+        self.assertIn("drawEditor(dialogs);", window)
         self.assertIn(': base("Xaiver時間軸###XaiverCombatTimeline")', timeline)
         self.assertNotIn("XaiverPtlEditor.Open", timeline)
         self.assertNotIn("Xaiver.Dalamud.Ptl.", project)
@@ -121,7 +130,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn('ImGui.SmallButton("編輯")', listing)
         self.assertIn('ImGui.SmallButton("刪除")', listing)
         self.assertIn("editor.TryEditRecent(id, source)", listing)
-        self.assertIn("focusEditorNextDraw = true;", listing)
+        self.assertIn("EditorWindow.Open();", listing)
         delete = timeline.split("private void DrawRecentDeleteDialog()", 1)[1].split("private bool RunPreflight", 1)[0]
         self.assertIn('ImGui.Button(origin is null ? "確認移除" : "永久刪除原始檔")', delete)
         self.assertIn("origin.FullPath", delete)
