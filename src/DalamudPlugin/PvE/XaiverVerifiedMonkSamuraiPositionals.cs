@@ -40,15 +40,32 @@ internal static class XaiverVerifiedMonkSamuraiPositionals
 
         if (job == 20)
         {
-            if (!Own(109) || Own(110) || Own(3842) || Own(3843)) return null;
+            if (!Own(109) || Own(110) || Own(2513) || Own(3842) || Own(3843)) return null;
+            bool VerifyCoeurl(string? skill)
+            {
+                var (root, exact) = skill switch
+                {
+                    "Demolish" => (66u, 66u),
+                    "Snap Punch" => (56u, 56u),
+                    "Pouncing Coeurl" => (56u, 36947u),
+                    _ => (0u, 0u),
+                };
+                if (exact == 0 || Name(exact) != skill || !Plugin.AllowsSkill(root, exact)) return false;
+                var adjusted = m->GetAdjustedActionId(root);
+                // The high-level button can be exposed under its exact row before the
+                // base hotbar row has morphed. Accept only the matching native action.
+                if (adjusted != exact && (adjusted != root || m->GetAdjustedActionId(exact) != exact))
+                    return false;
+                return m->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) == 0;
+            }
             string? Coeurl(int fury) => XaiverPositionalForecast.AfterWeaponskill(job, "True Strike",
                 actor.Level, false, false, fury, 0, XaiverEnemyArc.Unknown);
             var coeurl = Coeurl(Plugin.JobGauges.Get<MNKGauge>().CoeurlFury);
             // Match the normal form route. A disabled/unavailable rear Demolish can
             // fall back only to the truly executable flank Snap Punch/Pouncing Coeurl.
-            if (coeurl == "Demolish" && VerifyAvailable(coeurl, 66)) return coeurl;
+            if (coeurl == "Demolish" && VerifyCoeurl(coeurl)) return coeurl;
             var flank = coeurl == "Demolish" ? Coeurl(1) : coeurl;
-            return VerifyAvailable(flank, 56) ? flank : null;
+            return VerifyCoeurl(flank) ? flank : null;
         }
 
         if (Own(2959) || Own(XaiverSamuraiQuickPolicy.RepeatReady) || Own(XaiverSamuraiQuickPolicy.Tsubame) ||

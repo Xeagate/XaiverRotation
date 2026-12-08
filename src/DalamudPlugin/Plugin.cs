@@ -209,6 +209,8 @@ public sealed class Plugin : IDalamudPlugin
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
     internal static bool VnavPositionalFallbackEnabled => skillConfiguration?.VnavPositionalFallback == true;
     internal static string BossModPositionStatus => activeBossModPosition?.Status ?? "未連線";
+    internal static XaiverPositionalNeed BossModPositionDirection =>
+        activeBossModPosition?.ActiveDirection(TargetManager.Target?.GameObjectId ?? 0) ?? XaiverPositionalNeed.None;
     internal static void OpenBossModAiWindow()
     {
         activeBossModAiWindow?.OpenMovement();

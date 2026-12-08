@@ -31,6 +31,6 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         self.assertNotIn("HasEffectivePositionalAreaRoute", dragoon)
         native = (PVE / "XaiverManualPositionalPreview.cs").read_text()
         reader = native.split("string? ReadVerifiedDragoonPositional", 1)[1].split("string? Read(", 1)[0]
-        self.assertIn("Read(actor, target)", reader)
-        self.assertIn("GetActionStatus(ActionType.Action, exact, target.GameObjectId, false)", reader)
-        self.assertIn('if (Adjusted(3554) == "Drakesbane" || Adjusted(3556) == "Drakesbane") return null;', native)
+        self.assertIn("DragoonCurrentPositional(actor.Level, nativePrevious, acceptedPrevious)", reader)
+        self.assertIn("GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast)", reader)
+        self.assertIn("GetActionStatus(ActionType.Action, 36952, target.GameObjectId, false) == 0", reader)

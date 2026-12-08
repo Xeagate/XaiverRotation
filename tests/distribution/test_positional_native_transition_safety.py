@@ -23,7 +23,7 @@ class PositionalNativeTransitionSafetyTests(unittest.TestCase):
     def test_dragoon_checks_action_root_and_upgrade_before_offering_movement(self):
         native = (PVE / "XaiverManualPositionalPreview.cs").read_text()
         gate = native.split("ReadVerifiedDragoonPositional", 1)[1].split("string? Read(", 1)[0]
-        self.assertLess(gate.index("GetActionStatus(ActionType.Action, exact, target.GameObjectId, false)"),
+        self.assertLess(gate.index("GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast)"),
                         gate.index("row = exact;"))
         self.assertNotIn("AllowsSkill", gate)  # Keep the manual preview observation-only.
         plug = (PVE.parent / "Plugin.cs").read_text()

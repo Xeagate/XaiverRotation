@@ -46,16 +46,26 @@ internal static class XaiverManualPositionalPreview
                manager->GetActionStatus(ActionType.Action, row, target.GameObjectId, false) == 0 ? row : 0;
     }
 
-    internal static unsafe string? ReadVerifiedDragoonPositional(IPlayerCharacter actor, IBattleNpc target, out uint row)
+    internal static unsafe string? ReadVerifiedDragoonPositional(IPlayerCharacter actor, IBattleNpc target, out uint row,
+        string? acceptedPrevious = null, bool checkRecast = false)
     {
         row = 0;
-        if (actor.ClassJob.RowId != 22) return null;
+        if (actor.ClassJob.RowId != 22 || actor.CurrentHp == 0 || !XaiverPveTarget.IsAttackable(target)) return null;
         var manager = ActionManager.Instance();
         if (manager == null) return null;
-        var skill = Read(actor, target);
+        var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+        string? Key(uint id) => sheet.TryGetRow(id, out var action) && action.ClassJobLevel <= actor.Level
+            ? XaiverLocalActionRows.Key(action) : null;
+        var nativePrevious = float.IsFinite(manager->Combo.Timer) && manager->Combo.Timer > 0
+            ? Key(manager->Combo.Action) : null;
+        var skill = XaiverPositionalForecast.DragoonCurrentPositional(actor.Level, nativePrevious, acceptedPrevious);
         var exact = XaiverPositionalForecast.DragoonPositionalRow(skill);
-        // Read rejects Drakesbane and non-positional combos. Ignore shared recast only.
-        if (exact == 0 || manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, false) != 0)
+        // A lagging morph on the other positional button is not evidence that the
+        // current combo is Drakesbane. Require its real combo/readiness instead.
+        if (exact == 0 || Key(exact) != skill ||
+            (manager->GetAdjustedActionId(3554) == 36952 || manager->GetAdjustedActionId(3556) == 36952) &&
+                manager->GetActionStatus(ActionType.Action, 36952, target.GameObjectId, false) == 0 ||
+            manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast) != 0)
             return null;
         row = exact;
         return skill;
@@ -86,22 +96,10 @@ internal static class XaiverManualPositionalPreview
         var combo = float.IsFinite(m->Combo.Timer) && m->Combo.Timer > 0 ? ReadAction(m->Combo.Action) : null;
         switch (job)
         {
-            case 20: // Monk forms are authoritative, unlike the shared combo timer.
-                if (!Own(109) || Own(110) || Own(3842) || Own(3843)) return null;
-                var fury = Plugin.JobGauges.Get<MNKGauge>().CoeurlFury;
-                return Verify(ManualCombo("True Strike", fury), 56, 66);
+            case 20: // Use the same native check for prompts and AI movement.
+                return XaiverVerifiedMonkSamuraiPositionals.Read(actor, target);
             case 22:
-                // The final step has no positional, even if native combo still shows its predecessor.
-                if (Adjusted(3554) == "Drakesbane" || Adjusted(3556) == "Drakesbane") return null;
-                // The base Chaos Thrust slot and upgraded Chaotic Spring row can expose
-                // different adjusted IDs. Check the exact action of the confirmed combo too.
-                var dragoonSkill = ManualCombo(combo);
-                var verifiedDragoon = dragoonSkill == "Chaotic Spring" ? Verify(dragoonSkill, 88, 25772) :
-                    Verify(dragoonSkill, 88, 3554, 3556);
-                var dragoonRow = XaiverPositionalForecast.DragoonPositionalRow(dragoonSkill);
-                return verifiedDragoon ?? (dragoonRow != 0 && ReadAction(dragoonRow) == dragoonSkill &&
-                    m->GetActionStatus(ActionType.Action, dragoonRow, target.GameObjectId, false) == 0
-                    ? dragoonSkill : null);
+                return ReadVerifiedDragoonPositional(actor, target, out _);
             case 30:
                 if (HasActiveNinjaMudraOrTenChiJin(actor)) return null;
                 // Below the upgrade, the native personal-burst button itself has a rear bonus.

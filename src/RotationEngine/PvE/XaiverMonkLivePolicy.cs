@@ -20,6 +20,17 @@ public static class XaiverMonkLivePolicy
         };
     }
 
+    // Confirm the ordinary Coeurl form only after an accepted Raptor weaponskill
+    // on this target. Never move based on a generic forecast or a special GCD.
+    public static bool CanVerifyCoeurlHandoff(string? previous, bool area, bool sameTarget, bool inReach) =>
+        !area && sameTarget && inReach && previous is ("True Strike" or "Rising Raptor" or "Twin Snakes");
+
+    // An extra insert is never warranted by job identity alone. Require the
+    // currently observed GCD and the shared no-clip/no-animation-lock budget.
+    public static bool CanConsiderSecondWeave(bool sameTarget, float cycle, float remaining, float nativeLock) =>
+        sameTarget && cycle is >= 1.85f and < XaiverWeaveBudget.ShortCycleSeconds && remaining <= cycle &&
+        XaiverWeaveBudget.CanWeave(1, remaining, false, nativeLock);
+
     // After the observed GCD deadline do not hold a ready form attack for a movement goal.
     // The small handoff window is only for an accepted previous GCD on this same target.
     public static bool WithinGcdHandoff(bool sameTarget, long sinceAcceptedMilliseconds, int recastMilliseconds) =>

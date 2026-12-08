@@ -26,13 +26,26 @@ class MonkLiveWiringTests(unittest.TestCase):
         self.assertIn("if (!planned.IsValid) planned = First(fireReply, windReply);", balance)
         self.assertNotIn("First(Opo(), Raptor(), Coeurl())", balance)
 
+    def test_verified_monk_preview_and_safe_ready_weaves(self):
+        forecast = self.src.split("private unsafe void ForecastPosition", 1)[1]
+        self.assertIn("XaiverMonkLivePolicy.CanVerifyCoeurlHandoff", forecast)
+        self.assertIn("XaiverVerifiedMonkSamuraiPositionals.Read(actor, target)", forecast)
+        self.assertIn("PositionalHint.ConfirmForecast", forecast)
+        self.assertIn("monkTiming && shortGcd && weavesUsed == 1", self.src)
+        self.assertIn("recentWeaponskill && monkLastWeaponskillTarget == enemy", self.src)
+        weave = self.monk.split("// Ready burst buffs", 1)[1]
+        self.assertLess(weave.index("riddle, brotherhood, windRiddle"), weave.index("prepareBalance ? balance"))
+        self.assertIn("pool ? default : chakraSpend", weave)
+        self.assertIn("var riddle = no60 || holdFire", self.monk)
+        self.assertIn("var windRiddle = holdWind", self.monk)
+
     def test_ready_monk_gcd_has_same_target_positional_deadline(self):
         gate = self.src.split("var stillWaiting = now >= trueNorthPendingUntil", 1)[1].split("// Jump-style attacks", 1)[0]
         self.assertIn("if (job == 20)", gate)
         self.assertIn("monkLastWeaponskillTarget = 0;", self.src)
         accepted = self.src.split("lastWeaponskillAt = now;", 1)[1]
         self.assertIn("if (job == 20) monkLastWeaponskillTarget = enemy;", accepted)
-        self.assertEqual(self.src.count("monkLastWeaponskillTarget ="), 2)
+        self.assertEqual(self.src.count("monkLastWeaponskillTarget = "), 2)
         self.assertIn("XaiverMonkLivePolicy.WithinGcdHandoff(enemy == monkLastWeaponskillTarget", gate)
         self.assertIn("if (job is not (20 or 22 or 34) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", gate)
 

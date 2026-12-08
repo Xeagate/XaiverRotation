@@ -199,8 +199,14 @@ internal static class XaiverBossModProviderReloadTests
             bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6040),
             "A new rear request after the old route ended must bypass the prior poll delay.");
 
+        bridge.Offer("Flank", 541, default, 6050);
+        require(bridge.ActiveDirection(541) == XaiverPositionalNeed.Flank &&
+            bridge.ActiveDirection(542) == XaiverPositionalNeed.None,
+            "Changing from rear to flank must update the typed badge on this target only.");
         provider.Navigating = true;
         bridge.Offer(null, 0, default, 6650);
+        require(bridge.ActiveDirection(541) == XaiverPositionalNeed.None,
+            "Ending movement must clear the typed badge.");
         bridge.Offer("Rear", 541, default, 6690);
         require(!bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6690),
             "A short-lived missing forecast must not extend the earlier GCD wait budget.");

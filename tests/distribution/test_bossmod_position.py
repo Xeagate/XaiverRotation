@@ -76,8 +76,8 @@ class BossModPositionTests(unittest.TestCase):
 
     def test_dragon_ninja_viper_native_positional_recovery_retains_movement_guards(self):
         manual = (SRC / "PvE/XaiverManualPositionalPreview.cs").read_text()
-        self.assertIn("Verify(dragoonSkill, 88, 25772)", manual)
-        self.assertIn('Adjusted(3554) == "Drakesbane"', manual)
+        self.assertIn("DragoonPositionalRow(skill)", manual)
+        self.assertIn("GetActionStatus(ActionType.Action, 36952, target.GameObjectId, false)", manual)
         self.assertIn("manager->GetActionStatus(ActionType.Action, row, target.GameObjectId, false) == 0", manual)
         plugin = (SRC / "Plugin.cs").read_text()
         start = plugin.index("if (sameTarget && job is (30 or 41) && target.NameId == 541")

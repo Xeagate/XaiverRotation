@@ -23,6 +23,9 @@ public static class XaiverPositionalForecast
         };
     }
 
+    public static string? DragoonCurrentPositional(int level, string? nativePrevious, string? acceptedPrevious) =>
+        AfterWeaponskill(22, acceptedPrevious ?? nativePrevious, level, false, false, 0, 0, XaiverEnemyArc.Unknown);
+
     public static uint DragoonPositionalRow(string? skill) => skill switch
     {
         "Chaos Thrust" => 88,

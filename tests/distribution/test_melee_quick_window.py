@@ -98,7 +98,7 @@ class MeleeQuickWindow(unittest.TestCase):
 
     def test_positional_hint_is_visual_only(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
-        hint = ui.split("private string? PositionalHint(CombatAutoRotation runtime)", 1)[1].split("private void DrawAutomaticPositional()", 1)[0]
+        hint = ui.split("PositionalHint(CombatAutoRotation runtime)", 1)[1].split("private void DrawAutomaticPositional()", 1)[0]
         self.assertNotIn("XaiverMeleeFacing", hint)
         self.assertIn("Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget", hint)
         self.assertIn("Plugin.ManualPositionalHint.Read(row, Plugin.TargetManager.Target?.GameObjectId", hint)
@@ -112,7 +112,7 @@ class MeleeQuickWindow(unittest.TestCase):
         for forbidden in ("UseAction", "SetTarget", "Teleport", "Plugin.AllowsSkill"):
             self.assertNotIn(forbidden, manual)
         self.assertIn("m->Combo.Timer", manual)
-        self.assertIn('Adjusted(3554) == "Drakesbane"', manual)
+        self.assertIn("GetActionStatus(ActionType.Action, 36952, target.GameObjectId, false)", manual)
         self.assertIn("action.Required", hint)
         self.assertIn("UiZhTw.Label(action.Skill)", hint)
         monk = ui.split("else if (row == Monk)", 1)[1].split("void Add(string label", 1)[0]

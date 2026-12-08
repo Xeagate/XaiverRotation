@@ -30,6 +30,14 @@ public sealed class XaiverPositionalHint
         if (skill is not null) Publish(job, target, skill, now);
     }
 
+    public void ConfirmForecast(uint job, ulong target, string skill, long now, long precedingGcdAt)
+    {
+        if (now < precedingGcdAt || now - precedingGcdAt > Lifetime ||
+            verified is { } v && v.Job == job && v.Target == target && v.Tick >= precedingGcdAt)
+            return;
+        Observe(job, target, skill, now);
+    }
+
     private void Publish(uint job, ulong target, string? skill, long now)
     {
         var required = XaiverPositional.ForAction(skill);

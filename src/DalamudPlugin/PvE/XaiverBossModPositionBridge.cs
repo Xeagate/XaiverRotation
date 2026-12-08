@@ -514,6 +514,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         return XaiverBossModPositionalPolicy.WaitForMovement(true, movementUnresolved, navigating || fallback.Active, now - goalAt, now - waitAt);
     }
 
+    internal XaiverPositionalNeed ActiveDirection(ulong target) => CanHandleMovement && target != 0 && ownedTarget == target
+        ? owned switch { "Flank" => XaiverPositionalNeed.Flank, "Rear" => XaiverPositionalNeed.Rear, _ => XaiverPositionalNeed.None }
+        : XaiverPositionalNeed.None;
+
     private void ResetOwnership()
     {
         owned = null;

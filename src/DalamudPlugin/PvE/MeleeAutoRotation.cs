@@ -547,6 +547,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 recentWeaponskill ? lastWeaponskill : null) ||
             viperTiming && XaiverViperTiming.UseSingleWeave(Plugin.JobGauges.Get<VPRGauge>().AnguineTribute,
                 recentWeaponskill ? lastWeaponskill : null, viperMeasuredCycle);
+        if (!gcd && monkTiming && shortGcd && weavesUsed == 1 &&
+            XaiverMonkLivePolicy.CanConsiderSecondWeave(recentWeaponskill && monkLastWeaponskillTarget == enemy,
+                baseCycle, remaining, weaveLock))
+            shortGcd = false;
         var observedViperStage = viperTiming ? (byte)Plugin.JobGauges.Get<VPRGauge>().SerpentCombo : (byte)0;
         var pairedViperWeave = !gcd && viperTiming && XaiverViperTiming.CanUseTwinWeave(
             observedViperStage, recentWeaponskill ? lastWeaponskill : null, viperMeasuredCycle,
@@ -812,9 +816,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     var mnkNext = previewPosition || Plugin.UseTrueNorthForPositionals
                         ? SelectMonkGcd(out blockedPosition) : default;
                     if (previewPosition) PreviewPosition(mnkNext, blocked: blockedPosition);
-                    action = First(TrueNorthFor(mnkNext), chakraAtRisk || spend ? chakraSpend : default,
-                        prepareBalance ? balance : default, alignBuffs ? brotherhood : default,
-                        riddle, brotherhood, balance, windRiddle, pool ? default : chakraSpend);
+                    // Ready burst buffs use the first legal weave rather than waiting
+                    // behind optional Chakra spending or preparation for a future burst.
+                    action = First(TrueNorthFor(mnkNext), chakraAtRisk ? chakraSpend : default,
+                        alignBuffs ? brotherhood : default, riddle, brotherhood, windRiddle,
+                        prepareBalance ? balance : default, spend ? chakraSpend : default,
+                        balance, pool ? default : chakraSpend);
                 }
                 break;
             }
@@ -938,26 +945,17 @@ internal sealed class MeleeAutoRotation : IRotation
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId)))
                     return;
 
-                // Delayed hotbar morphs must not replace a native-ready positional with the opener.
-                ActionChoice DragoonPositionalAction(string root, params string[] upgrades)
-                {
-                    var regular = DragoonAction(root, upgrades);
-                    if (regular.IsValid) return regular;
-                    var exactName = XaiverManualPositionalPreview.Read(actor, target);
-                    if (exactName is null || exactName != root && !upgrades.Contains(exactName) ||
-                        !Known(exactName) || !rows.TryGetValue(root, out var parent)) return default;
-                    var exact = XaiverPositionalForecast.DragoonPositionalRow(exactName);
-                    return exact != 0 && Plugin.AllowsSkill(parent, exact) &&
-                        m->GetActionStatus(ActionType.Action, exact, enemy, gcd) == 0
-                        ? new(exact, enemy, exactName) : default;
-                }
+                var lastDragoonStep = DragoonAcceptedStep(enemy, now);
+                var verifiedDragoonName = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target,
+                    out var verifiedDragoonRow, lastDragoonStep, checkRecast: gcd);
+                var verifiedDragoon = verifiedDragoonRow != 0 && verifiedDragoonName is not null &&
+                    Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(verifiedDragoonRow), verifiedDragoonRow)
+                    ? new ActionChoice(verifiedDragoonRow, enemy, verifiedDragoonName) : default;
 
                 var started = Prev("True Thrust", "Raiden Thrust");
                 var nextDragoonGcd = First(
                     dragoonFinisher,
-                    Prev("Full Thrust", "Heavens' Thrust") ? DragoonPositionalAction("Fang and Claw") : default,
-                    Prev("Chaos Thrust", "Chaotic Spring") ? DragoonPositionalAction("Wheeling Thrust") : default,
-                    Prev("Disembowel", "Spiral Blow") ? DragoonPositionalAction("Chaos Thrust", "Chaotic Spring") : default,
+                    verifiedDragoon,
                     Prev("Vorpal Thrust", "Lance Barrage") ? DragoonAction("Full Thrust", "Heavens' Thrust") : default,
                     area && Prev("Sonic Thrust") ? DragoonAction("Coerthan Torment") : default,
                     area && Prev("Doom Spike", "Draconian Fury") ? DragoonAction("Sonic Thrust") : default,
@@ -2245,11 +2243,18 @@ internal sealed class MeleeAutoRotation : IRotation
         }
     }
 
+    private string? DragoonAcceptedStep(ulong target, long now) =>
+        target == dragoonLastWeaponskillTarget && now - lastWeaponskillAt is >= 0 and <= 2800
+            ? lastWeaponskill : null;
+
     // A read-only forecast during the preceding weapon GCD. The verified per-job
     // decision overwrites it once the normal action planner can observe the next slot.
     private unsafe void ForecastPosition(ActionManager* m, IPlayerCharacter actor, IBattleNpc target, long now, bool effectiveArea)
     {
-        if (Plugin.IsTeachingProbe || effectiveArea || lastPositionForecastTarget != target.GameObjectId ||
+        var committedDragoonStep = job == 22 ? DragoonAcceptedStep(target.GameObjectId, now) : null;
+        var dragoonHasSingleTargetFollowup =
+            XaiverPositionalForecast.DragoonCurrentPositional(actor.Level, null, committedDragoonStep) is not null;
+        if (Plugin.IsTeachingProbe || effectiveArea && !dragoonHasSingleTargetFollowup || lastPositionForecastTarget != target.GameObjectId ||
             now - lastWeaponskillAt is < 0 or > 2800 ||
             !target.IsTargetable || target.CurrentHp == 0 ||
             !Plugin.WantsPositionalForecast(job))
@@ -2270,6 +2275,26 @@ internal sealed class MeleeAutoRotation : IRotation
         if (job == 34 && Own(1233) || job == 30 && (Own(496) || Own(497) || Own(2690) || Own(2723) ||
                 Own(XaiverNinjaTenChiJin.ActiveStatus)) || job == 20 && (Own(3842) || Own(3843)))
             skill = null;
+
+        if (job == 22 && dragoonHasSingleTargetFollowup &&
+            XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var verifiedRow, committedDragoonStep) is { } direction &&
+            Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(verifiedRow), verifiedRow))
+        {
+            Plugin.PositionalHint.ConfirmForecast(job, target.GameObjectId, direction, now, lastWeaponskillAt);
+            return;
+        }
+
+        if (job == 20 && XaiverMonkLivePolicy.CanVerifyCoeurlHandoff(lastWeaponskill, effectiveArea,
+                monkLastWeaponskillTarget == target.GameObjectId, XaiverMonkSamuraiPositionals.InReach(distance)) &&
+            XaiverVerifiedMonkSamuraiPositionals.Read(actor, target) is { } confirmed)
+        {
+            // Native form, gauge, exact action and target all agree. Publish while
+            // the previous GCD is still running, not only when the finisher is due.
+            Plugin.PositionalHint.ConfirmForecast(job, target.GameObjectId, confirmed, now, lastWeaponskillAt);
+            return;
+        }
+
+        if (job == 22) return;
 
         var committedPositional = false;
         bool NativeReady(string? candidate) => candidate is not null && rows.TryGetValue(candidate, out var exact) &&

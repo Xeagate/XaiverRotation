@@ -37,6 +37,37 @@ internal static class XaiverPositionalTests
             XaiverOtherMeleePositionalPolicy.Roots(39, "Aeolian Edge") != (0u, 0u))
             throw new Exception("Manual movement needs an exact job/action root and must respect independent recasts.");
 
+        if (XaiverPositionalForecast.DragoonCurrentPositional(100, "Raiden Thrust", "Spiral Blow") != "Chaotic Spring" ||
+            XaiverPositionalForecast.DragoonCurrentPositional(100, "Spiral Blow", "Chaotic Spring") != "Wheeling Thrust" ||
+            XaiverPositionalForecast.DragoonCurrentPositional(100, "Chaotic Spring", "Heavens' Thrust") != "Fang and Claw" ||
+            XaiverPositionalForecast.DragoonCurrentPositional(100, "Heavens' Thrust", "Fang and Claw") is not null ||
+            XaiverPositionalForecast.DragoonCurrentPositional(70, "Disembowel", null) != "Chaos Thrust" ||
+            XaiverPositionalForecast.DragoonCurrentPositional(55, "Full Thrust", null) is not null)
+            throw new Exception("A fresh Dragoon GCD supersedes a delayed native combo and must respect level sync and neutral finishers.");
+
+        if (!XaiverMonkLivePolicy.CanVerifyCoeurlHandoff("Rising Raptor", false, true, true) ||
+            XaiverMonkLivePolicy.CanVerifyCoeurlHandoff("Rising Raptor", true, true, true) ||
+            XaiverMonkLivePolicy.CanVerifyCoeurlHandoff("Rising Raptor", false, false, true) ||
+            XaiverMonkLivePolicy.CanVerifyCoeurlHandoff("Demolish", false, true, true) ||
+            !XaiverMonkLivePolicy.CanConsiderSecondWeave(true, 2.02f, .93f, 0) ||
+            XaiverMonkLivePolicy.CanConsiderSecondWeave(true, 2.02f, .85f, 0) ||
+            XaiverMonkLivePolicy.CanConsiderSecondWeave(true, 2.02f, 1.05f, .03f) ||
+            XaiverMonkLivePolicy.CanConsiderSecondWeave(false, 2.02f, .93f, 0))
+            throw new Exception("Monk only confirms its own Coeurl handoff and weaves in a measured, safe GCD window.");
+        var monkPosition = new XaiverPositionalHint();
+        monkPosition.ConfirmForecast(20, 321, "Demolish", 220, 200);
+        if (!monkPosition.HasVerifiedDecision(20, 321, 220) ||
+            monkPosition.Read(20, 321, 220) is not ("Demolish", XaiverPositionalNeed.Rear))
+            throw new Exception("A native Coeurl handoff must publish rear before the GCD is ready.");
+        monkPosition.Observe(20, 321, "Wind's Reply", 230);
+        monkPosition.ConfirmForecast(20, 321, "Demolish", 240, 200);
+        if (monkPosition.Read(20, 321, 240) is not null)
+            throw new Exception("A native forecast never overwrites a newer neutral decision.");
+        monkPosition.ConfirmForecast(20, 321, "Pouncing Coeurl", 430, 400);
+        if (monkPosition.Read(20, 321, 430) is not ("Pouncing Coeurl", XaiverPositionalNeed.Flank) ||
+            monkPosition.Read(20, 322, 430) is not null)
+            throw new Exception("The next confirmed form changes direction only for the same target.");
+
         // PvE advice follows the observed combo, never a stale target or the auto sender's state.
         var manual = new XaiverPositionalHint();
         var automatic = new XaiverPositionalHint();
