@@ -10,13 +10,14 @@ public readonly record struct XaiverAoeEnemy(ulong Id, Vector2 Center);
 public static class XaiverOffensiveAoePolicy
 {
     public const int MinimumTargets = 3;
+    private const uint CircleOfScorn = 23;
 
     // PvE Action sheet geometry. Unknown centers (e.g. existing ground effects) fail closed.
     // Use centers with a conservative 90-degree cone; do not guess how native hitbox edges clip.
     public static XaiverAoeFootprint? Footprint(uint row) => row switch
     {
         // PLD
-        23 => new(XaiverAoeShape.SelfCircle, 5, 0), // Circle of Scorn
+        CircleOfScorn => new(XaiverAoeShape.SelfCircle, 5, 0),
         7381 => new(XaiverAoeShape.SelfCircle, 5, 0), // Total Eclipse
         16457 => new(XaiverAoeShape.SelfCircle, 5, 0), // Prominence
         16458 => new(XaiverAoeShape.SelfCircle, 5, 0), // Holy Circle
@@ -184,11 +185,14 @@ public static class XaiverOffensiveAoePolicy
         level >= 86 ? allows(25780) :
         level >= 26 && allows(7483) && (level < 35 || allows(7484));
 
-    public static bool Allows(uint row, Vector2 actor, Vector2? aim, ReadOnlySpan<XaiverAoeEnemy> enemies)
+    public static bool Allows(uint row, Vector2 actor, Vector2? aim, ReadOnlySpan<XaiverAoeEnemy> enemies,
+        bool paladinRotation = false)
     {
         var footprint = Footprint(row);
         if (footprint is null) return true;
 
+        // Only the Paladin rotation may weave Circle of Scorn on a single engaged enemy.
+        var minimum = paladinRotation && row == CircleOfScorn ? 1 : MinimumTargets;
         Span<ulong> ids = stackalloc ulong[MinimumTargets];
         var found = 0;
         foreach (var enemy in enemies)
@@ -197,7 +201,7 @@ public static class XaiverOffensiveAoePolicy
                 !Hits(footprint.Value, actor, aim, enemy.Center))
                 continue;
             ids[found++] = enemy.Id;
-            if (found == MinimumTargets) return true;
+            if (found == minimum) return true;
         }
         return false;
     }

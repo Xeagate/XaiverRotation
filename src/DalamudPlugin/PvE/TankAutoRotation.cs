@@ -115,6 +115,10 @@ internal sealed class TankAutoRotation : IRotation
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target)
     {
+        // Use the same scoped footprint rule for candidates and native submission. Timeline is not in this scope.
+        using var paladinAoe = job == XaiverTankJob.Paladin
+            ? XaiverOffensiveAoeGuard.Begin(actor, target, paladinRotation: true)
+            : (XaiverOffensiveAoeGuard.Scope?)null;
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         if (job == XaiverTankJob.Paladin)
@@ -333,7 +337,7 @@ internal sealed class TankAutoRotation : IRotation
                         actor.Level is >= 68 and < 72 ? RawCooldown(fightOrFlight) : float.PositiveInfinity)
                         ? RankedReady("Requiescat", "Imperator", 96, singleTarget) : default;
                     if (TryOffGcd(m, honor.Name == "Blade of Honor" ? honor : default, physicalBurst, magicBurst,
-                            near ? Ready("Circle of Scorn", Self) : default,
+                            near && actor.Level >= 50 ? Ready("Circle of Scorn", Self) : default,
                             RankedReady("Spirits Within", "Expiacion", 86, singleTarget))) return;
                 }
                 if (!near)

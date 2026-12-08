@@ -24,6 +24,17 @@ internal static class XaiverOffensiveAoeTests
             Expect(XaiverOffensiveAoePolicy.Allows(23, Vector2.Zero, null, enemies.AsSpan(0, count)) == (count == 3),
                 $"Circle of Scorn: {count} confirmed hits with the default AoE policy");
 
+        for (var count = 0; count <= 3; count++)
+            Expect(XaiverOffensiveAoePolicy.Allows(23, Vector2.Zero, null, enemies.AsSpan(0, count),
+                paladinRotation: true) == (count > 0), $"PLD rotation Circle of Scorn: {count} confirmed hits");
+        Expect(!XaiverOffensiveAoePolicy.Allows(23, Vector2.Zero, null, [new(1, new(5.01f, 0))],
+            paladinRotation: true), "Circle of Scorn still needs an enemy within range");
+        Expect(!XaiverOffensiveAoePolicy.Allows(23, Vector2.Zero, null, [new(0, new(2, 0))],
+            paladinRotation: true), "Circle of Scorn never sends on an unverified ID");
+        foreach (uint row in new uint[] { 7381, 16457, 16458, 16159 })
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, enemies.AsSpan(0, 2),
+                paladinRotation: true), "No other action gets the Paladin exception");
+
         XaiverAoeEnemy[] duplicates = [enemies[0], enemies[1], enemies[0]];
         Expect(!XaiverOffensiveAoePolicy.Allows(41, Vector2.Zero, aim, duplicates), "distinct IDs");
         XaiverAoeEnemy[] outsideLine = [enemies[0], enemies[1], new(4, new(3, 2.01f))];

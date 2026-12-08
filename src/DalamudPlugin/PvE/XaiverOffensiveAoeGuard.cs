@@ -13,10 +13,10 @@ internal static class XaiverOffensiveAoeGuard
 {
     [ThreadStatic] private static Frame? current;
 
-    internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target)
+    internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation = false)
     {
         var previous = current;
-        current = new Frame(actor, target);
+        current = new Frame(actor, target, paladinRotation && actor.ClassJob.RowId == 19);
         return new Scope(previous);
     }
 
@@ -43,7 +43,7 @@ internal static class XaiverOffensiveAoeGuard
         _ => 0,
     });
 
-    internal sealed class Frame(IPlayerCharacter actor, IBattleNpc? target)
+    internal sealed class Frame(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation)
     {
         internal IBattleNpc? Target => target;
         private List<XaiverAoeEnemy>? enemies;
@@ -63,7 +63,7 @@ internal static class XaiverOffensiveAoeGuard
                             enemies.Add(new XaiverAoeEnemy(enemy.GameObjectId, ToPlane(enemy.Position)));
             }
             return XaiverOffensiveAoePolicy.Allows(row, ToPlane(actor.Position),
-                aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(enemies));
+                aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(enemies), paladinRotation);
         }
     }
 
