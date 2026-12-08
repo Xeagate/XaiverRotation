@@ -29,7 +29,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         historyInitialized = true;
     }
 
-    internal void DrawJobOpener(uint job, string label, Configuration config)
+    internal void DrawJobOpener(uint job, string label, Configuration config, int profile)
     {
         ImGui.PushID((int)job);
         try
@@ -39,8 +39,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.SameLine();
             ImGui.TextDisabled(dirty ? "● 未儲存" : "已儲存");
             ImGui.TextWrapped("換職會切換草稿；這裡的修改不會啟動技能、覆蓋內建循環或替換已載入的時間軸。");
+            DrawJobOpenerPreferences();
             DrawEditHistory();
-            if (ImGui.Button("驗證並儲存此職業起手")) SaveJobOpener(job, config);
+            if (ImGui.Button("驗證並儲存此職業起手")) SaveJobOpener(job, config, profile);
             ImGui.SameLine();
             if (ImGui.Button("複製起手 JSON"))
             {
@@ -60,16 +61,80 @@ internal sealed partial class XaiverTimelineEditorPanel
         finally { ImGui.PopID(); }
     }
 
-    private void SaveJobOpener(uint job, Configuration config)
+    private void DrawJobOpenerPreferences()
+    {
+        var (enabled, leadMs) = XaiverJobOpenerDraft.Preferences(draft);
+        if (ImGui.Checkbox("啟用起手", ref enabled))
+        {
+            XaiverJobOpenerDraft.SetPreferences(draft, enabled, leadMs);
+            Changed();
+        }
+        ImGui.TextDisabled("只把此方案標記為要採用的草稿，不會啟用自動施放。");
+        if (ImGui.InputInt("預讀時間（ms）", ref leadMs, 100, 500))
+        {
+            XaiverJobOpenerDraft.SetPreferences(draft, enabled, leadMs);
+            Changed(EditGroup("預讀時間（ms）"));
+        }
+        DrawQuickCountdown(potion: true);
+        DrawQuickCountdown(potion: false);
+    }
+
+    private void DrawQuickCountdown(bool potion)
+    {
+        var label = potion ? "開場爆發藥" : "倒數技能";
+        if (!ImGui.TreeNode(label)) return;
+        try
+        {
+            var row = XaiverJobOpenerDraft.QuickCountdown(draft, potion);
+            if (row is null)
+            {
+                if (ImGui.Button("新增倒數項目"))
+                {
+                    try { XaiverJobOpenerDraft.AddQuickCountdown(draft, potion); Changed(); }
+                    catch (FormatException ex) { jobOpenerNotice = ex.Message; }
+                }
+                return;
+            }
+            EditText(row, "name", "倒數名稱");
+            Number(row, "secondsRemaining", "剩餘秒數", 4);
+            if (potion)
+            {
+                Id(row, "itemId", "爆發藥物品 ID（普通品質編號）", true, false);
+                Boolean(row, "hq", "HQ 物品");
+            }
+            else
+            {
+                Id(row, "actionId", "PvE 技能 ID", true, true);
+                Boolean(row, "precast", "對敵預讀技能");
+                if (ImGui.Button("套用預讀時間到倒數"))
+                {
+                    XaiverJobOpenerDraft.ApplyPrecastLead(draft);
+                    Changed();
+                }
+            }
+            if (ImGui.Button("移除此倒數項目") && draft.Root["countdown"] is JsonArray countdown)
+            {
+                countdown.Remove(row);
+                Changed();
+            }
+        }
+        finally { ImGui.TreePop(); }
+    }
+
+    private void SaveJobOpener(uint job, Configuration config, int profile)
     {
         string snapshot;
         try { snapshot = XaiverJobOpenerDraft.Serialize(job, draft); }
         catch (FormatException ex) { jobOpenerNotice = ex.Message; return; }
 
-        var old = config.OpenerDraftsByJob;
+        var old = profile == 0 ? config.OpenerDraftsByJob : config.AlternateOpenerDraftsByJob;
+        var oldSelection = config.SelectedOpenerProfileByJob;
         var next = old is null ? new Dictionary<uint, string>() : new Dictionary<uint, string>(old);
         next[job] = snapshot;
-        config.OpenerDraftsByJob = next;
+        if (profile == 0) config.OpenerDraftsByJob = next;
+        else config.AlternateOpenerDraftsByJob = next;
+        config.SelectedOpenerProfileByJob = oldSelection is null ? new() : new(oldSelection);
+        config.SelectedOpenerProfileByJob[job] = profile;
         try
         {
             config.Save();
@@ -79,7 +144,9 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         catch (Exception ex)
         {
-            config.OpenerDraftsByJob = old ?? new();
+            if (profile == 0) config.OpenerDraftsByJob = old ?? new();
+            else config.AlternateOpenerDraftsByJob = old ?? new();
+            config.SelectedOpenerProfileByJob = oldSelection ?? new();
             Plugin.Log.Warning(ex, "無法儲存職業起手草稿");
             jobOpenerNotice = "無法確認儲存成功。本次編輯仍留在畫面上。";
         }

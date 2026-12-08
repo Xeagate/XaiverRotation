@@ -380,11 +380,12 @@ public sealed class Plugin : IDalamudPlugin
         appearance = new XaiverAppearance();
         bossModAiWindow = new XaiverBossModAiWindow(bossModPosition, appearance, Configuration, encounterObservation);
         activeBossModAiWindow = bossModAiWindow;
-        statusWindow = new StatusWindow(Configuration, autoRotation, appearance);
+        var jobOpeners = new XaiverJobOpenerWorkspace(Configuration);
+        statusWindow = new StatusWindow(Configuration, autoRotation, appearance, jobOpeners);
         settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
-        actionTimeline = new ActionTimelineWindow(appearance, Timeline, TimelinePlayback, autoRotation, Configuration);
+        actionTimeline = new ActionTimelineWindow(appearance, Timeline, TimelinePlayback, autoRotation, Configuration, jobOpeners);
         statusWindow.ToggleTimeline = ToggleTimelineUi;
         statusWindow.ToggleBossModAi = () => bossModAiWindow.Toggle();
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,

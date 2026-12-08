@@ -18,6 +18,7 @@ internal sealed class StatusWindow : Window
     private readonly CombatAutoRotation autoRotation;
     private readonly XaiverAppearance appearance;
     private readonly XaiverGameStatusPanel gameStatus;
+    private readonly XaiverJobOpenerWorkspace jobOpeners;
     private readonly XaiverJobDefaultsPanel jobDefaults = new();
     private readonly XaiverSkillPanel skillPanel = new();
     private readonly XaiverPvpPanel pvpPanel = new();
@@ -84,9 +85,10 @@ internal sealed class StatusWindow : Window
     private XaiverSemanticRotationEvaluation? preview;
     private readonly XaiverAcrRegistry acrRegistry = new();
 
-    public StatusWindow(Configuration configuration, CombatAutoRotation autoRotation, XaiverAppearance appearance) : base("XaiverRotation###XaiverRotation — Read-only Preview")
+    public StatusWindow(Configuration configuration, CombatAutoRotation autoRotation, XaiverAppearance appearance, XaiverJobOpenerWorkspace jobOpeners) : base("XaiverRotation###XaiverRotation — Read-only Preview")
     {
         this.configuration = configuration;
+        this.jobOpeners = jobOpeners;
         this.autoRotation = autoRotation;
         this.appearance = appearance;
         gameStatus = new XaiverGameStatusPanel(appearance);
@@ -637,6 +639,7 @@ internal sealed class StatusWindow : Window
         try
         {
             DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions));
+            DrawJobTab("起手", () => jobOpeners.Draw(job));
             DrawJobTab("教學模式", DrawTeachingSettings);
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));

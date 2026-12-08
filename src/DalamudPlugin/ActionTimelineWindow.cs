@@ -27,7 +27,7 @@ internal sealed class ActionTimelineWindow : Window
     private List<XaiverTimelineExecutor.PreflightFinding>? preflight;
     private readonly FileDialogManager dialogs = new();
     private readonly XaiverTimelineEditorPanel editor = new();
-    private readonly Dictionary<uint, XaiverTimelineEditorPanel> jobOpeners = new();
+    private readonly XaiverJobOpenerWorkspace jobOpeners;
     private string? loadedSource;
     private readonly List<(Guid Id, XaiverTimelinePlan Plan, string Source, XaiverTimelineFileOrigin? Origin)> recentPlans = new();
     private Guid? pendingRecentDelete;
@@ -36,7 +36,7 @@ internal sealed class ActionTimelineWindow : Window
     private readonly Dictionary<uint, uint> categories = new();
 
     internal ActionTimelineWindow(XaiverAppearance appearance, XaiverCombatTimeline timeline,
-        XaiverTimelinePlayback playback, CombatAutoRotation rotation, Configuration configuration)
+        XaiverTimelinePlayback playback, CombatAutoRotation rotation, Configuration configuration, XaiverJobOpenerWorkspace jobOpeners)
         : base("Xaiver時間軸###XaiverCombatTimeline")
     {
         this.appearance = appearance;
@@ -44,6 +44,7 @@ internal sealed class ActionTimelineWindow : Window
         this.playback = playback;
         this.rotation = rotation;
         this.configuration = configuration;
+        this.jobOpeners = jobOpeners;
         Flags |= ImGuiWindowFlags.NoBackground;
         Size = new Vector2(1160, 670);
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(560, 400), MaximumSize = new Vector2(2400, 1600) };
@@ -419,15 +420,7 @@ internal sealed class ActionTimelineWindow : Window
             return;
         }
 
-        var label = UiZhTw.Label(job.Code);
-        if (!jobOpeners.TryGetValue(job.Row, out var panel))
-        {
-            panel = new XaiverTimelineEditorPanel();
-            var stored = configuration.OpenerDraftsByJob?.GetValueOrDefault(job.Row);
-            panel.LoadJobOpener(job.Row, label, stored);
-            jobOpeners[job.Row] = panel;
-        }
-        panel.DrawJobOpener(job.Row, label, configuration);
+        jobOpeners.Draw(job.Row);
     }
 
     private void DrawExecutionJournal()

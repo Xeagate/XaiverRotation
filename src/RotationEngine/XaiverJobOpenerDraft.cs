@@ -37,6 +37,54 @@ public static class XaiverJobOpenerDraft
         return draft.ToJson();
     }
 
+    public static (bool Enabled, int PrecastLeadMs) Preferences(XaiverTimelineDraft draft)
+    {
+        var node = draft.Root["xaiverOpenerPreferences"] as JsonObject;
+        var enabled = node?["enabled"] is JsonValue toggle && toggle.TryGetValue<bool>(out var on) && on;
+        var lead = node?["precastLeadMs"] is JsonValue milliseconds && milliseconds.TryGetValue<int>(out var ms)
+            ? Math.Clamp(ms, 51, 120_000) : 1500;
+        return (enabled, lead);
+    }
+
+    public static void SetPreferences(XaiverTimelineDraft draft, bool enabled, int precastLeadMs)
+    {
+        draft.Root["xaiverOpenerPreferences"] = new JsonObject
+        {
+            ["enabled"] = enabled,
+            ["precastLeadMs"] = Math.Clamp(precastLeadMs, 51, 120_000),
+        };
+    }
+
+    public static JsonObject? QuickCountdown(XaiverTimelineDraft draft, bool potion)
+    {
+        if (draft.Root["countdown"] is not JsonArray countdown) return null;
+        var key = potion ? "potion" : "skill";
+        return countdown.OfType<JsonObject>().FirstOrDefault(row => XaiverTimelineDraft.Text(row, "xaiverQuickSlot") == key);
+    }
+
+    public static JsonObject AddQuickCountdown(XaiverTimelineDraft draft, bool potion)
+    {
+        if (QuickCountdown(draft, potion) is { } existing) return existing;
+        if (draft.Root["countdown"] is not JsonArray countdown || countdown.Count >= 20)
+            throw new FormatException("每份起手最多可新增 20 筆倒數項目。");
+        var row = new JsonObject
+        {
+            ["xaiverQuickSlot"] = potion ? "potion" : "skill",
+            ["name"] = potion ? "開場爆發藥" : "倒數技能",
+            ["secondsRemaining"] = 4,
+        };
+        countdown.Add(row);
+        return row;
+    }
+
+    public static void ApplyPrecastLead(XaiverTimelineDraft draft)
+    {
+        if (QuickCountdown(draft, potion: false) is not { } row)
+            throw new FormatException("請先新增倒數技能。");
+        row["secondsRemaining"] = Preferences(draft).PrecastLeadMs / 1000d;
+        row["precast"] = true;
+    }
+
     private static void CheckJob(uint job)
     {
         if (job == 0 || XaiverRoleLab.Find(job).Row == 0)
