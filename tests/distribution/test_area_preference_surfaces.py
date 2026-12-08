@@ -28,4 +28,4 @@ class AreaPreferenceSurfaces(unittest.TestCase):
         self.assertIn('area ? Target("Hissatsu: Guren") : default, Target("Hissatsu: Senei")', melee)
         tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
         self.assertIn('var drain = area && XaiverDarkKnightPolicy.PreferAbyssalDrain', tank)
-        self.assertIn('actor.Level < 40 ? flood : default', tank)
+        self.assertIn('actor.Level < 40 && floodAllowed ? flood : default', tank)

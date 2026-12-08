@@ -255,7 +255,9 @@ internal sealed class MeleeAutoRotation : IRotation
 
     private bool CanTenChiJinRoute(bool useArea) =>
         useArea ? TenChiJinVariantAllowed(XaiverNinjaTenChiJin.FumaJin) &&
-            TenChiJinVariantAllowed(XaiverNinjaTenChiJin.Katon) && TenChiJinVariantAllowed(XaiverNinjaTenChiJin.Doton)
+            TenChiJinVariantAllowed(XaiverNinjaTenChiJin.Katon) && TenChiJinVariantAllowed(XaiverNinjaTenChiJin.Doton) &&
+            XaiverOffensiveAoeGuard.CandidateAllowed(XaiverNinjaTenChiJin.Katon) &&
+            XaiverOffensiveAoeGuard.CandidateAllowed(XaiverNinjaTenChiJin.Doton)
             : TenChiJinVariantAllowed(XaiverNinjaTenChiJin.FumaTen) &&
             TenChiJinVariantAllowed(XaiverNinjaTenChiJin.Raiton) && TenChiJinVariantAllowed(XaiverNinjaTenChiJin.Suiton);
 
@@ -954,8 +956,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     Prev("Chaos Thrust", "Chaotic Spring") ? DragoonPositionalAction("Wheeling Thrust") : default,
                     Prev("Disembowel", "Spiral Blow") ? DragoonPositionalAction("Chaos Thrust", "Chaotic Spring") : default,
                     Prev("Vorpal Thrust", "Lance Barrage") ? DragoonAction("Full Thrust", "Heavens' Thrust") : default,
-                    Prev("Sonic Thrust") ? DragoonAction("Coerthan Torment") : default,
-                    Prev("Doom Spike", "Draconian Fury") ? DragoonAction("Sonic Thrust") : default,
+                    area && Prev("Sonic Thrust") ? DragoonAction("Coerthan Torment") : default,
+                    area && Prev("Doom Spike", "Draconian Fury") ? DragoonAction("Sonic Thrust") : default,
                     started && powerRoute ? DragoonAction("Disembowel", "Spiral Blow") : default,
                     started && !dragoonBlossom ? DragoonAction("Vorpal Thrust", "Lance Barrage") : default,
                     started && !powerRoute && !dragoonStraight ? DragoonAction("Disembowel", "Spiral Blow") : default,
@@ -1052,10 +1054,12 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     var second = XaiverMeleeLivePolicy.MudraSecond(route);
                     var third = XaiverMeleeLivePolicy.MudraThird(route);
+                    var result = XaiverMeleeLivePolicy.MudraResult(route);
                     return Enabled("Ninjutsu") && Enabled(XaiverMeleeLivePolicy.MudraStarter(route)) &&
                         (second is null || Enabled(second)) &&
                         (third is null || Enabled(third)) &&
-                        Enabled(XaiverMeleeLivePolicy.MudraResult(route));
+                        Enabled(result) && rows.TryGetValue(result, out var resultRow) &&
+                        XaiverOffensiveAoeGuard.CandidateAllowed(resultRow);
                 }
                 var standardRoute = !Known("Chi") ? XaiverMudraRoute.Fuma : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
                 var paidRoute = CanBeginRoute(standardRoute) ? standardRoute :

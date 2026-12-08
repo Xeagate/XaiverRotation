@@ -58,6 +58,26 @@ internal static class XaiverOffensiveAoeTests
             !XaiverOffensiveAoePolicy.Allows(16494, Vector2.Zero, bardAim, bardPack),
             "A legal Quick Nock lane does not establish Wide Volley or Shadowbite coverage");
 
+        var ninjaAim = new Vector2(4, 0);
+        XaiverAoeEnemy[] spreadMudra = [new(1, ninjaAim), new(2, new(-4, 0)), new(3, new(-3, 0))];
+        Expect(XaiverOffensiveAoePolicy.Allows(2254, Vector2.Zero, ninjaAim, spreadMudra),
+            "Ninja may enter its nearby GCD AoE lane");
+        foreach (var mudra in new uint[] { 2266, 2269, 16491, 18876 })
+        {
+            Expect(!XaiverOffensiveAoePolicy.Allows(mudra, Vector2.Zero, ninjaAim, spreadMudra),
+                "The GCD lane does not authorize the distant side of a target splash");
+            Expect(XaiverOffensiveAoePolicy.Allows(mudra, Vector2.Zero, ninjaAim, enemies),
+                "A packed trio still permits the matching area mudra route");
+        }
+        Expect(XaiverOffensiveAoePolicy.Allows(3621, Vector2.Zero, aim, spreadMudra) &&
+            !XaiverOffensiveAoePolicy.Allows(16466, Vector2.Zero, aim, spreadMudra) &&
+            XaiverOffensiveAoePolicy.Allows(16469, Vector2.Zero, aim, enemies),
+            "Dark Knight's circular combo route does not establish Flood line coverage");
+        foreach (var dragoon in new uint[] { 86, 7397, 16477, 25770 })
+            Expect(!XaiverOffensiveAoePolicy.Allows(dragoon, Vector2.Zero, aim, enemies.AsSpan(0, 2)) &&
+                XaiverOffensiveAoePolicy.Allows(dragoon, Vector2.Zero, aim, enemies),
+                "Every Dragoon line combo step shares the two-to-three boundary");
+
         // Gravity is centered around the selected enemy, not around the caster.
         var gravityAim = new Vector2(12, 0);
         XaiverAoeEnemy[] gravityPack = [new(1, gravityAim), new(2, new(18, 0)), new(3, new(12, 7.9f))];

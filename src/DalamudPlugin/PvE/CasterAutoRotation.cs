@@ -319,13 +319,13 @@ internal sealed class CasterAutoRotation : IRotation
                         movementAge))
                         choice = To("Scathe");
                 }
-                else choice = First(actor.Level >= 4 &&
+                else choice = First(black.InAstralFire && XaiverCasterLivePolicy.ShouldSpendBlackManafont(
+                        mp, black.UmbralHearts, black.AstralSoulStacks, area) ? Around("Manafont") : default,
+                    actor.Level >= 4 &&
                         (black.InAstralFire && !iceTransitionAvailable && mp < 800 ||
                             black.InUmbralIce && !fireTransitionAvailable &&
                             XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
                             ? Around("Transpose") : default,
-                    black.InAstralFire && XaiverCasterLivePolicy.ShouldSpendBlackManafont(
-                        mp, black.UmbralHearts, black.AstralSoulStacks, area) ? Around("Manafont") : default,
                     !stationary ? Around("Triplecast") : default,
                     black.PolyglotStacks < cap && black.IsEnochianActive ? Around("Amplifier") : default, Around("Ley Lines"));
                 break;

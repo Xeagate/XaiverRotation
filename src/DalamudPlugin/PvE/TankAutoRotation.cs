@@ -67,9 +67,7 @@ internal sealed class TankAutoRotation : IRotation
     private long nextAttempt;
     private int weavesUsed;
     private float lastGcdElapsed;
-    private Vector3 previousPosition;
-    private bool observedPosition;
-    private long movingUntil;
+    private readonly XaiverCasterMovement paladinMovement = new();
     public string Status { get; private set; } = "關閉";
 
     public bool Start(uint jobRow, bool areaMode)
@@ -103,8 +101,7 @@ internal sealed class TankAutoRotation : IRotation
         nextAttempt = 0;
         weavesUsed = 0;
         lastGcdElapsed = 0;
-        observedPosition = false;
-        movingUntil = 0;
+        paladinMovement.Reset();
         Status = area ? "已啟動坦克群體模式（預覽）。" : "已啟動坦克單體模式（預覽）。";
         return true;
     }
@@ -115,15 +112,8 @@ internal sealed class TankAutoRotation : IRotation
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
-        if (job == XaiverTankJob.Paladin)
-        {
-            var position = actor.Position;
-            var delta = Vector3.DistanceSquared(position, previousPosition);
-            if (!observedPosition || !float.IsFinite(delta) || delta > .004f)
-                movingUntil = now + 280;
-            observedPosition = true;
-            previousPosition = position;
-        }
+        var stationary = job != XaiverTankJob.Paladin ||
+            paladinMovement.Observe(actor.Position, now).Stationary;
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
@@ -231,7 +221,7 @@ internal sealed class TankAutoRotation : IRotation
             var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
             var holy = Ready("Holy Spirit", singleTarget);
             if (holy.IsValid && XaiverTankBurstPreparation.MayCastRangedHolySpirit(actor.Level, engaged, toHitbox,
-                ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy))
+                ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), stationary) && Submit(m, holy))
                 return true;
             return XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
                 Submit(m, Ready("Shield Lob", singleTarget));
@@ -419,8 +409,9 @@ internal sealed class TankAutoRotation : IRotation
                 var edge = Ready("Edge of Darkness", singleTarget, "Edge of Shadow");
                 var flood = Ready("Flood of Darkness", singleTarget, "Flood of Shadow");
                 // Before Edge is learned, Flood is the sole source of Darkside.
-                var spendMp = area && flood.IsValid ? flood : edge.IsValid ? edge :
-                    actor.Level < 40 ? flood : default;
+                var floodAllowed = flood.IsValid && XaiverOffensiveAoeGuard.CandidateAllowed(flood.Id);
+                var spendMp = area && floodAllowed ? flood : edge.IsValid ? edge :
+                    actor.Level < 40 && floodAllowed ? flood : default;
                 var maySpendMp = XaiverDarkKnightPolicy.MaySpendMp(mp, reserve, darkArts, darkBurst,
                     darksideSeconds, shadowCooldown, nextMp);
                 if (weave && maySpendMp && (darksideSeconds <= 3 || mp + nextMp > 10_000) &&
@@ -501,8 +492,9 @@ internal sealed class TankAutoRotation : IRotation
                 {
                     ResolvedAction ReadyContinuation(uint proc, string actionName, ulong on) =>
                         Own(proc) ? ProvenFollowup("Continuation", actionName, on) : default;
-                    var comboGenerator = area && Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", []) :
-                        Prior("Brutal Shell") ? Resolve(m, "Solid Barrel", []) : default;
+                    var comboGenerator = area
+                        ? (Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", []) : default)
+                        : (Prior("Brutal Shell") ? Resolve(m, "Solid Barrel", []) : default);
                     var generatorTarget = comboGenerator.Name == "Demon Slaughter" ? Self : singleTarget;
                     var generatorNext = comboGenerator.IsValid && gun.AmmoComboStep == 0 &&
                         m->GetActionStatus(ActionType.Action, comboGenerator.Id, generatorTarget, false) == 0;
