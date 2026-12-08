@@ -346,6 +346,9 @@ internal sealed class MeleeAutoRotation : IRotation
         ActionChoice Target(string action, params string[] upgrades) => Ready(m, enemy, action, upgrades);
         ActionChoice Around(string action, params string[] upgrades) => Ready(m, Self, action, upgrades);
         ActionChoice Area(string action, params string[] upgrades) => area ? Around(action, upgrades) : default;
+        // Compare the exact selected row before it can block a legal alternative.
+        ActionChoice WithCurrentFootprint(ActionChoice candidate) =>
+            candidate.IsValid && XaiverOffensiveAoeGuard.CandidateAllowed(candidate.Id) ? candidate : default;
         ActionChoice First(params ActionChoice[] actions) => actions.FirstOrDefault(a => a.IsValid);
 
         var meikyoActive = job == 34 && Remaining(XaiverSamuraiQuickPolicy.MeikyoActive) > 0;
@@ -798,7 +801,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var windRiddle = holdWind ? default : Around("Riddle of Wind");
                     var alignBuffs = riddle.IsValid && brotherhood.IsValid && weavesUsed == 0 &&
                         !shortGcd && XaiverWeaveBudget.CanFitTwo(remaining);
-                    var chakraSpend = monk.Chakra >= 5 ? First(area ? Target("Howling Fist","Enlightenment") : default,
+                    var chakraSpend = monk.Chakra >= 5 ? First(area ? WithCurrentFootprint(Target("Howling Fist","Enlightenment")) : default,
                         Target("Steel Peak","The Forbidden Chakra")) : default;
                     var spend = MonkOption(XaiverMeleeQuickOption.Spend);
                     var chakraAtRisk = XaiverMeleeLivePolicy.ShouldPrioritizeMonkChakra(monk.Chakra, Remaining(1182));
@@ -1359,8 +1362,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (pendingRepeat || meikyoActive ||
                         !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
                         return;
+                    // Before Mangetsu unlocks, Fuga is a complete low-level group route.
+                    var outerFuga = XaiverSamuraiQuickPolicy.CanUseOuterFuga(actor.Level, area, distance)
+                        ? WithCurrentFootprint(Target("Fuga")) : default;
                     // At range we cannot dump Kenki on melee spenders. Overflow must not idle the GCD.
-                    action = Target("Enpi");
+                    action = First(outerFuga, Target("Enpi"));
                     break;
                 }
                 var fugetsu = Remaining(1298);
@@ -1522,7 +1528,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverMeleeLivePolicy.CanSpendSamuraiShinten(sam.Kenki, reserveZanshin)
                             ? Target("Hissatsu: Shinten") : default);
                     var kenkiBurst = canSpendKenki ? First(
-                        area ? Target("Hissatsu: Guren") : default, Target("Hissatsu: Senei")) : default;
+                        area ? WithCurrentFootprint(Target("Hissatsu: Guren")) : default, Target("Hissatsu: Senei")) : default;
                     var ikishotenAllowed = !no120 && Enabled("Ikishoten");
                     var ikishotenNative = ikishotenAllowed ? Around("Ikishoten") : default;
                     var ikishoten = sam.Kenki <= 50 ? ikishotenNative : default;
@@ -1570,6 +1576,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 bool ReaperFamilyEnabled(string root, string alternative) =>
                     Enabled(root) && Enabled(alternative);
+                bool ReaperConeAllowed(string name) => area && rows.TryGetValue(name, out var row) &&
+                    XaiverOffensiveAoeGuard.CandidateAllowed(row);
                 bool ExactExecutionerMorph(string root, string expected) =>
                     ReaperFamilyEnabled(root, expected) &&
                     m->GetAdjustedActionId(rows[root]) == rows[expected];
@@ -1587,7 +1595,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     ActionChoice Exact(string root, string expected)
                     {
                         var candidate = preview ? Resolve(m, root, [expected]) : Morph(root, expected);
-                        return candidate.Name == expected ? candidate : default;
+                        return candidate.Name == expected ? WithCurrentFootprint(candidate) : default;
                     }
 
                     var gibbet = executioner ? "Executioner's Gibbet" : "Gibbet";
@@ -1613,15 +1621,16 @@ internal sealed class MeleeAutoRotation : IRotation
                 // morph. Exact PvE row, level, parent preference, phase and live readiness still gate them.
                 ActionChoice ShroudReplacement(string root, string expected)
                 {
-                    var adjusted = Morph(root, expected);
+                    var adjusted = WithCurrentFootprint(Morph(root, expected));
                     if (adjusted.IsValid) return adjusted;
                     if (!Known(expected) || !rows.TryGetValue(root, out var parent) ||
                         !rows.TryGetValue(expected, out var exact) || !Plugin.AllowsSkill(parent, exact) ||
-                        m->GetAdjustedActionId(exact) != exact) return default;
+                        m->GetAdjustedActionId(exact) != exact ||
+                        !XaiverOffensiveAoeGuard.CandidateAllowed(exact)) return default;
                     return m->GetActionStatus(ActionType.Action, exact, enemy) == 0
                         ? new(exact, enemy, expected) : default;
                 }
-                bool canVoidScythe = area && distance <= XaiverReaperPolicy.GrimConeRange &&
+                bool canVoidScythe = ReaperConeAllowed("Lemure's Scythe") && distance <= XaiverReaperPolicy.GrimConeRange &&
                     ReaperFamilyEnabled("Grim Swathe", "Lemure's Scythe");
                 bool canVoidSlice = near && ReaperFamilyEnabled("Blood Stalk", "Lemure's Slice");
                 var owesVoid = (canVoidSlice || canVoidScythe) && XaiverReaperPolicy.OwesVoidSpender(reaper.LemureShroud, reaper.VoidShroud,
@@ -1696,7 +1705,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         // If a committed button is temporarily unavailable wait for the native gate,
                         // but do not halt the whole rotation for 30 seconds when every route is disabled.
                         if (ReaperFamilyEnabled("Gibbet", gibbet) || ReaperFamilyEnabled("Gallows", gallows) ||
-                            (area && ReaperFamilyEnabled("Guillotine", guillotine))) return;
+                            (ReaperConeAllowed(guillotine) && ReaperFamilyEnabled("Guillotine", guillotine))) return;
                     }
 
                     var perfectio = !hasSoulFinisher && pendingPerfectio ? Morph("Communio", "Perfectio") : default;
@@ -1768,12 +1777,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     var holdForHarvest = XaiverReaperPolicy.HoldForHarvest(Enabled("Plentiful Harvest") && !pendingOcculta && !pendingPerfectio,
                         sacrifice, bloodsown, idealHost > 0);
                     var canReap = ReaperFamilyEnabled("Gibbet", "Void Reaping") || ReaperFamilyEnabled("Gallows", "Cross Reaping") ||
-                        (area && ReaperFamilyEnabled("Guillotine", "Grim Reaping"));
+                        (ReaperConeAllowed("Grim Reaping") && ReaperFamilyEnabled("Guillotine", "Grim Reaping"));
                     var canStartSoul = XaiverReaperPolicy.CanStartSoulSpender(actor.Level,
-                        Enabled("Gibbet") || Enabled("Gallows") || (area && Enabled("Guillotine")));
+                        Enabled("Gibbet") || Enabled("Gallows") || (ReaperConeAllowed("Guillotine") && Enabled("Guillotine")));
                     var canStartGluttony = actor.Level < 96 ? canStartSoul :
                         ReaperFamilyEnabled("Gibbet", "Executioner's Gibbet") || ReaperFamilyEnabled("Gallows", "Executioner's Gallows") ||
-                        (area && ReaperFamilyEnabled("Guillotine", "Executioner's Guillotine"));
+                        (ReaperConeAllowed("Executioner's Guillotine") && ReaperFamilyEnabled("Guillotine", "Executioner's Guillotine"));
                     var canEnshroud = reaperQuick.Has(XaiverMeleeQuickOption.Enshroud) && canReap && Enabled("Enshroud");
                     var gluttonyFits = XaiverReaperPolicy.HasShroudHeadroomForSoul(actor.Level, reaper.Shroud, canEnshroud, gluttony: true);
                     var canGluttony = reaperUseGluttony && canStartGluttony && gluttonyFits && Enabled("Gluttony");
@@ -1781,7 +1790,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverReaperPolicy.HasShroudHeadroomForSoul(actor.Level, reaper.Shroud, canEnshroud, gluttony: false) &&
                         XaiverMeleeLivePolicy.CanSpendReaperFillerSoul(reaper.Soul,
                             CooldownLeft("Gluttony"), !reaperSpend && canGluttony)
-                        ? First(area ? Target("Grim Swathe") : default,
+                        ? First(area ? WithCurrentFootprint(Target("Grim Swathe")) : default,
                             Target("Blood Stalk", "Unveiled Gibbet", "Unveiled Gallows")) : default;
                     var upcomingSoul = !enshrouded && hasSoulFinisher ? ReaperSoulFinisher(preview: true) : default;
                     var circleCooldown = CooldownLeft("Arcane Circle");
@@ -1842,9 +1851,9 @@ internal sealed class MeleeAutoRotation : IRotation
                 };
                 ActionChoice ViperWeapon(string name, ulong on, params string[] upgrades)
                 {
-                    if (gcd) return Ready(m, on, name, upgrades);
+                    if (gcd) return WithCurrentFootprint(Ready(m, on, name, upgrades));
                     // Planning only: inspect the exact action without the current GCD recast.
-                    var candidate = Resolve(m, name, upgrades);
+                    var candidate = WithCurrentFootprint(Resolve(m, name, upgrades));
                     return candidate.IsValid && m->GetActionStatus(ActionType.Action, candidate.Id, on, false) == 0
                         ? candidate with { Target = on } : default;
                 }

@@ -31,6 +31,9 @@ public static class XaiverSamuraiQuickPolicy
         (ikishotenReady && canPrepareKenki || ikishotenCooldown is { } seconds && float.IsFinite(seconds) && seconds > 0 &&
             seconds <= (options.Has(XaiverSamuraiQuickOption.DelayShoha) ? ShohaExtendedHoldSeconds : ShohaDefaultHoldSeconds));
 
+    public static bool CanUseOuterFuga(int level, bool legalAreaRoute, float distance) =>
+        legalAreaRoute && level is >= 26 and < 35 && distance is > 5f and <= 8f;
+
     public const uint MeikyoShisui = 7499;
     public const uint MeikyoActive = 1233;
 

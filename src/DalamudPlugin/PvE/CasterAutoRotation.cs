@@ -422,8 +422,12 @@ internal sealed class CasterAutoRotation : IRotation
                             ActionManager.GetAdjustedCastTime(ActionType.Action, slipstream.Row)))
                         choice = slipstream;
                     if (!choice.Valid && demiCurrentlyActive)
-                        choice = Mode(multi is not null ? DemiSpell(multi,"Outburst",demiArea) : default,
-                            DemiSpell(single,"Ruin",demiSingle));
+                    {
+                        // Phoenix and Solar Bahamut have a wider splash than the Outburst family.
+                        var group = this.area && multi is not null ? DemiSpell(multi,"Outburst",demiArea) : default;
+                        choice = group.Valid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Row)
+                            ? group : DemiSpell(single,"Ruin",demiSingle);
+                    }
                     var refillAvailable = !SmnOption(XaiverSummonerQuickOption.NoAetherflow) && !summoner.HasAetherflowStacks &&
                         (EnabledRecast(area ? "Energy Siphon" : "Energy Drain") == 0 ||
                             area && EnabledRecast("Energy Drain") == 0);

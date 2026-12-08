@@ -25,7 +25,7 @@ class SamuraiHiganbana(unittest.TestCase):
         ranged = SAM.split("if (!near)", 1)[1].split("var fugetsu", 1)[0]
         self.assertIn('MayUseRangedFiller(job, distance, near, gcd, engaged)', ranged)
         self.assertIn('pendingRepeat || meikyoActive', ranged)
-        self.assertIn('action = Target("Enpi")', ranged)
+        self.assertIn('action = First(outerFuga, Target("Enpi"))', ranged)
         self.assertNotIn('sam.Kenki', ranged)
 
     def test_meikyo_is_a_read_only_pre_pull_hint_and_respects_skill_switch(self):

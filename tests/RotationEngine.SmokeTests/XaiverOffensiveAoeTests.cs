@@ -24,6 +24,49 @@ internal static class XaiverOffensiveAoeTests
         XaiverAoeEnemy[] outsideLine = [enemies[0], enemies[1], new(4, new(3, 2.01f))];
         Expect(!XaiverOffensiveAoePolicy.Allows(25763, Vector2.Zero, aim, outsideLine), "level-synced Monk line");
         Expect(XaiverOffensiveAoePolicy.Allows(25763, Vector2.Zero, aim, enemies), "three in Howling Fist line");
+        var splitAim = new Vector2(2, 0);
+        XaiverAoeEnemy[] splitMelee = [new(1, splitAim), new(2, new(0, 3)), new(3, new(-3, 0))];
+        foreach (uint row in new uint[] { 25763, 16474, 7496, 24384, 24392, 24397, 24400, 36972 })
+        {
+            uint starter = row is 25763 or 16474 ? 62u : row == 7496 ? 25780u : 24376u;
+            Expect(XaiverOffensiveAoePolicy.Allows(starter, Vector2.Zero, splitAim, splitMelee) &&
+                !XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, splitAim, splitMelee) &&
+                XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, splitAim, enemies),
+                $"Three inside the source circle do not authorize exact melee line or cone {row}");
+        }
+        foreach (uint row in new uint[] { 34616, 34617, 34618, 34619 })
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies.AsSpan(0, 2)) &&
+                XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, enemies),
+                $"Viper alternate continuation {row} needs three after target count drops");
+        var outerAim = new Vector2(6, 0);
+        XaiverAoeEnemy[] outerFuga = [new(1, outerAim), new(2, new(7, 1)), new(3, new(8, 0))];
+        bool OuterFuga(int level, int count, float distance) => XaiverSamuraiQuickPolicy.CanUseOuterFuga(level,
+            XaiverOffensiveAoePolicy.SamuraiAreaRoute(level,
+                row => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, outerAim, outerFuga.AsSpan(0, count))), distance);
+        Expect(OuterFuga(26, 3, 6) && OuterFuga(34, 3, 8), "Fuga reaches an outer trio before the circle combo unlock");
+        Expect(!OuterFuga(25, 3, 6) && !OuterFuga(35, 3, 6) && !OuterFuga(34, 2, 6) &&
+            !OuterFuga(34, 3, 8.01f) && !OuterFuga(34, 3, float.NaN), "Fuga respects level, target count and outer range");
+        Expect(!XaiverSamuraiQuickPolicy.CanUseOuterFuga(34, false, 6), "Fuga does not override the single lane");
+        XaiverAoeEnemy[] demiSpread = [new(1, new(10, 0)), new(2, new(16, 0)), new(3, new(17.9f, 0))];
+        var demiAim = demiSpread[0].Center;
+        foreach (uint row in new uint[] { 16515, 36995 })
+            Expect(XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, demiAim, demiSpread) &&
+                !XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, demiAim, demiSpread.AsSpan(0, 2)),
+                "Phoenix and Solar use their actual eight-yalm splash and still require three");
+        Expect(!XaiverOffensiveAoePolicy.Allows(16511, Vector2.Zero, demiAim, demiSpread) &&
+            !XaiverOffensiveAoePolicy.Allows(25821, Vector2.Zero, demiAim, demiSpread),
+            "Outburst and Astral Flare keep their shorter radius");
+        demiSpread[2] = new(3, new(18.01f, 0));
+        Expect(!XaiverOffensiveAoePolicy.Allows(36995, Vector2.Zero, demiAim, demiSpread),
+            "A third target outside eight yalms cannot authorize Umbral Flare");
+        XaiverAoeEnemy[] crossbowCenters = [new(1, new(2, 0)), new(2, new(3, 0)), new(3, new(12.1f, 0)),
+            new(4, new(12.2f, 0)), new(5, new(12.3f, 0)), new(6, new(12.4f, 0))];
+        Expect(XaiverMachinistAreaPolicy.PreferAutoCrossbow(crossbowCenters.Length) &&
+            !XaiverOffensiveAoePolicy.Allows(16497, Vector2.Zero, aim, crossbowCenters),
+            "The sampled six may include edges; two legal centers cannot authorize the sole burst route");
+        crossbowCenters[2] = new(3, new(5, 0));
+        Expect(XaiverOffensiveAoePolicy.Allows(16497, Vector2.Zero, aim, crossbowCenters),
+            "Three legal centers retain the sampled-six preference");
         XaiverAoeEnemy[] fugaOnly = [enemies[0], enemies[1], new(4, new(6, 0))];
         bool SamuraiAllows(uint row) => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, fugaOnly);
         Expect(XaiverOffensiveAoePolicy.SamuraiAreaRoute(34, SamuraiAllows), "Fuga-only levels may use cone");
