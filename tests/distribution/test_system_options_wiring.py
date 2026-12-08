@@ -36,7 +36,7 @@ class SystemOptionsWiringTests(unittest.TestCase):
         self.assertIn('DrawTab("系統", DrawSystem)', settings)
         self.assertIn("XaiverSystemOptions.Matches(optionSearch", settings)
         self.assertIn("ImGuiTabItemFlags.SetSelected", settings)
-        self.assertIn("ChangeManualMacroQueue?.Invoke(macroQueue)", settings)
+        self.assertIn("DrawManualMacroQueue?.Invoke()", settings)
 
     def test_server_bar_click_cycles_modes_on_guarded_framework_path(self):
         plugin = self.read("Plugin.cs")

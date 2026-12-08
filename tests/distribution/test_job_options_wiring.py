@@ -35,7 +35,7 @@ class JobOptionsWiringTests(unittest.TestCase):
         settings = self.read("SettingsWindow.cs")
         self.assertIn('DrawTab("通用", DrawGeneral)', settings)
         self.assertIn('DrawTab("自動與目標", DrawCombatOptions)', settings)
-        self.assertIn("ChangeManualMacroQueue?.Invoke(macroQueue)", settings)
+        self.assertIn("DrawManualMacroQueue?.Invoke()", settings)
 
 
     def test_target_controls_and_diagnostics_move_to_settings_without_breaking_sidebar_pages(self):

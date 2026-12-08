@@ -52,7 +52,7 @@ internal sealed class StatusWindow : Window
     internal System.Action? OpenAppearanceSettings { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
-    internal System.Action<bool>? ChangeManualMacroQueue { get; set; }
+    internal Action? DrawManualMacroQueue { get; set; }
     private int page;
     private string filter = "";
     private static readonly (string Name, string Keywords)[] Pages =
@@ -342,11 +342,7 @@ internal sealed class StatusWindow : Window
 
     private void DrawQueue()
     {
-        var manualQueue = configuration.ManualMacroQueue;
-        if (ImGui.Checkbox("手動技能巨集使用遊戲佇列", ref manualQueue))
-            ChangeManualMacroQueue?.Invoke(manualQueue);
-        if (manualQueue && !configuration.ManualMacroQueue)
-            ImGui.TextDisabled("目前無法開啟，已保留原本的操作。");
+        DrawManualMacroQueue?.Invoke();
         ImGui.Separator();
         XaiverQueuePanel.Draw(autoRotation, appearance);
     }

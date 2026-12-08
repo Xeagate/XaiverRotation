@@ -358,6 +358,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly XaiverTeachingPreview positionalPreview = new(PositionalGcdSuggestion, positionOnly: true);
     private readonly ReaperPreparation reaperPreparation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
+    private bool manualMacroQueueUnavailable;
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
     private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
     private readonly IDutyState.DutyCompletedDelegate dutyCompletedHandler;
@@ -401,8 +402,8 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow.SetFloating = SetFloating;
         settingsWindow.FloatingVisible = () => floatingControl.IsOpen;
         settingsWindow.ChangeTrainingMode = SetTrainingMode;
-        settingsWindow.ChangeManualMacroQueue = SetManualMacroQueue;
-        statusWindow.ChangeManualMacroQueue = SetManualMacroQueue;
+        settingsWindow.DrawManualMacroQueue = DrawManualMacroQueue;
+        statusWindow.DrawManualMacroQueue = DrawManualMacroQueue;
         statusWindow.ToggleSettings = ToggleSettingsUi;
         statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;
         statusWindow.ToggleHud = () => actionHud.Toggle();
@@ -445,15 +446,18 @@ public sealed class Plugin : IDalamudPlugin
         {
             Configuration.ManualMacroQueue = false;
             Configuration.Save();
-            settingsWindow.ManualMacroQueueUnavailable = true;
+            manualMacroQueueUnavailable = true;
         }
         Log.Information("XaiverRotation API 15 loaded.");
     }
 
+    private void DrawManualMacroQueue() =>
+        XaiverManualMacroQueuePanel.Draw(Configuration.ManualMacroQueue, manualMacroQueueUnavailable, SetManualMacroQueue);
+
     private void SetManualMacroQueue(bool enabled)
     {
         var changed = manualMacroQueue.SetEnabled(enabled);
-        settingsWindow.ManualMacroQueueUnavailable = !changed;
+        manualMacroQueueUnavailable = !changed;
         Configuration.ManualMacroQueue = enabled && changed;
         Configuration.Save();
     }
