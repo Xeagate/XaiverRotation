@@ -309,5 +309,5 @@ class BossModPositionTests(unittest.TestCase):
         stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
         self.assertLess(stop.index("Plugin.TrySetBossModNativeMovement(false)"), stop.index("RestoreStartupFields()"))
         self.assertIn("startedByXaiver && Installed", stop)
-        self.assertIn("優先跟隨 XR 身位：等待目標", bridge)
+        self.assertIn("優先XR｜等待目標", bridge)
         self.assertIn("!IsTraining", plugin.split("private static bool MayActivateBossModMovement", 1)[1].split("internal static bool BossModPositionRequested", 1)[0])

@@ -38,7 +38,7 @@ public static class XaiverBossModPositionalPolicy
     public static string ExplainNoGoal(bool sameTarget, XaiverEnemyArc observed, XaiverPositionalNeed needed)
     {
         if (!sameTarget) return "等待遊戲目標與循環目標同步";
-        if (needed == XaiverPositionalNeed.None) return "下一招無身位，或尚未確認技能";
+        if (needed == XaiverPositionalNeed.None) return "暫無已確認的身位需求";
         if (observed == XaiverEnemyArc.Any) return "已有真北，或目標不需身位";
         var side = needed == XaiverPositionalNeed.Rear ? "背面" : "側面";
         return observed == XaiverEnemyArc.Unknown

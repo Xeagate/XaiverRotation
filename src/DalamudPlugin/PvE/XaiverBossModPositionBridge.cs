@@ -202,7 +202,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 movementPrepared = true;
                 activationNotice = null;
                 nextPoll = nextIdlePoll = 0;
-                Status = "優先跟隨 XR 身位：等待目標";
+                Status = "優先XR｜等待目標";
                 return true;
             }
         }
@@ -298,7 +298,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             {
                 startedByXaiver = true;
                 nextPoll = nextIdlePoll = 0;
-                Status = "優先跟隨 XR 身位：等待目標";
+                Status = "優先XR｜等待目標";
                 return true;
             }
             else
@@ -330,7 +330,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (!FollowsSelf()) return SelfFollowRequired;
         if (Read("ForbidActions") != "True") return "BossMod 的僅移動保護已變更";
         if (ConflictingRsr() && !TryGiveXaiverPriority())
-            return "優先跟隨 XR 身位：無法暫停其他插件的身位來源";
+            return "優先XR｜無法暫停其他插件的身位來源";
         return null;
     }
 
@@ -355,7 +355,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             }
             // Idle feedback also answers installation and configuration questions without
             // polling third-party IPC on every frame.
-            if (now >= nextIdlePoll)
+            if (endedOwnedRequest || now >= nextIdlePoll)
             {
                 nextIdlePoll = now + 250;
                 try
@@ -363,7 +363,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                     var blocked = ConfigurationBlock();
                     CanHandleMovement = blocked is null;
                     Status = !Installed ? "獨立模式：身位提示及真北；不自動走路" :
-                        manualMovementHold ? "自動移動已手動停用" : activationNotice ?? blocked ?? $"優先跟隨 XR 身位：{idle}";
+                        manualMovementHold ? "自動移動已手動停用" : activationNotice ?? blocked ?? $"優先XR｜{idle}";
                 }
                 catch { CanHandleMovement = false; Status = "無法讀取 BossMod AI 狀態"; }
             }
@@ -435,8 +435,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             navigating = navigation.HasFunction && navigation.InvokeFunc();
             CanHandleMovement = true;
             var side = goal == "Rear" ? "背面" : "側面";
-            Status = navigating ? $"優先跟隨 XR 身位：正前往{side}" :
-                $"優先跟隨 XR 身位：已要求{side}，尚未回報可走的路徑";
+            Status = navigating ? $"優先XR｜正前往{side}" :
+                $"優先XR｜等待{side}路徑";
             if (!navigating && Plugin.VnavPositionalFallbackEnabled &&
                 Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 } actor &&
                 Plugin.TargetManager.Target is IBattleNpc { NameId: 541 } dummy &&
@@ -452,7 +452,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 fallback.Tick(Plugin.ClientState.TerritoryType, actor.GameObjectId, target, goal, now - goalAt, now,
                     actorPosition, dummy.Position, dummy.Rotation, dummy.HitboxRadius, p => isSafe.InvokeFunc(p), providerHeadStart);
                 if (fallback.Status is { } detail)
-                    Status = $"已要求{side}｜{detail}";
+                    Status = $"優先XR｜{side}｜{detail}";
             }
             else
             {

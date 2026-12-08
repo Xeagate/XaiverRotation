@@ -184,11 +184,16 @@ internal static class XaiverBossModProviderReloadTests
         var provider = new Provider();
         using var bridge = new XaiverBossModPositionBridge(provider);
         require(bridge.EnsureAutoMovement(6000), "Start the guarded provider once.");
+        bridge.Offer(null, 0, default, 5980);
         bridge.Offer("Rear", 541, default, 6000);
+        require(bridge.Status == "優先XR｜等待背面路徑",
+            "An accepted request without navigation should not display that movement started.");
         require(bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6000), "First rear GCD can wait briefly.");
 
-        bridge.Offer(null, 0, default, 6030);
+        bridge.Offer(null, 0, default, 6030, "暫無已確認的身位需求");
         require(provider.Fields["DesiredPositional"] == "Any", "A finished rear request releases its preference.");
+        require(bridge.Status == "優先XR｜暫無已確認的身位需求",
+            "Releasing a goal must immediately clear its route status, even inside the idle polling interval.");
         bridge.Offer("Rear", 541, default, 6040);
         require(provider.Fields["DesiredPositional"] == "Rear" &&
             bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6040),

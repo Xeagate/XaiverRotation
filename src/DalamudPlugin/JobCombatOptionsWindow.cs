@@ -140,13 +140,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             var flags = config.MeleeQuickOptionsFor(row);
             if (flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition))
-                yield return (PositionalHint(runtime) ?? "身位：目前沒有提示", true, true);
+                yield return (PositionalHint(runtime) ?? "技能身位：暫無提示", true, true);
             if (row == Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId && flags.Has(XaiverMeleeQuickOption.BossModPosition))
             {
-                const string prefix = "優先跟隨 XR 身位：";
                 var status = Plugin.BossModPositionStatus;
-                if (status.StartsWith(prefix, StringComparison.Ordinal))
-                    status = "優先跟隨 XR｜" + status[prefix.Length..];
                 yield return ($"AI身位：{status}", false, true);
             }
         }
@@ -596,7 +593,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if ((hint ?? fallback) is { } action)
         {
             var side = action.Required == XaiverPositionalNeed.Flank ? "側面" : "背面";
-            return $"{(manual || fallback is not null ? "身位預判" : "身位")}：{UiZhTw.Label(action.Skill)} → {side}";
+            return $"{(manual || fallback is not null ? "身位預判" : "技能身位")}：{UiZhTw.Label(action.Skill)} → {side}";
         }
         return null;
     }
