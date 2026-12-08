@@ -20,7 +20,7 @@ class JobOptionsWiringTests(unittest.TestCase):
         self.assertIn("TargetPriorityFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0)", plugin)
         self.assertIn("TrueNorthFor(ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0)", plugin)
         rotation = self.read("PvE/CombatAutoRotation.cs")
-        self.assertIn("AutomaticTargeting ? Plugin.AutoTargetPriority : XaiverTargetPriority.Manual", rotation)
+        self.assertIn("XaiverTargetSelector.Select(actor, Plugin.AutoTargetPriority, session.Target, dragonLine, area)", rotation)
         self.assertIn("Plugin.UseTrueNorthForPositionals", self.read("PvE/MeleeAutoRotation.cs"))
         skill_panel = self.read("XaiverSkillPanel.cs")
         self.assertIn("RefreshSkillHints(job, live);", skill_panel)

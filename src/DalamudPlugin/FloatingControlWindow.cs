@@ -497,7 +497,7 @@ internal sealed class FloatingControlWindow : Window
             }
 
             ImGui.TextUnformatted("自動選敵");
-            ImGui.TextDisabled("勾選啟用；點名稱切換");
+            ImGui.TextDisabled("只用於首次選敵；勾選啟用，點名稱切換");
             ImGui.Separator();
             foreach (var (priority, label) in XaiverSettingsChoices.AutoTargetChoices)
             {

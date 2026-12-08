@@ -84,14 +84,32 @@ internal static class XaiverPositionalTests
             XaiverBossModPositionalPolicy.HasUsableGeometry(new(1, 0, 1), Vector3.Zero, float.NaN))
             throw new Exception("Never delegate movement using overlapping or invalid world geometry.");
 
-        if (!XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 12, 5) ||
-            XaiverAutoTargetSync.NeedsHardTarget(false, true, false, false, 12, 5) ||
-            XaiverAutoTargetSync.NeedsHardTarget(true, false, false, false, 12, 5) ||
-            XaiverAutoTargetSync.NeedsHardTarget(true, true, true, false, 12, 5) ||
-            XaiverAutoTargetSync.NeedsHardTarget(true, true, false, true, 12, 5) ||
-            XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 12, 12) ||
-            XaiverAutoTargetSync.NeedsHardTarget(true, true, false, false, 0, 5))
-            throw new Exception("Only a live auto selection can change the selected hard target.");
+        var firstPick = new XaiverAutoTargetSync();
+        if (firstPick.TryTakeInitialSelection(true, false, false, 12, 5))
+            throw new Exception("Manual mode cannot select a target automatically.");
+        firstPick.ModeChanged(true, 5);
+        if (firstPick.TryTakeInitialSelection(false, false, false, 12, 5) ||
+            firstPick.TryTakeInitialSelection(true, true, false, 12, 5) ||
+            firstPick.TryTakeInitialSelection(true, false, true, 12, 5) ||
+            firstPick.TryTakeInitialSelection(true, false, false, 0, 5) ||
+            !firstPick.Pending || !firstPick.TryTakeInitialSelection(true, false, false, 12, 5) ||
+            firstPick.Pending || firstPick.TryTakeInitialSelection(true, false, false, 12, 5) ||
+            firstPick.TryTakeInitialSelection(true, false, false, 13, 0))
+            throw new Exception("Exactly one startup pick, even if the write is rejected or the selected target dies.");
+        firstPick.ModeChanged(true, 12);
+        if (firstPick.TryTakeInitialSelection(true, false, false, 12, 12) || firstPick.Pending)
+            throw new Exception("A matching initial selection also consumes the only pick.");
+        firstPick.ModeChanged(true, 5);
+        firstPick.ObserveSelected(0);
+        if (firstPick.Pending || firstPick.TryTakeInitialSelection(true, false, false, 12, 0))
+            throw new Exception("A player clearing or changing selection before the scan wins.");
+        firstPick.ModeChanged(true, 0);
+        firstPick.ObserveSelected(33);
+        if (firstPick.Pending || firstPick.TryTakeInitialSelection(true, false, false, 12, 33))
+            throw new Exception("Do not override a target acquired after Auto was selected.");
+        firstPick.ModeChanged(true, 33);
+        if (!firstPick.TryTakeInitialSelection(true, false, false, 12, 33))
+            throw new Exception("Re-entering Auto offers one new startup pick.");
 
         // Model it 30 ms after checking target 123's back. A switch to a new
         // target or new side needs a freshly checked path during this GCD.

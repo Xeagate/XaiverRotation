@@ -77,7 +77,7 @@ internal sealed class XaiverTimelineExecutor
         {
             if (playback.Arm(next.Owner, alreadyInCombat: false))
             {
-                rotation.Start(areaMode: next.AreaMode, automatic: next.AutomaticTargeting);
+                rotation.Start(areaMode: next.AreaMode, automatic: next.AutomaticTargeting, allowInitialSelection: false);
                 if (rotation.IsEnabled)
                 {
                     Arm(next.Plan);

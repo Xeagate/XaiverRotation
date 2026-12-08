@@ -6,7 +6,7 @@ class PrecombatModeWiring(unittest.TestCase):
     def test_only_live_session_activates_after_both_combat_and_target(self):
         d = Path(__file__).parents[2] / "src/DalamudPlugin"
         src = (d / "PvE/CombatAutoRotation.cs").read_text()
-        start = src.split("public void Start(bool areaMode, bool automatic = false)", 1)[1].split("private bool ActivateSession", 1)[0]
+        start = src.split("public void Start(bool areaMode, bool automatic = false, bool allowInitialSelection = true)", 1)[1].split("private bool ActivateSession", 1)[0]
         self.assertIn("var nextMode = automatic ? XaiverFloatingMode.Auto : XaiverFloatingMode.Manual", start)
         self.assertIn("mode.Select(nextMode)", start)
         self.assertNotIn("ActivateSession(", start)

@@ -1,9 +1,28 @@
 namespace XaiverRotation.Engine;
 
-public static class XaiverAutoTargetSync
+/// <summary>One startup selection, owned by the Auto mode transition rather than each encounter.</summary>
+public struct XaiverAutoTargetSync
 {
-    // Apply only a live eligible selection supplied by the combat driver; never clear a user's selection.
-    public static bool NeedsHardTarget(bool automatic, bool inCombat, bool training, bool timeline,
-        ulong chosen, ulong selected) =>
-        automatic && inCombat && !training && !timeline && chosen != 0 && chosen != selected;
+    private ulong selectionAtEntry;
+    public bool Pending { get; private set; }
+
+    public void ModeChanged(bool automatic, ulong selected)
+    {
+        Pending = automatic;
+        selectionAtEntry = selected;
+    }
+
+    public void ObserveSelected(ulong selected)
+    {
+        // A new selection or a manual clear before the scan supersedes the initial pick.
+        if (Pending && selected != selectionAtEntry) Pending = false;
+    }
+
+    public bool TryTakeInitialSelection(bool inCombat, bool training, bool timeline, ulong chosen, ulong selected)
+    {
+        ObserveSelected(selected);
+        if (!Pending || !inCombat || training || timeline || chosen == 0) return false;
+        Pending = false; // Do not retry a rejected write or restart the scan on target death.
+        return chosen != selected;
+    }
 }

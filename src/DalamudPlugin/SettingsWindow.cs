@@ -212,14 +212,14 @@ internal sealed class SettingsWindow : Window
             configuration.AutomaticTargetPriority = value;
             configuration.Save();
         }
-        ImGui.TextWrapped("自動只選已交戰的 PvE 敵人；手動跟隨你選擇的目標。各職業可覆寫自動選敵優先順序。");
+        ImGui.TextWrapped("切到自動時只挑一次已交戰的 PvE 敵人，之後跟隨你目前選擇的目標。各職業可覆寫首次選敵的優先順序。");
         var refresh = XaiverSystemOptions.TargetRefresh(configuration.AutoTargetRefreshMilliseconds);
         ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderInt("##TargetRefresh", ref refresh, XaiverSystemOptions.MinTargetRefresh,
-            XaiverSystemOptions.MaxTargetRefresh, "自動重新評估目標：%d 毫秒"))
+            XaiverSystemOptions.MaxTargetRefresh, "首次選敵檢查間隔：%d 毫秒"))
             configuration.AutoTargetRefreshMilliseconds = refresh;
         if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();
-        ImGui.TextWrapped("只調整自動選敵重新評估的間隔，不變更技能送出速度或動畫鎖。");
+        ImGui.TextWrapped("只在尚未選到第一個目標前檢查，不會重新鎖定或變更技能送出速度。");
         if (ImGui.SmallButton("還原選敵間隔"))
         {
             configuration.AutoTargetRefreshMilliseconds = XaiverSystemOptions.DefaultTargetRefresh;
