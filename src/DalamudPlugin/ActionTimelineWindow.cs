@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Text;
 using Dalamud.Game.ClientState.Conditions;
@@ -29,6 +30,8 @@ internal sealed class ActionTimelineWindow : Window
     private readonly XaiverTimelineEditorPanel editor = new();
     private readonly XaiverJobOpenerWorkspace jobOpeners;
     private string? loadedSource;
+    private long referenceStart;
+    private IReadOnlyList<XaiverTimelineCue> referenceCues = [];
     private readonly List<(Guid Id, XaiverTimelinePlan Plan, string Source, XaiverTimelineFileOrigin? Origin)> recentPlans = new();
     private Guid? pendingRecentDelete;
     private string recentDeleteError = "";
@@ -152,9 +155,26 @@ internal sealed class ActionTimelineWindow : Window
                 playback.Stop();
             }
         }
+        else if (plan.ReferenceOnly)
+        {
+            ImGui.TextWrapped("離線演練：以合併刻度測試提示，不代表實戰同步，不執行任何技能。");
+            if (referenceStart == 0 && ImGui.Button("開始離線演練"))
+            {
+                referenceCues = plan.ReferenceRehearsal();
+                referenceStart = Environment.TickCount64;
+            }
+            if (referenceStart != 0)
+            {
+                var elapsed = Math.Max(0, Environment.TickCount64 - referenceStart);
+                if (ImGui.Button("停止離線演練")) referenceStart = 0;
+                DrawCueText($"演練時間：{FormatTime(elapsed)}");
+                foreach (var cue in referenceCues.Where(x => x.At <= elapsed).TakeLast(5))
+                    DrawCueText($"{FormatTime(cue.At)}　{CueLabel(cue)}");
+                if (referenceCues.Count == 0 || elapsed > referenceCues[^1].At + 5000) referenceStart = 0;
+            }
+        }
         else if (!plan.CanArm)
-            ImGui.TextDisabled(plan.ReferenceOnly ? "完整絕本時間軸只供編輯與參考，不能預備播放。" :
-                "此時間軸只有倒數手動清單，沒有可預備的播放內容。");
+            ImGui.TextDisabled("此時間軸只有倒數手動清單，沒有可預備的播放內容。");
         else if (ImGui.Button(plan.ExecutesOpener ? "預備下一場自動起手" : "預備下一場戰鬥"))
         {
             if (plan.ExecutesOpener && Plugin.IsTraining)
@@ -348,6 +368,8 @@ internal sealed class ActionTimelineWindow : Window
     private void LoadParsedPlan(XaiverTimelinePlan parsed, string source, Guid? editedRecent, XaiverTimelineFileOrigin? origin)
     {
         StopOldOpener();
+        referenceStart = 0;
+        referenceCues = [];
         playback.Load(parsed);
         loadedSource = source;
         static bool SamePath(XaiverTimelineFileOrigin? left, XaiverTimelineFileOrigin right) =>
@@ -372,6 +394,8 @@ internal sealed class ActionTimelineWindow : Window
     {
         exportStatus = "";
         StopOldOpener();
+        referenceStart = 0;
+        referenceCues = [];
         playback.Unload();
         loadedSource = null;
         preflight = null;

@@ -272,6 +272,17 @@ public sealed class XaiverTimelinePlan
         return output.Where(x => x.At >= 0).OrderBy(x => x.At).ThenBy(x => int.Parse(x.Key, CultureInfo.InvariantCulture)).ToArray();
     }
 
+    /// <summary>Nominal rehearsal only; no game observation or action dispatch.</summary>
+    public IReadOnlyList<XaiverTimelineCue> ReferenceRehearsal()
+    {
+        if (!ReferenceOnly) return [];
+        var output = new List<XaiverTimelineCue>();
+        foreach (var section in segments)
+            foreach (var entry in section.Entries)
+                Walk(entry.Tree, section.Nominal + entry.Offset, MaxTime, [], output, null);
+        return output.OrderBy(x => x.At).ToArray();
+    }
+
     private static long? Walk(Node node, long from, long elapsed, IReadOnlyList<XaiverTimelineCast> casts,
         List<XaiverTimelineCue> output, Action<XaiverTimelineJournalEntry>? observe)
     {

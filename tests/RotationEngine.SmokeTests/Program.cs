@@ -71,7 +71,15 @@ XaiverActionTraceTests.Run();
 XaiverTimelinePlanTests.Run();
 XaiverTimelineRobustnessTests.Run();
 XaiverTimelineDraftTests.Run();
+var ffLink = XaiverFfLogsPublicClient.ParseLink("https://www.fflogs.com/reports/ZX91DgqnkdVahvW7#fight=1&type=casts");
+if (ffLink != ("ZX91DgqnkdVahvW7", 1)) throw new Exception("FF Logs link parsed incorrectly");
+foreach (var badLink in new[] { "https://evil.example/reports/ZX91DgqnkdVahvW7#fight=1", "http://www.fflogs.com/reports/ZX91DgqnkdVahvW7#fight=1", "https://www.fflogs.com/reports/ZX91DgqnkdVahvW7" })
+{
+    try { XaiverFfLogsPublicClient.ParseLink(badLink); throw new Exception("Unsafe or ambiguous link accepted"); }
+    catch (FormatException) { }
+}
 XaiverUltimateTimelinesTests.Run();
+XaiverFfLogsPublicClientTests.Run();
 XaiverJobOpenerDraftTests.Run();
 XaiverPrOpenerTextTests.Run();
 XaiverTimelineInspectionTests.Run();

@@ -160,7 +160,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
 
     def test_save_new_draft_never_overwrites_an_existing_file(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
-        self.assertIn('ImGui.Button("儲存目前",', editor)
+        self.assertIn('ImGui.Button("另存新檔",', editor)
         data = (PLUGIN / "XaiverTimelineEditorData.cs").read_text(encoding="utf-8")
         self.assertIn("WriteNewDraftFile(path, snapshot)", editor)
         self.assertIn("new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)", data)
@@ -200,10 +200,10 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("ImGui.TextUnformatted(displayTitle)", bar)
         self.assertIn("ImGui.BeginTooltip()", bar)
         self.assertIn("ImGui.TextUnformatted(title)", bar)
-        labels = ('ImGui.Button("新建"', 'ImGui.Button("載入"', 'ImGui.Button("儲存目前"')
+        labels = ('ImGui.Button("新建"', 'ImGui.Button("載入"', 'ImGui.Button("另存新檔"')
         positions = [bar.index(label) for label in labels]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("stack ? frame + verticalGap", bar)
-        self.assertIn('if (ImGui.Button("儲存目前", new Vector2(saveWidth, frame)) && Check())', bar)
+        self.assertIn('if (ImGui.Button("另存新檔", new Vector2(saveWidth, frame)) && Check())', bar)
         self.assertIn("SaveEditorDraftCopy(dialogs);", bar)
         self.assertNotIn("apply(", bar)

@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", EditorTab, "自訂起手", "七絕內建參考", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "預設時間軸", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -77,13 +77,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
         DrawDocumentToolbar(dialogs, loadedSource);
         if (draft.IsFullUltimateReference)
-            ImGui.TextWrapped("完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘，不可預備播放。");
+            ImGui.TextWrapped("完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘。另存新檔後可載入離線演練，不會覆寫原始資料。");
         DrawEditHistory();
         ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);
-        ImGui.BeginDisabled(draft.IsFullUltimateReference);
+        ImGui.BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty));
         if (ImGui.Button("驗證並套用") && Check() && validated is { } plan)
-            status = apply(plan, draft.ToJson()) ? "已套用。請在「時間軸規劃」確認後再預備。" :
+            status = apply(plan, draft.ToJson()) ? (plan.ReferenceOnly ? "已載入另存的時間軸。請在時間軸規劃選擇離線演練。" : "已套用。請在「時間軸規劃」確認後再預備。") :
                 "先停止舊時間軸的執行或預備，再套用。原時間軸未變。";
         ImGui.EndDisabled();
         ImGui.EndDisabled();
@@ -126,7 +126,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + Math.Max(20, style.FramePadding.X * 4);
         var newWidth = ButtonWidth("新建");
         var loadWidth = ButtonWidth("載入");
-        var saveWidth = ButtonWidth("儲存目前");
+        var saveWidth = ButtonWidth("另存新檔");
         var actionsWidth = newWidth + loadWidth + saveWidth + 2 * gap;
         var stateWidth = ImGui.CalcTextSize(fileState).X;
         var stack = width < actionsWidth + stateWidth + 3 * leftInset + 8 * ImGui.GetFontSize();
@@ -179,7 +179,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.HeaderActive));
             try
             {
-                if (ImGui.Button("儲存目前", new Vector2(saveWidth, frame)) && Check())
+                if (ImGui.Button("另存新檔", new Vector2(saveWidth, frame)) && Check())
                     SaveEditorDraftCopy(dialogs);
             }
             finally { ImGui.PopStyleColor(); }
@@ -230,14 +230,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                     savedSnapshot = snapshot;
                     dirty = false;
                     var saved = XaiverTimelineFileOrigin.Capture(path, EncodeDraft(snapshot));
-                    if (RecentDraftId is null && (DraftFileOrigin is null ||
-                        string.Equals(DraftFileOrigin.FullPath, saved.FullPath, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        DraftFileOrigin = saved;
-                        editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
-                    }
+                    RecentDraftId = null;
+                    DraftFileOrigin = saved;
+                    editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
                 }
-                status = "已儲存時間軸 JSON。";
+                status = "已另存新檔；可按「驗證並套用」載入，原始檔不變。";
             }); });
     }
 
@@ -277,7 +274,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
-        if (tab == "七絕內建參考") { DrawUltimateLibrary(); return; }
+        if (tab == "預設時間軸") { DrawUltimateLibrary(); return; }
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
         if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }
         if (tab == "自訂起手")

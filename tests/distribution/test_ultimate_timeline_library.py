@@ -48,7 +48,8 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         plugin = ROOT / 'src' / 'DalamudPlugin'
         editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
         library = (plugin / 'XaiverTimelineEditorPanel.Ultimates.cs').read_text()
-        self.assertIn('if (tab == "七絕內建參考") { DrawUltimateLibrary(); return; }', editor)
+        self.assertIn('"基本設定", "預設時間軸", EditorTab', editor)
+        self.assertIn('if (tab == "預設時間軸") { DrawUltimateLibrary(); return; }', editor)
         self.assertIn('ImGui.Combo("Phase", ref ultimatePhase, phases, phases.Length)', library)
         self.assertIn('XaiverUltimateTimelines.EditablePhaseAnchorIndex(draft, encounter, ultimatePhase)', library)
         self.assertIn('if (!sameEncounter)', library)
@@ -67,7 +68,7 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         source = (engine / 'XaiverUltimateTimelines.cs').read_text()
         self.assertIn('Reset(XaiverUltimateTimelines.CreateFullDraft(encounter))', library)
         self.assertIn('anchor["IsPhaseAnchor"] = true', source)
-        self.assertIn('BeginDisabled(draft.IsFullUltimateReference)', editor)
+        self.assertIn('BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty))', editor)
         self.assertIn('!ReferenceOnly && (CueCount > 0 || ExecutesOpener)', (engine / 'XaiverTimelinePlan.cs').read_text())
 
 

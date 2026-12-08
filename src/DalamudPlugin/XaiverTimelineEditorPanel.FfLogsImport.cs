@@ -3,6 +3,7 @@ using System.Linq;
 using System.IO;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ImGuiFileDialog;
 using XaiverRotation.Engine;
@@ -12,6 +13,8 @@ namespace Xaiver.Dalamud;
 internal sealed partial class XaiverTimelineEditorPanel
 {
     private string ffLogsJson = "";
+    private string ffLogsLink = "";
+    private Task<XaiverFfLogsTimelineImport.Report>? ffLogsFetch;
     private string? ffLogsError;
     private XaiverFfLogsTimelineImport.Report? ffLogsReport;
     private XaiverFfLogsTimelineImport.Preview? ffLogsPreview;
@@ -21,31 +24,57 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawFfLogsImport(FileDialogManager dialogs)
     {
-        ImGui.TextWrapped("開啟參考編輯器儲存的戰鬥紀錄檔，或貼上 FF Logs JSON。只讀現有技能時間，不直接連線戰報。技能 ID 和時間可在匯入後編輯；這裡不會開啟自動起手。");
-        ImGui.TextDisabled("不連線、不接收金鑰，也不支援直接貼戰報網址。");
-        if (ImGui.InputTextMultiline("##XaiverFfLogsJson", ref ffLogsJson, XaiverTimelinePlan.MaxJsonChars + 1,
-                new Vector2(-1, Math.Clamp(ImGui.GetContentRegionAvail().Y * .42f, 90f, 210f))))
+        ImGui.TextWrapped("貼上 FF Logs 單場戰報網址，讀取公開戰鬥紀錄；匯入後可編輯技能提示及時間。");
+        ImGui.BeginDisabled(ffLogsFetch is not null || jsonEdited);
+        ImGui.InputText("戰報網址", ref ffLogsLink, 1024);
+        if (ImGui.Button("讀取戰報網址"))
+        {
             ClearFfLogsPreview();
-        if (ImGui.Button("讀取貼上的事件")) ReadFfLogsInput(ffLogsJson);
-        ImGui.SameLine();
-        if (ImGui.Button("開啟 FF Logs／PR 紀錄檔"))
-            dialogs.OpenFileDialog("選擇 FF Logs 或 PR 戰鬥紀錄", ".json", (accepted, path) =>
+            var requestedLink = ffLogsLink;
+            ffLogsFetch = Task.Run(() => XaiverFfLogsPublicClient.ReadAsync(requestedLink));
+        }
+        ImGui.EndDisabled();
+        if (ffLogsFetch is { IsCompleted: true } done)
+        {
+            ffLogsFetch = null;
+            try
             {
-                if (!accepted) return;
+                ffLogsReport = done.GetAwaiter().GetResult();
+                var selected = ffLogsReport.Fights.Single();
+                ffLogsFightId = selected.Id;
+                ffLogsActors = XaiverFfLogsTimelineImport.ActorsFor(ffLogsReport, selected);
+            }
+            catch (FormatException ex) { ffLogsError = ex.Message; }
+            catch (Exception) { ffLogsError = "無法取得 FF Logs 戰報，請確認授權或網路連線。"; }
+        }
+        if (ffLogsFetch is not null) { ImGui.TextDisabled("正在讀取戰報…"); return; }
+        ImGui.TextDisabled("首次設定 API 授權；不儲存或顯示金鑰。僅讀取技能提示，不執行技能。");
+        if (ImGui.CollapsingHeader("離線匯入備用"))
+        {
+            if (ImGui.InputTextMultiline("##XaiverFfLogsJson", ref ffLogsJson, XaiverTimelinePlan.MaxJsonChars + 1,
+                    new Vector2(-1, Math.Clamp(ImGui.GetContentRegionAvail().Y * .42f, 90f, 210f))))
                 ClearFfLogsPreview();
-                try
+            if (ImGui.Button("讀取貼上的事件")) ReadFfLogsInput(ffLogsJson);
+            ImGui.SameLine();
+            if (ImGui.Button("開啟 FF Logs／PR 紀錄檔"))
+                dialogs.OpenFileDialog("選擇 FF Logs 或 PR 戰鬥紀錄", ".json", (accepted, path) =>
                 {
-                    if (jsonEdited) throw new FormatException("請先套用或捨棄進階 JSON 的修改。");
-                    if (new FileInfo(path).Length > XaiverTimelinePlan.MaxJsonChars * 4L + 3L)
-                        throw new FormatException("紀錄檔過大，請縮小範圍後再匯入。");
-                    ffLogsJson = "";
-                    ReadFfLogsInput(File.ReadAllText(path));
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
-                {
-                    ffLogsError = ex is FormatException ? ex.Message : "無法讀取所選的紀錄檔。";
-                }
-            });
+                    if (!accepted) return;
+                    ClearFfLogsPreview();
+                    try
+                    {
+                        if (jsonEdited) throw new FormatException("請先套用或捨棄進階 JSON 的修改。");
+                        if (new FileInfo(path).Length > XaiverTimelinePlan.MaxJsonChars * 4L + 3L)
+                            throw new FormatException("紀錄檔過大，請縮小範圍後再匯入。");
+                        ffLogsJson = "";
+                        ReadFfLogsInput(File.ReadAllText(path));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+                    {
+                        ffLogsError = ex is FormatException ? ex.Message : "無法讀取所選的紀錄檔。";
+                    }
+                });
+        }
         if (ffLogsError is not null) ActionTimelineWindow.DrawCueText(ffLogsError);
         if (ffLogsReport is not { } report) return;
 
@@ -113,7 +142,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             finally { ImGui.EndTable(); }
         }
-        if (ImGui.Button("轉成可編輯時間軸…")) ImGui.OpenPopup("確認取代編輯器草稿##FfLogs");
+        if (!jsonEdited && ImGui.Button("轉成可編輯時間軸…")) ImGui.OpenPopup("確認取代編輯器草稿##FfLogs");
         if (!ImGui.BeginPopupModal("確認取代編輯器草稿##FfLogs", ImGuiWindowFlags.AlwaysAutoResize)) return;
         try
         {

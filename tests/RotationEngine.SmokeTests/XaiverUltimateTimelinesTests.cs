@@ -53,6 +53,9 @@ internal static class XaiverUltimateTimelinesTests
                 !XaiverTimelineDraft.Flag(anchors[^1], "IsEndAnchor") ||
                 XaiverTimelineDraft.Seconds(anchors[^1], "Time") >= 3600)
                 throw new Exception($"{raid.Name}: expected one inert complete PTL with per-phase anchors.");
+            var rehearsal = plan.ReferenceRehearsal();
+            if (rehearsal.Count != plan.CueCount || rehearsal.Any(c => c.ActionId != 0) || rehearsal[^1].At <= rehearsal[0].At)
+                throw new Exception("Reference rehearsal must preserve nominal cue times without dispatch.");
             var playback = new XaiverTimelinePlayback();
             playback.Load(plan);
             if (playback.Arm(new(1, 19, raid.Territory), alreadyInCombat: false))
