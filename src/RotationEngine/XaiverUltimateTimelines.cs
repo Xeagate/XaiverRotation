@@ -211,6 +211,94 @@ public static partial class XaiverUltimateTimelines
         return draft;
     }
 
+    /// <summary>Copy only explicitly scheduled player skill cues for one Phase into a
+    /// separately scoped, read-only sync test. Never treat compressed boss-reference offsets
+    /// or jump/branch rules as an executable full encounter.</summary>
+    public static XaiverTimelineDraft CreatePhaseSyncTest(XaiverTimelineDraft source, int anchorIndex, uint job)
+    {
+        if (!source.IsFullUltimateReference || XaiverRoleLab.Find(job).Row == 0 ||
+            source.Root["Anchors"] is not JsonArray anchors || anchorIndex < 0 || anchorIndex + 1 >= anchors.Count ||
+            anchors[anchorIndex] is not JsonObject phase || !XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor") ||
+            !XaiverTimelineDraft.Enabled(phase) || source.Root["Entries"] is not JsonArray oldEntries)
+            throw new FormatException("請選擇有效的完整絕本 Phase 與戰鬥職業。");
+        var meta = source.Root["Meta"] as JsonObject;
+        if (!uint.TryParse(XaiverTimelineDraft.Text(meta, "TerritoryId"), out var territory) ||
+            !Encounters.Any(e => e.Territory == territory))
+            throw new FormatException("找不到這個 Phase 的絕本區域。");
+        var sync = phase["Sync"] as JsonObject;
+        var type = XaiverTimelineDraft.Text(sync, "Type");
+        var start = XaiverTimelineDraft.Seconds(phase, "Time");
+        // Require positive evidence for later phases rather than using the reference clock.
+        bool inCombat = anchorIndex == 0 && start == 0 && type.Equals("InCombat", StringComparison.OrdinalIgnoreCase);
+        bool castStart = type.Equals("CastStart", StringComparison.OrdinalIgnoreCase);
+        if (!inCombat && !castStart)
+            throw new FormatException("非開場 Phase 請先在錨點屬性設定開始讀條與正確技能 ID。");
+
+        var test = XaiverTimelineDraft.NewPtl();
+        test.Root["Meta"]!["Name"] = $"{XaiverTimelineDraft.Text(meta, "Name")}｜{XaiverTimelineDraft.Text(phase, "Name")} 實戰提示測試";
+        test.Root["Meta"]!["JobId"] = job;
+        test.Root["Meta"]!["TerritoryId"] = territory;
+        var first = XaiverTimelineDraft.NewAnchor("進入戰鬥", 0, "InCombat");
+        var testAnchor = first;
+        var testAnchors = new JsonArray(first);
+        if (castStart)
+        {
+            testAnchor = XaiverTimelineDraft.NewAnchor(XaiverTimelineDraft.Text(phase, "Name"), 1, "CastStart");
+            var rule = new JsonObject { ["Type"] = "CastStart" };
+            // Carry only explicitly selected identity, not a source jump or bounded
+            // window based on the synthetic reference clock.
+            foreach (var key in new[] { "ActionId", "Regex", "NpcNameId" })
+                if (sync?[key] is { } value) rule[key] = value.DeepClone();
+            if (!rule.ContainsKey("ActionId") && !rule.ContainsKey("Regex") && sync?["Params"] is JsonObject parameters)
+                foreach (var key in new[] { "ActionId", "Regex", "NpcNameId" })
+                    if (parameters[key] is { } value) rule[key] = value.DeepClone();
+            testAnchor["Sync"] = rule;
+            testAnchors.Add(testAnchor);
+        }
+        var entries = new JsonArray();
+        var max = 0d;
+        foreach (var entry in oldEntries.OfType<JsonObject>())
+        {
+            if (!XaiverTimelineDraft.Enabled(entry) ||
+                !XaiverTimelineDraft.SameGuid(XaiverTimelineDraft.Text(entry, "StartAnchorGuid"), XaiverTimelineDraft.Text(phase, "Guid")) ||
+                (entry["EntryGroup"] ?? entry["EntryGroupDef"]) is not JsonObject group ||
+                !XaiverTimelineDraft.Enabled(group) ||
+                group["Actions"] is not JsonArray actions) continue;
+            // Only typed direct user skills for this job. Do not include a boss's
+            // action, legacy settings or other job actions as a player schedule.
+            var selected = new JsonArray();
+            foreach (var action in actions.OfType<JsonObject>())
+            {
+                if (!XaiverTimelineDraft.Enabled(action) ||
+                    XaiverTimelineDraft.Text(action, "Type").ToLowerInvariant() is not ("forceskill" or "queueskill" or "enqueueskill") ||
+                    !uint.TryParse(XaiverTimelineDraft.Text(action, "JobId"), out var owner) || owner != job ||
+                    !uint.TryParse(XaiverTimelineDraft.Text(action, "ActionId"), out var id) || id == 0) continue;
+                selected.Add(action.DeepClone());
+            }
+            if (selected.Count == 0) continue;
+            var offset = XaiverTimelineDraft.Seconds(entry, "Offset");
+            if (!double.IsFinite(offset) || offset < 0 || offset >= 3597)
+                throw new FormatException("技能偏移時間無效，請先修正。");
+            max = Math.Max(max, offset);
+            entries.Add(new JsonObject
+            {
+                ["Guid"] = Guid.NewGuid().ToString(), ["Name"] = XaiverTimelineDraft.Text(entry, "Name"),
+                ["StartAnchorGuid"] = XaiverTimelineDraft.Text(testAnchor, "Guid"), ["Offset"] = offset,
+                ["EntryGroup"] = new JsonObject { ["Type"] = "action", ["Actions"] = selected },
+            });
+        }
+        if (entries.Count == 0) throw new FormatException("所選 Phase 尚無目前職業的直接技能項目。請先新增技能並確認時間偏移。");
+        var end = XaiverTimelineDraft.NewAnchor("結束", (castStart ? 1 : 0) + max + 2, "None");
+        end["IsEndAnchor"] = true;
+        testAnchors.Add(end);
+        test.Root["Anchors"] = testAnchors;
+        test.Root["Entries"] = entries;
+        var plan = test.Validate();
+        if (!plan.CanArm || plan.ExecutesOpener || plan.Preview.Any(cue => cue.ActionId == 0))
+            throw new FormatException("測試副本驗證失敗，原時間軸未更動。");
+        return test;
+    }
+
     private static decimal BoundaryGap(decimal? before, decimal? after)
     {
         var difference = after - before;

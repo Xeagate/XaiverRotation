@@ -711,7 +711,23 @@ internal sealed partial class XaiverTimelineEditorPanel
             DrawAnchorProperties(anchors, entries);
         if (draft.IsFullUltimateReference && At(anchors, anchorIndex) is { } phase &&
             XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor"))
+        {
             DrawUltimateBossTrack(phase);
+            ImGui.TextWrapped("實戰提示測試：先另存目前完整時間軸，確認 Phase 技能偏移。非開場 Phase 須在錨點屬性指定實際開始讀條的技能 ID；僅複製目前職業已安排的技能，不播放整套副本參考刻度。");
+            var testJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+            ImGui.BeginDisabled(dirty || DraftFileOrigin is null || testJob == 0);
+            var makeTest = ImGui.Button("建立此 Phase 實戰提示測試副本");
+            ImGui.EndDisabled();
+            if (makeTest)
+            {
+                Attempt(() =>
+                {
+                    Reset(XaiverUltimateTimelines.CreatePhaseSyncTest(draft, anchorIndex, testJob));
+                    status = "已建立獨立提示測試草稿；原時間軸仍保留。驗證並套用後，到時間軸規劃預備下一場戰鬥，不會自動施放技能。";
+                });
+                return;
+            }
+        }
 
         DrawRegionTools(anchors, entries);
         if (ImGui.GetContentRegionAvail().X < 1040)

@@ -155,7 +155,7 @@ public sealed class XaiverTimelineDraft
             throw new ArgumentException("請選擇有效的職業與 PvE 技能。");
         return new JsonObject
         {
-            ["Type"] = "enqueueskill", ["ActionId"] = actionId,
+            ["Type"] = "queueskill", ["ActionId"] = actionId,
             ["Name"] = name.Trim(), ["JobId"] = job,
         };
     }

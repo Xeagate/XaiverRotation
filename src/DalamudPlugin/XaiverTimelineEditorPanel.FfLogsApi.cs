@@ -10,7 +10,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 {
     private const string FfApiPopup = "FFLogs API 設定##XaiverFfLogsApi";
     private string ffApiId = "", ffApiSecret = "", ffApiStatus = "";
-    private bool ffApiSaved, ffApiOk, ffApiForgetConfirm, ffApiSaving;
+    private bool ffApiSaved, ffApiOk, ffApiForgetConfirm, ffApiSaving, ffApiPopupWasOpen;
     private Task<XaiverFfLogsPublicClient.Quota>? ffApiTest;
     private XaiverFfLogsPublicClient.Quota? ffApiQuota;
     private DateTimeOffset ffApiChecked;
@@ -26,6 +26,13 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void OpenFfLogsApi()
     {
+        // A non-modal popup can be dismissed while the network test is running.
+        // Reopen it without resetting the running operation or its status.
+        if (ffApiTest is not null)
+        {
+            ImGui.OpenPopup(FfApiPopup);
+            return;
+        }
         ffApiId = ffApiSecret = ffApiStatus = "";
         ffApiForgetConfirm = ffApiOk = false;
         ffApiQuota = null;
@@ -52,7 +59,21 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void DrawFfLogsApi()
     {
         ImGui.SetNextWindowSize(new Vector2(510, 0), ImGuiCond.Appearing);
-        if (!ImGui.BeginPopupModal(FfApiPopup, ImGuiWindowFlags.AlwaysAutoResize)) return;
+        // Do not dim the whole game viewport. ImGui modal dimming inherits the
+        // host theme's overlay color, which can be a bright wash.
+        if (!ImGui.BeginPopup(FfApiPopup, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            if (ffApiPopupWasOpen)
+            {
+                ffApiId = ffApiSecret = "";
+                ffApiForgetConfirm = false;
+                ffApiPopupWasOpen = false;
+            }
+            return;
+        }
+        ffApiPopupWasOpen = true;
+        ImGui.TextUnformatted("FFLogs API 設定");
+        ImGui.Separator();
         try
         {
             if (ffApiTest is { IsCompleted: true } finished)

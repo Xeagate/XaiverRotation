@@ -30,6 +30,8 @@ class FfLogsTimelineWiring(unittest.TestCase):
         self.assertIn('CredReadW', vault)
         self.assertNotIn('File.WriteAllText', vault)
         self.assertIn('刷新額度', settings)
+        self.assertIn("ImGui.BeginPopup(FfApiPopup", settings)
+        self.assertNotIn("ImGui.BeginPopupModal(FfApiPopup", settings)
 
 
 if __name__ == "__main__":

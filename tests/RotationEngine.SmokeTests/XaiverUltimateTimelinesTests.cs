@@ -125,6 +125,25 @@ internal static class XaiverUltimateTimelinesTests
             XaiverUltimateTimelines.DutyLevel(1122) != 90 || XaiverUltimateTimelines.DutyLevel(1363) != 100 ||
             XaiverUltimateTimelines.DutyLevel(0) != 0)
             throw new Exception("Planned skills must retain IDs, labels and phase offsets without arming the combined reference.");
+        secondPhase["Sync"] = new JsonObject { ["Type"] = "CastStart", ["ActionId"] = 100, ["NpcNameId"] = 200 };
+        var originalText = scheduled.ToJson();
+        var syncDraft = XaiverUltimateTimelines.CreatePhaseSyncTest(scheduled, 1, 37);
+        var testPlan = syncDraft.Validate();
+        if (scheduled.ToJson() != originalText || testPlan.ReferenceOnly || !testPlan.CanArm || testPlan.ExecutesOpener ||
+            testPlan.Job != 37 || testPlan.Territory != 733 || testPlan.CueCount != 1 ||
+            testPlan.Evaluate(50_000, []).Count != 0 ||
+            testPlan.Evaluate(50_000, [new(100, 20_000, 1, 201)]).Count != 0 ||
+            testPlan.Evaluate(23_499, [new(100, 20_000, 1, 200)]).Count != 0 ||
+            testPlan.Evaluate(23_500, [new(100, 20_000, 1, 200)]).Single().ActionId != 16138)
+            throw new Exception("Phase test must preserve the original, wait for observed identity and copy only the chosen job.");
+        secondPhase["Sync"] = new JsonObject { ["Type"] = "None" };
+        try
+        {
+            _ = XaiverUltimateTimelines.CreatePhaseSyncTest(scheduled, 1, 37);
+            throw new Exception("Unverified phase may not use nominal reference time.");
+        }
+        catch (FormatException) { }
+
         try
         {
             _ = XaiverTimelineDraft.NewSkillHint(37, 0, "非法 ID");
