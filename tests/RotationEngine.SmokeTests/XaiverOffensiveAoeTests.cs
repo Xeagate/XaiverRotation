@@ -35,6 +35,23 @@ internal static class XaiverOffensiveAoeTests
             Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, enemies.AsSpan(0, 2),
                 paladinRotation: true), "No other action gets the Paladin exception");
 
+        for (var count = 0; count <= 3; count++)
+        {
+            Expect(XaiverOffensiveAoePolicy.Allows(16159, Vector2.Zero, null, enemies.AsSpan(0, count)) == (count == 3),
+                "Bow Shock outside the GNB rotation keeps the usual eligibility rule");
+            Expect(XaiverOffensiveAoePolicy.Allows(16159, Vector2.Zero, null, enemies.AsSpan(0, count),
+                gunbreakerRotation: true) == (count > 0), "Gunbreaker can weave Bow Shock with one or more engaged hits");
+        }
+        Expect(XaiverOffensiveAoePolicy.Allows(16159, Vector2.Zero, null, [new(1, new(7, 0), 2)],
+            gunbreakerRotation: true), "Bow Shock can reach the hitbox edge of a large enemy");
+        Expect(!XaiverOffensiveAoePolicy.Allows(16159, Vector2.Zero, null, [new(1, new(7.01f, 0), 2)],
+            gunbreakerRotation: true), "Bow Shock must not fire beyond its radius");
+        Expect(!XaiverOffensiveAoePolicy.Allows(16159, Vector2.Zero, null, [new(0, new(1, 0))],
+            gunbreakerRotation: true), "An unverified enemy does not count");
+        foreach (var row in new uint[] { 23, 16141, 16149, 16163, 36936 })
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, enemies.AsSpan(0, 2),
+                gunbreakerRotation: true), "Bow Shock is the only skill with the Gunbreaker exception.");
+
         XaiverAoeEnemy[] duplicates = [enemies[0], enemies[1], enemies[0]];
         Expect(!XaiverOffensiveAoePolicy.Allows(41, Vector2.Zero, aim, duplicates), "distinct IDs");
         XaiverAoeEnemy[] outsideLine = [enemies[0], enemies[1], new(4, new(3, 2.01f))];

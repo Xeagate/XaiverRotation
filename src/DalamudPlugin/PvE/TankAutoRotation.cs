@@ -115,7 +115,9 @@ internal sealed class TankAutoRotation : IRotation
         // Use the same scoped footprint rule for candidates and native submission. Timeline is not in this scope.
         using var paladinAoe = job == XaiverTankJob.Paladin
             ? XaiverOffensiveAoeGuard.Begin(actor, target, paladinRotation: true)
-            : (XaiverOffensiveAoeGuard.Scope?)null;
+            : job == XaiverTankJob.Gunbreaker
+                ? XaiverOffensiveAoeGuard.Begin(actor, target, gunbreakerRotation: true)
+                : (XaiverOffensiveAoeGuard.Scope?)null;
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         var stationary = job != XaiverTankJob.Paladin ||
@@ -634,10 +636,10 @@ internal sealed class TankAutoRotation : IRotation
                         actor.Level, gauge, refill.IsValid || willRefillInBurst, generatorNext);
                     var holdGunbreakerDamage = canStartNoMercy && !delayNoMercy &&
                         XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, burst, noMercyCooldown);
+                    var bowShock = actor.Level >= 62 && !holdGunbreakerDamage ? Ready("Bow Shock", Self) : default;
                     if (TryOffGcd(m,
                         refill, burst || delayNoMercy || !canStartNoMercy ? default : noMercyReady,
-                        holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget),
-                        holdGunbreakerDamage ? default : Ready("Bow Shock", Self))) return;
+                        bowShock, holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget))) return;
                 }
                 break;
         }

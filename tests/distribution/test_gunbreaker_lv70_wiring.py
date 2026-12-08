@@ -24,3 +24,13 @@ class GunbreakerLevel70WiringTests(unittest.TestCase):
             'burst || delayNoMercy || !canStartNoMercy ? default',
         ):
             self.assertIn(fragment, gunbreaker)
+
+
+    def test_bow_shock_weave_uses_engaged_enemy_exception_only_for_gunbreaker(self):
+        tank = (PLUGIN / "PvE/TankAutoRotation.cs").read_text()
+        guard = (PLUGIN / "PvE/XaiverOffensiveAoeGuard.cs").read_text()
+        self.assertIn("gunbreakerRotation: true", tank)
+        self.assertIn("gunbreakerRotation && actor.ClassJob.RowId == 37", guard)
+        self.assertIn("XaiverTargetSelector.CanContinueAuto(actor, enemy)", guard)
+        self.assertIn('actor.Level >= 62 && !holdGunbreakerDamage ? Ready("Bow Shock", Self)', tank)
+        self.assertIn('bowShock, holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone"', tank)

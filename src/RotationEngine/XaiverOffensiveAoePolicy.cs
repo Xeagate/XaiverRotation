@@ -4,13 +4,14 @@ namespace XaiverRotation.Engine;
 
 public enum XaiverAoeShape { Unverified, SelfCircle, TargetCircle, Cone, Line }
 public readonly record struct XaiverAoeFootprint(XaiverAoeShape Shape, float Reach, float Width = 0);
-public readonly record struct XaiverAoeEnemy(ulong Id, Vector2 Center);
+public readonly record struct XaiverAoeEnemy(ulong Id, Vector2 Center, float HitboxRadius = 0);
 
 /// <summary>Dedicated AoE attack alternatives, not single-target rotations with incidental splash.</summary>
 public static class XaiverOffensiveAoePolicy
 {
     public const int MinimumTargets = 3;
     private const uint CircleOfScorn = 23;
+    private const uint BowShock = 16159;
 
     // PvE Action sheet geometry. Unknown centers (e.g. existing ground effects) fail closed.
     // Use centers with a conservative 90-degree cone; do not guess how native hitbox edges clip.
@@ -43,7 +44,7 @@ public static class XaiverOffensiveAoePolicy
         16149 => new(XaiverAoeShape.SelfCircle, 5, 0), // Demon Slaughter
         16163 => new(XaiverAoeShape.SelfCircle, 5, 0), // Fated Circle
         36936 => new(XaiverAoeShape.SelfCircle, 5, 0), // Fated Brand
-        16159 => new(XaiverAoeShape.SelfCircle, 5, 0), // Bow Shock
+        BowShock => new(XaiverAoeShape.SelfCircle, 5, 0),
         // MNK
         62 => new(XaiverAoeShape.SelfCircle, 5, 0), // Arm of the Destroyer
         70 => new(XaiverAoeShape.SelfCircle, 5, 0), // Rockbreaker
@@ -187,19 +188,24 @@ public static class XaiverOffensiveAoePolicy
         level >= 26 && allows(7483) && (level < 35 || allows(7484));
 
     public static bool Allows(uint row, Vector2 actor, Vector2? aim, ReadOnlySpan<XaiverAoeEnemy> enemies,
-        bool paladinRotation = false)
+        bool paladinRotation = false, bool gunbreakerRotation = false)
     {
         var footprint = Footprint(row);
         if (footprint is null) return true;
 
-        // Only the Paladin rotation may weave Circle of Scorn on a single engaged enemy.
-        var minimum = paladinRotation && row == CircleOfScorn ? 1 : MinimumTargets;
+        // These independent damage weaves are also intended as single-target actions.
+        // Dedicated AoE weapon skills, Fated Brand and timeline actions keep the normal rule.
+        var bowWeave = gunbreakerRotation && row == BowShock;
+        var minimum = (paladinRotation && row == CircleOfScorn) || bowWeave ? 1 : MinimumTargets;
         Span<ulong> ids = stackalloc ulong[MinimumTargets];
         var found = 0;
         foreach (var enemy in enemies)
         {
-            if (enemy.Id == 0 || ids[..found].Contains(enemy.Id) ||
-                !Hits(footprint.Value, actor, aim, enemy.Center))
+            var shape = footprint.Value;
+            // Bow Shock is centered on the player and can hit the edge of a large boss.
+            if (bowWeave && float.IsFinite(enemy.HitboxRadius) && enemy.HitboxRadius is > 0 and <= 100)
+                shape = shape with { Reach = shape.Reach + enemy.HitboxRadius };
+            if (enemy.Id == 0 || ids[..found].Contains(enemy.Id) || !Hits(shape, actor, aim, enemy.Center))
                 continue;
             ids[found++] = enemy.Id;
             if (found == minimum) return true;

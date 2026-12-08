@@ -51,7 +51,7 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn("var alignMagicBurst = align60 &&", TANK)
         self.assertIn('EnabledCooldown("Inner Release")', TANK)
         self.assertIn('EnabledCooldown("Delirium")', TANK)
-        self.assertIn('holdGunbreakerDamage ? default : Ready("Bow Shock", Self)', TANK)
+        self.assertIn('actor.Level >= 62 && !holdGunbreakerDamage ? Ready("Bow Shock", Self)', TANK)
 
     def test_paladin_range_options_gate_only_fallback(self):
         helper = TANK.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
