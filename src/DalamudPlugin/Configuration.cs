@@ -40,7 +40,12 @@ public sealed class Configuration : IPluginConfiguration
             ? 40 : AppearanceDensity;
     public uint AppearanceAccent { get; set; }
 
-    public XaiverPaladinRangedOptions PaladinRangedOptions { get; set; } = XaiverPaladinRangedOptions.Defaults;
+    private XaiverPaladinRangedOptions paladinRangedOptions = XaiverPaladinRangedOptions.Defaults;
+    public XaiverPaladinRangedOptions PaladinRangedOptions
+    {
+        get => paladinRangedOptions;
+        set => paladinRangedOptions = XaiverPaladinRangedPolicy.Normalize(value);
+    }
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;

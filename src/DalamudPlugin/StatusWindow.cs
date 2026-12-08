@@ -137,7 +137,7 @@ internal sealed class StatusWindow : Window
                 ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
                 if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
-                if (ImGui.Button("BossMod AI", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
+                if (ImGui.Button("BossModReborn##XaiverBossModLauncher", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("開啟 BossMod Reborn 繁中控制窗，可調整雷達、提示、移動與身位。");
                 DrawSidebarFooter();
             }

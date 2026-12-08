@@ -247,8 +247,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
             AddSkills("絕對統治", "允許安魂祈禱／絕對統治；停用時也不會自動送出由這一技能家族接續的榮耀之劍。", 7383, 36921);
-            AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "允許聖靈作為遠距離備援，不影響正常循環的聖靈。僅對已交戰目標使用，需詠唱時須站定。");
-            AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "允許投盾作為遠距離備援；仍須是已交戰且在範圍內的目標，不會自動開怪。");
+            AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "聖靈作為遠距離備援，啟用時關閉「遠離投盾」。不影響正常循環的聖靈；需詠唱時須站定。");
+            AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "投盾作為遠距離備援，啟用時關閉「遠離聖靈」。仍須是已交戰且在範圍內的目標。");
             Add("AOE", DrawArea);
         }
         else if (row == Warrior)
@@ -481,7 +481,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Add(label, () => DrawPreference(option, label, description));
         void AddPaladin(XaiverPaladinRangedOptions flag, string label, string help) =>
             AddFlag(flag, label, help, () => configuration.PaladinRangedOptions,
-                value => configuration.PaladinRangedOptions = value, (value, option) => value ^ option);
+                value => configuration.PaladinRangedOptions = value, XaiverPaladinRangedPolicy.Toggle);
         void AddSamurai(XaiverSamuraiQuickOption option, string label, string description) =>
             Add(label, () => DrawSamurai(option, label, description));
         void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false) =>

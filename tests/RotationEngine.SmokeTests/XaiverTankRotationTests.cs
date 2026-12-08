@@ -6,6 +6,21 @@ internal static class XaiverTankRotationTests
 {
     public static void Run()
     {
+        var holy = XaiverPaladinRangedOptions.HolySpirit;
+        var shield = XaiverPaladinRangedOptions.ShieldLob;
+        var none = XaiverPaladinRangedOptions.None;
+        if (XaiverPaladinRangedOptions.Defaults != holy ||
+            XaiverPaladinRangedPolicy.Normalize(holy | shield) != holy ||
+            XaiverPaladinRangedPolicy.Normalize(shield) != shield ||
+            XaiverPaladinRangedPolicy.Normalize(none) != none ||
+            XaiverPaladinRangedPolicy.Toggle(holy, shield) != shield ||
+            XaiverPaladinRangedPolicy.Toggle(shield, holy) != holy ||
+            XaiverPaladinRangedPolicy.Toggle(shield, shield) != none ||
+            XaiverPaladinRangedPolicy.Toggle(holy, holy) != none ||
+            XaiverPaladinRangedPolicy.Toggle(none, holy) != holy ||
+            XaiverPaladinRangedPolicy.Toggle(none, shield) != shield)
+            throw new Exception("Paladin ranged backup must preserve exclusive choices and stable old-save defaults.");
+
         if (!XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(2.6f, 2.5f) ||
             XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(3.1f, 2.5f) ||
             XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(0, 2.5f) ||
