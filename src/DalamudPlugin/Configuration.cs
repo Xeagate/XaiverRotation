@@ -117,6 +117,18 @@ public sealed class Configuration : IPluginConfiguration
     public Dictionary<uint, bool> TrueNorthByJob { get; set; } = new();
 
     public Dictionary<uint, XaiverJobCombatOption> CombatOptionsByJob { get; set; } = new();
+    public Dictionary<uint, bool> TankAlign60ByJob { get; set; } = new();
+
+    internal bool TankAlign60For(uint job) =>
+        XaiverTankBurstPreparation.SixtySecondAlignment(job, TankAlign60ByJob);
+
+    internal void SetTankAlign60For(uint job, bool enabled)
+    {
+        if (!XaiverTankBurstPreparation.SupportsSixtySecondAlignment(job)) return;
+        TankAlign60ByJob ??= new();
+        TankAlign60ByJob[job] = enabled;
+        Save();
+    }
 
     internal XaiverJobCombatOption CombatOptionsFor(uint job) =>
         XaiverJobCombatOptions.Selected(job, CombatOptionsByJob);

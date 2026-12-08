@@ -243,12 +243,14 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
             : "對目前正在讀條且可打斷的敵人使用職業打斷技能。");
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
+        if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
+            Add("60對齊", DrawTankAlignment60);
         if (row == Paladin)
         {
             AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
             AddSkills("絕對統治", "允許安魂祈禱／絕對統治；停用時也不會自動送出由這一技能家族接續的榮耀之劍。", 7383, 36921);
-            AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "聖靈作為遠距離備援，啟用時關閉「遠離投盾」。不影響正常循環的聖靈；需詠唱時須站定。");
             AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "投盾作為遠距離備援，啟用時關閉「遠離聖靈」。仍須是已交戰且在範圍內的目標。");
+            AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "聖靈作為遠距離備援，啟用時關閉「遠離投盾」。不影響正常循環的聖靈；需詠唱時須站定。");
             Add("AOE", DrawArea);
         }
         else if (row == Warrior)
@@ -519,6 +521,17 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個技能所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
+    }
+
+    private void DrawTankAlignment60()
+    {
+        var enabled = configuration.TankAlign60For(row);
+        var help = row == Paladin
+            ? "讓安魂祈禱／絕對統治對齊戰逃反應。關閉時，各自就緒即可使用。"
+            : "60 秒爆發即將就緒時，最多等 3 秒，把可對齊的傷害插技放進爆發。";
+        if (!DrawButton($"tank60-{row}", "60對齊", enabled, !pvp, help)) return;
+        configuration.SetTankAlign60For(row, !enabled);
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
     }
 
     private void DrawMeleeOption(XaiverMeleeQuickOption flag, string label, string description, bool invert)

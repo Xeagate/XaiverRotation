@@ -186,6 +186,7 @@ internal sealed class TankAutoRotation : IRotation
         var single = default(ResolvedAction);
         var group = default(ResolvedAction);
         var choices = new Dictionary<XaiverTankIntent, ResolvedAction>();
+        var align60 = Plugin.TankAlign60For(actor.ClassJob.RowId);
         int gauge = 0, capacity = 100;
         bool free = false, darkArts = false, burst = false;
         bool? cartridgePressure = null;
@@ -320,7 +321,7 @@ internal sealed class TankAutoRotation : IRotation
                     if (follow.IsValid && Submit(m, follow)) return;
                 }
                 var fightOrFlight = rows.GetValueOrDefault("Fight or Flight");
-                var alignMagicBurst = fightOrFlight != 0 && Plugin.AllowsSkill(fightOrFlight);
+                var alignMagicBurst = align60 && fightOrFlight != 0 && Plugin.AllowsSkill(fightOrFlight);
                 var honor = default(ResolvedAction);
                 var honorSeconds = Remaining(BladeOfHonorReadyStatus);
                 if (weave && honorSeconds > 0 &&
@@ -333,7 +334,7 @@ internal sealed class TankAutoRotation : IRotation
                 if (weave)
                 {
                     var requiescat = rows.GetValueOrDefault("Requiescat");
-                    var requiescatSoon = actor.Level is >= 68 and < 72 && toHitbox > 3 &&
+                    var requiescatSoon = align60 && actor.Level is >= 68 and < 72 && toHitbox > 3 &&
                         EnabledCooldown("Requiescat") is >= 0 and <= 3 && UnlockedQuestAction(requiescat);
                     var physicalBurst = XaiverTankBurstPreparation.MayStartSyncedPaladinFightOrFlight(actor.Level,
                         toHitbox, requiescatSoon) ? Ready("Fight or Flight", Self) : default;
@@ -424,8 +425,10 @@ internal sealed class TankAutoRotation : IRotation
                     var orogeny = area && actor.Level >= 86 && Known("Orogeny") && (!upheaval.IsValid ||
                         XaiverTankBurstPreparation.PreferOrogeny(area, CountEngagedSplash(actor, target, actor.Position, 5)))
                         ? Ready("Orogeny", Self) : default;
+                    var holdWarriorDamage = actor.Level >= 70 && canActivateWarriorBurst &&
+                        XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, free, EnabledCooldown("Inner Release"));
                     if (TryOffGcd(m, canActivateWarriorBurst ? Ready("Berserk", Self, burstRanks) : default,
-                        orogeny, upheaval)) return;
+                        holdWarriorDamage ? default : orogeny, holdWarriorDamage ? default : upheaval)) return;
                 }
                 break;
 
@@ -480,6 +483,10 @@ internal sealed class TankAutoRotation : IRotation
                     ? CountEngagedSplash(actor, target, target.Position, 5) : 0;
                 var drain = area && XaiverDarkKnightPolicy.PreferAbyssalDrain(area, splashTargets, carve.IsValid)
                     ? Ready("Abyssal Drain", singleTarget) : default;
+                if (weave && near && actor.Level >= 68 && !bloodWeapon &&
+                    XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, darkBurst || lowDelirium || enhancedDelirium,
+                        EnabledCooldown("Delirium")))
+                    carve = drain = default;
                 // A level-synced character may not have completed the level 70 job quest.
                 // Unknown quest data keeps the normal manual mitigation reserve.
                 var defensiveQuest = weave && actor.Level >= 70 && mp is >= 3000 and < 6000 && !darkArts
@@ -588,14 +595,16 @@ internal sealed class TankAutoRotation : IRotation
                         actor.Level, gauge, refill.IsValid, generatorNext);
                     var canStartNoMercy = XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(
                         actor.Level, toHitbox, area);
+                    var holdGunbreakerDamage = canStartNoMercy && !delayNoMercy &&
+                        XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, burst, EnabledCooldown("No Mercy"));
                     if (TryOffGcd(m, ReadyContinuation(96, GunbreakerReadyToRazeStatus, "Fated Brand", Self),
                         ReadyContinuation(70, GunbreakerReadyToRipStatus, "Jugular Rip", singleTarget),
                         ReadyContinuation(70, GunbreakerReadyToTearStatus, "Abdomen Tear", singleTarget),
                         ReadyContinuation(70, GunbreakerReadyToGougeStatus, "Eye Gouge", singleTarget),
                         ReadyContinuation(86, GunbreakerReadyToBlastStatus, "Hypervelocity", singleTarget),
                         refill, burst || delayNoMercy || !canStartNoMercy ? default : Ready("No Mercy", Self),
-                        RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget),
-                        Ready("Bow Shock", Self))) return;
+                        holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget),
+                        holdGunbreakerDamage ? default : Ready("Bow Shock", Self))) return;
                 }
                 break;
         }

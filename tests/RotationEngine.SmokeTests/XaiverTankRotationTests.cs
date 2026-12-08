@@ -6,6 +6,23 @@ internal static class XaiverTankRotationTests
 {
     public static void Run()
     {
+        Dictionary<uint, bool> align = new() { [19] = false, [21] = true, [37] = true, [34] = true };
+        if (!XaiverTankBurstPreparation.SixtySecondAlignment(19, null) ||
+            XaiverTankBurstPreparation.SixtySecondAlignment(19, align) ||
+            !XaiverTankBurstPreparation.SixtySecondAlignment(21, align) ||
+            !XaiverTankBurstPreparation.SixtySecondAlignment(37, align) ||
+            !XaiverTankBurstPreparation.SupportsSixtySecondAlignment(32) ||
+            XaiverTankBurstPreparation.SixtySecondAlignment(32, align) ||
+            XaiverTankBurstPreparation.SixtySecondAlignment(34, align))
+            throw new Exception("60s alignment is stored per tank, keeping existing Paladin behavior on migrated saves.");
+        if (!XaiverTankBurstPreparation.HoldForSixtySecondBurst(true, false, 2.9f) ||
+            XaiverTankBurstPreparation.HoldForSixtySecondBurst(false, false, 2.9f) ||
+            XaiverTankBurstPreparation.HoldForSixtySecondBurst(true, true, 2.9f) ||
+            XaiverTankBurstPreparation.HoldForSixtySecondBurst(true, false, 0) ||
+            XaiverTankBurstPreparation.HoldForSixtySecondBurst(true, false, 3.1f) ||
+            XaiverTankBurstPreparation.HoldForSixtySecondBurst(true, false, float.PositiveInfinity))
+            throw new Exception("Only a known upcoming burst within three seconds holds damage weaves.");
+
         var holy = XaiverPaladinRangedOptions.HolySpirit;
         var shield = XaiverPaladinRangedOptions.ShieldLob;
         var none = XaiverPaladinRangedOptions.None;

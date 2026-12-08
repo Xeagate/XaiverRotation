@@ -2,6 +2,15 @@ namespace XaiverRotation.Engine;
 
 public static class XaiverTankBurstPreparation
 {
+    public static bool SupportsSixtySecondAlignment(uint job) => job is 19 or 21 or 32 or 37;
+
+    public static bool SixtySecondAlignment(uint job, IReadOnlyDictionary<uint, bool>? saved) =>
+        SupportsSixtySecondAlignment(job) &&
+        (saved is not null && saved.TryGetValue(job, out var enabled) ? enabled : job == 19);
+
+    public static bool HoldForSixtySecondBurst(bool align, bool burstActive, float cooldown) =>
+        align && !burstActive && float.IsFinite(cooldown) && cooldown is > 0 and <= 3;
+
     public static bool MaySpendInfuriate(int gauge, int charges, int maxCharges,
         bool nascentChaos, bool innerRelease, bool berserk, bool surgingTempest)
         => gauge is >= 0 and <= 50 && charges > 0 && maxCharges > 0 && charges <= maxCharges &&
