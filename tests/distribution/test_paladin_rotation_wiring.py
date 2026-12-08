@@ -13,7 +13,7 @@ class PaladinRotationWiringTests(unittest.TestCase):
         self.assertIn('near ? Ready("Circle of Scorn", Self)', PALADIN)
         helper = SOURCE.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
         self.assertIn("TryPaladinRangedFiller()", PALADIN)
-        self.assertIn('var holy = Ready("Holy Spirit", singleTarget);', helper)
+        self.assertIn('? Ready("Holy Spirit", singleTarget) : default;', helper)
         self.assertIn("MayCastRangedHolySpirit(actor.Level, engaged, toHitbox", helper)
         self.assertIn("GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy)", helper)
         self.assertIn("var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;", helper)

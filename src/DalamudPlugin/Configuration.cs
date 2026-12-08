@@ -36,6 +36,7 @@ public sealed class Configuration : IPluginConfiguration
     public int AppearanceDensity { get; set; } = XaiverSurfaceStyle.DefaultDensityPercent;
     public uint AppearanceAccent { get; set; }
 
+    public XaiverPaladinRangedOptions PaladinRangedOptions { get; set; } = XaiverPaladinRangedOptions.Defaults;
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;

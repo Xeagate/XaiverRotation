@@ -1,0 +1,59 @@
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+PLUGIN = ROOT / "src/DalamudPlugin"
+OVERLAY = (PLUGIN / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+TANK = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
+PINS = (ROOT / "src/RotationEngine/PvE/XaiverPveActionIdentity.cs").read_text(encoding="utf-8")
+
+
+def job_controls(job):
+    return OVERLAY.split(f"(row == {job})\n", 1)[1].split("else if", 1)[0]
+
+
+class TankOverlayControlsTests(unittest.TestCase):
+    def test_switches_use_exact_native_pve_action_rows(self):
+        expected = {
+            "Paladin": [[20], [7383, 36921]],
+            "Warrior": [[46], [7387], [36925], [3549], [38, 7389], [52]],
+            "DarkKnight": [
+                [3624], [7392], [3641], [7391], [16472], [36932], [3625, 7390],
+                [16466, 16469], [16467, 16470], [25757], [3643], [3639], [25755],
+            ],
+        }
+        for job, rows in expected.items():
+            branch = job_controls(job)
+            bindings = [
+                [int(row) for row in match[1].split(", ")]
+                for match in re.finditer(r'AddSkills\("[^"]+", "[^"]+", (\d+(?:, \d+)*)\);', branch)
+            ]
+            self.assertEqual(rows, bindings, job)
+            names = {
+                int(row): action
+                for row, action in re.findall(r'\[(\d+)\] = \(\d+, \d+, false, "([^"]+)"\)', PINS)
+            }
+            for group in bindings:
+                for row in group:
+                    self.assertIn(f'"{names[row]}"', TANK)
+            self.assertIn('Add("AOE", DrawArea)', branch)
+        self.assertIn('DrawArea("單體", single: true)', job_controls("DarkKnight"))
+
+    def test_paladin_range_options_gate_only_fallback(self):
+        helper = TANK.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
+        self.assertRegex(helper, r'HasFlag\(XaiverPaladinRangedOptions.HolySpirit\)\s*\? Ready\("Holy Spirit"')
+        self.assertRegex(helper, r'HasFlag\(XaiverPaladinRangedOptions.ShieldLob\)\s*&&\s*XaiverTankBurstPreparation.MayUseRangedAnchor')
+        self.assertIn('Add(XaiverTankIntent.HolySpirit, "Holy Spirit", singleTarget)', TANK)
+        self.assertEqual(1, TANK.count("Plugin.PaladinRangedOptions"))
+        self.assertIn("= XaiverPaladinRangedOptions.Defaults;", (PLUGIN / "Configuration.cs").read_text(encoding="utf-8"))
+
+    def test_warrior_movement_and_aoe_rules_are_unchanged(self):
+        self.assertIn("gcd && Own(WarriorRuinationReadyStatus)", TANK)
+        self.assertNotIn('Ready("Primal Rend", singleTarget)', TANK)
+        self.assertIn("XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level)", TANK)
+        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !single && !area)", OVERLAY)
+
+
+if __name__ == "__main__":
+    unittest.main()

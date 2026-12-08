@@ -100,6 +100,8 @@ public sealed class Plugin : IDalamudPlugin
 
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
         skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None;
+    internal static XaiverPaladinRangedOptions PaladinRangedOptions =>
+        skillConfiguration?.PaladinRangedOptions ?? XaiverPaladinRangedOptions.Defaults;
     internal static XaiverMachinistQuickOption MachinistQuickOptions =>
         skillConfiguration?.MachinistQuickOptions ?? XaiverMachinistQuickOption.None;
 

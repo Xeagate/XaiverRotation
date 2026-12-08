@@ -41,3 +41,8 @@ dotnet build src/DalamudPlugin/XaiverRotation.Dalamud.csproj -c Release
 ```
 
 See the [Xaiver developer manual](reference/XAIVER_DEVELOPER_MANUAL_ZH_TW.md) for runtime boundaries and regression criteria. Verify client load, appearance, actions, level sync, target changes, and encounter transitions in game. A successful CI build is not a Global in-game acceptance result.
+
+### 坦克戰技懸浮窗快捷選項
+
+騎士、戰士和暗黑騎士的懸浮窗保留「120 爆發」「打斷」「內丹」，並增加各職業已接線的技能開關。騎士另可獨立開關遠距離聖靈與投盾，不改動近身聖靈。暗黑騎士的「單體」與「AOE」共用原本的職業模式，群體技能仍須三個有效目標。
+技能選項只允許或禁止既有行為，不把按鈕當成直接施放，也不繞過移動、距離、充能或技能條件。參考圖中尚未接線的策略、位移、爆發藥及自動調停等不列為可用功能。

@@ -91,6 +91,7 @@ internal sealed class XaiverJobCombatControls
     private CombatAutoRotation rotation = null!;
     private XaiverAppearance? appearance;
     private const uint Monk = 20, Dragoon = 22, Ninja = 30, Machinist = 31, Samurai = 34, Reaper = 39;
+    private const uint Paladin = 19, Warrior = 21, DarkKnight = 32;
     private const uint Bard = 23, Summoner = 27, RedMage = 35, Dancer = 38, Viper = 41, Pictomancer = 42;
     internal const int Columns = 3;
     internal const float ButtonHeightEm = XaiverJobCombatWindowFit.ButtonHeightEm;
@@ -242,7 +243,43 @@ internal sealed class XaiverJobCombatControls
             ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
             : "對目前正在讀條且可打斷的敵人使用職業打斷技能。");
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
-        if (row == Machinist)
+        if (row == Paladin)
+        {
+            AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
+            AddSkills("絕對統治", "允許安魂祈禱／絕對統治；停用時也不會自動送出由這一技能家族接續的榮耀之劍。", 7383, 36921);
+            AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "允許聖靈作為遠距離備援，不影響正常循環的聖靈。僅對已交戰目標使用，需詠唱時須站定。");
+            AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "允許投盾作為遠距離備援；仍須是已交戰且在範圍內的目標，不會自動開怪。");
+            Add("AOE", DrawArea);
+        }
+        else if (row == Warrior)
+        {
+            AddSkills("飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
+            AddSkills("動亂", "允許循環使用單體插技動亂，不影響群體技群山隆起。", 7387);
+            AddSkills("盡毀", "允許使用已由手動蠻荒崩裂取得的盡毀；不會代用位移技。", 36925);
+            AddSkills("裂石飛環", "允許循環使用裂石飛環，不停用低等級的原初之魂或獨立的狂魂。", 3549);
+            AddSkills("解放", "允許狂暴／原初的解放；停用時也不自動送出由此技能家族接續的原初的怒震。", 38, 7389);
+            AddSkills("戰嚎", "允許在既有資源、充能與插技條件下使用戰嚎。", 52);
+            Add("AOE", DrawArea);
+        }
+        else if (row == DarkKnight)
+        {
+            AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
+            AddSkills("血濺", "允許血濺及其已就緒的單體變招。", 7392);
+            AddSkills("吸血深淵", "允許在既有群體及插技條件下使用吸血深淵。", 3641);
+            Add("單體", () => DrawArea("單體", single: true));
+            AddSkills("寂滅", "允許寂滅及其已就緒的群體變招；不會略過目標數限制。", 7391);
+            AddSkills("掠影示現", "允許在既有爆發與插技條件下使用掠影示現。", 16472);
+            AddSkills("掠影的蔑視", "允許使用已取得觸發的掠影的蔑視。", 36932);
+            AddSkills("嗜血／血亂", "允許嗜血及其高等級替代技能血亂，不影響已經存在的增益。", 3625, 7390);
+            AddSkills("暗黑波動", "允許使用暗黑波動／暗影波動，保留魔力與既有目標檢查。", 16466, 16469);
+            AddSkills("暗黑鋒", "允許使用暗黑鋒／暗影鋒，保留魔力與既有目標檢查。", 16467, 16470);
+            AddSkills("暗影使者", "允許在既有暗黑狀態、充能和插技條件下使用暗影使者。", 25757);
+            AddSkills("精雕怒斬", "允許循環在近身時使用精雕怒斬。", 3643);
+            AddSkills("腐穢大地", "允許循環鋪設腐穢大地，不影響已存在的地面效果。", 3639);
+            AddSkills("腐穢黑暗", "允許在既有腐穢大地與插技條件下使用腐穢黑暗。", 25755);
+            Add("AOE", DrawArea);
+        }
+        else if (row == Machinist)
         {
             AddPreference(XaiverMachinistQuickOption.PreferSaw, "先打飛鋸", "開場第一個 GCD 優先施放迴轉飛鋸；未就緒時照原起手。戰鬥中仍保護即將到期的技能及爆發窗口。");
             AddSkills("機器人", "允許自動部署車式浮空砲塔及自走人偶后。", RobotRows);
@@ -440,6 +477,9 @@ internal sealed class XaiverJobCombatControls
             Add(label, () => DrawOption(option, label, description));
         void AddPreference(XaiverMachinistQuickOption option, string label, string description) =>
             Add(label, () => DrawPreference(option, label, description));
+        void AddPaladin(XaiverPaladinRangedOptions flag, string label, string help) =>
+            AddFlag(flag, label, help, () => configuration.PaladinRangedOptions,
+                value => configuration.PaladinRangedOptions = value, (value, option) => value ^ option);
         void AddSamurai(XaiverSamuraiQuickOption option, string label, string description) =>
             Add(label, () => DrawSamurai(option, label, description));
         void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false) =>
@@ -548,12 +588,12 @@ internal sealed class XaiverJobCombatControls
 
     private void DrawArea() => DrawArea("AOE");
 
-    private void DrawArea(string label)
+    private void DrawArea(string label, bool single = false)
     {
         var area = rotation.AreaPreferenceFor(configuration, row);
-        if (DrawButton("job-area", label, area, !pvp && configuration.RotationEnabledFor(row),
-                "切換目前職業的單體／群體循環，不會改變選敵模式或重新啟動循環。"))
-            rotation.TrySetAreaPreference(configuration, row, !area);
+        if (DrawButton(single ? "job-single" : "job-area", label, area != single, !pvp && configuration.RotationEnabledFor(row),
+                "切換目前職業的單體／群體循環。群體攻擊仍須至少三個有效目標，不會改變選敵模式或重新啟動循環。"))
+            rotation.TrySetAreaPreference(configuration, row, !single && !area);
     }
 
     private void DrawSamurai(XaiverSamuraiQuickOption option, string label, string description)

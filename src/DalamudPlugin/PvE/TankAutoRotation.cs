@@ -229,11 +229,14 @@ internal sealed class TankAutoRotation : IRotation
         {
             if (job != XaiverTankJob.Paladin || !paladinRanged) return false;
             var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
-            var holy = Ready("Holy Spirit", singleTarget);
+            var rangedOptions = Plugin.PaladinRangedOptions;
+            var holy = rangedOptions.HasFlag(XaiverPaladinRangedOptions.HolySpirit)
+                ? Ready("Holy Spirit", singleTarget) : default;
             if (holy.IsValid && XaiverTankBurstPreparation.MayCastRangedHolySpirit(actor.Level, engaged, toHitbox,
                 ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), now >= movingUntil) && Submit(m, holy))
                 return true;
-            return XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
+            return rangedOptions.HasFlag(XaiverPaladinRangedOptions.ShieldLob) &&
+                XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
                 Submit(m, Ready("Shield Lob", singleTarget));
         }
         float EnabledCooldown(string name)

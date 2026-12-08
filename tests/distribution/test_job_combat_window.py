@@ -43,7 +43,7 @@ class JobCombatWindow(unittest.TestCase):
         for label in ("先打飛鋸", "機器人", "快速爆發", "槍管加熱", "傾瀉資源", "野火", "超荷", "整備", "AOE"):
             self.assertIn(f'"{label}"', window)
         self.assertIn("XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob", window)
-        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !area)", window)
+        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !single && !area)", window)
         for operation in ("UseAction", "ActionManager", "StartRotation", "FloatingControlVisible"):
             self.assertNotIn(operation, window)
 
