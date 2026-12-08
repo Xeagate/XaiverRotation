@@ -949,7 +949,9 @@ public sealed class Plugin : IDalamudPlugin
     {
         var loggedIn = ClientState.IsLoggedIn;
         var indicator = XaiverPresentationOptions.Indicator(pvp, IsTraining, autoRotation.SelectedMode);
-        systemStatus.Update(Configuration.ShowStatusOnServerBar, Configuration.CompactServerBarStatus, loggedIn, indicator, autoRotation.SelectedMode);
+        var job = ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        systemStatus.Update(Configuration.ShowStatusOnServerBar, Configuration.CompactServerBarStatus,
+            loggedIn, indicator, autoRotation.SelectedMode, job);
         if (!loggedIn)
         {
             previousModeIndicator = null;

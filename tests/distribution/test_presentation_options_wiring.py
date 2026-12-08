@@ -43,7 +43,8 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         self.assertIn("XaiverPresentationOptions.Notify", text)
         self.assertIn("Notifications.AddNotification", text)
         self.assertNotIn("rotation.Start(", text)
-        self.assertIn('compact ? $"X: {state}" : $"Xaiver: {state}"', status)
+        self.assertIn('compact ? "X" : "Xaiver"', status)
+        self.assertIn('builder.AddText($": {state}")', status)
 
     def test_record_filters_never_gate_planning_or_submission(self):
         timeline = self.read("ActionTimelineWindow.cs")
