@@ -225,7 +225,9 @@ public sealed class Configuration : IPluginConfiguration
     public bool TimelineLocked { get; set; }
     public Dictionary<uint, string> OpenerDraftsByJob { get; set; } = new();
     public Dictionary<uint, string> AlternateOpenerDraftsByJob { get; set; } = new();
+    // Legacy 0.1.236 picker indices (0 = main, 1 = alternate) must not override the new built-in default.
     public Dictionary<uint, int> SelectedOpenerProfileByJob { get; set; } = new();
+    public Dictionary<uint, XaiverJobOpenerProfile> PreferredJobOpenerProfileByJob { get; set; } = new();
     public bool TimelineRecordCombatOnly { get; set; }
     public bool TimelineRecordActiveOnly { get; set; }
     public bool TimelineRecordShowAbilities { get; set; } = true;

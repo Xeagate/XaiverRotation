@@ -29,7 +29,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         historyInitialized = true;
     }
 
-    internal void DrawJobOpener(uint job, string label, Configuration config, int profile)
+    internal void DrawJobOpener(uint job, string label, Configuration config, XaiverJobOpenerProfile profile)
     {
         ImGui.PushID((int)job);
         try
@@ -121,20 +121,17 @@ internal sealed partial class XaiverTimelineEditorPanel
         finally { ImGui.TreePop(); }
     }
 
-    private void SaveJobOpener(uint job, Configuration config, int profile)
+    private void SaveJobOpener(uint job, Configuration config, XaiverJobOpenerProfile profile)
     {
         string snapshot;
         try { snapshot = XaiverJobOpenerDraft.Serialize(job, draft); }
         catch (FormatException ex) { jobOpenerNotice = ex.Message; return; }
 
-        var old = profile == 0 ? config.OpenerDraftsByJob : config.AlternateOpenerDraftsByJob;
-        var oldSelection = config.SelectedOpenerProfileByJob;
+        var old = profile == XaiverJobOpenerProfile.Main ? config.OpenerDraftsByJob : config.AlternateOpenerDraftsByJob;
         var next = old is null ? new Dictionary<uint, string>() : new Dictionary<uint, string>(old);
         next[job] = snapshot;
-        if (profile == 0) config.OpenerDraftsByJob = next;
+        if (profile == XaiverJobOpenerProfile.Main) config.OpenerDraftsByJob = next;
         else config.AlternateOpenerDraftsByJob = next;
-        config.SelectedOpenerProfileByJob = oldSelection is null ? new() : new(oldSelection);
-        config.SelectedOpenerProfileByJob[job] = profile;
         try
         {
             config.Save();
@@ -144,9 +141,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         catch (Exception ex)
         {
-            if (profile == 0) config.OpenerDraftsByJob = old ?? new();
+            if (profile == XaiverJobOpenerProfile.Main) config.OpenerDraftsByJob = old ?? new();
             else config.AlternateOpenerDraftsByJob = old ?? new();
-            config.SelectedOpenerProfileByJob = oldSelection ?? new();
             Plugin.Log.Warning(ex, "無法儲存職業起手草稿");
             jobOpenerNotice = "無法確認儲存成功。本次編輯仍留在畫面上。";
         }

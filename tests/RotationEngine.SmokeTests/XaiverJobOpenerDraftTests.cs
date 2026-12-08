@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using XaiverRotation.Engine;
 
@@ -68,6 +69,41 @@ internal static class XaiverJobOpenerDraftTests
             "Changing the primary profile must not modify a fresh alternate profile.");
         XaiverJobOpenerDraft.SetPreferences(main, false, -1);
         Require(XaiverJobOpenerDraft.Preferences(main) == (false, 51), "Invalid leading time is clamped above the safe minimum.");
+        foreach (var job in XaiverRoleLab.Jobs)
+            Require(XaiverJobOpenerProfiles.Get(null, job.Row) == XaiverJobOpenerProfile.BuiltIn &&
+                XaiverJobOpenerProfiles.Get(new Dictionary<uint, XaiverJobOpenerProfile>(), job.Row) == XaiverJobOpenerProfile.BuiltIn,
+                "Every supported job must initially use exactly its built-in rotation.");
+
+        var config = new JsonObject
+        {
+            ["SelectedOpenerProfileByJob"] = new JsonObject { ["19"] = 1, ["30"] = 0 },
+            ["OpenerDraftsByJob"] = new JsonObject { ["30"] = saved[nin] },
+            ["AlternateOpenerDraftsByJob"] = new JsonObject { ["19"] = XaiverJobOpenerDraft.Serialize(pld, reopened) },
+        };
+        var durable = JsonNode.Parse(config.ToJsonString())!.AsObject();
+        var current = durable["PreferredJobOpenerProfileByJob"]?.Deserialize<Dictionary<uint, XaiverJobOpenerProfile>>();
+        Require(XaiverJobOpenerProfiles.Get(current, pld) == XaiverJobOpenerProfile.BuiltIn &&
+            XaiverJobOpenerProfiles.Get(current, nin) == XaiverJobOpenerProfile.BuiltIn &&
+            Gcd(XaiverJobOpenerDraft.Open(nin, durable["OpenerDraftsByJob"]!["30"]!.GetValue<string>())) == "雙刃旋" &&
+            XaiverJobOpenerDraft.Preferences(XaiverJobOpenerDraft.Open(pld, durable["AlternateOpenerDraftsByJob"]!["19"]!.GetValue<string>())) == (true, 1750),
+            "Legacy selection indices should not override the built-in default or destroy either saved draft and its preferences.");
+
+        durable["PreferredJobOpenerProfileByJob"] = JsonSerializer.SerializeToNode(new Dictionary<uint, XaiverJobOpenerProfile>
+        {
+            [nin] = XaiverJobOpenerProfile.Main,
+            [pld] = XaiverJobOpenerProfile.Alternate,
+            [mch] = (XaiverJobOpenerProfile)99,
+        });
+        current = JsonNode.Parse(durable.ToJsonString())!["PreferredJobOpenerProfileByJob"]!.Deserialize<Dictionary<uint, XaiverJobOpenerProfile>>();
+        Require(XaiverJobOpenerProfiles.Get(current, nin) == XaiverJobOpenerProfile.Main &&
+            XaiverJobOpenerProfiles.Get(current, pld) == XaiverJobOpenerProfile.Alternate &&
+            XaiverJobOpenerProfiles.Get(current, mch) == XaiverJobOpenerProfile.BuiltIn,
+            "Explicit per-job choices must survive reloading; invalid preferences fall back to built-in.");
+        current![pld] = XaiverJobOpenerProfile.BuiltIn;
+        Require(XaiverJobOpenerProfiles.Get(current, pld) == XaiverJobOpenerProfile.BuiltIn &&
+            XaiverJobOpenerProfiles.Get(current, nin) == XaiverJobOpenerProfile.Main &&
+            durable["AlternateOpenerDraftsByJob"]!["19"]!.GetValue<string>() == config["AlternateOpenerDraftsByJob"]!["19"]!.GetValue<string>(),
+            "Returning one job to built-in must not overwrite its draft or another job's selection.");
         Console.WriteLine("PASS: 21 job-scoped opener drafts; isolated save/load, scope and validation.");
     }
 
