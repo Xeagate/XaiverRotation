@@ -7,6 +7,7 @@ namespace XaiverRotation.Engine;
 public sealed record XaiverUltimateEncounter(uint Territory, string Name, string SourcePath,
     IReadOnlyList<XaiverUltimatePhase> Phases);
 public sealed record XaiverUltimatePhase(int Line, string Name);
+public sealed record XaiverUltimateEditablePhase(string Name, IReadOnlyList<int> SourcePhases);
 public sealed record XaiverUltimateCue(int Line, decimal SourceSeconds, string Name);
 public sealed record XaiverUltimateSegment(string Name, decimal SourceOrigin, IReadOnlyList<XaiverUltimateCue> Cues, string? SourceLabel = null);
 
@@ -91,6 +92,35 @@ public static partial class XaiverUltimateTimelines
         return results.ToArray();
     }
 
+    // Keep source blocks for timing/provenance, but expose only actual fight phases.
+    public static IReadOnlyList<XaiverUltimateEditablePhase> EditablePhases(XaiverUltimateEncounter encounter) =>
+        encounter.Territory switch
+        {
+            777 => [new("P1 迦樓羅", [0]), new("P2 伊弗利特", [1]), new("P3 泰坦", [2]),
+                new("P4 究極神兵", [3, 4, 5, 6, 7, 8, 9, 10, 11])],
+            887 => [new("P1", [0, 1]), new("P2", [2, 3]), new("P3", [4, 5, 6]), new("P4", [7, 8, 9])],
+            968 => [new("P1", [0, 1]), new("P2", [2]), new("P3", [3]), new("P4", [4, 5]),
+                new("P5", [6]), new("P6", [7, 8]), new("P7", [9])],
+            1238 => [new("P1", [0]), new("P2（含小怪階段）", [1, 2]), new("P3", [3]), new("P4", [4]), new("P5", [5])],
+            1363 => [new("P1", [0, 6]), new("P2", [1, 7]), new("P3", [2, 8, 9, 10]),
+                new("P4", [3, 11]), new("P5", [4, 5])],
+            _ => encounter.Phases.Select((phase, index) => new XaiverUltimateEditablePhase(phase.Name, [index])).ToArray(),
+        };
+
+    public static int? EditablePhaseAnchorIndex(XaiverTimelineDraft draft, XaiverUltimateEncounter encounter, int phase)
+    {
+        var phases = EditablePhases(encounter);
+        if (phase < 0 || phase >= phases.Count || !draft.IsFullUltimateReference ||
+            XaiverTimelineDraft.Text(draft.Root["xaiverUltimateSource"] as JsonObject, "path") != encounter.SourcePath + ".txt" ||
+            draft.Root["Anchors"] is not JsonArray anchors) return null;
+        // The first source line remains stable across saved layouts and renamed/reordered anchors.
+        var line = encounter.Phases[phases[phase].SourcePhases[0]].Line;
+        for (var i = 0; i < anchors.Count; i++)
+            if (anchors[i] is JsonObject candidate && XaiverTimelineDraft.Flag(candidate, "IsPhaseAnchor") &&
+                XaiverTimelineDraft.Seconds(candidate, "xaiverSourceLine") == line) return i;
+        return null;
+    }
+
     /// <summary>One editable PTL per duty. The ruler is a reference layout, never a live pull clock.</summary>
     public static XaiverTimelineDraft CreateFullDraft(XaiverUltimateEncounter encounter)
     {
@@ -114,23 +144,25 @@ public static partial class XaiverUltimateTimelines
         // only between independent segments; never alter intervals within one.
         decimal cursor = 0;
         decimal? preceding = null;
-        for (var phase = 0; phase < encounter.Phases.Count; phase++)
+        var editable = EditablePhases(encounter);
+        for (var phase = 0; phase < editable.Count; phase++)
         {
-            var definition = encounter.Phases[phase];
-            var pieces = ReadPhase(encounter, phase);
-            var firstCue = pieces.FirstOrDefault()?.SourceOrigin;
+            var definition = editable[phase];
+            var pieces = definition.SourcePhases.SelectMany(source => ReadPhase(encounter, source)
+                .Select(piece => (SourcePhase: encounter.Phases[source], Piece: piece))).ToArray();
+            var firstCue = pieces.FirstOrDefault().Piece?.SourceOrigin;
             var at = phase == 0 ? 0 : cursor + BoundaryGap(preceding, firstCue);
             var title = $"Phase｜{definition.Name}";
             var anchor = XaiverTimelineDraft.NewAnchor(title, (double)at, phase == 0 ? "InCombat" : "None");
             anchor["IsPhaseAnchor"] = true;
             anchor["xaiverUltimatePhase"] = phase + 1;
-            anchor["xaiverSourceLine"] = definition.Line;
+            anchor["xaiverSourceLine"] = encounter.Phases[definition.SourcePhases[0]].Line;
             anchors.Add(anchor);
             var anchorId = XaiverTimelineDraft.Text(anchor, "Guid");
             cursor = at;
-            for (var i = 0; i < pieces.Count; i++)
+            for (var i = 0; i < pieces.Length; i++)
             {
-                var piece = pieces[i];
+                var (sourcePhase, piece) = pieces[i];
                 var pieceStart = i == 0 ? at : cursor + BoundaryGap(preceding, piece.SourceOrigin);
                 if (phase == 0 && i == 0 && piece.SourceOrigin is > 0 and <= 30)
                     pieceStart += piece.SourceOrigin;
@@ -155,6 +187,7 @@ public static partial class XaiverUltimateTimelines
                         {
                             ["line"] = cue.Line, ["sourceSeconds"] = cue.SourceSeconds,
                             ["segment"] = i + 1, ["sourceLabel"] = piece.SourceLabel,
+                            ["sourcePhase"] = sourcePhase.Name,
                         },
                     };
                     entries.Add(entry);
@@ -162,7 +195,7 @@ public static partial class XaiverUltimateTimelines
                 preceding = piece.Cues[^1].SourceSeconds;
                 cursor = pieceStart + preceding.Value - piece.SourceOrigin;
             }
-            if (pieces.Count == 0) preceding = null;
+            if (pieces.Length == 0) preceding = null;
         }
         var finish = XaiverTimelineDraft.NewAnchor("結束", (double)(cursor + 2), "None");
         finish["IsEndAnchor"] = true;

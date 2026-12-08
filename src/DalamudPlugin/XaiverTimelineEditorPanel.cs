@@ -390,7 +390,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (entry["xaiverUltimateCue"] is JsonObject source)
         {
             var label = Text(source, "sourceLabel");
-            ImGui.TextWrapped($"來源片段 {Text(source, "segment")}｜原始 {Text(source, "sourceSeconds")} 秒｜第 {Text(source, "line")} 行");
+            ImGui.TextWrapped($"來源：{Text(source, "sourcePhase")}｜原始 {Text(source, "sourceSeconds")} 秒｜第 {Text(source, "line")} 行");
             if (label.Length != 0) ImGui.TextWrapped($"來源分支／標籤：{label}");
         }
         EditText(entry, "Name", "行為組名稱");
@@ -559,8 +559,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         var offset = XaiverTimelineDraft.Seconds(node, "Offset");
         var label = double.IsFinite(offset) ? $"{DisplayOffset(offset)} 秒" : "未設定偏移";
         var piece = node?["xaiverUltimateCue"] as JsonObject;
-        var prefix = Text(piece, "sourceLabel").Length != 0 ? "分支／標籤・" :
-            Text(piece, "segment") is not ("" or "1") ? "轉段・" : "";
+        var prefix = Text(piece, "sourceLabel").Length != 0 ? "分支・" : "";
         if (ImGui.Selectable($"{label}　{prefix}{Text(node, "Name")}###XaiverEntry{index}", entryIndex == index,
             ImGuiSelectableFlags.None, new Vector2(0, height)))
             entryIndex = index;

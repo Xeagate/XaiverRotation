@@ -40,9 +40,14 @@ internal static class XaiverUltimateTimelinesTests
             var raid = raids[index];
             var draft = XaiverUltimateTimelines.CreateFullDraft(raid);
             var plan = draft.Validate();
+            var layout = XaiverUltimateTimelines.EditablePhases(raid);
+            int[] expectedVisible = [5, 4, 4, 7, 6, 5, 5];
+            if (layout.Count != expectedVisible[index] || !layout.SelectMany(p => p.SourcePhases).Order()
+                    .SequenceEqual(Enumerable.Range(0, raid.Phases.Count)))
+                throw new Exception("Only canonical phases are listed; original source contents are assigned exactly once.");
             var anchors = draft.Root["Anchors"]!.AsArray().OfType<JsonObject>().ToArray();
             var entries = draft.Root["Entries"]!.AsArray().OfType<JsonObject>().ToArray();
-            if (anchors.Length != raid.Phases.Count + 1 || plan.Territory != raid.Territory ||
+            if (anchors.Length != layout.Count + 1 || plan.Territory != raid.Territory ||
                 plan.CueCount != phaseCounts[index].Sum() || entries.Length != plan.CueCount ||
                 !plan.ReferenceOnly || plan.CanArm || plan.ExecutesOpener || plan.Countdown.Count != 0 ||
                 !XaiverTimelineDraft.Flag(anchors[^1], "IsEndAnchor") ||
@@ -53,16 +58,17 @@ internal static class XaiverUltimateTimelinesTests
             if (playback.Arm(new(1, 19, raid.Territory), alreadyInCombat: false))
                 throw new Exception("A merged reference ruler must never masquerade as a live pull.");
 
-            for (var phase = 0; phase < raid.Phases.Count; phase++)
+            for (var phase = 0; phase < layout.Count; phase++)
             {
                 var anchor = anchors[phase];
                 var key = XaiverTimelineDraft.Text(anchor, "Guid");
                 var start = XaiverTimelineDraft.Seconds(anchor, "Time");
                 var end = XaiverTimelineDraft.Seconds(anchors[phase + 1], "Time");
                 var rows = entries.Where(e => XaiverTimelineDraft.Text(e, "StartAnchorGuid") == key).ToArray();
-                var pieces = XaiverUltimateTimelines.ReadPhase(raid, phase);
+                var pieces = layout[phase].SourcePhases.SelectMany(p => XaiverUltimateTimelines.ReadPhase(raid, p));
                 if (!XaiverTimelineDraft.Flag(anchor, "IsPhaseAnchor") || start >= end ||
-                    rows.Length != phaseCounts[index][phase] || rows.Any(e =>
+                    XaiverUltimateTimelines.EditablePhaseAnchorIndex(draft, raid, phase) != phase ||
+                    rows.Length != layout[phase].SourcePhases.Sum(i => phaseCounts[index][i]) || rows.Any(e =>
                         XaiverTimelineDraft.Seconds(e, "Offset") < 0 || XaiverTimelineDraft.Seconds(e, "Offset") >= end - start))
                     throw new Exception($"{raid.Name}: phase {phase + 1} has bad grouping or a hidden event.");
                 int offset = 0;
@@ -91,6 +97,8 @@ internal static class XaiverUltimateTimelinesTests
             var saved = XaiverTimelineDraft.Open(draft.ToJson());
             var reopened = saved.Validate();
             if (!saved.IsFullUltimateReference || reopened.CanArm || reopened.CueCount != entries.Length + 1 ||
+                XaiverUltimateTimelines.EditablePhaseAnchorIndex(saved, raid, 1) != 1 ||
+                XaiverUltimateTimelines.EditablePhaseAnchorIndex(saved, raids[(index + 1) % raids.Count], 1) is not null ||
                 XaiverTimelineDraft.Text(saved.Root["Anchors"]!.AsArray()[1] as JsonObject, "Name") != "自訂 Phase")
                 throw new Exception("Phase edits, added notes, and playback guard must round trip.");
         }
