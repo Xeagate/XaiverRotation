@@ -90,6 +90,13 @@ public static class XaiverTankBurstPreparation
         level is < 54 or >= 72 || areaRoute ||
         float.IsFinite(hitboxDistance) && hitboxDistance is >= 0 and <= 3;
 
+    public static bool HoldGunbreakerBloodfest(bool delay, bool noMercyActive, float noMercyCooldown) =>
+        delay && !noMercyActive && float.IsFinite(noMercyCooldown) && noMercyCooldown is >= 0 and <= 5;
+
+    public static bool SpendGunbreakerCartridgesEarly(bool spend, int ammo, bool noMercyEnabled, float noMercyCooldown) =>
+        spend && ammo > 0 && (!noMercyEnabled ||
+            float.IsFinite(noMercyCooldown) && noMercyCooldown > 5);
+
     public static bool KeepGunbreakerCartridgeForDoubleDown(int level, int ammo, bool confirmedGeneratorNext,
         float burstSeconds, float gcdSeconds, float doubleDownCooldown) =>
         level >= 90 && ammo == 1 && confirmedGeneratorNext &&

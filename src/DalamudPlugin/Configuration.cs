@@ -117,6 +117,7 @@ public sealed class Configuration : IPluginConfiguration
     public Dictionary<uint, bool> TrueNorthByJob { get; set; } = new();
 
     public Dictionary<uint, XaiverJobCombatOption> CombatOptionsByJob { get; set; } = new();
+    public XaiverGunbreakerQuickOption GunbreakerQuickOptions { get; set; }
     public Dictionary<uint, bool> TankAlign60ByJob { get; set; } = new();
 
     internal bool TankAlign60For(uint job) =>

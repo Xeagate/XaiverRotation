@@ -98,6 +98,8 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool TrySetAutoTargetOptionFor(uint job, XaiverTargetPriority priority, bool enabled) =>
         skillConfiguration?.TrySetTargetOptionFor(job, priority, enabled) == true;
 
+    internal static XaiverGunbreakerQuickOption GunbreakerQuickOptions =>
+        skillConfiguration?.GunbreakerQuickOptions ?? XaiverGunbreakerQuickOption.None;
     internal static bool TankAlign60For(uint job) =>
         skillConfiguration?.TankAlign60For(job) ?? XaiverTankBurstPreparation.SixtySecondAlignment(job, null);
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>

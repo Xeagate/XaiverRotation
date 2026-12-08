@@ -21,4 +21,4 @@ class TankFollowupStabilityTests(unittest.TestCase):
         self.assertIn('Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", [])', SOURCE)
         self.assertIn('Prior("Brutal Shell") ? Resolve(m, "Solid Barrel", [])', SOURCE)
         self.assertIn("GetActionStatus(ActionType.Action, comboGenerator.Id, generatorTarget, false) == 0", SOURCE)
-        self.assertIn("actor.Level, gauge, refill.IsValid, generatorNext", SOURCE)
+        self.assertIn("actor.Level, gauge, refill.IsValid || willRefillInBurst, generatorNext", SOURCE)

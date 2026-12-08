@@ -68,5 +68,18 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn("rotation.TrySetAreaPreference(configuration, row, !single && !area)", OVERLAY)
 
 
+    def test_gunbreaker_switches_control_live_ready_policy(self):
+        branch = job_controls("Gunbreaker")
+        for label in ("停手", "無情", "血壤", "單體", "AOE", "先打血壤連", "延後血壤", "傾瀉資源", "遠離閃雷彈"):
+            self.assertIn(f'"{label}"', branch)
+        for id in (16138, 16164, 16143):
+            self.assertRegex(branch, rf'AddSkills\([^\n]+, {id}\)')
+        self.assertIn('rotation.Stop("已從戰技懸浮窗停手。")', OVERLAY)
+        self.assertIn("refill.IsValid || willRefillInBurst", TANK)
+        self.assertIn("SpendGunbreakerCartridgesEarly(", TANK)
+        self.assertNotIn("開場爆發藥", branch)
+        self.assertNotIn("落地無情", branch)
+
+
 if __name__ == "__main__":
     unittest.main()

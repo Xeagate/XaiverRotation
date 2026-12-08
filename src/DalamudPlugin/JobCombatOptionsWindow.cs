@@ -91,7 +91,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private CombatAutoRotation rotation = null!;
     private XaiverAppearance? appearance;
     private const uint Monk = 20, Dragoon = 22, Ninja = 30, Machinist = 31, Samurai = 34, Reaper = 39;
-    private const uint Paladin = 19, Warrior = 21, DarkKnight = 32;
+    private const uint Paladin = 19, Warrior = 21, DarkKnight = 32, Gunbreaker = 37;
     private const uint Bard = 23, Summoner = 27, RedMage = 35, Dancer = 38, Viper = 41, Pictomancer = 42;
     internal const int Columns = 3;
     internal const float ButtonHeightEm = XaiverJobCombatWindowFit.ButtonHeightEm;
@@ -280,6 +280,21 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("腐穢大地", "允許循環鋪設腐穢大地，不影響已存在的地面效果。", 3639);
             AddSkills("腐穢黑暗", "允許在既有腐穢大地與插技條件下使用腐穢黑暗。", 25755);
             Add("AOE", DrawArea);
+        }
+        else if (row == Gunbreaker)
+        {
+            Add("停手", DrawGunbreakerStop);
+            AddSkills("無情", "允許循環使用無情，仍保留彈藥及插技條件。", 16138);
+            AddSkills("血壤", "允許循環使用血壤。停用不會取消已取得的崛起之心。", 16164);
+            Add("單體", () => DrawArea("單體", single: true));
+            Add("AOE", DrawArea);
+            AddGunbreaker(XaiverGunbreakerQuickOption.PreferReign, "先打血壤連",
+                "崛起之心已就緒時，在爆發窗優先開啟血壤連段；不打斷已開始的連段，也不蓋掉快過期的技能。");
+            AddGunbreaker(XaiverGunbreakerQuickOption.DelayBloodfest, "延後血壤",
+                "無情即將可用時，短暫保留血壤等進爆發；無情開啟後即解除等待。");
+            AddGunbreaker(XaiverGunbreakerQuickOption.SpendCartridges, "傾瀉資源",
+                "離下次無情超過五秒時，可以提早使用彈藥；不影響倍攻留彈。");
+            AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
         }
         else if (row == Machinist)
         {
@@ -486,6 +501,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 value => configuration.PaladinRangedOptions = value, XaiverPaladinRangedPolicy.Toggle);
         void AddSamurai(XaiverSamuraiQuickOption option, string label, string description) =>
             Add(label, () => DrawSamurai(option, label, description));
+        void AddGunbreaker(XaiverGunbreakerQuickOption flag, string label, string help) =>
+            AddFlag(flag, label, help, () => configuration.GunbreakerQuickOptions,
+                value => configuration.GunbreakerQuickOptions = value, (value, option) => value ^ option);
         void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false) =>
             Add(label, () => DrawMeleeOption(flag, label, description, invert));
         void AddBard(XaiverBardQuickOption flag, string label, string help, bool invert = false) =>
@@ -521,6 +539,15 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個技能所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
         void AddSkills(string label, string description, params uint[] ids) =>
             Add(label, () => DrawSkills(label, description, ids));
+    }
+
+    private void DrawGunbreakerStop()
+    {
+        var localGunbreaker = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == Gunbreaker;
+        var running = localGunbreaker && (rotation.IsEnabled || Plugin.TimelineExecutor.RetryPending);
+        if (DrawButton("gnb-stop", "停手", !running, !pvp && running,
+                "停止 Xaiver 的循環和預備中的自動起手。要恢復時，可從主控窗重新啟動。"))
+            rotation.Stop("已從戰技懸浮窗停手。");
     }
 
     private void DrawTankAlignment60()

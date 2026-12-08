@@ -236,6 +236,20 @@ internal static class XaiverTankRotationTests
         AssertPlan(darkKnight with { Mp = 0, DarkArts = true }, XaiverTankIntent.Quietus, XaiverTankIntent.Flood);
         AssertPlan(darkKnight with { SelfMitigationNeeded = true }, XaiverTankIntent.Quietus, XaiverTankIntent.TheBlackestNight);
 
+        if (!XaiverTankBurstPreparation.HoldGunbreakerBloodfest(true, false, 0) ||
+            !XaiverTankBurstPreparation.HoldGunbreakerBloodfest(true, false, 5) ||
+            XaiverTankBurstPreparation.HoldGunbreakerBloodfest(true, true, 0) ||
+            XaiverTankBurstPreparation.HoldGunbreakerBloodfest(false, false, 0) ||
+            XaiverTankBurstPreparation.HoldGunbreakerBloodfest(true, false, 5.01f) ||
+            XaiverTankBurstPreparation.HoldGunbreakerBloodfest(true, false, float.PositiveInfinity))
+            throw new Exception("Bloodfest alignment must wait only for a near, enabled, not-yet-active No Mercy.");
+        if (!XaiverTankBurstPreparation.SpendGunbreakerCartridgesEarly(true, 1, true, 5.01f) ||
+            !XaiverTankBurstPreparation.SpendGunbreakerCartridgesEarly(true, 1, false, float.PositiveInfinity) ||
+            XaiverTankBurstPreparation.SpendGunbreakerCartridgesEarly(true, 1, true, 5) ||
+            XaiverTankBurstPreparation.SpendGunbreakerCartridgesEarly(false, 3, false, 40) ||
+            XaiverTankBurstPreparation.SpendGunbreakerCartridgesEarly(true, 0, true, 40))
+            throw new Exception("Optional early cartridge spend must not put the next No Mercy in a resource hole.");
+
         if (!XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(90, 1, true, 6, 2.5f, 0) ||
             !XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(100, 1, true, 6, 2.5f, 2) ||
             XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(89, 1, true, 6, 2.5f, 0) ||

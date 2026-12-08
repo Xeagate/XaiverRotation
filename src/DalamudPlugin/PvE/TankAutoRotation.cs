@@ -523,6 +523,9 @@ internal sealed class TankAutoRotation : IRotation
 
             case XaiverTankJob.Gunbreaker:
                 var gun = Plugin.JobGauges.Get<GNBGauge>();
+                var gnbOptions = Plugin.GunbreakerQuickOptions;
+                var noMercyEnabled = Resolve(m, "No Mercy", []).IsValid;
+                var noMercyCooldown = EnabledCooldown("No Mercy");
                 gauge = gun.Ammo;
                 var bloodfestSeconds = Remaining(BloodfestStatus);
                 var bloodfest = bloodfestSeconds > 0;
@@ -571,6 +574,9 @@ internal sealed class TankAutoRotation : IRotation
                 var nextCombo = area && group.IsValid ? group : single;
                 cartridgePressure = gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.MaySpendGunbreakerOutsideBurst(
                     gauge, capacity, nextCombo.Name is "Solid Barrel" or "Demon Slaughter", bloodfestSeconds, nextGcd);
+                if (gun.AmmoComboStep == 0 && !burst && XaiverTankBurstPreparation.SpendGunbreakerCartridgesEarly(
+                        gnbOptions.HasFlag(XaiverGunbreakerQuickOption.SpendCartridges), gauge, noMercyEnabled, noMercyCooldown))
+                    cartridgePressure = true;
                 var doubleDown = Resolve(m, "Double Down", []);
                 var bankForDoubleDown = gcd && near && gun.AmmoComboStep == 0 && doubleDown.IsValid &&
                     XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(actor.Level, gauge,
@@ -586,19 +592,22 @@ internal sealed class TankAutoRotation : IRotation
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;
                 if (gcd && gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(sonicSeconds, nextGcd) &&
                     Submit(m, Ready("Sonic Break", singleTarget))) return;
+                if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || !noMercyEnabled) &&
+                    gnbOptions.HasFlag(XaiverGunbreakerQuickOption.PreferReign) &&
+                    Submit(m, Ready("Reign of Beasts", singleTarget))) return;
                 if (gcd && gun.AmmoComboStep == 0 && burst && gauge >= 2 &&
                     Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))) return;
                 if (gcd && !area && !bankForDoubleDown && gun.AmmoComboStep == 0 && gauge >= 1 && fang.IsValid &&
                     ActionManager.GetMaxCharges(fang.Id, actor.Level) >= 2 && m->GetCurrentCharges(fang.Id) >= 2 &&
                     Submit(m, fang)) return;
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || reignSeconds <= 8 ||
-                    !Resolve(m, "No Mercy", []).IsValid || EnabledCooldown("No Mercy") >= reignSeconds) &&
+                    !noMercyEnabled || noMercyCooldown >= reignSeconds) &&
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;
                 if (gcd && gun.AmmoComboStep == 0 && sonicSeconds > 0 &&
                     (burst || sonicSeconds <= 3) && Submit(m, Ready("Sonic Break", singleTarget))) return;
                 if (gcd && actor.Level >= (area ? 96 : 86) && !bloodfest &&
                     XaiverTankBurstPreparation.ShouldCreateCartridgeSpace(
-                        gauge, capacity, burst, EnabledCooldown("No Mercy"), EnabledCooldown("Bloodfest")))
+                        gauge, capacity, burst, noMercyCooldown, EnabledCooldown("Bloodfest")))
                 {
                     var spender = area ? choices.GetValueOrDefault(XaiverTankIntent.FatedCircle) : default;
                     if (!spender.IsValid) spender = choices.GetValueOrDefault(XaiverTankIntent.BurstStrike);
@@ -607,6 +616,12 @@ internal sealed class TankAutoRotation : IRotation
                 // Bloodfest draws from the current hostile target and produces additional temporary cartridges.
                 var refill = XaiverTankBurstPreparation.MayUseBloodfest(actor.Level, gauge, bloodfest)
                     ? Ready("Bloodfest", singleTarget) : default;
+                var canStartNoMercy = XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(actor.Level, toHitbox, area);
+                var noMercyReady = weave && canStartNoMercy ? Ready("No Mercy", Self) : default;
+                var willRefillInBurst = weave && canStartNoMercy && refill.IsValid &&
+                    (noMercyCooldown > 0 || noMercyReady.IsValid) && XaiverTankBurstPreparation.HoldGunbreakerBloodfest(
+                        gnbOptions.HasFlag(XaiverGunbreakerQuickOption.DelayBloodfest), burst, noMercyCooldown);
+                if (willRefillInBurst) refill = default;
                 if (weave)
                 {
                     var comboGenerator = area
@@ -616,13 +631,11 @@ internal sealed class TankAutoRotation : IRotation
                     var generatorNext = comboGenerator.IsValid && gun.AmmoComboStep == 0 &&
                         m->GetActionStatus(ActionType.Action, comboGenerator.Id, generatorTarget, false) == 0;
                     var delayNoMercy = XaiverTankBurstPreparation.ShouldDelayNoMercyForCartridge(
-                        actor.Level, gauge, refill.IsValid, generatorNext);
-                    var canStartNoMercy = XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(
-                        actor.Level, toHitbox, area);
+                        actor.Level, gauge, refill.IsValid || willRefillInBurst, generatorNext);
                     var holdGunbreakerDamage = canStartNoMercy && !delayNoMercy &&
-                        XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, burst, EnabledCooldown("No Mercy"));
+                        XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, burst, noMercyCooldown);
                     if (TryOffGcd(m,
-                        refill, burst || delayNoMercy || !canStartNoMercy ? default : Ready("No Mercy", Self),
+                        refill, burst || delayNoMercy || !canStartNoMercy ? default : noMercyReady,
                         holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget),
                         holdGunbreakerDamage ? default : Ready("Bow Shock", Self))) return;
                 }
