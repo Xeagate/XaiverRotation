@@ -156,7 +156,8 @@ internal sealed class ActionTimelineWindow : Window
             }
         }
         else if (!plan.CanArm)
-            ImGui.TextDisabled("此時間軸只有倒數手動清單，沒有可預備的播放內容。");
+            ImGui.TextDisabled(plan.ReferenceOnly ? "完整絕本時間軸只供編輯與參考，不能預備播放。" :
+                "此時間軸只有倒數手動清單，沒有可預備的播放內容。");
         else if (ImGui.Button(plan.ExecutesOpener ? "預備下一場自動起手" : "預備下一場戰鬥"))
         {
             if (plan.ExecutesOpener && Plugin.IsTraining)

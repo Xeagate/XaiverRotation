@@ -33,3 +33,15 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         self.assertNotIn('UseAction(', library)
         self.assertNotIn('ApplyTimeline', library)
         self.assertNotIn('Arm(', library)
+
+
+    def test_full_ultimate_opens_phase_editor_and_marks_reference(self):
+        plugin = ROOT / 'src' / 'DalamudPlugin'
+        library = (plugin / 'XaiverTimelineEditorPanel.Ultimates.cs').read_text()
+        editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
+        engine = ROOT / 'src' / 'RotationEngine'
+        source = (engine / 'XaiverUltimateTimelines.cs').read_text()
+        self.assertIn('Reset(XaiverUltimateTimelines.CreateFullDraft(encounter))', library)
+        self.assertIn('anchor["IsPhaseAnchor"] = true', source)
+        self.assertIn('BeginDisabled(draft.IsFullUltimateReference)', editor)
+        self.assertIn('!ReferenceOnly && (CueCount > 0 || ExecutesOpener)', (engine / 'XaiverTimelinePlan.cs').read_text())

@@ -8,31 +8,33 @@ public sealed record XaiverUltimateEncounter(uint Territory, string Name, string
     IReadOnlyList<XaiverUltimatePhase> Phases);
 public sealed record XaiverUltimatePhase(int Line, string Name);
 public sealed record XaiverUltimateCue(int Line, decimal SourceSeconds, string Name);
-public sealed record XaiverUltimateSegment(string Name, decimal SourceOrigin, IReadOnlyList<XaiverUltimateCue> Cues);
+public sealed record XaiverUltimateSegment(string Name, decimal SourceOrigin, IReadOnlyList<XaiverUltimateCue> Cues, string? SourceLabel = null);
 
 /// <summary>Source-clock rehearsal notes, not a cactbot sync/jump playback interpreter.</summary>
 public static partial class XaiverUltimateTimelines
 {
+    public const string FullReferenceKind = "full-reference";
     public const string SourceCommit = "82629dcfad4850e46f23bb352986f97c2aa1dd30";
 
     public static IReadOnlyList<XaiverUltimateEncounter> Encounters { get; } = Array.AsReadOnly<XaiverUltimateEncounter>(
     [
         new(733, "絕巴哈姆特", "04-sb/ultimate/unending_coil_ultimate",
-            [new(9, "雙塔尼亞"), new(58, "奈爾"), new(286, "巴哈姆特"), new(398, "雙子階段"), new(535, "黃金巴哈姆特")]),
+            [new(9, "P1 雙塔尼亞"), new(58, "P2 奈爾"), new(286, "P3 巴哈姆特"), new(398, "P4 雙子階段"), new(535, "P5 黃金巴哈姆特")]),
         new(777, "絕神兵", "04-sb/ultimate/ultima_weapon_ultimate",
             [new(16, "迦樓羅"), new(57, "伊弗利特"), new(104, "泰坦"), new(157, "轉場"),
-             new(169, "究極神兵：開場"), new(177, "究極神兵：第一組機制"), new(211, "究極神兵：第二組機制"),
-             new(252, "究極神兵：第三組機制"), new(315, "狂暴")]),
+             new(169, "究極神兵：開場"), new(177, "究極神兵：Ultimate Predation"), new(211, "究極神兵：Ultimate Annihilation"),
+             new(252, "究極神兵：Ultimate Suppression"), new(286, "蠻神終幕・迦樓羅（分支）"),
+             new(297, "蠻神終幕・伊弗利特（分支）"), new(305, "蠻神終幕・泰坦（分支）"), new(315, "狂暴")]),
         new(887, "絕亞歷山大", "05-shb/ultimate/the_epic_of_alexander",
             [new(8, "P1"), new(48, "P1 → P2"), new(69, "P2"), new(101, "P2 → P3"), new(116, "P3 第一段"),
              new(137, "P3 第二段"), new(165, "P3 → P4"), new(175, "P4 第一段"), new(199, "P4 第二段"), new(226, "P4 第三段")]),
         new(968, "絕龍詩", "06-ew/ultimate/dragonsongs_reprise_ultimate",
             [new(14, "P1"), new(51, "P1.5"), new(69, "P2"), new(147, "P3"), new(183, "P4"),
-             new(205, "P4.5"), new(227, "P5"), new(300, "P6"), new(369, "P6.5"), new(379, "P7")]),
+             new(205, "P4.5（含回跳分支）"), new(227, "P5"), new(300, "P6"), new(369, "P6.5・眼睛（替代分支）"), new(379, "P7")]),
         new(1122, "絕歐米茄", "06-ew/ultimate/the_omega_protocol",
             [new(11, "P1"), new(47, "P2"), new(85, "P3"), new(140, "P4"), new(172, "P5"), new(281, "P6")]),
         new(1238, "絕伊甸", "07-dt/ultimate/futures_rewritten",
-            [new(1, "P1"), new(62, "P2"), new(137, "P3"), new(170, "P4"), new(225, "P5")]),
+            [new(1, "P1"), new(62, "P2"), new(117, "P2 → P3・小怪階段"), new(137, "P3"), new(170, "P4"), new(225, "P5")]),
         new(1363, "絕妖星亂舞", "07-dt/ultimate/dancing_mad",
             [new(16, "P1"), new(80, "P2"), new(146, "P3"), new(313, "P4"), new(376, "P5"),
              new(472, "P5 狂暴"), new(485, "P1／P4 狂暴共通段"), new(489, "P2 狂暴"), new(493, "P3 狂暴"),
@@ -41,7 +43,7 @@ public static partial class XaiverUltimateTimelines
 
     [GeneratedRegex("^([0-9]+(?:\\.[0-9]+)?)\\s+\"((?:[^\"\\\\]|\\\\.)+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex CueLine();
-    [GeneratedRegex("^([0-9]+(?:\\.[0-9]+)?)\\s+label\\s+\"", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^([0-9]+(?:\\.[0-9]+)?)\\s+label\\s+\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex BranchMarker();
 
     public static string ReadSource(XaiverUltimateEncounter encounter)
@@ -61,11 +63,12 @@ public static partial class XaiverUltimateTimelines
         var end = phase + 1 < encounter.Phases.Count ? encounter.Phases[phase + 1].Line : lines.Length + 1;
         var results = new List<XaiverUltimateSegment>();
         var rows = new List<XaiverUltimateCue>();
+        string? sourceLabel = null;
         void Flush()
         {
             if (rows.Count == 0) return;
             results.Add(new($"{encounter.Phases[phase].Name}・片段 {results.Count + 1}",
-                rows[0].SourceSeconds, rows.ToArray()));
+                rows[0].SourceSeconds, rows.ToArray(), sourceLabel));
             rows.Clear();
         }
 
@@ -73,7 +76,8 @@ public static partial class XaiverUltimateTimelines
         {
             var input = lines[line - 1].TrimStart();
             // Independent variant clocks and source labels must not be concatenated into a live pull.
-            if (BranchMarker().IsMatch(input)) { Flush(); continue; }
+            var marker = BranchMarker().Match(input);
+            if (marker.Success) { Flush(); sourceLabel = marker.Groups[1].Value; continue; }
             var match = CueLine().Match(input);
             if (!match.Success || !decimal.TryParse(match.Groups[1].Value,
                 NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var time)) continue;
@@ -85,6 +89,92 @@ public static partial class XaiverUltimateTimelines
         }
         Flush();
         return results.ToArray();
+    }
+
+    /// <summary>One editable PTL per duty. The ruler is a reference layout, never a live pull clock.</summary>
+    public static XaiverTimelineDraft CreateFullDraft(XaiverUltimateEncounter encounter)
+    {
+        var draft = XaiverTimelineDraft.NewPtl();
+        var meta = draft.Root["Meta"]!.AsObject();
+        meta["Name"] = $"{encounter.Name}｜完整時間軸";
+        meta["TerritoryId"] = encounter.Territory;
+        var anchors = new JsonArray();
+        var entries = new JsonArray();
+        draft.Root["Anchors"] = anchors;
+        draft.Root["Entries"] = entries;
+        draft.Root["xaiverUltimateSource"] = new JsonObject
+        {
+            ["kind"] = FullReferenceKind,
+            ["commit"] = SourceCommit,
+            ["path"] = encounter.SourcePath + ".txt",
+            ["runtimeSync"] = false,
+        };
+
+        // Detach jumps, loops and variants from the combat clock. Compact gaps
+        // only between independent segments; never alter intervals within one.
+        decimal cursor = 0;
+        decimal? preceding = null;
+        for (var phase = 0; phase < encounter.Phases.Count; phase++)
+        {
+            var definition = encounter.Phases[phase];
+            var pieces = ReadPhase(encounter, phase);
+            var firstCue = pieces.FirstOrDefault()?.SourceOrigin;
+            var at = phase == 0 ? 0 : cursor + BoundaryGap(preceding, firstCue);
+            var title = $"Phase｜{definition.Name}";
+            var anchor = XaiverTimelineDraft.NewAnchor(title, (double)at, phase == 0 ? "InCombat" : "None");
+            anchor["IsPhaseAnchor"] = true;
+            anchor["xaiverUltimatePhase"] = phase + 1;
+            anchor["xaiverSourceLine"] = definition.Line;
+            anchors.Add(anchor);
+            var anchorId = XaiverTimelineDraft.Text(anchor, "Guid");
+            cursor = at;
+            for (var i = 0; i < pieces.Count; i++)
+            {
+                var piece = pieces[i];
+                var pieceStart = i == 0 ? at : cursor + BoundaryGap(preceding, piece.SourceOrigin);
+                if (phase == 0 && i == 0 && piece.SourceOrigin is > 0 and <= 30)
+                    pieceStart += piece.SourceOrigin;
+                foreach (var cue in piece.Cues)
+                {
+                    var entry = new JsonObject
+                    {
+                        ["Guid"] = Guid.NewGuid().ToString(),
+                        ["Name"] = cue.Name,
+                        ["StartAnchorGuid"] = anchorId,
+                        ["Offset"] = pieceStart - at + cue.SourceSeconds - piece.SourceOrigin,
+                        ["Enabled"] = true,
+                        ["EntryGroup"] = new JsonObject
+                        {
+                            ["Type"] = "action", ["Name"] = "顯示提示", ["Enabled"] = true,
+                            ["Actions"] = new JsonArray(new JsonObject
+                            {
+                                ["Type"] = "showhint", ["Message"] = cue.Name,
+                            }),
+                        },
+                        ["xaiverUltimateCue"] = new JsonObject
+                        {
+                            ["line"] = cue.Line, ["sourceSeconds"] = cue.SourceSeconds,
+                            ["segment"] = i + 1, ["sourceLabel"] = piece.SourceLabel,
+                        },
+                    };
+                    entries.Add(entry);
+                }
+                preceding = piece.Cues[^1].SourceSeconds;
+                cursor = pieceStart + preceding.Value - piece.SourceOrigin;
+            }
+            if (pieces.Count == 0) preceding = null;
+        }
+        var finish = XaiverTimelineDraft.NewAnchor("結束", (double)(cursor + 2), "None");
+        finish["IsEndAnchor"] = true;
+        anchors.Add(finish);
+        _ = draft.Validate();
+        return draft;
+    }
+
+    private static decimal BoundaryGap(decimal? before, decimal? after)
+    {
+        var difference = after - before;
+        return difference is > 0 and <= 30 ? difference.Value : 2;
     }
 
     public static XaiverTimelineDraft CreateDraft(XaiverUltimateEncounter encounter, XaiverUltimateSegment segment)

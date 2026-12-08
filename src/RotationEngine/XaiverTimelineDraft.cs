@@ -15,6 +15,9 @@ public sealed class XaiverTimelineDraft
     private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
 
     public JsonObject Root { get; }
+    public bool IsFullUltimateReference => Text(Root["xaiverUltimateSource"] as JsonObject, "kind") ==
+        XaiverUltimateTimelines.FullReferenceKind;
+    public int EntryLimit => IsFullUltimateReference ? 440 : 300;
     public XaiverTimelineDraftFormat Format => Root["Anchors"] is JsonArray && Root["Entries"] is JsonArray
         ? XaiverTimelineDraftFormat.Ptl : Text(Root, "schemaVersion") == "1"
             ? XaiverTimelineDraftFormat.Opener : XaiverTimelineDraftFormat.Legacy;
@@ -134,8 +137,8 @@ public sealed class XaiverTimelineDraft
 
     public void AddEntry(string anchor, string name = "新行為組", JsonObject? group = null)
     {
-        if (Root["Entries"] is not JsonArray entries || entries.Count >= 300)
-            throw new FormatException("行為組最多 300 筆。");
+        if (Root["Entries"] is not JsonArray entries || entries.Count >= EntryLimit)
+            throw new FormatException($"行為組最多 {EntryLimit} 筆。");
         if (Root["Anchors"] is not JsonArray anchors || anchors.OfType<JsonObject>().All(a =>
                 !SameGuid(Text(a, "Guid"), anchor) || Flag(a, "IsEndAnchor") || Flag(a, "IsTechnicalAnchor") || Flag(a, "IsCommentAnchor")))
             throw new FormatException("請先選擇有效的非結束功能錨點。");

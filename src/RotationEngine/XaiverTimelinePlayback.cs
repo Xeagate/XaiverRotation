@@ -54,7 +54,8 @@ public sealed class XaiverTimelinePlayback
         if (IsArmed) return false;
         if (Plan is { CanArm: false })
         {
-            Status = "這份時間軸只有手動倒數清單，沒有可預備的播放內容。";
+            Status = Plan.ReferenceOnly ? "完整絕本時間軸只供編輯與參考，不能預備播放。" :
+                "這份時間軸只有手動倒數清單，沒有可預備的播放內容。";
             return false;
         }
         if (alreadyInCombat || Plan is null || !context.IsValid || !Plan.Matches(context.Job, context.Territory))

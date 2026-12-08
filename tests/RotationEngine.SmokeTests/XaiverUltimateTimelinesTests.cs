@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using XaiverRotation.Engine;
 
 internal static class XaiverUltimateTimelinesTests
@@ -28,10 +29,76 @@ internal static class XaiverUltimateTimelinesTests
                 throw new Exception($"{raid.Name} is missing most of the pinned source timeline.");
         }
 
+        int[][] phaseCounts =
+        [
+            [22,83,72,62,23], [30,34,41,5,4,24,31,25,6,5,6,10], [37,18,28,11,17,24,6,17,22,27],
+            [20,13,49,22,12,13,50,44,3,39], [23,21,25,18,68,52], [38,39,16,26,36,29],
+            [45,38,115,42,64,9,1,1,2,1,1,1],
+        ];
+        for (var index = 0; index < raids.Count; index++)
+        {
+            var raid = raids[index];
+            var draft = XaiverUltimateTimelines.CreateFullDraft(raid);
+            var plan = draft.Validate();
+            var anchors = draft.Root["Anchors"]!.AsArray().OfType<JsonObject>().ToArray();
+            var entries = draft.Root["Entries"]!.AsArray().OfType<JsonObject>().ToArray();
+            if (anchors.Length != raid.Phases.Count + 1 || plan.Territory != raid.Territory ||
+                plan.CueCount != phaseCounts[index].Sum() || entries.Length != plan.CueCount ||
+                !plan.ReferenceOnly || plan.CanArm || plan.ExecutesOpener || plan.Countdown.Count != 0 ||
+                !XaiverTimelineDraft.Flag(anchors[^1], "IsEndAnchor") ||
+                XaiverTimelineDraft.Seconds(anchors[^1], "Time") >= 3600)
+                throw new Exception($"{raid.Name}: expected one inert complete PTL with per-phase anchors.");
+            var playback = new XaiverTimelinePlayback();
+            playback.Load(plan);
+            if (playback.Arm(new(1, 19, raid.Territory), alreadyInCombat: false))
+                throw new Exception("A merged reference ruler must never masquerade as a live pull.");
+
+            for (var phase = 0; phase < raid.Phases.Count; phase++)
+            {
+                var anchor = anchors[phase];
+                var key = XaiverTimelineDraft.Text(anchor, "Guid");
+                var start = XaiverTimelineDraft.Seconds(anchor, "Time");
+                var end = XaiverTimelineDraft.Seconds(anchors[phase + 1], "Time");
+                var rows = entries.Where(e => XaiverTimelineDraft.Text(e, "StartAnchorGuid") == key).ToArray();
+                var pieces = XaiverUltimateTimelines.ReadPhase(raid, phase);
+                if (!XaiverTimelineDraft.Flag(anchor, "IsPhaseAnchor") || start >= end ||
+                    rows.Length != phaseCounts[index][phase] || rows.Any(e =>
+                        XaiverTimelineDraft.Seconds(e, "Offset") < 0 || XaiverTimelineDraft.Seconds(e, "Offset") >= end - start))
+                    throw new Exception($"{raid.Name}: phase {phase + 1} has bad grouping or a hidden event.");
+                int offset = 0;
+                foreach (var part in pieces)
+                {
+                    var first = XaiverTimelineDraft.Seconds(rows[offset], "Offset");
+                    foreach (var cue in part.Cues)
+                    {
+                        var row = rows[offset++];
+                        var source = row["xaiverUltimateCue"]!.AsObject();
+                        if (source["line"]!.GetValue<int>() != cue.Line ||
+                            source["sourceSeconds"]!.GetValue<decimal>() != cue.SourceSeconds ||
+                            source["sourceLabel"]?.GetValue<string>() != part.SourceLabel ||
+                            Math.Abs(XaiverTimelineDraft.Seconds(row, "Offset") - first - (double)(cue.SourceSeconds - part.SourceOrigin)) > .0001)
+                            throw new Exception("Source evidence and intervals must survive the merge.");
+                    }
+                }
+            }
+
+            anchors[1]["Name"] = "自訂 Phase";
+            var selected = entries.First(e => XaiverTimelineDraft.Text(e, "StartAnchorGuid") ==
+                XaiverTimelineDraft.Text(anchors[1], "Guid"));
+            selected["Offset"] = 0.25m;
+            selected["EntryGroup"]!["Actions"]![0]!["Message"] = "自訂減傷提示";
+            draft.AddEntry(XaiverTimelineDraft.Text(anchors[1], "Guid"), "新增此 Phase 的提示");
+            var saved = XaiverTimelineDraft.Open(draft.ToJson());
+            var reopened = saved.Validate();
+            if (!saved.IsFullUltimateReference || reopened.CanArm || reopened.CueCount != entries.Length + 1 ||
+                XaiverTimelineDraft.Text(saved.Root["Anchors"]!.AsArray()[1] as JsonObject, "Name") != "自訂 Phase")
+                throw new Exception("Phase edits, added notes, and playback guard must round trip.");
+        }
+
         var dmu = raids[^1];
         var fragments = Enumerable.Range(0, dmu.Phases.Count).SelectMany(i => XaiverUltimateTimelines.ReadPhase(dmu, i)).ToArray();
         if (!fragments.Any(x => x.SourceOrigin >= 10_000) || fragments.Any(x => x.Cues[^1].SourceSeconds - x.SourceOrigin > 500))
             throw new Exception("DMU branch/enrage virtual clocks must not be concatenated.");
-        Console.WriteLine($"PASS: Seven source-pinned Ultimate rehearsal libraries, {count} source events, scoped phase drafts, no executable actions.");
+        Console.WriteLine($"PASS: Seven source-pinned Ultimate rehearsal libraries, {count} source events, full editable phase anchors, isolated segment drafts, no live playback of full references.");
     }
 }

@@ -29,9 +29,9 @@ public sealed class XaiverTimelinePlan
 
     private XaiverTimelinePlan(string title, string format, uint job, uint territory, Node? root,
         Segment[] segments, List<string> warnings, List<XaiverCountdownNote> countdown,
-        List<XaiverOpenerAction> actions)
+        List<XaiverOpenerAction> actions, bool referenceOnly)
     {
-        Title = title; Format = format; Job = job; Territory = territory;
+        Title = title; Format = format; Job = job; Territory = territory; ReferenceOnly = referenceOnly;
         this.root = root; this.segments = segments;
         Warnings = warnings.AsReadOnly();
         Countdown = System.Array.AsReadOnly(countdown.OrderByDescending(x => x.RemainingMs).ToArray());
@@ -84,7 +84,8 @@ public sealed class XaiverTimelinePlan
     public IReadOnlyList<XaiverOpenerAction> OpenerActions { get; }
     public bool ExecutesOpener => OpenerActions.Count > 0;
     public int CueCount => Preview.Count;
-    public bool CanArm => CueCount > 0 || ExecutesOpener;
+    public bool ReferenceOnly { get; }
+    public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
     public IReadOnlySet<(uint NpcNameId, uint ActionId)> WatchedNpcCasts { get; }
@@ -162,7 +163,8 @@ public sealed class XaiverTimelinePlan
             }
             else throw new FormatException("不支援的 JSON：找不到 Root 觸發樹、PTL 的 Anchors／Entries 或 Xaiver 事件。");
             var plan = new XaiverTimelinePlan(title, format, job, territory, tree, segments,
-                p.Warnings, p.Countdown, p.OpenerActions);
+                p.Warnings, p.Countdown, p.OpenerActions,
+                Text(Field(Field(top, "xaiverUltimateSource"), "kind")) == XaiverUltimateTimelines.FullReferenceKind);
             if (plan.CueCount == 0 && plan.Countdown.Count == 0)
                 throw new FormatException("找不到可用的提示或支援的職業節點。");
             return plan;
