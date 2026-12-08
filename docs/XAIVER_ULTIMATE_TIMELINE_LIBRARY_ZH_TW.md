@@ -7,3 +7,6 @@
 來源：[OverlayPlugin/cactbot v0.37.5](https://github.com/OverlayPlugin/cactbot/tree/82629dcfad4850e46f23bb352986f97c2aa1dd30/ui/raidboss/data)（Apache License 2.0）。共有 1,666 筆具名機制／技能，排除上游同步標記；內建原始資料未刪除。
 
 收錄絕巴哈姆特、絕神兵、絕亞歷山大、絕龍詩、絕歐米茄、絕伊甸、絕妖星亂舞。可獨立開啟，不需安裝 BossMod Reborn。「BossModReborn → 功能視窗」另為本機 BMR 的入口，其原生畫面語言仍依安裝版本。
+
+
+在「區間編輯器」點選時間軸上的行為組，再在「節點屬性 → 安排技能」用職業圖示選技能。若未指定草稿職業，預設顯示當前職業；可切換職業以安排隊伍技能。七絕預設依副本等級同步篩選。技能 ID 和此行為組的 Phase 相對秒數會一同儲存；完整參考軸不會代按技能。

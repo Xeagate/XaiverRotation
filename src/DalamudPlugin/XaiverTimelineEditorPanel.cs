@@ -559,8 +559,14 @@ internal sealed partial class XaiverTimelineEditorPanel
         var offset = XaiverTimelineDraft.Seconds(node, "Offset");
         var label = double.IsFinite(offset) ? $"{DisplayOffset(offset)} 秒" : "未設定偏移";
         var piece = node?["xaiverUltimateCue"] as JsonObject;
+        var actionGroup = node?["EntryGroup"] as JsonObject;
+        var skillNames = (actionGroup?["Actions"] as JsonArray)?.OfType<JsonObject>()
+            .Where(action => XaiverTimelineDraft.Enabled(action) &&
+                Text(action, "Type").Equals("enqueueskill", StringComparison.OrdinalIgnoreCase))
+            .Select(action => Text(action, "Name")).Where(name => name.Length != 0).Take(2).ToArray();
+        var scheduled = skillNames is { Length: > 0 } ? $"　[{string.Join("、", skillNames)}]" : "";
         var prefix = Text(piece, "sourceLabel").Length != 0 ? "分支・" : "";
-        if (ImGui.Selectable($"{label}　{prefix}{Text(node, "Name")}###XaiverEntry{index}", entryIndex == index,
+        if (ImGui.Selectable($"{label}　{prefix}{Text(node, "Name")}{scheduled}###XaiverEntry{index}", entryIndex == index,
             ImGuiSelectableFlags.None, new Vector2(0, height)))
             entryIndex = index;
     }
@@ -767,10 +773,19 @@ internal sealed partial class XaiverTimelineEditorPanel
                 else ImGui.TextDisabled("多條或相容條件請用進階 JSON。");
                 break;
             case "action":
+                var skillJob = DrawTimelineSkillJob();
                 if (Rows(node, "Actions", create: node["Action"] is null) is { } actions)
-                    DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "showhint", ["Message"] = "確認技能。" }, DrawAction);
+                {
+                    if (actions.Count < 50 && PickTimelineSkill(skillJob, 0, "安排技能", "選擇技能並加入行為組") is { } planned)
+                    {
+                        actions.Add(XaiverTimelineDraft.NewSkillHint(skillJob, planned.Id, planned.Label));
+                        Changed();
+                    }
+                    DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "showhint", ["Message"] = "確認技能。" },
+                        action => DrawAction(action, skillJob), row => Text(row, "Name"));
+                }
                 else if (SingleAction(node) is { } single)
-                    DrawAction(single);
+                    DrawAction(single, skillJob);
                 else ImGui.TextDisabled("未設定或不相容的動作，可在進階 JSON 修正。");
                 break;
             case "serial": case "parallel": case "folder": case "":
@@ -796,7 +811,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
 
 
-    private void DrawAction(JsonObject action)
+    private void DrawAction(JsonObject action, uint skillJob)
     {
         Choice(action, "Type", "動作類型", ActionTypes);
         switch (Text(action, "Type").ToLowerInvariant())
@@ -805,10 +820,12 @@ internal sealed partial class XaiverTimelineEditorPanel
                 var (hint, key) = ResolveHintText(action);
                 EditText(hint, key, "提示文字", 500);
                 break;
-            case "enqueueskill": case "action": Id(action, "ActionId", "技能 ID", false, true); break;
+            case "enqueueskill": case "action":
+                DrawTimelineSkillAction(action, skillJob, "已安排技能");
+                break;
             case "enqueueskillgroup":
                 if (Rows(action, "Skills", true) is { } skills)
-                    DrawRows(skills, "技能提示", 50, () => new JsonObject { ["ActionId"] = 0 }, r => Id(r, "ActionId", "技能 ID", false, true));
+                    DrawRows(skills, "技能提示", 50, () => new JsonObject { ["ActionId"] = 0 }, r => DrawTimelineSkillAction(r, skillJob, "技能"));
                 break;
             case "bardsongduration":
                 if (Object(action, "Params") is { } p)
@@ -929,7 +946,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         Id(obj, "TerritoryId", "區域 ID（0＝不限）", false, false);
     }
 
-    private void DrawRows(JsonArray list, string label, int capacity, Func<JsonObject> create, Action<JsonObject> draw)
+    private void DrawRows(JsonArray list, string label, int capacity, Func<JsonObject> create, Action<JsonObject> draw,
+        Func<JsonObject, string>? rowTitle = null)
     {
         ImGui.PushID(label);
         if (list.Count < capacity && ImGui.Button("新增" + label)) { list.Add(create()); Changed(); }
@@ -937,7 +955,9 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             if (list[i] is not JsonObject row) { ImGui.TextDisabled("不相容的列請用進階 JSON 修正。"); continue; }
             ImGui.PushID(i);
-            var open = ImGui.TreeNode($"{label} {i + 1}###DraftRow");
+            var name = rowTitle?.Invoke(row);
+            var title = string.IsNullOrWhiteSpace(name) ? $"{label} {i + 1}" : $"{label} {i + 1}｜{name}";
+            var open = ImGui.TreeNode($"{title}###DraftRow");
             var modified = false;
             if (open)
             {

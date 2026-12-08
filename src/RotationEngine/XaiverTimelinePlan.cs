@@ -740,7 +740,7 @@ public sealed class XaiverTimelinePlan
             if (type is "action" or "enqueueskill")
             {
                 var id = UInt(Field(action, "ActionId"));
-                if (id != 0) return Cue(nodeName, id, null);
+                if (id != 0) return Cue(Label(Text(Field(action, "Name")), nodeName), id, null);
             }
             if (XaiverTimelineJobNodes.TryRead(type, param, out var songs))
                 return Cue($"詩人歌長：{songs.WanderersMinuet}／{songs.MagesBallad}／{songs.ArmysPaeon} 秒", 0, songs);

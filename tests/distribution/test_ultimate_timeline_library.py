@@ -49,3 +49,15 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         self.assertIn('anchor["IsPhaseAnchor"] = true', source)
         self.assertIn('BeginDisabled(draft.IsFullUltimateReference)', editor)
         self.assertIn('!ReferenceOnly && (CueCount > 0 || ExecutesOpener)', (engine / 'XaiverTimelinePlan.cs').read_text())
+
+
+    def test_ultimate_action_group_can_pick_actual_pve_skill(self):
+        plugin = ROOT / 'src' / 'DalamudPlugin'
+        editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
+        picker = (plugin / 'XaiverTimelineEditorPanel.SkillPicker.cs').read_text()
+        self.assertIn('PickTimelineSkill(skillJob, 0, "安排技能"', editor)
+        self.assertIn('actions.Add(XaiverTimelineDraft.NewSkillHint(skillJob, planned.Id, planned.Label))', editor)
+        self.assertIn('XaiverUltimateTimelines.DutyLevel(territory)', picker)
+        self.assertIn('row.ClassJobLevel <= level', picker)
+        self.assertIn('XaiverSkillPanel.GetSkills(role)', picker)
+        self.assertNotIn('UseAction(', picker)

@@ -103,6 +103,32 @@ internal static class XaiverUltimateTimelinesTests
                 throw new Exception("Phase edits, added notes, and playback guard must round trip.");
         }
 
+        var scheduled = XaiverUltimateTimelines.CreateFullDraft(raids[0]);
+        var phaseAnchors = scheduled.Root["Anchors"]!.AsArray();
+        var secondPhase = phaseAnchors[1]!.AsObject();
+        var assigned = XaiverTimelineDraft.NewSkillHint(37, 16138, "無情");
+        var mitigation = XaiverTimelineDraft.NewSkillHint(19, 7531, "鐵壁");
+        var group = XaiverTimelineDraft.NewNode("action");
+        group["Actions"] = new JsonArray(assigned, mitigation);
+        scheduled.AddEntry(XaiverTimelineDraft.Text(secondPhase, "Guid"), "第二階段技能", group);
+        scheduled.Root["Entries"]!.AsArray()[^1]!["Offset"] = 3.5;
+        var reopenedSchedule = XaiverTimelineDraft.Open(scheduled.ToJson());
+        var planned = reopenedSchedule.Validate();
+        if (planned.CanArm || planned.ExecutesOpener ||
+            !planned.Preview.Any(cue => cue.ActionId == 16138 && cue.Label == "無情") ||
+            !planned.Preview.Any(cue => cue.ActionId == 7531 && cue.Label == "鐵壁") ||
+            XaiverTimelineDraft.Seconds(reopenedSchedule.Root["Entries"]!.AsArray()[^1]!.AsObject(), "Offset") != 3.5 ||
+            XaiverUltimateTimelines.DutyLevel(733) != 70 || XaiverUltimateTimelines.DutyLevel(887) != 80 ||
+            XaiverUltimateTimelines.DutyLevel(1122) != 90 || XaiverUltimateTimelines.DutyLevel(1363) != 100 ||
+            XaiverUltimateTimelines.DutyLevel(0) != 0)
+            throw new Exception("Planned skills must retain IDs, labels and phase offsets without arming the combined reference.");
+        try
+        {
+            _ = XaiverTimelineDraft.NewSkillHint(37, 0, "非法 ID");
+            throw new Exception("Do not save an empty chosen skill.");
+        }
+        catch (ArgumentException) { }
+
         var dmu = raids[^1];
         var fragments = Enumerable.Range(0, dmu.Phases.Count).SelectMany(i => XaiverUltimateTimelines.ReadPhase(dmu, i)).ToArray();
         if (!fragments.Any(x => x.SourceOrigin >= 10_000) || fragments.Any(x => x.Cues[^1].SourceSeconds - x.SourceOrigin > 500))

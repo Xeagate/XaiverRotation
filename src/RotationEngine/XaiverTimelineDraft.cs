@@ -149,6 +149,17 @@ public sealed class XaiverTimelineDraft
         });
     }
 
+    public static JsonObject NewSkillHint(uint job, uint actionId, string name)
+    {
+        if (XaiverRoleLab.Find(job).Row == 0 || actionId is 0 or >= 1_000_000 || string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("請選擇有效的職業與 PvE 技能。");
+        return new JsonObject
+        {
+            ["Type"] = "enqueueskill", ["ActionId"] = actionId,
+            ["Name"] = name.Trim(), ["JobId"] = job,
+        };
+    }
+
     public static JsonObject NewNode(string type)
     {
         var node = new JsonObject { ["Type"] = type, ["Name"] = type switch

@@ -1,16 +1,93 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
 using XaiverRotation.Engine;
+using GameAction = Lumina.Excel.Sheets.Action;
 
 namespace Xaiver.Dalamud;
 
 internal sealed partial class XaiverTimelineEditorPanel
 {
     private string openerSkillSearch = "";
+
+    private uint timelineHintJob;
+    private string timelineSkillSearch = "";
+
+    private uint DrawTimelineSkillJob()
+    {
+        var meta = draft.Root["Meta"] as JsonObject;
+        var scoped = uint.TryParse(Text(meta, "JobId"), out var job) && XaiverRoleLab.Find(job).Row != 0;
+        if (scoped) return job;
+        job = timelineHintJob != 0 ? timelineHintJob : Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        var role = XaiverRoleLab.Find(job);
+        if (ImGui.BeginCombo("行為組技能職業", role.Row == 0 ? "選擇 PvE 職業" : UiZhTw.Label(role.Code)))
+        {
+            foreach (var option in XaiverRoleLab.Jobs)
+                if (ImGui.Selectable($"{UiZhTw.Label(option.Code)}##TimelineSkillJob{option.Row}", option.Row == job))
+                    timelineHintJob = job = option.Row;
+            ImGui.EndCombo();
+        }
+        return job;
+    }
+
+    private XaiverSkillPanel.Skill? PickTimelineSkill(uint job, uint selected, string widget, string preview)
+    {
+        var role = XaiverRoleLab.Find(job);
+        if (role.Row == 0)
+        {
+            ImGui.TextDisabled("先選擇職業，就能加入技能。");
+            return null;
+        }
+        if (!ImGui.BeginCombo(widget, preview, ImGuiComboFlags.HeightLarge)) return null;
+        try
+        {
+            if (ImGui.IsWindowAppearing()) timelineSkillSearch = "";
+            ImGui.InputTextWithHint("##TimelineSkillSearch", "可依技能名稱或 ID 篩選", ref timelineSkillSearch, 96);
+            var candidates = XaiverSkillPanel.GetSkills(role);
+            var meta = draft.Root["Meta"] as JsonObject;
+            var level = uint.TryParse(Text(meta, "TerritoryId"), out var territory)
+                ? XaiverUltimateTimelines.DutyLevel(territory) : (byte)0;
+            if (level > 0)
+            {
+                var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+                candidates = candidates.Where(s => sheet.TryGetRow(s.Id, out var row) && row.ClassJobLevel <= level).ToArray();
+                ImGui.TextDisabled($"副本等級同步：{level}");
+            }
+            if (DrawOpenerSkillGrid(candidates, selected, UiZhTw.SearchKey(timelineSkillSearch), slot: null) is not { } skill)
+                return null;
+            ImGui.CloseCurrentPopup();
+            return skill;
+        }
+        finally { ImGui.EndCombo(); }
+    }
+
+    private void DrawTimelineSkillAction(JsonObject action, uint job, string label)
+    {
+        _ = uint.TryParse(Text(action, "ActionId"), out var id);
+        var name = Text(action, "Name");
+        if (PickTimelineSkill(job, id, label, name.Length == 0
+                ? id > 0 ? $"技能 #{id}" : "請選擇技能" : name) is { } skill)
+        {
+            var selected = XaiverTimelineDraft.NewSkillHint(job, skill.Id, skill.Label);
+            action["ActionId"] = selected["ActionId"]!.DeepClone();
+            action["Name"] = selected["Name"]!.DeepClone();
+            action["JobId"] = selected["JobId"]!.DeepClone();
+            Changed();
+        }
+        if (ImGui.TreeNode("進階：直接填技能 ID"))
+        {
+            Id(action, "ActionId", "技能 ID", false, true, () =>
+            {
+                action.Remove("Name");
+                action.Remove("JobId");
+            });
+            ImGui.TreePop();
+        }
+    }
 
     private void DrawOpenerSkill(JsonObject row, uint job, XaiverOpenerSkillSlot slot, string label)
     {
@@ -45,7 +122,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
 
     private static XaiverSkillPanel.Skill? DrawOpenerSkillGrid(XaiverSkillPanel.Skill[] candidates, uint current,
-        string key, XaiverOpenerSkillSlot slot)
+        string key, XaiverOpenerSkillSlot? slot)
     {
         const float tileSize = 36f;
         var gap = ImGui.GetStyle().ItemSpacing.X;

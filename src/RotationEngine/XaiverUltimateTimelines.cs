@@ -47,6 +47,12 @@ public static partial class XaiverUltimateTimelines
     [GeneratedRegex("^([0-9]+(?:\\.[0-9]+)?)\\s+label\\s+\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex BranchMarker();
 
+    public static byte DutyLevel(uint territory) => territory switch
+    {
+        733 or 777 => 70, 887 => 80, 968 or 1122 => 90, 1238 or 1363 => 100,
+        _ => 0,
+    };
+
     public static string ReadSource(XaiverUltimateEncounter encounter)
     {
         var file = encounter.SourcePath.Split('/')[^1];
