@@ -23,8 +23,8 @@ public static partial class XaiverUltimateTimelines
             [new(9, "P1 雙塔尼亞"), new(58, "P2 奈爾"), new(286, "P3 巴哈姆特"), new(398, "P4 雙子階段"), new(535, "P5 黃金巴哈姆特")]),
         new(777, "絕神兵", "04-sb/ultimate/ultima_weapon_ultimate",
             [new(16, "迦樓羅"), new(57, "伊弗利特"), new(104, "泰坦"), new(157, "轉場"),
-             new(169, "究極神兵：開場"), new(177, "究極神兵：Ultimate Predation"), new(211, "究極神兵：Ultimate Annihilation"),
-             new(252, "究極神兵：Ultimate Suppression"), new(286, "蠻神終幕・迦樓羅（分支）"),
+             new(169, "究極神兵：開場"), new(177, "究極神兵：追擊之究極幻想"), new(211, "究極神兵：爆擊之究極幻想"),
+             new(252, "究極神兵：亂擊之究極幻想"), new(286, "蠻神終幕・迦樓羅（分支）"),
              new(297, "蠻神終幕・伊弗利特（分支）"), new(305, "蠻神終幕・泰坦（分支）"), new(315, "狂暴")]),
         new(887, "絕亞歷山大", "05-shb/ultimate/the_epic_of_alexander",
             [new(8, "P1"), new(48, "P1 → P2"), new(69, "P2"), new(101, "P2 → P3"), new(116, "P3 第一段"),
@@ -174,10 +174,11 @@ public static partial class XaiverUltimateTimelines
                     pieceStart += piece.SourceOrigin;
                 foreach (var cue in piece.Cues)
                 {
+                    var localizedName = Localized(encounter, cue.Line, cue.Name).Name;
                     var entry = new JsonObject
                     {
                         ["Guid"] = Guid.NewGuid().ToString(),
-                        ["Name"] = cue.Name,
+                        ["Name"] = localizedName,
                         ["StartAnchorGuid"] = anchorId,
                         ["Offset"] = pieceStart - at + cue.SourceSeconds - piece.SourceOrigin,
                         ["Enabled"] = true,
@@ -186,7 +187,7 @@ public static partial class XaiverUltimateTimelines
                             ["Type"] = "action", ["Name"] = "顯示提示", ["Enabled"] = true,
                             ["Actions"] = new JsonArray(new JsonObject
                             {
-                                ["Type"] = "showhint", ["Message"] = cue.Name,
+                                ["Type"] = "showhint", ["Message"] = localizedName,
                             }),
                         },
                         ["xaiverUltimateCue"] = new JsonObject
@@ -228,7 +229,7 @@ public static partial class XaiverUltimateTimelines
             events.Add(new JsonObject
             {
                 ["id"] = $"cactbot-{encounter.Territory}-{cue.Line}",
-                ["name"] = cue.Name,
+                ["name"] = Localized(encounter, cue.Line, cue.Name).Name,
                 ["category"] = "manual",
                 ["startSeconds"] = cue.SourceSeconds - segment.SourceOrigin,
                 ["durationSeconds"] = 1,

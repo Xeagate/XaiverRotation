@@ -133,22 +133,46 @@ internal static class XaiverUltimateTimelinesTests
         var bossAnchors = bossDraft.Root["Anchors"]!.AsArray();
         var phaseOne = bossAnchors[0]!.AsObject();
         var track = XaiverUltimateTimelines.BossTrack(bossDraft, phaseOne);
-        if (track.Count != 22 || track[0].Name != "Plummet" || track[0].Kind != XaiverUltimateBossCueKind.ActionEffect ||
+        if (track.Count != 22 || track[0].Name != "垂直下落" || track[0].OriginalName != "Plummet" || track[0].Kind != XaiverUltimateBossCueKind.ActionEffect ||
             track[0].SourceSeconds != 6.5m || track[0].PhaseSeconds != 6.5 || track[0].TimelineSeconds != 6.5)
             throw new Exception("The boss track should expose the source skill and both reference clocks.");
         var raw = bossDraft.Root["Entries"]!.AsArray()[track[0].EntryIndex]!.AsObject();
+        raw["Name"] = "Plummet"; // Older saved stock name.
+        if (XaiverUltimateTimelines.DisplayEntryName(bossDraft, raw) != "垂直下落" ||
+            XaiverTimelineDraft.Text(raw, "Name") != "Plummet")
+            throw new Exception("Existing drafts display localized stock names without rewriting the saved JSON.");
         raw["Name"] = "自訂名稱";
+        if (XaiverUltimateTimelines.DisplayEntryName(bossDraft, raw) != "自訂名稱")
+            throw new Exception("User labels must not be overwritten.");
         raw["Offset"] = 4.25;
         raw["Enabled"] = false;
         bossDraft.AddEntry(XaiverTimelineDraft.Text(phaseOne, "Guid"), "玩家安排的技能", group: group);
         var editedTrack = XaiverUltimateTimelines.BossTrack(bossDraft, phaseOne);
-        if (editedTrack.Count != track.Count || editedTrack[0].Name != "Plummet" ||
+        if (editedTrack.Count != track.Count || editedTrack[0].Name != "垂直下落" ||
             editedTrack[0].PhaseSeconds != 4.25 || editedTrack[0].SourceSeconds != 6.5m || editedTrack[0].Enabled)
             throw new Exception("Player actions never masquerade as boss cues; provenance survives editing and disabling.");
         var secondTrack = XaiverUltimateTimelines.BossTrack(bossDraft, bossAnchors[1]!.AsObject());
         if (secondTrack.Count != 83 || secondTrack[0].TimelineSeconds <= secondTrack[0].PhaseSeconds ||
             !secondTrack.Any(cue => cue.SourceLabel.Length > 0))
             throw new Exception("Phase changes must show the correct encounter cues, full offsets and branch evidence.");
+
+        int total = 0;
+        foreach (var raid in raids)
+        {
+            var full = XaiverUltimateTimelines.CreateFullDraft(raid);
+            var cues = full.Root["Anchors"]!.AsArray().OfType<JsonObject>()
+                .SelectMany(phase => XaiverUltimateTimelines.BossTrack(full, phase)).ToArray();
+            total += cues.Length;
+            if (cues.Any(c => !c.Name.Any(ch => ch is >= '\u3400' and <= '\u9fff') && c.Name != "Hello, World") ||
+                !cues.Any(c => c.Tags.HasFlag(XaiverUltimateMechanicTags.Tankbuster)) ||
+                !cues.Any(c => c.Tags.HasFlag(XaiverUltimateMechanicTags.Raidwide)) ||
+                !cues.Any(c => c.Tags.HasFlag(XaiverUltimateMechanicTags.Area)))
+                throw new Exception($"Missing localized coverage or mechanic tags: {raid.Name}.");
+        }
+        if (total != 1666 ||
+            !secondTrack.Any(c => c.OriginalName == "Thermionic Burst" && c.Name == "熱離子爆發" && c.Tags == XaiverUltimateMechanicTags.Area) ||
+            !secondTrack.Any(c => c.OriginalName == "Bahamut's Claw x5" && c.Tags == XaiverUltimateMechanicTags.Tankbuster))
+            throw new Exception("Every existing cue must survive; localized labels must distinguish tankbusters and area damage.");
 
         var dmu = raids[^1];
         var fragments = Enumerable.Range(0, dmu.Phases.Count).SelectMany(i => XaiverUltimateTimelines.ReadPhase(dmu, i)).ToArray();

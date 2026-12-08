@@ -93,12 +93,14 @@ internal sealed partial class XaiverTimelineEditorPanel
                         _ => "機制",
                     };
                     var prefix = row.Enabled ? "" : "（停用）";
-                    if (ImGui.Selectable($"{prefix}[{kind}] {row.Name}###BossTrackRow{row.EntryIndex}", entryIndex == row.EntryIndex))
+                    var tags = BossTagLabel(row.Tags);
+                    if (ImGui.Selectable($"{prefix}{tags}[{kind}] {row.Name}###BossTrackRow{row.EntryIndex}", entryIndex == row.EntryIndex))
                         entryIndex = row.EntryIndex;
                     if (ImGui.IsItemHovered())
                     {
                         ImGui.BeginTooltip();
-                        ImGui.TextUnformatted(row.Name);
+                        ImGui.TextUnformatted(tags + row.Name);
+                        ImGui.TextUnformatted($"英文原名：{row.OriginalName}");
                         ImGui.TextUnformatted($"原始 {original} 秒｜來源第 {row.SourceLine} 行");
                         if (row.SourceLabel.Length != 0) ImGui.TextUnformatted($"來源分支：{row.SourceLabel}");
                         ImGui.EndTooltip();
@@ -109,6 +111,12 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         finally { ImGui.PopID(); }
     }
+
+    private static string BossTagLabel(XaiverUltimateMechanicTags tags) =>
+        (tags.HasFlag(XaiverUltimateMechanicTags.Tankbuster) ? "【坦克死刑】" : "") +
+        (tags.HasFlag(XaiverUltimateMechanicTags.Raidwide) ? "【全體傷害】" : "") +
+        (tags.HasFlag(XaiverUltimateMechanicTags.Area) ? "【範圍 AOE】" : "") +
+        (tags.HasFlag(XaiverUltimateMechanicTags.Enrage) ? "【狂暴】" : "");
 
     private static string BossClock(double seconds) =>
         double.IsFinite(seconds) ? seconds.ToString("0.##", CultureInfo.InvariantCulture) + "s" : "未設定";

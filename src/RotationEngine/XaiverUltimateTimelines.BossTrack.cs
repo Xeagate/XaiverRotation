@@ -7,7 +7,7 @@ namespace XaiverRotation.Engine;
 public enum XaiverUltimateBossCueKind { Mechanic, CastStart, ActionEffect, Dialogue }
 public readonly record struct XaiverUltimateBossTrackRow(int EntryIndex, int SourceLine, string Name,
     XaiverUltimateBossCueKind Kind, double PhaseSeconds, double TimelineSeconds, decimal SourceSeconds,
-    string SourceLabel, bool Enabled);
+    string SourceLabel, bool Enabled, string OriginalName, XaiverUltimateMechanicTags Tags);
 
 public static partial class XaiverUltimateTimelines
 {
@@ -19,10 +19,8 @@ public static partial class XaiverUltimateTimelines
     {
         if (!draft.IsFullUltimateReference || !XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor") ||
             draft.Root["Entries"] is not JsonArray entries) return [];
-        var provenance = draft.Root["xaiverUltimateSource"] as JsonObject;
-        var path = XaiverTimelineDraft.Text(provenance, "path");
-        if (XaiverTimelineDraft.Text(provenance, "commit") != SourceCommit ||
-            Encounters.FirstOrDefault(e => e.SourcePath + ".txt" == path) is not { } encounter) return [];
+        if (SourceEncounter(draft) is not { } encounter) return [];
+        var path = encounter.SourcePath + ".txt";
         var key = XaiverTimelineDraft.Text(phase, "Guid");
         var start = XaiverTimelineDraft.Seconds(phase, "Time");
         if (key.Length == 0 || !double.IsFinite(start)) return [];
@@ -36,8 +34,9 @@ public static partial class XaiverUltimateTimelines
                 !int.TryParse(XaiverTimelineDraft.Text(cue, "line"), NumberStyles.None, CultureInfo.InvariantCulture, out var line) ||
                 !source.TryGetValue(line, out var original)) continue;
             var offset = XaiverTimelineDraft.Seconds(entry, "Offset");
-            track.Add(new(index, line, original.Name, original.Kind, offset, start + offset, original.Seconds,
-                XaiverTimelineDraft.Text(cue, "sourceLabel"), XaiverTimelineDraft.Enabled(entry)));
+            var localized = Localized(encounter, line, original.Name);
+            track.Add(new(index, line, localized.Name, original.Kind, offset, start + offset, original.Seconds,
+                XaiverTimelineDraft.Text(cue, "sourceLabel"), XaiverTimelineDraft.Enabled(entry), original.Name, localized.Tags));
         }
         return track.OrderBy(row => double.IsFinite(row.PhaseSeconds) ? row.PhaseSeconds : double.MaxValue)
             .ThenBy(row => row.SourceLine).ToArray();

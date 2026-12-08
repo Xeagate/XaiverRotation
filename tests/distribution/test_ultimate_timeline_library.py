@@ -1,4 +1,5 @@
 import hashlib
+import re
 from pathlib import Path
 import unittest
 
@@ -23,6 +24,25 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         self.assertIn('OverlayPlugin/cactbot', notices)
         self.assertIn('Apache License', notices)
         self.assertIn('82629dcfad4850e46f23bb352986f97c2aa1dd30', notices)
+
+    def test_every_named_source_event_has_one_pinned_localization(self):
+        files = ROOT / 'src' / 'RotationEngine' / 'Ultimates'
+        total = 0
+        for original in sorted(files.glob('*.txt')):
+            source_lines = []
+            for index, line in enumerate(original.read_text().splitlines(), 1):
+                cue = re.match(r'^\s*[0-9.]+\s+"([^"]+)"', line)
+                if cue and not cue[1].startswith('--'):
+                    source_lines.append(index)
+            rows = [line.split('\t') for line in original.with_suffix('.zh-TW.tsv').read_text().splitlines()]
+            self.assertEqual([int(row[0]) for row in rows], source_lines)
+            for _, name, flags in rows:
+                self.assertTrue(re.search(r'[\u3400-\u9fff]', name) or name == 'Hello, World')
+                self.assertTrue(flags == '-' or re.fullmatch(r'(?:T?R?A?|E)', flags))
+            for tag in ('T', 'R', 'A'):
+                self.assertTrue(any(tag in row[2] for row in rows), (original.name, tag))
+            total += len(rows)
+        self.assertEqual(total, 1666)
 
     def test_ui_opens_editable_draft_without_arming_or_applying(self):
         plugin = ROOT / 'src' / 'DalamudPlugin'

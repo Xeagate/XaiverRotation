@@ -13,3 +13,8 @@
 
 
 在全場刻度下方，「此 Phase 的副本技能／機制」會列出對應名稱、讀條或施放（來源有辨識時）、全場參考秒數、Phase 內偏移和上游原始秒數。點一列可定位對應行為組。這個區塊只列副本事件，不會把玩家另外安排的技能混在其中。
+
+### 繁體中文與傷害標示
+- 七份 `*.zh-TW.tsv` 依上游原始行號維護 `行號 ⇥ 中文名稱 ⇥ 標記`；原始 `.txt`、秒數及對應的行為組不變。滑鼠停留可看英文原名。舊草稿的預設英文名稱更新顯示，不覆寫自訂名稱。
+- 名稱以[臺灣版 Action 資料擷取](https://github.com/thewakingsands/ffxiv-datamining-tc/blob/8adc04cbe4eb469017025a80d9a439451805523d/Action.csv)核對，未收錄的機制用 cactbot 的繁中／中文對照及繁中描述。保留遊戲原名本來就使用的程式代碼，如 `Hello, World`。
+- `T`＝坦克死刑，`R`＝全體傷害，`A`＝範圍 AOE（含點名、分攤或局部範圍），`E`＝狂暴，`-`＝未加標記。標記參考 [BossMod Reborn 副本元件](https://github.com/FFXIV-CombatReborn/BossmodReborn/tree/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules)與原始事件用途。不因判定半徑大或處理失敗會團滅就標為全體傷害；未確認的分類不標。標記不會下指令。

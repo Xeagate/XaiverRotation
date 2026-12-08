@@ -6,6 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Ultimates/*.zh-TW.tsv" WithCulture="false" LogicalName="Xaiver.Ultimate.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Ultimates/*.txt" LogicalName="Xaiver.Ultimate.%(Filename).txt" />
   </ItemGroup>
 </Project>

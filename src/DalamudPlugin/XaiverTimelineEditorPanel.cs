@@ -566,7 +566,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             .Select(action => Text(action, "Name")).Where(name => name.Length != 0).Take(2).ToArray();
         var scheduled = skillNames is { Length: > 0 } ? $"　[{string.Join("、", skillNames)}]" : "";
         var prefix = Text(piece, "sourceLabel").Length != 0 ? "分支・" : "";
-        if (ImGui.Selectable($"{label}　{prefix}{Text(node, "Name")}{scheduled}###XaiverEntry{index}", entryIndex == index,
+        if (ImGui.Selectable($"{label}　{prefix}{XaiverUltimateTimelines.DisplayEntryName(draft, node)}{scheduled}###XaiverEntry{index}", entryIndex == index,
             ImGuiSelectableFlags.None, new Vector2(0, height)))
             entryIndex = index;
     }
@@ -605,7 +605,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 At(anchors, i) is { } a && !XaiverTimelineDraft.Flag(a, "IsTechnicalAnchor"), -1));
         var group = At(entries, entryIndex);
         ImGui.TextDisabled(group is not null && InRegion(group, anchors)
-            ? $"目前行為組：{Text(group, "Name")}　｜　左鍵選取，右鍵點刻度新增"
+            ? $"目前行為組：{XaiverUltimateTimelines.DisplayEntryName(draft, group)}　｜　左鍵選取，右鍵點刻度新增"
             : "左鍵選取行為組；右鍵點刻度，在該秒數新增行為組。");
         ImGui.SetNextItemWidth(ImGui.GetFontSize() * 12f);
         ImGui.InputTextWithHint("##XaiverNewAnchorNote", "在所選時間加入錨點備註", ref anchorNote, 140);
