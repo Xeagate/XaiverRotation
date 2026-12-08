@@ -61,14 +61,19 @@ internal sealed class ActionTimelineWindow : Window
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f);
         dialogs.Draw();
-        if (ImGui.Button("開啟時間軸編輯器"))
-            EditorWindow.Open();
         if (!ImGui.BeginTabBar("XaiverTimelineTabs")) return;
         try
         {
             if (ImGui.BeginTabItem("時間軸規劃"))
             {
-                try { DrawPlan(); } finally { ImGui.EndTabItem(); }
+                try
+                {
+                    DrawPlan();
+                    ImGui.Separator();
+                    if (ImGui.Button("開啟時間軸編輯器"))
+                        EditorWindow.Open();
+                }
+                finally { ImGui.EndTabItem(); }
             }
             if (ImGui.BeginTabItem("起手"))
             {

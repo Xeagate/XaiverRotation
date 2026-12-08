@@ -28,8 +28,8 @@ public static class XaiverFfLogsPublicClient
         var clientId = Environment.GetEnvironmentVariable("XAIVER_FFLOGS_CLIENT_ID");
         var secret = Environment.GetEnvironmentVariable("XAIVER_FFLOGS_CLIENT_SECRET");
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(secret))
-            throw new FormatException("請先設定 FF Logs API Client ID 與 Secret（Windows 環境變數），重新開啟遊戲後即可只貼網址。");
-        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+            throw new FormatException("請先按「設定FFLogs API」輸入 Client ID 與 Secret，再儲存並測試。");
+        using var http = NewHttpClient();
         return await ReadAsync(link, clientId, secret, http);
     }
 
@@ -37,12 +37,7 @@ public static class XaiverFfLogsPublicClient
     {
         var (code, fight) = ParseLink(link);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, "https://www.fflogs.com/oauth/token");
-        tokenRequest.Headers.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(clientId + ":" + secret)));
-        tokenRequest.Content = new FormUrlEncodedContent(new Dictionary<string,string> { ["grant_type"] = "client_credentials" });
-        var token = (await Send(tokenRequest))["access_token"]?.GetValue<string>();
-        if (string.IsNullOrEmpty(token)) throw new FormatException("FF Logs API 授權失敗。");
+        var token = await GetToken(http, clientId, secret, timeout.Token);
         var metadata = await Query("query($code:String!) { reportData { report(code:$code) { fights { id name startTime endTime } masterData { actors { id name } abilities { gameID name } } } } }", new JsonObject { ["code"] = code });
         var selected = metadata["fights"]?.AsArray().OfType<JsonObject>().FirstOrDefault(f => f["id"]?.GetValue<int>() == fight)
             ?? throw new FormatException("找不到指定場次，或戰報無公開讀取權限。");
@@ -81,25 +76,67 @@ public static class XaiverFfLogsPublicClient
             using var request = new HttpRequestMessage(HttpMethod.Post, "https://www.fflogs.com/api/v2/client");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Content = new StringContent(new JsonObject { ["query"] = query, ["variables"] = variables }.ToJsonString(), Encoding.UTF8, "application/json");
-            var response = await Send(request);
+            var response = await Send(http, request, timeout.Token);
             if (response["errors"] is JsonArray errors && errors.Count > 0)
                 throw new FormatException("FF Logs API 拒絕查詢；請確認戰報公開與 API 配額。");
             return response["data"]?["reportData"]?["report"] as JsonObject ?? throw new FormatException("無法讀取此戰報。");
         }
-        async Task<JsonObject> Send(HttpRequestMessage request)
+    }
+
+    public readonly record struct Quota(int Limit, double Spent, int ResetSeconds);
+
+    public static async Task<Quota> TestAsync(string clientId, string secret)
+    {
+        using var http = NewHttpClient();
+        return await TestAsync(clientId, secret, http);
+    }
+
+    public static async Task<Quota> TestAsync(string clientId, string secret, HttpClient http)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = await GetToken(http, clientId, secret, timeout.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://www.fflogs.com/api/v2/client");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = new StringContent(new JsonObject { ["query"] = "{ rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn } }" }.ToJsonString(), Encoding.UTF8, "application/json");
+        var response = await Send(http, request, timeout.Token);
+        if (response["errors"] is JsonArray errors && errors.Count > 0)
+            throw new FormatException("FF Logs API 拒絕額度查詢，請確認授權。");
+        var quota = response["data"]?["rateLimitData"] as JsonObject ?? throw new FormatException("FF Logs 未傳回額度。");
+        var limit = quota["limitPerHour"]?.GetValue<int>() ?? -1;
+        var spent = quota["pointsSpentThisHour"]?.GetValue<double>() ?? -1;
+        var reset = quota["pointsResetIn"]?.GetValue<int>() ?? -1;
+        if (limit < 0 || !double.IsFinite(spent) || spent < 0 || reset < 0)
+            throw new FormatException("FF Logs 額度資料格式異常。");
+        return new(limit, spent, reset);
+    }
+
+    public static HttpClient NewHttpClient() => new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+
+    private static async Task<string> GetToken(HttpClient http, string clientId, string secret, CancellationToken cancel)
+    {
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(secret) || clientId.Contains(':'))
+            throw new FormatException("請填寫有效的 Client ID 與 Client Secret。");
+        using var tokenRequest = new HttpRequestMessage(HttpMethod.Post, "https://www.fflogs.com/oauth/token");
+        tokenRequest.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(clientId + ":" + secret)));
+        tokenRequest.Content = new FormUrlEncodedContent(new Dictionary<string,string> { ["grant_type"] = "client_credentials" });
+        var token = (await Send(http, tokenRequest, cancel))["access_token"]?.GetValue<string>();
+        if (string.IsNullOrEmpty(token)) throw new FormatException("FF Logs API 授權失敗。");
+        return token;
+    }
+
+    private static async Task<JsonObject> Send(HttpClient http, HttpRequestMessage request, CancellationToken cancel)
+    {
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
+        if (!response.IsSuccessStatusCode) throw new FormatException($"FF Logs 連線失敗（HTTP {(int)response.StatusCode}）。");
+        using var stream = await response.Content.ReadAsStreamAsync(cancel);
+        using var buffer = new MemoryStream();
+        var bytes = new byte[8192];
+        int count;
+        while ((count = await stream.ReadAsync(bytes, cancel)) > 0)
         {
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (!response.IsSuccessStatusCode) throw new FormatException($"FF Logs 連線失敗（HTTP {(int)response.StatusCode}）。");
-            using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-            using var buffer = new MemoryStream();
-            var bytes = new byte[8192];
-            int count;
-            while ((count = await stream.ReadAsync(bytes, timeout.Token)) > 0)
-            {
-                if (buffer.Length + count > 4_000_000) throw new FormatException("FF Logs 回應過大。");
-                buffer.Write(bytes, 0, count);
-            }
-            return JsonNode.Parse(buffer.ToArray()) as JsonObject ?? throw new FormatException("FF Logs 回應不是 JSON。");
+            if (buffer.Length + count > 4_000_000) throw new FormatException("FF Logs 回應過大。");
+            buffer.Write(bytes, 0, count);
         }
+        return JsonNode.Parse(buffer.ToArray()) as JsonObject ?? throw new FormatException("FF Logs 回應不是 JSON。");
     }
 }

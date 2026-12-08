@@ -46,5 +46,5 @@ Xaiver 自身顯示與文件使用繁體中文。舊格式的外部欄位和固�
 ### FF Logs 戰報網址及另存演練
 
 - FF Logs 戰鬥紀錄頁可貼入單一公開戰鬥網址（例如含 `#fight=1`），再選施放來源、預覽及轉成草稿。只使用官方 OAuth 與 GraphQL v2 公開 API，僅匯入提示資料。
-- 首次在 Windows 使用者環境變數設定 `XAIVER_FFLOGS_CLIENT_ID` 與 `XAIVER_FFLOGS_CLIENT_SECRET`，從 FF Logs 官方 API Clients 建立個人 client。重新啟動遊戲／啟動器後即可貼網址。不要提交、分享或貼出 Secret；不把金鑰寫入插件設定。私人戰報不支援；API 分頁失敗不匯入部分紀錄。
+- 首次在 FF Logs 官方 API Clients 建立個人 client，再於插件「設定FFLogs API」輸入 Client ID 與 Client Secret，儲存並測試。通過後儲存於 Windows 認證管理員，不寫入插件設定；舊有使用者環境變數仍可作為備援。不要提交、分享或貼出 Secret。私人戰報不支援；API 分頁失敗不匯入部分紀錄。
 - 「另存新檔」拒絕既存路徑，不會覆寫任何來源。另存的完整絕本參考軸可以驗證並套用至時間軸規劃，再開始離線演練；以合併刻度顯示提示，不代表實戰同步且不提交任何技能。具有效實戰同步的獨立自訂提示軸仍可依原流程預備。

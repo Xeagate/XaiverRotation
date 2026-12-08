@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
+    <Compile Include="../../src/DalamudPlugin/XaiverFfLogsCredentialStore.cs" Link="XaiverFfLogsCredentialStore.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverTimelineEditorData.cs" Link="XaiverTimelineEditorData.cs" />
   </ItemGroup>
 </Project>

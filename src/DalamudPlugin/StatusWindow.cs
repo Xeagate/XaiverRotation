@@ -214,7 +214,7 @@ internal sealed class StatusWindow : Window
         IsOpen = true;
     }
 
-    private void DrawShortcuts()
+    private void DrawDirectCycleControls()
     {
         ImGui.TextUnformatted("直接控制循環");
         ControlWidgets.Header(autoRotation);
@@ -241,6 +241,10 @@ internal sealed class StatusWindow : Window
         if (!autoRotation.IsEnabled && autoRotation.Status != "關閉" && autoRotation.Status != reason)
             ImGui.TextWrapped($"上次執行結果：{autoRotation.Status}");
         ImGui.Separator();
+    }
+
+    private void DrawShortcuts()
+    {
         ImGui.TextUnformatted("快捷列巨集");
         ImGui.TextWrapped("每項功能只列一次。點名稱複製下方顯示的指令，貼到遊戲的使用者巨集，再拖到快捷列。");
         var columns = Math.Clamp((int)(ImGui.GetContentRegionAvail().X / (ImGui.GetFontSize() * 13)), 1, 3);
@@ -621,7 +625,7 @@ internal sealed class StatusWindow : Window
         if (!ImGui.BeginTabBar("XaiverJobWorkspace")) return;
         try
         {
-            DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions));
+            DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions, DrawDirectCycleControls));
             DrawJobTab("起手", () => jobOpeners.Draw(job));
             DrawJobTab("教學模式", DrawTeachingSettings);
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job, quickToggle: true));

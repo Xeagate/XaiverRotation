@@ -24,7 +24,7 @@ internal sealed class XaiverJobDefaultsPanel
         DrawJobIcons(config);
     }
 
-    internal void DrawPreset(Configuration config, CombatAutoRotation rotation, Action? toggleJobCombatOptions)
+    internal void DrawPreset(Configuration config, CombatAutoRotation rotation, Action? toggleJobCombatOptions, Action drawDirectCycleControls)
     {
         var entry = XaiverRoleLab.Find(selected);
         ImGui.TextDisabled("目前選取");
@@ -77,6 +77,7 @@ internal sealed class XaiverJobDefaultsPanel
         ImGui.TextWrapped("只套用於所選職業。群體技能仍須符合距離、技能開關與各職業條件。");
         ImGui.Spacing();
         ImGui.Separator();
+        drawDirectCycleControls();
         ImGui.TextUnformatted("自動選敵優先順序");
         XaiverTargetPriority? priority = config.TargetPriorityByJob is not null &&
             config.TargetPriorityByJob.TryGetValue(selected, out var stored) && XaiverAutoTargetPolicy.Allows(config.TargetOptionsFor(selected), stored)

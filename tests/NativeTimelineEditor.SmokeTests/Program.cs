@@ -3,6 +3,24 @@ using System.Text.Json.Nodes;
 using XaiverRotation.Engine;
 using static Xaiver.Dalamud.XaiverTimelineEditorData;
 
+if (OperatingSystem.IsWindows())
+{
+    var target = $"XaiverRotation/FFLogs/Test/{Guid.NewGuid():N}";
+    try
+    {
+        if (Xaiver.Dalamud.XaiverFfLogsCredentialStore.Read(target) is not null) throw new Exception("unexpected credential");
+        Xaiver.Dalamud.XaiverFfLogsCredentialStore.Write("test-id", "mock-secret", target);
+        if (Xaiver.Dalamud.XaiverFfLogsCredentialStore.Read(target) != ("test-id", "mock-secret"))
+            throw new Exception("credential round trip failed");
+        Xaiver.Dalamud.XaiverFfLogsCredentialStore.Write("new-id", "new-secret", target);
+        if (Xaiver.Dalamud.XaiverFfLogsCredentialStore.Read(target) != ("new-id", "new-secret"))
+            throw new Exception("credential update failed");
+    }
+    finally { Xaiver.Dalamud.XaiverFfLogsCredentialStore.Forget(target); }
+    if (Xaiver.Dalamud.XaiverFfLogsCredentialStore.Read(target) is not null) throw new Exception("credential cleanup failed");
+    Console.WriteLine("PASS: Windows generic credential round trip, update, isolated removal.");
+}
+
 var ffLogsJson = """
 {"data":{"reportData":{"report":{
   "fights":[{"id":1,"name":"測試一","startTime":10000,"endTime":15000.0},{"id":2,"startTime":15000,"endTime":20000}],

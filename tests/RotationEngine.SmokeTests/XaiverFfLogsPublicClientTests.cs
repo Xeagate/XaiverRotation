@@ -13,8 +13,13 @@ internal static class XaiverFfLogsPublicClientTests
         if (handler.Calls != 5 || report.Casts.Count != 3 || report.Fights.Single().Id != 1 ||
             XaiverFfLogsTimelineImport.CreatePreview(report, 1, 2).Rows.Count != 2)
             throw new Exception("FF Logs paginated import lost a cast, fight or actor");
+        using var quotaHandler = new FakeApi(quota: true);
+        using var quotaHttp = new HttpClient(quotaHandler);
+        var quota = XaiverFfLogsPublicClient.TestAsync("test", "test-secret", quotaHttp).GetAwaiter().GetResult();
+        if (quota != new XaiverFfLogsPublicClient.Quota(3600, 275.5, 55) || quotaHandler.Calls != 2)
+            throw new Exception("OAuth test and quota retrieval failed");
     }
-    private sealed class FakeApi : HttpMessageHandler
+    private sealed class FakeApi(bool quota = false) : HttpMessageHandler
     {
         public int Calls;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
@@ -32,6 +37,11 @@ internal static class XaiverFfLogsPublicClientTests
             {
                 if (request.Headers.Authorization?.Parameter != "test-token") throw new Exception("missing bearer");
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancel))!.AsObject();
+                if (quota)
+                {
+                    if (!body["query"]!.GetValue<string>().Contains("rateLimitData")) throw new Exception("missing quota query");
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"data":{"rateLimitData":{"limitPerHour":3600,"pointsSpentThisHour":275.5,"pointsResetIn":55}}}""") };
+                }
                 if (body["variables"]?["code"]?.GetValue<string>() != "ZX91DgqnkdVahvW7") throw new Exception("wrong code");
                 string result = Calls switch
                 {

@@ -53,7 +53,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         project = (PLUGIN / "XaiverRotation.Dalamud.csproj").read_text(encoding="utf-8")
         window = (PLUGIN / "XaiverTimelineEditorWindow.cs").read_text(encoding="utf-8")
         plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
-        self.assertIn('if (ImGui.Button("開啟時間軸編輯器"))\n            EditorWindow.Open();', timeline)
+        self.assertIn('if (ImGui.Button("開啟時間軸編輯器"))\n                        EditorWindow.Open();', timeline)
         self.assertNotIn('ImGui.BeginTabItem("時間軸編輯"', timeline)
         self.assertIn("editor.Draw(editorDialogs, loadedSource, ApplyEditorDraft)", timeline)
         self.assertIn("windowSystem.AddWindow(actionTimeline.EditorWindow);", plugin)

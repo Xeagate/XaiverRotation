@@ -17,6 +17,20 @@ class FfLogsTimelineWiring(unittest.TestCase):
         for side_effect in ("TimelineExecutor", ".Arm(", ".Start(", ".Load(", ".Submit(", "HttpClient", "ProcessCommand"):
             self.assertNotIn(side_effect, importer)
 
+    def test_api_settings_are_masked_and_verified_before_persisting(self):
+        plugin = ROOT / "src/DalamudPlugin"
+        importer = (plugin / "XaiverTimelineEditorPanel.FfLogsImport.cs").read_text()
+        settings = (plugin / "XaiverTimelineEditorPanel.FfLogsApi.cs").read_text()
+        vault = (plugin / "XaiverFfLogsCredentialStore.cs").read_text()
+        self.assertIn('ImGui.Button("設定FFLogs API")', importer)
+        self.assertIn('ReadFfLogsConfigured(requestedLink)', importer)
+        self.assertIn('ImGuiInputTextFlags.Password', settings)
+        self.assertLess(settings.index('await XaiverFfLogsPublicClient.TestAsync(id, secret)'), settings.index('XaiverFfLogsCredentialStore.Write(id, secret)'))
+        self.assertIn('CredWriteW', vault)
+        self.assertIn('CredReadW', vault)
+        self.assertNotIn('File.WriteAllText', vault)
+        self.assertIn('刷新額度', settings)
+
 
 if __name__ == "__main__":
     unittest.main()

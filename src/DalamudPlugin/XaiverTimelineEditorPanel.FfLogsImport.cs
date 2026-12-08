@@ -31,9 +31,12 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             ClearFfLogsPreview();
             var requestedLink = ffLogsLink;
-            ffLogsFetch = Task.Run(() => XaiverFfLogsPublicClient.ReadAsync(requestedLink));
+            ffLogsFetch = Task.Run(() => ReadFfLogsConfigured(requestedLink));
         }
+        ImGui.SameLine();
+        if (ImGui.Button("設定FFLogs API")) OpenFfLogsApi();
         ImGui.EndDisabled();
+        DrawFfLogsApi();
         if (ffLogsFetch is { IsCompleted: true } done)
         {
             ffLogsFetch = null;
@@ -48,7 +51,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             catch (Exception) { ffLogsError = "無法取得 FF Logs 戰報，請確認授權或網路連線。"; }
         }
         if (ffLogsFetch is not null) { ImGui.TextDisabled("正在讀取戰報…"); return; }
-        ImGui.TextDisabled("首次設定 API 授權；不儲存或顯示金鑰。僅讀取技能提示，不執行技能。");
+        ImGui.TextDisabled("首次點「設定FFLogs API」填寫憑證；儲存於 Windows 認證管理員，Secret 預設遮蔽。僅讀取技能提示。");
         if (ImGui.CollapsingHeader("離線匯入備用"))
         {
             if (ImGui.InputTextMultiline("##XaiverFfLogsJson", ref ffLogsJson, XaiverTimelinePlan.MaxJsonChars + 1,
