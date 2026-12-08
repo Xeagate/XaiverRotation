@@ -916,6 +916,13 @@ public sealed class Plugin : IDalamudPlugin
                         need = XaiverPositionalNeed.Rear;
                 }
 
+                // Executioner/Soul Reaver may appear in the previous animation lock,
+                // before the GCD planner can choose the proc. Use only the exact usable
+                // Reaper button, after any verified automatic decision.
+                if (sameTarget && job == 39 && autoRotation.IsEnabled && !verified &&
+                    need == XaiverPositionalNeed.None && !HasEffectivePositionalAreaRoute(actor, target))
+                    need = XaiverPositional.ForAction(XaiverVerifiedOtherMeleePositionals.Read(actor, target));
+
                 var facing = XaiverMeleeFacing.Read(actor, target);
                 var scenePosition = actor.Position;
                 var usableGeometry = XaiverBossModPositionalPolicy.HasUsableGeometry(scenePosition, target.Position, target.Rotation);

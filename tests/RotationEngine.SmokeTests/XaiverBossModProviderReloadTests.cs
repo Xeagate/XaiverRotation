@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 using Xaiver.Dalamud;
+using XaiverRotation.Engine;
 
 namespace XaiverRotation.SmokeTests;
 
@@ -119,6 +120,7 @@ internal static class XaiverBossModProviderReloadTests
             "Provider reload must not remove an explicit manual movement hold.");
         CheckPanelRearm(Require);
         CheckManualHoldThroughJobChange(Require);
+        CheckRepeatRearGoal(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
     }
 
@@ -149,6 +151,36 @@ internal static class XaiverBossModProviderReloadTests
         require(!bridge.StartFromPanel(3350) && Plugin.MovementCommands.SequenceEqual([true, true]),
             "The explicit Start must not bypass the movement-only guard.");
         Console.WriteLine("PASS: explicit BossMod start rearms an idle provider without frame restarts or bypassing guards.");
+    }
+
+    private static void CheckRepeatRearGoal(Action<bool, string> require)
+    {
+        Plugin.MovementCommands.Clear();
+        var provider = new Provider();
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        require(bridge.EnsureAutoMovement(6000), "Start the guarded provider once.");
+        bridge.Offer("Rear", 541, default, 6000);
+        require(bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6000), "First rear GCD can wait briefly.");
+
+        bridge.Offer(null, 0, default, 6030);
+        require(provider.Fields["DesiredPositional"] == "Any", "A finished rear request releases its preference.");
+        bridge.Offer("Rear", 541, default, 6040);
+        require(provider.Fields["DesiredPositional"] == "Rear" &&
+            bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6040),
+            "A new rear request after the old route ended must bypass the prior poll delay.");
+
+        provider.Navigating = true;
+        bridge.Offer(null, 0, default, 6650);
+        bridge.Offer("Rear", 541, default, 6690);
+        require(!bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6690),
+            "A short-lived missing forecast must not extend the earlier GCD wait budget.");
+        require(bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 6680, 6690),
+            "The next observed GCD gets its own bounded wait.");
+        bridge.Offer("Rear", 541, default, 7340);
+        require(!bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 6680, 7340),
+            "Polling one uninterrupted request must not extend the bounded wait.");
+        require(Plugin.MovementCommands.SequenceEqual([true]), "No frame restarts the provider to regain a route.");
+        Console.WriteLine("PASS: repeated rear route reacquires ownership and gets a fresh bounded wait.");
     }
 
     private static void CheckManualHoldThroughJobChange(Action<bool, string> require)

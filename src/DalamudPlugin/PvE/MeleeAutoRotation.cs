@@ -2146,6 +2146,9 @@ internal sealed class MeleeAutoRotation : IRotation
             // immediately, not after the native buff arrives and its animation lock clears.
             if (nativeWeave && XaiverMonkSamuraiPositionals.Supersedes(job, actor.Level, action.Name))
                 PreviewPosition(default, blocked: true);
+            if (nativeWeave && reaperTiming && action.Name is ("Gluttony" or "Blood Stalk" or
+                "Unveiled Gibbet" or "Unveiled Gallows" or "Grim Swathe"))
+                Plugin.PositionalHint.InvalidateDecision(job, enemy);
             if (reaperTiming && action.Name == "Enshroud") reaperEntryPendingUntil = now + 750;
             if (reaperTiming && actor.Level >= 96 && action.Name == "Gluttony")
                 reaperExecutionerPendingUntil = now + XaiverReaperPolicy.ExecutionerHandoffMilliseconds;

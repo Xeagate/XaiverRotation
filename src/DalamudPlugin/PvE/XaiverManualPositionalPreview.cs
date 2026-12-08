@@ -124,10 +124,15 @@ internal static class XaiverManualPositionalPreview
                 return Verify(ManualCombo(combo), 7481, 7482);
             case 39:
                 var reaper = Plugin.JobGauges.Get<RPRGauge>();
-                if (reaper.LemureShroud > 0 || reaper.EnshroudedTimeRemaining > 0 || Own(XaiverReaperPolicy.Enshrouded) ||
-                    !Own(XaiverReaperPolicy.SoulReaver) && !Own(XaiverReaperPolicy.Executioner)) return null;
+                if (reaper.LemureShroud > 0 || reaper.EnshroudedTimeRemaining > 0 ||
+                    Own(XaiverReaperPolicy.Enshrouded)) return null;
                 var gibbet = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(24382));
                 var gallows = XaiverPositionalForecast.VerifiedMorph(job, Adjusted(24383));
+                var executioner = XaiverReaperPolicy.HasExecutioner(actor.Level, Own(XaiverReaperPolicy.Executioner),
+                    gibbet == "Executioner's Gibbet" || gallows == "Executioner's Gallows");
+                if (!Own(XaiverReaperPolicy.SoulReaver) && !executioner) return null;
+                if (gibbet != (executioner ? "Executioner's Gibbet" : "Gibbet")) gibbet = null;
+                if (gallows != (executioner ? "Executioner's Gallows" : "Gallows")) gallows = null;
                 if (gibbet is null || gallows is null) return gibbet ?? gallows;
                 var enhancedFlank = Own(XaiverReaperPolicy.EnhancedGibbet);
                 var enhancedRear = Own(XaiverReaperPolicy.EnhancedGallows);

@@ -310,11 +310,20 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         if (goal is null)
         {
+            var endedOwnedRequest = owned is not null;
             if (!Release())
             {
                 CanHandleMovement = false;
                 Status = "正在清除 BossMod 身位，未接管移動";
                 return;
+            }
+            // The next verified request may be the same target and side, but it is
+            // not the previous route. Leave provider failure backoff untouched.
+            if (endedOwnedRequest)
+            {
+                nextPoll = 0;
+                lastPolledTarget = 0;
+                lastPolledGoal = null;
             }
             // Idle feedback also answers installation and configuration questions without
             // polling third-party IPC on every frame.
@@ -481,6 +490,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         owned = null;
         ownedTarget = 0;
+        goalAt = 0;
         navigating = false;
     }
 
