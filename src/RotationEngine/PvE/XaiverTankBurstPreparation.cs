@@ -60,6 +60,12 @@ public static class XaiverTankBurstPreparation
         _ => null,
     };
 
+    // Before Fated Circle (72), the main No Mercy spends are three-yalm attacks.
+    // Preserve the separately validated AoE route while the selected target is outside melee.
+    public static bool MayStartSyncedGunbreakerNoMercy(int level, float hitboxDistance, bool areaRoute) =>
+        level is < 54 or >= 72 || areaRoute ||
+        float.IsFinite(hitboxDistance) && hitboxDistance is >= 0 and <= 3;
+
     public static bool ShouldDelayNoMercyForCartridge(int level, int ammo, bool refillReady, bool provenGeneratorNext) =>
         level >= 30 && ammo == 0 && !refillReady && provenGeneratorNext;
 

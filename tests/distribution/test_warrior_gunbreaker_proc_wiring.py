@@ -16,8 +16,8 @@ class WarriorGunbreakerProcWiringTests(unittest.TestCase):
         self.assertNotIn('Submit(m, Ready("Primal Rend", singleTarget))', WAR)
 
     def test_fated_brand_is_self_centered_not_a_targeted_continuation(self):
-        self.assertIn('ReadyContinuation(GunbreakerReadyToRazeStatus, "Fated Brand", Self)', GNB)
-        self.assertIn('ReadyContinuation(GunbreakerReadyToBlastStatus, "Hypervelocity", singleTarget)', GNB)
+        self.assertIn('ReadyContinuation(96, GunbreakerReadyToRazeStatus, "Fated Brand", Self)', GNB)
+        self.assertIn('ReadyContinuation(86, GunbreakerReadyToBlastStatus, "Hypervelocity", singleTarget)', GNB)
         self.assertIn('Own(proc) ? ProvenFollowup("Continuation", actionName, on)', GNB)
 
     def test_gunbreaker_protects_expiring_procs_after_active_chains(self):

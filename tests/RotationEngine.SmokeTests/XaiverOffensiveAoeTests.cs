@@ -19,6 +19,11 @@ internal static class XaiverOffensiveAoeTests
                 $"dedicated AoE {action} must allow three");
         }
 
+        // The reported Lv70 PLD oGCD is an explicit AoE, not a missing unlock.
+        for (var count = 0; count <= 3; count++)
+            Expect(XaiverOffensiveAoePolicy.Allows(23, Vector2.Zero, null, enemies.AsSpan(0, count)) == (count == 3),
+                $"Circle of Scorn: {count} confirmed hits with the default AoE policy");
+
         XaiverAoeEnemy[] duplicates = [enemies[0], enemies[1], enemies[0]];
         Expect(!XaiverOffensiveAoePolicy.Allows(41, Vector2.Zero, aim, duplicates), "distinct IDs");
         XaiverAoeEnemy[] outsideLine = [enemies[0], enemies[1], new(4, new(3, 2.01f))];

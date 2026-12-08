@@ -54,6 +54,7 @@ internal sealed class TankAutoRotation : IRotation
     private const uint BloodfestStatus = 5051;
     private const int DefensiveMpReserve = 3000;
     private const uint ScornStatus = 3837;
+    private const uint TheBlackestNightAction = 7393;
     private const uint DarkKnightBloodWeaponStatus = 742;
     private const uint DarkKnightSaltedEarthStatus = 749;
     private const uint DarkKnightLowDeliriumStatus = 1972;
@@ -128,9 +129,16 @@ internal sealed class TankAutoRotation : IRotation
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
-            (actor.StatusFlags & StatusFlags.IsCasting) != 0)
+        (XaiverDecisionReason Reason, string Detail)? wait =
+            m == null ? (XaiverDecisionReason.HostUnavailable, "遊戲技能資料暫時無法讀取。") :
+            m->ActionQueued ? (XaiverDecisionReason.ClientBusy, "遊戲原生佇列已有一招，Xaiver 暫不送出。") :
+            Plugin.WaitingForActionConfirmation(m, now) ? (XaiverDecisionReason.ClientBusy, "上一招已送出，還在等遊戲確認。") :
+            !float.IsFinite(m->AnimationLock) ? (XaiverDecisionReason.HostUnavailable, "暫時讀不到動畫鎖時間。") :
+            m->AnimationLock > 0 && !XaiverTeachingForecast.Active ? (XaiverDecisionReason.AnimationLock, "正在等遊戲原本的動畫鎖結束。") :
+            (actor.StatusFlags & StatusFlags.IsCasting) != 0 ? (XaiverDecisionReason.ClientBusy, "遊戲仍在詠唱。") : null;
+        if (wait is { } waiting)
         {
+            XaiverLiveDiagnostics.RotationWait(waiting.Reason, waiting.Detail);
             nextAttempt = now + 16;
             return;
         }
@@ -168,9 +176,20 @@ internal sealed class TankAutoRotation : IRotation
         if (gcd || XaiverWeaveBudget.ObservedNewCycle(lastGcdElapsed, elapsed))
             weavesUsed = 0;
         lastGcdElapsed = elapsed;
-        var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
+        var weaveCheck = gcd ? XaiverWeaveCheck.InvalidTiming : XaiverWeaveBudget.Check(
+            weavesUsed, remaining, XaiverWeaveBudget.IsShortCycle(cycle), XaiverTeachingForecast.WeaveLock(m->AnimationLock));
+        var weave = !gcd && weaveCheck == XaiverWeaveCheck.Allowed;
         if (!gcd && !weave)
+        {
+            XaiverLiveDiagnostics.RotationWait(XaiverDecisionReason.Recast, weaveCheck switch
+            {
+                XaiverWeaveCheck.ShortCycleLimit => "這次短公冷的插招已用完，等下一次。",
+                XaiverWeaveCheck.CycleLimit => "這次公冷的插招已用完，等下一次。",
+                XaiverWeaveCheck.WouldClipGcd => "Xaiver 保留下一個公冷：剩餘時間不足以安全插招。",
+                _ => "目前沒有可確認的插招窗口。",
+            });
             return;
+        }
 
         if (weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
@@ -255,15 +274,16 @@ internal sealed class TankAutoRotation : IRotation
             var left = m->GetRecastTime(ActionType.Action, row) - m->GetRecastTimeElapsed(ActionType.Action, row);
             return float.IsFinite(left) && left >= 0 ? left : float.PositiveInfinity;
         }
-        bool UnlockedQuestAction(uint row)
+        bool? ReadQuestUnlock(uint row)
         {
-            if (row == 0 || !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(row, out var action))
-                return false;
+            if (row == 0 || !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(row, out var action) || action.IsPvP)
+                return null;
             var link = action.UnlockLink.RowId;
             if (link == 0) return true;
             var ui = UIState.Instance();
-            return ui != null && ui->IsUnlockLinkUnlockedOrQuestCompleted(link);
+            return ui == null ? null : ui->IsUnlockLinkUnlockedOrQuestCompleted(link);
         }
+        bool UnlockedQuestAction(uint row) => ReadQuestUnlock(row) == true;
         void Add(XaiverTankIntent intent, string name, ulong on, params string[] upgrades)
         {
             if (Ready(name, on, upgrades) is { IsValid: true } a)
@@ -336,6 +356,11 @@ internal sealed class TankAutoRotation : IRotation
                 }
                 if (!near)
                 {
+                    // A confirmed Divine Might/Requiescat cast is part of the rotation.
+                    // The optional ranged filler must not suppress it outside the melee circle.
+                    if (gcd && mp >= 1000 &&
+                        choices.TryGetValue(XaiverTankIntent.HolySpirit, out var buffedHolySpirit) &&
+                        Submit(m, buffedHolySpirit)) return;
                     if (gcd && !TryPaladinRangedFiller())
                         Status = "目標在近戰範圍外，目前沒有可用的遠距技能。";
                     return;
@@ -344,36 +369,44 @@ internal sealed class TankAutoRotation : IRotation
 
             case XaiverTankJob.Warrior:
                 gauge = Plugin.JobGauges.Get<WARGauge>().BeastGauge;
-                free = Own(1177);
+                free = actor.Level >= 70 && Own(1177);
                 var tempest = Remaining(SurgingTempestStatus);
+                var eyeAvailable = actor.Level >= 50 && UnlockedQuestAction(rows.GetValueOrDefault("Storm's Eye")) &&
+                    Resolve(m, "Storm's Eye", []).IsValid;
+                var mythrilAvailable = actor.Level >= 40 && UnlockedQuestAction(rows.GetValueOrDefault("Mythril Tempest")) &&
+                    Resolve(m, "Mythril Tempest", []).IsValid;
                 var canEstablishTempest =
-                    (actor.Level >= 50 && Resolve(m, "Storm's Eye", []).IsValid &&
-                        Resolve(m, "Maim", []).IsValid && Resolve(m, first, []).IsValid) ||
-                    (area && actor.Level >= 40 && Resolve(m, "Mythril Tempest", []).IsValid &&
-                        Resolve(m, "Overpower", []).IsValid);
+                    (eyeAvailable && Resolve(m, "Maim", []).IsValid && Resolve(m, first, []).IsValid) ||
+                    (area && mythrilAvailable && Resolve(m, "Overpower", []).IsValid);
                 var canBeginWarriorBurst = XaiverTankBurstPreparation.MayStartWarriorBurst(canEstablishTempest, tempest > 0);
                 var canActivateWarriorBurst = XaiverTankBurstPreparation.MayActivateWarriorBurst(canEstablishTempest, tempest);
                 burst = !free && canActivateWarriorBurst;
-                single = Prior("Maim") ? Ready(tempest <= 12 && Resolve(m, "Storm's Eye", []).IsValid && actor.Level >= 50
+                single = Prior("Maim") ? Ready(tempest <= 12 && eyeAvailable
                         ? "Storm's Eye" : "Storm's Path", singleTarget) :
                     Prior("Heavy Swing") && Known("Maim") ? Ready("Maim", singleTarget) : Ready(first, singleTarget);
-                group = Prior("Overpower") && Known("Mythril Tempest") ? Ready("Mythril Tempest", Self) : Ready("Overpower", Self);
-                if (canBeginWarriorBurst || gauge >= 90)
+                group = Prior("Overpower") && mythrilAvailable ? Ready("Mythril Tempest", Self) : Ready("Overpower", Self);
+                // Do not strand three observed Inner Release stacks when Tempest expired or wasn't applied.
+                if (free || canBeginWarriorBurst || gauge >= 90)
                 {
-                    Add(XaiverTankIntent.BeastSingleSpender, "Inner Beast", singleTarget, "Fell Cleave", "Inner Chaos");
-                    Add(XaiverTankIntent.BeastAreaSpender, "Steel Cyclone", Self, "Decimate", "Chaotic Cyclone");
+                    string[] singleRanks = actor.Level >= 80 ? ["Fell Cleave", "Inner Chaos"] :
+                        actor.Level >= 54 ? ["Fell Cleave"] : [];
+                    string[] areaRanks = actor.Level >= 72 ? ["Decimate", "Chaotic Cyclone"] :
+                        actor.Level >= 60 ? ["Decimate"] : [];
+                    if (actor.Level >= 35) Add(XaiverTankIntent.BeastSingleSpender, "Inner Beast", singleTarget, singleRanks);
+                    if (actor.Level >= 45) Add(XaiverTankIntent.BeastAreaSpender, "Steel Cyclone", Self, areaRanks);
                 }
+                string[] burstRanks = actor.Level >= 70 ? ["Inner Release"] : [];
                 if (canActivateWarriorBurst)
-                    Add(XaiverTankIntent.InnerRelease, "Berserk", Self, "Inner Release");
-                if (weave && canBeginWarriorBurst && GetReady(m, Self, "Infuriate", true, []) is { IsValid: true } infuriate)
+                    Add(XaiverTankIntent.InnerRelease, "Berserk", Self, burstRanks);
+                if (weave && actor.Level >= 50 && canBeginWarriorBurst && GetReady(m, Self, "Infuriate", true, []) is { IsValid: true } infuriate)
                 {
                     var max = ActionManager.GetMaxCharges(infuriate.Id, actor.Level);
                     var charges = ReadyChargeCount(m, infuriate);
                     if (XaiverTankBurstPreparation.MaySpendInfuriate(gauge, charges, max,
-                        Own(1897), free, Own(86), tempest > 0) && TryOffGcd(m, infuriate)) return;
+                        actor.Level >= 72 && Own(1897), free, Own(86), tempest > 0) && TryOffGcd(m, infuriate)) return;
                 }
                 // Primal Rend is a movement action and remains manual. Only accept its verified non-movement follow-up.
-                if (gcd && Own(WarriorRuinationReadyStatus) &&
+                if (gcd && Own(WarriorRuinationReadyStatus) && actor.Level >= 100 &&
                     Plugin.AllowsSkill(rows.GetValueOrDefault("Primal Rend"), rows.GetValueOrDefault("Primal Ruination")))
                 {
                     var ruination = Ready("Primal Rend", singleTarget, "Primal Ruination");
@@ -381,7 +414,7 @@ internal sealed class TankAutoRotation : IRotation
                     if (ruination.Name == "Primal Ruination" && Submit(m, ruination)) return;
                 }
                 // A manual Rend or expired Tempest must not strand an already earned non-movement follow-up.
-                if (weave && Own(WarriorWrathfulStatus) &&
+                if (weave && Own(WarriorWrathfulStatus) && actor.Level >= 96 &&
                     Plugin.AllowsSkill(rows.GetValueOrDefault("Berserk"), rows.GetValueOrDefault("Inner Release")))
                 {
                     var wrath = Ready("Inner Release", Self, "Primal Wrath");
@@ -390,11 +423,11 @@ internal sealed class TankAutoRotation : IRotation
                 }
                 if (weave && canBeginWarriorBurst)
                 {
-                    var upheaval = Ready("Upheaval", singleTarget);
-                    var orogeny = area && Known("Orogeny") && (!upheaval.IsValid ||
+                    var upheaval = actor.Level >= 64 ? Ready("Upheaval", singleTarget) : default;
+                    var orogeny = area && actor.Level >= 86 && Known("Orogeny") && (!upheaval.IsValid ||
                         XaiverTankBurstPreparation.PreferOrogeny(area, CountEngagedSplash(actor, target, actor.Position, 5)))
                         ? Ready("Orogeny", Self) : default;
-                    if (TryOffGcd(m, canActivateWarriorBurst ? Ready("Berserk", Self, "Inner Release") : default,
+                    if (TryOffGcd(m, canActivateWarriorBurst ? Ready("Berserk", Self, burstRanks) : default,
                         orogeny, upheaval)) return;
                 }
                 break;
@@ -405,17 +438,20 @@ internal sealed class TankAutoRotation : IRotation
                 if (gauge > 100) return;
                 darkArts = dark.HasDarkArts;
                 var darksideSeconds = dark.DarksideTimeRemaining / 1000f;
-                var shadowActive = dark.ShadowTimeRemaining > 0;
+                var shadowActive = actor.Level >= 80 && dark.ShadowTimeRemaining > 0;
                 var shadowCooldown = actor.Level >= 80 ? EnabledCooldown("Living Shadow") : float.PositiveInfinity;
                 float partySeconds = 0;
                 foreach (var status in actor.StatusList)
                     partySeconds = XaiverBurstWindow.SelectObservedPartyBuffSeconds(partySeconds, status.StatusId, status.RemainingTime);
                 var darkBurst = shadowActive || partySeconds > 0;
                 var bloodWeapon = Own(DarkKnightBloodWeaponStatus);
-                var lowDelirium = Own(DarkKnightLowDeliriumStatus);
-                var enhancedDelirium = Own(DarkKnightEnhancedDeliriumStatus);
-                var cut = near ? Ready("Bloodspiller", singleTarget, "Scarlet Delirium", "Comeuppance", "Torcleaver") : default;
-                var sweep = near ? Ready("Quietus", Self, "Impalement") : default;
+                var lowDelirium = actor.Level >= 68 && Own(DarkKnightLowDeliriumStatus);
+                var enhancedDelirium = actor.Level >= 96 && Own(DarkKnightEnhancedDeliriumStatus);
+                var cut = near && actor.Level >= 62 ? actor.Level >= 96
+                    ? Ready("Bloodspiller", singleTarget, "Scarlet Delirium", "Comeuppance", "Torcleaver")
+                    : Ready("Bloodspiller", singleTarget) : default;
+                var sweep = near && actor.Level >= 64 ? actor.Level >= 96
+                    ? Ready("Quietus", Self, "Impalement") : Ready("Quietus", Self) : default;
                 free = XaiverDarkKnightPolicy.HasFreeDelirium(lowDelirium, enhancedDelirium,
                     cut.Name is "Scarlet Delirium" or "Comeuppance" or "Torcleaver" || sweep.Name == "Impalement");
                 single = near && Prior("Syphon Strike") ? Ready("Souleater", singleTarget) :
@@ -430,7 +466,7 @@ internal sealed class TankAutoRotation : IRotation
 
                 var scornSeconds = Remaining(ScornStatus);
                 // Never break a confirmed enhanced three-step combo unless the separate Scorn proc is expiring.
-                if (gcd && scornSeconds > 0 &&
+                if (gcd && actor.Level >= 100 && scornSeconds > 0 &&
                     (area || cut.Name is not ("Comeuppance" or "Torcleaver") || scornSeconds <= 3) &&
                     Submit(m, Ready("Disesteem", singleTarget))) return;
                 var nextFiller = area && group.IsValid ? group.Name : single.Name;
@@ -447,12 +483,18 @@ internal sealed class TankAutoRotation : IRotation
                     ? CountEngagedSplash(actor, target, target.Position, 5) : 0;
                 var drain = area && XaiverDarkKnightPolicy.PreferAbyssalDrain(area, splashTargets, carve.IsValid)
                     ? Ready("Abyssal Drain", singleTarget) : default;
-                var reserve = XaiverDarkKnightPolicy.MitigationReserve(actor.Level);
+                // A level-synced character may not have completed the level 70 job quest.
+                // Unknown quest data keeps the normal manual mitigation reserve.
+                var defensiveQuest = weave && actor.Level >= 70 && mp is >= 3000 and < 6000 && !darkArts
+                    ? ReadQuestUnlock(TheBlackestNightAction) : null;
+                var reserve = XaiverDarkKnightPolicy.MitigationReserve(actor.Level, defensiveQuest);
                 var nextMp = (bloodWeapon || free ? 600 : 0) +
                     (nextFiller is "Syphon Strike" or "Stalwart Soul" ? 600 : 0) + (carve.IsValid || drain.IsValid ? 600 : 0);
-                var edge = Ready("Edge of Darkness", singleTarget, "Edge of Shadow");
-                var flood = Ready("Flood of Darkness", singleTarget, "Flood of Shadow");
-                // Before Edge is learned, Flood is the sole source of Darkside.
+                var edge = actor.Level >= 40 ? RankedReady("Edge of Darkness", "Edge of Shadow", 74, singleTarget) : default;
+                var flood = actor.Level >= 30 ? RankedReady("Flood of Darkness", "Flood of Shadow", 74, singleTarget) : default;
+                // The Unleash circle cannot prove that the actual Flood line hits three targets.
+                if (flood.IsValid && !XaiverOffensiveAoeGuard.CandidateAllowed(flood.Id)) flood = default;
+                // Before Edge is learned, only a legal Flood can establish Darkside.
                 var spendMp = area && flood.IsValid ? flood : edge.IsValid ? edge :
                     actor.Level < 40 ? flood : default;
                 var maySpendMp = XaiverDarkKnightPolicy.MaySpendMp(mp, reserve, darkArts, darkBurst,
@@ -460,7 +502,7 @@ internal sealed class TankAutoRotation : IRotation
                 if (weave && maySpendMp && (darksideSeconds <= 3 || mp + nextMp > 10_000) &&
                     TryOffGcd(m, spendMp)) return;
 
-                var shadow = darksideSeconds > 0 ? GetReady(m, singleTarget, "Shadowbringer", true, []) : default;
+                var shadow = actor.Level >= 90 && darksideSeconds > 0 ? GetReady(m, singleTarget, "Shadowbringer", true, []) : default;
                 if (shadow.IsValid && !XaiverDarkKnightPolicy.MaySpendShadowbringer(
                     ReadyChargeCount(m, shadow), (int)ActionManager.GetMaxCharges(shadow.Id, actor.Level),
                     darkBurst, shadowCooldown)) shadow = default;
@@ -469,7 +511,8 @@ internal sealed class TankAutoRotation : IRotation
                 var salt = near && !saltReady ? Ready("Salted Earth", Self) : default;
                 var delirium = near && !bloodWeapon && !lowDelirium && !enhancedDelirium
                     ? RankedReady("Blood Weapon", "Delirium", 68, Self) : default;
-                if (weave && TryOffGcd(m, Ready("Living Shadow", Self),
+                var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
+                if (weave && TryOffGcd(m, livingShadow,
                     saltFollowup, delirium, salt,
                     shadow, drain, carve, maySpendMp ? spendMp : default)) return;
                 break;
@@ -487,21 +530,24 @@ internal sealed class TankAutoRotation : IRotation
                 if (gcd)
                 {
                     // The native ammo step includes BOTH chains: 1/2 Gnashing and 3/4 Reign.
-                    if (XaiverTankBurstPreparation.GunbreakerNativeCombo(gun.AmmoComboStep) is { } comboState &&
+                    if (actor.Level >= (gun.AmmoComboStep is 1 or 2 ? 60 : 100) &&
+                        XaiverTankBurstPreparation.GunbreakerNativeCombo(gun.AmmoComboStep) is { } comboState &&
                         Submit(m, ProvenFollowup(comboState.Root, comboState.Next, singleTarget))) return;
                     // During a state-list lag, only an exact adjusted follow-up may be used.
-                    var fangChain = Ready("Gnashing Fang", singleTarget, "Savage Claw", "Wicked Talon");
+                    var fangChain = actor.Level >= 60
+                        ? Ready("Gnashing Fang", singleTarget, "Savage Claw", "Wicked Talon") : default;
                     if ((fangChain.Name is "Savage Claw" or "Wicked Talon") && Submit(m, fangChain)) return;
-                    var reignChain = Ready("Reign of Beasts", singleTarget, "Noble Blood", "Lion Heart");
+                    var reignChain = actor.Level >= 100
+                        ? Ready("Reign of Beasts", singleTarget, "Noble Blood", "Lion Heart") : default;
                     if ((reignChain.Name is "Noble Blood" or "Lion Heart") && Submit(m, reignChain)) return;
                 }
                 Add(XaiverTankIntent.BurstStrike, "Burst Strike", singleTarget);
-                Add(XaiverTankIntent.FatedCircle, "Fated Circle", Self);
-                Add(XaiverTankIntent.DoubleDown, "Double Down", Self);
-                var fang = GetReady(m, singleTarget, "Gnashing Fang", true, []);
+                if (actor.Level >= 72) Add(XaiverTankIntent.FatedCircle, "Fated Circle", Self);
+                if (actor.Level >= 90) Add(XaiverTankIntent.DoubleDown, "Double Down", Self);
+                var fang = actor.Level >= 60 ? GetReady(m, singleTarget, "Gnashing Fang", true, []) : default;
                 if (fang.IsValid) choices[XaiverTankIntent.GnashingFang] = fang;
-                var reignSeconds = Remaining(ReadyToReignStatus);
-                var sonicSeconds = Remaining(ReadyToBreakStatus);
+                var reignSeconds = actor.Level >= 100 ? Remaining(ReadyToReignStatus) : 0;
+                var sonicSeconds = actor.Level >= 54 ? Remaining(ReadyToBreakStatus) : 0;
                 var nextGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
                 var nextCombo = area && group.IsValid ? group : single;
                 cartridgePressure = gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.MaySpendGunbreakerOutsideBurst(
@@ -533,8 +579,8 @@ internal sealed class TankAutoRotation : IRotation
                     ? Ready("Bloodfest", singleTarget) : default;
                 if (weave)
                 {
-                    ResolvedAction ReadyContinuation(uint proc, string actionName, ulong on) =>
-                        Own(proc) ? ProvenFollowup("Continuation", actionName, on) : default;
+                    ResolvedAction ReadyContinuation(int unlock, uint proc, string actionName, ulong on) =>
+                        actor.Level >= unlock && Own(proc) ? ProvenFollowup("Continuation", actionName, on) : default;
                     var comboGenerator = area && Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", []) :
                         Prior("Brutal Shell") ? Resolve(m, "Solid Barrel", []) : default;
                     var generatorTarget = comboGenerator.Name == "Demon Slaughter" ? Self : singleTarget;
@@ -542,13 +588,15 @@ internal sealed class TankAutoRotation : IRotation
                         m->GetActionStatus(ActionType.Action, comboGenerator.Id, generatorTarget, false) == 0;
                     var delayNoMercy = XaiverTankBurstPreparation.ShouldDelayNoMercyForCartridge(
                         actor.Level, gauge, refill.IsValid, generatorNext);
-                    if (TryOffGcd(m, ReadyContinuation(GunbreakerReadyToRazeStatus, "Fated Brand", Self),
-                        ReadyContinuation(GunbreakerReadyToRipStatus, "Jugular Rip", singleTarget),
-                        ReadyContinuation(GunbreakerReadyToTearStatus, "Abdomen Tear", singleTarget),
-                        ReadyContinuation(GunbreakerReadyToGougeStatus, "Eye Gouge", singleTarget),
-                        ReadyContinuation(GunbreakerReadyToBlastStatus, "Hypervelocity", singleTarget),
-                        refill, burst || delayNoMercy ? default : Ready("No Mercy", Self),
-                        Ready("Danger Zone", singleTarget, "Blasting Zone"),
+                    var canStartNoMercy = XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(
+                        actor.Level, toHitbox, area);
+                    if (TryOffGcd(m, ReadyContinuation(96, GunbreakerReadyToRazeStatus, "Fated Brand", Self),
+                        ReadyContinuation(70, GunbreakerReadyToRipStatus, "Jugular Rip", singleTarget),
+                        ReadyContinuation(70, GunbreakerReadyToTearStatus, "Abdomen Tear", singleTarget),
+                        ReadyContinuation(70, GunbreakerReadyToGougeStatus, "Eye Gouge", singleTarget),
+                        ReadyContinuation(86, GunbreakerReadyToBlastStatus, "Hypervelocity", singleTarget),
+                        refill, burst || delayNoMercy || !canStartNoMercy ? default : Ready("No Mercy", Self),
+                        RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget),
                         Ready("Bow Shock", Self))) return;
                 }
                 break;

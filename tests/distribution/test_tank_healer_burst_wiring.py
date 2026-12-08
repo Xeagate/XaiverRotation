@@ -50,7 +50,7 @@ class TankHealerBurstWiringTests(unittest.TestCase):
     def test_dark_knight_requires_scorn_and_gcd(self):
         source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
         self.assertIn("var scornSeconds = Remaining(ScornStatus);", source)
-        self.assertIn("if (gcd && scornSeconds > 0 &&", source)
+        self.assertIn("if (gcd && actor.Level >= 100 && scornSeconds > 0 &&", source)
         self.assertIn('Submit(m, Ready("Disesteem", singleTarget))) return;', source)
 
     def test_scholar_burst_respects_heal_priority_and_applied_status(self):

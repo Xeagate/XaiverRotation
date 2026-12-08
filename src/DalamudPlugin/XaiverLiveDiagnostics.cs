@@ -12,12 +12,21 @@ internal static class XaiverLiveDiagnostics
     [ThreadStatic] private static uint currentJob;
     [ThreadStatic] private static int candidateSamples;
     [ThreadStatic] private static bool observedSubmission;
+    [ThreadStatic] private static bool sampleGate;
+    [ThreadStatic] private static bool observedGate;
     private static uint sampleJob;
     private static long nextSample;
 
     internal static void Record(uint job, XaiverDecisionStage stage, XaiverDecisionReason reason,
         string detail = "", uint row = 0, uint nativeStatus = 0) =>
         Recent.Record(new(job, stage, reason, row, nativeStatus, detail, Environment.TickCount64));
+
+    internal static void RotationWait(XaiverDecisionReason reason, string detail)
+    {
+        if (!sampleGate || observedGate || currentJob == 0) return;
+        observedGate = true;
+        Record(currentJob, XaiverDecisionStage.RotationGate, reason, detail);
+    }
 
     internal static void Candidate(XaiverDecisionReason reason, uint row, uint nativeStatus = 0)
     {
@@ -68,6 +77,8 @@ internal static class XaiverLiveDiagnostics
         currentJob = job;
         candidateSamples = sample ? 10 : 0;
         observedSubmission = false;
+        sampleGate = sample;
+        observedGate = false;
         return new(job, actor, sample);
     }
 
@@ -77,7 +88,7 @@ internal static class XaiverLiveDiagnostics
         {
             try
             {
-                if (sample && !observedSubmission) ObserveIdle(job, actor);
+                if (sample && !observedSubmission && !observedGate) ObserveIdle(job, actor);
             }
             catch (Exception ex)
             {
@@ -88,6 +99,7 @@ internal static class XaiverLiveDiagnostics
             {
                 currentJob = 0;
                 candidateSamples = 0;
+                sampleGate = false;
             }
         }
     }

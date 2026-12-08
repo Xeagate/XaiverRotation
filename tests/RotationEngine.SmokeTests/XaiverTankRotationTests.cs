@@ -66,6 +66,15 @@ internal static class XaiverTankRotationTests
             XaiverTankBurstPreparation.GunbreakerNativeCombo(0) != null ||
             XaiverTankBurstPreparation.GunbreakerNativeCombo(5) != null)
             throw new Exception("Do not conflate the four committed ammo steps or guess a missing chain.");
+        if (XaiverTankBurstPreparation.LiveCartridgeCapacity(70, 2, false) != 2 ||
+            XaiverTankBurstPreparation.LiveCartridgeCapacity(70, 2, true) != 2 ||
+            XaiverTankBurstPreparation.MayUseBloodfest(70, 0, false) ||
+            !XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(70, 3, false) ||
+            XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(70, 3.01f, false) ||
+            XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(70, float.NaN, false) ||
+            !XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(70, 4, true) ||
+            !XaiverTankBurstPreparation.MayStartSyncedGunbreakerNoMercy(72, 4, false))
+            throw new Exception("Lv70 Gunbreaker must not inherit Bloodfest capacity or start a single-target No Mercy from beyond melee.");
         if (!XaiverTankBurstPreparation.ShouldDelayNoMercyForCartridge(30, 0, false, true) ||
             XaiverTankBurstPreparation.ShouldDelayNoMercyForCartridge(90, 1, false, true) ||
             XaiverTankBurstPreparation.ShouldDelayNoMercyForCartridge(90, 0, true, true) ||
@@ -140,11 +149,31 @@ internal static class XaiverTankRotationTests
             XaiverDarkKnightPolicy.MaySpendMp(8000, 3000, false, false, 30, 5, 600) ||
             !XaiverDarkKnightPolicy.MaySpendMp(9800, 3000, false, false, 30, 5, 600))
             throw new Exception("Darkside, imminent MP overcap, and level-synced mitigation reserves must remain independent.");
+        // At sync 70, being eligible for the quest is not proof of possessing the action.
+        var unlearnedTbn = XaiverDarkKnightPolicy.MitigationReserve(70, defensiveQuestUnlocked: false);
+        var learnedTbn = XaiverDarkKnightPolicy.MitigationReserve(70, defensiveQuestUnlocked: true);
+        var uncertainTbn = XaiverDarkKnightPolicy.MitigationReserve(70, defensiveQuestUnlocked: null);
+        if (unlearnedTbn != 0 || learnedTbn != 3000 || uncertainTbn != 3000 ||
+            !XaiverDarkKnightPolicy.MaySpendMp(3000, unlearnedTbn, false, false, 0, float.PositiveInfinity, 0) ||
+            XaiverDarkKnightPolicy.MaySpendMp(5999, learnedTbn, false, false, 0, float.PositiveInfinity, 0) ||
+            !XaiverDarkKnightPolicy.MaySpendMp(6000, learnedTbn, false, false, 0, float.PositiveInfinity, 0) ||
+            !XaiverDarkKnightPolicy.MaySpendMp(0, uncertainTbn, true, true, 20, float.PositiveInfinity, 0))
+            throw new Exception("Synced DRK level 70 must spend legal Edge with confirmed unlearned TBN and protect learned/unknown defenses.");
         if (XaiverDarkKnightPolicy.MaySpendShadowbringer(1, 2, false, 15) ||
             !XaiverDarkKnightPolicy.MaySpendShadowbringer(2, 2, false, 15) ||
             !XaiverDarkKnightPolicy.MaySpendShadowbringer(1, 2, true, 15) ||
             !XaiverDarkKnightPolicy.MaySpendShadowbringer(1, 2, false, 90))
             throw new Exception("Shadowbringer should bank a lone charge only while a measured burst is too close to recharge.");
+        // At 70 the base Flood is a forward line, while the starter is self-centered.
+        // The same guarded footprint is used for CandidateAllowed and submission.
+        var actorCenter = System.Numerics.Vector2.Zero;
+        var aimedCenter = new System.Numerics.Vector2(3, 0);
+        XaiverAoeEnemy[] splitDrkPack = [new(1, aimedCenter), new(2, new(0, 3)), new(3, new(-3, 0))];
+        XaiverAoeEnemy[] linedDrkPack = [new(1, aimedCenter), new(2, new(4, 1)), new(3, new(5, -1))];
+        if (!XaiverOffensiveAoePolicy.Allows(3621, actorCenter, aimedCenter, splitDrkPack) ||
+            XaiverOffensiveAoePolicy.Allows(16466, actorCenter, aimedCenter, splitDrkPack) ||
+            !XaiverOffensiveAoePolicy.Allows(16466, actorCenter, aimedCenter, linedDrkPack))
+            throw new Exception("Synced DRK must pick Edge for a spread pack and permit Flood only with three actual aligned targets.");
         var darkKnight = state with { Job = XaiverTankJob.DarkKnight, SelfMitigationNeeded = false, Mp = 5999, ReservedMp = 3000 };
         AssertPlan(darkKnight, XaiverTankIntent.Quietus, XaiverTankIntent.None);
         AssertPlan(darkKnight with { Gauge = 49, Mp = 6000 }, XaiverTankIntent.AreaCombo, XaiverTankIntent.Flood);
@@ -161,6 +190,18 @@ internal static class XaiverTankRotationTests
         AssertPlan(gunbreaker with { Gauge = 3, BurstWindow = false, GunbreakerCartridgePressure = false }, XaiverTankIntent.AreaCombo, XaiverTankIntent.None);
         AssertPlan(gunbreaker with { Gauge = 5, GaugeCapacity = 6, BurstWindow = false, GunbreakerCartridgePressure = true }, XaiverTankIntent.FatedCircle, XaiverTankIntent.None);
         AssertPlan(gunbreaker with { InCombat = false }, XaiverTankIntent.None, XaiverTankIntent.None);
+
+        // Fated Circle/Double Down don't exist at 70. A real AoE pull still generates
+        // cartridges with Demon Slaughter, and uses the available single-target spends.
+        ready.Remove(XaiverTankIntent.FatedCircle);
+        ready.Remove(XaiverTankIntent.DoubleDown);
+        var syncedGunbreaker = gunbreaker with { Gauge = 2, GaugeCapacity = 2, BurstWindow = false };
+        AssertPlan(syncedGunbreaker with { GunbreakerCartridgePressure = false }, XaiverTankIntent.AreaCombo, XaiverTankIntent.None);
+        AssertPlan(syncedGunbreaker with { GunbreakerCartridgePressure = true }, XaiverTankIntent.BurstStrike, XaiverTankIntent.None);
+        AssertPlan(syncedGunbreaker with { BurstWindow = true }, XaiverTankIntent.GnashingFang, XaiverTankIntent.NoMercy);
+        ready.Remove(XaiverTankIntent.GnashingFang);
+        AssertPlan(syncedGunbreaker with { AreaMode = false, BurstWindow = true }, XaiverTankIntent.BurstStrike, XaiverTankIntent.NoMercy);
+
 
         void AssertPlan(XaiverTankCombatState snapshot, XaiverTankIntent gcd, XaiverTankIntent offGcd)
         {

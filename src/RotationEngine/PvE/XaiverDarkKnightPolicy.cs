@@ -10,7 +10,8 @@ public static class XaiverDarkKnightPolicy
         free || blood >= 50 && (inBurst || shadowCooldown is not (>= 0 and <= 12) ||
             blood + Math.Clamp(nextBloodGain, 0, 30) > 100);
 
-    public static int MitigationReserve(int level) => level >= 70 ? 3000 : 0;
+    public static int MitigationReserve(int level, bool? defensiveQuestUnlocked = null) =>
+        level >= 70 && defensiveQuestUnlocked != false ? 3000 : 0;
 
     public static bool MaySpendMp(int mp, int reserve, bool darkArts, bool inBurst, float darksideSeconds,
         float shadowCooldown, int nextMpGain)

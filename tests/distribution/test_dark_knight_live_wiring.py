@@ -28,4 +28,4 @@ class DarkKnightLiveWiringTests(unittest.TestCase):
         self.assertIn('single = Ready("Unmend", singleTarget);', self.block)
         self.assertIn("dark.ShadowTimeRemaining > 0", self.block)
         self.assertIn("ReadyChargeCount(m, shadow)", self.block)
-        self.assertIn('TryOffGcd(m, Ready("Living Shadow", Self),\n                    saltFollowup, delirium', self.block)
+        self.assertIn('TryOffGcd(m, livingShadow,\n                    saltFollowup, delirium', self.block)
