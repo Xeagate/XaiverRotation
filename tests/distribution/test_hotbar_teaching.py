@@ -74,7 +74,8 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("glass.Tint", draw)
         self.assertIn("glass.InnerRim", draw)
         self.assertIn("glass.Sheen", draw)
-        self.assertNotIn("AddRectFilled", draw)
+        self.assertNotIn("AddRectFilled", draw.split("internal static void DrawEffectPreview", 1)[0])
+        self.assertNotIn("AddRectFilled", draw.split("private static void DrawMarkup", 1)[1])
 
     def test_skill_press_animates_only_accepted_actions(self):
         draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
@@ -118,7 +119,7 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("configuration.TeachingEffect =", ui)
         self.assertIn("Configuration.TeachingOutlineEnabled, Configuration.TeachingEffectsEnabled, Configuration.TeachingEffect", plugin)
         self.assertIn("Layers(abgr, outline, effects, effect, now)", draw)
-        self.assertLess(draw.index("if (layers.Outline != 0"), draw.index("if (!effects ||"))
+        self.assertLess(draw.index("if (layers.Outline != 0"), draw.index("if (layers.Effects.Tint == 0"))
         self.assertIn("if (!outline && !effects) row = 0;", draw)
         self.assertIn("draw.AddRect(edgeMin, edgeMax, glass.Tint", draw)
 
@@ -131,3 +132,23 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();", ui)
         self.assertIn("ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness", plugin)
         self.assertIn("TryFitBorder(min, max, out var outlineFrame, thickness)", draw)
+
+
+    def test_paladin_skill_highlight_falls_back_to_verified_parent_slot(self):
+        hotbars = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        self.assertIn("activeJob == 19", hotbars)
+        self.assertIn("MatchesPaladinHint(row, originalAction, slot.CommandId", hotbars)
+        self.assertIn("Configuration.TeachingEffect,\n                player.ClassJob.RowId", plugin)
+
+
+    def test_teaching_preview_and_live_slot_use_the_same_effect_renderer(self):
+        hotbars = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        ui = (ROOT / "StatusWindow.cs").read_text()
+        self.assertIn("DrawEffectPreview(configuration.TeachingHighlightColor", ui)
+        self.assertIn("configuration.TeachingHighlightThickness, outline, effects", ui)
+        self.assertIn("高亮特效目前關閉", ui)
+        self.assertIn("DrawMarkup(draw, min, max, thickness, layers, halo)", hotbars)
+        preview = hotbars.split("internal static void DrawEffectPreview(", 1)[1].split("private static void DrawMarkup", 1)[0]
+        self.assertIn("DrawMarkup(draw, min, max, thickness", preview)
+        self.assertNotIn("PulseActionBarSlot", preview)

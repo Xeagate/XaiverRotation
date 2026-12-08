@@ -40,6 +40,22 @@ internal static class XaiverTrainingHintTests
             XaiverHotbarTeachingPolicy.CanDraw(true, false, false, false, 31, 31, hasPreviewTarget: true))
             throw new Exception("Only valid PvE previews with a plan may highlight before combat.");
 
+        (uint Hint, uint Assigned)[] paladinMorphs =
+        [
+            (25748, 16459), (25749, 16459), (25750, 16459),
+            (36918, 16460), (36919, 16460), (36922, 36921), (36922, 7383),
+            (7383, 36921), (36921, 7383), (3539, 21), (21, 3539), (25747, 29), (29, 25747),
+        ];
+        foreach (var (actionHint, assigned) in paladinMorphs)
+            if (!XaiverHotbarTeachingPolicy.MatchesPaladinHint(actionHint, true, assigned, assigned, assigned) ||
+                XaiverHotbarTeachingPolicy.MatchesPaladinHint(actionHint, false, assigned, assigned, assigned) ||
+                XaiverHotbarTeachingPolicy.MatchesPaladinHint(actionHint, true, 7384, actionHint, actionHint))
+                throw new Exception("Paladin hints follow only the verified action family when the hotbar morph is late.");
+        if (!XaiverHotbarTeachingPolicy.MatchesPaladinHint(7384, true, 7384, 0, 0) ||
+            XaiverHotbarTeachingPolicy.MatchesPaladinHint(7384, true, 0, 7384, 7384) ||
+            XaiverHotbarTeachingPolicy.MatchesPaladinHint(0, true, 16460, 16460, 16460))
+            throw new Exception("An assigned spell may recover a late icon read; empty hints and empty slots never light.");
+
         var frameMin = new Vector2(100, 200);
         var frameMax = frameMin + new Vector2(44, 36);
         if (!XaiverHotbarTeachingPolicy.TryFitBorder(frameMin, frameMax, out var border) ||
@@ -91,6 +107,20 @@ internal static class XaiverTrainingHintTests
             peak.Middle >> 24 >= peak.Near >> 24 || peak.Spread <= trough.Spread ||
             XaiverHotbarTeachingPolicy.OuterBreath(tint, -1) != arrival)
             throw new Exception("The first glow fades into a smooth, visible, outward-softening breath.");
+
+        foreach (var effect in Enum.GetValues<XaiverTeachingEffect>())
+        {
+            if (XaiverHotbarTeachingPolicy.OuterEffect(tint, false, effect, 1000, 2350) is not null)
+                throw new Exception("Selecting a visual mode must not enable an otherwise disabled outer effect.");
+            var active = XaiverHotbarTeachingPolicy.OuterEffect(tint, true, effect, 1000, 2350);
+            if (effect == XaiverTeachingEffect.Glass ? active is not null : active is null || active.Value.Near >> 24 == 0)
+                throw new Exception("The steady glass border and the exterior effects must be distinct.");
+        }
+        if (XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Breath, 1000, 2350) ==
+            XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Breath, 1000, 3525) ||
+            XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Spectrum, 1000, 2350) ==
+            XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Spectrum, 2200, 2350))
+            throw new Exception("Breathing changes opacity and Spectrum changes exterior color on the shared preview path.");
 
         foreach (var outline in new[] { false, true })
         foreach (var effects in new[] { false, true })

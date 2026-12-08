@@ -42,6 +42,23 @@ public static class XaiverHotbarTeachingPolicy
     public static bool MatchesAction(uint hint, bool isActionSlot, uint apparent, uint adjusted) =>
         isActionSlot && hint != 0 && hint == (adjusted != 0 ? adjusted : apparent);
 
+    // Once the Paladin planner proves the PvE action, its assigned parent slot remains
+    // reliable even if the displayed hotbar row has not caught up after a confirmed cast.
+    public static bool MatchesPaladinHint(uint hint, bool isActionSlot, uint command, uint apparent, uint adjusted)
+    {
+        if (!isActionSlot || hint == 0 || command == 0) return false;
+        if (command == hint) return true;
+        return hint switch
+        {
+            16459 or 25748 or 25749 or 25750 => command == 16459, // Confiteor / blade combo
+            16460 or 36918 or 36919 => command == 16460, // Atonement / Supplication / Sepulchre
+            7383 or 36921 or 36922 => command is 7383 or 36921, // Requiescat / Imperator / Blade of Honor
+            21 or 3539 => command is 21 or 3539, // Rage of Halone / Royal Authority (level sync)
+            29 or 25747 => command is 29 or 25747, // Spirits Within / Expiacion (level sync)
+            _ => MatchesAction(hint, true, apparent, adjusted),
+        };
+    }
+
     // Presses describe an action already accepted by the game, not a prediction. A Ninja
     // button can morph back (or to the next mudra) before the next Draw and repeated pulses.
     // Resolve only known aliases against its actual assigned command, not a different
@@ -115,6 +132,25 @@ public static class XaiverHotbarTeachingPolicy
         return new(WithAlpha(Lighten(color, 30), (uint)(strength * .61f)),
             WithAlpha(Lighten(color, 20), (uint)(strength * .31f)),
             WithAlpha(color, (uint)(strength * .13f)), .78f + .22f * level);
+    }
+
+    public static BreathHalo? OuterEffect(uint abgr, bool enabled, XaiverTeachingEffect effect, long now, long elapsed)
+    {
+        if (!enabled) return null;
+        var mode = NormalizeEffect(effect);
+        if (mode == XaiverTeachingEffect.Breath) return OuterBreath(abgr, elapsed);
+        if (mode == XaiverTeachingEffect.Glass) return null;
+        var tint = EffectColors(abgr, true, mode, now).Tint;
+        var alpha = SafeColor(abgr) >> 24;
+        return mode switch
+        {
+            XaiverTeachingEffect.Neon => new BreathHalo(WithAlpha(Lighten(tint, 48), alpha * 72 / 100),
+                WithAlpha(tint, alpha * 37 / 100), WithAlpha(tint, alpha * 16 / 100), 1.02f),
+            XaiverTeachingEffect.Spectrum => new BreathHalo(WithAlpha(Lighten(tint, 30), alpha * 62 / 100),
+                WithAlpha(tint, alpha * 28 / 100), WithAlpha(tint, alpha * 13 / 100), .95f),
+            _ => new BreathHalo(WithAlpha(Lighten(tint, 50), alpha * 63 / 100),
+                WithAlpha(tint, alpha * 22 / 100), WithAlpha(tint, alpha * 8 / 100), .79f),
+        };
     }
 
     public readonly record struct GlassPalette(uint Tint, uint InnerRim, uint Sheen);

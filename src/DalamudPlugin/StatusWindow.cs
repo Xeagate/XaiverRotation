@@ -674,7 +674,14 @@ internal sealed class StatusWindow : Window
             configuration.TeachingEffect = XaiverHotbarTeachingPolicy.NormalizeEffect((XaiverTeachingEffect)effect);
             configuration.Save();
         }
-        ImGui.TextWrapped("基本高亮框和特效可各自開關。關閉特效時仍可選模式；重新開啟後套用已選模式。");
+        XaiverTeachingHotbars.DrawEffectPreview(configuration.TeachingHighlightColor,
+            configuration.TeachingHighlightThickness, outline, effects, (XaiverTeachingEffect)effect);
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+        ImGui.TextUnformatted("即時預覽｜不需進戰或選敵");
+        ImGui.TextWrapped(effects ? $"正在預覽：{TeachingEffectLabels[effect]}" :
+            "高亮特效目前關閉；請開啟「高亮特效」才會顯示所選模式。基本高亮框可獨立開關。");
+        ImGui.EndGroup();
 
         var color = ImGui.ColorConvertU32ToFloat4(XaiverHotbarTeachingPolicy.SafeColor(configuration.TeachingHighlightColor));
         if (ImGui.ColorEdit4("高亮顏色##XaiverTeaching", ref color, ImGuiColorEditFlags.AlphaBar))

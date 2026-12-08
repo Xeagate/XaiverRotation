@@ -46,7 +46,7 @@ internal static class XaiverTeachingHotbars
     internal static void ClearRecommendation() => breathClock = default;
 
     internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness,
-        bool outline, bool effects, XaiverTeachingEffect effect)
+        bool outline, bool effects, XaiverTeachingEffect effect, uint activeJob)
     {
         Span<uint> pulses = stackalloc uint[MaximumPressBursts];
         var pulseCount = 0;
@@ -71,7 +71,7 @@ internal static class XaiverTeachingHotbars
         if (contents == null || actions == null) return;
 
         var layers = XaiverHotbarTeachingPolicy.Layers(abgr, outline, effects, effect, now);
-        var halo = breathe ? XaiverHotbarTeachingPolicy.OuterBreath(abgr, age) : default;
+        var halo = XaiverHotbarTeachingPolicy.OuterEffect(abgr, effects, effect, now, age);
         var draw = ImGui.GetForegroundDrawList();
         foreach (var bar in Bars)
         {
@@ -115,7 +115,9 @@ internal static class XaiverTeachingHotbars
                     ? slot.CommandId == XaiverHotbarTeachingPolicy.SamuraiIaijutsuRoot &&
                       XaiverHotbarTeachingPolicy.MatchesSamuraiSnowMoonFlower(row, originalAction, slot.CommandId,
                           slot.ApparentActionId, actions->GetAdjustedActionId(slot.CommandId))
-                    : XaiverHotbarTeachingPolicy.MatchesAction(row, originalAction, slot.ApparentActionId, adjusted);
+                    : activeJob == 19
+                        ? XaiverHotbarTeachingPolicy.MatchesPaladinHint(row, originalAction, slot.CommandId, slot.ApparentActionId, adjusted)
+                        : XaiverHotbarTeachingPolicy.MatchesAction(row, originalAction, slot.ApparentActionId, adjusted);
                 if (!highlight) continue;
 
                 var node = &icon->AtkResNode;
@@ -127,32 +129,55 @@ internal static class XaiverTeachingHotbars
                         max = min + new Vector2(node->Width * scale, node->Height * scale);
                     }
                 }
-                if (breathe && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out _))
-                    DrawBreathHalo(draw, min, max, halo);
-                if (layers.Outline != 0 && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var outlineFrame, thickness))
-                    draw.AddRect(outlineFrame.Min, outlineFrame.Max, layers.Outline, outlineFrame.Radius, ImDrawFlags.None, outlineFrame.Width);
-                if (!effects || !XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var effectFrame)) continue;
-
-                // Effect geometry is its own inset layer, so the outline width and toggle do not control it.
-                var glass = layers.Effects;
-                var inset = new Vector2(MathF.Max(1.25f, effectFrame.Width * .55f));
-                var edgeMin = effectFrame.Min + inset;
-                var edgeMax = effectFrame.Max - inset;
-                if (edgeMax.X <= edgeMin.X + 3 || edgeMax.Y <= edgeMin.Y + 3) continue;
-                var radius = MathF.Max(0, effectFrame.Radius - inset.X);
-                var effectWidth = MathF.Min(2.0f, effectFrame.Width);
-                draw.AddRect(edgeMin, edgeMax, glass.Tint, radius, ImDrawFlags.None, effectWidth);
-                var rimWidth = MathF.Min(1.05f, effectWidth * .55f);
-                var rimInset = new Vector2(effectWidth);
-                if (edgeMax.X - edgeMin.X > 2 * effectWidth + 2 && edgeMax.Y - edgeMin.Y > 2 * effectWidth + 2)
-                    draw.AddRect(edgeMin + rimInset, edgeMax - rimInset, glass.InnerRim,
-                        MathF.Max(0, radius - rimInset.X), ImDrawFlags.None, rimWidth);
-                var start = edgeMin + new Vector2(radius + rimWidth, 0);
-                var end = new Vector2(edgeMin.X + (edgeMax.X - edgeMin.X) * .63f, start.Y);
-                if (end.X > start.X + 1)
-                    draw.AddLine(start, end, glass.Sheen, rimWidth);
+                DrawMarkup(draw, min, max, thickness, layers, halo);
             }
         }
+    }
+
+    internal static void DrawEffectPreview(uint abgr, float thickness, bool outline, bool effects, XaiverTeachingEffect effect)
+    {
+        var now = Environment.TickCount64;
+        var draw = ImGui.GetWindowDrawList();
+        var origin = ImGui.GetCursorScreenPos();
+        var min = origin + new Vector2(8f);
+        var max = min + new Vector2(40f);
+        draw.AddRectFilled(min, max, 0xff312b2b, 4f);
+        draw.AddRect(min, max, 0xff716561, 4f);
+        var caption = "技";
+        draw.AddText(min + (new Vector2(40f) - ImGui.CalcTextSize(caption)) * .5f, 0xffefe6e1, caption);
+        DrawMarkup(draw, min, max, thickness,
+            XaiverHotbarTeachingPolicy.Layers(abgr, outline, effects, effect, now),
+            XaiverHotbarTeachingPolicy.OuterEffect(abgr, effects, effect, now, 2350 + Math.Max(0L, now) % 2350));
+        ImGui.Dummy(new Vector2(56f));
+    }
+
+    private static void DrawMarkup(ImDrawListPtr draw, Vector2 min, Vector2 max, float thickness,
+        XaiverHotbarTeachingPolicy.HighlightLayers layers, XaiverHotbarTeachingPolicy.BreathHalo? halo)
+    {
+        if (halo is { } outer && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out _))
+            DrawBreathHalo(draw, min, max, outer);
+        if (layers.Outline != 0 && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var outlineFrame, thickness))
+            draw.AddRect(outlineFrame.Min, outlineFrame.Max, layers.Outline, outlineFrame.Radius, ImDrawFlags.None, outlineFrame.Width);
+        if (layers.Effects.Tint == 0 || !XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var effectFrame)) return;
+
+        // Effect geometry is its own inset layer, so the outline width and toggle do not control it.
+        var glass = layers.Effects;
+        var inset = new Vector2(MathF.Max(1.25f, effectFrame.Width * .55f));
+        var edgeMin = effectFrame.Min + inset;
+        var edgeMax = effectFrame.Max - inset;
+        if (edgeMax.X <= edgeMin.X + 3 || edgeMax.Y <= edgeMin.Y + 3) return;
+        var radius = MathF.Max(0, effectFrame.Radius - inset.X);
+        var effectWidth = MathF.Min(2.0f, effectFrame.Width);
+        draw.AddRect(edgeMin, edgeMax, glass.Tint, radius, ImDrawFlags.None, effectWidth);
+        var rimWidth = MathF.Min(1.05f, effectWidth * .55f);
+        var rimInset = new Vector2(effectWidth);
+        if (edgeMax.X - edgeMin.X > 2 * effectWidth + 2 && edgeMax.Y - edgeMin.Y > 2 * effectWidth + 2)
+            draw.AddRect(edgeMin + rimInset, edgeMax - rimInset, glass.InnerRim,
+                MathF.Max(0, radius - rimInset.X), ImDrawFlags.None, rimWidth);
+        var start = edgeMin + new Vector2(radius + rimWidth, 0);
+        var end = new Vector2(edgeMin.X + (edgeMax.X - edgeMin.X) * .63f, start.Y);
+        if (end.X > start.X + 1)
+            draw.AddLine(start, end, glass.Sheen, rimWidth);
     }
 
     private static void DrawBreathHalo(ImDrawListPtr draw, Vector2 min, Vector2 max,
