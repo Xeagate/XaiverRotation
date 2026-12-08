@@ -11,7 +11,7 @@ class JobWorkspaceLiveJob(unittest.TestCase):
         drawing = status.split('private void DrawJobWorkspace()', 1)[1].split('private static readonly string[]', 1)[0]
         self.assertLess(drawing.index('jobDefaults.FollowCurrentJob();'), drawing.index('var job = jobDefaults.SelectedJob;'))
         self.assertIn('jobOpeners.Draw(job)', drawing)
-        self.assertIn('skillPanel.Draw(configuration, job)', drawing)
+        self.assertIn('skillPanel.Draw(configuration, job, quickToggle: true)', drawing)
         self.assertIn('override void OnOpen() => jobDefaults.FollowOnNextView()', status)
         self.assertIn('if (index == JobWorkspacePage && page != index) jobDefaults.FollowOnNextView();', status)
         self.assertIn('selection.Browse(job.Row)', defaults)

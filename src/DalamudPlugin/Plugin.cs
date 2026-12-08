@@ -562,6 +562,7 @@ public sealed class Plugin : IDalamudPlugin
 
         appearance.Density = XaiverSurfaceStyle.Density(Configuration.DensityFor(look));
         var native = UsesNativeGlass;
+        var metallic = look.IsMetallic;
         SetBackground(statusWindow);
         SetBackground(settingsWindow);
         SetBackground(controlWindow);
@@ -576,27 +577,25 @@ public sealed class Plugin : IDalamudPlugin
         // The controller paints its own surface, including the opt-in theme-follow appearance.
         floatingControl.Flags |= ImGuiWindowFlags.NoBackground;
         var titleOpacity = native ? XaiverSurfaceStyle.ControlOpacity(appearance.Density, look.IsLight) : 1f;
-        var tactical = look.IsTactical;
-        XaiverWindowSurface.TacticalChrome = tactical;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding,
-            (tactical ? XaiverWindowSurface.TacticalRadius : native ? XaiverWindowSurface.NativeRadius : look.RadiusMedium) * appearance.Scale);
+            (metallic ? look.RadiusMedium : native ? XaiverWindowSurface.NativeRadius : look.RadiusMedium) * appearance.Scale);
         ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
         var style = ImGui.GetStyle();
         var spacing = XaiverPresentationOptions.Spacing(Configuration.UiSpacingScale, Configuration.UiCompactLayout);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, style.FramePadding * XaiverPresentationOptions.Scale(Configuration.UiControlScale));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, style.WindowPadding * spacing);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, style.ItemSpacing * spacing);
-        if (tactical)
+        if (metallic)
         {
-            // Custom glass surfaces draw their own single edge, rather than adding a second rim.
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, Configuration.UseGlassBackground || native ? 0f : 1f);
-            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, XaiverWindowSurface.TacticalRadius * appearance.Scale);
-            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, XaiverWindowSurface.TacticalRadius * appearance.Scale);
+            // Metal surfaces paint their own paired rim; omit the native frame edge.
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, MathF.Min(10, look.RadiusMedium) * appearance.Scale);
+            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, MathF.Min(10, look.RadiusMedium) * appearance.Scale);
             ImGui.PushStyleVar(ImGuiStyleVar.PopupBorderSize, 1f);
         }
         var colorCount = 0;
         Push(ImGuiCol.Text, look.Label);
-        Push(ImGuiCol.TextDisabled, look.SecondaryLabel);
+        Push(ImGuiCol.TextDisabled, look.SecondaryInk);
         Push(ImGuiCol.WindowBg, look.Background.WithAlpha(1f));
         Push(ImGuiCol.PopupBg, look.Background.WithAlpha(1f));
         Push(ImGuiCol.TitleBg, look.Background.WithAlpha(titleOpacity));
@@ -610,13 +609,13 @@ public sealed class Plugin : IDalamudPlugin
         Push(ImGuiCol.ButtonActive, look.TertiaryBackground.WithAlpha(1f));
         Push(ImGuiCol.Header, look.Fill);
         Push(ImGuiCol.HeaderHovered, look.TertiaryBackground.WithAlpha(1f));
-        Push(ImGuiCol.HeaderActive, tactical ? look.Fill.WithAlpha(1f) : look.TertiaryBackground.WithAlpha(1f));
+        Push(ImGuiCol.HeaderActive, metallic ? XaiverSurfaceStyle.Composite(look.Accent, look.SecondaryBackground, look.Fill.A) : look.TertiaryBackground.WithAlpha(1f));
         Push(ImGuiCol.Border, look.Separator);
         Push(ImGuiCol.Separator, look.Separator);
         Push(ImGuiCol.Tab, look.SecondaryBackground.WithAlpha(1f));
-        Push(ImGuiCol.TabHovered, tactical ? look.Fill.WithAlpha(1f) : XaiverColor.Lerp(look.Background, look.Accent, 0.22f).WithAlpha(1f));
-        Push(ImGuiCol.TabActive, tactical ? look.Fill.WithAlpha(1f) : XaiverColor.Lerp(look.Background, look.Accent, 0.32f).WithAlpha(1f));
-        if (tactical) Push(ImGuiCol.PlotHistogram, look.Accent);
+        Push(ImGuiCol.TabHovered, metallic ? XaiverSurfaceStyle.Composite(look.Accent, look.SecondaryBackground, look.Fill.A) : XaiverColor.Lerp(look.Background, look.Accent, 0.22f).WithAlpha(1f));
+        Push(ImGuiCol.TabActive, metallic ? XaiverSurfaceStyle.Composite(look.Accent, look.SecondaryBackground, look.Fill.A) : XaiverColor.Lerp(look.Background, look.Accent, 0.32f).WithAlpha(1f));
+        if (metallic) Push(ImGuiCol.PlotHistogram, look.Accent);
         Push(ImGuiCol.TextSelectedBg, look.Accent.WithAlpha(0.28f));
         Push(ImGuiCol.CheckMark, look.Accent);
         Push(ImGuiCol.SliderGrab, look.Accent);
@@ -629,9 +628,8 @@ public sealed class Plugin : IDalamudPlugin
         finally
         {
             ImGui.PopStyleColor(colorCount);
-            if (tactical) ImGui.PopStyleVar(4);
+            if (metallic) ImGui.PopStyleVar(4);
             ImGui.PopStyleVar(5);
-            XaiverWindowSurface.TacticalChrome = false;
         }
 
         void Push(ImGuiCol slot, XaiverColor color)
@@ -642,7 +640,7 @@ public sealed class Plugin : IDalamudPlugin
 
         void SetBackground(Window window)
         {
-            if (Configuration.UseGlassBackground || native)
+            if (Configuration.UseGlassBackground || native || metallic)
                 window.Flags |= ImGuiWindowFlags.NoBackground;
             else
                 window.Flags &= ~ImGuiWindowFlags.NoBackground;

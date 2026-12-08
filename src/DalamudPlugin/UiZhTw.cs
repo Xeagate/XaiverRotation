@@ -339,8 +339,8 @@ internal static partial class UiZhTw
     {
         ["Neutral"] = "石墨極簡", ["Amethyst Gold"] = "黑金紫晶", ["Aurora"] = "極光深海",
         ["Eorzea"] = "旅者羊皮紙", ["High contrast"] = "霓虹高對比",
-        ["NIGHT CITY"] = "夜城琥珀", ["GHOST PROTOCOL"] = "幽靈協議", ["NEON SHADOW"] = "霓虹殘影",
-        ["WASTELAND"] = "荒原軍武", ["SILVER TERMINAL"] = "銀翼終端",
+        ["Abyssal Sapphire"] = "深海藍曜", ["Emerald Sanctuary"] = "翡翠幻境",
+        ["Crimson Sovereign"] = "緋紅王座", ["Lunar Frost"] = "月白霜銀", ["Amber Eclipse"] = "琥珀星燼",
     };
 
     internal static string Label(string value)

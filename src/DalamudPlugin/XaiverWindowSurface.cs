@@ -7,19 +7,10 @@ namespace Xaiver.Dalamud;
 internal static class XaiverWindowSurface
 {
     internal const float NativeRadius = 24f;
-    internal const float TacticalRadius = 4f;
-    // This scope exists only during Xaiver's own window-system draw.
-    internal static bool TacticalChrome { get; set; }
 
     internal static bool ControlButton(string label, bool primary = false)
     {
-        if (TacticalChrome && primary)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.HeaderActive));
-            try { return ImGui.Button(label, new Vector2(-1, 36)); }
-            finally { ImGui.PopStyleColor(); }
-        }
-        if (TacticalChrome || !Plugin.UsesNativeGlass)
+        if (!Plugin.UsesNativeGlass)
             return ImGui.Button(label, new Vector2(-1, 36));
 
         var rounding = Math.Clamp(ImGui.GetStyle().WindowRounding * .5f, 4, 16);
@@ -44,7 +35,7 @@ internal static class XaiverWindowSurface
             ? WithOpacity(ImGui.GetColorU32(ImGuiCol.FrameBg), nativeOpacity)
             : customBackground.GetValueOrDefault());
         if (translucent)
-            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, TacticalChrome ? ImGui.GetStyle().WindowRounding : Math.Clamp(ImGui.GetStyle().WindowRounding * .58f, 4, 18));
+            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, Math.Clamp(ImGui.GetStyle().WindowRounding * .58f, 4, 18));
         try { return ImGui.BeginChild(id, size, border || translucent); }
         finally
         {
@@ -55,15 +46,6 @@ internal static class XaiverWindowSurface
 
     internal static void ResourceBar(float value, string label, float height = 0)
     {
-        if (TacticalChrome && height > 0)
-        {
-            // The GCD meter passes its configured height; its caption and gauge data stay unchanged.
-            ImGui.TextWrapped(label);
-            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 0f);
-            try { ImGui.ProgressBar(value, new Vector2(-1, Math.Clamp(height * .18f, 1f, 4f)), string.Empty); }
-            finally { ImGui.PopStyleVar(); }
-            return;
-        }
         var native = Plugin.UsesNativeGlass;
         var style = ImGui.GetStyle();
         // The progress bar clips its overlay text when a scaled caption no longer fits.
@@ -96,28 +78,24 @@ internal static class XaiverWindowSurface
             return;
 
         var strength = float.IsFinite(amount) ? Math.Clamp(amount, 0, 1) : .75f;
-        var fillOpacity = Plugin.UsesNativeGlass ? appearance.PanelOpacity() : Math.Max(.9f, appearance.PanelOpacity());
-        var amethyst = AppearanceCatalog.FamilyOf(look.Name) == AppearanceCatalog.Amethyst;
+        var fillOpacity = Plugin.UsesNativeGlass || look.IsMetallic
+            ? appearance.PanelOpacity() : Math.Max(.9f, appearance.PanelOpacity());
+        var metalRim = look.IsMetallic || AppearanceCatalog.FamilyOf(look.Name) == AppearanceCatalog.Amethyst;
         var end = start + size;
         var radius = Math.Clamp(ImGui.GetStyle().WindowRounding, 0, MathF.Min(size.X, size.Y) * .5f);
         var draw = ImGui.GetWindowDrawList();
         // This window's body clip stays in force; the title bar and adjacent windows remain untouched.
-        draw.AddRectFilled(start, end, look.Background.WithAlpha(look.IsTactical ? appearance.PanelOpacity() : fillOpacity).ToAbgr(), radius);
-        if (look.IsTactical)
-        {
-            DrawRim(start, end, look.Separator.ToAbgr(), radius, 1f, 1f);
-            return;
-        }
-        var edge = look.Separator.WithAlpha(amethyst ? .86f : .52f).ToAbgr();
+        draw.AddRectFilled(start, end, look.Background.WithAlpha(fillOpacity).ToAbgr(), radius);
+        var edge = look.Separator.WithAlpha(metalRim ? .86f : .52f).ToAbgr();
         DrawRim(start, end, edge, radius, MathF.Max(1, scale), MathF.Max(1, scale));
-        if (amethyst)
+        if (metalRim)
             DrawRim(start, end, look.Separator.WithAlpha(.34f).ToAbgr(), radius, 4 * scale, MathF.Max(1, scale));
 
         var top = ImGui.GetCursorScreenPos().Y - MathF.Max(0, ImGui.GetStyle().WindowPadding.Y - 2 * scale);
         var inset = Math.Clamp(radius * .6f, 5 * scale, size.X * .48f > 5 * scale ? size.X * .48f : 5 * scale);
         if (size.X > 2 * inset && top >= start.Y && top + 8 * scale < end.Y)
         {
-            var gleam = amethyst ? look.Separator : look.Accent;
+            var gleam = metalRim ? look.Separator : look.Accent;
             // Four thin lines create a quiet edge sheen; no sampling or shader is involved.
             for (var i = 0; i < 4; i++)
             {

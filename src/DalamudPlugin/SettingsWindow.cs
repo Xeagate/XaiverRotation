@@ -385,7 +385,7 @@ internal sealed class SettingsWindow : Window
                     if (option.Family == "NIGHT CITY")
                     {
                         ImGui.Separator();
-                        ImGui.TextDisabled("低調賽博龐克");
+                        ImGui.TextDisabled("精緻金屬玻璃");
                     }
                     if (ImGui.Selectable(UiZhTw.LookFamilyName(option.Family), option == theme) && option != theme)
                     {
@@ -421,15 +421,17 @@ internal sealed class SettingsWindow : Window
         if (selected)
         {
             var look = SelectedLook;
-            var fill = look.IsTactical
-                ? XaiverSurfaceStyle.Composite(look.Accent, look.SecondaryBackground, look.Fill.A)
-                : look.Accent;
-            ImGui.PushStyleColor(ImGuiCol.Button, fill.ToAbgr());
-            ImGui.PushStyleColor(ImGuiCol.Text, (look.IsTactical ? look.Label : look.OnAccent).ToAbgr());
-            ImGui.PushStyleColor(ImGuiCol.Border, (look.IsTactical ? look.Accent : look.Separator).ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.Button, look.Accent.ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.Text, look.OnAccent.ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.Border, look.Separator.ToAbgr());
+            if (look.IsMetallic)
+            {
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, look.Accent.ToAbgr());
+                ImGui.PushStyleColor(ImGuiCol.ButtonActive, look.Accent.ToAbgr());
+            }
         }
         var clicked = ImGui.Button(title, new Vector2(-1, 30));
-        if (selected) ImGui.PopStyleColor(3);
+        if (selected) ImGui.PopStyleColor(SelectedLook.IsMetallic ? 5 : 3);
         if (clicked && !selected)
         {
             configuration.AppearanceVariant = mode;

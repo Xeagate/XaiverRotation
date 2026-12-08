@@ -82,7 +82,7 @@ static double ColorGap(XaiverColor a, XaiverColor b) =>
 
 foreach (var light in new[] { false, true })
 {
-    var sameMode = appearances.Where(a => a.IsLight == light && !a.IsTactical).ToArray();
+    var sameMode = appearances.Where(a => a.IsLight == light && !a.IsMetallic).ToArray();
     for (var i = 0; i < sameMode.Length; i++)
     for (var j = i + 1; j < sameMode.Length; j++)
     {
@@ -95,29 +95,44 @@ foreach (var light in new[] { false, true })
     }
 }
 
-var tacticalSpecs = new (string Key, string Name, uint Base, uint Panel, uint Edge, uint Accent, uint Text, uint Muted)[]
+var metalSpecs = new (string Key, string Name, string Old, int Mode, uint Base, uint Panel, uint Edge, uint Accent, uint Text, uint Muted, uint Selected)[]
 {
-    ("NIGHT CITY", "夜城琥珀", 0x191B1D, 0x262729, 0x625744, 0xC7A264, 0xE3DED5, 0xA6A09A),
-    ("GHOST PROTOCOL", "幽靈協議", 0x141C20, 0x202C31, 0x405C64, 0x80BCC5, 0xDCE7E9, 0x92A5AD),
-    ("NEON SHADOW", "霓虹殘影", 0x201B23, 0x2C2630, 0x5D485B, 0xC28CA9, 0xE8DFE9, 0xAC9BAF),
-    ("WASTELAND", "荒原軍武", 0x1C201D, 0x292E28, 0x555E49, 0xA7B58A, 0xE0E4D9, 0xA1A99A),
-    ("SILVER TERMINAL", "銀翼終端", 0x1C2027, 0x2A3039, 0x525E70, 0xA0B5D0, 0xE2E8F1, 0x9DA8B8),
+    ("Abyssal Sapphire", "深海藍曜", "GHOST PROTOCOL", AppearanceCatalog.Night, 0x101C30, 0x1C2D46, 0x829FBE, 0x70B8FF, 0xE8F3FF, 0x9AADC5, 0x102239),
+    ("Emerald Sanctuary", "翡翠幻境", "WASTELAND", AppearanceCatalog.Night, 0x10241F, 0x1B352D, 0xA5AD79, 0x65D6AA, 0xE7F5ED, 0x9CB9AB, 0x10291F),
+    ("Crimson Sovereign", "緋紅王座", "NEON SHADOW", AppearanceCatalog.Night, 0x27131D, 0x3C202C, 0xC29583, 0xE37791, 0xFFEAF0, 0xC3A3AE, 0x35121E),
+    ("Lunar Frost", "月白霜銀", "SILVER TERMINAL", AppearanceCatalog.Day, 0xE5EBF4, 0xF5F8FC, 0x8DA5BE, 0x789DC9, 0x24374D, 0x60758F, 0x102238),
+    ("Amber Eclipse", "琥珀星燼", "NIGHT CITY", AppearanceCatalog.Night, 0x1C1915, 0x302820, 0xB49865, 0xE7B35C, 0xFFF2D9, 0xBDAE95, 0x30200D),
 };
-foreach (var p in tacticalSpecs)
+foreach (var p in metalSpecs)
 {
+    var exact = AppearanceCatalog.ResolveDisplay(p.Key, p.Mode, 0);
+    if (UiZhTw.LookFamilyName(p.Key) != p.Name || exact.Background != XaiverColor.FromHex(p.Base) ||
+        exact.SecondaryBackground != XaiverColor.FromHex(p.Panel) || exact.Separator != XaiverColor.FromHex(p.Edge) ||
+        exact.Accent != XaiverColor.FromHex(p.Accent) || exact.Label != XaiverColor.FromHex(p.Text) ||
+        exact.SecondaryLabel != XaiverColor.FromHex(p.Muted) || exact.OnAccent != XaiverColor.FromHex(p.Selected))
+        throw new InvalidOperationException($"{p.Name}: exact first-edition issue colors were lost.");
     var night = AppearanceCatalog.ResolveDisplay(p.Key, AppearanceCatalog.Night, 0);
     var day = AppearanceCatalog.ResolveDisplay(p.Key, AppearanceCatalog.Day, 0);
-    if (!night.IsTactical || !day.IsTactical || night.IsLight || !day.IsLight || night.RadiusMedium != 4 ||
-        UiZhTw.LookFamilyName(p.Key) != p.Name || night.Background != XaiverColor.FromHex(p.Base) ||
-        night.SecondaryBackground != XaiverColor.FromHex(p.Panel) || night.Separator != XaiverColor.FromHex(p.Edge) ||
-        night.Accent != XaiverColor.FromHex(p.Accent) || night.Label != XaiverColor.FromHex(p.Text) ||
-        night.SecondaryLabel != XaiverColor.FromHex(p.Muted) ||
-        Math.Abs(night.Fill.A - .16f) > .001f || Math.Abs(day.Fill.A - .16f) > .001f)
-        throw new InvalidOperationException($"{p.Name}: exact issue colors or independent display modes were lost.");
+    if (!night.IsMetallic || !day.IsMetallic || night.IsLight || !day.IsLight || night.RadiusMedium < 11 ||
+        AppearanceCatalog.Resolve(p.Old) != night || AppearanceCatalog.Resolve(p.Old + " Light") != day)
+        throw new InvalidOperationException($"{p.Name}: separate modes, rounded theme, or old-ID alias failed.");
     foreach (var v in new[] { night, day })
+    {
+        if (XaiverColor.ContrastRatio(v.OnAccent, v.Accent) < 4.5)
+            throw new InvalidOperationException($"{v.Name}: insufficient selected-text contrast.");
         foreach (var panel in new[] { v.Background, v.SecondaryBackground, v.TertiaryBackground })
-            if (XaiverColor.ContrastRatio(v.Label, panel) < 4.5 || XaiverColor.ContrastRatio(v.SecondaryLabel, panel) < 4.5)
-                throw new InvalidOperationException($"{v.Name}: insufficient contrast for normal and secondary text.");
+            if (XaiverColor.ContrastRatio(v.Label, panel) < 4.5 || XaiverColor.ContrastRatio(v.SecondaryInk, panel) < 4.5)
+                throw new InvalidOperationException($"{v.Name}: insufficient contrast for rendered normal and secondary text.");
+    }
+}
+foreach (var light in new[] { false, true })
+{
+    var looks = appearances.Where(a => a.IsLight == light && a.IsMetallic).ToArray();
+    for (var i = 0; i < looks.Length; i++)
+    for (var j = i + 1; j < looks.Length; j++)
+        if (ColorGap(looks[i].Background, looks[j].Background) + ColorGap(looks[i].SecondaryBackground, looks[j].SecondaryBackground) +
+            ColorGap(looks[i].Separator, looks[j].Separator) + ColorGap(looks[i].TertiaryBackground, looks[j].TertiaryBackground) < .27)
+            throw new InvalidOperationException($"Metal palettes must differ independently of accent: {looks[i].Name}, {looks[j].Name}");
 }
 foreach (var mode in new[] { AppearanceCatalog.Day, AppearanceCatalog.Night })
 {
@@ -128,7 +143,7 @@ foreach (var mode in new[] { AppearanceCatalog.Day, AppearanceCatalog.Night })
         ColorGap(pink.Separator, green.Separator) < .08 || original == green || original == pink)
         throw new InvalidOperationException("Pink and green must visibly change the whole interface, not just the selected button.");
 }
-Console.WriteLine("PASS: Issue #63 exact dark colors, separate legible day palettes, and visible overall tint changes.");
+Console.WriteLine("PASS: Issue #63 exact first-edition colors, separate legible day/night palettes, and visible overall tint changes.");
 
 if (XaiverSurfaceStyle.Density(-1) != 0 || XaiverSurfaceStyle.Density(101) != 1 ||
     XaiverSurfaceStyle.PanelOpacity(float.NaN, false) !=

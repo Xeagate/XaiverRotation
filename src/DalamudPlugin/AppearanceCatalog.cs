@@ -19,11 +19,11 @@ internal static class AppearanceCatalog
         new("Aurora", "深海藍綠面板搭薄荷亮色，日間轉為海玻璃。"),
         new("Eorzea", "暖棕與琥珀，日間像羊皮紙，夜間像皮革。"),
         new("High contrast", "深藍底搭亮黃提示；日間改為冷白底搭高對比鈷藍。"),
-        new("NIGHT CITY", "消光石墨、舊金屬邊框與低亮度琥珀。"),
-        new("GHOST PROTOCOL", "冷青軍用終端，藍綠細邊與灰青狀態燈。"),
-        new("NEON SHADOW", "消光墨紫搭霧玫瑰，不使用霓虹發光。"),
-        new("WASTELAND", "低彩度橄欖、灰苔與耐用軍綠面板。"),
-        new("SILVER TERMINAL", "槍灰藍底、銀藍控制面板與冷灰分隔線。"),
+        new("Abyssal Sapphire", "深海藍玻璃、鉑金銀細框與亮藍選取色。"),
+        new("Emerald Sanctuary", "墨綠玻璃與古金的雙層細邊。"),
+        new("Crimson Sovereign", "深絳紅面板、玫瑰金細邊與柔光。"),
+        new("Lunar Frost", "月白冰藍銀；晝出保留原始明亮色碼。"),
+        new("Amber Eclipse", "曜石黑暖色玻璃與琥珀金。"),
     ]);
 
     private readonly record struct Palette(uint Background, uint Panel, uint Hover, uint Accent, uint Edge);
@@ -43,37 +43,39 @@ internal static class AppearanceCatalog
             new(0xF4F5FF, 0xFFFFFF, 0xCED6FF, 0x173FB5, 0x24468F)),
     ];
 
-    // Approved Issue #63 night tokens. Day tones are derived separately for readability.
-    private static readonly (string Family, uint Background, uint Panel, uint Edge, uint Accent, uint Text, uint Muted)[] TacticalPalettes =
+    // Background, panel, edge, accent, foreground, secondary foreground, selected foreground.
+    private readonly record struct MetalPalette(uint Background, uint Panel, uint Edge, uint Accent, uint Text, uint Muted, uint Selected);
+
+    // The exact first-edition Issue #63 palettes are dark except Lunar Frost, which is light.
+    // The complementary variants retain a visibly related hue without sacrificing text contrast.
+    private static readonly (string Family, MetalPalette Dark, MetalPalette Light)[] MetallicPalettes =
     [
-        ("NIGHT CITY",      0x191B1D, 0x262729, 0x625744, 0xC7A264, 0xE3DED5, 0xA6A09A),
-        ("GHOST PROTOCOL",  0x141C20, 0x202C31, 0x405C64, 0x80BCC5, 0xDCE7E9, 0x92A5AD),
-        ("NEON SHADOW",     0x201B23, 0x2C2630, 0x5D485B, 0xC28CA9, 0xE8DFE9, 0xAC9BAF),
-        ("WASTELAND",       0x1C201D, 0x292E28, 0x555E49, 0xA7B58A, 0xE0E4D9, 0xA1A99A),
-        ("SILVER TERMINAL", 0x1C2027, 0x2A3039, 0x525E70, 0xA0B5D0, 0xE2E8F1, 0x9DA8B8),
+        ("Abyssal Sapphire", new(0x101C30, 0x1C2D46, 0x829FBE, 0x70B8FF, 0xE8F3FF, 0x9AADC5, 0x102239),
+            new(0xCCDFF2, 0xE0EDFA, 0x587FA7, 0x79B5ED, 0x142940, 0x365875, 0x102239)),
+        ("Emerald Sanctuary", new(0x10241F, 0x1B352D, 0xA5AD79, 0x65D6AA, 0xE7F5ED, 0x9CB9AB, 0x10291F),
+            new(0xCDE4D6, 0xE2F3E8, 0x75834C, 0x7BCDAF, 0x152F26, 0x385D4B, 0x10291F)),
+        ("Crimson Sovereign", new(0x27131D, 0x3C202C, 0xC29583, 0xE37791, 0xFFEAF0, 0xC3A3AE, 0x35121E),
+            new(0xEBCFD6, 0xF7E3E8, 0xA2736C, 0xE88FA4, 0x451C2B, 0x694452, 0x35121E)),
+        ("Lunar Frost", new(0x202936, 0x303D50, 0xA0B5CC, 0x9DBDE2, 0xE8F1FE, 0xBAC8DC, 0x102238),
+            new(0xE5EBF4, 0xF5F8FC, 0x8DA5BE, 0x789DC9, 0x24374D, 0x60758F, 0x102238)),
+        ("Amber Eclipse", new(0x1C1915, 0x302820, 0xB49865, 0xE7B35C, 0xFFF2D9, 0xBDAE95, 0x30200D),
+            new(0xEDDDC4, 0xF9EFDB, 0x947336, 0xE5B36A, 0x352619, 0x665034, 0x30200D)),
     ];
 
     internal static IReadOnlyList<XaiverLook> Looks { get; } = Array.AsReadOnly(Palettes
         .SelectMany(p => new[] { Create(p.Family, false, p.Dark), Create(p.Family, true, p.Light) })
-        .Concat(TacticalPalettes.SelectMany(p => new[] { CreateTactical(p, false), CreateTactical(p, true) }))
+        .Concat(MetallicPalettes.SelectMany(p => new[] { CreateMetallic(p.Family, false, p.Dark), CreateMetallic(p.Family, true, p.Light) }))
         .ToArray());
 
-    private static XaiverLook CreateTactical(
-        (string Family, uint Background, uint Panel, uint Edge, uint Accent, uint Text, uint Muted) p, bool light)
+    private static XaiverLook CreateMetallic(string family, bool light, MetalPalette p)
     {
-        var ng = XaiverColor.FromHex(p.Background);
-        var np = XaiverColor.FromHex(p.Panel);
-        var na = XaiverColor.FromHex(p.Accent);
-        var ne = XaiverColor.FromHex(p.Edge);
-        var background = light ? XaiverColor.Lerp(XaiverColor.FromHex(0xF8F8F7), np, .10f) : ng;
-        var panel = light ? XaiverColor.Lerp(XaiverColor.White, ng, .06f) : np;
-        var edge = light ? XaiverColor.Lerp(ne, XaiverColor.White, .20f) : ne;
-        var accent = light ? XaiverColor.Lerp(na, XaiverColor.Black, .37f) : na;
-        var text = XaiverColor.FromHex(light ? 0x202B33u : p.Text);
-        var muted = XaiverColor.FromHex(light ? 0x44545Du : p.Muted);
-        return new(p.Family + (light ? " Light" : ""), light, background, panel,
-            XaiverColor.Lerp(panel, light ? na : accent, light ? .15f : .08f), text, muted, accent.WithAlpha(.16f),
-            edge, accent, ContrastInk(accent)) { IsTactical = true };
+        var background = XaiverColor.FromHex(p.Background);
+        var panel = XaiverColor.FromHex(p.Panel);
+        var accent = XaiverColor.FromHex(p.Accent);
+        return new(family + (light ? " Light" : ""), light, background, panel,
+            XaiverColor.Lerp(panel, accent, light ? .10f : .12f), XaiverColor.FromHex(p.Text), XaiverColor.FromHex(p.Muted),
+            accent.WithAlpha(.26f), XaiverColor.FromHex(p.Edge), accent, XaiverColor.FromHex(p.Selected))
+            { IsMetallic = true };
     }
 
     private static XaiverLook Create(string family, bool light, Palette p)
@@ -132,7 +134,7 @@ internal static class AppearanceCatalog
         var edge = XaiverColor.Lerp(look.Separator, look.IsLight ? Tone(.30f, .55f) : Tone(.28f, .65f), .46f)
             .WithAlpha(look.Separator.A);
         return look with { Background = background, SecondaryBackground = panel, TertiaryBackground = hover,
-            Separator = edge, Accent = chosen, Fill = chosen.WithAlpha(look.IsTactical ? .16f : .25f), OnAccent = ContrastInk(chosen) };
+            Separator = edge, Accent = chosen, Fill = chosen.WithAlpha(look.IsMetallic ? .26f : .25f), OnAccent = ContrastInk(chosen) };
     }
 
     internal static XaiverLook Resolve(string? name)
@@ -146,7 +148,12 @@ internal static class AppearanceCatalog
             "AURORA" or "LIQUID" or "NORD" or "WINTER MIST" or "CLEAR BLUE" or "CLEAR GREEN" => "Aurora",
             "EORZEA" or "RETRO" => "Eorzea",
             "HIGH CONTRAST" => "High contrast",
-            "NIGHT CITY" or "GHOST PROTOCOL" or "NEON SHADOW" or "WASTELAND" or "SILVER TERMINAL" => family.ToUpperInvariant(),
+            // Read-time aliases only: keep saved density, tint, variant, teaching and other settings unchanged.
+            "ABYSSAL SAPPHIRE" or "GHOST PROTOCOL" => "Abyssal Sapphire",
+            "EMERALD SANCTUARY" or "WASTELAND" => "Emerald Sanctuary",
+            "CRIMSON SOVEREIGN" or "NEON SHADOW" => "Crimson Sovereign",
+            "LUNAR FROST" or "SILVER TERMINAL" => "Lunar Frost",
+            "AMBER ECLIPSE" or "NIGHT CITY" => "Amber Eclipse",
             _ => "Neutral",
         };
         var normalized = mapped + (name.Length != family.Length ? " Light" : "");

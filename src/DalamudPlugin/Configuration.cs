@@ -36,7 +36,7 @@ public sealed class Configuration : IPluginConfiguration
     public int AppearanceDensity { get; set; } = XaiverSurfaceStyle.DefaultDensityPercent;
     public bool AppearanceDensityCustomized { get; set; }
     internal int DensityFor(XaiverLook look) =>
-        look.IsTactical && !AppearanceDensityCustomized && AppearanceDensity == XaiverSurfaceStyle.DefaultDensityPercent
+        look.IsMetallic && !AppearanceDensityCustomized && AppearanceDensity == XaiverSurfaceStyle.DefaultDensityPercent
             ? 40 : AppearanceDensity;
     public uint AppearanceAccent { get; set; }
 

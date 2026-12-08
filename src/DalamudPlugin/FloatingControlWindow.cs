@@ -14,12 +14,12 @@ internal sealed class FloatingControlWindow : Window
     private static readonly string VersionLabel = "v" + (typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "?");
     private uint Gold => Palette(0xFF6CA6C5, appearance.Look.Separator, .9f);
     private uint SoftGold => Palette(0xAA497C9D, appearance.Look.Separator, .52f);
-    private uint Lavender => Palette(0xFFECC6DB, Tactical && appearance.Look.IsLight ? appearance.Look.Label : appearance.Look.Accent, .94f);
+    private uint Lavender => Palette(0xFFECC6DB, Metallic && appearance.Look.IsLight ? appearance.Look.Label : appearance.Look.Accent, .94f);
     private uint Ink => Palette(0xFFF6EDF2, appearance.Look.Label, 1f);
     private uint MutedInk => Palette(0xFFE6C8DA,
-        XaiverColor.Lerp(appearance.Look.SecondaryLabel, appearance.Look.Label, .28f), 1f);
+        XaiverColor.Lerp(appearance.Look.SecondaryInk, appearance.Look.Label, .28f), 1f);
     private float SurfaceDensity => float.IsFinite(appearance.Density) ? Math.Clamp(appearance.Density, 0, 1) : .65f;
-    private bool Tactical => configuration.FloatingFollowTheme && appearance.Look.IsTactical;
+    private bool Metallic => configuration.FloatingFollowTheme && appearance.Look.IsMetallic;
     private bool Ornate => !configuration.FloatingFollowTheme ||
         AppearanceCatalog.FamilyOf(appearance.Look.Name) == AppearanceCatalog.Amethyst;
 
@@ -134,22 +134,12 @@ internal sealed class FloatingControlWindow : Window
         var start = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();
         var end = start + size;
-        if (Tactical)
-        {
-            var matteMin = start + new Vector2(2 * scale);
-            var matteMax = end - new Vector2(2 * scale);
-            var matteRadius = XaiverWindowSurface.TacticalRadius * scale;
-            DrawControlFill(matteMin, matteMax, matteRadius,
-                appearance.Look.Background.WithAlpha(appearance.PanelOpacity()).ToAbgr(), scale, useFillOpacity: true);
-            Outline(matteMin, matteMax, appearance.Look.Separator.ToAbgr(), matteRadius);
-            return;
-        }
         var radius = Math.Min(23 * scale, size.Y * .45f);
         var panelMin = start + new Vector2(2 * scale);
         var panelMax = end - new Vector2(2 * scale);
         var panelTint = Palette(0xFF130D14u, appearance.Look.Background, 1f);
         // Retain a legible base at low density rather than letting bright scenes wash out the ink.
-        draw.AddRectFilled(panelMin, panelMax, WithOpacity(panelTint, .72f + .24f * SurfaceDensity), radius);
+        draw.AddRectFilled(panelMin, panelMax, WithOpacity(panelTint, Metallic ? appearance.PanelOpacity() : .72f + .24f * SurfaceDensity), radius);
 
         var outerInset = new Vector2(3 * scale);
         var innerInset = new Vector2(7 * scale);
@@ -158,9 +148,9 @@ internal sealed class FloatingControlWindow : Window
         var innerMin = start + innerInset;
         var innerMax = end - innerInset;
         // A dark keyline behind both rims works without sampling the scene or changing the panel bounds.
-        Outline(outerMin, outerMax, 0xDF0B070Du, radius, 3.2f * scale);
+        if (!Metallic) Outline(outerMin, outerMax, 0xDF0B070Du, radius, 3.2f * scale);
         Outline(outerMin, outerMax, Gold, radius, 1.25f * scale);
-        Outline(innerMin, innerMax, 0x9E0B070Du, radius - 4 * scale, 2.4f * scale);
+        if (!Metallic) Outline(innerMin, innerMax, 0x9E0B070Du, radius - 4 * scale, 2.4f * scale);
         Outline(innerMin, innerMax, SoftGold, radius - 4 * scale, scale);
         var middle = start.X + size.X * .5f;
         if (Ornate)
@@ -409,7 +399,7 @@ internal sealed class FloatingControlWindow : Window
             var awaitsApply = configured && pending == area;
             var hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
             DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, mayChange && hovered, ImGui.IsItemFocused());
-            var color = highlight ? Ink : awaitsApply ? Lavender : MutedInk;
+            var color = highlight ? SelectedRailInk() : awaitsApply ? Lavender : MutedInk;
             if (!mayChange) color = WithOpacity(color, highlight ? .8f : .54f);
             var text = awaitsApply ? label + "…" : label;
             DrawCentered(text, (min + max) * .5f, color, FitLabel(text, cellWidth - 5 * scale, .90f));
@@ -461,7 +451,7 @@ internal sealed class FloatingControlWindow : Window
             DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, ImGui.IsItemHovered(), ImGui.IsItemFocused(),
                 neutral: mode == XaiverFloatingMode.Off);
             var center = (min + max) * .5f;
-            var color = highlight ? Ink : MutedInk;
+            var color = highlight ? SelectedRailInk(mode == XaiverFloatingMode.Off) : MutedInk;
             var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, expanded ? 1.04f : 1);
             var textWidth = ImGui.CalcTextSize(Modes[i]).X * labelScale;
             var powerScale = (expanded ? 1.22f : 1) * scale;
@@ -537,15 +527,15 @@ internal sealed class FloatingControlWindow : Window
         {
             var pillMin = min + new Vector2(2 * scale, inset);
             var pillMax = max - new Vector2(2 * scale, inset);
-            if (Tactical)
+            if (Metallic)
             {
                 var look = appearance.Look;
-                var radius = Math.Min(XaiverWindowSurface.TacticalRadius * scale, height * .5f);
+                var radius = height * .5f;
                 var fillToken = neutral ? XaiverColor.FromHex(look.IsLight ? 0xCDCDCDu : 0x383838u)
-                    : highlight ? look.Fill : look.TertiaryBackground;
+                    : highlight ? look.Accent : look.TertiaryBackground;
                 var rim = neutral ? XaiverColor.FromHex(look.IsLight ? 0x848484u : 0x6D6D6Du)
-                    : highlight || focused ? look.Accent : look.Separator;
-                DrawControlFill(pillMin, pillMax, radius, fillToken.WithAlpha(1f).ToAbgr(), scale);
+                    : highlight || focused ? look.Separator : look.Separator.WithAlpha(.45f);
+                draw.AddRectFilled(pillMin, pillMax, fillToken.WithAlpha(1f).ToAbgr(), radius);
                 Outline(pillMin, pillMax, rim.ToAbgr(), radius);
                 return;
             }
@@ -568,6 +558,9 @@ internal sealed class FloatingControlWindow : Window
         }
     }
 
+    private uint SelectedRailInk(bool neutral = false) =>
+        Metallic && !neutral ? appearance.Look.OnAccent.ToAbgr() : Ink;
+
     private bool Pill(string id, float width, float height, float scale, out Vector2 center)
     {
         var start = ImGui.GetCursorScreenPos();
@@ -585,16 +578,10 @@ internal sealed class FloatingControlWindow : Window
     }
 
     // A thin highlight defines the material without a backdrop capture or extra render pass.
-    private void DrawControlFill(Vector2 min, Vector2 max, float radius, uint fill, float scale, bool useFillOpacity = false)
+    private void DrawControlFill(Vector2 min, Vector2 max, float radius, uint fill, float scale)
     {
         if (max.X <= min.X || max.Y <= min.Y) return;
         var draw = ImGui.GetWindowDrawList();
-        if (Tactical)
-        {
-            draw.AddRectFilled(min, max, useFillOpacity ? fill : WithOpacity(fill, 1f),
-                Math.Min(radius, XaiverWindowSurface.TacticalRadius * scale));
-            return;
-        }
         var alpha = (fill >> 24) / 255f;
         var opacity = Math.Clamp(.20f + alpha * .53f + .20f * SurfaceDensity, .53f, .94f);
         draw.AddRectFilled(min, max, WithOpacity(fill, opacity), radius);
@@ -607,12 +594,7 @@ internal sealed class FloatingControlWindow : Window
 
     private void DrawControlRim(Vector2 min, Vector2 max, uint rim, float radius, float scale)
     {
-        if (Tactical)
-        {
-            Outline(min, max, rim, Math.Min(radius, XaiverWindowSurface.TacticalRadius * scale));
-            return;
-        }
-        Outline(min, max, 0xBE0D080Fu, radius, 2.65f * scale);
+        if (!Metallic) Outline(min, max, 0xBE0D080Fu, radius, 2.65f * scale);
         Outline(min, max, rim, radius, 1.12f * scale);
     }
 

@@ -10,7 +10,7 @@ class JobOptionsWiringTests(unittest.TestCase):
 
     def test_pvp_and_offline_scope_not_changed_by_job_setting(self):
         status = self.read("StatusWindow.cs")
-        self.assertIn('DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job))', status)
+        self.assertIn('DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job, quickToggle: true))', status)
         self.assertIn("DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab)", status)
         self.assertIn("Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job", status)
         self.assertIn("pvpPanel.Draw(job)", status)
@@ -73,10 +73,10 @@ class JobOptionsWiringTests(unittest.TestCase):
         self.assertIn("if (!RotationControlsVisible)\n            statusWindow.IsOpen = true;", plugin)
 
 
-    def test_only_job_skill_page_supports_double_click_toggle(self):
+    def test_both_skill_pages_support_double_click_toggle(self):
         panel = self.read("XaiverSkillPanel.cs")
         status = self.read("StatusWindow.cs")
-        self.assertEqual(status.count("quickToggle: true"), 1)
+        self.assertEqual(status.count("quickToggle: true"), 2)
         self.assertIn("bool quickToggle = false", panel)
         self.assertIn("if (doubleClick && previousIconPress == skill.Id)", panel)
         self.assertIn("enabled = !enabled;", panel)

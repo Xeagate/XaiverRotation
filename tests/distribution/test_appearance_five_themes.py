@@ -22,6 +22,6 @@ class FiveThemes(unittest.TestCase):
             self.assertIn(surface, fn)
         ui = (PLUGIN / "SettingsWindow.cs").read_text()
         theme = ui.split('private void DrawThemeSelector()', 1)[1].split('private void DrawMode', 1)[0]
-        self.assertIn('低調賽博龐克', theme)
+        self.assertIn('精緻金屬玻璃', theme)
         for setting in ('TeachingOutlineEnabled', 'TeachingEffectsEnabled', 'TeachingHighlightColor', 'AppearanceDensity ='):
             self.assertNotIn(setting, theme)

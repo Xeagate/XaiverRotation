@@ -145,7 +145,7 @@ internal sealed class StatusWindow : Window
             ImGui.SameLine();
             if (XaiverWindowSurface.BeginRegion("XaiverPage", new Vector2(0, 0), false, 0.34f))
             {
-                var pageInk = appearance.Look.IsTactical ? appearance.Look.Label : appearance.Look.Accent;
+                var pageInk = appearance.Look.IsMetallic ? appearance.Look.Label : appearance.Look.Accent;
                 ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(pageInk.ToAbgr()), PageLabel(page));
                 ImGui.Separator();
                 switch (page)
@@ -642,7 +642,7 @@ internal sealed class StatusWindow : Window
             DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions));
             DrawJobTab("起手", () => jobOpeners.Draw(job));
             DrawJobTab("教學模式", DrawTeachingSettings);
-            DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job));
+            DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job, quickToggle: true));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
             if (DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab))
                 focusSolverTab = false;

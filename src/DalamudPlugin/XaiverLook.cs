@@ -38,8 +38,14 @@ internal sealed record XaiverLook(
     XaiverColor TertiaryBackground, XaiverColor Label, XaiverColor SecondaryLabel,
     XaiverColor Fill, XaiverColor Separator, XaiverColor Accent, XaiverColor OnAccent)
 {
-    internal bool IsTactical { get; init; }
-    public float RadiusMedium => IsTactical ? 4f : 11f;
+    internal bool IsMetallic { get; init; }
+    // Preserve the exact published swatch, but render stronger secondary ink when light chrome needs it.
+    internal XaiverColor SecondaryInk => !IsMetallic ||
+        Math.Min(XaiverColor.ContrastRatio(SecondaryLabel, Background),
+            Math.Min(XaiverColor.ContrastRatio(SecondaryLabel, SecondaryBackground),
+                XaiverColor.ContrastRatio(SecondaryLabel, TertiaryBackground))) >= 4.5f
+        ? SecondaryLabel : Label;
+    public float RadiusMedium => IsMetallic ? 15f : 11f;
     public float ControlHeightSmall => 27f;
     public float ControlHeight => 33f;
     public float MinHit => 24f;
