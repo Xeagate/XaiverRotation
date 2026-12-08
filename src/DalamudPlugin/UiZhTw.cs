@@ -337,10 +337,8 @@ internal static partial class UiZhTw
 
     private static readonly Dictionary<string, string> LookFamilies = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Amethyst Gold"] = "黑金紫晶", ["Neutral"] = "中性", ["Liquid"] = "流光", ["Eorzea"] = "艾奧澤亞", ["Aurora"] = "極光",
-        ["Classic"] = "經典", ["Minimal"] = "極簡", ["High contrast"] = "高對比",
-        ["Retro"] = "復古", ["Lavender Mist"] = "暮紫柔霧", ["Winter Mist"] = "冬藍柔霧",
-        ["Clear Blue"] = "透明藍", ["Clear Grey"] = "透明灰", ["Clear Green"] = "透明綠", ["Clear Pink"] = "透明粉",
+        ["Neutral"] = "石墨極簡", ["Amethyst Gold"] = "黑金紫晶", ["Aurora"] = "極光深海",
+        ["Eorzea"] = "旅者羊皮紙", ["High contrast"] = "霓虹高對比",
     };
 
     internal static string Label(string value)
@@ -387,7 +385,7 @@ internal static partial class UiZhTw
     {
         var light = persistedName.EndsWith(" Light", StringComparison.OrdinalIgnoreCase);
         var key = light ? persistedName[..^6] : persistedName;
-        return LookFamilies.TryGetValue(key, out var name) ? $"{name}・{(light ? "淺色" : "深色")}" : persistedName;
+        return LookFamilies.TryGetValue(key, out var name) ? $"{name}・{(light ? "晝出" : "夜幕")}" : persistedName;
     }
 
     // Normalize only the search index, never the displayed names or action identities.

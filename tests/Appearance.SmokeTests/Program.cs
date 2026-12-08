@@ -3,8 +3,8 @@ using XaiverRotation.Engine;
 using Xaiver.Dalamud;
 
 var appearances = AppearanceCatalog.Looks;
-if (appearances.Count != 30 || appearances.Select(look => look.Name).Distinct(StringComparer.Ordinal).Count() != appearances.Count)
-    throw new InvalidOperationException("The Appearance dropdown must retain 30 distinct, named variants.");
+if (appearances.Count != 10 || appearances.Select(look => look.Name).Distinct(StringComparer.Ordinal).Count() != appearances.Count)
+    throw new InvalidOperationException("The Appearance dropdown must offer five distinct day/night families.");
 if (AppearanceCatalog.Resolve(null) != appearances[0] ||
     AppearanceCatalog.Resolve("missing") != appearances[0] ||
     AppearanceCatalog.Resolve("Neutral") != appearances[0])
@@ -18,33 +18,35 @@ foreach (var appearance in appearances)
 Console.WriteLine($"PASS: {appearances.Count} distinct Appearance presets, default migration, and selection persistence by name.");
 
 var presetLabels = appearances.Select(x => UiZhTw.LookName(x.Name)).ToArray();
-if (presetLabels.Distinct(StringComparer.Ordinal).Count() != 30 ||
+if (presetLabels.Distinct(StringComparer.Ordinal).Count() != 10 ||
     appearances.Zip(presetLabels).Any(pair => pair.First.Name == pair.Second))
     throw new InvalidOperationException($"A theme lost its Traditional Chinese label: {string.Join(", ", appearances.Zip(presetLabels).Where(p => p.First.Name == p.Second).Select(p => p.First.Name))}.");
-var groupedFamilies = AppearanceCatalog.Groups.SelectMany(g => g.Presets).ToArray();
+var groupedFamilies = AppearanceCatalog.Themes.Select(t => t.Family).ToArray();
 var persistedFamilies = appearances.Select(x => AppearanceCatalog.FamilyOf(x.Name)).Distinct(StringComparer.OrdinalIgnoreCase);
-if (!groupedFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(persistedFamilies) ||
+if (groupedFamilies.Length != 5 || !groupedFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(persistedFamilies) ||
     groupedFamilies.Distinct(StringComparer.OrdinalIgnoreCase).Count() != groupedFamilies.Length ||
-    AppearanceCatalog.Groups.Count >= groupedFamilies.Length ||
-    AppearanceCatalog.GroupFor("Classic Light").Label != "簡約" ||
-    AppearanceCatalog.GroupFor("Clear Pink").Label != "透明色系" ||
-    AppearanceCatalog.GroupFor("Clear Blue").Label != "透明色系" ||
-    AppearanceCatalog.GroupFor("Nord Light").Label != "柔霧" ||
-    AppearanceCatalog.SelectFamily("Clear Green", "Clear Pink Light", AppearanceCatalog.Original) != "Clear Green Light")
-    throw new InvalidOperationException("Theme groups must retain legacy keys and combine visibly similar variants.");
+    AppearanceCatalog.ThemeFor("Classic Light").Family != "Neutral" ||
+    AppearanceCatalog.ThemeFor("Clear Pink").Family != AppearanceCatalog.Amethyst ||
+    AppearanceCatalog.ThemeFor("Clear Blue").Family != "Aurora" ||
+    AppearanceCatalog.ThemeFor("Nord Light").Family != "Aurora" ||
+    AppearanceCatalog.ResolveDisplay("Clear Pink Light", 0, 0).IsLight != true ||
+    AppearanceCatalog.SelectFamily("Clear Green", "Clear Pink Light", 0) != "Aurora Light")
+    throw new InvalidOperationException("Legacy families must migrate to the nearest of five themes without losing day/night.");
 
-var modes = new[] { AppearanceCatalog.Original, AppearanceCatalog.Day, AppearanceCatalog.Night };
+var modes = new[] { 0, AppearanceCatalog.Day, AppearanceCatalog.Night };
 foreach (var previous in appearances)
     foreach (var family in groupedFamilies)
         foreach (var mode in modes)
         {
             var selected = AppearanceCatalog.SelectFamily(family, previous.Name, mode);
-            var expectLight = mode == AppearanceCatalog.Day || (mode == AppearanceCatalog.Original && previous.IsLight);
+            var expectLight = mode == AppearanceCatalog.Day || (mode == 0 && previous.IsLight);
             var expected = AppearanceCatalog.Resolve(family + (expectLight ? " Light" : ""));
             if (AppearanceCatalog.ResolveDisplay(selected, mode, 0) != expected)
                 throw new InvalidOperationException($"From {previous.Name}: unable to switch to {family} in mode {mode}.");
             var pinned = AppearanceCatalog.ResolveDisplay(selected, mode, 0xBEA6F4);
-            if (pinned.Name != expected.Name || pinned.Accent != XaiverColor.FromHex(0xBEA6F4))
+            if (pinned.Name != expected.Name || pinned.Accent != XaiverColor.FromHex(0xBEA6F4) ||
+                pinned.Background != expected.Background || pinned.SecondaryBackground != expected.SecondaryBackground ||
+                pinned.TertiaryBackground != expected.TertiaryBackground || pinned.Separator != expected.Separator)
                 throw new InvalidOperationException($"Custom accent did not survive switching to {family} in mode {mode}.");
         }
 
@@ -52,28 +54,46 @@ const uint legacyPanel = 0xFF130D14u;
 var visiblePanels = new HashSet<uint>();
 foreach (var preset in appearances)
 {
-    var selected = AppearanceCatalog.ResolveDisplay(preset.Name, AppearanceCatalog.Original, 0);
+    var selected = AppearanceCatalog.ResolveDisplay(preset.Name, 0, 0);
     var panel = AppearanceCatalog.FloatingColor(true, legacyPanel, selected.Background, 1f);
     if (!visiblePanels.Add(panel) || panel != selected.Background.ToAbgr() ||
         AppearanceCatalog.FloatingColor(false, legacyPanel, selected.Background, 1f) != legacyPanel)
         throw new InvalidOperationException($"Floating theme following failed for {preset.Name}.");
 }
-Console.WriteLine("PASS: every family switch in all three modes, independent custom accent, and 30 distinct floating panel colors when following.");
+Console.WriteLine("PASS: every family switch including legacy mode, independent custom accent, and 10 distinct floating panel colors when following.");
 
 var amethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Night, 0);
 var lightAmethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Day, 0);
 var tinted = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Night, 0xBEA6F4);
 if (amethyst.IsLight || !lightAmethyst.IsLight ||
-    AppearanceCatalog.GroupFor(lightAmethyst.Name).Label != "黑金紫晶" ||
-    tinted.Name != amethyst.Name || tinted.Background == amethyst.Background ||
+    AppearanceCatalog.ThemeFor(lightAmethyst.Name).Family != AppearanceCatalog.Amethyst ||
+    tinted.Name != amethyst.Name || tinted.Background != amethyst.Background ||
     XaiverColor.ContrastRatio(amethyst.Label, amethyst.Background) < 4.5f ||
     XaiverColor.ContrastRatio(lightAmethyst.Label, lightAmethyst.Background) < 4.5f)
     throw new InvalidOperationException("Black/gold/amethyst must remain a named adaptive palette in both rendering modes.");
-if (AppearanceCatalog.Resolve("Nord Light").Name != "Winter Mist Light" ||
-    AppearanceCatalog.Resolve("Catppuccin").Name != "Lavender Mist" ||
+if (AppearanceCatalog.Resolve("Nord Light").Name != "Aurora Light" ||
+    AppearanceCatalog.Resolve("Catppuccin").Name != AppearanceCatalog.Amethyst ||
     XaiverColor.FromHex(0xA55724).WithAlpha(.5f).ToAbgr() != 0x802457A5)
     throw new InvalidOperationException("Saved appearance migration or ImGui color byte order failed.");
 Console.WriteLine("PASS: independent palettes, day/night variants, legacy migration, and contrast.");
+
+static double ColorGap(XaiverColor a, XaiverColor b) =>
+    Math.Sqrt(Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2));
+
+foreach (var light in new[] { false, true })
+{
+    var sameMode = appearances.Where(a => a.IsLight == light).ToArray();
+    for (var i = 0; i < sameMode.Length; i++)
+    for (var j = i + 1; j < sameMode.Length; j++)
+    {
+        var a = sameMode[i];
+        var b = sameMode[j];
+        var surfaces = ColorGap(a.Background, b.Background) + ColorGap(a.SecondaryBackground, b.SecondaryBackground) +
+            ColorGap(a.TertiaryBackground, b.TertiaryBackground) + ColorGap(a.Separator, b.Separator);
+        if (surfaces < .32f || surfaces + ColorGap(a.Accent, b.Accent) < .55f)
+            throw new InvalidOperationException($"Themes are too similar with or without a shared accent: {a.Name} and {b.Name}.");
+    }
+}
 
 if (XaiverSurfaceStyle.Density(-1) != 0 || XaiverSurfaceStyle.Density(101) != 1 ||
     XaiverSurfaceStyle.PanelOpacity(float.NaN, false) !=
@@ -98,7 +118,7 @@ foreach (var theme in AppearanceCatalog.Looks)
 {
     foreach (var accent in new uint[] { 0, 0xFFFFFF, 0x000001, 0xF4BA11, 0x174FB2 })
     {
-        var look = AppearanceCatalog.ResolveDisplay(theme.Name, AppearanceCatalog.Original, accent);
+        var look = AppearanceCatalog.ResolveDisplay(theme.Name, 0, accent);
         var palette = XaiverQueuePalette.Resolve(look, .55f);
         foreach (var bg in new[] { XaiverSurfaceStyle.Composite(palette.CardFill, XaiverColor.Black, palette.CardFill.A),
             XaiverSurfaceStyle.Composite(palette.CardFill, XaiverColor.White, palette.CardFill.A) })
@@ -113,7 +133,7 @@ foreach (var theme in AppearanceCatalog.Looks)
             throw new InvalidOperationException($"Queue palette stopped following the selected theme: {theme.Name}.");
     }
 }
-Console.WriteLine("PASS: queue palette follows all 30 presets and maintains contrast with custom accents.");
+Console.WriteLine("PASS: queue palette follows all 10 appearances and maintains contrast with custom accents.");
 
 
 var terms = XaiverRoleLab.Jobs.Select(x => x.Code)

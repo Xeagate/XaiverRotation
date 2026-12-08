@@ -291,20 +291,19 @@ internal sealed class SettingsWindow : Window
         ImGui.TextWrapped("只控制「自動／手動／關閉」小懸浮窗。未勾選時保留黑金紫晶；戰技懸浮窗依介面主題顯示，關閉的按鈕仍為灰色。");
         ImGui.Separator();
         ImGui.TextUnformatted("主題外觀");
-        if (ImGui.BeginTable("XaiverThemeModes", 3, ImGuiTableFlags.SizingStretchSame))
+        if (ImGui.BeginTable("XaiverThemeModes", 2, ImGuiTableFlags.SizingStretchSame))
         {
             try
             {
-                DrawMode("原版", AppearanceCatalog.Original);
-                DrawMode("日間", AppearanceCatalog.Day);
-                DrawMode("夜間", AppearanceCatalog.Night);
+                DrawMode("晝出", AppearanceCatalog.Day);
+                DrawMode("夜幕", AppearanceCatalog.Night);
             }
             finally { ImGui.EndTable(); }
         }
 
         ImGui.Spacing();
         ImGui.TextUnformatted("整體配色");
-        ImGui.TextWrapped("選「主題原色」以使用各主題自己的強調色；其他色票會固定強調色，切換主題時仍保留。教學高亮顏色另行設定。");
+        ImGui.TextWrapped("各主題有自己的面板、按鈕與邊框。色票只改強調色，不會蓋掉主題底色；教學高亮另行設定。");
         for (var i = 0; i < AccentChoices.Length; i++)
         {
             if (i > 0) ImGui.SameLine();
@@ -323,7 +322,7 @@ internal sealed class SettingsWindow : Window
         if (ImGui.Button("恢復預設外觀"))
         {
             configuration.Appearance = "Neutral";
-            configuration.AppearanceVariant = AppearanceCatalog.Original;
+            configuration.AppearanceVariant = AppearanceCatalog.Night;
             configuration.AppearanceAccent = 0;
             configuration.UseGlassBackground = false;
             configuration.UseNativeGlass = false;
@@ -372,40 +371,35 @@ internal sealed class SettingsWindow : Window
 
     private void DrawThemeSelector()
     {
-        var group = AppearanceCatalog.GroupFor(configuration.Appearance);
-        if (ImGui.BeginCombo("主題群組", group.Label))
+        var theme = AppearanceCatalog.ThemeFor(configuration.Appearance);
+        if (ImGui.BeginCombo("主題配色", UiZhTw.LookFamilyName(theme.Family)))
         {
             try
             {
-                foreach (var option in AppearanceCatalog.Groups)
-                    if (ImGui.Selectable(option.Label, option == group) && option != group)
+                foreach (var option in AppearanceCatalog.Themes)
+                    if (ImGui.Selectable(UiZhTw.LookFamilyName(option.Family), option == theme) && option != theme)
                     {
-                        configuration.Appearance = AppearanceCatalog.SelectFamily(option.Presets[0], configuration.Appearance,
+                        configuration.Appearance = AppearanceCatalog.SelectFamily(option.Family, configuration.Appearance,
                             configuration.AppearanceVariant);
                         ApplyTheme();
-                        group = option;
+                        theme = option;
                     }
             }
             finally { ImGui.EndCombo(); }
         }
-
-        if (group.Presets.Count > 1)
+        ImGui.TextWrapped(theme.Description);
+        var accent = AppearanceCatalog.ResolveDisplay(configuration.Appearance, configuration.AppearanceVariant, 0).Accent;
+        var palette = new[] { SelectedLook.Background, SelectedLook.SecondaryBackground, SelectedLook.Separator, accent };
+        for (var i = 0; i < palette.Length; i++)
         {
-            var selected = AppearanceCatalog.FamilyOf(SelectedLook.Name);
-            if (ImGui.BeginCombo("組內樣式", UiZhTw.LookFamilyName(selected)))
-            {
-                try
-                {
-                    foreach (var preset in group.Presets)
-                        if (ImGui.Selectable(UiZhTw.LookFamilyName(preset), preset == selected) && preset != selected)
-                        {
-                            configuration.Appearance = AppearanceCatalog.SelectFamily(preset, configuration.Appearance,
-                                configuration.AppearanceVariant);
-                            ApplyTheme();
-                        }
-                }
-                finally { ImGui.EndCombo(); }
-            }
+            if (i > 0) ImGui.SameLine();
+            var swatch = palette[i];
+            var pos = ImGui.GetCursorScreenPos();
+            var size = new Vector2(27, 13);
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(pos, pos + size, swatch.WithAlpha(1).ToAbgr(), 3);
+            draw.AddRect(pos, pos + size, SelectedLook.Label.WithAlpha(.40f).ToAbgr(), 3);
+            ImGui.Dummy(size);
         }
         ImGui.TextDisabled($"目前外觀：{UiZhTw.LookName(SelectedLook.Name)}");
     }
@@ -413,8 +407,7 @@ internal sealed class SettingsWindow : Window
     private void DrawMode(string title, int mode)
     {
         ImGui.TableNextColumn();
-        var selected = configuration.AppearanceVariant == mode ||
-            (mode == AppearanceCatalog.Original && configuration.AppearanceVariant is not (AppearanceCatalog.Day or AppearanceCatalog.Night));
+        var selected = SelectedLook.IsLight == (mode == AppearanceCatalog.Day);
         if (selected)
         {
             ImGui.PushStyleColor(ImGuiCol.Button, SelectedLook.Accent.ToAbgr());
