@@ -19,7 +19,7 @@ public static partial class XaiverTankRotation
     {
         if (state.HasTarget && ready.Contains(XaiverTankIntent.Continuation))
             return XaiverTankIntent.Continuation;
-        if (state.HasTarget && state.BurstWindow && ready.Contains(XaiverTankIntent.NoMercy))
+        if (state.HasTarget && !state.BurstWindow && ready.Contains(XaiverTankIntent.NoMercy))
             return XaiverTankIntent.NoMercy;
         return XaiverTankIntent.None;
     }

@@ -90,6 +90,19 @@ public static class XaiverTankBurstPreparation
         level is < 54 or >= 72 || areaRoute ||
         float.IsFinite(hitboxDistance) && hitboxDistance is >= 0 and <= 3;
 
+    public static bool KeepGunbreakerCartridgeForDoubleDown(int level, int ammo, bool confirmedGeneratorNext,
+        float burstSeconds, float gcdSeconds, float doubleDownCooldown) =>
+        level >= 90 && ammo == 1 && confirmedGeneratorNext &&
+        float.IsFinite(gcdSeconds) && gcdSeconds is >= .5f and <= 5 &&
+        float.IsFinite(burstSeconds) && burstSeconds > gcdSeconds + .35f &&
+        float.IsFinite(doubleDownCooldown) && doubleDownCooldown >= 0 && doubleDownCooldown <= gcdSeconds;
+
+    public static bool UseGunbreakerContinuationBeforeGcd(bool gcdReady, bool safeWeave, bool hasReadyContinuation) =>
+        hasReadyContinuation && (safeWeave || gcdReady);
+
+    public static bool PreferGunbreakerFatedCircle(int level, bool area, bool fatedCircleReady) =>
+        level >= 96 && area && fatedCircleReady;
+
     public static bool ShouldDelayNoMercyForCartridge(int level, int ammo, bool refillReady, bool provenGeneratorNext) =>
         level >= 30 && ammo == 0 && !refillReady && provenGeneratorNext;
 

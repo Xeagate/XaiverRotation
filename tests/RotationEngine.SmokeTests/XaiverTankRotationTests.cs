@@ -236,13 +236,33 @@ internal static class XaiverTankRotationTests
         AssertPlan(darkKnight with { Mp = 0, DarkArts = true }, XaiverTankIntent.Quietus, XaiverTankIntent.Flood);
         AssertPlan(darkKnight with { SelfMitigationNeeded = true }, XaiverTankIntent.Quietus, XaiverTankIntent.TheBlackestNight);
 
+        if (!XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(90, 1, true, 6, 2.5f, 0) ||
+            !XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(100, 1, true, 6, 2.5f, 2) ||
+            XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(89, 1, true, 6, 2.5f, 0) ||
+            XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(90, 1, false, 6, 2.5f, 0) ||
+            XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(90, 1, true, 2.8f, 2.5f, 0) ||
+            XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(90, 1, true, 6, 2.5f, 3) ||
+            XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(90, 2, true, 6, 2.5f, 0))
+            throw new Exception("Gunbreaker only banks the last cartridge when the next combo safely enables Double Down inside No Mercy.");
+        if (!XaiverTankBurstPreparation.UseGunbreakerContinuationBeforeGcd(false, true, true) ||
+            !XaiverTankBurstPreparation.UseGunbreakerContinuationBeforeGcd(true, false, true) ||
+            XaiverTankBurstPreparation.UseGunbreakerContinuationBeforeGcd(false, false, true) ||
+            XaiverTankBurstPreparation.UseGunbreakerContinuationBeforeGcd(true, false, false))
+            throw new Exception("A lost weave can recover a native-ready Continuation before the next weaponskill, without bypassing a closed weave.");
+        if (!XaiverTankBurstPreparation.PreferGunbreakerFatedCircle(96, true, true) ||
+            XaiverTankBurstPreparation.PreferGunbreakerFatedCircle(70, true, true) ||
+            XaiverTankBurstPreparation.PreferGunbreakerFatedCircle(100, false, true) ||
+            XaiverTankBurstPreparation.PreferGunbreakerFatedCircle(100, true, false))
+            throw new Exception("An eligible high-level area spender must not be preempted by a fresh single-target Gnashing Fang.");
+
         var gunbreaker = state with { Job = XaiverTankJob.Gunbreaker, Gauge = 2, GaugeCapacity = 3 };
         AssertPlan(gunbreaker, XaiverTankIntent.DoubleDown, XaiverTankIntent.Continuation);
         AssertPlan(gunbreaker with { Gauge = 6, GaugeCapacity = 6 }, XaiverTankIntent.DoubleDown, XaiverTankIntent.Continuation);
         AssertPlan(gunbreaker with { Gauge = 1 }, XaiverTankIntent.GnashingFang, XaiverTankIntent.Continuation);
         AssertPlan(gunbreaker with { Gauge = 0, GcdReady = false, CanWeave = false }, XaiverTankIntent.None, XaiverTankIntent.None);
         ready.Remove(XaiverTankIntent.Continuation);
-        AssertPlan(gunbreaker with { Gauge = 3, BurstWindow = false }, XaiverTankIntent.FatedCircle, XaiverTankIntent.None);
+        AssertPlan(gunbreaker with { Gauge = 3, BurstWindow = false }, XaiverTankIntent.FatedCircle, XaiverTankIntent.NoMercy);
+        ready.Remove(XaiverTankIntent.NoMercy);
         AssertPlan(gunbreaker with { Gauge = 3, BurstWindow = false, GunbreakerCartridgePressure = false }, XaiverTankIntent.AreaCombo, XaiverTankIntent.None);
         AssertPlan(gunbreaker with { Gauge = 5, GaugeCapacity = 6, BurstWindow = false, GunbreakerCartridgePressure = true }, XaiverTankIntent.FatedCircle, XaiverTankIntent.None);
         AssertPlan(gunbreaker with { InCombat = false }, XaiverTankIntent.None, XaiverTankIntent.None);
@@ -254,9 +274,9 @@ internal static class XaiverTankRotationTests
         var syncedGunbreaker = gunbreaker with { Gauge = 2, GaugeCapacity = 2, BurstWindow = false };
         AssertPlan(syncedGunbreaker with { GunbreakerCartridgePressure = false }, XaiverTankIntent.AreaCombo, XaiverTankIntent.None);
         AssertPlan(syncedGunbreaker with { GunbreakerCartridgePressure = true }, XaiverTankIntent.BurstStrike, XaiverTankIntent.None);
-        AssertPlan(syncedGunbreaker with { BurstWindow = true }, XaiverTankIntent.GnashingFang, XaiverTankIntent.NoMercy);
+        AssertPlan(syncedGunbreaker with { BurstWindow = true }, XaiverTankIntent.GnashingFang, XaiverTankIntent.None);
         ready.Remove(XaiverTankIntent.GnashingFang);
-        AssertPlan(syncedGunbreaker with { AreaMode = false, BurstWindow = true }, XaiverTankIntent.BurstStrike, XaiverTankIntent.NoMercy);
+        AssertPlan(syncedGunbreaker with { AreaMode = false, BurstWindow = true }, XaiverTankIntent.BurstStrike, XaiverTankIntent.None);
 
 
         void AssertPlan(XaiverTankCombatState snapshot, XaiverTankIntent gcd, XaiverTankIntent offGcd)

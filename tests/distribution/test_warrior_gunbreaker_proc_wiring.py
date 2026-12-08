@@ -29,3 +29,12 @@ class WarriorGunbreakerProcWiringTests(unittest.TestCase):
         self.assertLess(chain, reign)
         self.assertLess(reign, sonic)
         self.assertLess(sonic, double)
+
+    def test_ready_continuation_and_verified_cartridge_recovery_use_live_order(self):
+        continuation = GNB.index("TryOffGcd(m, continueGunbreaker)")
+        self.assertLess(continuation, GNB.index("GunbreakerNativeCombo(gun.AmmoComboStep)"))
+        self.assertIn("UseGunbreakerContinuationBeforeGcd(gcd, weave, continueGunbreaker.IsValid)", GNB)
+        self.assertIn('nextCombo.Name is "Solid Barrel" or "Demon Slaughter", noMercySeconds, nextGcd', GNB)
+        self.assertIn("if (bankForDoubleDown || gun.AmmoComboStep != 0)", GNB)
+        self.assertIn("choices.Remove(XaiverTankIntent.GnashingFang)", GNB)
+        self.assertIn("PreferGunbreakerFatedCircle(", GNB)

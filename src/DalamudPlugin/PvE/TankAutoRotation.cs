@@ -527,10 +527,23 @@ internal sealed class TankAutoRotation : IRotation
                 var bloodfestSeconds = Remaining(BloodfestStatus);
                 var bloodfest = bloodfestSeconds > 0;
                 capacity = XaiverTankBurstPreparation.LiveCartridgeCapacity(actor.Level, gauge, bloodfest);
-                burst = Own(1831);
+                var noMercySeconds = Remaining(1831);
+                burst = noMercySeconds > 0;
                 single = Prior("Brutal Shell") ? Ready("Solid Barrel", singleTarget) :
                     Prior("Keen Edge") && Known("Brutal Shell") ? Ready("Brutal Shell", singleTarget) : Ready(first, singleTarget);
                 group = Prior("Demon Slice") && Known("Demon Slaughter") ? Ready("Demon Slaughter", Self) : Ready("Demon Slice", Self);
+                ResolvedAction ReadyContinuation(int unlock, uint proc, string actionName, ulong on) =>
+                    actor.Level >= unlock && Own(proc) ? ProvenFollowup("Continuation", actionName, on) : default;
+                var continueGunbreaker = ReadyContinuation(96, GunbreakerReadyToRazeStatus, "Fated Brand", Self);
+                if (!continueGunbreaker.IsValid) continueGunbreaker = ReadyContinuation(70, GunbreakerReadyToRipStatus, "Jugular Rip", singleTarget);
+                if (!continueGunbreaker.IsValid) continueGunbreaker = ReadyContinuation(70, GunbreakerReadyToTearStatus, "Abdomen Tear", singleTarget);
+                if (!continueGunbreaker.IsValid) continueGunbreaker = ReadyContinuation(70, GunbreakerReadyToGougeStatus, "Eye Gouge", singleTarget);
+                if (!continueGunbreaker.IsValid) continueGunbreaker = ReadyContinuation(86, GunbreakerReadyToBlastStatus, "Hypervelocity", singleTarget);
+                // Another weaponskill cancels this proc. Try the verified follow-up even if the
+                // prior weave was missed; if unavailable/rejected, never stall the next GCD.
+                if (XaiverTankBurstPreparation.UseGunbreakerContinuationBeforeGcd(gcd, weave, continueGunbreaker.IsValid) &&
+                    TryOffGcd(m, continueGunbreaker)) return;
+
                 if (gcd)
                 {
                     // The native ammo step includes BOTH chains: 1/2 Gnashing and 3/4 Reign.
@@ -549,20 +562,33 @@ internal sealed class TankAutoRotation : IRotation
                 if (actor.Level >= 72) Add(XaiverTankIntent.FatedCircle, "Fated Circle", Self);
                 if (actor.Level >= 90) Add(XaiverTankIntent.DoubleDown, "Double Down", Self);
                 var fang = actor.Level >= 60 ? GetReady(m, singleTarget, "Gnashing Fang", true, []) : default;
-                if (fang.IsValid) choices[XaiverTankIntent.GnashingFang] = fang;
+                if (fang.IsValid && !XaiverTankBurstPreparation.PreferGunbreakerFatedCircle(
+                        actor.Level, area, choices.ContainsKey(XaiverTankIntent.FatedCircle)))
+                    choices[XaiverTankIntent.GnashingFang] = fang;
                 var reignSeconds = actor.Level >= 100 ? Remaining(ReadyToReignStatus) : 0;
                 var sonicSeconds = actor.Level >= 54 ? Remaining(ReadyToBreakStatus) : 0;
                 var nextGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
                 var nextCombo = area && group.IsValid ? group : single;
                 cartridgePressure = gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.MaySpendGunbreakerOutsideBurst(
                     gauge, capacity, nextCombo.Name is "Solid Barrel" or "Demon Slaughter", bloodfestSeconds, nextGcd);
+                var doubleDown = Resolve(m, "Double Down", []);
+                var bankForDoubleDown = gcd && near && gun.AmmoComboStep == 0 && doubleDown.IsValid &&
+                    XaiverTankBurstPreparation.KeepGunbreakerCartridgeForDoubleDown(actor.Level, gauge,
+                        nextCombo.Name is "Solid Barrel" or "Demon Slaughter", noMercySeconds, nextGcd, RawCooldown(doubleDown.Id));
+                if (bankForDoubleDown || gun.AmmoComboStep != 0)
+                {
+                    choices.Remove(XaiverTankIntent.BurstStrike);
+                    choices.Remove(XaiverTankIntent.FatedCircle);
+                    choices.Remove(XaiverTankIntent.GnashingFang);
+                    choices.Remove(XaiverTankIntent.DoubleDown);
+                }
                 if (gcd && gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(reignSeconds, nextGcd) &&
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;
                 if (gcd && gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(sonicSeconds, nextGcd) &&
                     Submit(m, Ready("Sonic Break", singleTarget))) return;
                 if (gcd && gun.AmmoComboStep == 0 && burst && gauge >= 2 &&
                     Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))) return;
-                if (gcd && !area && gun.AmmoComboStep == 0 && gauge >= 1 && fang.IsValid &&
+                if (gcd && !area && !bankForDoubleDown && gun.AmmoComboStep == 0 && gauge >= 1 && fang.IsValid &&
                     ActionManager.GetMaxCharges(fang.Id, actor.Level) >= 2 && m->GetCurrentCharges(fang.Id) >= 2 &&
                     Submit(m, fang)) return;
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || reignSeconds <= 8 ||
@@ -583,8 +609,6 @@ internal sealed class TankAutoRotation : IRotation
                     ? Ready("Bloodfest", singleTarget) : default;
                 if (weave)
                 {
-                    ResolvedAction ReadyContinuation(int unlock, uint proc, string actionName, ulong on) =>
-                        actor.Level >= unlock && Own(proc) ? ProvenFollowup("Continuation", actionName, on) : default;
                     var comboGenerator = area
                         ? (Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", []) : default)
                         : (Prior("Brutal Shell") ? Resolve(m, "Solid Barrel", []) : default);
@@ -597,11 +621,7 @@ internal sealed class TankAutoRotation : IRotation
                         actor.Level, toHitbox, area);
                     var holdGunbreakerDamage = canStartNoMercy && !delayNoMercy &&
                         XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, burst, EnabledCooldown("No Mercy"));
-                    if (TryOffGcd(m, ReadyContinuation(96, GunbreakerReadyToRazeStatus, "Fated Brand", Self),
-                        ReadyContinuation(70, GunbreakerReadyToRipStatus, "Jugular Rip", singleTarget),
-                        ReadyContinuation(70, GunbreakerReadyToTearStatus, "Abdomen Tear", singleTarget),
-                        ReadyContinuation(70, GunbreakerReadyToGougeStatus, "Eye Gouge", singleTarget),
-                        ReadyContinuation(86, GunbreakerReadyToBlastStatus, "Hypervelocity", singleTarget),
+                    if (TryOffGcd(m,
                         refill, burst || delayNoMercy || !canStartNoMercy ? default : Ready("No Mercy", Self),
                         holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget),
                         holdGunbreakerDamage ? default : Ready("Bow Shock", Self))) return;
