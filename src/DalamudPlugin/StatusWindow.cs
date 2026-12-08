@@ -445,27 +445,17 @@ internal sealed class StatusWindow : Window
         if (XaiverWindowSurface.BeginRegion("XaiverHint", new Vector2(0, 46), true,
             0.48f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr()))
         {
-            ImGui.TextWrapped("用左側搜尋跳到設定。切換職業後，在總覽選好敵方目標再啟動。");
+            ImGui.TextWrapped("用左側搜尋跳到設定。循環啟停與單體／群體設定請使用控制懸浮窗，或插件設定的「自動與目標」。");
         }
         ImGui.EndChild();
 
-        if (ImGui.CollapsingHeader("戰鬥狀態與啟停", ImGuiTreeNodeFlags.DefaultOpen))
+        if (ImGui.CollapsingHeader("戰鬥狀態與技能紀錄", ImGuiTreeNodeFlags.DefaultOpen))
         {
-        ControlWidgets.Header(autoRotation);
-        ControlWidgets.GcdBar();
-        ImGui.Spacing();
-
-        if (ImGui.BeginTable("XaiverDashboard", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchSame))
-        {
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted("循環控制");
-            ControlWidgets.DrawMode(autoRotation, configuration);
-            ImGui.TextWrapped(autoRotation.Status);
-            ImGui.TableNextColumn();
+            ControlWidgets.Header(autoRotation);
+            ControlWidgets.GcdBar();
+            ImGui.Spacing();
             ImGui.TextUnformatted("技能紀錄");
             ControlWidgets.DrawTrace(compact: false);
-            ImGui.EndTable();
-        }
         }
         if (ImGui.CollapsingHeader("職業狀態與量譜"))
             DrawCombat();

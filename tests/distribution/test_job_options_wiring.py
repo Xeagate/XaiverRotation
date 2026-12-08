@@ -62,6 +62,16 @@ class JobOptionsWiringTests(unittest.TestCase):
         ):
             self.assertIn(fragment, settings)
 
+    def test_overview_is_read_only_without_duplicate_rotation_controls(self):
+        overview = self.read("StatusWindow.cs").split("private void DrawOverview()", 1)[1].split("private void DrawActions()", 1)[0]
+        self.assertNotIn("循環控制", overview)
+        self.assertNotIn("ControlWidgets.DrawMode", overview)
+        self.assertNotIn("XaiverDashboard", overview)
+        self.assertIn("ControlWidgets.GcdBar();", overview)
+        self.assertIn("ControlWidgets.DrawTrace(compact: false);", overview)
+        self.assertIn("ControlWidgets.DrawMode(rotation, configuration);", self.read("ControlWindow.cs"))
+        self.assertIn("ControlWidgets.DrawMode(autoRotation, configuration);", self.read("SettingsWindow.cs"))
+
     def test_settings_remains_a_live_control_when_other_windows_are_shut(self):
         plugin = self.read("Plugin.cs")
         self.assertIn("new SettingsWindow(Configuration, appearance, autoRotation)", plugin)
