@@ -39,7 +39,11 @@ internal static class XaiverTeachingHotbars
         Presses.Add(new(row, Random.Shared.Next(2, 4), now, now + 650));
     }
 
+    private static XaiverHotbarTeachingPolicy.BreathClock breathClock;
+
     internal static void ClearPresses() => Presses.Clear();
+
+    internal static void ClearRecommendation() => breathClock = default;
 
     internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness,
         bool outline, bool effects, XaiverTeachingEffect effect)
@@ -57,6 +61,8 @@ internal static class XaiverTeachingHotbars
             else Presses[i] = press with { Left = press.Left - 1, Next = now + Random.Shared.Next(100, 201) };
         }
         if (!outline && !effects) row = 0;
+        var breathe = effects && row != 0 && effect == XaiverTeachingEffect.Breath;
+        var age = breathClock.Update(breathe ? row : 0, now);
         if (row == 0 && pulseCount == 0) return;
         var native = NativeFramework.Instance();
         var ui = native == null ? null : native->GetUIModule();
@@ -65,6 +71,7 @@ internal static class XaiverTeachingHotbars
         if (contents == null || actions == null) return;
 
         var layers = XaiverHotbarTeachingPolicy.Layers(abgr, outline, effects, effect, now);
+        var halo = breathe ? XaiverHotbarTeachingPolicy.OuterBreath(abgr, age) : default;
         var draw = ImGui.GetForegroundDrawList();
         foreach (var bar in Bars)
         {
@@ -120,6 +127,8 @@ internal static class XaiverTeachingHotbars
                         max = min + new Vector2(node->Width * scale, node->Height * scale);
                     }
                 }
+                if (breathe && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out _))
+                    DrawBreathHalo(draw, min, max, halo);
                 if (layers.Outline != 0 && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var outlineFrame, thickness))
                     draw.AddRect(outlineFrame.Min, outlineFrame.Max, layers.Outline, outlineFrame.Radius, ImDrawFlags.None, outlineFrame.Width);
                 if (!effects || !XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var effectFrame)) continue;
@@ -143,6 +152,23 @@ internal static class XaiverTeachingHotbars
                 if (end.X > start.X + 1)
                     draw.AddLine(start, end, glass.Sheen, rimWidth);
             }
+        }
+    }
+
+    private static void DrawBreathHalo(ImDrawListPtr draw, Vector2 min, Vector2 max,
+        XaiverHotbarTeachingPolicy.BreathHalo halo)
+    {
+        var edge = MathF.Min(max.X - min.X, max.Y - min.Y);
+        var spacing = Math.Clamp(edge / 34f, .55f, 1.6f) * halo.Spread;
+        var radius = edge / 10f;
+        // Draw outwards only: the skill icon, its cooldown text, and the inner ring do not pulse.
+        DrawRing(3f, halo.Outer);
+        DrawRing(2f, halo.Middle);
+        DrawRing(1f, halo.Near);
+        void DrawRing(float layer, uint color)
+        {
+            var offset = new Vector2(spacing * layer);
+            draw.AddRect(min - offset, max + offset, color, radius + offset.X, ImDrawFlags.None, spacing);
         }
     }
 

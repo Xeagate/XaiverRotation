@@ -214,7 +214,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();', menu)
         self.assertIn('statusWindow.ToggleSettings = ToggleSettingsUi;', plugin)
         self.assertIn('private void ToggleSettingsUi() => settingsWindow.Toggle();', plugin)
-        self.assertIn('statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;', plugin)
+        self.assertIn('statusWindow.DrawAppearanceSettings = settingsWindow.DrawDisplay;', plugin)
 
 
     def test_sidebar_uses_distinct_profession_skill_and_diagnostic_labels(self):

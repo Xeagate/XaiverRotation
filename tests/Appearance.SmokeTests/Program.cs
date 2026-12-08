@@ -3,8 +3,8 @@ using XaiverRotation.Engine;
 using Xaiver.Dalamud;
 
 var appearances = AppearanceCatalog.Looks;
-if (appearances.Count != 20 || appearances.Select(look => look.Name).Distinct(StringComparer.Ordinal).Count() != appearances.Count)
-    throw new InvalidOperationException("The Appearance dropdown must offer all ten distinct day/night families.");
+if (appearances.Count != 28 || appearances.Select(look => look.Name).Distinct(StringComparer.Ordinal).Count() != appearances.Count)
+    throw new InvalidOperationException("The Appearance dropdown must offer 14 distinct day/night families.");
 if (AppearanceCatalog.Resolve(null) != appearances[0] ||
     AppearanceCatalog.Resolve("missing") != appearances[0] ||
     AppearanceCatalog.Resolve("Neutral") != appearances[0])
@@ -18,12 +18,23 @@ foreach (var appearance in appearances)
 Console.WriteLine($"PASS: {appearances.Count} distinct Appearance presets, default migration, and selection persistence by name.");
 
 var presetLabels = appearances.Select(x => UiZhTw.LookName(x.Name)).ToArray();
-if (presetLabels.Distinct(StringComparer.Ordinal).Count() != 20 ||
+if (presetLabels.Distinct(StringComparer.Ordinal).Count() != 28 ||
     appearances.Zip(presetLabels).Any(pair => pair.First.Name == pair.Second))
     throw new InvalidOperationException($"A theme lost its Traditional Chinese label: {string.Join(", ", appearances.Zip(presetLabels).Where(p => p.First.Name == p.Second).Select(p => p.First.Name))}.");
 var groupedFamilies = AppearanceCatalog.Themes.Select(t => t.Family).ToArray();
+string[] expectedPrimary = [AppearanceCatalog.Amethyst, "Abyssal Sapphire", "Emerald Sanctuary",
+    "Crimson Sovereign", "Lunar Frost", "Amber Eclipse", "Aurora Terminal", "Carbon Pulse",
+    "Quantum Violet", "Titanium Orbit"];
+if (AppearanceCatalog.PrimaryThemeCount != 10 ||
+    !groupedFamilies.Take(AppearanceCatalog.PrimaryThemeCount).SequenceEqual(expectedPrimary) ||
+    !expectedPrimary.Skip(6).Select(AppearanceCatalog.TechnologyTrim).SequenceEqual([1, 2, 3, 4]) ||
+    expectedPrimary.Take(6).Any(x => AppearanceCatalog.TechnologyTrim(x) != 0))
+    throw new InvalidOperationException("The ten featured cards must match Issue #63 in order and have four distinct technology treatments.");
+foreach (var (width, expected) in new (float, int)[] { (1000, 5), (590, 5), (589, 4), (350, 3), (230, 2), (160, 1), (80, 1), (float.NaN, 1) })
+    if (AppearanceCatalog.ThemeCardColumns(width, 110, 10) != expected)
+        throw new InvalidOperationException($"Theme cards must adapt to width {width}, expected {expected} columns.");
 var persistedFamilies = appearances.Select(x => AppearanceCatalog.FamilyOf(x.Name)).Distinct(StringComparer.OrdinalIgnoreCase);
-if (groupedFamilies.Length != 10 || !groupedFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(persistedFamilies) ||
+if (groupedFamilies.Length != 14 || !groupedFamilies.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(persistedFamilies) ||
     groupedFamilies.Distinct(StringComparer.OrdinalIgnoreCase).Count() != groupedFamilies.Length ||
     AppearanceCatalog.ThemeFor("Classic Light").Family != "Neutral" ||
     AppearanceCatalog.ThemeFor("Clear Pink").Family != AppearanceCatalog.Amethyst ||
@@ -60,7 +71,7 @@ foreach (var preset in appearances)
         AppearanceCatalog.FloatingColor(false, legacyPanel, selected.Background, 1f) != legacyPanel)
         throw new InvalidOperationException($"Floating theme following failed for {preset.Name}.");
 }
-Console.WriteLine("PASS: every family switch including legacy mode, independent custom accent, and 20 distinct floating panel colors when following.");
+Console.WriteLine("PASS: every family switch including legacy mode, independent custom accent, and 28 distinct floating panel colors when following.");
 
 var amethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Night, 0);
 var lightAmethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Day, 0);
@@ -102,6 +113,10 @@ var metalSpecs = new (string Key, string Name, string Old, int Mode, uint Base, 
     ("Crimson Sovereign", "緋紅王座", "NEON SHADOW", AppearanceCatalog.Night, 0x27131D, 0x3C202C, 0xC29583, 0xE37791, 0xFFEAF0, 0xC3A3AE, 0x35121E),
     ("Lunar Frost", "月白霜銀", "SILVER TERMINAL", AppearanceCatalog.Day, 0xE5EBF4, 0xF5F8FC, 0x8DA5BE, 0x789DC9, 0x24374D, 0x60758F, 0x102238),
     ("Amber Eclipse", "琥珀星燼", "NIGHT CITY", AppearanceCatalog.Night, 0x1C1915, 0x302820, 0xB49865, 0xE7B35C, 0xFFF2D9, 0xBDAE95, 0x30200D),
+    ("Aurora Terminal", "極光終端", "Aurora Terminal", AppearanceCatalog.Night, 0x09262D, 0x153D44, 0x498F96, 0x65DCD8, 0xE0FAFA, 0x92B9BF, 0x092A30),
+    ("Carbon Pulse", "碳纖脈衝", "Carbon Pulse", AppearanceCatalog.Night, 0x171A1C, 0x292E30, 0x626E65, 0xB7D96A, 0xEDF1E8, 0xA5AFA5, 0x202B12),
+    ("Quantum Violet", "量子紫域", "Quantum Violet", AppearanceCatalog.Night, 0x1B1634, 0x302849, 0x766BA9, 0xB2A0FF, 0xF0EBFF, 0xB0A8CE, 0x231A43),
+    ("Titanium Orbit", "星艦鈦白", "Titanium Orbit", AppearanceCatalog.Day, 0xDCE0DF, 0xF1F3EF, 0x899591, 0xD56B37, 0x293532, 0x54645D, 0x201611),
 };
 foreach (var p in metalSpecs)
 {
@@ -218,7 +233,7 @@ foreach (var theme in AppearanceCatalog.Looks)
             throw new InvalidOperationException($"Queue palette stopped following the selected theme: {theme.Name}.");
     }
 }
-Console.WriteLine("PASS: queue palette follows all 20 appearances and maintains contrast with custom accents.");
+Console.WriteLine("PASS: queue palette follows all 28 appearances and maintains contrast with custom accents.");
 
 
 var terms = XaiverRoleLab.Jobs.Select(x => x.Code)

@@ -70,12 +70,27 @@ internal static class XaiverTrainingHintTests
             XaiverHotbarTeachingPolicy.EffectColors(tint, true, (XaiverTeachingEffect)999, 0) != transparentGlass ||
             XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Neon, 0) == transparentGlass ||
             XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Gold, 0) == transparentGlass ||
-            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 0).Tint >> 24 is 0 ||
-            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 0) ==
-                XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 1400) ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 0) != transparentGlass ||
+            XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Breath, 1175) != transparentGlass ||
             XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Spectrum, 0) ==
                 XaiverHotbarTeachingPolicy.EffectColors(tint, true, XaiverTeachingEffect.Spectrum, 1600))
             throw new Exception("Teaching effects must honor the separate off switch, preserve a legible outline, and animate smoothly.");
+
+        var clock = new XaiverHotbarTeachingPolicy.BreathClock();
+        if (clock.Update(2265, 1000) != 0 || clock.Update(2265, 1530) != 530 ||
+            clock.Update(3566, 1540) != 0 || clock.Update(0, 1600) != 0 ||
+            clock.Update(3566, 1620) != 0 || clock.Update(3566, 1619) != 0)
+            throw new Exception("New recommendations and cleared hints restart the halo, not repeated preview frames.");
+
+        var arrival = XaiverHotbarTeachingPolicy.OuterBreath(tint, 0);
+        var settled = XaiverHotbarTeachingPolicy.OuterBreath(tint, 420);
+        var trough = XaiverHotbarTeachingPolicy.OuterBreath(tint, 2350);
+        var peak = XaiverHotbarTeachingPolicy.OuterBreath(tint, 3525);
+        if (arrival.Near >> 24 <= settled.Near >> 24 || peak.Near >> 24 <= trough.Near >> 24 ||
+            trough.Outer >> 24 == 0 || peak.Outer >> 24 >= peak.Middle >> 24 ||
+            peak.Middle >> 24 >= peak.Near >> 24 || peak.Spread <= trough.Spread ||
+            XaiverHotbarTeachingPolicy.OuterBreath(tint, -1) != arrival)
+            throw new Exception("The first glow fades into a smooth, visible, outward-softening breath.");
 
         foreach (var outline in new[] { false, true })
         foreach (var effects in new[] { false, true })

@@ -11,19 +11,34 @@ internal static class AppearanceCatalog
     internal const string Amethyst = "Amethyst Gold";
     internal const int Day = 1;
     internal const int Night = 2;
+    internal const int PrimaryThemeCount = 10;
+
+    internal static int ThemeCardColumns(float width, float minimum, float gap) =>
+        !float.IsFinite(width) || !float.IsFinite(minimum) || !float.IsFinite(gap) || minimum <= 0 || gap < 0
+            ? 1 : (int)Math.Clamp(MathF.Floor((width + gap) / (minimum + gap)), 1f, 5f);
+
+    internal static int TechnologyTrim(string family) => family switch
+    {
+        "Aurora Terminal" => 1, "Carbon Pulse" => 2, "Quantum Violet" => 3, "Titanium Orbit" => 4,
+        _ => 0,
+    };
 
     internal static IReadOnlyList<AppearanceTheme> Themes { get; } = Array.AsReadOnly<AppearanceTheme>(
     [
-        new("Neutral", "石墨灰、銀白與低彩度的冷灰邊框。"),
         new(Amethyst, "深紫面板搭金色邊框，保留 Xaiver 的黑金招牌。"),
-        new("Aurora", "深海藍綠面板搭薄荷亮色，日間轉為海玻璃。"),
-        new("Eorzea", "暖棕與琥珀，日間像羊皮紙，夜間像皮革。"),
-        new("High contrast", "深藍底搭亮黃提示；日間改為冷白底搭高對比鈷藍。"),
         new("Abyssal Sapphire", "深海藍玻璃、鉑金銀細框與亮藍選取色。"),
         new("Emerald Sanctuary", "墨綠玻璃與古金的雙層細邊。"),
         new("Crimson Sovereign", "深絳紅面板、玫瑰金細邊與柔光。"),
         new("Lunar Frost", "月白冰藍銀；晝出保留原始明亮色碼。"),
         new("Amber Eclipse", "曜石黑暖色玻璃與琥珀金。"),
+        new("Aurora Terminal", "深青霧面與左側兩段冰青導光細線。"),
+        new("Carbon Pulse", "中性碳黑、消光灰雙層框與短萊姆刻線。"),
+        new("Quantum Violet", "深靛面板、冷紫內框及上下錯開的短線。"),
+        new("Titanium Orbit", "霧面鈦白、暖灰框及工業橙飾線。"),
+        new("Neutral", "石墨灰、銀白與低彩度的冷灰邊框。"),
+        new("Aurora", "深海藍綠面板搭薄荷亮色，晝出轉為海玻璃。"),
+        new("Eorzea", "暖棕與琥珀，晝出像羊皮紙，夜幕像皮革。"),
+        new("High contrast", "深藍底搭亮黃提示；晝出改為冷白底搭高對比鈷藍。"),
     ]);
 
     private readonly record struct Palette(uint Background, uint Panel, uint Hover, uint Accent, uint Edge);
@@ -60,6 +75,15 @@ internal static class AppearanceCatalog
             new(0xE5EBF4, 0xF5F8FC, 0x8DA5BE, 0x789DC9, 0x24374D, 0x60758F, 0x102238)),
         ("Amber Eclipse", new(0x1C1915, 0x302820, 0xB49865, 0xE7B35C, 0xFFF2D9, 0xBDAE95, 0x30200D),
             new(0xEDDDC4, 0xF9EFDB, 0x947336, 0xE5B36A, 0x352619, 0x665034, 0x30200D)),
+        ("Aurora Terminal", new(0x09262D, 0x153D44, 0x498F96, 0x65DCD8, 0xE0FAFA, 0x92B9BF, 0x092A30),
+            new(0xC8E5E4, 0xE0F4F1, 0x407E82, 0x74CFCE, 0x153D44, 0x426A70, 0x092A30)),
+        ("Carbon Pulse", new(0x171A1C, 0x292E30, 0x626E65, 0xB7D96A, 0xEDF1E8, 0xA5AFA5, 0x202B12),
+            new(0xD7DCD2, 0xE9ECE4, 0x667366, 0xA6BF66, 0x292E30, 0x48564B, 0x202B12)),
+        ("Quantum Violet", new(0x1B1634, 0x302849, 0x766BA9, 0xB2A0FF, 0xF0EBFF, 0xB0A8CE, 0x231A43),
+            new(0xDDD5F0, 0xF1ECF9, 0x7465A0, 0xB5A3F2, 0x302849, 0x564B72, 0x231A43)),
+        // Orange + white is below 4.5:1. Keep the specified fill and use an eligible dark selected ink.
+        ("Titanium Orbit", new(0x2C3230, 0x3A423F, 0x899591, 0xD56B37, 0xF1F3EF, 0xBDC9C1, 0x201611),
+            new(0xDCE0DF, 0xF1F3EF, 0x899591, 0xD56B37, 0x293532, 0x54645D, 0x201611)),
     ];
 
     internal static IReadOnlyList<XaiverLook> Looks { get; } = Array.AsReadOnly(Palettes
@@ -154,6 +178,10 @@ internal static class AppearanceCatalog
             "CRIMSON SOVEREIGN" or "NEON SHADOW" => "Crimson Sovereign",
             "LUNAR FROST" or "SILVER TERMINAL" => "Lunar Frost",
             "AMBER ECLIPSE" or "NIGHT CITY" => "Amber Eclipse",
+            "AURORA TERMINAL" => "Aurora Terminal",
+            "CARBON PULSE" => "Carbon Pulse",
+            "QUANTUM VIOLET" => "Quantum Violet",
+            "TITANIUM ORBIT" => "Titanium Orbit",
             _ => "Neutral",
         };
         var normalized = mapped + (name.Length != family.Length ? " Light" : "");

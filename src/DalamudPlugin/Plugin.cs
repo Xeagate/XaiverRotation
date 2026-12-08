@@ -405,7 +405,7 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow.DrawManualMacroQueue = DrawManualMacroQueue;
         statusWindow.DrawManualMacroQueue = DrawManualMacroQueue;
         statusWindow.ToggleSettings = ToggleSettingsUi;
-        statusWindow.OpenAppearanceSettings = settingsWindow.OpenAppearance;
+        statusWindow.DrawAppearanceSettings = settingsWindow.DrawDisplay;
         statusWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;
@@ -1102,6 +1102,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
             XaiverTeachingHotbars.ClearPresses();
+            XaiverTeachingHotbars.ClearRecommendation();
             return;
         }
         var inCombat = Condition[ConditionFlag.InCombat];

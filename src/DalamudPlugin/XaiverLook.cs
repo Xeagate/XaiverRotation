@@ -43,7 +43,10 @@ internal sealed record XaiverLook(
     internal XaiverColor SecondaryInk => !IsMetallic ||
         Math.Min(XaiverColor.ContrastRatio(SecondaryLabel, Background),
             Math.Min(XaiverColor.ContrastRatio(SecondaryLabel, SecondaryBackground),
-                XaiverColor.ContrastRatio(SecondaryLabel, TertiaryBackground))) >= 4.5f
+                XaiverColor.ContrastRatio(SecondaryLabel, TertiaryBackground))) >= 4.5f &&
+        (AppearanceCatalog.TechnologyTrim(AppearanceCatalog.FamilyOf(Name)) == 0 ||
+            XaiverColor.ContrastRatio(SecondaryLabel, XaiverSurfaceStyle.Composite(
+                Background, IsLight ? XaiverColor.Black : XaiverColor.White, .94f)) >= 4.55f)
         ? SecondaryLabel : Label;
     public float RadiusMedium => IsMetallic ? 15f : 11f;
     public float ControlHeightSmall => 27f;

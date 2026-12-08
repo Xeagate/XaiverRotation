@@ -124,7 +124,8 @@ internal static class XaiverWindowSurface
 
         var top = ImGui.GetCursorScreenPos().Y - MathF.Max(0, ImGui.GetStyle().WindowPadding.Y - 2 * scale);
         var inset = Math.Clamp(radius * .6f, 5 * scale, size.X * .48f > 5 * scale ? size.X * .48f : 5 * scale);
-        if (size.X > 2 * inset && top >= start.Y && top + 8 * scale < end.Y)
+        if (!DrawTechnologyTrim(draw, start, end, radius, scale, look, top) &&
+            size.X > 2 * inset && top >= start.Y && top + 8 * scale < end.Y)
         {
             var gleam = metalRim ? look.Separator : look.Accent;
             // Four thin lines create a quiet edge sheen; no sampling or shader is involved.
@@ -161,6 +162,34 @@ internal static class XaiverWindowSurface
         draw.AddRectFilledMultiColor(new Vector2(cx, p.Y), new Vector2(q.X, cy), clear, clear, clear, haze);
         draw.AddRectFilledMultiColor(new Vector2(p.X, cy), new Vector2(cx, q.Y), clear, haze, clear, clear);
         draw.AddRectFilledMultiColor(mid, q, haze, clear, clear, clear);
+    }
+
+    internal static bool DrawTechnologyTrim(ImDrawListPtr draw, Vector2 start, Vector2 end,
+        float radius, float scale, XaiverLook look, float top)
+    {
+        var style = AppearanceCatalog.TechnologyTrim(AppearanceCatalog.FamilyOf(look.Name));
+        if (style == 0) return false;
+        var width = end.X - start.X;
+        var inset = MathF.Max(radius + 2 * scale, 10 * scale);
+        if (width < 2 * inset + 12 * scale || top < start.Y || top + 5 * scale >= end.Y) return true;
+        var left = start.X + inset;
+        var right = end.X - inset;
+        var span = MathF.Min(right - left, (style == 1 ? 41 : 27) * scale);
+        var bottom = end.Y - MathF.Max(radius * .45f, 7 * scale);
+        var color = look.Accent.WithAlpha(look.IsLight ? .74f : .62f).ToAbgr();
+        void Line(float x, float y, float length) =>
+            draw.AddLine(new Vector2(x, y), new Vector2(x + length, y), color, MathF.Max(1, scale));
+        switch (style)
+        {
+            case 1: Line(left, top, span); Line(left, top + 2 * scale, span * .6f); break;
+            case 2: Line(right - span, top, span * .53f); Line(right - span * .28f, top, span * .28f); break;
+            case 3:
+                Line(left, top, span);
+                if (bottom > top + 6 * scale) Line(right - span, bottom, span);
+                break;
+            case 4: Line(right - span, top, span); Line(right - span, top + 2 * scale, span * .32f); break;
+        }
+        return true;
     }
 
     private static void DrawRim(Vector2 start, Vector2 end, uint color, float radius, float inset, float thickness)

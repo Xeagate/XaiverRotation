@@ -339,6 +339,8 @@ internal static partial class UiZhTw
     {
         ["Neutral"] = "石墨極簡", ["Amethyst Gold"] = "黑金紫晶", ["Aurora"] = "極光深海",
         ["Eorzea"] = "旅者羊皮紙", ["High contrast"] = "霓虹高對比",
+        ["Aurora Terminal"] = "極光終端", ["Carbon Pulse"] = "碳纖脈衝",
+        ["Quantum Violet"] = "量子紫域", ["Titanium Orbit"] = "星艦鈦白",
         ["Abyssal Sapphire"] = "深海藍曜", ["Emerald Sanctuary"] = "翡翠幻境",
         ["Crimson Sovereign"] = "緋紅王座", ["Lunar Frost"] = "月白霜銀", ["Amber Eclipse"] = "琥珀星燼",
     };

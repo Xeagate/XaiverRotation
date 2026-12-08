@@ -81,6 +81,42 @@ public static class XaiverHotbarTeachingPolicy
         return slotIndex < slotCount ? slotIndex : -1;
     }
 
+    // Recommendation state is visual only. Repeated frames keep the same phase;
+    // clearing the hint (or disabling the effect) makes the next hint light up afresh.
+    public struct BreathClock
+    {
+        private uint row;
+        private long started;
+
+        public long Update(uint next, long now)
+        {
+            if (row != next || now < started)
+            {
+                row = next;
+                started = now;
+            }
+            return row == 0 ? 0 : now - started;
+        }
+    }
+
+    public readonly record struct BreathHalo(uint Near, uint Middle, uint Outer, float Spread);
+
+    public static BreathHalo OuterBreath(uint abgr, long elapsed)
+    {
+        const float beatMilliseconds = 2350;
+        const float settleMilliseconds = 420;
+        var age = Math.Max(0L, elapsed);
+        // Start bright, settle rather than strobe, then gently breathe.
+        var start = MathF.Max(0, 1f - age / settleMilliseconds);
+        var wave = .5f - .5f * MathF.Cos(MathF.Tau * (age % (long)beatMilliseconds) / beatMilliseconds);
+        var level = MathF.Min(1f, .26f + .52f * wave + .69f * start * start);
+        var color = SafeColor(abgr);
+        var strength = (color >> 24) * level;
+        return new(WithAlpha(Lighten(color, 30), (uint)(strength * .61f)),
+            WithAlpha(Lighten(color, 20), (uint)(strength * .31f)),
+            WithAlpha(color, (uint)(strength * .13f)), .78f + .22f * level);
+    }
+
     public readonly record struct GlassPalette(uint Tint, uint InnerRim, uint Sheen);
     public readonly record struct HighlightLayers(uint Outline, GlassPalette Effects);
 
@@ -115,11 +151,7 @@ public static class XaiverHotbarTeachingPolicy
                 return new(WithAlpha(color, alpha * 82 / 100), WithAlpha(Lighten(color, 50), alpha * 80 / 100),
                     WithAlpha(Lighten(color, 82), alpha));
             case XaiverTeachingEffect.Breath:
-                // 2.8-second smooth local pulse. Never black out or flash the icon.
-                var wave = .5f - .5f * MathF.Cos(MathF.Tau * (now % 2800) / 2800f);
-                return new(WithAlpha(color, (uint)(alpha * (.40f + .42f * wave))),
-                    WithAlpha(Lighten(color, 34), (uint)(alpha * (.26f + .28f * wave))),
-                    WithAlpha(Lighten(color, 58), (uint)(alpha * (.44f + .34f * wave))));
+                return GlassColors(color); // The steady inner edge complements the separate outer halo.
             case XaiverTeachingEffect.Spectrum:
                 var phase = MathF.Tau * (now % 6500) / 6500f;
                 uint Channel(float shift) => (uint)(160 + 95 * MathF.Sin(phase + shift));

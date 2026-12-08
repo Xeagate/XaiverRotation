@@ -155,6 +155,9 @@ internal sealed class FloatingControlWindow : Window
         Outline(outerMin, outerMax, Gold, radius, 1.25f * scale);
         if (!Metallic) Outline(innerMin, innerMax, 0x9E0B070Du, radius - 4 * scale, 2.4f * scale);
         Outline(innerMin, innerMax, SoftGold, radius - 4 * scale, scale);
+        if (Metallic)
+            XaiverWindowSurface.DrawTechnologyTrim(draw, panelMin, panelMax, radius, scale,
+                appearance.Look, start.Y + 7 * scale);
         var middle = start.X + size.X * .5f;
         if (Ornate)
         {

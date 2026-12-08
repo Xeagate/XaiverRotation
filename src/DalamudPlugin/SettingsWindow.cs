@@ -56,13 +56,6 @@ internal sealed class SettingsWindow : Window
     internal Action? DrawManualMacroQueue { get; set; }
     internal XaiverLook SelectedLook { get; private set; }
 
-    internal void OpenAppearance()
-    {
-        optionSearch = "";
-        requestedTab = "顯示";
-        IsOpen = true;
-    }
-
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
@@ -245,7 +238,7 @@ internal sealed class SettingsWindow : Window
         if (ImGui.Button("開啟職業選項")) OpenJobs?.Invoke();
     }
 
-    private void DrawDisplay()
+    internal void DrawDisplay()
     {
         ImGui.TextUnformatted("介面尺寸");
         ImGui.TextWrapped($"介面字型優先使用 Windows 已安裝的{XaiverWindowsUiFont.DisplayName}；找不到字型或缺字時以 Noto Sans CJK TC 補足。");
@@ -307,16 +300,19 @@ internal sealed class SettingsWindow : Window
         }
 
         ImGui.Spacing();
+        DrawThemeSelector();
+        ImGui.Spacing();
         ImGui.TextUnformatted("整體配色");
         ImGui.TextWrapped("選色票時，主題底色、面板和邊框會一起染色。第一枚是主題原色；教學高亮另行設定。");
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var accentColumns = Math.Clamp((int)((Math.Max(0, ImGui.GetContentRegionAvail().X) + gap) / (37 + gap)),
+            1, AccentChoices.Length);
         for (var i = 0; i < AccentChoices.Length; i++)
         {
-            if (i > 0) ImGui.SameLine();
+            if (i % accentColumns != 0) ImGui.SameLine();
             DrawAccent(AccentChoices[i].Rgb, AccentChoices[i].Label);
         }
         ImGui.Spacing();
-
-        DrawThemeSelector();
 
         var useGlass = configuration.UseGlassBackground;
         if (!native && ImGui.Checkbox("使用半透明背景", ref useGlass))
@@ -380,42 +376,103 @@ internal sealed class SettingsWindow : Window
     private void DrawThemeSelector()
     {
         var theme = AppearanceCatalog.ThemeFor(configuration.Appearance);
-        if (ImGui.BeginCombo("主題配色", UiZhTw.LookFamilyName(theme.Family)))
+        var availableWidth = ImGui.GetContentRegionAvail().X;
+        if (!float.IsFinite(availableWidth) || availableWidth < 1) return;
+        ImGui.TextUnformatted("主題配色");
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var quickSize = MathF.Min(availableWidth, MathF.Max(28f, ImGui.GetFrameHeight()));
+        var quickColumns = Math.Clamp((int)((availableWidth + gap) / (quickSize + gap)),
+            1, AppearanceCatalog.PrimaryThemeCount);
+        for (var i = 0; i < AppearanceCatalog.PrimaryThemeCount; i++)
         {
-            try
+            if (i % quickColumns != 0) ImGui.SameLine();
+            var option = AppearanceCatalog.Themes[i];
+            var name = UiZhTw.LookFamilyName(option.Family);
+            var palette = AppearanceCatalog.ResolveDisplay(option.Family,
+                SelectedLook.IsLight ? AppearanceCatalog.Day : AppearanceCatalog.Night, 0);
+            if (ImGui.Button($"##QuickTheme-{option.Family}", new Vector2(quickSize)) && option != theme)
+                Select(option);
+            if (quickSize >= 16)
             {
-                foreach (var option in AppearanceCatalog.Themes)
+                var selected = option == theme;
+                var center = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * .5f;
+                var draw = ImGui.GetWindowDrawList();
+                var radius = quickSize * .27f;
+                draw.AddCircleFilled(center, radius, palette.Accent.ToAbgr());
+                draw.AddCircle(center, radius + 2f,
+                    (selected ? SelectedLook.Label : SelectedLook.Separator).ToAbgr(), 0, selected ? 2f : 1f);
+                if (selected && quickSize >= 24)
                 {
-                    if (option.Family == "NIGHT CITY")
-                    {
-                        ImGui.Separator();
-                        ImGui.TextDisabled("精緻金屬玻璃");
-                    }
-                    if (ImGui.Selectable(UiZhTw.LookFamilyName(option.Family), option == theme) && option != theme)
-                    {
-                        configuration.Appearance = AppearanceCatalog.SelectFamily(option.Family, configuration.Appearance,
-                            configuration.AppearanceVariant);
-                        ApplyTheme();
-                        theme = option;
-                    }
+                    draw.AddLine(center + new Vector2(-4, 0), center + new Vector2(-1, 3), palette.OnAccent.ToAbgr(), 2);
+                    draw.AddLine(center + new Vector2(-1, 3), center + new Vector2(5, -4), palette.OnAccent.ToAbgr(), 2);
                 }
             }
-            finally { ImGui.EndCombo(); }
+            if (ImGui.IsItemHovered() || ImGui.IsItemFocused()) ImGui.SetTooltip(name);
         }
-        ImGui.TextWrapped(theme.Description);
-        var palette = new[] { SelectedLook.Background, SelectedLook.SecondaryBackground, SelectedLook.Separator, SelectedLook.Accent };
-        for (var i = 0; i < palette.Length; i++)
+        ImGui.Spacing();
+
+        var minimum = MathF.Max(110, ImGui.CalcTextSize("黑金紫晶").X + 2 * ImGui.GetStyle().FramePadding.X + 18);
+        var columns = AppearanceCatalog.ThemeCardColumns(availableWidth, minimum, gap);
+        var cardWidth = MathF.Max(1, MathF.Floor((availableWidth - gap * (columns - 1)) / columns));
+        var cardHeight = MathF.Max(48, ImGui.GetFrameHeight() + 18);
+        for (var i = 0; i < AppearanceCatalog.PrimaryThemeCount; i++)
         {
-            if (i > 0) ImGui.SameLine();
-            var swatch = palette[i];
-            var pos = ImGui.GetCursorScreenPos();
-            var size = new Vector2(27, 13);
+            if (i % columns != 0) ImGui.SameLine();
+            var option = AppearanceCatalog.Themes[i];
+            var selected = option == theme;
+            var label = UiZhTw.LookFamilyName(option.Family);
+            var palette = AppearanceCatalog.ResolveDisplay(option.Family,
+                SelectedLook.IsLight ? AppearanceCatalog.Day : AppearanceCatalog.Night, 0);
+            ImGui.PushID(option.Family);
+            ImGui.PushStyleColor(ImGuiCol.Button, (selected ? palette.Accent : palette.SecondaryBackground).ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, (selected ? palette.Accent : palette.TertiaryBackground).ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, (selected ? palette.Accent : palette.TertiaryBackground).ToAbgr());
+            ImGui.PushStyleColor(ImGuiCol.Text, (selected ? palette.OnAccent : palette.Label).ToAbgr());
+            ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2(.5f, .25f));
+            var clicked = ImGui.Button(label, new Vector2(cardWidth, cardHeight));
+            ImGui.PopStyleVar();
+            ImGui.PopStyleColor(4);
             var draw = ImGui.GetWindowDrawList();
-            draw.AddRectFilled(pos, pos + size, swatch.WithAlpha(1).ToAbgr(), 3);
-            draw.AddRect(pos, pos + size, SelectedLook.Label.WithAlpha(.40f).ToAbgr(), 3);
-            ImGui.Dummy(size);
+            var p = ImGui.GetItemRectMin();
+            var q = ImGui.GetItemRectMax();
+            var rounding = ImGui.GetStyle().FrameRounding;
+            draw.AddRect(p + Vector2.One, q - Vector2.One,
+                (selected ? palette.OnAccent.WithAlpha(.65f) : palette.Separator).ToAbgr(), rounding);
+            if (cardWidth >= 52)
+            {
+                var swatches = new[] { palette.Background, palette.SecondaryBackground, palette.Separator, palette.Accent };
+                for (var swatch = 0; swatch < swatches.Length; swatch++)
+                {
+                    var x = p.X + (cardWidth - 40) * .5f + swatch * 11;
+                    var a = new Vector2(x, q.Y - 13);
+                    var b = a + new Vector2(7);
+                    draw.AddRectFilled(a, b, swatches[swatch].WithAlpha(1).ToAbgr(), 2);
+                    draw.AddRect(a, b, (selected ? palette.OnAccent : palette.Label).WithAlpha(.64f).ToAbgr(), 2);
+                }
+            }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(option.Description);
+            if (clicked && !selected) Select(option);
+            ImGui.PopID();
         }
+
+        if (ImGui.CollapsingHeader("其他既有配色"))
+            for (var i = AppearanceCatalog.PrimaryThemeCount; i < AppearanceCatalog.Themes.Count; i++)
+            {
+                var option = AppearanceCatalog.Themes[i];
+                if (ImGui.Selectable(UiZhTw.LookFamilyName(option.Family), option == theme) && option != theme)
+                    Select(option);
+            }
+
+        ImGui.TextWrapped(theme.Description);
         ImGui.TextDisabled($"目前外觀：{UiZhTw.LookName(SelectedLook.Name)}");
+
+        void Select(AppearanceTheme option)
+        {
+            configuration.Appearance = AppearanceCatalog.SelectFamily(option.Family, configuration.Appearance,
+                configuration.AppearanceVariant);
+            ApplyTheme();
+            theme = option;
+        }
     }
 
     private void DrawMode(string title, int mode)

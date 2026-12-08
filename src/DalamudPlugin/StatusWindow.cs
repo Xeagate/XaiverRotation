@@ -49,7 +49,7 @@ internal sealed class StatusWindow : Window
     internal System.Action? ToggleSettings { get; set; }
     internal System.Action? ToggleTimeline { get; set; }
     internal System.Action? ToggleBossModAi { get; set; }
-    internal System.Action? OpenAppearanceSettings { get; set; }
+    internal System.Action? DrawAppearanceSettings { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
     internal Action? DrawManualMacroQueue { get; set; }
@@ -152,7 +152,7 @@ internal sealed class StatusWindow : Window
                 {
                     case JobWorkspacePage: DrawJobWorkspace(); break;
                     case ActionsPage: DrawActions(); break;
-                    case AppearancePage: DrawAppearance(); break;
+                    case AppearancePage: DrawAppearanceSettings?.Invoke(); break;
                     case DiagnosticsPage: DrawDiagnostics(); break;
                     case ShortcutsPage: DrawShortcuts(); break;
                     case GameStatusPage: gameStatus.Draw(); break;
@@ -481,14 +481,6 @@ internal sealed class StatusWindow : Window
         ImGui.Separator();
         skillPanel.Draw(configuration, quickToggle: true);
         if (ImGui.CollapsingHeader("最近送出的技能")) ControlWidgets.DrawTrace(compact: false);
-    }
-
-    private void DrawAppearance()
-    {
-        ImGui.TextUnformatted("Xaiver 液態玻璃主題");
-        ImGui.TextWrapped("主視窗、小型控制和技能 HUD 共用相同配色。");
-        if (ImGui.Button("開啟主題外觀設定")) OpenAppearanceSettings?.Invoke();
-        if (ImGui.Button("切換技能 HUD")) ToggleHud?.Invoke();
     }
 
     private void DrawCombat()

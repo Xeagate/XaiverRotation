@@ -13,7 +13,7 @@ class FiveThemes(unittest.TestCase):
         self.assertNotIn('DrawMode("原版"', ui)
         self.assertNotIn('組內樣式', ui)
         self.assertIn('AppearanceCatalog.Themes', ui)
-        self.assertIn('SelectedLook.SecondaryBackground, SelectedLook.Separator', ui)
+        self.assertIn('palette.SecondaryBackground, palette.Separator', ui)
 
     def test_overall_swatch_updates_all_surfaces_and_keeps_saved_appearance(self):
         code = (PLUGIN / "AppearanceCatalog.cs").read_text()
@@ -22,6 +22,14 @@ class FiveThemes(unittest.TestCase):
             self.assertIn(surface, fn)
         ui = (PLUGIN / "SettingsWindow.cs").read_text()
         theme = ui.split('private void DrawThemeSelector()', 1)[1].split('private void DrawMode', 1)[0]
-        self.assertIn('精緻金屬玻璃', theme)
+        self.assertIn('AppearanceCatalog.ThemeCardColumns(availableWidth, minimum, gap)', theme)
         for setting in ('TeachingOutlineEnabled', 'TeachingEffectsEnabled', 'TeachingHighlightColor', 'AppearanceDensity ='):
             self.assertNotIn(setting, theme)
+
+    def test_quick_theme_swatches_reuse_the_full_theme_selection(self):
+        ui = (PLUGIN / "SettingsWindow.cs").read_text()
+        quick = ui.split('var quickSize', 1)[1].split('var minimum', 1)[0]
+        for token in ('AppearanceCatalog.PrimaryThemeCount', '##QuickTheme-', 'Select(option)',
+                      'quickColumns', 'ImGui.IsItemFocused()', 'palette.Accent'):
+            self.assertIn(token, quick)
+        self.assertNotIn('AccentColor', quick)
