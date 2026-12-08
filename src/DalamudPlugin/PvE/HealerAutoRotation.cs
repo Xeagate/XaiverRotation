@@ -49,9 +49,9 @@ internal sealed class HealerAutoRotation : IRotation
     private readonly Dictionary<string,uint> rows = new(StringComparer.Ordinal);
     private uint job;
     private string gcdStarter = "";
-    private bool area, seenPosition;
-    private Vector3 lastPosition;
-    private long movingUntil, nextAttempt;
+    private bool area;
+    private readonly XaiverCasterMovement movement = new();
+    private long nextAttempt;
     private readonly XaiverSagePreparation sagePreparation = new();
     private ulong sageActor;
     private uint sageShortGcdRow;
@@ -105,8 +105,8 @@ internal sealed class HealerAutoRotation : IRotation
             Status = "無法驗證治療職業的起手技能，未啟動。";
             return false;
         }
-        job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; seenPosition = false; weavesUsed = 0;
-        movingUntil = nextAttempt = 0; sagePreparation.Reset(); sageActor = 0; sageShortGcdRow = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
+        job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset(); weavesUsed = 0;
+        nextAttempt = 0; sagePreparation.Reset(); sageActor = 0; sageShortGcdRow = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
         CancelCardRequest();
         cardDrawPendingUntil = eosAbsentSince = lastEosAt = 0;
         Status = "已啟動治療優先循環（預覽）。";
@@ -235,9 +235,7 @@ internal sealed class HealerAutoRotation : IRotation
             sagePreparation.Observe(now, Plugin.JobGauges.Get<SGEGauge>().Eukrasia);
         }
         var pos = actor.Position;
-        var delta = Vector3.DistanceSquared(pos, lastPosition);
-        if (!seenPosition || !float.IsFinite(delta) || delta > 0.004f) movingUntil = now + 280;
-        seenPosition = true; lastPosition = pos;
+        var stationary = movement.Observe(pos, now).Stationary;
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var manager = ActionManager.Instance();
         if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) || !float.IsFinite(manager->AnimationLock) ||
@@ -247,7 +245,6 @@ internal sealed class HealerAutoRotation : IRotation
             return;
         }
         nextAttempt = now + XaiverActionCadence.PollMilliseconds;
-        var stationary = now >= movingUntil;
         var gcd = XaiverTeachingForecast.NextGcd(manager, row) || !manager->IsRecastTimerActive(ActionType.Action, row);
         var recast = gcd ? 0f : manager->GetRecastTime(ActionType.Action, row);
         var elapsed = gcd ? 0f : manager->GetRecastTimeElapsed(ActionType.Action, row);

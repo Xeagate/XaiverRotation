@@ -4,7 +4,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 namespace Xaiver.Dalamud;
 
 internal readonly record struct XaiverRotationActivation(
-    uint Job, bool Area, IBattleNpc? Target, bool Resuming, long EncounterStartedAt);
+    uint Job, bool Area, IBattleNpc? Target, bool Resuming, long EncounterStartedAt, bool ObservedPull = false);
 
 /// <summary>Built-in PvE executor lifecycle. The controller owns targeting, combat identity and recovery.
 /// No external registration, pre-pull action queue or independent auto-start.</summary>

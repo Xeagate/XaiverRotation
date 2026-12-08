@@ -302,11 +302,13 @@ internal sealed class TankAutoRotation : IRotation
                 gauge = Plugin.JobGauges.Get<WARGauge>().BeastGauge;
                 free = Own(1177);
                 var tempest = Remaining(SurgingTempestStatus);
-                var canEstablishTempest =
-                    (actor.Level >= 50 && Resolve(m, "Storm's Eye", []).IsValid &&
-                        Resolve(m, "Maim", []).IsValid && Resolve(m, first, []).IsValid) ||
-                    (area && actor.Level >= 40 && Resolve(m, "Mythril Tempest", []).IsValid &&
-                        Resolve(m, "Overpower", []).IsValid);
+                var singleTempestRoute = actor.Level >= 50 && Resolve(m, "Storm's Eye", []).IsValid &&
+                    Resolve(m, "Maim", []).IsValid && Resolve(m, first, []).IsValid;
+                var groupTempestRoute = area && actor.Level >= 40 && Resolve(m, "Mythril Tempest", []).IsValid &&
+                    Resolve(m, "Overpower", []).IsValid;
+                var canEstablishTempest = singleTempestRoute || groupTempestRoute;
+                area = XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(
+                    area, singleTempestRoute, groupTempestRoute, tempest);
                 var canBeginWarriorBurst = XaiverTankBurstPreparation.MayStartWarriorBurst(canEstablishTempest, tempest > 0);
                 var canActivateWarriorBurst = XaiverTankBurstPreparation.MayActivateWarriorBurst(canEstablishTempest, tempest);
                 burst = !free && canActivateWarriorBurst;

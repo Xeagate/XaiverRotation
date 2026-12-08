@@ -42,7 +42,7 @@ class CasterNativeRecovery(unittest.TestCase):
         self.assertLess(ice.index('IsExactForm(iceParadox.Name, "Paradox")'), ice.index('CanEnterBlackSingleFire('))
         self.assertIn('Exact("Enchanted Zwerchhau", "Zwerchhau")', self.rdm)
         self.assertIn('Exact("Enchanted Redoublement", "Redoublement")', self.rdm)
-        self.assertIn('return direct.Name == exact ? direct : default;', self.rdm)
+        self.assertIn('return direct.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(direct.Row) ? direct : default;', self.rdm)
 
     def test_motifs_require_live_cast_time_and_muses_require_exact_forms(self):
         self.assertIn("CanDrawPictoMotif(stationary, Own(3685), Own(3688), castMilliseconds)", self.pct)

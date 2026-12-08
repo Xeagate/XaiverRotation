@@ -266,6 +266,12 @@ internal static class XaiverCasterLivePolicyTests
             !XaiverCasterLivePolicy.CanSpendBlackFireParadox(90, 2400, 0, 0) ||
             XaiverCasterLivePolicy.CanSpendBlackFireParadox(89, 10000, 3, 0))
             throw new Exception("Spend Paradox only with a budget for the remaining Fire IVs and Despair.");
+        if (!XaiverPictomancerQuickPolicy.PrepareOpener(15_100, 100) ||
+            XaiverPictomancerQuickPolicy.PrepareOpener(15_101, 100) ||
+            XaiverPictomancerQuickPolicy.PrepareOpener(15_100, -1) ||
+            XaiverPictomancerQuickPolicy.PrepareOpener(99, 100))
+            throw new Exception("Painter's opener belongs to measured pull, not late activation, recovery or an invalid clock.");
+
         if (!XaiverPictomancerQuickPolicy.PrepareOpener(15000) ||
             XaiverPictomancerQuickPolicy.PrepareOpener(15001) ||
             !XaiverPictomancerQuickPolicy.MaySwiftcastLandscape(true, false, false, false, false, .8f, 1.2f) ||

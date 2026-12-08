@@ -21,6 +21,8 @@ internal sealed class CasterAutoRotation : IRotation
         var started = Start(activation.Job, activation.Area);
         redPullStartedAt = started && activation.Job == 35 && !activation.Resuming
             ? activation.EncounterStartedAt : -1;
+        pictoPullStartedAt = started && activation.Job == 42 && !activation.Resuming && activation.ObservedPull
+            ? activation.EncounterStartedAt : -1;
         redOpenerSetupUsed = false;
         return started;
     }
@@ -39,7 +41,7 @@ internal sealed class CasterAutoRotation : IRotation
     }
 
     private const ulong Self = 0xE000_0000;
-    private long pictoCombatObservedAt;
+    private long pictoPullStartedAt = -1;
     private long pictoSwiftcastPendingUntil;
     private readonly Dictionary<string, uint> rows = new(StringComparer.Ordinal);
     private readonly Dictionary<uint, uint> unlockLinks = new();
@@ -124,7 +126,8 @@ internal sealed class CasterAutoRotation : IRotation
         }
         job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset();
         nextAttempt = 0; emboldenReadySince = 0; garudaHoldStartedAt = 0; petAbsentSince = 0; lastCarbuncleAt = 0; searingReadySince = 0; weavesUsed = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
-        if (selectedJob == 42) pictoCombatObservedAt = pictoSwiftcastPendingUntil = 0;
+        pictoPullStartedAt = -1;
+        if (selectedJob == 42) pictoSwiftcastPendingUntil = 0;
         Status = "已啟動法系自動循環（預覽）。";
         return true;
     }
@@ -514,7 +517,8 @@ internal sealed class CasterAutoRotation : IRotation
                 var redMeleeArea = this.area && actor.Level >= 52 && targetDistance <= 8 &&
                     rows.TryGetValue("Moulinet", out var moulinetRoot) &&
                     rows.TryGetValue("Enchanted Moulinet", out var moulinetRow) &&
-                    Plugin.AllowsSkill(moulinetRoot, moulinetRow);
+                    Plugin.AllowsSkill(moulinetRoot, moulinetRow) &&
+                    XaiverOffensiveAoeGuard.CandidateAllowed(moulinetRow);
                 var joltRank = XaiverCasterLivePolicy.RedJoltRoot(actor.Level);
                 var areaRank = XaiverCasterLivePolicy.RedAreaRoot(actor.Level);
                 var thunderRank = actor.Level >= 82 ? "Verthunder III" : "Verthunder";
@@ -533,11 +537,12 @@ internal sealed class CasterAutoRotation : IRotation
                         if (root is not null && IsAdjusted(root, exact))
                         {
                             var candidate = To(root, exact);
-                            if (candidate.Name == exact) return candidate;
+                            if (candidate.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(candidate.Row))
+                                return candidate;
                         }
                     }
                     var direct = To(exact);
-                    return direct.Name == exact ? direct : default;
+                    return direct.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(direct.Row) ? direct : default;
                 }
                 var joltRoots = new[] { joltRank, "Jolt", areaRank, "Scatter" };
                 var afterSecond = actor.Level >= 50 && After("Enchanted Zwerchhau", "Zwerchhau", 2);
@@ -676,9 +681,8 @@ internal sealed class CasterAutoRotation : IRotation
                 var picto = Plugin.PictomancerQuickOptions;
                 var pictoSwiftActive = Own(167);
                 if (pictoSwiftActive) pictoSwiftcastPendingUntil = 0;
-                if (pictoCombatObservedAt == 0) pictoCombatObservedAt = now;
                 var pictoOpener = picto.Has(XaiverPictomancerQuickOption.Opener) &&
-                    XaiverPictomancerQuickPolicy.PrepareOpener(now - pictoCombatObservedAt);
+                    XaiverPictomancerQuickPolicy.PrepareOpener(now, pictoPullStartedAt);
                 var spendAll = picto.Has(XaiverPictomancerQuickOption.SpendResources);
                 var spendPaint = spendAll || picto.Has(XaiverPictomancerQuickOption.SpendPaint);
                 Spell Motif(bool drawn, string museRoot, string? specificMuse, string motif, params string[] variants)

@@ -67,6 +67,14 @@ internal static class XaiverTankRotationTests
             XaiverTankBurstPreparation.ShouldCreateCartridgeSpace(2, 3, true, 3, 5))
             throw new Exception("Bloodfest preparation requires real cooldowns, space to create and no active No Mercy.");
 
+        if (XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(true, true, false, 0) ||
+            XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(true, true, false, 12) ||
+            !XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(true, true, false, 22) ||
+            !XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(true, true, true, 0) ||
+            !XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(true, false, false, 0) ||
+            XaiverTankBurstPreparation.UseWarriorAreaWhilePreparingTempest(false, true, true, 22))
+            throw new Exception("Warrior restores Tempest with an available lane while respecting area mode.");
+
         if (!XaiverTankBurstPreparation.MayCastRangedHolySpirit(64, true, 25, 1500, true) ||
             !XaiverTankBurstPreparation.MayCastRangedHolySpirit(100, true, 20, 0, false) ||
             XaiverTankBurstPreparation.MayCastRangedHolySpirit(63, true, 20, 1500, true) ||

@@ -21,6 +21,12 @@ public static class XaiverTankBurstPreparation
     public static bool MayUseBloodfest(int level, int observedAmmo, bool bloodfestActive) =>
         level >= 76 && !bloodfestActive && observedAmmo >= 0 && observedAmmo <= NormalCartridgeCapacity(level);
 
+    // A group combo whose finisher is disabled cannot refresh Tempest.
+    // Briefly use the available single-target combo, then restore the selected mode.
+    public static bool UseWarriorAreaWhilePreparingTempest(bool area, bool singleTempestRoute,
+        bool groupTempestRoute, float tempestSeconds) =>
+        area && (!singleTempestRoute || groupTempestRoute || tempestSeconds > 12);
+
     public static bool MayStartWarriorBurst(bool canEstablishTempest, bool hasTempest) =>
         !canEstablishTempest || hasTempest;
 
