@@ -213,3 +213,6 @@ Console.WriteLine("PASS: original BMR UWU Spiny Shield, provisional and observed
 
 FrictionReplay.Run(Check);
 Console.WriteLine("PASS: original BMR UWU Friction, shared cast target lifecycle, and shield-adjacent positioning.");
+
+MesohighReplay.Run(Check);
+Console.WriteLine("PASS: original BMR UWU P1 Mesohigh, tether timing, assignments and fallback selection.");

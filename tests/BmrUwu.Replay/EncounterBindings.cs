@@ -13,12 +13,14 @@ namespace BossMod
         public Role Role { get; init; }
         public Vector2 Position { get; set; } = position;
         public float Rotation { get; set; }
+        public Vector2 PosRot => Position;
+        public ReplayClass Class { get; init; }
         public ActorCastInfo? CastInfo { get; set; }
         public HashSet<uint> Statuses { get; } = [];
         public Dictionary<uint, byte> StatusExtras { get; } = [];
         public ReplayStatus? FindStatus(uint id, DateTime? _ = null) => Statuses.Contains(id) || StatusExtras.ContainsKey(id)
             ? new ReplayStatus(StatusExtras.GetValueOrDefault(id)) : null;
-        public ReplayTether Tether { get; set; }
+        public ActorTetherInfo Tether { get; set; }
         public bool IsTargetable { get; set; }
         public byte EventState { get; set; }
         public float PendingHPRatio { get; set; } = 1f;
@@ -26,7 +28,7 @@ namespace BossMod
 
     internal readonly record struct ReplayStatus(byte Extra);
     internal readonly record struct ActorStatus(uint ID, byte Extra);
-    internal readonly record struct ReplayTether(uint ID);
+    internal readonly record struct ActorTetherInfo(uint ID, ulong Target = 0);
     internal readonly record struct ActionID(uint ID);
     internal readonly record struct ActorCastInfo(ActionID Action, DateTime FinishAt, Vector2 LocXZ = default,
         float Rotation = default, Vector3 Location = default, ulong TargetID = default);
@@ -36,6 +38,7 @@ namespace BossMod
         public DateTime Now { get; set; }
         public DateTime CurrentTime => Now;
         public ReplayActorLookup Actors { get; } = new();
+        public ReplayRaid Party { get; } = new();
         public DateTime FutureTime(double seconds) => Now.AddSeconds(seconds);
     }
 
@@ -89,7 +92,7 @@ namespace BossMod
             observedEnemies.Remove(actor);
             if (enemiesByOid.TryGetValue(actor.OID, out var matching)) matching.Remove(actor);
         }
-        public ReplayRaid Raid { get; } = new();
+        public ReplayRaid Raid => WorldState.Party;
         public Actor PrimaryActor { get; init; } = new(0, Vector2.Zero);
         public ReplayArena Arena { get; } = new();
     }
@@ -100,6 +103,15 @@ namespace BossMod
         public Actor[] Party { get; set; } = [];
         public Actor[] WithoutSlot(bool _ = false, bool __ = false, bool ___ = false) => Party;
         public (int Slot, Actor Actor)[] Slots { get; set; } = [];
+        public Actor? this[int slot]
+        {
+            get
+            {
+                foreach (var (n, actor) in Slots)
+                    if (slot == n) return actor;
+                return null;
+            }
+        }
         public int FindSlot(ulong instanceId)
         {
             if (instanceId == 0) return -1;
@@ -143,7 +155,7 @@ namespace BossMod
         public List<(SDInvertedCircle Zone, DateTime Activation)> Zones { get; } = [];
         public void AddForbiddenZone(SDInvertedCircle zone, DateTime activation) => Zones.Add((zone, activation));
         public List<(object Zone, DateTime Activation)> ShapeDescriptors { get; } = [];
-        public void AddForbiddenZone(SDPrecisePosition zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
+        public void AddForbiddenZone(SDPrecisePosition zone, DateTime activation = default) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDInvertedRect zone, DateTime activation) => ShapeDescriptors.Add((zone, activation));
         public void AddForbiddenZone(SDCircle zone, DateTime activation = default) => ShapeDescriptors.Add((zone, activation));
@@ -161,7 +173,17 @@ namespace BossMod
         public void AddPredictedDamage(BitMask slots, DateTime activation, PredictedDamageType type) =>
             Damage.Add((slots.Raw, activation, type));
     }
-    internal static class PartyRolesConfig { public enum Assignment { Unassigned, MT, OT } }
+    internal enum ReplayClass { None, Damage, Support }
+    internal static class ReplayClassExtensions
+    {
+        public static bool IsDD(this ReplayClass actorClass) => actorClass == ReplayClass.Damage;
+    }
+    internal sealed class PartyRolesConfig
+    {
+        public enum Assignment { Unassigned, MT, OT, R2 }
+        public Assignment[] Resolved { get; set; } = new Assignment[8];
+        public Assignment[] AssignmentsPerSlot(ReplayRaid party) => Resolved;
+    }
 }
 
 namespace BossMod.Components

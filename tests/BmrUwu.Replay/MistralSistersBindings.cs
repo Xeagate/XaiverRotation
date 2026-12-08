@@ -6,7 +6,7 @@ namespace BossMod
     internal readonly record struct SDInvertedRect(Vector2 Origin, Vector2 Direction, float Front, float Back, float HalfWidth);
     internal readonly record struct SDCircle(Vector2 Center, float Radius);
     internal static class Colors { internal const uint Object = 1, Danger = 2, Safe = 3, AOE = 4; }
-    internal enum PlayerPriority { Irrelevant, Interesting }
+    internal enum PlayerPriority { Irrelevant, Interesting, Normal, Danger }
     internal sealed class TextHints { public List<string> Items { get; } = []; public void Add(string text) => Items.Add(text); }
     internal struct BitMask(uint raw)
     {
@@ -31,7 +31,8 @@ namespace BossMod
     internal sealed class ReplayConfiguration
     {
         public Stormblood.Ultimate.UWU.UWUConfig Mistral { get; } = new();
-        public T Get<T>() where T : class => (Mistral as T) ?? throw new NotSupportedException(typeof(T).Name);
+        public PartyRolesConfig Roles { get; } = new();
+        public T Get<T>() where T : class => (Mistral as T) ?? (Roles as T) ?? throw new NotSupportedException(typeof(T).Name);
     }
     internal static class SisterGeometry
     {
@@ -60,6 +61,7 @@ namespace BossMod.Stormblood.Ultimate.UWU
         public enum MistralSong2Strategy { NA, Outrange }
         public ReplayFrictionGroups P1Friction { get; } = new();
         public bool P1FastAwaken { get; set; }
+        public PartyRolesConfig.Assignment P1MesohighEast { get; set; } = PartyRolesConfig.Assignment.R2;
         public bool P1MistralSongFixedLocation = true;
         public MistralSong2Strategy P1MistralSong2 = MistralSong2Strategy.NA;
     }
@@ -69,11 +71,13 @@ namespace BossMod.Components
 {
     internal abstract class CastCounter(BossModule module, uint watchedAction)
     {
-        protected ReplayClock WorldState => module.WorldState;
-        protected ReplayRaid Raid => module.Raid;
-        protected ReplayArena Arena => module.Arena;
+        protected BossModule Module { get; } = module;
+        protected ReplayClock WorldState => Module.WorldState;
+        protected ReplayRaid Raid => Module.Raid;
+        protected ReplayArena Arena => Module.Arena;
         public uint WatchedAction { get; } = watchedAction;
         public virtual void Update() { }
+        public virtual void OnTethered(Actor source, in ActorTetherInfo tether) { }
         public virtual void OnEventIcon(Actor actor, uint iconID, ulong targetID) { }
         public virtual void AddHints(int slot, Actor actor, TextHints hints) { }
         public virtual PlayerPriority CalcPriority(int pcSlot, Actor pc, int playerSlot, Actor player, ref uint customColor) => PlayerPriority.Irrelevant;

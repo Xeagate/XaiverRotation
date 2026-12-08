@@ -39,3 +39,5 @@
 同一上游檔案的 `P1SpinyShield` 已原樣保存並通過隔離回放。核對 Gigastorm 預告與實際護罩位置、Thermal Low／High 狀態、三個指定槽位依序進場、兩秒延遲及護罩消失後清除提示。回放只接收測試事件並記錄畫面／區域描述；同檔的 `P1Friction` 與完整時間軸仍未接入。上游原註記保留：部分清除用固定延遲估計，可能偏早，國際服實測前不視為已驗收。
 
 第一階段 `P1Friction` 與原版 `StackWithCastTargets`／`CastStackSpread` 已納入隔離回放。共用類別只調整可見性，來源為釘住版 `BossMod/Components/StackSpread.cs`（整檔 SHA256：`dfa026fe59432c1e35d1344ef6fe3f00415447f9d5e16838a9bccbcec5531058`）。已驗證真實讀條目標資料進入及結束、護罩生成後才給站位提示、被點名者的範圍與期限，以及護罩消失後撤回提示。一般隊員只驗證交給上游共用邏輯的分支，隔離宿主未實作完整 `UniformStackSpread`、隊伍尋路或遊戲時間軸。
+
+原版 `Mesohigh` 基底及 `P1Mesohigh` 同步納入隔離回放，來源為釘住版 `P1Mesohigh.cs`（整檔 SHA256：`5fde64038f490b1648f0c3051d3a82eba867ebb4ae697fa1edfef2a704bcc042`）。驗證兩隻姐妹的東西分工、兩層 Thermal Low 的坦克、指定 DPS 與缺位備援、首次牽線的 5.1 秒時點，以及重建元件不帶入先前計時。只驗證提示與範圍描述，未接入遊戲移動、時間軸或同檔 `P4Mesohigh`。
