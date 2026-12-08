@@ -11,7 +11,7 @@ class AutoTargetPriorityWiringTests(unittest.TestCase):
         method = runtime.split("internal bool MayConfigureAutoTarget(", 1)[1].split(
             "private unsafe void ApplyPendingAreaMode", 1
         )[0]
-        self.assertIn("if (!AutomaticTargeting || !initialTarget.Pending) return;", method)
+        self.assertIn("if (!AutomaticTargeting) return;", method)
         self.assertIn("actor.ClassJob.RowId == job", method)
         self.assertIn("Plugin.TrySetAutoTargetPriorityFor(job, priority)", method)
         self.assertIn("Plugin.TrySetAutoTargetOptionFor(job, priority, enabled)", method)
@@ -19,10 +19,12 @@ class AutoTargetPriorityWiringTests(unittest.TestCase):
         self.assertIn("nextInitialTargetCheck = 0", method)
         for bypass in ("activeEnemy =", "Select(actor", "ActivateSession", "Stop("):
             self.assertNotIn(bypass, method)
-        auto = runtime.split("if (initialTarget.Pending &&", 1)[1].split("if (!IsRunning)", 1)[0]
+        auto = runtime.split("if (liveAuto && (initialTarget.Pending || needsSoftTarget))", 1)[1].split("if (!IsRunning)", 1)[0]
         self.assertIn("initialTarget.TryTakeInitialSelection", auto)
         self.assertNotIn("initialTarget.ModeChanged", method)
         self.assertIn("Plugin.AutoTargetPriority", auto)
+        self.assertIn("KeepTargetForWildfire", auto)
+        self.assertIn("KeepTargetForMudra", auto)
 
     def test_persistence_is_per_job_and_uses_the_same_effective_priority(self):
         configuration = (PLUGIN / "Configuration.cs").read_text()

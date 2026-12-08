@@ -111,6 +111,14 @@ internal static class XaiverPositionalTests
         if (!firstPick.TryTakeInitialSelection(true, false, false, 12, 33))
             throw new Exception("Re-entering Auto offers one new startup pick.");
 
+        if (!XaiverAutoTargetSync.MayResolveWithoutSelection(true, true, false, false, false) ||
+            XaiverAutoTargetSync.MayResolveWithoutSelection(false, true, false, false, false) ||
+            XaiverAutoTargetSync.MayResolveWithoutSelection(true, false, false, false, false) ||
+            XaiverAutoTargetSync.MayResolveWithoutSelection(true, true, true, false, false) ||
+            XaiverAutoTargetSync.MayResolveWithoutSelection(true, true, false, true, false) ||
+            XaiverAutoTargetSync.MayResolveWithoutSelection(true, true, false, false, true))
+            throw new Exception("Only live Auto can use a soft enemy when the player lacks an eligible selection.");
+
         // Model it 30 ms after checking target 123's back. A switch to a new
         // target or new side needs a freshly checked path during this GCD.
         if (XaiverBossModPositionalPolicy.MayPollGoal(1030, 0, 1120, 123, "Rear", 123, "Rear") ||

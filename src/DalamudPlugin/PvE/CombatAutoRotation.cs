@@ -34,6 +34,7 @@ internal sealed class CombatAutoRotation
     private long nextAutoSelection;
     private XaiverAutoTargetSync initialTarget;
     private IBattleNpc? activeEnemy;
+    private IBattleNpc? automaticCandidate;
     private readonly XaiverFloatingControlState mode = new();
     private (uint Job, ulong Actor, uint Territory) armed;
     private long nextInitialTargetCheck;
@@ -59,7 +60,7 @@ internal sealed class CombatAutoRotation
                 return $"已離戰，將於 {seconds} 秒後關閉循環。";
             if (waitingForTarget)
                 return supportSession ? $"沒有可攻擊目標，僅處理隊伍治療與自身 MP。{healer.Status}"
-                    : initialTarget.Pending && !Plugin.IsTraining ? "等待第一次自動選敵；你也可以直接選擇目標。"
+                    : AutomaticTargeting && !Plugin.IsTraining ? "等待已交戰且在範圍內的敵人；你也可以自己選敵。"
                     : "等待你選擇可攻擊的 PvE 目標。";
             if (!IsRunning) return status;
             if (Plugin.IsTraining) return "練習模式：只提示，不會送出技能。";
@@ -128,6 +129,7 @@ internal sealed class CombatAutoRotation
         if (mode.Selected != nextMode)
         {
             initialTarget.ModeChanged(automatic && allowInitialSelection, Plugin.TargetManager.Target?.GameObjectId ?? 0);
+            automaticCandidate = null;
             postCombatStop.Reset();
             Plugin.ClearActionHints();
         }
@@ -181,8 +183,8 @@ internal sealed class CombatAutoRotation
 
     private void RefreshAutoTargetSelection()
     {
-        // Changes affect a pending first pick or the next manual mode activation only.
-        if (!AutomaticTargeting || !initialTarget.Pending) return;
+        // Re-rank the internal candidate without granting another hard-target write.
+        if (!AutomaticTargeting) return;
         nextAutoSelection = 0;
         nextInitialTargetCheck = 0;
     }
@@ -329,6 +331,7 @@ internal sealed class CombatAutoRotation
         supportSession = false;
         Plugin.ClearActionHints();
         activeEnemy = null;
+        automaticCandidate = null;
         targetReadyAt = 0;
         nextAutoSelection = 0;
         nextInitialTargetCheck = 0;
@@ -442,24 +445,49 @@ internal sealed class CombatAutoRotation
             return;
         }
 
-        if (initialTarget.Pending && !Plugin.IsTraining && now >= nextAutoSelection)
+        var selected = XaiverTargetSelector.Select(actor, XaiverTargetPriority.Manual, session.Target);
+        var liveAuto = AutomaticTargeting && !Plugin.IsTraining;
+        if (liveAuto && selected is not null && !XaiverTargetSelector.CanContinueAuto(actor, selected))
+            selected = null;
+        var needsSoftTarget = XaiverAutoTargetSync.MayResolveWithoutSelection(
+            AutomaticTargeting, inCombat, Plugin.IsTraining, timelineOwnsActions, selected is not null);
+        if (liveAuto && (initialTarget.Pending || needsSoftTarget))
         {
-            nextAutoSelection = now + Plugin.AutoTargetRefresh;
-            var dragonLine = armed.Job == 22 && area;
-            var firstAutomatic = XaiverTargetSelector.Select(actor, Plugin.AutoTargetPriority, session.Target, dragonLine, area);
-            if (firstAutomatic is not null && XaiverTargetSelector.CanContinueAuto(actor, firstAutomatic) &&
+            var candidateValid = automaticCandidate is { } candidate && XaiverTargetSelector.CanContinueAuto(actor, candidate);
+            var keepSequence = !initialTarget.Pending && candidateValid && automaticCandidate?.GameObjectId == session.Target &&
+                (session.Job == 31 && machinist.KeepTargetForWildfire || session.Job == 30 && melee.KeepTargetForMudra);
+            if (!keepSequence && (now >= nextAutoSelection || (automaticCandidate is not null && !candidateValid)))
+            {
+                nextAutoSelection = now + Plugin.AutoTargetRefresh;
+                var dragonLine = armed.Job == 22 && area;
+                automaticCandidate = XaiverTargetSelector.Select(actor, Plugin.AutoTargetPriority, session.Target, dragonLine, area);
+                candidateValid = automaticCandidate is not null && XaiverTargetSelector.CanContinueAuto(actor, automaticCandidate);
+            }
+            if (candidateValid && automaticCandidate is { } firstAutomatic &&
                 initialTarget.TryTakeInitialSelection(inCombat, Plugin.IsTraining, timelineOwnsActions,
                     firstAutomatic.GameObjectId, Plugin.TargetManager.Target?.GameObjectId ?? 0))
+            {
                 Plugin.TargetManager.Target = firstAutomatic;
+                if (Plugin.TargetManager.Target?.GameObjectId == firstAutomatic.GameObjectId)
+                    selected = firstAutomatic;
+            }
+
+            // Only the initial selection above may alter the game UI. Each action
+            // receives the internal enemy ID directly if there is no valid selected enemy.
+            if (needsSoftTarget && selected is null && candidateValid)
+                selected = automaticCandidate;
+        }
+        else
+        {
+            automaticCandidate = null;
+            nextAutoSelection = 0;
         }
 
-        // After the one attempt, both modes use the game's actual selection.
-        // Unsetting or losing a target never triggers another automatic pick.
         if (!IsRunning)
         {
             if (now < nextInitialTargetCheck) return;
             nextInitialTargetCheck = now + 250;
-            var first = XaiverTargetSelector.Select(actor, XaiverTargetPriority.Manual, 0) ?? SelectedDistantMonkTarget(actor);
+            var first = selected ?? SelectedDistantMonkTarget(actor);
             if (first == null && PickRotation(armed.Job)?.AllowsTargetless != true)
             {
                 waitingForTarget = true;
@@ -475,7 +503,7 @@ internal sealed class CombatAutoRotation
             }
         }
 
-        activeEnemy = XaiverTargetSelector.Select(actor, XaiverTargetPriority.Manual, session.Target);
+        activeEnemy = selected;
         if (activeEnemy is not { IsTargetable: true, CurrentHp: > 0 } target)
         {
             if (!waitingForTarget) Plugin.ClearActionHints();

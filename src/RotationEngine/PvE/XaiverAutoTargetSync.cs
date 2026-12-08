@@ -6,6 +6,10 @@ public struct XaiverAutoTargetSync
     private ulong selectionAtEntry;
     public bool Pending { get; private set; }
 
+    public static bool MayResolveWithoutSelection(bool automatic, bool inCombat, bool training, bool timeline,
+        bool selectedEligible) =>
+        automatic && inCombat && !training && !timeline && !selectedEligible;
+
     public void ModeChanged(bool automatic, ulong selected)
     {
         Pending = automatic;

@@ -15,13 +15,16 @@ class LiveTargetModeWiring(unittest.TestCase):
         self.assertIn("XaiverPveAdapterKind.Ranged => ranged", driver)
         self.assertNotIn("Plugin.TargetManager.Target =", selector)
         self.assertEqual(driver.count("Plugin.TargetManager.Target = firstAutomatic;"), 1)
-        sync = driver.split("if (initialTarget.Pending &&", 1)[1]
+        sync = driver.split("if (liveAuto && (initialTarget.Pending || needsSoftTarget))", 1)[1]
         self.assertLess(sync.index("initialTarget.TryTakeInitialSelection("), sync.index("Plugin.TargetManager.Target = firstAutomatic;"))
         self.assertLess(sync.index("Plugin.TargetManager.Target = firstAutomatic;"), sync.index("executor.Update(actor, target)"))
         self.assertLess(driver.index("if (timelineOwnsActions)"), driver.index("initialTarget.TryTakeInitialSelection("))
         self.assertIn("initialTarget.ObserveSelected(Plugin.TargetManager.Target?.GameObjectId ?? 0)", driver)
         self.assertEqual(2, driver.count("initialTarget.ModeChanged("))
-        self.assertIn("if (!AutomaticTargeting || !initialTarget.Pending) return;", driver)
+        self.assertIn("if (!AutomaticTargeting) return;", driver)
+        self.assertIn("if (needsSoftTarget && selected is null && candidateValid)", sync)
+        self.assertIn("selected = automaticCandidate;", sync)
+        self.assertIn("activeEnemy = selected;", sync)
         self.assertIn("allowInitialSelection: false", (d / "XaiverTimelineExecutor.cs").read_text())
         self.assertIn("StatusFlags.InCombat", selector)
 
