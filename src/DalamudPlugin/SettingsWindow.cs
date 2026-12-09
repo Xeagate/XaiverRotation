@@ -133,9 +133,9 @@ internal sealed class SettingsWindow : Window
         var order = XaiverRangedAutoPolicy.NormalizeSongOrder(configuration.BardSongOrderIndex);
         string[] orderLabels =
         [
-            "小步舞曲 → 敘事謠 → 讚美歌（預設）", "小步舞曲 → 讚美歌 → 敘事謠",
-            "敘事謠 → 小步舞曲 → 讚美歌", "敘事謠 → 讚美歌 → 小步舞曲",
-            "讚美歌 → 小步舞曲 → 敘事謠", "讚美歌 → 敘事謠 → 小步舞曲",
+            "放浪神 → 賢者 → 軍神", "放浪神 → 軍神 → 賢者",
+            "賢者 → 放浪神 → 軍神", "賢者 → 軍神 → 放浪神",
+            "軍神 → 放浪神 → 賢者", "軍神 → 賢者 → 放浪神",
         ];
         var orderChanged = ImGui.Combo("歌軸順序", ref order, orderLabels, orderLabels.Length);
         var plan = configuration.BardSongDurations;
