@@ -36,6 +36,29 @@ internal static class XaiverPositionalRouteReplayTests
                 throw new Exception("Dragoon native lane must switch flank/rear and clear on the non-positional step.");
         }
 
+        // The Balance 7.5 base loop: first rear, another rear, then flank; the
+        // neutral GCDs don't erase the next positional or become positionals.
+        var timeline = new (string Prior, bool? Power, string Expected)[]
+        {
+            ("True Thrust", true, "Chaotic Spring"),
+            ("Spiral Blow", null, "Chaotic Spring"),
+            ("Chaotic Spring", null, "Wheeling Thrust"),
+            ("Wheeling Thrust", null, "Fang and Claw"),
+            ("Drakesbane", false, "Fang and Claw"),
+            ("Raiden Thrust", false, "Fang and Claw"),
+            ("Lance Barrage", false, "Fang and Claw"),
+            ("Heavens' Thrust", null, "Fang and Claw"),
+            ("Fang and Claw", null, "Chaotic Spring"),
+            ("Drakesbane", true, "Chaotic Spring"),
+        };
+        foreach (var (prior, power, expected) in timeline)
+            if (XaiverPositionalForecast.DragoonUpcomingPositional(100, prior, power, false) != expected)
+                throw new Exception($"Dragoon view after {prior} must point to {expected}.");
+        if (XaiverPositionalForecast.DragoonUpcomingPositional(100, "Fang and Claw", null, true) is not null ||
+            XaiverPositionalForecast.DragoonUpcomingPositional(60, "Fang and Claw", null, false) is not null ||
+            XaiverPositionalForecast.DragoonUpcomingPositional(100, "Drakesbane", null, false) is not null)
+            throw new Exception("Dragoon forecast must not guess an AoE, synced, or unobserved route.");
+
         var scope = new XaiverPositionalRouteScope(10, 20, 30);
         var route = new[] { Vector3.UnitX, Vector3.UnitX + Vector3.UnitZ };
         XaiverPositionalRouteProgress New() => new(scope, Vector3.Zero, route, 100);

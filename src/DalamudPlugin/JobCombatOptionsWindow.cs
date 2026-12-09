@@ -608,10 +608,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
               !Plugin.TimelineExecutor.Active
                 ? Plugin.PositionalHint.Read(row, runtime.SelectedEncounterTarget, now)
                 : null;
-        var fallback = !manual && hint is null && runtime.ActiveJob == row && runtime.IsRunning &&
+        var fallback = !manual && (hint is null || row == 22) && runtime.ActiveJob == row && runtime.IsRunning &&
             !runtime.WaitingForTarget && !Plugin.TimelineExecutor.Active
             ? Plugin.DisplayPositionalFallback.Read(row, runtime.SelectedEncounterTarget, now) : null;
-        if ((hint ?? fallback) is { } action)
+        if ((row == 22 ? fallback ?? hint : hint ?? fallback) is { } action)
         {
             var side = action.Required == XaiverPositionalNeed.Flank ? "側面" : "背面";
             return ($"{(manual || fallback is not null ? "身位預判" : "技能身位")}：【{side}】{UiZhTw.Label(action.Skill)}", action.Required);
