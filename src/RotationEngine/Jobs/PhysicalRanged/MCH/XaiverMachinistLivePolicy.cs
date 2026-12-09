@@ -69,7 +69,8 @@ public static class XaiverMachinistLivePolicy
         bool areaMode, int level, int heat, bool overheated, float gcdRemaining,
         bool wildfireReady, bool hyperchargeReady, bool wildfirePending, float ownWildfireRemaining,
         bool freeHypercharge = false, bool fullMetalBurstReady = false,
-        bool preparingFullMetal = false, bool holdForObservedWindow = false, bool quickBurst = false)
+        bool preparingFullMetal = false, bool holdForObservedWindow = false, bool quickBurst = false,
+        bool standardOpener = false)
     {
         if (!float.IsFinite(gcdRemaining) || gcdRemaining < MinimumWeaveSeconds ||
             !float.IsFinite(ownWildfireRemaining) || ownWildfireRemaining < 0 ||
@@ -94,7 +95,7 @@ public static class XaiverMachinistLivePolicy
 
         if (wildfireReady && (hyperchargeReady || fullMetalBurstReady))
             return gcdRemaining <= LatestBurstLeadSeconds ||
-                (quickBurst && gcdRemaining <= 1.75f && XaiverBurstWindow.DamageSlots(10, gcdRemaining, 1.5f) >= 5)
+                ((quickBurst || standardOpener) && gcdRemaining <= 1.75f && XaiverBurstWindow.DamageSlots(10, gcdRemaining, 1.5f) >= 5)
                 ? XaiverMachinistBurstDecision.ApplyWildfire
                 : XaiverMachinistBurstDecision.HoldWeave;
         return XaiverMachinistBurstDecision.ContinueNormalWeave;
@@ -192,6 +193,9 @@ public static class XaiverMachinistLivePolicy
 
     public static bool CanPrepareTool(int level, bool overheated, bool reassembled, bool pending, bool toolReady) =>
         level >= 10 && !overheated && !reassembled && !pending && toolReady;
+
+    public static bool CanPrioritizeBarrel(XaiverMachinistOpener step) =>
+        step is not (XaiverMachinistOpener.AirAnchor or XaiverMachinistOpener.Drill);
 
     public static bool ShouldPrepareFullMetal(XaiverBurstForecast wildfire, int level, bool areaMode,
         bool barrelEnabled, bool fullMetalReady, bool overheated, bool freeHypercharge, float? barrelRecast) =>
