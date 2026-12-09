@@ -62,6 +62,22 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldDeferHypercharge(readyCombo with { Heat = new(true, 0, 0, 0, 0, 0, false) }) ||
             !XaiverBatteryPlanner.ShouldDeferHypercharge(readyCombo with { Heat = new(true, 0, 0, 4, 0, 0, false) }))
             throw new Exception("Preserve an available exact 100 Battery path, spending either paid or observed free Hypercharge afterward.");
+        // The observed report was 90 Battery at the two-GCD checkpoint: the
+        // next combo would fill immediately, but five zero-Battery shots delay
+        // it until 7.5s (after the 6s Queen deadline, before the 11s burst).
+        var reported90 = readyCombo with { NextBurstSeconds = 11, AirAnchorReady = null };
+        if (XaiverBatteryPlanner.Forecast(reported90).HoldBattery != 100 ||
+            !XaiverBatteryPlanner.ShouldDeferHypercharge(reported90))
+            throw new Exception("At 90 Battery, do not open Overheat if it misses the two-GCD Queen deadline.");
+        var slowGcd = reported90 with { NextBurstSeconds = 10, GcdSeconds = 2.8f, FirstGcdSeconds = 4.39f,
+            Heat = default };
+        var slowerFill = slowGcd with { FirstGcdSeconds = 4.41f };
+        if (XaiverBatteryPlanner.Forecast(slowGcd).HoldBattery != 100 ||
+            XaiverBatteryPlanner.Forecast(slowerFill).HoldBattery != 90 ||
+            XaiverBatteryPlanner.ForecastHorizon(slowGcd, 950).FullWindows != 1 ||
+            XaiverBatteryPlanner.ForecastHorizon(slowerFill, 950).FullWindows != 0)
+            throw new Exception("Forecasts are estimates and must both use two measured GCDs, not a fixed five seconds.");
+
         var overheat = readyCombo with { NextBurstSeconds = 11, NextGain = 0,
             Heat = new(false, 0, 0, 0, 10, 5, false) };
         var lastShot = overheat with { Heat = overheat.Heat with { RemainingShots = 1 } };
