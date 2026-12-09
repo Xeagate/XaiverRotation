@@ -88,6 +88,9 @@ internal sealed class MachinistAutoRotation : IRotation
     private XaiverBatteryHorizon batteryHorizon;
     private long nextBatteryHorizonCheck;
     private long firstObservedWildfireAt;
+    private int plannedOddQueenCycle;
+    private int plannedOddQueenSpends;
+    private int observedOddQueenCycle;
     private int nextBatteryGain;
     private bool postponedBatteryTool;
     private string queenNote = "";
@@ -158,6 +161,7 @@ internal sealed class MachinistAutoRotation : IRotation
             batteryHorizon = default;
             nextBatteryHorizonCheck = 0;
             firstObservedWildfireAt = 0;
+            plannedOddQueenCycle = plannedOddQueenSpends = observedOddQueenCycle = 0;
             nextBatteryGain = 0;
             postponedBatteryTool = false;
             queenNote = "";
@@ -265,6 +269,14 @@ internal sealed class MachinistAutoRotation : IRotation
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
         var robotWindow = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfire :
             XaiverBurstWindow.Forecast(level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null, 0);
+        observedOddQueenCycle = level >= 100 && !UseAreaTools && firstObservedWildfireAt > 0
+            ? XaiverBatteryPlanner.StandardOddCycle((now - firstObservedWildfireAt) / 1000f, robotWindow)
+            : 0;
+        if (observedOddQueenCycle > 0 && observedOddQueenCycle != plannedOddQueenCycle)
+        {
+            plannedOddQueenCycle = observedOddQueenCycle;
+            plannedOddQueenSpends = 0;
+        }
         var beforePullPreview = Plugin.IsTeachingProbe && !Plugin.Condition[ConditionFlag.InCombat];
         var opening = !UseAreaTools && !repeatingBurst && (beforePullPreview || now - startedAt <= 20_000);
         if (!opening || gauge.IsOverheated || wildfireRemaining > 0)
@@ -388,7 +400,9 @@ internal sealed class MachinistAutoRotation : IRotation
             var animationLock = XaiverTeachingForecast.WeaveLock(manager->AnimationLock);
             var legalWeave = XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortCycle, animationLock, out var weaveCheck);
             var queenFirst = level >= 80 && (openQueen ||
-                XaiverBatteryPlanner.QueenTakesNextLegalWeave(robotWindow, gauge.Battery, batteryPlan));
+                IsPlannedOddQueen(robotWindow, gauge.Battery) ||
+                XaiverBatteryPlanner.QueenTakesNextLegalWeave(robotWindow, gauge.Battery, batteryPlan,
+                    allowGenericOdd: observedOddQueenCycle == 0));
             var overheatCheck = XaiverWeaveCheck.InvalidTiming;
             if (legalWeave && !actualOverheatShot && XaiverJobUtilityWeave.Find(manager, player, target) is { } utility)
             {
@@ -928,6 +942,11 @@ internal sealed class MachinistAutoRotation : IRotation
             heat, tools.DrillCharges, observedExcavator);
     }
 
+    private bool IsPlannedOddQueen(XaiverBurstForecast window, int battery) =>
+        XaiverBatteryPlanner.CanUseStandardOddQueen(
+            XaiverBatteryPlanner.StandardOddQueenTarget(observedOddQueenCycle, plannedOddQueenSpends, window),
+            battery, batteryPlan);
+
     private unsafe bool TryDeployRobot(ActionManager* manager, MCHGauge gauge, int level, long now,
         XaiverBurstForecast window, bool opening, float partyBuffSeconds, bool fullMetalReady)
     {
@@ -937,7 +956,10 @@ internal sealed class MachinistAutoRotation : IRotation
             queenNote = gauge.IsRobotActive ? "女王已在場" : "女王已送出，等遊戲確認";
             return false;
         }
-        var priority = level >= 80 && XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, gauge.Battery, batteryPlan);
+        var planned = level >= 100 && IsPlannedOddQueen(window, gauge.Battery);
+        var priority = level >= 80 && (planned ||
+            XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, gauge.Battery, batteryPlan,
+                allowGenericOdd: observedOddQueenCycle == 0));
         bool deploy = level < 80
             ? XaiverMachinistLivePolicy.ShouldDeployRobot(window, gauge.Battery,
                 UseAreaTools ? 0 : nextBatteryGain, UseAreaTools, partyBuffSeconds >= 7)
@@ -973,6 +995,7 @@ internal sealed class MachinistAutoRotation : IRotation
         if (!SubmitAction(manager, row, level >= 80 ? "Automaton Queen" : "Rook Autoturret", NoExplicitTarget))
             return false;
         queenPendingUntil = now + StatusConfirmationMilliseconds;
+        if (planned && !Plugin.IsTeachingProbe) plannedOddQueenSpends++;
         queenNote = $"已送出 {gauge.Battery} 電女王";
         return true;
     }
