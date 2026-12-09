@@ -19,6 +19,10 @@ try {
     dotnet run --project tests/RotationEngine.SmokeTests
     if ($LASTEXITCODE -ne 0) { throw ".NET smoke tests failed with exit code $LASTEXITCODE." }
 
+    Write-Host "Running isolated BMR encounter replay (Release)..."
+    dotnet run --project tests/BmrUwu.Replay --configuration Release
+    if ($LASTEXITCODE -ne 0) { throw "Isolated BMR encounter replay failed with exit code $LASTEXITCODE." }
+
     Write-Host "Building Xaiver MCH Test Bench..."
     dotnet build tools/MchTestBench/MchTestBench.csproj --configuration Release
     if ($LASTEXITCODE -ne 0) { throw "MCH Test Bench build failed with exit code $LASTEXITCODE." }
