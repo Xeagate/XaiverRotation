@@ -6,6 +6,25 @@ internal static class XaiverSamuraiQuickPolicyTests
 {
     internal static void Run()
     {
+        foreach (var (row, exact, other) in new (uint, string, string)[]
+        {
+            (3852, "Kaeshi: Goken", "Kaeshi: Setsugekka"),
+            (4216, "Kaeshi: Setsugekka", "Kaeshi: Goken"),
+            (4217, "Tendo Kaeshi Goken", "Tendo Kaeshi Setsugekka"),
+            (4218, "Tendo Kaeshi Setsugekka", "Tendo Kaeshi Goken"),
+        })
+        {
+            var windows = XaiverSamuraiQuickPolicy.ReadEnabledRepeatWindows(id => id == row ? 9 : 0, name => name == exact);
+            var mismatched = XaiverSamuraiQuickPolicy.ReadEnabledRepeatWindows(id => id == row ? 9 : 0, name => name == other);
+            if (!windows.Any || windows.ForAction(exact) != 9 || windows.ForAction(other) != 0 ||
+                mismatched.Any || XaiverSamuraiQuickPolicy.ProtectRepeat(false, mismatched.Any, false, 0) ||
+                !XaiverSamuraiQuickPolicy.ProtectRepeat(false, windows.Any, false, 0))
+                throw new Exception($"Samurai repeat status {row} may only protect the corresponding enabled morph: {exact}.");
+        }
+        if (XaiverSamuraiQuickPolicy.ReadEnabledRepeatWindows(_ => float.NaN, _ => true).Any ||
+            XaiverSamuraiQuickPolicy.ReadEnabledRepeatWindows(_ => -1, _ => true).Any)
+            throw new Exception("Samurai repeat windows must ignore invalid and expired status timers.");
+
         FullOpener();
         if (!XaiverSamuraiQuickPolicy.InTendoOpener(100, false, 1_000, 9_000, true) ||
             XaiverSamuraiQuickPolicy.InTendoOpener(99, false, 1_000, 9_000, true) ||
