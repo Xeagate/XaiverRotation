@@ -12,6 +12,8 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet run --project tests/RotationEngine.SmokeTests
       - run: dotnet run --project tests/NativeTimelineEditor.SmokeTests
+      - name: Verify native timeline editor in Release
+        run: dotnet run --project tests/NativeTimelineEditor.SmokeTests --configuration Release
       - run: dotnet run --project docs/examples/RotationAndOpener
       - run: dotnet run --project tests/Appearance.SmokeTests
       - run: python3 -m unittest discover -s tests/distribution
