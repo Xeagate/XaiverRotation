@@ -168,6 +168,20 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ForecastHorizon(tooLate with { Battery = 100 }, 950).FullWindows != 1)
             throw new Exception("A GCD at time zero cannot fill a Queen for a deadline that already passed.");
 
+        var lateAirAnchor = new XaiverBatteryInputs(4.5f, 2.5f, 2.5f, 2.5f, null, null, false, 0,
+            false, 0, 80, 0, new(true, 50, 0, 0, 0, 0, false));
+        var fillsLate = XaiverBatteryPlanner.Forecast(lateAirAnchor);
+        var fillsAtStart = lateAirAnchor with { AirAnchorReady = 4.5f, FirstGcdSeconds = 4.5f };
+        if (fillsLate.HoldBattery != 80 || fillsLate.BatteryBeforeBurst != 100 || fillsLate.CanRebuild ||
+            !XaiverBatteryPlanner.ShouldDeferHypercharge(lateAirAnchor) ||
+            XaiverBatteryPlanner.Forecast(fillsAtStart).BatteryBeforeBurst != 80 ||
+            XaiverBatteryPlanner.ShouldDeferHypercharge(fillsAtStart) ||
+            XaiverBatteryPlanner.Forecast(lateAirAnchor with { NextBurstSeconds = null }).BatteryBeforeBurst.HasValue ||
+            !XaiverBatteryPlanner.QueenTakesNextLegalWeave(
+                XaiverBurstWindow.Forecast(4.5f, 0), 90,
+                XaiverBatteryPlanner.Forecast(lateAirAnchor with { Battery = 90, NextGain = 20 })))
+            throw new Exception("Count a confirmed available final pre-burst tool without weakening no-overcap or optional-spend guards.");
+
         var drift = XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = 116 }, 12);
         if (!drift.Known || drift.FirstWindowAt != 128 || drift.Windows != 7 ||
             drift.LastWindowAt != 848 || drift.LastWindowAt > XaiverBatteryPlanner.MaxCombatHorizonSeconds)
