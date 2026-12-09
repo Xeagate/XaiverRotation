@@ -189,7 +189,7 @@ public static class XaiverMachinistLivePolicy
     public static bool CanPrepareCountdownReassemble(long? remainingMilliseconds, int level, bool areaMode,
         bool inCombat, bool alreadyPrepared, bool hasReassemble) =>
         level >= 100 && !areaMode && !inCombat && !alreadyPrepared && !hasReassemble &&
-        remainingMilliseconds is > 0 and <= 4500;
+        remainingMilliseconds is > 0 and <= 5000;
 
     public static bool CanPrepareTool(int level, bool overheated, bool reassembled, bool pending, bool toolReady) =>
         level >= 10 && !overheated && !reassembled && !pending && toolReady;
