@@ -62,7 +62,7 @@ internal sealed class StatusWindow : Window
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃 透明 色系 懸浮窗 診斷 縮放 間距 緊湊 排版 內距"),
         ("職能診斷", "進階資料 連線 回歸 ACR"),
-        ("快捷指令", "熱鍵 快捷鍵 快捷列巨集 巨集 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗"),
+        ("快捷指令", "熱鍵 快捷鍵 快捷列巨集 巨集 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗 120爆發 burst"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
         ("技能佇列", "隊列 排隊 插技 判定鏈 執行窗口 巨集 GCD 動畫鎖"),
     ];
@@ -265,10 +265,13 @@ internal sealed class StatusWindow : Window
                 DrawShortcut("Xaiver時間軸", "/xaiver timeline");
                 DrawShortcut("快捷指令", "/xaiver hotkeys");
                 DrawShortcut("占星焦點發卡", "/xaiver card");
+                DrawShortcut("啟用120爆發", "/xaiver burst on");
+                DrawShortcut("關閉120爆發", "/xaiver burst off");
             }
             finally { ImGui.EndTable(); }
         }
         ImGui.TextWrapped("快速啟停會停止目前循環，或從關閉切到手動。舊巨集 start、options 仍可使用，分別等同 manual、settings。");
+        ImGui.TextWrapped("120爆發指令只修改當前職業的120爆發開關，不必指定職業。");
         if (copiedShortcut) ImGui.TextDisabled("已複製指令，可貼到遊戲的使用者巨集。");
     }
 
