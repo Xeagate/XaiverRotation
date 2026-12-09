@@ -2340,7 +2340,7 @@ internal sealed class MeleeAutoRotation : IRotation
             skill = null;
 
         if (job == 22 && dragoonHasSingleTargetFollowup &&
-            XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var verifiedRow, committedDragoonStep) is { } direction &&
+            XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var verifiedRow, committedDragoonStep, forPosition: true) is { } direction &&
             Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(verifiedRow), verifiedRow))
         {
             Plugin.PositionalHint.ConfirmForecast(job, target.GameObjectId, direction, now, lastWeaponskillAt);
