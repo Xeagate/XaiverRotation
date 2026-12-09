@@ -33,6 +33,10 @@ class TimelineRuntimeWiring(unittest.TestCase):
         plugin = (PLUGIN / "Plugin.cs").read_text()
         block = plugin.split("if (stop != XaiverSystemStop.None)", 1)[1].split("if (dtrModeCycle", 1)[0]
         self.assertIn("TimelinePlayback.Stop(reason);", block)
-        self.assertIn("XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: true);", block)
+        self.assertIn("XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);", block)
+        self.assertEqual(plugin.count("XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead)"), 2)
+        self.assertIn("var isLocalPlayerDead = actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious];", plugin)
+        observer = (PLUGIN / "XaiverTimelineObservation.cs").read_text()
+        self.assertIn("Context(requireAlive: false)", observer)
         self.assertGreater(block.index("TimelinePlayback.Stop(reason);"), block.index("if (stop == XaiverSystemStop.Death)"))
         self.assertIn('TimelinePlayback.Stop("團滅：', plugin)

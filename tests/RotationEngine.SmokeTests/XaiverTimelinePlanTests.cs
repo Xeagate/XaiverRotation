@@ -112,6 +112,33 @@ internal static class XaiverTimelinePlanTests
         if (!track.Recent.Select(x => x.At).SequenceEqual(new long[] { 700, 200, 100 }))
             throw new Exception("Cast deduplication must keep separate targets and genuinely new casts.");
 
+        var deathPlan = XaiverTimelinePlan.Parse("""
+          {"schemaVersion":1,"title":"Death continuity","durationSeconds":8,
+           "events":[{"name":"Before","id":"a","startSeconds":1,"durationSeconds":1,"category":"manual"},
+                     {"name":"During","id":"b","startSeconds":2,"durationSeconds":1,"category":"manual"},
+                     {"name":"After","id":"c","startSeconds":4,"durationSeconds":1,"category":"manual"}]}
+          """);
+        var deathPlayback = new XaiverTimelinePlayback();
+        deathPlayback.Load(deathPlan);
+        if (!deathPlayback.Arm(context, false)) throw new Exception("Could not arm death continuity fixture.");
+        deathPlayback.Observe(context, true, 1000);
+        deathPlayback.Observe(context, true, 2000);
+        deathPlayback.Process();
+        deathPlayback.Observe(context, false, 3000, isPlayerDead: true);
+        deathPlayback.Process();
+        if (deathPlayback.Recent.Count != 0 || !deathPlayback.Journal.Snapshot().Any(x => x.Label == "During" && x.State == XaiverTimelineJournalState.Expired))
+            throw new Exception("A new cue crossed during death must be expired, not displayed.");
+        deathPlayback.Observe(context, true, 3100);
+        deathPlayback.Process();
+        if (deathPlayback.Recent.Count != 0 || deathPlayback.Elapsed != 2100)
+            throw new Exception("Revival must not replay missed cues.");
+        deathPlayback.Observe(context, true, 5000);
+        deathPlayback.Process();
+        if (deathPlayback.Recent.Single().Label != "After") throw new Exception("Future cues must resume after revival.");
+        deathPlayback.Stop("Wipe");
+        if (deathPlayback.IsArmed || deathPlayback.Elapsed != 0 || deathPlayback.Recent.Count != 0 || deathPlayback.Plan != deathPlan)
+            throw new Exception("Wipe must reset the clock and cues while preserving the plan.");
+
         TestEditorPtl();
         TestEditorImportParity();
         var own = XaiverTimelinePlan.Parse("""
