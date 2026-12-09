@@ -307,12 +307,12 @@ internal sealed class MachinistAutoRotation : IRotation
         var delayHyperchargeForTools = protectExcavator || XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(
             tools.Drill, tools.AirAnchor, tools.ChainSaw, tools.DrillCharges);
         var horizonDue = level >= 80 && now >= nextBatteryHorizonCheck;
-        if (gauge.Battery >= 80 || horizonDue)
+        if (gauge.Battery >= 50 || horizonDue)
         {
             var input = ReadBatteryInputs(manager, player, gauge, level, robotWindow, gcdSeconds,
                 nextGcd, nextBatteryGain, freeHeatSeconds, tools);
             delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(input);
-            batteryPlan = gauge.Battery >= 80 ? XaiverBatteryPlanner.Forecast(input) : default;
+            batteryPlan = gauge.Battery >= 50 ? XaiverBatteryPlanner.Forecast(input) : default;
             if (horizonDue)
             {
                 nextBatteryHorizonCheck = now + 350;
