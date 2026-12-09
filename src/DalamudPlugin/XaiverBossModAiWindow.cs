@@ -373,14 +373,16 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             connection = false;
             return;
         }
-        if (!Plugin.Condition[ConditionFlag.InCombat] || Plugin.Transitioning || Plugin.ClientState.IsPvP)
-            encounter = default;
+        var mayShowFightTelemetry = Plugin.Condition[ConditionFlag.InCombat] &&
+            Plugin.ClientState.IsLoggedIn && !Plugin.Transitioning && !Plugin.ClientState.IsPvP;
+        if (!mayShowFightTelemetry) encounter = default;
 
         var now = Environment.TickCount64;
         if (now < refreshAt) return;
         refreshAt = now + 600;
         connection = bossMod.ReadPanel(Fields, fields, out preset, out destination);
-        encounter = connection ? bossMod.ReadEncounterHints(Plugin.ObjectTable.LocalPlayer?.Position) : default;
+        encounter = connection && mayShowFightTelemetry
+            ? bossMod.ReadEncounterHints(Plugin.ObjectTable.LocalPlayer?.Position) : default;
     }
 
     private string? Read(string field) => fields.GetValueOrDefault(field);

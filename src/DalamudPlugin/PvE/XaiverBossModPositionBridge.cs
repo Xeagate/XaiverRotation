@@ -87,8 +87,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal EncounterHints ReadEncounterHints(Vector3? position)
     {
-        if (!Installed || !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP ||
-            Plugin.Transitioning || !Plugin.Condition[ConditionFlag.InCombat]) return default;
+        if (!Installed) return default;
         return new(ReadTimer(raidwide), ReadTimer(tankbuster), ReadSafety(position));
 
         static float? ReadTimer(ICallGateSubscriber<float> timer)
