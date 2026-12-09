@@ -39,7 +39,7 @@ public static partial class XaiverRangedRotation
                          (maintenance?.PoolApexForBattleVoice != true &&
                              (burstWindow || maintenance?.MidcycleApexWindow == true)))))
                 gcd = XaiverBardAction.ApexArrow;
-            else if (!areaMode && NeedsIronJawsBeforeFlexibleProcs(ready, maintenance))
+            else if (!areaMode && (NeedsIronJawsInPartyBurst(ready, maintenance) || NeedsIronJawsBeforeFlexibleProcs(ready, maintenance)))
                 gcd = XaiverBardAction.IronJaws;
             else if (ready.Contains(XaiverBardAction.RadiantEncore) &&
                      ready.Contains(XaiverBardAction.ResonantArrow) &&
@@ -107,6 +107,11 @@ public static partial class XaiverRangedRotation
         state is { GcdSeconds: > 0 and <= 4, EncoreSeconds: > 0, ResonantSeconds: > 0 } &&
         state.EncoreSeconds <= state.GcdSeconds + .2 && state.ResonantSeconds > state.GcdSeconds + .2;
 
+    private static bool NeedsIronJawsInPartyBurst(IReadOnlySet<XaiverBardAction> ready, XaiverBardMaintenance? state) =>
+        state is { RefreshDotsInBattleVoice: true, TargetWillLiveForDots: true,
+            OwnPoisonSeconds: > 0, OwnWindSeconds: > 0 } &&
+        ready.Contains(XaiverBardAction.IronJaws);
+
     private static bool NeedsIronJawsBeforeFlexibleProcs(IReadOnlySet<XaiverBardAction> ready, XaiverBardMaintenance? state)
     {
         if (state is not { TargetWillLiveForDots: true, OwnPoisonSeconds: > 0,
@@ -131,7 +136,7 @@ public static partial class XaiverRangedRotation
             return XaiverBardAction.WindBite;
         if (poison == 0 && ready.Contains(XaiverBardAction.PoisonBite))
             return XaiverBardAction.PoisonBite;
-        if (poison > 0 && wind > 0 && Math.Min(poison, wind) <= refreshSeconds &&
+        if (poison > 0 && wind > 0 && Math.Min(poison, wind) <= 5 &&
             ready.Contains(XaiverBardAction.IronJaws))
             return XaiverBardAction.IronJaws;
         if (wind <= refreshSeconds && ready.Contains(XaiverBardAction.WindBite))

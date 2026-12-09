@@ -424,5 +424,18 @@ internal static class XaiverRangedRotationTests
                 throw new Exception("DNC did not select the ready dance follow-up before Standard Step.");
             dancerReady.Remove(followUp);
         }
+        var jawsReady = new HashSet<XaiverBardAction> { XaiverBardAction.IronJaws, XaiverBardAction.SingleFiller };
+        var jawsState = new XaiverBardMaintenance(OwnPoisonSeconds: 5, OwnWindSeconds: 32, TargetWillLiveForDots: true);
+        XaiverBardAction Jaws(XaiverBardMaintenance state, bool area = false) =>
+            XaiverRangedRotation.EvaluateBard(true, true, area, true, false, true,
+                0, 0, false, jawsReady, state).Gcd;
+        if (Jaws(jawsState) != XaiverBardAction.IronJaws ||
+            Jaws(jawsState with { OwnPoisonSeconds = 5.01 }) == XaiverBardAction.IronJaws ||
+            Jaws(jawsState with { OwnPoisonSeconds = 32, RefreshDotsInBattleVoice = true }) != XaiverBardAction.IronJaws ||
+            Jaws(jawsState with { OwnPoisonSeconds = 32, RefreshDotsInBattleVoice = false }) == XaiverBardAction.IronJaws ||
+            Jaws(jawsState with { OwnPoisonSeconds = 0, RefreshDotsInBattleVoice = true }) == XaiverBardAction.IronJaws ||
+            Jaws(jawsState with { RefreshDotsInBattleVoice = true }, area: true) == XaiverBardAction.IronJaws)
+            throw new Exception("Bard must refresh existing DoTs at five seconds or once in Battle Voice without guessing missing DoTs.");
+
     }
 }
