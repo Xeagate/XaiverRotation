@@ -34,6 +34,14 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertIn('Plugin.ObserveReadOnlyTeachingHint(prep.Id, prep.Name, now)', opener)
         self.assertNotIn("Submit(m,", opener)
 
+    def test_full_opener_precedes_the_normal_solver_and_uses_native_receipts(self):
+        self.assertIn("samuraiOpenedAt = activation.Resuming || !activation.ObservedPull", SOURCE)
+        self.assertLess(SAM.index("samuraiOpening.Observe("), SAM.index("SelectSamuraiGcd("))
+        self.assertIn("Enabled(step.Slot) && Enabled(step.Action)", SAM)
+        self.assertIn("m->LastHandledActionSequence, now, OpenerStepEnabled", SAM)
+        self.assertIn("openerCandidate.Name == openingStep.Action", SAM)
+        self.assertIn("samuraiOpening.Submit(action.Name, gcd, sequenceBeforeSubmission, m->LastUsedActionSequence, now)", SOURCE)
+
     def test_snow_moon_flower_teaching_preserves_the_exact_native_form(self):
         finisher = SAM.split('var iaijutsu = Resolve(m, "Iaijutsu",', 1)[1].split("planned = startOgi;", 1)[0]
         self.assertIn('"Midare Setsugekka", "Tendo Setsugekka"', finisher)
@@ -50,7 +58,7 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertIn('var ikishotenAllowed = !no120 && Enabled("Ikishoten")', SAM)
         self.assertIn("ikishotenNative.IsValid", hold)
         self.assertIn("sam.Kenki <= 50 || freeKenkiSpace.IsValid", hold)
-        selection = SAM.split("action = First(zanshinExpiring", 1)[1]
+        selection = SAM.split("action = First(openerMeikyo, zanshinExpiring", 1)[1]
         self.assertLess(selection.index("prepareIkishoten"), selection.index('Target("Shoha")'))
         self.assertLess(selection.index(", ikishoten,"), selection.index('Target("Shoha")'))
         self.assertIn('holdShoha ? default : Target("Shoha")', selection)
