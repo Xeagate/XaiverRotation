@@ -9,10 +9,10 @@ internal static class XaiverMachinistLivePolicyTests
         static bool Prepare(long? remaining, int level = 100, bool area = false, bool fighting = false,
             bool accepted = false, bool hasBuff = false) =>
             XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(remaining, level, area, fighting, accepted, hasBuff);
-        if (Prepare(null) || Prepare(0) || Prepare(4501) || !Prepare(4500) || !Prepare(4249) ||
-            Prepare(4500, level: 99) || Prepare(4500, area: true) || Prepare(4500, fighting: true) ||
-            Prepare(4500, accepted: true) || Prepare(4500, hasBuff: true))
-            throw new Exception("Standard Reassemble can prepare once starting at 4.5s, only during an observed countdown.");
+        if (Prepare(null) || Prepare(0) || Prepare(5001) || !Prepare(5000) || !Prepare(4749) ||
+            Prepare(5000, level: 99) || Prepare(5000, area: true) || Prepare(5000, fighting: true) ||
+            Prepare(5000, accepted: true) || Prepare(5000, hasBuff: true))
+            throw new Exception("Standard Reassemble can prepare once starting at 5.0s, only during an observed countdown.");
 
         if (!XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.4f, 0.8f) ||
             !XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.8f, 0.8f) ||
@@ -31,9 +31,9 @@ internal static class XaiverMachinistLivePolicyTests
         static XaiverMachinistBurstDecision Step(float gcd = 1.2f, bool area = false, int level = 100,
             int heat = 50, bool overheated = false, bool wildfire = true, bool hypercharge = true,
             bool pending = false, float debuff = 0, bool free = false, bool fullMetal = false,
-            bool preparing = false, bool holdHeat = false, bool quickBurst = false) =>
+            bool preparing = false, bool holdHeat = false, bool quickBurst = false, bool standardOpener = false) =>
             XaiverMachinistLivePolicy.SelectBurstWeave(area, level, heat, overheated, gcd,
-                wildfire, hypercharge, pending, debuff, free, fullMetal, preparing, holdHeat, quickBurst);
+                wildfire, hypercharge, pending, debuff, free, fullMetal, preparing, holdHeat, quickBurst, standardOpener);
 
         static void Expect(XaiverMachinistBurstDecision actual, XaiverMachinistBurstDecision expected, string name)
         {
@@ -46,6 +46,18 @@ internal static class XaiverMachinistLivePolicyTests
         Expect(Step(gcd: 1.76f, quickBurst: true), XaiverMachinistBurstDecision.HoldWeave, "quick burst lead stays bounded");
         Expect(Step(gcd: 1.6f, quickBurst: true, pending: true), XaiverMachinistBurstDecision.HoldWeave, "quick burst cannot bypass confirmation");
         Expect(Step(gcd: 1.6f, quickBurst: true, preparing: true), XaiverMachinistBurstDecision.ContinueNormalWeave, "quick burst respects setup");
+
+        Expect(Step(gcd: 1.6f, standardOpener: true), XaiverMachinistBurstDecision.ApplyWildfire,
+            "standard opener takes first bounded five-hit Wildfire weave");
+        Expect(Step(gcd: 1.76f, standardOpener: true), XaiverMachinistBurstDecision.HoldWeave,
+            "standard opener cannot bypass damage-slot timing");
+        Expect(Step(gcd: 1.6f, standardOpener: true, preparing: true), XaiverMachinistBurstDecision.ContinueNormalWeave,
+            "standard opener cannot bypass Barrel setup");
+        if (XaiverMachinistLivePolicy.CanPrioritizeBarrel(XaiverMachinistOpener.AirAnchor) ||
+            XaiverMachinistLivePolicy.CanPrioritizeBarrel(XaiverMachinistOpener.Drill) ||
+            !XaiverMachinistLivePolicy.CanPrioritizeBarrel(XaiverMachinistOpener.ChainSaw) ||
+            !XaiverMachinistLivePolicy.CanPrioritizeBarrel(XaiverMachinistOpener.Done))
+            throw new Exception("Barrel has the first legal weave after the first Drill and during ordinary burst.");
 
         var save = XaiverMachinistQuickOption.SaveResources;
         var window = XaiverBurstWindow.Forecast(24, 0);
