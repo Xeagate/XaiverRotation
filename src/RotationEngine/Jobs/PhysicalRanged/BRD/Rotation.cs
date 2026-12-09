@@ -36,7 +36,8 @@ public static partial class XaiverRangedRotation
                 gcd = XaiverBardAction.BlastArrow;
             else if (ready.Contains(XaiverBardAction.ApexArrow) &&
                      (soulVoice == 100 || (soulVoice >= 80 &&
-                         (burstWindow || maintenance?.MidcycleApexWindow == true))))
+                         (maintenance?.PoolApexForBattleVoice != true &&
+                             (burstWindow || maintenance?.MidcycleApexWindow == true)))))
                 gcd = XaiverBardAction.ApexArrow;
             else if (!areaMode && NeedsIronJawsBeforeFlexibleProcs(ready, maintenance))
                 gcd = XaiverBardAction.IronJaws;
@@ -73,12 +74,11 @@ public static partial class XaiverRangedRotation
             else if (maintenance is { SongRemainingSeconds: not null, NextSong: not XaiverBardAction.None } &&
                      ready.Contains(maintenance.NextSong))
                 offGcd = maintenance.NextSong;
-            // Each burst action uses its own native recast/requirements. If several
-            // are ready, continue in this order across legal weave slots, not by
-            // waiting for another action's status to appear.
+            // Battle Voice anchors party burst. Use Finale in a subsequent legal weave,
+            // but don't spend it early during a known short wait for Voice.
             else if (ready.Contains(XaiverBardAction.BattleVoice))
                 offGcd = XaiverBardAction.BattleVoice;
-            else if (ready.Contains(XaiverBardAction.RadiantFinale))
+            else if (ready.Contains(XaiverBardAction.RadiantFinale) && maintenance?.HoldFinaleForBattleVoice != true)
                 offGcd = XaiverBardAction.RadiantFinale;
             else if (ready.Contains(XaiverBardAction.RagingStrikes))
                 offGcd = XaiverBardAction.RagingStrikes;

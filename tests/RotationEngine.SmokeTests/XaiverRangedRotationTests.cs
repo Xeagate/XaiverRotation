@@ -6,6 +6,25 @@ internal static class XaiverRangedRotationTests
 {
     public static void Run()
     {
+        var waitingForVoice = new XaiverBardMaintenance(
+            HoldFinaleForBattleVoice: true, PoolApexForBattleVoice: true);
+        var burstActions = new HashSet<XaiverBardAction> { XaiverBardAction.RadiantFinale,
+            XaiverBardAction.ApexArrow, XaiverBardAction.SingleFiller };
+        XaiverRangedPlan<XaiverBardAction> PartyPlan(int gauge, XaiverBardMaintenance? state) =>
+            XaiverRangedRotation.EvaluateBard(true, true, false, true, true, true,
+                gauge, 0, false, burstActions, state);
+        if (PartyPlan(90, waitingForVoice) != new XaiverRangedPlan<XaiverBardAction>(
+                XaiverBardAction.SingleFiller, XaiverBardAction.None) ||
+            PartyPlan(100, waitingForVoice).Gcd != XaiverBardAction.ApexArrow)
+            throw new InvalidOperationException("Bard should hold the early Finale and non-capped Apex for Voice.");
+        burstActions.Add(XaiverBardAction.BattleVoice);
+        if (PartyPlan(90, waitingForVoice).OffGcd != XaiverBardAction.BattleVoice)
+            throw new InvalidOperationException("Bard must start the legal party weave with Battle Voice.");
+        burstActions.Remove(XaiverBardAction.BattleVoice);
+        if (PartyPlan(90, null) != new XaiverRangedPlan<XaiverBardAction>(
+                XaiverBardAction.ApexArrow, XaiverBardAction.RadiantFinale))
+            throw new InvalidOperationException("Bard should release Finale and Apex in the confirmed window.");
+
         var quickReady = new HashSet<XaiverBardAction>
         {
             XaiverBardAction.WindBite, XaiverBardAction.SingleProc, XaiverBardAction.SingleCharge

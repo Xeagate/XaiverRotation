@@ -21,7 +21,8 @@ public sealed record XaiverBardMaintenance(
     double? SongRemainingSeconds = null, XaiverBardAction NextSong = XaiverBardAction.None,
     bool MidcycleApexWindow = false, bool SharedChargeCappingSoon = false,
     double? ResonantSeconds = null, double? EncoreSeconds = null, double? GcdSeconds = null,
-    bool ClearHawksEye = false, bool SpendUnpooledCharges = false, bool HawkSpenderAfterRecast = false);
+    bool ClearHawksEye = false, bool SpendUnpooledCharges = false, bool HawkSpenderAfterRecast = false,
+    bool HoldFinaleForBattleVoice = false, bool PoolApexForBattleVoice = false);
 
 public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,
