@@ -9,6 +9,7 @@ namespace Xaiver.Dalamud;
 /// <summary>Separate read-only planner for hand play and the first selected-target action before combat.</summary>
 internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool positionOnly = false)
 {
+    private const int TeachingCombatPollMilliseconds = 32;
     private IRotation? planner;
     private (uint Job, ulong Actor, uint Territory, ulong Target, bool Area, bool InCombat)? identity;
     private long retryAt, refreshAt;
@@ -55,7 +56,12 @@ internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool 
         if (XaiverActionCadence.WaitingForConfirmation(submitted, manager->LastHandledActionSequence, now - pendingAt))
             return;
         if (now < retryAt || now < refreshAt) return;
-        refreshAt = now + XaiverActionCadence.PreviewPollMilliseconds;
+        // Only the combat teaching display polls faster. AI positional preview and
+        // pre-pull preview keep their existing budgets and must not inherit it.
+        var poll = !positionOnly && inCombat
+            ? Math.Min(TeachingCombatPollMilliseconds, XaiverActionCadence.PreviewPollMilliseconds)
+            : XaiverActionCadence.PreviewPollMilliseconds;
+        refreshAt = now + poll;
         try
         {
             suggestion.BeginFrame();

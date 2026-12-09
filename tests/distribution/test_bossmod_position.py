@@ -69,7 +69,7 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("nextPoll = now + 120", goal)
         self.assertIn("!isSafe.InvokeFunc(actorPosition)", goal)
         plugin = (SRC / "Plugin.cs").read_text()
-        fallback = plugin.split("var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow);", 1)[1]
+        fallback = plugin.split("var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow, forPosition: true);", 1)[1]
         self.assertIn("need = XaiverPositional.ForAction(comboSkill)", fallback)
         self.assertIn("AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow)", fallback)
 
