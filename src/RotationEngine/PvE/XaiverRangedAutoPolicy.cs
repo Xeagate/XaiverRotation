@@ -47,10 +47,10 @@ public static class XaiverRangedAutoPolicy
         var duration = (planned ?? XaiverBardSongDurations.Default).Normalize();
         var elapsed = XaiverBardSongDurations.MaxSeconds - remaining;
         // The native 120s Minuet recast is the anchor. Allow Paeon to absorb up to
-        // four seconds of late weaves on the first two songs, but only in the default
+        // eight seconds of late weaves on the first two songs, but only in the default
         // plan and only once Minuet actually enters the ready set below.
         var paeonCutoff = allowDefaultCatchup && NormalizeSongOrder(orderIndex) == 0 && duration == XaiverBardSongDurations.Default
-            ? duration.ArmysPaeon - 4 : duration.ArmysPaeon;
+            ? duration.ArmysPaeon - 8 : duration.ArmysPaeon;
         var cutoff = currentSong switch
         {
             "WanderersMinuet" => duration.WanderersMinuet,

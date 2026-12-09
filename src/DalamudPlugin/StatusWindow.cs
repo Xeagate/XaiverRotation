@@ -265,10 +265,10 @@ internal sealed class StatusWindow : Window
                 DrawShortcut("懸浮窗", "/xaiver float");
                 DrawShortcut("Xaiver時間軸", "/xaiver timeline");
                 DrawShortcut("快捷指令", "/xaiver hotkeys");
-                DrawShortcut("占星焦點發卡", "/xaiver card");
                 DrawShortcut("啟用120爆發", "/xaiver burst on");
                 DrawShortcut("關閉120爆發", "/xaiver burst off");
                 DrawShortcut("切換120爆發", "/xaiver burst toggle");
+                DrawShortcut("占星焦點發卡", "/xaiver card");
             }
             finally { ImGui.EndTable(); }
         }

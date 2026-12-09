@@ -23,7 +23,7 @@ public sealed record XaiverBardMaintenance(
     double? ResonantSeconds = null, double? EncoreSeconds = null, double? GcdSeconds = null,
     bool ClearHawksEye = false, bool SpendUnpooledCharges = false, bool HawkSpenderAfterRecast = false,
     bool HoldFinaleForBattleVoice = false, bool PoolApexForBattleVoice = false,
-    bool RefreshDotsInBattleVoice = false);
+    bool RefreshDotsInBattleVoice = false, bool PrioritizeSongTransition = false);
 
 public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,
