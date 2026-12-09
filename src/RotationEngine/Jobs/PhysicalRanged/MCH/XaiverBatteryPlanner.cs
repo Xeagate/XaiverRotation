@@ -18,12 +18,12 @@ public readonly record struct XaiverBatteryHorizon(bool Known, int Windows, int 
 
 /// <summary>Slot-based projection for one stable-target interval, refreshed from live recasts.
 /// Does not assume that a projected cast landed, does not invent unknown tool recasts,
-/// and stops five seconds before the recurring burst to leave room for Queen's startup.</summary>
+/// and targets two observed GCDs before burst, with at least five seconds for Queen's startup.</summary>
 public static class XaiverBatteryPlanner
 {
     public const float MaxCombatHorizonSeconds = 16 * 60;
     private const float BurstInterval = 120;
-    private const float QueenLead = 5;
+    private static float QueenLead(float gcdSeconds) => Math.Max(5f, 2 * gcdSeconds);
     private const float ShortGcd = 1.5f;
     private const int HyperchargeShots = 5;
 
@@ -35,8 +35,8 @@ public static class XaiverBatteryPlanner
             return new(false, a.Battery, 0, knownOverflow);
 
         var tools = new ToolTimeline(a);
-        var held = CountUntil(tools, a.FirstGcdSeconds, burst - QueenLead, burst, a.GcdSeconds, a.Battery);
-        var rebuilt = CountUntil(tools, a.FirstGcdSeconds, burst - QueenLead, burst, a.GcdSeconds, 0);
+        var held = CountUntil(tools, a.FirstGcdSeconds, burst - QueenLead(a.GcdSeconds), burst, a.GcdSeconds, a.Battery);
+        var rebuilt = CountUntil(tools, a.FirstGcdSeconds, burst - QueenLead(a.GcdSeconds), burst, a.GcdSeconds, 0);
         return new(true, held, rebuilt, knownOverflow);
     }
 
@@ -68,7 +68,7 @@ public static class XaiverBatteryPlanner
         float at = 0;
         while (nextWindow <= finalSlot + .01f)
         {
-            var deadline = nextWindow - QueenLead;
+            var deadline = nextWindow - QueenLead(a.GcdSeconds);
             var cutoff = Math.Max(0, deadline);
             var untilWindow = nextWindow - at;
             if (!oddUsed && IsOffBurstSpendOpportunity(untilWindow, battery) &&
@@ -99,7 +99,7 @@ public static class XaiverBatteryPlanner
                 nextWindow += BurstInterval;
                 oddUsed = false;
             }
-            var nextCutoff = Math.Max(0, nextWindow - QueenLead);
+            var nextCutoff = Math.Max(0, nextWindow - QueenLead(a.GcdSeconds));
             // Also visit the beginning of the odd-minute eligibility band
             // without requiring a GCD at that instant.
             var nextOdd = nextWindow - 80;
@@ -145,8 +145,11 @@ public static class XaiverBatteryPlanner
             Enabled = false, RemainingShots = HyperchargeShots, OverheatUntil = input.FirstGcdSeconds + 10
         }};
         var wait = input with { Heat = input.Heat with { Enabled = false }};
-        return CountUntil(new ToolTimeline(wait), input.FirstGcdSeconds, burst, burst, input.GcdSeconds, input.Battery) == 100 &&
-               CountUntil(new ToolTimeline(cast), input.FirstGcdSeconds, burst, burst, input.GcdSeconds, input.Battery) < 100;
+        var deadline = burst - QueenLead(input.GcdSeconds);
+        // After the preferred deadline has passed, still allow a viable rescue before burst.
+        var cutoff = deadline >= input.FirstGcdSeconds ? deadline : burst;
+        return CountUntil(new ToolTimeline(wait), input.FirstGcdSeconds, cutoff, burst, input.GcdSeconds, input.Battery) == 100 &&
+               CountUntil(new ToolTimeline(cast), input.FirstGcdSeconds, cutoff, burst, input.GcdSeconds, input.Battery) < 100;
     }
 
     private struct ToolTimeline
