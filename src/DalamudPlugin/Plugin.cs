@@ -719,6 +719,9 @@ public sealed class Plugin : IDalamudPlugin
                 XaiverSystemStop.DutyCompleted => "副本已完成，已停止自動循環。",
                 _ => "角色倒下，已停止自動循環；復活後請手動啟動。",
             };
+            // The early return below skips timeline observation. Stop the read-only
+            // playback independently of whether the rotation is enabled.
+            TimelinePlayback.Stop(reason);
             if (stop == XaiverSystemStop.Death)
             {
                 // Stop regular recovery but retain a short-lived authorization for a later native wipe.

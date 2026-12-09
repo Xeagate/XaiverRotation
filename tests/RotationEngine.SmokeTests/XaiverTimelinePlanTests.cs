@@ -176,8 +176,8 @@ internal static class XaiverTimelinePlanTests
         if (run.Recent.Count != 2 || run.SongOverride?.WanderersMinuet != 43)
             throw new Exception("Cues must not replay each frame; a trusted Bard setting changes only this fight.");
         run.Observe(bard, false, 11600);
-        if (run.IsArmed || run.SongOverride.HasValue)
-            throw new Exception("Leaving battle must stop playback and restore default configuration.");
+        if (run.IsArmed || run.SongOverride.HasValue || run.Recent.Count != 0 || run.Plan != trigger)
+            throw new Exception("Leaving battle must stop playback, clear stale cues and preserve the loaded plan.");
         if (!run.Arm(bard, false)) throw new Exception("A stopped plan should be possible to re-arm manually.");
         run.Observe(bard, true, 20000);
         run.Observe(bard, true, 24000);

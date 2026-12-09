@@ -28,3 +28,9 @@ class TimelineRuntimeWiring(unittest.TestCase):
         self.assertIn("預備下一場戰鬥", plan)
         self.assertIn("useBardSettings", plan)
         self.assertIn("TimelinePlayback.SongOverride ?? skillConfiguration", plugin)
+
+    def test_early_system_stop_clears_timeline_even_without_rotation(self):
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        block = plugin.split("if (stop != XaiverSystemStop.None)", 1)[1].split("if (dtrModeCycle", 1)[0]
+        self.assertIn("TimelinePlayback.Stop(reason);", block)
+        self.assertLess(block.index("TimelinePlayback.Stop(reason);"), block.index("if (stop == XaiverSystemStop.Death)"))

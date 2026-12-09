@@ -81,6 +81,7 @@ public sealed class XaiverTimelinePlayback
         casts.Clear();
         fired.Clear();
         resolvedAnchors.Clear();
+        recent.Clear();
         SongOverride = null;
         allowBardSettings = false;
         Status = reason;
