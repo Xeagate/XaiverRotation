@@ -651,6 +651,21 @@ internal sealed class MachinistAutoRotation : IRotation
         XaiverBurstForecast robotWindow, bool opening, bool delayHyperchargeForBattery, bool delayHyperchargeForTools)
     {
         var preparingOpeningTools = openerStep != XaiverMachinistOpener.Done;
+        var barrelRecast = ReadEnabledRecast(manager, "Barrel Stabilizer");
+        var fullMetalEnabled = FullMetalEnabled();
+        var barrelCanSubmit = barrelRecast == 0 &&
+            GetReadyAction(manager, "Barrel Stabilizer", "Barrel Stabilizer", NoExplicitTarget, false, BarrelStabilizerRow) != 0;
+        var preparingFullMetal = XaiverMachinistLivePolicy.ShouldPrepareFullMetal(wildfire, level, UseAreaTools,
+            fullMetalEnabled, fullMetalReady, gauge.IsOverheated, freeHypercharge,
+            barrelCanSubmit || barrelRecast is > 0 ? barrelRecast : null);
+        // Set up the observed proc before opening the paired window, even when Heat already permits Wildfire.
+        if (preparingFullMetal && XaiverMachinistLivePolicy.CanPrioritizeBarrel(openerStep) &&
+            now >= barrelPendingUntil && barrelRecast == 0 &&
+            TryUse(manager, "Barrel Stabilizer", "Barrel Stabilizer", NoExplicitTarget, requiredRow: BarrelStabilizerRow))
+        {
+            barrelPendingUntil = now + StatusConfirmationMilliseconds;
+            return true;
+        }
         var toolNext = IsDamageToolReadyForNextGcd(manager, level, remaining);
         if (!fullMetalReady && XaiverMachinistLivePolicy.CanPrepareTool(level, gauge.IsOverheated,
             reassembled, now < reassemblePendingUntil, toolNext) &&
@@ -663,20 +678,6 @@ internal sealed class MachinistAutoRotation : IRotation
             TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: false))
             return true;
 
-        var barrelRecast = ReadEnabledRecast(manager, "Barrel Stabilizer");
-        var fullMetalEnabled = FullMetalEnabled();
-        var barrelCanSubmit = barrelRecast == 0 &&
-            GetReadyAction(manager, "Barrel Stabilizer", "Barrel Stabilizer", NoExplicitTarget, false, BarrelStabilizerRow) != 0;
-        var preparingFullMetal = XaiverMachinistLivePolicy.ShouldPrepareFullMetal(wildfire, level, UseAreaTools,
-            fullMetalEnabled, fullMetalReady, gauge.IsOverheated, freeHypercharge,
-            barrelCanSubmit || barrelRecast is > 0 ? barrelRecast : null);
-        // Set up the observed proc before opening the paired window, even when Heat already permits Wildfire.
-        if (preparingFullMetal && now >= barrelPendingUntil && barrelRecast == 0 &&
-            TryUse(manager, "Barrel Stabilizer", "Barrel Stabilizer", NoExplicitTarget, requiredRow: BarrelStabilizerRow))
-        {
-            barrelPendingUntil = now + StatusConfirmationMilliseconds;
-            return true;
-        }
         var waitingForBarrel = fullMetalEnabled && now < barrelPendingUntil && !fullMetalReady;
         var hasOverheatShot = HasEnabledOverheatShot(level);
         var canOpenWildfire = !delayHyperchargeForTools && hasOverheatShot && level >= 100 && fullMetalReady && (freeHypercharge || gauge.Heat >= 50) && !reassembled;
@@ -700,7 +701,8 @@ internal sealed class MachinistAutoRotation : IRotation
             gauge.IsOverheated, remaining, canWildfire, canHypercharge,
             now < wildfirePendingUntil, wildfireRemaining, freeHypercharge,
             canOpenWildfire, preparingFullMetal || waitingForBarrel, preserveForBurst,
-            quickBurst: (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.QuickBurst) != 0);
+            quickBurst: (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.QuickBurst) != 0,
+            standardOpener: opening && openerExcavatorAt > 0);
         if (!gauge.IsOverheated && !preparingOpeningTools && !reassembled && !Plugin.IsTraining &&
             (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0 &&
             XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortCycle, remaining,
@@ -947,6 +949,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 Plugin.MachinistQuickOptions, window, opening, gauge.Battery, nextBatteryGain))
             deploy = false;
         deploy |= gauge.Battery >= 50 &&
+            (level < 80 || XaiverBatteryPlanner.AllowsOptionalQueenSpend(gauge.Battery, batteryPlan)) &&
             XaiverMachinistLivePolicy.CanDumpResources(Plugin.MachinistQuickOptions, opening, window);
         if (!deploy)
         {
