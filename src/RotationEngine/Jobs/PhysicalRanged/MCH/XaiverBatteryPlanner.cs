@@ -268,7 +268,8 @@ public static class XaiverBatteryPlanner
 
     public static bool IsOddMinuteQueen(XaiverBurstForecast window, int observedBattery, XaiverBatteryPlan plan) =>
         window.Phase == XaiverBurstPhase.Building &&
-        IsOffBurstSpendOpportunity(window.SecondsToWindow, observedBattery) && plan.CanRebuild;
+        window.SecondsToWindow is float secondsToBurst &&
+        IsOffBurstSpendOpportunity(secondsToBurst, observedBattery) && plan.CanRebuild;
 
     // Spend off-window only in a bounded band when the observed tools and combo
     // independently project a return to full. The same gate drives live and replay.
