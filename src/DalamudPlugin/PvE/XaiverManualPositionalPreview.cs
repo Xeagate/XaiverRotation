@@ -47,7 +47,7 @@ internal static class XaiverManualPositionalPreview
     }
 
     internal static unsafe string? ReadVerifiedDragoonPositional(IPlayerCharacter actor, IBattleNpc target, out uint row,
-        string? acceptedPrevious = null, bool checkRecast = false)
+        string? acceptedPrevious = null, bool checkRecast = false, bool forPosition = false)
     {
         row = 0;
         if (actor.ClassJob.RowId != 22 || actor.CurrentHp == 0 || !XaiverPveTarget.IsAttackable(target)) return null;
@@ -64,8 +64,11 @@ internal static class XaiverManualPositionalPreview
         // The expected root itself must still be the exact positional form.
         if (exact == 0 || Key(exact) != skill) return null;
         var adjusted = manager->GetAdjustedActionId(XaiverPositionalForecast.DragoonPositionalParentRow(exact));
+        // A movement/prompt is needed during the preceding GCD, even when the game
+        // is not yet accepting the confirmed next combo action. Casts still check status.
+        var canPreview = !checkRecast && forPosition && XaiverPositionalForecast.IsDragoonClawOrWheel(exact);
         if (!XaiverPositionalForecast.IsExactDragoonPositional(exact, adjusted,
-                manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast) == 0))
+                canPreview || manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast) == 0))
             return null;
         row = exact;
         return skill;
@@ -99,7 +102,7 @@ internal static class XaiverManualPositionalPreview
             case 20: // Use the same native check for prompts and AI movement.
                 return XaiverVerifiedMonkSamuraiPositionals.Read(actor, target);
             case 22:
-                return ReadVerifiedDragoonPositional(actor, target, out _);
+                return ReadVerifiedDragoonPositional(actor, target, out _, forPosition: true);
             case 30:
                 if (HasActiveNinjaMudraOrTenChiJin(actor)) return null;
                 // Below the upgrade, the native personal-burst button itself has a rear bonus.

@@ -935,11 +935,11 @@ public sealed class Plugin : IDalamudPlugin
                     need = XaiverPositional.ForAction(observed.Name);
 
                 // An already-started Dragoon single-target combo finishes before the
-                // area's opener. Require its exact usable native row, not a heuristic.
+                // area's opener. Require an exact native combo form, not a heuristic.
                 if (sameTarget && job == 22 && autoRotation.IsEnabled && !verified &&
                     need == XaiverPositionalNeed.None)
                 {
-                    var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow);
+                    var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow, forPosition: true);
                     if (comboRow != 0 && AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow))
                         need = XaiverPositional.ForAction(comboSkill);
                 }
