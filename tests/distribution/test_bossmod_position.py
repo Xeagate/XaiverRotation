@@ -311,3 +311,14 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("startedByXaiver && Installed", stop)
         self.assertIn("優先XR｜等待目標", bridge)
         self.assertIn("!IsTraining", plugin.split("private static bool MayActivateBossModMovement", 1)[1].split("internal static bool BossModPositionRequested", 1)[0])
+
+    def test_configuration_writes_read_back_and_telemetry_clears_out_of_combat(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        window = (SRC / "XaiverBossModAiWindow.cs").read_text()
+        encounter = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
+        self.assertIn("PanelFieldMatches(field, value)", bridge)
+        self.assertIn("SettingsMatch(expected, observed", bridge)
+        self.assertIn("bossMod.PanelFieldMatches(field, text)", window)
+        self.assertIn("encounter = default;", window)
+        self.assertIn("!Plugin.Condition[ConditionFlag.InCombat]", encounter)
+        self.assertIn("Reset();", encounter)

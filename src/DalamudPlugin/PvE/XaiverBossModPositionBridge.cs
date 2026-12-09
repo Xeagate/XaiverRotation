@@ -142,7 +142,19 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             {
                 if (!PauseOwnedMovement(stop: true)) return false;
             }
-            return configuration.InvokeFunc(["AIConfig", field, value], true) is { Count: 0 };
+            return configuration.InvokeFunc(["AIConfig", field, value], true) is { Count: 0 } &&
+                PanelFieldMatches(field, value);
+        }
+        catch { return false; }
+    }
+
+    internal bool PanelFieldMatches(string field, string expected)
+    {
+        if (!Installed || !configuration.HasFunction || !EditablePanelFields.Contains(field)) return false;
+        try
+        {
+            var observed = Read(field);
+            return XaiverBossModPositionalPolicy.SettingsMatch(expected, observed, CultureInfo.CurrentCulture);
         }
         catch { return false; }
     }

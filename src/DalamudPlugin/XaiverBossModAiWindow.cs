@@ -1,3 +1,4 @@
+using Dalamud.Game.ClientState.Conditions;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -166,6 +167,9 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     {
         if (!bossMod.Installed)
         {
+            displayRefreshAt = 0;
+            displayOptions.Clear();
+            displayNotice = null;
             ImGui.TextWrapped("請先安裝並啟用 BossMod Reborn。此頁使用它的原生雷達與副本模組，不會另啟一份。");
             return;
         }
@@ -226,6 +230,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             configuration.Save();
         }
         ImGui.TextWrapped("預設關閉。只用於訓練木人；BossModReborn 沒有路徑時，才請 vnavmesh 找路並確認安全。");
+        Refresh();
         if (!bossMod.Installed)
         {
             ImGui.TextWrapped("未載入 BossModReborn 時，仍可用 Xaiver 的身位提示和真北備援。沒有可確認的安全路徑時，不會自動走路。");
@@ -234,7 +239,6 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
 
         ImGui.Separator();
         ImGui.TextUnformatted("BossModReborn 移動設定");
-        Refresh();
         if (!connection)
         {
             ImGui.TextWrapped("無法讀取 BossModReborn 的設定。請確認插件已載入並支援設定介面。");
@@ -358,11 +362,27 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
 
     private void Refresh()
     {
+        if (!bossMod.Installed)
+        {
+            refreshAt = 0;
+            fields.Clear();
+            drafts.Clear();
+            preset = null;
+            destination = null;
+            encounter = default;
+            connection = false;
+            return;
+        }
+        var mayShowFightTelemetry = Plugin.Condition[ConditionFlag.InCombat] &&
+            Plugin.ClientState.IsLoggedIn && !Plugin.Transitioning && !Plugin.ClientState.IsPvP;
+        if (!mayShowFightTelemetry) encounter = default;
+
         var now = Environment.TickCount64;
         if (now < refreshAt) return;
         refreshAt = now + 600;
         connection = bossMod.ReadPanel(Fields, fields, out preset, out destination);
-        encounter = connection ? bossMod.ReadEncounterHints(Plugin.ObjectTable.LocalPlayer?.Position) : default;
+        encounter = connection && mayShowFightTelemetry
+            ? bossMod.ReadEncounterHints(Plugin.ObjectTable.LocalPlayer?.Position) : default;
     }
 
     private string? Read(string field) => fields.GetValueOrDefault(field);
@@ -402,7 +422,12 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             if (ImGui.IsItemDeactivatedAfterEdit() && drafts.Remove(field, out draft) && float.IsFinite(draft))
             {
                 var text = Math.Clamp(draft, 0, max).ToString("0.##", CultureInfo.CurrentCulture);
-                if (field == "MoveDelay") Send($"movedelay {text}", "已送出移動延遲設定。");
+                // Upstream MoveDelay is double; the general config console setter
+                // handles float/int/bool/enums, not double. Read back the command result.
+                if (field == "MoveDelay")
+                    Result(Plugin.SendBossModAiCommand($"movedelay {text}") && bossMod.PanelFieldMatches(field, text),
+                        "已確認 BossModReborn 移動延遲。",
+                        "BossModReborn 尚未確認移動延遲；畫面會重新讀取原生值。");
                 else Write(field, text);
             }
         }
