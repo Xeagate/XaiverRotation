@@ -25,7 +25,7 @@ internal sealed class MeleeAutoRotation : IRotation
         if (started && activation.Job == 30)
             ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
         if (started && activation.Job == 34)
-            samuraiOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
+            samuraiOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt;
         return started;
     }
 

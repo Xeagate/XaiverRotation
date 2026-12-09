@@ -35,6 +35,7 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertNotIn("Submit(m,", opener)
 
     def test_full_opener_precedes_the_normal_solver_and_uses_native_receipts(self):
+        self.assertIn("samuraiOpenedAt = activation.Resuming || !activation.ObservedPull", SOURCE)
         self.assertLess(SAM.index("samuraiOpening.Observe("), SAM.index("SelectSamuraiGcd("))
         self.assertIn("Enabled(step.Slot) && Enabled(step.Action)", SAM)
         self.assertIn("m->LastHandledActionSequence, now, OpenerStepEnabled", SAM)
