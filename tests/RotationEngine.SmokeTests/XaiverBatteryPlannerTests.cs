@@ -29,6 +29,30 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(28, 0), 90) ||
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(10, 0), 100))
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
+        // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
+        var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
+        if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
+            XaiverBatteryPlanner.StandardOddCycle(155, earlyOdd) != 2 ||
+            XaiverBatteryPlanner.StandardOddCycle(570, odd) != 0 ||
+            XaiverBatteryPlanner.StandardOddCycle(float.NaN, odd) != 0 ||
+            XaiverBatteryPlanner.StandardOddQueenTarget(1, 0, odd) != 90 ||
+            XaiverBatteryPlanner.StandardOddQueenTarget(1, 1, odd) != 0 ||
+            !XaiverBatteryPlanner.CanUseStandardOddQueen(90, 90, safe) ||
+            XaiverBatteryPlanner.CanUseStandardOddQueen(90, 80, safe) ||
+            XaiverBatteryPlanner.CanUseStandardOddQueen(90, 90, unsafeShort))
+            throw new Exception("Standard first odd summon needs verified alignment, exact 90 and safe refill.");
+        foreach (var (cycle, expected) in new[] { (2, 60), (3, 70), (4, 80), (5, 60), (6, 70), (7, 80) })
+            if (XaiverBatteryPlanner.StandardOddQueenTarget(cycle, 0, earlyOdd) != 50 ||
+                XaiverBatteryPlanner.StandardOddQueenTarget(cycle, 0, odd) != 0 ||
+                XaiverBatteryPlanner.StandardOddQueenTarget(cycle, 1, odd) != expected ||
+                XaiverBatteryPlanner.StandardOddQueenTarget(cycle, 2, odd) != 0)
+                throw new Exception("Standard odd-minute split must honor accepted spend count and cycle, not repeat 90.");
+        var noOverflow = safe with { FirstOverflow = 0 };
+        if (XaiverBatteryPlanner.QueenTakesNextLegalWeave(odd, 90, noOverflow, allowGenericOdd: false) ||
+            !XaiverBatteryPlanner.QueenTakesNextLegalWeave(odd, 90, safe, allowGenericOdd: false) ||
+            !XaiverBatteryPlanner.QueenTakesNextLegalWeave(active, 100, noOverflow, allowGenericOdd: false))
+            throw new Exception("Standard plan replaces generic timing but never blocks known overflow or 100-battery burst.");
+
         // The optional resource-dump toggle must not empty the gauge on a false or late refill.
         var lateRefill = XaiverBatteryPlanner.Forecast(new(30, 2.5f, 0, 26, 25, 0, true, 0, false, 0, 90, 0));
         if (!XaiverBatteryPlanner.AllowsOptionalQueenSpend(60, safe) ||
