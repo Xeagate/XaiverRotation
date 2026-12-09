@@ -7,8 +7,11 @@ ROOT = Path(__file__).resolve().parents[2] / "src"
 class TimelineInspectionWiring(unittest.TestCase):
     def test_execution_journal_is_retained_without_the_offline_preview(self):
         window = (ROOT / "DalamudPlugin/ActionTimelineWindow.cs").read_text(encoding="utf-8")
-        for tab in ("時間軸規劃", "起手", "執行對照", "戰鬥紀錄"):
+        for tab in ("時間軸規劃", "起手", "執行對照"):
             self.assertIn(f'BeginTabItem("{tab}")', window)
+        workspace = (ROOT / "DalamudPlugin/StatusWindow.cs").read_text(encoding="utf-8")
+        self.assertIn('DrawJobTab("戰鬥紀錄", combatRecord.Draw)', workspace)
+        self.assertNotIn('BeginTabItem("戰鬥紀錄")', window)
         self.assertNotIn('BeginTabItem("離線預演")', window)
         self.assertNotIn("XaiverOpenerPreview", window)
         self.assertNotIn("UseAction", window)
