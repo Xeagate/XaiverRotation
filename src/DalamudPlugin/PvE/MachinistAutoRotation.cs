@@ -485,8 +485,7 @@ internal sealed class MachinistAutoRotation : IRotation
 
         if (TryOpeningTool(manager, level, now))
             return;
-        if (fullMetalPending && !reassembled)
-            return;
+        // Wildfire confirmation gates Full Metal, not every native-ready weaponskill.
         if (exactCombo && TryUse(manager, "Clean Shot", "Heated Clean Shot", targetId))
             return;
         if (fillBeforeQueen && TryBatteryToolBeforeQueen(manager, level))

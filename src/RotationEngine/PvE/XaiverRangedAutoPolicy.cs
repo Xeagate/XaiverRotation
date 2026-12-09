@@ -38,39 +38,65 @@ public static class XaiverRangedAutoPolicy
     // Early changes require the expected next song, not an opportunistic replacement. Preserve
     // the current song when a cooldown, skill setting, or level sync rules out that transition.
     public static XaiverBardAction SongTransition(string currentSong, string lastSong, double remaining,
-        IReadOnlySet<XaiverBardAction> ready, XaiverBardSongDurations? planned = null, bool allowDefaultCatchup = false)
+        IReadOnlySet<XaiverBardAction> ready, XaiverBardSongDurations? planned = null, bool allowDefaultCatchup = false,
+        int orderIndex = 0)
     {
         if (!double.IsFinite(remaining) || remaining is < 0 or > XaiverBardSongDurations.MaxSeconds)
             return XaiverBardAction.None;
-        if (remaining == 0) return NextSong(lastSong, ready);
+        if (remaining == 0) return NextSong(lastSong, ready, orderIndex);
         var duration = (planned ?? XaiverBardSongDurations.Default).Normalize();
         var elapsed = XaiverBardSongDurations.MaxSeconds - remaining;
         // The native 120s Minuet recast is the anchor. Allow Paeon to absorb up to
         // four seconds of late weaves on the first two songs, but only in the default
         // plan and only once Minuet actually enters the ready set below.
-        var paeonCutoff = allowDefaultCatchup && duration == XaiverBardSongDurations.Default
+        var paeonCutoff = allowDefaultCatchup && NormalizeSongOrder(orderIndex) == 0 && duration == XaiverBardSongDurations.Default
             ? duration.ArmysPaeon - 4 : duration.ArmysPaeon;
-        var next = currentSong switch
+        var cutoff = currentSong switch
         {
-            "WanderersMinuet" when elapsed >= duration.WanderersMinuet => XaiverBardAction.MagesBallad,
-            "MagesBallad" when elapsed >= duration.MagesBallad => XaiverBardAction.ArmysPaeon,
-            "ArmysPaeon" when elapsed >= paeonCutoff => XaiverBardAction.WanderersMinuet,
-            _ => XaiverBardAction.None,
+            "WanderersMinuet" => duration.WanderersMinuet,
+            "MagesBallad" => duration.MagesBallad,
+            "ArmysPaeon" => paeonCutoff,
+            _ => int.MaxValue,
         };
-        return next != XaiverBardAction.None && ready.Contains(next) ? next : XaiverBardAction.None;
+        if (elapsed < cutoff) return XaiverBardAction.None;
+        var order = SongOrders[NormalizeSongOrder(orderIndex)];
+        var current = Array.IndexOf(order, SongAction(currentSong));
+        if (current < 0) return XaiverBardAction.None;
+        var next = order[(current + 1) % order.Length];
+        return ready.Contains(next) ? next : XaiverBardAction.None;
     }
 
-    public static XaiverBardAction NextSong(string lastSong, IReadOnlySet<XaiverBardAction> ready)
+    private const XaiverBardAction Minuet = XaiverBardAction.WanderersMinuet;
+    private const XaiverBardAction Ballad = XaiverBardAction.MagesBallad;
+    private const XaiverBardAction Paeon = XaiverBardAction.ArmysPaeon;
+    private static readonly XaiverBardAction[][] SongOrders =
+    [
+        [Minuet, Ballad, Paeon], [Minuet, Paeon, Ballad],
+        [Ballad, Minuet, Paeon], [Ballad, Paeon, Minuet],
+        [Paeon, Minuet, Ballad], [Paeon, Ballad, Minuet],
+    ];
+
+    public static int NormalizeSongOrder(int index) =>
+        index >= 0 && index < SongOrders.Length ? index : 0;
+
+    public static XaiverBardAction NextSong(string lastSong, IReadOnlySet<XaiverBardAction> ready, int orderIndex = 0)
     {
-        var order = lastSong switch
+        var order = SongOrders[NormalizeSongOrder(orderIndex)];
+        var last = Array.IndexOf(order, SongAction(lastSong));
+        // No active song: keep the selected order, but allow level-sync fallback.
+        for (var offset = 1; offset <= order.Length; offset++)
         {
-            // Called when no song is active. A level-synced or user-configured one-song
-            // kit can restart its only song once its native cooldown finishes.
-            "WanderersMinuet" or "WanderersMinuetLastPlayed" => new[] { XaiverBardAction.MagesBallad, XaiverBardAction.ArmysPaeon, XaiverBardAction.WanderersMinuet },
-            "MagesBallad" or "MagesBalladLastPlayed" => new[] { XaiverBardAction.ArmysPaeon, XaiverBardAction.WanderersMinuet, XaiverBardAction.MagesBallad },
-            "ArmysPaeon" or "ArmysPaeonLastPlayed" => new[] { XaiverBardAction.WanderersMinuet, XaiverBardAction.MagesBallad, XaiverBardAction.ArmysPaeon },
-            _ => new[] { XaiverBardAction.WanderersMinuet, XaiverBardAction.MagesBallad, XaiverBardAction.ArmysPaeon },
-        };
-        return order.FirstOrDefault(ready.Contains);
+            var song = order[(last + offset) % order.Length];
+            if (ready.Contains(song)) return song;
+        }
+        return XaiverBardAction.None;
     }
+
+    private static XaiverBardAction SongAction(string native) => native switch
+    {
+        "WanderersMinuet" or "WanderersMinuetLastPlayed" => Minuet,
+        "MagesBallad" or "MagesBalladLastPlayed" => Ballad,
+        "ArmysPaeon" or "ArmysPaeonLastPlayed" => Paeon,
+        _ => XaiverBardAction.None,
+    };
 }

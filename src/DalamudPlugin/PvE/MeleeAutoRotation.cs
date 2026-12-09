@@ -940,11 +940,6 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoonFinisher = direct;
                 }
 
-                if (gcd && expectedDrakesbane && !dragoonFinisher.IsValid &&
-                    XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
-                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId)))
-                    return;
-
                 var lastDragoonStep = DragoonAcceptedStep(enemy, now);
                 var verifiedDragoonName = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target,
                     out var verifiedDragoonRow, lastDragoonStep, checkRecast: gcd);
@@ -952,10 +947,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(verifiedDragoonRow), verifiedDragoonRow)
                     ? new ActionChoice(verifiedDragoonRow, enemy, verifiedDragoonName) : default;
 
+                if (gcd && expectedDrakesbane && !dragoonFinisher.IsValid && !verifiedDragoon.IsValid &&
+                    XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId)))
+                    return;
+
                 var started = Prev("True Thrust", "Raiden Thrust");
                 var nextDragoonGcd = First(
-                    dragoonFinisher,
                     verifiedDragoon,
+                    dragoonFinisher,
                     Prev("Vorpal Thrust", "Lance Barrage") ? DragoonAction("Full Thrust", "Heavens' Thrust") : default,
                     area && Prev("Sonic Thrust") ? DragoonAction("Coerthan Torment") : default,
                     area && Prev("Doom Spike", "Draconian Fury") ? DragoonAction("Sonic Thrust") : default,
