@@ -130,6 +130,14 @@ internal sealed class SettingsWindow : Window
     {
         ImGui.TextUnformatted("吟遊詩人：各首歌曲預計持續時間");
         ImGui.TextWrapped("設定每首歌唱了幾秒才換下一首，不是歌曲剩餘秒數。只有下一首歌已解鎖、開啟且可插技時才會換歌。");
+        var order = XaiverRangedAutoPolicy.NormalizeSongOrder(configuration.BardSongOrderIndex);
+        string[] orderLabels =
+        [
+            "小步舞曲 → 敘事謠 → 讚美歌（預設）", "小步舞曲 → 讚美歌 → 敘事謠",
+            "敘事謠 → 小步舞曲 → 讚美歌", "敘事謠 → 讚美歌 → 小步舞曲",
+            "讚美歌 → 小步舞曲 → 敘事謠", "讚美歌 → 敘事謠 → 小步舞曲",
+        ];
+        var orderChanged = ImGui.Combo("歌軸順序", ref order, orderLabels, orderLabels.Length);
         var plan = configuration.BardSongDurations;
         var minuet = plan.WanderersMinuet;
         var ballad = plan.MagesBallad;
@@ -140,8 +148,10 @@ internal sealed class SettingsWindow : Window
             XaiverBardSongDurations.MinSeconds, XaiverBardSongDurations.MaxSeconds);
         changed |= ImGui.SliderInt("軍神的讚美歌（秒）", ref paeon,
             XaiverBardSongDurations.MinSeconds, XaiverBardSongDurations.MaxSeconds);
+        changed |= orderChanged;
         if (ImGui.Button("還原預設歌軸"))
         {
+            order = 0;
             minuet = XaiverBardSongDurations.DefaultMinuet;
             ballad = XaiverBardSongDurations.DefaultBallad;
             paeon = XaiverBardSongDurations.DefaultPaeon;
@@ -150,6 +160,7 @@ internal sealed class SettingsWindow : Window
         if (changed)
         {
             var normalized = new XaiverBardSongDurations(minuet, ballad, paeon).Normalize();
+            configuration.BardSongOrderIndex = order;
             configuration.BardMinuetSeconds = normalized.WanderersMinuet;
             configuration.BardBalladSeconds = normalized.MagesBallad;
             configuration.BardPaeonSeconds = normalized.ArmysPaeon;

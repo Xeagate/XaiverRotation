@@ -156,6 +156,7 @@ public sealed class Plugin : IDalamudPlugin
 
     internal static bool RotationEnabledFor(uint job) => skillConfiguration?.RotationEnabledFor(job) == true;
     internal static bool DefaultAreaFor(uint job) => skillConfiguration?.AreaFor(job) == true;
+    internal static int BardSongOrder => XaiverRangedAutoPolicy.NormalizeSongOrder(skillConfiguration?.BardSongOrderIndex ?? 0);
     internal static XaiverBardSongDurations BardSongDurations =>
         TimelinePlayback.SongOverride ?? skillConfiguration?.BardSongDurations ?? XaiverBardSongDurations.Default;
 

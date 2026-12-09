@@ -177,7 +177,7 @@ internal sealed class RangedLivePreview
         var nextSong = automatic
             ? XaiverRangedAutoPolicy.SongTransition(gauge.Song.ToString(), gauge.LastSong.ToString(), seconds, ready,
                 Plugin.BardSongDurations, allowDefaultCatchup: options.Has(XaiverBardQuickOption.AlignMinuet) &&
-                    Plugin.TimelinePlayback.SongOverride is null)
+                    Plugin.TimelinePlayback.SongOverride is null, orderIndex: Plugin.BardSongOrder)
             : XaiverBardAction.None;
         // HP is an explicit preview heuristic, not an estimate of encounter lifetime.
         var allowDots = automatic && enemy.MaxHp != 0 && (double)enemy.CurrentHp / enemy.MaxHp >= 0.3 &&

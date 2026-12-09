@@ -57,6 +57,15 @@ internal static class XaiverRangedAutoPolicyTests
             XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 11, all) != XaiverBardAction.WanderersMinuet ||
             XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 11.01, all) != XaiverBardAction.None)
             throw new Exception("Bard did not observe song-specific early transition timing.");
+        if (XaiverRangedAutoPolicy.NextSong("None", all, orderIndex: 5) != XaiverBardAction.ArmysPaeon ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 11, all,
+                allowDefaultCatchup: true, orderIndex: 5) != XaiverBardAction.MagesBallad ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 13, all,
+                allowDefaultCatchup: true, orderIndex: 5) != XaiverBardAction.None ||
+            XaiverRangedAutoPolicy.NextSong("MagesBalladLastPlayed", all, orderIndex: 5) != XaiverBardAction.WanderersMinuet ||
+            XaiverRangedAutoPolicy.NextSong("None", all, orderIndex: 999) != XaiverBardAction.WanderersMinuet)
+            throw new Exception("Bard custom song order must govern pull and transitions without default-only catch-up.");
+
         var custom = new XaiverBardSongDurations(40, 35, 45);
         if (XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 5, all, custom) != XaiverBardAction.MagesBallad ||
             XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 5.01, all, custom) != XaiverBardAction.None ||
