@@ -16,6 +16,9 @@ internal sealed class CombatAutoRotation
     private readonly RangedAutoRotation ranged = new();
     private readonly MeleeAutoRotation melee = new();
     private readonly MonkPreparation monkPreparation = new();
+    private long? previousMachinistCountdown;
+    private long nextMachinistPreparation;
+    private bool machinistCountdownPrepared;
     private readonly CasterAutoRotation caster = new();
     private readonly HealerAutoRotation healer = new();
     private XaiverAutoRun session;
@@ -367,6 +370,49 @@ internal sealed class CombatAutoRotation
         return XaiverMonkMeditation.OutOfReach(distance, area) ? target : null;
     }
 
+    // Reuse the observed party countdown, not a timer started by entering a mode.
+    private unsafe bool TryMachinistCountdownReassemble(IPlayerCharacter actor, long now, long? countdown)
+    {
+        if (countdown is not long remaining ||
+            previousMachinistCountdown is long previous && remaining > previous + 750)
+        {
+            machinistCountdownPrepared = false;
+            nextMachinistPreparation = 0;
+        }
+        previousMachinistCountdown = countdown;
+        if (now < nextMachinistPreparation || actor.IsCasting ||
+            Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent])
+            return false;
+
+        var hasReassemble = false;
+        foreach (var status in actor.StatusList)
+            if (status.StatusId == 851 && status.RemainingTime > 0) hasReassemble = true;
+        if (!XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(countdown, actor.Level, area,
+                Plugin.Condition[ConditionFlag.InCombat], machinistCountdownPrepared, hasReassemble))
+            return false;
+
+        nextMachinistPreparation = now + 200;
+        const uint row = 2876;
+        const ulong self = 0xE000_0000;
+        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+        if (!sheet.TryGetRow(row, out var action) || !action.CanTargetSelf || action.CanTargetHostile ||
+            action.TargetArea || XaiverLocalActionRows.Key(action) != "Reassemble")
+            return false;
+        var manager = ActionManager.Instance();
+        if (manager == null || manager->ActionQueued || !float.IsFinite(manager->AnimationLock) ||
+            manager->AnimationLock != 0 || manager->GetAdjustedActionId(row) != row ||
+            !Plugin.AllowsSkill(row, automaticBurst: false) || manager->GetCurrentCharges(row) == 0 ||
+            XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, row, self, false), row) != 0 ||
+            Plugin.TrainingBlocksSubmission(row, "Reassemble", actor.GameObjectId))
+            return false;
+
+        if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, row, self), row))
+            return false;
+        machinistCountdownPrepared = true;
+        Plugin.Trace.Accepted(row, "Reassemble", now);
+        return true;
+    }
+
     public void Update(bool timelineOwnsActions = false)
     {
         if (!IsEnabled)
@@ -409,6 +455,12 @@ internal sealed class CombatAutoRotation
                 break;
         }
         ApplyPendingAreaMode(actor, timelineOwnsActions);
+        if (!alive || inCombat || armed.Job != 31)
+        {
+            previousMachinistCountdown = null;
+            machinistCountdownPrepared = false;
+            nextMachinistPreparation = 0;
+        }
         if (alive && inCombat && encounterStartedAt < 0) encounterStartedAt = now;
         if (mode.Observe(inCombat, false) == XaiverRotationPhase.WaitingForCombat)
         {
@@ -430,6 +482,15 @@ internal sealed class CombatAutoRotation
                 using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
                 if (monkPreparation.TryFormShift(actor, now))
                     status = "已送出演武；等待進入戰鬥。";
+            }
+            if (alive && armed.Job == 31 && !timelineOwnsActions &&
+                !Plugin.TimelineExecutor.Active && !Plugin.IsTraining)
+            {
+                using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
+                if (TryMachinistCountdownReassemble(actor, now, XaiverTimelineExecutor.ReadCountdown()))
+                    status = "已送出整備；等待進入戰鬥。";
+                else if (machinistCountdownPrepared)
+                    status = "整備已送出；等待進入戰鬥。";
             }
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.WaitingForCombat);
             return;
