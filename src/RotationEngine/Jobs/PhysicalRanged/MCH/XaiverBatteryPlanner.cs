@@ -146,8 +146,9 @@ public static class XaiverBatteryPlanner
         }};
         var wait = input with { Heat = input.Heat with { Enabled = false }};
         var deadline = burst - QueenLead(input.GcdSeconds);
-        // After the preferred deadline has passed, still allow a viable rescue before burst.
-        var cutoff = deadline >= input.FirstGcdSeconds ? deadline : burst;
+        // Prefer the early target, but keep the old before-burst rescue if it is impossible.
+        var cutoff = CountUntil(new ToolTimeline(wait), input.FirstGcdSeconds, deadline, burst,
+            input.GcdSeconds, input.Battery) == 100 ? deadline : burst;
         return CountUntil(new ToolTimeline(wait), input.FirstGcdSeconds, cutoff, burst, input.GcdSeconds, input.Battery) == 100 &&
                CountUntil(new ToolTimeline(cast), input.FirstGcdSeconds, cutoff, burst, input.GcdSeconds, input.Battery) < 100;
     }
