@@ -194,7 +194,7 @@ internal sealed class RangedLivePreview
                 SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak),
                 HoldFinaleForBattleVoice: voiceDue,
                 PoolApexForBattleVoice: voiceDue,
-                HawkSpenderAfterRecast: automatic && weave && options.Has(XaiverBardQuickOption.ClearHawksEye) &&
+                HawkSpenderAfterRecast: automatic && weave &&
                     HasOwnStatus(3861) && (CanClearHawkAfterRecast("Straight Shot", "Refulgent Arrow") ||
                         area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite"))));
         var utility = automatic && weave ? FindBardUtility() : null;

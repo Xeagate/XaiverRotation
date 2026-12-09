@@ -234,12 +234,12 @@ internal static class XaiverRangedRotationTests
                 0, 0, false, barrageReady, state).OffGcd;
         if (BardHawkWeave(false, hawkPlan) != XaiverBardAction.Sidewinder ||
             BardHawkWeave(true, hawkPlan) != XaiverBardAction.Sidewinder ||
-            BardHawkWeave(false, null) != XaiverBardAction.Barrage)
-            throw new Exception("BRD with clear-Hawk enabled must preserve a ready Hawk proc before Barrage.");
+            BardHawkWeave(false, null) != XaiverBardAction.Sidewinder)
+            throw new Exception("BRD must preserve a ready Hawk proc before Barrage even with clear-Hawk disabled.");
         barrageReady.Remove(XaiverBardAction.SingleProc);
         if (BardHawkWeave(false, hawkPlan) != XaiverBardAction.Barrage)
             throw new Exception("BRD should not hold Barrage for a Hawk proc with no legal spender.");
-        if (BardHawkWeave(false, hawkPlan with { HawkSpenderAfterRecast = true }) != XaiverBardAction.Sidewinder)
+        if (BardHawkWeave(false, hawkPlan with { ClearHawksEye = false, HawkSpenderAfterRecast = true }) != XaiverBardAction.Sidewinder)
             throw new Exception("BRD ignored a spender blocked only until the shared recast ends.");
         barrageReady.Add(XaiverBardAction.AreaProc);
         if (BardHawkWeave(true, hawkPlan) != XaiverBardAction.Sidewinder ||
@@ -251,9 +251,11 @@ internal static class XaiverRangedRotationTests
             XaiverBardAction.RagingStrikes, XaiverBardAction.Barrage };
         var overlappingBardWeaves = new HashSet<XaiverBardAction>(orderedBurst)
             { XaiverBardAction.PitchPerfect, XaiverBardAction.SingleCharge };
-        XaiverBardAction ChooseBardWeave(XaiverBardMaintenance state, bool canWeave = true) =>
+        XaiverBardAction ChooseBardWeave(XaiverBardMaintenance state, bool canWeave = true, int repertoire = 2) =>
             XaiverRangedRotation.EvaluateBard(true, true, false, false, canWeave,
-                false, 20, 3, true, overlappingBardWeaves, state).OffGcd;
+                false, 20, repertoire, true, overlappingBardWeaves, state).OffGcd;
+        if (ChooseBardWeave(songState, repertoire: 3) != XaiverBardAction.PitchPerfect)
+            throw new Exception("Bard must spend three Repertoire stacks before regular burst weaves.");
 
         // At successive legal weave slots each ready cooldown must come through even
         // when prior buffs aren't observed and unspent proc/charge candidates are ready.
@@ -279,16 +281,18 @@ internal static class XaiverRangedRotationTests
         foreach (var (capped, repertoire) in new[] { (false, 0), (true, 0), (false, 3) })
         {
             if (XaiverRangedRotation.EvaluateBard(true, true, true, false, true, true, 40, repertoire,
-                    capped, bardWeaveChoices).OffGcd != XaiverBardAction.EmpyrealArrow)
-                throw new Exception("Bard must not drift Empyreal behind flexible charges.");
+                    capped, bardWeaveChoices).OffGcd != (repertoire == 3
+                        ? XaiverBardAction.PitchPerfect : XaiverBardAction.EmpyrealArrow))
+                throw new Exception("Bard must protect three stacks, and otherwise keep Empyreal ahead of flexible charges.");
         }
         overlappingBardWeaves.UnionWith(new[] { XaiverBardAction.EmpyrealArrow,
             XaiverBardAction.BattleVoice, XaiverBardAction.MagesBallad, XaiverBardAction.SingleCharge });
         var contest = songState with { NextSong = XaiverBardAction.MagesBallad, SongRemainingSeconds = 1,
             SharedChargeCappingSoon = true };
         if (ChooseBardWeave(contest) != XaiverBardAction.EmpyrealArrow ||
-            ChooseBardWeave(contest, canWeave: false) != XaiverBardAction.None)
-            throw new Exception("Ready Empyreal must win even against song, buffs, expiring pitch and early cap, but not bypass weave.");
+            ChooseBardWeave(contest, repertoire: 3) != XaiverBardAction.PitchPerfect ||
+            ChooseBardWeave(contest, canWeave: false, repertoire: 3) != XaiverBardAction.None)
+            throw new Exception("Ready Empyreal wins below three stacks; capped Pitch Perfect never bypasses the weave gate.");
         overlappingBardWeaves.Remove(XaiverBardAction.EmpyrealArrow);
         if (ChooseBardWeave(contest with { SongRemainingSeconds = 10 }) != XaiverBardAction.PitchPerfect)
             throw new Exception("Pitch Perfect must finish before a custom early Minuet handoff.");

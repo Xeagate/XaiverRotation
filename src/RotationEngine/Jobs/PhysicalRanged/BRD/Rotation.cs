@@ -63,9 +63,11 @@ public static partial class XaiverRangedRotation
         if (canWeave)
         {
             var pitchReady = ready.Contains(XaiverBardAction.PitchPerfect);
-            // Empyreal's fixed 15s recast must not drift behind flexible weaves,
-            // including a song handoff, a party buff, or an already-capped charge.
-            if (ready.Contains(XaiverBardAction.EmpyrealArrow))
+            // Pitch Perfect at three stacks must take the first legal weave.
+            // Empyreal itself can add a stack, so using it first would waste one.
+            if (pitchReady && repertoire == 3)
+                offGcd = XaiverBardAction.PitchPerfect;
+            else if (ready.Contains(XaiverBardAction.EmpyrealArrow))
                 offGcd = XaiverBardAction.EmpyrealArrow;
             else if (pitchReady && repertoire is >= 1 and <= 3 &&
                 (maintenance?.SongRemainingSeconds is > 0 and <= 3 ||
@@ -83,11 +85,9 @@ public static partial class XaiverRangedRotation
             else if (ready.Contains(XaiverBardAction.RagingStrikes))
                 offGcd = XaiverBardAction.RagingStrikes;
             else if (ready.Contains(XaiverBardAction.Barrage) &&
-                !(maintenance?.ClearHawksEye == true && (maintenance.HawkSpenderAfterRecast ||
-                    SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc) != XaiverBardAction.None)))
+                maintenance?.HawkSpenderAfterRecast != true &&
+                SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc) == XaiverBardAction.None)
                 offGcd = XaiverBardAction.Barrage;
-            else if (pitchReady && repertoire == 3)
-                offGcd = XaiverBardAction.PitchPerfect;
             if (offGcd == XaiverBardAction.None)
             {
                 var charge = SelectMode(ready, areaMode, XaiverBardAction.AreaCharge, XaiverBardAction.SingleCharge);
