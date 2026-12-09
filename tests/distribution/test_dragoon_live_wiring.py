@@ -24,6 +24,7 @@ class DragoonLiveWiringTests(unittest.TestCase):
     def test_finish_existing_route_before_new_mode_starter(self):
         candidate_order = self.block.split("var nextDragoonGcd = First(", 1)[1].split("if (gcd)", 1)[0]
         aoe_spam = 'dragoonArea ? DragoonAction("Doom Spike", "Draconian Fury")'
+        self.assertLess(candidate_order.index("verifiedDragoon,"), candidate_order.index("dragoonFinisher,"))
         for continuation in ("dragoonFinisher,", "verifiedDragoon,", 'Prev("Sonic Thrust")'):
             self.assertLess(candidate_order.index(continuation), candidate_order.index(aoe_spam))
 
