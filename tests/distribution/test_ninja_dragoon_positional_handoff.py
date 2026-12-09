@@ -25,7 +25,8 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         plugin = (PVE.parent / "Plugin.cs").read_text()
         recover = plugin.split("if (sameTarget && job == 22", 1)[1].split("var facing =", 1)[0]
         dragoon = recover.split("// As with DRG", 1)[0]
-        self.assertIn("!verified", dragoon)
+        self.assertIn("need == XaiverPositionalNeed.None", dragoon)
+        self.assertNotIn("ReadDragoonDisplay", dragoon)
         self.assertIn("ReadVerifiedDragoonPositional(actor, target, out var comboRow, forPosition: true)", dragoon)
         self.assertIn("AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow)", dragoon)
         self.assertNotIn("HasEffectivePositionalAreaRoute", dragoon)
@@ -40,3 +41,15 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         melee = (PVE / "MeleeAutoRotation.cs").read_text()
         self.assertIn("committedDragoonStep, forPosition: true", melee)
         self.assertIn("lastDragoonStep, checkRecast: gcd", melee)
+
+    def test_dragoon_display_does_not_replace_live_rotation_or_movement(self):
+        plugin = (PVE.parent / "Plugin.cs").read_text()
+        display = plugin.split("private void UpdatePositionalDisplayFallback", 1)[1].split("private void UpdateBossModPosition", 1)[0]
+        movement = plugin.split("private void UpdateBossModPosition", 1)[1].split("var facing =", 1)[0]
+        teaching = plugin.split("private void DrawTeachingHotbars()", 1)[1]
+        self.assertIn("ReadDragoonDisplay", display)
+        self.assertNotIn("ReadDragoonDisplay", movement)
+        self.assertIn("? ready : actualDragoon ? null : candidate", teaching)
+        melee = (PVE / "MeleeAutoRotation.cs").read_text()
+        self.assertIn("Plugin.IsTeachingProbe && XaiverTeachingForecast.Active && gcd", melee)
+
