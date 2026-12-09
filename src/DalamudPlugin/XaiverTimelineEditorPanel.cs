@@ -93,6 +93,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!jsonEdited && !validationPending && validationStatus.Length != 0)
             ActionTimelineWindow.DrawCueText(validationStatus);
         if (jsonEdited) ImGui.TextDisabled("先將 JSON 更新到草稿，才能驗證、套用或儲存。");
+        else if (draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty))
+            ImGui.TextWrapped("預設時間軸尚未另存或有未儲存的修改。請先點「另存新檔」，再驗證並套用；原始時間軸不會被覆寫。");
 
         if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspace", ImGuiTabBarFlags.FittingPolicyScroll)) return;
         try
@@ -227,9 +229,10 @@ internal sealed partial class XaiverTimelineEditorPanel
                 WriteNewDraftFile(path, snapshot);
                 if (ReferenceEquals(document, draft) && !jsonEdited && draft.ToJson() == snapshot)
                 {
+                    // Resolve the new file origin before changing any editor state.
+                    var saved = XaiverTimelineFileOrigin.Capture(path, EncodeDraft(snapshot));
                     savedSnapshot = snapshot;
                     dirty = false;
-                    var saved = XaiverTimelineFileOrigin.Capture(path, EncodeDraft(snapshot));
                     RecentDraftId = null;
                     DraftFileOrigin = saved;
                     editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
