@@ -227,6 +227,7 @@ public static class XaiverPveActionIdentity
         [7489] = (0, 111, false, "Higanbana"),
         [7490] = (34, 111, false, "Hissatsu: Shinten"),
         [7491] = (34, 111, false, "Hissatsu: Kyuten"),
+        [7492] = (34, 111, false, "Hissatsu: Gyoten"),
         [7496] = (34, 111, false, "Hissatsu: Guren"),
         [7499] = (34, 111, false, "Meikyo Shisui"),
         [7503] = (35, 112, false, "Jolt"),

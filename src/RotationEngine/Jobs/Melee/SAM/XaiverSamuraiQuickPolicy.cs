@@ -58,6 +58,16 @@ public static class XaiverSamuraiQuickPolicy
         if (!setsu) yield return "Yukikaze";
     }
 
+    public static bool InTendoOpener(int level, bool area, long encounterStart, long now, bool actionsEnabled) =>
+        level >= 100 && !area && actionsEnabled && encounterStart >= 0 &&
+        now - encounterStart is >= 0 and <= 36_000;
+
+    public static bool HoldOpeningOgi(bool opening, int completedTendoPairs, bool higanbanaDue,
+        float ogiRemaining, float gcd) =>
+        opening && (completedTendoPairs == 0 || higanbanaDue) &&
+        float.IsFinite(gcd) && gcd is >= 1.8f and <= 3f &&
+        float.IsFinite(ogiRemaining) && ogiRemaining > gcd + .75f;
+
     public const uint RepeatReady = 3852;
     public const uint Tsubame = 4216;
     public const uint TendoSetsugekkaRepeat = 4217;
