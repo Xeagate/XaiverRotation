@@ -63,21 +63,20 @@ public static partial class XaiverRangedRotation
         if (canWeave)
         {
             var pitchReady = ready.Contains(XaiverBardAction.PitchPerfect);
-            // Pitch Perfect at three stacks must take the first legal weave.
-            // Empyreal itself can add a stack, so using it first would waste one.
-            if (pitchReady && repertoire == 3)
-                offGcd = XaiverBardAction.PitchPerfect;
+            // In a legal weave, ready Minuet leads the party burst. Preserve the
+            // normal Pitch Perfect stack/expiry gate rather than spending early.
+            if (maintenance is { PrioritizeSongTransition: true, NextSong: XaiverBardAction.WanderersMinuet } &&
+                ready.Contains(maintenance.NextSong))
+                offGcd = maintenance.NextSong;
             else if (ready.Contains(XaiverBardAction.BattleVoice))
                 offGcd = XaiverBardAction.BattleVoice;
-            else if (maintenance is { PrioritizeSongTransition: true, NextSong: not XaiverBardAction.None } &&
-                     ready.Contains(maintenance.NextSong))
-                offGcd = maintenance.NextSong;
+            else if (pitchReady && (repertoire == 3 ||
+                (repertoire is 1 or 2 &&
+                 (maintenance?.SongRemainingSeconds is > 0 and <= 3 ||
+                  maintenance is { SongRemainingSeconds: > 0, NextSong: XaiverBardAction.MagesBallad }))))
+                offGcd = XaiverBardAction.PitchPerfect;
             else if (ready.Contains(XaiverBardAction.EmpyrealArrow))
                 offGcd = XaiverBardAction.EmpyrealArrow;
-            else if (pitchReady && repertoire is >= 1 and <= 3 &&
-                (maintenance?.SongRemainingSeconds is > 0 and <= 3 ||
-                    maintenance is { SongRemainingSeconds: > 0, NextSong: XaiverBardAction.MagesBallad }))
-                offGcd = XaiverBardAction.PitchPerfect;
             else if (maintenance is { SongRemainingSeconds: not null, NextSong: not XaiverBardAction.None } &&
                      ready.Contains(maintenance.NextSong))
                 offGcd = maintenance.NextSong;

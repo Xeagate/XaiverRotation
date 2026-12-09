@@ -18,10 +18,11 @@ class BardChargePriority(unittest.TestCase):
         rules = (SRC / "RotationEngine/Jobs/PhysicalRanged/BRD/Rotation.cs").read_text()
         priorities = rules.split("var offGcd = XaiverBardAction.None;", 1)[1].split("return new(gcd, offGcd);", 1)[0]
         self.assertIn("if (canWeave)", priorities)
-        self.assertLess(priorities.index("pitchReady && repertoire == 3"),
-                        priorities.index("ready.Contains(XaiverBardAction.BattleVoice)"))
-        self.assertLess(priorities.index("ready.Contains(XaiverBardAction.BattleVoice)"),
-                        priorities.index("ready.Contains(XaiverBardAction.EmpyrealArrow)"))
+        order = ["NextSong: XaiverBardAction.WanderersMinuet",
+                 "ready.Contains(XaiverBardAction.BattleVoice)", "pitchReady && (repertoire == 3",
+                 "ready.Contains(XaiverBardAction.EmpyrealArrow)"]
+        offsets = [priorities.index(marker) for marker in order]
+        self.assertEqual(offsets, sorted(offsets))
         runner = (SRC / "DalamudPlugin/PvE/RangedAutoRotation.cs").read_text()
         preview = (SRC / "DalamudPlugin/PvE/RangedLivePreview.cs").read_text()
         self.assertIn("XaiverWeaveBudget.CanWeave", runner)
