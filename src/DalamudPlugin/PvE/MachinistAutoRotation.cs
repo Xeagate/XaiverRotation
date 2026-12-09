@@ -812,6 +812,11 @@ internal sealed class MachinistAutoRotation : IRotation
         return true;
     }
 
+    // The armed countdown scheduler guards context, readiness, and one send per pull.
+    // Keep all MCH native dispatch behind the existing training and diagnostic gate.
+    internal unsafe bool SubmitCountdownReassemble(ActionManager* manager) =>
+        SubmitAction(manager, ReassembleRow, "Reassemble", NoExplicitTarget);
+
     private unsafe bool TryPrepareTool(ActionManager* manager, int level, long now, float untilNextGcd, bool avoidOvercapOnly)
     {
         var row = GetReadyAction(manager, "Reassemble", "Reassemble", NoExplicitTarget, level >= 84, ReassembleRow);
