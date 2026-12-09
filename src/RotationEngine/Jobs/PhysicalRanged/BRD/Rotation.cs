@@ -39,7 +39,7 @@ public static partial class XaiverRangedRotation
                          (maintenance?.PoolApexForBattleVoice != true &&
                              (burstWindow || maintenance?.MidcycleApexWindow == true)))))
                 gcd = XaiverBardAction.ApexArrow;
-            else if (!areaMode && NeedsIronJawsBeforeFlexibleProcs(ready, maintenance))
+            else if (!areaMode && (NeedsIronJawsInPartyBurst(ready, maintenance) || NeedsIronJawsBeforeFlexibleProcs(ready, maintenance)))
                 gcd = XaiverBardAction.IronJaws;
             else if (ready.Contains(XaiverBardAction.RadiantEncore) &&
                      ready.Contains(XaiverBardAction.ResonantArrow) &&
@@ -63,9 +63,13 @@ public static partial class XaiverRangedRotation
         if (canWeave)
         {
             var pitchReady = ready.Contains(XaiverBardAction.PitchPerfect);
-            // Empyreal's fixed 15s recast must not drift behind flexible weaves,
-            // including a song handoff, a party buff, or an already-capped charge.
-            if (ready.Contains(XaiverBardAction.EmpyrealArrow))
+            // Pitch Perfect at three stacks must take the first legal weave.
+            // Empyreal itself can add a stack, so using it first would waste one.
+            if (pitchReady && repertoire == 3)
+                offGcd = XaiverBardAction.PitchPerfect;
+            else if (ready.Contains(XaiverBardAction.BattleVoice))
+                offGcd = XaiverBardAction.BattleVoice;
+            else if (ready.Contains(XaiverBardAction.EmpyrealArrow))
                 offGcd = XaiverBardAction.EmpyrealArrow;
             else if (pitchReady && repertoire is >= 1 and <= 3 &&
                 (maintenance?.SongRemainingSeconds is > 0 and <= 3 ||
@@ -76,18 +80,14 @@ public static partial class XaiverRangedRotation
                 offGcd = maintenance.NextSong;
             // Battle Voice anchors party burst. Use Finale in a subsequent legal weave,
             // but don't spend it early during a known short wait for Voice.
-            else if (ready.Contains(XaiverBardAction.BattleVoice))
-                offGcd = XaiverBardAction.BattleVoice;
             else if (ready.Contains(XaiverBardAction.RadiantFinale) && maintenance?.HoldFinaleForBattleVoice != true)
                 offGcd = XaiverBardAction.RadiantFinale;
             else if (ready.Contains(XaiverBardAction.RagingStrikes))
                 offGcd = XaiverBardAction.RagingStrikes;
             else if (ready.Contains(XaiverBardAction.Barrage) &&
-                !(maintenance?.ClearHawksEye == true && (maintenance.HawkSpenderAfterRecast ||
-                    SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc) != XaiverBardAction.None)))
+                maintenance?.HawkSpenderAfterRecast != true &&
+                SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc) == XaiverBardAction.None)
                 offGcd = XaiverBardAction.Barrage;
-            else if (pitchReady && repertoire == 3)
-                offGcd = XaiverBardAction.PitchPerfect;
             if (offGcd == XaiverBardAction.None)
             {
                 var charge = SelectMode(ready, areaMode, XaiverBardAction.AreaCharge, XaiverBardAction.SingleCharge);
@@ -106,6 +106,11 @@ public static partial class XaiverRangedRotation
     private static bool ShouldRescueEncore(XaiverBardMaintenance? state) =>
         state is { GcdSeconds: > 0 and <= 4, EncoreSeconds: > 0, ResonantSeconds: > 0 } &&
         state.EncoreSeconds <= state.GcdSeconds + .2 && state.ResonantSeconds > state.GcdSeconds + .2;
+
+    private static bool NeedsIronJawsInPartyBurst(IReadOnlySet<XaiverBardAction> ready, XaiverBardMaintenance? state) =>
+        state is { RefreshDotsInBattleVoice: true, TargetWillLiveForDots: true,
+            OwnPoisonSeconds: > 0, OwnWindSeconds: > 0 } &&
+        ready.Contains(XaiverBardAction.IronJaws);
 
     private static bool NeedsIronJawsBeforeFlexibleProcs(IReadOnlySet<XaiverBardAction> ready, XaiverBardMaintenance? state)
     {
@@ -131,7 +136,7 @@ public static partial class XaiverRangedRotation
             return XaiverBardAction.WindBite;
         if (poison == 0 && ready.Contains(XaiverBardAction.PoisonBite))
             return XaiverBardAction.PoisonBite;
-        if (poison > 0 && wind > 0 && Math.Min(poison, wind) <= refreshSeconds &&
+        if (poison > 0 && wind > 0 && Math.Min(poison, wind) <= 5 &&
             ready.Contains(XaiverBardAction.IronJaws))
             return XaiverBardAction.IronJaws;
         if (wind <= refreshSeconds && ready.Contains(XaiverBardAction.WindBite))

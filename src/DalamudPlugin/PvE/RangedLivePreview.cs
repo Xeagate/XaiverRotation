@@ -23,6 +23,14 @@ internal sealed class RangedLivePreview
 
     private readonly Dictionary<uint, Dictionary<string, uint>> catalogs = new();
     private long refreshAt;
+    private long bardVoiceEndAt;
+    private bool bardDotsRefreshedInVoice;
+
+    internal void ObserveAccepted(Candidate action, long now)
+    {
+        if (action.Name == "Iron Jaws" && now < bardVoiceEndAt)
+            bardDotsRefreshedInVoice = true;
+    }
 
     internal readonly record struct Candidate(uint Row, ulong Target, string Name, bool Charged);
     internal Candidate? GcdAction { get; set; }
@@ -169,12 +177,26 @@ internal sealed class RangedLivePreview
         var nextSong = automatic
             ? XaiverRangedAutoPolicy.SongTransition(gauge.Song.ToString(), gauge.LastSong.ToString(), seconds, ready,
                 Plugin.BardSongDurations, allowDefaultCatchup: options.Has(XaiverBardQuickOption.AlignMinuet) &&
-                    Plugin.TimelinePlayback.SongOverride is null)
+                    Plugin.TimelinePlayback.SongOverride is null, orderIndex: Plugin.BardSongOrder)
             : XaiverBardAction.None;
         // HP is an explicit preview heuristic, not an estimate of encounter lifetime.
         var allowDots = automatic && enemy.MaxHp != 0 && (double)enemy.CurrentHp / enemy.MaxHp >= 0.3 &&
             rowsHaveBothBites();
-        var voiceActive = HasOwnStatus(141);
+        var voiceSeconds = SelfSeconds(141);
+        var voiceActive = voiceSeconds is > 0;
+        var observedAt = Environment.TickCount64;
+        if (automatic && !Plugin.IsTeachingProbe)
+        {
+            if (voiceSeconds is > 0)
+            {
+                var end = observedAt + (long)(voiceSeconds.Value * 1000);
+                if (end > bardVoiceEndAt + 1_000)
+                    bardDotsRefreshedInVoice = false;
+                bardVoiceEndAt = Math.Max(bardVoiceEndAt, end);
+            }
+            else if (observedAt >= bardVoiceEndAt)
+                bardDotsRefreshedInVoice = false;
+        }
         var voiceReady = ready.Contains(XaiverBardAction.BattleVoice);
         var voiceDue = automatic && !voiceActive &&
             (voiceReady || CoolingReadyWithin(manager, actions, "Battle Voice", 15));
@@ -194,7 +216,8 @@ internal sealed class RangedLivePreview
                 SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak),
                 HoldFinaleForBattleVoice: voiceDue,
                 PoolApexForBattleVoice: voiceDue,
-                HawkSpenderAfterRecast: automatic && weave && options.Has(XaiverBardQuickOption.ClearHawksEye) &&
+                RefreshDotsInBattleVoice: automatic && voiceActive && !bardDotsRefreshedInVoice,
+                HawkSpenderAfterRecast: automatic && weave &&
                     HasOwnStatus(3861) && (CanClearHawkAfterRecast("Straight Shot", "Refulgent Arrow") ||
                         area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite"))));
         var utility = automatic && weave ? FindBardUtility() : null;

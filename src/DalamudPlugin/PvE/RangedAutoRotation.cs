@@ -158,7 +158,9 @@ internal sealed class RangedAutoRotation : IRotation
             weavesUsed = 0;
             acceptedShortDanceCycle = XaiverRangedAutoPolicy.IsDancerShortDanceCycle(action.Row);
         }
-        Plugin.Trace.Accepted(action.Row, action.Name, Environment.TickCount64);
+        var acceptedAt = Environment.TickCount64;
+        if (!weave) policy.ObserveAccepted(action, acceptedAt);
+        Plugin.Trace.Accepted(action.Row, action.Name, acceptedAt);
         Status = $"已送出：{UiZhTw.Label(action.Name)}";
         return true;
     }
