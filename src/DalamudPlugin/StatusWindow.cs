@@ -37,6 +37,7 @@ internal sealed class StatusWindow : Window
         GameStatusPage, ShortcutsPage, DiagnosticsPage, AppearancePage,
     ];
     private const string SolverTab = "職業循環求解器";
+    private const string AbilityWeaveLabel = "能力技（插技／oGCD）";
     private enum SolverSection { Pve, PvpPractice, PvpReference }
     private SolverSection solverSection;
     private bool focusSolverTab;
@@ -757,7 +758,7 @@ internal sealed class StatusWindow : Window
             return;
         }
 
-        ImGui.TextWrapped("以下量譜、技能狀態與隊伍血量均為離線模擬，不會向遊戲送出任何操作。");
+        ImGui.TextWrapped("以下量譜、技能狀態與隊伍血量均為離線模擬，不會向遊戲送出任何操作。能力技的建議列在插技（oGCD），不佔公共冷卻。");
         ImGui.Checkbox("戰鬥中", ref roleCombat);
         ImGui.SameLine();
         ImGui.Checkbox("敵方目標", ref roleTarget);
@@ -767,7 +768,7 @@ internal sealed class StatusWindow : Window
         ImGui.SameLine();
         ImGui.Checkbox("公共冷卻已就緒", ref roleGcd);
         ImGui.SameLine();
-        ImGui.Checkbox("可插技", ref roleWeave);
+        ImGui.Checkbox("可插技（能力技）", ref roleWeave);
         ImGui.Checkbox("使用範例技能就緒狀態", ref roleReady);
         if (job.Role == "Healer")
             ImGui.Checkbox("有一名隊員需要治療", ref roleNeedsHealing);
@@ -779,7 +780,7 @@ internal sealed class StatusWindow : Window
                     roleNeedsHealing, roleResource));
             ImGui.TextWrapped(plan.Scenario);
             ImGui.BulletText($"公共冷卻（GCD）：{UiZhTw.Label(plan.Gcd)}");
-            ImGui.BulletText($"插技（oGCD）：{UiZhTw.Label(plan.OffGcd)}");
+            ImGui.BulletText($"{AbilityWeaveLabel}：{UiZhTw.Label(plan.OffGcd)}");
         }
         catch (System.ArgumentOutOfRangeException)
         {
@@ -841,7 +842,7 @@ internal sealed class StatusWindow : Window
         ImGui.SliderInt("目標數", ref targets, 1, 20);
         ImGui.SliderInt("熱量", ref heat, 0, 100);
         ImGui.SliderInt("電量", ref battery, 0, 100);
-        ImGui.SliderInt("可插技數", ref slots, 0, 2);
+        ImGui.SliderInt("可插技數（能力技）", ref slots, 0, 2);
         ImGui.Checkbox("已過熱", ref overheat);
         ImGui.Checkbox("爆發窗口", ref burst);
         ImGui.Checkbox("鑽頭已就緒", ref drill);
@@ -867,7 +868,10 @@ internal sealed class StatusWindow : Window
             ImGui.TextWrapped($"循環： {preview.Rotation} ({preview.Job})");
             ImGui.TextWrapped($"整備目標： {UiZhTw.Label(preview.PreparedTool.ToString())}");
             foreach (var decision in preview.Decisions)
-                ImGui.TextWrapped($"{UiZhTw.Label(decision.Lane.ToString())}：{UiZhTw.Label(decision.Intent.ToString())}｜{UiZhTw.Label(decision.Reason)}");
+            {
+                var lane = decision.Lane.ToString();
+                ImGui.TextWrapped($"{(lane == "OffGcd" ? AbilityWeaveLabel : UiZhTw.Label(lane))}：{UiZhTw.Label(decision.Intent.ToString())}｜{UiZhTw.Label(decision.Reason)}");
+            }
         }
 
         ImGui.Spacing();

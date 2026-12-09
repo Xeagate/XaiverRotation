@@ -21,6 +21,10 @@ internal static class XaiverRoleLabTests
                 var p = XaiverRoleLab.EvaluateJob(job.Row, basic with { Area = area });
                 if (p.Gcd == "None" && p.OffGcd == "None")
                     throw new Exception("Default lab fixture yielded no suggestion for " + job.Code);
+                var noWeave = XaiverRoleLab.EvaluateJob(job.Row, basic with { Area = area, CanWeave = false });
+                var weaveOnly = XaiverRoleLab.EvaluateJob(job.Row, basic with { Area = area, GcdReady = false });
+                if (noWeave.OffGcd != "None" || weaveOnly.Gcd != "None")
+                    throw new Exception("Ability and weaponskill lanes must independently respect their readiness for " + job.Code);
             }
             foreach (var off in new[] { basic with { InCombat = false }, basic with { SampleReadiness = false },
                          basic with { GcdReady = false, CanWeave = false } })
