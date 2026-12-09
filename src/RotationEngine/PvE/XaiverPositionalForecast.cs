@@ -38,6 +38,9 @@ public static class XaiverPositionalForecast
     // Chaotic Spring is an upgrade of the Chaos Thrust hotbar root.
     public static uint DragoonPositionalParentRow(uint row) => row == 25772 ? 88u : row;
 
+    public static bool IsExactDragoonPositional(uint expected, uint adjusted, bool nativeReady) =>
+        expected is 88 or 25772 or 3554 or 3556 && adjusted == expected && nativeReady;
+
     public static uint NinjaRearPositionalRow(string? skill) => skill switch
     {
         "Trick Attack" => 2258,
