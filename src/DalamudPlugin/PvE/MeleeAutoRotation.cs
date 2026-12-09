@@ -958,6 +958,20 @@ internal sealed class MeleeAutoRotation : IRotation
                     Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(verifiedDragoonRow), verifiedDragoonRow)
                     ? new ActionChoice(verifiedDragoonRow, enemy, verifiedDragoonName) : default;
 
+                // The manual teaching probe must not fall through to a new
+                // combo while the current positional or finisher is settling.
+                // Live skill selection and weave order are unchanged.
+                if (Plugin.IsTeachingProbe && XaiverTeachingForecast.Active && gcd &&
+                    !verifiedDragoon.IsValid && !dragoonFinisher.IsValid &&
+                    (expectedDrakesbane || XaiverPositionalForecast.DragoonCurrentPositional(actor.Level,
+                        Prev("Spiral Blow") ? "Spiral Blow" : Prev("Disembowel") ? "Disembowel" :
+                        Prev("Chaos Thrust", "Chaotic Spring") ? "Chaotic Spring" :
+                        Prev("Full Thrust", "Heavens' Thrust") ? "Heavens' Thrust" : null,
+                        lastDragoonStep) is { } expectedPosition && Enabled(expectedPosition) ||
+                        (DragoonOption(XaiverMeleeQuickOption.Drakesbane) && Enabled("Drakesbane") &&
+                            Prev("Fang and Claw", "Wheeling Thrust"))))
+                    return;
+
                 if (gcd && expectedDrakesbane && !dragoonFinisher.IsValid && !verifiedDragoon.IsValid &&
                     XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId)))
