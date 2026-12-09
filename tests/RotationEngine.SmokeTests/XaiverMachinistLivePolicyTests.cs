@@ -6,6 +6,14 @@ internal static class XaiverMachinistLivePolicyTests
 {
     public static void Run()
     {
+        if (XaiverMachinistLivePolicy.CadenceGate(true, true, .5f, false) != XaiverDecisionReason.ClientBusy ||
+            XaiverMachinistLivePolicy.CadenceGate(false, true, .5f, false) != XaiverDecisionReason.NativeConfirmation ||
+            XaiverMachinistLivePolicy.CadenceGate(false, false, .5f, false) != XaiverDecisionReason.AnimationLock ||
+            XaiverMachinistLivePolicy.CadenceGate(false, false, float.NaN, true) != XaiverDecisionReason.HostUnavailable ||
+            XaiverMachinistLivePolicy.CadenceGate(false, false, .5f, true) != null ||
+            XaiverMachinistLivePolicy.CadenceGate(false, false, 0, false) != null)
+            throw new Exception("MCH cadence diagnostics must distinguish queue, action acknowledgement, lock and clear.");
+
         static bool Prepare(long? remaining, int level = 100, bool area = false, bool fighting = false,
             bool accepted = false, bool hasBuff = false) =>
             XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(remaining, level, area, fighting, accepted, hasBuff);
