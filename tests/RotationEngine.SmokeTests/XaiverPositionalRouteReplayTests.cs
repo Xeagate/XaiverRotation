@@ -59,6 +59,25 @@ internal static class XaiverPositionalRouteReplayTests
             XaiverPositionalForecast.DragoonUpcomingPositional(100, "Drakesbane", null, false) is not null)
             throw new Exception("Dragoon forecast must not guess an AoE, synced, or unobserved route.");
 
+        var rearAfterFlank = XaiverPositionalForecast.DragoonUpcomingPositional(100, "Fang and Claw", null, false);
+        var flankAfterRear = XaiverPositionalForecast.DragoonUpcomingPositional(100, "Wheeling Thrust", null, false);
+        if (XaiverPositionalForecast.DragoonMovementApproach(rearAfterFlank, true, false, true) != XaiverPositionalNeed.Rear ||
+            XaiverPositionalForecast.DragoonMovementApproach(flankAfterRear, true, false, true) != XaiverPositionalNeed.Flank ||
+            XaiverPositionalForecast.DragoonMovementApproach(flankAfterRear, false, false, true) != XaiverPositionalNeed.None ||
+            XaiverPositionalForecast.DragoonMovementApproach(flankAfterRear, true, true, true) != XaiverPositionalNeed.None ||
+            XaiverPositionalForecast.DragoonMovementApproach(rearAfterFlank, true, false, false) != XaiverPositionalNeed.None ||
+            XaiverPositionalForecast.DragoonMovementApproach("Drakesbane", true, false, true) != XaiverPositionalNeed.None)
+            throw new Exception("Dragon AI approach should match the next positional during neutral links, only for a permitted single-target route.");
+
+        if (XaiverHotbarTeachingPolicy.CanShowDragoonFallback(75, 100, true, 3556) ||
+            XaiverHotbarTeachingPolicy.CanShowDragoonFallback(16479, 100, true, 25771) ||
+            XaiverHotbarTeachingPolicy.CanShowDragoonFallback(86, 100, true, 7397) ||
+            !XaiverHotbarTeachingPolicy.CanShowDragoonFallback(36952, 100, true, 3556) ||
+            !XaiverHotbarTeachingPolicy.CanShowDragoonFallback(16479, 100, true, 36952) ||
+            !XaiverHotbarTeachingPolicy.CanShowDragoonFallback(75, 100, false, 3556) ||
+            !XaiverHotbarTeachingPolicy.CanShowDragoonFallback(75, 50, true, 84))
+            throw new Exception("Dragoon teaching must show valid fallbacks between live frames without guessing a combo reset.");
+
         var scope = new XaiverPositionalRouteScope(10, 20, 30);
         var route = new[] { Vector3.UnitX, Vector3.UnitX + Vector3.UnitZ };
         XaiverPositionalRouteProgress New() => new(scope, Vector3.Zero, route, 100);
