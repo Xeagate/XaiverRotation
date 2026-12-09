@@ -142,6 +142,13 @@ internal sealed class XaiverBossModEncounterPanel
             return;
         }
 
+        if (!Plugin.Condition[ConditionFlag.InCombat])
+        {
+            Reset();
+            ImGui.TextDisabled("尚未進入戰鬥，不保留上一場的模組倒數。");
+            return;
+        }
+
         var now = Environment.TickCount64;
         Sample(Plugin.ClientState.TerritoryType, now);
         if (active != true)

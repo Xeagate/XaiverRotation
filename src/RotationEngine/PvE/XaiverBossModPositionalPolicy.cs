@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Globalization;
 
 namespace XaiverRotation.Engine;
 
@@ -58,6 +59,19 @@ public static class XaiverBossModPositionalPolicy
 
     public static bool UseTrueNorthFallback(bool optedIn, bool wrongSide, bool stillWaiting, bool available) =>
         optedIn && wrongSide && !stillWaiting && available;
+
+    // BMR serializes numbers in its current culture and may omit trailing zeros.
+    // Require an observed value; an IPC acknowledgment alone is not enough.
+    public static bool SettingsMatch(string? expected, string? observed, CultureInfo culture)
+    {
+        if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(observed)) return false;
+        if (bool.TryParse(expected, out var wanted) && bool.TryParse(observed, out var actual))
+            return wanted == actual;
+        if (double.TryParse(expected, NumberStyles.Float, culture, out var value) &&
+            double.TryParse(observed, NumberStyles.Float, culture, out var read))
+            return double.IsFinite(value) && double.IsFinite(read) && Math.Abs(value - read) < 0.00001;
+        return string.Equals(expected.Trim(), observed.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
 
     // Do not overwrite an existing preference. After acquiring neutral, only edit while the
     // externally observed value is still our last write.

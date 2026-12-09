@@ -17,6 +17,7 @@ XaiverOffensiveAoeTests.Run();
 XaiverJobCombatOptionsTests.Run();
 XaiverSystemOptionsTests.Run();
 XaiverPresentationOptionsTests.Run();
+XaiverBossModSettingsReadbackTests.Run();
 XaiverNextHudAndPostCombatTests.Run();
 XaiverMachinistPlannerTests.Run();
 XaiverStatusDurationTests.Run();
