@@ -185,6 +185,11 @@ public static class XaiverMachinistLivePolicy
     public static bool CanUseFullMetal(int level, bool fullMetalReady, bool overheated, bool reassembled = false) =>
         level >= 100 && fullMetalReady && !overheated && !reassembled;
 
+    public static bool CanPrepareCountdownReassemble(long? remainingMilliseconds, int level, bool areaMode,
+        bool inCombat, bool alreadyPrepared, bool hasReassemble) =>
+        level >= 100 && !areaMode && !inCombat && !alreadyPrepared && !hasReassemble &&
+        remainingMilliseconds is > 0 and <= 4500;
+
     public static bool CanPrepareTool(int level, bool overheated, bool reassembled, bool pending, bool toolReady) =>
         level >= 10 && !overheated && !reassembled && !pending && toolReady;
 
