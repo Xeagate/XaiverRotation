@@ -36,7 +36,7 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         self.assertIn("GetAdjustedActionId(XaiverPositionalForecast.DragoonPositionalParentRow(exact))", reader)
         self.assertIn("!checkRecast && forPosition && XaiverPositionalForecast.IsDragoonClawOrWheel(exact)", reader)
         self.assertIn("canPreview || manager->GetActionStatus", reader)
-        self.assertIn("ReadVerifiedDragoonPositional(actor, target, out var row, forPosition: true)", native)
+        self.assertIn("ReadVerifiedDragoonPositional(actor, target, out _, forPosition: true)", native)
         melee = (PVE / "MeleeAutoRotation.cs").read_text()
         self.assertIn("committedDragoonStep, forPosition: true", melee)
         self.assertIn("lastDragoonStep, checkRecast: gcd", melee)
