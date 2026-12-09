@@ -105,7 +105,7 @@ internal static class XaiverRangedAutoPolicyTests
             if (clock != phaseDeadline || clock != (cycle + 1) * 120)
                 throw new Exception("Default Bard loop drifted after two delayed intermediate weaves.");
         }
-        if (XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 15.01,
+        if (XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 19.01,
                 all, defaultPlan, allowDefaultCatchup: true) != XaiverBardAction.None ||
             XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 13,
                 all, custom, allowDefaultCatchup: true) != XaiverBardAction.None)
@@ -121,6 +121,9 @@ internal static class XaiverRangedAutoPolicyTests
             XaiverRangedAutoPolicy.IsBardMidcycleApexWindow("MagesBallad", 17.9, 100, false) ||
             XaiverRangedAutoPolicy.IsBardMidcycleApexWindow("ArmysPaeon", 20, 100, false))
             throw new Exception("Mid-cycle Apex needs the actual Ballad window, Blast access and no imminent party burst.");
+        if (XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 17,
+                all, defaultPlan, allowDefaultCatchup: true) != XaiverBardAction.WanderersMinuet)
+            throw new InvalidOperationException("Default Paeon should absorb up to eight seconds of observed Minuet drift.");
         var fallback = new HashSet<XaiverBardAction> { XaiverBardAction.ArmysPaeon };
         if (XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 1, fallback) != XaiverBardAction.None ||
             XaiverRangedAutoPolicy.SongTransition("None", "WanderersMinuetLastPlayed", 0, fallback) != XaiverBardAction.ArmysPaeon)
