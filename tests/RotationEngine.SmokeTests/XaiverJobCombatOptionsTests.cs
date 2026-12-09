@@ -8,6 +8,12 @@ internal static class XaiverJobCombatOptionsTests
     {
         const XaiverJobCombatOption all = XaiverJobCombatOption.HoldBurst |
             XaiverJobCombatOption.AllowInterrupt | XaiverJobCombatOption.AllowSelfProtection;
+        const XaiverJobCombatOption utilities = XaiverJobCombatOption.AllowInterrupt | XaiverJobCombatOption.AllowSelfProtection;
+        Check(XaiverJobCombatOptions.SetBurstEnabled(34, utilities, false) == all &&
+            XaiverJobCombatOptions.SetBurstEnabled(23, all, true) == utilities &&
+            XaiverJobCombatOptions.SetBurstEnabled(34, all, false) == all &&
+            XaiverJobCombatOptions.SetBurstEnabled(19, utilities, false) == utilities,
+            "Explicit 120s burst macros must be idempotent, preserve other options, and ignore unsupported jobs.");
         var expectedBurstRows = new Dictionary<uint, uint[]>
         {
             [19] = [], [21] = [], [32] = [16472], [37] = [],
