@@ -214,6 +214,7 @@ internal sealed class RangedLivePreview
                 GcdSeconds: GcdPeriodSeconds(),
                 ClearHawksEye: options.Has(XaiverBardQuickOption.ClearHawksEye) && HasOwnStatus(3861),
                 SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak),
+                PrioritizeSongTransition: automatic && nextSong == XaiverBardAction.WanderersMinuet,
                 HoldFinaleForBattleVoice: voiceDue,
                 PoolApexForBattleVoice: voiceDue,
                 RefreshDotsInBattleVoice: automatic && voiceActive && !bardDotsRefreshedInVoice,

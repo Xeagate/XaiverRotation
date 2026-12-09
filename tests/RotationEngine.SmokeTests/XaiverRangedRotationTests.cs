@@ -25,6 +25,21 @@ internal static class XaiverRangedRotationTests
                 XaiverBardAction.ApexArrow, XaiverBardAction.RadiantFinale))
             throw new InvalidOperationException("Bard should release Finale and Apex in the confirmed window.");
 
+        var minuetWeaves = new HashSet<XaiverBardAction> { XaiverBardAction.EmpyrealArrow, XaiverBardAction.WanderersMinuet };
+        var minuetDue = new XaiverBardMaintenance(SongRemainingSeconds: 17,
+            NextSong: XaiverBardAction.WanderersMinuet, PrioritizeSongTransition: true);
+        XaiverBardAction MinuetWeave(bool safe, int stacks = 0, XaiverBardMaintenance? state = null) =>
+            XaiverRangedRotation.EvaluateBard(true, true, false, false, safe, false, 0, stacks, false,
+                minuetWeaves, state ?? minuetDue).OffGcd;
+        if (MinuetWeave(true) != XaiverBardAction.WanderersMinuet ||
+            MinuetWeave(false) != XaiverBardAction.None ||
+            MinuetWeave(true, state: minuetDue with { PrioritizeSongTransition = false }) != XaiverBardAction.EmpyrealArrow)
+            throw new InvalidOperationException("Default Minuet handoff should win the next safe flexible weave only.");
+        minuetWeaves.Add(XaiverBardAction.BattleVoice);
+        minuetWeaves.Add(XaiverBardAction.PitchPerfect);
+        if (MinuetWeave(true) != XaiverBardAction.BattleVoice ||
+            MinuetWeave(true, stacks: 3) != XaiverBardAction.PitchPerfect)
+            throw new InvalidOperationException("Minuet handoff must not displace Voice and capped Pitch Perfect.");
         var quickReady = new HashSet<XaiverBardAction>
         {
             XaiverBardAction.WindBite, XaiverBardAction.SingleProc, XaiverBardAction.SingleCharge

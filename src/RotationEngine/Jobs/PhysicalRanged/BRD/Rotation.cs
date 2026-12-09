@@ -69,6 +69,9 @@ public static partial class XaiverRangedRotation
                 offGcd = XaiverBardAction.PitchPerfect;
             else if (ready.Contains(XaiverBardAction.BattleVoice))
                 offGcd = XaiverBardAction.BattleVoice;
+            else if (maintenance is { PrioritizeSongTransition: true, NextSong: not XaiverBardAction.None } &&
+                     ready.Contains(maintenance.NextSong))
+                offGcd = maintenance.NextSong;
             else if (ready.Contains(XaiverBardAction.EmpyrealArrow))
                 offGcd = XaiverBardAction.EmpyrealArrow;
             else if (pitchReady && repertoire is >= 1 and <= 3 &&
