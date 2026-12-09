@@ -224,3 +224,4 @@ DmuGravitationalWaveReplay.Run();
 DmuElementalReplay.Run();
 DmuRaidwideReplay.Run();
 DmuGravenImageReplay.Run();
+DmuPhase2GateReplay.Run();
