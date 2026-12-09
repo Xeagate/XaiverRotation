@@ -402,3 +402,45 @@ public struct XaiverMachinistDoubleBurst
         nativeReady && Confirmed == 1 &&
         XaiverBurstWindow.DamageSlots(SecondsLeft(now), gcdRemaining, 1.5f) >= 4;
 }
+
+
+/// <summary>Tracks one observed party countdown without counting manual preparation as an automatic send.</summary>
+public sealed class XaiverMachinistCountdownState
+{
+    private long? previous;
+    private int? observedCharges;
+    public bool Consumed { get; private set; }
+    public bool AutoSubmitted { get; private set; }
+
+    // A positive countdown jump can be a fresh pull even without an idle sample.
+    // An existing cooldown is not proof of a manual cast during this attempt.
+    public bool Observe(long? remaining, int? charges, bool buffPresent)
+    {
+        if (remaining is not (> 0))
+        {
+            var ended = previous.HasValue;
+            Reset();
+            return ended;
+        }
+        var restarted = previous is { } prior && remaining.Value > prior + 750;
+        if (restarted) Reset();
+        previous = remaining;
+        if (charges is >= 0 and <= 2)
+        {
+            if (observedCharges.HasValue && charges.Value < observedCharges.Value)
+                Consumed = true;
+            observedCharges = charges;
+        }
+        if (buffPresent) Consumed = true;
+        return restarted;
+    }
+
+    public void MarkSubmitted() => Consumed = AutoSubmitted = true;
+
+    public void Reset()
+    {
+        previous = null;
+        observedCharges = null;
+        Consumed = AutoSubmitted = false;
+    }
+}
