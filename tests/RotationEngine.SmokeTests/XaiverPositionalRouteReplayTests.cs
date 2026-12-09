@@ -21,6 +21,21 @@ internal static class XaiverPositionalRouteReplayTests
             XaiverPositionalForecast.DragoonPositionalParentRow(3556) != 3556)
             throw new Exception("Readiness and movement use identical Dragoon root and upgrade preferences.");
 
+        // Replay both alternating single-target lanes, including the neutral
+        // follow-up: a Drakesbane morph must never inherit a side or rear hint.
+        var previous = new[] { "Heavens' Thrust", "Fang and Claw", "Chaotic Spring", "Wheeling Thrust", "Heavens' Thrust" };
+        uint[] rows = [3554, 0, 3556, 0, 3554];
+        XaiverPositionalNeed[] needs = [XaiverPositionalNeed.Flank, XaiverPositionalNeed.None,
+            XaiverPositionalNeed.Rear, XaiverPositionalNeed.None, XaiverPositionalNeed.Flank];
+        for (var i = 0; i < previous.Length; i++)
+        {
+            var next = XaiverPositionalForecast.DragoonCurrentPositional(100, previous[i], null);
+            var row = XaiverPositionalForecast.DragoonPositionalRow(next);
+            if (row != rows[i] || XaiverPositional.ForAction(next) != needs[i] ||
+                XaiverPositionalForecast.IsDragoonClawOrWheel(row) != (row != 0))
+                throw new Exception("Dragoon native lane must switch flank/rear and clear on the non-positional step.");
+        }
+
         var scope = new XaiverPositionalRouteScope(10, 20, 30);
         var route = new[] { Vector3.UnitX, Vector3.UnitX + Vector3.UnitZ };
         XaiverPositionalRouteProgress New() => new(scope, Vector3.Zero, route, 100);
