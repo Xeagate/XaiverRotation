@@ -67,6 +67,8 @@ public static partial class XaiverRangedRotation
             // Empyreal itself can add a stack, so using it first would waste one.
             if (pitchReady && repertoire == 3)
                 offGcd = XaiverBardAction.PitchPerfect;
+            else if (ready.Contains(XaiverBardAction.BattleVoice))
+                offGcd = XaiverBardAction.BattleVoice;
             else if (ready.Contains(XaiverBardAction.EmpyrealArrow))
                 offGcd = XaiverBardAction.EmpyrealArrow;
             else if (pitchReady && repertoire is >= 1 and <= 3 &&
@@ -78,8 +80,6 @@ public static partial class XaiverRangedRotation
                 offGcd = maintenance.NextSong;
             // Battle Voice anchors party burst. Use Finale in a subsequent legal weave,
             // but don't spend it early during a known short wait for Voice.
-            else if (ready.Contains(XaiverBardAction.BattleVoice))
-                offGcd = XaiverBardAction.BattleVoice;
             else if (ready.Contains(XaiverBardAction.RadiantFinale) && maintenance?.HoldFinaleForBattleVoice != true)
                 offGcd = XaiverBardAction.RadiantFinale;
             else if (ready.Contains(XaiverBardAction.RagingStrikes))

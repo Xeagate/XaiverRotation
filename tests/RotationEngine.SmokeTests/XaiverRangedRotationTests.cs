@@ -267,6 +267,7 @@ internal static class XaiverRangedRotationTests
             overlappingBardWeaves.Remove(action);
         }
         overlappingBardWeaves.UnionWith(orderedBurst);
+        overlappingBardWeaves.Remove(XaiverBardAction.BattleVoice);
         if (ChooseBardWeave(songState with { SongRemainingSeconds = 1 }) != XaiverBardAction.PitchPerfect)
             throw new Exception("Bard must save an expiring Pitch Perfect stack before a song drops.");
         overlappingBardWeaves.Add(XaiverBardAction.WanderersMinuet);
@@ -289,10 +290,13 @@ internal static class XaiverRangedRotationTests
             XaiverBardAction.BattleVoice, XaiverBardAction.MagesBallad, XaiverBardAction.SingleCharge });
         var contest = songState with { NextSong = XaiverBardAction.MagesBallad, SongRemainingSeconds = 1,
             SharedChargeCappingSoon = true };
-        if (ChooseBardWeave(contest) != XaiverBardAction.EmpyrealArrow ||
+        if (ChooseBardWeave(contest) != XaiverBardAction.BattleVoice ||
             ChooseBardWeave(contest, repertoire: 3) != XaiverBardAction.PitchPerfect ||
             ChooseBardWeave(contest, canWeave: false, repertoire: 3) != XaiverBardAction.None)
-            throw new Exception("Ready Empyreal wins below three stacks; capped Pitch Perfect never bypasses the weave gate.");
+            throw new Exception("Battle Voice must take the first safe weave unless Repertoire is capped.");
+        overlappingBardWeaves.Remove(XaiverBardAction.BattleVoice);
+        if (ChooseBardWeave(contest) != XaiverBardAction.EmpyrealArrow)
+            throw new Exception("With Battle Voice unavailable, keep Empyreal ahead of lower priority weaves.");
         overlappingBardWeaves.Remove(XaiverBardAction.EmpyrealArrow);
         if (ChooseBardWeave(contest with { SongRemainingSeconds = 10 }) != XaiverBardAction.PitchPerfect)
             throw new Exception("Pitch Perfect must finish before a custom early Minuet handoff.");
