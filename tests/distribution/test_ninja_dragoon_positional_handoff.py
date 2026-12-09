@@ -26,7 +26,7 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         recover = plugin.split("if (sameTarget && job == 22", 1)[1].split("var facing =", 1)[0]
         dragoon = recover.split("// As with DRG", 1)[0]
         self.assertIn("!verified", dragoon)
-        self.assertIn("ReadVerifiedDragoonPositional(actor, target, out var comboRow)", dragoon)
+        self.assertIn("ReadVerifiedDragoonPositional(actor, target, out var comboRow, forPosition: true)", dragoon)
         self.assertIn("AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow)", dragoon)
         self.assertNotIn("HasEffectivePositionalAreaRoute", dragoon)
         native = (PVE / "XaiverManualPositionalPreview.cs").read_text()
@@ -34,3 +34,9 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         self.assertIn("DragoonCurrentPositional(actor.Level, nativePrevious, acceptedPrevious)", reader)
         self.assertIn("GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast)", reader)
         self.assertIn("GetAdjustedActionId(XaiverPositionalForecast.DragoonPositionalParentRow(exact))", reader)
+        self.assertIn("!checkRecast && forPosition && XaiverPositionalForecast.IsDragoonClawOrWheel(exact)", reader)
+        self.assertIn("canPreview || manager->GetActionStatus", reader)
+        self.assertIn("ReadVerifiedDragoonPositional(actor, target, out var row, forPosition: true)", native)
+        melee = (PVE / "MeleeAutoRotation.cs").read_text()
+        self.assertIn("committedDragoonStep, forPosition: true", melee)
+        self.assertIn("lastDragoonStep, checkRecast: gcd", melee)
