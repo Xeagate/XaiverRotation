@@ -71,7 +71,7 @@ public static class XaiverBatteryPlanner
             var deadline = nextWindow - QueenLead;
             var cutoff = Math.Max(0, deadline);
             var untilWindow = nextWindow - at;
-            if (!oddUsed && untilWindow is >= 50 and <= 70 && battery == 90 &&
+            if (!oddUsed && IsOffBurstSpendOpportunity(untilWindow, battery) &&
                 CountUntil(tools, nextGcd, cutoff, nextWindow, a.GcdSeconds, 0) == 100)
             {
                 battery = 0;
@@ -102,7 +102,7 @@ public static class XaiverBatteryPlanner
             var nextCutoff = Math.Max(0, nextWindow - QueenLead);
             // Also visit the beginning of the odd-minute eligibility band
             // without requiring a GCD at that instant.
-            var nextOdd = nextWindow - 70;
+            var nextOdd = nextWindow - 80;
             var nextEvent = Math.Min(nextGcd, nextCutoff);
             if (!oddUsed && nextOdd > at) nextEvent = Math.Min(nextEvent, nextOdd);
             at = nextEvent;
@@ -267,8 +267,14 @@ public static class XaiverBatteryPlanner
     }
 
     public static bool IsOddMinuteQueen(XaiverBurstForecast window, int observedBattery, XaiverBatteryPlan plan) =>
-        observedBattery == 90 && window.Phase == XaiverBurstPhase.Building &&
-        window.SecondsToWindow is >= 50 and <= 70 && plan.CanRebuild;
+        window.Phase == XaiverBurstPhase.Building &&
+        window.SecondsToWindow is float secondsToBurst &&
+        IsOffBurstSpendOpportunity(secondsToBurst, observedBattery) && plan.CanRebuild;
+
+    // Spend off-window only in a bounded band when the observed tools and combo
+    // independently project a return to full. The same gate drives live and replay.
+    private static bool IsOffBurstSpendOpportunity(float secondsToBurst, int battery) =>
+        secondsToBurst is >= 50 and <= 80 && battery is >= 80 and < 100;
 
     public static bool ShouldFillBeforeQueen(XaiverBurstForecast window, int observedBattery) =>
         observedBattery is >= 50 and < 100 &&

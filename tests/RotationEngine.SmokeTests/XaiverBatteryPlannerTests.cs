@@ -13,7 +13,11 @@ internal static class XaiverBatteryPlannerTests
         var unknown = XaiverBatteryPlanner.Forecast(new(null, 2.5f, 0, null, null, null, false, 0, false, 0, 100, 20));
         if (!safe.CanRebuild || safe.FirstOverflow != 10 ||
             !XaiverBatteryPlanner.IsOddMinuteQueen(odd, 90, safe) ||
-            XaiverBatteryPlanner.IsOddMinuteQueen(odd, 80, safe) ||
+            !XaiverBatteryPlanner.IsOddMinuteQueen(odd, 80, safe) ||
+            XaiverBatteryPlanner.IsOddMinuteQueen(odd, 70, safe) ||
+            !XaiverBatteryPlanner.IsOddMinuteQueen(XaiverBurstWindow.Forecast(75, 0), 85, safe) ||
+            XaiverBatteryPlanner.IsOddMinuteQueen(XaiverBurstWindow.Forecast(81, 0), 85, safe) ||
+            XaiverBatteryPlanner.IsOddMinuteQueen(odd, 85, default) ||
             XaiverBatteryPlanner.IsOddMinuteQueen(odd, 90, unsafeShort) ||
             XaiverBatteryPlanner.IsOddMinuteQueen(XaiverBurstWindow.Forecast(37, 0), 90, safe) ||
             unsafeShort.CanRebuild || unsafeShort.FirstOverflow != 20 ||
