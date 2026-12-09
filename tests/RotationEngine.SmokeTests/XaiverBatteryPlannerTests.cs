@@ -29,6 +29,15 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(28, 0), 90) ||
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(10, 0), 100))
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
+        // The optional resource-dump toggle must not empty the gauge on a false or late refill.
+        var lateRefill = XaiverBatteryPlanner.Forecast(new(30, 2.5f, 0, 26, 25, 0, true, 0, false, 0, 90, 0));
+        if (!XaiverBatteryPlanner.AllowsOptionalQueenSpend(60, safe) ||
+            !XaiverBatteryPlanner.AllowsOptionalQueenSpend(90, safe) ||
+            XaiverBatteryPlanner.AllowsOptionalQueenSpend(40, safe) ||
+            XaiverBatteryPlanner.AllowsOptionalQueenSpend(90, lateRefill) ||
+            XaiverBatteryPlanner.AllowsOptionalQueenSpend(90, unknown))
+            throw new Exception("Optional Queen must leave enough forecasted battery to reach 100 before the next setup.");
+
         // Surplus must beat burst alignment in every phase, with or without a refill forecast.
         foreach (float? recast in new float?[] { null, 62, 28, 9, 3, 0 })
         {
