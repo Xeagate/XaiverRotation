@@ -280,6 +280,11 @@ public static class XaiverBatteryPlanner
     private static bool IsOffBurstSpendOpportunity(float secondsToBurst, int battery) =>
         secondsToBurst is >= 50 and <= 80 && battery is >= 80 and < 100;
 
+    // 'Spend Resources' cannot spend a Queen that the observed rotation cannot refill on time.
+    // A confirmed overflow and the special opener are handled by their own priority gates.
+    public static bool AllowsOptionalQueenSpend(int observedBattery, XaiverBatteryPlan plan) =>
+        observedBattery is >= 50 and <= 100 && plan.CanRebuild;
+
     public static bool ShouldFillBeforeQueen(XaiverBurstForecast window, int observedBattery) =>
         observedBattery is >= 50 and < 100 &&
         (window.Phase == XaiverBurstPhase.Ready ||
