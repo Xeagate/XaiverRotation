@@ -328,9 +328,9 @@ public static class XaiverBatteryPlanner
         observedBattery is > 80 and <= 100 && plan.FirstOverflow > 0;
 
     public static bool QueenTakesNextLegalWeave(XaiverBurstForecast window, int observedBattery,
-        XaiverBatteryPlan plan) =>
+        XaiverBatteryPlan plan, bool allowGenericOdd = true) =>
         ShouldSpendBeforeOverflow(observedBattery, plan) ||
-        IsOddMinuteQueen(window, observedBattery, plan) ||
+        (allowGenericOdd && IsOddMinuteQueen(window, observedBattery, plan)) ||
         observedBattery == 100 && (window.Phase is XaiverBurstPhase.Ready or XaiverBurstPhase.Active ||
             window.Phase == XaiverBurstPhase.Preparing && window.SecondsToWindow is > 0 and <= 6);
 }
