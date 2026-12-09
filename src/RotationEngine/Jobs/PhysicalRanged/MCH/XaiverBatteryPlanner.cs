@@ -270,6 +270,34 @@ public static class XaiverBatteryPlanner
             ? time : float.PositiveInfinity;
     }
 
+    // Model the standard odd-minute split, adapted to live recasts and confirmed spends.
+    // No clock (e.g. reconnect without a verified first Wildfire) means no prescribed split.
+    public static int StandardOddCycle(float elapsedSinceFirstWildfire, XaiverBurstForecast window)
+    {
+        if (window.Phase != XaiverBurstPhase.Building || window.SecondsToWindow is not float seconds ||
+            !float.IsFinite(seconds) || seconds is < 36 or > 100 ||
+            !float.IsFinite(elapsedSinceFirstWildfire) || elapsedSinceFirstWildfire < 0)
+            return 0;
+        var anchor = elapsedSinceFirstWildfire + seconds;
+        if (anchor < 80 || anchor > MaxCombatHorizonSeconds + BurstInterval) return 0;
+        var cycle = (int)MathF.Round(anchor / BurstInterval);
+        // A large displacement from the original clock is not a stable standard cycle.
+        return cycle > 0 && MathF.Abs(anchor - cycle * BurstInterval) <= 25 ? cycle : 0;
+    }
+
+    public static int StandardOddQueenTarget(int cycle, int spent, XaiverBurstForecast window)
+    {
+        if (cycle <= 0 || spent < 0 || window.Phase != XaiverBurstPhase.Building ||
+            window.SecondsToWindow is not float seconds || !float.IsFinite(seconds)) return 0;
+        if (cycle == 1) return spent == 0 && seconds is >= 44 and <= 80 ? 90 : 0;
+        if (spent == 0 && seconds is >= 74 and <= 100) return 50;
+        // If the early split was missed, fall back to measured overflow protection.
+        return spent == 1 && seconds is >= 38 and <= 78 ? 60 + ((cycle - 2) % 3) * 10 : 0;
+    }
+
+    public static bool CanUseStandardOddQueen(int target, int observedBattery, XaiverBatteryPlan plan) =>
+        target is 50 or 60 or 70 or 80 or 90 && observedBattery == target && plan.CanRebuild;
+
     public static bool IsOddMinuteQueen(XaiverBurstForecast window, int observedBattery, XaiverBatteryPlan plan) =>
         window.Phase == XaiverBurstPhase.Building &&
         window.SecondsToWindow is float secondsToBurst &&
