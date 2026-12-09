@@ -693,8 +693,9 @@ public sealed class Plugin : IDalamudPlugin
         var actor = ObjectTable.LocalPlayer;
         reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
             wiped, now);
+        var isLocalPlayerDead = actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious];
         var stop = XaiverSystemOptions.StopReason(Transitioning, ViewingCutscene, dutyDone,
-            actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious],
+            isLocalPlayerDead,
             Configuration.StopRotationOnDutyCompleted, Configuration.StopRotationOnDeath);
         // A wipe takes priority over individual death and may rearm only the already-authorized opener.
         if (wiped && !pvp)
@@ -721,6 +722,14 @@ public sealed class Plugin : IDalamudPlugin
             };
             if (stop == XaiverSystemStop.Death)
             {
+                // Continue read-only timeline observation while the player is down;
+                // confirmed wipes are handled above and still reset the whole session.
+                try { XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead); }
+                catch (System.Exception ex)
+                {
+                    TimelinePlayback.Stop("時間軸觀察發生錯誤，已停止規劃。");
+                    Log.Error(ex, "Xaiver timeline observation stopped.");
+                }
                 // Stop regular recovery but retain a short-lived authorization for a later native wipe.
                 // A confirmed wipe already queued while dead waits for a living frame.
                 if (autoRotation.IsEnabled || TimelineExecutor.Active)
@@ -728,6 +737,7 @@ public sealed class Plugin : IDalamudPlugin
             }
             else
             {
+                TimelinePlayback.Stop(reason);
                 if (autoRotation.IsEnabled || TimelineExecutor.RetryPending || TimelineExecutor.Active)
                     autoRotation.Stop(reason);
                 else TimelineExecutor.Forget();
@@ -751,7 +761,7 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
         try
         {
-            XaiverTimelineObservation.Update(TimelinePlayback, now);
+            XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
             if (TimelineExecutor.RetryPending)
             {
                 if (Configuration.RetryOpenerAfterWipe)
