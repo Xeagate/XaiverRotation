@@ -48,8 +48,11 @@ class PresentationOptionsWiringTests(unittest.TestCase):
 
     def test_record_filters_never_gate_planning_or_submission(self):
         timeline = self.read("ActionTimelineWindow.cs")
-        self.assertNotIn("ShowRecord(", timeline.split("private void DrawRecord()", 1)[0])
-        record = timeline.split("private void DrawRecord()", 1)[1]
+        self.assertNotIn("ShowRecord(", timeline)
+        record = self.read("XaiverCombatRecordPanel.cs")
+        self.assertIn("XaiverPresentationOptions.ShowRecord", record)
+        self.assertNotIn("Submit(", record)
+        self.assertNotIn("rotation.Start(", record)
         self.assertIn("XaiverPresentationOptions.IncludeRecordRow", record)
         self.assertNotIn("playback.Stop(", record)
         self.assertIn("Configuration.TimelineLocked", self.read("Plugin.cs"))
