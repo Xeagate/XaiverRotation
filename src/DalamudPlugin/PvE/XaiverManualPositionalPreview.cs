@@ -60,12 +60,12 @@ internal static class XaiverManualPositionalPreview
             ? Key(manager->Combo.Action) : null;
         var skill = XaiverPositionalForecast.DragoonCurrentPositional(actor.Level, nativePrevious, acceptedPrevious);
         var exact = XaiverPositionalForecast.DragoonPositionalRow(skill);
-        // A lagging morph on the other positional button is not evidence that the
-        // current combo is Drakesbane. Require its real combo/readiness instead.
-        if (exact == 0 || Key(exact) != skill ||
-            (manager->GetAdjustedActionId(3554) == 36952 || manager->GetAdjustedActionId(3556) == 36952) &&
-                manager->GetActionStatus(ActionType.Action, 36952, target.GameObjectId, false) == 0 ||
-            manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast) != 0)
+        // An old Drakesbane morph on the other lane must not hide this native positional.
+        // The expected root itself must still be the exact positional form.
+        if (exact == 0 || Key(exact) != skill) return null;
+        var adjusted = manager->GetAdjustedActionId(XaiverPositionalForecast.DragoonPositionalParentRow(exact));
+        if (!XaiverPositionalForecast.IsExactDragoonPositional(exact, adjusted,
+                manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast) == 0))
             return null;
         row = exact;
         return skill;

@@ -77,6 +77,10 @@ public static class XaiverJobCombatOptions
     public static XaiverJobCombatOption ToggleQuickOption(uint job, XaiverJobCombatOption options, XaiverJobCombatOption option) =>
         IsQuickOptionSupported(job, option) ? options ^ option : options;
 
+    public static XaiverJobCombatOption SetBurstEnabled(uint job, XaiverJobCombatOption options, bool enabled) =>
+        !IsQuickOptionSupported(job, XaiverJobCombatOption.HoldBurst) ? options :
+        enabled ? options & ~XaiverJobCombatOption.HoldBurst : options | XaiverJobCombatOption.HoldBurst;
+
     private static bool IsQuickOptionSupported(uint job, XaiverJobCombatOption option) =>
         (option is XaiverJobCombatOption.HoldBurst or XaiverJobCombatOption.AllowInterrupt or XaiverJobCombatOption.AllowSelfProtection) &&
         (Supported(job) & option) != 0;
