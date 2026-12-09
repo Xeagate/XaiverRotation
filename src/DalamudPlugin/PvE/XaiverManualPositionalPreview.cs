@@ -102,9 +102,7 @@ internal static class XaiverManualPositionalPreview
             case 20: // Use the same native check for prompts and AI movement.
                 return XaiverVerifiedMonkSamuraiPositionals.Read(actor, target);
             case 22:
-                var positional = ReadVerifiedDragoonPositional(actor, target, out var row, forPosition: true);
-                return row != 0 && Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(row), row)
-                    ? positional : null;
+                return ReadVerifiedDragoonPositional(actor, target, out _, forPosition: true);
             case 30:
                 if (HasActiveNinjaMudraOrTenChiJin(actor)) return null;
                 // Below the upgrade, the native personal-burst button itself has a rear bonus.
