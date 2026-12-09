@@ -1348,15 +1348,9 @@ internal sealed class MeleeAutoRotation : IRotation
                 var ogiForm = Resolve(m, "Ogi Namikiri", ["Kaeshi: Namikiri"]);
                 var ogiRepeatForm = ogiForm.Name == "Kaeshi: Namikiri";
                 bool RepeatEnabled(string root, string name) => Enabled(root) && Enabled(name);
-                var ordinaryRepeatSeconds = Math.Max(Remaining(XaiverSamuraiQuickPolicy.RepeatReady),
-                    Remaining(XaiverSamuraiQuickPolicy.Tsubame));
-                var tendoSingleSeconds = Remaining(XaiverSamuraiQuickPolicy.TendoSetsugekkaRepeat);
-                var tendoAreaSeconds = Remaining(XaiverSamuraiQuickPolicy.TendoGokenRepeat);
-                var compatibleRepeatStatus =
-                    ordinaryRepeatSeconds > 0 && (RepeatEnabled("Tsubame-gaeshi", "Kaeshi: Setsugekka") ||
-                        RepeatEnabled("Tsubame-gaeshi", "Kaeshi: Goken")) ||
-                    tendoSingleSeconds > 0 && RepeatEnabled("Tsubame-gaeshi", "Tendo Kaeshi Setsugekka") ||
-                    tendoAreaSeconds > 0 && RepeatEnabled("Tsubame-gaeshi", "Tendo Kaeshi Goken");
+                var repeatWindows = XaiverSamuraiQuickPolicy.ReadEnabledRepeatWindows(
+                    row => Remaining(row), action => RepeatEnabled("Tsubame-gaeshi", action));
+                var compatibleRepeatStatus = repeatWindows.Any;
                 var observedFollowUp = XaiverSamuraiQuickPolicy.FollowUp(lastWeaponskill);
                 var enabledObservedFollowUp = observedFollowUp is not null &&
                     RepeatEnabled(observedFollowUp == "Kaeshi: Namikiri" ? "Ogi Namikiri" : "Tsubame-gaeshi", observedFollowUp);
@@ -1473,12 +1467,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     }
                     var ogiRepeat = ogi.Name == "Kaeshi: Namikiri" ? ogi : default;
                     var grantsNewSen = Prev("Jinpu") ? !sam.HasGetsu : !sam.HasKa;
-                    var repeatSeconds = kaeshiForm.Name switch
-                    {
-                        "Tendo Kaeshi Setsugekka" => tendoSingleSeconds,
-                        "Tendo Kaeshi Goken" => tendoAreaSeconds,
-                        _ => ordinaryRepeatSeconds,
-                    };
+                    var repeatSeconds = repeatWindows.ForAction(kaeshiForm.Name);
                     if (!ogiRepeatForm && repeat.IsValid &&
                         XaiverSamuraiQuickPolicy.CanDelayRepeatForCombo(samQuick, comboExpiring, grantsNewSen, repeatSeconds, samGcd))
                         planned = Prev("Jinpu") ? To("Gekko") : To("Kasha");

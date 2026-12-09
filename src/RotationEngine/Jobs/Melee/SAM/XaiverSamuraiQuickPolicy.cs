@@ -70,8 +70,37 @@ public static class XaiverSamuraiQuickPolicy
 
     public const uint RepeatReady = 3852;
     public const uint Tsubame = 4216;
-    public const uint TendoSetsugekkaRepeat = 4217;
-    public const uint TendoGokenRepeat = 4218;
+    public const uint TendoGokenRepeat = 4217;
+    public const uint TendoSetsugekkaRepeat = 4218;
+
+    public readonly record struct RepeatWindows(float Goken, float Setsugekka, float TendoGoken, float TendoSetsugekka)
+    {
+        public bool Any => Goken > 0 || Setsugekka > 0 || TendoGoken > 0 || TendoSetsugekka > 0;
+
+        public float ForAction(string? action) => action switch
+        {
+            "Kaeshi: Goken" => Goken,
+            "Kaeshi: Setsugekka" => Setsugekka,
+            "Tendo Kaeshi Goken" => TendoGoken,
+            "Tendo Kaeshi Setsugekka" => TendoSetsugekka,
+            _ => 0,
+        };
+    }
+
+    public static RepeatWindows ReadEnabledRepeatWindows(Func<uint, float> remaining, Func<string, bool> enabled)
+    {
+        float Read(uint row, string action)
+        {
+            if (!enabled(action)) return 0;
+            var seconds = remaining(row);
+            return float.IsFinite(seconds) && seconds > 0 ? seconds : 0;
+        }
+
+        // The four statuses share the same displayed name. Only the ready form's own
+        // status can protect a pending repeat or establish its expiry deadline.
+        return new(Read(RepeatReady, "Kaeshi: Goken"), Read(Tsubame, "Kaeshi: Setsugekka"),
+            Read(TendoGokenRepeat, "Tendo Kaeshi Goken"), Read(TendoSetsugekkaRepeat, "Tendo Kaeshi Setsugekka"));
+    }
     public const int RepeatMorphGraceMilliseconds = 360;
     public const int HiganbanaConfirmationMilliseconds = 900;
     public const float HiganbanaCastSeconds = 1.3f;
