@@ -719,11 +719,16 @@ public sealed class Plugin : IDalamudPlugin
                 XaiverSystemStop.DutyCompleted => "副本已完成，已停止自動循環。",
                 _ => "角色倒下，已停止自動循環；復活後請手動啟動。",
             };
-            // The early return below skips timeline observation. Stop the read-only
-            // playback independently of whether the rotation is enabled.
-            TimelinePlayback.Stop(reason);
             if (stop == XaiverSystemStop.Death)
             {
+                // Continue read-only timeline observation while the player is down;
+                // confirmed wipes are handled above and still reset the whole session.
+                try { XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: true); }
+                catch (System.Exception ex)
+                {
+                    TimelinePlayback.Stop("時間軸觀察發生錯誤，已停止規劃。");
+                    Log.Error(ex, "Xaiver timeline observation stopped.");
+                }
                 // Stop regular recovery but retain a short-lived authorization for a later native wipe.
                 // A confirmed wipe already queued while dead waits for a living frame.
                 if (autoRotation.IsEnabled || TimelineExecutor.Active)
@@ -731,6 +736,7 @@ public sealed class Plugin : IDalamudPlugin
             }
             else
             {
+                TimelinePlayback.Stop(reason);
                 if (autoRotation.IsEnabled || TimelineExecutor.RetryPending || TimelineExecutor.Active)
                     autoRotation.Stop(reason);
                 else TimelineExecutor.Forget();

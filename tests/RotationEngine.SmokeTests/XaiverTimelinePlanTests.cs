@@ -175,6 +175,14 @@ internal static class XaiverTimelinePlanTests
         run.Process();
         if (run.Recent.Count != 2 || run.SongOverride?.WanderersMinuet != 43)
             throw new Exception("Cues must not replay each frame; a trusted Bard setting changes only this fight.");
+        run.Observe(bard, false, 11550, isPlayerDead: true);
+        run.Process();
+        if (!run.InProgress || run.Elapsed != 1550 || run.Recent.Count != 0 || run.Plan != trigger)
+            throw new Exception("Individual death must hide cues without resetting the observed fight.");
+        run.Observe(bard, true, 11575);
+        run.Process();
+        if (!run.InProgress || run.Elapsed != 1575 || run.Recent.Count != 0)
+            throw new Exception("Revival must resume the same clock without replaying old cues.");
         run.Observe(bard, false, 11600);
         if (run.IsArmed || run.SongOverride.HasValue || run.Recent.Count != 0 || run.Plan != trigger)
             throw new Exception("Leaving battle must stop playback, clear stale cues and preserve the loaded plan.");
