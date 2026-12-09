@@ -6,6 +6,18 @@ internal static class XaiverSamuraiQuickPolicyTests
 {
     internal static void Run()
     {
+        if (!XaiverSamuraiQuickPolicy.InTendoOpener(100, false, 1_000, 9_000, true) ||
+            XaiverSamuraiQuickPolicy.InTendoOpener(99, false, 1_000, 9_000, true) ||
+            XaiverSamuraiQuickPolicy.InTendoOpener(100, true, 1_000, 9_000, true) ||
+            XaiverSamuraiQuickPolicy.InTendoOpener(100, false, -1, 9_000, true) ||
+            XaiverSamuraiQuickPolicy.InTendoOpener(100, false, 1_000, 38_000, true) ||
+            XaiverSamuraiQuickPolicy.InTendoOpener(100, false, 1_000, 9_000, false) ||
+            !XaiverSamuraiQuickPolicy.HoldOpeningOgi(true, 0, false, 18, 2.14f) ||
+            !XaiverSamuraiQuickPolicy.HoldOpeningOgi(true, 1, true, 14, 2.14f) ||
+            XaiverSamuraiQuickPolicy.HoldOpeningOgi(true, 1, false, 12, 2.14f) ||
+            XaiverSamuraiQuickPolicy.HoldOpeningOgi(true, 0, true, 2.8f, 2.14f))
+            throw new Exception("Samurai opener holds Ogi behind the first Tendo pair and Higanbana without losing Ogi on expiry.");
+
         if (!XaiverMonkSamuraiPositionals.InReach(3.5f) || XaiverMonkSamuraiPositionals.InReach(3.501f) ||
             XaiverMonkSamuraiPositionals.InReach(float.NaN) || XaiverMonkSamuraiPositionals.InReach(float.NegativeInfinity))
             throw new Exception("An out-of-range or invalid positional observation must cancel movement.");
