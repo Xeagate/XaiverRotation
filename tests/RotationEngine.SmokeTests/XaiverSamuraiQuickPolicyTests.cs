@@ -132,6 +132,7 @@ internal static class XaiverSamuraiQuickPolicyTests
         const ulong enemy = 123;
         const int firstServerSequence = 200;
         var now = 1000L;
+        var fixture = new OpenerNativeFixture();
         void Check(bool result, string message)
         {
             if (!result) throw new Exception($"Samurai opener: {message}");
@@ -155,7 +156,10 @@ internal static class XaiverSamuraiQuickPolicyTests
             else if (i > 0)
                 Check(opener.Select(false, false) == XaiverSamuraiOpeningSequence.Decision.Suppress,
                     "do not substitute a filler for a planned weave.");
-            Check(opener.Select(!weave, true) == XaiverSamuraiOpeningSequence.Decision.Select, "exact action ready.");
+            var nextStep = opener.Next.GetValueOrDefault();
+            Check(opener.Select(!weave, fixture.Ready(nextStep)) == XaiverSamuraiOpeningSequence.Decision.Select,
+                $"the modeled native slot, Sen and gauge must allow {expectedName}.");
+            fixture.Use(expectedName);
             opener.Submit(expectedName, !weave, previous, next, now);
             Check(opener.Observe(true, false, false, enemy, previous, now + 40, _ => true) &&
                 opener.Next?.Action == expectedName &&
@@ -165,6 +169,8 @@ internal static class XaiverSamuraiQuickPolicyTests
             Check(active == (i < expected.Length - 1), "advance once per confirmation and finish after the second repeat.");
             now += weave ? 700 : 2100;
         }
+        Check(fixture.TendoPairs == 2 && fixture.DotApplied && fixture.OgiRecast,
+            "two complete Tendo pairs with Higanbana already applied when Ogi is used.");
         Check(opener.Next is null && opener.Select(true, true) == XaiverSamuraiOpeningSequence.Decision.Fallback,
             "return to the normal solver after the sequence.");
 
@@ -197,5 +203,57 @@ internal static class XaiverSamuraiQuickPolicyTests
         opener.Submit("Gekko", true, 1, 2, now);
         Check(!opener.Observe(true, false, false, enemy, 1, now + 300, _ => true),
             "a missing native confirmation cannot advance or hold the opener indefinitely.");
+    }
+
+    // Models only the native prerequisites consumed by this route. This is not a client or latency replay.
+    private sealed class OpenerNativeFixture
+    {
+        private int kenki, meikyo, sen, meditation, setupCharges = 2;
+        private bool tendo, zanshin, ikishoten, combo;
+        private string repeat = "";
+        public int TendoPairs { get; private set; }
+        public bool DotApplied { get; private set; }
+        public bool OgiRecast { get; private set; }
+
+        public bool Ready(XaiverSamuraiOpeningSequence.Step step) => step.Action switch
+        {
+            "Meikyo Shisui" => step.Self && setupCharges > 0 && meikyo == 0,
+            "Gekko" or "Kasha" => meikyo > 0,
+            "Ikishoten" => step.Self && !ikishoten && kenki <= 50,
+            "Yukikaze" => meikyo > 0 || combo,
+            "Tendo Setsugekka" => step.Slot == "Iaijutsu" && tendo && sen == 7 && repeat.Length == 0,
+            "Hissatsu: Senei" or "Hissatsu: Shinten" => kenki >= 25,
+            "Tendo Kaeshi Setsugekka" => step.Slot == "Tsubame-gaeshi" && repeat == "Tendo",
+            "Zanshin" => zanshin && kenki >= 50,
+            "Higanbana" => step.Slot == "Iaijutsu" && (sen is 1 or 2 or 4) && repeat.Length == 0,
+            "Ogi Namikiri" => DotApplied && ikishoten && !OgiRecast && repeat.Length == 0,
+            "Shoha" => meditation == 3,
+            "Kaeshi: Namikiri" => step.Slot == "Ogi Namikiri" && repeat == "Ogi",
+            "Hissatsu: Gyoten" => kenki >= 10,
+            "Gyofu" => step.Slot == "Hakaze",
+            _ => false,
+        };
+
+        public void Use(string action)
+        {
+            switch (action)
+            {
+                case "Meikyo Shisui": setupCharges--; meikyo = 3; tendo = true; break;
+                case "Gekko": meikyo--; sen |= 1; kenki += 10; break;
+                case "Kasha": meikyo--; sen |= 2; kenki += 10; break;
+                case "Yukikaze": if (meikyo > 0) meikyo--; combo = false; sen |= 4; kenki += 15; break;
+                case "Ikishoten": ikishoten = zanshin = true; kenki += 50; break;
+                case "Tendo Setsugekka": tendo = false; sen = 0; repeat = "Tendo"; meditation++; break;
+                case "Tendo Kaeshi Setsugekka": repeat = ""; TendoPairs++; break;
+                case "Hissatsu: Senei": case "Hissatsu: Shinten": kenki -= 25; break;
+                case "Zanshin": zanshin = false; kenki -= 50; break;
+                case "Higanbana": DotApplied = true; sen = 0; meditation++; break;
+                case "Ogi Namikiri": OgiRecast = true; repeat = "Ogi"; meditation++; break;
+                case "Shoha": meditation = 0; break;
+                case "Kaeshi: Namikiri": repeat = ""; break;
+                case "Hissatsu: Gyoten": kenki -= 10; break;
+                case "Gyofu": combo = true; kenki += 5; break;
+            }
+        }
     }
 }
