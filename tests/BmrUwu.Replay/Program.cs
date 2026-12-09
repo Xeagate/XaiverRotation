@@ -226,3 +226,4 @@ DmuRaidwideReplay.Run();
 DmuGravenImageReplay.Run();
 DmuPhase2GateReplay.Run();
 UcobNaelGateReplay.Run();
+UcobOpeningReplay.Run();
