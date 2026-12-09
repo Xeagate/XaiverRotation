@@ -6,6 +6,14 @@ internal static class XaiverMachinistLivePolicyTests
 {
     public static void Run()
     {
+        static bool Prepare(long? remaining, int level = 100, bool area = false, bool fighting = false,
+            bool accepted = false, bool hasBuff = false) =>
+            XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(remaining, level, area, fighting, accepted, hasBuff);
+        if (Prepare(null) || Prepare(0) || Prepare(4501) || !Prepare(4500) || !Prepare(4249) ||
+            Prepare(4500, level: 99) || Prepare(4500, area: true) || Prepare(4500, fighting: true) ||
+            Prepare(4500, accepted: true) || Prepare(4500, hasBuff: true))
+            throw new Exception("Standard Reassemble can prepare once starting at 4.5s, only during an observed countdown.");
+
         if (!XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.4f, 0.8f) ||
             !XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.8f, 0.8f) ||
             XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.81f, 0.8f) ||
