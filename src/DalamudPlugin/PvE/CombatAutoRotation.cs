@@ -402,14 +402,11 @@ internal sealed class CombatAutoRotation
         if (manager == null || manager->ActionQueued || !float.IsFinite(manager->AnimationLock) ||
             manager->AnimationLock != 0 || manager->GetAdjustedActionId(row) != row ||
             !Plugin.AllowsSkill(row, automaticBurst: false) || manager->GetCurrentCharges(row) == 0 ||
-            XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, row, self, false), row) != 0 ||
-            Plugin.TrainingBlocksSubmission(row, "Reassemble", actor.GameObjectId))
+            XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, row, self, false), row) != 0)
             return false;
 
-        if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, row, self), row))
-            return false;
+        if (!machinist.SubmitCountdownReassemble(manager)) return false;
         machinistCountdownPrepared = true;
-        Plugin.Trace.Accepted(row, "Reassemble", now);
         return true;
     }
 
