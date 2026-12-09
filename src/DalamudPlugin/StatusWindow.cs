@@ -268,11 +268,12 @@ internal sealed class StatusWindow : Window
                 DrawShortcut("占星焦點發卡", "/xaiver card");
                 DrawShortcut("啟用120爆發", "/xaiver burst on");
                 DrawShortcut("關閉120爆發", "/xaiver burst off");
+                DrawShortcut("切換120爆發", "/xaiver burst toggle");
             }
             finally { ImGui.EndTable(); }
         }
         ImGui.TextWrapped("快速啟停會停止目前循環，或從關閉切到手動。舊巨集 start、options 仍可使用，分別等同 manual、settings。");
-        ImGui.TextWrapped("120爆發指令只修改當前職業的120爆發開關，不必指定職業。");
+        ImGui.TextWrapped("120爆發指令只修改當前職業，不必指定職業。把「切換120爆發」放在快捷列，同一顆鍵就能開或關。");
         if (copiedShortcut) ImGui.TextDisabled("已複製指令，可貼到遊戲的使用者巨集。");
     }
 

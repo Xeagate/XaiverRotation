@@ -433,7 +433,7 @@ public sealed class Plugin : IDalamudPlugin
 
         var command = new CommandInfo(OnCommand)
         {
-            HelpMessage = "開啟 XaiverRotation。/xaiver control：小型控制；/xaiver settings：插件設定；/xaiver jobs：職業選項；/xaiver manual：手動模式；/xaiver auto：自動模式；/xaiver toggle：快速啟停；/xaiver hud：技能顯示；/xaiver timeline：戰鬥時間軸；/xaiver hotkeys：快捷列巨集；/xaiver float：懸浮窗；/xaiver burst on/off：目前職業的120爆發；/xaiver card：占星向手動選擇的焦點隊友發一張攻擊卡。"
+            HelpMessage = "開啟 XaiverRotation。/xaiver control：小型控制；/xaiver settings：插件設定；/xaiver jobs：職業選項；/xaiver manual：手動模式；/xaiver auto：自動模式；/xaiver toggle：快速啟停；/xaiver hud：技能顯示；/xaiver timeline：戰鬥時間軸；/xaiver hotkeys：快捷列巨集；/xaiver float：懸浮窗；/xaiver burst on/off/toggle：目前職業的120爆發；/xaiver card：占星向手動選擇的焦點隊友發一張攻擊卡。"
         };
         var registered = CommandManager.AddHandler(CommandName, command);
         commandRegistration.ObserveRegistration(registered, command.Handler);
@@ -1058,14 +1058,17 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "burst on":
             case "burst off":
+            case "burst toggle":
                 if (!ClientState.IsPvP && ObjectTable.LocalPlayer is { } actor)
                 {
                     var job = actor.ClassJob.RowId;
                     if ((XaiverJobCombatOptions.Supported(job) & XaiverJobCombatOption.HoldBurst) != 0)
                     {
                         var current = Configuration.CombatOptionsFor(job);
-                        var next = XaiverJobCombatOptions.SetBurstEnabled(job, current,
-                            arguments.Trim().Equals("burst on", System.StringComparison.OrdinalIgnoreCase));
+                        var next = arguments.Trim().Equals("burst toggle", System.StringComparison.OrdinalIgnoreCase)
+                            ? XaiverJobCombatOptions.ToggleQuickOption(job, current, XaiverJobCombatOption.HoldBurst)
+                            : XaiverJobCombatOptions.SetBurstEnabled(job, current,
+                                arguments.Trim().Equals("burst on", System.StringComparison.OrdinalIgnoreCase));
                         if (next != current) Configuration.SetCombatOptionsFor(job, next);
                     }
                 }

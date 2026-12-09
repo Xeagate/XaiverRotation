@@ -9,6 +9,11 @@ internal static class XaiverJobCombatOptionsTests
         const XaiverJobCombatOption all = XaiverJobCombatOption.HoldBurst |
             XaiverJobCombatOption.AllowInterrupt | XaiverJobCombatOption.AllowSelfProtection;
         const XaiverJobCombatOption utilities = XaiverJobCombatOption.AllowInterrupt | XaiverJobCombatOption.AllowSelfProtection;
+        var toggleOff = XaiverJobCombatOptions.ToggleQuickOption(34, utilities, XaiverJobCombatOption.HoldBurst);
+        Check(toggleOff == all &&
+            XaiverJobCombatOptions.ToggleQuickOption(34, toggleOff, XaiverJobCombatOption.HoldBurst) == utilities &&
+            XaiverJobCombatOptions.ToggleQuickOption(19, utilities, XaiverJobCombatOption.HoldBurst) == utilities,
+            "One-button burst toggle changes only the supported current job's burst flag; toggling twice restores it.");
         Check(XaiverJobCombatOptions.SetBurstEnabled(34, utilities, false) == all &&
             XaiverJobCombatOptions.SetBurstEnabled(23, all, true) == utilities &&
             XaiverJobCombatOptions.SetBurstEnabled(34, all, false) == all &&
