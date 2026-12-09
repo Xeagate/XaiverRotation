@@ -26,6 +26,27 @@ public static class XaiverPositionalForecast
     public static string? DragoonCurrentPositional(int level, string? nativePrevious, string? acceptedPrevious) =>
         AfterWeaponskill(22, acceptedPrevious ?? nativePrevious, level, false, false, 0, 0, XaiverEnemyArc.Unknown);
 
+    // This is the next positional in the standard single-target route, not the
+    // next button to press. Drakesbane and the first two GCDs can be in between.
+    public static string? DragoonUpcomingPositional(int level, string? prior, bool? nextPowerRoute, bool area)
+    {
+        if (area) return null;
+        var immediate = DragoonCurrentPositional(level, prior, null);
+        if (immediate is not null) return immediate;
+        if (level < 64) return null;
+        bool? power = nextPowerRoute ?? (prior switch
+        {
+            "Fang and Claw" => true,
+            "Wheeling Thrust" => false,
+            _ => (bool?)null,
+        });
+        return prior is ("Fang and Claw" or "Wheeling Thrust" or "Drakesbane" or
+            "True Thrust" or "Raiden Thrust" or "Vorpal Thrust" or "Lance Barrage") && power.HasValue
+            ? prior is ("Vorpal Thrust" or "Lance Barrage") || !power.Value ? "Fang and Claw"
+                : level >= 86 ? "Chaotic Spring" : "Chaos Thrust"
+            : null;
+    }
+
     public static uint DragoonPositionalRow(string? skill) => skill switch
     {
         "Chaos Thrust" => 88,

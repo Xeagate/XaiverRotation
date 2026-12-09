@@ -74,6 +74,43 @@ internal static class XaiverManualPositionalPreview
         return skill;
     }
 
+    // Read-only look-ahead. Never use this direction to select a cast or offer an AI goal.
+    internal static unsafe string? ReadDragoonDisplay(IPlayerCharacter actor, IBattleNpc target, bool area)
+    {
+        if (ReadVerifiedDragoonPositional(actor, target, out _, forPosition: true) is { } exact) return exact;
+        if (actor.ClassJob.RowId != 22 || actor.CurrentHp == 0 || area || !XaiverPveTarget.IsAttackable(target))
+            return null;
+        var manager = ActionManager.Instance();
+        if (manager == null || !float.IsFinite(manager->Combo.Timer) || manager->Combo.Timer <= 0 ||
+            !Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(manager->Combo.Action, out var row))
+            return null;
+        var prior = XaiverLocalActionRows.Key(row);
+        bool? power = null;
+        var flags = Plugin.MeleeQuickOptions(22);
+        if (flags.Has(XaiverMeleeQuickOption.Straight)) power = false;
+        else if (flags.Has(XaiverMeleeQuickOption.Blossom)) power = true;
+        else if (prior is "Drakesbane" or "True Thrust" or "Raiden Thrust")
+        {
+            float ReadStatus(IBattleChara unit, uint first, uint second)
+            {
+                foreach (var status in unit.StatusList)
+                    if ((status.StatusId == first || status.StatusId == second) &&
+                        status.SourceId == actor.EntityId && float.IsFinite(status.RemainingTime) &&
+                        status.RemainingTime > 0)
+                        return status.RemainingTime;
+                return 0;
+            }
+            var gcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, 75) / 1000f;
+            if (!float.IsFinite(gcd) || gcd is < 1.8f or > 3.5f) gcd = 2.5f;
+            var untilBranch = prior == "Drakesbane" ? 2 * gcd : gcd;
+            power = XaiverDragoonPolicy.PreferPowerRoute(
+                ReadStatus(actor, XaiverDragoonPolicy.PowerSurge, XaiverDragoonPolicy.LegacyPowerSurge) - untilBranch,
+                ReadStatus(target, XaiverDragoonPolicy.ChaosThrust, XaiverDragoonPolicy.ChaoticSpring) - untilBranch,
+                actor.Level >= 50, gcd);
+        }
+        return XaiverPositionalForecast.DragoonUpcomingPositional(actor.Level, prior, power, area);
+    }
+
     internal static unsafe string? Read(IPlayerCharacter actor, IBattleNpc target)
     {
         var job = actor.ClassJob.RowId;

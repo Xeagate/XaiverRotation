@@ -83,6 +83,7 @@ XaiverFfLogsPublicClientTests.Run();
 XaiverJobOpenerDraftTests.Run();
 XaiverPrOpenerTextTests.Run();
 XaiverTimelineInspectionTests.Run();
+XaiverCombatRecordFlowTests.Run();
 XaiverCastSourceTests.Run();
 XaiverDiagnosticsExportTests.Run();
 XaiverTrainingHintTests.Run();

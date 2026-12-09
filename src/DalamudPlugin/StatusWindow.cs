@@ -68,6 +68,7 @@ internal sealed class StatusWindow : Window
         ("技能佇列", "隊列 排隊 插技 判定鏈 執行窗口 巨集 GCD 動畫鎖"),
     ];
     private bool copiedShortcut;
+    private readonly XaiverCombatRecordPanel combatRecord;
     private readonly IXaiverSemanticRotation rotation = new XaiverMachinistSemanticRotation();
     private int diagnosticFeathers = 2;
     private bool diagnosticDancing;
@@ -86,10 +87,11 @@ internal sealed class StatusWindow : Window
     private XaiverSemanticRotationEvaluation? preview;
     private readonly XaiverAcrRegistry acrRegistry = new();
 
-    public StatusWindow(Configuration configuration, CombatAutoRotation autoRotation, XaiverAppearance appearance, XaiverJobOpenerWorkspace jobOpeners) : base("XaiverRotation###XaiverRotation — Read-only Preview")
+    public StatusWindow(Configuration configuration, CombatAutoRotation autoRotation, XaiverAppearance appearance, XaiverJobOpenerWorkspace jobOpeners, XaiverCombatRecordPanel combatRecord) : base("XaiverRotation###XaiverRotation — Read-only Preview")
     {
         this.configuration = configuration;
         this.jobOpeners = jobOpeners;
+        this.combatRecord = combatRecord;
         this.autoRotation = autoRotation;
         this.appearance = appearance;
         gameStatus = new XaiverGameStatusPanel(appearance);
@@ -635,6 +637,7 @@ internal sealed class StatusWindow : Window
             DrawJobTab("教學模式", DrawTeachingSettings);
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job, quickToggle: true));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
+            DrawJobTab("戰鬥紀錄", combatRecord.Draw);
             if (DrawJobTab(SolverTab, () => DrawRotationSolver(job), focusSolverTab))
                 focusSolverTab = false;
         }
