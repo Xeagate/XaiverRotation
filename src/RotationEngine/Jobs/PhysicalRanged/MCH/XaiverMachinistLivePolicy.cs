@@ -59,6 +59,15 @@ public static class XaiverMachinistLivePolicy
         !alreadyWeaved && !shortCycle && float.IsFinite(gcdRemaining) &&
         gcdRemaining is >= 1.85f and <= 3 && (readyWildfirePair || observedAreaBurst);
 
+    public static XaiverDecisionReason? CadenceGate(bool actionQueued, bool awaitingConfirmation,
+        float animationLock, bool preview)
+    {
+        if (actionQueued) return XaiverDecisionReason.ClientBusy;
+        if (awaitingConfirmation) return XaiverDecisionReason.NativeConfirmation;
+        if (!float.IsFinite(animationLock)) return XaiverDecisionReason.HostUnavailable;
+        return animationLock > 0 && !preview ? XaiverDecisionReason.AnimationLock : null;
+    }
+
     public static bool ShouldWaitForOverheatShot(long unavailableMilliseconds) =>
         unavailableMilliseconds is >= 0 and < 300;
 

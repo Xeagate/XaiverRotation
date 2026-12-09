@@ -57,6 +57,8 @@ internal sealed class MachinistAutoRotation : IRotation
     private readonly Dictionary<string, uint> skills = new(StringComparer.Ordinal);
     private ulong targetId;
     private long nextAttempt;
+    private long cadenceGateSince;
+    private XaiverDecisionReason? lastCadenceGate;
     private int weavesUsed;
     private float lastGcdElapsed;
     private bool shortAcceptedCycle;
@@ -135,7 +137,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 Plugin.Log.Warning($"Machinist will skip unverified action rows: {string.Join(", ", missing)}.");
 
             targetId = target.GameObjectId;
-            nextAttempt = 0;
+            nextAttempt = cadenceGateSince = 0;
+            lastCadenceGate = null;
             weavesUsed = 0;
             lastGcdElapsed = 0;
             shortAcceptedCycle = false;
@@ -208,8 +211,12 @@ internal sealed class MachinistAutoRotation : IRotation
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var manager = ActionManager.Instance();
-        if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
-            !float.IsFinite(manager->AnimationLock) || (manager->AnimationLock > 0 && !XaiverTeachingForecast.Active))
+        var cadenceGate = manager == null ? XaiverDecisionReason.HostUnavailable :
+            XaiverMachinistLivePolicy.CadenceGate(manager->ActionQueued,
+                Plugin.WaitingForActionConfirmation(manager, now), manager->AnimationLock, XaiverTeachingForecast.Active);
+        if (!Plugin.IsTeachingProbe)
+            ObserveCadenceGate(cadenceGate, now);
+        if (cadenceGate.HasValue)
         {
             // A 100 ms retry here can consume nearly all of the single short weave after the lock clears.
             nextAttempt = now + 16;
@@ -1181,6 +1188,18 @@ internal sealed class MachinistAutoRotation : IRotation
     {
         var action = GetReadyAction(manager, baseName, upgradeName, target, charged, requiredRow);
         return action != 0 && SubmitAction(manager, action, action == SkillRow(baseName) ? baseName : upgradeName, target);
+    }
+
+    private void ObserveCadenceGate(XaiverDecisionReason? reason, long now)
+    {
+        if (reason == lastCadenceGate) return;
+        if (lastCadenceGate is { } previous && now - cadenceGateSince is >= 100 and <= 5000)
+            XaiverLiveDiagnostics.Record(31, XaiverDecisionStage.RotationGate, previous,
+                $"機工士接技：{now - cadenceGateSince} ms 後離開此等待狀態（含掃描間隔）。");
+        lastCadenceGate = reason;
+        cadenceGateSince = reason.HasValue ? now : 0;
+        if (reason is { } current)
+            XaiverLiveDiagnostics.Record(31, XaiverDecisionStage.RotationGate, current, "機工士接技：開始等待。");
     }
 
     private unsafe bool SubmitAction(ActionManager* manager, uint action, string label, ulong target)
