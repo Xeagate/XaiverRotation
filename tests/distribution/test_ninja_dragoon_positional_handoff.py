@@ -53,7 +53,10 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         self.assertIn("ReadDragoonDisplay", movement)
         self.assertIn("HasUsableGeometry", plugin)
         self.assertIn("XaiverBossModPositionalPolicy.MayRequest(sameTarget", plugin)
-        self.assertIn("? ready : actualDragoon ? null : candidate", teaching)
+        self.assertIn("CanShowDragoonTeachingPreview(dragoonPreview.Row, player.Level)", teaching)
+        self.assertIn("? ready : candidate", teaching)
+        fallback = plugin.split("private static unsafe bool CanShowDragoonTeachingPreview", 1)[1].split("private void DrawTeachingHotbars", 1)[0]
+        self.assertIn("LastUsedActionSequence != manager->LastHandledActionSequence", fallback)
         melee = (PVE / "MeleeAutoRotation.cs").read_text()
         self.assertIn("Plugin.IsTeachingProbe && XaiverTeachingForecast.Active && gcd", melee)
         self.assertNotIn("ReadDragoonDisplay", melee)

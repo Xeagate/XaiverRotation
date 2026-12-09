@@ -1139,6 +1139,16 @@ public sealed class Plugin : IDalamudPlugin
             positionalPreview.Reset();
     }
 
+    private static unsafe bool CanShowDragoonTeachingPreview(uint row, int level)
+    {
+        var manager = ActionManager.Instance();
+        if (manager == null || manager->ActionQueued ||
+            manager->LastUsedActionSequence != manager->LastHandledActionSequence)
+            return false;
+        var comboActive = float.IsFinite(manager->Combo.Timer) && manager->Combo.Timer > 0;
+        return XaiverHotbarTeachingPolicy.CanShowDragoonFallback(row, level, comboActive, manager->Combo.Action);
+    }
+
     private void DrawTeachingHotbars()
     {
         if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
@@ -1154,14 +1164,15 @@ public sealed class Plugin : IDalamudPlugin
         var targetMatches = teachingPreview.MatchesTarget(TeachingTargetId(inCombat), inCombat);
         var candidate = targetMatches ? TeachingPreviewSuggestion.Read(now) : null;
         var liveJob = autoRotation.ActiveJob == player.ClassJob.RowId;
-        // Running Dragoon must display the active rotation's decision. Its
-        // independent probe has no accepted-GCD history and can briefly show an
-        // opener/filler while the actual rotation waits for a combo transition.
+        // Prefer a live proposal. Between live update frames use the current
+        // target-scoped probe, but reject starter guesses mid-combo.
         var actualDragoon = player.ClassJob.RowId == 22 && liveJob && inCombat &&
             autoRotation.IsEnabled && autoRotation.IsRunning && !autoRotation.WaitingForTarget &&
             autoRotation.SelectedEncounterTarget != 0;
+        if (actualDragoon && candidate is { } dragoonPreview && !CanShowDragoonTeachingPreview(dragoonPreview.Row, player.Level))
+            candidate = null;
         var hint = liveJob && live is { } ready && now - ready.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
-            ? ready : actualDragoon ? null : candidate;
+            ? ready : candidate;
         var row = Configuration.TeachingHotbarEnabled && !ClientState.IsPvP
             ? liveJob && scheduled is { } step ? step.Row :
               XaiverHotbarTeachingPolicy.CanDraw(true, hint.HasValue, inCombat, false, player.ClassJob.RowId,
