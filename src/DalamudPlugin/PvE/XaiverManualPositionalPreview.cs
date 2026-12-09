@@ -74,7 +74,8 @@ internal static class XaiverManualPositionalPreview
         return skill;
     }
 
-    // Read-only look-ahead. Never use this direction to select a cast or offer an AI goal.
+    // Read-only look-ahead shared by the display and guarded AI approach.
+    // This is never used to select or submit a combat action.
     internal static unsafe string? ReadDragoonDisplay(IPlayerCharacter actor, IBattleNpc target, bool area)
     {
         if (ReadVerifiedDragoonPositional(actor, target, out _, forPosition: true) is { } exact) return exact;

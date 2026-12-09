@@ -59,6 +59,16 @@ internal static class XaiverPositionalRouteReplayTests
             XaiverPositionalForecast.DragoonUpcomingPositional(100, "Drakesbane", null, false) is not null)
             throw new Exception("Dragoon forecast must not guess an AoE, synced, or unobserved route.");
 
+        var rearAfterFlank = XaiverPositionalForecast.DragoonUpcomingPositional(100, "Fang and Claw", null, false);
+        var flankAfterRear = XaiverPositionalForecast.DragoonUpcomingPositional(100, "Wheeling Thrust", null, false);
+        if (XaiverPositionalForecast.DragoonMovementApproach(rearAfterFlank, true, false, true) != XaiverPositionalNeed.Rear ||
+            XaiverPositionalForecast.DragoonMovementApproach(flankAfterRear, true, false, true) != XaiverPositionalNeed.Flank ||
+            XaiverPositionalForecast.DragoonMovementApproach(flankAfterRear, false, false, true) != XaiverPositionalNeed.None ||
+            XaiverPositionalForecast.DragoonMovementApproach(flankAfterRear, true, true, true) != XaiverPositionalNeed.None ||
+            XaiverPositionalForecast.DragoonMovementApproach(rearAfterFlank, true, false, false) != XaiverPositionalNeed.None ||
+            XaiverPositionalForecast.DragoonMovementApproach("Drakesbane", true, false, true) != XaiverPositionalNeed.None)
+            throw new Exception("Dragon AI approach should match the next positional during neutral links, only for a permitted single-target route.");
+
         var scope = new XaiverPositionalRouteScope(10, 20, 30);
         var route = new[] { Vector3.UnitX, Vector3.UnitX + Vector3.UnitZ };
         XaiverPositionalRouteProgress New() => new(scope, Vector3.Zero, route, 100);
