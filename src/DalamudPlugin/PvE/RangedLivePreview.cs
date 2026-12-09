@@ -175,6 +175,9 @@ internal sealed class RangedLivePreview
         var allowDots = automatic && enemy.MaxHp != 0 && (double)enemy.CurrentHp / enemy.MaxHp >= 0.3 &&
             rowsHaveBothBites();
         var voiceActive = HasOwnStatus(141);
+        var voiceReady = ready.Contains(XaiverBardAction.BattleVoice);
+        var voiceDue = automatic && !voiceActive &&
+            (voiceReady || CoolingReadyWithin(manager, actions, "Battle Voice", 15));
         var burst = HasOwnStatus(125) || voiceActive || HasOwnStatus(2722);
         var plan = XaiverRangedRotation.EvaluateBard(true, true, area, gcd, weave, burst,
             gauge.SoulVoice, gauge.Repertoire, atChargeCap, ready,
@@ -189,6 +192,8 @@ internal sealed class RangedLivePreview
                 GcdSeconds: GcdPeriodSeconds(),
                 ClearHawksEye: options.Has(XaiverBardQuickOption.ClearHawksEye) && HasOwnStatus(3861),
                 SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak),
+                HoldFinaleForBattleVoice: voiceDue,
+                PoolApexForBattleVoice: voiceDue,
                 HawkSpenderAfterRecast: automatic && weave && options.Has(XaiverBardQuickOption.ClearHawksEye) &&
                     HasOwnStatus(3861) && (CanClearHawkAfterRecast("Straight Shot", "Refulgent Arrow") ||
                         area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite"))));
