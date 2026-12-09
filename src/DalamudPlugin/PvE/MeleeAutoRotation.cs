@@ -1341,6 +1341,7 @@ internal sealed class MeleeAutoRotation : IRotation
             case 34: // Samurai: keep Sen progression and only request named Iaijutsu results.
                 var sam = Plugin.JobGauges.Get<SAMGauge>();
                 var samQuick = Plugin.SamuraiQuickOptions;
+                var samuraiHoldBurst = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var kaeshiForm = Resolve(m, "Tsubame-gaeshi",
                     ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka","Kaeshi: Goken","Tendo Kaeshi Goken"]);
                 var kaeshiShape = XaiverMeleeFinisherTargets.ForKaeshi(kaeshiForm.Name);
@@ -1393,8 +1394,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 bool OpenerStepEnabled(XaiverSamuraiOpeningSequence.Step step) =>
                     Enabled(step.Slot) && Enabled(step.Action);
                 if (!Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && samuraiOpening.Observe(
-                    openingTendo &&
-                    !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst) &&
+                    openingTendo && !samuraiHoldBurst &&
                     !samQuick.Has(XaiverSamuraiQuickOption.No120),
                     meikyoActive, lastWeaponskillId == 0 && samSen == 0, enemy,
                     m->LastHandledActionSequence, now, OpenerStepEnabled) && samuraiOpening.Next is { } openingStep)
@@ -1576,7 +1576,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
-                    var no120 = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
+                    var no120 = samuraiHoldBurst;
                     var reserveZanshin = Enabled("Zanshin") && Remaining(3855) > 0;
                     var canSpendKenki = XaiverMeleeLivePolicy.CanSpendSamuraiFillerKenki(sam.Kenki, reserveZanshin);
                     var kenkiFiller = First(
