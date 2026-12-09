@@ -360,6 +360,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 BurstStatus += "・下一招會溢出，優先派女王";
             else if (!opening && robotWindow.IsPreparing && gauge.Battery < 100)
                 BurstStatus += "・保留電量給兩分鐘女王";
+            if (batteryPlan.BatteryBeforeBurst == 100 && batteryPlan.HoldBattery < 100 && gauge.Battery < 100)
+                BurstStatus += "・預估最後一個產電技能可補滿，等實際電量";
             if (delayHyperchargeForBattery)
                 BurstStatus += "・先補足100電再開超荷";
             if (gauge.Battery >= 90 && batteryPlan.HasForecast && robotWindow.Phase == XaiverBurstPhase.Building)
