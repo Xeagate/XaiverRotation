@@ -32,6 +32,7 @@ internal sealed class MeleeAutoRotation : IRotation
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)
     {
         if (enemy is not null) Update(player, enemy);
+        else if (samuraiOpening.Active && !Plugin.IsTeachingProbe) samuraiOpening.Abort();
     }
 
     unsafe bool IRotation.TrySetAreaMode(bool areaMode)
@@ -100,6 +101,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private bool reaperSacrificiumAccepted;
     private long reaperVoidWaitAt, reaperEntryPendingUntil, reaperPerfectioPendingUntil, reaperExecutionerPendingUntil;
     private long samuraiOpenedAt = -1;
+    private readonly XaiverSamuraiOpeningSequence samuraiOpening = new();
     private int samuraiOpeningTendoPairs;
     private bool samuraiOpeningMeikyoObserved;
     private long samuraiRepeatWaitAt = -1;
@@ -215,6 +217,7 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperSacrificiumAccepted = false;
         reaperVoidWaitAt = reaperEntryPendingUntil = reaperPerfectioPendingUntil = reaperExecutionerPendingUntil = 0;
         samuraiOpenedAt = -1;
+        samuraiOpening.Reset();
         samuraiOpeningTendoPairs = 0;
         samuraiOpeningMeikyoObserved = false;
         samuraiRepeatWaitAt = -1;
@@ -948,11 +951,6 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoonFinisher = direct;
                 }
 
-                if (gcd && expectedDrakesbane && !dragoonFinisher.IsValid &&
-                    XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
-                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId)))
-                    return;
-
                 var lastDragoonStep = DragoonAcceptedStep(enemy, now);
                 var verifiedDragoonName = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target,
                     out var verifiedDragoonRow, lastDragoonStep, checkRecast: gcd);
@@ -960,10 +958,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(verifiedDragoonRow), verifiedDragoonRow)
                     ? new ActionChoice(verifiedDragoonRow, enemy, verifiedDragoonName) : default;
 
+                if (gcd && expectedDrakesbane && !dragoonFinisher.IsValid && !verifiedDragoon.IsValid &&
+                    XaiverDragoonPolicy.WithinGcdHandoff(enemy == dragoonLastWeaponskillTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId)))
+                    return;
+
                 var started = Prev("True Thrust", "Raiden Thrust");
                 var nextDragoonGcd = First(
-                    dragoonFinisher,
                     verifiedDragoon,
+                    dragoonFinisher,
                     Prev("Vorpal Thrust", "Lance Barrage") ? DragoonAction("Full Thrust", "Heavens' Thrust") : default,
                     area && Prev("Sonic Thrust") ? DragoonAction("Coerthan Torment") : default,
                     area && Prev("Doom Spike", "Draconian Fury") ? DragoonAction("Sonic Thrust") : default,
@@ -1362,6 +1365,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (!pendingRepeat) samuraiRepeatWaitAt = -1;
                 if (!near)
                 {
+                    if (!Plugin.IsTeachingProbe) samuraiOpening.Abort();
                     if (pendingRepeat || meikyoActive ||
                         !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
                         return;
@@ -1385,6 +1389,46 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (openingTendo && meikyoActive && !Plugin.IsTeachingProbe)
                     samuraiOpeningMeikyoObserved = true;
                 var samSen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
+                // Never use Gyoten outside this user-specified route.
+                bool OpenerStepEnabled(XaiverSamuraiOpeningSequence.Step step) =>
+                    Enabled(step.Slot) && Enabled(step.Action);
+                if (!Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && samuraiOpening.Observe(
+                    openingTendo &&
+                    !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst) &&
+                    !samQuick.Has(XaiverSamuraiQuickOption.No120),
+                    meikyoActive, lastWeaponskillId == 0 && samSen == 0, enemy,
+                    m->LastHandledActionSequence, now, OpenerStepEnabled) && samuraiOpening.Next is { } openingStep)
+                {
+                    var openerCandidate = (!openingStep.Meikyo || meikyoActive) &&
+                        (!openingStep.Combo || Prev("Hakaze", "Gyofu"))
+                        ? Ready(m, openingStep.Self ? Self : enemy, openingStep.Slot,
+                            openingStep.Action == openingStep.Slot ? [] : [openingStep.Action])
+                        : default;
+                    var exactReady = openerCandidate.IsValid && openerCandidate.Name == openingStep.Action;
+                    switch (samuraiOpening.Select(gcd, exactReady))
+                    {
+                        case XaiverSamuraiOpeningSequence.Decision.Suppress:
+                            if (gcd) PreviewPosition(default, blocked: true);
+                            return;
+                        case XaiverSamuraiOpeningSequence.Decision.Select:
+                            if (gcd && samuraiOpening.OpeningSetup)
+                            {
+                                var sequenceBeforePrep = m->LastUsedActionSequence;
+                                if (Submit(m, openerCandidate, XaiverActionCadence.AcceptedScanMilliseconds))
+                                {
+                                    samuraiOpening.Submit(openerCandidate.Name, false, sequenceBeforePrep,
+                                        m->LastUsedActionSequence, now);
+                                    return;
+                                }
+                                // If the first buff cannot be applied, let the normal starter proceed.
+                                samuraiOpening.Abort();
+                                break;
+                            }
+                            action = openerCandidate;
+                            break;
+                    }
+                    if (action.IsValid) break;
+                }
                 var higanbanaLeft = Remaining(1228, true);
                 var higanbanaPending = samuraiHiganbanaTarget == enemy && now < samuraiHiganbanaPendingUntil &&
                     higanbanaLeft <= XaiverSamuraiQuickPolicy.HiganbanaRefreshWindow(samGcd);
@@ -2143,6 +2187,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var actionFitsWeave = reaperInShroud ? shroudWindow :
             ninjaNinjutsuWindow ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock, actionLock) :
             XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd && !pairedViperAction, weaveLock, actionLock);
+        var sequenceBeforeSubmission = m->LastUsedActionSequence;
         if (action.IsValid && (gcd || nativeWeave && actionFitsWeave) &&
             Submit(m, action, viperTiming
                 ? (nativeWeave ? XaiverViperTiming.AfterAcceptedWeaveMilliseconds : XaiverViperTiming.AfterAcceptedMilliseconds) :
@@ -2220,6 +2265,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (job == 34 && !Plugin.IsTeachingProbe)
             {
+                samuraiOpening.Submit(action.Name, gcd, sequenceBeforeSubmission, m->LastUsedActionSequence, now);
                 if (action.Name == "Meikyo Shisui") samuraiOpeningMeikyoObserved = true;
                 if (action.Name == "Tendo Kaeshi Setsugekka") ++samuraiOpeningTendoPairs;
             }

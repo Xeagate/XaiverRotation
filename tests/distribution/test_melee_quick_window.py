@@ -112,7 +112,7 @@ class MeleeQuickWindow(unittest.TestCase):
         for forbidden in ("UseAction", "SetTarget", "Teleport", "Plugin.AllowsSkill"):
             self.assertNotIn(forbidden, manual)
         self.assertIn("m->Combo.Timer", manual)
-        self.assertIn("GetActionStatus(ActionType.Action, 36952, target.GameObjectId, false)", manual)
+        self.assertIn("GetAdjustedActionId(XaiverPositionalForecast.DragoonPositionalParentRow(exact))", manual)
         self.assertIn("action.Required", hint)
         self.assertIn("UiZhTw.Label(action.Skill)", hint)
         monk = ui.split("else if (row == Monk)", 1)[1].split("void Add(string label", 1)[0]

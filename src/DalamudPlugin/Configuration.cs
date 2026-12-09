@@ -84,6 +84,7 @@ public sealed class Configuration : IPluginConfiguration
     public float TeachingHighlightThickness { get; set; } = XaiverHotbarTeachingPolicy.DefaultBorderMultiplier;
     public bool ManualMacroQueue { get; set; }
     public bool UseTrueNorthForPositionals { get; set; } = true;
+    public int BardSongOrderIndex { get; set; }
     public int BardMinuetSeconds { get; set; } = XaiverBardSongDurations.DefaultMinuet;
     public int BardBalladSeconds { get; set; } = XaiverBardSongDurations.DefaultBallad;
     public int BardPaeonSeconds { get; set; } = XaiverBardSongDurations.DefaultPaeon;

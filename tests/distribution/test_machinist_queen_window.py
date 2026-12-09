@@ -29,8 +29,10 @@ class MachinistQueenWindow(unittest.TestCase):
         slots = text.index("var legalWeave = XaiverWeaveBudget.CanWeave")
         self.assertLess(text.index("openQueen ||", slots), text.index("TryWeave(", slots))
         gcd = text.index("if (TryOpeningTool(manager, level, now))")
-        self.assertLess(text.index("if (fullMetalPending && !reassembled)", gcd),
-                        text.index("CanUseFullMetal(level, fullMetalNow", gcd))
+        full_metal = text.index("CanUseFullMetal(level, fullMetalNow", gcd)
+        self.assertIn("var fullMetalNow = fullMetalReady && !reassembled && !waitForWildfireConfirmation", text)
+        self.assertNotIn("if (fullMetalPending && !reassembled)", text[gcd:full_metal])
+        self.assertGreater(text.index('TryUse(manager, "Split Shot", "Heated Split Shot", targetId)', full_metal), full_metal)
         self.assertIn("WaitForOpenerExcavator(openerStep", text)
         self.assertIn("ReadWeaponToolRecast(manager, ChainSawRow)", text)
         self.assertNotIn("shortCycle = gauge.IsOverheated ||", text)

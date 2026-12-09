@@ -22,7 +22,8 @@ public sealed record XaiverBardMaintenance(
     bool MidcycleApexWindow = false, bool SharedChargeCappingSoon = false,
     double? ResonantSeconds = null, double? EncoreSeconds = null, double? GcdSeconds = null,
     bool ClearHawksEye = false, bool SpendUnpooledCharges = false, bool HawkSpenderAfterRecast = false,
-    bool HoldFinaleForBattleVoice = false, bool PoolApexForBattleVoice = false);
+    bool HoldFinaleForBattleVoice = false, bool PoolApexForBattleVoice = false,
+    bool RefreshDotsInBattleVoice = false);
 
 public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,

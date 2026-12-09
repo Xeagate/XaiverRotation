@@ -306,7 +306,7 @@ internal static partial class UiZhTw
         ["Tenri Jindo"] = "天理人道", ["Meisui"] = "命水",
         ["Rabbit Medium"] = "通靈之術",
         ["Hakaze"] = "刃風",
-        ["Gyofu"] = "曉風",
+        ["Gyofu"] = "曉風", ["Hissatsu: Gyoten"] = "必殺劍・曉天",
         ["Jinpu"] = "陣風",
         ["Shifu"] = "士風",
         ["Gekko"] = "月光",

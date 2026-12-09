@@ -14,12 +14,14 @@ class BardChargePriority(unittest.TestCase):
         self.assertIn("detail->Total - detail->Elapsed", live)
         self.assertIn("SharedChargeCappingSoon: chargeCappingSoon", live)
 
-    def test_empyreal_first_still_uses_the_native_weave_budget(self):
+    def test_battle_voice_priority_still_uses_the_native_weave_budget(self):
         rules = (SRC / "RotationEngine/Jobs/PhysicalRanged/BRD/Rotation.cs").read_text()
         priorities = rules.split("var offGcd = XaiverBardAction.None;", 1)[1].split("return new(gcd, offGcd);", 1)[0]
         self.assertIn("if (canWeave)", priorities)
-        self.assertLess(priorities.index("ready.Contains(XaiverBardAction.EmpyrealArrow)"),
+        self.assertLess(priorities.index("pitchReady && repertoire == 3"),
                         priorities.index("ready.Contains(XaiverBardAction.BattleVoice)"))
+        self.assertLess(priorities.index("ready.Contains(XaiverBardAction.BattleVoice)"),
+                        priorities.index("ready.Contains(XaiverBardAction.EmpyrealArrow)"))
         runner = (SRC / "DalamudPlugin/PvE/RangedAutoRotation.cs").read_text()
         preview = (SRC / "DalamudPlugin/PvE/RangedLivePreview.cs").read_text()
         self.assertIn("XaiverWeaveBudget.CanWeave", runner)

@@ -6,6 +6,7 @@ internal static class XaiverSamuraiQuickPolicyTests
 {
     internal static void Run()
     {
+        FullOpener();
         if (!XaiverSamuraiQuickPolicy.InTendoOpener(100, false, 1_000, 9_000, true) ||
             XaiverSamuraiQuickPolicy.InTendoOpener(99, false, 1_000, 9_000, true) ||
             XaiverSamuraiQuickPolicy.InTendoOpener(100, true, 1_000, 9_000, true) ||
@@ -112,5 +113,89 @@ internal static class XaiverSamuraiQuickPolicyTests
             XaiverSamuraiQuickPolicy.CanBuffer(buffer, false, false, true, 2, 1, 2.14f) ||
             XaiverSamuraiQuickPolicy.CanBuffer(XaiverSamuraiQuickOption.None, false, false, true, 2, 0, 2.14f))
             throw new Exception("Samurai combo buffer is opt-in and must protect confirmed repeat/Sen/Ogi.");
+    }
+
+    private static void FullOpener()
+    {
+        (string Name, bool Weave)[] expected =
+        [
+            ("Meikyo Shisui", true), ("Gekko", false), ("Ikishoten", true),
+            ("Kasha", false), ("Yukikaze", false), ("Tendo Setsugekka", false),
+            ("Hissatsu: Senei", true), ("Tendo Kaeshi Setsugekka", false),
+            ("Meikyo Shisui", true), ("Gekko", false), ("Zanshin", true),
+            ("Higanbana", false), ("Ogi Namikiri", false), ("Shoha", true),
+            ("Kaeshi: Namikiri", false), ("Gekko", false), ("Hissatsu: Shinten", true),
+            ("Kasha", false), ("Hissatsu: Gyoten", true), ("Gyofu", false),
+            ("Yukikaze", false), ("Tendo Setsugekka", false), ("Tendo Kaeshi Setsugekka", false),
+        ];
+        var opener = new XaiverSamuraiOpeningSequence();
+        const ulong enemy = 123;
+        const int firstServerSequence = 200;
+        var now = 1000L;
+        void Check(bool result, string message)
+        {
+            if (!result) throw new Exception($"Samurai opener: {message}");
+        }
+
+        Check(opener.Observe(true, false, true, enemy, firstServerSequence, now, _ => true),
+            "clean pull accepts the initial self-buff step.");
+        Check(opener.OpeningSetup &&
+            opener.Select(true, true) == XaiverSamuraiOpeningSequence.Decision.Select,
+            "initial setup is allowed before the first weaponskill.");
+        for (int i = 0; i < expected.Length; i++)
+        {
+            var (expectedName, weave) = expected[i];
+            var previous = firstServerSequence + i;
+            var next = previous + 1;
+            Check(opener.Next is { } step && step.Action == expectedName && step.Weave == weave,
+                $"step {i + 1} should be {expectedName} on the correct lane.");
+            if (!weave)
+                Check(opener.Select(false, true) == XaiverSamuraiOpeningSequence.Decision.Suppress,
+                    "do not insert filler weaves ahead of a planned weaponskill.");
+            else if (i > 0)
+                Check(opener.Select(false, false) == XaiverSamuraiOpeningSequence.Decision.Suppress,
+                    "do not substitute a filler for a planned weave.");
+            Check(opener.Select(!weave, true) == XaiverSamuraiOpeningSequence.Decision.Select, "exact action ready.");
+            opener.Submit(expectedName, !weave, previous, next, now);
+            Check(opener.Observe(true, false, false, enemy, previous, now + 40, _ => true) &&
+                opener.Next?.Action == expectedName &&
+                opener.Select(!weave, true) == XaiverSamuraiOpeningSequence.Decision.Suppress,
+                "a submitted action must wait for the exact matching native acknowledgement.");
+            var active = opener.Observe(true, false, false, enemy, next, now + 75, _ => true);
+            Check(active == (i < expected.Length - 1), "advance once per confirmation and finish after the second repeat.");
+            now += weave ? 700 : 2100;
+        }
+        Check(opener.Next is null && opener.Select(true, true) == XaiverSamuraiOpeningSequence.Decision.Fallback,
+            "return to the normal solver after the sequence.");
+
+        opener.Reset();
+        Check(opener.Observe(true, true, true, enemy, 1, now, _ => true) && opener.Next?.Action == "Gekko",
+            "honor existing pre-pull Meikyo without consuming a second charge.");
+        Check(!opener.Observe(true, true, false, enemy + 1, 1, now, _ => true), "abort on target switch.");
+        Check(!opener.Observe(true, true, true, enemy, 1, now, _ => true), "do not restart a half-completed route.");
+
+        opener.Reset();
+        Check(!opener.Observe(true, true, true, enemy, 1, now, s => s.Action != "Hissatsu: Gyoten"),
+            "respect the movement ability switch before opting into the exact route.");
+        opener.Reset();
+        Check(!opener.Observe(false, true, true, enemy, 1, now, _ => true),
+            "do not start in rejoin, level sync, AoE, or burst-hold mode.");
+
+        opener.Reset();
+        Check(opener.Observe(true, true, true, enemy, 1, now, _ => true), "begin pre-pull setup.");
+        Check(opener.Select(true, false) == XaiverSamuraiOpeningSequence.Decision.Fallback,
+            "an unavailable required native GCD falls back immediately, without GCD clipping.");
+        opener.Reset();
+        Check(opener.Observe(true, true, true, enemy, 1, now, _ => true), "begin pre-pull setup.");
+        opener.Submit("Gekko", true, 1, 2, now);
+        Check(opener.Observe(true, false, false, enemy, 2, now + 75, _ => true),
+            "first weaponskill confirms.");
+        Check(opener.Select(true, true) == XaiverSamuraiOpeningSequence.Decision.Fallback,
+            "a missed Ikishoten weave must not hold the next GCD.");
+        opener.Reset();
+        Check(opener.Observe(true, true, true, enemy, 1, now, _ => true), "begin pre-pull setup.");
+        opener.Submit("Gekko", true, 1, 2, now);
+        Check(!opener.Observe(true, false, false, enemy, 1, now + 300, _ => true),
+            "a missing native confirmation cannot advance or hold the opener indefinitely.");
     }
 }

@@ -7,6 +7,14 @@ internal static class XaiverPositionalRouteReplayTests
 {
     public static void Run()
     {
+        if (!XaiverPositionalForecast.IsExactDragoonPositional(3554, 3554, true) ||
+            !XaiverPositionalForecast.IsExactDragoonPositional(3556, 3556, true) ||
+            !XaiverPositionalForecast.IsExactDragoonPositional(25772, 25772, true) ||
+            XaiverPositionalForecast.IsExactDragoonPositional(3554, 36952, true) ||
+            XaiverPositionalForecast.IsExactDragoonPositional(3556, 3554, true) ||
+            XaiverPositionalForecast.IsExactDragoonPositional(3556, 3556, false))
+            throw new Exception("Dragoon needs an exact ready positional on its expected root; a different lane or Drakesbane cannot override it.");
+
         if (XaiverPositionalForecast.DragoonPositionalParentRow(25772) != 88 ||
             XaiverPositionalForecast.DragoonPositionalParentRow(88) != 88 ||
             XaiverPositionalForecast.DragoonPositionalParentRow(3554) != 3554 ||
