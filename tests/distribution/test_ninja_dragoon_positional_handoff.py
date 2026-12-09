@@ -33,4 +33,4 @@ class NinjaDragoonPositionalHandoffTests(unittest.TestCase):
         reader = native.split("string? ReadVerifiedDragoonPositional", 1)[1].split("string? Read(", 1)[0]
         self.assertIn("DragoonCurrentPositional(actor.Level, nativePrevious, acceptedPrevious)", reader)
         self.assertIn("GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast)", reader)
-        self.assertIn("GetActionStatus(ActionType.Action, 36952, target.GameObjectId, false) == 0", reader)
+        self.assertIn("GetAdjustedActionId(XaiverPositionalForecast.DragoonPositionalParentRow(exact))", reader)
