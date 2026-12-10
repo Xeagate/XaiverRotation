@@ -10,6 +10,7 @@ public readonly record struct XaiverBatteryHeat(bool Enabled, int Gauge, float R
 
 public readonly record struct XaiverBatteryPlan(bool HasForecast, int HoldBattery, int RebuildBattery, int FirstOverflow)
 {
+    public int? BatteryBeforeBurst { get; init; }
     public bool CanRebuild => HasForecast && RebuildBattery == 100;
 }
 
@@ -37,7 +38,12 @@ public static class XaiverBatteryPlanner
         var tools = new ToolTimeline(a);
         var held = CountUntil(tools, a.FirstGcdSeconds, burst - QueenLead(a.GcdSeconds), burst, a.GcdSeconds, a.Battery);
         var rebuilt = CountUntil(tools, a.FirstGcdSeconds, burst - QueenLead(a.GcdSeconds), burst, a.GcdSeconds, 0);
-        return new(true, held, rebuilt, knownOverflow);
+        // Keep the early setup and optional-spend guard conservative. Separately
+        // include the last GCD before the observed window for the late-fill path.
+        var beforeBurst = burst > 0 && burst <= 12
+            ? CountUntil(tools, a.FirstGcdSeconds, MathF.BitDecrement(burst), burst, a.GcdSeconds, a.Battery)
+            : (int?)null;
+        return new(true, held, rebuilt, knownOverflow) { BatteryBeforeBurst = beforeBurst };
     }
 
     /// <summary>Forecast the observed next anchor and its subsequent windows, capped at 16 minutes
@@ -148,7 +154,7 @@ public static class XaiverBatteryPlanner
         var deadline = burst - QueenLead(input.GcdSeconds);
         // Prefer the early target, but keep the old before-burst rescue if it is impossible.
         var cutoff = CountUntil(new ToolTimeline(wait), input.FirstGcdSeconds, deadline, burst,
-            input.GcdSeconds, input.Battery) == 100 ? deadline : burst;
+            input.GcdSeconds, input.Battery) == 100 ? deadline : MathF.BitDecrement(burst);
         return CountUntil(new ToolTimeline(wait), input.FirstGcdSeconds, cutoff, burst, input.GcdSeconds, input.Battery) == 100 &&
                CountUntil(new ToolTimeline(cast), input.FirstGcdSeconds, cutoff, burst, input.GcdSeconds, input.Battery) < 100;
     }
