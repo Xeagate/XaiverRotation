@@ -407,6 +407,14 @@ public static class XaiverMachinistLivePolicy
         return procSeconds > required && untilWildfire > required;
     }
 
+    // Once Wildfire is observed, allow a deferred Full Metal to wait out the debuff
+    // only if the proc can survive a full regular GCD after it ends. Never guess an expiry.
+    public static bool CanWaitForWildfireEnd(float procSeconds, float observedWildfireSeconds, float gcdSeconds) =>
+        float.IsFinite(procSeconds) && float.IsFinite(observedWildfireSeconds) &&
+        observedWildfireSeconds is > 0 and <= 10.5f &&
+        float.IsFinite(gcdSeconds) && gcdSeconds is >= 1.9f and <= 3.5f &&
+        procSeconds > observedWildfireSeconds + gcdSeconds + .85f;
+
     public static bool MayUseFullMetalInWindow(XaiverBurstForecast wildfire, float fullMetalSeconds,
         float nativeWildfireSeconds, bool canPair)
     {

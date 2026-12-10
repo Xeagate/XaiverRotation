@@ -287,6 +287,12 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfireInSix, 10, 0, 2.5f, false, 80))
             throw new Exception("A one-GCD Full Metal yield must not delay Wildfire or lose the proc.");
 
+        if (!XaiverMachinistLivePolicy.CanWaitForWildfireEnd(14, 8, 2.5f) ||
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(10, 8, 2.5f) ||
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(14, 0, 2.5f) ||
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(14, float.NaN, 2.5f))
+            throw new Exception("Wait for observed Wildfire only when Full Metal can survive it.");
+
         if (!XaiverMachinistLivePolicy.WaitForOpenerExcavator(XaiverMachinistOpener.Excavator, true, true, 200) ||
             XaiverMachinistLivePolicy.WaitForOpenerExcavator(XaiverMachinistOpener.Excavator, true, true, 281) ||
             XaiverMachinistLivePolicy.WaitForOpenerExcavator(XaiverMachinistOpener.Excavator, false, true, 0) ||

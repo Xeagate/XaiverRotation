@@ -316,6 +316,8 @@ internal sealed class MachinistAutoRotation : IRotation
         var fillBeforeQueen = level >= 80 && !opening && !gauge.IsOverheated && !reassembled && !fullMetalNow && !fullMetalPending &&
             XaiverBatteryPlanner.ShouldFillBeforeQueen(robotWindow, gauge.Battery);
         var nextGcd = Math.Max(0, currentCycle - currentElapsed);
+        var waitForWildfireEnd = resumeFullMetalAfterBattery &&
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(fullMetalSeconds, wildfireRemaining, gcdSeconds);
         var cleanCompletesBattery = level >= 80 && !opening && !gauge.IsOverheated && !reassembled &&
             XaiverBatteryPlanner.PreferExactCombo(robotWindow, gauge.Battery, CanCleanShot(manager, level, nextGcd));
         var deferFullMetalForBattery = cleanCompletesBattery && fullMetalNow && !resumeFullMetalAfterBattery &&
@@ -481,7 +483,7 @@ internal sealed class MachinistAutoRotation : IRotation
                     weavesUsed, remaining, animationLock)) == XaiverWeaveCheck.Allowed &&
                     TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, true)) ||
                 (legalWeave && TryWeave(manager, player.GameObjectId, gauge, level, remaining, now, wildfireRemaining, freeHypercharge,
-                    fullMetalReady, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
+                    fullMetalReady && !waitForWildfireEnd, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
                     robotWindow, opening, delayHyperchargeForBattery, delayHyperchargeForTools)))
             {
                 weavesUsed++;
@@ -538,7 +540,7 @@ internal sealed class MachinistAutoRotation : IRotation
 
         // Resume at the next legal GCD, not after Queen's native receipt.
         // Existing Wildfire/Overheat/Reassemble checks still own eligibility.
-        if (resumeFullMetalAfterBattery &&
+        if (resumeFullMetalAfterBattery && !waitForWildfireEnd &&
             XaiverMachinistLivePolicy.CanUseFullMetal(level, fullMetalNow, gauge.IsOverheated, reassembled) &&
             TryUse(manager, "Barrel Stabilizer", "Full Metal Field", targetId, requiredRow: FullMetalFieldRow))
         {
