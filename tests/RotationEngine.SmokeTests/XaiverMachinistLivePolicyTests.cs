@@ -277,6 +277,22 @@ internal static class XaiverMachinistLivePolicyTests
             !XaiverMachinistLivePolicy.MayUseFullMetalInWindow(invalid, 21, 0, true))
             throw new Exception("MCH Heat banking and Full Metal/Wildfire confirmation regressed.");
 
+        var wildfireInSix = XaiverBurstWindow.Forecast(6, 0);
+        if (!XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfireInSix, 10, 0, 2.5f, false, 90) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfireInSix, 3, 0, 2.5f, false, 90) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(XaiverBurstWindow.Forecast(3, 0), 10, 0, 2.5f, false, 90) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfireInSix, 10, 0, 2.5f, true, 90) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(ongoing, 10, 0, 2.5f, false, 90) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(firstPull, 10, 0, 2.5f, false, 90) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfireInSix, 10, 0, 2.5f, false, 80))
+            throw new Exception("A one-GCD Full Metal yield must not delay Wildfire or lose the proc.");
+
+        if (!XaiverMachinistLivePolicy.CanWaitForWildfireEnd(14, 8, 2.5f) ||
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(10, 8, 2.5f) ||
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(14, 0, 2.5f) ||
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(14, float.NaN, 2.5f))
+            throw new Exception("Wait for observed Wildfire only when Full Metal can survive it.");
+
         if (!XaiverMachinistLivePolicy.WaitForOpenerExcavator(XaiverMachinistOpener.Excavator, true, true, 200) ||
             XaiverMachinistLivePolicy.WaitForOpenerExcavator(XaiverMachinistOpener.Excavator, true, true, 281) ||
             XaiverMachinistLivePolicy.WaitForOpenerExcavator(XaiverMachinistOpener.Excavator, false, true, 0) ||
