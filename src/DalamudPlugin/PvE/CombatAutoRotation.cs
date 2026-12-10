@@ -415,10 +415,19 @@ internal sealed class CombatAutoRotation
             machinistCountdownWait = "整備等待：未確認可用的整備技能。";
             return false;
         }
-        if (!Plugin.AllowsSkill(row, automaticBurst: false) || charges is not > 0 ||
-            XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, row, self, false), row) != 0)
+        if (!Plugin.AllowsSkill(row, automaticBurst: false))
         {
-            machinistCountdownWait = "整備等待：技能未啟用、無充能或客戶端尚未就緒。";
+            machinistCountdownWait = "整備未送出：職業設定已停用整備。";
+            return false;
+        }
+        // Charge accounting for the two-charge form uses the native charge pool. The
+        // lower-level single-use form instead uses native cooldown readiness.
+        var usesCharges = ActionManager.GetMaxCharges(row, (uint)actor.Level) > 1;
+        var nativeStatus = XaiverLiveDiagnostics.Readiness(
+            manager->GetActionStatus(ActionType.Action, row, self, !usesCharges), row);
+        if (nativeStatus != 0 || (usesCharges && charges is not > 0))
+        {
+            machinistCountdownWait = $"整備等待：客戶端未就緒（狀態 {nativeStatus}，充能 {charges?.ToString() ?? "未知"}）。";
             return false;
         }
 
@@ -502,11 +511,16 @@ internal sealed class CombatAutoRotation
                 if (monkPreparation.TryFormShift(actor, now))
                     status = "已送出演武；等待進入戰鬥。";
             }
-            if (alive && armed.Job == 31 && !timelineOwnsActions &&
-                !Plugin.TimelineExecutor.Active && !Plugin.IsTraining)
+            if (alive && armed.Job == 31 && !Plugin.IsTraining)
             {
                 using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
-                if (TryMachinistCountdownReassemble(actor, now, XaiverTimelineExecutor.ReadCountdown()))
+                var countdown = XaiverTimelineExecutor.ReadCountdown();
+                if (timelineOwnsActions || Plugin.TimelineExecutor.ReservesCountdownReassemble)
+                {
+                    if (countdown is > 0)
+                        status = "整備：起手時間軸本幀優先，或已排入倒數整備。";
+                }
+                else if (TryMachinistCountdownReassemble(actor, now, countdown))
                     status = "已送出整備；等待進入戰鬥。";
                 else if (machinistCountdown.AutoSubmitted)
                     status = "整備已送出；等待進入戰鬥。";
@@ -514,6 +528,8 @@ internal sealed class CombatAutoRotation
                     status = "已觀察到整備狀態或充能消耗，本輪不再送出。";
                 else if (machinistCountdownWait is { } wait)
                     status = wait;
+                else if (countdown is > 0 && actor.Level >= 10 && !area)
+                    status = $"整備：已偵測倒數 {countdown.Value / 1000f:F1} 秒。";
             }
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.WaitingForCombat);
             return;

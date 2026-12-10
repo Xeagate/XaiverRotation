@@ -188,7 +188,7 @@ public static class XaiverMachinistLivePolicy
 
     public static bool CanPrepareCountdownReassemble(long? remainingMilliseconds, int level, bool areaMode,
         bool inCombat, bool alreadyPrepared, bool hasReassemble) =>
-        level >= 100 && !areaMode && !inCombat && !alreadyPrepared && !hasReassemble &&
+        level >= 10 && !areaMode && !inCombat && !alreadyPrepared && !hasReassemble &&
         remainingMilliseconds is > 0 and <= 5000;
 
     public static bool CanPrepareTool(int level, bool overheated, bool reassembled, bool pending, bool toolReady) =>
@@ -398,9 +398,12 @@ public struct XaiverMachinistDoubleBurst
 
     public readonly bool CanStart(long now) => SecondsLeft(now) <= 0 || Confirmed < 2;
 
+    public readonly bool CanFitFullSequence(long now, float gcdRemaining) =>
+        SecondsLeft(now) > 0 && gcdRemaining >= XaiverMachinistLivePolicy.MinimumWeaveSeconds &&
+        XaiverBurstWindow.DamageSlots(SecondsLeft(now), gcdRemaining, 1.5f) >= 5;
+
     public readonly bool PreferSecond(long now, float gcdRemaining, bool nativeReady) =>
-        nativeReady && Confirmed == 1 &&
-        XaiverBurstWindow.DamageSlots(SecondsLeft(now), gcdRemaining, 1.5f) >= 4;
+        nativeReady && Confirmed == 1 && CanFitFullSequence(now, gcdRemaining);
 }
 
 
