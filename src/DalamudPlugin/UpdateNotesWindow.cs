@@ -13,12 +13,14 @@ internal sealed class UpdateNotesWindow : Window
     private readonly Configuration configuration;
     private readonly ReleaseNote[] notes;
     private readonly string version;
+    private readonly bool firstInstall;
     private bool automaticOpportunityHandled;
 
-    public UpdateNotesWindow(Configuration configuration)
+    public UpdateNotesWindow(Configuration configuration, bool firstInstall)
         : base("XaiverRotation｜版本更新###XaiverUpdateNotes", ImGuiWindowFlags.NoCollapse)
     {
         this.configuration = configuration;
+        this.firstInstall = firstInstall;
         var assembly = typeof(UpdateNotesWindow).Assembly;
         version = assembly.GetName().Version?.ToString() ?? "";
         Size = new Vector2(600, 480);
@@ -43,9 +45,13 @@ internal sealed class UpdateNotesWindow : Window
     {
         if (automaticOpportunityHandled) return;
         automaticOpportunityHandled = true;
+        if (firstInstall)
+        {
+            MarkRead(); // Establish the baseline without displaying an update on a clean install.
+            return;
+        }
         if (Version.TryParse(version, out var current) &&
-            (!Version.TryParse(configuration.LastReadUpdateVersion, out var read) || current > read) &&
-            Array.Exists(notes, entry => entry.Version == version))
+            (!Version.TryParse(configuration.LastReadUpdateVersion, out var read) || current > read))
             IsOpen = true;
     }
 
@@ -70,40 +76,16 @@ internal sealed class UpdateNotesWindow : Window
             return;
         }
         ImGui.Separator();
-        if (!ImGui.BeginTabBar("XaiverUpdateNotesTabs")) return;
-        try
+        var entry = Array.Find(notes, item => item.Version == version);
+        if (entry is null)
         {
-            if (ImGui.BeginTabItem("更新紀錄"))
-            {
-                try { DrawHistory(); }
-                finally { ImGui.EndTabItem(); }
-            }
-            if (ImGui.BeginTabItem("致謝"))
-            {
-                try
-                {
-                    ImGui.TextWrapped("感謝 Dalamud、開源社群與協助回報和驗收的玩家。第三方授權請參考插件套件附帶的授權與聲明檔案。");
-                }
-                finally { ImGui.EndTabItem(); }
-            }
+            ImGui.TextWrapped("插件已更新。本版未附詳細更新說明。");
+            return;
         }
-        finally { ImGui.EndTabBar(); }
-    }
-
-    private void DrawHistory()
-    {
-        if (!Array.Exists(notes, entry => entry.Version == version))
-            ImGui.TextWrapped("此版本尚未附上更新說明；下列為歷史版本。");
-        foreach (var entry in notes)
-        {
-            var installed = entry.Version == version;
-            var title = $"v{entry.Version}｜{entry.Title}｜{entry.Date}{(installed ? "（目前版本）" : "")}###XaiverNotes-{entry.Version}";
-            if (!ImGui.CollapsingHeader(title, installed ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None))
-                continue;
-            DrawSection("修正", entry.Fixes);
-            DrawSection("變更", entry.Changes);
-            DrawSection("驗證狀態", entry.Testing);
-        }
+        ImGui.TextWrapped($"{entry.Title}｜{entry.Date}");
+        DrawSection("修正", entry.Fixes);
+        DrawSection("變更", entry.Changes);
+        DrawSection("驗證狀態", entry.Testing);
     }
 
     private static void DrawSection(string heading, string[] items)

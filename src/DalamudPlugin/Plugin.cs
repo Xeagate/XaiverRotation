@@ -377,7 +377,8 @@ public sealed class Plugin : IDalamudPlugin
         // Keep the document in memory for this plugin session only. Never restore from disk.
         TimelineExecutor.Forget();
         TimelinePlayback.ResetForNewSession();
-        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        var savedConfiguration = PluginInterface.GetPluginConfig() as Configuration;
+        Configuration = savedConfiguration ?? new Configuration();
         Configuration.MigrateBardSongDefaults();
         Configuration.MergeLegacy120Switches();
         skillConfiguration = Configuration;
@@ -395,8 +396,7 @@ public sealed class Plugin : IDalamudPlugin
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance, jobOpeners,
             new XaiverCombatRecordPanel(Timeline, Configuration, autoRotation));
         settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
-        updateNotesWindow = new UpdateNotesWindow(Configuration);
-        settingsWindow.OpenUpdateNotes = () => updateNotesWindow.IsOpen = true;
+        updateNotesWindow = new UpdateNotesWindow(Configuration, firstInstall: savedConfiguration is null);
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, TimelinePlayback, autoRotation, Configuration, jobOpeners);
@@ -438,7 +438,7 @@ public sealed class Plugin : IDalamudPlugin
 
         var command = new CommandInfo(OnCommand)
         {
-            HelpMessage = "開啟 XaiverRotation。/xaiver control：小型控制；/xaiver settings：插件設定；/xaiver jobs：職業選項；/xaiver manual：手動模式；/xaiver auto：自動模式；/xaiver toggle：快速啟停；/xaiver hud：技能顯示；/xaiver timeline：戰鬥時間軸；/xaiver hotkeys：快捷列巨集；/xaiver changelog：版本更新紀錄；/xaiver float：懸浮窗；/xaiver burst on/off/toggle：目前職業的120爆發；/xaiver card：占星向手動選擇的焦點隊友發一張攻擊卡。"
+            HelpMessage = "開啟 XaiverRotation。/xaiver control：小型控制；/xaiver settings：插件設定；/xaiver jobs：職業選項；/xaiver manual：手動模式；/xaiver auto：自動模式；/xaiver toggle：快速啟停；/xaiver hud：技能顯示；/xaiver timeline：戰鬥時間軸；/xaiver hotkeys：快捷列巨集；/xaiver float：懸浮窗；/xaiver burst on/off/toggle：目前職業的120爆發；/xaiver card：占星向手動選擇的焦點隊友發一張攻擊卡。"
         };
         var registered = CommandManager.AddHandler(CommandName, command);
         commandRegistration.ObserveRegistration(registered, command.Handler);
@@ -566,7 +566,7 @@ public sealed class Plugin : IDalamudPlugin
         DrawTeachingHotbars();
         if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
             updateNotesWindow.ShowUnread();
-        if (!updateNotesWindow.IsOpen && !bossModAiWindow.IsOpen && !statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
+        if (!bossModAiWindow.IsOpen && !updateNotesWindow.IsOpen && !statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
             return;
 
         RefreshUiFont();
@@ -1065,9 +1065,6 @@ public sealed class Plugin : IDalamudPlugin
             case "options":
             case "settings":
                 settingsWindow.IsOpen = true;
-                break;
-            case "changelog":
-                updateNotesWindow.IsOpen = true;
                 break;
             case "hotkeys":
                 statusWindow.OpenShortcuts();

@@ -43,7 +43,6 @@ internal sealed class SettingsWindow : Window
     }
 
     internal Action? OpenJobs { get; set; }
-    internal Action? OpenUpdateNotes { get; set; }
     internal Action<bool>? SetFloating { get; set; }
     internal Func<bool>? FloatingVisible { get; set; }
     internal Action<bool>? ChangeJobCombatOptionsVisible { get; set; }
@@ -60,7 +59,6 @@ internal sealed class SettingsWindow : Window
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f);
-        if (ImGui.Button("版本更新紀錄")) OpenUpdateNotes?.Invoke();
         DrawOptionSearch();
         if (!ImGui.BeginTabBar("XaiverSettingsTabs", ImGuiTabBarFlags.FittingPolicyScroll)) return;
         try
