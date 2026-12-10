@@ -38,3 +38,23 @@ class TimelineRuntimeWiring(unittest.TestCase):
         self.assertIn("預備下一場戰鬥", plan)
         self.assertIn("useBardSettings", plan)
         self.assertIn("TimelinePlayback.SongOverride ?? skillConfiguration", plugin)
+
+    def test_death_observation_tracks_real_player_state_before_cast_poll_without_stopping_the_plan(self):
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        observer = (PLUGIN / "XaiverTimelineObservation.cs").read_text()
+        death = plugin.split("if (stop == XaiverSystemStop.Death)", 1)[1].split("// Stop regular recovery", 1)[0]
+        self.assertIn("isPlayerDead: isLocalPlayerDead", death)
+        self.assertNotIn("TimelineExecutor.Tick", death)
+        self.assertGreaterEqual(plugin.count("isPlayerDead: isLocalPlayerDead"), 2)
+        self.assertLess(observer.index("Context(requireAlive: false)"), observer.index("if (now < nextPoll) return"))
+        self.assertIn("ResetCastSamples()", observer)
+
+    def test_death_keeps_read_only_timeline_when_an_opener_was_armed(self):
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        rotation = (PLUGIN / "PvE" / "CombatAutoRotation.cs").read_text()
+        branch = plugin.split("if (stop == XaiverSystemStop.Death)", 1)[1].split("if (dtrModeCycle", 1)[0]
+        stop_method = rotation.split("public void Stop(", 1)[1].split("private void ResetSession", 1)[0]
+        self.assertIn("preserveTimelinePlayback: true", branch)
+        self.assertIn("if (!preserveTimelinePlayback && Plugin.TimelinePlayback.Plan?.ExecutesOpener", stop_method)
+        self.assertIn("TimelineExecutor.SuspendWipeAuthorization", stop_method)
+        self.assertIn('TimelinePlayback.Stop("團滅', plugin)

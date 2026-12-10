@@ -309,9 +309,10 @@ internal sealed class CombatAutoRotation
             healer.RequestAstrologianCard();
     }
 
-    public void Stop(string reason = "關閉", bool preserveConfirmedWipeCandidate = false)
+    public void Stop(string reason = "關閉", bool preserveConfirmedWipeCandidate = false,
+        bool preserveTimelinePlayback = false)
     {
-        if (Plugin.TimelinePlayback.Plan?.ExecutesOpener == true && Plugin.TimelinePlayback.IsArmed)
+        if (!preserveTimelinePlayback && Plugin.TimelinePlayback.Plan?.ExecutesOpener == true && Plugin.TimelinePlayback.IsArmed)
             Plugin.TimelinePlayback.Stop(reason);
         if (preserveConfirmedWipeCandidate) Plugin.TimelineExecutor.SuspendWipeAuthorization(AutomaticTargeting, AreaMode);
         else Plugin.TimelineExecutor.Forget();
