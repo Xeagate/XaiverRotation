@@ -191,7 +191,8 @@ class BossModPositionTests(unittest.TestCase):
         release = bridge.split("private bool Release()", 1)[1].split("internal void Disable(", 1)[0]
         self.assertLess(release.index("fallback.Clear()"), release.index("if (owned is null)"))
         self.assertIn("if (!transient.HasFunction || !configuration.HasFunction) return false;", release)
-        self.assertRegex(release, r"MayRestore\(current, owned\) &&\s+!Set\(XaiverBossModPositionalPolicy.Neutral\)\) return false;")
+        self.assertRegex(release, r'current is null \|\| .*MayRestore\(current, owned\) &&\s+\(!Set\(XaiverBossModPositionalPolicy.Neutral\) \|\|\s+Read\("DesiredPositional"\) != XaiverBossModPositionalPolicy.Neutral\)\) return false;')
+        self.assertLess(release.index('Read("DesiredPositional") !='), release.index("ResetOwnership();"))
         stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
         self.assertIn("var released = Release();", stop)
         self.assertIn("if (released) RestoreStartupFields();", stop)
