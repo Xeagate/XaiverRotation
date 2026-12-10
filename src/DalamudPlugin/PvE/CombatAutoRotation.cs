@@ -377,7 +377,7 @@ internal sealed class CombatAutoRotation
     private unsafe bool TryMachinistCountdownReassemble(IPlayerCharacter actor, long now, long? countdown)
     {
         const uint row = 2876;
-        const ulong self = 0xE000_0000;
+        var self = actor.GameObjectId;
         var manager = ActionManager.Instance();
         int? charges = manager != null && countdown is > 0 ? (int)manager->GetCurrentCharges(row) : null;
         var hasReassemble = false;
@@ -431,7 +431,7 @@ internal sealed class CombatAutoRotation
             return false;
         }
 
-        if (!machinist.SubmitCountdownReassemble(manager))
+        if (!machinist.SubmitCountdownReassemble(manager, self))
         {
             machinistCountdownWait = "整備等待：客戶端尚未接受。";
             return false;
@@ -514,7 +514,7 @@ internal sealed class CombatAutoRotation
             if (alive && armed.Job == 31 && !Plugin.IsTraining)
             {
                 using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
-                var countdown = XaiverTimelineExecutor.ReadCountdown();
+                var countdown = XaiverTimelineExecutor.ReadMachinistCountdown(out var nativeSource);
                 if (timelineOwnsActions || Plugin.TimelineExecutor.ReservesCountdownReassemble)
                 {
                     if (countdown is > 0)
@@ -528,8 +528,11 @@ internal sealed class CombatAutoRotation
                     status = "已觀察到整備狀態或充能消耗，本輪不再送出。";
                 else if (machinistCountdownWait is { } wait)
                     status = wait;
-                else if (countdown is > 0 && actor.Level >= 10 && !area)
-                    status = $"整備：已偵測倒數 {countdown.Value / 1000f:F1} 秒。";
+                else if (countdown is > 0)
+                    status = area ? "整備：讀到倒數，但群體模式不使用這個起手設定。" :
+                        $"整備：已偵測倒數 {countdown.Value / 1000f:F1} 秒（{nativeSource}）。";
+                else
+                    status = $"整備：尚無有效遊戲倒數（{nativeSource}）。";
             }
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.WaitingForCombat);
             return;

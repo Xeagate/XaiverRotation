@@ -40,7 +40,7 @@ class MachinistQueenWindow(unittest.TestCase):
     def test_nine_second_tool_guard_covers_all_automatic_hypercharge_paths(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
         self.assertIn("tools.Drill, tools.AirAnchor, tools.ChainSaw", text)
-        self.assertIn("var canHypercharge = !delayHyperchargeForTools &&", text)
+        self.assertIn("var canHypercharge = (!delayHyperchargeForTools || firstRepeatSecond) &&", text)
         self.assertIn("(!delayHyperchargeForBattery || recurringPairSlot)", text)
         self.assertIn("doubleBurst.CanFitFullSequence(now, remaining)", text)
         self.assertIn("var canOpenWildfire = !delayHyperchargeForTools", text)
@@ -64,5 +64,19 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertLess(tool.index('"Air Anchor"'), tool.index('"Drill"'))
         weave = text.split("private unsafe bool TryWeave(", 1)[1]
         self.assertLess(weave.index("avoidOvercapOnly: true"), weave.index("XaiverMachinistLivePolicy.SelectBurstWeave"))
-        self.assertIn("doubleBurst.PreferSecond(now, remaining, canHypercharge) && TryStartHypercharge", text)
-        self.assertIn("doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated)", text)
+        self.assertIn("doubleBurst.PreferSecond(now, remaining, canHypercharge) || canHypercharge && firstRepeatSecond", text)
+        self.assertIn("doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: firstRepeatWindow)", text)
+
+    def test_both_live_queen_paths_observe_shared_burst_hold(self):
+        text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        self.assertIn("!holdQueenForRaidBuff &&", text.split("private bool IsLiveQueenPriority", 1)[1])
+        deploy = text.split("private unsafe bool TryDeployRobot", 1)[1]
+        self.assertLess(deploy.index("if (holdQueenForRaidBuff)"), deploy.index("ShouldDeployQueen"))
+
+    def test_recurring_wildfire_precedes_only_nonurgent_weaves_in_its_eligible_slot(self):
+        text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        self.assertIn("!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow", text)
+        weave = text.split("private unsafe bool TryWeave(", 1)[1]
+        self.assertLess(weave.index("if (recurringWindow && decision == XaiverMachinistBurstDecision.ApplyWildfire)"),
+                        weave.index("if (!shortCycle && weavesUsed == 0"))
+        self.assertIn('GetReadyAction(manager, "Wildfire", "Wildfire", targetId, false)', weave)

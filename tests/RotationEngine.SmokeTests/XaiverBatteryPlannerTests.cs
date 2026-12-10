@@ -204,6 +204,21 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.LivePartialBurstQueen(nearBurst, 90, cappedAt90))
             throw new Exception("Resume from real recasts; use reachable Battery only inside a confirmed burst.");
 
+        if (!XaiverBatteryPlanner.ObservedQueenSpend(100, 0, true, false) ||
+            !XaiverBatteryPlanner.ObservedQueenSpend(80, 0, false, true) ||
+            XaiverBatteryPlanner.ObservedQueenSpend(100, 100, true, true) ||
+            XaiverBatteryPlanner.ObservedQueenSpend(80, 0, false, false))
+            throw new Exception("Only an observed gauge spend with robot confirmation or pending native receipt should replan immediately.");
+        var afterQueen = XaiverBatteryPlanner.NextCycleInputs(returned with {
+            Battery = 0, FirstGcdSeconds = 1, AirAnchorReady = 1, ChainSawReady = 8, CanFollowWithExcavator = true },
+            113, runningCurrentWindow: true, spendConfirmed: true);
+        var afterDelay = afterQueen with { AirAnchorReady = 14 };
+        if (afterQueen.NextBurstSeconds != 113 ||
+            XaiverBatteryPlanner.NextCycleInputs(returned, 113, true, false).NextBurstSeconds != 0 ||
+            XaiverBatteryPlanner.NextCycleInputs(returned, null, true, true).NextBurstSeconds != null ||
+            XaiverBatteryPlanner.ForecastProducers(afterQueen).FirstOrDefault() != XaiverBatteryProducer.AirAnchor ||
+            XaiverBatteryPlanner.ForecastProducers(afterDelay).FirstOrDefault() != XaiverBatteryProducer.ChainSaw)
+            throw new Exception("The next-burst plan changes with current tool recasts after real Queen spend.");
         var drift = XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = 116 }, 12);
         if (!drift.Known || drift.FirstWindowAt != 128 || drift.Windows != 7 ||
             drift.LastWindowAt != 848 || drift.LastWindowAt > XaiverBatteryPlanner.MaxCombatHorizonSeconds)

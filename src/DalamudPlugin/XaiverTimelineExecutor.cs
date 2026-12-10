@@ -164,7 +164,9 @@ internal sealed class XaiverTimelineExecutor
             return false;
         }
 
-        long? countdown = fighting ? null : ReadCountdown();
+        long? countdown = fighting ? null :
+            player.ClassJob.RowId == 31 && sequence.PendingStep is { Row: 2876, At: < 0, Self: true }
+                ? ReadMachinistCountdown(out _) : ReadCountdown();
         var at = fighting ? playback.Elapsed : countdown.HasValue ? -countdown.Value : (long?)null;
         onSkipped ??= (index, step, state, when) => RecordStep(playback.Journal, index, step, state, when,
             state switch
@@ -183,6 +185,14 @@ internal sealed class XaiverTimelineExecutor
         if (next is { } action)
         {
             lastAttemptedIndex = sequence.StepIndex;
+            if (!fighting && action is { Row: 2876, At: < 0, Self: true } &&
+                player.ClassJob.RowId == 31 && HasOwnStatus(player, 851))
+            {
+                RecordStep(playback.Journal, sequence.StepIndex, action, XaiverTimelineJournalState.Cancelled,
+                    at, "已有整備狀態，跳過以免用掉第二次充能。");
+                sequence.Accepted();
+                return false;
+            }
             if (Submit(player, target, action, fighting, countdown))
             {
                 RecordStep(playback.Journal, sequence.StepIndex, action, XaiverTimelineJournalState.Accepted,
@@ -215,6 +225,21 @@ internal sealed class XaiverTimelineExecutor
             agent->TimeRemaining is <= 0 or > 120)
             return null;
         return (long)(agent->TimeRemaining * 1000);
+    }
+
+    internal static unsafe long? ReadMachinistCountdown(out string source)
+    {
+        var agent = AgentCountDownSettingDialog.Instance();
+        if (agent == null)
+        {
+            source = "遊戲倒數未載入";
+            return null;
+        }
+        var result = XaiverMachinistLivePolicy.ReadMachinistCountdown(agent->Active, agent->ShowingCountdown,
+            agent->CountdownAddonId, agent->InitiatorId, agent->TimeRemaining, agent->PrevTimeRemaining);
+        source = result.HasValue ? agent->Active ? "遊戲倒數" : "畫面倒數" :
+            agent->ShowingCountdown ? "倒數畫面存在，尚未收到有效秒數" : "沒有倒數訊號";
+        return result;
     }
 
     private unsafe bool Submit(IPlayerCharacter player, IBattleNpc? enemy, XaiverOpenerAction step,
