@@ -392,6 +392,21 @@ public static class XaiverMachinistLivePolicy
         return heat < 100 || nextHeatGain == 0;
     }
 
+    // A one-slot handoff is allowed only when Full Metal can be spent and
+    // its animation can finish before the observed next Wildfire is ready.
+    public static bool CanYieldFullMetalForBattery(XaiverBurstForecast wildfire, float procSeconds,
+        float timeToNextGcd, float gcd, bool wildfirePendingOrActive, int observedBattery)
+    {
+        if (observedBattery != 90 || wildfirePendingOrActive || !float.IsFinite(procSeconds) ||
+            !float.IsFinite(timeToNextGcd) || timeToNextGcd is < 0 or > 5 ||
+            !float.IsFinite(gcd) || gcd is < 1.9f or > 3.5f ||
+            wildfire.Phase is not (XaiverBurstPhase.Building or XaiverBurstPhase.Preparing) ||
+            wildfire.SecondsToWindow is not float untilWildfire || !float.IsFinite(untilWildfire))
+            return false;
+        var required = timeToNextGcd + gcd + .85f;
+        return procSeconds > required && untilWildfire > required;
+    }
+
     public static bool MayUseFullMetalInWindow(XaiverBurstForecast wildfire, float fullMetalSeconds,
         float nativeWildfireSeconds, bool canPair)
     {
