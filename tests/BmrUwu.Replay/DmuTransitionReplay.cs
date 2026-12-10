@@ -20,6 +20,14 @@ internal static class DmuTransitionReplay
               XaiverDmuTransitionReplay.KefkaP4 == (uint)OID.Kefka1P3 &&
               XaiverDmuTransitionReplay.KefkaSays == (uint)AID.KefkaSays &&
               XaiverDmuTransitionReplay.MysteryMagic == (uint)AID.MysteryMagic, "verify shared OID and P4 casts");
+        Check(XaiverDmuTransitionReplay.KefkaP5 == (uint)OID.KefkaP5 &&
+              XaiverDmuTransitionReplay.UltimaRepeater == (uint)AID.UltimaRepeaterCast &&
+              XaiverDmuTransitionReplay.ChaoticFlood == (uint)AID.ChaoticFlood &&
+              XaiverDmuTransitionReplay.Celestriad == (uint)AID.Celestriad &&
+              XaiverDmuTransitionReplay.StrayApocalypse == (uint)AID.StrayApocalypseCast &&
+              XaiverDmuTransitionReplay.MaddeningOrchestra == (uint)AID.MaddeningOrchestra &&
+              XaiverDmuTransitionReplay.ForsakenP5 == (uint)AID.ForsakenCast &&
+              XaiverDmuTransitionReplay.ForsakenEnrage == (uint)AID._Ability_ForsakenNull, "match pinned P5 casts");
 
         var replay = new XaiverDmuTransitionReplay();
         for (long pull = 1; pull <= 2; ++pull)
@@ -91,11 +99,39 @@ internal static class DmuTransitionReplay
                   !Cast(81, 80, OID.KefkaP4, p4Actor, AID.KefkaSays) &&
                   Cast(85, 85, OID.KefkaP4, p4Actor, AID.MysteryMagic) && replay.PhaseFourAnchor == 75,
                   "selected P4 casts bind only to confirmed actor; no duplicates or old cues");
+            Actor(90, OID.KefkaP4, p4Actor, false, 40, 100);
+            Actor(91, OID.KefkaP5, 76, true, 100, 100);
+            Actor(92, OID.KefkaP4, 61, false, destroyed: true);
+            Check(replay.Stage == XaiverDmuTransitionStage.PhaseFourActive && replay.PhaseFourExitAnchor == null,
+                  "untargetable or dead wrong actor is not phase exit");
+            Actor(95, OID.KefkaP4, p4Actor, false, 0, 100);
+            Check(replay.Stage == XaiverDmuTransitionStage.PhaseFiveIntermission && replay.PhaseFourExitAnchor == 95,
+                  "confirmed defeated actor starts downtime");
+            Actor(96, OID.KefkaP5, 76, true, 100, 100);
+            Check(replay.PhaseFiveAnchor == null &&
+                  !Cast(97, 97, OID.KefkaP5, 76, AID.UltimaRepeaterCast), "stale actor cannot activate P5 or show its opening cast");
+            Actor(100, OID.KefkaP5, 77, true, 100, 100);
+            Actor(101, OID.KefkaP5, 77, true, 99, 100);
+            Check(replay.Stage == XaiverDmuTransitionStage.PhaseFiveActive && replay.PhaseFiveAnchor == 100, "new P5 actor locks exactly once");
+            Check(!Cast(102, 85, OID.KefkaP4, p4Actor, AID.MysteryMagic) &&
+                  !Cast(103, 103, OID.KefkaP5, 77, AID.ForsakenCast) &&
+                  !Cast(104, 104, OID.KefkaP5, 76, AID.UltimaRepeaterCast), "reject old, pre-opener or wrong-instance casts");
+            Check(Cast(110, 110, OID.KefkaP5, 77, AID.UltimaRepeaterCast) &&
+                  !Cast(111, 110, OID.KefkaP5, 77, AID.UltimaRepeaterCast) &&
+                  Cast(120, 120, OID.KefkaP5, 77, AID.ChaoticFlood) &&
+                  Cast(130, 130, OID.KefkaP5, 77, AID.Celestriad) &&
+                  Cast(135, 135, OID.KefkaP5, 77, AID.UltimaRepeaterCast) &&
+                  Cast(140, 140, OID.KefkaP5, 77, AID.StrayApocalypseCast) &&
+                  Cast(150, 150, OID.KefkaP5, 77, AID.MaddeningOrchestra) &&
+                  Cast(160, 160, OID.KefkaP5, 77, AID.ForsakenCast) &&
+                  Cast(170, 170, OID.KefkaP5, 77, AID._Ability_ForsakenNull),
+                  "selected P5 cast sequence through enrage, including recurring repeater");
             replay.Wipe(pull);
             replay.Begin(pull);
             Check(replay.Stage == XaiverDmuTransitionStage.Idle && replay.DepartureAnchor == null &&
-                  replay.DualBossAnchor == null && replay.DualBossExitAnchor == null && replay.PhaseFourAnchor == null, "wipe resets both anchors and rejects stale pull");
+                  replay.DualBossAnchor == null && replay.DualBossExitAnchor == null && replay.PhaseFourAnchor == null &&
+                  replay.PhaseFourExitAnchor == null && replay.PhaseFiveAnchor == null, "wipe resets both anchors and rejects stale pull");
         }
-        Console.WriteLine("PASS: DMU P2 through active P4; both bosses defeated, shared OID filtered and two pulls.");
+        Console.WriteLine("PASS: DMU P2 through P5 enrage cast; ordered boss handoffs and two pulls.");
     }
 }
