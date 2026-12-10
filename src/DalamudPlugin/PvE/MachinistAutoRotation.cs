@@ -461,14 +461,16 @@ internal sealed class MachinistAutoRotation : IRotation
                 weavesUsed++;
                 return;
             }
+            var damageChargeAllowed = !legalWeave && actualOverheatShot;
             if ((legalWeave && queenFirst &&
                     TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow)) ||
-                (actualOverheatShot && (overheatCheck = XaiverMachinistLivePolicy.CheckOverheatDamageWeave(
-                    weavesUsed, remaining, animationLock)) == XaiverWeaveCheck.Allowed &&
-                    TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, true)) ||
                 (legalWeave && TryWeave(manager, player.GameObjectId, gauge, level, remaining, now, wildfireRemaining, freeHypercharge,
                     fullMetalReady, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
-                    robotWindow, opening, delayHyperchargeForBattery, delayHyperchargeForTools)))
+                    robotWindow, opening, delayHyperchargeForBattery, delayHyperchargeForTools, out damageChargeAllowed)) ||
+                (damageChargeAllowed &&
+                    (!actualOverheatShot || (overheatCheck = XaiverMachinistLivePolicy.CheckOverheatDamageWeave(
+                        weavesUsed, remaining, animationLock)) == XaiverWeaveCheck.Allowed) &&
+                    TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, gauge.IsOverheated || actualOverheatShot)))
             {
                 weavesUsed++;
                 nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
@@ -721,8 +723,11 @@ internal sealed class MachinistAutoRotation : IRotation
     private unsafe bool TryWeave(ActionManager* manager, ulong playerId, MCHGauge gauge, int level,
         float remaining, long now, float wildfireRemaining, bool freeHypercharge, bool fullMetalReady, bool reassembled,
         XaiverBurstForecast wildfire, float partyBuffSeconds, bool shortCycle, float freeHeatSeconds,
-        XaiverBurstForecast robotWindow, bool opening, bool delayHyperchargeForBattery, bool delayHyperchargeForTools)
+        XaiverBurstForecast robotWindow, bool opening, bool delayHyperchargeForBattery, bool delayHyperchargeForTools,
+        out bool damageChargeAllowed)
     {
+        // A held or rejected priority action is not permission to consume its window.
+        damageChargeAllowed = false;
         var preparingOpeningTools = openerStep != XaiverMachinistOpener.Done;
         var recurringWindow = !opening && repeatingBurst && !UseAreaTools;
         var canWildfire = !preparingOpeningTools && !UseAreaTools && level >= 45 && wildfireRemaining == 0 &&
@@ -749,8 +754,6 @@ internal sealed class MachinistAutoRotation : IRotation
             reassembled, now < reassemblePendingUntil, toolNext) &&
             TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: true))
             return true;
-        if (openerStep == XaiverMachinistOpener.Drill)
-            return TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, false);
         if (openerStep == XaiverMachinistOpener.Excavator && !reassembled && now >= reassemblePendingUntil &&
             IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, remaining) &&
             TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: false))
@@ -829,8 +832,11 @@ internal sealed class MachinistAutoRotation : IRotation
                 if (!shortCycle && weavesUsed == 0 && now >= wildfirePendingUntil &&
                     canWildfire && (canHypercharge || canOpenWildfire) && remaining > 1.4f &&
                     XaiverWeaveBudget.CanFitTwo(remaining))
-                    return TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalReady) ||
-                           TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, false);
+                {
+                    if (TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalReady))
+                        return true;
+                    damageChargeAllowed = true; // A second legal weave remains reserved.
+                }
                 return false;
             case XaiverMachinistBurstDecision.ApplyWildfire:
                 return TryApplyWildfire(manager, now);
@@ -860,7 +866,8 @@ internal sealed class MachinistAutoRotation : IRotation
             return true;
         if (canHypercharge && TryStartHypercharge(manager, now))
             return true;
-        return TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, gauge.IsOverheated || shortAcceptedCycle);
+        damageChargeAllowed = true;
+        return false;
     }
 
     private bool FullMetalEnabled() => skills.TryGetValue("Full Metal Field", out var row) &&
