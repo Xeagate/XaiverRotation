@@ -40,7 +40,9 @@ class MachinistQueenWindow(unittest.TestCase):
     def test_nine_second_tool_guard_covers_all_automatic_hypercharge_paths(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
         self.assertIn("tools.Drill, tools.AirAnchor, tools.ChainSaw", text)
-        self.assertIn("var canHypercharge = !delayHyperchargeForTools && !delayHyperchargeForBattery", text)
+        self.assertIn("var canHypercharge = !delayHyperchargeForTools &&", text)
+        self.assertIn("(!delayHyperchargeForBattery || recurringPairSlot)", text)
+        self.assertIn("doubleBurst.CanFitFullSequence(now, remaining)", text)
         self.assertIn("var canOpenWildfire = !delayHyperchargeForTools", text)
         self.assertIn("gauge.IsOverheated, remaining, canWildfire, canHypercharge,", text)
         self.assertIn("if (canHypercharge && TryStartHypercharge(manager, now))", text)
