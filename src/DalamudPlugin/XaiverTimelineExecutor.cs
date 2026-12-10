@@ -302,13 +302,22 @@ internal sealed class XaiverTimelineExecutor
         if (!XaiverOffensiveAoeGuard.SubmissionAllowed(step.Row, targetId) ||
             !XaiverOffensiveAoeGuard.SubmissionAllowed(manager->GetAdjustedActionId(step.Row), targetId))
             return Block(XaiverTimelineJournalState.InvalidCondition, "群體攻擊需要命中至少 3 個已交戰目標");
-        return SubmitNative(manager, ActionType.Action, step.Row, step, targetId);
+        // A recharging second charge does not make the remaining charge unusable.
+        // Keep the native readiness checks, bypassing only the shared recast flag
+        // for this exact self-targeted countdown action when a charge is confirmed.
+        var chargedCountdownReassemble = !fighting && job == 31 &&
+            step is { Row: 2876, Self: true, Kind: XaiverOpenerActionKind.Ability } &&
+            ActionManager.GetMaxCharges(step.Row, (uint)player.Level) > 1;
+        if (chargedCountdownReassemble && manager->GetCurrentCharges(step.Row) == 0)
+            return Block(XaiverTimelineJournalState.Unavailable, "整備沒有可用充能");
+        return SubmitNative(manager, ActionType.Action, step.Row, step, targetId,
+            checkRecast: !chargedCountdownReassemble);
     }
 
     private unsafe bool SubmitNative(ActionManager* manager, ActionType type, uint id,
-        XaiverOpenerAction step, ulong target, uint extra = 0)
+        XaiverOpenerAction step, ulong target, uint extra = 0, bool checkRecast = true)
     {
-        var nativeStatus = manager->GetActionStatus(type, id, target);
+        var nativeStatus = manager->GetActionStatus(type, id, target, checkRecast);
         if (nativeStatus != 0)
             return Block(XaiverTimelineJournalState.Unavailable, manager->IsRecastTimerActive(type, id) ?
                 "技能仍在冷卻" : $"遊戲回報尚未就緒（{nativeStatus}）");
