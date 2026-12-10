@@ -23,23 +23,26 @@ internal static class XaiverBossModProviderReloadTests
                 }),
                 ["BossMod.Configuration.SetTransient"] = new Gate<List<string>, List<string>>(args =>
                 {
-                    Fields[args[1]] = args[2];
+                    if (!(DropGoalWrite && args[1] == "DesiredPositional")) Fields[args[1]] = args[2];
                     return [];
                 }),
                 ["BossMod.AI.GetPreset"] = new Gate<string>(() => ""),
                 ["BossMod.AI.SetPreset"] = new Gate<string, object>(_ => new()),
                 ["BossMod.Presets.Get"] = new Gate<string, string?>(_ => null),
                 ["BossMod.AI.IsNavigating"] = new Gate<bool>(() => Navigating),
-                ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(_ => true),
+                ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(position => position != UnsafePosition),
                 ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => -1),
                 ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
-                ["BossMod.AI.NaviTargetPos"] = new Gate<Vector3?>(() => null)
+                ["BossMod.AI.NaviTargetPos"] = new Gate<Vector3?>(() => Destination)
             };
             ResetConfiguration();
         }
 
         internal bool Loaded { get; set; } = true;
         internal bool Navigating { get; set; }
+        internal bool DropGoalWrite { get; set; }
+        internal Vector3? UnsafePosition { get; set; }
+        internal Vector3? Destination { get; set; }
         internal Dictionary<string, string> Fields { get; } = [];
         internal void ResetConfiguration()
         {
@@ -199,10 +202,12 @@ internal static class XaiverBossModProviderReloadTests
             bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 5900, 6040),
             "A new rear request after the old route ended must bypass the prior poll delay.");
 
+        provider.UnsafePosition = provider.Destination = new Vector3(5, 0, 5);
         bridge.Offer("Flank", 541, default, 6050);
         require(bridge.ActiveDirection(541) == XaiverPositionalNeed.Flank &&
             bridge.ActiveDirection(542) == XaiverPositionalNeed.None,
-            "Changing from rear to flank must update the typed badge on this target only.");
+            "Changing from rear to flank must not reuse the unsafe destination for the old rear route.");
+        provider.UnsafePosition = provider.Destination = null;
         provider.Navigating = true;
         bridge.Offer(null, 0, default, 6650);
         require(bridge.ActiveDirection(541) == XaiverPositionalNeed.None,
@@ -215,6 +220,12 @@ internal static class XaiverBossModProviderReloadTests
         bridge.Offer("Rear", 541, default, 7340);
         require(!bridge.WaitForAction(541, XaiverPositionalNeed.Rear, true, 6680, 7340),
             "Polling one uninterrupted request must not extend the bounded wait.");
+        provider.DropGoalWrite = true;
+        bridge.Offer("Flank", 541, default, 7400);
+        require(!bridge.CanHandleMovement && bridge.ActiveDirection(541) == XaiverPositionalNeed.None &&
+            provider.Fields["DesiredPositional"] == "Rear",
+            "An empty response without provider readback must not show the new direction or imply motion.");
+        provider.DropGoalWrite = false;
         require(Plugin.MovementCommands.SequenceEqual([true]), "No frame restarts the provider to regain a route.");
         Console.WriteLine("PASS: repeated rear route reacquires ownership and gets a fresh bounded wait.");
     }
