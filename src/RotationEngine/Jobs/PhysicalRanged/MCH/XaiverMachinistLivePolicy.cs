@@ -70,7 +70,7 @@ public static class XaiverMachinistLivePolicy
         bool wildfireReady, bool hyperchargeReady, bool wildfirePending, float ownWildfireRemaining,
         bool freeHypercharge = false, bool fullMetalBurstReady = false,
         bool preparingFullMetal = false, bool holdForObservedWindow = false, bool quickBurst = false,
-        bool standardOpener = false)
+        bool standardOpener = false, bool recurringWindow = false)
     {
         if (!float.IsFinite(gcdRemaining) || gcdRemaining < MinimumWeaveSeconds ||
             !float.IsFinite(ownWildfireRemaining) || ownWildfireRemaining < 0 ||
@@ -95,7 +95,7 @@ public static class XaiverMachinistLivePolicy
 
         if (wildfireReady && (hyperchargeReady || fullMetalBurstReady))
             return gcdRemaining <= LatestBurstLeadSeconds ||
-                ((quickBurst || standardOpener) && gcdRemaining <= 1.75f && XaiverBurstWindow.DamageSlots(10, gcdRemaining, 1.5f) >= 5)
+                ((quickBurst || standardOpener || recurringWindow) && gcdRemaining <= 1.75f && XaiverBurstWindow.DamageSlots(10, gcdRemaining, 1.5f) >= 5)
                 ? XaiverMachinistBurstDecision.ApplyWildfire
                 : XaiverMachinistBurstDecision.HoldWeave;
         return XaiverMachinistBurstDecision.ContinueNormalWeave;

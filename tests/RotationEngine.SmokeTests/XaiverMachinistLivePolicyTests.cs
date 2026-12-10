@@ -66,9 +66,10 @@ internal static class XaiverMachinistLivePolicyTests
         static XaiverMachinistBurstDecision Step(float gcd = 1.2f, bool area = false, int level = 100,
             int heat = 50, bool overheated = false, bool wildfire = true, bool hypercharge = true,
             bool pending = false, float debuff = 0, bool free = false, bool fullMetal = false,
-            bool preparing = false, bool holdHeat = false, bool quickBurst = false, bool standardOpener = false) =>
+            bool preparing = false, bool holdHeat = false, bool quickBurst = false, bool standardOpener = false,
+            bool recurring = false) =>
             XaiverMachinistLivePolicy.SelectBurstWeave(area, level, heat, overheated, gcd,
-                wildfire, hypercharge, pending, debuff, free, fullMetal, preparing, holdHeat, quickBurst, standardOpener);
+                wildfire, hypercharge, pending, debuff, free, fullMetal, preparing, holdHeat, quickBurst, standardOpener, recurring);
 
         static void Expect(XaiverMachinistBurstDecision actual, XaiverMachinistBurstDecision expected, string name)
         {
@@ -82,6 +83,14 @@ internal static class XaiverMachinistLivePolicyTests
         Expect(Step(gcd: 1.6f, quickBurst: true, pending: true), XaiverMachinistBurstDecision.HoldWeave, "quick burst cannot bypass confirmation");
         Expect(Step(gcd: 1.6f, quickBurst: true, preparing: true), XaiverMachinistBurstDecision.ContinueNormalWeave, "quick burst respects setup");
 
+        Expect(Step(gcd: 1.55f, recurring: true), XaiverMachinistBurstDecision.ApplyWildfire,
+            "recurring Wildfire takes first bounded five-hit opportunity");
+        Expect(Step(gcd: 1.76f, recurring: true), XaiverMachinistBurstDecision.HoldWeave, "still too early");
+        Expect(Step(gcd: .89f, recurring: true), XaiverMachinistBurstDecision.HoldWeave, "still cannot clip");
+        Expect(Step(gcd: 1.55f, recurring: true, heat: 45), XaiverMachinistBurstDecision.ContinueNormalWeave,
+            "a timer does not supply Heat");
+        Expect(Step(gcd: 1.55f, recurring: true, pending: true), XaiverMachinistBurstDecision.HoldWeave,
+            "wait for native confirmation rather than submit twice");
         Expect(Step(gcd: 1.6f, standardOpener: true), XaiverMachinistBurstDecision.ApplyWildfire,
             "standard opener takes first bounded five-hit Wildfire weave");
         Expect(Step(gcd: 1.76f, standardOpener: true), XaiverMachinistBurstDecision.HoldWeave,

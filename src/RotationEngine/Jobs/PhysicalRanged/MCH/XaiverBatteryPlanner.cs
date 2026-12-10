@@ -5,6 +5,8 @@ public readonly record struct XaiverBatteryInputs(float? NextBurstSeconds, float
     float ExcavatorProcSeconds, bool CanBuildCombo, int ComboStep, int Battery, int NextGain,
     XaiverBatteryHeat Heat = default, int DrillCharges = -1, bool ObservedExcavatorReady = false);
 
+public enum XaiverBatteryProducer { None, AirAnchor, ChainSaw, Excavator, CleanShot }
+
 public readonly record struct XaiverBatteryHeat(bool Enabled, int Gauge, float ReadyAt, float FreeUntil,
     float OverheatUntil, int RemainingShots, bool Area);
 
@@ -127,6 +129,34 @@ public static class XaiverBatteryPlanner
         return new(true, windows, full, odd, firstAbsolute, lastAbsolute);
     }
 
+    public static bool ObservedQueenSpend(int previousBattery, int battery, bool robotActive, bool nativeSubmissionPending) =>
+        previousBattery is >= 50 and <= 100 && battery is >= 0 and <= 100 && battery < previousBattery &&
+        (robotActive || nativeSubmissionPending);
+
+    // Live decision still uses its current-window forecast. For the next Queen,
+    // use its real observed recast after the current robot spends the gauge.
+    public static XaiverBatteryInputs NextCycleInputs(XaiverBatteryInputs current, float? nativeRecast,
+        bool runningCurrentWindow, bool spendConfirmed) =>
+        runningCurrentWindow && spendConfirmed
+            ? current with { NextBurstSeconds = nativeRecast is > 0 and <= 120 ? nativeRecast : null }
+            : current;
+
+    public static XaiverBatteryProducer[] ForecastProducers(XaiverBatteryInputs input)
+    {
+        if (input.Battery is < 0 or >= 100 || !TryReadClock(input, out var burst) || burst <= 0) return [];
+        var tools = new ToolTimeline(input);
+        var result = new List<XaiverBatteryProducer>(3);
+        var battery = input.Battery;
+        for (var at = input.FirstGcdSeconds; at < burst && battery < 100 && result.Count < 3;)
+        {
+            var gain = tools.Advance(at, burst - at, battery, input.GcdSeconds, out var interval, out var producer);
+            battery = Math.Min(100, battery + gain);
+            if (producer != XaiverBatteryProducer.None) result.Add(producer);
+            at += interval;
+        }
+        return result.ToArray();
+    }
+
     private static bool TryReadClock(XaiverBatteryInputs a, out float next)
     {
         next = a.NextBurstSeconds.GetValueOrDefault(float.NaN);
@@ -199,8 +229,13 @@ public static class XaiverBatteryPlanner
             overheatUntil = ClampDuration(a.Heat.OverheatUntil, 25);
         }
 
-        public int Advance(float at, float secondsToBurst, int battery, float gcd, out float interval)
+        public int Advance(float at, float secondsToBurst, int battery, float gcd, out float interval) =>
+            Advance(at, secondsToBurst, battery, gcd, out interval, out _);
+
+        public int Advance(float at, float secondsToBurst, int battery, float gcd, out float interval,
+            out XaiverBatteryProducer producer)
         {
+            producer = XaiverBatteryProducer.None;
             interval = gcd;
             if (at >= overheatUntil) shots = 0;
             var prepareQueen = secondsToBurst is >= 0 and <= 12 && battery is >= 80 and < 100;
@@ -228,6 +263,7 @@ public static class XaiverBatteryPlanner
                 if (XaiverMachinistLivePolicy.IsExcavatorExpiring(expiringExcavator - at, shortCycle: true))
                 {
                     expiringExcavator = -1;
+                    producer = XaiverBatteryProducer.Excavator;
                     return 20;
                 }
                 shots--;
@@ -236,23 +272,26 @@ public static class XaiverBatteryPlanner
             }
 
             if (hasCombo && combo == 2 && battery == 90 && prepareQueen)
-                return AdvanceCombo();
+                return AdvanceCombo(out producer);
 
 
             if (expiringExcavator > at)
             {
                 expiringExcavator = -1;
+                producer = XaiverBatteryProducer.Excavator;
                 return 20;
             }
             if (at >= saw)
             {
                 saw = at + 60;
                 if (hasExcavator) expiringExcavator = at + 30;
+                producer = XaiverBatteryProducer.ChainSaw;
                 return 20;
             }
             if (at >= air)
             {
                 air = at + 40;
+                producer = XaiverBatteryProducer.AirAnchor;
                 return 20;
             }
             if (chargedDrill && drillCharges > 0)
@@ -266,16 +305,18 @@ public static class XaiverBatteryPlanner
                 drill = at + 20;
                 return 0;
             }
-            if (hasCombo) return AdvanceCombo();
+            if (hasCombo) return AdvanceCombo(out producer);
             if (area) heat = Math.Min(100, heat + 10);
             return 0;
         }
 
-        private int AdvanceCombo()
+        private int AdvanceCombo(out XaiverBatteryProducer producer)
         {
+            producer = XaiverBatteryProducer.None;
             heat = Math.Min(100, heat + 5);
             if (++combo < 3) return 0;
             combo = 0;
+            producer = XaiverBatteryProducer.CleanShot;
             return 10;
         }
 

@@ -72,3 +72,11 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertIn("!holdQueenForRaidBuff &&", text.split("private bool IsLiveQueenPriority", 1)[1])
         deploy = text.split("private unsafe bool TryDeployRobot", 1)[1]
         self.assertLess(deploy.index("if (holdQueenForRaidBuff)"), deploy.index("ShouldDeployQueen"))
+
+    def test_recurring_wildfire_precedes_only_nonurgent_weaves_in_its_eligible_slot(self):
+        text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        self.assertIn("!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow", text)
+        weave = text.split("private unsafe bool TryWeave(", 1)[1]
+        self.assertLess(weave.index("if (recurringWindow && decision == XaiverMachinistBurstDecision.ApplyWildfire)"),
+                        weave.index("if (!shortCycle && weavesUsed == 0"))
+        self.assertIn('GetReadyAction(manager, "Wildfire", "Wildfire", targetId, false)', weave)
