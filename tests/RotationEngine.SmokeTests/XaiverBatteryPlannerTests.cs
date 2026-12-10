@@ -226,12 +226,12 @@ internal static class XaiverBatteryPlannerTests
         var eighth = XaiverBatteryPlanner.NextCycleInputs(comboOnly with { ComboStep = 2 }, 117, true, true);
         var tenth = XaiverBatteryPlanner.NextCycleInputs(comboOnly with { FirstGcdSeconds = 2 }, 57, true, true);
         var longRoute = XaiverBatteryPlanner.ForecastRefill(sixth);
-        var readyCombo = XaiverBatteryPlanner.ForecastRefill(eighth);
+        var eighthWindowRefill = XaiverBatteryPlanner.ForecastRefill(eighth);
         var notEnough = XaiverBatteryPlanner.ForecastRefill(tenth);
         if (sixth.NextBurstSeconds != 107 || eighth.NextBurstSeconds != 117 || tenth.NextBurstSeconds != 57 ||
             longRoute is not { BatteryBeforeBurst: 100, GcdsEvaluated: 30, SecondsToFull: 73.5f } ||
             longRoute.Value.Producers.Length != 10 ||
-            readyCombo is not { BatteryBeforeBurst: 100, GcdsEvaluated: 28, SecondsToFull: 68.5f } ||
+            eighthWindowRefill is not { BatteryBeforeBurst: 100, GcdsEvaluated: 28, SecondsToFull: 68.5f } ||
             notEnough is not { BatteryBeforeBurst: 70, GcdsEvaluated: 22, SecondsToFull: null })
             throw new Exception("Each observed Queen spend should replan all producers against the new live recast.");
         var drift = XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = 116 }, 12);
