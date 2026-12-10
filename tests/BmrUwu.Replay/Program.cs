@@ -227,3 +227,5 @@ DmuGravenImageReplay.Run();
 DmuPhase2GateReplay.Run();
 UcobNaelGateReplay.Run();
 UcobOpeningReplay.Run();
+UwuIntermissionReplay.Run();
+DmuTransitionReplay.Run();
