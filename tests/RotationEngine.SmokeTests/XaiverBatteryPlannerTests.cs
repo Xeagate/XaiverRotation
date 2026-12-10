@@ -219,6 +219,21 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ForecastProducers(afterQueen).FirstOrDefault() != XaiverBatteryProducer.AirAnchor ||
             XaiverBatteryPlanner.ForecastProducers(afterDelay).FirstOrDefault() != XaiverBatteryProducer.ChainSaw)
             throw new Exception("The next-burst plan changes with current tool recasts after real Queen spend.");
+        // Model later pulls with different observed clocks (6/8/10 minutes). A Queen
+        // can reach 100 using a route longer than the old three-producer preview.
+        var comboOnly = new XaiverBatteryInputs(0, 2.5f, 1, null, null, null, false, 0, true, 0, 0, 0);
+        var sixth = XaiverBatteryPlanner.NextCycleInputs(comboOnly, 107, true, true);
+        var eighth = XaiverBatteryPlanner.NextCycleInputs(comboOnly with { ComboStep = 2 }, 117, true, true);
+        var tenth = XaiverBatteryPlanner.NextCycleInputs(comboOnly with { FirstGcdSeconds = 2 }, 57, true, true);
+        var longRoute = XaiverBatteryPlanner.ForecastRefill(sixth);
+        var readyCombo = XaiverBatteryPlanner.ForecastRefill(eighth);
+        var notEnough = XaiverBatteryPlanner.ForecastRefill(tenth);
+        if (sixth.NextBurstSeconds != 107 || eighth.NextBurstSeconds != 117 || tenth.NextBurstSeconds != 57 ||
+            longRoute is not { BatteryBeforeBurst: 100, GcdsEvaluated: 30, SecondsToFull: 73.5f } ||
+            longRoute.Value.Producers.Length != 10 ||
+            readyCombo is not { BatteryBeforeBurst: 100, GcdsEvaluated: 28, SecondsToFull: 68.5f } ||
+            notEnough is not { BatteryBeforeBurst: 70, GcdsEvaluated: 22, SecondsToFull: null })
+            throw new Exception("Each observed Queen spend should replan all producers against the new live recast.");
         var drift = XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = 116 }, 12);
         if (!drift.Known || drift.FirstWindowAt != 128 || drift.Windows != 7 ||
             drift.LastWindowAt != 848 || drift.LastWindowAt > XaiverBatteryPlanner.MaxCombatHorizonSeconds)

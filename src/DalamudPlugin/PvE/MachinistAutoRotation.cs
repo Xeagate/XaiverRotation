@@ -274,8 +274,10 @@ internal sealed class MachinistAutoRotation : IRotation
         firstRepeatWindow = XaiverMachinistLivePolicy.InFirstRepeat(firstObservedWildfireAt, now, repeatingBurst);
         doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: firstRepeatWindow);
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
+        var robotAnchorRecast = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfireRecast :
+            level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null;
         var robotWindow = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfire :
-            XaiverBurstWindow.Forecast(level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null, 0);
+            XaiverBurstWindow.Forecast(robotAnchorRecast, 0);
         var beforePullPreview = Plugin.IsTeachingProbe && !Plugin.Condition[ConditionFlag.InCombat];
         var opening = !UseAreaTools && !repeatingBurst && (beforePullPreview || now - startedAt <= 20_000);
         if (!opening || gauge.IsOverheated || wildfireRemaining > 0)
@@ -338,7 +340,11 @@ internal sealed class MachinistAutoRotation : IRotation
         {
             var input = ReadBatteryInputs(manager, player, gauge, level, robotWindow, gcdSeconds,
                 nextGcd, nextBatteryGain, freeHeatSeconds, tools);
-            delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(input);
+            // Keep the current raid-buff context for deploying a Queen. Once her spend
+            // is observed, use the actual next cooldown for planning the refill instead.
+            var refillInputs = XaiverBatteryPlanner.NextCycleInputs(input, robotAnchorRecast,
+                robotWindow.Phase == XaiverBurstPhase.Active, gauge.IsRobotActive || now < justSpentQueenUntil);
+            delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(refillInputs);
             var activeBudget = robotWindow.Phase == XaiverBurstPhase.Active && !opening
                 ? Math.Max(partyBuffSeconds, robotWindow.ActiveSeconds) : 0;
             batteryPlan = XaiverBatteryPlanner.Forecast(input, activeBudget);
@@ -348,14 +354,11 @@ internal sealed class MachinistAutoRotation : IRotation
                 var elapsedCombat = (now - (firstObservedWildfireAt > 0 ? firstObservedWildfireAt : startedAt)) / 1000f;
                 // If this window's Queen is already deployed, forecast from the observed next recast,
                 // rather than inventing a second summon in the current Wildfire window.
-                var horizonInput = XaiverBatteryPlanner.NextCycleInputs(input, wildfireRecast,
-                    wildfire.Phase == XaiverBurstPhase.Active, gauge.IsRobotActive || now < justSpentQueenUntil);
-                batteryHorizon = XaiverBatteryPlanner.ForecastHorizon(horizonInput, elapsedCombat);
+                batteryHorizon = XaiverBatteryPlanner.ForecastHorizon(refillInputs, elapsedCombat);
                 nextQueenPlanNote = "";
-                if (!opening && horizonInput.NextBurstSeconds is > 0 &&
-                    XaiverBatteryPlanner.Forecast(horizonInput).BatteryBeforeBurst is int nextBattery)
+                if (refillInputs.NextBurstSeconds is > 0 && XaiverBatteryPlanner.ForecastRefill(refillInputs) is { } refill)
                 {
-                    var route = XaiverBatteryPlanner.ForecastProducers(horizonInput);
+                    var route = refill.Producers;
                     var labels = System.Array.ConvertAll(route, step => step switch
                     {
                         XaiverBatteryProducer.AirAnchor => "空氣錨",
@@ -364,8 +367,11 @@ internal sealed class MachinistAutoRotation : IRotation
                         XaiverBatteryProducer.CleanShot => "熱狙擊彈",
                         _ => "",
                     });
-                    nextQueenPlanNote = $"・下一輪約 {horizonInput.NextBurstSeconds:F1}s，預估 {nextBattery} 電" +
-                        (labels.Length == 0 ? "" : $"；預估產電順序：{string.Join(" → ", labels)}");
+                    var anchor = wildfire.Phase != XaiverBurstPhase.Unknown ? "野火" : "超荷準備";
+                    var result = refill.SecondsToFull is float full ? $"約 {full:F1}s 達到 100 電" :
+                        $"爆發前預估 {refill.BatteryBeforeBurst}/100 電";
+                    nextQueenPlanNote = $"・{anchor}剩 {refillInputs.NextBurstSeconds:F1}s，{result}" +
+                        (labels.Length == 0 ? "" : $"；預估 {refill.GcdsEvaluated} 個 GCD、{labels.Length} 次產電：{string.Join(" → ", labels)}");
                 }
             }
         }
