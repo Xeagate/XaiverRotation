@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RotationEngine/RotationEngine.csproj" />
+    <EmbeddedResource Include="Assets/UpdateNotes.json" LogicalName="Xaiver.Dalamud.Assets.UpdateNotes.json" />
     <EmbeddedResource Include="../../assets/xaiver-icon.png" LogicalName="Xaiver.Dalamud.Assets.BrandArtwork.png" />
     <None Include="../../assets/xaiver-icon.png" Link="XaiverRotation-Icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../LICENSE" Link="XaiverRotation-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
