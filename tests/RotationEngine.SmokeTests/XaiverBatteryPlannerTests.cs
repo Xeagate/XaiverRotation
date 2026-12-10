@@ -182,6 +182,28 @@ internal static class XaiverBatteryPlannerTests
                 XaiverBatteryPlanner.Forecast(lateAirAnchor with { Battery = 90, NextGain = 20 })))
             throw new Exception("Count a confirmed available final pre-burst tool without weakening no-overcap or optional-spend guards.");
 
+        // Same 70 Battery and burst recast; only verified remaining actions change the spend.
+        var noTools = XaiverBatteryPlanner.Forecast(sustained with {
+            NextBurstSeconds = 78, Battery = 70, AirAnchorReady = null, ChainSawReady = null,
+            CanBuildCombo = false });
+        var uptime = XaiverBatteryPlanner.Forecast(sustained with { NextBurstSeconds = 78, Battery = 70 });
+        var build78 = XaiverBurstWindow.Forecast(78, 0);
+        if (!XaiverBatteryPlanner.LiveOffWindowQueen(build78, 70, uptime) ||
+            XaiverBatteryPlanner.LiveOffWindowQueen(build78, 70, noTools))
+            throw new Exception("A live plan must recompute after recast/uptime changes, not repeat an odd-minute script.");
+
+        var returned = lateAirAnchor with { NextBurstSeconds = 0, Battery = 90, Heat = default,
+            AirAnchorReady = 18, FirstGcdSeconds = 1 };
+        var realBurst = XaiverBurstWindow.Forecast(118, 8);
+        var cappedAt90 = XaiverBatteryPlanner.Forecast(returned, observedActiveSeconds: 11);
+        var hasLateTool = XaiverBatteryPlanner.Forecast(returned with { AirAnchorReady = 2 }, observedActiveSeconds: 11);
+        if (cappedAt90.BatteryByActiveDeadline != 90 || hasLateTool.BatteryByActiveDeadline != 100 ||
+            !XaiverBatteryPlanner.LivePartialBurstQueen(realBurst, 90, cappedAt90) ||
+            XaiverBatteryPlanner.LivePartialBurstQueen(realBurst, 90, hasLateTool) ||
+            XaiverBatteryPlanner.LivePartialBurstQueen(realBurst, 90, XaiverBatteryPlanner.Forecast(returned)) ||
+            XaiverBatteryPlanner.LivePartialBurstQueen(nearBurst, 90, cappedAt90))
+            throw new Exception("Resume from real recasts; use reachable Battery only inside a confirmed burst.");
+
         var drift = XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = 116 }, 12);
         if (!drift.Known || drift.FirstWindowAt != 128 || drift.Windows != 7 ||
             drift.LastWindowAt != 848 || drift.LastWindowAt > XaiverBatteryPlanner.MaxCombatHorizonSeconds)

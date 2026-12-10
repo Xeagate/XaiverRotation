@@ -10,7 +10,7 @@ internal static class XaiverMachinistLivePolicyTests
             bool accepted = false, bool hasBuff = false) =>
             XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(remaining, level, area, fighting, accepted, hasBuff);
         if (Prepare(null) || Prepare(0) || Prepare(5001) || !Prepare(5000) || !Prepare(4749) ||
-            Prepare(5000, level: 99) || Prepare(5000, area: true) || Prepare(5000, fighting: true) ||
+            !Prepare(5000, level: 99) || !Prepare(5000, level: 10) || Prepare(5000, level: 9) || Prepare(5000, area: true) || Prepare(5000, fighting: true) ||
             Prepare(5000, accepted: true) || Prepare(5000, hasBuff: true))
             throw new Exception("Standard Reassemble can prepare once starting at 5.0s, only during an observed countdown.");
 
@@ -324,6 +324,9 @@ internal static class XaiverMachinistLivePolicyTests
         doubleBurst.Observe(123_800, 7.2f, true, true);
         doubleBurst.Observe(128_300, 2.7f, true, true);
         doubleBurst.Observe(131_100, 0, true, false);
+        if (!doubleBurst.CanFitFullSequence(132_400, 1.1f) ||
+            doubleBurst.CanFitFullSequence(134_500, 1.1f) || doubleBurst.CanFitFullSequence(132_400, .89f))
+            throw new Exception("Only prioritize a second activation with a legal weave and room for all five shots.");
         if (doubleBurst.Confirmed != 1 || !doubleBurst.PreferSecond(132_400, 1.1f, true) ||
             doubleBurst.PreferSecond(132_400, 1.1f, false) || doubleBurst.PreferSecond(139_500, 1.1f, true))
             throw new Exception("Reserve a second legal Hypercharge after Wildfire ends, without counting its first Overheat twice.");

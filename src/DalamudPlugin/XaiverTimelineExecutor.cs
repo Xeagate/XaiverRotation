@@ -43,6 +43,17 @@ internal sealed class XaiverTimelineExecutor
         journal.Record(new($"step:{index}", step.Label, step.At, at, state, detail, step.Row));
     internal string Status { get; private set; } = "";
     internal bool Active => sequence.IsActive;
+    internal bool ReservesCountdownReassemble
+    {
+        get
+        {
+            if (!Active || plan is null) return false;
+            foreach (var step in plan.OpenerActions)
+                if (step.At < 0 && step.Self && step.Kind == XaiverOpenerActionKind.Ability && step.Row == 2876)
+                    return true;
+            return false;
+        }
+    }
     internal bool RetryPending => retry.IsPending;
     internal int PendingCount => Active ? sequence.PendingCount : 0;
     internal XaiverOpenerAction? PeekPending(int offset) => Active ? sequence.PeekPending(offset) : null;

@@ -88,9 +88,6 @@ internal sealed class MachinistAutoRotation : IRotation
     private XaiverBatteryHorizon batteryHorizon;
     private long nextBatteryHorizonCheck;
     private long firstObservedWildfireAt;
-    private int plannedOddQueenCycle;
-    private int plannedOddQueenSpends;
-    private int observedOddQueenCycle;
     private int nextBatteryGain;
     private bool postponedBatteryTool;
     private string queenNote = "";
@@ -161,7 +158,6 @@ internal sealed class MachinistAutoRotation : IRotation
             batteryHorizon = default;
             nextBatteryHorizonCheck = 0;
             firstObservedWildfireAt = 0;
-            plannedOddQueenCycle = plannedOddQueenSpends = observedOddQueenCycle = 0;
             nextBatteryGain = 0;
             postponedBatteryTool = false;
             queenNote = "";
@@ -269,14 +265,6 @@ internal sealed class MachinistAutoRotation : IRotation
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
         var robotWindow = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfire :
             XaiverBurstWindow.Forecast(level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null, 0);
-        observedOddQueenCycle = level >= 100 && !UseAreaTools && firstObservedWildfireAt > 0
-            ? XaiverBatteryPlanner.StandardOddCycle((now - firstObservedWildfireAt) / 1000f, robotWindow)
-            : 0;
-        if (observedOddQueenCycle > 0 && observedOddQueenCycle != plannedOddQueenCycle)
-        {
-            plannedOddQueenCycle = observedOddQueenCycle;
-            plannedOddQueenSpends = 0;
-        }
         var beforePullPreview = Plugin.IsTeachingProbe && !Plugin.Condition[ConditionFlag.InCombat];
         var opening = !UseAreaTools && !repeatingBurst && (beforePullPreview || now - startedAt <= 20_000);
         if (!opening || gauge.IsOverheated || wildfireRemaining > 0)
@@ -318,13 +306,18 @@ internal sealed class MachinistAutoRotation : IRotation
             excavatorRemaining > 0 && IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd));
         var delayHyperchargeForTools = protectExcavator || XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(
             tools.Drill, tools.AirAnchor, tools.ChainSaw, tools.DrillCharges);
+        var partyBuffSeconds = 0f;
+        foreach (var status in player.StatusList)
+            partyBuffSeconds = XaiverBurstWindow.SelectObservedPartyBuffSeconds(partyBuffSeconds, status.StatusId, status.RemainingTime);
         var horizonDue = level >= 80 && now >= nextBatteryHorizonCheck;
-        if (gauge.Battery >= 50 || horizonDue)
+        if (level >= 80)
         {
             var input = ReadBatteryInputs(manager, player, gauge, level, robotWindow, gcdSeconds,
                 nextGcd, nextBatteryGain, freeHeatSeconds, tools);
             delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(input);
-            batteryPlan = gauge.Battery >= 50 ? XaiverBatteryPlanner.Forecast(input) : default;
+            var activeBudget = robotWindow.Phase == XaiverBurstPhase.Active && !opening
+                ? Math.Max(partyBuffSeconds, robotWindow.ActiveSeconds) : 0;
+            batteryPlan = XaiverBatteryPlanner.Forecast(input, activeBudget);
             if (horizonDue)
             {
                 nextBatteryHorizonCheck = now + 350;
@@ -340,9 +333,6 @@ internal sealed class MachinistAutoRotation : IRotation
             }
         }
         else batteryPlan = default;
-        var partyBuffSeconds = 0f;
-        foreach (var status in player.StatusList)
-            partyBuffSeconds = XaiverBurstWindow.SelectObservedPartyBuffSeconds(partyBuffSeconds, status.StatusId, status.RemainingTime);
         BurstStatus = wildfire.Phase switch
         {
             XaiverBurstPhase.Active => $"野火剩 {wildfire.ActiveSeconds:F1} 秒",
@@ -362,6 +352,9 @@ internal sealed class MachinistAutoRotation : IRotation
                 BurstStatus += "・保留電量給兩分鐘女王";
             if (batteryPlan.BatteryBeforeBurst == 100 && batteryPlan.HoldBattery < 100 && gauge.Battery < 100)
                 BurstStatus += "・預估最後一個產電技能可補滿，等實際電量";
+            if (!opening && robotWindow.SecondsToWindow is > 0 &&
+                batteryPlan.BatteryBeforeBurst is int estimatedBattery)
+                BurstStatus += $"・下一輪約 {robotWindow.SecondsToWindow:F1}s：提前兩個 GCD 預估 {batteryPlan.HoldBattery} 電，爆發前 {estimatedBattery} 電";
             if (delayHyperchargeForBattery)
                 BurstStatus += "・先補足100電再開超荷";
             if (gauge.Battery >= 90 && batteryPlan.HasForecast && robotWindow.Phase == XaiverBurstPhase.Building)
@@ -401,10 +394,7 @@ internal sealed class MachinistAutoRotation : IRotation
             var actualOverheatShot = shortAcceptedCycle || (gauge.IsOverheated && XaiverWeaveBudget.IsShortCycle(cycle));
             var animationLock = XaiverTeachingForecast.WeaveLock(manager->AnimationLock);
             var legalWeave = XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortCycle, animationLock, out var weaveCheck);
-            var queenFirst = level >= 80 && (openQueen ||
-                IsPlannedOddQueen(robotWindow, gauge.Battery) ||
-                XaiverBatteryPlanner.QueenTakesNextLegalWeave(robotWindow, gauge.Battery, batteryPlan,
-                    allowGenericOdd: observedOddQueenCycle == 0));
+            var queenFirst = level >= 80 && (openQueen || IsLiveQueenPriority(robotWindow, gauge.Battery, opening));
             var overheatCheck = XaiverWeaveCheck.InvalidTiming;
             if (legalWeave && !actualOverheatShot && XaiverJobUtilityWeave.Find(manager, player, target) is { } utility)
             {
@@ -704,7 +694,14 @@ internal sealed class MachinistAutoRotation : IRotation
             !UseAreaTools && XaiverMachinistLivePolicy.ReserveResource(Plugin.MachinistQuickOptions,
                 wildfire, opening, gauge.Heat, nextHeat) &&
                 (!freeHypercharge || freeHeatSeconds > wildfire.SecondsToWindow.GetValueOrDefault() + .5f);
-        var canHypercharge = !delayHyperchargeForTools && !delayHyperchargeForBattery && !preparingOpeningTools && !reassembled &&
+        var trackingRecurringPair = !UseAreaTools && doubleBurst.SecondsLeft(now) > 0;
+        var recurringPairSlot = trackingRecurringPair && doubleBurst.Confirmed < 2 &&
+            doubleBurst.CanFitFullSequence(now, remaining);
+        // A projected Queen fill must not veto a feasible recurring pair. Actual imminent
+        // battery overflow is still handled by the safety-priority Queen above.
+        var canHypercharge = !delayHyperchargeForTools &&
+            (!delayHyperchargeForBattery || recurringPairSlot) && (!trackingRecurringPair || recurringPairSlot) &&
+            !preparingOpeningTools && !reassembled &&
             hasOverheatShot && !fullMetalReady && !preserveForBurst && !waitingForBarrel &&
             now >= hyperchargePendingUntil && doubleBurst.CanStart(now) &&
             (!preparingFullMetal || gauge.Heat >= 90) &&
@@ -909,7 +906,7 @@ internal sealed class MachinistAutoRotation : IRotation
         var canExcavate = level >= 96 && tools.ChainSaw.HasValue && skills.ContainsKey("Excavator") &&
             Plugin.AllowsSkill(ChainSawRow, ExcavatorRow);
         var combo = 0;
-        if (manager->Combo.Timer > 0 && manager->Combo.Action != 0)
+        if (manager->Combo.Timer > nextGcd && manager->Combo.Action != 0)
         {
             var previous = manager->Combo.Action;
             if (previous == SkillRow("Slug Shot") || previous == SkillRow("Heated Slug Shot")) combo = 2;
@@ -944,10 +941,10 @@ internal sealed class MachinistAutoRotation : IRotation
             heat, tools.DrillCharges, observedExcavator);
     }
 
-    private bool IsPlannedOddQueen(XaiverBurstForecast window, int battery) =>
-        XaiverBatteryPlanner.CanUseStandardOddQueen(
-            XaiverBatteryPlanner.StandardOddQueenTarget(observedOddQueenCycle, plannedOddQueenSpends, window),
-            battery, batteryPlan);
+    private bool IsLiveQueenPriority(XaiverBurstForecast window, int battery, bool opening) =>
+        XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, battery, batteryPlan, allowGenericOdd: false) ||
+        (!opening && XaiverBatteryPlanner.LiveOffWindowQueen(window, battery, batteryPlan)) ||
+        (!opening && XaiverBatteryPlanner.LivePartialBurstQueen(window, battery, batteryPlan));
 
     private unsafe bool TryDeployRobot(ActionManager* manager, MCHGauge gauge, int level, long now,
         XaiverBurstForecast window, bool opening, float partyBuffSeconds, bool fullMetalReady)
@@ -958,10 +955,7 @@ internal sealed class MachinistAutoRotation : IRotation
             queenNote = gauge.IsRobotActive ? "女王已在場" : "女王已送出，等遊戲確認";
             return false;
         }
-        var planned = level >= 100 && IsPlannedOddQueen(window, gauge.Battery);
-        var priority = level >= 80 && (planned ||
-            XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, gauge.Battery, batteryPlan,
-                allowGenericOdd: observedOddQueenCycle == 0));
+        var priority = level >= 80 && IsLiveQueenPriority(window, gauge.Battery, opening);
         bool deploy = level < 80
             ? XaiverMachinistLivePolicy.ShouldDeployRobot(window, gauge.Battery,
                 UseAreaTools ? 0 : nextBatteryGain, UseAreaTools, partyBuffSeconds >= 7)
@@ -997,7 +991,6 @@ internal sealed class MachinistAutoRotation : IRotation
         if (!SubmitAction(manager, row, level >= 80 ? "Automaton Queen" : "Rook Autoturret", NoExplicitTarget))
             return false;
         queenPendingUntil = now + StatusConfirmationMilliseconds;
-        if (planned && !Plugin.IsTeachingProbe) plannedOddQueenSpends++;
         queenNote = $"已送出 {gauge.Battery} 電女王";
         return true;
     }
