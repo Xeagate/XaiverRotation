@@ -224,3 +224,22 @@ test('editing an imported disabled alias changes the effective playback state',(
   M.setEnabled(row,false);
   assert.equal(M.enabled(row),false);
 });
+
+test('phase view groups anchors without modifying the editable timeline',()=>{
+  const doc=M.newDocument();
+  const [initial,end]=doc.Anchors;
+  const p1={...M.anchor(10,'P1'),IsPhaseAnchor:true};
+  const p2={...M.anchor(20,'P2'),IsPhaseAnchor:true};
+  const comment={...M.anchor(12,'註記'),IsCommentAnchor:true,IsPhaseAnchor:true};
+  const tool=M.anchor(22,'工具');
+  const unknown=M.anchor(null,'待填時間');
+  doc.Anchors=[end,p2,comment,tool,initial,p1,unknown];
+  const original=structuredClone(doc);
+  const {options,groups}=M.anchorPhaseView(doc);
+  assert.deepEqual(options.map(x=>x.key),['all','before','phase:5','phase:1']);
+  assert.deepEqual(groups.get('before'),[initial]);
+  assert.deepEqual(groups.get('phase:5'),[p1,comment]);
+  assert.deepEqual(groups.get('phase:1'),[p2,tool,end]);
+  assert.equal(groups.get('all').length,7);
+  assert.deepEqual(doc,original);
+});

@@ -460,6 +460,26 @@
     for(const k of parts.slice(0,-1)) {if(!record(o[k]))o[k]={};o=o[k];}
     o[parts.at(-1)]=value;
   }
+  // View grouping only: never drop, edit, or infer playback anchors from this filter.
+  function anchorPhaseView(doc) {
+    const anchors=[...doc.Anchors].sort(sort);
+    const phases=functional(doc).filter(a=>a.IsPhaseAnchor===true&&!a.IsEndAnchor&&Number.isFinite(a.Time)&&a.Time>=0);
+    const key=p=>'phase:'+doc.Anchors.indexOf(p);
+    const options=[{key:'all', label:'所有階段'}];
+    const groups=new Map([['all',anchors]]);
+    if(!phases.length)return {options,groups};
+    const before=anchors.filter(a=>Number.isFinite(a.Time)&&a.Time<phases[0].Time);
+    if(before.length){
+      options.push({key:'before',label:'第一階段前'});
+      groups.set('before',before);
+    }
+    for(const [i,phase] of phases.entries()){
+      const end=phases[i+1]?.Time??Infinity,id=key(phase);
+      options.push({key:id,label:`${phase.Time} 秒 · ${phase.Name||'未命名階段'}`});
+      groups.set(id,anchors.filter(a=>a===phase||(Number.isFinite(a.Time)&&a.Time>=phase.Time&&a.Time<end)));
+    }
+    return {options,groups};
+  }
   const get=(o,path)=>path.split('.').reduce((a,k)=>a?.[k],o);
-  globalThis.XaiverPtl={syncs,nodes,conditions,actions,skillTypes,anchor,sync,newDocument,sample,nativeBlank,nativeSample,nativeShape,nativeErrors,weaveLimit,makeNode,maxNodeId,copyBranch,catalog,errors,diagnostics,presets,makePreset,customPreset,insertCustomPreset,npc,setNpc,castActionText,setCastActionText,checkShape,functional,guid,guidEquals,sort,set,get,enabled,setEnabled};
+  globalThis.XaiverPtl={syncs,nodes,conditions,actions,skillTypes,anchor,sync,newDocument,sample,nativeBlank,nativeSample,nativeShape,nativeErrors,weaveLimit,makeNode,maxNodeId,copyBranch,catalog,errors,diagnostics,presets,makePreset,customPreset,insertCustomPreset,npc,setNpc,castActionText,setCastActionText,checkShape,functional,anchorPhaseView,guid,guidEquals,sort,set,get,enabled,setEnabled};
 })();
