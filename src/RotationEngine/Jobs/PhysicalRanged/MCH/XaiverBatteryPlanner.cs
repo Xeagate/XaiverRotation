@@ -7,6 +7,9 @@ public readonly record struct XaiverBatteryInputs(float? NextBurstSeconds, float
 
 public enum XaiverBatteryProducer { None, AirAnchor, ChainSaw, Excavator, CleanShot }
 
+public readonly record struct XaiverBatteryRefill(int BatteryBeforeBurst, int GcdsEvaluated,
+    float? SecondsToFull, XaiverBatteryProducer[] Producers);
+
 public readonly record struct XaiverBatteryHeat(bool Enabled, int Gauge, float ReadyAt, float FreeUntil,
     float OverheatUntil, int RemainingShots, bool Area);
 
@@ -141,20 +144,29 @@ public static class XaiverBatteryPlanner
             ? current with { NextBurstSeconds = nativeRecast is > 0 and <= 120 ? nativeRecast : null }
             : current;
 
-    public static XaiverBatteryProducer[] ForecastProducers(XaiverBatteryInputs input)
+    public static XaiverBatteryProducer[] ForecastProducers(XaiverBatteryInputs input) =>
+        ForecastRefill(input)?.Producers ?? [];
+
+    // Report the complete route until 100 or until the observed burst clock expires.
+    // Every simulated slot starts from the current gauge, combo, statuses and recasts.
+    public static XaiverBatteryRefill? ForecastRefill(XaiverBatteryInputs input)
     {
-        if (input.Battery is < 0 or >= 100 || !TryReadClock(input, out var burst) || burst <= 0) return [];
+        if (input.Battery is < 0 or > 100 || !TryReadClock(input, out var burst) || burst <= 0) return null;
         var tools = new ToolTimeline(input);
-        var result = new List<XaiverBatteryProducer>(3);
+        var result = new List<XaiverBatteryProducer>(10);
         var battery = input.Battery;
-        for (var at = input.FirstGcdSeconds; at < burst && battery < 100 && result.Count < 3;)
+        var gcds = 0;
+        float? fullAt = battery == 100 ? 0 : null;
+        for (var at = input.FirstGcdSeconds; at < burst && battery < 100;)
         {
             var gain = tools.Advance(at, burst - at, battery, input.GcdSeconds, out var interval, out var producer);
+            gcds++;
             battery = Math.Min(100, battery + gain);
             if (producer != XaiverBatteryProducer.None) result.Add(producer);
+            if (battery == 100) fullAt = at;
             at += interval;
         }
-        return result.ToArray();
+        return new(battery, gcds, fullAt, result.ToArray());
     }
 
     private static bool TryReadClock(XaiverBatteryInputs a, out float next)
