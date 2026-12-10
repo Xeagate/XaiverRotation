@@ -14,6 +14,14 @@ internal static class XaiverMachinistLivePolicyTests
             Prepare(5000, accepted: true) || Prepare(5000, hasBuff: true))
             throw new Exception("Standard Reassemble can prepare once starting at 5.0s, only during an observed countdown.");
 
+        static long? Read(bool active, bool showing, uint addon, uint owner, float remaining, float previous) =>
+            XaiverMachinistLivePolicy.ReadMachinistCountdown(active, showing, addon, owner, remaining, previous);
+        if (Read(true, false, 0, 0, 5, 5) != 5000 || Read(false, true, 1, 2, 4.75f, 5.2f) != 4750 ||
+            Read(false, true, 1, 2, 5, 5) != null || Read(false, true, 1, 0, 4, 5) != null ||
+            Read(false, false, 1, 2, 4, 5) != null || Read(true, true, 1, 2, float.NaN, 5) != null ||
+            Read(false, true, 1, 2, 4, 10) != null || Read(true, true, 1, 2, 0, 1) != null)
+            throw new Exception("Use only valid, observed game countdowns; never guess from opening a dialog.");
+
         var pull = new XaiverMachinistCountdownState();
         bool Tick(long? remaining, int charges = 2, bool buff = false)
         {
@@ -313,6 +321,32 @@ internal static class XaiverMachinistLivePolicyTests
             !XaiverMachinistLivePolicy.CanSpendHeat(100, 50, false, false) ||
             XaiverMachinistLivePolicy.CanSpendHeat(100, 49, false, false))
             throw new Exception("A paid and a free Hypercharge must be tracked by observed heat, proc expiry and Barrel readiness.");
+
+        var aboutToBurst = XaiverBurstWindow.Forecast(5.9f, 0);
+        if (!XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), true, 0, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, false))
+            throw new Exception("Queen must wait until real buffs, bounded personal fallback, or imminent overflow.");
+        if (!XaiverMachinistLivePolicy.InFirstRepeat(1000, 121_000, true) ||
+            XaiverMachinistLivePolicy.InFirstRepeat(1000, 241_000, true) ||
+            XaiverMachinistLivePolicy.InFirstRepeat(0, 121_000, true) ||
+            !XaiverMachinistLivePolicy.HasTimeForHeatBridge(45, 11, 2.5f) ||
+            XaiverMachinistLivePolicy.HasTimeForHeatBridge(44, 11, 2.5f) ||
+            XaiverMachinistLivePolicy.HasTimeForHeatBridge(45, 7, 2.5f) ||
+            !XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(6.0f, 1.1f) ||
+            XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(6.0f, .89f) ||
+            !XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(5, 1, 20, 20, 1.1f) ||
+            XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(12, 1, 4, 4, 1.1f))
+            throw new Exception("Keep 4:00 intact and only bridge Heat or relax tool drift on a real first-repeat slot.");
+        var carry = new XaiverMachinistDoubleBurst();
+        carry.Observe(119_500, 0, true, true, countCarryIn: true);
+        carry.Observe(121_000, 10, true, true, countCarryIn: true);
+        carry.Observe(121_400, 9.6f, true, true, countCarryIn: true);
+        if (carry.Confirmed != 1)
+            throw new Exception("Do not lose or double-count a confirmed Overheat just before Wildfire.");
 
         var doubleBurst = new XaiverMachinistDoubleBurst();
         doubleBurst.Observe(1000, 10, false, false);

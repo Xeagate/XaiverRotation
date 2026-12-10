@@ -156,6 +156,31 @@ public static class XaiverMachinistLivePolicy
             ? Math.Min(total - elapsed, chargeInterval - elapsed % chargeInterval)
             : null;
 
+    public static bool HoldRecurringQueen(XaiverBurstForecast window, bool raidBuffWasSeen,
+        float observedRaidBuff, bool imminentOvercap)
+    {
+        if (imminentOvercap || observedRaidBuff >= 7) return false;
+        if (window.IsPreparing) return true;
+        // If this group has shown raid buffs, give them a short observed lead-in
+        // after personal Wildfire. A solo pull uses confirmed Wildfire immediately.
+        return window.Phase == XaiverBurstPhase.Active && raidBuffWasSeen && window.ActiveSeconds > 7.5f;
+    }
+
+    public static bool InFirstRepeat(long openerWildfireAt, long now, bool repeating) =>
+        repeating && openerWildfireAt > 0 && now - openerWildfireAt is >= 105_000 and <= 155_000;
+
+    public static bool CanFitFirstRepeatSecond(float windowLeft, float nextGcd) =>
+        nextGcd >= MinimumWeaveSeconds && XaiverBurstWindow.DamageSlots(windowLeft, nextGcd, 1.5f) >= 4;
+
+    public static bool ProtectsFirstRepeatTool(float? drill, int drillCharges, float? air, float? saw,
+        float nextGcd) =>
+        drillCharges >= 2 || drillCharges == 1 && drill is >= 0 && drill <= nextGcd + 7.5f ||
+        air is >= 0 && air <= nextGcd || saw is >= 0 && saw <= nextGcd;
+
+    public static bool HasTimeForHeatBridge(int heat, float windowLeft, float gcdSeconds) =>
+        heat is >= 45 and < 50 && float.IsFinite(gcdSeconds) && gcdSeconds is >= 1.9f and <= 3.5f &&
+        XaiverBurstWindow.DamageSlots(windowLeft - gcdSeconds, 1.2f, 1.5f) >= 4;
+
     public static bool ShouldBankHeatForDouble(XaiverBurstForecast wildfire, int heat,
         float freeHeatSeconds, float? barrelRecast, bool recurring)
     {
@@ -185,6 +210,20 @@ public static class XaiverMachinistLivePolicy
 
     public static bool CanUseFullMetal(int level, bool fullMetalReady, bool overheated, bool reassembled = false) =>
         level >= 100 && fullMetalReady && !overheated && !reassembled;
+
+    public static long? ReadMachinistCountdown(bool active, bool showing, uint addon, uint initiator,
+        float remaining, float previous)
+    {
+        if (!float.IsFinite(remaining) || remaining is <= 0 or > 120)
+            return null;
+        // If Active is unset, require a visible native countdown and a recent
+        // positive change in the game's own remaining-time samples.
+        if (!active && (!showing || addon == 0 || initiator == 0 ||
+            !float.IsFinite(previous) || previous > 120 || previous - remaining is <= 0 or > 2.5f))
+            return null;
+        var milliseconds = (long)Math.Ceiling(remaining * 1000d);
+        return milliseconds > 0 ? milliseconds : null;
+    }
 
     public static bool CanPrepareCountdownReassemble(long? remainingMilliseconds, int level, bool areaMode,
         bool inCombat, bool alreadyPrepared, bool hasReassemble) =>
@@ -374,18 +413,20 @@ public static class XaiverMachinistLivePolicy
 /// Count actual Overheat transitions, never attempted sends or repeated frames of the same buff.</summary>
 public struct XaiverMachinistDoubleBurst
 {
-    private long started;
+    private long started, overheatOnset;
     private bool recurring, wasOverheated;
     public int Confirmed { get; private set; }
 
-    public void Observe(long now, float ownWildfireSeconds, bool isRecurring, bool overheated)
+    public void Observe(long now, float ownWildfireSeconds, bool isRecurring, bool overheated, bool countCarryIn = false)
     {
+        if (!wasOverheated && overheated) overheatOnset = now;
         if (now > 0 && ownWildfireSeconds is > 0 and <= 10.5f &&
             (started == 0 || now - started >= 90_000))
         {
             started = Math.Max(1, now - (long)Math.Max(0, 10_000 - ownWildfireSeconds * 1000));
             recurring = isRecurring;
-            Confirmed = 0;
+            Confirmed = countCarryIn && recurring && wasOverheated && overheated &&
+                overheatOnset > 0 && started - overheatOnset is >= 0 and <= 3000 ? 1 : 0;
         }
         if (!wasOverheated && overheated && SecondsLeft(now) > 0)
             Confirmed = Math.Min(2, Confirmed + 1);
