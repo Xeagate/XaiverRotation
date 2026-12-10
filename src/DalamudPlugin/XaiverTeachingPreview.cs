@@ -9,7 +9,9 @@ namespace Xaiver.Dalamud;
 /// <summary>Separate read-only planner for hand play and the first selected-target action before combat.</summary>
 internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool positionOnly = false)
 {
-    private const int TeachingCombatPollMilliseconds = 32;
+    internal double? LastProbeMilliseconds { get; private set; }
+    internal long? LastConfirmationMilliseconds { get; private set; }
+    private bool waitingOnNativeState;
     private IRotation? planner;
     private (uint Job, ulong Actor, uint Territory, ulong Target, bool Area, bool InCombat)? identity;
     private long retryAt, refreshAt;
@@ -42,6 +44,8 @@ internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool 
         if (completedSequence != manager->LastHandledActionSequence)
         {
             completedSequence = manager->LastHandledActionSequence;
+            if (!positionOnly && pendingSequence == completedSequence && pendingAt > 0 && pendingAt <= now)
+                LastConfirmationMilliseconds = now - pendingAt;
             suggestion.Clear();
             refreshAt = 0;
         }
@@ -53,15 +57,18 @@ internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool 
             if (submitted != manager->LastHandledActionSequence)
                 suggestion.Clear();
         }
+        // Observe cast / queue transitions even during pending confirmation.
+        if (!positionOnly)
+        {
+            var blocked = player.IsCasting || manager->ActionQueued;
+            if (waitingOnNativeState && !blocked) refreshAt = 0;
+            waitingOnNativeState = blocked;
+        }
         if (XaiverActionCadence.WaitingForConfirmation(submitted, manager->LastHandledActionSequence, now - pendingAt))
             return;
         if (now < retryAt || now < refreshAt) return;
-        // Only the combat teaching display polls faster. AI positional preview and
-        // pre-pull preview keep their existing budgets and must not inherit it.
-        var poll = !positionOnly && inCombat
-            ? Math.Min(TeachingCombatPollMilliseconds, XaiverActionCadence.PreviewPollMilliseconds)
-            : XaiverActionCadence.PreviewPollMilliseconds;
-        refreshAt = now + poll;
+        refreshAt = now + XaiverActionCadence.PreviewPollMilliseconds;
+        var startedAt = positionOnly ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             suggestion.BeginFrame();
@@ -120,6 +127,11 @@ internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool 
             retryAt = now + 1000;
             Plugin.Log.Debug(ex, "Read-only teaching preview could not inspect the current job.");
         }
+        finally
+        {
+            if (!positionOnly)
+                LastProbeMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+        }
     }
 
     internal void Reset()
@@ -130,5 +142,8 @@ internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool 
         retryAt = refreshAt = 0;
         completedSequence = pendingSequence = null;
         pendingAt = 0;
+        waitingOnNativeState = false;
+        LastProbeMilliseconds = null;
+        LastConfirmationMilliseconds = null;
     }
 }
