@@ -448,8 +448,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 // this frame. The next poll will show the provider's current route.
                 navigating = false;
                 CanHandleMovement = true;
-                Status = goal == "Rear" ? "優先XR｜背面已交給 BossMod，等待路徑" :
-                    "優先XR｜側面已交給 BossMod，等待路徑";
+                Status = goal == "Rear" ? "優先XR｜等待背面路徑" : "優先XR｜等待側面路徑";
                 return;
             }
             navigating = navigation.HasFunction && navigation.InvokeFunc();
