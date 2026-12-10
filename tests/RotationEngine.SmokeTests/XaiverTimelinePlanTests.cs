@@ -112,6 +112,7 @@ internal static class XaiverTimelinePlanTests
         if (!track.Recent.Select(x => x.At).SequenceEqual(new long[] { 700, 200, 100 }))
             throw new Exception("Cast deduplication must keep separate targets and genuinely new casts.");
 
+        TestLateCastAcrossDeath();
         TestEditorPtl();
         TestEditorImportParity();
         var own = XaiverTimelinePlan.Parse("""
@@ -192,6 +193,77 @@ internal static class XaiverTimelinePlanTests
         run.Process();
         if (run.SongOverride.HasValue || !run.Recent.Single().Label.StartsWith("未套用", StringComparison.Ordinal))
             throw new Exception("Loaded job settings must stay inactive without explicit opt-in.");
+    }
+
+    private static void TestLateCastAcrossDeath()
+    {
+        var plan = XaiverTimelinePlan.Parse("""
+          {"Anchors":[
+            {"Guid":"pull","Time":0,"Sync":{"Type":"InCombat"}},
+            {"Guid":"old","Time":9,"Sync":{"Type":"CastStart","ActionId":30001}},
+            {"Guid":"new","Time":10,"Sync":{"Type":"CastStart","ActionId":30001}},{"Guid":"end","Time":12}],
+           "Entries":[
+            {"StartAnchorGuid":"pull","Offset":0,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"Opening"}}},
+            {"StartAnchorGuid":"old","Offset":0,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"Old cast"}}},
+            {"StartAnchorGuid":"old","Offset":0.1,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"Timed while down"}}},
+            {"StartAnchorGuid":"old","Offset":0.5,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"Later synced timer"}}},
+            {"StartAnchorGuid":"new","Offset":0,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"New cast"}}}]}
+          """);
+        var context = new XaiverTimelineContext(10, 31, 55);
+        var run = new XaiverTimelinePlayback();
+        run.Load(plan);
+        if (!run.Arm(context, false)) throw new Exception("Could not arm late-cast replay.");
+        run.Observe(context, true, 1000);
+        run.Process();
+        if (run.LatestCue?.Label != "Opening") throw new Exception("Expected opening cue.");
+        run.Observe(context, false, 10000, isPlayerDead: true);
+        if (run.Recent.Count != 0 || run.Elapsed != 9000 || !run.InProgress)
+            throw new Exception("An individual death hides previous cues without stopping the fight.");
+        run.Observe(context, true, 10200);
+        run.Observe(context, true, 10250);
+        run.RecordCast(30001, 10050, 99); // First sampled after raising; reported onset is during death.
+        run.Process();
+        var events = run.Journal.Snapshot();
+        if (run.Recent.Count != 0 ||
+            !events.Any(x => x.State == XaiverTimelineJournalState.Synced && x.ObservedAt == 9050) ||
+            !events.Any(x => x.State == XaiverTimelineJournalState.Expired && x.Label == "Old cast") ||
+            !events.Any(x => x.State == XaiverTimelineJournalState.Expired && x.Label == "Timed while down"))
+            throw new Exception("Old cast must still synchronize but must not replay either missed personal cue.");
+        run.Observe(context, true, 10550);
+        run.RecordCast(30001, 10400, 99); // Same source and action, but a genuine new cast.
+        run.Process();
+        if (!run.Recent.Any(cue => cue.Label == "New cast") ||
+            !run.Recent.Any(cue => cue.Label == "Later synced timer" && cue.At == 9550) ||
+            run.Recent.Any(cue => cue.Label == "Old cast"))
+            throw new Exception("A new cast and independent timer aligned by the old cast must both work after raising.");
+        run.Stop("Wipe");
+        if (run.Recent.Count != 0 || run.Elapsed != 0 || run.IsArmed || run.Plan != plan ||
+            !run.Arm(context, false))
+            throw new Exception("Wipe must clear hints and time but permit a fresh attempt.");
+        run.Observe(context, true, 1000);
+        run.Observe(context, true, 10250);
+        run.RecordCast(30001, 10050, 99); // Identical test clock, a different pull.
+        run.Process();
+        if (!run.Recent.Any(cue => cue.Label == "Old cast"))
+            throw new Exception("A new pull must not inherit the prior pull's death window.");
+
+        var legacy = XaiverTimelinePlan.Parse("""
+          {"Root":{"Type":"serial","Children":[
+            {"Type":"condition","Condition":{"Type":"CastStart","ActionId":30001}},
+            {"Type":"delay","DelayMs":400},
+            {"Type":"action","Action":{"Type":"ShowHint","Text":"Legacy cast"}}]}}
+          """);
+        run.Load(legacy);
+        if (!run.Arm(context, false)) throw new Exception("Could not arm the legacy cast replay.");
+        run.Observe(context, true, 1000);
+        run.Observe(context, true, 10000, isPlayerDead: true);
+        run.Observe(context, true, 10200);
+        run.Observe(context, true, 10450);
+        run.RecordCast(30001, 10050, 99);
+        run.Process();
+        if (run.Recent.Count != 0 ||
+            !run.Journal.Snapshot().Any(x => x.Label == "Legacy cast" && x.State == XaiverTimelineJournalState.Expired))
+            throw new Exception("A delayed legacy cast cue must carry its original cast onset.");
     }
 
     private static void TestEditorPtl()

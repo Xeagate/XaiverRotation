@@ -38,3 +38,13 @@ class TimelineRuntimeWiring(unittest.TestCase):
         self.assertIn("預備下一場戰鬥", plan)
         self.assertIn("useBardSettings", plan)
         self.assertIn("TimelinePlayback.SongOverride ?? skillConfiguration", plugin)
+
+    def test_death_observation_tracks_real_player_state_before_cast_poll_without_stopping_the_plan(self):
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        observer = (PLUGIN / "XaiverTimelineObservation.cs").read_text()
+        death = plugin.split("if (stop == XaiverSystemStop.Death)", 1)[1].split("// Stop regular recovery", 1)[0]
+        self.assertIn("isPlayerDead: isLocalPlayerDead", death)
+        self.assertNotIn("TimelineExecutor.Tick", death)
+        self.assertGreaterEqual(plugin.count("isPlayerDead: isLocalPlayerDead"), 2)
+        self.assertLess(observer.index("Context(requireAlive: false)"), observer.index("if (now < nextPoll) return"))
+        self.assertIn("ResetCastSamples()", observer)
