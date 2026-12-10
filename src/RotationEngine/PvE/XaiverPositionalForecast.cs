@@ -47,6 +47,10 @@ public static class XaiverPositionalForecast
             : null;
     }
 
+    public static XaiverPositionalNeed DragoonMovementApproach(string? upcoming, bool sameTarget, bool area, bool allowed) =>
+        sameTarget && !area && allowed && DragoonPositionalRow(upcoming) != 0
+            ? XaiverPositional.ForAction(upcoming) : XaiverPositionalNeed.None;
+
     public static uint DragoonPositionalRow(string? skill) => skill switch
     {
         "Chaos Thrust" => 88,

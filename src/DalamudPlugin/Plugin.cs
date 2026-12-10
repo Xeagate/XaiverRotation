@@ -926,15 +926,9 @@ public sealed class Plugin : IDalamudPlugin
                 var hint = (autoRotation.IsEnabled ? PositionalHint : ManualPositionalHint).Read(job, targetId, now);
                 var verified = !autoRotation.IsEnabled || PositionalHint.HasVerifiedDecision(job, targetId, now);
                 var need = verified ? hint?.Required ?? XaiverPositionalNeed.None : XaiverPositionalNeed.None;
-                // Manual UI hints remain advisory: all six movement paths independently
-                // confirm the enabled, native-ready action before offering a goal.
-                if (!autoRotation.IsEnabled && job == 22)
-                {
-                    var nativeDragoon = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var nativeDragoonRow, forPosition: true);
-                    need = nativeDragoonRow != 0 && AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(nativeDragoonRow), nativeDragoonRow)
-                        ? XaiverPositional.ForAction(nativeDragoon) : XaiverPositionalNeed.None;
-                }
-                else if (!autoRotation.IsEnabled)
+                // Other jobs confirm their native positional for hand play.
+                // Dragoon uses a shared route reader for both automatic and hand play below.
+                if (!autoRotation.IsEnabled && job != 22)
                     need = XaiverPositional.ForAction(job is (20 or 34)
                         ? XaiverVerifiedMonkSamuraiPositionals.Read(actor, target)
                         : XaiverVerifiedOtherMeleePositionals.Read(actor, target));
@@ -947,19 +941,27 @@ public sealed class Plugin : IDalamudPlugin
                     AllowsSkill(observed.Row))
                     need = XaiverPositional.ForAction(observed.Name);
 
-                // An already-started Dragoon single-target combo finishes before the
-                // area's opener. Require an exact native combo form, not a heuristic.
-                // A stale neutral planner decision cannot suppress an exact native
-                // positional. Never use the separate look-ahead display for movement.
-                if (sameTarget && job == 22 && autoRotation.IsEnabled &&
-                    need == XaiverPositionalNeed.None)
+                // An exact native positional takes precedence, including an already
+                // started single-target route. Across neutral links, use the same
+                // target-scoped route preview shown to the user, without casting it.
+                if (sameTarget && job == 22)
                 {
                     var comboSkill = XaiverManualPositionalPreview.ReadVerifiedDragoonPositional(actor, target, out var comboRow, forPosition: true);
                     if (comboRow != 0 && AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(comboRow), comboRow))
                         need = XaiverPositional.ForAction(comboSkill);
+                    else
+                    {
+                        var areaRoute = HasEffectivePositionalAreaRoute(actor, target);
+                        var upcoming = comboRow == 0 && !areaRoute
+                            ? XaiverManualPositionalPreview.ReadDragoonDisplay(actor, target, areaRoute)
+                            : null;
+                        var anticipatedRow = XaiverPositionalForecast.DragoonPositionalRow(upcoming);
+                        need = XaiverPositionalForecast.DragoonMovementApproach(upcoming, sameTarget, areaRoute,
+                            anticipatedRow != 0 && AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(anticipatedRow), anticipatedRow));
+                    }
                 }
 
-                // As with DRG, wait for an exact native row rather than moving on a display forecast.
+                // For NIN and VPR, wait for an exact native row rather than moving on a forecast.
                 // Only the rear NIN/VPR buttons on an engaged dummy are recovered; verified planner choices still win.
                 if (sameTarget && job is (30 or 41) && target.NameId == 541 && autoRotation.IsEnabled && !verified &&
                     need == XaiverPositionalNeed.None && !HasEffectivePositionalAreaRoute(actor, target))
@@ -1137,6 +1139,16 @@ public sealed class Plugin : IDalamudPlugin
             positionalPreview.Reset();
     }
 
+    private static unsafe bool CanShowDragoonTeachingPreview(uint row, int level)
+    {
+        var manager = ActionManager.Instance();
+        if (manager == null || manager->ActionQueued ||
+            manager->LastUsedActionSequence != manager->LastHandledActionSequence)
+            return false;
+        var comboActive = float.IsFinite(manager->Combo.Timer) && manager->Combo.Timer > 0;
+        return XaiverHotbarTeachingPolicy.CanShowDragoonFallback(row, level, comboActive, manager->Combo.Action);
+    }
+
     private void DrawTeachingHotbars()
     {
         if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
@@ -1152,14 +1164,15 @@ public sealed class Plugin : IDalamudPlugin
         var targetMatches = teachingPreview.MatchesTarget(TeachingTargetId(inCombat), inCombat);
         var candidate = targetMatches ? TeachingPreviewSuggestion.Read(now) : null;
         var liveJob = autoRotation.ActiveJob == player.ClassJob.RowId;
-        // Running Dragoon must display the active rotation's decision. Its
-        // independent probe has no accepted-GCD history and can briefly show an
-        // opener/filler while the actual rotation waits for a combo transition.
+        // Prefer a live proposal. Between live update frames use the current
+        // target-scoped probe, but reject starter guesses mid-combo.
         var actualDragoon = player.ClassJob.RowId == 22 && liveJob && inCombat &&
             autoRotation.IsEnabled && autoRotation.IsRunning && !autoRotation.WaitingForTarget &&
             autoRotation.SelectedEncounterTarget != 0;
+        if (actualDragoon && candidate is { } dragoonPreview && !CanShowDragoonTeachingPreview(dragoonPreview.Row, player.Level))
+            candidate = null;
         var hint = liveJob && live is { } ready && now - ready.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
-            ? ready : actualDragoon ? null : candidate;
+            ? ready : candidate;
         var row = Configuration.TeachingHotbarEnabled && !ClientState.IsPvP
             ? liveJob && scheduled is { } step ? step.Row :
               XaiverHotbarTeachingPolicy.CanDraw(true, hint.HasValue, inCombat, false, player.ClassJob.RowId,

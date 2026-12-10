@@ -14,6 +14,33 @@ internal static class XaiverMachinistLivePolicyTests
             Prepare(5000, accepted: true) || Prepare(5000, hasBuff: true))
             throw new Exception("Standard Reassemble can prepare once starting at 5.0s, only during an observed countdown.");
 
+        var pull = new XaiverMachinistCountdownState();
+        bool Tick(long? remaining, int charges = 2, bool buff = false)
+        {
+            pull.Observe(remaining, charges, buff);
+            return Prepare(remaining, accepted: pull.Consumed, hasBuff: buff);
+        }
+        if (Tick(5100) || !Tick(5000)) throw new Exception("Normal countdown must prepare on the five-second crossing.");
+        pull.MarkSubmitted();
+        if (Tick(4900, 1) || !pull.AutoSubmitted) throw new Exception("An accepted cast cannot repeat.");
+        Tick(null);
+        if (Tick(5200) || !Tick(4800)) throw new Exception("The five-second crossing may be skipped between samples.");
+        pull.MarkSubmitted();
+        if (Tick(2000, 1)) throw new Exception("The same countdown cannot consume the second charge.");
+        Tick(null);
+        if (Tick(10000, 1) || !Tick(5000, 1))
+            throw new Exception("A new countdown may use a remaining charge after cancellation.");
+        Tick(null);
+        Tick(7000, 2);
+        if (Tick(4900, 1) || Tick(4500, 1, true) || pull.AutoSubmitted)
+            throw new Exception("A manually consumed charge must suppress auto without taking credit for the send.");
+        Tick(10000, 1);
+        if (!Tick(4800, 1) || pull.AutoSubmitted)
+            throw new Exception("An observed countdown restart resets the previous manual suppression.");
+        Tick(null);
+        if (Tick(5200, 1, true) || Tick(5000, 1) || pull.AutoSubmitted)
+            throw new Exception("An already active Reassemble buff must never be followed by a second automatic use.");
+
         if (!XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.4f, 0.8f) ||
             !XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.8f, 0.8f) ||
             XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(0.81f, 0.8f) ||

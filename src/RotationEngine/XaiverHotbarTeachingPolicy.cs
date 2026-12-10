@@ -22,6 +22,23 @@ public static class XaiverHotbarTeachingPolicy
         bool hasPreviewTarget = false) =>
         enabled && hasPlan && (inCombat || hasPreviewTarget) && !pvp && playerJob != 0 && playerJob == runningJob;
 
+    // A manual/independent probe may briefly propose a starter while the
+    // current combo continues. Restrict only the filler, not valid abilities.
+    public static bool CanShowDragoonFallback(uint row, int level, bool comboActive, uint previous) =>
+        row != 0 && (!comboActive || row is not (75 or 16479 or 86 or 25770) ||
+            !(previous switch
+            {
+                75 or 16479 => level >= 4,
+                78 or 36954 => level >= 26,
+                87 or 36955 => level >= 50,
+                84 or 25771 => level >= 56,
+                88 or 25772 => level >= 58,
+                3554 or 3556 => level >= 64,
+                86 or 25770 => level >= 62,
+                7397 => level >= 72,
+                _ => false,
+            }));
+
     public readonly record struct Border(Vector2 Min, Vector2 Max, float Radius, float Width);
 
     public static bool TryFitBorder(Vector2 min, Vector2 max, out Border border,
