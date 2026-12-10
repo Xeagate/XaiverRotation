@@ -204,6 +204,8 @@ internal static class ControlWidgets
             else ImGui.TextDisabled("等待可用技能或戰鬥目標。");
             return;
         }
+        var inCombat = Plugin.Condition[ConditionFlag.InCombat];
+        var now = inCombat ? Environment.TickCount64 : 0;
         var trace = Plugin.Trace.NewestFirst();
         if (trace.Count == 0)
         {
@@ -218,8 +220,8 @@ internal static class ControlWidgets
             texture.TryGetWrap(out var wrap, out _))
         {
             var side = compact ? 34f : 48f;
-            var feedback = Plugin.ShowsSkillPressFeedback
-                ? XaiverSkillPressFrame.Sample(Environment.TickCount64, last.Tick) : default;
+            var feedback = inCombat && Plugin.ShowsSkillPressFeedback
+                ? XaiverSkillPressFrame.Sample(now, last.Tick) : default;
             if (feedback.Flash > 0)
             {
                 var start = ImGui.GetCursorScreenPos();
@@ -239,7 +241,7 @@ internal static class ControlWidgets
         }
         if (drawIcon) ImGui.SameLine();
         ImGui.BeginGroup();
-        ImGui.TextDisabled("最近送出・不等於命中");
+        ImGui.TextDisabled(inCombat ? "最近送出・不等於命中" : "非戰鬥中・僅顯示最近紀錄");
         ImGui.TextWrapped(UiZhTw.Label(last.Name));
         ImGui.EndGroup();
         if (!compact)
@@ -248,8 +250,15 @@ internal static class ControlWidgets
             for (var i = 1; i < trace.Count; i++)
             {
                 var entry = trace[i];
-                var seconds = Math.Max(0, Environment.TickCount64 - entry.Tick) / 1000d;
-                ImGui.BulletText($"{seconds:F1} 秒前　{UiZhTw.Label(entry.Name)}");
+                if (inCombat)
+                {
+                    var seconds = Math.Max(0, now - entry.Tick) / 1000d;
+                    ImGui.BulletText($"{seconds:F1} 秒前　{UiZhTw.Label(entry.Name)}");
+                }
+                else
+                {
+                    ImGui.BulletText(UiZhTw.Label(entry.Name));
+                }
             }
         }
     }
