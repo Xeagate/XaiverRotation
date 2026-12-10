@@ -20,9 +20,15 @@ internal static class UwuIntermissionReplay
               XaiverUwuIntermissionReplay.TankPurge == (uint)AID.TankPurge &&
               XaiverUwuIntermissionReplay.HomingLasers == (uint)AID.HomingLasers &&
               XaiverUwuIntermissionReplay.Suppression == (uint)AID.UltimateSuppression, "verify pinned source IDs");
+        Check(XaiverUwuIntermissionReplay.LaserCenter == (uint)AID.AetherochemicalLaserCenter &&
+              XaiverUwuIntermissionReplay.AethericBoom == (uint)AID.AethericBoom &&
+              XaiverUwuIntermissionReplay.PrepareGaruda == (uint)AID.PrepareGaruda &&
+              XaiverUwuIntermissionReplay.PrepareIfrit == (uint)AID.PrepareIfrit &&
+              XaiverUwuIntermissionReplay.PrepareTitan == (uint)AID.PrepareTitan &&
+              XaiverUwuIntermissionReplay.EnrageVictim == (uint)AID.EnrageSelectVictim, "verify pinned tail IDs");
 
         var replay = new XaiverUwuIntermissionReplay();
-        for (long pull = 1; pull <= 2; ++pull)
+        for (long pull = 1; pull <= 3; ++pull)
         {
             replay.Begin(pull);
             void Actor(long now, OID oid, ulong instance, uint hp, bool targetable) => replay.Actor(pull, now, (uint)oid, instance, hp, targetable);
@@ -61,11 +67,61 @@ internal static class UwuIntermissionReplay
             Check(Cast(50000, OID.UltimaWeapon, 51, AID.UltimateSuppression) &&
                   replay.Stage == XaiverUwuIntermissionStage.Suppression && replay.SuppressionAnchor == 50000 &&
                   replay.UltimaAnchor == 22500, "independent Suppression entry");
+            Actor(50100, OID.UltimaWeapon, 51, 50, false);
+            Check(!Cast(50200, OID.UltimaWeapon, 51, AID.TankPurge), "Purge requires observed lasers");
+            Check(Cast(51000, OID.Ifrit, 41, AID.Eruption) &&
+                  Cast(52000, OID.UltimaWeapon, 51, AID.LightPillar) &&
+                  Cast(52100, OID.Garuda, 21, AID.MistralSongCone), "selected Suppression casts");
+            Check(Cast(53000, OID.UltimaWeapon, 51, AID.AetherochemicalLaserCenter) &&
+                  !Cast(53000, OID.UltimaWeapon, 51, AID.AetherochemicalLaserCenter) &&
+                  Cast(54000, OID.UltimaWeapon, 51, AID.AetherochemicalLaserLeft) &&
+                  Cast(55000, OID.UltimaWeapon, 51, AID.AetherochemicalLaserRight), "three observed lasers, no duplicate");
+            Actor(55500, OID.UltimaWeapon, 51, 40, true);
+            Check(replay.ReturnAnchor == null, "too early before suppression purge");
+            Check(Cast(56000, OID.UltimaWeapon, 51, AID.TankPurge), "Purge during downtime");
+            Actor(57000, OID.UltimaWeapon, 51, 39, true);
+            Check(replay.ReturnAnchor == 57000 && replay.FirstPrimal == null, "return doesn't guess primal order");
+            Check(Cast(58000, OID.UltimaWeapon, 51, AID.Ultima) &&
+                  Cast(60000, OID.UltimaWeapon, 51, AID.AethericBoom), "post-return cast order");
+            AID[] order = pull switch
+            {
+                1 => [AID.PrepareGaruda, AID.PrepareIfrit, AID.PrepareTitan],
+                2 => [AID.PrepareIfrit, AID.PrepareGaruda, AID.PrepareTitan],
+                _ => [AID.PrepareTitan, AID.PrepareIfrit, AID.PrepareGaruda],
+            };
+            for (int index = 0; index < order.Length; ++index)
+            {
+                long time = 65000 + index * 5000;
+                var prepare = order[index];
+                Check(Cast(time, OID.UltimaWeapon, 51, prepare) &&
+                      !Cast(time, OID.UltimaWeapon, 51, prepare) &&
+                      !Cast(time + 1, OID.UltimaWeapon, 51, order[(index + 1) % 3]) &&
+                      replay.CompletedPrimals == index, "only the observed Prepare, no duplicate or prefire");
+                var (primal, raidwide) = prepare switch
+                {
+                    AID.PrepareGaruda => (OID.Garuda, AID.AerialBlast),
+                    AID.PrepareIfrit => (OID.Ifrit, AID.Hellfire),
+                    _ => (OID.Titan, AID.EarthenFury),
+                };
+                Check(!Cast(time + 2, OID.Helper, 90, raidwide) &&
+                      Cast(time + 2500, primal, 71, raidwide), "observe each primal raidwide from the correct source");
+            }
+            Check(replay.FirstPrimal == (uint)order[0] && replay.CompletedPrimals == 3, "locked branch and three observed primals");
+            Actor(80000, OID.UltimaWeapon, 51, 20, false);
+            Actor(83000, OID.UltimaWeapon, 51, 20, true);
+            Check(!Effect(83100, 83100, OID.UltimaWeapon, 51, AID.EnrageSequenceStart) &&
+                  !Cast(83200, OID.UltimaWeapon, 51, AID.EnrageSelectVictim) &&
+                  !Effect(83300, 83300, OID.Helper, 90, AID.EnrageSelectVictim), "visual, CastStart, or no party target cannot enrage");
+            Check(!replay.Effect(pull, 83400, 82999, (uint)OID.Helper, 90, (uint)AID.EnrageSelectVictim, partyTarget: true) &&
+                  replay.Effect(pull, 83500, 83500, (uint)OID.Helper, 90, (uint)AID.EnrageSelectVictim, partyTarget: true) &&
+                  !replay.Effect(pull, 83600, 83500, (uint)OID.Helper, 90, (uint)AID.EnrageSelectVictim, partyTarget: true) &&
+                  replay.EnrageAnchor == 83500 && replay.Stage == XaiverUwuIntermissionStage.Enrage, "only valid victim effect marks enrage once");
             replay.Wipe(pull);
             replay.Begin(pull);
             Check(replay.Stage == XaiverUwuIntermissionStage.Idle && replay.IntermissionAnchor == null &&
-                  replay.UltimaAnchor == null && replay.SuppressionAnchor == null, "wipe clears both transition and combat anchors");
+                  replay.UltimaAnchor == null && replay.SuppressionAnchor == null && replay.ReturnAnchor == null && replay.EnrageAnchor == null &&
+                  replay.FirstPrimal == null && replay.CompletedPrimals == 0, "wipe clears transition, branch and enrage state");
         }
-        Console.WriteLine("PASS: UWU Titan retirement, ordered intermission, Ultima targetability and Suppression entry over two pulls.");
+        Console.WriteLine("PASS: UWU through enrage victim effect; all three observed primal orders and fresh pulls.");
     }
 }
