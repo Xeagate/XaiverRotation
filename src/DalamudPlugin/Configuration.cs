@@ -14,6 +14,7 @@ public enum RotationProvider
 public sealed class Configuration : IPluginConfiguration
 {
     public int Version { get; set; } // Absent in very old saves, so those still migrate.
+    public string? LastReadUpdateVersion { get; set; }
 
     public Dictionary<uint, HashSet<uint>> DisabledSkillsByJob { get; set; } = new();
 

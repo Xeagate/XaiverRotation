@@ -354,6 +354,7 @@ public sealed class Plugin : IDalamudPlugin
     private XaiverModeIndicator? previousModeIndicator;
     private readonly StatusWindow statusWindow;
     private readonly SettingsWindow settingsWindow;
+    private readonly UpdateNotesWindow updateNotesWindow;
     private readonly ControlWindow controlWindow;
     private readonly ActionHudWindow actionHud;
     private readonly ActionTimelineWindow actionTimeline;
@@ -379,7 +380,8 @@ public sealed class Plugin : IDalamudPlugin
         // Keep the document in memory for this plugin session only. Never restore from disk.
         TimelineExecutor.Forget();
         TimelinePlayback.ResetForNewSession();
-        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        var savedConfiguration = PluginInterface.GetPluginConfig() as Configuration;
+        Configuration = savedConfiguration ?? new Configuration();
         Configuration.MigrateBardSongDefaults();
         Configuration.MergeLegacy120Switches();
         skillConfiguration = Configuration;
@@ -397,6 +399,7 @@ public sealed class Plugin : IDalamudPlugin
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance, jobOpeners,
             new XaiverCombatRecordPanel(Timeline, Configuration, autoRotation));
         settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
+        updateNotesWindow = new UpdateNotesWindow(Configuration, firstInstall: savedConfiguration is null);
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, TimelinePlayback, autoRotation, Configuration, jobOpeners);
@@ -435,6 +438,7 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(controlWindow);
         windowSystem.AddWindow(statusWindow);
         windowSystem.AddWindow(settingsWindow);
+        windowSystem.AddWindow(updateNotesWindow);
 
         var command = new CommandInfo(OnCommand)
         {
@@ -564,7 +568,9 @@ public sealed class Plugin : IDalamudPlugin
     {
         RestoreFloatingWindowsForJob();
         DrawTeachingHotbars();
-        if (!bossModAiWindow.IsOpen && !statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
+        if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
+            updateNotesWindow.ShowUnread();
+        if (!bossModAiWindow.IsOpen && !updateNotesWindow.IsOpen && !statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
             return;
 
         RefreshUiFont();
@@ -1203,7 +1209,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             lastTeachingCandidate = row;
             if (row != 0 && scheduled is null && hint is { } rendered)
-                teachingHintAge = Math.Max(0, now - rendered.Tick);
+                teachingHintAge = System.Math.Max(0, now - rendered.Tick);
             teachingVisibleSlot = XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
                 !ClientState.IsPvP && ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness,
                 Configuration.TeachingOutlineEnabled, Configuration.TeachingEffectsEnabled, Configuration.TeachingEffect,

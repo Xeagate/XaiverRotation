@@ -11,6 +11,7 @@ public readonly record struct XaiverBatteryHeat(bool Enabled, int Gauge, float R
 public readonly record struct XaiverBatteryPlan(bool HasForecast, int HoldBattery, int RebuildBattery, int FirstOverflow)
 {
     public int? BatteryBeforeBurst { get; init; }
+    public int? BatteryByActiveDeadline { get; init; }
     public bool CanRebuild => HasForecast && RebuildBattery == 100;
 }
 
@@ -28,7 +29,7 @@ public static class XaiverBatteryPlanner
     private const float ShortGcd = 1.5f;
     private const int HyperchargeShots = 5;
 
-    public static XaiverBatteryPlan Forecast(XaiverBatteryInputs a)
+    public static XaiverBatteryPlan Forecast(XaiverBatteryInputs a, float observedActiveSeconds = 0)
     {
         if (a.Battery is < 0 or > 100 || a.NextGain is not (0 or 10 or 20)) return default;
         var knownOverflow = Math.Max(0, a.Battery + a.NextGain - 100);
@@ -40,10 +41,19 @@ public static class XaiverBatteryPlanner
         var rebuilt = CountUntil(tools, a.FirstGcdSeconds, burst - QueenLead(a.GcdSeconds), burst, a.GcdSeconds, 0);
         // Keep the early setup and optional-spend guard conservative. Separately
         // include the last GCD before the observed window for the late-fill path.
-        var beforeBurst = burst > 0 && burst <= 12
+        var beforeBurst = burst > 0
             ? CountUntil(tools, a.FirstGcdSeconds, MathF.BitDecrement(burst), burst, a.GcdSeconds, a.Battery)
             : (int?)null;
-        return new(true, held, rebuilt, knownOverflow) { BatteryBeforeBurst = beforeBurst };
+        var activeDeadline = float.IsFinite(observedActiveSeconds) && observedActiveSeconds is > 0 and <= 60
+            ? observedActiveSeconds - QueenLead(a.GcdSeconds) : -1;
+        var byActiveDeadline = activeDeadline >= 0
+            ? CountUntil(tools, a.FirstGcdSeconds, activeDeadline, activeDeadline + 1, a.GcdSeconds, a.Battery)
+            : (int?)null;
+        return new(true, held, rebuilt, knownOverflow)
+        {
+            BatteryBeforeBurst = beforeBurst,
+            BatteryByActiveDeadline = byActiveDeadline,
+        };
     }
 
     /// <summary>Forecast the observed next anchor and its subsequent windows, capped at 16 minutes
@@ -330,6 +340,14 @@ public static class XaiverBatteryPlanner
         remaining <= secondsUntilGcd;
 
     // A known overcap always wins, regardless of the burst clock or predicted refill.
+    public static bool LiveOffWindowQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
+        window.Phase == XaiverBurstPhase.Building &&
+        window.SecondsToWindow is >= 36 and <= 100 && battery is >= 50 and <= 100 && plan.CanRebuild;
+
+    public static bool LivePartialBurstQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
+        window.Phase == XaiverBurstPhase.Active && battery is >= 50 and < 100 &&
+        plan.BatteryByActiveDeadline is int reachable && battery >= reachable;
+
     public static bool ShouldSpendBeforeOverflow(int observedBattery, XaiverBatteryPlan plan) =>
         observedBattery is > 80 and <= 100 && plan.FirstOverflow > 0;
 
