@@ -1,23 +1,29 @@
 namespace XaiverRotation.Engine;
 
-public enum XaiverDmuTransitionStage { Idle, PhaseTwo, Intermission, PhaseThreeActive }
+public enum XaiverDmuTransitionStage { Idle, PhaseTwo, Intermission, PhaseThreeActive, PhaseFourIntermission, PhaseFourActive }
 
 // Ordered offline observations only. No timer guessing or action execution.
 public sealed class XaiverDmuTransitionReplay
 {
     public const uint BossP2 = 0x4C32, Kefka = 0x4C30, Chaos = 0x4C34, Exdeath = 0x4C35;
+    public const uint KefkaP4 = 0x482B, KefkaSays = 49884, MysteryMagic = 47764;
     public const uint Forsaken = 47804, AeroAssault = 50167, Definition = 47842, DecisiveBattle = 49890,
         BowelsOfAgony = 47858, ThunderIII = 47890;
 
     private long? pull, closed;
     private long now, p2At;
-    private ulong p2, transitionKefka, chaos, exdeath;
+    private ulong p2, transitionKefka, chaos, exdeath, kefkaP4;
+    private bool chaosRetired, exdeathRetired;
+    private readonly HashSet<ulong> earlyAttackableKefka = [];
     private long? aeroAt, definitionAt;
     private readonly HashSet<(uint, long, ulong)> seen = [];
 
     public XaiverDmuTransitionStage Stage { get; private set; }
     public long? DepartureAnchor { get; private set; }
     public long? DualBossAnchor { get; private set; }
+
+    public long? DualBossExitAnchor { get; private set; }
+    public long? PhaseFourAnchor { get; private set; }
 
     public void Begin(long id)
     {
@@ -38,12 +44,15 @@ public sealed class XaiverDmuTransitionReplay
     {
         Stage = XaiverDmuTransitionStage.Idle;
         DepartureAnchor = DualBossAnchor = aeroAt = definitionAt = null;
-        p2 = transitionKefka = chaos = exdeath = 0;
+        p2 = transitionKefka = chaos = exdeath = kefkaP4 = 0;
+        chaosRetired = exdeathRetired = false;
+        DualBossExitAnchor = PhaseFourAnchor = null;
+        earlyAttackableKefka.Clear();
         now = p2At = 0;
         seen.Clear();
     }
 
-    public void Actor(long id, long tick, uint oid, ulong instance, bool targetable, uint? hp = null, uint? maxHp = null)
+    public void Actor(long id, long tick, uint oid, ulong instance, bool targetable, uint? hp = null, uint? maxHp = null, bool destroyed = false)
     {
         if (!Advance(id, tick) || instance == 0) return;
         if (Stage == XaiverDmuTransitionStage.Idle && oid == BossP2 && targetable)
@@ -60,13 +69,37 @@ public sealed class XaiverDmuTransitionReplay
         }
         else if (Stage is XaiverDmuTransitionStage.Intermission or XaiverDmuTransitionStage.PhaseThreeActive)
         {
-            if (oid == Chaos && targetable && definitionAt.HasValue && chaos == 0) chaos = instance;
-            if (Stage == XaiverDmuTransitionStage.Intermission && oid == Exdeath && targetable &&
+            if (oid == KefkaP4 && targetable && !destroyed) earlyAttackableKefka.Add(instance);
+            if (oid == Chaos && targetable && !destroyed && definitionAt.HasValue && chaos == 0) chaos = instance;
+            if (Stage == XaiverDmuTransitionStage.Intermission && oid == Exdeath && targetable && !destroyed &&
                 definitionAt is long definition && tick >= definition)
             {
                 exdeath = instance;
                 DualBossAnchor = tick;
                 Stage = XaiverDmuTransitionStage.PhaseThreeActive;
+            }
+            // A missing actor or a temporarily untargetable actor does not prove defeat.
+            if (Stage == XaiverDmuTransitionStage.PhaseThreeActive && (destroyed || hp == 0))
+            {
+                if (oid == Chaos && instance == chaos) chaosRetired = true;
+                if (oid == Exdeath && instance == exdeath) exdeathRetired = true;
+                if (chaosRetired && exdeathRetired)
+                {
+                    DualBossExitAnchor = tick;
+                    Stage = XaiverDmuTransitionStage.PhaseFourIntermission;
+                }
+            }
+        }
+        else if (Stage == XaiverDmuTransitionStage.PhaseFourIntermission && oid == KefkaP4 &&
+            DualBossExitAnchor is long exit && tick > exit)
+        {
+            if (!targetable || destroyed)
+                earlyAttackableKefka.Remove(instance);
+            else if (!earlyAttackableKefka.Contains(instance) && hp is > 0)
+            {
+                kefkaP4 = instance;
+                PhaseFourAnchor = tick;
+                Stage = XaiverDmuTransitionStage.PhaseFourActive;
             }
         }
     }
@@ -91,9 +124,12 @@ public sealed class XaiverDmuTransitionReplay
                 return true;
             }
         }
+        if (Stage == XaiverDmuTransitionStage.PhaseFourActive)
+            return oid == KefkaP4 && instance == kefkaP4 && PhaseFourAnchor is long p4 && started >= p4 &&
+                action is (KefkaSays or MysteryMagic) && seen.Add((action, started, instance));
         return Stage == XaiverDmuTransitionStage.PhaseThreeActive && DualBossAnchor is long anchor && started >= anchor &&
-            (oid == Chaos && instance == chaos && action is (DecisiveBattle or BowelsOfAgony) ||
-             oid == Exdeath && instance == exdeath && action == ThunderIII) && seen.Add((action, started, instance));
+            (oid == Chaos && instance == chaos && !chaosRetired && action is (DecisiveBattle or BowelsOfAgony) ||
+             oid == Exdeath && instance == exdeath && !exdeathRetired && action == ThunderIII) && seen.Add((action, started, instance));
     }
 
     private bool Advance(long id, long tick)
