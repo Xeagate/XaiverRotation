@@ -36,6 +36,13 @@ internal static class XaiverPositionalRouteReplayTests
                 throw new Exception("Dragoon native lane must switch flank/rear and clear on the non-positional step.");
         }
 
+        if (!XaiverBossModPositionalPolicy.IsSameOwnedRoute(77, "Rear", 77, "Rear") ||
+            XaiverBossModPositionalPolicy.IsSameOwnedRoute(77, "Rear", 77, "Flank") ||
+            XaiverBossModPositionalPolicy.IsSameOwnedRoute(77, "Flank", 77, "Rear") ||
+            XaiverBossModPositionalPolicy.IsSameOwnedRoute(77, "Rear", 78, "Rear") ||
+            XaiverBossModPositionalPolicy.IsSameOwnedRoute(0, null, 77, "Rear"))
+            throw new Exception("A DRG flank/rear handoff must not reuse the previous side or target path.");
+
         // The Balance 7.5 base loop: first rear, another rear, then flank; the
         // neutral GCDs don't erase the next positional or become positionals.
         var timeline = new (string Prior, bool? Power, string Expected)[]

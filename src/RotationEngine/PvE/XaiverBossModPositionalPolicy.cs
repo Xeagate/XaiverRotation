@@ -46,6 +46,9 @@ public static class XaiverBossModPositionalPolicy
             : $"已在正確的{side}";
     }
 
+    public static bool IsSameOwnedRoute(ulong ownedTarget, string? ownedGoal, ulong target, string goal) =>
+        ownedTarget != 0 && ownedTarget == target && ownedGoal == goal;
+
     // Provider connection failures back off globally. Successful or unsafe checks
     // are target/side scoped so they cannot swallow the next distinct request.
     public static bool MayPollGoal(long now, long providerRetryAt, long nextPoll,

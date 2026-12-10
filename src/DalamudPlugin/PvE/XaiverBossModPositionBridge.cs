@@ -395,8 +395,11 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 return;
             }
 
+            // Validate the current position for every request. A path to the previous
+            // side is not a destination for the new side; BossMod must plan that fresh.
             if (!isSafe.InvokeFunc(actorPosition) ||
-                (owned is not null && destination.InvokeFunc() is { } next && !isSafe.InvokeFunc(next)))
+                (XaiverBossModPositionalPolicy.IsSameOwnedRoute(ownedTarget, owned, target, goal) &&
+                 destination.InvokeFunc() is { } next && !isSafe.InvokeFunc(next)))
             {
                 // Don't start from or keep requesting a route BossMod now considers unsafe.
                 Release();
@@ -431,6 +434,23 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 owned = goal;
                 ownedTarget = target;
                 goalAt = now;
+                var accepted = Read("DesiredPositional");
+                if (accepted != goal)
+                {
+                    // If readback is unavailable, keep ownership only for cleanup.
+                    // Do not tell the rotation to wait or start a backup route.
+                    if (accepted is not null) ResetOwnership();
+                    CanHandleMovement = false;
+                    Status = $"BossMod 未確認{(goal == "Rear" ? "背面" : "側面")}走位請求";
+                    return;
+                }
+                // IsNavigating can still describe the previous asynchronous route on
+                // this frame. The next poll will show the provider's current route.
+                navigating = false;
+                CanHandleMovement = true;
+                Status = goal == "Rear" ? "優先XR｜背面已交給 BossMod，等待路徑" :
+                    "優先XR｜側面已交給 BossMod，等待路徑";
+                return;
             }
             navigating = navigation.HasFunction && navigation.InvokeFunc();
             CanHandleMovement = true;

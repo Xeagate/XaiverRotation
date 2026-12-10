@@ -311,3 +311,12 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("startedByXaiver && Installed", stop)
         self.assertIn("優先XR｜等待目標", bridge)
         self.assertIn("!IsTraining", plugin.split("private static bool MayActivateBossModMovement", 1)[1].split("internal static bool BossModPositionRequested", 1)[0])
+
+    def test_direction_handoff_requests_a_new_route_and_reads_back_direction(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        offer = bridge.split("internal void Offer(", 1)[1].split("private long? ReadProviderHeadStart", 1)[0]
+        self.assertIn("IsSameOwnedRoute(ownedTarget, owned, target, goal)", offer)
+        changed = offer.split("if (current != goal)", 1)[1].split("navigating = navigation", 1)[0]
+        self.assertLess(changed.index("Set(goal)"), changed.index('Read("DesiredPositional")'))
+        self.assertLess(changed.index("if (accepted != goal)"), changed.index("CanHandleMovement = true;"))
+        self.assertIn("navigating = false;", changed)
