@@ -431,6 +431,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                     Status = "BossMod 未接受身位設定";
                     return;
                 }
+                var previousOwned = owned;
                 owned = goal;
                 ownedTarget = target;
                 goalAt = now;
@@ -439,7 +440,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 {
                     // If readback is unavailable, keep ownership only for cleanup.
                     // Do not tell the rotation to wait or start a backup route.
-                    if (accepted is not null) ResetOwnership();
+                    if (accepted is not null)
+                    {
+                        if (accepted == previousOwned)
+                        {
+                            owned = previousOwned;
+                            Release();
+                        }
+                        else ResetOwnership();
+                    }
                     CanHandleMovement = false;
                     Status = $"BossMod 未確認{(goal == "Rear" ? "背面" : "側面")}走位請求";
                     return;
@@ -579,7 +588,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (!transient.HasFunction || !configuration.HasFunction) return false;
             var current = Read("DesiredPositional");
             if (current is null || XaiverBossModPositionalPolicy.MayRestore(current, owned) &&
-                !Set(XaiverBossModPositionalPolicy.Neutral)) return false;
+                (!Set(XaiverBossModPositionalPolicy.Neutral) ||
+                 Read("DesiredPositional") != XaiverBossModPositionalPolicy.Neutral)) return false;
             ResetOwnership();
             return true;
         }
