@@ -701,8 +701,9 @@ public sealed class Plugin : IDalamudPlugin
         var actor = ObjectTable.LocalPlayer;
         reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
             wiped, now);
+        var isLocalPlayerDead = actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious];
         var stop = XaiverSystemOptions.StopReason(Transitioning, ViewingCutscene, dutyDone,
-            actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious],
+            isLocalPlayerDead,
             Configuration.StopRotationOnDutyCompleted, Configuration.StopRotationOnDeath);
         // A wipe takes priority over individual death and may rearm only the already-authorized opener.
         if (wiped && !pvp)
@@ -715,6 +716,7 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
             TimelineExecutor.Reset();
             TimelinePlayback.Stop("團滅：已停止規劃並清除本場覆寫。");
+            XaiverTimelineObservation.ResetCastSamples();
             if (retry is { } next) TimelineExecutor.QueueWipeRetry(next, now);
             return;
         }
@@ -729,13 +731,24 @@ public sealed class Plugin : IDalamudPlugin
             };
             if (stop == XaiverSystemStop.Death)
             {
+                // Read-only timeline observation continues while the player is down.
+                try { XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead); }
+                catch (System.Exception ex)
+                {
+                    TimelinePlayback.Stop("時間軸觀察發生錯誤，已停止規劃。");
+                    XaiverTimelineObservation.ResetCastSamples();
+                    Log.Error(ex, "Xaiver timeline observation stopped.");
+                }
                 // Stop regular recovery but retain a short-lived authorization for a later native wipe.
                 // A confirmed wipe already queued while dead waits for a living frame.
                 if (autoRotation.IsEnabled || TimelineExecutor.Active)
-                    autoRotation.Stop(reason, preserveConfirmedWipeCandidate: Configuration.RetryOpenerAfterWipe);
+                    autoRotation.Stop(reason, preserveConfirmedWipeCandidate: Configuration.RetryOpenerAfterWipe,
+                        preserveTimelinePlayback: true);
             }
             else
             {
+                TimelinePlayback.Stop(reason);
+                XaiverTimelineObservation.ResetCastSamples();
                 if (autoRotation.IsEnabled || TimelineExecutor.RetryPending || TimelineExecutor.Active)
                     autoRotation.Stop(reason);
                 else TimelineExecutor.Forget();
@@ -759,7 +772,7 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
         try
         {
-            XaiverTimelineObservation.Update(TimelinePlayback, now);
+            XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
             if (TimelineExecutor.RetryPending)
             {
                 if (Configuration.RetryOpenerAfterWipe)
