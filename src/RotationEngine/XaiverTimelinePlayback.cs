@@ -16,6 +16,8 @@ public sealed class XaiverTimelinePlayback
     private long started = -1;
     private long now;
     private bool allowBardSettings;
+    private bool playerDead;
+    private readonly List<(long Start, long End)> deathWindows = [];
 
     public XaiverTimelineJournal Journal { get; } = new();
     public XaiverTimelinePlan? Plan { get; private set; }
@@ -81,12 +83,15 @@ public sealed class XaiverTimelinePlayback
         casts.Clear();
         fired.Clear();
         resolvedAnchors.Clear();
+        recent.Clear();
+        deathWindows.Clear();
+        playerDead = false;
         SongOverride = null;
         allowBardSettings = false;
         Status = reason;
     }
 
-    public void Observe(XaiverTimelineContext context, bool inCombat, long tick)
+    public void Observe(XaiverTimelineContext context, bool inCombat, long tick, bool isPlayerDead = false)
     {
         if (!IsArmed) return;
         if (context != armed || !context.IsValid)
@@ -96,7 +101,20 @@ public sealed class XaiverTimelinePlayback
         }
         if (started >= 0 && tick < now) return;
         now = tick;
-        if (!inCombat)
+        if (isPlayerDead != playerDead)
+        {
+            if (isPlayerDead && started >= 0) deathWindows.Add((tick, long.MaxValue));
+            else if (!isPlayerDead && deathWindows.Count > 0 && deathWindows[^1].End == long.MaxValue)
+                deathWindows[^1] = (deathWindows[^1].Start, tick);
+        }
+        playerDead = isPlayerDead;
+        if (playerDead)
+        {
+            recent.Clear();
+            if (started < 0) return;
+            Status = "角色倒下：暫停個人提示，保留本場時間。";
+        }
+        if (!inCombat && !playerDead)
         {
             if (started >= 0) Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
             return;
@@ -106,6 +124,7 @@ public sealed class XaiverTimelinePlayback
             started = tick;
             Status = "播放中：按時間和實際讀條觸發。";
         }
+        if (!playerDead) Status = "播放中：按時間和實際讀條觸發。";
         if (Elapsed > 3_600_000) Stop("已到一小時播放上限。");
     }
 
@@ -146,6 +165,15 @@ public sealed class XaiverTimelinePlayback
                     XaiverTimelineJournalState.Expired, "觀察時間已超過提示時限，未補發。", cue.ActionId));
                 continue;
             }
+            // Preserve the globally synchronized cast even when its personal
+            // cue must expire. The death interval ends at the first living tick.
+            var castDuringDeath = cue.CastOnset is { } onset && IsDuringDeathWindow(started + onset);
+            if (playerDead || castDuringDeath || IsDuringDeathWindow(started + cue.At))
+            {
+                Journal.Record(new($"cue:{cue.Key}", cue.Label, cue.At, Elapsed,
+                    XaiverTimelineJournalState.Expired, "角色倒下期間的舊提示未補發。", cue.ActionId));
+                continue;
+            }
             if (cue.SongDurations.HasValue)
             {
                 if (allowBardSettings) SongOverride = cue.SongDurations;
@@ -154,5 +182,16 @@ public sealed class XaiverTimelinePlayback
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(cue);
         }
+    }
+
+    private bool IsDuringDeathWindow(long tick)
+    {
+        for (var i = deathWindows.Count - 1; i >= 0; i--)
+        {
+            var window = deathWindows[i];
+            if (tick >= window.End) return false;
+            if (tick >= window.Start) return true;
+        }
+        return false;
     }
 }

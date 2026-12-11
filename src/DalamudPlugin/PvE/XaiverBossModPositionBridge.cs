@@ -395,8 +395,11 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 return;
             }
 
+            // Validate the current position for every request. A path to the previous
+            // side is not a destination for the new side; BossMod must plan that fresh.
             if (!isSafe.InvokeFunc(actorPosition) ||
-                (owned is not null && destination.InvokeFunc() is { } next && !isSafe.InvokeFunc(next)))
+                (XaiverBossModPositionalPolicy.IsSameOwnedRoute(ownedTarget, owned, target, goal) &&
+                 destination.InvokeFunc() is { } next && !isSafe.InvokeFunc(next)))
             {
                 // Don't start from or keep requesting a route BossMod now considers unsafe.
                 Release();
@@ -428,9 +431,34 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                     Status = "BossMod 未接受身位設定";
                     return;
                 }
+                var previousOwned = owned;
                 owned = goal;
                 ownedTarget = target;
                 goalAt = now;
+                var accepted = Read("DesiredPositional");
+                if (accepted != goal)
+                {
+                    // If readback is unavailable, keep ownership only for cleanup.
+                    // Do not tell the rotation to wait or start a backup route.
+                    if (accepted is not null)
+                    {
+                        if (accepted == previousOwned)
+                        {
+                            owned = previousOwned;
+                            Release();
+                        }
+                        else ResetOwnership();
+                    }
+                    CanHandleMovement = false;
+                    Status = $"BossMod 未確認{(goal == "Rear" ? "背面" : "側面")}走位請求";
+                    return;
+                }
+                // IsNavigating can still describe the previous asynchronous route on
+                // this frame. The next poll will show the provider's current route.
+                navigating = false;
+                CanHandleMovement = true;
+                Status = goal == "Rear" ? "優先XR｜等待背面路徑" : "優先XR｜等待側面路徑";
+                return;
             }
             navigating = navigation.HasFunction && navigation.InvokeFunc();
             CanHandleMovement = true;
@@ -560,7 +588,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (!transient.HasFunction || !configuration.HasFunction) return false;
             var current = Read("DesiredPositional");
             if (current is null || XaiverBossModPositionalPolicy.MayRestore(current, owned) &&
-                !Set(XaiverBossModPositionalPolicy.Neutral)) return false;
+                (!Set(XaiverBossModPositionalPolicy.Neutral) ||
+                 Read("DesiredPositional") != XaiverBossModPositionalPolicy.Neutral)) return false;
             ResetOwnership();
             return true;
         }

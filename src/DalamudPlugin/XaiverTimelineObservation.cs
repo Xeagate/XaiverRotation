@@ -23,13 +23,20 @@ internal static class XaiverTimelineObservation
         return new(actor.GameObjectId, actor.ClassJob.RowId, Plugin.ClientState.TerritoryType);
     }
 
-    internal static void Update(XaiverTimelinePlayback playback, long now)
+    internal static void ResetCastSamples()
+    {
+        last.Clear();
+        current.Clear();
+        nextPoll = 0;
+    }
+
+    internal static void Update(XaiverTimelinePlayback playback, long now, bool isPlayerDead)
     {
         if (playback.IsArmed)
-            playback.Observe(Context(), Plugin.Condition[ConditionFlag.InCombat], now);
+            playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead);
         if (!playback.InProgress || playback.Plan is not { } plan)
         {
-            last.Clear(); current.Clear(); nextPoll = 0;
+            ResetCastSamples();
             return;
         }
         if (now < nextPoll) return;

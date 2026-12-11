@@ -7,7 +7,11 @@ namespace XaiverRotation.Engine;
 
 public enum XaiverTimelineSkillMode { Hint, Queue, Force }
 public readonly record struct XaiverTimelineCue(string Key, string Label, long At, uint ActionId,
-    XaiverBardSongDurations? SongDurations, XaiverTimelineSkillMode SkillMode = XaiverTimelineSkillMode.Hint);
+    XaiverBardSongDurations? SongDurations, XaiverTimelineSkillMode SkillMode = XaiverTimelineSkillMode.Hint)
+{
+    // Observed cast origin in elapsed fight time. Not part of import/export.
+    internal long? CastOnset { get; init; }
+}
 public readonly record struct XaiverCountdownNote(long RemainingMs, string Label);
 public enum XaiverOpenerActionKind { Gcd, Ability, Item }
 public readonly record struct XaiverOpenerAction(
@@ -267,7 +271,8 @@ public sealed class XaiverTimelinePlan
                 segment.Anchor is null ? XaiverTimelineJournalState.Nominal : XaiverTimelineJournalState.Synced,
                 segment.Anchor is { } triggered ? SourceDetail(triggered, observed) : "", observed?.ActionId ?? 0));
             foreach (var entry in segment.Entries)
-                Walk(entry.Tree, anchor + entry.Offset, elapsed, casts, output, observe);
+                Walk(entry.Tree, anchor + entry.Offset, elapsed, casts, output, observe,
+                    entry.Offset == 0 && observed is { ActionId: not 0 } cast ? cast.At : null);
             previous = anchor;
         }
         return output.Where(x => x.At >= 0).OrderBy(x => x.At).ThenByDescending(x => x.SkillMode).ThenBy(x => int.Parse(x.Key, CultureInfo.InvariantCulture)).ToArray();
@@ -284,14 +289,16 @@ public sealed class XaiverTimelinePlan
         return output.OrderBy(x => x.At).ThenByDescending(x => x.SkillMode).ToArray();
     }
 
-    private static long? Walk(Node node, long from, long elapsed, IReadOnlyList<XaiverTimelineCast> casts,
-        List<XaiverTimelineCue> output, Action<XaiverTimelineJournalEntry>? observe)
+    private readonly record struct WalkPosition(long Time, long? CastOnset);
+
+    private static WalkPosition? Walk(Node node, long from, long elapsed, IReadOnlyList<XaiverTimelineCast> casts,
+        List<XaiverTimelineCue> output, Action<XaiverTimelineJournalEntry>? observe, long? castOnset = null)
     {
         if (from > elapsed || node.Kind == "blocked") return null;
         switch (node.Kind)
         {
             case "delay":
-                return from + node.Delay <= elapsed ? from + node.Delay : null;
+                return from + node.Delay <= elapsed ? new WalkPosition(from + node.Delay, castOnset) : null;
             case "condition":
                 if (node.Trigger is not { } trigger) return null;
                 var cast = Observed(trigger, from, elapsed, casts);
@@ -299,24 +306,26 @@ public sealed class XaiverTimelinePlan
                     observe?.Invoke(new(key, node.Label, from, cast?.At,
                         cast.HasValue ? XaiverTimelineJournalState.Synced : XaiverTimelineJournalState.WaitingForAnchor,
                         SourceDetail(trigger, cast), cast?.ActionId ?? 0));
-                return cast?.At;
+                return cast is { } seen ? new WalkPosition(seen.At, trigger.InCombat ? castOnset : seen.At) : null;
             case "parallel":
-                long end = from;
+                var end = new WalkPosition(from, castOnset);
                 var allDone = true;
                 foreach (var child in node.Children)
                 {
-                    var done = Walk(child, from, elapsed, casts, output, observe);
-                    if (done is null) allDone = false;
-                    else end = Math.Max(end, done.Value);
+                    var done = Walk(child, from, elapsed, casts, output, observe, castOnset);
+                    if (done is not { } branch) allDone = false;
+                    else if (branch.Time > end.Time || branch.Time == end.Time && branch.CastOnset.HasValue)
+                        end = branch;
                 }
                 return allDone ? end : null;
             default:
-                foreach (var cue in node.Cues) output.Add(cue with { At = from });
-                long? cursor = from;
+                foreach (var cue in node.Cues) output.Add(cue with { At = from, CastOnset = castOnset });
+                var cursor = new WalkPosition(from, castOnset);
                 foreach (var child in node.Children)
                 {
-                    cursor = Walk(child, cursor.Value, elapsed, casts, output, observe);
-                    if (cursor is null) break;
+                    if (Walk(child, cursor.Time, elapsed, casts, output, observe, cursor.CastOnset) is not { } next)
+                        return null;
+                    cursor = next;
                 }
                 return cursor;
         }

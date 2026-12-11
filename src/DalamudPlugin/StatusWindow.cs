@@ -50,6 +50,7 @@ internal sealed class StatusWindow : Window
     internal System.Action? ToggleSettings { get; set; }
     internal System.Action? ToggleTimeline { get; set; }
     internal System.Action? ToggleBossModAi { get; set; }
+    internal System.Action? OpenUpdateNotes { get; set; }
     internal System.Action? DrawAppearanceSettings { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
@@ -142,6 +143,7 @@ internal sealed class StatusWindow : Window
                 if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
                 if (ImGui.Button("BossModReborn##XaiverBossModLauncher", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("開啟 BossMod Reborn 繁中控制窗，可調整雷達、提示、移動與身位。");
+                if (ImGui.Button("更新資訊##XaiverUpdateNotes", new Vector2(-1, 0))) OpenUpdateNotes?.Invoke();
                 DrawSidebarFooter();
             }
             ImGui.EndChild();
@@ -795,6 +797,8 @@ internal sealed class StatusWindow : Window
         }
     }
 
+    internal Func<string>? TeachingTiming { get; set; }
+
     private void DrawDiagnostics()
     {
         ImGui.BulletText($"引擎資料介面： {typeof(CombatSnapshot).FullName}");
@@ -811,6 +815,7 @@ internal sealed class StatusWindow : Window
             ImGui.BulletText("未啟用 ACR 主程式註冊");
             ImGui.BulletText($"循環： {(autoRotation.IsRunning ? "執行中" : autoRotation.IsEnabled ? "等待戰鬥或目標" : "關閉")}");
             ImGui.BulletText("移動指令：已停用");
+            if (TeachingTiming is { } timing) ImGui.TextWrapped(timing());
         }
         else
         {

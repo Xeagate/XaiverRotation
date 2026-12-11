@@ -2,14 +2,14 @@
   'use strict';
   const M=globalThis.XaiverPtl,$=id=>document.getElementById(id);
   let mode='ptl', native=M.nativeBlank(), nativeDirty=false;
-  let doc=M.newDocument(), aid=doc.Anchors[0].Guid, eid=null, current=null, drag=null, dirty=false;
+  let doc=M.newDocument(), aid=doc.Anchors[0].Guid, eid=null, current=null, drag=null, dirty=false, phaseFilter='all';
   const nativeNames=JSON.parse($('ptl-native-names')?.textContent??'{}');
   let names=M.catalog(nativeNames);
   const E=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
   const tell=s=>{$('notice').textContent=s;};
   function jumpTo(issue) {
     const e=doc.Entries[issue.entryIndex],a=doc.Anchors[issue.anchorIndex];
-    locatorAnchor=a;locatorEntry=e;
+    phaseFilter='all';locatorAnchor=a;locatorEntry=e;
     aid=a?.Guid;eid=e?.Guid;current=null;draw();
     const parts=issue.path.split('/');
     let pane;
@@ -82,7 +82,7 @@
   function switchDoc(next) {
     if(next?.schemaVersion===1&&!Array.isArray(next?.Anchors)){
       native=M.nativeShape(next);native.Meta??={};mode='native';nativeDirty=false;
-    }else{doc=M.checkShape(next);clearLocator();aid=M.functional(doc)[0]?.Guid??doc.Anchors[0]?.Guid;eid=null;current=null;mode='ptl';dirty=false;}
+    }else{doc=M.checkShape(next);phaseFilter='all';clearLocator();aid=M.functional(doc)[0]?.Guid??doc.Anchors[0]?.Guid;eid=null;current=null;mode='ptl';dirty=false;}
     draw();
   }
   function protect(action,to=mode) {
@@ -107,11 +107,24 @@
     $('mode-ptl').setAttribute('aria-pressed',String(mode==='ptl'));
     $('mode-native').setAttribute('aria-pressed',String(mode==='native'));
     if(mode==='native'){drawNative();help();return;}
+    const phase=M.anchorPhaseView(doc), picker=$('phase-filter');
+    if(!phase.groups.get(phaseFilter)?.includes(activeAnchor()) && phaseFilter!=='all')phaseFilter='all';
+    picker.replaceChildren(...phase.options.map(p=>new Option(p.label,p.key)));
+    picker.value=phaseFilter;
+    picker.disabled=phase.options.length===1;
+    picker.onchange=()=>{
+      const selected=activeAnchor(), rows=phase.groups.get(picker.value);
+      phaseFilter=picker.value;
+      if(rows?.length&&!rows.includes(selected)){
+        locatorAnchor=rows[0];locatorEntry=undefined;aid=rows[0].Guid;eid=null;current=null;
+      }
+      draw();
+    };
     const a=activeAnchor(), e=activeEntry();
     for(const id of ['meta','anchors','anchor','entries','entry'])$(id).replaceChildren();
     F($('meta'),'檔名',doc.Meta,'Name');F($('meta'),'職業 ID（0 不限）',doc.Meta,'JobId','#');
     F($('meta'),'區域 ID（0 不限）',doc.Meta,'TerritoryId','#');
-    for (const x of [...doc.Anchors].sort(M.sort)) {
+    for (const x of phase.groups.get(phaseFilter)) {
       const r=E('div'),b=B(`${x.Time??'?'} 秒 · ${x.Name??'未命名'}${x.IsEndAnchor?'〔結束〕':''}`,()=>selectAnchor(x.Guid));r.className='row';
       if(M.guidEquals(x.Guid,aid))b.className='active'; r.append(b);
       r.ondragover=ev=>{if(drag?.kind==='entry')ev.preventDefault();};
