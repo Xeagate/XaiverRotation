@@ -397,16 +397,13 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 0, 4) ||
             XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(XaiverBurstWindow.Forecast(117, 7), true, 0, 18))
             throw new Exception("Full Metal waits briefly for observed party buffs without losing an expiring proc or delaying solo.");
-        if (!XaiverMachinistLivePolicy.InFirstRepeat(1000, 121_000, true) ||
-            XaiverMachinistLivePolicy.InFirstRepeat(1000, 241_000, true) ||
-            XaiverMachinistLivePolicy.InFirstRepeat(0, 121_000, true) ||
-            !XaiverMachinistLivePolicy.HasTimeForHeatBridge(45, 11, 2.5f) ||
+        if (!XaiverMachinistLivePolicy.HasTimeForHeatBridge(45, 11, 2.5f) ||
             XaiverMachinistLivePolicy.HasTimeForHeatBridge(44, 11, 2.5f) ||
             XaiverMachinistLivePolicy.HasTimeForHeatBridge(45, 7, 2.5f) ||
             !XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(6.0f, 1.1f) ||
             XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(6.0f, .89f) ||
-            !XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(5, 1, 20, 20, 1.1f) ||
-            XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(12, 1, 4, 4, 1.1f))
+            !XaiverMachinistLivePolicy.ProtectsFirstRepeatDrill(5, 1, 1.1f) ||
+            XaiverMachinistLivePolicy.ProtectsFirstRepeatDrill(12, 1, 1.1f))
             throw new Exception("Keep 4:00 intact and only bridge Heat or relax tool drift on a real first-repeat slot.");
         if (!XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 1.2f) ||
             XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(false, 1.2f) ||
@@ -418,6 +415,29 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, 1.2f, 5f) ||
             XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, .4f, 10f))
             throw new Exception("First repeat: yield Full Metal only when a full second Overheat fits and the proc survives.");
+        var driftedFirst = new XaiverMachinistDoubleBurst();
+        driftedFirst.Observe(1_000, 10, false, false);
+        if (driftedFirst.IsFirstRecurringWindow(121_000))
+            throw new Exception("Elapsed time alone cannot manufacture a repeat.");
+        driftedFirst.Observe(161_000, 10, true, false);
+        driftedFirst.Observe(162_000, 9, true, true);
+        driftedFirst.Observe(169_500, 1.5f, true, false);
+        const long lateSlot = 175_000; // Four slots left, not five.
+        var ordinaryToolHold = XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(12, 0, 0, 1);
+        var hardDrill = XaiverMachinistLivePolicy.ProtectsFirstRepeatDrill(12, 1, 1.1f);
+        if (!ordinaryToolHold || hardDrill || driftedFirst.CanFitFullSequence(lateSlot, 1.1f) ||
+            !driftedFirst.CanPrioritizeFirstRepeatSecond(lateSlot, 0, 1.1f, hardDrill) ||
+            driftedFirst.CanPrioritizeFirstRepeatSecond(lateSlot, 0, .89f, hardDrill) ||
+            driftedFirst.CanPrioritizeFirstRepeatSecond(lateSlot, 0, 1.1f, hardTool: true))
+            throw new Exception("A merely ready Air Anchor/Chain Saw cannot veto the legal second weave after an actual drifted first repeat.");
+        driftedFirst.Observe(175_100, 0, true, true);
+        if (driftedFirst.CanPrioritizeFirstRepeatSecond(175_300, 0, 1.1f, hardDrill))
+            throw new Exception("Once the second Overheat lands, no third send is preferred.");
+        driftedFirst.Observe(280_900, 0, true, false);
+        driftedFirst.Observe(281_000, 10, true, false);
+        if (driftedFirst.IsFirstRecurringWindow(281_000))
+            throw new Exception("Later recurring windows must keep their regular tool strategy.");
+
         var recurringCarry = new XaiverMachinistDoubleBurst();
         for (int round = 1; round <= 8; round++)
         {

@@ -196,9 +196,6 @@ public static class XaiverMachinistLivePolicy
         return window.Phase == XaiverBurstPhase.Active && raidBuffWasSeen && window.ActiveSeconds > 6f;
     }
 
-    public static bool InFirstRepeat(long openerWildfireAt, long now, bool repeating) =>
-        repeating && openerWildfireAt > 0 && now - openerWildfireAt is >= 105_000 and <= 155_000;
-
     public static bool CanFitFirstRepeatSecond(float windowLeft, float nextGcd) =>
         nextGcd >= MinimumWeaveSeconds && XaiverBurstWindow.DamageSlots(windowLeft, nextGcd, 1.5f) >= 4;
 
@@ -210,10 +207,11 @@ public static class XaiverMachinistLivePolicy
         XaiverBurstWindow.DamageSlots(windowLeft, nextGcd, 1.5f) >= 5 &&
         procSeconds > 10f + gcdSeconds + .85f;
 
-    public static bool ProtectsFirstRepeatTool(float? drill, int drillCharges, float? air, float? saw,
-        float nextGcd) =>
-        drillCharges >= 2 || drillCharges == 1 && drill is >= 0 && drill <= nextGcd + 7.5f ||
-        air is >= 0 && air <= nextGcd || saw is >= 0 && saw <= nextGcd;
+    // Only losing a Drill recharge is urgent in the bounded first-repeat exception.
+    // The live caller independently protects an expiring Excavator. Ready Air Anchor
+    // and Chain Saw have no expiring charge and keep their usual priority elsewhere.
+    public static bool ProtectsFirstRepeatDrill(float? drill, int drillCharges, float nextGcd) =>
+        drillCharges >= 2 || drillCharges == 1 && drill is >= 0 && drill <= nextGcd + 7.5f;
 
     public static bool HasTimeForHeatBridge(int heat, float windowLeft, float gcdSeconds) =>
         heat is >= 45 and < 50 && float.IsFinite(gcdSeconds) && gcdSeconds is >= 1.9f and <= 3.5f &&
@@ -484,7 +482,8 @@ public static class XaiverMachinistLivePolicy
 public struct XaiverMachinistDoubleBurst
 {
     private long started, overheatOnset;
-    private bool recurring, wasOverheated;
+    private bool recurring, wasOverheated, observedOpening;
+    private int observedRecurringWindows;
     public int Confirmed { get; private set; }
 
     public void Observe(long now, float ownWildfireSeconds, bool isRecurring, bool overheated, bool countCarryIn = false)
@@ -495,6 +494,8 @@ public struct XaiverMachinistDoubleBurst
         {
             started = Math.Max(1, now - (long)Math.Max(0, 10_000 - ownWildfireSeconds * 1000));
             recurring = isRecurring;
+            if (recurring && observedOpening) observedRecurringWindows = Math.Min(2, observedRecurringWindows + 1);
+            else if (!recurring) observedOpening = true;
             Confirmed = countCarryIn && recurring && wasOverheated && overheated &&
                 overheatOnset > 0 && started - overheatOnset is >= 0 and <= 3000 ? 1 : 0;
         }
@@ -506,6 +507,15 @@ public struct XaiverMachinistDoubleBurst
     public readonly float SecondsLeft(long now) =>
         recurring && started > 0 && now >= started
             ? Math.Max(0, 20 - (now - started) / 1000f) : 0;
+
+    public readonly bool IsFirstRecurringWindow(long now) =>
+        observedOpening && observedRecurringWindows == 1 && SecondsLeft(now) > 0;
+
+    public readonly bool CanPrioritizeFirstRepeatSecond(long now, float partyBuffSeconds,
+        float gcdRemaining, bool hardTool) =>
+        IsFirstRecurringWindow(now) && Confirmed == 1 && !hardTool &&
+        XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(
+            Math.Max(partyBuffSeconds, SecondsLeft(now)), gcdRemaining);
 
     public readonly bool CanStart(long now) => SecondsLeft(now) <= 0 || Confirmed < 2;
 
