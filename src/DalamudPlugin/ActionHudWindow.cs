@@ -31,7 +31,7 @@ internal sealed class ActionHudWindow : Window
         ControlWidgets.GcdBar();
         if (configuration.HudShowNextAction)
         {
-            ControlWidgets.DrawNextAction(rotation);
+            ControlWidgets.DrawNextAction(rotation, traceTeachingHud: true);
             if (Plugin.IsTraining) ImGui.TextDisabled("練習模式・只顯示建議");
             ImGui.Separator();
         }
