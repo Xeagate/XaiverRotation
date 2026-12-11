@@ -24,6 +24,7 @@ internal sealed class ActionTimelineWindow : Window
     private bool useBardSettings;
     private bool useHudSettings;
     private bool useLiveSkills;
+    private bool useJobOptions;
     private bool auditUndoneOnly;
     private string exportStatus = "";
     private List<XaiverTimelineExecutor.PreflightFinding>? preflight;
@@ -151,6 +152,9 @@ internal sealed class ActionTimelineWindow : Window
         if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener &&
             plan.Preview.Any(c => c.LiveSkill))
             ImGui.Checkbox("允許本場時間軸送出佇列技能", ref useLiveSkills);
+        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.IsUcobRaidPreview &&
+            plan.Preview.Any(c => c.JobOptions is { Count: > 0 }))
+            ImGui.Checkbox("允許本場時間軸切換戰技選項", ref useJobOptions);
         if (playback.IsArmed || Plugin.TimelineExecutor.RetryPending)
         {
             if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" : "停止執行"))
@@ -186,13 +190,14 @@ internal sealed class ActionTimelineWindow : Window
             bool allowHudForThisPull = useHudSettings;
             bool allowSkillsForThisPull = useLiveSkills && rotation.IsEnabled && !Plugin.IsTraining;
             bool askedToUseSkills = useLiveSkills;
-            useHudSettings = useLiveSkills = false;
+            bool allowJobOptionsForThisPull = useJobOptions;
+            useHudSettings = useLiveSkills = useJobOptions = false;
             if (askedToUseSkills && !allowSkillsForThisPull)
                 importStatus = "請先啟用自動或手動循環，並離開純教學模式。";
             else if (plan.ExecutesOpener && Plugin.IsTraining)
                 importStatus = "練習模式不會提交技能；請先關閉練習模式。";
             else if ((!plan.ExecutesOpener || RunPreflight(plan)) &&
-                     playback.Arm(XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat], useBardSettings, allowHudForThisPull, allowSkillsForThisPull) &&
+                     playback.Arm(XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat], useBardSettings, allowHudForThisPull, allowSkillsForThisPull, allowJobOptionsForThisPull) &&
                      plan.ExecutesOpener)
             {
                 var area = rotation.IsEnabled ? rotation.AreaMode : Plugin.DefaultAreaFor(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
@@ -383,7 +388,7 @@ internal sealed class ActionTimelineWindow : Window
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
-        useHudSettings = useLiveSkills = false;
+        useHudSettings = useLiveSkills = useJobOptions = false;
         playback.Load(parsed);
         loadedSource = source;
         static bool SamePath(XaiverTimelineFileOrigin? left, XaiverTimelineFileOrigin right) =>
@@ -410,7 +415,7 @@ internal sealed class ActionTimelineWindow : Window
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
-        useHudSettings = useLiveSkills = false;
+        useHudSettings = useLiveSkills = useJobOptions = false;
         playback.Unload();
         loadedSource = null;
         preflight = null;

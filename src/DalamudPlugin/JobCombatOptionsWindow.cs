@@ -110,6 +110,14 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private uint builtForBurstLevel;
     private uint row;
     private readonly List<(string Label, Action Render)> buttons = new();
+    private readonly List<XaiverTimelineJobControls.Descriptor> timelineOptions = new();
+
+    internal static IReadOnlyList<XaiverTimelineJobControls.Descriptor> DescribeForTimeline(uint job)
+    {
+        var registry = new XaiverJobCombatControls(floatingOverlay: true) { row = job };
+        registry.BuildButtons(describeOnly: true);
+        return registry.timelineOptions.AsReadOnly();
+    }
     private int positionalGroupStart = -1;
     private static readonly uint[] RobotRows = [2864, 16501];
 
@@ -260,18 +268,22 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         finally { if (!asCheckboxes) ImGui.PopTextWrapPos(); }
     }
 
-    private void BuildButtons()
+    private void BuildButtons(bool describeOnly = false)
     {
         builtForJob = row;
         buttons.Clear();
+        timelineOptions.Clear();
         positionalGroupStart = -1;
-        AddOption(XaiverJobCombatOption.HoldBurst, "120爆發", BurstTooltip(row));
+        AddOption(XaiverJobCombatOption.HoldBurst, "120爆發", describeOnly ? "" : BurstTooltip(row));
         AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", XaiverJobCombatOptions.UsesLegSweep(row)
             ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
             : "對目前正在讀條且可打斷的敵人使用職業打斷技能。");
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
+        {
             Add("60對齊", DrawTankAlignment60);
+            timelineOptions.Add(new("tank-align-60", "60對齊"));
+        }
         if (row == Paladin)
         {
             AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
@@ -519,20 +531,36 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
 
         void Add(string label, Action action) => buttons.Add((label, action));
-        void AddOption(XaiverJobCombatOption option, string label, string description) =>
+        void Describe<T>(T flag, string label, bool invert = false) where T : struct, Enum =>
+            timelineOptions.Add(new(XaiverTimelineJobControls.FlagKey(flag), label, invert));
+        void AddOption(XaiverJobCombatOption option, string label, string description)
+        {
+            if ((XaiverJobCombatOptions.Supported(row) & option) != 0)
+                Describe(option, label, option == XaiverJobCombatOption.HoldBurst);
             Add(label, () => DrawOption(option, label, description));
-        void AddPreference(XaiverMachinistQuickOption option, string label, string description) =>
+        }
+        void AddPreference(XaiverMachinistQuickOption option, string label, string description)
+        {
+            Describe(option, label);
             Add(label, () => DrawPreference(option, label, description));
+        }
         void AddPaladin(XaiverPaladinRangedOptions flag, string label, string help) =>
             AddFlag(flag, label, help, () => configuration.PaladinRangedOptions,
                 value => configuration.PaladinRangedOptions = value, XaiverPaladinRangedPolicy.Toggle);
-        void AddSamurai(XaiverSamuraiQuickOption option, string label, string description) =>
+        void AddSamurai(XaiverSamuraiQuickOption option, string label, string description)
+        {
+            Describe(option, label);
             Add(label, () => DrawSamurai(option, label, description));
+        }
         void AddGunbreaker(XaiverGunbreakerQuickOption flag, string label, string help) =>
             AddFlag(flag, label, help, () => configuration.GunbreakerQuickOptions,
                 value => configuration.GunbreakerQuickOptions = value, (value, option) => value ^ option);
-        void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false) =>
+        void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false)
+        {
+            if (flag != XaiverMeleeQuickOption.BossModPosition)
+                Describe(flag, label, invert);
             Add(label, () => DrawMeleeOption(flag, label, description, invert));
+        }
         void AddBard(XaiverBardQuickOption flag, string label, string help, bool invert = false) =>
             AddFlag(flag, label, help, () => configuration.BardQuickOptions,
                 value => configuration.BardQuickOptions = value, (value, option) => value ^ option, invert);
@@ -554,18 +582,25 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 value => configuration.ViperQuickOptions = value, (value, option) => value ^ option, invert);
 
         void AddFlag<T>(T flag, string label, string help, Func<T> get, Action<T> set,
-            Func<T, T, T> toggle, bool invert = false) where T : struct, Enum =>
+            Func<T, T, T> toggle, bool invert = false) where T : struct, Enum
+        {
+            Describe(flag, label, invert);
             Add(label, () =>
             {
                 var prior = get();
-                if (!DrawButton($"{row}-{flag}", label, prior.HasFlag(flag) != invert, !pvp, help)) return;
+                var shown = XaiverTimelineJobControls.EffectiveFlags(row, prior, toggle);
+                if (!DrawButton($"{row}-{flag}", label, shown.HasFlag(flag) != invert, !pvp && !Overridden(flag), help)) return;
                 set(toggle(prior, flag));
                 if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
                 configuration.Save();
             });
+        }
         void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個技能所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
-        void AddSkills(string label, string description, params uint[] ids) =>
+        void AddSkills(string label, string description, params uint[] ids)
+        {
+            timelineOptions.Add(new(XaiverTimelineJobControls.SkillKey(ids[0]), label, SkillRows: ids));
             Add(label, () => DrawSkills(label, description, ids));
+        }
     }
 
     private void DrawGunbreakerStop()
@@ -580,10 +615,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawTankAlignment60()
     {
         var enabled = configuration.TankAlign60For(row);
+        var shown = Plugin.TankAlign60For(row);
         var help = row == Paladin
             ? "讓安魂祈禱／絕對統治對齊戰逃反應。關閉時，各自就緒即可使用。"
             : "60 秒爆發即將就緒時，最多等 3 秒，把可對齊的傷害插技放進爆發。";
-        if (!DrawButton($"tank60-{row}", "60對齊", enabled, !pvp, help)) return;
+        if (!DrawButton($"tank60-{row}", "60對齊", shown, !pvp &&
+            !XaiverTimelineJobControls.HasOverride(row, "tank-align-60"), help)) return;
         configuration.SetTankAlign60For(row, !enabled);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
     }
@@ -591,7 +628,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawMeleeOption(XaiverMeleeQuickOption flag, string label, string description, bool invert)
     {
         var prior = configuration.MeleeQuickOptionsFor(row);
-        var clicked = DrawButton($"melee-{flag}", label, prior.Has(flag) != invert, !pvp, description);
+        var shown = Plugin.MeleeQuickOptions(row);
+        var clicked = DrawButton($"melee-{flag}", label, shown.Has(flag) != invert, !pvp && !Overridden(flag), description);
         if (flag == XaiverMeleeQuickOption.BossModPosition && !pvp && ImGui.IsItemClicked(ImGuiMouseButton.Right))
             Plugin.OpenBossModAiWindow();
         if (!clicked) return;
@@ -647,11 +685,16 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             id => !sheet.TryGetRow(id, out var action) || action.ClassJobLevel <= level);
     }
 
+    private bool Overridden<T>(T flag) where T : struct, Enum =>
+        XaiverTimelineJobControls.HasOverride(row, XaiverTimelineJobControls.FlagKey(flag));
+
     private void DrawOption(XaiverJobCombatOption option, string label, string description)
     {
         var enabledForJob = (supported & option) != 0;
-        if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, options, option),
-                enabledForJob && !pvp, enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。"))
+        var shown = XaiverTimelineJobControls.EffectiveFlags(row, options,
+            (current, selected) => XaiverJobCombatOptions.ToggleQuickOption(row, current, selected));
+        if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, shown, option),
+                enabledForJob && !pvp && !Overridden(option), enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。"))
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
     }
 
@@ -668,7 +711,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawSamurai(XaiverSamuraiQuickOption option, string label, string description)
     {
         var prior = configuration.SamuraiQuickOptions;
-        if (!DrawButton($"samurai-{option}", label, (prior & option) != 0, !pvp, description)) return;
+        if (!DrawButton($"samurai-{option}", label, (Plugin.SamuraiQuickOptions & option) != 0, !pvp && !Overridden(option), description)) return;
         configuration.SamuraiQuickOptions = XaiverSamuraiQuickPolicy.Toggle(prior, option);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
@@ -677,7 +720,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawSkills(string label, string description, params uint[] ids)
     {
         var enabled = Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, row, id));
-        if (!DrawButton($"mch-skill-{ids[0]}", label, enabled, !pvp, description)) return;
+        var shown = Array.TrueForAll(ids, id => XaiverTimelineJobControls.EffectiveSkill(row, id,
+            XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, row, id)));
+        if (!DrawButton($"mch-skill-{ids[0]}", label, shown, !pvp &&
+            !XaiverTimelineJobControls.HasOverride(row, XaiverTimelineJobControls.SkillKey(ids[0])), description)) return;
         configuration.DisabledSkillsByJob ??= new();
         foreach (var id in ids)
             XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob, row, id, !enabled);
@@ -688,7 +734,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawPreference(XaiverMachinistQuickOption option, string label, string description)
     {
         var prior = configuration.MachinistQuickOptions;
-        if (!DrawButton($"mch-style-{option}", label, (prior & option) != 0, !pvp, description)) return;
+        if (!DrawButton($"mch-style-{option}", label, (Plugin.MachinistQuickOptions & option) != 0, !pvp && !Overridden(option), description)) return;
         configuration.MachinistQuickOptions = XaiverMachinistLivePolicy.Toggle(prior, option);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();

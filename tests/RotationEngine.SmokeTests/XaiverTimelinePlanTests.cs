@@ -112,6 +112,35 @@ internal static class XaiverTimelinePlanTests
         live.Stop();
         if (live.NextLiveSkill() != null) throw new Exception("Stop must empty the queue.");
 
+        var optionPlan = XaiverTimelinePlan.Parse("""
+          {"Root":{"Type":"action","Actions":[
+            {"Type":"joboptions","JobId":23,"Options":[{"Key":"skill:3558","Enabled":false},{"Key":"skill:100","Enabled":true}]},
+            {"Type":"joboptions","JobId":31,"Options":[{"Key":"skill:2864","Enabled":true}]},
+            {"Type":"joboptions","JobId":23,"Options":[{"Key":"skill:114","Enabled":true},{"Key":"skill:114","Enabled":false}]}
+          ]}}
+          """);
+        var optionsPlayback = new XaiverTimelinePlayback();
+        optionsPlayback.Load(optionPlan);
+        if (!optionsPlayback.Arm(modeContext, false)) throw new Exception("Option preview must arm without permission.");
+        optionsPlayback.Observe(modeContext, true, 40_000);
+        optionsPlayback.Process();
+        if (optionsPlayback.JobOptionsFor(23).Count != 0)
+            throw new Exception("Unapproved timeline options must not modify the job.");
+        optionsPlayback.Stop();
+        if (!optionsPlayback.Arm(modeContext, false, useJobOptions: true)) throw new Exception("Option consent could not arm.");
+        optionsPlayback.Observe(modeContext, true, 50_000);
+        optionsPlayback.Process();
+        if (!optionsPlayback.JobOptionsFor(23).SequenceEqual(new XaiverTimelineJobOption[]
+            { new("skill:3558",false), new("skill:100",true) }) || optionsPlayback.JobOptionsFor(31).Count != 0)
+            throw new Exception("Only the intended job's explicitly set switches may apply; malformed groups are rejected.");
+        optionsPlayback.Observe(modeContext, true, 50_100, isPlayerDead: true);
+        optionsPlayback.Observe(modeContext, true, 50_200);
+        optionsPlayback.Process();
+        if (optionsPlayback.JobOptionsFor(23).Count != 0)
+            throw new Exception("Dead frames must clear old options and revival must not apply them again.");
+        optionsPlayback.Stop();
+        if (optionsPlayback.JobOptionsFor(23).Count != 0) throw new Exception("Stop must restore original options.");
+
         var ptl = XaiverTimelinePlan.Parse("""
           {"Version":1,"Meta":{"Name":"PTL"},"Anchors":[
             {"Guid":"a","Time":0,"Sync":{"Type":"InCombat"}},

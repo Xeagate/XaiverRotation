@@ -99,45 +99,61 @@ public sealed class Plugin : IDalamudPlugin
         skillConfiguration?.TrySetTargetOptionFor(job, priority, enabled) == true;
 
     internal static XaiverGunbreakerQuickOption GunbreakerQuickOptions =>
-        skillConfiguration?.GunbreakerQuickOptions ?? XaiverGunbreakerQuickOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(37u, skillConfiguration?.GunbreakerQuickOptions ?? XaiverGunbreakerQuickOption.None,
+            (value, flag) => value ^ flag);
     internal static bool TankAlign60For(uint job) =>
-        skillConfiguration?.TankAlign60For(job) ?? XaiverTankBurstPreparation.SixtySecondAlignment(job, null);
+        XaiverTimelineJobControls.EffectiveBoolean(job, "tank-align-60",
+            skillConfiguration?.TankAlign60For(job) ?? XaiverTankBurstPreparation.SixtySecondAlignment(job, null));
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
-        skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(job,
+            skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None,
+            (current, flag) => XaiverJobCombatOptions.ToggleQuickOption(job, current, flag));
     internal static XaiverPaladinRangedOptions PaladinRangedOptions =>
-        skillConfiguration?.PaladinRangedOptions ?? XaiverPaladinRangedOptions.Defaults;
+        XaiverTimelineJobControls.EffectiveFlags(19u, skillConfiguration?.PaladinRangedOptions ?? XaiverPaladinRangedOptions.Defaults,
+            XaiverPaladinRangedPolicy.Toggle);
     internal static XaiverMachinistQuickOption MachinistQuickOptions =>
-        skillConfiguration?.MachinistQuickOptions ?? XaiverMachinistQuickOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(31u, skillConfiguration?.MachinistQuickOptions ?? XaiverMachinistQuickOption.None,
+            XaiverMachinistLivePolicy.Toggle);
 
     internal static XaiverMeleeQuickOption MeleeQuickOptions(uint job) =>
-        skillConfiguration?.MeleeQuickOptionsFor(job) ?? XaiverMeleeQuickPolicy.Default(job);
+        XaiverTimelineJobControls.EffectiveFlags(job,
+            skillConfiguration?.MeleeQuickOptionsFor(job) ?? XaiverMeleeQuickPolicy.Default(job), XaiverMeleeQuickPolicy.Toggle);
 
     internal static XaiverSamuraiQuickOption SamuraiQuickOptions =>
-        skillConfiguration?.SamuraiQuickOptions ?? XaiverSamuraiQuickOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(34u, skillConfiguration?.SamuraiQuickOptions ?? XaiverSamuraiQuickOption.None,
+            XaiverSamuraiQuickPolicy.Toggle);
 
     internal static XaiverBardQuickOption BardQuickOptions =>
-        skillConfiguration?.BardQuickOptions ?? XaiverBardQuickPolicy.Defaults;
+        XaiverTimelineJobControls.EffectiveFlags(23u, skillConfiguration?.BardQuickOptions ?? XaiverBardQuickPolicy.Defaults,
+            (value, flag) => value ^ flag);
     internal static XaiverDancerQuickOption DancerQuickOptions =>
-        skillConfiguration?.DancerQuickOptions ?? XaiverDancerQuickOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(38u, skillConfiguration?.DancerQuickOptions ?? XaiverDancerQuickOption.None,
+            XaiverDancerQuickPolicy.Toggle);
     internal static XaiverSummonerQuickOption SummonerQuickOptions =>
-        skillConfiguration?.SummonerQuickOptions ?? XaiverSummonerQuickOption.NoCrimsonGapCloser;
+        XaiverTimelineJobControls.EffectiveFlags(27u, skillConfiguration?.SummonerQuickOptions ?? XaiverSummonerQuickOption.NoCrimsonGapCloser,
+            XaiverSummonerQuickPolicy.Toggle);
     internal static XaiverPictomancerQuickOption PictomancerQuickOptions =>
-        skillConfiguration?.PictomancerQuickOptions ?? XaiverPictomancerQuickOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(42u, skillConfiguration?.PictomancerQuickOptions ?? XaiverPictomancerQuickOption.None,
+            (value, flag) => value ^ flag);
     internal static XaiverRedMageQuickOption RedMageQuickOptions =>
-        skillConfiguration?.RedMageQuickOptions ?? XaiverRedMageQuickOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(35u, skillConfiguration?.RedMageQuickOptions ?? XaiverRedMageQuickOption.None,
+            (value, flag) => value ^ flag);
 
     internal static XaiverViperQuickOption ViperQuickOptions =>
-        skillConfiguration?.ViperQuickOptions ?? XaiverViperQuickOption.None;
+        XaiverTimelineJobControls.EffectiveFlags(41u, skillConfiguration?.ViperQuickOptions ?? XaiverViperQuickOption.None,
+            (value, flag) => value ^ flag);
 
     internal static bool AllowsSkill(uint row, uint adjusted = 0, bool automaticBurst = true)
     {
         var disabled = skillConfiguration?.DisabledSkillsByJob;
         var player = ObjectTable.LocalPlayer;
         var job = player?.ClassJob.RowId ?? 0;
-        var allowed = XaiverSkillSwitches.Allows(disabled, job, row, adjusted);
+        var rootAllowed = XaiverTimelineJobControls.EffectiveSkill(job, row, XaiverSkillSwitches.Allows(disabled, job, row));
+        var allowed = rootAllowed && (adjusted == 0 || XaiverTimelineJobControls.EffectiveSkill(job, adjusted,
+            XaiverSkillSwitches.Allows(disabled, job, adjusted)));
         if (!allowed && job != 0 && row != 0)
         {
-            var blockedRow = adjusted != 0 && XaiverSkillSwitches.Allows(disabled, job, row) ? adjusted : row;
+            var blockedRow = adjusted != 0 && rootAllowed ? adjusted : row;
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.SkillDisabled, blockedRow);
         }
         if (allowed && automaticBurst && XaiverJobCombatOptions.HoldsBurst(job, CombatOptionsFor(job), row, adjusted, player?.Level ?? 100))

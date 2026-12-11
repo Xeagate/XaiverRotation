@@ -18,7 +18,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
         "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
     private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
-    private static readonly string[] ActionTypes = ["showhint", "skillhint", "hudvisible", "queueskill", "forceskill", "queueaction", "forceaction"];
+    private static readonly string[] ActionTypes = ["showhint", "skillhint", "joboptions", "queueskill", "forceskill", "queueaction", "forceaction"];
     private static readonly string[] Templates = ["減傷提示", "爆發藥提示", "GCD 雙插提示", "短 GCD 單插提示"];
     private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
     private int anchorIndex, entryIndex;
@@ -934,8 +934,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                 ImGui.TextDisabled("實際送出，預備時須另行勾選本場允許；只在合法時機使用。");
                 DrawTimelineSkillAction(action, skillJob, "要送出的技能");
                 break;
+            case "joboptions":
+                DrawTimelineJobOptions(action, skillJob);
+                break;
             case "hudvisible":
-                Boolean(action, "Visible", "開啟戰技懸浮窗（取消勾選＝關閉）", true);
+                Boolean(action, "Visible", "既有視窗顯示設定（相容）", true);
                 ImGui.TextDisabled("預備時要另外勾選允許。結束或團滅時還原，不更動永久設定。");
                 break;
             case "skillhint": case "enqueueskill": case "action":
@@ -954,6 +957,72 @@ internal sealed partial class XaiverTimelineEditorPanel
                 }
                 break;
             default: ImGui.TextDisabled("未支援動作保留為資料，不會執行。"); break;
+        }
+    }
+
+    private static readonly uint[] TimelineOptionJobs =
+        [19, 21, 32, 37, 24, 28, 33, 40, 20, 22, 30, 34, 39, 41, 23, 31, 38, 25, 27, 35, 42];
+
+    private void DrawTimelineJobOptions(JsonObject action, uint defaultJob)
+    {
+        uint.TryParse(Text(action, "JobId"), out var job);
+        var selectedRole = XaiverRoleLab.Find(job);
+        if (ImGui.BeginCombo("套用職業", job == 0 ? "請選擇職業" : UiZhTw.Label(selectedRole.Code ?? "")))
+        {
+            foreach (var row in TimelineOptionJobs)
+            {
+                var role = XaiverRoleLab.Find(row);
+                if (!ImGui.Selectable(UiZhTw.Label(role.Code ?? "") + $"##TimelineOptionJob{row}", row == job)) continue;
+                if (row == job) continue;
+                action["JobId"] = row;
+                action["Options"] = new JsonArray();
+                job = row;
+                Changed();
+            }
+            ImGui.EndCombo();
+        }
+        if (job == 0 && defaultJob != 0 && System.Array.IndexOf(TimelineOptionJobs, defaultJob) >= 0 &&
+            ImGui.Button("採用目前編輯職業"))
+        {
+            action["JobId"] = job = defaultJob;
+            Changed();
+        }
+        if (job == 0) return;
+        ImGui.TextDisabled("勾選一個或多個要變更的選項，再設定開或關；沒有勾選的選項不改動。");
+        var optionList = action["Options"] as JsonArray;
+        foreach (var descriptor in XaiverTimelineJobControls.ForJob(job).DistinctBy(d => d.Key))
+        {
+            ImGui.PushID(descriptor.Key);
+            try
+            {
+                var existing = optionList?.OfType<JsonObject>().FirstOrDefault(x => Text(x, "Key") == descriptor.Key);
+                bool change = existing is not null;
+                ImGui.BeginDisabled(!change && optionList is { Count: >= 24 });
+                try
+                {
+                    if (ImGui.Checkbox(descriptor.Label, ref change))
+                    {
+                        if (!change) { if (existing is not null) optionList!.Remove(existing); existing = null; }
+                        else
+                        {
+                            if (optionList is null) action["Options"] = optionList = new JsonArray();
+                            existing = new JsonObject { ["Key"] = descriptor.Key, ["Enabled"] = true };
+                            optionList.Add(existing);
+                        }
+                        Changed();
+                    }
+                }
+                finally { ImGui.EndDisabled(); }
+                if (existing is not null)
+                {
+                    ImGui.SameLine();
+                    var enabled = XaiverTimelineDraft.Flag(existing, "Enabled");
+                    if (ImGui.RadioButton("開", enabled) && !enabled) { existing["Enabled"] = true; Changed(); }
+                    ImGui.SameLine();
+                    if (ImGui.RadioButton("關", !enabled) && enabled) { existing["Enabled"] = false; Changed(); }
+                }
+            }
+            finally { ImGui.PopID(); }
         }
     }
 
@@ -1150,7 +1219,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         "npcyell" => "NPC 喊話（相容）", "lua" => "Lua 事件（相容）", "manual" => "手動同步（相容）",
         "action" => "動作", "serial" => "依序", "parallel" => "並行",
         "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
-        "skillhint" => "職業技能提示", "hudvisible" => "戰技懸浮窗開／關",
+        "skillhint" => "職業技能提示", "hudvisible" => "既有視窗開關（相容）", "joboptions" => "戰技選項（單一／批次）",
         "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
         "queueaction" => "加入佇列", "forceaction" => "強制使用",
         "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組提示", "bardsongduration" => "詩人歌長",
