@@ -390,6 +390,20 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 6), true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, false))
             throw new Exception("Queen must wait until real buffs, bounded personal fallback, or imminent overflow.");
+        var preBurstWithoutHeat = XaiverBurstWindow.Forecast(8, 0);
+        var readyWithoutHeat = XaiverBurstWindow.Forecast(0, 0);
+        // Legacy safety allowed both while no Heat/proc pair was possible, or the recast exceeded five seconds.
+        if (!XaiverMachinistLivePolicy.MayUseFullMetalInWindow(preBurstWithoutHeat, 23, 0, true) ||
+            !XaiverMachinistLivePolicy.MayUseFullMetalInWindow(readyWithoutHeat, 18, 0, false) ||
+            !XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(preBurstWithoutHeat, 0, 23, 2.5f) ||
+            !XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(readyWithoutHeat, 0, 18, 2.5f) ||
+            XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(preBurstWithoutHeat, 12, 23, 2.5f) ||
+            XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(preBurstWithoutHeat, 0, 12, 2.5f) ||
+            XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(readyWithoutHeat, 0, 4, 2.5f) ||
+            XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(XaiverBurstWindow.Forecast(120, 10), 0, 18, 2.5f) ||
+            XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(XaiverBurstWindow.Forecast(null, 0), 0, 18, 2.5f))
+            throw new Exception("Recurring Full Metal hold only covers the known pre-Wildfire gap, not observed buffs, active burst or expiring proc.");
+
         var justAppliedWildfire = XaiverBurstWindow.Forecast(119, 9);
         if (!XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 0, 18) ||
             XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 15, 18) ||
