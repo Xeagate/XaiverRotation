@@ -381,15 +381,19 @@ internal static class XaiverMachinistLivePolicyTests
             throw new Exception("A capped gauge can recover after a missed window, but not just before the next burst.");
         if (!XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, false) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||
             !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), true, 0, false) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(119, 9), true, 0, true) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(118, 8), true, 15, true) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(116, 6), true, 0, true) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(119, 9), false, 0, true) ||
             !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, true) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 15, true) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), false, 0, false) ||
             !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 6), true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, false))
-            throw new Exception("Queen must wait until real buffs, bounded personal fallback, or imminent overflow.");
+            throw new Exception("Queen must hold through observed-party setup and initial Wildfire even at overflow, then release for real buffs or bounded fallback.");
         var justAppliedWildfire = XaiverBurstWindow.Forecast(119, 9);
         if (!XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 0, 18) ||
             XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 15, 18) ||
