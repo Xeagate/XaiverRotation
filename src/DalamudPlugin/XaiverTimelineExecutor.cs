@@ -471,6 +471,10 @@ internal sealed class XaiverTimelineExecutor
                 RegexOptions.CultureInvariant));
     }
 
+    internal static bool CanBindLiveRaidAction(GameAction row, uint job) =>
+        row.ActionCategory.RowId is 2 or 3 or 4 && !row.IsPvP && !row.TargetArea &&
+        BelongsTo(row, job) && (row.CanTargetSelf || row.CanTargetHostile);
+
     private static XaiverOpenerIssue ValidateAction(XaiverOpenerAction step, uint job)
     {
         if (!Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(step.Row, out var row))

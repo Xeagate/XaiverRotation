@@ -102,8 +102,8 @@ public sealed class XaiverTimelinePlayback
         armed = context;
         allowBardSettings = useBardSettings && context.Job == 23 && !Plan.IsFruRaidPreview && !Plan.IsTopRaidPreview;
         allowHudSettings = useHudSettings && !Plan.IsFruRaidPreview && !Plan.IsTopRaidPreview;
-        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsObservedRaidPreview;
-        allowJobOptions = useJobOptions && !Plan.IsObservedRaidPreview;
+        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && Plan.HasLiveSkillNodes;
+        allowJobOptions = useJobOptions && Plan.HasJobOptionNodes;
         return true;
     }
 
@@ -251,32 +251,7 @@ public sealed class XaiverTimelinePlayback
                 if (allowHudSettings) HudOverride = visible;
                 else cue = cue with { Label = $"未套用：{cue.Label}" };
             }
-            if (cue.JobOptions is { } options)
-            {
-                if (allowJobOptions)
-                {
-                    foreach (var option in options)
-                    {
-                        activeJobOptions.RemoveAll(x => x.Key == option.Key);
-                        if (activeJobOptions.Count == 128) activeJobOptions.RemoveAt(0);
-                        activeJobOptions.Add(option);
-                    }
-                }
-                else cue = cue with { Label = $"未套用戰技選項：{cue.Label}" };
-            }
-            if (cue.LiveSkill && allowLiveSkills)
-            {
-                if (pendingSkills.Count == LiveSkillCapacity)
-                    RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "佇列已滿，未加入。");
-                else
-                {
-                    int firstNormal = cue.SkillMode == XaiverTimelineSkillMode.Force
-                        ? pendingSkills.FindIndex(x => x.SkillMode != XaiverTimelineSkillMode.Force) : -1;
-                    if (firstNormal < 0) pendingSkills.Add(cue);
-                    else pendingSkills.Insert(firstNormal, cue);
-                    RecordLiveSkill(cue, XaiverTimelineJournalState.WaitingForTime, "已加入技能佇列。");
-                }
-            }
+            ApplyCueActions(ref cue);
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(cue);
         }
@@ -302,6 +277,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用完整參考軸刻度", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead || cutscene ? "絕巴哈實戰觀察：保留階段，暫停個人提示。" : ucobRaid.Phase == 0 ? "絕巴哈實戰觀察：等待雙塔尼亞可選取。" :
             $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
@@ -324,6 +300,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "只依觀察到的可選取或讀條", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead ? "絕神兵實戰觀察：保留階段，暫停個人提示。" : uwuRaid.Phase == 0 ?
             "絕神兵實戰觀察：等待迦樓羅可選取。" :
@@ -340,6 +317,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察讀條或可選取；不使用戰報刻度", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead ? "絕歐米茄實戰觀察：保留階段，暫停個人提示。" : topRaid.Stage switch
         {
@@ -370,6 +348,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用 FFLogs 刻度或分期", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead || cutscene ? "絕亞歷山大實戰觀察：保留階段，暫停個人提示。" :
             $"絕亞歷山大實戰觀察 P{teaRaid.Phase}｜只提示已核對的讀條與可選取；完整清單供參考。";
@@ -387,6 +366,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "副本角色及讀條直接觀察；不推算轉場或可選取", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead ? "絕龍詩實戰觀察：保留本場，暫停個人提示。" :
             dsrRaid.LatestObservedPhase == 0 ? "絕龍詩實戰觀察：等待支援的讀條。" :
@@ -411,6 +391,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Name, Elapsed, 0, null));
             Journal.Record(new(key, signal.Name, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用 FFLogs 刻度或分期", signal.ActionId));
+            TriggerObservedBindings(signal.ActionId, key);
         }
         Status = playerDead || cutscene ? "絕伊甸實戰觀察：保留階段，暫停個人提示。" : fruRaid.Phase switch
         {
@@ -418,6 +399,47 @@ public sealed class XaiverTimelinePlayback
             FruReadOnlyPhase.CrystalIntermission => "絕伊甸冰幕過場：未收到同一冰幕死亡及 P3 蓋婭可選取前，不推進。",
             _ => $"絕伊甸實戰觀察 {fruRaid.Phase}｜只提示已支援讀條；未接瞬發與個人結算。"
         };
+    }
+
+    private void TriggerObservedBindings(uint trigger, string observationKey)
+    {
+        if (trigger == 0 || Plan is null || playerDead || (!allowLiveSkills && !allowJobOptions)) return;
+        foreach (var binding in Plan.RaidBindings)
+        {
+            if (binding.TriggerAction != trigger || binding.Cue.Job != armed.Job) continue;
+            var cue = binding.Cue with { At = Elapsed, Key = $"{observationKey}:{binding.Cue.Key}" };
+            ApplyCueActions(ref cue);
+        }
+    }
+
+    private void ApplyCueActions(ref XaiverTimelineCue cue)
+    {
+        if (cue.JobOptions is { } options)
+        {
+            if (allowJobOptions)
+            {
+                foreach (var option in options)
+                {
+                    activeJobOptions.RemoveAll(x => x.Key == option.Key);
+                    if (activeJobOptions.Count == 128) activeJobOptions.RemoveAt(0);
+                    activeJobOptions.Add(option);
+                }
+            }
+            else cue = cue with { Label = $"未套用戰技選項：{cue.Label}" };
+        }
+        if (cue.LiveSkill && allowLiveSkills)
+        {
+            if (pendingSkills.Count == LiveSkillCapacity)
+                RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "佇列已滿，未加入。");
+            else
+            {
+                int firstNormal = cue.SkillMode == XaiverTimelineSkillMode.Force
+                    ? pendingSkills.FindIndex(x => x.SkillMode != XaiverTimelineSkillMode.Force) : -1;
+                if (firstNormal < 0) pendingSkills.Add(cue);
+                else pendingSkills.Insert(firstNormal, cue);
+                RecordLiveSkill(cue, XaiverTimelineJournalState.WaitingForTime, "已加入技能佇列。");
+            }
+        }
     }
 
     public XaiverTimelineCue? NextLiveSkill()
