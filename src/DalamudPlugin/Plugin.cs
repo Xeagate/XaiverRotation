@@ -839,6 +839,7 @@ public sealed class Plugin : IDalamudPlugin
         bossModObservationAllowed = !dutyDone && !wiped;
         if (!autoRotation.IsEnabled)
         {
+            TimelinePlayback.CancelLiveSkills("循環已關閉，清除未送出的技能。");
             if (!pvp && !dutyDone && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
                 !Condition[ConditionFlag.Unconscious] && actor is { CurrentHp: > 0 } &&
                 TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
@@ -882,6 +883,8 @@ public sealed class Plugin : IDalamudPlugin
             if (ownsOpening && ObjectTable.LocalPlayer is { } openerActor)
                 Timeline.TryClaimOpener(openerActor.GameObjectId, ClientState.TerritoryType, now);
             suppress = TimelineExecutor.Tick(TimelinePlayback, now);
+            if (!suppress && !TimelineExecutor.Active)
+                suppress = TimelineExecutor.TryLiveSkill(TimelinePlayback, now);
         }
         catch (System.Exception ex)
         {

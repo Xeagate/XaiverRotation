@@ -11,7 +11,7 @@ class TimelineSkillModeWiringTests(unittest.TestCase):
         selector = re.search(r"ActionTypes\s*=\s*\[([^\]]+)\]", EDITOR)
         self.assertIsNotNone(selector)
         values = set(re.findall(r'"([^"]+)"', selector.group(1)))
-        self.assertEqual({"showhint", "skillhint", "hudvisible", "queueskill", "forceskill"}, values)
+        self.assertEqual({"showhint", "skillhint", "hudvisible", "queueskill", "forceskill", "queueaction", "forceaction"}, values)
         self.assertIn('Choice(action, "Type", "節點動作", ActionTypes)', EDITOR)
         self.assertIn('"forceskill" => "優先技能提示", "queueskill" => "依序技能提示"', EDITOR)
         self.assertIn('case "hudvisible":', EDITOR)
@@ -20,3 +20,14 @@ class TimelineSkillModeWiringTests(unittest.TestCase):
         self.assertIn('case "bardsongduration":', EDITOR)
         self.assertIn('case "enqueueskillgroup":', EDITOR)
         self.assertIn('type is "action" or "skillhint" or "enqueueskill" or "forceskill" or "queueskill"', PLAN)
+
+    def test_new_actions_are_distinct_from_legacy_hints(self):
+        root = ROOT / "src/DalamudPlugin"
+        window = (root / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
+        executor = (root / "XaiverTimelineExecutor.cs").read_text(encoding="utf-8")
+        host = (root / "Plugin.cs").read_text(encoding="utf-8")
+        self.assertIn('"queueaction" => "加入佇列", "forceaction" => "強制使用"', EDITOR)
+        self.assertIn('if (type is "queueaction" or "forceaction")', PLAN)
+        self.assertIn("useLiveSkills && rotation.IsEnabled && !Plugin.IsTraining", window)
+        self.assertIn("if (!suppress && !TimelineExecutor.Active)", host)
+        self.assertIn("if (!Submit(player, enemy, step, fighting: true, countdown: null))", executor)

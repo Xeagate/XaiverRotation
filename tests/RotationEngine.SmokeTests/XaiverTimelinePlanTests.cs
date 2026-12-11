@@ -70,6 +70,48 @@ internal static class XaiverTimelinePlanTests
         if (modePlayback.LatestCue?.SkillMode != XaiverTimelineSkillMode.Force)
             throw new Exception("Highest-priority simultaneous hint must appear first.");
 
+        var liveNodes = XaiverTimelinePlan.Parse("""
+          {"Root":{"Type":"action","Actions":[
+            {"Type":"queueaction","JobId":23,"ActionId":97},
+            {"Type":"queueaction","JobId":23,"ActionId":98},
+            {"Type":"forceaction","JobId":23,"ActionId":99},
+            {"Type":"forceaction","JobId":31,"ActionId":100},
+            {"Type":"queueskill","JobId":23,"ActionId":101},
+            {"Type":"forceaction","ActionId":102}
+          ]}}
+          """);
+        var live = new XaiverTimelinePlayback();
+        live.Load(liveNodes);
+        if (!live.Arm(modeContext, false)) throw new Exception("Live-node preview must still arm without consent.");
+        live.Observe(modeContext, true, 10_000);
+        live.Process();
+        if (live.NextLiveSkill() != null || liveNodes.Preview.Any(x => x.ActionId == 102))
+            throw new Exception("Missing consent or missing job must never produce a live action.");
+        live.Stop();
+        if (!live.Arm(modeContext, false, useLiveSkills: true)) throw new Exception("Live consent could not arm.");
+        live.Observe(modeContext, true, 20_000);
+        live.Process();
+        var firstLive = live.NextLiveSkill();
+        if (firstLive?.ActionId != 99) throw new Exception("Force must be before regular FIFO actions.");
+        live.FinishLiveSkill(firstLive.Value, true, "accepted");
+        live.Process();
+        var secondLive = live.NextLiveSkill();
+        if (secondLive?.ActionId != 97) throw new Exception("Force may be consumed only once, before FIFO.");
+        live.FinishLiveSkill(secondLive.Value, true, "accepted");
+        if (live.NextLiveSkill()?.ActionId != 98) throw new Exception("Same-priority actions must retain FIFO.");
+        live.Observe(modeContext, true, 23_001);
+        if (live.NextLiveSkill() != null) throw new Exception("Expired nodes must not be replayed.");
+        live.Stop();
+        live.Arm(modeContext, false, useLiveSkills: true);
+        live.Observe(modeContext, true, 30_000);
+        live.Process();
+        live.Observe(modeContext, true, 30_100, isPlayerDead: true);
+        live.Observe(modeContext, true, 30_500);
+        live.Process();
+        if (live.NextLiveSkill() != null) throw new Exception("Resurrection must not restore the old queue.");
+        live.Stop();
+        if (live.NextLiveSkill() != null) throw new Exception("Stop must empty the queue.");
+
         var ptl = XaiverTimelinePlan.Parse("""
           {"Version":1,"Meta":{"Name":"PTL"},"Anchors":[
             {"Guid":"a","Time":0,"Sync":{"Type":"InCombat"}},

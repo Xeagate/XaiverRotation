@@ -18,7 +18,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
         "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
     private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
-    private static readonly string[] ActionTypes = ["showhint", "skillhint", "hudvisible", "queueskill", "forceskill"];
+    private static readonly string[] ActionTypes = ["showhint", "skillhint", "hudvisible", "queueskill", "forceskill", "queueaction", "forceaction"];
     private static readonly string[] Templates = ["減傷提示", "爆發藥提示", "GCD 雙插提示", "短 GCD 單插提示"];
     private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
     private int anchorIndex, entryIndex;
@@ -920,6 +920,10 @@ internal sealed partial class XaiverTimelineEditorPanel
                     : "演練中，依時間軸順序提示；不會自動施放。");
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
+            case "queueaction": case "forceaction":
+                ImGui.TextDisabled("實際送出，預備時須另行勾選本場允許；只在合法時機使用。");
+                DrawTimelineSkillAction(action, skillJob, "要送出的技能");
+                break;
             case "hudvisible":
                 Boolean(action, "Visible", "開啟戰技懸浮窗（取消勾選＝關閉）", true);
                 ImGui.TextDisabled("預備時要另外勾選允許。結束或團滅時還原，不更動永久設定。");
@@ -1138,6 +1142,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
         "skillhint" => "職業技能提示", "hudvisible" => "戰技懸浮窗開／關",
         "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
+        "queueaction" => "加入佇列", "forceaction" => "強制使用",
         "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組提示", "bardsongduration" => "詩人歌長",
         _ => kind,
     };
