@@ -29,6 +29,21 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(28, 0), 90) ||
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(10, 0), 100))
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
+        // Reproduce the live early-spend paths: a favorable refill alone cannot spend at 50-80.
+        foreach (var charge in new[] {50, 60, 70, 80})
+            if (XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, charge, safe, transitionSpent: false))
+                throw new Exception("The first transition Queen was allowed below 90 Battery.");
+        if (!XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 90, safe, transitionSpent: false) ||
+            XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 90, unsafeShort, transitionSpent: false) ||
+            XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 100, unsafeShort, transitionSpent: false) ||
+            XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 90, safe, transitionSpent: true) ||
+            XaiverBatteryPlanner.AllowsFirstQueenSequence(XaiverBurstWindow.Forecast(0, 0), 90, safe, transitionSpent: true) ||
+            !XaiverBatteryPlanner.AllowsFirstQueenSequence(XaiverBurstWindow.Forecast(0, 0), 100, safe, transitionSpent: true) ||
+            XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 12_000, 110) ||
+            XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 121_000, 0) ||
+            !XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 136_000, 119))
+            throw new Exception("First 90 / 100 transition, refill, or observed Wildfire boundary regressed.");
+
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
