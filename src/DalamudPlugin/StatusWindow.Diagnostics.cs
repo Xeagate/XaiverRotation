@@ -18,6 +18,8 @@ internal sealed partial class StatusWindow
     private uint diagnosticsLiveJob;
     private bool diagnosticsInCombat;
     private bool diagnosticsOfflineOpened;
+    private const int DiagnosticWindowMs = 12_000;
+    private const int DiagnosticMetricColumns = 3;
     private enum DiagnosticLane { Always, Gcd, OffGcd, Unknown }
     private readonly record struct DiagnosticRow(XaiverRotationDiagnostic Report, DiagnosticLane Lane, string Name);
 
@@ -51,9 +53,10 @@ internal sealed partial class StatusWindow
     {
         var current = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         var now = Environment.TickCount64;
-        bool inCombat = Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
-            Plugin.Condition[ConditionFlag.InCombat] &&
-            Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 };
+        var loggedIn = Plugin.ClientState.IsLoggedIn;
+        var pvp = loggedIn && Plugin.ClientState.IsPvP;
+        var alive = Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 };
+        bool inCombat = loggedIn && !pvp && alive && Plugin.Condition[ConditionFlag.InCombat];
         if (diagnosticsLiveJob != current || diagnosticsInCombat != inCombat)
         {
             diagnosticsLiveJob = current;
@@ -77,13 +80,8 @@ internal sealed partial class StatusWindow
             ImGui.EndCombo();
             job = XaiverRoleLab.Find(diagnosticPick);
         }
-        if (job.Row == 0)
-        {
-            ImGui.TextDisabled("尚未讀到 PvE 戰鬥職業。取消跟隨可手動選擇職業。");
-            return;
-        }
-
-        ImGui.TextUnformatted(DiagnosticFocus(job.Row));
+        if (job.Row != 0 && diagnosticMode != DiagnosticMode.Live)
+            ImGui.TextWrapped(DiagnosticFocus(job.Row));
         if (ImGui.RadioButton("即時判定", diagnosticMode == DiagnosticMode.Live)) diagnosticMode = DiagnosticMode.Live;
         ImGui.SameLine();
         if (ImGui.RadioButton("離線驗證", diagnosticMode == DiagnosticMode.Offline)) diagnosticMode = DiagnosticMode.Offline;
@@ -92,6 +90,11 @@ internal sealed partial class StatusWindow
         ImGui.Spacing();
 
         if (diagnosticMode != DiagnosticMode.Offline) diagnosticsOfflineOpened = false;
+        if (job.Row == 0 && diagnosticMode != DiagnosticMode.Live)
+        {
+            ImGui.TextDisabled("尚未讀到 PvE 戰鬥職業。取消跟隨可手動選擇職業。");
+            return;
+        }
         switch (diagnosticMode)
         {
             case DiagnosticMode.Offline:
@@ -113,13 +116,13 @@ internal sealed partial class StatusWindow
                 return;
         }
 
-        if (!inCombat || current != job.Row)
-        {
-            ImGui.TextDisabled(current != job.Row ? "切換至所選職業後，才能查看它的實戰判定。" :
-                "目前沒有實戰判定。進入 PvE 戰鬥後，這裡只顯示本職業實際記錄。");
-            return;
-        }
-        DrawLiveDecisionBoard(job.Row, now);
+        var context = !loggedIn ? "尚未登入" :
+            pvp ? "PvP・不採樣" :
+            job.Row == 0 ? "尚未取得戰鬥職業" :
+            current != job.Row ? "職業不符" :
+            !alive ? "角色無法行動" : inCombat ? "PvE 戰鬥中" : "戰鬥外";
+        var canRead = inCombat && job.Row != 0 && current == job.Row;
+        DrawLiveDecisionBoard(job, now, canRead, context);
     }
 
     private void PreviewResetForDiagnostics()
@@ -129,14 +132,103 @@ internal sealed partial class StatusWindow
         roleArea = false;
     }
 
-    private void DrawLiveDecisionBoard(uint job, long now)
+    private void DrawLiveDecisionBoard(XaiverJobEntry selected, long now, bool canRead, string context)
+    {
+        var job = selected.Row;
+        var rows = canRead ? ReadLiveDiagnosticRows(job, now) : Array.Empty<DiagnosticRow>();
+        var hasSamples = rows.Length != 0;
+
+        ImGui.TextUnformatted("即時判定｜本場監控");
+        var jobLabel = job == 0 ? "未取得職業" : $"{UiZhTw.Label(selected.Code)}（{selected.Code}）";
+        ImGui.TextWrapped($"職業：{jobLabel}　｜　戰鬥狀態：{context}");
+        if (job != 0) ImGui.TextWrapped(DiagnosticFocus(job));
+        ImGui.TextDisabled(hasSamples ? "資料來源：本場實際判定・最近 12 秒" : "資料來源：等待本場實際判定");
+
+        var metricColumns = DiagnosticColumns(DiagnosticMetricColumns, 11f);
+        if (ImGui.BeginTable("##job-diagnostic-summary", metricColumns,
+            ImGuiTableFlags.BordersOuter | ImGuiTableFlags.BordersInner | ImGuiTableFlags.SizingStretchSame))
+        {
+            try
+            {
+                var accepted = rows.Count(r => r.Report.Reason == XaiverDecisionReason.Accepted);
+                var rejected = rows.Count(r => r.Report.Reason == XaiverDecisionReason.NativeRejected);
+                DiagnosticMetric("本窗已觀測", hasSamples ? rows.Length.ToString() : "—");
+                DiagnosticMetric("遊戲已接受", hasSamples ? accepted.ToString() : "—");
+                DiagnosticMetric("遊戲已拒絕", hasSamples ? rejected.ToString() : "—");
+            }
+            finally { ImGui.EndTable(); }
+        }
+
+        ImGui.Spacing();
+        if (!hasSamples)
+        {
+            var reason = canRead
+                ? "最近 12 秒尚未收到本職業的實際判定。未取得資料，不會標記為通過或失敗。"
+                : context switch
+                {
+                    "尚未登入" => "登入並切換至 PvE 戰鬥職業後，才能讀取實戰診斷。",
+                    "PvP・不採樣" => "這裡只顯示 PvE 實戰判定，不混入 PvP 資料。",
+                    "尚未取得戰鬥職業" => "切換至支援的 PvE 戰鬥職業後，即可開始觀測。",
+                    "職業不符" => "切換至所選職業或開啟「跟隨目前職業」後，才能讀取實戰判定。",
+                    "角色無法行動" => "暫停採樣；角色復歸後重新顯示本職業判定。",
+                    _ => "進入 PvE 戰鬥後，這裡會顯示本職業的實際判定。",
+                };
+            if (BeginDiagnosticCard("##diagnostics-live-empty"))
+            {
+                try
+                {
+                    DiagnosticCell();
+                    ImGui.TextUnformatted("尚無本場判定");
+                    ImGui.TextWrapped(reason);
+                }
+                finally { ImGui.EndTable(); }
+            }
+            return;
+        }
+
+        var latest = rows[0];
+        if (BeginDiagnosticCard("##diagnostics-live-latest"))
+        {
+            try
+            {
+                DiagnosticCell();
+                ImGui.TextUnformatted($"最近一次判定　｜　{DiagnosticStageLabel(latest.Report.Stage)}");
+                DrawDiagnosticResult(latest);
+            }
+            finally { ImGui.EndTable(); }
+        }
+
+        ImGui.Spacing();
+        DrawWaitingConditions(rows);
+
+        ImGui.Spacing();
+        ImGui.TextUnformatted("近期判定明細");
+        ImGui.TextWrapped("依技能分類，只保留各技能或一般階段的最近判定。等待冷卻、動畫鎖不代表技能失敗。");
+        var laneColumns = DiagnosticColumns(2, 21f);
+        if (ImGui.BeginTable("##job-diagnostic-lanes", laneColumns,
+            ImGuiTableFlags.BordersOuter | ImGuiTableFlags.BordersInner | ImGuiTableFlags.SizingStretchSame))
+        {
+            try
+            {
+                DrawDiagnosticLane(DiagnosticLane.Always, rows);
+                DrawDiagnosticLane(DiagnosticLane.Gcd, rows);
+                DrawDiagnosticLane(DiagnosticLane.OffGcd, rows);
+                if (rows.Any(r => r.Lane == DiagnosticLane.Unknown))
+                    DrawDiagnosticLane(DiagnosticLane.Unknown, rows);
+            }
+            finally { ImGui.EndTable(); }
+        }
+    }
+
+    private DiagnosticRow[] ReadLiveDiagnosticRows(uint job, long now)
     {
         var report = XaiverLiveDiagnostics.Recent.Snapshot(job)
-            .Where(r => r.Tick >= diagnosticsLiveSince && now - r.Tick is >= 0 and <= 12_000)
+            .Where(r => r.Tick >= diagnosticsLiveSince && now - r.Tick is >= 0 and <= DiagnosticWindowMs)
             .GroupBy(r => (r.Row, Stage: r.Row == 0 ? r.Stage : XaiverDecisionStage.Candidate))
             .Select(g => g.First()).ToArray();
+        if (report.Length == 0) return Array.Empty<DiagnosticRow>();
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
-        var rows = report.Select(r =>
+        return report.Select(r =>
         {
             if (r.Row == 0) return new DiagnosticRow(r, DiagnosticLane.Always, r.Stage switch
             {
@@ -153,66 +245,114 @@ internal sealed partial class StatusWindow
                 _ => DiagnosticLane.Unknown,
             }, UiZhTw.Label(skill.Name.ToString()));
         }).ToArray();
-
-        var next = rows.FirstOrDefault();
-        var stage = rows.Length == 0 ? "未觀測" : DiagnosticLaneLabel(next.Lane);
-        if (ImGui.BeginTable("##job-diagnostic-summary", 4, ImGuiTableFlags.BordersOuter | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchSame))
-        {
-            ImGui.TableNextColumn(); Metric("已觀測", rows.Length.ToString());
-            ImGui.TableNextColumn(); Metric("已接受", rows.Count(r => r.Report.Reason == XaiverDecisionReason.Accepted).ToString());
-            ImGui.TableNextColumn(); Metric("未通過／等待", rows.Count(r => r.Report.Reason is not (XaiverDecisionReason.Accepted or XaiverDecisionReason.Training)).ToString());
-            ImGui.TableNextColumn(); Metric("最近階段", stage);
-            ImGui.EndTable();
-        }
-        ImGui.Spacing();
-        if (ImGui.BeginTable("##job-diagnostic-lanes", 2, ImGuiTableFlags.SizingStretchSame))
-        {
-            ImGui.TableNextColumn();
-            DrawDiagnosticLane(DiagnosticLane.Always, rows);
-            DrawDiagnosticLane(DiagnosticLane.Gcd, rows);
-            ImGui.TableNextColumn();
-            DrawDiagnosticLane(DiagnosticLane.OffGcd, rows);
-            if (rows.Any(r => r.Lane == DiagnosticLane.Unknown))
-                DrawDiagnosticLane(DiagnosticLane.Unknown, rows);
-            ImGui.Separator();
-            ImGui.TextUnformatted("階段流");
-            ImGui.TextWrapped("一般檢查 → 武器技／法術（GCD）→ 能力技（oGCD）");
-            if (rows.Length == 0) ImGui.TextDisabled("沒有實際判定，不標記通過或異常。");
-            else if (next.Report.Reason is not (XaiverDecisionReason.Accepted or XaiverDecisionReason.Training))
-                ImGui.TextWrapped($"最近阻擋：{next.Name}｜{ExplainDiagnostic(next.Report.Reason)}");
-            else
-                ImGui.TextWrapped($"最近觀測：{next.Name}｜{ExplainDiagnostic(next.Report.Reason)}");
-            ImGui.EndTable();
-        }
-        ImGui.TextDisabled("僅顯示本次開啟後最近 12 秒有紀錄的判定。技能未就緒、沒插技空間等可以是正常等待。");
     }
 
-    private static void Metric(string name, string value)
+    private static int DiagnosticColumns(int preferred, float minimumEm)
     {
-        ImGui.TextDisabled(name);
+        var minWidth = minimumEm * ImGui.GetFontSize() + 2 * ImGui.GetStyle().CellPadding.X;
+        return ImGui.GetContentRegionAvail().X >= minWidth * preferred ? preferred : 1;
+    }
+
+    private static bool BeginDiagnosticCard(string id) => ImGui.BeginTable(id, 1,
+        ImGuiTableFlags.BordersOuter | ImGuiTableFlags.SizingStretchSame);
+
+    private void DiagnosticCell()
+    {
+        ImGui.TableNextColumn();
+        ImGui.TableSetBgColor(ImGuiTableBgTarget.CellBg,
+            appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr());
+    }
+
+    private void DiagnosticMetric(string name, string value)
+    {
+        DiagnosticCell();
+        ImGui.TextUnformatted(name);
         ImGui.TextUnformatted(value);
     }
 
-    private static void DrawDiagnosticLane(DiagnosticLane lane, DiagnosticRow[] rows)
+    private void DrawDiagnosticLane(DiagnosticLane lane, DiagnosticRow[] rows)
     {
+        DiagnosticCell();
         var selected = rows.Where(r => r.Lane == lane).ToArray();
-        ImGui.Separator();
         ImGui.TextUnformatted($"{DiagnosticLaneLabel(lane)}・{selected.Length} 項");
-        if (selected.Length == 0) ImGui.TextDisabled("沒有觀測到判定");
+        ImGui.Separator();
+        if (selected.Length == 0) ImGui.TextWrapped("沒有觀測到判定");
         foreach (var row in selected)
         {
-            var accepted = row.Report.Reason == XaiverDecisionReason.Accepted;
-            var rejected = row.Report.Reason == XaiverDecisionReason.NativeRejected;
-            var color = accepted ? new Vector4(.57f, .83f, .70f, 1) : rejected ?
-                new Vector4(1, .60f, .61f, 1) : new Vector4(.86f, .74f, .51f, 1);
-            ImGui.TextColored(color, accepted ? "✓" : rejected ? "!" : "·");
-            ImGui.SameLine();
-            ImGui.TextWrapped($"{row.Name}｜{ExplainDiagnostic(row.Report.Reason)}");
-            if (!string.IsNullOrEmpty(row.Report.Detail)) ImGui.TextWrapped(row.Report.Detail);
-            if (row.Report.NativeStatus != 0) ImGui.TextDisabled($"遊戲回報 {row.Report.NativeStatus}");
+            DrawDiagnosticResult(row);
+            ImGui.Spacing();
         }
-        ImGui.Spacing();
     }
+
+    private static bool IsDiagnosticWait(XaiverDecisionReason reason) => reason is
+        XaiverDecisionReason.TargetUnavailable or XaiverDecisionReason.WaitingForCombat or XaiverDecisionReason.Recovery or
+        XaiverDecisionReason.ClientBusy or XaiverDecisionReason.AnimationLock or XaiverDecisionReason.Recast or
+        XaiverDecisionReason.NativeNotReady or XaiverDecisionReason.BurstHeldByJob or XaiverDecisionReason.InsufficientAoeTargets;
+
+    private void DrawWaitingConditions(DiagnosticRow[] rows)
+    {
+        var waits = rows.Where(r => IsDiagnosticWait(r.Report.Reason)).ToArray();
+        if (!BeginDiagnosticCard("##diagnostics-live-waits")) return;
+        try
+        {
+            DiagnosticCell();
+            ImGui.TextUnformatted($"等待條件　｜　{waits.Length} 項");
+            if (waits.Length == 0)
+                ImGui.TextWrapped("最近觀測沒有等待條件；未記錄的判定不代表已通過。");
+            const int previewCount = 6;
+            foreach (var row in waits.Take(previewCount))
+            {
+                ImGui.Separator();
+                DrawDiagnosticResult(row);
+            }
+            if (waits.Length > previewCount &&
+                ImGui.TreeNode($"其他 {waits.Length - previewCount} 項等待條件##MoreDiagnosticWaits"))
+            {
+                try
+                {
+                    foreach (var row in waits.Skip(previewCount))
+                    {
+                        ImGui.Separator();
+                        DrawDiagnosticResult(row);
+                    }
+                }
+                finally { ImGui.TreePop(); }
+            }
+        }
+        finally { ImGui.EndTable(); }
+    }
+
+    private void DrawDiagnosticResult(DiagnosticRow row)
+    {
+        var light = appearance.Look.IsLight;
+        var (label, ink) = row.Report.Reason switch
+        {
+            XaiverDecisionReason.Accepted => ("接受", light ? 0x07533Eu : 0x91E6BFu),
+            XaiverDecisionReason.NativeRejected => ("拒絕", light ? 0x802332u : 0xF5A6AFu),
+            XaiverDecisionReason.Training => ("教學", light ? 0x244F79u : 0xACD8FFu),
+            _ when IsDiagnosticWait(row.Report.Reason) => ("等待", light ? 0x693E1Au : 0xF5D393u),
+            _ => ("未送出", light ? 0x44546Au : 0xCFD8E4u),
+        };
+        ImGui.PushStyleColor(ImGuiCol.Text, XaiverColor.FromHex(ink).ToAbgr());
+        try { ImGui.TextUnformatted($"【{label}】"); }
+        finally { ImGui.PopStyleColor(); }
+        if (ImGui.CalcTextSize(row.Name).X <= ImGui.GetContentRegionAvail().X -
+            ImGui.CalcTextSize($"【{label}】").X - ImGui.GetStyle().ItemSpacing.X)
+            ImGui.SameLine();
+        ImGui.TextWrapped(row.Name);
+        ImGui.TextWrapped($"原因：{ExplainDiagnostic(row.Report.Reason)}");
+        if (!string.IsNullOrEmpty(row.Report.Detail)) ImGui.TextWrapped(row.Report.Detail);
+        if (row.Report.NativeStatus != 0) ImGui.TextWrapped($"遊戲回報：{row.Report.NativeStatus}");
+    }
+
+    private static string DiagnosticStageLabel(XaiverDecisionStage stage) => stage switch
+    {
+        XaiverDecisionStage.Activation => "啟用檢查",
+        XaiverDecisionStage.RotationGate => "循環條件",
+        XaiverDecisionStage.Candidate => "候選技能",
+        XaiverDecisionStage.Submission => "送出回報",
+        _ => "未分類",
+    };
 
     private static string DiagnosticLaneLabel(DiagnosticLane lane) => lane switch
     {
