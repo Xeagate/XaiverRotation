@@ -92,6 +92,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private XaiverBatteryHorizon batteryHorizon;
     private long nextBatteryHorizonCheck, justSpentQueenUntil;
     private int priorQueenBattery = -1;
+    private bool queenSpentInActiveBurst;
     private string nextQueenPlanNote = "";
     private long firstObservedWildfireAt;
     private int nextBatteryGain;
@@ -167,6 +168,7 @@ internal sealed class MachinistAutoRotation : IRotation
             firstObservedWildfireAt = 0;
             justSpentQueenUntil = 0;
             priorQueenBattery = -1;
+            queenSpentInActiveBurst = false;
             nextQueenPlanNote = "";
             observedRaidBuffInPull = firstRepeatWindow = holdQueenForRaidBuff = firstRepeatHardTool = false;
             nextBatteryGain = 0;
@@ -287,8 +289,11 @@ internal sealed class MachinistAutoRotation : IRotation
             openerStep = XaiverMachinistOpener.Done;
         if (!Plugin.IsTeachingProbe)
         {
-            if (XaiverBatteryPlanner.ObservedQueenSpend(priorQueenBattery, gauge.Battery,
-                    gauge.IsRobotActive, now < queenPendingUntil))
+            var observedSpend = XaiverBatteryPlanner.ObservedQueenSpend(priorQueenBattery, gauge.Battery,
+                gauge.IsRobotActive, now < queenPendingUntil);
+            queenSpentInActiveBurst = XaiverBatteryPlanner.KeepActiveWindowSpend(
+                robotWindow.Phase == XaiverBurstPhase.Active, queenSpentInActiveBurst, observedSpend);
+            if (observedSpend)
             {
                 nextBatteryHorizonCheck = 0;
                 justSpentQueenUntil = now + StatusConfirmationMilliseconds;
@@ -353,7 +358,8 @@ internal sealed class MachinistAutoRotation : IRotation
             // Keep the current raid-buff context for deploying a Queen. Once her spend
             // is observed, use the actual next cooldown for planning the refill instead.
             var refillInputs = XaiverBatteryPlanner.NextCycleInputs(input, robotAnchorRecast,
-                robotWindow.Phase == XaiverBurstPhase.Active, gauge.IsRobotActive || now < justSpentQueenUntil);
+                robotWindow.Phase == XaiverBurstPhase.Active,
+                queenSpentInActiveBurst || gauge.IsRobotActive || now < justSpentQueenUntil);
             delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(refillInputs);
             var activeBudget = robotWindow.Phase == XaiverBurstPhase.Active && !opening
                 ? Math.Max(partyBuffSeconds, robotWindow.ActiveSeconds) : 0;
