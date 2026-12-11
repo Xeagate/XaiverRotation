@@ -589,7 +589,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             {
                 var prior = get();
                 var shown = XaiverTimelineJobControls.EffectiveFlags(row, prior, toggle);
-                if (!DrawButton($"{row}-{flag}", label, shown.HasFlag(flag) != invert, !pvp && !Overridden(flag), help)) return;
+                var controlled = Overridden(flag);
+                if (!DrawButton($"{row}-{flag}", label, shown.HasFlag(flag) != invert, !pvp && !controlled, help, controlled)) return;
                 set(toggle(prior, flag));
                 if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
                 configuration.Save();
@@ -619,8 +620,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var help = row == Paladin
             ? "讓安魂祈禱／絕對統治對齊戰逃反應。關閉時，各自就緒即可使用。"
             : "60 秒爆發即將就緒時，最多等 3 秒，把可對齊的傷害插技放進爆發。";
-        if (!DrawButton($"tank60-{row}", "60對齊", shown, !pvp &&
-            !XaiverTimelineJobControls.HasOverride(row, "tank-align-60"), help)) return;
+        var controlled = XaiverTimelineJobControls.HasOverride(row, "tank-align-60");
+        if (!DrawButton($"tank60-{row}", "60對齊", shown, !pvp && !controlled, help, controlled)) return;
         configuration.SetTankAlign60For(row, !enabled);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
     }
@@ -629,7 +630,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var prior = configuration.MeleeQuickOptionsFor(row);
         var shown = Plugin.MeleeQuickOptions(row);
-        var clicked = DrawButton($"melee-{flag}", label, shown.Has(flag) != invert, !pvp && !Overridden(flag), description);
+        var controlled = Overridden(flag);
+        var clicked = DrawButton($"melee-{flag}", label, shown.Has(flag) != invert, !pvp && !controlled, description, controlled);
         if (flag == XaiverMeleeQuickOption.BossModPosition && !pvp && ImGui.IsItemClicked(ImGuiMouseButton.Right))
             Plugin.OpenBossModAiWindow();
         if (!clicked) return;
@@ -693,8 +695,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var enabledForJob = (supported & option) != 0;
         var shown = XaiverTimelineJobControls.EffectiveFlags(row, options,
             (current, selected) => XaiverJobCombatOptions.ToggleQuickOption(row, current, selected));
+        var controlled = Overridden(option);
         if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, shown, option),
-                enabledForJob && !pvp && !Overridden(option), enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。"))
+                enabledForJob && !pvp && !controlled, enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。", controlled))
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
     }
 
@@ -711,7 +714,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawSamurai(XaiverSamuraiQuickOption option, string label, string description)
     {
         var prior = configuration.SamuraiQuickOptions;
-        if (!DrawButton($"samurai-{option}", label, (Plugin.SamuraiQuickOptions & option) != 0, !pvp && !Overridden(option), description)) return;
+        var controlled = Overridden(option);
+        if (!DrawButton($"samurai-{option}", label, (Plugin.SamuraiQuickOptions & option) != 0, !pvp && !controlled, description, controlled)) return;
         configuration.SamuraiQuickOptions = XaiverSamuraiQuickPolicy.Toggle(prior, option);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
@@ -722,8 +726,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var enabled = Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, row, id));
         var shown = Array.TrueForAll(ids, id => XaiverTimelineJobControls.EffectiveSkill(row, id,
             XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, row, id)));
-        if (!DrawButton($"mch-skill-{ids[0]}", label, shown, !pvp &&
-            !XaiverTimelineJobControls.HasOverride(row, XaiverTimelineJobControls.SkillKey(ids[0])), description)) return;
+        var controlled = XaiverTimelineJobControls.HasOverride(row, XaiverTimelineJobControls.SkillKey(ids[0]));
+        if (!DrawButton($"mch-skill-{ids[0]}", label, shown, !pvp && !controlled, description, controlled)) return;
         configuration.DisabledSkillsByJob ??= new();
         foreach (var id in ids)
             XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob, row, id, !enabled);
@@ -734,14 +738,18 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawPreference(XaiverMachinistQuickOption option, string label, string description)
     {
         var prior = configuration.MachinistQuickOptions;
-        if (!DrawButton($"mch-style-{option}", label, (Plugin.MachinistQuickOptions & option) != 0, !pvp && !Overridden(option), description)) return;
+        var controlled = Overridden(option);
+        if (!DrawButton($"mch-style-{option}", label, (Plugin.MachinistQuickOptions & option) != 0, !pvp && !controlled, description, controlled)) return;
         configuration.MachinistQuickOptions = XaiverMachinistLivePolicy.Toggle(prior, option);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
 
-    private bool DrawButton(string id, string label, bool enabled, bool clickable, string description)
+    private bool DrawButton(string id, string label, bool enabled, bool clickable, string description,
+        bool timelineControlled = false)
     {
+        if (timelineControlled)
+            description += " 目前由本場時間軸套用；停止後還原。";
         ImGui.TableNextColumn();
         if (asCheckboxes)
         {
@@ -755,7 +763,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             }
             finally { ImGui.EndDisabled(); }
         }
-        var lit = clickable && enabled;
+        var lit = enabled && (clickable || timelineControlled);
         var look = appearance!.Look;
         // An off button always stays achromatic, even when the selected theme is tinted.
         var offFill = XaiverColor.FromHex(look.IsLight ? 0xC8C8C8u : 0x353535u);

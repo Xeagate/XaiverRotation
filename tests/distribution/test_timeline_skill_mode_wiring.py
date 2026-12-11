@@ -45,3 +45,7 @@ class TimelineSkillModeWiringTests(unittest.TestCase):
         self.assertIn("XaiverTimelineJobControls.EffectiveFlags(31u", host)
         self.assertNotIn(".Save(", controls)
         self.assertNotIn("Window.IsOpen", controls)
+
+        self.assertIn("XaiverTimelineJobOptionPolicy.EffectiveSkill", controls)
+        self.assertIn("EffectiveSkill(row, id", overlay)
+        self.assertIn("timelineControlled", overlay)

@@ -41,12 +41,13 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn('DrawArea("單體", single: true)', job_controls("DarkKnight"))
 
     def test_paladin_overlay_exact_three_column_order_and_per_tank_toggle(self):
-        section = OVERLAY.split("private void BuildButtons()", 1)[1].split("else if (row == Warrior)", 1)[0]
+        section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1].split("else if (row == Warrior)", 1)[0]
         labels = re.findall(r'Add(?:Option|Skills|Paladin)?\((?:[^,\n"]+, )?"([^"\n]+)"', section)
         self.assertEqual(["120爆發", "打斷", "內丹", "60對齊", "戰逃反應", "絕對統治",
                           "遠離投盾", "遠離聖靈", "AOE"], labels)
         self.assertIn("SupportsSixtySecondAlignment(row)", section)
-        self.assertIn('DrawButton($"tank60-{row}", "60對齊", enabled, !pvp, help)', OVERLAY)
+        self.assertIn('DrawButton($"tank60-{row}", "60對齊", shown, !pvp && !controlled, help, controlled)', OVERLAY)
+        self.assertIn('var shown = Plugin.TankAlign60For(row);', OVERLAY)
         self.assertIn("var align60 = Plugin.TankAlign60For(actor.ClassJob.RowId);", TANK)
         self.assertIn("var alignMagicBurst = align60 &&", TANK)
         self.assertIn('EnabledCooldown("Inner Release")', TANK)

@@ -31,13 +31,8 @@ internal static class XaiverTimelineJobControls
         var applied = Plugin.TimelinePlayback.JobOptionsFor(job);
         if (applied.Count == 0) return baseline;
         var descriptors = ForJob(job);
-        for (int i = applied.Count - 1; i >= 0; i--)
-        {
-            var change = applied[i];
-            if (descriptors.Any(d => d.Key == change.Key && d.SkillRows?.Contains(row) == true))
-                return change.Enabled;
-        }
-        return baseline;
+        return XaiverTimelineJobOptionPolicy.EffectiveSkill(applied, row, baseline,
+            (key, candidate) => descriptors.Any(d => d.Key == key && d.SkillRows?.Contains(candidate) == true));
     }
 
     internal static bool EffectiveBoolean(uint job, string key, bool baseline)
