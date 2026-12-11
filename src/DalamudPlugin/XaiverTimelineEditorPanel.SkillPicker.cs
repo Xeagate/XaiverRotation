@@ -14,7 +14,6 @@ internal sealed partial class XaiverTimelineEditorPanel
 {
     private string openerSkillSearch = "";
 
-    private uint timelineHintJob;
     private string timelineSkillSearch = "";
 
     private uint DrawTimelineSkillJob()
@@ -22,15 +21,9 @@ internal sealed partial class XaiverTimelineEditorPanel
         var meta = draft.Root["Meta"] as JsonObject;
         var scoped = uint.TryParse(Text(meta, "JobId"), out var job) && XaiverRoleLab.Find(job).Row != 0;
         if (scoped) return job;
-        job = timelineHintJob != 0 ? timelineHintJob : Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         var role = XaiverRoleLab.Find(job);
-        if (ImGui.BeginCombo("行為組技能職業", role.Row == 0 ? "選擇 PvE 職業" : UiZhTw.Label(role.Code)))
-        {
-            foreach (var option in XaiverRoleLab.Jobs)
-                if (ImGui.Selectable($"{UiZhTw.Label(option.Code)}##TimelineSkillJob{option.Row}", option.Row == job))
-                    timelineHintJob = job = option.Row;
-            ImGui.EndCombo();
-        }
+        if (role.Row != 0) ImGui.TextDisabled($"目前職業：{UiZhTw.Label(role.Code)}");
         return job;
     }
 
@@ -39,7 +32,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         var role = XaiverRoleLab.Find(job);
         if (role.Row == 0)
         {
-            ImGui.TextDisabled("先選擇職業，就能加入技能。");
+            ImGui.TextDisabled("登入並切換至戰鬥職業即可加入技能。");
             return null;
         }
         if (!ImGui.BeginCombo(widget, preview, ImGuiComboFlags.HeightLarge)) return null;
@@ -121,7 +114,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         finally { ImGui.EndCombo(); }
     }
 
-    private static XaiverSkillPanel.Skill? DrawOpenerSkillGrid(XaiverSkillPanel.Skill[] candidates, uint current,
+    internal static XaiverSkillPanel.Skill? DrawOpenerSkillGrid(XaiverSkillPanel.Skill[] candidates, uint current,
         string key, XaiverOpenerSkillSlot? slot)
     {
         const float tileSize = 36f;

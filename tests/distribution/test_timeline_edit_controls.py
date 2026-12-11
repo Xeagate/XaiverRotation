@@ -1,0 +1,46 @@
+import re
+import unittest
+from pathlib import Path
+
+PLUGIN = Path(__file__).resolve().parents[2] / "src" / "DalamudPlugin"
+
+
+class TimelineEditControls(unittest.TestCase):
+    def test_both_editors_share_floating_window_option_grid_without_a_job_dropdown(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
+        action = (PLUGIN / "ActionTimelineWindow.cs").read_text()
+        picker = (PLUGIN / "XaiverTimelineEditorPanel.SkillPicker.cs").read_text()
+        grid = (PLUGIN / "XaiverTimelineJobControls.cs").read_text()
+        for source in (editor, action):
+            self.assertIn("XaiverTimelineJobControls.DrawOptionGrid", source)
+            self.assertIn('RadioButton("單一選項"', source)
+            self.assertIn('RadioButton("批次選項"', source)
+            self.assertNotIn('BeginCombo("套用職業"', source)
+        self.assertIn("LocalPlayer?.ClassJob.RowId", picker)
+        self.assertNotIn("TimelineSkillJob{", picker)
+        self.assertIn("XaiverTimelineEditorPanel.DrawOpenerSkillGrid", action)
+        self.assertIn("batch ? XaiverJobCombatControls.Columns : 1", grid)
+        self.assertIn('value switch { null => true, true => false, _ => null }', grid)
+
+    def test_local_delete_popup_still_requires_confirmation(self):
+        action = (PLUGIN / "ActionTimelineWindow.cs").read_text()
+        popup = action.split("private void DrawRecentDeleteDialog()", 1)[1].split("private bool RunPreflight", 1)[0]
+        self.assertIn("ImGui.BeginPopup(", popup)
+        self.assertNotIn("BeginPopupModal", popup)
+        self.assertLess(popup.index('ImGui.Button(origin is null ? "確認移除"'), popup.index("DeleteIfUnchanged()"))
+        self.assertIn('ImGui.Button("取消")', popup)
+
+    def test_text_on_tab_and_option_surfaces_has_at_least_four_point_five_contrast(self):
+        ui = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
+        grid = (PLUGIN / "XaiverTimelineJobControls.cs").read_text()
+        tabs = ui.split("private static bool BeginReadableEditorTab", 1)[1].split("ImGuiCol.Text", 1)[0]
+        tile = "\n".join(line for line in grid.splitlines() if "var fill =" in line or "var hover =" in line)
+
+        def linear(c):
+            c /= 255
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+        for rgb in re.findall(r"0x([0-9A-F]{6})u", tabs + tile):
+            lum = sum(weight * linear(int(rgb[i:i+2], 16))
+                      for i, weight in ((0, .2126), (2, .7152), (4, .0722)))
+            self.assertGreaterEqual(1.05 / (lum + .05), 4.5, rgb)

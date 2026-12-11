@@ -198,11 +198,32 @@ internal sealed partial class XaiverTimelineEditorPanel
             selectedTab = "";
             foreach (var tab in Tabs)
             {
-                if (!ImGui.BeginTabItem(tab, requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) continue;
+                if (!BeginReadableEditorTab(tab, requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) continue;
                 try { DrawTab(tab, dialogs); } finally { ImGui.EndTabItem(); }
             }
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private static bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Tab, XaiverColor.FromHex(0x26313Bu).ToAbgr());
+        ImGui.PushStyleColor(ImGuiCol.TabHovered, XaiverColor.FromHex(0x345266u).ToAbgr());
+        ImGui.PushStyleColor(ImGuiCol.TabActive, XaiverColor.FromHex(0x176B57u).ToAbgr());
+        ImGui.PushStyleColor(ImGuiCol.Text, XaiverColor.White.ToAbgr());
+        try
+        {
+            var selected = ImGui.BeginTabItem(tab, flags);
+            if (selected)
+            {
+                var min = ImGui.GetItemRectMin();
+                var max = ImGui.GetItemRectMax();
+                ImGui.GetWindowDrawList().AddRectFilled(new Vector2(min.X + 4, max.Y - 3),
+                    new Vector2(max.X - 4, max.Y - 1), XaiverColor.FromHex(0x9EF4CBu).ToAbgr());
+            }
+            return selected;
+        }
+        finally { ImGui.PopStyleColor(4); }
     }
 
     private void DrawDocumentToolbar(FileDialogManager dialogs, string? loadedSource)
@@ -1038,70 +1059,68 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
     }
 
-    private static readonly uint[] TimelineOptionJobs =
-        [19, 21, 32, 37, 24, 28, 33, 40, 20, 22, 30, 34, 39, 41, 23, 31, 38, 25, 27, 35, 42];
+    private bool timelineOptionBatch;
 
     private void DrawTimelineJobOptions(JsonObject action, uint defaultJob)
     {
-        uint.TryParse(Text(action, "JobId"), out var job);
-        var selectedRole = XaiverRoleLab.Find(job);
-        if (ImGui.BeginCombo("套用職業", job == 0 ? "請選擇職業" : UiZhTw.Label(selectedRole.Code ?? "")))
+        uint.TryParse(Text(action, "JobId"), out var savedJob);
+        var job = savedJob == 0 ? defaultJob : savedJob;
+        var role = XaiverRoleLab.Find(job);
+        if (role.Row == 0)
         {
-            foreach (var row in TimelineOptionJobs)
-            {
-                var role = XaiverRoleLab.Find(row);
-                if (!ImGui.Selectable(UiZhTw.Label(role.Code ?? "") + $"##TimelineOptionJob{row}", row == job)) continue;
-                if (row == job) continue;
-                action["JobId"] = row;
-                action["Options"] = new JsonArray();
-                job = row;
-                Changed();
-            }
-            ImGui.EndCombo();
+            ImGui.TextDisabled("登入並切換至戰鬥職業即可設定。");
+            return;
         }
-        if (job == 0 && defaultJob != 0 && System.Array.IndexOf(TimelineOptionJobs, defaultJob) >= 0 &&
-            ImGui.Button("採用目前編輯職業"))
-        {
-            action["JobId"] = job = defaultJob;
-            Changed();
-        }
-        if (job == 0) return;
-        ImGui.TextDisabled("勾選一個或多個要變更的選項，再設定開或關；沒有勾選的選項不改動。");
+        ImGui.TextDisabled($"套用職業：{UiZhTw.Label(role.Code)}");
         var optionList = action["Options"] as JsonArray;
-        foreach (var descriptor in XaiverTimelineJobControls.ForJob(job).DistinctBy(d => d.Key))
+        bool batch = timelineOptionBatch || optionList is { Count: > 1 };
+        if (ImGui.RadioButton("單一選項", !batch))
         {
-            ImGui.PushID(descriptor.Key);
+            timelineOptionBatch = false;
+            if (optionList is { Count: > 1 })
+                ImGui.OpenPopup("保留一項##TimelineSingleOption");
+        }
+        ImGui.SameLine();
+        if (ImGui.RadioButton("批次選項", batch)) timelineOptionBatch = batch = true;
+        if (ImGui.BeginPopup("保留一項##TimelineSingleOption"))
+        {
             try
             {
-                var existing = optionList?.OfType<JsonObject>().FirstOrDefault(x => Text(x, "Key") == descriptor.Key);
-                bool change = existing is not null;
-                ImGui.BeginDisabled(!change && optionList is { Count: >= 24 });
-                try
+                ImGui.TextUnformatted("請選擇唯一要保留的選項；其他選項不再變更。");
+                foreach (var row in optionList?.OfType<JsonObject>().ToArray() ?? [])
                 {
-                    if (ImGui.Checkbox(descriptor.Label, ref change))
-                    {
-                        if (!change) { if (existing is not null) optionList!.Remove(existing); existing = null; }
-                        else
-                        {
-                            if (optionList is null) action["Options"] = optionList = new JsonArray();
-                            existing = new JsonObject { ["Key"] = descriptor.Key, ["Enabled"] = true };
-                            optionList.Add(existing);
-                        }
-                        Changed();
-                    }
-                }
-                finally { ImGui.EndDisabled(); }
-                if (existing is not null)
-                {
-                    ImGui.SameLine();
-                    var enabled = XaiverTimelineDraft.Flag(existing, "Enabled");
-                    if (ImGui.RadioButton("開", enabled) && !enabled) { existing["Enabled"] = true; Changed(); }
-                    ImGui.SameLine();
-                    if (ImGui.RadioButton("關", !enabled) && enabled) { existing["Enabled"] = false; Changed(); }
+                    var key = Text(row, "Key");
+                    var name = XaiverTimelineJobControls.ForJob(job).FirstOrDefault(d => d.Key == key)?.Label ?? key;
+                    if (!ImGui.Selectable(name + "##KeepTimelineOption" + key)) continue;
+                    action["Options"] = optionList = new JsonArray(row.DeepClone());
+                    batch = false;
+                    Changed();
+                    ImGui.CloseCurrentPopup();
+                    break;
                 }
             }
-            finally { ImGui.PopID(); }
+            finally { ImGui.EndPopup(); }
         }
+        ImGui.TextDisabled("點選切換：不變更 → 開 → 關。未設定的選項保持原樣。");
+        JsonObject? Find(string key) => optionList?.OfType<JsonObject>().FirstOrDefault(x => Text(x, "Key") == key);
+        XaiverTimelineJobControls.DrawOptionGrid(job, batch, key => Find(key) is { } item
+            ? XaiverTimelineDraft.Flag(item, "Enabled") : null, (key, value) =>
+        {
+            var existing = Find(key);
+            if (value is null)
+            {
+                if (existing is not null) optionList!.Remove(existing);
+            }
+            else if (existing is not null) existing["Enabled"] = value.Value;
+            else
+            {
+                if (batch && optionList is { Count: >= 24 }) return;
+                if (optionList is null || !batch) action["Options"] = optionList = new JsonArray();
+                optionList.Add(new JsonObject { ["Key"] = key, ["Enabled"] = value.Value });
+            }
+            action["JobId"] = job;
+            Changed();
+        });
     }
 
     private void DrawOpener(uint fixedJob = 0)

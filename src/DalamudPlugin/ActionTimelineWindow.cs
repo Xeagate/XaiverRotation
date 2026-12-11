@@ -39,6 +39,9 @@ internal sealed class ActionTimelineWindow : Window
     private Guid? pendingRecentDelete;
     private string recentDeleteError = "";
     private int raidTrigger, raidActionMode, raidSkillRow;
+    private uint raidDraftJob;
+    private bool raidOptionBatch;
+    private string raidSkillSearch = "";
     private readonly Dictionary<string, bool> raidOptionDraft = new(StringComparer.Ordinal);
     internal XaiverTimelineEditorWindow EditorWindow { get; }
 
@@ -264,45 +267,62 @@ internal sealed class ActionTimelineWindow : Window
                 ImGui.TextDisabled("請先登入並切換到要設定的戰鬥職業。");
                 return;
             }
-            ImGui.TextDisabled($"這筆節點適用：{UiZhTw.Label(XaiverRoleLab.Find(job).Code ?? "")}");
+            if (raidDraftJob != job)
+            {
+                raidDraftJob = job;
+                raidSkillRow = 0;
+                raidSkillSearch = "";
+                raidOptionDraft.Clear();
+            }
+            var role = XaiverRoleLab.Find(job);
+            ImGui.TextDisabled($"套用職業：{UiZhTw.Label(role.Code ?? "")}");
             ImGui.InputInt("觸發的首領讀條技能 ID", ref raidTrigger);
             ImGui.Combo("動作", ref raidActionMode, new[] { "加入佇列", "強制使用", "戰技選項（單一／批次）" }, 3);
-            var selected = raidSkillRow > 0 ? $"技能 #{raidSkillRow}" : "請選擇職業技能";
-            if (raidActionMode is 0 or 1 && ImGui.BeginCombo("要送出的技能", selected))
+            if (raidActionMode is 0 or 1)
             {
-                foreach (var action in XaiverLocalActionRows.KnownPveRows())
+                var selected = raidSkillRow > 0 && Plugin.DataManager.GetExcelSheet<GameAction>()
+                    .TryGetRow((uint)raidSkillRow, out var selectedRow)
+                    ? XaiverLocalActionRows.DisplayName(selectedRow) : "點選技能圖示";
+                if (ImGui.BeginCombo("要送出的技能", selected, ImGuiComboFlags.HeightLarge))
                 {
-                    if (!XaiverTimelineExecutor.CanBindLiveRaidAction(action, job)) continue;
-                    if (ImGui.Selectable(XaiverLocalActionRows.DisplayName(action) + $"##RaidSkill{action.RowId}",
-                        raidSkillRow == (int)action.RowId))
-                        raidSkillRow = (int)action.RowId;
+                    try
+                    {
+                        ImGui.InputTextWithHint("##RaidSkillSearch", "可依技能名稱或 ID 篩選", ref raidSkillSearch, 96);
+                        var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+                        var level = XaiverUltimateTimelines.DutyLevel(plan.Territory);
+                        var actions = XaiverSkillPanel.GetSkills(role).Where(skill => sheet.TryGetRow(skill.Id, out var row) &&
+                            XaiverTimelineExecutor.CanBindLiveRaidAction(row, job) && (level == 0 || row.ClassJobLevel <= level)).ToArray();
+                        if (XaiverTimelineEditorPanel.DrawOpenerSkillGrid(actions, (uint)raidSkillRow,
+                                UiZhTw.SearchKey(raidSkillSearch), slot: null) is { } skill)
+                        {
+                            raidSkillRow = (int)skill.Id;
+                            ImGui.CloseCurrentPopup();
+                        }
+                    }
+                    finally { ImGui.EndCombo(); }
                 }
-                ImGui.EndCombo();
             }
             if (raidActionMode == 2)
             {
-                foreach (var option in XaiverTimelineJobControls.ForJob(job).DistinctBy(x => x.Key))
+                if (ImGui.RadioButton("單一選項", !raidOptionBatch) && raidOptionBatch)
                 {
-                    ImGui.PushID(option.Key);
-                    try
-                    {
-                        bool chosen = raidOptionDraft.ContainsKey(option.Key);
-                        if (ImGui.Checkbox(option.Label, ref chosen))
-                        {
-                            if (chosen) raidOptionDraft[option.Key] = true;
-                            else raidOptionDraft.Remove(option.Key);
-                        }
-                        if (chosen)
-                        {
-                            var on = raidOptionDraft[option.Key];
-                            ImGui.SameLine();
-                            if (ImGui.RadioButton("開", on)) raidOptionDraft[option.Key] = true;
-                            ImGui.SameLine();
-                            if (ImGui.RadioButton("關", !on)) raidOptionDraft[option.Key] = false;
-                        }
-                    }
-                    finally { ImGui.PopID(); }
+                    raidOptionBatch = false;
+                    if (raidOptionDraft.Count > 1) raidOptionDraft.Clear();
                 }
+                ImGui.SameLine();
+                if (ImGui.RadioButton("批次選項", raidOptionBatch)) raidOptionBatch = true;
+                ImGui.TextDisabled("點選切換：不變更 → 開 → 關。未設定的選項保持原樣。");
+                XaiverTimelineJobControls.DrawOptionGrid(job, raidOptionBatch,
+                    key => raidOptionDraft.TryGetValue(key, out var value) ? value : null, (key, value) =>
+                    {
+                        if (value is null) raidOptionDraft.Remove(key);
+                        else
+                        {
+                            if (!raidOptionBatch) raidOptionDraft.Clear();
+                            if (raidOptionDraft.Count < 24 || raidOptionDraft.ContainsKey(key))
+                                raidOptionDraft[key] = value.Value;
+                        }
+                    });
             }
             var valid = raidTrigger > 0 && plan.RaidBindings.Count < 64 && (raidActionMode == 2
                 ? raidOptionDraft.Count is > 0 and <= 24 : raidSkillRow > 0);
@@ -429,7 +449,12 @@ internal sealed class ActionTimelineWindow : Window
 
     private void DrawRecentDeleteDialog()
     {
-        if (!ImGui.BeginPopupModal("從本次清單刪除？##XaiverRecentDelete", ImGuiWindowFlags.AlwaysAutoResize)) return;
+        if (pendingRecentDelete is null) return;
+        if (!ImGui.BeginPopup("從本次清單刪除？##XaiverRecentDelete", ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            pendingRecentDelete = null; // Outside click / Escape cancels the request.
+            return;
+        }
         try
         {
             var index = recentPlans.FindIndex(row => row.Id == pendingRecentDelete);
@@ -440,6 +465,7 @@ internal sealed class ActionTimelineWindow : Window
                 return;
             }
             var (_, plan, _, origin) = recentPlans[index];
+            ImGui.TextUnformatted("從本次清單刪除？");
             ImGui.TextUnformatted($"時間軸：{plan.Title}");
             if (origin is not null)
             {
