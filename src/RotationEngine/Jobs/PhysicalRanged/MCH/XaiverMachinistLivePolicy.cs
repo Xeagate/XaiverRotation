@@ -167,7 +167,7 @@ public static class XaiverMachinistLivePolicy
         if (observedRaidBuff >= 7) return false;
         // Ready is not Active: if party buffs were seen earlier in this pull,
         // do not release Queen just because Wildfire's cooldown reached zero.
-        if (raidBuffWasSeen && window.Phase == XaiverBurstPhase.Ready) return true;
+        if (window.Phase == XaiverBurstPhase.Ready) return raidBuffWasSeen;
         if (imminentOvercap) return false;
         if (window.IsPreparing) return true;
         // Allow up to four seconds after confirmed personal Wildfire for late party buffs.
@@ -431,6 +431,15 @@ public static class XaiverMachinistLivePolicy
         observedWildfireSeconds is > 0 and <= 10.5f &&
         float.IsFinite(gcdSeconds) && gcdSeconds is >= 1.9f and <= 3.5f &&
         procSeconds > observedWildfireSeconds + gcdSeconds + .85f;
+
+    // Hold the visible damage GCD only briefly when a party buff was seen on this pull.
+    // Do not hold a proc near expiry or make a solo pull wait for buffs it does not have.
+    public static bool WaitForPartyBuffBeforeFullMetal(XaiverBurstForecast wildfire,
+        bool raidBuffWasSeen, float observedBuffSeconds, float procSeconds) =>
+        raidBuffWasSeen && float.IsFinite(observedBuffSeconds) && observedBuffSeconds <= 0 &&
+        float.IsFinite(procSeconds) && procSeconds > 5f &&
+        (wildfire.Phase == XaiverBurstPhase.Ready ||
+            wildfire.Phase == XaiverBurstPhase.Active && wildfire.ActiveSeconds > 7.5f);
 
     public static bool MayUseFullMetalInWindow(XaiverBurstForecast wildfire, float fullMetalSeconds,
         float nativeWildfireSeconds, bool canPair)
