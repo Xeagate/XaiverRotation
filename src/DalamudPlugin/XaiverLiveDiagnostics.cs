@@ -19,11 +19,11 @@ internal static class XaiverLiveDiagnostics
         string detail = "", uint row = 0, uint nativeStatus = 0) =>
         Recent.Record(new(job, stage, reason, row, nativeStatus, detail, Environment.TickCount64));
 
-    internal static void Candidate(XaiverDecisionReason reason, uint row, uint nativeStatus = 0)
+    internal static void Candidate(XaiverDecisionReason reason, uint row, uint nativeStatus = 0, string detail = "")
     {
         if (currentJob == 0 || candidateSamples <= 0 || row == 0) return;
         candidateSamples--;
-        Record(currentJob, XaiverDecisionStage.Candidate, reason, row: row, nativeStatus: nativeStatus);
+        Record(currentJob, XaiverDecisionStage.Candidate, reason, detail, row: row, nativeStatus: nativeStatus);
     }
 
     internal static uint Readiness(uint initialNativeStatus, uint row)
