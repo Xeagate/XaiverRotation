@@ -113,7 +113,7 @@ internal sealed class XaiverGameStatusPanel
         var gap = MathF.Max(8f, ImGui.GetStyle().ItemSpacing.X);
         var inline = labelWidth + valueWidth + gap * 2 <= available;
         ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
-        try { ImGui.TextUnformatted(label); }
+        try { ImGui.TextWrapped(label); }
         finally { ImGui.PopStyleColor(); }
         if (inline)
         {
