@@ -812,14 +812,14 @@ public sealed class Plugin : IDalamudPlugin
                         preserveTimelinePlayback: true);
             }
             else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&
-                TimelinePlayback.MayObserveUcobCutscene)
+                (TimelinePlayback.MayObserveUcobCutscene || TimelinePlayback.MayObserveTeaCutscene))
             {
-                // The UCoB observer is read-only; the generic skill sender is still stopped.
+                // The raid observation is read-only; the generic skill sender is still stopped.
                 try { XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead,
                     ucobCutscene: true); }
                 catch (System.Exception ex)
                 {
-                    TimelinePlayback.Stop("絕巴哈過場觀察失敗，已停止規劃。");
+                    TimelinePlayback.Stop("絕本過場觀察失敗，已停止規劃。");
                     XaiverTimelineObservation.ResetCastSamples();
                     Log.Error(ex, "UCoB cutscene observation stopped.");
                 }

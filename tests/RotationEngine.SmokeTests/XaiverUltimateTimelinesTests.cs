@@ -6,6 +6,9 @@ internal static class XaiverUltimateTimelinesTests
     internal static void Run()
     {
         TestUcobRaidObserver();
+        TestUwuRaidObserver();
+        TestTeaRaidObserver();
+        TestObservedRaidIsolationAcrossVariants();
         var raids = XaiverUltimateTimelines.Encounters;
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
         if (!raids.Select(x => x.Territory).SequenceEqual(expected))
@@ -324,5 +327,126 @@ internal static class XaiverUltimateTimelinesTests
         timeline.ObserveUcobRaid([A(13, baha, cast: 9964, onset: 8000)], false, false);
         if (timeline.Recent.Count != 0 || Hits(9964) != 0 || timeline.HudOverride.HasValue)
             throw new Exception("An old Golden event leaked into the next pull.");
+    }
+    private static void TestTeaRaidObserver()
+    {
+        const uint liquid = XaiverTeaRaidPreview.LivingLiquid, hand = XaiverTeaRaidPreview.LiquidHand,
+            bj = XaiverTeaRaidPreview.BruteJustice, cc = XaiverTeaRaidPreview.CruiseChaser,
+            prime = XaiverTeaRaidPreview.AlexanderPrime, perfect = XaiverTeaRaidPreview.PerfectAlexander;
+        static XaiverTeaActor A(ulong id, uint oid, bool target = true, uint hp = 100,
+            bool dead = false, uint cast = 0, long onset = -1)
+            => new(id, oid, target, dead, hp, 100, cast != 0, cast, onset);
+        var observer = new XaiverTeaRaidPreview();
+        void Must(bool ok, string name) { if (!ok) throw new Exception("TEA: " + name); }
+        IReadOnlyList<XaiverTeaSignal> F(int time, params XaiverTeaActor[] a) => observer.Observe(time, a);
+        Must(F(0, A(1, liquid, false, cast: 18470, onset: 0)).Count == 0 && observer.Phase == 0,
+            "No phase or cast from an untargetable start.");
+        Must(F(100, A(1, liquid, cast: 18470, onset: 100)).Any(x => x.Action == 18470),
+            "Witnessed TC opening boss cast");
+        Must(F(200, A(1, liquid, cast: 18470, onset: 120), A(2, hand, cast: 18477, onset: 190))
+            .Select(x => x.Action).SequenceEqual(new uint[] { 18477 }), "Dedup and correct Hand actor");
+        Must(F(300, A(3, bj), A(4, cc)).Count == 0 && observer.Phase == 1, "Absence is not death");
+        Must(F(400, A(1, liquid, false, 0, true), A(3, bj), A(4, cc, false)).Count == 0 &&
+            observer.MayObserveIntermission, "One selectable boss is insufficient");
+        F(500, A(3, bj), A(4, cc));
+        Must(observer.Phase == 2 &&
+            F(600, A(3, bj, cast: 18494, onset: 600), A(4, cc, cast: 18882, onset: 600)).Count == 2,
+            "Each P2 boss independently supplies its own cast");
+        Must(F(700, A(3, bj, false), A(4, cc, false), A(5, prime)).Count == 0 && observer.Phase == 2,
+            "Preplaced full-HP actors do not establish a transition");
+        Must(F(800, A(3, bj, false, 1), A(4, cc, false, 1), A(5, prime, false, cast: 18522, onset: 800))
+            .Any(x => x.Action == 18522) && observer.Phase == 2, "Stasis is not a targetability signal");
+        F(900, A(5, prime));
+        Must(observer.Phase == 3 &&
+            F(1100, A(5, prime, false, 1, cast: 19029, onset: 1100), A(6, perfect)).Single().Action == 19029,
+            "Prime at 1 HP while casting does not enter P4");
+        Must(F(1300, A(5, prime, false, 1), A(6, perfect), A(7, perfect)).Count == 0 && observer.Phase == 3,
+            "Ambiguous P4 actors fail closed");
+        F(1400, A(5, prime, false, 1), A(6, perfect));
+        Must(observer.Phase == 4 && F(1600, A(7, perfect, cast: 18557, onset: 1600)).Count == 0,
+            "Only the locked Perfect Alexander emits P4 cues");
+        Must(observer.Observe(1800, [A(6, perfect, cast: 18557, onset: 1800)], suppressCues: true).Count == 0 &&
+            F(1900, A(6, perfect, cast: 18557, onset: 1800)).Count == 0, "Death and revival cannot replay an old cue");
+        Must(F(2100, A(6, perfect, cast: 18555, onset: 2100)).Single().Action == 18555, "Fresh P4 cue");
+        observer.Reset();
+        Must(F(0, A(6, perfect, cast: 18555, onset: 0)).Count == 0 && observer.Phase == 0,
+            "Reset clears the encounter and cast anchors");
+    }
+
+    private static void TestUwuRaidObserver()
+    {
+        var plan = XaiverTimelinePlan.Parse(XaiverTimelinePlan.UwuRaidPreviewSource());
+        if (!plan.IsUwuRaidPreview || plan.IsUcobRaidPreview || plan.ExecutesOpener ||
+            plan.Preview.Any(c => !c.Label.StartsWith("參考｜")) || plan.Territory != 777)
+            throw new Exception("UWU preview must be map-limited and reference-only at the cue-list level.");
+        var playback = new XaiverTimelinePlayback();
+        playback.Load(plan);
+        if (playback.Arm(new(1, 19, 733), false) || !playback.Arm(new(1, 19, 777), false, useLiveSkills: true))
+            throw new Exception("UWU preview may only arm in its own duty.");
+        playback.Observe(new(1, 19, 777), true, 100);
+        playback.Process();
+        if (playback.Recent.Count != 0 || playback.NextLiveSkill() is not null)
+            throw new Exception("Reference rows and native skills may not run in the observation preview.");
+        playback.ObserveUwuRaid([new(10, XaiverUwuRaidPreview.Garuda, true, false, 100, 11091, 0)]);
+        if (playback.Recent.All(c => c.Label != "螺旋氣流"))
+            throw new Exception("Real actor/cast pair should reach playback.");
+        playback.Stop("團滅");
+        if (playback.InProgress || playback.Recent.Count != 0)
+            throw new Exception("A stopped UWU observation must clear its pull evidence.");
+
+        var watch = new XaiverUwuRaidPreview();
+        XaiverUwuActor a(ulong id, uint oid, uint action, long time, bool select = true) => new(id, oid, select, false, 100, action, time);
+        watch.Observe(100, [a(1, XaiverUwuRaidPreview.Garuda, 11091, 100)], false);
+        if (watch.Observe(150, [a(1, XaiverUwuRaidPreview.Garuda, 11091, 102)], false).Count != 0)
+            throw new Exception("Read polling must not replay the same cast.");
+        watch.Observe(200, [a(2, XaiverUwuRaidPreview.Ifrit, 11102, 200)], false);
+        watch.Observe(300, [a(3, XaiverUwuRaidPreview.Titan, 11517, 300, false)], false);
+        if (watch.Phase != 3 || watch.MayHoldIntermission ||
+            watch.Observe(400, [a(4, XaiverUwuRaidPreview.Ultima, 11147, 400, false)], false).Count != 0)
+            throw new Exception("A cast or FFLogs phase cannot by itself establish Titan departure.");
+        watch.Observe(500, [new(3, XaiverUwuRaidPreview.Titan, false, false, 1)], false);
+        if (!watch.MayHoldIntermission || watch.Observe(550,
+            [a(4, 0x233C, 11509, 550), a(5, 0x221C, 11123, 550)], false).Count != 0)
+            throw new Exception("Instant effects are not timed cast triggers and cannot prove targetability.");
+        var intro = watch.Observe(600, [a(4, XaiverUwuRaidPreview.Ultima, 11147, 600, false)], false);
+        if (intro.All(x => x.Action != 11147) || intro.Any(x => x.Label.Contains("可選取")))
+            throw new Exception("Ultima cast alert must not assert targetability.");
+        if (watch.Observe(700, [a(4, XaiverUwuRaidPreview.Ultima, 0, 700)], false).All(x => !x.Label.Contains("可選取")))
+            throw new Exception("An explicit observation of the same Ultima instance should unlock the P4 targetable cue.");
+        uint[] expected = [11143, 11126, 11596, 11597, 11147, 11144];
+        var actual = expected.SelectMany((id, index) => watch.Observe(1000 + index * 100,
+            [a(4, XaiverUwuRaidPreview.Ultima, id, 1000 + index * 100)], false)).Select(x => x.Action);
+        if (!actual.SequenceEqual(expected))
+            throw new Exception("The witnessed representative later-weapon casts must retain order.");
+        if (watch.Observe(1800, [a(9, XaiverUwuRaidPreview.Garuda, 11093, 1800)], true).Count != 0 ||
+            watch.Observe(1850, [a(9, XaiverUwuRaidPreview.Garuda, 11093, 1800)], false).Count != 0)
+            throw new Exception("Death suppresses a cue without allowing it to replay later.");
+        watch.Reset();
+        if (watch.Phase != 0 || watch.Observe(2000, [a(4, XaiverUwuRaidPreview.Ultima, 11147, 2000)], false).Count != 0)
+            throw new Exception("Old-pull actors cannot open a newly armed timeline.");
+    }
+    private static void TestObservedRaidIsolationAcrossVariants()
+    {
+        (string Source, uint Territory)[] variants =
+        [
+            (XaiverTimelinePlan.UcobRaidPreviewSource(), XaiverUcobRaidPreview.Territory),
+            (XaiverTimelinePlan.UwuRaidPreviewSource(), XaiverUwuRaidPreview.Territory),
+            (XaiverTimelinePlan.TeaRaidPreviewSource(), XaiverTeaRaidPreview.Territory),
+        ];
+        foreach (var (source, territory) in variants)
+        {
+            var plan = XaiverTimelinePlan.Parse(source);
+            var pb = new XaiverTimelinePlayback();
+            pb.Load(plan);
+            if (!plan.IsObservedRaidPreview || !plan.CanArm || plan.Territory != territory ||
+                plan.Evaluate(30_000, []).Count != 0 || !pb.Arm(new(7, 31, territory), false,
+                    useHudSettings: true, useLiveSkills: true, useJobOptions: true))
+                throw new Exception($"Observed raid {territory} did not preserve explicit map and observation scope.");
+            pb.Observe(new(7, 31, territory), true, 1000);
+            pb.Process();
+            if (pb.JobOptionsFor(31).Count != 0 || pb.NextLiveSkill().HasValue || pb.HudOverride.HasValue ||
+                pb.Recent.Count != 0 || !pb.InProgress)
+                throw new Exception($"Observed raid {territory} exposed unsupported nominal cues/actions.");
+        }
     }
 }
