@@ -37,12 +37,13 @@ public sealed class XaiverTimelinePlan
     private XaiverTimelinePlan(string title, string format, uint job, uint territory, Node? root,
         Segment[] segments, List<string> warnings, List<XaiverCountdownNote> countdown,
         List<XaiverOpenerAction> actions, bool referenceOnly, bool ucobRaidPreview = false,
-        IReadOnlyList<XaiverTimelineCue>? referencePreview = null, bool uwuRaidPreview = false, bool teaRaidPreview = false)
+        IReadOnlyList<XaiverTimelineCue>? referencePreview = null, bool uwuRaidPreview = false, bool teaRaidPreview = false, bool dsrRaidPreview = false)
     {
         Title = title; Format = format; Job = job; Territory = territory; ReferenceOnly = referenceOnly;
         IsUcobRaidPreview = ucobRaidPreview;
         IsUwuRaidPreview = uwuRaidPreview;
         IsTeaRaidPreview = teaRaidPreview;
+        IsDsrRaidPreview = dsrRaidPreview;
         this.root = root; this.segments = segments;
         Warnings = warnings.AsReadOnly();
         Countdown = System.Array.AsReadOnly(countdown.OrderByDescending(x => x.RemainingMs).ToArray());
@@ -99,7 +100,8 @@ public sealed class XaiverTimelinePlan
     public bool IsUcobRaidPreview { get; }
     public bool IsUwuRaidPreview { get; }
     public bool IsTeaRaidPreview { get; }
-    public bool IsObservedRaidPreview => IsUcobRaidPreview || IsUwuRaidPreview || IsTeaRaidPreview;
+    public bool IsDsrRaidPreview { get; }
+    public bool IsObservedRaidPreview => IsUcobRaidPreview || IsUwuRaidPreview || IsTeaRaidPreview || IsDsrRaidPreview;
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
@@ -124,6 +126,12 @@ public sealed class XaiverTimelinePlan
     {
         Meta = new { TerritoryId = XaiverTeaRaidPreview.Territory },
         xaiverRaidPreview = XaiverTeaRaidPreview.Kind,
+    });
+
+    public static string DsrRaidPreviewSource() => JsonSerializer.Serialize(new
+    {
+        Meta = new { TerritoryId = XaiverDsrRaidPreview.Territory },
+        xaiverRaidPreview = XaiverDsrRaidPreview.Kind,
     });
 
     public static XaiverTimelinePlan Parse(string text)
@@ -195,6 +203,18 @@ public sealed class XaiverTimelinePlan
                         "未接瞬發、台詞及效果；本觀察不會送出技能。"], [], [], false,
                     referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
                     teaRaidPreview: true);
+            }
+            if (Text(Field(top, "xaiverRaidPreview")) == XaiverDsrRaidPreview.Kind)
+            {
+                if (territory != XaiverDsrRaidPreview.Territory || job != 0)
+                    throw new FormatException("絕龍詩實戰觀察僅限區域 968，不指定職業。");
+                var source = XaiverUltimateTimelines.Encounters.Single(e => e.Territory == XaiverDsrRaidPreview.Territory);
+                var reference = XaiverUltimateTimelines.CreateFullDraft(source).Validate();
+                return new XaiverTimelinePlan("絕 龍詩戰爭｜P1–P7 讀條觀察測試", "實戰唯讀觀察", 0, territory,
+                    null, [], ["以繁中服門神場及檢查點通關場比對部分讀條，時間戳不作為實戰觸發。",
+                        "不驗可選取、救援分支、瞬發效果及狂暴結算。僅提示，不執行技能或切換設定。"],
+                    [], [], false, referencePreview: reference.Preview.Select(c => c with
+                    { Label = $"參考｜{c.Label}" }).ToArray(), dsrRaidPreview: true);
             }
             var p = new Reader();
             var anchors = Field(top, "Anchors");

@@ -1,6 +1,6 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.304</Version>
+    <Version>0.1.305</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>XaiverRotation</AssemblyName>
     <RootNamespace>Xaiver.Dalamud</RootNamespace>

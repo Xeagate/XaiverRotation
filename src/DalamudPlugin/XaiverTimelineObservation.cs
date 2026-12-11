@@ -16,6 +16,7 @@ internal static class XaiverTimelineObservation
     private static readonly List<XaiverUcobActor> ucobActors = new(3);
     private static readonly List<XaiverUwuActor> uwuActors = new(8);
     private static readonly List<XaiverTeaActor> teaActors = new(6);
+    private static readonly List<XaiverDsrActor> dsrActors = new(12);
     private readonly record struct CastSample(uint Action, uint NpcNameId, float Time, bool Selected);
 
     internal static XaiverTimelineContext Context(bool requireAlive = true)
@@ -33,6 +34,7 @@ internal static class XaiverTimelineObservation
         ucobActors.Clear();
         uwuActors.Clear();
         teaActors.Clear();
+        dsrActors.Clear();
         nextPoll = 0;
     }
 
@@ -63,6 +65,11 @@ internal static class XaiverTimelineObservation
         if (plan.IsTeaRaidPreview)
         {
             ObserveTeaRaid(playback, ucobCutscene);
+            return;
+        }
+        if (plan.IsDsrRaidPreview)
+        {
+            ObserveDsrRaid(playback);
             return;
         }
         var target = Plugin.TargetManager.Target as IBattleNpc;
@@ -150,6 +157,23 @@ internal static class XaiverTimelineObservation
                 npc.IsCasting, observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
         }
         playback.ObserveTeaRaid(teaActors, cutscene);
+    }
+
+    private static void ObserveDsrRaid(XaiverTimelinePlayback playback)
+    {
+        dsrActors.Clear();
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc { GameObjectId: not 0, IsCasting: true, IsDead: false } npc ||
+                !XaiverDsrRaidPreview.ObservesActor(npc.BaseId) ||
+                (npc.StatusFlags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
+                continue;
+            var castTime = npc.CurrentCastTime;
+            if (!float.IsFinite(castTime) || castTime is < 0 or > 60) continue;
+            dsrActors.Add(new(npc.GameObjectId, npc.BaseId, false, npc.CastActionId,
+                playback.Elapsed - (long)(castTime * 1000)));
+        }
+        playback.ObserveDsrRaid(dsrActors);
     }
 
     private static void ObserveCast(IBattleNpc npc, bool selected, XaiverTimelinePlayback playback, long now)
