@@ -22,6 +22,7 @@ internal sealed class ActionTimelineWindow : Window
     private readonly Configuration configuration;
     private string importStatus = "";
     private bool useBardSettings;
+    private bool useHudSettings;
     private bool auditUndoneOnly;
     private string exportStatus = "";
     private List<XaiverTimelineExecutor.PreflightFinding>? preflight;
@@ -144,6 +145,8 @@ internal sealed class ActionTimelineWindow : Window
         if (plan.ExecutesOpener && ImGui.Button("檢查起手 ID")) RunPreflight(plan);
         if (!playback.IsArmed && XaiverTimelineObservation.Context().Job == 23)
             ImGui.Checkbox("允許這場戰鬥使用時間軸指定的詩人歌長", ref useBardSettings);
+        if (!playback.IsArmed && !plan.ReferenceOnly && plan.Preview.Any(c => c.HudVisible.HasValue))
+            ImGui.Checkbox("允許本場節點切換戰技懸浮窗", ref useHudSettings);
         if (playback.IsArmed || Plugin.TimelineExecutor.RetryPending)
         {
             if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" : "停止執行"))
@@ -176,10 +179,12 @@ internal sealed class ActionTimelineWindow : Window
             ImGui.TextDisabled("此時間軸只有倒數手動清單，沒有可預備的播放內容。");
         else if (ImGui.Button(plan.ExecutesOpener ? "預備下一場自動起手" : "預備下一場戰鬥"))
         {
+            bool allowHudForThisPull = useHudSettings;
+            useHudSettings = false;
             if (plan.ExecutesOpener && Plugin.IsTraining)
                 importStatus = "練習模式不會提交技能；請先關閉練習模式。";
             else if ((!plan.ExecutesOpener || RunPreflight(plan)) &&
-                     playback.Arm(XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat], useBardSettings) &&
+                     playback.Arm(XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat], useBardSettings, allowHudForThisPull) &&
                      plan.ExecutesOpener)
             {
                 var area = rotation.IsEnabled ? rotation.AreaMode : Plugin.DefaultAreaFor(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
@@ -369,6 +374,7 @@ internal sealed class ActionTimelineWindow : Window
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
+        useHudSettings = false;
         playback.Load(parsed);
         loadedSource = source;
         static bool SamePath(XaiverTimelineFileOrigin? left, XaiverTimelineFileOrigin right) =>
@@ -395,6 +401,7 @@ internal sealed class ActionTimelineWindow : Window
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
+        useHudSettings = false;
         playback.Unload();
         loadedSource = null;
         preflight = null;

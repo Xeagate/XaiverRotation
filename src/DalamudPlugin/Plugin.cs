@@ -577,9 +577,42 @@ public sealed class Plugin : IDalamudPlugin
         finally { XaiverTeachingFrameTrace.End(); }
     }
 
+    private bool? preTimelineHud, appliedTimelineHud;
+    internal static XaiverTimelineCue? TimelineSkillForThisDraw { get; private set; }
+
+    private static XaiverTimelineCue? ReadTimelineSkillForDraw()
+    {
+        var job = ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (job == 0 || !TimelinePlayback.InProgress || TimelineExecutor.Active) return null;
+        foreach (var cue in TimelinePlayback.Recent)
+            if (cue.ActionId != 0 && cue.Job == job && TimelinePlayback.Elapsed - cue.At is >= 0 and <= 1800)
+                return cue;
+        return null;
+    }
+
+    private void ObserveTimelineHud()
+    {
+        var next = TimelinePlayback.HudOverride;
+        if (next == appliedTimelineHud) return;
+        if (next is bool visible)
+        {
+            preTimelineHud ??= jobCombatOptionsWindow.IsOpen;
+            jobCombatOptionsWindow.IsOpen = visible;
+        }
+        else
+        {
+            if (preTimelineHud is bool original && jobCombatOptionsWindow.IsOpen == appliedTimelineHud)
+                jobCombatOptionsWindow.IsOpen = original;
+            preTimelineHud = null;
+        }
+        appliedTimelineHud = next;
+    }
+
     private void DrawWindowsCore()
     {
         RestoreFloatingWindowsForJob();
+        ObserveTimelineHud();
+        TimelineSkillForThisDraw = ReadTimelineSkillForDraw();
         DrawTeachingHotbars();
         if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
             updateNotesWindow.ShowUnread();
@@ -1229,8 +1262,10 @@ public sealed class Plugin : IDalamudPlugin
             candidate = null;
         var hint = liveJob && live is { } ready && now - ready.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
             ? ready : candidate;
+        var timedCue = TimelineSkillForThisDraw;
         var row = Configuration.TeachingHotbarEnabled && !ClientState.IsPvP
             ? liveJob && scheduled is { } step ? step.Row :
+              timedCue is { Job: var cueJob } node && cueJob == player.ClassJob.RowId ? node.ActionId :
               XaiverHotbarTeachingPolicy.CanDraw(true, hint.HasValue, inCombat, false, player.ClassJob.RowId,
                   actualDragoon ? autoRotation.ActiveJob : targetMatches ? teachingPreview.Job : autoRotation.ActiveJob,
                   actualDragoon || targetMatches) &&
@@ -1244,9 +1279,10 @@ public sealed class Plugin : IDalamudPlugin
                 XaiverTeachingFrameTrace.Hotbar(player.ClassJob.RowId, TeachingTargetId(inCombat), row,
                     row == 0 ? "no-highlight-recommendation" :
                     liveJob && scheduled is not null ? "timeline" :
+                    timedCue is not null ? "timeline-job-cue" :
                     liveJob && live is { } current && now - current.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
                         ? "live" : "teaching-preview");
-            if (row != 0 && scheduled is null && hint is { } rendered)
+            if (row != 0 && scheduled is null && timedCue is null && hint is { } rendered)
                 teachingHintAge = System.Math.Max(0, now - rendered.Tick);
             teachingVisibleSlot = XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
                 !ClientState.IsPvP && ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness,

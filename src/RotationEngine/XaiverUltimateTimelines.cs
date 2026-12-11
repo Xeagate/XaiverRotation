@@ -339,8 +339,16 @@ public static partial class XaiverUltimateTimelines
             if (group["Actions"] is JsonArray originalActions)
                 foreach (var action in originalActions.OfType<JsonObject>())
                 {
-                    if (!XaiverTimelineDraft.Enabled(action) ||
-                        XaiverTimelineDraft.Text(action, "Type").ToLowerInvariant() is not ("queueskill" or "enqueueskill" or "forceskill") ||
+                    if (!XaiverTimelineDraft.Enabled(action)) continue;
+                    var kind = XaiverTimelineDraft.Text(action, "Type").ToLowerInvariant();
+                    if (kind == "hudvisible")
+                    {
+                        var value = action["Visible"];
+                        if (value is null || value is JsonValue flag && flag.TryGetValue<bool>(out _))
+                            actions.Add(new JsonObject { ["Type"] = "hudvisible", ["Visible"] = value?.DeepClone() ?? JsonValue.Create(true) });
+                        continue;
+                    }
+                    if (kind is not ("skillhint" or "queueskill" or "enqueueskill" or "forceskill") ||
                         !uint.TryParse(XaiverTimelineDraft.Text(action, "JobId"), out uint job) ||
                         XaiverRoleLab.Find(job).Row == 0 ||
                         !uint.TryParse(XaiverTimelineDraft.Text(action, "ActionId"), out uint row) ||
