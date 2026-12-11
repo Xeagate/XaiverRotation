@@ -101,6 +101,11 @@ public static class XaiverMachinistLivePolicy
         return XaiverMachinistBurstDecision.ContinueNormalWeave;
     }
 
+    public static bool PrioritizePairedWildfireOverFullMetal(bool pairReady, float gcdRemaining) =>
+        pairReady && float.IsFinite(gcdRemaining) &&
+        gcdRemaining >= MinimumWeaveSeconds && gcdRemaining <= 1.75f &&
+        XaiverBurstWindow.DamageSlots(10, gcdRemaining, 1.5f) >= 5;
+
     public static bool ShouldTryPriorityOpeningSaw(XaiverMachinistQuickOption options,
         XaiverMachinistOpener step, bool sawAlreadyUsed) =>
         (options & XaiverMachinistQuickOption.PreferSaw) != 0 &&
