@@ -20,6 +20,7 @@ class TimelineEditControls(unittest.TestCase):
         self.assertNotIn("TimelineSkillJob{", picker)
         self.assertIn("XaiverTimelineEditorPanel.DrawOpenerSkillGrid", action)
         self.assertIn("batch ? XaiverJobCombatControls.Columns : 1", grid)
+        self.assertNotIn("TryGetFromGameIcon", grid)
         self.assertIn('value switch { null => true, true => false, _ => null }', grid)
 
     def test_local_delete_popup_still_requires_confirmation(self):
@@ -40,7 +41,20 @@ class TimelineEditControls(unittest.TestCase):
             c /= 255
             return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
-        for rgb in re.findall(r"0x([0-9A-F]{6})u", tabs + tile):
-            lum = sum(weight * linear(int(rgb[i:i+2], 16))
-                      for i, weight in ((0, .2126), (2, .7152), (4, .0722)))
-            self.assertGreaterEqual(1.05 / (lum + .05), 4.5, rgb)
+        def luminance(rgb):
+            return sum(weight * linear(int(rgb[i:i+2], 16))
+                       for i, weight in ((0, .2126), (2, .7152), (4, .0722)))
+
+        def check(rgb, fg):
+            light, dark = sorted((luminance(rgb), luminance(fg)), reverse=True)
+            self.assertGreaterEqual((light + .05) / (dark + .05), 4.5, rgb)
+
+        for rgb in re.findall(r"0x([0-9A-F]{6})u", tabs):
+            check(rgb, "FFFFFF")
+        ink = re.search(r"var ink = value == true \? XaiverColor.FromHex\(0x([0-9A-F]{6})u\)", grid)[1]
+        for line in tile.splitlines():
+            on, off, unchanged = re.findall(r"0x([0-9A-F]{6})u", line)
+            check(on, ink)
+            check(off, "FFFFFF")
+            check(unchanged, "FFFFFF")
+            self.assertGreater(luminance(on), luminance(off))

@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Textures;
-using GameAction = Lumina.Excel.Sheets.Action;
 using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
@@ -29,7 +27,6 @@ internal static class XaiverTimelineJobControls
                 ImGuiTableFlags.SizingStretchSame)) return;
         try
         {
-            var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
             foreach (var descriptor in ForJob(job).DistinctBy(x => x.Key))
             {
                 ImGui.TableNextColumn();
@@ -39,35 +36,22 @@ internal static class XaiverTimelineJobControls
                     var value = read(descriptor.Key);
                     var state = value == true ? "開" : value == false ? "關" : "—";
                     // Use distinct opaque surfaces and a text state, not colour alone.
-                    var fill = value == true ? 0x176B57u : value == false ? 0x813C43u : 0x282F38u;
-                    var hover = value == true ? 0x19745Eu : value == false ? 0x8D424Bu : 0x394653u;
-                    var border = value == true ? 0x79E1B8u : value == false ? 0xF39FA3u : 0x788895u;
+                    var fill = value == true ? 0x69D2ABu : value == false ? 0x272A2Fu : 0x354252u;
+                    var hover = value == true ? 0x82E0BDu : value == false ? 0x30343Au : 0x3E4E60u;
+                    var border = value == true ? 0x91E8C9u : value == false ? 0x606A74u : 0x788895u;
+                    var ink = value == true ? XaiverColor.FromHex(0x10271Eu) : XaiverColor.White;
                     var height = MathF.Max(ImGui.GetFrameHeight(), 1.55f * ImGui.GetFontSize());
-                    var width = ImGui.GetContentRegionAvail().X;
-                    var canShowIcon = ImGui.CalcTextSize(descriptor.Label + "　" + state).X +
-                        height + 2 * ImGui.GetStyle().FramePadding.X < width;
-                    var icon = 0u;
-                    if (canShowIcon && descriptor.SkillRows is { Length: > 0 } && sheet.TryGetRow(descriptor.SkillRows[0], out var row))
-                        icon = (uint)row.Icon;
                     bool hoverItem, pressed;
                     ImGui.PushStyleColor(ImGuiCol.Button, XaiverColor.FromHex(fill).ToAbgr());
                     ImGui.PushStyleColor(ImGuiCol.ButtonHovered, XaiverColor.FromHex(hover).ToAbgr());
                     ImGui.PushStyleColor(ImGuiCol.ButtonActive, XaiverColor.FromHex(hover).ToAbgr());
                     ImGui.PushStyleColor(ImGuiCol.Border, XaiverColor.FromHex(border).ToAbgr());
-                    ImGui.PushStyleColor(ImGuiCol.Text, XaiverColor.White.ToAbgr());
+                    ImGui.PushStyleColor(ImGuiCol.Text, ink.ToAbgr());
                     try
                     {
-                        pressed = ImGui.Button((icon != 0 ? "　 " : "") + descriptor.Label + "　" + state + "##Option",
+                        pressed = ImGui.Button(descriptor.Label + "　" + state + "##Option",
                             new Vector2(-1, height));
                         hoverItem = ImGui.IsItemHovered();
-                        if (icon != 0 && Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(icon), out var image) &&
-                            image.TryGetWrap(out var wrap, out _))
-                        {
-                            var size = ImGui.GetFontSize();
-                            var min = ImGui.GetItemRectMin() + new Vector2(4, (height - size) * .5f);
-                            ImGui.GetWindowDrawList().AddImage(wrap.Handle, min, min + new Vector2(size),
-                                Vector2.Zero, Vector2.One, 0xffffffffu);
-                        }
                     }
                     finally { ImGui.PopStyleColor(5); }
                     if (hoverItem)

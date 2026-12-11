@@ -184,6 +184,8 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverTimelineExecutor TimelineExecutor { get; } = new();
     internal static bool TryClaimMachinistOpener(ulong actor, long now) =>
         Timeline.TryClaimOpener(actor, ClientState.TerritoryType, now);
+    internal static long? ObservedCombatElapsed(ulong actor, long now) =>
+        Timeline.Elapsed(actor, ClientState.TerritoryType, now);
     internal static XaiverNextActionHint NextAction { get; } = new();
     internal static XaiverPositionalHint PositionalHint { get; } = new();
     internal static XaiverPositionalHint ManualPositionalHint { get; } = new();

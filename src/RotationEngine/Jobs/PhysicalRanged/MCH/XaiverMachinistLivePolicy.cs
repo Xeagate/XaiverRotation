@@ -111,6 +111,12 @@ public static class XaiverMachinistLivePolicy
         (options & XaiverMachinistQuickOption.PreferSaw) != 0 &&
         step == XaiverMachinistOpener.AirAnchor && !sawAlreadyUsed;
 
+    public static bool TeachingPrefersOpeningAirAnchor(XaiverMachinistQuickOption options,
+        int level, bool area, bool inCombat, long? combatElapsed, bool overheated, int battery, int heat)
+        => level >= 76 && !area && !overheated && battery is >= 0 and <= 20 && heat is >= 0 and <= 30 &&
+           (options & XaiverMachinistQuickOption.PreferSaw) == 0 &&
+           (!inCombat || combatElapsed is >= 0 and <= XaiverInCombatOpener.LatestStartMilliseconds);
+
     public static bool PreferQuickSaw(XaiverMachinistQuickOption options, bool opening, bool overheated,
         bool reassembled, bool protectsBattery, bool fullMetalPending, float fullMetalSeconds, XaiverBurstPhase phase) =>
         (options & XaiverMachinistQuickOption.PreferSaw) != 0 && !opening && !overheated && !reassembled &&

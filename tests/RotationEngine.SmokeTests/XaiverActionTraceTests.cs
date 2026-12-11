@@ -62,6 +62,9 @@ internal static class XaiverActionTraceTests
         trace.Accepted(0, "Invalid", 2_010);
         trace.Accepted(11, "First", 2_250);
         timeline.ObserveCombat(42, 9, true, 2_500);
+        if (timeline.Elapsed(42, 9, 2_500) != 500 || timeline.Elapsed(7, 9, 2_500) != null ||
+            timeline.Elapsed(42, 10, 2_500) != null)
+            throw new Exception("Teaching should only use the observed combat start for its own actor and map.");
         trace.Accepted(12, "Second", 2_500);
         trace.Clear(); // Stopping/re-arming the solver must not clear the fight or restart its clock.
         trace.Accepted(13, "Third", 3_125);

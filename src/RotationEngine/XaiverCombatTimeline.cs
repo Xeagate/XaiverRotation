@@ -38,6 +38,12 @@ public sealed class XaiverCombatTimeline(int capacity = 512)
         }
     }
 
+    public long? Elapsed(ulong actorId, uint territoryId, long now)
+    {
+        lock (sync)
+            return active && actorId == actor && territoryId == territory && now >= started ? now - started : null;
+    }
+
     // One in-combat entry per observed encounter, even if the executor is stopped/restarted or
     // the target changes. The attempt is local and does not submit an action.
     public bool TryClaimOpener(ulong actorId, uint territoryId, long now)
