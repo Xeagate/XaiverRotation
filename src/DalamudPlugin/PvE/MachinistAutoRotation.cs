@@ -880,18 +880,20 @@ internal sealed class MachinistAutoRotation : IRotation
             doubleBurst.CanPrioritizeFirstRepeatSecond(now, partyBuffSeconds, remaining, firstRepeatHardTool);
         var recurringPairSlot = trackingRecurringPair && doubleBurst.Confirmed < 2 &&
             (doubleBurst.CanFitFullSequence(now, remaining) || firstRepeatSecond);
+        var yieldOrdinaryToolsForSecond = firstRepeatSecond || recurringPairSlot &&
+            doubleBurst.CanYieldOrdinaryToolsForObservedSecond(now, partyBuffSeconds, remaining, firstRepeatHardTool);
         var yieldFullMetalForSecond = firstRepeatSecond && fullMetalReady &&
             XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(
                 fullMetalSeconds, gcdSeconds, remaining,
                 Math.Max(partyBuffSeconds, doubleBurst.SecondsLeft(now)));
         if (trackingRecurringPair && doubleBurst.Confirmed == 1 && !gauge.IsOverheated)
             BurstStatus += gauge.Heat < 50 && !freeHypercharge ? $"・第二次超荷：熱量 {gauge.Heat}/50" :
-                delayHyperchargeForTools && !firstRepeatSecond ? "・第二次超荷：保留即將溢出或到期的工具" :
+                delayHyperchargeForTools && !yieldOrdinaryToolsForSecond ? "・第二次超荷：保留即將溢出或到期的工具" :
                 !recurringPairSlot ? "・第二次超荷：插技或爆發剩餘時間不足" :
                 fullMetalReady && !yieldFullMetalForSecond ? "・第二次超荷：優先保留即將到期的全金屬爆發" : "";
         // A projected Queen fill must not veto a feasible recurring pair. Actual imminent
         // battery overflow is still handled by the safety-priority Queen above.
-        var canHypercharge = (!delayHyperchargeForTools || firstRepeatSecond) &&
+        var canHypercharge = (!delayHyperchargeForTools || yieldOrdinaryToolsForSecond) &&
             (!delayHyperchargeForBattery || recurringPairSlot) && (!trackingRecurringPair || recurringPairSlot) &&
             !preparingOpeningTools && !reassembled &&
             hasOverheatShot && (!fullMetalReady || yieldFullMetalForSecond) &&
