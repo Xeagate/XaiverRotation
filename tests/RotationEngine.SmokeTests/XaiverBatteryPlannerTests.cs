@@ -39,6 +39,8 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 90, safe, transitionSpent: true) ||
             XaiverBatteryPlanner.AllowsFirstQueenSequence(XaiverBurstWindow.Forecast(0, 0), 90, safe, transitionSpent: true) ||
             !XaiverBatteryPlanner.AllowsFirstQueenSequence(XaiverBurstWindow.Forecast(0, 0), 100, safe, transitionSpent: true) ||
+            XaiverBatteryPlanner.AllowsFirstQueenSequence(active, 90, safe, transitionSpent: true) ||
+            !XaiverBatteryPlanner.AllowsFirstQueenSequence(active, 100, safe, transitionSpent: true) ||
             XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 12_000, 110) ||
             XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 121_000, 0) ||
             !XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 136_000, 119))
