@@ -20,6 +20,7 @@ class TimelineEditControls(unittest.TestCase):
         self.assertNotIn("TimelineSkillJob{", picker)
         self.assertIn("XaiverTimelineEditorPanel.DrawOpenerSkillGrid", action)
         self.assertIn("batch ? XaiverJobCombatControls.Columns : 1", grid)
+        self.assertNotIn("TryGetFromGameIcon", grid)
         self.assertIn('value switch { null => true, true => false, _ => null }', grid)
 
     def test_local_delete_popup_still_requires_confirmation(self):
