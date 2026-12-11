@@ -152,7 +152,7 @@ internal sealed class ActionTimelineWindow : Window
         if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener &&
             plan.Preview.Any(c => c.LiveSkill))
             ImGui.Checkbox("允許本場時間軸送出佇列技能", ref useLiveSkills);
-        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.IsUcobRaidPreview &&
+        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.IsObservedRaidPreview &&
             plan.Preview.Any(c => c.JobOptions is { Count: > 0 }))
             ImGui.Checkbox("允許本場時間軸切換戰技選項", ref useJobOptions);
         if (playback.IsArmed || Plugin.TimelineExecutor.RetryPending)
@@ -264,7 +264,7 @@ internal sealed class ActionTimelineWindow : Window
                         break;
                     }
                     ImGui.SameLine();
-                    if (!plan.IsUcobRaidPreview && ImGui.SmallButton("編輯"))
+                    if (!plan.IsObservedRaidPreview && ImGui.SmallButton("編輯"))
                     {
                         editor.TryEditRecent(id, source);
                         EditorWindow.Open();
@@ -370,7 +370,7 @@ internal sealed class ActionTimelineWindow : Window
     }
 
     private bool ApplyEditorDraft(XaiverTimelinePlan plan, string source) =>
-        plan.IsUcobRaidPreview ? ApplyEditedPlan(plan, source) :
+        plan.IsObservedRaidPreview ? ApplyEditedPlan(plan, source) :
             ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin);
 
     private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null)
