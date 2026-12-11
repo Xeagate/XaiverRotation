@@ -292,7 +292,7 @@ internal sealed class MachinistAutoRotation : IRotation
         var beforePullPreview = Plugin.IsTeachingProbe && !Plugin.Condition[ConditionFlag.InCombat];
         var opening = !UseAreaTools && !repeatingBurst && (beforePullPreview || now - startedAt <= 20_000);
         protectFirstQueenSequence = level >= 80 && !UseAreaTools && !opening && repeatingBurst &&
-            firstObservedWildfireAt > 0 && !firstRepeatWildfireObserved;
+            firstObservedWildfireAt > 0 && (!firstRepeatWildfireObserved || wildfire.Phase == XaiverBurstPhase.Active);
         if (!opening || gauge.IsOverheated || wildfireRemaining > 0)
             openerStep = XaiverMachinistOpener.Done;
         if (!Plugin.IsTeachingProbe)
