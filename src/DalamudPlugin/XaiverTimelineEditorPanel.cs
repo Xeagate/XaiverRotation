@@ -78,6 +78,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         DrawDocumentToolbar(dialogs, loadedSource);
         if (draft.IsFullUltimateReference)
             ImGui.TextWrapped("完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘。另存新檔後可載入離線演練，不會覆寫原始資料。");
+        if (XaiverUltimateTimelines.CanSaveUcobDummyCopy(draft))
+        {
+            ImGui.BeginDisabled(jsonEdited);
+            if (ImGui.Button("另存絕巴哈木人測試版"))
+                Attempt(() => SaveWoodenDummyCopy(dialogs));
+            ImGui.EndDisabled();
+        }
         DrawEditHistory();
         ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);
@@ -238,6 +245,17 @@ internal sealed partial class XaiverTimelineEditorPanel
                     editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
                 }
                 status = "已另存新檔；可按「驗證並套用」載入，原始檔不變。";
+            }); });
+    }
+
+    private void SaveWoodenDummyCopy(FileDialogManager dialogs)
+    {
+        var snapshot = XaiverUltimateTimelines.CreateUcobDummyCopy(draft).ToJson();
+        dialogs.SaveFileDialog("另存絕巴哈木人測試版", ".json", "UCoB-Wooden-Dummy", "json",
+            (accepted, path) => { if (accepted) Attempt(() =>
+            {
+                WriteNewDraftFile(path, snapshot);
+                status = "木人版已另存；載入該檔後，在時間軸規劃按「預備」，再打木人。原參考軸未變。";
             }); });
     }
 
