@@ -432,9 +432,12 @@ public static class XaiverBatteryPlanner
         if (schedule.Cycle == 0) return true; // No observed opener: use adaptive defaults without inventing a cycle.
         if (window.Phase != XaiverBurstPhase.Building)
         {
-            // The first repeat must receive a full Queen, even after its Wildfire is observed.
-            return schedule.Cycle != 1 && !(schedule.Cycle == 2 && window.Phase == XaiverBurstPhase.Active) ||
-                battery == 100 && window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready or XaiverBurstPhase.Active);
+            // Full is the first-burst target, not an indefinite veto. Once there
+            // is a confirmed burst, permit the best actually reachable gauge.
+            if (window.Phase == XaiverBurstPhase.Active && schedule.Cycle <= 2)
+                return battery == 100 || LivePartialBurstQueen(window, battery, plan);
+            return schedule.Cycle != 1 || battery == 100 &&
+                window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready);
         }
 
         int limit = schedule.Cycle == 1 ? 1 : 2;
