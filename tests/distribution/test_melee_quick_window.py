@@ -19,8 +19,9 @@ class MeleeQuickWindow(unittest.TestCase):
             self.assertIn(key, shared)
             self.assertIn(key, adapter)
         self.assertIn("configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle", ui)
-        self.assertIn("prior.Has(flag) != invert, !pvp", ui)
-        self.assertIn("var lit = clickable && enabled;", ui)
+        self.assertIn("shown.Has(flag) != invert, !pvp && !controlled", ui)
+        self.assertIn("var shown = Plugin.MeleeQuickOptions(row);", ui)
+        self.assertIn("var lit = enabled && (clickable || timelineControlled);", ui)
         self.assertNotIn('"開啟"', ui)
         self.assertNotIn('"關閉"', ui)
 

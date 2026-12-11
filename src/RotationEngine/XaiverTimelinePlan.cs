@@ -6,9 +6,10 @@ using System.Text.Json;
 namespace XaiverRotation.Engine;
 
 public enum XaiverTimelineSkillMode { Hint, Queue, Force }
+public readonly record struct XaiverTimelineJobOption(string Key, bool Enabled);
 public readonly record struct XaiverTimelineCue(string Key, string Label, long At, uint ActionId,
     XaiverBardSongDurations? SongDurations, XaiverTimelineSkillMode SkillMode = XaiverTimelineSkillMode.Hint,
-    uint Job = 0, bool? HudVisible = null, bool LiveSkill = false)
+    uint Job = 0, bool? HudVisible = null, bool LiveSkill = false, IReadOnlyList<XaiverTimelineJobOption>? JobOptions = null)
 {
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
@@ -794,6 +795,29 @@ public sealed class XaiverTimelinePlan
                 Warn("戰技懸浮窗的 Visible 須為布林值，已略過。");
                 return null;
             }
+            if (type == "joboptions")
+            {
+                var job = UInt(Field(action, "JobId"));
+                var list = new List<XaiverTimelineJobOption>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var option in Array(Field(action, "Options")).Take(25))
+                {
+                    var key = Text(Field(option, "Key"));
+                    var value = Field(option, "Enabled");
+                    if (key is not { Length: > 0 and <= 90 } ||
+                        !key.All(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '-' or '_') ||
+                        value.ValueKind is not (JsonValueKind.True or JsonValueKind.False) || !seen.Add(key))
+                    {
+                        Warn($"{nodeName}：戰技選項格式不正確或重複，整組不套用。");
+                        return null;
+                    }
+                    list.Add(new(key, value.GetBoolean()));
+                }
+                if (XaiverRoleLab.Find(job).Row != 0 && list.Count is > 0 and <= 24)
+                    return Cue(nodeName, 0, null, job: job, jobOptions: list.AsReadOnly());
+                Warn($"{nodeName}：請選擇職業及一到 24 個戰技選項。");
+                return null;
+            }
             if (type is "queueaction" or "forceaction")
             {
                 var id = UInt(Field(action, "ActionId"));
@@ -821,9 +845,9 @@ public sealed class XaiverTimelinePlan
 
         private XaiverTimelineCue Cue(string name, uint id, XaiverBardSongDurations? songs, long at = 0,
             XaiverTimelineSkillMode skillMode = XaiverTimelineSkillMode.Hint, uint job = 0, bool? hudVisible = null,
-            bool liveSkill = false)
+            bool liveSkill = false, IReadOnlyList<XaiverTimelineJobOption>? jobOptions = null)
         {
-            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs, skillMode, job, hudVisible, liveSkill);
+            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs, skillMode, job, hudVisible, liveSkill, jobOptions);
         }
     }
 

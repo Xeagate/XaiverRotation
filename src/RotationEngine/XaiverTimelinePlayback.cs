@@ -21,6 +21,10 @@ public sealed class XaiverTimelinePlayback
     private bool allowBardSettings;
     private bool allowHudSettings;
     private bool allowLiveSkills;
+    private bool allowJobOptions;
+    private readonly List<XaiverTimelineJobOption> activeJobOptions = [];
+    public IReadOnlyList<XaiverTimelineJobOption> JobOptionsFor(uint job) =>
+        allowJobOptions && InProgress && !playerDead && armed.Job == job ? activeJobOptions : [];
     private const int LiveSkillCapacity = 8;
     private const int LiveSkillLifetimeMs = 3000;
     private readonly List<XaiverTimelineCue> pendingSkills = [];
@@ -63,7 +67,7 @@ public sealed class XaiverTimelinePlayback
     }
 
     public bool Arm(XaiverTimelineContext context, bool alreadyInCombat, bool useBardSettings = false,
-        bool useHudSettings = false, bool useLiveSkills = false)
+        bool useHudSettings = false, bool useLiveSkills = false, bool useJobOptions = false)
     {
         if (IsArmed) return false;
         if (Plan is { CanArm: false })
@@ -84,6 +88,7 @@ public sealed class XaiverTimelinePlayback
         allowBardSettings = useBardSettings && context.Job == 23;
         allowHudSettings = useHudSettings;
         allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsUcobRaidPreview;
+        allowJobOptions = useJobOptions && !Plan.IsUcobRaidPreview;
         return true;
     }
 
@@ -106,6 +111,8 @@ public sealed class XaiverTimelinePlayback
         HudOverride = null;
         allowBardSettings = false;
         allowHudSettings = false;
+        allowJobOptions = false;
+        activeJobOptions.Clear();
         CancelLiveSkills(reason);
         Status = reason;
     }
@@ -132,6 +139,7 @@ public sealed class XaiverTimelinePlayback
         if (playerDead)
         {
             ClearPendingSkills("角色倒下，清除未送出的技能。");
+            activeJobOptions.Clear();
             recent.Clear();
             if (started < 0) return;
             Status = "角色倒下：暫停個人提示，保留本場時間。";
@@ -207,6 +215,19 @@ public sealed class XaiverTimelinePlayback
             {
                 if (allowHudSettings) HudOverride = visible;
                 else cue = cue with { Label = $"未套用：{cue.Label}" };
+            }
+            if (cue.JobOptions is { } options)
+            {
+                if (allowJobOptions)
+                {
+                    foreach (var option in options)
+                    {
+                        activeJobOptions.RemoveAll(x => x.Key == option.Key);
+                        if (activeJobOptions.Count == 128) activeJobOptions.RemoveAt(0);
+                        activeJobOptions.Add(option);
+                    }
+                }
+                else cue = cue with { Label = $"未套用戰技選項：{cue.Label}" };
             }
             if (cue.LiveSkill && allowLiveSkills)
             {

@@ -112,6 +112,56 @@ internal static class XaiverTimelinePlanTests
         live.Stop();
         if (live.NextLiveSkill() != null) throw new Exception("Stop must empty the queue.");
 
+        var optionPlan = XaiverTimelinePlan.Parse("""
+          {"Root":{"Type":"action","Actions":[
+            {"Type":"joboptions","JobId":23,"Options":[{"Key":"skill:3558","Enabled":false},{"Key":"skill:100","Enabled":true}]},
+            {"Type":"joboptions","JobId":31,"Options":[{"Key":"skill:2864","Enabled":true}]},
+            {"Type":"joboptions","JobId":23,"Options":[{"Key":"skill:114","Enabled":true},{"Key":"skill:114","Enabled":false}]}
+          ]}}
+          """);
+        var optionsPlayback = new XaiverTimelinePlayback();
+        optionsPlayback.Load(optionPlan);
+        if (!optionsPlayback.Arm(modeContext, false)) throw new Exception("Option preview must arm without permission.");
+        optionsPlayback.Observe(modeContext, true, 40_000);
+        optionsPlayback.Process();
+        if (optionsPlayback.JobOptionsFor(23).Count != 0)
+            throw new Exception("Unapproved timeline options must not modify the job.");
+        optionsPlayback.Stop();
+        if (!optionsPlayback.Arm(modeContext, false, useJobOptions: true)) throw new Exception("Option consent could not arm.");
+        optionsPlayback.Observe(modeContext, true, 50_000);
+        optionsPlayback.Process();
+        if (!optionsPlayback.JobOptionsFor(23).SequenceEqual(new XaiverTimelineJobOption[]
+            { new("skill:3558",false), new("skill:100",true) }) || optionsPlayback.JobOptionsFor(31).Count != 0)
+            throw new Exception("Only the intended job's explicitly set switches may apply; malformed groups are rejected.");
+        optionsPlayback.Observe(modeContext, true, 50_100, isPlayerDead: true);
+        optionsPlayback.Observe(modeContext, true, 50_200);
+        optionsPlayback.Process();
+        if (optionsPlayback.JobOptionsFor(23).Count != 0)
+            throw new Exception("Dead frames must clear old options and revival must not apply them again.");
+        optionsPlayback.Stop();
+        if (optionsPlayback.JobOptionsFor(23).Count != 0) throw new Exception("Stop must restore original options.");
+
+        var mchSwitchPlan = XaiverTimelinePlan.Parse("""
+          {"Root":{"Type":"action","Actions":[
+            {"Type":"joboptions","JobId":31,"Options":[{"Key":"skill:2864","Enabled":false}]}
+          ]}}
+          """);
+        var mchOptions = new XaiverTimelinePlayback();
+        XaiverTimelineContext machinist = new(1, 31, 55);
+        mchOptions.Load(mchSwitchPlan);
+        if (!mchOptions.Arm(machinist, false, useJobOptions: true))
+            throw new Exception("Machinist single-option switch must arm.");
+        mchOptions.Observe(machinist, true, 60_000);
+        mchOptions.Process();
+        bool ActualSwitch(uint action) => XaiverTimelineJobOptionPolicy.EffectiveSkill(
+            mchOptions.JobOptionsFor(31), action, XaiverSkillSwitches.Allows(null, 31, action),
+            (key, candidate) => key == "skill:2864" && candidate is 2864 or 16501);
+        if (ActualSwitch(2864) || ActualSwitch(16501) || !ActualSwitch(2878))
+            throw new Exception("Turning off Robot must affect the turret and Queen, without changing Wildfire.");
+        mchOptions.Stop();
+        if (!ActualSwitch(2864) || !ActualSwitch(16501))
+            throw new Exception("Robot permission must restore immediately at stop.");
+
         var ptl = XaiverTimelinePlan.Parse("""
           {"Version":1,"Meta":{"Name":"PTL"},"Anchors":[
             {"Guid":"a","Time":0,"Sync":{"Type":"InCombat"}},
