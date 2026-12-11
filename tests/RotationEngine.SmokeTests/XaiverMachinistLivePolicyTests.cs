@@ -372,6 +372,13 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(waiting, 100, false, 9000) ||
             XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(aboutToBurst, 100, true, 9000))
             throw new Exception("Only a confirmed cap with impending overflow may recover after a stalled Ready.");
+        var missedBurst = XaiverBurstWindow.Forecast(110, 0);
+        var saveForNext = XaiverBurstWindow.Forecast(35, 0);
+        if (!XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(missedBurst, 100, true, 6000) ||
+            XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(missedBurst, 100, true, 5999) ||
+            XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(missedBurst, 100, false, 9000) ||
+            XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(saveForNext, 100, true, 9000))
+            throw new Exception("A capped gauge can recover after a missed window, but not just before the next burst.");
         if (!XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||

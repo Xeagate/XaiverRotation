@@ -172,7 +172,9 @@ public static class XaiverMachinistLivePolicy
     // imminent overflow after waiting; the adapter still gives actual Wildfire first choice.
     public static bool ReleaseCappedQueenAfterStall(XaiverBurstForecast window, int battery,
         bool imminentOvercap, long readyHeldMilliseconds) =>
-        window.Phase == XaiverBurstPhase.Ready && battery == 100 && imminentOvercap && readyHeldMilliseconds >= 6_000;
+        battery == 100 && imminentOvercap && readyHeldMilliseconds >= 6_000 &&
+        (window.Phase == XaiverBurstPhase.Ready ||
+            window.Phase == XaiverBurstPhase.Building && window.SecondsToWindow is >= 90 and <= 120);
 
     public static bool HoldRecurringQueen(XaiverBurstForecast window, bool raidBuffWasSeen,
         float observedRaidBuff, bool imminentOvercap)
