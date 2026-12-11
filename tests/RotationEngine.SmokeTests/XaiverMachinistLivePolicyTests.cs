@@ -440,7 +440,34 @@ internal static class XaiverMachinistLivePolicyTests
         driftedFirst.Observe(280_900, 0, true, false);
         driftedFirst.Observe(281_000, 10, true, false);
         if (driftedFirst.IsFirstRecurringWindow(281_000))
-            throw new Exception("Later recurring windows must keep their regular tool strategy.");
+            throw new Exception("Later recurring windows must not gain the first-repeat-only four-shot exception.");
+
+        // One uninterrupted synthetic pull, with drifting observed Wildfire receipts:
+        // opener, first repeat, then approximately 4/6/8/10 minutes. The final
+        // window keeps the already-valid normal second rather than needing an override.
+        var later = new XaiverMachinistDoubleBurst();
+        later.Observe(8_000, 10, false, false);
+        foreach (var burstAt in new long[] { 129_000, 252_000, 374_000, 494_500, 617_000 })
+        {
+            later.Observe(burstAt - 1_500, 0, true, true, countCarryIn: true);
+            later.Observe(burstAt, 10, true, true, countCarryIn: true);
+            later.Observe(burstAt + 7_000, 3, true, false, countCarryIn: true);
+            var secondAt = burstAt + 9_500;
+            if (later.Confirmed != 1 || !later.PreferSecond(secondAt, 1.1f, true) ||
+                later.PreferSecond(secondAt, 1.1f, false))
+                throw new Exception("Keep the normal five-shot second only when native-ready in each observed recurring burst.");
+            var shouldYield = burstAt != 129_000;
+            if (later.CanYieldOrdinaryToolsForObservedSecond(secondAt, 8, 1.1f, hardTool: false) != shouldYield ||
+                later.CanYieldOrdinaryToolsForObservedSecond(secondAt, 6, 1.1f, hardTool: false) ||
+                later.CanYieldOrdinaryToolsForObservedSecond(secondAt, 0, 1.1f, hardTool: false) ||
+                later.CanYieldOrdinaryToolsForObservedSecond(secondAt, 12, .89f, hardTool: false) ||
+                later.CanYieldOrdinaryToolsForObservedSecond(secondAt, 12, 1.1f, hardTool: true))
+                throw new Exception("Later tool yield needs five shots inside an observed party buff, a legal weave and no expiring hard tool.");
+            later.Observe(secondAt + 100, 0, true, true, countCarryIn: true);
+            if (later.Confirmed != 2 || later.CanYieldOrdinaryToolsForObservedSecond(secondAt + 200, 12, 1.1f, hardTool: false))
+                throw new Exception("Never schedule a third Overheat after this recurring pair.");
+            later.Observe(secondAt + 8_000, 0, true, false, countCarryIn: true);
+        }
 
         var recurringCarry = new XaiverMachinistDoubleBurst();
         for (int round = 1; round <= 8; round++)
