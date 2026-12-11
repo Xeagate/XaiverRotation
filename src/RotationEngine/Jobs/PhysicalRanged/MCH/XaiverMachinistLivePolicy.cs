@@ -519,6 +519,16 @@ public struct XaiverMachinistDoubleBurst
         XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(
             Math.Max(partyBuffSeconds, SecondsLeft(now)), gcdRemaining);
 
+    // After one confirmed Overheat, an ordinary recharge must not take a
+    // proven five-shot second slot in actual party buffs. This does not relax
+    // the first-repeat-only four-shot path or any live spend/readiness guard.
+    public readonly bool CanYieldOrdinaryToolsForObservedSecond(long now, float partyBuffSeconds,
+        float gcdRemaining, bool hardTool) =>
+        !IsFirstRecurringWindow(now) && Confirmed == 1 && !hardTool &&
+        partyBuffSeconds is > 0 and <= 60 &&
+        CanFitFullSequence(now, gcdRemaining) &&
+        XaiverBurstWindow.DamageSlots(partyBuffSeconds, gcdRemaining, 1.5f) >= 5;
+
     public readonly bool CanStart(long now) => SecondsLeft(now) <= 0 || Confirmed < 2;
 
     public readonly bool CanFitFullSequence(long now, float gcdRemaining) =>
