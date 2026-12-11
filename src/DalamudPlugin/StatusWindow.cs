@@ -795,6 +795,8 @@ internal sealed class StatusWindow : Window
         }
     }
 
+    internal Func<string>? TeachingTiming { get; set; }
+
     private void DrawDiagnostics()
     {
         ImGui.BulletText($"引擎資料介面： {typeof(CombatSnapshot).FullName}");
@@ -811,6 +813,7 @@ internal sealed class StatusWindow : Window
             ImGui.BulletText("未啟用 ACR 主程式註冊");
             ImGui.BulletText($"循環： {(autoRotation.IsRunning ? "執行中" : autoRotation.IsEnabled ? "等待戰鬥或目標" : "關閉")}");
             ImGui.BulletText("移動指令：已停用");
+            if (TeachingTiming is { } timing) ImGui.TextWrapped(timing());
         }
         else
         {
