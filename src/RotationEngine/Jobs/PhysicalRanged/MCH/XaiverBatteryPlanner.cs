@@ -404,7 +404,7 @@ public static class XaiverBatteryPlanner
         window.Phase == XaiverBurstPhase.Building
             ? !transitionSpent && battery is >= 90 and <= 100 && plan.CanRebuild &&
               LiveOffWindowQueen(window, battery, plan)
-            : battery == 100 && window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready);
+            : battery == 100 && window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready or XaiverBurstPhase.Active);
 
     // Only call with our Wildfire observed on the target. A cooldown becoming ready,
     // or the opener debuff reappearing after a target swap, does not end the gate.
