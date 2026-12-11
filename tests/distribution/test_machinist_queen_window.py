@@ -82,7 +82,10 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertIn("CanDeployForQueenSchedule(window, battery) &&", priority)
         self.assertLess(deploy.index("if (!CanDeployForQueenSchedule(window, gauge.Battery))"),
                         deploy.index("CanDumpResources"))
-        self.assertIn("queenSchedule.ConfirmQueenSpend(robotWindow.Phase);", text)
+        self.assertIn("queenSchedule.ConfirmQueenSpend(robotWindow.Phase, opening60);", text)
+        self.assertIn("priorQueenBattery == 60", text)
+        self.assertIn("queenOpening60PendingUntil", text)
+        self.assertIn("XaiverBatteryPlanner.CanRefillAfterFirstTransitionCombo(", text)
         self.assertIn("queenSchedule = default;", text)
         self.assertIn("queenSchedule.ObserveWildfire(now, wildfireRecast", text)
 

@@ -274,12 +274,26 @@ internal static class XaiverBatteryPlannerTests
         schedule.ObserveWildfire(1_000, 120, verifiedOpener: false);
         if (schedule.Cycle != 0) throw new Exception("A reopened or reconnected pull must not guess its cycle.");
         schedule.ObserveWildfire(1_000, 120, verifiedOpener: true);
+        var comboAt80 = new XaiverBatteryInputs(78, 2.5f, 0, 0, 0, 0, true, 0, true, 2, 80, 10);
+        if (!XaiverBatteryPlanner.CanRefillAfterFirstTransitionCombo(comboAt80) ||
+            XaiverBatteryPlanner.CanRefillAfterFirstTransitionCombo(comboAt80 with { NextBurstSeconds = 22 }))
+            throw new Exception("The +10 route must repay 100 after the proposed spend, without counting the +10 twice.");
+        var transitionOutsideOldBand = XaiverBurstWindow.Forecast(42, 0);
+        if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transitionOutsideOldBand, 90, safe))
+            throw new Exception("The 90 transition cannot precede the confirmed opener spend.");
+        // A delayed gauge confirmation during Building still belongs to the opener.
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building, opening60: true);
+        if (!schedule.OpeningQueenConfirmed || schedule.OffWindowSpends != 0 ||
+            !XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transitionOutsideOldBand, 90, safe) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transitionOutsideOldBand, 80, safe) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transitionOutsideOldBand, 90, cannotRefill))
+            throw new Exception("A confirmed opener unlocks a separate 90 transition whenever the guarded refill fits.");
         var early = XaiverBurstWindow.Forecast(92, 0);
         var middle = XaiverBurstWindow.Forecast(62, 0);
         var ready = XaiverBurstWindow.Forecast(0, 0);
         var active = XaiverBurstWindow.Forecast(118, 8);
         // Pick from gauges 50–100 using the live gate, not the static clock.
-        var actual = new List<int> { 60 }; // The independent opener policy is covered in LivePolicyTests.
+        var actual = new List<int> { 60 }; // Recorded through the confirmed gauge receipt above.
         long castAt = 1_000;
         int[] expectedLater = [60, 70, 80, 60, 70];
         for (var round = 0; round <= expectedLater.Length; round++)

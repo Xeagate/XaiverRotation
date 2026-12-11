@@ -87,7 +87,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private bool firstRepeatHardTool;
     private long openerExcavatorAt;
     private long openerToolBlockedAt;
-    private long queenPendingUntil;
+    private long queenPendingUntil, queenOpening60PendingUntil;
     private XaiverMachinistOpener openerStep;
     private bool openingSawUsed;
     internal XaiverMachinistOpener OpenerStep => openerStep;
@@ -164,7 +164,7 @@ internal sealed class MachinistAutoRotation : IRotation
             resumedEncounter = resuming;
             initialWindowRead = sawOwnWildfire = repeatingBurst = false;
             openerExcavatorAt = openerToolBlockedAt = 0;
-            queenPendingUntil = 0;
+            queenPendingUntil = queenOpening60PendingUntil = 0;
             openerStep = XaiverMachinistOpener.Done;
             openingSawUsed = false;
             batteryPlan = default;
@@ -306,7 +306,10 @@ internal sealed class MachinistAutoRotation : IRotation
                 robotWindow.Phase == XaiverBurstPhase.Active, queenSpentInActiveBurst, observedSpend);
             if (observedSpend)
             {
-                queenSchedule.ConfirmQueenSpend(robotWindow.Phase);
+                var opening60 = priorQueenBattery == 60 &&
+                    (opening || (queenOpening60PendingUntil > 0 && now <= queenOpening60PendingUntil));
+                queenSchedule.ConfirmQueenSpend(robotWindow.Phase, opening60);
+                queenOpening60PendingUntil = 0;
                 nextBatteryHorizonCheck = 0;
                 justSpentQueenUntil = now + StatusConfirmationMilliseconds;
             }
@@ -348,13 +351,20 @@ internal sealed class MachinistAutoRotation : IRotation
         var deferFullMetalForBattery = cleanCompletesBattery && fullMetalNow && !resumeFullMetalAfterBattery &&
             XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfire, fullMetalSeconds, nextGcd, gcdSeconds,
                 now < wildfirePendingUntil || wildfireRemaining > 0, observedBattery: gauge.Battery);
-        var offWindowTarget = useObservedQueenSchedule
+        var tools = ReadBatteryTools(manager, level);
+        var offWindowTarget = useObservedQueenSchedule &&
+            (queenSchedule.Cycle != 1 || queenSchedule.OpeningQueenConfirmed)
             ? XaiverBatteryPlanner.StandardOddQueenTarget(queenSchedule.Cycle, queenSchedule.OffWindowSpends, robotWindow) : 0;
+        var firstTransition = queenSchedule.Cycle == 1 && offWindowTarget == 90;
+        var canDelayExcavator = firstTransition
+            ? excavatorRemaining <= 0 || excavatorRemaining > nextGcd + gcdSeconds + .25f
+            : excavatorRemaining > nextGcd + gcdSeconds + .25f &&
+              IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd);
         var offWindowExactCombo = level >= 96 && !gauge.IsOverheated && !reassembled && !fullMetalNow &&
             XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(offWindowTarget, gauge.Battery,
-                CanCleanShot(manager, level, nextGcd),
-                excavatorRemaining > nextGcd + gcdSeconds + .25f &&
-                IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd));
+                CanCleanShot(manager, level, nextGcd), canDelayExcavator) &&
+            (!firstTransition || XaiverBatteryPlanner.CanRefillAfterFirstTransitionCombo(
+                ReadBatteryInputs(manager, player, gauge, level, robotWindow, gcdSeconds, nextGcd, 10, freeHeatSeconds, tools)));
         var exactCombo = (cleanCompletesBattery || offWindowExactCombo) &&
             !resumeFullMetalAfterBattery && !fullMetalPending && (!fullMetalNow || deferFullMetalForBattery);
         var preferQuickSaw = XaiverMachinistLivePolicy.PreferQuickSaw(Plugin.MachinistQuickOptions, opening,
@@ -366,7 +376,6 @@ internal sealed class MachinistAutoRotation : IRotation
         nextBatteryGain = exactCombo ? 10 : sawNext ? 20 : EstimateNextBatteryGain(manager, level, gauge.IsOverheated, fullMetalNow || fullMetalPending,
             nextGcd);
         var delayHyperchargeForBattery = false;
-        var tools = ReadBatteryTools(manager, level);
         var protectExcavator = XaiverMachinistLivePolicy.ShouldProtectExcavator(excavatorRemaining, nextGcd,
             excavatorRemaining > 0 && IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd));
         var delayHyperchargeForTools = protectExcavator || XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(
@@ -1212,6 +1221,7 @@ internal sealed class MachinistAutoRotation : IRotation
         if (!SubmitAction(manager, row, level >= 80 ? "Automaton Queen" : "Rook Autoturret", NoExplicitTarget))
             return false;
         queenPendingUntil = now + StatusConfirmationMilliseconds;
+        queenOpening60PendingUntil = opening && gauge.Battery == 60 ? queenPendingUntil : 0;
         var note = rescueCappedQueen && partyBuffSeconds < 7 ? "（滿電防溢出，未確認團輔）" : "";
         queenNote = $"已送出 {gauge.Battery} 電女王{note}";
         return true;

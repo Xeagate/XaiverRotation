@@ -28,6 +28,7 @@ public struct XaiverQueenSchedule
 {
     public int Cycle { get; private set; }
     public int OffWindowSpends { get; private set; }
+    public bool OpeningQueenConfirmed { get; private set; }
     private long lastCastAt;
 
     public void ObserveWildfire(long now, float? recast, bool verifiedOpener)
@@ -41,8 +42,15 @@ public struct XaiverQueenSchedule
         OffWindowSpends = 0;
     }
 
-    public void ConfirmQueenSpend(XaiverBurstPhase phase)
+    public void ConfirmQueenSpend(XaiverBurstPhase phase, bool opening60 = false)
     {
+        if (opening60 && !OpeningQueenConfirmed && Cycle <= 1)
+        {
+            // The opener may be confirmed before Wildfire or a frame after its status changes.
+            // Neither consumes the separate first transition slot.
+            OpeningQueenConfirmed = true;
+            return;
+        }
         if (Cycle > 0 && phase == XaiverBurstPhase.Building)
             OffWindowSpends++;
     }
@@ -388,7 +396,7 @@ public static class XaiverBatteryPlanner
     {
         if (cycle <= 0 || spent < 0 || window.Phase != XaiverBurstPhase.Building ||
             window.SecondsToWindow is not float seconds || !float.IsFinite(seconds)) return 0;
-        if (cycle == 1) return spent == 0 && seconds is >= 44 and <= 80 ? 90 : 0;
+        if (cycle == 1) return spent == 0 && seconds is >= 36 and <= 100 ? 90 : 0;
         if (spent == 0 && seconds is >= 74 and <= 100) return 50;
         // If the early split was missed, fall back to measured overflow protection.
         return spent == 1 && seconds is >= 38 and <= 78 ? 60 + ((cycle - 2) % 3) * 10 : 0;
@@ -426,6 +434,18 @@ public static class XaiverBatteryPlanner
         bool excavatorCanWait) =>
         (target is 60 or 70 or 80 or 90) && target - battery == 10 && cleanShotReady && excavatorCanWait;
 
+    // Model the earliest legal opportunity after the +10 finisher, with a fresh
+    // combo and empty gauge once the transition Queen's spend is confirmed.
+    public static bool CanRefillAfterFirstTransitionCombo(XaiverBatteryInputs current) =>
+        Forecast(current with
+        {
+            Battery = 0,
+            ComboStep = 0,
+            FirstGcdSeconds = current.FirstGcdSeconds + current.GcdSeconds,
+            NextGain = 0,
+            Heat = current.Heat with { Gauge = Math.Min(100, current.Heat.Gauge + 5) },
+        }).CanRebuild;
+
     public static bool AllowsObservedQueenSchedule(XaiverQueenSchedule schedule, XaiverBurstForecast window,
         int battery, XaiverBatteryPlan plan)
     {
@@ -440,6 +460,7 @@ public static class XaiverBatteryPlanner
                 window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready);
         }
 
+        if (schedule.Cycle == 1 && !schedule.OpeningQueenConfirmed) return false;
         int limit = schedule.Cycle == 1 ? 1 : 2;
         if (schedule.OffWindowSpends >= limit || !LiveOffWindowQueen(window, battery, plan)) return false;
         int target = StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends, window);
