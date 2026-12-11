@@ -352,7 +352,11 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||
             !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), true, 0, false) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, false) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, true) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 15, true) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), false, 0, false) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 6), true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, false))
             throw new Exception("Queen must wait until real buffs, bounded personal fallback, or imminent overflow.");
         if (!XaiverMachinistLivePolicy.InFirstRepeat(1000, 121_000, true) ||
