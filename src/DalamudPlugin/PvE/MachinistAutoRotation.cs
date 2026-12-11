@@ -1104,7 +1104,8 @@ internal sealed class MachinistAutoRotation : IRotation
     }
 
     private bool CanDeployForQueenSchedule(XaiverBurstForecast window, int battery) =>
-        !useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan);
+        !XaiverBatteryPlanner.WaitForHigherBurstQueen(window, battery, batteryPlan) &&
+        (!useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan));
 
     private bool IsLiveQueenPriority(XaiverBurstForecast window, int battery, bool opening) =>
         !holdQueenForRaidBuff &&
