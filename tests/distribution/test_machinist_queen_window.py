@@ -55,7 +55,7 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertIn('[2864] = "Rook Autoturret"', rows)
         self.assertIn('[16501] = "Automaton Queen"', rows)
         self.assertIn("action.ClassJobCategory.RowId != XaiverMachinistActionRows.PlayerCategory", text)
-        self.assertIn("hasOverheatShot && !fullMetalReady", text)
+        self.assertIn("hasOverheatShot && (!fullMetalReady || yieldFullMetalForSecond)", text)
         self.assertIn('hasOverheatShot ? ReadEnabledRecast(manager, "Hypercharge")', text)
         self.assertIn("IsDamageToolReadyForNextGcd(manager, level, remaining)", text)
 
