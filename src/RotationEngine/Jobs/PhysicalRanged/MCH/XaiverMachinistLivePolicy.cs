@@ -189,11 +189,13 @@ public static class XaiverMachinistLivePolicy
         // Ready is not Active: if party buffs were seen earlier in this pull,
         // do not release Queen just because Wildfire's cooldown reached zero.
         if (window.Phase == XaiverBurstPhase.Ready) return raidBuffWasSeen;
-        if (imminentOvercap) return false;
-        if (window.IsPreparing) return true;
-        // Allow up to four seconds after confirmed personal Wildfire for late party buffs.
-        // A pull without observed raid buffs keeps the existing immediate solo behavior.
-        return window.Phase == XaiverBurstPhase.Active && raidBuffWasSeen && window.ActiveSeconds > 6f;
+        // In a party already known to buff, one predicted overcap must not
+        // bypass the brief alignment window. Ready's stalled-cap recovery is
+        // separately bounded by the caller; solo retains immediate overcap relief.
+        if (window.Phase == XaiverBurstPhase.Active)
+            return raidBuffWasSeen && window.ActiveSeconds > 6f;
+        if (window.IsPreparing) return raidBuffWasSeen || !imminentOvercap;
+        return false;
     }
 
     public static bool CanFitFirstRepeatSecond(float windowLeft, float nextGcd) =>
@@ -516,6 +518,16 @@ public struct XaiverMachinistDoubleBurst
         IsFirstRecurringWindow(now) && Confirmed == 1 && !hardTool &&
         XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(
             Math.Max(partyBuffSeconds, SecondsLeft(now)), gcdRemaining);
+
+    // After one confirmed Overheat, an ordinary recharge must not take a
+    // proven five-shot second slot in actual party buffs. This does not relax
+    // the first-repeat-only four-shot path or any live spend/readiness guard.
+    public readonly bool CanYieldOrdinaryToolsForObservedSecond(long now, float partyBuffSeconds,
+        float gcdRemaining, bool hardTool) =>
+        !IsFirstRecurringWindow(now) && Confirmed == 1 && !hardTool &&
+        partyBuffSeconds is > 0 and <= 60 &&
+        CanFitFullSequence(now, gcdRemaining) &&
+        XaiverBurstWindow.DamageSlots(partyBuffSeconds, gcdRemaining, 1.5f) >= 5;
 
     public readonly bool CanStart(long now) => SecondsLeft(now) <= 0 || Confirmed < 2;
 
