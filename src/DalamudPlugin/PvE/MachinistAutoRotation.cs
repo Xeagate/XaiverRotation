@@ -92,6 +92,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private XaiverBatteryHorizon batteryHorizon;
     private long nextBatteryHorizonCheck, justSpentQueenUntil;
     private int priorQueenBattery = -1;
+    private bool queenSpentInActiveBurst;
     private string nextQueenPlanNote = "";
     private long firstObservedWildfireAt;
     private int nextBatteryGain;
@@ -167,6 +168,7 @@ internal sealed class MachinistAutoRotation : IRotation
             firstObservedWildfireAt = 0;
             justSpentQueenUntil = 0;
             priorQueenBattery = -1;
+            queenSpentInActiveBurst = false;
             nextQueenPlanNote = "";
             observedRaidBuffInPull = firstRepeatWindow = holdQueenForRaidBuff = firstRepeatHardTool = false;
             nextBatteryGain = 0;
@@ -275,7 +277,7 @@ internal sealed class MachinistAutoRotation : IRotation
         }
         else if (sawOwnWildfire) repeatingBurst = true;
         firstRepeatWindow = XaiverMachinistLivePolicy.InFirstRepeat(firstObservedWildfireAt, now, repeatingBurst);
-        doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: firstRepeatWindow);
+        doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: repeatingBurst);
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
         var robotAnchorRecast = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfireRecast :
             level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null;
@@ -287,8 +289,11 @@ internal sealed class MachinistAutoRotation : IRotation
             openerStep = XaiverMachinistOpener.Done;
         if (!Plugin.IsTeachingProbe)
         {
-            if (XaiverBatteryPlanner.ObservedQueenSpend(priorQueenBattery, gauge.Battery,
-                    gauge.IsRobotActive, now < queenPendingUntil))
+            var observedSpend = XaiverBatteryPlanner.ObservedQueenSpend(priorQueenBattery, gauge.Battery,
+                gauge.IsRobotActive, now < queenPendingUntil);
+            queenSpentInActiveBurst = XaiverBatteryPlanner.KeepActiveWindowSpend(
+                robotWindow.Phase == XaiverBurstPhase.Active, queenSpentInActiveBurst, observedSpend);
+            if (observedSpend)
             {
                 nextBatteryHorizonCheck = 0;
                 justSpentQueenUntil = now + StatusConfirmationMilliseconds;
@@ -353,7 +358,8 @@ internal sealed class MachinistAutoRotation : IRotation
             // Keep the current raid-buff context for deploying a Queen. Once her spend
             // is observed, use the actual next cooldown for planning the refill instead.
             var refillInputs = XaiverBatteryPlanner.NextCycleInputs(input, robotAnchorRecast,
-                robotWindow.Phase == XaiverBurstPhase.Active, gauge.IsRobotActive || now < justSpentQueenUntil);
+                robotWindow.Phase == XaiverBurstPhase.Active,
+                queenSpentInActiveBurst || gauge.IsRobotActive || now < justSpentQueenUntil);
             delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(refillInputs);
             var activeBudget = robotWindow.Phase == XaiverBurstPhase.Active && !opening
                 ? Math.Max(partyBuffSeconds, robotWindow.ActiveSeconds) : 0;
@@ -772,7 +778,15 @@ internal sealed class MachinistAutoRotation : IRotation
         var preparingFullMetal = XaiverMachinistLivePolicy.ShouldPrepareFullMetal(wildfire, level, UseAreaTools,
             fullMetalEnabled, fullMetalReady, gauge.IsOverheated, freeHypercharge,
             barrelCanSubmit || barrelRecast is > 0 ? barrelRecast : null);
-        // Set up the observed proc before opening the paired window, even when Heat already permits Wildfire.
+        // Optional Full Metal preparation must not consume a ready, fully paired Wildfire weave.
+        if (preparingFullMetal &&
+            XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(
+                pairedNativeReady && !reassembled && !delayHyperchargeForTools &&
+                HasEnabledOverheatShot(level) &&
+                GetReadyAction(manager, "Hypercharge", "Hypercharge", NoExplicitTarget, false) != 0, remaining) &&
+            TryApplyWildfire(manager, now))
+            return true;
+        // If the paired slot is not ready, set up the observed proc as usual.
         if (preparingFullMetal && XaiverMachinistLivePolicy.CanPrioritizeBarrel(openerStep) &&
             now >= barrelPendingUntil && barrelRecast == 0 &&
             TryUse(manager, "Barrel Stabilizer", "Barrel Stabilizer", NoExplicitTarget, requiredRow: BarrelStabilizerRow))

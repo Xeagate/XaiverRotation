@@ -366,6 +366,25 @@ internal static class XaiverMachinistLivePolicyTests
             !XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(5, 1, 20, 20, 1.1f) ||
             XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(12, 1, 4, 4, 1.1f))
             throw new Exception("Keep 4:00 intact and only bridge Heat or relax tool drift on a real first-repeat slot.");
+        if (!XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 1.2f) ||
+            XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(false, 1.2f) ||
+            XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 2.0f) ||
+            XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 0.1f))
+            throw new Exception("Optional Full Metal setup must yield only to a legal, fully paired Wildfire weave.");
+        var recurringCarry = new XaiverMachinistDoubleBurst();
+        for (int round = 1; round <= 8; round++)
+        {
+            long burstAt = round * 120_000L;
+            recurringCarry.Observe(burstAt - 3_000, 0, true, false, countCarryIn: true);
+            recurringCarry.Observe(burstAt - 1_500, 0, true, true, countCarryIn: true);
+            recurringCarry.Observe(burstAt, 10, true, true, countCarryIn: true);
+            if (recurringCarry.Confirmed != 1)
+                throw new Exception("A real paired Overheat before Wildfire should count once in every recurring window.");
+            recurringCarry.Observe(burstAt + 7_000, 3, true, false, countCarryIn: true);
+            recurringCarry.Observe(burstAt + 10_000, 0, true, true, countCarryIn: true);
+            if (recurringCarry.Confirmed != 2)
+                throw new Exception("A second distinct Overheat must count without carrying the previous window forward.");
+        }
         var carry = new XaiverMachinistDoubleBurst();
         carry.Observe(119_500, 0, true, true, countCarryIn: true);
         carry.Observe(121_000, 10, true, true, countCarryIn: true);
