@@ -286,8 +286,8 @@ internal sealed class MachinistAutoRotation : IRotation
             sawOwnWildfire = true;
         }
         else if (sawOwnWildfire) repeatingBurst = true;
-        firstRepeatWindow = XaiverMachinistLivePolicy.InFirstRepeat(firstObservedWildfireAt, now, repeatingBurst);
         doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: repeatingBurst);
+        firstRepeatWindow = doubleBurst.IsFirstRecurringWindow(now);
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
         var robotAnchorRecast = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfireRecast :
             level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null;
@@ -380,8 +380,8 @@ internal sealed class MachinistAutoRotation : IRotation
             excavatorRemaining > 0 && IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd));
         var delayHyperchargeForTools = protectExcavator || XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(
             tools.Drill, tools.AirAnchor, tools.ChainSaw, tools.DrillCharges);
-        firstRepeatHardTool = protectExcavator || XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(
-            tools.Drill, tools.DrillCharges, tools.AirAnchor, tools.ChainSaw, nextGcd);
+        firstRepeatHardTool = protectExcavator ||
+            XaiverMachinistLivePolicy.ProtectsFirstRepeatDrill(tools.Drill, tools.DrillCharges, nextGcd);
         var horizonDue = level >= 80 && now >= nextBatteryHorizonCheck;
         if (level >= 80)
         {
@@ -876,9 +876,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 wildfire, opening, gauge.Heat, nextHeat) &&
                 (!freeHypercharge || freeHeatSeconds > wildfire.SecondsToWindow.GetValueOrDefault() + .5f);
         var trackingRecurringPair = !UseAreaTools && doubleBurst.SecondsLeft(now) > 0;
-        var firstRepeatSecond = firstRepeatWindow && trackingRecurringPair && doubleBurst.Confirmed == 1 &&
-            !firstRepeatHardTool && XaiverMachinistLivePolicy.CanFitFirstRepeatSecond(
-                Math.Max(partyBuffSeconds, doubleBurst.SecondsLeft(now)), remaining);
+        var firstRepeatSecond = trackingRecurringPair &&
+            doubleBurst.CanPrioritizeFirstRepeatSecond(now, partyBuffSeconds, remaining, firstRepeatHardTool);
         var recurringPairSlot = trackingRecurringPair && doubleBurst.Confirmed < 2 &&
             (doubleBurst.CanFitFullSequence(now, remaining) || firstRepeatSecond);
         var yieldFullMetalForSecond = firstRepeatSecond && fullMetalReady &&
@@ -895,7 +894,8 @@ internal sealed class MachinistAutoRotation : IRotation
         var canHypercharge = (!delayHyperchargeForTools || firstRepeatSecond) &&
             (!delayHyperchargeForBattery || recurringPairSlot) && (!trackingRecurringPair || recurringPairSlot) &&
             !preparingOpeningTools && !reassembled &&
-            hasOverheatShot && (!fullMetalReady || yieldFullMetalForSecond) && !preserveForBurst && !waitingForBarrel &&
+            hasOverheatShot && (!fullMetalReady || yieldFullMetalForSecond) &&
+            (!preserveForBurst || firstRepeatSecond) && !waitingForBarrel &&
             now >= hyperchargePendingUntil && doubleBurst.CanStart(now) &&
             (!preparingFullMetal || gauge.Heat >= 90) &&
             XaiverMachinistLivePolicy.CanSpendHeat(level, gauge.Heat, gauge.IsOverheated, freeHypercharge) &&
