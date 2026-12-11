@@ -174,7 +174,8 @@ internal sealed partial class StatusWindow
             DrawDiagnosticLane(DiagnosticLane.OffGcd, rows);
             if (rows.Any(r => r.Lane == DiagnosticLane.Unknown))
                 DrawDiagnosticLane(DiagnosticLane.Unknown, rows);
-            ImGui.SeparatorText("階段流");
+            ImGui.Separator();
+            ImGui.TextUnformatted("階段流");
             ImGui.TextWrapped("一般檢查 → 武器技／法術（GCD）→ 能力技（oGCD）");
             if (rows.Length == 0) ImGui.TextDisabled("沒有實際判定，不標記通過或異常。");
             else if (next.Report.Reason is not (XaiverDecisionReason.Accepted or XaiverDecisionReason.Training))
@@ -195,7 +196,8 @@ internal sealed partial class StatusWindow
     private static void DrawDiagnosticLane(DiagnosticLane lane, DiagnosticRow[] rows)
     {
         var selected = rows.Where(r => r.Lane == lane).ToArray();
-        ImGui.SeparatorText($"{DiagnosticLaneLabel(lane)}・{selected.Length} 項");
+        ImGui.Separator();
+        ImGui.TextUnformatted($"{DiagnosticLaneLabel(lane)}・{selected.Length} 項");
         if (selected.Length == 0) ImGui.TextDisabled("沒有觀測到判定");
         foreach (var row in selected)
         {
