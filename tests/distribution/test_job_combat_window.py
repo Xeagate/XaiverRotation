@@ -29,7 +29,8 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("enabledForJob && !pvp", window)
         self.assertNotIn('"開啟"', window)
         self.assertNotIn('"關閉"', window)
-        self.assertIn("var lit = clickable && enabled;", window)
+        self.assertIn("var lit = enabled && (clickable || timelineControlled);", window)
+        self.assertIn("ImGui.BeginDisabled(!clickable);", window)
         self.assertIn("look.Accent, .66f).WithAlpha(1) : offFill", window)
         for name in ("offFill", "offHover", "offBorder"):
             palette = window.split(f"var {name} = XaiverColor.FromHex(", 1)[1].split(");", 1)[0]
