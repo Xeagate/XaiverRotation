@@ -374,6 +374,7 @@ internal sealed class ActionTimelineWindow : Window
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
+        useHudSettings = false;
         playback.Load(parsed);
         loadedSource = source;
         static bool SamePath(XaiverTimelineFileOrigin? left, XaiverTimelineFileOrigin right) =>
@@ -400,6 +401,7 @@ internal sealed class ActionTimelineWindow : Window
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
+        useHudSettings = false;
         playback.Unload();
         loadedSource = null;
         preflight = null;
