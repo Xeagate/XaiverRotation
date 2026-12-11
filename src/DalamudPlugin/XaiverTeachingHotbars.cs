@@ -122,13 +122,10 @@ internal static class XaiverTeachingHotbars
                 bool traceSlot = XaiverTeachingFrameTrace.Recording && row != 0 &&
                     (highlight || slot.CommandId == row || slot.ApparentActionId == row || cell.ActionId == row ||
                      (row is 25788 or 36981) && slot.CommandId == 25788);
-                if (!highlight)
-                {
-                    if (traceSlot)
-                        XaiverTeachingFrameTrace.Slot(bar.Name, (int)map, slotIndex, slot.CommandId,
-                            slot.ApparentActionId, (uint)cell.ActionId, adjusted, painted: false);
-                    continue;
-                }
+                if (!highlight && traceSlot)
+                    XaiverTeachingFrameTrace.Slot(bar.Name, (int)map, slotIndex, slot.CommandId,
+                        slot.ApparentActionId, (uint)cell.ActionId, adjusted, painted: false);
+                if (!highlight) continue;
                 matched = true;
 
                 var node = &icon->AtkResNode;
