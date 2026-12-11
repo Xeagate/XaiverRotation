@@ -277,7 +277,7 @@ internal sealed class MachinistAutoRotation : IRotation
         }
         else if (sawOwnWildfire) repeatingBurst = true;
         firstRepeatWindow = XaiverMachinistLivePolicy.InFirstRepeat(firstObservedWildfireAt, now, repeatingBurst);
-        doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: firstRepeatWindow);
+        doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: repeatingBurst);
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
         var robotAnchorRecast = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfireRecast :
             level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null;
@@ -778,7 +778,15 @@ internal sealed class MachinistAutoRotation : IRotation
         var preparingFullMetal = XaiverMachinistLivePolicy.ShouldPrepareFullMetal(wildfire, level, UseAreaTools,
             fullMetalEnabled, fullMetalReady, gauge.IsOverheated, freeHypercharge,
             barrelCanSubmit || barrelRecast is > 0 ? barrelRecast : null);
-        // Set up the observed proc before opening the paired window, even when Heat already permits Wildfire.
+        // Optional Full Metal preparation must not consume a ready, fully paired Wildfire weave.
+        if (preparingFullMetal &&
+            XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(
+                pairedNativeReady && !reassembled && !delayHyperchargeForTools &&
+                HasEnabledOverheatShot(level) &&
+                GetReadyAction(manager, "Hypercharge", "Hypercharge", NoExplicitTarget, false) != 0, remaining) &&
+            TryApplyWildfire(manager, now))
+            return true;
+        // If the paired slot is not ready, set up the observed proc as usual.
         if (preparingFullMetal && XaiverMachinistLivePolicy.CanPrioritizeBarrel(openerStep) &&
             now >= barrelPendingUntil && barrelRecast == 0 &&
             TryUse(manager, "Barrel Stabilizer", "Barrel Stabilizer", NoExplicitTarget, requiredRow: BarrelStabilizerRow))
