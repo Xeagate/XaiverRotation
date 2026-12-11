@@ -234,6 +234,24 @@ internal static class XaiverBatteryPlannerTests
             eighthWindowRefill is not { BatteryBeforeBurst: 100, GcdsEvaluated: 28, SecondsToFull: 68.5f } ||
             notEnough is not { BatteryBeforeBurst: 70, GcdsEvaluated: 22, SecondsToFull: null })
             throw new Exception("Each observed Queen spend should replan all producers against the new live recast.");
+        // Replay repeated active windows, including rounds beyond the optional 16-minute summary.
+        // After each real spend, the robot can vanish while the active window is still open.
+        bool spentInWindow = false;
+        for (int round = 1; round <= 10; round++)
+        {
+            if (spentInWindow) throw new Exception("Do not carry a Queen spend into the next window.");
+            var liveClock = round % 2 == 0 ? 109f : 115f;
+            spentInWindow = XaiverBatteryPlanner.KeepActiveWindowSpend(true, spentInWindow,
+                XaiverBatteryPlanner.ObservedQueenSpend(100, 0, true, false));
+            var immediately = XaiverBatteryPlanner.NextCycleInputs(comboOnly, liveClock, true, spentInWindow);
+            spentInWindow = XaiverBatteryPlanner.KeepActiveWindowSpend(true, spentInWindow, false);
+            var afterRobotEnds = XaiverBatteryPlanner.NextCycleInputs(comboOnly with { ComboStep = 2 },
+                liveClock - 13, true, spentInWindow);
+            if (immediately.NextBurstSeconds != liveClock || afterRobotEnds.NextBurstSeconds != liveClock - 13 ||
+                XaiverBatteryPlanner.ForecastRefill(afterRobotEnds) is not { BatteryBeforeBurst: 100 })
+                throw new Exception("Replan the next observed window even after the robot expires.");
+            spentInWindow = XaiverBatteryPlanner.KeepActiveWindowSpend(false, spentInWindow, false);
+        }
         var drift = XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = 116 }, 12);
         if (!drift.Known || drift.FirstWindowAt != 128 || drift.Windows != 7 ||
             drift.LastWindowAt != 848 || drift.LastWindowAt > XaiverBatteryPlanner.MaxCombatHorizonSeconds)
