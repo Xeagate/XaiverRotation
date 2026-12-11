@@ -397,7 +397,21 @@ public static class XaiverBatteryPlanner
         float.IsFinite(secondsUntilGcd) && secondsUntilGcd is > 0 and <= 5 &&
         remaining <= secondsUntilGcd;
 
-    // A known overcap always wins, regardless of the burst clock or predicted refill.
+    // The 2.50-GCD opening sequence is 60 -> 90 -> 100. The first odd
+    // spend is optional if the real tool/heat forecast cannot refill to full.
+    public static bool AllowsFirstQueenSequence(XaiverBurstForecast window, int battery,
+        XaiverBatteryPlan plan, bool transitionSpent) =>
+        window.Phase == XaiverBurstPhase.Building
+            ? !transitionSpent && battery is >= 90 and <= 100 && plan.CanRebuild &&
+              LiveOffWindowQueen(window, battery, plan)
+            : battery == 100 && window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready);
+
+    // Only call with our Wildfire observed on the target. A cooldown becoming ready,
+    // or the opener debuff reappearing after a target swap, does not end the gate.
+    public static bool ObservedFirstRepeatWildfire(long openerAt, long now, float? recast) =>
+        openerAt > 0 && now - openerAt >= 115_000 && recast is >= 105 and <= 120;
+
+    // A known overcap always wins once the applicable transition gate is satisfied.
     public static bool LiveOffWindowQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
         window.Phase == XaiverBurstPhase.Building &&
         window.SecondsToWindow is >= 36 and <= 100 && battery is >= 50 and <= 100 && plan.CanRebuild;
