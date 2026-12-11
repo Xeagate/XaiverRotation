@@ -24,6 +24,8 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverTeaRaidPreview teaRaid = new();
     private long teaLastCombat = -1;
     private int teaCueId;
+    private readonly XaiverDsrRaidPreview dsrRaid = new();
+    private int dsrCueId;
     private bool allowBardSettings;
     private bool allowHudSettings;
     private bool allowLiveSkills;
@@ -119,6 +121,8 @@ public sealed class XaiverTimelinePlayback
         teaRaid.Reset();
         teaLastCombat = -1;
         teaCueId = 0;
+        dsrRaid.Reset();
+        dsrCueId = 0;
         playerDead = false;
         SongOverride = null;
         HudOverride = null;
@@ -334,6 +338,24 @@ public sealed class XaiverTimelinePlayback
         }
         Status = playerDead || cutscene ? "絕亞歷山大實戰觀察：保留階段，暫停個人提示。" :
             $"絕亞歷山大實戰觀察 P{teaRaid.Phase}｜只提示已核對的讀條與可選取；完整清單供參考。";
+    }
+
+    public void ObserveDsrRaid(IReadOnlyList<XaiverDsrActor> actors)
+    {
+        if (!InProgress || Plan?.IsDsrRaidPreview != true) return;
+        var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
+            a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
+        foreach (var signal in dsrRaid.Observe(Elapsed, observed, playerDead))
+        {
+            var key = $"dsr-live:{++dsrCueId}";
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
+            Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
+                "副本角色及讀條直接觀察；不推算轉場或可選取", signal.Action));
+        }
+        Status = playerDead ? "絕龍詩實戰觀察：保留本場，暫停個人提示。" :
+            dsrRaid.LatestObservedPhase == 0 ? "絕龍詩實戰觀察：等待支援的讀條。" :
+            $"絕龍詩實戰觀察：最近讀條屬 P{dsrRaid.LatestObservedPhase}，不代表轉場已完成。";
     }
 
     public XaiverTimelineCue? NextLiveSkill()

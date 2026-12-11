@@ -125,6 +125,22 @@ internal sealed partial class XaiverTimelineEditorPanel
                 });
             ImGui.EndDisabled();
         }
+        if (draft.IsFullUltimateReference &&
+            Text(draft.Root["Meta"] as JsonObject, "TerritoryId") == XaiverDsrRaidPreview.Territory.ToString() &&
+            Text(draft.Root["xaiverUltimateSource"] as JsonObject, "path") ==
+                "06-ew/ultimate/dragonsongs_reprise_ultimate.txt")
+        {
+            ImGui.BeginDisabled(jsonEdited);
+            if (ImGui.Button("載入絕龍詩 P1–P7 讀條觀察測試"))
+                Attempt(() =>
+                {
+                    var source = XaiverTimelinePlan.DsrRaidPreviewSource();
+                    status = apply(XaiverTimelinePlan.Parse(source), source) ?
+                        "已載入絕龍詩唯讀觀察，請在副本內脫戰時預備；完整參考軸不變。" :
+                        "先停止原時間軸再載入，原參考軸未變。";
+                });
+            ImGui.EndDisabled();
+        }
         DrawEditHistory();
         ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);
