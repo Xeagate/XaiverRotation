@@ -371,6 +371,11 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 2.0f) ||
             XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 0.1f))
             throw new Exception("Optional Full Metal setup must yield only to a legal, fully paired Wildfire weave.");
+        if (!XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, 1.2f, 10f) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(8f, 2.5f, 1.2f, 10f) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, 1.2f, 5f) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, .4f, 10f))
+            throw new Exception("First repeat: yield Full Metal only when a full second Overheat fits and the proc survives.");
         var recurringCarry = new XaiverMachinistDoubleBurst();
         for (int round = 1; round <= 8; round++)
         {
