@@ -418,7 +418,8 @@ internal sealed class MachinistAutoRotation : IRotation
         confirmedFullQueenWindow = level >= 80 && !opening && repeatingBurst && !UseAreaTools &&
             XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(robotWindow, gauge.Battery, partyBuffSeconds);
         var imminentQueenOvercap = XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan);
-        if (robotWindow.Phase != XaiverBurstPhase.Ready || gauge.Battery != 100 || gauge.IsRobotActive)
+        // Keep the cap observation through the Ready -> Building transition.
+        if (gauge.Battery != 100 || gauge.IsRobotActive)
             queenReadyHeldAt = 0;
         else if (queenReadyHeldAt == 0)
             queenReadyHeldAt = now;
@@ -1119,14 +1120,14 @@ internal sealed class MachinistAutoRotation : IRotation
     }
 
     private bool CanDeployForQueenSchedule(XaiverBurstForecast window, int battery) =>
-        confirmedFullQueenWindow ||
+        confirmedFullQueenWindow || rescueCappedQueen ||
         !XaiverBatteryPlanner.WaitForHigherBurstQueen(window, battery, batteryPlan) &&
         (!useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan));
 
     private bool IsLiveQueenPriority(XaiverBurstForecast window, int battery, bool opening) =>
         !holdQueenForRaidBuff &&
         CanDeployForQueenSchedule(window, battery) &&
-        (confirmedFullQueenWindow || XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, battery, batteryPlan, allowGenericOdd: false) ||
+        (confirmedFullQueenWindow || rescueCappedQueen || XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, battery, batteryPlan, allowGenericOdd: false) ||
         (!opening && XaiverBatteryPlanner.LiveOffWindowQueen(window, battery, batteryPlan)) ||
         (!opening && XaiverBatteryPlanner.LivePartialBurstQueen(window, battery, batteryPlan)));
 
