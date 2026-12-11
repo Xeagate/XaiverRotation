@@ -476,8 +476,8 @@ internal sealed class CombatAutoRotation
             status = "主動開怪等待：遊戲正在倒數，不搶拉。";
             return;
         }
-        if (Plugin.TargetManager.Target is not IBattleNpc target || !XaiverPveTarget.IsTeachingTarget(target) ||
-            target.Address == nint.Zero || actor.Address == nint.Zero)
+        if (Plugin.TargetManager.Target is not IBattleNpc enemy || !XaiverPveTarget.IsTeachingTarget(enemy) ||
+            enemy.Address == nint.Zero || actor.Address == nint.Zero)
         {
             status = "主動開怪等待：請選中可攻擊的敵人。";
             return;
@@ -510,22 +510,24 @@ internal sealed class CombatAutoRotation
             status = "主動開怪等待：未確認可用的單體起手技能。";
             return;
         }
-        var targetId = target.GameObjectId;
-        if (targetId == 0 || manager->GetActionStatus(ActionType.Action, row, targetId) != 0 ||
+        var target = enemy.GameObjectId;
+        if (target == 0 || manager->GetActionStatus(ActionType.Action, row, target) != 0 ||
             ActionManager.GetActionInRangeOrLoS(row,
                 (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address,
-                (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)target.Address) != 0)
+                (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)enemy.Address) != 0)
         {
             status = "主動開怪等待：距離、視線或技能尚未就緒。";
             return;
         }
-        if (Plugin.TargetManager.Target?.GameObjectId != targetId || Plugin.Condition[ConditionFlag.InCombat] ||
+        if (Plugin.TargetManager.Target?.GameObjectId != target || Plugin.Condition[ConditionFlag.InCombat] ||
             Plugin.IsTraining || XaiverTimelineExecutor.HasVisibleCountdown())
             return;
-        if (!manager->UseAction(ActionType.Action, row, targetId)) return;
+        var label = XaiverLocalActionRows.Key(action)!;
+        if (Plugin.TrainingBlocksSubmission(row, label, target)) return;
+        if (!manager->UseAction(ActionType.Action, row, target)) return;
 
         selectedPull.Cancel();
-        Plugin.Trace.Accepted(row, XaiverLocalActionRows.Key(action)!, now);
+        Plugin.Trace.Accepted(row, label, now);
         status = "已送出第一擊；進戰後交給原循環。";
     }
 

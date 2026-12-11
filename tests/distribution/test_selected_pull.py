@@ -12,8 +12,8 @@ class SelectedPullWiringTests(unittest.TestCase):
         self.assertNotIn("XaiverTargetSelector.Select(", method)
         submission = method.index("manager->UseAction(")
         for required in ("Plugin.IsTraining", "timelineOwnsActions", "HasVisibleCountdown()",
-                         "IsTeachingTarget(target)", "GetActionInRangeOrLoS", "Plugin.AllowsSkill(",
-                         "action.EffectRange != 0", "Target?.GameObjectId != targetId"):
+                         "IsTeachingTarget(enemy)", "GetActionInRangeOrLoS", "Plugin.AllowsSkill(", "Plugin.TrainingBlocksSubmission(",
+                         "action.EffectRange != 0", "Target?.GameObjectId != target"):
             self.assertIn(required, method[:submission])
         self.assertIn("selectedPull.Cancel()", method[submission:])
 
