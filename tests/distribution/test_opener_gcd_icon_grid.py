@@ -10,7 +10,7 @@ class OpenerGcdIconGrid(unittest.TestCase):
         self.assertIn('slot == XaiverOpenerSkillSlot.Gcd && !skill.UsesGcd', PICKER)
         self.assertIn('DrawOpenerSkillGrid(candidates, current, key, slot)', PICKER)
         self.assertIn('slot == XaiverOpenerSkillSlot.Weave && skill.UsesGcd', PICKER)
-        grid = PICKER.split('private static XaiverSkillPanel.Skill? DrawOpenerSkillGrid', 1)[1]
+        grid = PICKER.split('internal static XaiverSkillPanel.Skill? DrawOpenerSkillGrid', 1)[1]
         self.assertIn('!skill.UsesGcd', grid)
         self.assertIn('ImGui.Selectable(', grid)
         self.assertIn('new GameIconLookup(skill.Icon)', grid)
