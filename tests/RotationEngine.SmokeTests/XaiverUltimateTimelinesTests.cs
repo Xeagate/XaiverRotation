@@ -9,6 +9,27 @@ internal static class XaiverUltimateTimelinesTests
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
         if (!raids.Select(x => x.Territory).SequenceEqual(expected))
             throw new Exception("All seven source-backed Ultimate timelines must exist.");
+        var official = XaiverUltimateTimelines.CreateFullDraft(raids[0]);
+        var original = official.ToJson();
+        var wood = XaiverUltimateTimelines.CreateUcobDummyCopy(official);
+        var woodPlan = wood.Validate();
+        var actor = new XaiverTimelineContext(1, 31, 979);
+        var woodPlayback = new XaiverTimelinePlayback();
+        woodPlayback.Load(woodPlan);
+        if (!woodPlan.CanArm || woodPlan.ReferenceOnly || woodPlan.ExecutesOpener || woodPlan.Territory != 0 ||
+            !woodPlan.Preview.Any() || woodPlan.Preview.Any(c => c.ActionId != 0) ||
+            woodPlan.CueCount != official.Validate().CueCount || official.ToJson() != original ||
+            !woodPlayback.Arm(actor, alreadyInCombat: false))
+            throw new Exception("UCoB dummy copy must play by time outside the duty without changing or executing the reference.");
+        woodPlayback.Observe(actor, inCombat: true, tick: 1_000);
+        var firstWood = woodPlan.Preview.Min(c => c.At);
+        woodPlayback.Observe(actor, inCombat: true, tick: 1_000 + firstWood);
+        woodPlayback.Process();
+        if (woodPlayback.LatestCue?.At != firstWood)
+            throw new Exception("A real dummy pull must emit the first elapsed cue with no boss cast event.");
+        woodPlayback.Observe(actor, inCombat: false, tick: 2_000 + firstWood);
+        if (woodPlayback.InProgress || !woodPlayback.Arm(actor, alreadyInCombat: false))
+            throw new Exception("A dummy copy must stop on disengage and permit a fresh arm.");
         var count = 0;
         foreach (var raid in raids)
         {
