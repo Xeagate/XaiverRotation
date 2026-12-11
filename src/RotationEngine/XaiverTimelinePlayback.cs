@@ -16,6 +16,7 @@ public sealed class XaiverTimelinePlayback
     private long started = -1;
     private long now;
     private bool allowBardSettings;
+    private bool allowHudSettings;
     private bool playerDead;
     private readonly List<(long Start, long End)> deathWindows = [];
 
@@ -25,6 +26,7 @@ public sealed class XaiverTimelinePlayback
     public bool InProgress => IsArmed && started >= 0;
     public long Elapsed => started >= 0 ? Math.Max(0, now - started) : 0;
     public XaiverBardSongDurations? SongOverride { get; private set; }
+    public bool? HudOverride { get; private set; }
     public string Status { get; private set; } = "尚未載入規劃。";
     public IReadOnlyList<XaiverTimelineCue> Recent => recent.Reverse().OrderByDescending(x => x.At)
         .ThenByDescending(x => x.SkillMode).ToArray();
@@ -52,7 +54,8 @@ public sealed class XaiverTimelinePlayback
         recent.Clear();
     }
 
-    public bool Arm(XaiverTimelineContext context, bool alreadyInCombat, bool useBardSettings = false)
+    public bool Arm(XaiverTimelineContext context, bool alreadyInCombat, bool useBardSettings = false,
+        bool useHudSettings = false)
     {
         if (IsArmed) return false;
         if (Plan is { CanArm: false })
@@ -71,6 +74,7 @@ public sealed class XaiverTimelinePlayback
         Journal.Clear();
         armed = context;
         allowBardSettings = useBardSettings && context.Job == 23;
+        allowHudSettings = useHudSettings;
         return true;
     }
 
@@ -87,7 +91,9 @@ public sealed class XaiverTimelinePlayback
         deathWindows.Clear();
         playerDead = false;
         SongOverride = null;
+        HudOverride = null;
         allowBardSettings = false;
+        allowHudSettings = false;
         Status = reason;
     }
 
@@ -157,7 +163,7 @@ public sealed class XaiverTimelinePlayback
         foreach (var item in Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors))
         {
             var cue = item;
-            if (!fired.Add(cue.Key)) continue;
+            if (!fired.Add(cue.Key) || (cue.Job != 0 && cue.Job != armed.Job)) continue;
             // No burst of late prompts or setting changes after a stall, late cast detection, or resync.
             if (Elapsed - cue.At > 1800)
             {
@@ -177,6 +183,11 @@ public sealed class XaiverTimelinePlayback
             if (cue.SongDurations.HasValue)
             {
                 if (allowBardSettings) SongOverride = cue.SongDurations;
+                else cue = cue with { Label = $"未套用：{cue.Label}" };
+            }
+            if (cue.HudVisible is { } visible)
+            {
+                if (allowHudSettings) HudOverride = visible;
                 else cue = cue with { Label = $"未套用：{cue.Label}" };
             }
             if (recent.Count == 32) recent.Dequeue();
