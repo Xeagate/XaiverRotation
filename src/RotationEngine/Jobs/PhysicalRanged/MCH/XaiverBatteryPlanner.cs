@@ -452,6 +452,12 @@ public static class XaiverBatteryPlanner
         window.Phase == XaiverBurstPhase.Building &&
         window.SecondsToWindow is >= 36 and <= 100 && battery is >= 50 and <= 100 && plan.CanRebuild;
 
+    // Don't let the generic overflow override deploy a 90 Queen just before a
+    // legal +20 GCD, when the higher gauge still leaves time for Queen's attacks.
+    public static bool WaitForHigherBurstQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
+        window.Phase == XaiverBurstPhase.Active && battery is >= 50 and < 100 &&
+        plan.BatteryByActiveDeadline is int reachable && reachable > battery;
+
     public static bool LivePartialBurstQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
         window.Phase == XaiverBurstPhase.Active && battery is >= 50 and < 100 &&
         plan.BatteryByActiveDeadline is int reachable && battery >= reachable;
