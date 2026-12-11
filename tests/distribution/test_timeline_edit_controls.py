@@ -21,7 +21,11 @@ class TimelineEditControls(unittest.TestCase):
         self.assertIn("XaiverTimelineEditorPanel.DrawOpenerSkillGrid", action)
         self.assertIn("batch ? XaiverJobCombatControls.Columns : 1", grid)
         self.assertNotIn("TryGetFromGameIcon", grid)
-        self.assertIn('value switch { null => true, true => false, _ => null }', grid)
+        self.assertIn("var on = configured ?? saved", grid)
+        self.assertIn('var state = on ? "開" : "關"', grid)
+        self.assertIn("if (clear) write(descriptor.Key, null)", grid)
+        self.assertIn("else if (pressed) write(descriptor.Key, !on)", grid)
+        self.assertIn("descriptor.ReadSaved?.Invoke(config)", grid)
 
     def test_local_delete_popup_still_requires_confirmation(self):
         action = (PLUGIN / "ActionTimelineWindow.cs").read_text()
@@ -51,10 +55,9 @@ class TimelineEditControls(unittest.TestCase):
 
         for rgb in re.findall(r"0x([0-9A-F]{6})u", tabs):
             check(rgb, "FFFFFF")
-        ink = re.search(r"var ink = value == true \? XaiverColor.FromHex\(0x([0-9A-F]{6})u\)", grid)[1]
+        ink = re.search(r"var ink = on \? XaiverColor.FromHex\(0x([0-9A-F]{6})u\)", grid)[1]
         for line in tile.splitlines():
-            on, off, unchanged = re.findall(r"0x([0-9A-F]{6})u", line)
+            on, off = re.findall(r"0x([0-9A-F]{6})u", line)
             check(on, ink)
             check(off, "FFFFFF")
-            check(unchanged, "FFFFFF")
             self.assertGreater(luminance(on), luminance(off))

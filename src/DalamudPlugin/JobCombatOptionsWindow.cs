@@ -282,7 +282,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
         {
             Add("60對齊", DrawTankAlignment60);
-            timelineOptions.Add(new("tank-align-60", "60對齊"));
+            timelineOptions.Add(new("tank-align-60", "60對齊", ReadSaved: cfg => cfg.TankAlign60For(row)));
         }
         if (row == Paladin)
         {
@@ -531,63 +531,66 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
 
         void Add(string label, Action action) => buttons.Add((label, action));
-        void Describe<T>(T flag, string label, bool invert = false) where T : struct, Enum =>
-            timelineOptions.Add(new(XaiverTimelineJobControls.FlagKey(flag), label, invert));
+        void Describe<T>(T flag, string label, Func<Configuration, T> readSaved, bool invert = false) where T : struct, Enum =>
+            timelineOptions.Add(new(XaiverTimelineJobControls.FlagKey(flag), label, invert,
+                ReadSaved: cfg => readSaved(cfg).HasFlag(flag) != invert));
         void AddOption(XaiverJobCombatOption option, string label, string description)
         {
             if ((XaiverJobCombatOptions.Supported(row) & option) != 0)
-                Describe(option, label, option == XaiverJobCombatOption.HoldBurst);
+                timelineOptions.Add(new(XaiverTimelineJobControls.FlagKey(option), label,
+                    option == XaiverJobCombatOption.HoldBurst,
+                    ReadSaved: cfg => XaiverJobCombatOptions.QuickToggleEnabled(row, cfg.CombatOptionsFor(row), option)));
             Add(label, () => DrawOption(option, label, description));
         }
         void AddPreference(XaiverMachinistQuickOption option, string label, string description)
         {
-            Describe(option, label);
+            Describe(option, label, cfg => cfg.MachinistQuickOptions);
             Add(label, () => DrawPreference(option, label, description));
         }
         void AddPaladin(XaiverPaladinRangedOptions flag, string label, string help) =>
-            AddFlag(flag, label, help, () => configuration.PaladinRangedOptions,
+            AddFlag(flag, label, help, cfg => cfg.PaladinRangedOptions,
                 value => configuration.PaladinRangedOptions = value, XaiverPaladinRangedPolicy.Toggle);
         void AddSamurai(XaiverSamuraiQuickOption option, string label, string description)
         {
-            Describe(option, label);
+            Describe(option, label, cfg => cfg.SamuraiQuickOptions);
             Add(label, () => DrawSamurai(option, label, description));
         }
         void AddGunbreaker(XaiverGunbreakerQuickOption flag, string label, string help) =>
-            AddFlag(flag, label, help, () => configuration.GunbreakerQuickOptions,
+            AddFlag(flag, label, help, cfg => cfg.GunbreakerQuickOptions,
                 value => configuration.GunbreakerQuickOptions = value, (value, option) => value ^ option);
         void AddMelee(XaiverMeleeQuickOption flag, string label, string description, bool invert = false)
         {
             if (flag != XaiverMeleeQuickOption.BossModPosition)
-                Describe(flag, label, invert);
+                Describe(flag, label, cfg => cfg.MeleeQuickOptionsFor(row), invert);
             Add(label, () => DrawMeleeOption(flag, label, description, invert));
         }
         void AddBard(XaiverBardQuickOption flag, string label, string help, bool invert = false) =>
-            AddFlag(flag, label, help, () => configuration.BardQuickOptions,
+            AddFlag(flag, label, help, cfg => cfg.BardQuickOptions,
                 value => configuration.BardQuickOptions = value, (value, option) => value ^ option, invert);
         void AddDancer(XaiverDancerQuickOption flag, string label, string help) =>
-            AddFlag(flag, label, help, () => configuration.DancerQuickOptions,
+            AddFlag(flag, label, help, cfg => cfg.DancerQuickOptions,
                 value => configuration.DancerQuickOptions = value, XaiverDancerQuickPolicy.Toggle);
         void AddSummoner(XaiverSummonerQuickOption flag, string label, string help, bool invert = false) =>
-            AddFlag(flag, label, help, () => configuration.SummonerQuickOptions,
+            AddFlag(flag, label, help, cfg => cfg.SummonerQuickOptions,
                 value => configuration.SummonerQuickOptions = value, XaiverSummonerQuickPolicy.Toggle, invert);
         void AddRedMage(XaiverRedMageQuickOption flag, string label, string help, bool invert = false) =>
-            AddFlag(flag, label, help, () => configuration.RedMageQuickOptions,
+            AddFlag(flag, label, help, cfg => cfg.RedMageQuickOptions,
                 value => configuration.RedMageQuickOptions = value, (value, option) => value ^ option, invert);
         void AddPct(XaiverPictomancerQuickOption flag, string label, string help) =>
-            AddFlag(flag, label, help, () => configuration.PictomancerQuickOptions,
+            AddFlag(flag, label, help, cfg => cfg.PictomancerQuickOptions,
                 value => configuration.PictomancerQuickOptions = value, (value, option) => value ^ option);
 
         void AddViper(XaiverViperQuickOption flag, string label, string help, bool invert = false) =>
-            AddFlag(flag, label, help, () => configuration.ViperQuickOptions,
+            AddFlag(flag, label, help, cfg => cfg.ViperQuickOptions,
                 value => configuration.ViperQuickOptions = value, (value, option) => value ^ option, invert);
 
-        void AddFlag<T>(T flag, string label, string help, Func<T> get, Action<T> set,
+        void AddFlag<T>(T flag, string label, string help, Func<Configuration, T> get, Action<T> set,
             Func<T, T, T> toggle, bool invert = false) where T : struct, Enum
         {
-            Describe(flag, label, invert);
+            Describe(flag, label, get, invert);
             Add(label, () =>
             {
-                var prior = get();
+                var prior = get(configuration);
                 var shown = XaiverTimelineJobControls.EffectiveFlags(row, prior, toggle);
                 var controlled = Overridden(flag);
                 if (!DrawButton($"{row}-{flag}", label, shown.HasFlag(flag) != invert, !pvp && !controlled, help, controlled)) return;
@@ -599,7 +602,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個技能所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
         void AddSkills(string label, string description, params uint[] ids)
         {
-            timelineOptions.Add(new(XaiverTimelineJobControls.SkillKey(ids[0]), label, SkillRows: ids));
+            timelineOptions.Add(new(XaiverTimelineJobControls.SkillKey(ids[0]), label, SkillRows: ids,
+                ReadSaved: cfg => Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(cfg.DisabledSkillsByJob, row, id))));
             Add(label, () => DrawSkills(label, description, ids));
         }
     }

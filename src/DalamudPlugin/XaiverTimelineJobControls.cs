@@ -10,7 +10,8 @@ namespace Xaiver.Dalamud;
 /// <summary>Uses the actual floating-window catalog. Overrides are temporary and never change saved settings.</summary>
 internal static class XaiverTimelineJobControls
 {
-    internal sealed record Descriptor(string Key, string Label, bool Inverted = false, uint[]? SkillRows = null);
+    internal sealed record Descriptor(string Key, string Label, bool Inverted = false, uint[]? SkillRows = null,
+        Func<Configuration, bool>? ReadSaved = null);
     private static readonly Dictionary<uint, IReadOnlyList<Descriptor>> cached = new();
 
     internal static IReadOnlyList<Descriptor> ForJob(uint job)
@@ -33,15 +34,17 @@ internal static class XaiverTimelineJobControls
                 ImGui.PushID(descriptor.Key);
                 try
                 {
-                    var value = read(descriptor.Key);
-                    var state = value == true ? "開" : value == false ? "關" : "—";
-                    // Use distinct opaque surfaces and a text state, not colour alone.
-                    var fill = value == true ? 0x69D2ABu : value == false ? 0x272A2Fu : 0x354252u;
-                    var hover = value == true ? 0x82E0BDu : value == false ? 0x30343Au : 0x3E4E60u;
-                    var border = value == true ? 0x91E8C9u : value == false ? 0x606A74u : 0x788895u;
-                    var ink = value == true ? XaiverColor.FromHex(0x10271Eu) : XaiverColor.White;
+                    var configured = read(descriptor.Key);
+                    var saved = Plugin.SavedJobOptionConfiguration is { } config &&
+                        descriptor.ReadSaved?.Invoke(config) == true;
+                    var on = configured ?? saved;
+                    var state = on ? "開" : "關";
+                    var fill = on ? 0x69D2ABu : 0x272A2Fu;
+                    var hover = on ? 0x82E0BDu : 0x30343Au;
+                    var border = on ? 0x91E8C9u : 0x606A74u;
+                    var ink = on ? XaiverColor.FromHex(0x10271Eu) : XaiverColor.White;
                     var height = MathF.Max(ImGui.GetFrameHeight(), 1.55f * ImGui.GetFontSize());
-                    bool hoverItem, pressed;
+                    bool hoverItem, pressed, clear;
                     ImGui.PushStyleColor(ImGuiCol.Button, XaiverColor.FromHex(fill).ToAbgr());
                     ImGui.PushStyleColor(ImGuiCol.ButtonHovered, XaiverColor.FromHex(hover).ToAbgr());
                     ImGui.PushStyleColor(ImGuiCol.ButtonActive, XaiverColor.FromHex(hover).ToAbgr());
@@ -52,12 +55,14 @@ internal static class XaiverTimelineJobControls
                         pressed = ImGui.Button(descriptor.Label + "　" + state + "##Option",
                             new Vector2(-1, height));
                         hoverItem = ImGui.IsItemHovered();
+                        clear = configured.HasValue && ImGui.IsItemClicked(ImGuiMouseButton.Right);
                     }
                     finally { ImGui.PopStyleColor(5); }
                     if (hoverItem)
-                        ImGui.SetTooltip($"{descriptor.Label}：{(value == true ? "開啟" : value == false ? "關閉" : "保持原設定")}。點按切換。");
-                    if (pressed)
-                        write(descriptor.Key, value switch { null => true, true => false, _ => null });
+                        ImGui.SetTooltip(configured.HasValue ? "已設定在此節點；右鍵取消此節點的變更。" :
+                            "沿用職業設定；按一下即可設定此節點的開關。");
+                    if (clear) write(descriptor.Key, null);
+                    else if (pressed) write(descriptor.Key, !on);
                 }
                 finally { ImGui.PopID(); }
             }

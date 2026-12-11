@@ -311,7 +311,7 @@ internal sealed class ActionTimelineWindow : Window
                 }
                 ImGui.SameLine();
                 if (ImGui.RadioButton("批次選項", raidOptionBatch)) raidOptionBatch = true;
-                ImGui.TextDisabled("點選切換：不變更 → 開 → 關。未設定的選項保持原樣。");
+                ImGui.TextDisabled("亮是開，暗是關。未設定的選項沿用職業設定。");
                 XaiverTimelineJobControls.DrawOptionGrid(job, raidOptionBatch,
                     key => raidOptionDraft.TryGetValue(key, out var value) ? value : null, (key, value) =>
                     {

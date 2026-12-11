@@ -177,6 +177,7 @@ public sealed class Plugin : IDalamudPlugin
         TimelinePlayback.SongOverride ?? skillConfiguration?.BardSongDurations ?? XaiverBardSongDurations.Default;
 
     internal static bool UsesNativeGlass => skillConfiguration?.UseNativeGlass == true;
+    internal static Configuration? SavedJobOptionConfiguration => skillConfiguration;
     internal static bool HasGlassAccentOverride => skillConfiguration?.AppearanceAccent is > 0 and <= 0xFFFFFF;
 
     private static XaiverCombatTimeline Timeline { get; } = new();
