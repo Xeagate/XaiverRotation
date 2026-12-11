@@ -315,8 +315,11 @@ internal static class XaiverBatteryPlannerTests
             schedule.ObserveWildfire(castAt + 2_000, 118, verifiedOpener: false);
             if (schedule.Cycle != round + 2 || schedule.OffWindowSpends != 0)
                 throw new Exception("The observed repeat was missed or counted twice.");
-            if (round == 0 && XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, active, 90, safe))
-                throw new Exception("An observed first repeat must still hold the 100 Battery requirement.");
+            if (round == 0 && (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, active, 90, safe) ||
+                XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, active, 90, safe with { BatteryByActiveDeadline = 100 }) ||
+                !XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, active, 90, safe with { BatteryByActiveDeadline = 90 }) ||
+                XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, active, 50, safe with { BatteryByActiveDeadline = 80 })))
+                throw new Exception("First repeat may spend the observed maximum only after a confirmed burst and a checked refill route.");
         }
         int[] expected = [60, 90, 100, 50, 60, 100, 50, 70, 100, 50, 80, 100, 50, 60, 100, 50, 70, 100];
         if (!actual.SequenceEqual(expected) ||
