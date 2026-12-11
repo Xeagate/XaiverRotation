@@ -404,6 +404,7 @@ internal static partial class UiZhTw
         new(0x0100, 0x0080), // Latin Extended-A where supported, e.g. œ and ō
         new(0x0300, 0x0002), // Combining grave and acute
         new(0x0304, 0x0001), // Combining macron
+        new(0x03b1, 0x0002), // Greek alpha and beta in official TEA action names
         new(0x2000, 0x0070), // General punctuation
         new(0x2190, 0x0070), // Arrows
         new(0x2212, 0x0001), // Minus sign in countdowns
