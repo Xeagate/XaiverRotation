@@ -348,6 +348,13 @@ internal static class XaiverMachinistLivePolicyTests
             throw new Exception("A paid and a free Hypercharge must be tracked by observed heat, proc expiry and Barrel readiness.");
 
         var aboutToBurst = XaiverBurstWindow.Forecast(5.9f, 0);
+        var waiting = XaiverBurstWindow.Forecast(0, 0);
+        if (XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(waiting, 100, true, 5999) ||
+            !XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(waiting, 100, true, 6000) ||
+            XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(waiting, 90, true, 9000) ||
+            XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(waiting, 100, false, 9000) ||
+            XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(aboutToBurst, 100, true, 9000))
+            throw new Exception("Only a confirmed cap with impending overflow may recover after a stalled Ready.");
         if (!XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||

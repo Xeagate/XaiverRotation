@@ -81,6 +81,8 @@ internal sealed class MachinistAutoRotation : IRotation
     private bool observedRaidBuffInPull;
     private bool firstRepeatWindow;
     private bool holdQueenForRaidBuff;
+    private long queenReadyHeldAt;
+    private bool rescueCappedQueen;
     private bool firstRepeatHardTool;
     private long openerExcavatorAt;
     private long openerToolBlockedAt;
@@ -169,6 +171,8 @@ internal sealed class MachinistAutoRotation : IRotation
             nextBatteryHorizonCheck = 0;
             firstObservedWildfireAt = 0;
             queenSchedule = default;
+            queenReadyHeldAt = 0;
+            rescueCappedQueen = false;
             useObservedQueenSchedule = false;
             justSpentQueenUntil = 0;
             priorQueenBattery = -1;
@@ -410,9 +414,17 @@ internal sealed class MachinistAutoRotation : IRotation
             }
         }
         else batteryPlan = default;
-        holdQueenForRaidBuff = level >= 80 && !opening && repeatingBurst && !UseAreaTools &&
+        var imminentQueenOvercap = XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan);
+        if (robotWindow.Phase != XaiverBurstPhase.Ready || gauge.Battery != 100 || gauge.IsRobotActive)
+            queenReadyHeldAt = 0;
+        else if (queenReadyHeldAt == 0)
+            queenReadyHeldAt = now;
+        rescueCappedQueen = level >= 80 && !opening && repeatingBurst && !UseAreaTools &&
+            XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(robotWindow, gauge.Battery, imminentQueenOvercap,
+                queenReadyHeldAt > 0 ? now - queenReadyHeldAt : 0);
+        holdQueenForRaidBuff = level >= 80 && !opening && repeatingBurst && !UseAreaTools && !rescueCappedQueen &&
             XaiverMachinistLivePolicy.HoldRecurringQueen(robotWindow, observedRaidBuffInPull, partyBuffSeconds,
-                XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan));
+                imminentQueenOvercap);
         BurstStatus = wildfire.Phase switch
         {
             XaiverBurstPhase.Active => $"野火剩 {wildfire.ActiveSeconds:F1} 秒",
@@ -443,7 +455,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 BurstStatus += $"・現在派出後預估回 {batteryPlan.RebuildBattery}/100 電";
             if (gauge.Battery > 80 && nextBatteryGain > 0)
                 BurstStatus += $"・下一個技能預估 +{nextBatteryGain} 電";
-            if (gauge.Battery > 80 && queenNote.Length > 0)
+            if (gauge.Battery >= 50 && queenNote.Length > 0)
                 BurstStatus += $"・{queenNote}";
             if (batteryHorizon.Known && batteryHorizon.Windows > 0)
                 BurstStatus += $"・至16分預估滿電 {batteryHorizon.FullWindows}/{batteryHorizon.Windows} 輪";
@@ -483,7 +495,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 GetReadyAction(manager, "Wildfire", "Wildfire", targetId, false) != 0;
             var queenFirst = level >= 80 && (openQueen ||
                 IsLiveQueenPriority(robotWindow, gauge.Battery, opening) &&
-                (!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan)));
+                (!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan) && !rescueCappedQueen));
             var overheatCheck = XaiverWeaveCheck.InvalidTiming;
             if (legalWeave && !actualOverheatShot && XaiverJobUtilityWeave.Find(manager, player, target) is { } utility)
             {
@@ -1120,7 +1132,7 @@ internal sealed class MachinistAutoRotation : IRotation
         if (level < 40) return false;
         if (holdQueenForRaidBuff)
         {
-            queenNote = "保留到實際團輔／野火";
+            TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.BurstHeldByJob, "保留到實際團輔／野火");
             return false;
         }
         if (gauge.IsRobotActive || now < queenPendingUntil)
@@ -1129,7 +1141,14 @@ internal sealed class MachinistAutoRotation : IRotation
             return false;
         }
         // Shared by every automated deployment path, including the quick resource-dump option.
-        if (!CanDeployForQueenSchedule(window, gauge.Battery)) return false;
+        if (!CanDeployForQueenSchedule(window, gauge.Battery))
+        {
+            var reason = XaiverBatteryPlanner.WaitForHigherBurstQueen(window, gauge.Battery, batteryPlan)
+                ? $"本輪等合法產電，預估 {batteryPlan.BatteryByActiveDeadline}/100 電"
+                : $"按第 {queenSchedule.Cycle} 輪女王節奏保留；預估下一輪 {batteryPlan.RebuildBattery}/100 電";
+            TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.BurstHeldByJob, reason);
+            return false;
+        }
         var priority = level >= 80 && IsLiveQueenPriority(window, gauge.Battery, opening);
         bool deploy = level < 80
             ? XaiverMachinistLivePolicy.ShouldDeployRobot(window, gauge.Battery,
@@ -1146,7 +1165,7 @@ internal sealed class MachinistAutoRotation : IRotation
             XaiverMachinistLivePolicy.CanDumpResources(Plugin.MachinistQuickOptions, opening, window);
         if (!deploy)
         {
-            queenNote = "保留給下一輪";
+            TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.BurstHeldByJob, "保留給下一輪");
             return false;
         }
 
@@ -1154,20 +1173,28 @@ internal sealed class MachinistAutoRotation : IRotation
         var row = ResolveAction(manager, "Rook Autoturret", "Automaton Queen", expected);
         if (row == 0)
         {
-            queenNote = "女王技能已停用或不可用";
+            TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.SkillDisabled, "女王技能已停用或不可用");
             return false;
         }
         var nativeStatus = manager->GetActionStatus(ActionType.Action, row, NoExplicitTarget);
         if (nativeStatus != 0)
         {
-            queenNote = $"女王未就緒 ({nativeStatus})";
+            TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.NativeNotReady, "女王未就緒", nativeStatus);
             return false;
         }
         if (!SubmitAction(manager, row, level >= 80 ? "Automaton Queen" : "Rook Autoturret", NoExplicitTarget))
             return false;
         queenPendingUntil = now + StatusConfirmationMilliseconds;
-        queenNote = $"已送出 {gauge.Battery} 電女王";
+        var note = rescueCappedQueen && partyBuffSeconds < 7 ? "（滿電防溢出，未確認團輔）" : "";
+        queenNote = $"已送出 {gauge.Battery} 電女王{note}";
         return true;
+    }
+
+    private void TraceQueenHold(int level, int battery, XaiverDecisionReason reason, string detail, uint native = 0)
+    {
+        queenNote = detail;
+        if (battery >= 50)
+            XaiverLiveDiagnostics.Candidate(reason, level >= 80 ? QueenRow : RookRow, native, detail: detail);
     }
 
     private readonly record struct DamageCharge(uint Row, string Name, int Charges, int Maximum);

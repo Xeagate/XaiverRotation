@@ -88,7 +88,8 @@ class MachinistQueenWindow(unittest.TestCase):
 
     def test_recurring_wildfire_precedes_only_nonurgent_weaves_in_its_eligible_slot(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
-        self.assertIn("!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow", text)
+        self.assertIn("!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan) && !rescueCappedQueen", text)
+        self.assertIn("TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.NativeNotReady", text)
         weave = text.split("private unsafe bool TryWeave(", 1)[1]
         self.assertLess(weave.index("if (recurringWindow && decision == XaiverMachinistBurstDecision.ApplyWildfire)"),
                         weave.index("if (!shortCycle && weavesUsed == 0"))
