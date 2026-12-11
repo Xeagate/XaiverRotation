@@ -28,3 +28,16 @@ class JobDiagnosticsBoardTests(unittest.TestCase):
         self.assertIn("沒有觀測到判定", panel)
         self.assertNotIn("SubmitAction(", panel)
         self.assertNotIn("SendAction(", panel)
+
+    def test_live_board_styles_real_decisions_and_preserves_empty_state(self):
+        panel = (ROOT / "src/DalamudPlugin/StatusWindow.Diagnostics.cs").read_text()
+        self.assertIn("var canRead = inCombat && job.Row != 0 && current == job.Row;", panel)
+        self.assertIn("canRead ? ReadLiveDiagnosticRows(job, now) : Array.Empty<DiagnosticRow>()", panel)
+        self.assertIn('DiagnosticMetric("本窗已觀測", hasSamples ? rows.Length.ToString() : "—")', panel)
+        self.assertIn('ImGui.TextUnformatted("尚無本場判定")', panel)
+        self.assertIn("var latest = rows[0];", panel)
+        self.assertLess(panel.index('ImGui.TextUnformatted("尚無本場判定")'), panel.index("var latest = rows[0];"))
+        self.assertIn("r.Report.Reason == XaiverDecisionReason.NativeRejected", panel)
+        self.assertIn("ImGui.GetContentRegionAvail().X >= minWidth * preferred ? preferred : 1", panel)
+        self.assertIn("ImGuiTableBgTarget.CellBg", panel)
+        self.assertIn("new DiagnosticRow(r, skill.ActionCategory.RowId switch", panel)
