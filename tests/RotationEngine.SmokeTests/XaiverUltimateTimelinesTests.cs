@@ -8,6 +8,7 @@ internal static class XaiverUltimateTimelinesTests
         TestUcobRaidObserver();
         TestUwuRaidObserver();
         TestTeaRaidObserver();
+        TestDsrCastObserver();
         TestObservedRaidIsolationAcrossVariants();
         var raids = XaiverUltimateTimelines.Encounters;
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
@@ -328,6 +329,78 @@ internal static class XaiverUltimateTimelinesTests
         if (timeline.Recent.Count != 0 || Hits(9964) != 0 || timeline.HudOverride.HasValue)
             throw new Exception("An old Golden event leaked into the next pull.");
     }
+    private static void TestDsrCastObserver()
+    {
+        var plan = XaiverTimelinePlan.Parse(XaiverTimelinePlan.DsrRaidPreviewSource());
+        if (!plan.IsDsrRaidPreview || !plan.IsObservedRaidPreview || plan.ExecutesOpener || plan.WatchedActions.Count != 0)
+            throw new Exception("DSR preview must not execute reference time or player actions.");
+
+        var playback = new XaiverTimelinePlayback();
+        playback.Load(plan);
+        var context = new XaiverTimelineContext(100, 23, XaiverDsrRaidPreview.Territory);
+        if (playback.Arm(context with { Territory = 788 }, false) || !playback.Arm(context, false, useLiveSkills: true, useJobOptions: true))
+            throw new Exception("DSR preview must use the TerritoryType row and arm only in duty.");
+        playback.Observe(context, true, 1000);
+        playback.ObserveDsrRaid([new(1, XaiverDsrRaidPreview.Grinnaux, false, 25302, 0)]);
+        if (playback.Recent.Count != 1 || playback.Recent[0].Label != "P1｜多維空間斬" ||
+            playback.NextLiveSkill() is not null || playback.JobOptionsFor(23).Count != 0)
+            throw new Exception("DSR cast must produce only one matching cue.");
+        playback.Observe(context, true, 1100, true);
+        playback.ObserveDsrRaid([new(2, XaiverDsrRaidPreview.Thordan, false, 25544, 100)]);
+        playback.Observe(context, true, 1300);
+        playback.ObserveDsrRaid([new(2, XaiverDsrRaidPreview.Thordan, false, 25544, 103)]);
+        if (!playback.InProgress || playback.Recent.Count != 0)
+            throw new Exception("DSR death must not reset playback or replay death-window casts.");
+        playback.Observe(context, false, 1400);
+        if (playback.InProgress || !playback.Arm(context, false))
+            throw new Exception("DSR wipe must allow clean rearming.");
+        playback.Observe(context, true, 2000);
+        playback.ObserveDsrRaid([new(22, XaiverDsrRaidPreview.Thordan, false, 25544, 0)]);
+        if (playback.Recent.Count != 1 || playback.Recent[0].Label != "P2｜阿斯卡隆之仁・隱秘")
+            throw new Exception("DSR checkpoint restart must not depend on a P1 cast.");
+
+        var raid = new XaiverDsrRaidPreview();
+        static XaiverDsrActor A(ulong id, uint oid, uint action, long t) => new(id, oid, false, action, t);
+        // Witness order from fight 2; rescaled sample deliberately not equal to FFLogs clock.
+        (uint Oid, uint Action)[] cues =
+        [
+            (XaiverDsrRaidPreview.Thordan, 25544), (XaiverDsrRaidPreview.Thordan, 25555),
+            (XaiverDsrRaidPreview.Thordan, 25569), (XaiverDsrRaidPreview.Nidhogg, 26381),
+            (XaiverDsrRaidPreview.RightEye, 26814), (XaiverDsrRaidPreview.ThordanP5, 27526),
+            (XaiverDsrRaidPreview.ThordanP5, 27529), (XaiverDsrRaidPreview.ThordanP5, 27538)
+        ];
+        var now = 500L;
+        foreach (var (oid, action) in cues)
+        {
+            var observations = raid.Observe(now, [A(oid, oid, action, now)], false);
+            if (observations.Count != 1 || observations[0].Action != action)
+                throw new Exception("A selected DSR report cast was not observed.");
+            now += 500;
+        }
+
+        if (raid.Observe(now, [A(9, XaiverDsrRaidPreview.Charibert, 25316, now),
+                               A(8, XaiverDsrRaidPreview.Thordan, 27529, now)], false).Count != 0)
+            throw new Exception("Rewind or mismatched Thordan actors must not trigger unwitnessed transitions.");
+        var dragons = raid.Observe(now,
+            [A(55, XaiverDsrRaidPreview.NidhoggP6, 27954, now), A(56, XaiverDsrRaidPreview.Hraesvelgr, 27957, now)], false);
+        if (dragons.Count != 2 || dragons.Any(x => x.Phase != 6))
+            throw new Exception("Concurrent P6 breath cues must not suppress each other.");
+        if (raid.Observe(now + 100,
+            [A(55, XaiverDsrRaidPreview.NidhoggP6, 27954, now + 20), A(99, XaiverDsrRaidPreview.Hraesvelgr, 27956, now + 100)], false).Count != 0)
+            throw new Exception("Duplicate or different-instance DSR casts must not change the current observation.");
+        now += 500;
+        foreach (var id in new uint[] { 28059, 28051, 28057, 28206 })
+        {
+            var signals = raid.Observe(now, [A(77, XaiverDsrRaidPreview.DragonKing, id, now)], false);
+            if (signals.Count != 1 || signals[0].Action != id ||
+                (id == 28206 && !signals[0].Label.Contains("開始讀條")))
+                throw new Exception("P7 cast start is not the enrage resolution.");
+            now += 500;
+        }
+        if (raid.Observe(now, [A(55, XaiverDsrRaidPreview.NidhoggP6, 27954, now)], false).Count != 0)
+            throw new Exception("P6 cannot resurface after P7.");
+    }
+
     private static void TestTeaRaidObserver()
     {
         const uint liquid = XaiverTeaRaidPreview.LivingLiquid, hand = XaiverTeaRaidPreview.LiquidHand,
