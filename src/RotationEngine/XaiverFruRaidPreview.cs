@@ -22,7 +22,7 @@ public sealed class XaiverFruRaidPreview
     private readonly Dictionary<ulong, HashSet<uint>> _statuses = new();
     private readonly HashSet<ulong> _dead = new();
     private readonly HashSet<ulong> _settled = new();
-    private bool _iceVeilCleared, _p3Closing, _crystalClosed;
+    private bool _iceVeilCleared, _crystalClosed;
 
     public FruReadOnlyPhase Phase { get; private set; }
     public bool JunctionObserved { get; private set; }
@@ -44,7 +44,7 @@ public sealed class XaiverFruRaidPreview
         _dead.Clear();
         _settled.Clear();
         _statuses.Clear();
-        JunctionObserved = CrystallizeTimeActive = _iceVeilCleared = _p3Closing = _crystalClosed = false;
+        JunctionObserved = CrystallizeTimeActive = _iceVeilCleared = _crystalClosed = false;
     }
 
     public void EndRun(long run, long atMs)
@@ -78,14 +78,15 @@ public sealed class XaiverFruRaidPreview
             (FruReadOnlyPhase.AwaitingP1, Fatebreaker) => FruReadOnlyPhase.P1,
             (FruReadOnlyPhase.P1, ShivaP2) => FruReadOnlyPhase.P2,
             (FruReadOnlyPhase.CrystalIntermission, GaiaP3) when _iceVeilCleared => FruReadOnlyPhase.P3,
-            (FruReadOnlyPhase.P3, ShivaP4) when _p3Closing => FruReadOnlyPhase.P4,
+            (FruReadOnlyPhase.P3, ShivaP4) => FruReadOnlyPhase.P4,
             (FruReadOnlyPhase.P4, GaiaP4) => FruReadOnlyPhase.P4,
-            (FruReadOnlyPhase.P4, Pandora) when _crystalClosed => FruReadOnlyPhase.P5,
+            (FruReadOnlyPhase.P4, Pandora) => FruReadOnlyPhase.P5,
             _ => FruReadOnlyPhase.AwaitingP1
         };
         if (next == FruReadOnlyPhase.AwaitingP1) return;
         _bosses.Add(oid, new FruBossAnchor(instance, atMs, true));
         Phase = next;
+        if (Phase == FruReadOnlyPhase.P5) CloseCrystal();
     }
 
     public FruReadOnlyCue? ObserveCast(long run, long atMs, uint oid, ulong instance, uint action,
@@ -133,7 +134,6 @@ public sealed class XaiverFruRaidPreview
         switch (action)
         {
             case 40224: Phase = FruReadOnlyPhase.CrystalIntermission; break;
-            case 40300: _p3Closing = true; break;
             case 40298: CrystallizeTimeActive = true; break;
             case 40230: CloseCrystal(); break;
         }
@@ -163,7 +163,7 @@ public sealed class XaiverFruRaidPreview
             _dead.Contains(player) || _settled.Contains(player) ||
             status is not (3263 or 3264 or 2454 or 2460 or 2461 or 2462 or 2463))
             return;
-        if (!gained && status is 3263 or 3264)
+        if (!gained && status is (3263 or 3264))
         {
             _statuses.Remove(player);
             _settled.Add(player);
