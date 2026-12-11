@@ -199,6 +199,9 @@ internal sealed partial class StatusWindow
         }
 
         ImGui.Spacing();
+        DrawWaitingConditions(rows);
+
+        ImGui.Spacing();
         ImGui.TextUnformatted("近期判定明細");
         ImGui.TextWrapped("依技能分類，只保留各技能或一般階段的最近判定。等待冷卻、動畫鎖不代表技能失敗。");
         var laneColumns = DiagnosticColumns(2, 21f);
@@ -281,6 +284,44 @@ internal sealed partial class StatusWindow
         }
     }
 
+    private static bool IsDiagnosticWait(XaiverDecisionReason reason) => reason is
+        XaiverDecisionReason.TargetUnavailable or XaiverDecisionReason.WaitingForCombat or XaiverDecisionReason.Recovery or
+        XaiverDecisionReason.ClientBusy or XaiverDecisionReason.AnimationLock or XaiverDecisionReason.Recast or
+        XaiverDecisionReason.NativeNotReady or XaiverDecisionReason.BurstHeldByJob or XaiverDecisionReason.InsufficientAoeTargets;
+
+    private void DrawWaitingConditions(DiagnosticRow[] rows)
+    {
+        var waits = rows.Where(r => IsDiagnosticWait(r.Report.Reason)).ToArray();
+        if (!BeginDiagnosticCard("##diagnostics-live-waits")) return;
+        try
+        {
+            DiagnosticCell();
+            ImGui.TextUnformatted($"等待條件　｜　{waits.Length} 項");
+            if (waits.Length == 0)
+                ImGui.TextWrapped("最近觀測沒有等待條件；未記錄的判定不代表已通過。");
+            const int previewCount = 6;
+            foreach (var row in waits.Take(previewCount))
+            {
+                ImGui.Separator();
+                DrawDiagnosticResult(row);
+            }
+            if (waits.Length > previewCount &&
+                ImGui.TreeNode($"其他 {waits.Length - previewCount} 項等待條件##MoreDiagnosticWaits"))
+            {
+                try
+                {
+                    foreach (var row in waits.Skip(previewCount))
+                    {
+                        ImGui.Separator();
+                        DrawDiagnosticResult(row);
+                    }
+                }
+                finally { ImGui.TreePop(); }
+            }
+        }
+        finally { ImGui.EndTable(); }
+    }
+
     private void DrawDiagnosticResult(DiagnosticRow row)
     {
         var light = appearance.Look.IsLight;
@@ -289,7 +330,8 @@ internal sealed partial class StatusWindow
             XaiverDecisionReason.Accepted => ("接受", light ? 0x07533Eu : 0x91E6BFu),
             XaiverDecisionReason.NativeRejected => ("拒絕", light ? 0x802332u : 0xF5A6AFu),
             XaiverDecisionReason.Training => ("教學", light ? 0x244F79u : 0xACD8FFu),
-            _ => ("未送出", light ? 0x693E1Au : 0xF5D393u),
+            _ when IsDiagnosticWait(row.Report.Reason) => ("等待", light ? 0x693E1Au : 0xF5D393u),
+            _ => ("未送出", light ? 0x44546Au : 0xCFD8E4u),
         };
         ImGui.PushStyleColor(ImGuiCol.Text, XaiverColor.FromHex(ink).ToAbgr());
         try { ImGui.TextUnformatted($"【{label}】"); }
