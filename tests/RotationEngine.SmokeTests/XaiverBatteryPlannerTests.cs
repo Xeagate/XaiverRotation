@@ -29,23 +29,7 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(28, 0), 90) ||
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(10, 0), 100))
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
-        // Reproduce the live early-spend paths: a favorable refill alone cannot spend at 50-80.
-        foreach (var charge in new[] {50, 60, 70, 80})
-            if (XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, charge, safe, transitionSpent: false))
-                throw new Exception("The first transition Queen was allowed below 90 Battery.");
-        if (!XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 90, safe, transitionSpent: false) ||
-            XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 90, unsafeShort, transitionSpent: false) ||
-            XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 100, unsafeShort, transitionSpent: false) ||
-            XaiverBatteryPlanner.AllowsFirstQueenSequence(odd, 90, safe, transitionSpent: true) ||
-            XaiverBatteryPlanner.AllowsFirstQueenSequence(XaiverBurstWindow.Forecast(0, 0), 90, safe, transitionSpent: true) ||
-            !XaiverBatteryPlanner.AllowsFirstQueenSequence(XaiverBurstWindow.Forecast(0, 0), 100, safe, transitionSpent: true) ||
-            XaiverBatteryPlanner.AllowsFirstQueenSequence(active, 90, safe, transitionSpent: true) ||
-            !XaiverBatteryPlanner.AllowsFirstQueenSequence(active, 100, safe, transitionSpent: true) ||
-            XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 12_000, 110) ||
-            XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 121_000, 0) ||
-            !XaiverBatteryPlanner.ObservedFirstRepeatWildfire(1_000, 136_000, 119))
-            throw new Exception("First 90 / 100 transition, refill, or observed Wildfire boundary regressed.");
-
+        CheckObservedQueenSchedule(safe, unsafeShort);
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
@@ -280,5 +264,60 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ForecastHorizon(sustained, 960).Known ||
             XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = null }, 0).Known)
             throw new Exception("Do not promise a Queen through missing generators, or plan beyond 16 minutes.");
+    }
+
+    private static void CheckObservedQueenSchedule(XaiverBatteryPlan safe, XaiverBatteryPlan cannotRefill)
+    {
+        var schedule = new XaiverQueenSchedule();
+        schedule.ObserveWildfire(1_000, 120, verifiedOpener: false);
+        if (schedule.Cycle != 0) throw new Exception("A reopened or reconnected pull must not guess its cycle.");
+        schedule.ObserveWildfire(1_000, 120, verifiedOpener: true);
+        var early = XaiverBurstWindow.Forecast(92, 0);
+        var middle = XaiverBurstWindow.Forecast(62, 0);
+        var ready = XaiverBurstWindow.Forecast(0, 0);
+        var active = XaiverBurstWindow.Forecast(118, 8);
+        // Pick from gauges 50–100 using the live gate, not the static clock.
+        var actual = new List<int> { 60 }; // The independent opener policy is covered in LivePolicyTests.
+        long castAt = 1_000;
+        int[] expectedLater = [60, 70, 80, 60, 70];
+        for (var round = 0; round <= expectedLater.Length; round++)
+        {
+            if (round > 0)
+            {
+                var firstAllowed = Enumerable.Range(5, 6).Select(n => n * 10)
+                    .First(n => XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, early, n, safe));
+                actual.Add(firstAllowed);
+                schedule.ConfirmQueenSpend(early.Phase);
+            }
+            var candidates = Enumerable.Range(5, 6).Select(n => n * 10);
+            var next = candidates.First(n => XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, middle, n, safe));
+            if (next != (round == 0 ? 90 : expectedLater[round - 1]) ||
+                XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, middle, next, cannotRefill))
+                throw new Exception("The odd Queen threshold must come from the observed cycle and a valid refill.");
+            actual.Add(next);
+            schedule.ConfirmQueenSpend(middle.Phase);
+            if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, middle, next, safe))
+                throw new Exception("A second copy of a completed transition must not fire.");
+
+            if (round == 0 && (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 90, safe) ||
+                !XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 100, safe)))
+                throw new Exception("The first burst waits for 100 Battery.");
+            actual.Add(100);
+            castAt += round == 2 ? 132_000 : 120_000; // Simulated 12s delay: no synthetic cycle before actual cast.
+            schedule.ObserveWildfire(castAt - 500, 0, verifiedOpener: false);
+            if (schedule.Cycle != round + 1) throw new Exception("Ready is not a real Wildfire.");
+            schedule.ObserveWildfire(castAt, 120, verifiedOpener: false);
+            schedule.ObserveWildfire(castAt + 2_000, 118, verifiedOpener: false);
+            if (schedule.Cycle != round + 2 || schedule.OffWindowSpends != 0)
+                throw new Exception("The observed repeat was missed or counted twice.");
+            if (round == 0 && XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, active, 90, safe))
+                throw new Exception("An observed first repeat must still hold the 100 Battery requirement.");
+        }
+        int[] expected = [60, 90, 100, 50, 60, 100, 50, 70, 100, 50, 80, 100, 50, 60, 100, 50, 70, 100];
+        if (!actual.SequenceEqual(expected) ||
+            !XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(60, 50, true, true) ||
+            XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(70, 50, true, true) ||
+            XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(80, 70, true, false))
+            throw new Exception("The 10-minute reference, its continuation, or a legal combo bridge regressed.");
     }
 }
