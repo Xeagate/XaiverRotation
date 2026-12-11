@@ -12,7 +12,7 @@ using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
 
-internal sealed class StatusWindow : Window
+internal sealed partial class StatusWindow : Window
 {
     private readonly Configuration configuration;
     private readonly CombatAutoRotation autoRotation;
@@ -63,7 +63,7 @@ internal sealed class StatusWindow : Window
         ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 熱鍵列 高亮 顏色"),
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃 透明 色系 懸浮窗 診斷 縮放 間距 緊湊 排版 內距"),
-        ("職能診斷", "進階資料 連線 回歸 ACR"),
+        ("職能診斷", "求解器狀態 診斷 判定鏈 Always GCD oGCD 教學 離線"),
         ("快捷指令", "熱鍵 快捷鍵 快捷列巨集 巨集 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗 120爆發 burst"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
         ("技能佇列", "隊列 排隊 插技 判定鏈 執行窗口 巨集 GCD 動畫鎖"),
@@ -71,11 +71,6 @@ internal sealed class StatusWindow : Window
     private bool copiedShortcut;
     private readonly XaiverCombatRecordPanel combatRecord;
     private readonly IXaiverSemanticRotation rotation = new XaiverMachinistSemanticRotation();
-    private int diagnosticFeathers = 2;
-    private bool diagnosticDancing;
-    private int diagnosticResource = 50;
-    private int diagnosticHealth = 75;
-    private int diagnosticMp = 3000;
     private int targets = 1;
     private int heat = 50;
     private int battery = 50;
@@ -798,54 +793,6 @@ internal sealed class StatusWindow : Window
     }
 
     internal Func<string>? TeachingTiming { get; set; }
-
-    private void DrawDiagnostics()
-    {
-        ImGui.BulletText($"引擎資料介面： {typeof(CombatSnapshot).FullName}");
-        ImGui.BulletText($"預設循環提供者： Xaiver 內建循環");
-
-        if (configuration.ShowAdvancedDiagnostics)
-        {
-            ImGui.BulletText("已連上遊戲狀態；完整戰鬥快照尚未接入");
-            ImGui.BulletText($"XaiverRotation 職業目錄： {acrRegistry.Jobs.Count} 個職業");
-            ImGui.BulletText($"已註冊決策器： {acrRegistry.RegisteredRotationCount}");
-            ImGui.BulletText($"原型設定檔： {acrRegistry.Jobs.Count(job => job.Status == XaiverImplementationStatus.Prototype)}");
-            ImGui.BulletText($"可正式使用的設定檔： {acrRegistry.Jobs.Count(job => job.Status == XaiverImplementationStatus.Available)} / {acrRegistry.Jobs.Count}");
-            ImGui.BulletText("離線診斷涵蓋 21 職業；各職業即時支援程度請見職業實驗室。");
-            ImGui.BulletText("未啟用 ACR 主程式註冊");
-            ImGui.BulletText($"循環： {(autoRotation.IsRunning ? "執行中" : autoRotation.IsEnabled ? "等待戰鬥或目標" : "關閉")}");
-            ImGui.BulletText("移動指令：已停用");
-            if (TeachingTiming is { } timing) ImGui.TextWrapped(timing());
-        }
-        else
-        {
-            ImGui.TextWrapped("進階診斷目前隱藏，可在 XaiverRotation 設定中開啟。");
-        }
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextUnformatted("職能診斷（模擬範例）");
-        ImGui.SliderInt("範例資源（%）", ref diagnosticResource, 0, 100);
-        ImGui.SliderInt("範例血量（%）", ref diagnosticHealth, 0, 100);
-        ImGui.SliderInt("範例 MP", ref diagnosticMp, 0, 10000);
-        var tank = XaiverTankDiagnostics.Inspect("DRK", diagnosticResource, 100, diagnosticHealth, 0, diagnosticMp, 3000);
-        foreach (var note in tank) ImGui.TextWrapped($"坦克： {UiZhTw.Label(note)}");
-        var healer = XaiverHealerDiagnostics.Inspect("WHM", new double[] { diagnosticHealth }, 60, diagnosticResource, 100, diagnosticMp, 3000);
-        ImGui.TextWrapped($"治療：低血量隊員＝{healer.MembersBelowThreshold}、倒地＝{healer.FallenMembers}、資源已滿＝{UiZhTw.YesNo(healer.ResourceCapped)}");
-        var melee = XaiverMeleeDiagnostics.Inspect("SAM", diagnosticResource, 100, 10, 10, 3, 3);
-        ImGui.TextWrapped($"近戰：資源已滿＝{UiZhTw.YesNo(melee.ResourceCapped)}");
-        var caster = XaiverCasterDiagnostics.Inspect("BLM", diagnosticResource, 100, diagnosticMp, 3000, false, 0, 10);
-        ImGui.TextWrapped($"法系：資源已滿＝{UiZhTw.YesNo(caster.ResourceCapped)}、MP 低於保留值＝{UiZhTw.YesNo(caster.MpBelowReserve)}");
-        foreach (var note in XaiverRangedDiagnostics.InspectBard(diagnosticResource, 20, 30))
-            ImGui.TextWrapped($"吟遊詩人：{UiZhTw.Label(note)}");
-        ImGui.SliderInt("舞者範例羽毛數", ref diagnosticFeathers, 0, 4);
-        ImGui.Checkbox("範例舞步進行中", ref diagnosticDancing);
-        var dancer = XaiverRangedDiagnostics.InspectDancer(diagnosticResource, diagnosticFeathers, diagnosticDancing);
-        ImGui.TextWrapped($"舞者：{dancer.Count} 則觀察");
-        foreach (var note in dancer)
-            ImGui.TextWrapped($"舞者：{UiZhTw.Label(note)}");
-        ImGui.TextWrapped("僅為標準化範例，不代表實際職業量譜上限。");
-    }
 
     private void DrawMachinistSimulation()
     {
