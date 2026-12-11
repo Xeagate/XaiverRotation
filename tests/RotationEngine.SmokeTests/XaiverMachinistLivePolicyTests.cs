@@ -22,6 +22,23 @@ internal static class XaiverMachinistLivePolicyTests
             Read(false, true, 1, 2, 4, 10) != null || Read(true, true, 1, 2, 0, 1) != null)
             throw new Exception("Use only valid, observed game countdowns; never guess from opening a dialog.");
 
+        // The client's previous field can lag at ten seconds. Two decreasing
+        // native samples with the same countdown identity still prove 5.0 seconds.
+        var moving = new XaiverMovingCountdown();
+        if (moving.Observe(true, 3, 9, 5.2f, 100) is not null ||
+            moving.Observe(true, 3, 9, 5f, 300) != 5000 ||
+            moving.Observe(true, 3, 9, 5f, 800) is not null ||
+            moving.Observe(true, 3, 8, 4.8f, 900) is not null ||
+            moving.Observe(false, 3, 8, 4.7f, 1000) is not null ||
+            moving.Observe(true, 3, 8, 4.7f, 1050) is not null)
+            throw new Exception("A countdown needs actual fresh motion from the same native addon and initiator.");
+        var latePersonalClock = XaiverBurstWindow.Forecast(100, 0);
+        if (!XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(latePersonalClock, 100, 14) ||
+            XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(latePersonalClock, 100, 0) ||
+            XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(latePersonalClock, 90, 14) ||
+            XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(XaiverBurstWindow.Forecast(65, 0), 100, 14))
+            throw new Exception("Honor the actual buff near burst without spending a partial or unrelated mid-cycle Queen.");
+
         var pull = new XaiverMachinistCountdownState();
         bool Tick(long? remaining, int charges = 2, bool buff = false)
         {

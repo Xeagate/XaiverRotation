@@ -531,7 +531,7 @@ internal sealed class CombatAutoRotation
                     status = wait;
                 else if (countdown is > 0)
                     status = area ? "整備：讀到倒數，但群體模式不使用這個起手設定。" :
-                        $"整備：已偵測倒數 {countdown.Value / 1000f:F1} 秒（{nativeSource}）。";
+                        $"整備：{(AutomaticTargeting ? "自動選敵" : "手動選敵")}已讀到倒數 {countdown.Value / 1000f:F1} 秒（{nativeSource}）。";
                 else
                     status = $"整備：尚無有效遊戲倒數（{nativeSource}）。";
             }
