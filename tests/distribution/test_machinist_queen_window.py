@@ -67,7 +67,7 @@ class MachinistQueenWindow(unittest.TestCase):
         weave = text.split("private unsafe bool TryWeave(", 1)[1]
         self.assertLess(weave.index("avoidOvercapOnly: true"), weave.index("XaiverMachinistLivePolicy.SelectBurstWeave"))
         self.assertIn("doubleBurst.PreferSecond(now, remaining, canHypercharge) || canHypercharge && firstRepeatSecond", text)
-        self.assertIn("doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: firstRepeatWindow)", text)
+        self.assertIn("doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: repeatingBurst)", text)
 
     def test_both_live_queen_paths_observe_shared_burst_hold(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
