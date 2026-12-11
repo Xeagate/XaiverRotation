@@ -341,6 +341,9 @@ internal static class XaiverBatteryPlannerTests
                 observedActiveSeconds: 11);
             if (plan.BatteryByActiveDeadline != maximum ||
                 afterDeadline.BatteryByActiveDeadline != battery ||
+                XaiverBatteryPlanner.WaitForHigherBurstQueen(active, battery, plan) != (battery is >= 50 and < 100) ||
+                XaiverBatteryPlanner.WaitForHigherBurstQueen(active, battery, afterDeadline) ||
+                XaiverBatteryPlanner.WaitForHigherBurstQueen(XaiverBurstWindow.Forecast(0, 0), battery, plan) ||
                 XaiverBatteryPlanner.LivePartialBurstQueen(active, battery, plan) ||
                 XaiverBatteryPlanner.LivePartialBurstQueen(active, battery, afterDeadline) != (battery is >= 50 and < 100))
                 throw new Exception($"Live Queen maximum or late-generator fallback failed at {battery} Battery.");
