@@ -614,7 +614,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 Plugin.MachinistQuickOptions, level, UseAreaTools, Plugin.Condition[ConditionFlag.InCombat],
                 Plugin.ObservedCombatElapsed(player.GameObjectId, now), gauge.IsOverheated, gauge.Battery, gauge.Heat))
         {
-            var teachingAirAnchor = GetReadyAction(manager, "Hot Shot", "Air Anchor", targetId);
+            var teachingAirAnchor = GetReadyAction(manager, "Hot Shot", "Air Anchor", targetId, charged: false);
             if (teachingAirAnchor != 0)
             {
                 SubmitAction(manager, teachingAirAnchor, "Air Anchor", targetId);
