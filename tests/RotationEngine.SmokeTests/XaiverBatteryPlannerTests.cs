@@ -268,6 +268,7 @@ internal static class XaiverBatteryPlannerTests
 
     private static void CheckObservedQueenSchedule(XaiverBatteryPlan safe, XaiverBatteryPlan cannotRefill)
     {
+        safe = safe with { FirstOverflow = 0 }; // No measured overcap in the reference fixture.
         var schedule = new XaiverQueenSchedule();
         schedule.ObserveWildfire(1_000, 120, verifiedOpener: false);
         if (schedule.Cycle != 0) throw new Exception("A reopened or reconnected pull must not guess its cycle.");
@@ -302,6 +303,9 @@ internal static class XaiverBatteryPlannerTests
             if (round == 0 && (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 90, safe) ||
                 !XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 100, safe)))
                 throw new Exception("The first burst waits for 100 Battery.");
+            if (!XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 100, safe) ||
+                !XaiverBatteryPlanner.QueenTakesNextLegalWeave(ready, 100, safe, allowGenericOdd: false))
+                throw new Exception("A full gauge must be eligible at each actual repeat, subject to native/party checks.");
             actual.Add(100);
             castAt += round == 2 ? 132_000 : 120_000; // Simulated 12s delay: no synthetic cycle before actual cast.
             schedule.ObserveWildfire(castAt - 500, 0, verifiedOpener: false);
