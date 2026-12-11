@@ -471,6 +471,16 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistAreaPolicy.IsInSampleCone(new(10, 0), new(-7, 3), 0) ||
             XaiverMachinistAreaPolicy.IsInSampleCone(new(10, 0), new(2, 8), 0))
             throw new Exception("Use a conservative sample of engaged enemies for MCH multi-target breakpoints.");
+        bool Air(XaiverMachinistQuickOption option, bool combat, long? elapsed, int level = 100,
+            bool area = false, bool overheat = false, int battery = 0, int heat = 0) =>
+            XaiverMachinistLivePolicy.TeachingPrefersOpeningAirAnchor(option, level, area, combat, elapsed, overheat, battery, heat);
+        if (!Air(XaiverMachinistQuickOption.None, false, null) || !Air(XaiverMachinistQuickOption.None, true, 400) ||
+            Air(XaiverMachinistQuickOption.PreferSaw, false, null) || Air(XaiverMachinistQuickOption.None, true, null) ||
+            Air(XaiverMachinistQuickOption.None, true, 5001) || Air(XaiverMachinistQuickOption.None, false, null, 75) ||
+            Air(XaiverMachinistQuickOption.None, false, null, area: true) ||
+            Air(XaiverMachinistQuickOption.None, false, null, overheat: true) ||
+            Air(XaiverMachinistQuickOption.None, false, null, battery: 50))
+            throw new Exception("Teaching's standard first tool must not take over unavailable or established combat paths.");
         var opener = XaiverMachinistLivePolicy.BeginOpener(100, false, 0, 0, 0);
         if (opener != XaiverMachinistOpener.AirAnchor ||
             XaiverMachinistLivePolicy.BeginOpener(100, false, 0, 0, 20, 39) != XaiverMachinistOpener.Drill ||

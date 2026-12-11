@@ -608,6 +608,19 @@ internal sealed class MachinistAutoRotation : IRotation
             return;
         }
 
+        // The read-only planner may attach after entering combat or before Wildfire's timer is readable.
+        // Do not let the generic tool priority promote Chain Saw above a ready standard first tool.
+        if (Plugin.IsTraining && XaiverMachinistLivePolicy.TeachingPrefersOpeningAirAnchor(
+                Plugin.MachinistQuickOptions, level, UseAreaTools, Plugin.Condition[ConditionFlag.InCombat],
+                Plugin.ObservedCombatElapsed(player.GameObjectId, now), gauge.IsOverheated, gauge.Battery, gauge.Heat))
+        {
+            var teachingAirAnchor = GetReadyAction(manager, "Hot Shot", "Air Anchor", targetId);
+            if (teachingAirAnchor != 0)
+            {
+                SubmitAction(manager, teachingAirAnchor, "Air Anchor", targetId);
+                return;
+            }
+        }
         if (TryOpeningTool(manager, level, now))
             return;
         // Wildfire confirmation gates Full Metal, not every native-ready weaponskill.
