@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Dalamud.Game;
 using Dalamud.Game.ClientState.Conditions;
@@ -250,6 +251,74 @@ internal sealed class XaiverTimelineExecutor
         source = result.HasValue ? agent->Active ? "遊戲倒數" : "已確認正在遞減的畫面倒數" :
             agent->ShowingCountdown ? "倒數畫面存在，尚未收到有效秒數" : "沒有倒數訊號";
         return result;
+    }
+
+    private long nextLiveSkillAttempt;
+
+    internal unsafe bool TryLiveSkill(XaiverTimelinePlayback playback, long now)
+    {
+        if (playback.NextLiveSkill() is not { } cue || now < nextLiveSkillAttempt ||
+            Plugin.IsTraining || Plugin.ClientState.IsPvP || !Plugin.Condition[ConditionFlag.InCombat] ||
+            Plugin.Condition[ConditionFlag.Unconscious] ||
+            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
+            player.ClassJob.RowId != cue.Job)
+            return false;
+        nextLiveSkillAttempt = now + 100;
+        var manager = ActionManager.Instance();
+        if (manager == null || Plugin.WaitingForActionConfirmation(manager, now)) return false;
+        var actions = Plugin.DataManager.GetExcelSheet<GameAction>();
+        if (!actions.TryGetRow(cue.ActionId, out var action))
+        {
+            playback.FinishLiveSkill(cue, false, "找不到指定技能。");
+            return false;
+        }
+        var ability = action.ActionCategory.RowId == 4;
+        var step = new XaiverOpenerAction(cue.At, cue.At + 3000, cue.ActionId, cue.Label,
+            ability ? XaiverOpenerActionKind.Ability : XaiverOpenerActionKind.Gcd,
+            action.CanTargetSelf && !action.CanTargetHostile);
+        if (ValidateAction(step, cue.Job) != XaiverOpenerIssue.None)
+        {
+            playback.FinishLiveSkill(cue, false, "非目前職業可用、非自用／敵對技能，或需地面指定。");
+            return false;
+        }
+        if (!AllowsActionForm(cue.ActionId, cue.Job))
+        {
+            playback.FinishLiveSkill(cue, false, "職業技能開關已停用。");
+            return false;
+        }
+        var enemy = Plugin.TargetManager.Target as IBattleNpc;
+        if (!step.Self)
+        {
+            if (enemy is null || !XaiverPveTarget.IsAttackable(enemy) ||
+                player.Address == nint.Zero || enemy.Address == nint.Zero ||
+                ActionManager.GetActionInRangeOrLoS(cue.ActionId,
+                    (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)player.Address,
+                    (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)enemy.Address) != 0)
+                return false;
+        }
+
+        // Existing weapon-cycle tracking remains authoritative. Require an observed
+        // local GCD before offering an extra weave from the timeline.
+        if (ability)
+        {
+            var gcd = manager->GetRecastGroupDetail(57);
+            if (gcd == null || !gcd->IsActive || !float.IsFinite(gcd->Elapsed) || !float.IsFinite(gcd->Total) ||
+                gcd->Elapsed < 0 || gcd->Elapsed >= gcd->Total)
+                return false;
+            var estimatedStart = now - (long)(gcd->Elapsed * 1000);
+            var recentTrace = Plugin.Trace.NewestFirst();
+            if (!recentTrace.Any(x => x.Tick >= estimatedStart - 300 && !x.IsItem &&
+                    actions.TryGetRow(x.Row, out var prior) && prior.ActionCategory.RowId is 2 or 3))
+                return false;
+            var alreadyWoven = recentTrace.Count(x => x.Tick >= estimatedStart &&
+                (x.IsItem || actions.TryGetRow(x.Row, out var prior) && prior.ActionCategory.RowId == 4));
+            if (!XaiverWeaveBudget.CanWeave(alreadyWoven, gcd->Total - gcd->Elapsed, XaiverWeaveBudget.IsShortCycle(gcd->Total)))
+                return false;
+        }
+
+        if (!Submit(player, enemy, step, fighting: true, countdown: null)) return false;
+        playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
+        return true;
     }
 
     private unsafe bool Submit(IPlayerCharacter player, IBattleNpc? enemy, XaiverOpenerAction step,

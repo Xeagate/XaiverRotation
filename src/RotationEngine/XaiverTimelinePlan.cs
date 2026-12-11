@@ -8,7 +8,7 @@ namespace XaiverRotation.Engine;
 public enum XaiverTimelineSkillMode { Hint, Queue, Force }
 public readonly record struct XaiverTimelineCue(string Key, string Label, long At, uint ActionId,
     XaiverBardSongDurations? SongDurations, XaiverTimelineSkillMode SkillMode = XaiverTimelineSkillMode.Hint,
-    uint Job = 0, bool? HudVisible = null)
+    uint Job = 0, bool? HudVisible = null, bool LiveSkill = false)
 {
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
@@ -20,8 +20,8 @@ public readonly record struct XaiverOpenerAction(
 public readonly record struct XaiverTimelineCast(uint ActionId, long At, ulong Source = 0,
     uint NpcNameId = 0, bool Selected = true);
 
-/// <summary>Supported subset of legacy timeline JSON. Inputs describe cues and one allowlisted session-local setting;
-/// imported actions never call the game client, run scripts, or send chat.</summary>
+/// <summary>Compiles timeline data without calling the game client. Legacy skill modes remain hints;
+/// explicit live skill nodes require separate per-pull consent and host validation.</summary>
 public sealed class XaiverTimelinePlan
 {
     public const int MaxJsonChars = 1_000_000;
@@ -770,6 +770,17 @@ public sealed class XaiverTimelinePlan
                 Warn("戰技懸浮窗的 Visible 須為布林值，已略過。");
                 return null;
             }
+            if (type is "queueaction" or "forceaction")
+            {
+                var id = UInt(Field(action, "ActionId"));
+                var job = UInt(Field(action, "JobId"));
+                if (id is > 0 and < 1_000_000 && XaiverRoleLab.Find(job).Row != 0)
+                    return Cue(Label(Text(Field(action, "Name")), nodeName), id, null,
+                        skillMode: type == "forceaction" ? XaiverTimelineSkillMode.Force : XaiverTimelineSkillMode.Queue,
+                        job: job, liveSkill: true);
+                Warn($"{nodeName}：實際送招必須選定一個職業與技能。");
+                return null;
+            }
             if (type is "action" or "skillhint" or "enqueueskill" or "forceskill" or "queueskill")
             {
                 var id = UInt(Field(action, "ActionId"));
@@ -785,9 +796,10 @@ public sealed class XaiverTimelinePlan
         }
 
         private XaiverTimelineCue Cue(string name, uint id, XaiverBardSongDurations? songs, long at = 0,
-            XaiverTimelineSkillMode skillMode = XaiverTimelineSkillMode.Hint, uint job = 0, bool? hudVisible = null)
+            XaiverTimelineSkillMode skillMode = XaiverTimelineSkillMode.Hint, uint job = 0, bool? hudVisible = null,
+            bool liveSkill = false)
         {
-            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs, skillMode, job, hudVisible);
+            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs, skillMode, job, hudVisible, liveSkill);
         }
     }
 

@@ -17,6 +17,10 @@ public sealed class XaiverTimelinePlayback
     private long now;
     private bool allowBardSettings;
     private bool allowHudSettings;
+    private bool allowLiveSkills;
+    private const int LiveSkillCapacity = 8;
+    private const int LiveSkillLifetimeMs = 3000;
+    private readonly List<XaiverTimelineCue> pendingSkills = [];
     private bool playerDead;
     private readonly List<(long Start, long End)> deathWindows = [];
 
@@ -55,7 +59,7 @@ public sealed class XaiverTimelinePlayback
     }
 
     public bool Arm(XaiverTimelineContext context, bool alreadyInCombat, bool useBardSettings = false,
-        bool useHudSettings = false)
+        bool useHudSettings = false, bool useLiveSkills = false)
     {
         if (IsArmed) return false;
         if (Plan is { CanArm: false })
@@ -75,6 +79,7 @@ public sealed class XaiverTimelinePlayback
         armed = context;
         allowBardSettings = useBardSettings && context.Job == 23;
         allowHudSettings = useHudSettings;
+        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener;
         return true;
     }
 
@@ -94,6 +99,7 @@ public sealed class XaiverTimelinePlayback
         HudOverride = null;
         allowBardSettings = false;
         allowHudSettings = false;
+        CancelLiveSkills(reason);
         Status = reason;
     }
 
@@ -116,6 +122,7 @@ public sealed class XaiverTimelinePlayback
         playerDead = isPlayerDead;
         if (playerDead)
         {
+            ClearPendingSkills("角色倒下，清除未送出的技能。");
             recent.Clear();
             if (started < 0) return;
             Status = "角色倒下：暫停個人提示，保留本場時間。";
@@ -190,10 +197,57 @@ public sealed class XaiverTimelinePlayback
                 if (allowHudSettings) HudOverride = visible;
                 else cue = cue with { Label = $"未套用：{cue.Label}" };
             }
+            if (cue.LiveSkill && allowLiveSkills)
+            {
+                if (pendingSkills.Count == LiveSkillCapacity)
+                    RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "佇列已滿，未加入。");
+                else
+                {
+                    int firstNormal = cue.SkillMode == XaiverTimelineSkillMode.Force
+                        ? pendingSkills.FindIndex(x => x.SkillMode != XaiverTimelineSkillMode.Force) : -1;
+                    if (firstNormal < 0) pendingSkills.Add(cue);
+                    else pendingSkills.Insert(firstNormal, cue);
+                    RecordLiveSkill(cue, XaiverTimelineJournalState.WaitingForTime, "已加入技能佇列。");
+                }
+            }
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(cue);
         }
     }
+
+    public XaiverTimelineCue? NextLiveSkill()
+    {
+        if (!allowLiveSkills || !InProgress || playerDead) return null;
+        for (var i = pendingSkills.Count - 1; i >= 0; i--)
+        {
+            var cue = pendingSkills[i];
+            if (Elapsed - cue.At <= LiveSkillLifetimeMs) continue;
+            RecordLiveSkill(cue, XaiverTimelineJournalState.Expired, "技能佇列已過期，未補放。");
+            pendingSkills.RemoveAt(i);
+        }
+        return pendingSkills.Count > 0 ? pendingSkills[0] : null;
+    }
+
+    public void FinishLiveSkill(XaiverTimelineCue cue, bool accepted, string detail)
+    {
+        if (!pendingSkills.Remove(cue)) return;
+        RecordLiveSkill(cue, accepted ? XaiverTimelineJournalState.Accepted : XaiverTimelineJournalState.Rejected, detail);
+    }
+
+    public void CancelLiveSkills(string reason)
+    {
+        allowLiveSkills = false;
+        ClearPendingSkills(reason);
+    }
+
+    private void ClearPendingSkills(string reason)
+    {
+        foreach (var cue in pendingSkills) RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, reason);
+        pendingSkills.Clear();
+    }
+
+    private void RecordLiveSkill(XaiverTimelineCue cue, XaiverTimelineJournalState state, string detail) =>
+        Journal.Record(new($"live-skill:{cue.Key}", cue.Label, cue.At, InProgress ? Elapsed : null, state, detail, cue.ActionId));
 
     private bool IsDuringDeathWindow(long tick)
     {
