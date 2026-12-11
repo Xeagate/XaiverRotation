@@ -16,6 +16,7 @@ internal static class XaiverTimelineObservation
     private static readonly List<XaiverUcobActor> ucobActors = new(3);
     private static readonly List<XaiverUwuActor> uwuActors = new(8);
     private static readonly List<XaiverTeaActor> teaActors = new(6);
+    private static readonly List<XaiverTopActor> topActors = new(12);
     private readonly record struct CastSample(uint Action, uint NpcNameId, float Time, bool Selected);
 
     internal static XaiverTimelineContext Context(bool requireAlive = true)
@@ -63,6 +64,11 @@ internal static class XaiverTimelineObservation
         if (plan.IsTeaRaidPreview)
         {
             ObserveTeaRaid(playback, ucobCutscene);
+            return;
+        }
+        if (plan.IsTopRaidPreview)
+        {
+            ObserveTopRaid(playback);
             return;
         }
         var target = Plugin.TargetManager.Target as IBattleNpc;
@@ -150,6 +156,23 @@ internal static class XaiverTimelineObservation
                 npc.IsCasting, observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
         }
         playback.ObserveTeaRaid(teaActors, cutscene);
+    }
+
+    private static void ObserveTopRaid(XaiverTimelinePlayback playback)
+    {
+        topActors.Clear();
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc { GameObjectId: not 0 } npc || !XaiverTopLiveObservation.ObservesActor(npc.BaseId))
+                continue;
+            if ((npc.StatusFlags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
+                continue;
+            var castTime = npc.IsCasting && !npc.IsDead ? npc.CurrentCastTime : -1;
+            var observed = float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            topActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable,
+                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
+        }
+        playback.ObserveTopRaid(topActors);
     }
 
     private static void ObserveCast(IBattleNpc npc, bool selected, XaiverTimelinePlayback playback, long now)

@@ -24,6 +24,8 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverTeaRaidPreview teaRaid = new();
     private long teaLastCombat = -1;
     private int teaCueId;
+    private readonly XaiverTopLiveObservation topRaid = new();
+    private int topCueId;
     private bool allowBardSettings;
     private bool allowHudSettings;
     private bool allowLiveSkills;
@@ -92,8 +94,8 @@ public sealed class XaiverTimelinePlayback
         recent.Clear();
         Journal.Clear();
         armed = context;
-        allowBardSettings = useBardSettings && context.Job == 23;
-        allowHudSettings = useHudSettings;
+        allowBardSettings = useBardSettings && context.Job == 23 && !Plan.IsTopRaidPreview;
+        allowHudSettings = useHudSettings && !Plan.IsTopRaidPreview;
         allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsObservedRaidPreview;
         allowJobOptions = useJobOptions && !Plan.IsObservedRaidPreview;
         return true;
@@ -119,6 +121,8 @@ public sealed class XaiverTimelinePlayback
         teaRaid.Reset();
         teaLastCombat = -1;
         teaCueId = 0;
+        topRaid.Reset();
+        topCueId = 0;
         playerDead = false;
         SongOverride = null;
         HudOverride = null;
@@ -311,6 +315,28 @@ public sealed class XaiverTimelinePlayback
         Status = playerDead ? "絕神兵實戰觀察：保留階段，暫停個人提示。" : uwuRaid.Phase == 0 ?
             "絕神兵實戰觀察：等待迦樓羅可選取。" :
             $"絕神兵實戰觀察 P{uwuRaid.Phase}｜只提示已支援讀條。";
+    }
+
+    public void ObserveTopRaid(IReadOnlyList<XaiverTopActor> actors)
+    {
+        if (!InProgress || Plan?.IsTopRaidPreview != true) return;
+        foreach (var signal in topRaid.Observe(actors, Elapsed, playerDead, onset => IsDuringDeathWindow(started + onset)))
+        {
+            var key = $"top-live:{++topCueId}";
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
+            Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
+                "直接觀察讀條或可選取；不使用戰報刻度", signal.Action));
+        }
+        Status = playerDead ? "絕歐米茄實戰觀察：保留階段，暫停個人提示。" : topRaid.Stage switch
+        {
+            XaiverTopStage.HelloWorldPhase => "絕歐米茄 P3｜只提示已核對的讀條。",
+            XaiverTopStage.ThreeTrios => "絕歐米茄 P5｜只觀察三運起點與可選取。",
+            XaiverTopStage.WaitingForAlpha => "絕歐米茄｜等待阿爾法歐米茄可選取。",
+            XaiverTopStage.TransitionFailed => "絕歐米茄｜盲信轉場失敗，不進 P6。",
+            XaiverTopStage.Alpha => "絕歐米茄 P6｜只觀察可選取與宇宙記憶。",
+            _ => "絕歐米茄實戰觀察：等待 P3 首領可選取。"
+        };
     }
 
     public void ObserveTeaRaid(IReadOnlyList<XaiverTeaActor> actors, bool cutscene)
