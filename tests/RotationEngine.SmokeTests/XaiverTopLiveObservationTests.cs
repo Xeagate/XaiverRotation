@@ -21,10 +21,10 @@ internal static class XaiverTopLiveObservationTests
         Assert(!p.InProgress && p.Recent.Count == 0, "no observational cues while out of combat");
 
         p.Observe(context, true, 1000);
-        p.ObserveTopRaid([new(500, OmegaP3, true, HelloWorld, 0), new(10, Helper, false, RotRed, 0)]);
+        p.ObserveTopRaid([new(500, OmegaP3, true, HelloWorld, 0), new XaiverTopActor(10, Helper, false, RotRed, 0)]);
         Assert(p.Recent.Count == 1 && p.LatestCue?.Label == "Hello, World", "cast polling never invents instant effects");
         p.Observe(context, true, 1400);
-        p.ObserveTopRaid([new(500, OmegaP3, true, HelloWorld, 1), new(10, Helper, false, TowerRed, 200)]);
+        p.ObserveTopRaid([new(500, OmegaP3, true, HelloWorld, 1), new XaiverTopActor(10, Helper, false, TowerRed, 200)]);
         Assert(p.Recent.Count == 2 && p.LatestCue?.Label == "潛在錯誤：下溢", "known helper poll and onset dedup");
         p.Observe(context, true, 1500, isPlayerDead: true);
         p.Observe(context, true, 1600, isPlayerDead: false);
@@ -37,25 +37,25 @@ internal static class XaiverTopLiveObservationTests
         long time = 0;
         XaiverTopSignal[] Observe(params XaiverTopActor[] actors)
             => adapter.Observe(actors, time += 250, false, _ => false).ToArray();
-        Observe(new(500, OmegaP3, true), new(502, OmegaP5, true));
+        Observe(new XaiverTopActor(500, OmegaP3, true), new XaiverTopActor(502, OmegaP5, true));
         const ulong gold = 502;
         foreach (var trio in new[] { Delta, Sigma, Omega })
         {
-            Assert(Observe(new(gold, OmegaP5, true, trio, time)).Single().Action == trio, "trio witnessed");
-            Assert(Observe().Length == 0 && Observe(new(gold, OmegaP5, true)).Length == 0,
+            Assert(Observe(new XaiverTopActor(gold, OmegaP5, true, trio, time)).Single().Action == trio, "trio witnessed");
+            Assert(Observe().Length == 0 && Observe(new XaiverTopActor(gold, OmegaP5, true)).Length == 0,
                 "missing object is not a confirmed blackout");
-            Observe(new(gold, OmegaP5, false));
-            Assert(Observe(new(gold, OmegaP5, true)).Length == 1, "explicit blackout and return");
+            Observe(new XaiverTopActor(gold, OmegaP5, false));
+            Assert(Observe(new XaiverTopActor(gold, OmegaP5, true)).Length == 1, "explicit blackout and return");
         }
-        Observe(new(gold, OmegaP5, true, BlindFaith, time));
+        Observe(new XaiverTopActor(gold, OmegaP5, true, BlindFaith, time));
         const ulong alpha = 901;
-        Assert(Observe(new(10, Helper, false, BlindFaithPass, time), new(alpha, AlphaOmega, true)).Single().Action
+        Assert(Observe(new XaiverTopActor(10, Helper, false, BlindFaithPass, time), new XaiverTopActor(alpha, AlphaOmega, true)).Single().Action
             == BlindFaithPass && adapter.Stage == XaiverTopStage.WaitingForAlpha, "same-frame alpha not proof of later transition");
-        Assert(Observe(new(alpha, AlphaOmega, true)).Length == 0, "repeated early alpha not truth");
-        Observe(new(alpha, AlphaOmega, false));
-        Assert(Observe(new(alpha, AlphaOmega, true)).Single().Label == "P6 阿爾法歐米茄可打", "later explicit alpha");
-        Assert(Observe(new(902, AlphaOmega, true, CosmoMemory, time)).Length == 0 &&
-            Observe(new(alpha, AlphaOmega, true, CosmoMemory, time)).Single().Action == CosmoMemory,
+        Assert(Observe(new XaiverTopActor(alpha, AlphaOmega, true)).Length == 0, "repeated early alpha not truth");
+        Observe(new XaiverTopActor(alpha, AlphaOmega, false));
+        Assert(Observe(new XaiverTopActor(alpha, AlphaOmega, true)).Single().Label == "P6 阿爾法歐米茄可打", "later explicit alpha");
+        Assert(Observe(new XaiverTopActor(902, AlphaOmega, true, CosmoMemory, time)).Length == 0 &&
+            Observe(new XaiverTopActor(alpha, AlphaOmega, true, CosmoMemory, time)).Single().Action == CosmoMemory,
             "P6 casts are bound to actual actor");
 
         p.Observe(context, false, 1700);
