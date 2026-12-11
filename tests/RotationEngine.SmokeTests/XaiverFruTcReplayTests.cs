@@ -11,6 +11,9 @@ public static class XaiverFruTcReplayTests
         var replay = new XaiverFruRaidPreview();
         replay.BeginRun(1);
         replay.ObserveTargetable(1, 10, XaiverFruRaidPreview.Fatebreaker, 10, true);
+        Check(replay.ObserveCast(1, 11, XaiverFruRaidPreview.Fatebreaker, 12, 40144, FruCastObservation.Started, 1) is null, "P1 clone");
+        Check(replay.ObserveCast(1, 12, XaiverFruRaidPreview.Fatebreaker, 10, 40144, FruCastObservation.Started, 1)?.Name == "暴風破", "P1 cast label");
+        Check(replay.ObserveCast(1, 13, XaiverFruRaidPreview.Fatebreaker, 10, 40144, FruCastObservation.Started, 1) is null, "P1 duplicate");
         replay.ObserveTargetable(1, 20, XaiverFruRaidPreview.ShivaP2, 20, true);
         Check(replay.ObserveCast(1, 21, XaiverFruRaidPreview.ShivaP2, 21, 40224, FruCastObservation.Started, 1) is null, "Wrong Shiva");
         Check(replay.ObserveCast(1, 22, XaiverFruRaidPreview.ShivaP2, 20, 40224, FruCastObservation.Started, 1)?.Name == "絕對零度", "P2 marker");
