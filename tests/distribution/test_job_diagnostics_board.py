@@ -41,3 +41,15 @@ class JobDiagnosticsBoardTests(unittest.TestCase):
         self.assertIn("ImGui.GetContentRegionAvail().X >= minWidth * preferred ? preferred : 1", panel)
         self.assertIn("ImGuiTableBgTarget.CellBg", panel)
         self.assertIn("new DiagnosticRow(r, skill.ActionCategory.RowId switch", panel)
+
+    def test_waiting_conditions_use_observed_waits_and_keep_raw_reason(self):
+        panel = (ROOT / "src/DalamudPlugin/StatusWindow.Diagnostics.cs").read_text()
+        waits = panel.split("private static bool IsDiagnosticWait", 1)[1].split("private void DrawDiagnosticResult", 1)[0]
+        self.assertIn("XaiverDecisionReason.BurstHeldByJob", waits)
+        self.assertIn("XaiverDecisionReason.NativeNotReady", waits)
+        for reason in ("NativeRejected", "Accepted", "Training"):
+            self.assertNotIn("XaiverDecisionReason." + reason, waits)
+        self.assertIn("rows.Where(r => IsDiagnosticWait(r.Report.Reason))", waits)
+        self.assertIn("DrawDiagnosticResult(row);", waits)
+        self.assertIn("row.Report.Detail", panel)
+        self.assertIn("row.Report.NativeStatus", panel)
