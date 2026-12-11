@@ -7,7 +7,8 @@ namespace XaiverRotation.Engine;
 
 public enum XaiverTimelineSkillMode { Hint, Queue, Force }
 public readonly record struct XaiverTimelineCue(string Key, string Label, long At, uint ActionId,
-    XaiverBardSongDurations? SongDurations, XaiverTimelineSkillMode SkillMode = XaiverTimelineSkillMode.Hint)
+    XaiverBardSongDurations? SongDurations, XaiverTimelineSkillMode SkillMode = XaiverTimelineSkillMode.Hint,
+    uint Job = 0, bool? HudVisible = null)
 {
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
@@ -742,7 +743,7 @@ public sealed class XaiverTimelinePlan
                     Count();
                     if (!Enabled(row)) continue;
                     var id = UInt(Field(row, "ActionId"));
-                    if (id != 0) yield return Cue(nodeName, id, null);
+                    if (id != 0) yield return Cue(nodeName, id, null, job: UInt(Field(row, "JobId")));
                     else Warn($"{nodeName}：技能組含無效的技能 ID，已略過。");
                 }
                 yield break;
@@ -758,12 +759,24 @@ public sealed class XaiverTimelinePlan
             if (type is "showhint" or "hint")
                 return Cue(Label(Text(Field(action, "Message")) ?? Text(Field(action, "Text")) ??
                     Text(Field(param, "message")) ?? Text(Field(param, "text")), nodeName), 0, null);
-            if (type is "action" or "enqueueskill" or "forceskill" or "queueskill")
+            if (type == "hudvisible")
+            {
+                var field = Field(action, "Visible");
+                if (field.ValueKind is JsonValueKind.True or JsonValueKind.False or JsonValueKind.Undefined)
+                {
+                    var visible = field.ValueKind != JsonValueKind.False;
+                    return Cue(visible ? "開啟戰技懸浮窗" : "關閉戰技懸浮窗", 0, null, hudVisible: visible);
+                }
+                Warn("戰技懸浮窗的 Visible 須為布林值，已略過。");
+                return null;
+            }
+            if (type is "action" or "skillhint" or "enqueueskill" or "forceskill" or "queueskill")
             {
                 var id = UInt(Field(action, "ActionId"));
                 if (id != 0) return Cue(Label(Text(Field(action, "Name")), nodeName), id, null,
                     skillMode: type == "forceskill" ? XaiverTimelineSkillMode.Force :
-                        type == "queueskill" ? XaiverTimelineSkillMode.Queue : XaiverTimelineSkillMode.Hint);
+                        type == "queueskill" ? XaiverTimelineSkillMode.Queue : XaiverTimelineSkillMode.Hint,
+                    job: UInt(Field(action, "JobId")));
             }
             if (XaiverTimelineJobNodes.TryRead(type, param, out var songs))
                 return Cue($"詩人歌長：{songs.WanderersMinuet}／{songs.MagesBallad}／{songs.ArmysPaeon} 秒", 0, songs);
@@ -772,9 +785,9 @@ public sealed class XaiverTimelinePlan
         }
 
         private XaiverTimelineCue Cue(string name, uint id, XaiverBardSongDurations? songs, long at = 0,
-            XaiverTimelineSkillMode skillMode = XaiverTimelineSkillMode.Hint)
+            XaiverTimelineSkillMode skillMode = XaiverTimelineSkillMode.Hint, uint job = 0, bool? hudVisible = null)
         {
-            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs, skillMode);
+            return new XaiverTimelineCue((++identity).ToString(CultureInfo.InvariantCulture), name, at, id, songs, skillMode, job, hudVisible);
         }
     }
 

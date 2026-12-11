@@ -18,7 +18,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
         "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
     private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
-    private static readonly string[] ActionTypes = ["forceskill", "queueskill"];
+    private static readonly string[] ActionTypes = ["showhint", "skillhint", "hudvisible", "queueskill", "forceskill"];
     private static readonly string[] Templates = ["減傷提示", "爆發藥提示", "GCD 雙插提示", "短 GCD 單插提示"];
     private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
     private int anchorIndex, entryIndex;
@@ -907,7 +907,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawAction(JsonObject action, uint skillJob)
     {
-        Choice(action, "Type", "使用技能", ActionTypes);
+        Choice(action, "Type", "節點動作", ActionTypes);
         switch (Text(action, "Type").ToLowerInvariant())
         {
             case "showhint": case "hint":
@@ -920,7 +920,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                     : "演練中，依時間軸順序提示；不會自動施放。");
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
-            case "enqueueskill": case "action":
+            case "hudvisible":
+                Boolean(action, "Visible", "開啟戰技懸浮窗（取消勾選＝關閉）", true);
+                ImGui.TextDisabled("預備時要另外勾選允許。結束或團滅時還原，不更動永久設定。");
+                break;
+            case "skillhint": case "enqueueskill": case "action":
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
             case "enqueueskillgroup":
@@ -1132,7 +1136,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         "npcyell" => "NPC 喊話（相容）", "lua" => "Lua 事件（相容）", "manual" => "手動同步（相容）",
         "action" => "動作", "serial" => "依序", "parallel" => "並行",
         "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
-        "forceskill" => "強制使用", "queueskill" => "加入佇列",
+        "skillhint" => "職業技能提示", "hudvisible" => "戰技懸浮窗開／關",
+        "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
         "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組提示", "bardsongduration" => "詩人歌長",
         _ => kind,
     };
