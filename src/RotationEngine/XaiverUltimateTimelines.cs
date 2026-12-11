@@ -299,6 +299,74 @@ public static partial class XaiverUltimateTimelines
         return test;
     }
 
+    public static bool CanSaveUcobDummyCopy(XaiverTimelineDraft source) =>
+        source.IsFullUltimateReference && source.Root["Meta"] is JsonObject meta &&
+        XaiverTimelineDraft.Text(meta, "TerritoryId") == "733" &&
+        XaiverTimelineDraft.Text(source.Root["xaiverUltimateSource"] as JsonObject, "path") ==
+            Encounters[0].SourcePath + ".txt";
+
+    /// <summary>Re-use the nominal editor clock as a practice clock, never as verified boss sync.
+    /// A new document contains no map restrictions, native actions, imported commands or settings.</summary>
+    public static XaiverTimelineDraft CreateUcobDummyCopy(XaiverTimelineDraft source)
+    {
+        if (!CanSaveUcobDummyCopy(source) || source.Root["Anchors"] is not JsonArray originalAnchors ||
+            source.Root["Entries"] is not JsonArray originalEntries)
+            throw new FormatException("請先開啟完整的絕巴哈姆特參考時間軸。");
+        _ = source.Validate();
+
+        var copy = XaiverTimelineDraft.NewPtl();
+        copy.Root["Meta"]!["Name"] = "絕巴哈姆特｜木人測試・相對時間";
+        var first = XaiverTimelineDraft.NewAnchor("木人進戰（相對時間起點）", 0, "InCombat");
+        var firstKey = XaiverTimelineDraft.Text(first, "Guid");
+        var map = originalAnchors.OfType<JsonObject>().Where(a => XaiverTimelineDraft.Enabled(a) &&
+            !XaiverTimelineDraft.Flag(a, "IsTechnicalAnchor") && !XaiverTimelineDraft.Flag(a, "IsCommentAnchor") &&
+            !XaiverTimelineDraft.Flag(a, "IsEndAnchor")).ToArray();
+        var entries = new JsonArray();
+        double last = 0;
+        foreach (var entry in originalEntries.OfType<JsonObject>())
+        {
+            if (!XaiverTimelineDraft.Enabled(entry)) continue;
+            var anchor = map.FirstOrDefault(a => XaiverTimelineDraft.SameGuid(XaiverTimelineDraft.Text(a, "Guid"),
+                XaiverTimelineDraft.Text(entry, "StartAnchorGuid")));
+            if (anchor is null) continue;
+            var at = XaiverTimelineDraft.Seconds(anchor, "Time") + XaiverTimelineDraft.Seconds(entry, "Offset");
+            if (!double.IsFinite(at) || at < 0 || at >= 3598) throw new FormatException("木人提示超出可用時間。");
+            var name = XaiverTimelineDraft.Text(entry, "Name");
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            var group = (entry["EntryGroup"] ?? entry["EntryGroupDef"]) as JsonObject;
+            if (group is null || !XaiverTimelineDraft.Enabled(group)) continue;
+            var actions = new JsonArray(new JsonObject { ["Type"] = "showhint", ["Message"] = name });
+            if (group["Actions"] is JsonArray originalActions)
+                foreach (var action in originalActions.OfType<JsonObject>())
+                {
+                    if (!XaiverTimelineDraft.Enabled(action) ||
+                        XaiverTimelineDraft.Text(action, "Type").ToLowerInvariant() is not ("queueskill" or "enqueueskill" or "forceskill") ||
+                        !uint.TryParse(XaiverTimelineDraft.Text(action, "JobId"), out uint job) ||
+                        XaiverRoleLab.Find(job).Row == 0 ||
+                        !uint.TryParse(XaiverTimelineDraft.Text(action, "ActionId"), out uint row) ||
+                        row is 0 or >= 1_000_000) continue;
+                    var skillName = XaiverTimelineDraft.Text(action, "Name");
+                    actions.Add(XaiverTimelineDraft.NewSkillHint(job, row, string.IsNullOrWhiteSpace(skillName) ? $"技能 #{row}" : skillName));
+                }
+            entries.Add(new JsonObject
+            {
+                ["Guid"] = Guid.NewGuid().ToString(), ["Name"] = name, ["StartAnchorGuid"] = firstKey,
+                ["Offset"] = Math.Round(at, 3, MidpointRounding.AwayFromZero), ["Enabled"] = true,
+                ["EntryGroup"] = new JsonObject { ["Type"] = "action", ["Actions"] = actions },
+            });
+            last = Math.Max(last, at);
+        }
+        if (entries.Count == 0) throw new FormatException("參考軸沒有可複製的提示。");
+        var finish = XaiverTimelineDraft.NewAnchor("木人測試結束", Math.Round(last, 3) + 2, "None");
+        finish["IsEndAnchor"] = true;
+        copy.Root["Anchors"] = new JsonArray(first, finish);
+        copy.Root["Entries"] = entries;
+        var plan = copy.Validate();
+        if (!plan.CanArm || plan.ReferenceOnly || plan.ExecutesOpener || plan.Territory != 0)
+            throw new FormatException("木人版驗證失敗，原始檔未變。");
+        return copy;
+    }
+
     private static decimal BoundaryGap(decimal? before, decimal? after)
     {
         var difference = after - before;
