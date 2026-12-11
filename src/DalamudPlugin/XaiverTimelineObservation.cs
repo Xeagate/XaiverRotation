@@ -13,6 +13,7 @@ internal static class XaiverTimelineObservation
     private static Dictionary<ulong, CastSample> last = new();
     private static Dictionary<ulong, CastSample> current = new();
     private static long nextPoll;
+    private static readonly List<XaiverUcobActor> ucobActors = new(3);
     private readonly record struct CastSample(uint Action, uint NpcNameId, float Time, bool Selected);
 
     internal static XaiverTimelineContext Context(bool requireAlive = true)
@@ -27,13 +28,16 @@ internal static class XaiverTimelineObservation
     {
         last.Clear();
         current.Clear();
+        ucobActors.Clear();
         nextPoll = 0;
     }
 
-    internal static void Update(XaiverTimelinePlayback playback, long now, bool isPlayerDead)
+    internal static void Update(XaiverTimelinePlayback playback, long now, bool isPlayerDead, bool ucobCutscene = false)
     {
+        ucobCutscene &= Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
+            Plugin.ClientState.TerritoryType == XaiverUcobRaidPreview.Territory;
         if (playback.IsArmed)
-            playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead);
+            playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead, ucobCutscene);
         if (!playback.InProgress || playback.Plan is not { } plan)
         {
             ResetCastSamples();
@@ -41,6 +45,11 @@ internal static class XaiverTimelineObservation
         }
         if (now < nextPoll) return;
         nextPoll = now + 80;
+        if (plan.IsUcobRaidPreview)
+        {
+            ObserveUcobRaid(playback, ucobCutscene);
+            return;
+        }
         var target = Plugin.TargetManager.Target as IBattleNpc;
         var selected = target is { IsCasting: true } && plan.WatchesCast(target.NameId, target.CastActionId, selected: true) &&
             XaiverPveTarget.IsAttackable(target);
@@ -65,6 +74,32 @@ internal static class XaiverTimelineObservation
         (last, current) = (current, last);
         current.Clear();
         playback.Process();
+    }
+
+    private static void ObserveUcobRaid(XaiverTimelinePlayback playback, bool cutscene)
+    {
+        ucobActors.Clear();
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc { GameObjectId: not 0 } npc || !XaiverUcobRaidPreview.ObservesActor(npc.BaseId))
+                continue;
+            var flags = npc.StatusFlags;
+            if ((flags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
+                continue;
+            var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
+            var observable = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            ucobActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead,
+                observable ? npc.CastActionId : 0, observable ? playback.Elapsed - (long)(castTime * 1000) : -1));
+        }
+        bool downForCount = false;
+        if (Plugin.ObjectTable.LocalPlayer is { } player)
+            foreach (var status in player.StatusList)
+                if (status.StatusId == 783)
+                {
+                    downForCount = true;
+                    break;
+                }
+        playback.ObserveUcobRaid(ucobActors, downForCount, cutscene);
     }
 
     private static void ObserveCast(IBattleNpc npc, bool selected, XaiverTimelinePlayback playback, long now)
