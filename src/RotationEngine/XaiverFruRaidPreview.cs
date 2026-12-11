@@ -106,6 +106,13 @@ public sealed class XaiverFruRaidPreview
 
         string? label = (Phase, oid, action) switch
         {
+            (FruReadOnlyPhase.P1, Fatebreaker, 40144) => "暴風破",
+            (FruReadOnlyPhase.P1, Fatebreaker, 40168) => "連鎖爆印銘刻",
+            (FruReadOnlyPhase.P1, Fatebreaker, 40154) => "樂園絕技",
+            (FruReadOnlyPhase.P1, Fatebreaker, 40170) => "光焰圓光",
+            (FruReadOnlyPhase.P1, Fatebreaker, 40137) => "罪壤斷",
+            (FruReadOnlyPhase.P1, Fatebreaker, 40133) => "燃燒擊",
+            (FruReadOnlyPhase.P1, Fatebreaker, 40128) => "光焰圓光",
             (FruReadOnlyPhase.P2, ShivaP2, 40210) => "神聖射線",
             (FruReadOnlyPhase.P2, ShivaP2, 40179) => "鏡中奇遇",
             (FruReadOnlyPhase.P2, ShivaP2, 40212) => "光之失控",
