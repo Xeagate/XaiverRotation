@@ -259,7 +259,7 @@ internal sealed class ActionTimelineWindow : Window
                         break;
                     }
                     ImGui.SameLine();
-                    if (!plan.IsUcobRaidPreview && ImGui.SmallButton("編輯"))
+                    if (!plan.IsRaidObservationPreview && ImGui.SmallButton("編輯"))
                     {
                         editor.TryEditRecent(id, source);
                         EditorWindow.Open();
@@ -365,7 +365,7 @@ internal sealed class ActionTimelineWindow : Window
     }
 
     private bool ApplyEditorDraft(XaiverTimelinePlan plan, string source) =>
-        plan.IsUcobRaidPreview ? ApplyEditedPlan(plan, source) :
+        plan.IsRaidObservationPreview ? ApplyEditedPlan(plan, source) :
             ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin);
 
     private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null)

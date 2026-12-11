@@ -6,6 +6,7 @@ internal static class XaiverUltimateTimelinesTests
     internal static void Run()
     {
         TestUcobRaidObserver();
+        TestTeaRaidObserver();
         var raids = XaiverUltimateTimelines.Encounters;
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
         if (!raids.Select(x => x.Territory).SequenceEqual(expected))
@@ -324,5 +325,49 @@ internal static class XaiverUltimateTimelinesTests
         timeline.ObserveUcobRaid([A(13, baha, cast: 9964, onset: 8000)], false, false);
         if (timeline.Recent.Count != 0 || Hits(9964) != 0 || timeline.HudOverride.HasValue)
             throw new Exception("An old Golden event leaked into the next pull.");
+    }
+    private static void TestTeaRaidObserver()
+    {
+        const uint liquid = XaiverTeaRaidPreview.LivingLiquid, hand = XaiverTeaRaidPreview.LiquidHand,
+            bj = XaiverTeaRaidPreview.BruteJustice, cc = XaiverTeaRaidPreview.CruiseChaser,
+            prime = XaiverTeaRaidPreview.AlexanderPrime, perfect = XaiverTeaRaidPreview.PerfectAlexander;
+        static XaiverTeaActor A(ulong id, uint oid, bool target = true, uint hp = 100,
+            bool dead = false, uint cast = 0, long onset = -1)
+            => new(id, oid, target, dead, hp, 100, cast != 0, cast, onset);
+        var observer = new XaiverTeaRaidPreview();
+        void Must(bool ok, string name) { if (!ok) throw new Exception("TEA: " + name); }
+        IReadOnlyList<XaiverTeaSignal> F(int time, params XaiverTeaActor[] a) => observer.Observe(time, a);
+        Must(F(0, A(1, liquid, false, cast: 18470, onset: 0)).Count == 0 && observer.Phase == 0,
+            "No phase or cast from an untargetable start.");
+        Must(F(100, A(1, liquid, cast: 18470, onset: 100)).Any(x => x.Action == 18470),
+            "Witnessed TC opening boss cast");
+        Must(F(200, A(1, liquid, cast: 18470, onset: 120), A(2, hand, cast: 18477, onset: 190))
+            .Select(x => x.Action).SequenceEqual(new uint[] { 18477 }), "Dedup and correct Hand actor");
+        Must(F(300, A(3, bj), A(4, cc)).Count == 0 && observer.Phase == 1, "Absence is not death");
+        Must(F(400, A(1, liquid, false, 0, true), A(3, bj), A(4, cc, false)).Count == 0 &&
+            observer.MayObserveIntermission, "One selectable boss is insufficient");
+        F(500, A(3, bj), A(4, cc));
+        Must(observer.Phase == 2 &&
+            F(600, A(3, bj, cast: 18494, onset: 600), A(4, cc, cast: 18882, onset: 600)).Count == 2,
+            "Each P2 boss independently supplies its own cast");
+        Must(F(700, A(3, bj, false), A(4, cc, false), A(5, prime)).Count == 0 && observer.Phase == 2,
+            "Preplaced full-HP actors do not establish a transition");
+        Must(F(800, A(3, bj, false, 1), A(4, cc, false, 1), A(5, prime, false, cast: 18522, onset: 800))
+            .Any(x => x.Action == 18522) && observer.Phase == 2, "Stasis is not a targetability signal");
+        F(900, A(5, prime));
+        Must(observer.Phase == 3 &&
+            F(1100, A(5, prime, false, 1, cast: 19029, onset: 1100), A(6, perfect)).Single().Action == 19029,
+            "Prime at 1 HP while casting does not enter P4");
+        Must(F(1300, A(5, prime, false, 1), A(6, perfect), A(7, perfect)).Count == 0 && observer.Phase == 3,
+            "Ambiguous P4 actors fail closed");
+        F(1400, A(5, prime, false, 1), A(6, perfect));
+        Must(observer.Phase == 4 && F(1600, A(7, perfect, cast: 18557, onset: 1600)).Count == 0,
+            "Only the locked Perfect Alexander emits P4 cues");
+        Must(observer.Observe(1800, [A(6, perfect, cast: 18557, onset: 1800)], suppressCues: true).Count == 0 &&
+            F(1900, A(6, perfect, cast: 18557, onset: 1800)).Count == 0, "Death and revival cannot replay an old cue");
+        Must(F(2100, A(6, perfect, cast: 18555, onset: 2100)).Single().Action == 18555, "Fresh P4 cue");
+        observer.Reset();
+        Must(F(0, A(6, perfect, cast: 18555, onset: 0)).Count == 0 && observer.Phase == 0,
+            "Reset clears the encounter and cast anchors");
     }
 }

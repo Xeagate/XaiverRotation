@@ -18,6 +18,9 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverUcobRaidPreview ucobRaid = new();
     private long ucobLastCombat = -1;
     private int ucobCueId;
+    private readonly XaiverTeaRaidPreview teaRaid = new();
+    private long teaLastCombat = -1;
+    private int teaCueId;
     private bool allowBardSettings;
     private bool allowHudSettings;
     private bool allowLiveSkills;
@@ -32,6 +35,7 @@ public sealed class XaiverTimelinePlayback
     public bool IsArmed => armed.IsValid;
     public bool InProgress => IsArmed && started >= 0;
     public bool MayObserveUcobCutscene => InProgress && Plan?.IsUcobRaidPreview == true && ucobRaid.MayObserveIntermission;
+    public bool MayObserveTeaCutscene => InProgress && Plan?.IsTeaRaidPreview == true && teaRaid.MayObserveIntermission;
     public long Elapsed => started >= 0 ? Math.Max(0, now - started) : 0;
     public XaiverBardSongDurations? SongOverride { get; private set; }
     public bool? HudOverride { get; private set; }
@@ -83,7 +87,7 @@ public sealed class XaiverTimelinePlayback
         armed = context;
         allowBardSettings = useBardSettings && context.Job == 23;
         allowHudSettings = useHudSettings;
-        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsUcobRaidPreview;
+        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsRaidObservationPreview;
         return true;
     }
 
@@ -101,6 +105,9 @@ public sealed class XaiverTimelinePlayback
         ucobRaid.Reset();
         ucobLastCombat = -1;
         ucobCueId = 0;
+        teaRaid.Reset();
+        teaLastCombat = -1;
+        teaCueId = 0;
         playerDead = false;
         SongOverride = null;
         HudOverride = null;
@@ -114,7 +121,7 @@ public sealed class XaiverTimelinePlayback
         bool ucobCutscene = false)
     {
         if (!IsArmed) return;
-        if (!context.IsValid && ucobCutscene && MayObserveUcobCutscene) context = armed;
+        if (!context.IsValid && ucobCutscene && (MayObserveUcobCutscene || MayObserveTeaCutscene)) context = armed;
         if (context != armed || !context.IsValid)
         {
             Stop("角色、職業、區域或 PvE 狀態變更，規劃已停止。");
@@ -137,8 +144,10 @@ public sealed class XaiverTimelinePlayback
             Status = "角色倒下：暫停個人提示，保留本場時間。";
         }
         if (Plan?.IsUcobRaidPreview == true && inCombat) ucobLastCombat = tick;
+        if (Plan?.IsTeaRaidPreview == true && inCombat) teaLastCombat = tick;
         if (!inCombat && !playerDead && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
-            tick - ucobLastCombat is >= 0 and <= 90_000))
+            tick - ucobLastCombat is >= 0 and <= 90_000) &&
+            !(MayObserveTeaCutscene && teaLastCombat >= 0 && tick - teaLastCombat is >= 0 and <= 90_000))
         {
             if (started >= 0) Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
             return;
@@ -177,7 +186,7 @@ public sealed class XaiverTimelinePlayback
 
     public void Process()
     {
-        if (!InProgress || Plan is null || Plan.IsUcobRaidPreview) return;
+        if (!InProgress || Plan is null || Plan.IsRaidObservationPreview) return;
         foreach (var item in Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors))
         {
             var cue = item;
@@ -249,6 +258,29 @@ public sealed class XaiverTimelinePlayback
         }
         Status = playerDead || cutscene ? "絕巴哈實戰觀察：保留階段，暫停個人提示。" : ucobRaid.Phase == 0 ? "絕巴哈實戰觀察：等待雙塔尼亞可選取。" :
             $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
+    }
+
+    public void ObserveTeaRaid(IReadOnlyList<XaiverTeaActor> actors, bool cutscene)
+    {
+        if (!InProgress || Plan?.IsTeaRaidPreview != true) return;
+        if (cutscene) recent.Clear();
+        if (teaLastCombat < 0 || now - teaLastCombat > 90_000)
+        {
+            Stop("絕亞歷山大實戰觀察失去本場戰鬥訊號，已停止。");
+            return;
+        }
+        var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
+            a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
+        foreach (var signal in teaRaid.Observe(Elapsed, observed, playerDead, cutscene))
+        {
+            var key = $"tea-live:{++teaCueId}";
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
+            Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
+                "直接觀察；不使用 FFLogs 刻度或分期", signal.Action));
+        }
+        Status = playerDead || cutscene ? "絕亞歷山大實戰觀察：保留階段，暫停個人提示。" :
+            $"絕亞歷山大實戰觀察 P{teaRaid.Phase}｜只提示已核對的讀條與可選取；完整清單供參考。";
     }
 
     public XaiverTimelineCue? NextLiveSkill()
