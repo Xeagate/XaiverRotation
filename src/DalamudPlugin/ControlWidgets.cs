@@ -120,6 +120,14 @@ internal static class ControlWidgets
             ImGui.TextDisabled("目前沒有可讀取的 PvE 戰鬥資料。");
             return;
         }
+        if (Plugin.TimelineSkillForThisDraw is { } timed && timed.Job == actor.ClassJob.RowId)
+        {
+            ImGui.TextWrapped($"時間軸技能提示：{UiZhTw.Label(timed.Label)}");
+            ImGui.TextDisabled("只提示，不送出技能。");
+            if (traceTeachingHud && XaiverTeachingFrameTrace.Recording)
+                XaiverTeachingFrameTrace.Hud(actor.ClassJob.RowId, 0, timed.ActionId, "timeline-job-cue");
+            return;
+        }
         if (!rotation.IsEnabled || rotation.ActiveJob != actor.ClassJob.RowId)
         {
             ImGui.TextDisabled("循環未啟用，不推估下一招。");
