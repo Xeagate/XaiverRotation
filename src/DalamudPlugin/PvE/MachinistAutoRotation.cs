@@ -81,6 +81,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private bool observedRaidBuffInPull;
     private bool firstRepeatWindow;
     private bool holdQueenForRaidBuff;
+    private bool confirmedFullQueenWindow;
     private long queenReadyHeldAt;
     private bool rescueCappedQueen;
     private bool firstRepeatHardTool;
@@ -172,7 +173,7 @@ internal sealed class MachinistAutoRotation : IRotation
             firstObservedWildfireAt = 0;
             queenSchedule = default;
             queenReadyHeldAt = 0;
-            rescueCappedQueen = false;
+            rescueCappedQueen = confirmedFullQueenWindow = false;
             useObservedQueenSchedule = false;
             justSpentQueenUntil = 0;
             priorQueenBattery = -1;
@@ -414,6 +415,8 @@ internal sealed class MachinistAutoRotation : IRotation
             }
         }
         else batteryPlan = default;
+        confirmedFullQueenWindow = level >= 80 && !opening && repeatingBurst && !UseAreaTools &&
+            XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(robotWindow, gauge.Battery, partyBuffSeconds);
         var imminentQueenOvercap = XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan);
         if (robotWindow.Phase != XaiverBurstPhase.Ready || gauge.Battery != 100 || gauge.IsRobotActive)
             queenReadyHeldAt = 0;
@@ -1116,13 +1119,14 @@ internal sealed class MachinistAutoRotation : IRotation
     }
 
     private bool CanDeployForQueenSchedule(XaiverBurstForecast window, int battery) =>
+        confirmedFullQueenWindow ||
         !XaiverBatteryPlanner.WaitForHigherBurstQueen(window, battery, batteryPlan) &&
         (!useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan));
 
     private bool IsLiveQueenPriority(XaiverBurstForecast window, int battery, bool opening) =>
         !holdQueenForRaidBuff &&
         CanDeployForQueenSchedule(window, battery) &&
-        (XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, battery, batteryPlan, allowGenericOdd: false) ||
+        (confirmedFullQueenWindow || XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, battery, batteryPlan, allowGenericOdd: false) ||
         (!opening && XaiverBatteryPlanner.LiveOffWindowQueen(window, battery, batteryPlan)) ||
         (!opening && XaiverBatteryPlanner.LivePartialBurstQueen(window, battery, batteryPlan)));
 
@@ -1171,9 +1175,18 @@ internal sealed class MachinistAutoRotation : IRotation
 
         var expected = level >= 80 ? QueenRow : RookRow;
         var row = ResolveAction(manager, "Rook Autoturret", "Automaton Queen", expected);
+        // The high-level action is also callable directly when the game's
+        // base-button replacement hasn't updated. Still respect both switches
+        // and the same native readiness checks before the one submission below.
+        if (row == 0 && level >= 80 && SkillRow("Rook Autoturret") == RookRow &&
+            SkillRow("Automaton Queen") == QueenRow && manager->GetAdjustedActionId(QueenRow) == QueenRow &&
+            Plugin.AllowsSkill(RookRow, QueenRow))
+            row = QueenRow;
         if (row == 0)
         {
-            TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.SkillDisabled, "女王技能已停用或不可用");
+            bool allowed = Plugin.AllowsSkill(RookRow, expected);
+            TraceQueenHold(level, gauge.Battery, allowed ? XaiverDecisionReason.NativeNotReady : XaiverDecisionReason.SkillDisabled,
+                allowed ? "遊戲尚未確認目前召喚技能" : "職業設定停用或保留召喚技能");
             return false;
         }
         var nativeStatus = manager->GetActionStatus(ActionType.Action, row, NoExplicitTarget);

@@ -161,6 +161,13 @@ public static class XaiverMachinistLivePolicy
             ? Math.Min(total - elapsed, chargeInterval - elapsed % chargeInterval)
             : null;
 
+    // A confirmed party buff is independent evidence: if Wildfire is held or
+    // the debuff wasn't observed, the projected refill must not veto a full Queen.
+    public static bool IsConfirmedFullQueenWindow(XaiverBurstForecast window, int battery, float partyBuffSeconds) =>
+        battery == 100 && float.IsFinite(partyBuffSeconds) && partyBuffSeconds is >= 7 and <= 60 &&
+        (window.Phase is XaiverBurstPhase.Ready or XaiverBurstPhase.Active or XaiverBurstPhase.Unknown ||
+         window.SecondsToWindow is > 0 and <= 28 or >= 95 and <= 120);
+
     // A stuck Ready signal is not raid buffs. Only recover a confirmed cap and
     // imminent overflow after waiting; the adapter still gives actual Wildfire first choice.
     public static bool ReleaseCappedQueenAfterStall(XaiverBurstForecast window, int battery,
@@ -541,5 +548,52 @@ public sealed class XaiverMachinistCountdownState
         previous = null;
         observedCharges = null;
         Consumed = AutoSubmitted = false;
+    }
+}
+
+
+// Some countdown addon states leave PrevTimeRemaining at the original request.
+// Confirm motion ourselves using consecutive native values; never extrapolate.
+public sealed class XaiverMovingCountdown
+{
+    private uint addon, initiator;
+    private float last;
+    private long sampleAt, confirmedAt = -1;
+
+    public long? Observe(bool showing, uint newAddon, uint newInitiator, float remaining, long now)
+    {
+        if (!showing || newAddon == 0 || newInitiator == 0 ||
+            !float.IsFinite(remaining) || remaining is <= 0 or > 120)
+        {
+            Reset();
+            return null;
+        }
+        if (addon != newAddon || initiator != newInitiator || now < sampleAt ||
+            now - sampleAt > 1750 || remaining > last)
+        {
+            addon = newAddon;
+            initiator = newInitiator;
+            last = remaining;
+            sampleAt = now;
+            confirmedAt = -1;
+            return null;
+        }
+        var difference = last - remaining;
+        if (difference > 0)
+        {
+            confirmedAt = difference <= 2.5f ? now : -1;
+            last = remaining;
+            sampleAt = now;
+        }
+        return confirmedAt >= 0 && now - confirmedAt <= 350
+            ? (long)Math.Ceiling(remaining * 1000d) : null;
+    }
+
+    public void Reset()
+    {
+        addon = initiator = 0;
+        last = 0;
+        sampleAt = 0;
+        confirmedAt = -1;
     }
 }
