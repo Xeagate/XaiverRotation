@@ -22,7 +22,10 @@ internal static class XaiverUltimateTimelinesTests
             !woodPlayback.Arm(actor, alreadyInCombat: false))
             throw new Exception("UCoB dummy copy must play by time outside the duty without changing or executing the reference.");
         woodPlayback.Observe(actor, inCombat: true, tick: 1_000);
-        var firstWood = woodPlan.Preview.Min(c => c.At);
+        var elapsedRows = woodPlan.Evaluate(3_599_999, Array.Empty<XaiverTimelineCast>());
+        if (elapsedRows.Count != woodPlan.CueCount || woodPlan.WatchedActions.Count != 0)
+            throw new Exception("The dummy file may not require a recorded boss cast.");
+        var firstWood = elapsedRows[0].At;
         woodPlayback.Observe(actor, inCombat: true, tick: 1_000 + firstWood);
         woodPlayback.Process();
         if (woodPlayback.LatestCue?.At != firstWood)
