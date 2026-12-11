@@ -33,6 +33,33 @@ internal static class XaiverUltimateTimelinesTests
         woodPlayback.Observe(actor, inCombat: false, tick: 2_000 + firstWood);
         if (woodPlayback.InProgress || !woodPlayback.Arm(actor, alreadyInCombat: false))
             throw new Exception("A dummy copy must stop on disengage and permit a fresh arm.");
+        var hudDraft = XaiverTimelineDraft.NewPtl();
+        var probe = hudDraft.Root["Entries"]![0]!.AsObject();
+        probe["Offset"] = 4;
+        probe["EntryGroup"] = new JsonObject
+        {
+            ["Type"] = "action",
+            ["Actions"] = new JsonArray(
+                new JsonObject { ["Type"] = "hudvisible", ["Visible"] = true },
+                new JsonObject { ["Type"] = "skillhint", ["JobId"] = 31, ["ActionId"] = 2876, ["Name"] = "整備" },
+                new JsonObject { ["Type"] = "skillhint", ["JobId"] = 19, ["ActionId"] = 9, ["Name"] = "快速劍" }),
+        };
+        var hudPlan = hudDraft.Validate();
+        foreach (bool allowed in new[] { false, true })
+        {
+            woodPlayback.Load(hudPlan);
+            if (!woodPlayback.Arm(actor, false, useHudSettings: allowed)) throw new Exception("Arm rejected.");
+            woodPlayback.Observe(actor, true, 10_000);
+            woodPlayback.Observe(actor, true, 14_000);
+            woodPlayback.Process();
+            if (woodPlayback.HudOverride != (allowed ? (bool?)true : null) ||
+                !woodPlayback.Recent.Any(x => x.ActionId == 2876) ||
+                woodPlayback.Recent.Any(x => x.ActionId == 9) || hudPlan.ExecutesOpener)
+                throw new Exception("Allowlist HUD setting is opt-in and skill cues must be job-scoped and read-only.");
+            woodPlayback.Stop();
+            if (woodPlayback.HudOverride is not null)
+                throw new Exception("The HUD override must clear when playback stops.");
+        }
         var count = 0;
         foreach (var raid in raids)
         {
