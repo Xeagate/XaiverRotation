@@ -185,6 +185,11 @@ internal static class XaiverUltimateTimelinesTests
             var cues = full.Root["Anchors"]!.AsArray().OfType<JsonObject>()
                 .SelectMany(phase => XaiverUltimateTimelines.BossTrack(full, phase)).ToArray();
             total += cues.Length;
+            if (cues.Any(c => c.Kind is (XaiverUltimateBossCueKind.Dialogue or XaiverUltimateBossCueKind.Mechanic) &&
+                    c.ActionIds.Count != 0) ||
+                raid.Name == "絕巴哈姆特" && !cues.Any(c => c.SourceLine == 42 &&
+                    c.Kind == XaiverUltimateBossCueKind.ActionEffect && c.ActionIds.SequenceEqual(new uint[] { 9901 })))
+                throw new Exception("Only real boss action conditions get skill IDs in the timeline inspector.");
             if (cues.Any(c => !c.Name.Any(ch => ch is >= '\u3400' and <= '\u9fff') && c.Name != "Hello, World") ||
                 !cues.Any(c => c.Tags.HasFlag(XaiverUltimateMechanicTags.Tankbuster)) ||
                 !cues.Any(c => c.Tags.HasFlag(XaiverUltimateMechanicTags.Raidwide)) ||
