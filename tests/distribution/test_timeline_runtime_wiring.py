@@ -58,3 +58,17 @@ class TimelineRuntimeWiring(unittest.TestCase):
         self.assertIn("if (!preserveTimelinePlayback && Plugin.TimelinePlayback.Plan?.ExecutesOpener", stop_method)
         self.assertIn("TimelineExecutor.SuspendWipeAuthorization", stop_method)
         self.assertIn('TimelinePlayback.Stop("團滅', plugin)
+
+
+    def test_ucob_cutscene_observation_cannot_reach_skill_submission(self):
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        observer = (PLUGIN / "XaiverTimelineObservation.cs").read_text()
+        branch = plugin.split("else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&", 1)[1].split("if (dtrModeCycle", 1)[0]
+        self.assertIn("TimelinePlayback.MayObserveUcobCutscene", branch)
+        self.assertIn("ucobCutscene: true", branch)
+        self.assertIn("autoRotation.Stop(reason, preserveTimelinePlayback: true)", branch)
+        self.assertNotIn("TimelineExecutor.Tick", branch)
+        self.assertNotIn("TryLiveSkill", branch)
+        self.assertLess(plugin.index('TimelinePlayback.Stop("團滅'), plugin.index("TimelinePlayback.MayObserveUcobCutscene"))
+        self.assertIn("Plugin.ClientState.TerritoryType == XaiverUcobRaidPreview.Territory", observer)
+        self.assertNotIn("UseAction", observer)

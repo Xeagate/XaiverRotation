@@ -84,6 +84,16 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (ImGui.Button("另存絕巴哈木人測試版"))
                 Attempt(() => SaveWoodenDummyCopy(dialogs));
             ImGui.EndDisabled();
+            ImGui.BeginDisabled(jsonEdited);
+            if (ImGui.Button("載入絕巴哈 P1–P5 實戰觀察測試"))
+                Attempt(() =>
+                {
+                    var source = XaiverTimelinePlan.UcobRaidPreviewSource();
+                    status = apply(XaiverTimelinePlan.Parse(source), source) ?
+                        "已載入唯讀實戰觀察。進絕巴哈後，在時間軸規劃預備；完整參考軸不變。" :
+                        "先停止原時間軸再載入，原參考軸未變。";
+                });
+            ImGui.EndDisabled();
         }
         DrawEditHistory();
         ImGui.SameLine();

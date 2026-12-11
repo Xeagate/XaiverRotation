@@ -15,6 +15,9 @@ public sealed class XaiverTimelinePlayback
     private XaiverTimelineContext armed;
     private long started = -1;
     private long now;
+    private readonly XaiverUcobRaidPreview ucobRaid = new();
+    private long ucobLastCombat = -1;
+    private int ucobCueId;
     private bool allowBardSettings;
     private bool allowHudSettings;
     private bool allowLiveSkills;
@@ -28,6 +31,7 @@ public sealed class XaiverTimelinePlayback
     public XaiverTimelinePlan? Plan { get; private set; }
     public bool IsArmed => armed.IsValid;
     public bool InProgress => IsArmed && started >= 0;
+    public bool MayObserveUcobCutscene => InProgress && Plan?.IsUcobRaidPreview == true && ucobRaid.MayObserveIntermission;
     public long Elapsed => started >= 0 ? Math.Max(0, now - started) : 0;
     public XaiverBardSongDurations? SongOverride { get; private set; }
     public bool? HudOverride { get; private set; }
@@ -79,7 +83,7 @@ public sealed class XaiverTimelinePlayback
         armed = context;
         allowBardSettings = useBardSettings && context.Job == 23;
         allowHudSettings = useHudSettings;
-        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener;
+        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsUcobRaidPreview;
         return true;
     }
 
@@ -94,6 +98,9 @@ public sealed class XaiverTimelinePlayback
         resolvedAnchors.Clear();
         recent.Clear();
         deathWindows.Clear();
+        ucobRaid.Reset();
+        ucobLastCombat = -1;
+        ucobCueId = 0;
         playerDead = false;
         SongOverride = null;
         HudOverride = null;
@@ -103,9 +110,11 @@ public sealed class XaiverTimelinePlayback
         Status = reason;
     }
 
-    public void Observe(XaiverTimelineContext context, bool inCombat, long tick, bool isPlayerDead = false)
+    public void Observe(XaiverTimelineContext context, bool inCombat, long tick, bool isPlayerDead = false,
+        bool ucobCutscene = false)
     {
         if (!IsArmed) return;
+        if (!context.IsValid && ucobCutscene && MayObserveUcobCutscene) context = armed;
         if (context != armed || !context.IsValid)
         {
             Stop("角色、職業、區域或 PvE 狀態變更，規劃已停止。");
@@ -127,7 +136,9 @@ public sealed class XaiverTimelinePlayback
             if (started < 0) return;
             Status = "角色倒下：暫停個人提示，保留本場時間。";
         }
-        if (!inCombat && !playerDead)
+        if (Plan?.IsUcobRaidPreview == true && inCombat) ucobLastCombat = tick;
+        if (!inCombat && !playerDead && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
+            tick - ucobLastCombat is >= 0 and <= 90_000))
         {
             if (started >= 0) Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
             return;
@@ -166,7 +177,7 @@ public sealed class XaiverTimelinePlayback
 
     public void Process()
     {
-        if (!InProgress || Plan is null) return;
+        if (!InProgress || Plan is null || Plan.IsUcobRaidPreview) return;
         foreach (var item in Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors))
         {
             var cue = item;
@@ -213,6 +224,31 @@ public sealed class XaiverTimelinePlayback
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(cue);
         }
+    }
+
+
+    public void ObserveUcobRaid(IReadOnlyList<XaiverUcobActor> actors, bool downForCount, bool cutscene)
+    {
+        if (!InProgress || Plan?.IsUcobRaidPreview != true) return;
+        if (cutscene) recent.Clear();
+        // Read the transition even if it suppresses this player's hints.
+        if (ucobLastCombat < 0 || now - ucobLastCombat > 90_000)
+        {
+            Stop("絕巴哈實戰觀察失去本場戰鬥訊號，已停止。");
+            return;
+        }
+        var observations = deathWindows.Count == 0 ? actors : actors.Select(a =>
+            a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
+        foreach (var signal in ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead))
+        {
+            var key = $"ucob-live:{++ucobCueId}";
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
+            Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
+                "直接觀察；不使用完整參考軸刻度", signal.Action));
+        }
+        Status = playerDead || cutscene ? "絕巴哈實戰觀察：保留階段，暫停個人提示。" : ucobRaid.Phase == 0 ? "絕巴哈實戰觀察：等待雙塔尼亞可選取。" :
+            $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
     }
 
     public XaiverTimelineCue? NextLiveSkill()

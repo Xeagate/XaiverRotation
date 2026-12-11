@@ -795,6 +795,22 @@ public sealed class Plugin : IDalamudPlugin
                     autoRotation.Stop(reason, preserveConfirmedWipeCandidate: Configuration.RetryOpenerAfterWipe,
                         preserveTimelinePlayback: true);
             }
+            else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&
+                TimelinePlayback.MayObserveUcobCutscene)
+            {
+                // The UCoB observer is read-only; the generic skill sender is still stopped.
+                try { XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead,
+                    ucobCutscene: true); }
+                catch (System.Exception ex)
+                {
+                    TimelinePlayback.Stop("絕巴哈過場觀察失敗，已停止規劃。");
+                    XaiverTimelineObservation.ResetCastSamples();
+                    Log.Error(ex, "UCoB cutscene observation stopped.");
+                }
+                if (autoRotation.IsEnabled || TimelineExecutor.Active || TimelineExecutor.RetryPending)
+                    autoRotation.Stop(reason, preserveTimelinePlayback: true);
+                else TimelineExecutor.Forget();
+            }
             else
             {
                 TimelinePlayback.Stop(reason);

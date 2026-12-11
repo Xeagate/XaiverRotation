@@ -5,6 +5,7 @@ internal static class XaiverUltimateTimelinesTests
 {
     internal static void Run()
     {
+        TestUcobRaidObserver();
         var raids = XaiverUltimateTimelines.Encounters;
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
         if (!raids.Select(x => x.Territory).SequenceEqual(expected))
@@ -252,5 +253,76 @@ internal static class XaiverUltimateTimelinesTests
         if (!fragments.Any(x => x.SourceOrigin >= 10_000) || fragments.Any(x => x.Cues[^1].SourceSeconds - x.SourceOrigin > 500))
             throw new Exception("DMU branch/enrage virtual clocks must not be concatenated.");
         Console.WriteLine($"PASS: Seven source-pinned Ultimate rehearsal libraries, {count} source events, full editable phase anchors, isolated segment drafts, no live playback of full references.");
+    }
+
+    private static void TestUcobRaidObserver()
+    {
+        var source = XaiverTimelinePlan.UcobRaidPreviewSource();
+        var plan = XaiverTimelinePlan.Parse(source);
+        if (!plan.CanArm || !plan.IsUcobRaidPreview || plan.ReferenceOnly || plan.ExecutesOpener ||
+            plan.Territory != 733 || plan.CueCount < 80 || plan.Countdown.Count != 0 ||
+            plan.Evaluate(3_000_000, []).Count != 0)
+            throw new Exception("UCoB raid preview must retain the full reference without scheduling its nominal clock.");
+        var marked = JsonNode.Parse(source)!.AsObject();
+        marked["Root"] = JsonNode.Parse(
+            """{"Type":"action","Actions":[{"Type":"forceskill","ActionId":99},{"Type":"hudvisible","Visible":true}]}""");
+        var imported = XaiverTimelinePlan.Parse(marked.ToJsonString());
+        if (imported.ExecutesOpener || imported.Preview.Any(x => x.ActionId != 0 || x.HudVisible.HasValue) ||
+            imported.Evaluate(10_000, []).Count != 0)
+            throw new Exception("A marked UCoB preview must never execute or adopt arbitrary supplied actions.");
+
+        var timeline = new XaiverTimelinePlayback();
+        timeline.Load(plan);
+        if (timeline.Arm(new(1, 37, 979), false))
+            throw new Exception("UCoB raid preview must not arm on the wooden-dummy map.");
+        var ctx = new XaiverTimelineContext(1, 37, 733);
+        if (!timeline.Arm(ctx, false)) throw new Exception("UCoB raid preview did not arm in its own duty.");
+        const uint twin = XaiverUcobRaidPreview.Twintania, nael = XaiverUcobRaidPreview.Nael,
+            baha = XaiverUcobRaidPreview.Bahamut;
+        const long pull = 100_000;
+        static XaiverUcobActor A(ulong id, uint oid, bool selectable = true, bool dead = false,
+            uint cast = 0, long onset = -1) => new(id, oid, selectable, dead, cast, onset);
+        void Frame(long elapsed, XaiverUcobActor[] actors, bool combat = true, bool dead = false,
+            bool cutscene = false, bool status = false)
+        {
+            timeline.Observe(cutscene ? default : ctx, combat, pull + elapsed, dead, cutscene);
+            timeline.ObserveUcobRaid(actors, status, cutscene);
+            timeline.Process();
+        }
+        int Hits(uint row) => timeline.Journal.Snapshot().Count(x => x.Row == row &&
+            x.State == XaiverTimelineJournalState.Synced);
+
+        Frame(0, [A(11, twin)]);
+        Frame(1000, [A(11, twin, cast: 9897, onset: 1000)]);
+        Frame(1200, [A(11, twin, cast: 9897, onset: 1040)]);
+        Frame(1900, [A(11, twin, cast: 9901, onset: 1900)]); // Liquid Hell is effect-only.
+        Frame(2500, [A(11, twin, cast: 9897, onset: 2500)]);
+        Frame(3000, [A(12, nael, cast: 9922, onset: 3000)]);
+        Frame(4000, [A(13, baha, cast: 9941, onset: 4000)]);
+        Frame(5000, [A(13, baha, cast: 9959, onset: 5000)]);
+        Frame(5500, [A(11, twin), A(12, nael), A(13, baha, selectable: false)]);
+        Frame(5800, [A(12, nael, cast: 9914, onset: 5800)]);
+        if (!timeline.MayObserveUcobCutscene || Hits(9897) != 2 || Hits(9922) != 1 ||
+            Hits(9941) != 1 || Hits(9959) != 1 || Hits(9914) != 1 || Hits(9901) != 0)
+            throw new Exception("P1–P4 must observe only supported actual actor casts, with repeats and deduplication.");
+        Frame(6000, [A(11, twin, false, true), A(12, nael, false, true)], combat: false, dead: true,
+            cutscene: true, status: true);
+        Frame(6500, [], combat: false, dead: true, cutscene: true);
+        Frame(7000, [A(99, baha, cast: 9964, onset: 7000)], combat: false);
+        Frame(7300, [A(13, baha, false, cast: 9962, onset: 7300)], combat: false);
+        if (!timeline.InProgress || timeline.Recent.Count != 0 || Hits(9964) != 0 || Hits(9962) != 0)
+            throw new Exception("No Golden cue before the same Bahamut is observed as selectable.");
+        Frame(8000, [A(13, baha, cast: 9964, onset: 8000)]);
+        Frame(8250, [A(13, baha, cast: 9964, onset: 8050)]);
+        if (timeline.MayObserveUcobCutscene || Hits(9964) != 1 ||
+            timeline.Recent.Count(x => x.Label.StartsWith("P5", StringComparison.Ordinal)) != 1)
+            throw new Exception("Golden Bahamut must open once on the actual selectable actor and a Golden-only cast.");
+        timeline.Stop("團滅");
+        if (timeline.InProgress || timeline.Recent.Count != 0) throw new Exception("Wipe retained UCoB state.");
+        if (!timeline.Arm(ctx, false)) throw new Exception("UCoB did not rearm after wipe.");
+        timeline.Observe(ctx, true, pull + 12_000);
+        timeline.ObserveUcobRaid([A(13, baha, cast: 9964, onset: 8000)], false, false);
+        if (timeline.Recent.Count != 0 || Hits(9964) != 0 || timeline.HudOverride.HasValue)
+            throw new Exception("An old Golden event leaked into the next pull.");
     }
 }

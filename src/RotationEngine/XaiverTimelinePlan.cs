@@ -35,9 +35,11 @@ public sealed class XaiverTimelinePlan
 
     private XaiverTimelinePlan(string title, string format, uint job, uint territory, Node? root,
         Segment[] segments, List<string> warnings, List<XaiverCountdownNote> countdown,
-        List<XaiverOpenerAction> actions, bool referenceOnly)
+        List<XaiverOpenerAction> actions, bool referenceOnly, bool ucobRaidPreview = false,
+        IReadOnlyList<XaiverTimelineCue>? referencePreview = null)
     {
         Title = title; Format = format; Job = job; Territory = territory; ReferenceOnly = referenceOnly;
+        IsUcobRaidPreview = ucobRaidPreview;
         this.root = root; this.segments = segments;
         Warnings = warnings.AsReadOnly();
         Countdown = System.Array.AsReadOnly(countdown.OrderByDescending(x => x.RemainingMs).ToArray());
@@ -75,7 +77,7 @@ public sealed class XaiverTimelinePlan
             Watch(section.Anchor);
             foreach (var entry in section.Entries) Inspect(entry.Tree);
         }
-        Preview = preview.AsReadOnly();
+        Preview = referencePreview ?? preview.AsReadOnly();
         watchedSelectedCasts = selected.ToFrozenSet();
         WatchedNpcCasts = scoped.ToFrozenSet();
         WatchedActions = selected.Concat(scoped.Select(x => x.ActionId)).ToFrozenSet();
@@ -91,6 +93,7 @@ public sealed class XaiverTimelinePlan
     public bool ExecutesOpener => OpenerActions.Count > 0;
     public int CueCount => Preview.Count;
     public bool ReferenceOnly { get; }
+    public bool IsUcobRaidPreview { get; }
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
@@ -98,6 +101,12 @@ public sealed class XaiverTimelinePlan
     public bool WatchesCast(uint npcNameId, uint actionId, bool selected) =>
         (selected && watchedSelectedCasts.Contains(actionId)) || WatchedNpcCasts.Contains((npcNameId, actionId));
     public bool Matches(uint job, uint territory) => (Job == 0 || Job == job) && (Territory == 0 || Territory == territory);
+
+    public static string UcobRaidPreviewSource() => JsonSerializer.Serialize(new
+    {
+        Meta = new { TerritoryId = XaiverUcobRaidPreview.Territory },
+        xaiverRaidPreview = XaiverUcobRaidPreview.Kind,
+    });
 
     public static XaiverTimelinePlan Parse(string text)
     {
@@ -128,6 +137,21 @@ public sealed class XaiverTimelinePlan
                 throw new FormatException("職業 ID 的 JobId 與舊版 Job 欄位互相矛盾。");
             var territory = ReadScope(meta, "TerritoryId");
             if (job == 0) job = legacyJob;
+            if (Text(Field(top, "xaiverRaidPreview")) == XaiverUcobRaidPreview.Kind)
+            {
+                // The marker enables only the built-in observer. No imported hints, actions,
+                // opener, HUD change or nominal reference time reaches the live evaluator.
+                if (territory != XaiverUcobRaidPreview.Territory || job != 0)
+                    throw new FormatException("絕巴哈實戰觀察僅限區域 733，不指定職業。");
+                var reference = XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters[0]).Validate();
+                return new XaiverTimelinePlan("絕巴哈姆特｜P1–P5 實戰觀察測試",
+                    "實戰唯讀觀察", 0, territory, null, [],
+                    ["完整清單供參考；實戰只提示已支援的王讀條、可選取及轉場觀察。",
+                     "台詞分支、豐富的命中與狀態事件（含億萬火光／轉生火焰效果）仍待實戰驗證。",
+                     "僅限絕巴哈區域，無倒數、玩家技能或懸浮窗動作。"], [], [], false,
+                    ucobRaidPreview: true, referencePreview: reference.Preview.Select(c => c with
+                    { Label = $"參考｜{c.Label}" }).ToArray());
+            }
             var p = new Reader();
             var anchors = Field(top, "Anchors");
             var entries = Field(top, "Entries");
