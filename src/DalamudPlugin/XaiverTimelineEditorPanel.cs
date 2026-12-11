@@ -1101,7 +1101,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             finally { ImGui.EndPopup(); }
         }
-        ImGui.TextDisabled("點選切換：不變更 → 開 → 關。未設定的選項保持原樣。");
+        ImGui.TextDisabled("亮是開，暗是關。未設定的選項沿用職業設定。");
         JsonObject? Find(string key) => optionList?.OfType<JsonObject>().FirstOrDefault(x => Text(x, "Key") == key);
         XaiverTimelineJobControls.DrawOptionGrid(job, batch, key => Find(key) is { } item
             ? XaiverTimelineDraft.Flag(item, "Enabled") : null, (key, value) =>
