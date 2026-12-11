@@ -451,6 +451,23 @@ public static class XaiverMachinistLivePolicy
         float.IsFinite(gcdSeconds) && gcdSeconds is >= 1.9f and <= 3.5f &&
         procSeconds > observedWildfireSeconds + gcdSeconds + .85f;
 
+    // The recurring proc can be prepared up to 12 seconds before Wildfire, even
+    // with no Heat yet. Don't spend it in that gap merely because pairing isn't
+    // legal on this frame. An observed raid buff already gives a real window;
+    // release near expiry, and never infer a burst from an unknown cooldown.
+    public static bool WaitForRecurringWildfireBeforeFullMetal(XaiverBurstForecast wildfire,
+        float observedBuffSeconds, float procSeconds, float gcdSeconds)
+    {
+        if (!float.IsFinite(observedBuffSeconds) || observedBuffSeconds > 0 ||
+            !float.IsFinite(procSeconds) || !float.IsFinite(gcdSeconds) || gcdSeconds is < 1.9f or > 3.5f)
+            return false;
+        var safety = Math.Max(5f, gcdSeconds + .85f);
+        if (wildfire.Phase == XaiverBurstPhase.Ready) return procSeconds > safety;
+        return wildfire.Phase is (XaiverBurstPhase.Building or XaiverBurstPhase.Preparing) &&
+            wildfire.SecondsToWindow is float wait && wait is > 0 and <= 12f &&
+            procSeconds > wait + safety;
+    }
+
     // Hold the visible damage GCD only briefly when a party buff was seen on this pull.
     // Do not hold a proc near expiry or make a solo pull wait for buffs it does not have.
     public static bool WaitForPartyBuffBeforeFullMetal(XaiverBurstForecast wildfire,
