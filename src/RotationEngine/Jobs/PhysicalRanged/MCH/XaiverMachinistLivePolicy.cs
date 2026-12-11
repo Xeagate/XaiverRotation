@@ -189,11 +189,13 @@ public static class XaiverMachinistLivePolicy
         // Ready is not Active: if party buffs were seen earlier in this pull,
         // do not release Queen just because Wildfire's cooldown reached zero.
         if (window.Phase == XaiverBurstPhase.Ready) return raidBuffWasSeen;
-        if (imminentOvercap) return false;
-        if (window.IsPreparing) return true;
-        // Allow up to four seconds after confirmed personal Wildfire for late party buffs.
-        // A pull without observed raid buffs keeps the existing immediate solo behavior.
-        return window.Phase == XaiverBurstPhase.Active && raidBuffWasSeen && window.ActiveSeconds > 6f;
+        // In a party already known to buff, one predicted overcap must not
+        // bypass the brief alignment window. Ready's stalled-cap recovery is
+        // separately bounded by the caller; solo retains immediate overcap relief.
+        if (window.Phase == XaiverBurstPhase.Active)
+            return raidBuffWasSeen && window.ActiveSeconds > 6f;
+        if (window.IsPreparing) return raidBuffWasSeen || !imminentOvercap;
+        return false;
     }
 
     public static bool CanFitFirstRepeatSecond(float windowLeft, float nextGcd) =>
