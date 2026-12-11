@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../RotationEngine.SmokeTests/XaiverFruTcReplayTests.cs" Link="XaiverFruTcReplayTests.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   </ItemGroup>
 </Project>
