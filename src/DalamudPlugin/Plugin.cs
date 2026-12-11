@@ -567,6 +567,18 @@ public sealed class Plugin : IDalamudPlugin
 
     private void DrawWindows()
     {
+        if (!XaiverTeachingFrameTrace.Begin(System.Environment.TickCount64))
+        {
+            DrawWindowsCore();
+            return;
+        }
+
+        try { DrawWindowsCore(); }
+        finally { XaiverTeachingFrameTrace.End(); }
+    }
+
+    private void DrawWindowsCore()
+    {
         RestoreFloatingWindowsForJob();
         DrawTeachingHotbars();
         if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
@@ -1065,6 +1077,12 @@ public sealed class Plugin : IDalamudPlugin
     {
         switch (arguments.Trim().ToLowerInvariant())
         {
+            case "teachingtrace on":
+                XaiverTeachingFrameTrace.Start(System.Environment.TickCount64);
+                break;
+            case "teachingtrace off":
+                XaiverTeachingFrameTrace.Stop();
+                break;
             case "control":
                 controlWindow.Toggle();
                 break;
@@ -1222,6 +1240,12 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             lastTeachingCandidate = row;
+            if (XaiverTeachingFrameTrace.Recording)
+                XaiverTeachingFrameTrace.Hotbar(player.ClassJob.RowId, TeachingTargetId(inCombat), row,
+                    row == 0 ? "no-highlight-recommendation" :
+                    liveJob && scheduled is not null ? "timeline" :
+                    liveJob && live is { } current && now - current.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
+                        ? "live" : "teaching-preview");
             if (row != 0 && scheduled is null && hint is { } rendered)
                 teachingHintAge = System.Math.Max(0, now - rendered.Tick);
             teachingVisibleSlot = XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
