@@ -29,7 +29,10 @@ internal sealed class XaiverGameStatusPanel
         }
 
         var width = ImGui.GetContentRegionAvail().X;
-        var columns = width >= 730 ? 3 : width >= 460 ? 2 : 1;
+        // Larger UI text needs more column width, rather than narrower value cells.
+        var minimumCardWidth = MathF.Max(230f, ImGui.GetFontSize() * 15f);
+        var columns = width >= minimumCardWidth * 3 + 36f ? 3 :
+            width >= minimumCardWidth * 2 + 20f ? 2 : 1;
         if (ImGui.BeginTable("##StatusCards", columns, ImGuiTableFlags.SizingStretchSame))
         {
             try
@@ -103,15 +106,24 @@ internal sealed class XaiverGameStatusPanel
 
     private static void Pair(string label, string value)
     {
+        var left = ImGui.GetCursorPosX();
+        var available = ImGui.GetContentRegionAvail().X;
+        var labelWidth = ImGui.CalcTextSize(label).X;
+        var valueWidth = ImGui.CalcTextSize(value).X;
+        var gap = MathF.Max(8f, ImGui.GetStyle().ItemSpacing.X);
+        var inline = labelWidth + valueWidth + gap * 2 <= available;
         ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
         try { ImGui.TextWrapped(label); }
         finally { ImGui.PopStyleColor(); }
-        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
-        var labelWidth = ImGui.CalcTextSize(label).X;
-        var valueWidth = ImGui.CalcTextSize(value).X;
-        var minimum = ImGui.GetCursorPosX() + labelWidth + 10;
-        if (right - valueWidth >= minimum) ImGui.SameLine(right - valueWidth);
-        ImGui.TextWrapped(value);
+        if (inline)
+        {
+            ImGui.SameLine(left + available - valueWidth - gap);
+            ImGui.TextUnformatted(value);
+        }
+        else if (valueWidth <= available || !value.Any(char.IsWhiteSpace))
+            ImGui.TextUnformatted(value); // Never split atomic values such as MCH, 100, or 979.
+        else
+            ImGui.TextWrapped(value);
     }
 
     private static string JobName(IPlayerCharacter player)

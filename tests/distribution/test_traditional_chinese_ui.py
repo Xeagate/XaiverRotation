@@ -50,6 +50,9 @@ class TraditionalChineseUi(unittest.TestCase):
         self.assertIn("ImGuiCol.TextDisabled", pair)
         self.assertIn("ImGui.TextWrapped(value)", pair)
         self.assertLess(pair.index("ImGui.TextWrapped(label)"), pair.index("ImGui.SameLine"))
+        self.assertIn("labelWidth + valueWidth + gap * 2 <= available", pair)
+        self.assertIn("ImGui.TextUnformatted(value)", pair)
+        self.assertIn("!value.Any(char.IsWhiteSpace)", pair)
 
     def test_machinist_simulation_diagnostics_are_localized(self):
         text = (PLUGIN / "UiZhTw.cs").read_text(encoding="utf-8")
