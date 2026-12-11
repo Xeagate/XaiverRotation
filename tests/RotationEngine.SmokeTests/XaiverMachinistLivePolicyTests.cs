@@ -352,9 +352,20 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||
             !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), true, 0, false) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, false) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, true) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 15, true) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), false, 0, false) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 6), true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, false))
             throw new Exception("Queen must wait until real buffs, bounded personal fallback, or imminent overflow.");
+        var justAppliedWildfire = XaiverBurstWindow.Forecast(119, 9);
+        if (!XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 0, 18) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 15, 18) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, false, 0, 18) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 0, 4) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(XaiverBurstWindow.Forecast(117, 7), true, 0, 18))
+            throw new Exception("Full Metal waits briefly for observed party buffs without losing an expiring proc or delaying solo.");
         if (!XaiverMachinistLivePolicy.InFirstRepeat(1000, 121_000, true) ||
             XaiverMachinistLivePolicy.InFirstRepeat(1000, 241_000, true) ||
             XaiverMachinistLivePolicy.InFirstRepeat(0, 121_000, true) ||
@@ -371,6 +382,11 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 2.0f) ||
             XaiverMachinistLivePolicy.PrioritizePairedWildfireOverFullMetal(true, 0.1f))
             throw new Exception("Optional Full Metal setup must yield only to a legal, fully paired Wildfire weave.");
+        if (!XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, 1.2f, 10f) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(8f, 2.5f, 1.2f, 10f) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, 1.2f, 5f) ||
+            XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(18f, 2.5f, .4f, 10f))
+            throw new Exception("First repeat: yield Full Metal only when a full second Overheat fits and the proc survives.");
         var recurringCarry = new XaiverMachinistDoubleBurst();
         for (int round = 1; round <= 8; round++)
         {

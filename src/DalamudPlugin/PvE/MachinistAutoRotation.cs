@@ -312,7 +312,15 @@ internal sealed class MachinistAutoRotation : IRotation
         var openQueen = XaiverMachinistLivePolicy.IsOpeningQueen(gauge.Battery, opening,
             openerExcavatorAt == 0 ? -1 : now - openerExcavatorAt);
         var fullMetalPending = fullMetalReady && waitForWildfireConfirmation;
-        var fullMetalNow = fullMetalReady && !reassembled && !waitForWildfireConfirmation && XaiverMachinistLivePolicy.MayUseFullMetalInWindow(
+        var partyBuffSeconds = 0f;
+        foreach (var status in player.StatusList)
+            partyBuffSeconds = XaiverBurstWindow.SelectObservedPartyBuffSeconds(partyBuffSeconds, status.StatusId, status.RemainingTime);
+        if (partyBuffSeconds >= 7) observedRaidBuffInPull = true;
+        var waitForPartyBeforeFullMetal = !UseAreaTools && repeatingBurst && !opening && fullMetalReady &&
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(
+                wildfire, observedRaidBuffInPull, partyBuffSeconds, fullMetalSeconds);
+        var fullMetalNow = fullMetalReady && !reassembled && !waitForWildfireConfirmation && !waitForPartyBeforeFullMetal &&
+            XaiverMachinistLivePolicy.MayUseFullMetalInWindow(
             wildfire, fullMetalSeconds, wildfireRemaining, freeHypercharge || gauge.Heat >= 50);
         var gcdActive = manager->IsRecastTimerActive(ActionType.Action, adjustedSplit);
         var gcdSeconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, adjustedSplit) / 1000f;
@@ -344,10 +352,6 @@ internal sealed class MachinistAutoRotation : IRotation
             excavatorRemaining > 0 && IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd));
         var delayHyperchargeForTools = protectExcavator || XaiverMachinistLivePolicy.ShouldHoldHyperchargeForTools(
             tools.Drill, tools.AirAnchor, tools.ChainSaw, tools.DrillCharges);
-        var partyBuffSeconds = 0f;
-        foreach (var status in player.StatusList)
-            partyBuffSeconds = XaiverBurstWindow.SelectObservedPartyBuffSeconds(partyBuffSeconds, status.StatusId, status.RemainingTime);
-        if (partyBuffSeconds >= 7) observedRaidBuffInPull = true;
         firstRepeatHardTool = protectExcavator || XaiverMachinistLivePolicy.ProtectsFirstRepeatTool(
             tools.Drill, tools.DrillCharges, tools.AirAnchor, tools.ChainSaw, nextGcd);
         var horizonDue = level >= 80 && now >= nextBatteryHorizonCheck;
@@ -439,6 +443,7 @@ internal sealed class MachinistAutoRotation : IRotation
             if (XaiverMachinistLivePolicy.ToolDue(tools.ChainSaw))
                 BurstStatus += $" 迴轉飛鋸 {tools.ChainSaw:F1}秒";
         }
+        if (waitForPartyBeforeFullMetal) BurstStatus += "・全金屬：等團輔";
         if (doubleBurst.SecondsLeft(now) > 0)
             BurstStatus += $"・雙超荷 {doubleBurst.Confirmed}/2";
         if (partyBuffSeconds > 0)
@@ -487,7 +492,7 @@ internal sealed class MachinistAutoRotation : IRotation
             if ((legalWeave && queenFirst &&
                     TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow)) ||
                 (legalWeave && TryWeave(manager, player.GameObjectId, gauge, level, remaining, now, wildfireRemaining, freeHypercharge,
-                    fullMetalReady && !waitForWildfireEnd, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
+                    fullMetalReady && !waitForWildfireEnd, fullMetalSeconds, gcdSeconds, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
                     robotWindow, opening, delayHyperchargeForBattery, delayHyperchargeForTools, out damageChargeAllowed)) ||
                 (damageChargeAllowed &&
                     (!actualOverheatShot || (overheatCheck = XaiverMachinistLivePolicy.CheckOverheatDamageWeave(
@@ -758,7 +763,8 @@ internal sealed class MachinistAutoRotation : IRotation
             secondsUntilGcd: secondsUntilGcd);
 
     private unsafe bool TryWeave(ActionManager* manager, ulong playerId, MCHGauge gauge, int level,
-        float remaining, long now, float wildfireRemaining, bool freeHypercharge, bool fullMetalReady, bool reassembled,
+        float remaining, long now, float wildfireRemaining, bool freeHypercharge, bool fullMetalReady,
+        float fullMetalSeconds, float gcdSeconds, bool reassembled,
         XaiverBurstForecast wildfire, float partyBuffSeconds, bool shortCycle, float freeHeatSeconds,
         XaiverBurstForecast robotWindow, bool opening, bool delayHyperchargeForBattery, bool delayHyperchargeForTools,
         out bool damageChargeAllowed)
@@ -820,14 +826,21 @@ internal sealed class MachinistAutoRotation : IRotation
                 Math.Max(partyBuffSeconds, doubleBurst.SecondsLeft(now)), remaining);
         var recurringPairSlot = trackingRecurringPair && doubleBurst.Confirmed < 2 &&
             (doubleBurst.CanFitFullSequence(now, remaining) || firstRepeatSecond);
-        if (firstRepeatSecond && gauge.Heat < 50 && !freeHypercharge)
-            BurstStatus += "・第二次超荷：等待實際熱量達 50";
+        var yieldFullMetalForSecond = firstRepeatSecond && fullMetalReady &&
+            XaiverMachinistLivePolicy.CanYieldFullMetalForSecondHypercharge(
+                fullMetalSeconds, gcdSeconds, remaining,
+                Math.Max(partyBuffSeconds, doubleBurst.SecondsLeft(now)));
+        if (trackingRecurringPair && doubleBurst.Confirmed == 1 && !gauge.IsOverheated)
+            BurstStatus += gauge.Heat < 50 && !freeHypercharge ? $"・第二次超荷：熱量 {gauge.Heat}/50" :
+                delayHyperchargeForTools && !firstRepeatSecond ? "・第二次超荷：保留即將溢出或到期的工具" :
+                !recurringPairSlot ? "・第二次超荷：插技或爆發剩餘時間不足" :
+                fullMetalReady && !yieldFullMetalForSecond ? "・第二次超荷：優先保留即將到期的全金屬爆發" : "";
         // A projected Queen fill must not veto a feasible recurring pair. Actual imminent
         // battery overflow is still handled by the safety-priority Queen above.
         var canHypercharge = (!delayHyperchargeForTools || firstRepeatSecond) &&
             (!delayHyperchargeForBattery || recurringPairSlot) && (!trackingRecurringPair || recurringPairSlot) &&
             !preparingOpeningTools && !reassembled &&
-            hasOverheatShot && !fullMetalReady && !preserveForBurst && !waitingForBarrel &&
+            hasOverheatShot && (!fullMetalReady || yieldFullMetalForSecond) && !preserveForBurst && !waitingForBarrel &&
             now >= hyperchargePendingUntil && doubleBurst.CanStart(now) &&
             (!preparingFullMetal || gauge.Heat >= 90) &&
             XaiverMachinistLivePolicy.CanSpendHeat(level, gauge.Heat, gauge.IsOverheated, freeHypercharge) &&
