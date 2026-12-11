@@ -136,6 +136,11 @@ public static class XaiverBatteryPlanner
         previousBattery is >= 50 and <= 100 && battery is >= 0 and <= 100 && battery < previousBattery &&
         (robotActive || nativeSubmissionPending);
 
+    // A Queen can finish before the active burst ends. Keep the observed spend
+    // until that burst actually ends instead of keying only on the pet lifetime.
+    public static bool KeepActiveWindowSpend(bool windowActive, bool previousSpend, bool observedSpend) =>
+        windowActive && (previousSpend || observedSpend);
+
     // Live decision still uses its current-window forecast. For the next Queen,
     // use its real observed recast after the current robot spends the gauge.
     public static XaiverBatteryInputs NextCycleInputs(XaiverBatteryInputs current, float? nativeRecast,
