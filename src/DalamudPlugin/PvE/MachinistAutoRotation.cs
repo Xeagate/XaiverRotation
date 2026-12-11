@@ -331,14 +331,19 @@ internal sealed class MachinistAutoRotation : IRotation
         foreach (var status in player.StatusList)
             partyBuffSeconds = XaiverBurstWindow.SelectObservedPartyBuffSeconds(partyBuffSeconds, status.StatusId, status.RemainingTime);
         if (partyBuffSeconds >= 7) observedRaidBuffInPull = true;
-        var waitForPartyBeforeFullMetal = !UseAreaTools && repeatingBurst && !opening && fullMetalReady &&
+        var gcdSeconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, adjustedSplit) / 1000f;
+        var recurringFullMetal = !UseAreaTools && repeatingBurst && !opening && fullMetalReady;
+        var waitForNextWildfireBeforeFullMetal = recurringFullMetal &&
+            XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(
+                wildfire, partyBuffSeconds, fullMetalSeconds, gcdSeconds);
+        var waitForPartyBeforeFullMetal = recurringFullMetal &&
             XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(
                 wildfire, observedRaidBuffInPull, partyBuffSeconds, fullMetalSeconds);
-        var fullMetalNow = fullMetalReady && !reassembled && !waitForWildfireConfirmation && !waitForPartyBeforeFullMetal &&
+        var fullMetalNow = fullMetalReady && !reassembled && !waitForWildfireConfirmation &&
+            !waitForNextWildfireBeforeFullMetal && !waitForPartyBeforeFullMetal &&
             XaiverMachinistLivePolicy.MayUseFullMetalInWindow(
             wildfire, fullMetalSeconds, wildfireRemaining, freeHypercharge || gauge.Heat >= 50);
         var gcdActive = manager->IsRecastTimerActive(ActionType.Action, adjustedSplit);
-        var gcdSeconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, adjustedSplit) / 1000f;
         var currentCycle = gcdActive ? manager->GetRecastTime(ActionType.Action, adjustedSplit) : 0;
         var currentElapsed = gcdActive ? manager->GetRecastTimeElapsed(ActionType.Action, adjustedSplit) : 0;
         var fillBeforeQueen = level >= 80 && !opening && !gauge.IsOverheated && !reassembled && !fullMetalNow && !fullMetalPending &&
@@ -484,7 +489,8 @@ internal sealed class MachinistAutoRotation : IRotation
             if (XaiverMachinistLivePolicy.ToolDue(tools.ChainSaw))
                 BurstStatus += $" 迴轉飛鋸 {tools.ChainSaw:F1}秒";
         }
-        if (waitForPartyBeforeFullMetal) BurstStatus += "・全金屬：等團輔";
+        if (waitForNextWildfireBeforeFullMetal) BurstStatus += "・全金屬：保留給下一次野火";
+        else if (waitForPartyBeforeFullMetal) BurstStatus += "・全金屬：等團輔";
         if (doubleBurst.SecondsLeft(now) > 0)
             BurstStatus += $"・雙超荷 {doubleBurst.Confirmed}/2";
         if (partyBuffSeconds > 0)
