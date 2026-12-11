@@ -164,11 +164,15 @@ public static class XaiverMachinistLivePolicy
     public static bool HoldRecurringQueen(XaiverBurstForecast window, bool raidBuffWasSeen,
         float observedRaidBuff, bool imminentOvercap)
     {
-        if (imminentOvercap || observedRaidBuff >= 7) return false;
+        if (observedRaidBuff >= 7) return false;
+        // Ready is not Active: if party buffs were seen earlier in this pull,
+        // do not release Queen just because Wildfire's cooldown reached zero.
+        if (raidBuffWasSeen && window.Phase == XaiverBurstPhase.Ready) return true;
+        if (imminentOvercap) return false;
         if (window.IsPreparing) return true;
-        // If this group has shown raid buffs, give them a short observed lead-in
-        // after personal Wildfire. A solo pull uses confirmed Wildfire immediately.
-        return window.Phase == XaiverBurstPhase.Active && raidBuffWasSeen && window.ActiveSeconds > 7.5f;
+        // Allow up to four seconds after confirmed personal Wildfire for late party buffs.
+        // A pull without observed raid buffs keeps the existing immediate solo behavior.
+        return window.Phase == XaiverBurstPhase.Active && raidBuffWasSeen && window.ActiveSeconds > 6f;
     }
 
     public static bool InFirstRepeat(long openerWildfireAt, long now, bool repeating) =>
