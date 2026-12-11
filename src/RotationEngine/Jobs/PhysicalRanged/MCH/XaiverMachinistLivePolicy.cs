@@ -161,6 +161,12 @@ public static class XaiverMachinistLivePolicy
             ? Math.Min(total - elapsed, chargeInterval - elapsed % chargeInterval)
             : null;
 
+    // A stuck Ready signal is not raid buffs. Only recover a confirmed cap and
+    // imminent overflow after waiting; the adapter still gives actual Wildfire first choice.
+    public static bool ReleaseCappedQueenAfterStall(XaiverBurstForecast window, int battery,
+        bool imminentOvercap, long readyHeldMilliseconds) =>
+        window.Phase == XaiverBurstPhase.Ready && battery == 100 && imminentOvercap && readyHeldMilliseconds >= 6_000;
+
     public static bool HoldRecurringQueen(XaiverBurstForecast window, bool raidBuffWasSeen,
         float observedRaidBuff, bool imminentOvercap)
     {
