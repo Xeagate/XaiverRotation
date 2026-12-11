@@ -1,0 +1,95 @@
+namespace XaiverRotation.Engine;
+
+public readonly record struct XaiverFruActor(ulong Instance, uint Oid, bool Targetable, bool Dead,
+    uint CastAction = 0, long CastOnset = -1, bool SuppressHint = false);
+
+/// <summary>Converts read-only native battle NPC samples into bounded FRU observations.</summary>
+public sealed class XaiverFruRaidObserver
+{
+    public const uint Territory = 1238;
+    public const string Kind = "fru-live";
+    private readonly XaiverFruRaidPreview tracker = new();
+    private readonly Dictionary<ulong, (uint Action, long Onset)> castSamples = new();
+    private bool doubleCue;
+    private long run, castId;
+
+    private static readonly uint[] BossOids =
+        [XaiverFruRaidPreview.Fatebreaker, XaiverFruRaidPreview.ShivaP2, XaiverFruRaidPreview.GaiaP3,
+         XaiverFruRaidPreview.ShivaP4, XaiverFruRaidPreview.GaiaP4, XaiverFruRaidPreview.Pandora];
+
+    public FruReadOnlyPhase Phase => tracker.Phase;
+    public bool MayHoldIntermission => Phase is FruReadOnlyPhase.CrystalIntermission or FruReadOnlyPhase.P3 or FruReadOnlyPhase.P4;
+
+    public static bool ObservesActor(uint oid) => oid == XaiverFruRaidPreview.IceVeil || Array.IndexOf(BossOids, oid) >= 0;
+
+    public void Reset()
+    {
+        tracker.BeginRun(++run);
+        doubleCue = false;
+        castId = 0;
+        castSamples.Clear();
+    }
+
+    public IReadOnlyList<FruReadOnlyCue> Observe(long elapsed, IReadOnlyList<XaiverFruActor> actors, bool hideHints)
+    {
+        var result = new List<FruReadOnlyCue>();
+        if (run == 0 || elapsed < 0) return result;
+        void Cue(uint action, string label)
+        {
+            if (!hideHints) result.Add(new(action, label, elapsed));
+        }
+
+        // An absent object is not proof of death or despawn. All actual terminal input here is positive IsDead.
+        foreach (var actor in actors)
+            if (actor.Oid == XaiverFruRaidPreview.IceVeil && actor.Instance != 0)
+                tracker.ObserveIceVeil(run, elapsed, actor.Instance, actor.Dead);
+
+        // Lock only a unique, directly observed and targetable battle NPC. Do not replace locked instances.
+        foreach (var oid in BossOids)
+        {
+            var locked = tracker.Boss(oid);
+            foreach (var actor in actors)
+            {
+                if (actor.Oid != oid || actor.Instance == 0 ||
+                    (locked is { } old && actor.Instance != old.InstanceId) || tracker.Boss(oid) != locked)
+                    continue;
+                if (locked is null && actors.Count(x => x.Oid == oid && x.Targetable && !x.Dead && x.Instance != 0) != 1)
+                    break;
+                tracker.ObserveTargetable(run, elapsed, oid, actor.Instance, actor.Targetable && !actor.Dead);
+            }
+            if (locked is { } known && !actors.Any(x => x.Oid == oid && x.Instance == known.InstanceId))
+                tracker.ObserveTargetable(run, elapsed, oid, known.InstanceId, false);
+            if (locked is null && tracker.Boss(oid) is not null)
+                Cue(0, oid switch
+                {
+                    XaiverFruRaidPreview.Fatebreaker => "P1｜王可選取",
+                    XaiverFruRaidPreview.ShivaP2 => "P2｜希瓦可選取",
+                    XaiverFruRaidPreview.GaiaP3 => "P3｜蓋婭可選取",
+                    XaiverFruRaidPreview.ShivaP4 => "P4｜希瓦可選取",
+                    XaiverFruRaidPreview.GaiaP4 => "P4｜蓋婭可選取",
+                    _ => "P5｜潘朵拉可選取"
+                });
+        }
+        if (!doubleCue && tracker.BothCurrentlyTargetable)
+        {
+            doubleCue = true;
+            Cue(0, "P4｜雙王目前皆可選取");
+        }
+
+        foreach (var actor in actors)
+        {
+            if (actor.Instance == 0 || actor.Dead || actor.CastAction == 0 || actor.CastOnset < 0 ||
+                actor.CastOnset > elapsed || tracker.Boss(actor.Oid)?.InstanceId != actor.Instance)
+                continue;
+            if (castSamples.TryGetValue(actor.Instance, out var prior) && prior.Action == actor.CastAction &&
+                Math.Abs(actor.CastOnset - prior.Onset) <= 200)
+                continue;
+            castSamples[actor.Instance] = (actor.CastAction, actor.CastOnset);
+            var cue = tracker.ObserveCast(run, elapsed, actor.Oid, actor.Instance, actor.CastAction,
+                FruCastObservation.Started, ++castId);
+            if (!hideHints && !actor.SuppressHint && cue.HasValue)
+                result.Add(cue.Value);
+        }
+        return result;
+    }
+}

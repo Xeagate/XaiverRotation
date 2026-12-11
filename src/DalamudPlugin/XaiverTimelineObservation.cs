@@ -17,6 +17,7 @@ internal static class XaiverTimelineObservation
     private static readonly List<XaiverUwuActor> uwuActors = new(8);
     private static readonly List<XaiverTeaActor> teaActors = new(6);
     private static readonly List<XaiverDsrActor> dsrActors = new(12);
+    private static readonly List<XaiverFruActor> fruActors = new(8);
     private readonly record struct CastSample(uint Action, uint NpcNameId, float Time, bool Selected);
 
     internal static XaiverTimelineContext Context(bool requireAlive = true)
@@ -35,6 +36,7 @@ internal static class XaiverTimelineObservation
         uwuActors.Clear();
         teaActors.Clear();
         dsrActors.Clear();
+        fruActors.Clear();
         nextPoll = 0;
     }
 
@@ -42,7 +44,8 @@ internal static class XaiverTimelineObservation
     {
         ucobCutscene &= Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
             ((Plugin.ClientState.TerritoryType == XaiverUcobRaidPreview.Territory && playback.Plan?.IsUcobRaidPreview == true) ||
-             (Plugin.ClientState.TerritoryType == XaiverTeaRaidPreview.Territory && playback.Plan?.IsTeaRaidPreview == true));
+             (Plugin.ClientState.TerritoryType == XaiverTeaRaidPreview.Territory && playback.Plan?.IsTeaRaidPreview == true) ||
+             (Plugin.ClientState.TerritoryType == XaiverFruRaidObserver.Territory && playback.Plan?.IsFruRaidPreview == true));
         if (playback.IsArmed)
             playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead, ucobCutscene);
         if (!playback.InProgress || playback.Plan is not { } plan)
@@ -70,6 +73,11 @@ internal static class XaiverTimelineObservation
         if (plan.IsDsrRaidPreview)
         {
             ObserveDsrRaid(playback);
+            return;
+        }
+        if (plan.IsFruRaidPreview)
+        {
+            ObserveFruRaid(playback, ucobCutscene);
             return;
         }
         var target = Plugin.TargetManager.Target as IBattleNpc;
@@ -174,6 +182,23 @@ internal static class XaiverTimelineObservation
                 playback.Elapsed - (long)(castTime * 1000)));
         }
         playback.ObserveDsrRaid(dsrActors);
+    }
+
+    private static void ObserveFruRaid(XaiverTimelinePlayback playback, bool cutscene)
+    {
+        fruActors.Clear();
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc { GameObjectId: not 0 } npc || !XaiverFruRaidObserver.ObservesActor(npc.BaseId))
+                continue;
+            if ((npc.StatusFlags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
+                continue;
+            var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
+            var observed = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            fruActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead,
+                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
+        }
+        playback.ObserveFruRaid(fruActors, cutscene);
     }
 
     private static void ObserveCast(IBattleNpc npc, bool selected, XaiverTimelinePlayback playback, long now)
