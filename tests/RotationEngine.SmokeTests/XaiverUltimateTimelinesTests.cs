@@ -280,6 +280,44 @@ internal static class XaiverUltimateTimelinesTests
         if (timeline.Arm(new(1, 37, 979), false))
             throw new Exception("UCoB raid preview must not arm on the wooden-dummy map.");
         var ctx = new XaiverTimelineContext(1, 37, 733);
+        var appliedSource = System.Text.Json.Nodes.JsonNode.Parse(XaiverTimelinePlan.UcobRaidPreviewSource())!.AsObject();
+        appliedSource["xaiverRaidBindings"] = System.Text.Json.Nodes.JsonNode.Parse("""
+           [
+             {"TriggerActionId":9897,"Action":{"Type":"queueaction","JobId":37,"ActionId":16138}},
+             {"TriggerActionId":9897,"Action":{"Type":"forceaction","JobId":37,"ActionId":16164}},
+             {"TriggerActionId":9897,"Action":{"Type":"forceaction","JobId":31,"ActionId":2878}},
+             {"TriggerActionId":9897,"Action":{"Type":"joboptions","JobId":37,"Options":[{"Key":"skill:16138","Enabled":false}]}},
+             {"TriggerActionId":9901,"Action":{"Type":"forceaction","JobId":37,"ActionId":16143}}
+           ]
+           """);
+        var raidApplication = XaiverTimelinePlan.Parse(appliedSource.ToJsonString());
+        if (!raidApplication.IsUcobRaidPreview || !raidApplication.HasLiveSkillNodes ||
+            !raidApplication.HasJobOptionNodes || raidApplication.RaidBindings.Count != 5)
+            throw new Exception("Raid application roundtrip must preserve explicit bindings without altering observations.");
+        var app = new XaiverTimelinePlayback();
+        app.Load(raidApplication);
+        if (!app.Arm(ctx, false)) throw new Exception("Read-only rearm should still be permitted.");
+        app.Observe(ctx, true, 1000);
+        app.ObserveUcobRaid([new(11, XaiverUcobRaidPreview.Twintania, true, false, 9897, 0)], false, false);
+        if (app.NextLiveSkill() != null || app.JobOptionsFor(37).Count != 0)
+            throw new Exception("Loading an applied profile must not authorize either type of control.");
+        app.Stop();
+        if (!app.Arm(ctx, false, useLiveSkills: true, useJobOptions: true))
+            throw new Exception("Explicit raid controls should arm for correct map and job.");
+        app.Observe(ctx, true, 2000);
+        app.ObserveUcobRaid([new(11, XaiverUcobRaidPreview.Twintania, true, false, 9901, 0)], false, false);
+        if (app.NextLiveSkill() != null) throw new Exception("Effect-only ID may not trigger the live raid binding.");
+        app.Observe(ctx, true, 2100);
+        app.ObserveUcobRaid([new(11, XaiverUcobRaidPreview.Twintania, true, false, 9897, 100)], false, false);
+        var forcedRaid = app.NextLiveSkill();
+        if (forcedRaid?.ActionId != 16164 || app.JobOptionsFor(37).Single().Enabled)
+            throw new Exception("Actual cast applies the chosen job option, and force precedes ordinary queue.");
+        app.FinishLiveSkill(forcedRaid.Value, true, "accepted");
+        if (app.NextLiveSkill()?.ActionId != 16138)
+            throw new Exception("Regular binding for this job remains queued once.");
+        app.Stop();
+        if (app.NextLiveSkill() != null || app.JobOptionsFor(37).Count != 0)
+            throw new Exception("Stop must discard raid actions and restore settings.");
         if (!timeline.Arm(ctx, false)) throw new Exception("UCoB raid preview did not arm in its own duty.");
         const uint twin = XaiverUcobRaidPreview.Twintania, nael = XaiverUcobRaidPreview.Nael,
             baha = XaiverUcobRaidPreview.Bahamut;

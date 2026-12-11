@@ -24,8 +24,13 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverTeaRaidPreview teaRaid = new();
     private long teaLastCombat = -1;
     private int teaCueId;
+    private readonly XaiverTopLiveObservation topRaid = new();
+    private int topCueId;
     private readonly XaiverDsrRaidPreview dsrRaid = new();
     private int dsrCueId;
+    private readonly XaiverFruRaidObserver fruRaid = new();
+    private long fruLastCombat = -1;
+    private int fruCueId;
     private bool allowBardSettings;
     private bool allowHudSettings;
     private bool allowLiveSkills;
@@ -44,6 +49,7 @@ public sealed class XaiverTimelinePlayback
     public bool IsArmed => armed.IsValid;
     public bool InProgress => IsArmed && started >= 0;
     public bool MayObserveUcobCutscene => InProgress && Plan?.IsUcobRaidPreview == true && ucobRaid.MayObserveIntermission;
+    public bool MayObserveFruCutscene => InProgress && Plan?.IsFruRaidPreview == true && fruRaid.MayHoldIntermission;
     public bool MayObserveTeaCutscene => InProgress && Plan?.IsTeaRaidPreview == true && teaRaid.MayObserveIntermission;
     public long Elapsed => started >= 0 ? Math.Max(0, now - started) : 0;
     public XaiverBardSongDurations? SongOverride { get; private set; }
@@ -94,10 +100,10 @@ public sealed class XaiverTimelinePlayback
         recent.Clear();
         Journal.Clear();
         armed = context;
-        allowBardSettings = useBardSettings && context.Job == 23;
-        allowHudSettings = useHudSettings;
-        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsObservedRaidPreview;
-        allowJobOptions = useJobOptions && !Plan.IsObservedRaidPreview;
+        allowBardSettings = useBardSettings && context.Job == 23 && !Plan.IsFruRaidPreview && !Plan.IsTopRaidPreview;
+        allowHudSettings = useHudSettings && !Plan.IsFruRaidPreview && !Plan.IsTopRaidPreview;
+        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && Plan.HasLiveSkillNodes;
+        allowJobOptions = useJobOptions && Plan.HasJobOptionNodes;
         return true;
     }
 
@@ -121,6 +127,11 @@ public sealed class XaiverTimelinePlayback
         teaRaid.Reset();
         teaLastCombat = -1;
         teaCueId = 0;
+        topRaid.Reset();
+        topCueId = 0;
+        fruRaid.Reset();
+        fruLastCombat = -1;
+        fruCueId = 0;
         dsrRaid.Reset();
         dsrCueId = 0;
         playerDead = false;
@@ -138,7 +149,7 @@ public sealed class XaiverTimelinePlayback
         bool ucobCutscene = false)
     {
         if (!IsArmed) return;
-        if (!context.IsValid && ucobCutscene && (MayObserveUcobCutscene || MayObserveTeaCutscene)) context = armed;
+        if (!context.IsValid && ucobCutscene && (MayObserveUcobCutscene || MayObserveTeaCutscene || MayObserveFruCutscene)) context = armed;
         if (context != armed || !context.IsValid)
         {
             Stop("角色、職業、區域或 PvE 狀態變更，規劃已停止。");
@@ -163,10 +174,12 @@ public sealed class XaiverTimelinePlayback
         }
         if (Plan?.IsUcobRaidPreview == true && inCombat) ucobLastCombat = tick;
         if (Plan?.IsTeaRaidPreview == true && inCombat) teaLastCombat = tick;
+        if (Plan?.IsFruRaidPreview == true && inCombat) fruLastCombat = tick;
         if (Plan?.IsUwuRaidPreview == true && inCombat) uwuLastCombat = tick;
         var holdUwu = Plan?.IsUwuRaidPreview == true && uwuRaid.MayHoldIntermission && uwuLastCombat >= 0 &&
             tick - uwuLastCombat is >= 0 and <= 90_000;
-        if (!inCombat && !playerDead && !holdUwu && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
+        var holdFru = MayObserveFruCutscene && fruLastCombat >= 0 && tick - fruLastCombat is >= 0 and <= 120_000;
+        if (!inCombat && !playerDead && !holdUwu && !holdFru && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
             tick - ucobLastCombat is >= 0 and <= 90_000) &&
             !(MayObserveTeaCutscene && teaLastCombat >= 0 && tick - teaLastCombat is >= 0 and <= 90_000))
         {
@@ -238,32 +251,7 @@ public sealed class XaiverTimelinePlayback
                 if (allowHudSettings) HudOverride = visible;
                 else cue = cue with { Label = $"未套用：{cue.Label}" };
             }
-            if (cue.JobOptions is { } options)
-            {
-                if (allowJobOptions)
-                {
-                    foreach (var option in options)
-                    {
-                        activeJobOptions.RemoveAll(x => x.Key == option.Key);
-                        if (activeJobOptions.Count == 128) activeJobOptions.RemoveAt(0);
-                        activeJobOptions.Add(option);
-                    }
-                }
-                else cue = cue with { Label = $"未套用戰技選項：{cue.Label}" };
-            }
-            if (cue.LiveSkill && allowLiveSkills)
-            {
-                if (pendingSkills.Count == LiveSkillCapacity)
-                    RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "佇列已滿，未加入。");
-                else
-                {
-                    int firstNormal = cue.SkillMode == XaiverTimelineSkillMode.Force
-                        ? pendingSkills.FindIndex(x => x.SkillMode != XaiverTimelineSkillMode.Force) : -1;
-                    if (firstNormal < 0) pendingSkills.Add(cue);
-                    else pendingSkills.Insert(firstNormal, cue);
-                    RecordLiveSkill(cue, XaiverTimelineJournalState.WaitingForTime, "已加入技能佇列。");
-                }
-            }
+            ApplyCueActions(ref cue);
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(cue);
         }
@@ -289,6 +277,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用完整參考軸刻度", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead || cutscene ? "絕巴哈實戰觀察：保留階段，暫停個人提示。" : ucobRaid.Phase == 0 ? "絕巴哈實戰觀察：等待雙塔尼亞可選取。" :
             $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
@@ -311,10 +300,34 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "只依觀察到的可選取或讀條", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead ? "絕神兵實戰觀察：保留階段，暫停個人提示。" : uwuRaid.Phase == 0 ?
             "絕神兵實戰觀察：等待迦樓羅可選取。" :
             $"絕神兵實戰觀察 P{uwuRaid.Phase}｜只提示已支援讀條。";
+    }
+
+    public void ObserveTopRaid(IReadOnlyList<XaiverTopActor> actors)
+    {
+        if (!InProgress || Plan?.IsTopRaidPreview != true) return;
+        foreach (var signal in topRaid.Observe(actors, Elapsed, playerDead, onset => IsDuringDeathWindow(started + onset)))
+        {
+            var key = $"top-live:{++topCueId}";
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
+            Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
+                "直接觀察讀條或可選取；不使用戰報刻度", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
+        }
+        Status = playerDead ? "絕歐米茄實戰觀察：保留階段，暫停個人提示。" : topRaid.Stage switch
+        {
+            XaiverTopStage.HelloWorldPhase => "絕歐米茄 P3｜只提示已核對的讀條。",
+            XaiverTopStage.ThreeTrios => "絕歐米茄 P5｜只觀察三運起點與可選取。",
+            XaiverTopStage.WaitingForAlpha => "絕歐米茄｜等待阿爾法歐米茄可選取。",
+            XaiverTopStage.TransitionFailed => "絕歐米茄｜盲信轉場失敗，不進 P6。",
+            XaiverTopStage.Alpha => "絕歐米茄 P6｜只觀察可選取與宇宙記憶。",
+            _ => "絕歐米茄實戰觀察：等待 P3 首領可選取。"
+        };
     }
 
     public void ObserveTeaRaid(IReadOnlyList<XaiverTeaActor> actors, bool cutscene)
@@ -335,6 +348,7 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用 FFLogs 刻度或分期", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead || cutscene ? "絕亞歷山大實戰觀察：保留階段，暫停個人提示。" :
             $"絕亞歷山大實戰觀察 P{teaRaid.Phase}｜只提示已核對的讀條與可選取；完整清單供參考。";
@@ -352,10 +366,80 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "副本角色及讀條直接觀察；不推算轉場或可選取", signal.Action));
+            TriggerObservedBindings(signal.Action, key);
         }
         Status = playerDead ? "絕龍詩實戰觀察：保留本場，暫停個人提示。" :
             dsrRaid.LatestObservedPhase == 0 ? "絕龍詩實戰觀察：等待支援的讀條。" :
             $"絕龍詩實戰觀察：最近讀條屬 P{dsrRaid.LatestObservedPhase}，不代表轉場已完成。";
+    }
+
+    public void ObserveFruRaid(IReadOnlyList<XaiverFruActor> actors, bool cutscene)
+    {
+        if (!InProgress || Plan?.IsFruRaidPreview != true) return;
+        if (cutscene) recent.Clear();
+        if (fruLastCombat < 0 || now - fruLastCombat > 120_000)
+        {
+            Stop("絕伊甸實戰觀察失去本場戰鬥訊號，已停止。");
+            return;
+        }
+        var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
+            a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
+        foreach (var signal in fruRaid.Observe(Elapsed, observed, playerDead || cutscene))
+        {
+            var key = $"fru-live:{++fruCueId}";
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(new(key, signal.Name, Elapsed, 0, null));
+            Journal.Record(new(key, signal.Name, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
+                "直接觀察；不使用 FFLogs 刻度或分期", signal.ActionId));
+            TriggerObservedBindings(signal.ActionId, key);
+        }
+        Status = playerDead || cutscene ? "絕伊甸實戰觀察：保留階段，暫停個人提示。" : fruRaid.Phase switch
+        {
+            FruReadOnlyPhase.AwaitingP1 => "絕伊甸實戰觀察：等待 P1 王可選取。",
+            FruReadOnlyPhase.CrystalIntermission => "絕伊甸冰幕過場：未收到同一冰幕死亡及 P3 蓋婭可選取前，不推進。",
+            _ => $"絕伊甸實戰觀察 {fruRaid.Phase}｜只提示已支援讀條；未接瞬發與個人結算。"
+        };
+    }
+
+    private void TriggerObservedBindings(uint trigger, string observationKey)
+    {
+        if (trigger == 0 || Plan is null || playerDead || (!allowLiveSkills && !allowJobOptions)) return;
+        foreach (var binding in Plan.RaidBindings)
+        {
+            if (binding.TriggerAction != trigger || binding.Cue.Job != armed.Job) continue;
+            var cue = binding.Cue with { At = Elapsed, Key = $"{observationKey}:{binding.Cue.Key}" };
+            ApplyCueActions(ref cue);
+        }
+    }
+
+    private void ApplyCueActions(ref XaiverTimelineCue cue)
+    {
+        if (cue.JobOptions is { } options)
+        {
+            if (allowJobOptions)
+            {
+                foreach (var option in options)
+                {
+                    activeJobOptions.RemoveAll(x => x.Key == option.Key);
+                    if (activeJobOptions.Count == 128) activeJobOptions.RemoveAt(0);
+                    activeJobOptions.Add(option);
+                }
+            }
+            else cue = cue with { Label = $"未套用戰技選項：{cue.Label}" };
+        }
+        if (cue.LiveSkill && allowLiveSkills)
+        {
+            if (pendingSkills.Count == LiveSkillCapacity)
+                RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "佇列已滿，未加入。");
+            else
+            {
+                int firstNormal = cue.SkillMode == XaiverTimelineSkillMode.Force
+                    ? pendingSkills.FindIndex(x => x.SkillMode != XaiverTimelineSkillMode.Force) : -1;
+                if (firstNormal < 0) pendingSkills.Add(cue);
+                else pendingSkills.Insert(firstNormal, cue);
+                RecordLiveSkill(cue, XaiverTimelineJournalState.WaitingForTime, "已加入技能佇列。");
+            }
+        }
     }
 
     public XaiverTimelineCue? NextLiveSkill()

@@ -141,6 +141,38 @@ internal sealed partial class XaiverTimelineEditorPanel
                 });
             ImGui.EndDisabled();
         }
+        if (draft.IsFullUltimateReference && draft.Root["Meta"] is JsonObject fruMeta &&
+            XaiverTimelineDraft.Text(fruMeta, "TerritoryId") == "1238" &&
+            XaiverTimelineDraft.Text(draft.Root["xaiverUltimateSource"] as JsonObject, "path") ==
+                "07-dt/ultimate/futures_rewritten.txt")
+        {
+            ImGui.BeginDisabled(jsonEdited);
+            if (ImGui.Button("載入絕伊甸 P1–P5 實戰觀察測試"))
+                Attempt(() =>
+                {
+                    var source = XaiverTimelinePlan.FruRaidPreviewSource();
+                    status = apply(XaiverTimelinePlan.Parse(source), source) ?
+                        "已載入唯讀實戰觀察。進絕伊甸後預備；完整參考軸不變。" :
+                        "先停止原時間軸再載入，原參考軸未變。";
+                });
+            ImGui.EndDisabled();
+        }
+        if (draft.IsFullUltimateReference && draft.Root["Meta"] is JsonObject topMeta &&
+            XaiverTimelineDraft.Text(topMeta, "TerritoryId") == "1122" &&
+            XaiverTimelineDraft.Text(draft.Root["xaiverUltimateSource"] as JsonObject, "path") ==
+                "06-ew/ultimate/the_omega_protocol.txt")
+        {
+            ImGui.BeginDisabled(jsonEdited);
+            if (ImGui.Button("載入絕歐米茄 P3、P5 → P6 實戰觀察測試"))
+                Attempt(() =>
+                {
+                    var source = XaiverTimelinePlan.TopRaidPreviewSource();
+                    status = apply(XaiverTimelinePlan.Parse(source), source) ?
+                        "已載入唯讀實戰觀察。進絕歐米茄後預備；完整參考軸不變。" :
+                        "先停止原時間軸再載入，原參考軸未變。";
+                });
+            ImGui.EndDisabled();
+        }
         DrawEditHistory();
         ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);

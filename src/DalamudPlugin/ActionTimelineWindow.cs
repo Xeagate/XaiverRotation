@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.IO;
 using System.Text;
+using System.Text.Json.Nodes;
 using Dalamud.Game.ClientState.Conditions;
 using System.Numerics;
 using Dalamud;
@@ -37,6 +38,8 @@ internal sealed class ActionTimelineWindow : Window
     private readonly List<(Guid Id, XaiverTimelinePlan Plan, string Source, XaiverTimelineFileOrigin? Origin)> recentPlans = new();
     private Guid? pendingRecentDelete;
     private string recentDeleteError = "";
+    private int raidTrigger, raidActionMode, raidSkillRow;
+    private readonly Dictionary<string, bool> raidOptionDraft = new(StringComparer.Ordinal);
     internal XaiverTimelineEditorWindow EditorWindow { get; }
 
     internal ActionTimelineWindow(XaiverAppearance appearance,
@@ -144,16 +147,16 @@ internal sealed class ActionTimelineWindow : Window
             if (plan.Preview.Count > 40) ImGui.TextDisabled("此處只預覽前 40 個節點。");
             ImGui.TreePop();
         }
+        if (plan.IsObservedRaidPreview && !playback.IsArmed)
+            DrawRaidApplication(plan);
         if (plan.ExecutesOpener && ImGui.Button("檢查起手 ID")) RunPreflight(plan);
         if (!playback.IsArmed && XaiverTimelineObservation.Context().Job == 23)
             ImGui.Checkbox("允許這場戰鬥使用時間軸指定的詩人歌長", ref useBardSettings);
         if (!playback.IsArmed && !plan.ReferenceOnly && plan.Preview.Any(c => c.HudVisible.HasValue))
             ImGui.Checkbox("允許本場節點切換戰技懸浮窗", ref useHudSettings);
-        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener &&
-            plan.Preview.Any(c => c.LiveSkill))
+        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener && plan.HasLiveSkillNodes)
             ImGui.Checkbox("允許本場時間軸送出佇列技能", ref useLiveSkills);
-        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.IsObservedRaidPreview &&
-            plan.Preview.Any(c => c.JobOptions is { Count: > 0 }))
+        if (!playback.IsArmed && !plan.ReferenceOnly && plan.HasJobOptionNodes)
             ImGui.Checkbox("允許本場時間軸切換戰技選項", ref useJobOptions);
         if (playback.IsArmed || Plugin.TimelineExecutor.RetryPending)
         {
@@ -223,6 +226,146 @@ internal sealed class ActionTimelineWindow : Window
         if (playback.InProgress) ImGui.TextUnformatted($"當前時間　{FormatTime(playback.Elapsed)}");
         foreach (var cue in playback.Recent)
             DrawCueText($"{FormatTime(cue.At)}　{CueLabel(cue)}");
+    }
+
+    private void DrawRaidApplication(XaiverTimelinePlan plan)
+    {
+        if (!ImGui.TreeNode("實戰應用｜讀條觸發技能或戰技選項")) return;
+        try
+        {
+            ImGui.TextWrapped("只在這本絕本確實觀察到指定讀條時觸發。設定後，每次預備仍須另勾允許；未設定的讀條只提示。");
+            for (int i = 0; i < plan.RaidBindings.Count; i++)
+            {
+                var binding = plan.RaidBindings[i];
+                DrawCueText($"讀條 #{binding.TriggerAction} → {CueLabel(binding.Cue)}（職業 {binding.Cue.Job}）");
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"移除##RemoveRaidBinding{i}"))
+                {
+                    ApplyRaidBindingChange(items => items.RemoveAt(i));
+                    return;
+                }
+            }
+            if (loadedSource is not null && plan.RaidBindings.Count > 0 &&
+                ImGui.Button("另存實戰應用版"))
+            {
+                var source = loadedSource;
+                dialogs.SaveFileDialog("另存實戰應用版", ".json", "Xaiver-Raid-Application", "json",
+                    (accepted, path) =>
+                    {
+                        if (!accepted) return;
+                        try { File.WriteAllText(path, source, new UTF8Encoding(false)); importStatus = "已另存實戰應用版。"; }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        { importStatus = "無法另存實戰應用版。"; }
+                    });
+            }
+            var job = XaiverTimelineObservation.Context().Job;
+            if (job == 0 || XaiverRoleLab.Find(job).Row == 0)
+            {
+                ImGui.TextDisabled("請先登入並切換到要設定的戰鬥職業。");
+                return;
+            }
+            ImGui.TextDisabled($"這筆節點適用：{UiZhTw.Label(XaiverRoleLab.Find(job).Code ?? "")}");
+            ImGui.InputInt("觸發的首領讀條技能 ID", ref raidTrigger);
+            ImGui.Combo("動作", ref raidActionMode, new[] { "加入佇列", "強制使用", "戰技選項（單一／批次）" }, 3);
+            var selected = raidSkillRow > 0 ? $"技能 #{raidSkillRow}" : "請選擇職業技能";
+            if (raidActionMode is 0 or 1 && ImGui.BeginCombo("要送出的技能", selected))
+            {
+                foreach (var action in XaiverLocalActionRows.KnownPveRows())
+                {
+                    if (!XaiverTimelineExecutor.CanBindLiveRaidAction(action, job)) continue;
+                    if (ImGui.Selectable(XaiverLocalActionRows.DisplayName(action) + $"##RaidSkill{action.RowId}",
+                        raidSkillRow == (int)action.RowId))
+                        raidSkillRow = (int)action.RowId;
+                }
+                ImGui.EndCombo();
+            }
+            if (raidActionMode == 2)
+            {
+                foreach (var option in XaiverTimelineJobControls.ForJob(job).DistinctBy(x => x.Key))
+                {
+                    ImGui.PushID(option.Key);
+                    try
+                    {
+                        bool chosen = raidOptionDraft.ContainsKey(option.Key);
+                        if (ImGui.Checkbox(option.Label, ref chosen))
+                        {
+                            if (chosen) raidOptionDraft[option.Key] = true;
+                            else raidOptionDraft.Remove(option.Key);
+                        }
+                        if (chosen)
+                        {
+                            var on = raidOptionDraft[option.Key];
+                            ImGui.SameLine();
+                            if (ImGui.RadioButton("開", on)) raidOptionDraft[option.Key] = true;
+                            ImGui.SameLine();
+                            if (ImGui.RadioButton("關", !on)) raidOptionDraft[option.Key] = false;
+                        }
+                    }
+                    finally { ImGui.PopID(); }
+                }
+            }
+            var valid = raidTrigger > 0 && plan.RaidBindings.Count < 64 && (raidActionMode == 2
+                ? raidOptionDraft.Count is > 0 and <= 24 : raidSkillRow > 0);
+            ImGui.BeginDisabled(!valid);
+            try
+            {
+                if (!ImGui.Button("加入實戰應用節點")) return;
+                var action = new JsonObject { ["JobId"] = job };
+                if (raidActionMode == 2)
+                {
+                    var supported = XaiverTimelineJobControls.ForJob(job);
+                    var options = new JsonArray();
+                    foreach (var (key, enabled) in raidOptionDraft)
+                        if (supported.Any(x => x.Key == key))
+                            options.Add(new JsonObject { ["Key"] = key, ["Enabled"] = enabled });
+                    action["Type"] = "joboptions";
+                    action["Options"] = options;
+                }
+                else
+                {
+                    var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+                    if (!sheet.TryGetRow((uint)raidSkillRow, out var row) ||
+                        !XaiverTimelineExecutor.CanBindLiveRaidAction(row, job))
+                    {
+                        importStatus = "此技能不適用於目前選擇的職業。";
+                        return;
+                    }
+                    action["Type"] = raidActionMode == 1 ? "forceaction" : "queueaction";
+                    action["ActionId"] = raidSkillRow;
+                    action["Name"] = XaiverLocalActionRows.DisplayName(row);
+                }
+                ApplyRaidBindingChange(items => items.Add(new JsonObject
+                {
+                    ["TriggerActionId"] = raidTrigger,
+                    ["Action"] = action
+                }));
+                raidOptionDraft.Clear();
+            }
+            finally { ImGui.EndDisabled(); }
+        }
+        finally { ImGui.TreePop(); }
+    }
+
+    private void ApplyRaidBindingChange(Action<JsonArray> edit)
+    {
+        if (loadedSource is null || playback.IsArmed || playback.InProgress) return;
+        try
+        {
+            var copy = JsonNode.Parse(loadedSource.TrimStart('\uFEFF'))?.AsObject()
+                ?? throw new FormatException("無法複製實戰計畫。");
+            if (copy["xaiverRaidBindings"] is not JsonArray items)
+                copy["xaiverRaidBindings"] = items = new JsonArray();
+            edit(items);
+            var json = copy.ToJsonString();
+            var parsed = XaiverTimelinePlan.Parse(json);
+            if (!parsed.IsObservedRaidPreview || !ApplyEditedPlan(parsed, json))
+                importStatus = "目前不能套用這份實戰應用設定。";
+            else importStatus = "已套用實戰應用副本；原參考軸未更動。";
+        }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException)
+        {
+            importStatus = ex.Message;
+        }
     }
 
     private void DrawRecentPlans()

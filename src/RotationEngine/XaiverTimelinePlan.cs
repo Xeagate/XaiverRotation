@@ -14,6 +14,7 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
 }
+public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue);
 public readonly record struct XaiverCountdownNote(long RemainingMs, string Label);
 public enum XaiverOpenerActionKind { Gcd, Ability, Item }
 public readonly record struct XaiverOpenerAction(
@@ -37,13 +38,15 @@ public sealed class XaiverTimelinePlan
     private XaiverTimelinePlan(string title, string format, uint job, uint territory, Node? root,
         Segment[] segments, List<string> warnings, List<XaiverCountdownNote> countdown,
         List<XaiverOpenerAction> actions, bool referenceOnly, bool ucobRaidPreview = false,
-        IReadOnlyList<XaiverTimelineCue>? referencePreview = null, bool uwuRaidPreview = false, bool teaRaidPreview = false, bool dsrRaidPreview = false)
+        IReadOnlyList<XaiverTimelineCue>? referencePreview = null, bool uwuRaidPreview = false, bool teaRaidPreview = false, bool dsrRaidPreview = false, bool fruRaidPreview = false, bool topRaidPreview = false)
     {
         Title = title; Format = format; Job = job; Territory = territory; ReferenceOnly = referenceOnly;
         IsUcobRaidPreview = ucobRaidPreview;
         IsUwuRaidPreview = uwuRaidPreview;
         IsTeaRaidPreview = teaRaidPreview;
         IsDsrRaidPreview = dsrRaidPreview;
+        IsFruRaidPreview = fruRaidPreview;
+        IsTopRaidPreview = topRaidPreview;
         this.root = root; this.segments = segments;
         Warnings = warnings.AsReadOnly();
         Countdown = System.Array.AsReadOnly(countdown.OrderByDescending(x => x.RemainingMs).ToArray());
@@ -101,7 +104,13 @@ public sealed class XaiverTimelinePlan
     public bool IsUwuRaidPreview { get; }
     public bool IsTeaRaidPreview { get; }
     public bool IsDsrRaidPreview { get; }
-    public bool IsObservedRaidPreview => IsUcobRaidPreview || IsUwuRaidPreview || IsTeaRaidPreview || IsDsrRaidPreview;
+    public bool IsFruRaidPreview { get; }
+    public bool IsTopRaidPreview { get; }
+    public bool IsObservedRaidPreview => IsUcobRaidPreview || IsUwuRaidPreview || IsTeaRaidPreview || IsDsrRaidPreview || IsFruRaidPreview || IsTopRaidPreview;
+    public IReadOnlyList<XaiverObservedRaidBinding> RaidBindings { get; private set; } = [];
+    public bool HasLiveSkillNodes => Preview.Any(c => c.LiveSkill) || RaidBindings.Any(b => b.Cue.LiveSkill);
+    public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
+        RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
@@ -133,6 +142,40 @@ public sealed class XaiverTimelinePlan
         Meta = new { TerritoryId = XaiverDsrRaidPreview.Territory },
         xaiverRaidPreview = XaiverDsrRaidPreview.Kind,
     });
+
+    public static string FruRaidPreviewSource() => JsonSerializer.Serialize(new
+    {
+        Meta = new { TerritoryId = XaiverFruRaidObserver.Territory },
+        xaiverRaidPreview = XaiverFruRaidObserver.Kind,
+    });
+
+    public static string TopRaidPreviewSource() => JsonSerializer.Serialize(new
+    {
+        Meta = new { TerritoryId = XaiverTopRaidPreview.Territory },
+        xaiverRaidPreview = XaiverTopRaidPreview.Kind,
+    });
+
+    private static XaiverTimelinePlan AttachObservedBindings(JsonElement top, XaiverTimelinePlan plan)
+    {
+        var field = Field(top, "xaiverRaidBindings");
+        if (field.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return plan;
+        if (field.ValueKind != JsonValueKind.Array || field.GetArrayLength() > 64)
+            throw new FormatException("實戰應用節點限 64 筆。");
+        var reader = new Reader();
+        var items = new List<XaiverObservedRaidBinding>();
+        foreach (var binding in field.EnumerateArray())
+        {
+            var trigger = UInt(Field(binding, "TriggerActionId"));
+            var action = Field(binding, "Action");
+            var kind = Text(Field(action, "Type"));
+            if (trigger == 0 || kind is not ("queueaction" or "forceaction" or "joboptions") ||
+                reader.ReadObservedBinding(action) is not { } cue)
+                throw new FormatException("每筆應用節點都須有明確的讀條 ID、職業及技能或戰技選項。");
+            items.Add(new(trigger, cue));
+        }
+        plan.RaidBindings = items.AsReadOnly();
+        return plan;
+    }
 
     public static XaiverTimelinePlan Parse(string text)
     {
@@ -170,13 +213,13 @@ public sealed class XaiverTimelinePlan
                 if (territory != XaiverUcobRaidPreview.Territory || job != 0)
                     throw new FormatException("絕巴哈實戰觀察僅限區域 733，不指定職業。");
                 var reference = XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters[0]).Validate();
-                return new XaiverTimelinePlan("絕巴哈姆特｜P1–P5 實戰觀察測試",
+                return AttachObservedBindings(top, new XaiverTimelinePlan("絕巴哈姆特｜P1–P5 實戰觀察測試",
                     "實戰唯讀觀察", 0, territory, null, [],
                     ["完整清單供參考；實戰只提示已支援的王讀條、可選取及轉場觀察。",
                      "台詞分支、豐富的命中與狀態事件（含億萬火光／轉生火焰效果）仍待實戰驗證。",
                      "僅限絕巴哈區域，無倒數、玩家技能或懸浮窗動作。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: reference.Preview.Select(c => c with
-                    { Label = $"參考｜{c.Label}" }).ToArray());
+                    { Label = $"參考｜{c.Label}" }).ToArray()));
             }
             if (Text(Field(top, "xaiverRaidPreview")) == XaiverUwuRaidPreview.Kind)
             {
@@ -184,13 +227,13 @@ public sealed class XaiverTimelinePlan
                     throw new FormatException("絕神兵實戰觀察僅限區域 777，不指定職業。");
                 var reference = XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(
                     x => x.Territory == XaiverUwuRaidPreview.Territory)).Validate();
-                return new XaiverTimelinePlan("絕 究極神兵破壞作戰｜實戰觀察測試", "實戰唯讀觀察",
+                return AttachObservedBindings(top, new XaiverTimelinePlan("絕 究極神兵破壞作戰｜實戰觀察測試", "實戰唯讀觀察",
                     0, territory, null, [],
                     ["繁中服公開通關戰報比對已支援的讀條；完整清單供參考。",
                      "過場瞬發效果、分支站位、鎖頭與狂暴命中不從參考秒數推算。",
                      "不執行玩家技能，不改懸浮窗。"], [], [], false,
                     referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
-                    uwuRaidPreview: true);
+                    uwuRaidPreview: true));
             }
             if (Text(Field(top, "xaiverRaidPreview")) == XaiverTeaRaidPreview.Kind)
             {
@@ -198,11 +241,11 @@ public sealed class XaiverTimelinePlan
                     throw new FormatException("絕亞歷山大實戰觀察僅限區域 887，不指定職業。");
                 var source = XaiverUltimateTimelines.Encounters.Single(e => e.Territory == XaiverTeaRaidPreview.Territory);
                 var reference = XaiverUltimateTimelines.CreateFullDraft(source).Validate();
-                return new XaiverTimelinePlan("絕亞歷山大｜P1–P4 實戰觀察測試", "實戰唯讀觀察", 0, territory,
+                return AttachObservedBindings(top, new XaiverTimelinePlan("絕亞歷山大｜P1–P4 實戰觀察測試", "實戰唯讀觀察", 0, territory,
                     null, [], ["完整清單是參考；實戰只接受已核對的讀條及遊戲中直接觀察的階段條件。",
                         "未接瞬發、台詞及效果；本觀察不會送出技能。"], [], [], false,
                     referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
-                    teaRaidPreview: true);
+                    teaRaidPreview: true));
             }
             if (Text(Field(top, "xaiverRaidPreview")) == XaiverDsrRaidPreview.Kind)
             {
@@ -210,11 +253,35 @@ public sealed class XaiverTimelinePlan
                     throw new FormatException("絕龍詩實戰觀察僅限區域 968，不指定職業。");
                 var source = XaiverUltimateTimelines.Encounters.Single(e => e.Territory == XaiverDsrRaidPreview.Territory);
                 var reference = XaiverUltimateTimelines.CreateFullDraft(source).Validate();
-                return new XaiverTimelinePlan("絕 龍詩戰爭｜P1–P7 讀條觀察測試", "實戰唯讀觀察", 0, territory,
+                return AttachObservedBindings(top, new XaiverTimelinePlan("絕 龍詩戰爭｜P1–P7 讀條觀察測試", "實戰唯讀觀察", 0, territory,
                     null, [], ["以繁中服門神場及檢查點通關場比對部分讀條，時間戳不作為實戰觸發。",
                         "不驗可選取、救援分支、瞬發效果及狂暴結算。僅提示，不執行技能或切換設定。"],
                     [], [], false, referencePreview: reference.Preview.Select(c => c with
-                    { Label = $"參考｜{c.Label}" }).ToArray(), dsrRaidPreview: true);
+                    { Label = $"參考｜{c.Label}" }).ToArray(), dsrRaidPreview: true));
+            }
+            if (Text(Field(top, "xaiverRaidPreview")) == XaiverFruRaidObserver.Kind)
+            {
+                if (territory != XaiverFruRaidObserver.Territory || job != 0)
+                    throw new FormatException("絕伊甸實戰觀察僅限區域 1238，不指定職業。");
+                var source = XaiverUltimateTimelines.Encounters.Single(e => e.Territory == XaiverFruRaidObserver.Territory);
+                var reference = XaiverUltimateTimelines.CreateFullDraft(source).Validate();
+                return AttachObservedBindings(top, new XaiverTimelinePlan("絕伊甸｜P1–P5 實戰觀察測試", "實戰唯讀觀察", 0, territory,
+                    null, [], ["完整清單是參考；實戰只接受已核對的讀條和直接觀察的階段訊號。",
+                        "未接融合等瞬發效果、玩家時間結晶結算；冰幕未觀察到死亡時不推進 P3。"],
+                    [], [], false, referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
+                    fruRaidPreview: true));
+            }
+            if (Text(Field(top, "xaiverRaidPreview")) == XaiverTopRaidPreview.Kind)
+            {
+                if (territory != XaiverTopRaidPreview.Territory || job != 0)
+                    throw new FormatException("絕歐米茄實戰觀察僅限區域 1122，不指定職業。");
+                var source = XaiverUltimateTimelines.Encounters.Single(e => e.Territory == XaiverTopRaidPreview.Territory);
+                var reference = XaiverUltimateTimelines.CreateFullDraft(source).Validate();
+                return AttachObservedBindings(top, new XaiverTimelinePlan("絕歐米茄｜P3、P5 → P6 實戰觀察測試", "實戰唯讀觀察", 0, territory,
+                    null, [], ["完整清單供參考；實戰只提示已核對的讀條與遊戲中直接觀察的可選取。",
+                        "未接瞬發效果、個人分派及其餘階段；不施放技能、不寫戰技選項。"], [], [], false,
+                    referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
+                    topRaidPreview: true));
             }
             var p = new Reader();
             var anchors = Field(top, "Anchors");
@@ -838,6 +905,8 @@ public sealed class XaiverTimelinePlan
             }
             if (ReadAction(action, nodeName) is { } cue) yield return cue;
         }
+
+        public XaiverTimelineCue? ReadObservedBinding(JsonElement action) => ReadAction(action, "實戰應用");
 
         private XaiverTimelineCue? ReadAction(JsonElement action, string nodeName)
         {
