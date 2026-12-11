@@ -6,6 +6,7 @@ internal static class XaiverUltimateTimelinesTests
     internal static void Run()
     {
         TestUcobRaidObserver();
+        TestUwuRaidObserver();
         var raids = XaiverUltimateTimelines.Encounters;
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
         if (!raids.Select(x => x.Territory).SequenceEqual(expected))
@@ -324,5 +325,58 @@ internal static class XaiverUltimateTimelinesTests
         timeline.ObserveUcobRaid([A(13, baha, cast: 9964, onset: 8000)], false, false);
         if (timeline.Recent.Count != 0 || Hits(9964) != 0 || timeline.HudOverride.HasValue)
             throw new Exception("An old Golden event leaked into the next pull.");
+    }
+
+    private static void TestUwuRaidObserver()
+    {
+        var plan = XaiverTimelinePlan.Parse(XaiverTimelinePlan.UwuRaidPreviewSource());
+        if (!plan.IsUwuRaidPreview || plan.IsUcobRaidPreview || plan.ExecutesOpener ||
+            plan.Preview.Any(c => !c.Label.StartsWith("參考｜")) || plan.Territory != 777)
+            throw new Exception("UWU preview must be map-limited and reference-only at the cue-list level.");
+        var playback = new XaiverTimelinePlayback();
+        playback.Load(plan);
+        if (playback.Arm(new(1, 19, 733), false) || !playback.Arm(new(1, 19, 777), false, useLiveSkills: true))
+            throw new Exception("UWU preview may only arm in its own duty.");
+        playback.Observe(new(1, 19, 777), true, 100);
+        playback.Process();
+        if (playback.Recent.Count != 0 || playback.NextLiveSkill() is not null)
+            throw new Exception("Reference rows and native skills may not run in the observation preview.");
+        playback.ObserveUwuRaid([new(10, XaiverUwuRaidPreview.Garuda, true, false, 100, 11091, 0)]);
+        if (playback.Recent.All(c => c.Label != "螺旋氣流"))
+            throw new Exception("Real actor/cast pair should reach playback.");
+        playback.Stop("團滅");
+        if (playback.InProgress || playback.Recent.Count != 0)
+            throw new Exception("A stopped UWU observation must clear its pull evidence.");
+
+        var watch = new XaiverUwuRaidPreview();
+        XaiverUwuActor a(ulong id, uint oid, uint action, long time, bool select = true) => new(id, oid, select, false, 100, action, time);
+        watch.Observe(100, [a(1, XaiverUwuRaidPreview.Garuda, 11091, 100)], false);
+        if (watch.Observe(150, [a(1, XaiverUwuRaidPreview.Garuda, 11091, 102)], false).Count != 0)
+            throw new Exception("Read polling must not replay the same cast.");
+        watch.Observe(200, [a(2, XaiverUwuRaidPreview.Ifrit, 11102, 200)], false);
+        watch.Observe(300, [a(3, XaiverUwuRaidPreview.Titan, 11517, 300, false)], false);
+        if (watch.Phase != 3 || watch.MayHoldIntermission ||
+            watch.Observe(400, [a(4, XaiverUwuRaidPreview.Ultima, 11147, 400, false)], false).Count != 0)
+            throw new Exception("A cast or FFLogs phase cannot by itself establish Titan departure.");
+        watch.Observe(500, [new(3, XaiverUwuRaidPreview.Titan, false, false, 1)], false);
+        if (!watch.MayHoldIntermission || watch.Observe(550,
+            [a(4, 0x233C, 11509, 550), a(5, 0x221C, 11123, 550)], false).Count != 0)
+            throw new Exception("Instant effects are not timed cast triggers and cannot prove targetability.");
+        var intro = watch.Observe(600, [a(4, XaiverUwuRaidPreview.Ultima, 11147, 600, false)], false);
+        if (intro.All(x => x.Action != 11147) || intro.Any(x => x.Label.Contains("可選取")))
+            throw new Exception("Ultima cast alert must not assert targetability.");
+        if (watch.Observe(700, [a(4, XaiverUwuRaidPreview.Ultima, 0, 700)], false).All(x => !x.Label.Contains("可選取")))
+            throw new Exception("An explicit observation of the same Ultima instance should unlock the P4 targetable cue.");
+        uint[] expected = [11143, 11126, 11596, 11597, 11147, 11144];
+        var actual = expected.SelectMany((id, index) => watch.Observe(1000 + index * 100,
+            [a(4, XaiverUwuRaidPreview.Ultima, id, 1000 + index * 100)], false)).Select(x => x.Action);
+        if (!actual.SequenceEqual(expected))
+            throw new Exception("The witnessed representative later-weapon casts must retain order.");
+        if (watch.Observe(1800, [a(9, XaiverUwuRaidPreview.Garuda, 11093, 1800)], true).Count != 0 ||
+            watch.Observe(1850, [a(9, XaiverUwuRaidPreview.Garuda, 11093, 1800)], false).Count != 0)
+            throw new Exception("Death suppresses a cue without allowing it to replay later.");
+        watch.Reset();
+        if (watch.Phase != 0 || watch.Observe(2000, [a(4, XaiverUwuRaidPreview.Ultima, 11147, 2000)], false).Count != 0)
+            throw new Exception("Old-pull actors cannot open a newly armed timeline.");
     }
 }
