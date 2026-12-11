@@ -101,6 +101,9 @@ internal sealed partial class XaiverTimelineEditorPanel
                         ImGui.BeginTooltip();
                         ImGui.TextUnformatted(tags + row.Name);
                         ImGui.TextUnformatted($"英文原名：{row.OriginalName}");
+                        ImGui.TextUnformatted(row.ActionIds.Count > 0
+                            ? $"事件：{kind}｜技能 ID：{string.Join(" / ", row.ActionIds)}"
+                            : $"事件：{kind}｜來源未指定技能 ID");
                         ImGui.TextUnformatted($"原始 {original} 秒｜來源第 {row.SourceLine} 行");
                         if (row.SourceLabel.Length != 0) ImGui.TextUnformatted($"來源分支：{row.SourceLabel}");
                         ImGui.EndTooltip();
