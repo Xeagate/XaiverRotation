@@ -577,9 +577,30 @@ public sealed class Plugin : IDalamudPlugin
         finally { XaiverTeachingFrameTrace.End(); }
     }
 
+    private bool? preTimelineHud, appliedTimelineHud;
+
+    private void ObserveTimelineHud()
+    {
+        var next = TimelinePlayback.HudOverride;
+        if (next == appliedTimelineHud) return;
+        if (next is bool visible)
+        {
+            preTimelineHud ??= actionHud.IsOpen;
+            actionHud.IsOpen = visible;
+        }
+        else
+        {
+            if (preTimelineHud is bool original && actionHud.IsOpen == appliedTimelineHud)
+                actionHud.IsOpen = original;
+            preTimelineHud = null;
+        }
+        appliedTimelineHud = next;
+    }
+
     private void DrawWindowsCore()
     {
         RestoreFloatingWindowsForJob();
+        ObserveTimelineHud();
         DrawTeachingHotbars();
         if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
             updateNotesWindow.ShowUnread();
