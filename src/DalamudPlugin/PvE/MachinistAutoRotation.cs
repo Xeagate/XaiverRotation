@@ -95,9 +95,8 @@ internal sealed class MachinistAutoRotation : IRotation
     private bool queenSpentInActiveBurst;
     private string nextQueenPlanNote = "";
     private long firstObservedWildfireAt;
-    private bool firstRepeatWildfireObserved;
-    private bool firstTransitionQueenSpent;
-    private bool protectFirstQueenSequence;
+    private XaiverQueenSchedule queenSchedule;
+    private bool useObservedQueenSchedule;
     private int nextBatteryGain;
     private bool postponedBatteryTool;
     private bool resumeFullMetalAfterBattery;
@@ -169,7 +168,8 @@ internal sealed class MachinistAutoRotation : IRotation
             batteryHorizon = default;
             nextBatteryHorizonCheck = 0;
             firstObservedWildfireAt = 0;
-            firstRepeatWildfireObserved = firstTransitionQueenSpent = protectFirstQueenSequence = false;
+            queenSchedule = default;
+            useObservedQueenSchedule = false;
             justSpentQueenUntil = 0;
             priorQueenBattery = -1;
             queenSpentInActiveBurst = false;
@@ -277,8 +277,7 @@ internal sealed class MachinistAutoRotation : IRotation
             if (!sawOwnWildfire && !repeatingBurst && wildfireRecast is float remainingRecast &&
                 remainingRecast is >= 105 and <= 120)
                 firstObservedWildfireAt = Math.Max(startedAt, now - (long)((120 - remainingRecast) * 1000));
-            if (repeatingBurst && XaiverBatteryPlanner.ObservedFirstRepeatWildfire(firstObservedWildfireAt, now, wildfireRecast))
-                firstRepeatWildfireObserved = true;
+            queenSchedule.ObserveWildfire(now, wildfireRecast, !sawOwnWildfire && !repeatingBurst);
             sawOwnWildfire = true;
         }
         else if (sawOwnWildfire) repeatingBurst = true;
@@ -291,8 +290,7 @@ internal sealed class MachinistAutoRotation : IRotation
             XaiverBurstWindow.Forecast(robotAnchorRecast, 0);
         var beforePullPreview = Plugin.IsTeachingProbe && !Plugin.Condition[ConditionFlag.InCombat];
         var opening = !UseAreaTools && !repeatingBurst && (beforePullPreview || now - startedAt <= 20_000);
-        protectFirstQueenSequence = level >= 80 && !UseAreaTools && !opening && repeatingBurst &&
-            firstObservedWildfireAt > 0 && (!firstRepeatWildfireObserved || wildfire.Phase == XaiverBurstPhase.Active);
+        useObservedQueenSchedule = level >= 100 && !UseAreaTools && !opening && repeatingBurst && queenSchedule.Cycle > 0;
         if (!opening || gauge.IsOverheated || wildfireRemaining > 0)
             openerStep = XaiverMachinistOpener.Done;
         if (!Plugin.IsTeachingProbe)
@@ -303,8 +301,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 robotWindow.Phase == XaiverBurstPhase.Active, queenSpentInActiveBurst, observedSpend);
             if (observedSpend)
             {
-                if (protectFirstQueenSequence)
-                    firstTransitionQueenSpent = true;
+                queenSchedule.ConfirmQueenSpend(robotWindow.Phase);
                 nextBatteryHorizonCheck = 0;
                 justSpentQueenUntil = now + StatusConfirmationMilliseconds;
             }
@@ -346,8 +343,15 @@ internal sealed class MachinistAutoRotation : IRotation
         var deferFullMetalForBattery = cleanCompletesBattery && fullMetalNow && !resumeFullMetalAfterBattery &&
             XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfire, fullMetalSeconds, nextGcd, gcdSeconds,
                 now < wildfirePendingUntil || wildfireRemaining > 0, observedBattery: gauge.Battery);
-        var exactCombo = cleanCompletesBattery && !resumeFullMetalAfterBattery && !fullMetalPending &&
-            (!fullMetalNow || deferFullMetalForBattery);
+        var offWindowTarget = useObservedQueenSchedule
+            ? XaiverBatteryPlanner.StandardOddQueenTarget(queenSchedule.Cycle, queenSchedule.OffWindowSpends, robotWindow) : 0;
+        var offWindowExactCombo = level >= 96 && !gauge.IsOverheated && !reassembled && !fullMetalNow &&
+            XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(offWindowTarget, gauge.Battery,
+                CanCleanShot(manager, level, nextGcd),
+                excavatorRemaining > nextGcd + gcdSeconds + .25f &&
+                IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd));
+        var exactCombo = (cleanCompletesBattery || offWindowExactCombo) &&
+            !resumeFullMetalAfterBattery && !fullMetalPending && (!fullMetalNow || deferFullMetalForBattery);
         var preferQuickSaw = XaiverMachinistLivePolicy.PreferQuickSaw(Plugin.MachinistQuickOptions, opening,
             gauge.IsOverheated, reassembled, exactCombo || fillBeforeQueen, fullMetalPending, fullMetalSeconds, wildfire.Phase);
         var prioritizeOpeningSaw = XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(
@@ -422,9 +426,8 @@ internal sealed class MachinistAutoRotation : IRotation
         if (level >= 80)
         {
             BurstStatus += $" 電量 {gauge.Battery}/100・熱量 {gauge.Heat}/100";
-            if (protectFirstQueenSequence && robotWindow.Phase == XaiverBurstPhase.Building &&
-                !CanDeployForFirstQueenSequence(robotWindow, gauge.Battery))
-                BurstStatus += firstTransitionQueenSpent ? "・過渡女王已放，保留給首輪團輔" : "・過渡女王等 90 電與回滿預測";
+            if (offWindowTarget != 0 && !CanDeployForQueenSchedule(robotWindow, gauge.Battery))
+                BurstStatus += $"・過渡女王目標 {offWindowTarget} 電，下一輪預估回 {batteryPlan.RebuildBattery}/100 電";
             else if (XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan))
                 BurstStatus += "・下一招會溢出，優先派女王";
             else if (holdQueenForRaidBuff && gauge.Battery >= 50)
@@ -577,7 +580,7 @@ internal sealed class MachinistAutoRotation : IRotation
         // If the known next GCD would spill, a ready non-generator can create one more
         // weave opportunity. Never delay damage repeatedly or override a disabled Queen.
         if (level >= 80 && !gauge.IsRobotActive && now >= queenPendingUntil && !postponedBatteryTool &&
-            CanDeployForFirstQueenSequence(robotWindow, gauge.Battery) &&
+            CanDeployForQueenSchedule(robotWindow, gauge.Battery) &&
             XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan) &&
             openerStep == XaiverMachinistOpener.Done &&
             ResolveAction(manager, "Rook Autoturret", "Automaton Queen", QueenRow) != 0 &&
@@ -1100,13 +1103,12 @@ internal sealed class MachinistAutoRotation : IRotation
             heat, tools.DrillCharges, observedExcavator);
     }
 
-    private bool CanDeployForFirstQueenSequence(XaiverBurstForecast window, int battery) =>
-        !protectFirstQueenSequence ||
-        XaiverBatteryPlanner.AllowsFirstQueenSequence(window, battery, batteryPlan, firstTransitionQueenSpent);
+    private bool CanDeployForQueenSchedule(XaiverBurstForecast window, int battery) =>
+        !useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan);
 
     private bool IsLiveQueenPriority(XaiverBurstForecast window, int battery, bool opening) =>
         !holdQueenForRaidBuff &&
-        CanDeployForFirstQueenSequence(window, battery) &&
+        CanDeployForQueenSchedule(window, battery) &&
         (XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, battery, batteryPlan, allowGenericOdd: false) ||
         (!opening && XaiverBatteryPlanner.LiveOffWindowQueen(window, battery, batteryPlan)) ||
         (!opening && XaiverBatteryPlanner.LivePartialBurstQueen(window, battery, batteryPlan)));
@@ -1126,7 +1128,7 @@ internal sealed class MachinistAutoRotation : IRotation
             return false;
         }
         // Shared by every automated deployment path, including the quick resource-dump option.
-        if (!CanDeployForFirstQueenSequence(window, gauge.Battery)) return false;
+        if (!CanDeployForQueenSchedule(window, gauge.Battery)) return false;
         var priority = level >= 80 && IsLiveQueenPriority(window, gauge.Battery, opening);
         bool deploy = level < 80
             ? XaiverMachinistLivePolicy.ShouldDeployRobot(window, gauge.Battery,
