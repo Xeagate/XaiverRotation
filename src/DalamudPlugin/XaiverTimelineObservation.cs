@@ -14,6 +14,7 @@ internal static class XaiverTimelineObservation
     private static Dictionary<ulong, CastSample> current = new();
     private static long nextPoll;
     private static readonly List<XaiverUcobActor> ucobActors = new(3);
+    private static readonly List<XaiverUwuActor> uwuActors = new(8);
     private readonly record struct CastSample(uint Action, uint NpcNameId, float Time, bool Selected);
 
     internal static XaiverTimelineContext Context(bool requireAlive = true)
@@ -29,6 +30,7 @@ internal static class XaiverTimelineObservation
         last.Clear();
         current.Clear();
         ucobActors.Clear();
+        uwuActors.Clear();
         nextPoll = 0;
     }
 
@@ -48,6 +50,11 @@ internal static class XaiverTimelineObservation
         if (plan.IsUcobRaidPreview)
         {
             ObserveUcobRaid(playback, ucobCutscene);
+            return;
+        }
+        if (plan.IsUwuRaidPreview)
+        {
+            ObserveUwuRaid(playback);
             return;
         }
         var target = Plugin.TargetManager.Target as IBattleNpc;
@@ -100,6 +107,23 @@ internal static class XaiverTimelineObservation
                     break;
                 }
         playback.ObserveUcobRaid(ucobActors, downForCount, cutscene);
+    }
+
+    private static void ObserveUwuRaid(XaiverTimelinePlayback playback)
+    {
+        uwuActors.Clear();
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc { GameObjectId: not 0 } npc || !XaiverUwuRaidPreview.ObservesActor(npc.BaseId))
+                continue;
+            if ((npc.StatusFlags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
+                continue;
+            var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
+            var observed = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            uwuActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead, npc.CurrentHp,
+                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
+        }
+        playback.ObserveUwuRaid(uwuActors);
     }
 
     private static void ObserveCast(IBattleNpc npc, bool selected, XaiverTimelinePlayback playback, long now)

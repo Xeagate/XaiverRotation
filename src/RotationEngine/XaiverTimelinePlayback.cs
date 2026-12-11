@@ -18,6 +18,9 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverUcobRaidPreview ucobRaid = new();
     private long ucobLastCombat = -1;
     private int ucobCueId;
+    private readonly XaiverUwuRaidPreview uwuRaid = new();
+    private long uwuLastCombat = -1;
+    private int uwuCueId;
     private bool allowBardSettings;
     private bool allowHudSettings;
     private bool allowLiveSkills;
@@ -83,7 +86,7 @@ public sealed class XaiverTimelinePlayback
         armed = context;
         allowBardSettings = useBardSettings && context.Job == 23;
         allowHudSettings = useHudSettings;
-        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsUcobRaidPreview;
+        allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && !Plan.IsObservedRaidPreview;
         return true;
     }
 
@@ -99,6 +102,9 @@ public sealed class XaiverTimelinePlayback
         recent.Clear();
         deathWindows.Clear();
         ucobRaid.Reset();
+        uwuRaid.Reset();
+        uwuLastCombat = -1;
+        uwuCueId = 0;
         ucobLastCombat = -1;
         ucobCueId = 0;
         playerDead = false;
@@ -137,7 +143,10 @@ public sealed class XaiverTimelinePlayback
             Status = "角色倒下：暫停個人提示，保留本場時間。";
         }
         if (Plan?.IsUcobRaidPreview == true && inCombat) ucobLastCombat = tick;
-        if (!inCombat && !playerDead && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
+        if (Plan?.IsUwuRaidPreview == true && inCombat) uwuLastCombat = tick;
+        var holdUwu = Plan?.IsUwuRaidPreview == true && uwuRaid.MayHoldIntermission && uwuLastCombat >= 0 &&
+            tick - uwuLastCombat is >= 0 and <= 90_000;
+        if (!inCombat && !playerDead && !holdUwu && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
             tick - ucobLastCombat is >= 0 and <= 90_000))
         {
             if (started >= 0) Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
@@ -177,7 +186,7 @@ public sealed class XaiverTimelinePlayback
 
     public void Process()
     {
-        if (!InProgress || Plan is null || Plan.IsUcobRaidPreview) return;
+        if (!InProgress || Plan is null || Plan.IsObservedRaidPreview) return;
         foreach (var item in Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors))
         {
             var cue = item;
@@ -249,6 +258,29 @@ public sealed class XaiverTimelinePlayback
         }
         Status = playerDead || cutscene ? "絕巴哈實戰觀察：保留階段，暫停個人提示。" : ucobRaid.Phase == 0 ? "絕巴哈實戰觀察：等待雙塔尼亞可選取。" :
             $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
+    }
+
+    public void ObserveUwuRaid(IReadOnlyList<XaiverUwuActor> actors)
+    {
+        if (!InProgress || Plan?.IsUwuRaidPreview != true) return;
+        if (uwuLastCombat < 0 || now - uwuLastCombat > 90_000)
+        {
+            Stop("絕神兵實戰觀察失去本場戰鬥訊號，已停止。");
+            return;
+        }
+        var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
+            a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
+        foreach (var signal in uwuRaid.Observe(Elapsed, observed, playerDead))
+        {
+            var key = $"uwu-live:{++uwuCueId}";
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
+            Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
+                "只依觀察到的可選取或讀條", signal.Action));
+        }
+        Status = playerDead ? "絕神兵實戰觀察：保留階段，暫停個人提示。" : uwuRaid.Phase == 0 ?
+            "絕神兵實戰觀察：等待迦樓羅可選取。" :
+            $"絕神兵實戰觀察 P{uwuRaid.Phase}｜只提示已支援讀條。";
     }
 
     public XaiverTimelineCue? NextLiveSkill()
