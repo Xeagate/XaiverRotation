@@ -363,6 +363,9 @@ public sealed class Plugin : IDalamudPlugin
     private uint lastFloatingJob;
     private readonly CombatAutoRotation autoRotation = new();
     private readonly XaiverTeachingPreview teachingPreview = new(TeachingPreviewSuggestion);
+    private long? teachingHintAge;
+    private uint lastTeachingCandidate;
+    private bool teachingVisibleSlot;
     private readonly XaiverTeachingPreview positionalPreview = new(PositionalGcdSuggestion, positionOnly: true);
     private readonly ReaperPreparation reaperPreparation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
@@ -400,8 +403,10 @@ public sealed class Plugin : IDalamudPlugin
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, TimelinePlayback, autoRotation, Configuration, jobOpeners);
+        statusWindow.TeachingTiming = ReadTeachingTiming;
         statusWindow.ToggleTimeline = ToggleTimelineUi;
         statusWindow.ToggleBossModAi = bossModAiWindow.ToggleDisplay;
+        statusWindow.OpenUpdateNotes = () => updateNotesWindow.IsOpen = true;
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
@@ -701,8 +706,9 @@ public sealed class Plugin : IDalamudPlugin
         var actor = ObjectTable.LocalPlayer;
         reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
             wiped, now);
+        var isLocalPlayerDead = actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious];
         var stop = XaiverSystemOptions.StopReason(Transitioning, ViewingCutscene, dutyDone,
-            actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious],
+            isLocalPlayerDead,
             Configuration.StopRotationOnDutyCompleted, Configuration.StopRotationOnDeath);
         // A wipe takes priority over individual death and may rearm only the already-authorized opener.
         if (wiped && !pvp)
@@ -715,6 +721,7 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
             TimelineExecutor.Reset();
             TimelinePlayback.Stop("團滅：已停止規劃並清除本場覆寫。");
+            XaiverTimelineObservation.ResetCastSamples();
             if (retry is { } next) TimelineExecutor.QueueWipeRetry(next, now);
             return;
         }
@@ -729,13 +736,24 @@ public sealed class Plugin : IDalamudPlugin
             };
             if (stop == XaiverSystemStop.Death)
             {
+                // Read-only timeline observation continues while the player is down.
+                try { XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead); }
+                catch (System.Exception ex)
+                {
+                    TimelinePlayback.Stop("時間軸觀察發生錯誤，已停止規劃。");
+                    XaiverTimelineObservation.ResetCastSamples();
+                    Log.Error(ex, "Xaiver timeline observation stopped.");
+                }
                 // Stop regular recovery but retain a short-lived authorization for a later native wipe.
                 // A confirmed wipe already queued while dead waits for a living frame.
                 if (autoRotation.IsEnabled || TimelineExecutor.Active)
-                    autoRotation.Stop(reason, preserveConfirmedWipeCandidate: Configuration.RetryOpenerAfterWipe);
+                    autoRotation.Stop(reason, preserveConfirmedWipeCandidate: Configuration.RetryOpenerAfterWipe,
+                        preserveTimelinePlayback: true);
             }
             else
             {
+                TimelinePlayback.Stop(reason);
+                XaiverTimelineObservation.ResetCastSamples();
                 if (autoRotation.IsEnabled || TimelineExecutor.RetryPending || TimelineExecutor.Active)
                     autoRotation.Stop(reason);
                 else TimelineExecutor.Forget();
@@ -759,7 +777,7 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
         try
         {
-            XaiverTimelineObservation.Update(TimelinePlayback, now);
+            XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
             if (TimelineExecutor.RetryPending)
             {
                 if (Configuration.RetryOpenerAfterWipe)
@@ -1155,8 +1173,22 @@ public sealed class Plugin : IDalamudPlugin
         return XaiverHotbarTeachingPolicy.CanShowDragoonFallback(row, level, comboActive, manager->Combo.Action);
     }
 
+    private string ReadTeachingTiming()
+    {
+        if (!Configuration.TeachingHotbarEnabled) return "教學模式：未開啟";
+        var confirmation = teachingPreview.LastConfirmationMilliseconds is { } ack ? $"{ack} ms" : "未觀測";
+        var probe = teachingPreview.LastProbeMilliseconds is { } cost ? $"{cost:F2} ms" : "未計算";
+        var candidate = lastTeachingCandidate == 0 ? "無建議" :
+            teachingVisibleSlot ? "已比對到可見技能欄" : "未比對到可見技能欄";
+        var age = teachingHintAge is { } elapsed ? $"（建議至畫面 {elapsed} ms）" : "";
+        return $"教學｜送出至確認 {confirmation}；規劃耗時 {probe}；{candidate}{age}";
+    }
+
     private void DrawTeachingHotbars()
     {
+        lastTeachingCandidate = 0;
+        teachingHintAge = null;
+        teachingVisibleSlot = false;
         if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
             XaiverTeachingHotbars.ClearPresses();
@@ -1189,7 +1221,10 @@ public sealed class Plugin : IDalamudPlugin
             : 0;
         try
         {
-            XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
+            lastTeachingCandidate = row;
+            if (row != 0 && scheduled is null && hint is { } rendered)
+                teachingHintAge = System.Math.Max(0, now - rendered.Tick);
+            teachingVisibleSlot = XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
                 !ClientState.IsPvP && ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness,
                 Configuration.TeachingOutlineEnabled, Configuration.TeachingEffectsEnabled, Configuration.TeachingEffect,
                 player.ClassJob.RowId);

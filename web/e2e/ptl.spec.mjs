@@ -72,3 +72,25 @@ test('locates an invalid offset, blocks export, and keeps the draft after a malf
   await expect(diagnostics(page)).toContainText('校驗通過');
   await expect(save(page)).toBeEnabled();
 });
+
+test('filters anchors by phase, keeping the original document intact on export', async ({page}) => {
+  const doc=structuredClone(sample);
+  doc.Anchors[1].IsPhaseAnchor=true;
+  await page.goto('/ptl.html');
+  await fileInput(page).setInputFiles({name:'phases.ptl',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify(doc))});
+  const picker=page.getByLabel('階段篩選');
+  const anchors=page.locator('#anchors');
+  await expect(anchors.getByRole('button')).toHaveCount(doc.Anchors.length);
+  await picker.selectOption('phase:1');
+  await expect(anchor(page)).toBeVisible();
+  await expect(anchors.getByRole('button')).toHaveCount(doc.Anchors.length-1);
+  const downloadEvent=page.waitForEvent('download');
+  await save(page).click();
+  const download=await downloadEvent;
+  const exported=JSON.parse(await readFile(await download.path(),'utf8'));
+  expect(exported.Anchors).toEqual(doc.Anchors);
+  expect(exported.Entries).toEqual(doc.Entries);
+  await picker.selectOption('all');
+  await expect(anchors.getByRole('button')).toHaveCount(doc.Anchors.length);
+});

@@ -11,7 +11,9 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertIn("GetActionStatus(ActionType.Action, row, NoExplicitTarget)", text)
         self.assertIn("ShouldReserveHypercharge(wildfire, gauge.Heat, freeHeatSeconds, nextHeat)", text)
         self.assertIn("MayUseFullMetalInWindow(", text)
-        self.assertIn("XaiverBatteryPlanner.ForecastHorizon(horizonInput, elapsedCombat)", text)
+        self.assertIn("XaiverBatteryPlanner.ForecastHorizon(refillInputs, elapsedCombat)", text)
+        self.assertIn("XaiverBatteryPlanner.ForecastRefill(refillInputs)", text)
+        self.assertIn("XaiverBatteryPlanner.ShouldDeferHypercharge(refillInputs)", text)
 
     def test_queen_precedes_short_charge_only_inside_the_same_legal_budget(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()

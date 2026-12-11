@@ -8,7 +8,8 @@ class SkillPressFeedbackTests(unittest.TestCase):
     def test_feedback_uses_action_trace_and_no_input_or_command(self):
         trace = (ROOT / "ControlWidgets.cs").read_text().split("public static void DrawTrace", 1)[1]
         self.assertIn("Plugin.Trace.NewestFirst()", trace)
-        self.assertIn("XaiverSkillPressFrame.Sample(Environment.TickCount64, last.Tick)", trace)
+        self.assertIn("var now = inCombat ? Environment.TickCount64 : 0;", trace)
+        self.assertRegex(trace, r"inCombat && Plugin.ShowsSkillPressFeedback\s*\? XaiverSkillPressFrame.Sample\(now, last.Tick\)")
         self.assertIn("ImGui.Dummy(size)", trace)
         self.assertNotIn("UseAction(", trace)
         self.assertNotIn("SendInput", trace)

@@ -96,6 +96,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private long firstObservedWildfireAt;
     private int nextBatteryGain;
     private bool postponedBatteryTool;
+    private bool resumeFullMetalAfterBattery;
     private string queenNote = "";
     private int areaTargets = 1;
     private long nextAreaSample;
@@ -170,6 +171,7 @@ internal sealed class MachinistAutoRotation : IRotation
             observedRaidBuffInPull = firstRepeatWindow = holdQueenForRaidBuff = firstRepeatHardTool = false;
             nextBatteryGain = 0;
             postponedBatteryTool = false;
+            resumeFullMetalAfterBattery = false;
             queenNote = "";
             areaTargets = 1;
             nextAreaSample = 0;
@@ -241,6 +243,7 @@ internal sealed class MachinistAutoRotation : IRotation
         var freeHypercharge = freeHeatSeconds > 0;
         var fullMetalSeconds = ReadOwnStatus(player, player.EntityId, FullMetalMachinistStatus);
         var fullMetalEnabled = FullMetalEnabled();
+        if (!fullMetalEnabled || fullMetalSeconds <= 0) resumeFullMetalAfterBattery = false;
         var fullMetalReady = fullMetalEnabled && fullMetalSeconds > 0 &&
             ResolveAction(manager, "Barrel Stabilizer", "Full Metal Field", FullMetalFieldRow) != 0;
         var reassembled = ReadOwnStatus(player, player.EntityId, ReassembledStatus) > 0;
@@ -274,8 +277,10 @@ internal sealed class MachinistAutoRotation : IRotation
         firstRepeatWindow = XaiverMachinistLivePolicy.InFirstRepeat(firstObservedWildfireAt, now, repeatingBurst);
         doubleBurst.Observe(now, wildfireRemaining, repeatingBurst, gauge.IsOverheated, countCarryIn: firstRepeatWindow);
         if (gauge.IsOverheated) hyperchargePendingUntil = 0;
+        var robotAnchorRecast = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfireRecast :
+            level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null;
         var robotWindow = wildfire.Phase != XaiverBurstPhase.Unknown ? wildfire :
-            XaiverBurstWindow.Forecast(level >= 66 ? ReadEnabledRecast(manager, "Barrel Stabilizer") : null, 0);
+            XaiverBurstWindow.Forecast(robotAnchorRecast, 0);
         var beforePullPreview = Plugin.IsTeachingProbe && !Plugin.Condition[ConditionFlag.InCombat];
         var opening = !UseAreaTools && !repeatingBurst && (beforePullPreview || now - startedAt <= 20_000);
         if (!opening || gauge.IsOverheated || wildfireRemaining > 0)
@@ -311,8 +316,15 @@ internal sealed class MachinistAutoRotation : IRotation
         var fillBeforeQueen = level >= 80 && !opening && !gauge.IsOverheated && !reassembled && !fullMetalNow && !fullMetalPending &&
             XaiverBatteryPlanner.ShouldFillBeforeQueen(robotWindow, gauge.Battery);
         var nextGcd = Math.Max(0, currentCycle - currentElapsed);
-        var exactCombo = level >= 80 && !opening && !gauge.IsOverheated && !reassembled && !fullMetalNow && !fullMetalPending &&
+        var waitForWildfireEnd = resumeFullMetalAfterBattery &&
+            XaiverMachinistLivePolicy.CanWaitForWildfireEnd(fullMetalSeconds, wildfireRemaining, gcdSeconds);
+        var cleanCompletesBattery = level >= 80 && !opening && !gauge.IsOverheated && !reassembled &&
             XaiverBatteryPlanner.PreferExactCombo(robotWindow, gauge.Battery, CanCleanShot(manager, level, nextGcd));
+        var deferFullMetalForBattery = cleanCompletesBattery && fullMetalNow && !resumeFullMetalAfterBattery &&
+            XaiverMachinistLivePolicy.CanYieldFullMetalForBattery(wildfire, fullMetalSeconds, nextGcd, gcdSeconds,
+                now < wildfirePendingUntil || wildfireRemaining > 0, observedBattery: gauge.Battery);
+        var exactCombo = cleanCompletesBattery && !resumeFullMetalAfterBattery && !fullMetalPending &&
+            (!fullMetalNow || deferFullMetalForBattery);
         var preferQuickSaw = XaiverMachinistLivePolicy.PreferQuickSaw(Plugin.MachinistQuickOptions, opening,
             gauge.IsOverheated, reassembled, exactCombo || fillBeforeQueen, fullMetalPending, fullMetalSeconds, wildfire.Phase);
         var prioritizeOpeningSaw = XaiverMachinistLivePolicy.ShouldTryPriorityOpeningSaw(
@@ -338,7 +350,11 @@ internal sealed class MachinistAutoRotation : IRotation
         {
             var input = ReadBatteryInputs(manager, player, gauge, level, robotWindow, gcdSeconds,
                 nextGcd, nextBatteryGain, freeHeatSeconds, tools);
-            delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(input);
+            // Keep the current raid-buff context for deploying a Queen. Once her spend
+            // is observed, use the actual next cooldown for planning the refill instead.
+            var refillInputs = XaiverBatteryPlanner.NextCycleInputs(input, robotAnchorRecast,
+                robotWindow.Phase == XaiverBurstPhase.Active, gauge.IsRobotActive || now < justSpentQueenUntil);
+            delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(refillInputs);
             var activeBudget = robotWindow.Phase == XaiverBurstPhase.Active && !opening
                 ? Math.Max(partyBuffSeconds, robotWindow.ActiveSeconds) : 0;
             batteryPlan = XaiverBatteryPlanner.Forecast(input, activeBudget);
@@ -348,14 +364,11 @@ internal sealed class MachinistAutoRotation : IRotation
                 var elapsedCombat = (now - (firstObservedWildfireAt > 0 ? firstObservedWildfireAt : startedAt)) / 1000f;
                 // If this window's Queen is already deployed, forecast from the observed next recast,
                 // rather than inventing a second summon in the current Wildfire window.
-                var horizonInput = XaiverBatteryPlanner.NextCycleInputs(input, wildfireRecast,
-                    wildfire.Phase == XaiverBurstPhase.Active, gauge.IsRobotActive || now < justSpentQueenUntil);
-                batteryHorizon = XaiverBatteryPlanner.ForecastHorizon(horizonInput, elapsedCombat);
+                batteryHorizon = XaiverBatteryPlanner.ForecastHorizon(refillInputs, elapsedCombat);
                 nextQueenPlanNote = "";
-                if (!opening && horizonInput.NextBurstSeconds is > 0 &&
-                    XaiverBatteryPlanner.Forecast(horizonInput).BatteryBeforeBurst is int nextBattery)
+                if (refillInputs.NextBurstSeconds is > 0 && XaiverBatteryPlanner.ForecastRefill(refillInputs) is { } refill)
                 {
-                    var route = XaiverBatteryPlanner.ForecastProducers(horizonInput);
+                    var route = refill.Producers;
                     var labels = System.Array.ConvertAll(route, step => step switch
                     {
                         XaiverBatteryProducer.AirAnchor => "空氣錨",
@@ -364,8 +377,11 @@ internal sealed class MachinistAutoRotation : IRotation
                         XaiverBatteryProducer.CleanShot => "熱狙擊彈",
                         _ => "",
                     });
-                    nextQueenPlanNote = $"・下一輪約 {horizonInput.NextBurstSeconds:F1}s，預估 {nextBattery} 電" +
-                        (labels.Length == 0 ? "" : $"；預估產電順序：{string.Join(" → ", labels)}");
+                    var anchor = wildfire.Phase != XaiverBurstPhase.Unknown ? "野火" : "超荷準備";
+                    var result = refill.SecondsToFull is float full ? $"約 {full:F1}s 達到 100 電" :
+                        $"爆發前預估 {refill.BatteryBeforeBurst}/100 電";
+                    nextQueenPlanNote = $"・{anchor}剩 {refillInputs.NextBurstSeconds:F1}s，{result}" +
+                        (labels.Length == 0 ? "" : $"；預估 {refill.GcdsEvaluated} 個 GCD、{labels.Length} 次產電：{string.Join(" → ", labels)}");
                 }
             }
         }
@@ -461,14 +477,16 @@ internal sealed class MachinistAutoRotation : IRotation
                 weavesUsed++;
                 return;
             }
+            var damageChargeAllowed = !legalWeave && actualOverheatShot;
             if ((legalWeave && queenFirst &&
                     TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow)) ||
-                (actualOverheatShot && (overheatCheck = XaiverMachinistLivePolicy.CheckOverheatDamageWeave(
-                    weavesUsed, remaining, animationLock)) == XaiverWeaveCheck.Allowed &&
-                    TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, true)) ||
                 (legalWeave && TryWeave(manager, player.GameObjectId, gauge, level, remaining, now, wildfireRemaining, freeHypercharge,
-                    fullMetalReady, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
-                    robotWindow, opening, delayHyperchargeForBattery, delayHyperchargeForTools)))
+                    fullMetalReady && !waitForWildfireEnd, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
+                    robotWindow, opening, delayHyperchargeForBattery, delayHyperchargeForTools, out damageChargeAllowed)) ||
+                (damageChargeAllowed &&
+                    (!actualOverheatShot || (overheatCheck = XaiverMachinistLivePolicy.CheckOverheatDamageWeave(
+                        weavesUsed, remaining, animationLock)) == XaiverWeaveCheck.Allowed) &&
+                    TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, gauge.IsOverheated || actualOverheatShot)))
             {
                 weavesUsed++;
                 nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
@@ -521,6 +539,17 @@ internal sealed class MachinistAutoRotation : IRotation
             }
         }
         else overheatShotUnavailableSince = 0;
+
+        // Resume at the next legal GCD, not after Queen's native receipt.
+        // Existing Wildfire/Overheat/Reassemble checks still own eligibility.
+        if (resumeFullMetalAfterBattery && !waitForWildfireEnd &&
+            XaiverMachinistLivePolicy.CanUseFullMetal(level, fullMetalNow, gauge.IsOverheated, reassembled) &&
+            TryUse(manager, "Barrel Stabilizer", "Full Metal Field", targetId, requiredRow: FullMetalFieldRow))
+        {
+            resumeFullMetalAfterBattery = false;
+            return;
+        }
+
         // If the known next GCD would spill, a ready non-generator can create one more
         // weave opportunity. Never delay damage repeatedly or override a disabled Queen.
         if (level >= 80 && !gauge.IsRobotActive && now >= queenPendingUntil && !postponedBatteryTool &&
@@ -539,7 +568,10 @@ internal sealed class MachinistAutoRotation : IRotation
             return;
         // Wildfire confirmation gates Full Metal, not every native-ready weaponskill.
         if (exactCombo && TryUse(manager, "Clean Shot", "Heated Clean Shot", targetId))
+        {
+            if (deferFullMetalForBattery) resumeFullMetalAfterBattery = true;
             return;
+        }
         if (fillBeforeQueen && TryBatteryToolBeforeQueen(manager, level))
             return;
         if (XaiverMachinistLivePolicy.IsExcavatorExpiring(excavatorRemaining, false) &&
@@ -550,7 +582,8 @@ internal sealed class MachinistAutoRotation : IRotation
         // Preserve alignment if the player manually prepared both procs before Wildfire.
         if (reassembled && fullMetalReady && wildfire.IsPreparing && TryDamageTool(manager, level))
             return;
-        if (XaiverMachinistLivePolicy.CanUseFullMetal(level, fullMetalNow, gauge.IsOverheated, reassembled) &&
+        if (!resumeFullMetalAfterBattery &&
+            XaiverMachinistLivePolicy.CanUseFullMetal(level, fullMetalNow, gauge.IsOverheated, reassembled) &&
             TryUse(manager, "Barrel Stabilizer", "Full Metal Field", targetId, requiredRow: FullMetalFieldRow))
             return;
 
@@ -721,8 +754,11 @@ internal sealed class MachinistAutoRotation : IRotation
     private unsafe bool TryWeave(ActionManager* manager, ulong playerId, MCHGauge gauge, int level,
         float remaining, long now, float wildfireRemaining, bool freeHypercharge, bool fullMetalReady, bool reassembled,
         XaiverBurstForecast wildfire, float partyBuffSeconds, bool shortCycle, float freeHeatSeconds,
-        XaiverBurstForecast robotWindow, bool opening, bool delayHyperchargeForBattery, bool delayHyperchargeForTools)
+        XaiverBurstForecast robotWindow, bool opening, bool delayHyperchargeForBattery, bool delayHyperchargeForTools,
+        out bool damageChargeAllowed)
     {
+        // A held or rejected priority action is not permission to consume its window.
+        damageChargeAllowed = false;
         var preparingOpeningTools = openerStep != XaiverMachinistOpener.Done;
         var recurringWindow = !opening && repeatingBurst && !UseAreaTools;
         var canWildfire = !preparingOpeningTools && !UseAreaTools && level >= 45 && wildfireRemaining == 0 &&
@@ -749,8 +785,6 @@ internal sealed class MachinistAutoRotation : IRotation
             reassembled, now < reassemblePendingUntil, toolNext) &&
             TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: true))
             return true;
-        if (openerStep == XaiverMachinistOpener.Drill)
-            return TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, false);
         if (openerStep == XaiverMachinistOpener.Excavator && !reassembled && now >= reassemblePendingUntil &&
             IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, remaining) &&
             TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: false))
@@ -829,8 +863,11 @@ internal sealed class MachinistAutoRotation : IRotation
                 if (!shortCycle && weavesUsed == 0 && now >= wildfirePendingUntil &&
                     canWildfire && (canHypercharge || canOpenWildfire) && remaining > 1.4f &&
                     XaiverWeaveBudget.CanFitTwo(remaining))
-                    return TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalReady) ||
-                           TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, false);
+                {
+                    if (TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalReady))
+                        return true;
+                    damageChargeAllowed = true; // A second legal weave remains reserved.
+                }
                 return false;
             case XaiverMachinistBurstDecision.ApplyWildfire:
                 return TryApplyWildfire(manager, now);
@@ -860,7 +897,8 @@ internal sealed class MachinistAutoRotation : IRotation
             return true;
         if (canHypercharge && TryStartHypercharge(manager, now))
             return true;
-        return TryBestDamageCharge(manager, level, wildfire, partyBuffSeconds, gauge.IsOverheated || shortAcceptedCycle);
+        damageChargeAllowed = true;
+        return false;
     }
 
     private bool FullMetalEnabled() => skills.TryGetValue("Full Metal Field", out var row) &&

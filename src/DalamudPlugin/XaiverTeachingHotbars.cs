@@ -45,7 +45,7 @@ internal static class XaiverTeachingHotbars
 
     internal static void ClearRecommendation() => breathClock = default;
 
-    internal static unsafe void Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness,
+    internal static unsafe bool Draw(uint row, uint abgr, long now, bool pressFeedback, float thickness,
         bool outline, bool effects, XaiverTeachingEffect effect, uint activeJob)
     {
         Span<uint> pulses = stackalloc uint[MaximumPressBursts];
@@ -63,12 +63,13 @@ internal static class XaiverTeachingHotbars
         if (!outline && !effects) row = 0;
         var breathe = effects && row != 0 && effect == XaiverTeachingEffect.Breath;
         var age = breathClock.Update(breathe ? row : 0, now);
-        if (row == 0 && pulseCount == 0) return;
+        if (row == 0 && pulseCount == 0) return false;
         var native = NativeFramework.Instance();
         var ui = native == null ? null : native->GetUIModule();
         var contents = ui == null ? null : ui->GetRaptureHotbarModule();
         var actions = ActionManager.Instance();
-        if (contents == null || actions == null) return;
+        if (contents == null || actions == null) return false;
+        var matched = false;
 
         var layers = XaiverHotbarTeachingPolicy.Layers(abgr, outline, effects, effect, now);
         var halo = XaiverHotbarTeachingPolicy.OuterEffect(abgr, effects, effect, now, age);
@@ -119,6 +120,7 @@ internal static class XaiverTeachingHotbars
                         ? XaiverHotbarTeachingPolicy.MatchesPaladinHint(row, originalAction, slot.CommandId, slot.ApparentActionId, adjusted)
                         : XaiverHotbarTeachingPolicy.MatchesAction(row, originalAction, slot.ApparentActionId, adjusted);
                 if (!highlight) continue;
+                matched = true;
 
                 var node = &icon->AtkResNode;
                 if (!TryReadBounds(cell.IconFrame, out var min, out var max))
@@ -132,6 +134,7 @@ internal static class XaiverTeachingHotbars
                 DrawMarkup(draw, min, max, thickness, layers, halo);
             }
         }
+        return matched;
     }
 
     internal static void DrawEffectPreview(uint abgr, float thickness, bool outline, bool effects, XaiverTeachingEffect effect)
