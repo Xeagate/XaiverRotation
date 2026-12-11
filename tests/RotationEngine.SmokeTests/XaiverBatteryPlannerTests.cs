@@ -30,6 +30,7 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(10, 0), 100))
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
         CheckObservedQueenSchedule(safe, unsafeShort);
+        CheckVariableQueenBattery();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
@@ -323,5 +324,51 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(70, 50, true, true) ||
             XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(80, 70, true, false))
             throw new Exception("The 10-minute reference, its continuation, or a legal combo bridge regressed.");
+    }
+
+    private static void CheckVariableQueenBattery()
+    {
+        // The same confirmed burst, differing only in observed gauge and next legal tool.
+        // 11s left means a 6s summon cutoff after accounting for Queen's startup.
+        var active = XaiverBurstWindow.Forecast(118, 8);
+        var soon = new XaiverBatteryInputs(0, 2.5f, 0, 0, null, null, false, 0, false, 0, 0, 20);
+        foreach (var (battery, maximum) in new (int Battery, int Maximum)[] { (0, 20), (50, 70), (80, 100), (90, 100), (100, 100) })
+        {
+            var snap = soon with { Battery = battery };
+            var plan = XaiverBatteryPlanner.Forecast(snap, observedActiveSeconds: 11);
+            var afterDeadline = XaiverBatteryPlanner.Forecast(
+                snap with { AirAnchorReady = 6.01f, FirstGcdSeconds = 6.01f, NextGain = 0 },
+                observedActiveSeconds: 11);
+            if (plan.BatteryByActiveDeadline != maximum ||
+                afterDeadline.BatteryByActiveDeadline != battery ||
+                XaiverBatteryPlanner.LivePartialBurstQueen(active, battery, plan) ||
+                XaiverBatteryPlanner.LivePartialBurstQueen(active, battery, afterDeadline) != (battery is >= 50 and < 100))
+                throw new Exception($"Live Queen maximum or late-generator fallback failed at {battery} Battery.");
+
+            var confirmedGauge = snap with { Battery = maximum, AirAnchorReady = null, NextGain = 0 };
+            var confirmedPlan = XaiverBatteryPlanner.Forecast(confirmedGauge, observedActiveSeconds: 8.5f);
+            if (XaiverBatteryPlanner.LivePartialBurstQueen(active, maximum, confirmedPlan) != (maximum is >= 50 and < 100) ||
+                (maximum == 100 && !XaiverBatteryPlanner.QueenTakesNextLegalWeave(active, maximum, confirmedPlan)))
+                throw new Exception("A projected gain must become an observed gauge before summoning.");
+        }
+
+        // At 90, a single confirmed combo finisher can be the legal path to full.
+        var combo90 = soon with { AirAnchorReady = null, CanBuildCombo = true, ComboStep = 2, Battery = 90, NextGain = 10 };
+        var dueNow = XaiverBatteryPlanner.Forecast(combo90, observedActiveSeconds: 11);
+        var tooLate = XaiverBatteryPlanner.Forecast(combo90 with { FirstGcdSeconds = 6.01f }, observedActiveSeconds: 11);
+        var overheat = XaiverBatteryPlanner.Forecast(combo90 with { NextGain = 0, Heat = new(false, 0, 0, 0, 10, 5, false) },
+            observedActiveSeconds: 11);
+        if (dueNow.BatteryByActiveDeadline != 100 || tooLate.BatteryByActiveDeadline != 90 ||
+            overheat.BatteryByActiveDeadline != 90)
+            throw new Exception("Don't credit a late or Overheat-blocked combo finisher toward the Queen deadline.");
+
+        // Resume after a targetable gap using now-observed timers; do not advance generators in the gap.
+        var reopened = soon with { Battery = 80, FirstGcdSeconds = 2.5f, AirAnchorReady = 2.5f, NextGain = 0 };
+        var drifted = XaiverBatteryPlanner.Forecast(reopened with { NextBurstSeconds = 8 });
+        var oldClock = XaiverBatteryPlanner.Forecast(reopened with { NextBurstSeconds = 7 });
+        if (drifted.HoldBattery != 100 || oldClock.HoldBattery != 80 ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(active, true, 12, false))
+            throw new Exception("Use the updated burst deadline and observed party buffs after a return.");
     }
 }
