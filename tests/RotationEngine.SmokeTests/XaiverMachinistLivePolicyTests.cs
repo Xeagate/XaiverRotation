@@ -359,6 +359,13 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 6), true, 0, false) ||
             XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, false))
             throw new Exception("Queen must wait until real buffs, bounded personal fallback, or imminent overflow.");
+        var justAppliedWildfire = XaiverBurstWindow.Forecast(119, 9);
+        if (!XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 0, 18) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 15, 18) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, false, 0, 18) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(justAppliedWildfire, true, 0, 4) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(XaiverBurstWindow.Forecast(117, 7), true, 0, 18))
+            throw new Exception("Full Metal waits briefly for observed party buffs without losing an expiring proc or delaying solo.");
         if (!XaiverMachinistLivePolicy.InFirstRepeat(1000, 121_000, true) ||
             XaiverMachinistLivePolicy.InFirstRepeat(1000, 241_000, true) ||
             XaiverMachinistLivePolicy.InFirstRepeat(0, 121_000, true) ||
