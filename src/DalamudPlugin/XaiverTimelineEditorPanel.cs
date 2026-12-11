@@ -95,6 +95,36 @@ internal sealed partial class XaiverTimelineEditorPanel
                 });
             ImGui.EndDisabled();
         }
+        if (draft.IsFullUltimateReference &&
+            Text(draft.Root["Meta"] as JsonObject, "TerritoryId") == XaiverUwuRaidPreview.Territory.ToString())
+        {
+            ImGui.BeginDisabled(jsonEdited);
+            if (ImGui.Button("載入絕神兵 P1–P4 實戰觀察測試"))
+                Attempt(() =>
+                {
+                    var source = XaiverTimelinePlan.UwuRaidPreviewSource();
+                    status = apply(XaiverTimelinePlan.Parse(source), source) ?
+                        "已載入唯讀實戰觀察。進絕神兵後，在時間軸規劃預備；完整參考軸不變。" :
+                        "先停止原時間軸再載入，原參考軸未變。";
+                });
+            ImGui.EndDisabled();
+        }
+        if (draft.IsFullUltimateReference && draft.Root["Meta"] is JsonObject teaMeta &&
+            XaiverTimelineDraft.Text(teaMeta, "TerritoryId") == "887" &&
+            XaiverTimelineDraft.Text(draft.Root["xaiverUltimateSource"] as JsonObject, "path") ==
+                "05-shb/ultimate/the_epic_of_alexander.txt")
+        {
+            ImGui.BeginDisabled(jsonEdited);
+            if (ImGui.Button("載入絕亞歷山大 P1–P4 實戰觀察測試"))
+                Attempt(() =>
+                {
+                    var source = XaiverTimelinePlan.TeaRaidPreviewSource();
+                    status = apply(XaiverTimelinePlan.Parse(source), source) ?
+                        "已載入唯讀實戰觀察。進絕亞歷山大後預備；完整參考軸不變。" :
+                        "先停止原時間軸再載入，原參考軸未變。";
+                });
+            ImGui.EndDisabled();
+        }
         DrawEditHistory();
         ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);
