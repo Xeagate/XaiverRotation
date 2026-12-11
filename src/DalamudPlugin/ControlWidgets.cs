@@ -109,9 +109,11 @@ internal static class ControlWidgets
         return float.IsFinite(total) && float.IsFinite(elapsed) && total > 0 && elapsed >= 0;
     }
 
-    internal static unsafe void DrawNextAction(CombatAutoRotation rotation)
+    internal static unsafe void DrawNextAction(CombatAutoRotation rotation, bool traceTeachingHud = false)
     {
         ImGui.TextUnformatted("下一招與預計目標");
+        if (traceTeachingHud && XaiverTeachingFrameTrace.Recording)
+            XaiverTeachingFrameTrace.Hud(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0, 0, 0, "no-candidate");
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP ||
             Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
         {
@@ -133,6 +135,8 @@ internal static class ControlWidgets
                 Plugin.IsTraining ? "練習建議" : "即時候選（尚未送出）";
             ImGui.TextWrapped($"{source}：{UiZhTw.Label(candidate.Label)}");
             ImGui.TextWrapped($"預計目標：{ActionTargetLabel(actor.GameObjectId, candidate.Target)}");
+            if (traceTeachingHud && XaiverTeachingFrameTrace.Recording)
+                XaiverTeachingFrameTrace.Hud(actor.ClassJob.RowId, candidate.Target, candidate.Row, candidate.Stage.ToString());
             if (candidate.Stage == XaiverNextActionStage.Scheduled) ImGui.TextDisabled("等待起手時機或動作就緒。");
             else if (!Plugin.IsTraining) ImGui.TextDisabled("遊戲尚未接受此候選。");
             return;
@@ -141,6 +145,9 @@ internal static class ControlWidgets
             rotation.MachinistOpenerStep != XaiverMachinistOpener.Done)
         {
             ImGui.TextWrapped($"機工士起手下一步：{XaiverInCombatOpener.Label(rotation.MachinistOpenerStep)}");
+            if (traceTeachingHud && XaiverTeachingFrameTrace.Recording)
+                XaiverTeachingFrameTrace.Hud(actor.ClassJob.RowId, rotation.SelectedEncounterTarget, 0,
+                    $"opener-label:{rotation.MachinistOpenerStep}");
             ImGui.TextWrapped($"預計目標：{ActionTargetLabel(actor.GameObjectId, rotation.SelectedEncounterTarget)}");
             ImGui.TextDisabled("依即時技能條件決定是否送出。");
             return;
