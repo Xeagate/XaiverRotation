@@ -29,6 +29,8 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(28, 0), 90) ||
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(10, 0), 100))
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
+        CheckObservedQueenSchedule(safe, unsafeShort);
+        CheckVariableQueenBattery();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
@@ -263,5 +265,113 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ForecastHorizon(sustained, 960).Known ||
             XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = null }, 0).Known)
             throw new Exception("Do not promise a Queen through missing generators, or plan beyond 16 minutes.");
+    }
+
+    private static void CheckObservedQueenSchedule(XaiverBatteryPlan safe, XaiverBatteryPlan cannotRefill)
+    {
+        safe = safe with { FirstOverflow = 0 }; // No measured overcap in the reference fixture.
+        var schedule = new XaiverQueenSchedule();
+        schedule.ObserveWildfire(1_000, 120, verifiedOpener: false);
+        if (schedule.Cycle != 0) throw new Exception("A reopened or reconnected pull must not guess its cycle.");
+        schedule.ObserveWildfire(1_000, 120, verifiedOpener: true);
+        var early = XaiverBurstWindow.Forecast(92, 0);
+        var middle = XaiverBurstWindow.Forecast(62, 0);
+        var ready = XaiverBurstWindow.Forecast(0, 0);
+        var active = XaiverBurstWindow.Forecast(118, 8);
+        // Pick from gauges 50–100 using the live gate, not the static clock.
+        var actual = new List<int> { 60 }; // The independent opener policy is covered in LivePolicyTests.
+        long castAt = 1_000;
+        int[] expectedLater = [60, 70, 80, 60, 70];
+        for (var round = 0; round <= expectedLater.Length; round++)
+        {
+            if (round > 0)
+            {
+                var firstAllowed = Enumerable.Range(5, 6).Select(n => n * 10)
+                    .First(n => XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, early, n, safe));
+                actual.Add(firstAllowed);
+                schedule.ConfirmQueenSpend(early.Phase);
+            }
+            var candidates = Enumerable.Range(5, 6).Select(n => n * 10);
+            var next = candidates.First(n => XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, middle, n, safe));
+            if (next != (round == 0 ? 90 : expectedLater[round - 1]) ||
+                XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, middle, next, cannotRefill))
+                throw new Exception("The odd Queen threshold must come from the observed cycle and a valid refill.");
+            actual.Add(next);
+            schedule.ConfirmQueenSpend(middle.Phase);
+            if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, middle, next, safe))
+                throw new Exception("A second copy of a completed transition must not fire.");
+
+            if (round == 0 && (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 90, safe) ||
+                !XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 100, safe)))
+                throw new Exception("The first burst waits for 100 Battery.");
+            if (!XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, ready, 100, safe) ||
+                !XaiverBatteryPlanner.QueenTakesNextLegalWeave(ready, 100, safe, allowGenericOdd: false))
+                throw new Exception("A full gauge must be eligible at each actual repeat, subject to native/party checks.");
+            actual.Add(100);
+            castAt += round == 2 ? 132_000 : 120_000; // Simulated 12s delay: no synthetic cycle before actual cast.
+            schedule.ObserveWildfire(castAt - 500, 0, verifiedOpener: false);
+            if (schedule.Cycle != round + 1) throw new Exception("Ready is not a real Wildfire.");
+            schedule.ObserveWildfire(castAt, 120, verifiedOpener: false);
+            schedule.ObserveWildfire(castAt + 2_000, 118, verifiedOpener: false);
+            if (schedule.Cycle != round + 2 || schedule.OffWindowSpends != 0)
+                throw new Exception("The observed repeat was missed or counted twice.");
+            if (round == 0 && XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, active, 90, safe))
+                throw new Exception("An observed first repeat must still hold the 100 Battery requirement.");
+        }
+        int[] expected = [60, 90, 100, 50, 60, 100, 50, 70, 100, 50, 80, 100, 50, 60, 100, 50, 70, 100];
+        if (!actual.SequenceEqual(expected) ||
+            !XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(60, 50, true, true) ||
+            XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(70, 50, true, true) ||
+            XaiverBatteryPlanner.CanFillExactOddQueenWithCombo(80, 70, true, false))
+            throw new Exception("The 10-minute reference, its continuation, or a legal combo bridge regressed.");
+    }
+
+    private static void CheckVariableQueenBattery()
+    {
+        // The same confirmed burst, differing only in observed gauge and next legal tool.
+        // 11s left means a 6s summon cutoff after accounting for Queen's startup.
+        var active = XaiverBurstWindow.Forecast(118, 8);
+        var soon = new XaiverBatteryInputs(0, 2.5f, 0, 0, null, null, false, 0, false, 0, 0, 20);
+        foreach (var (battery, maximum) in new (int Battery, int Maximum)[] { (0, 20), (50, 70), (80, 100), (90, 100), (100, 100) })
+        {
+            var snap = soon with { Battery = battery };
+            var plan = XaiverBatteryPlanner.Forecast(snap, observedActiveSeconds: 11);
+            var afterDeadline = XaiverBatteryPlanner.Forecast(
+                snap with { AirAnchorReady = 6.01f, FirstGcdSeconds = 6.01f, NextGain = 0 },
+                observedActiveSeconds: 11);
+            if (plan.BatteryByActiveDeadline != maximum ||
+                afterDeadline.BatteryByActiveDeadline != battery ||
+                XaiverBatteryPlanner.WaitForHigherBurstQueen(active, battery, plan) != (battery is >= 50 and < 100) ||
+                XaiverBatteryPlanner.WaitForHigherBurstQueen(active, battery, afterDeadline) ||
+                XaiverBatteryPlanner.WaitForHigherBurstQueen(XaiverBurstWindow.Forecast(0, 0), battery, plan) ||
+                XaiverBatteryPlanner.LivePartialBurstQueen(active, battery, plan) ||
+                XaiverBatteryPlanner.LivePartialBurstQueen(active, battery, afterDeadline) != (battery is >= 50 and < 100))
+                throw new Exception($"Live Queen maximum or late-generator fallback failed at {battery} Battery.");
+
+            var confirmedGauge = snap with { Battery = maximum, AirAnchorReady = null, NextGain = 0 };
+            var confirmedPlan = XaiverBatteryPlanner.Forecast(confirmedGauge, observedActiveSeconds: 8.5f);
+            if (XaiverBatteryPlanner.LivePartialBurstQueen(active, maximum, confirmedPlan) != (maximum is >= 50 and < 100) ||
+                (maximum == 100 && !XaiverBatteryPlanner.QueenTakesNextLegalWeave(active, maximum, confirmedPlan)))
+                throw new Exception("A projected gain must become an observed gauge before summoning.");
+        }
+
+        // At 90, a single confirmed combo finisher can be the legal path to full.
+        var combo90 = soon with { AirAnchorReady = null, CanBuildCombo = true, ComboStep = 2, Battery = 90, NextGain = 10 };
+        var dueNow = XaiverBatteryPlanner.Forecast(combo90, observedActiveSeconds: 11);
+        var tooLate = XaiverBatteryPlanner.Forecast(combo90 with { FirstGcdSeconds = 6.01f }, observedActiveSeconds: 11);
+        var overheat = XaiverBatteryPlanner.Forecast(combo90 with { NextGain = 0, Heat = new(false, 0, 0, 0, 10, 5, false) },
+            observedActiveSeconds: 11);
+        if (dueNow.BatteryByActiveDeadline != 100 || tooLate.BatteryByActiveDeadline != 90 ||
+            overheat.BatteryByActiveDeadline != 90)
+            throw new Exception("Don't credit a late or Overheat-blocked combo finisher toward the Queen deadline.");
+
+        // Resume after a targetable gap using now-observed timers; do not advance generators in the gap.
+        var reopened = soon with { Battery = 80, FirstGcdSeconds = 2.5f, AirAnchorReady = 2.5f, NextGain = 0 };
+        var drifted = XaiverBatteryPlanner.Forecast(reopened with { NextBurstSeconds = 8 });
+        var oldClock = XaiverBatteryPlanner.Forecast(reopened with { NextBurstSeconds = 7 });
+        if (drifted.HoldBattery != 100 || oldClock.HoldBattery != 80 ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, false) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(active, true, 12, false))
+            throw new Exception("Use the updated burst deadline and observed party buffs after a return.");
     }
 }

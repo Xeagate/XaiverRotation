@@ -75,6 +75,17 @@ class MachinistQueenWindow(unittest.TestCase):
         deploy = text.split("private unsafe bool TryDeployRobot", 1)[1]
         self.assertLess(deploy.index("if (holdQueenForRaidBuff)"), deploy.index("ShouldDeployQueen"))
 
+    def test_first_transition_queen_gates_both_priority_and_quick_resource_dump(self):
+        text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        priority = text.split("private bool IsLiveQueenPriority", 1)[1].split("private unsafe bool TryDeployRobot", 1)[0]
+        deploy = text.split("private unsafe bool TryDeployRobot", 1)[1]
+        self.assertIn("CanDeployForQueenSchedule(window, battery) &&", priority)
+        self.assertLess(deploy.index("if (!CanDeployForQueenSchedule(window, gauge.Battery))"),
+                        deploy.index("CanDumpResources"))
+        self.assertIn("queenSchedule.ConfirmQueenSpend(robotWindow.Phase);", text)
+        self.assertIn("queenSchedule = default;", text)
+        self.assertIn("queenSchedule.ObserveWildfire(now, wildfireRecast", text)
+
     def test_recurring_wildfire_precedes_only_nonurgent_weaves_in_its_eligible_slot(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
         self.assertIn("!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow", text)

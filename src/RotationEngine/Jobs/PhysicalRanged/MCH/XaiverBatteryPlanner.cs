@@ -23,6 +23,31 @@ public readonly record struct XaiverBatteryPlan(bool HasForecast, int HoldBatter
 public readonly record struct XaiverBatteryHorizon(bool Known, int Windows, int FullWindows,
     int OddMinuteSummons, float FirstWindowAt, float LastWindowAt);
 
+// One schedule cycle per actual Wildfire, never per elapsed fight minute.
+public struct XaiverQueenSchedule
+{
+    public int Cycle { get; private set; }
+    public int OffWindowSpends { get; private set; }
+    private long lastCastAt;
+
+    public void ObserveWildfire(long now, float? recast, bool verifiedOpener)
+    {
+        if (recast is not float remaining || !float.IsFinite(remaining) || remaining is < 105 or > 120)
+            return;
+        var castAt = now - (long)((120 - remaining) * 1000);
+        if (Cycle == 0 ? !verifiedOpener : castAt - lastCastAt < 115_000) return;
+        Cycle++;
+        lastCastAt = castAt;
+        OffWindowSpends = 0;
+    }
+
+    public void ConfirmQueenSpend(XaiverBurstPhase phase)
+    {
+        if (Cycle > 0 && phase == XaiverBurstPhase.Building)
+            OffWindowSpends++;
+    }
+}
+
 /// <summary>Slot-based projection for one stable-target interval, refreshed from live recasts.
 /// Does not assume that a projected cast landed, does not invent unknown tool recasts,
 /// and targets two observed GCDs before burst, with at least five seconds for Queen's startup.</summary>
@@ -397,10 +422,41 @@ public static class XaiverBatteryPlanner
         float.IsFinite(secondsUntilGcd) && secondsUntilGcd is > 0 and <= 5 &&
         remaining <= secondsUntilGcd;
 
-    // A known overcap always wins, regardless of the burst clock or predicted refill.
+    public static bool CanFillExactOddQueenWithCombo(int target, int battery, bool cleanShotReady,
+        bool excavatorCanWait) =>
+        (target is 60 or 70 or 80 or 90) && target - battery == 10 && cleanShotReady && excavatorCanWait;
+
+    public static bool AllowsObservedQueenSchedule(XaiverQueenSchedule schedule, XaiverBurstForecast window,
+        int battery, XaiverBatteryPlan plan)
+    {
+        if (schedule.Cycle == 0) return true; // No observed opener: use adaptive defaults without inventing a cycle.
+        if (window.Phase != XaiverBurstPhase.Building)
+        {
+            // The first repeat must receive a full Queen, even after its Wildfire is observed.
+            return schedule.Cycle != 1 && !(schedule.Cycle == 2 && window.Phase == XaiverBurstPhase.Active) ||
+                battery == 100 && window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready or XaiverBurstPhase.Active);
+        }
+
+        int limit = schedule.Cycle == 1 ? 1 : 2;
+        if (schedule.OffWindowSpends >= limit || !LiveOffWindowQueen(window, battery, plan)) return false;
+        int target = StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends, window);
+        if (target != 0 && (schedule.Cycle == 1 ? battery >= target : battery == target)) return true;
+
+        // If a later intended threshold was skipped, prevent measured overcap only
+        // when the same live forecast still guarantees enough battery to refill.
+        return schedule.Cycle > 1 && ShouldSpendBeforeOverflow(battery, plan);
+    }
+
+    // A known overcap always wins once the applicable transition gate is satisfied.
     public static bool LiveOffWindowQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
         window.Phase == XaiverBurstPhase.Building &&
         window.SecondsToWindow is >= 36 and <= 100 && battery is >= 50 and <= 100 && plan.CanRebuild;
+
+    // Don't let the generic overflow override deploy a 90 Queen just before a
+    // legal +20 GCD, when the higher gauge still leaves time for Queen's attacks.
+    public static bool WaitForHigherBurstQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
+        window.Phase == XaiverBurstPhase.Active && battery is >= 50 and < 100 &&
+        plan.BatteryByActiveDeadline is int reachable && reachable > battery;
 
     public static bool LivePartialBurstQueen(XaiverBurstForecast window, int battery, XaiverBatteryPlan plan) =>
         window.Phase == XaiverBurstPhase.Active && battery is >= 50 and < 100 &&
