@@ -219,6 +219,12 @@ internal sealed class XaiverTimelineExecutor
         return sequence.IsActive && fighting;
     }
 
+    internal static unsafe bool HasVisibleCountdown()
+    {
+        var agent = AgentCountDownSettingDialog.Instance();
+        return agent != null && (agent->ShowingCountdown || ReadCountdown() is > 0);
+    }
+
     internal static unsafe long? ReadCountdown()
     {
         var agent = AgentCountDownSettingDialog.Instance();

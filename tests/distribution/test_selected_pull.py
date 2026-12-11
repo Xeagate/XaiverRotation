@@ -1,0 +1,25 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ROTATION = (ROOT / "src/DalamudPlugin/PvE/CombatAutoRotation.cs").read_text(encoding="utf-8")
+
+class SelectedPullWiringTests(unittest.TestCase):
+    def test_single_native_submission_after_selected_target_checks(self):
+        method = ROTATION.split("private unsafe void TrySelectedPull(", 1)[1].split("public void Update(", 1)[0]
+        self.assertEqual(1, method.count("manager->UseAction("))
+        self.assertNotIn("TargetManager.Target =", method)
+        self.assertNotIn("XaiverTargetSelector.Select(", method)
+        submission = method.index("manager->UseAction(")
+        for required in ("Plugin.IsTraining", "timelineOwnsActions", "HasVisibleCountdown()",
+                         "IsTeachingTarget(enemy)", "GetActionInRangeOrLoS", "Plugin.AllowsSkill(", "Plugin.TrainingBlocksSubmission(",
+                         "action.EffectRange != 0", "Target?.GameObjectId != target"):
+            self.assertIn(required, method[:submission])
+        self.assertIn("selectedPull.Cancel()", method[submission:])
+
+    def test_only_out_of_combat_arm_can_reach_submission(self):
+        update = ROTATION.split("public void Update(", 1)[1]
+        self.assertEqual(1, update.count("TrySelectedPull("))
+        wait = update.split("== XaiverRotationPhase.WaitingForCombat)", 1)[1].split("if (timelineOwnsActions)", 1)[0]
+        self.assertIn("if (selectedPull.Armed)", wait)
+        self.assertIn("TrySelectedPull(actor, now, timelineOwnsActions)", wait)
