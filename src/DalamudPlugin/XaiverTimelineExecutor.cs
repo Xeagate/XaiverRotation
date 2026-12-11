@@ -19,6 +19,7 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverTimelineExecutor
 {
     private readonly XaiverOpenerSequence sequence = new();
+    private static readonly XaiverMovingCountdown MachinistCountdownSamples = new();
     internal XaiverOpenerAction? TeachingStep =>
         sequence.PendingStep is { Kind: not XaiverOpenerActionKind.Item } step ? step : null;
     private XaiverTimelinePlan? plan;
@@ -232,12 +233,15 @@ internal sealed class XaiverTimelineExecutor
         var agent = AgentCountDownSettingDialog.Instance();
         if (agent == null)
         {
+            MachinistCountdownSamples.Reset();
             source = "遊戲倒數未載入";
             return null;
         }
+        var observed = MachinistCountdownSamples.Observe(agent->ShowingCountdown, agent->CountdownAddonId,
+            agent->InitiatorId, agent->TimeRemaining, Environment.TickCount64);
         var result = XaiverMachinistLivePolicy.ReadMachinistCountdown(agent->Active, agent->ShowingCountdown,
-            agent->CountdownAddonId, agent->InitiatorId, agent->TimeRemaining, agent->PrevTimeRemaining);
-        source = result.HasValue ? agent->Active ? "遊戲倒數" : "畫面倒數" :
+            agent->CountdownAddonId, agent->InitiatorId, agent->TimeRemaining, agent->PrevTimeRemaining) ?? observed;
+        source = result.HasValue ? agent->Active ? "遊戲倒數" : "已確認正在遞減的畫面倒數" :
             agent->ShowingCountdown ? "倒數畫面存在，尚未收到有效秒數" : "沒有倒數訊號";
         return result;
     }
