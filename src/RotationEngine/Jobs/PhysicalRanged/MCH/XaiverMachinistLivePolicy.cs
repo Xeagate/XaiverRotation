@@ -177,6 +177,14 @@ public static class XaiverMachinistLivePolicy
     public static bool CanFitFirstRepeatSecond(float windowLeft, float nextGcd) =>
         nextGcd >= MinimumWeaveSeconds && XaiverBurstWindow.DamageSlots(windowLeft, nextGcd, 1.5f) >= 4;
 
+    // The proc must outlast the whole short-GCD phase and allow a normal GCD afterward.
+    public static bool CanYieldFullMetalForSecondHypercharge(float procSeconds, float gcdSeconds,
+        float nextGcd, float windowLeft) =>
+        float.IsFinite(procSeconds) && float.IsFinite(gcdSeconds) && gcdSeconds is >= 1.9f and <= 3.5f &&
+        float.IsFinite(nextGcd) && nextGcd >= MinimumWeaveSeconds &&
+        XaiverBurstWindow.DamageSlots(windowLeft, nextGcd, 1.5f) >= 5 &&
+        procSeconds > 10f + gcdSeconds + .85f;
+
     public static bool ProtectsFirstRepeatTool(float? drill, int drillCharges, float? air, float? saw,
         float nextGcd) =>
         drillCharges >= 2 || drillCharges == 1 && drill is >= 0 && drill <= nextGcd + 7.5f ||
