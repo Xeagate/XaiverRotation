@@ -185,6 +185,14 @@ internal static class XaiverUltimateTimelinesTests
             var cues = full.Root["Anchors"]!.AsArray().OfType<JsonObject>()
                 .SelectMany(phase => XaiverUltimateTimelines.BossTrack(full, phase)).ToArray();
             total += cues.Length;
+            // TC client Action.csv 8adc04c: 9901, 9948, 9950, 9951.
+            // Keep the mechanic instructions in addition to the in-game action name.
+            if (raid.Name == "絕巴哈姆特" &&
+                (!cues.Any(c => c.SourceLine == 42 && c.Name == "液體地獄（火球點名 ×5）") ||
+                 !cues.Any(c => c.SourceLine == 300 && c.Name == "百萬火光（分散）") ||
+                 !cues.Any(c => c.SourceLine == 303 && c.Name == "百萬火光（集合）") ||
+                 !cues.Any(c => c.SourceLine == 318 && c.Name == "百萬火光（踩塔）")))
+                throw new Exception("Use TC client action names while preserving distinct UCoB mechanic instructions.");
             if (cues.Any(c => !c.Name.Any(ch => ch is >= '\u3400' and <= '\u9fff') && c.Name != "Hello, World") ||
                 !cues.Any(c => c.Tags.HasFlag(XaiverUltimateMechanicTags.Tankbuster)) ||
                 !cues.Any(c => c.Tags.HasFlag(XaiverUltimateMechanicTags.Raidwide)) ||
