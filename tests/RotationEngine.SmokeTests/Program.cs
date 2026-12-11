@@ -26,6 +26,8 @@ XaiverMeleeQuickPolicyTests.Run();
 XaiverReaperQuickOptionTests.Run();
 XaiverTimelineEditHistoryTests.Run();
 XaiverTimelineFileOriginTests.Run();
+XaiverFruTcReplayTests.Run();
+XaiverFruLiveObservationTests.Run();
 XaiverMachinistActionRowsTests.Run();
 XaiverPveActionIdentityTests.Run();
 XaiverMachinistBurstReplayTests.Run();
