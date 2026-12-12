@@ -36,7 +36,8 @@ public sealed class XaiverTimelinePlayback
     private bool allowLiveSkills, allowDmuMechanics;
     private readonly XaiverDmuMechanicPolicy dmuMechanics = new();
     private readonly XaiverDmuOrderedBombObserver dmuBombObserver = new();
-    private long lastDmuEvidenceEvaluation = -1;
+    private long lastDmuEvidenceEvaluation = -1, dmuStaySerial, retiredDmuStaySerial;
+    public bool DmuStaySuppressesXaiver => dmuStaySerial > 0;
     private bool allowJobOptions;
     private readonly List<XaiverTimelineJobOption> activeJobOptions = [];
     public IReadOnlyList<XaiverTimelineJobOption> JobOptionsFor(uint job) =>
@@ -150,6 +151,7 @@ public sealed class XaiverTimelinePlayback
         dmuMechanics.Reset();
         dmuBombObserver.Reset();
         lastDmuEvidenceEvaluation = -1;
+        dmuStaySerial = retiredDmuStaySerial = 0;
         CancelLiveSkills(reason);
         Status = reason;
     }
@@ -208,6 +210,32 @@ public sealed class XaiverTimelinePlayback
         allowDmuMechanics && InProgress && !playerDead && Plan?.DmuAccelerationBomb == true &&
         observation.LocalPlayer == armed.Actor && observation.Territory == armed.Territory &&
         observation.Tick >= Math.Max(now, lastDmuEvidenceEvaluation) && dmuBombObserver.Observe(observation);
+
+    // Runtime support is deliberately pause-only. It never issues input or
+    // changes settings. An ordered native event producer is required to arm it.
+    public void UpdateDmuStaySuppression(XaiverTimelineContext context, long tick)
+    {
+        if (!allowDmuMechanics || !InProgress || Plan?.DmuAccelerationBomb != true ||
+            context != armed || tick < Math.Max(now, lastDmuEvidenceEvaluation)) return;
+        lastDmuEvidenceEvaluation = tick;
+        var receipt = dmuBombObserver.Read(tick);
+        if (playerDead || dmuBombObserver.EvidenceInvalid)
+        {
+            retiredDmuStaySerial = Math.Max(retiredDmuStaySerial, Math.Max(dmuStaySerial, receipt.Serial));
+            dmuStaySerial = 0;
+        }
+        else if (dmuStaySerial > 0 && receipt.VerifiedResolvedSerial == dmuStaySerial)
+        {
+            retiredDmuStaySerial = dmuStaySerial;
+            dmuStaySerial = 0;
+        }
+        else if (dmuStaySerial == 0 && receipt.Serial > retiredDmuStaySerial && receipt.Remaining <= 1.5f &&
+            XaiverDmuMechanicPolicy.Mode(receipt) == XaiverDmuBombMode.Stay)
+        {
+            dmuStaySerial = receipt.Serial;
+            ClearPendingSkills("妖星：確認靜止炸彈，略過未送出的技能。");
+        }
+    }
 
     public XaiverDmuControlIntent EvaluateObservedDmuControl(in XaiverDmuMechanicFrame frame,
         ReadOnlySpan<XaiverDmuGazeEye> eyes)
@@ -466,6 +494,11 @@ public sealed class XaiverTimelinePlayback
         }
         if (cue.LiveSkill && allowLiveSkills)
         {
+            if (DmuStaySuppressesXaiver)
+            {
+                RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "妖星：靜止炸彈期間，不補送此技能。");
+                return;
+            }
             if (pendingSkills.Count == LiveSkillCapacity)
                 RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "佇列已滿，未加入。");
             else
@@ -481,7 +514,7 @@ public sealed class XaiverTimelinePlayback
 
     public XaiverTimelineCue? NextLiveSkill()
     {
-        if (!allowLiveSkills || !InProgress || playerDead) return null;
+        if (!allowLiveSkills || !InProgress || playerDead || DmuStaySuppressesXaiver) return null;
         for (var i = pendingSkills.Count - 1; i >= 0; i--)
         {
             var cue = pendingSkills[i];
