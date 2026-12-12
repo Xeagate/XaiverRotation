@@ -11,7 +11,13 @@ public sealed class XaiverDmuMachinistBurstGate
     public const string DropReason = "絕妖星轉場：不送出舊的野火、超荷或女王。";
     private Dictionary<ulong, uint> previousCasts = new(), currentCasts = new();
     private ulong p4Instance, p5Instance, p2Instance;
+    private ulong p1Instance;
+    private uint p1Oid;
+    private bool p1FinalMarker, p1Retreat, p2Selectable;
     private bool p2Retreat, p3Selectable;
+    public bool HoldingP1ToP2 => p1Retreat && !p2Selectable;
+    public bool TracksP1Actor(ulong id) => p1Instance != 0 && p1Instance == id;
+    public static bool IsP1SourceCast(uint cast) => cast is 50179 or 47801;
     public bool HoldingP2ToP3 => p2Retreat && !p3Selectable;
     private bool p5Targetable, returnQueenSpent;
     public ulong ObservedP5Instance => p5Instance;
@@ -23,7 +29,9 @@ public sealed class XaiverDmuMachinistBurstGate
     {
         previousCasts.Clear();
         currentCasts.Clear();
-        p4Instance = p5Instance = p2Instance = 0;
+        p4Instance = p5Instance = p2Instance = p1Instance = 0;
+        p1Oid = 0;
+        p1FinalMarker = p1Retreat = p2Selectable = false;
         p2Retreat = p3Selectable = false;
         p5Targetable = returnQueenSpent = false;
         P5FirstTargetableAt = null;
@@ -39,7 +47,8 @@ public sealed class XaiverDmuMachinistBurstGate
         }
 
         // A cast that merely remains visible cannot become evidence for a later marker.
-        ObserveP2ToP3(actors);
+        ObserveP1ToP2(actors);
+        if (!HoldingP1ToP2) ObserveP2ToP3(actors);
         currentCasts.Clear();
         ulong p4Marker = 0, availableP5 = 0;
         var p4CanStillBeHit = false;
@@ -111,6 +120,51 @@ public sealed class XaiverDmuMachinistBurstGate
         p5Targetable = p5Instance != 0 && availableP5 == p5Instance && !p5Ambiguous;
     }
 
+    private void ObserveP1ToP2(ReadOnlySpan<XaiverDmuActorSample> actors)
+    {
+        if (p2Selectable) return;
+        ulong openingSource = 0, selectableP2 = 0;
+        uint openingOid = 0;
+        var openingAmbiguous = false;
+        var p2Ambiguous = false;
+        var sawFinalCast = false;
+        var p1Visible = false;
+        var p1NonSelectable = false;
+        foreach (var actor in actors)
+        {
+            if (actor.Instance == 0 || actor.Defeated || actor.Hp == 0 || actor.Hp > actor.MaxHp) continue;
+            if (actor.Oid == 0x4C32 && actor.Targetable && actor.Instance != p1Instance)
+            {
+                p2Ambiguous |= selectableP2 != 0 && selectableP2 != actor.Instance;
+                selectableP2 = actor.Instance;
+            }
+            if (actor.Cast == 50179 && actor.Oid != 0 && actor.Targetable)
+            {
+                openingAmbiguous |= openingSource != 0 && openingSource != actor.Instance;
+                openingSource = actor.Instance;
+                openingOid = actor.Oid;
+            }
+            if (actor.Instance != p1Instance || actor.Oid != p1Oid) continue;
+            p1Visible |= actor.Targetable;
+            p1NonSelectable |= !actor.Targetable;
+            sawFinalCast |= actor.Targetable && actor.Cast == 47801;
+        }
+        // Pinned timeline L35, 40/96 and 124: both casts explicitly belong to
+        // DmuBossP1; the final cast attests context, not disappearance by clock.
+        if (p1Retreat)
+        {
+            if (!p1Visible && selectableP2 != 0 && !p2Ambiguous) p2Selectable = true;
+            return;
+        }
+        if (p1Instance == 0 && openingSource != 0 && !openingAmbiguous && p2Instance == 0)
+        {
+            p1Instance = openingSource;
+            p1Oid = openingOid;
+        }
+        else if (sawFinalCast) p1FinalMarker = true;
+        else if (p1FinalMarker && p1NonSelectable && !p1Visible) p1Retreat = true;
+    }
+
     private void ObserveP2ToP3(ReadOnlySpan<XaiverDmuActorSample> actors)
     {
         if (p3Selectable) return;
@@ -156,7 +210,7 @@ public sealed class XaiverDmuMachinistBurstGate
 
     public bool BlocksStart(uint job, uint row, ulong target) =>
         IsMachinistStart(job, row) &&
-        (HoldingP2ToP3 || Evidence is XaiverDmuP4Evidence.Hold or XaiverDmuP4Evidence.TerminalUpsurge ||
+        (HoldingP1ToP2 || HoldingP2ToP3 || Evidence is XaiverDmuP4Evidence.Hold or XaiverDmuP4Evidence.TerminalUpsurge ||
             Evidence == XaiverDmuP4Evidence.P5 && (!p5Targetable || target != p5Instance));
 
     public bool CanAlignReturnQueen(ulong target, int battery, float observedRaidBuffSeconds) =>
