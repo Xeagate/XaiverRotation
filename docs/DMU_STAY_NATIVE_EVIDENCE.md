@@ -23,3 +23,5 @@
 固定提交 `a2caabed7895d911fe73189cfd238f0fac430faf` 上，`src/Scripting/LiveScriptEventRouter.cs` 的共用事件路由確實可以透過 PromeEventBus 訂閱 LogSystemStatusAdd／Remove。但沿著絕妖星自身路徑，`Presets/Foray/Bozja/BozjaScript.cs` 在 Scan 處理角色快照；`BozjaEncounter.CompleteActor` 會呼叫 `BozjaEncounter.Statuses.cs::ObserveStatuses`，以每個角色的原生／回放狀態槽、狀態 ID 與來源差異合成 gain/loss（也把參數／一定幅度的刷新視作 gain），不是把通用 Prome 訂閱直接接給此機制。能用於提示的 frame 內順序，不等於所有 frame 都可安全得出正面的停手回執。
 
 `src/Scripting/NativeActionEffectCapture.cs` 則是另一條 Prome 內部、依賴 FFXIVClientStructs hook 的 ActionEffect.Receive 取證路徑；它不提供上述完整 status lifecycle。MasterPlayer.csproj 參照 PromeRotation／PromeRotation.Scripting 或 PromeRotation.SDK.CNGL。Xaiver 的 API/建置與該宿主不同，沒有可以直接採用的公用同契約訂閱。若將來有可驗證的雙框以上完整快照、原生順序／來源識別及失去狀態的證實，可以評估受限 adapter；這個提交沒有用快照缺列猜測，也沒有安裝任何 hook。
+
+來源補正：MasterPlayer 固定提交的 `MechanicRuntime/Upstream/Modules/Dawntrail/Ultimate/DMU/DMUEnums.cs` 第 199 行標註 47892 為 0x4C36 對自身；`tests/BozjaRegression.DawntrailUltimateDMU.cs` 第 430–442 行亦在 Neo Exdeath 實例輸入 Grand Cross 讀條及結束。Kefka 的 49884 只確認 P4，不能替 Neo Exdeath 提供 47892 完成證據。該上游測試為人工回放，不是玩家實戰擷取。
