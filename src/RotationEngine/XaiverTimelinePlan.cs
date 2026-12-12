@@ -113,6 +113,14 @@ public sealed class XaiverTimelinePlan
     public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
         RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
+    // No wildcard scope and no execution/direct configuration authority from automatic follow.
+    public bool IsUcobPldStMitigation { get; private set; }
+    internal const uint UcobPldStMornAfah = 9967, UcobPldStDivineVeil = 3540, PaladinJob = 19;
+
+    public bool CanAutoFollowHints => CanArm && Job != 0 && Territory != 0 && !ExecutesOpener &&
+        !HasLiveSkillNodes && !HasJobOptionNodes &&
+        Preview.Concat(RaidBindings.Select(b => b.Cue)).All(c =>
+            c.SkillMode == XaiverTimelineSkillMode.Hint && !c.SongDurations.HasValue && !c.HudVisible.HasValue);
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
     public IReadOnlySet<(uint NpcNameId, uint ActionId)> WatchedNpcCasts { get; }
@@ -219,20 +227,37 @@ public sealed class XaiverTimelinePlan
                 throw new FormatException("職業 ID 的 JobId 與舊版 Job 欄位互相矛盾。");
             var territory = ReadScope(meta, "TerritoryId");
             if (job == 0) job = legacyJob;
-            if (Text(Field(top, "xaiverRaidPreview")) == XaiverUcobRaidPreview.Kind)
+            var mitigationMarker = Field(top, "xaiverUcobPldStMitigation");
+            var mitigation = mitigationMarker.ValueKind != JsonValueKind.Undefined;
+            var raidKind = Text(Field(top, "xaiverRaidPreview"));
+            if (mitigation && (mitigationMarker.ValueKind != JsonValueKind.Number ||
+                !mitigationMarker.TryGetInt32(out var version) || version != 1 || raidKind != XaiverUcobRaidPreview.Kind ||
+                job != PaladinJob || territory != XaiverUcobRaidPreview.Territory))
+                throw new FormatException("騎士 ST 減傷候選 v1 只支援絕巴哈、騎士及指定觀察格式。");
+            if (raidKind == XaiverUcobRaidPreview.Kind)
             {
                 // The marker enables only the built-in observer. No imported hints, actions,
                 // opener, HUD change or nominal reference time reaches the live evaluator.
-                if (territory != XaiverUcobRaidPreview.Territory || job != 0)
+                if (territory != XaiverUcobRaidPreview.Territory || (!mitigation && job != 0))
                     throw new FormatException("絕巴哈實戰觀察僅限區域 733，不指定職業。");
                 var reference = XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters[0]).Validate();
-                return AttachObservedBindings(top, new XaiverTimelinePlan("絕巴哈姆特｜P1–P5 實戰觀察測試",
-                    "實戰唯讀觀察", 0, territory, null, [],
+                var ucob = AttachObservedBindings(top, new XaiverTimelinePlan(mitigation ? "絕巴哈姆特｜騎士 ST 單次幕簾" : "絕巴哈姆特｜P1–P5 實戰觀察測試",
+                    mitigation ? "限縮原生減傷" : "實戰唯讀觀察", job, territory, null, [],
                     ["完整清單供參考；實戰只提示已支援的王讀條、可選取及轉場觀察。",
                      "台詞分支、豐富的命中與狀態事件（含億萬火光／轉生火焰效果）仍待實戰驗證。",
                      "僅限絕巴哈區域，無倒數、玩家技能或懸浮窗動作。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: reference.Preview.Select(c => c with
                     { Label = $"參考｜{c.Label}" }).ToArray()));
+                if (mitigation)
+                {
+                    if (ucob.RaidBindings.Count != 1 ||
+                        ucob.RaidBindings[0] is not { TriggerAction: UcobPldStMornAfah, RequireObservedBoss: true,
+                            Cue: { Job: PaladinJob, ActionId: UcobPldStDivineVeil, LiveSkill: true,
+                                SkillMode: XaiverTimelineSkillMode.Queue, SongDurations: null, HudVisible: null, JobOptions: null } })
+                        throw new FormatException("騎士 ST 減傷候選只接受確認黃金巴哈讀條 9967 後排入自身神聖幕簾。");
+                    ucob.IsUcobPldStMitigation = true;
+                }
+                return ucob;
             }
             if (Text(Field(top, "xaiverRaidPreview")) == XaiverUwuRaidPreview.Kind)
             {

@@ -276,6 +276,13 @@ internal sealed class XaiverTimelineExecutor
         var step = new XaiverOpenerAction(cue.At, cue.At + 3000, cue.ActionId, cue.Label,
             ability ? XaiverOpenerActionKind.Ability : XaiverOpenerActionKind.Gcd,
             action.CanTargetSelf && !action.CanTargetHostile);
+        if (playback.IsUcobPldStAutoMitigation &&
+            (cue.ActionId != 3540 || !step.Self || !ability || !cue.ObservedBossTicket.HasValue ||
+             manager->GetAdjustedActionId(cue.ActionId) != cue.ActionId))
+        {
+            playback.FinishLiveSkill(cue, false, "僅可用確認原生自身幕簾，其他技能形態不送出。");
+            return false;
+        }
         if (ValidateAction(step, cue.Job) != XaiverOpenerIssue.None)
         {
             playback.FinishLiveSkill(cue, false, "非目前職業可用、非自用／敵對技能，或需地面指定。");
@@ -314,8 +321,12 @@ internal sealed class XaiverTimelineExecutor
                 return false;
             var estimatedStart = now - (long)(gcd->Elapsed * 1000);
             var recentTrace = Plugin.Trace.NewestFirst();
-            if (!recentTrace.Any(x => x.Tick >= estimatedStart - 300 && !x.IsItem &&
-                    actions.TryGetRow(x.Row, out var prior) && prior.ActionCategory.RowId is 2 or 3))
+            var hasAcceptedGcd = recentTrace.Any(x => x.Tick >= estimatedStart - 300 && !x.IsItem &&
+                actions.TryGetRow(x.Row, out var prior) && prior.ActionCategory.RowId is 2 or 3);
+            // In this one-defense mode native active global recast can reflect a
+            // manual GCD; not a reason to skip the queue, lock, readiness, or
+            // minimum remaining recast checks. Use only its early weave window.
+            if (!hasAcceptedGcd && (!playback.IsUcobPldStAutoMitigation || gcd->Elapsed is < 0.55f or > 0.85f))
                 return false;
             var alreadyWoven = recentTrace.Count(x => x.Tick >= estimatedStart &&
                 (x.IsItem || actions.TryGetRow(x.Row, out var prior) && prior.ActionCategory.RowId == 4));

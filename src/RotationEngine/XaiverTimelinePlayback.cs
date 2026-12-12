@@ -13,6 +13,11 @@ public sealed class XaiverTimelinePlayback
     private readonly Queue<XaiverTimelineCue> recent = new();
     private readonly Dictionary<int, XaiverTimelineCast?> resolvedAnchors = new();
     private XaiverTimelineContext armed;
+    private XaiverTimelineContext autoHintContext;
+    private bool scopedMitigation, scopedMornSeen, scopedGoldenGap;
+    private long scopedGoldenObservationAt = -1;
+    private long autoHintIdleTick = -1;
+    private const long AutoHintCombatEdgeMaxMs = 500;
     private long started = -1;
     private long now;
     private readonly XaiverUcobRaidPreview ucobRaid = new();
@@ -56,6 +61,9 @@ public sealed class XaiverTimelinePlayback
     public XaiverTimelineJournal Journal { get; } = new();
     public XaiverTimelinePlan? Plan { get; private set; }
     public bool IsArmed => armed.IsValid;
+    public bool IsAutoFollowEnabled => autoHintContext.IsValid;
+    public bool IsAutoHintEnabled => IsAutoFollowEnabled && !scopedMitigation;
+    public bool IsUcobPldStAutoMitigation => IsAutoFollowEnabled && scopedMitigation;
     public bool InProgress => IsArmed && started >= 0;
     public bool MayObserveUcobCutscene => InProgress && Plan?.IsUcobRaidPreview == true && ucobRaid.MayObserveIntermission;
     public bool MayObserveDsrCutscene => InProgress && Plan?.IsDsrRaidPreview == true && dsrRaid.MayHoldIntermission;
@@ -117,11 +125,58 @@ public sealed class XaiverTimelinePlayback
         return true;
     }
 
+    public bool EnableAutoHints(XaiverTimelineContext context, bool alreadyInCombat)
+    {
+        if (IsArmed || IsAutoFollowEnabled || alreadyInCombat || !context.IsValid ||
+            Plan is not { CanAutoFollowHints: true } plan || plan.Job != context.Job || plan.Territory != context.Territory)
+            return false;
+        autoHintContext = context;
+        autoHintIdleTick = -1; // Only a fresh framework observation can establish the edge.
+        Status = "已啟用自動提示，等待下一場新戰鬥。";
+        return true;
+    }
+
+    public bool EnableUcobPldStAutoMitigation(XaiverTimelineContext context, bool alreadyInCombat)
+    {
+        if (IsArmed || IsAutoFollowEnabled || alreadyInCombat || !context.IsValid ||
+            Plan is not { IsUcobPldStMitigation: true } plan || plan.Job != context.Job || plan.Territory != context.Territory)
+            return false;
+        autoHintContext = context;
+        autoHintIdleTick = -1;
+        scopedMitigation = true;
+        Status = "已啟用騎士 ST 單次幕簾，等待下一場新戰鬥。";
+        return true;
+    }
+
+    // Native wipe notifications can precede the InCombat flag clearing. Retain
+    // only read-only permission and require a newly observed idle frame.
+    public void OnDutyWipe(bool allowAutoHintRetry, bool allowScopedMitigationRetry = false)
+    {
+        const string message = "團滅：已停止規劃並清除本場覆寫。";
+        if (allowAutoHintRetry && IsAutoHintEnabled || allowScopedMitigationRetry && IsUcobPldStAutoMitigation)
+            ResetAutoHintPull(message + " 自動提示等待下一場。");
+        else
+            Stop(message);
+    }
+
+    private void ResetAutoHintPull(string reason)
+    {
+        var retained = autoHintContext;
+        var retainedMitigation = scopedMitigation;
+        Stop(reason);
+        autoHintContext = retained;
+        scopedMitigation = retainedMitigation;
+    }
+
     public void Stop(string reason = "規劃已停止。")
     {
         if (IsArmed) Journal.Record(new("session:end", "本次時間軸", 0, InProgress ? Elapsed : null,
             XaiverTimelineJournalState.Cancelled, reason));
         armed = default;
+        autoHintContext = default;
+        autoHintIdleTick = -1;
+        scopedMitigation = scopedMornSeen = scopedGoldenGap = false;
+        scopedGoldenObservationAt = -1;
         started = -1;
         casts.Clear();
         fired.Clear();
@@ -164,6 +219,32 @@ public sealed class XaiverTimelinePlayback
     public void Observe(XaiverTimelineContext context, bool inCombat, long tick, bool isPlayerDead = false,
         bool ucobCutscene = false)
     {
+        if (IsAutoFollowEnabled && !IsArmed)
+        {
+            if (context != autoHintContext || !context.IsValid)
+            {
+                Stop("角色、職業、區域或 PvE 狀態變更，已取消自動提示。");
+                return;
+            }
+            if (isPlayerDead || ucobCutscene)
+            {
+                autoHintIdleTick = -1;
+                return;
+            }
+            if (!inCombat)
+            {
+                autoHintIdleTick = tick;
+                return;
+            }
+            var continuousEdge = autoHintIdleTick >= 0 && tick - autoHintIdleTick is >= 0 and <= AutoHintCombatEdgeMaxMs;
+            autoHintIdleTick = -1;
+            var mitigation = IsUcobPldStAutoMitigation;
+            if (!continuousEdge || !Arm(context, alreadyInCombat: false, useLiveSkills: mitigation)) return;
+            // Restore only the mode lease. Auto hints never get execution; the
+            // scoped mitigation mode has only the parser-validated defensive cue.
+            autoHintContext = context;
+            scopedMitigation = mitigation;
+        }
         if (!IsArmed) return;
         if (!context.IsValid && ucobCutscene && (MayObserveUcobCutscene || MayObserveTeaCutscene || MayObserveFruCutscene ||
             MayObserveDsrCutscene)) context = armed;
@@ -208,7 +289,15 @@ public sealed class XaiverTimelinePlayback
             tick - ucobLastCombat is >= 0 and <= 90_000) &&
             !(MayObserveTeaCutscene && teaLastCombat >= 0 && tick - teaLastCombat is >= 0 and <= 90_000))
         {
-            if (started >= 0) Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
+            if (started >= 0)
+            {
+                if (IsAutoFollowEnabled)
+                {
+                    ResetAutoHintPull("已離開戰鬥：自動提示等待下一場。");
+                    autoHintIdleTick = tick;
+                }
+                else Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
+            }
             return;
         }
         if (started < 0)
@@ -296,7 +385,26 @@ public sealed class XaiverTimelinePlayback
         }
         var observations = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
+        var wasGolden = ucobRaid.Phase == 5;
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
+        long scopedOnset = -1;
+        if (Plan.IsUcobPldStMitigation && ucobRaid.Phase == 5)
+        {
+            var observed = observations.Where(a => a.Oid == XaiverUcobRaidPreview.Bahamut).Take(2).ToArray();
+            var unique = observed.Length == 1 && observed[0].Instance == ucobRaid.GoldenBossInstance &&
+                observed[0].Targetable && !observed[0].Dead && !cutscene;
+            if (!unique || (wasGolden && (scopedGoldenObservationAt < 0 || now - scopedGoldenObservationAt > 500)))
+                scopedGoldenGap = true;
+            scopedGoldenObservationAt = now;
+            if (!scopedMornSeen && unique && observed[0].Cast == XaiverTimelinePlan.UcobPldStMornAfah)
+            {
+                // Consume a positive occurrence even if we're dead, the packet
+                // is late, or the final selected actor will block submission.
+                scopedMornSeen = true;
+                if (wasGolden && !scopedGoldenGap && !playerDead && !observed[0].SuppressHint)
+                    scopedOnset = observed[0].CastOnset;
+            }
+        }
         if (HasObservedBossBindings) RefreshUcobBossBindings(observations, cutscene);
         foreach (var signal in signals)
         {
@@ -305,7 +413,9 @@ public sealed class XaiverTimelinePlayback
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用完整參考軸刻度", signal.Action));
-            TriggerObservedBindings(signal.Action, key, signal.Source);
+            if (!Plan.IsUcobPldStMitigation ||
+                (IsUcobPldStAutoMitigation && scopedOnset >= 0 && signal.Source is { } cast && cast.CastOnset == scopedOnset))
+                TriggerObservedBindings(signal.Action, key, signal.Source);
         }
         Status = playerDead || cutscene ? "絕巴哈實戰觀察：保留階段，暫停個人提示。" : ucobRaid.Phase == 0 ? "絕巴哈實戰觀察：等待雙塔尼亞可選取。" :
             $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";

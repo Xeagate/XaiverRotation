@@ -157,13 +157,32 @@ internal sealed class ActionTimelineWindow : Window
             ImGui.Checkbox("允許這場戰鬥使用時間軸指定的詩人歌長", ref useBardSettings);
         if (!playback.IsArmed && !plan.ReferenceOnly && plan.Preview.Any(c => c.HudVisible.HasValue))
             ImGui.Checkbox("允許本場節點切換戰技懸浮窗", ref useHudSettings);
-        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener && plan.HasLiveSkillNodes)
+        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener && plan.HasLiveSkillNodes && !plan.IsUcobPldStMitigation)
             ImGui.Checkbox("允許本場時間軸送出佇列技能", ref useLiveSkills);
         if (!playback.IsArmed && !plan.ReferenceOnly && plan.HasJobOptionNodes)
             ImGui.Checkbox("允許本場時間軸切換戰技選項", ref useJobOptions);
-        if (playback.IsArmed || Plugin.TimelineExecutor.RetryPending)
+        if (plan.CanAutoFollowHints && !playback.IsArmed && !playback.IsAutoHintEnabled && !Plugin.TimelineExecutor.RetryPending &&
+            ImGui.Button("自動跟隨戰鬥（只提示）"))
         {
-            if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" : "停止執行"))
+            if (playback.EnableAutoHints(XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat]))
+                importStatus = "等待新戰鬥。團滅後會等脫戰，再跟隨下一場；不會替你施放技能。";
+            else
+                importStatus = "請先脫戰，並確認時間軸指定的職業及副本與目前相同。";
+        }
+        if (plan.IsUcobPldStMitigation && !playback.IsArmed && !playback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.RetryPending)
+        {
+            ImGui.TextWrapped("每場只在確認黃金巴哈首個百京火光時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
+            if (ImGui.Button("自動跟隨戰鬥（僅騎士 ST 幕簾）"))
+                importStatus = !Plugin.IsTraining && playback.EnableUcobPldStAutoMitigation(
+                    XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat])
+                    ? "已啟用；等待新戰鬥。團滅後會等待新的脫戰到進戰。"
+                    : "先脫戰，確認目前為騎士、區域為絕巴哈姆特且未開練習模式。";
+        }
+        if (playback.IsArmed || playback.IsAutoFollowEnabled || Plugin.TimelineExecutor.RetryPending)
+        {
+            if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" :
+                playback.IsUcobPldStAutoMitigation ? "取消騎士 ST 自動幕簾" :
+                playback.IsAutoHintEnabled ? "取消自動提示" : "停止執行"))
             {
                 if (plan.ExecutesOpener) rotation.Stop("已停止時間軸起手及自動循環。");
                 Plugin.TimelineExecutor.Reset();

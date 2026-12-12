@@ -89,6 +89,8 @@ XaiverCasterLivePolicyTests.Run();
 XaiverCasterMovementTests.Run();
 XaiverActionTraceTests.Run();
 XaiverTimelinePlanTests.Run();
+XaiverTimelineAutoHintTests.Run();
+XaiverUcobPldStAutoMitigationTests.Run();
 XaiverTimelineRobustnessTests.Run();
 XaiverTimelineDraftTests.Run();
 var ffLink = XaiverFfLogsPublicClient.ParseLink("https://www.fflogs.com/reports/ZX91DgqnkdVahvW7#fight=1&type=casts");
