@@ -32,6 +32,7 @@ internal static class XaiverBatteryPlannerTests
         CheckObservedQueenSchedule(safe, unsafeShort);
         CheckVariableQueenBattery();
         CheckLaterQueenRecordedTimeline();
+        CheckDeferredEarlyQueenRoute();
         CheckLaterQueenRepeatsAfterEightMinuteBurst();
         CheckVariableTransitionSpendTimingMatrix();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
@@ -499,6 +500,64 @@ internal static class XaiverBatteryPlannerTests
                     != c.AutomaticSpend)
                 throw new Exception($"Unexpected next-burst Battery or weave decision for {c.Battery} at {c.Seconds}s.");
         }
+    }
+
+    private static void CheckDeferredEarlyQueenRoute()
+    {
+        // 6→8m fixed action replay, relative to the confirmed 50-Battery transition.
+        // The actual route spent at t=0. In the counterfactual that 50 is retained.
+        // The adjacent two-GCD windows preserve their observed spacing.
+        XaiverQueenForecastSlot[] recorded =
+        [
+            new(6.936f, 2.50f, 20), new(19.522f, 2.50f, 10), new(29.578f, 2.536f, 20),
+            new(32.114f, 2.491f, 20), new(34.605f, 2.50f, 10), new(42.160f, 2.50f, 10),
+            new(47.194f, 2.50f, 20), new(54.715f, 2.50f, 10),
+            new(72.381f, 2.50f, 10), new(79.901f, 2.50f, 10), new(87.503f, 2.50f, 20),
+        ];
+        const float liveWildfire = 93.28f;
+        var nextBurstGains = recorded.Skip(3).Sum(s => s.Gain);
+        var past90Gains = recorded.Skip(6).Sum(s => s.Gain);
+        if (nextBurstGains != 110 || past90Gains != 70 ||
+            nextBurstGains - recorded[^1].Gain != 90 ||
+            !XaiverBatteryPlanner.ShouldDeferEarlyQueenForSlots(4, liveWildfire, 2.5f, recorded, recorded))
+            throw new Exception("Deferred 100 transition must beat a 50/then-partial refill and still reach 100.");
+        var unchangedOrderSpill = nextBurstGains - 100;
+        // A same-order delayed Air Anchor would leave 90. A synthetic legal +10
+        // replacement before the confirmed burst-Q debit can fill exactly 100,
+        // with the +20 starting the new gauge afterward; never claim the log had
+        // a ready combo or a safe post-debit Air Anchor on that original frame.
+        if (unchangedOrderSpill != 10 || nextBurstGains - 20 != 90 || nextBurstGains - 20 + 10 != 100 ||
+            XaiverBatteryPlanner.ShouldDeferEarlyQueenForSlots(4, liveWildfire, 2.5f, recorded, recorded[..^1]) ||
+            XaiverBatteryPlanner.ShouldDeferEarlyQueenForSlots(1, liveWildfire, 2.5f, recorded, recorded))
+            throw new Exception("Do not defer for an unreachable refill, ignore residual spill, or alter the opener.");
+        var shortWeave = (XaiverQueenForecastSlot[])recorded.Clone();
+        shortWeave[2] = shortWeave[2] with { Gcd = 1.5f };
+        if (XaiverBatteryPlanner.ShouldDeferEarlyQueenForSlots(4, liveWildfire, 2.5f, recorded, shortWeave))
+            throw new Exception("Do not prefer a delayed Queen with no full-size legal candidate weave.");
+        var richRoute = (XaiverQueenForecastSlot[])recorded.Clone();
+        richRoute[8] = richRoute[8] with { Gain = 20 };
+        richRoute[9] = richRoute[9] with { Gain = 20 };
+        if (XaiverBatteryPlanner.ShouldDeferEarlyQueenForSlots(4, liveWildfire, 2.5f, richRoute, richRoute))
+            throw new Exception("Do not reject a valid 50 + 80 transition pair that also refills to 100.");
+
+        var schedule = new XaiverQueenSchedule();
+        for (var i = 0; i < 4; i++)
+            schedule.ObserveWildfire(1000 + i * 120_000, 120, verifiedOpener: i == 0);
+        var live = new XaiverBatteryInputs(liveWildfire, 2.5f, 1.8f, 3, 33, 3, true, 0, true, 0, 50, 0);
+        var window = XaiverBurstWindow.Forecast(liveWildfire, 0);
+        var plan = XaiverBatteryPlanner.Forecast(live);
+        if (!XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live, plan, robotAvailable: true) ||
+            XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live, plan, robotAvailable: false) ||
+            XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live with { ChainSawReady = null }, plan, robotAvailable: true))
+            throw new Exception("Live projection must take the better route only with an available Queen and known tools.");
+
+        // Recorded combo started with Split, then Drill instead of Slug.
+        // Only the synthetic path with a preceding Slug can use a 10-Battery
+        // finisher here. Air Anchor cannot simply move behind Queen at 90.
+        var lastAirAnchorSlot = XaiverBurstWindow.Forecast(liveWildfire - recorded[^1].At, 0);
+        if (XaiverBatteryPlanner.PreferExactCombo(lastAirAnchorSlot, 90, comboReady: false) ||
+            !XaiverBatteryPlanner.PreferExactCombo(lastAirAnchorSlot, 90, comboReady: true))
+            throw new Exception("Do not give the fixed trace a combo finisher it did not have.");
     }
 
     private static void CheckVariableQueenBattery()
