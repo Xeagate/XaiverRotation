@@ -1,0 +1,84 @@
+using XaiverRotation.Engine;
+using static XaiverRotation.Engine.XaiverDmuOrderedObservation;
+
+namespace XaiverRotation.SmokeTests;
+
+internal static class XaiverDmuOrderedBombObserverTests
+{
+    private const ulong Local = 7, Boss = 100;
+    private const uint Zone = 1363;
+
+    internal static void Run()
+    {
+        var live = Open(true);
+        Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
+            !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 401, 0x4C33, 2056, 0x462)) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 3, 130, 400, 0x4C36, 2056, 0x462)),
+            "Known P4 source and exact truth dealer/status are required.");
+        for (int i = 0; i < 3; i++)
+            Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, (ulong)(50 + i), 0, 5546,
+                slot: i + 1, token: 2, expiry: 2100)), "Distinct party holders may share their own status-slot token.");
+        Check(live.EvaluateObservedDmuControl(F(1000), []).Kind == XaiverDmuControl.None, "No local receipt, no suppression.");
+        Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 13, 200, Local, 0, 5546, slot: 0, token: 3, expiry: 2100)),
+            "Exact local identity, distinct later gain and valid slot.");
+        Check(live.EvaluateObservedDmuControl(F(1000), []) ==
+            new XaiverDmuControlIntent(XaiverDmuControl.SelectSelf, true, Target: Local),
+            "Real imported/playback route yields Stay suppression, not from caller-injected Bomb.");
+        Check(live.EvaluateObservedDmuControl(F(2200, Local), []).PauseAutomaticActions &&
+            !live.ObserveDmuOrderedEvent(E(PartyBombLost, 14, 2201, Local, 0, 5546, slot: 0, token: 4)),
+            "Expiry alone and a mismatched local status loss cannot resume.");
+        Check(live.ObserveDmuOrderedEvent(E(PartyBombLost, 15, 2202, Local, 0, 5546, slot: 0, token: 3)) &&
+            live.EvaluateObservedDmuControl(F(2202, Local), []).Kind == XaiverDmuControl.RestoreTarget &&
+            live.EvaluateObservedDmuControl(F(2203, Local), []).Kind != XaiverDmuControl.RestoreTarget,
+            "Only verified loss can prompt single restoration.");
+
+        live = Open(true);
+        Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 400, 0x4C36, 2056, 0x462)) &&
+            !live.ObserveDmuOrderedEvent(E(PartyBombGained, 3, 120, Local, 0, 5546, slot: 0, token: 3, expiry: 2100)) &&
+            live.EvaluateObservedDmuControl(F(1000), []) == default, "Same-frame ambiguous truth+gain cannot suppress.");
+
+        live = Open(true);
+        Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 400, 0x4C36, 2056, 0x462)) &&
+            live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 3, 121, Boss, 0x482B, 47892)) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 4, 130, 400, 0x4C36, 2056, 0x461)),
+            "A source-backed completion establishes a new independent truth set.");
+        for (int i = 0; i < 4; i++)
+            Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, i == 0 ? Local : (ulong)(50 + i),
+                0, 5546, slot: i, token: 3, expiry: 2100)), "In-order second-set gains.");
+        Check(live.EvaluateObservedDmuControl(F(1000), []).Kind == XaiverDmuControl.Jump,
+            "Second set may be Move although first set was Stay.");
+        var death = new XaiverTimelineContext(Local, 31, Zone);
+        live.Observe(death, true, 1100, isPlayerDead: true);
+        Check(live.EvaluateObservedDmuControl(F(1100), []) == default, "Death clears actuation.");
+        live.Stop();
+        Check(!live.ObserveDmuOrderedEvent(E(PartyBombLost, 14, 2200, Local, 0, 5546, slot: 0, token: 3)),
+            "No stale event after pull stop.");
+        Check(!Open(false).ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)),
+            "Author field alone cannot enable an unpermitted runtime.");
+    }
+
+    private static XaiverDmuOrderedEvent E(XaiverDmuOrderedObservation kind, long seq, long tick,
+        ulong actor, uint oid, uint row, uint param = 0, int slot = -1, long token = 0, long expiry = 0) =>
+        new(kind, seq, tick, Zone, Local, actor, oid, row, param, slot, token, expiry);
+    private static XaiverDmuMechanicFrame F(long tick, ulong target = Boss) =>
+        new(Zone, Local, false, false, tick, target, true, default, 0, 0, false);
+    private static XaiverTimelinePlayback Open(bool permitted)
+    {
+        var plan = XaiverTimelinePlan.Parse("""
+            {"Meta":{"TerritoryId":1363,"DmuMechanics":{"AccelerationBomb":true}},
+             "Root":{"Type":"action","Actions":[{"Type":"queueaction","JobId":31,"ActionId":2878}]}}
+            """);
+        var live = new XaiverTimelinePlayback();
+        live.Load(plan);
+        var context = new XaiverTimelineContext(Local, 31, Zone);
+        Check(live.Arm(context, false, useLiveSkills: permitted), "Real loader permits timeline author opt-in.");
+        live.Observe(context, true, 100);
+        return live;
+    }
+    private static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception(message);
+    }
+}
