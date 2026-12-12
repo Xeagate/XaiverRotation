@@ -12,6 +12,8 @@ public sealed class XaiverDmuMachinistBurstGate
     private Dictionary<ulong, uint> previousCasts = new(), currentCasts = new();
     private ulong p4Instance, p5Instance;
     private bool p5Targetable, returnQueenSpent;
+    public ulong ObservedP5Instance => p5Instance;
+    public bool IsP5Targetable => p5Targetable;
     public long? P5FirstTargetableAt { get; private set; }
     public XaiverDmuP4Evidence Evidence { get; private set; }
 
