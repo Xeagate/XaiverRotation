@@ -745,7 +745,8 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             UpdateRuntime(now);
-            reaperPreparation.TryPrepare(RotationControlsVisible || actionTimeline.IsOpen || jobCombatOptionsWindow.IsOpen, now);
+            if (!TimelinePlayback.DmuStaySuppressesXaiver)
+                reaperPreparation.TryPrepare(RotationControlsVisible || actionTimeline.IsOpen || jobCombatOptionsWindow.IsOpen, now);
         }
         finally
         {
@@ -859,6 +860,9 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
+            // Keep observation and presentation alive; no opener, authored skill
+            // or normal rotation should reach its sender during a verified Stay.
+            if (TimelinePlayback.DmuStaySuppressesXaiver) return;
             if (TimelineExecutor.RetryPending)
             {
                 if (Configuration.RetryOpenerAfterWipe)
@@ -988,6 +992,13 @@ public sealed class Plugin : IDalamudPlugin
 
     private void UpdateBossModPosition(long now)
     {
+        if (TimelinePlayback.DmuStaySuppressesXaiver)
+        {
+            // Release only the route Xaiver requested; don't change the user's
+            // own BossMod settings or start another automatic movement route.
+            bossModPosition.Offer(null, 0, default, now, "妖星：確認靜止炸彈，暫停 XR 身位移動");
+            return;
+        }
         string? goal = null;
         ulong goalTarget = 0;
         var position = default(System.Numerics.Vector3);
