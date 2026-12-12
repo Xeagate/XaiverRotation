@@ -372,6 +372,14 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.ReassembleNeedsChargeSpace(2, 2, 0, float.NaN))
             throw new Exception("Create Reassemble recharge space when capped or near cap, only with a legal tool slot.");
 
+        // At roughly 30s to actual Wildfire the old 28s threshold paid
+        // all 50 Heat, leaving only the free Hypercharge in the next burst.
+        var beforeRecurring = XaiverBurstWindow.Forecast(30.4f, 0);
+        if (!XaiverMachinistLivePolicy.ShouldBankHeatForDouble(beforeRecurring, 50, 0, 29, true) ||
+            XaiverMachinistLivePolicy.ShouldBankHeatForDouble(beforeRecurring, 50, 0, 40, true) ||
+            XaiverMachinistLivePolicy.ShouldBankHeatForDouble(XaiverBurstWindow.Forecast(35.1f, 0), 50, 0, 29, true))
+            throw new Exception("Protect a paid charge 30s before recurring Wildfire only when the separate free charge is due.");
+
         var building = XaiverBurstWindow.Forecast(25, 0);
         if (!XaiverMachinistLivePolicy.ShouldBankHeatForDouble(building, 55, 0, 22, true) ||
             XaiverMachinistLivePolicy.ShouldBankHeatForDouble(building, 100, 0, 22, true) ||
