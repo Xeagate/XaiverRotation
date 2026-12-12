@@ -32,4 +32,21 @@ internal static class XaiverTimelineOverview
         var kind = on + off > 1 ? "批次" : "戰技選項";
         return $"{kind}｜開 {on}／關 {off}";
     }
+
+    internal static JsonObject NewBehavior(string kind, uint job, uint id = 0, string name = "")
+    {
+        if (XaiverRoleLab.Find(job).Row == 0) throw new System.ArgumentException("請先選擇戰鬥職業。");
+        if (kind == "joboptions")
+            return new JsonObject { ["Type"] = kind, ["JobId"] = job, ["Options"] = new JsonArray() };
+        if (kind is not ("queueaction" or "forceaction" or "enqueueskillgroup" or "queueskill"))
+            throw new System.ArgumentException("未支援的行為。");
+        var skill = XaiverTimelineDraft.NewSkillHint(job, id, name);
+        if (kind == "enqueueskillgroup")
+        {
+            skill["Type"] = "skillhint";
+            return new JsonObject { ["Type"] = kind, ["JobId"] = job, ["Skills"] = new JsonArray(skill) };
+        }
+        skill["Type"] = kind;
+        return skill;
+    }
 }

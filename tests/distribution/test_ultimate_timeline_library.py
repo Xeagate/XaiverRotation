@@ -76,8 +76,12 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         plugin = ROOT / 'src' / 'DalamudPlugin'
         editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
         picker = (plugin / 'XaiverTimelineEditorPanel.SkillPicker.cs').read_text()
-        self.assertIn('PickTimelineSkill(skillJob, 0, "安排技能"', editor)
-        self.assertIn('actions.Add(XaiverTimelineDraft.NewSkillHint(skillJob, planned.Id, planned.Label))', editor)
+        self.assertIn('PickTimelineSkill(job, 0, "安排技能"', editor)
+        self.assertIn('Add(XaiverTimelineOverview.NewBehavior(pendingBehavior, job, planned.Id, planned.Label))', editor)
+        self.assertIn('actions.Add(row)', editor)
+        for label in ("批量設定戰技懸浮窗", "加入技能佇列", "加入技能組（只提示）", "強制使用技能"):
+            self.assertIn(f'ImGui.Selectable("{label}")', editor)
+        self.assertIn("XaiverTimelineDraft.NewSkillHint(job, id, name)", (plugin / 'XaiverTimelineOverview.cs').read_text())
         self.assertIn('XaiverUltimateTimelines.DutyLevel(territory)', picker)
         self.assertIn('row.ClassJobLevel <= level', picker)
         self.assertIn('XaiverSkillPanel.GetSkills(role)', picker)
