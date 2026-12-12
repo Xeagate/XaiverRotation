@@ -179,14 +179,15 @@ internal static class XaiverTimelineObservation
         dsrActors.Clear();
         foreach (var obj in Plugin.ObjectTable)
         {
-            if (obj is not IBattleNpc { GameObjectId: not 0, IsCasting: true, IsDead: false } npc ||
+            if (obj is not IBattleNpc { GameObjectId: not 0 } npc ||
                 !XaiverDsrRaidPreview.ObservesActor(npc.BaseId) ||
                 (npc.StatusFlags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
                 continue;
-            var castTime = npc.CurrentCastTime;
-            if (!float.IsFinite(castTime) || castTime is < 0 or > 60) continue;
-            dsrActors.Add(new(npc.GameObjectId, npc.BaseId, false, npc.CastActionId,
-                playback.Elapsed - (long)(castTime * 1000)));
+            var castTime = npc.IsCasting && !npc.IsDead ? npc.CurrentCastTime : -1;
+            var observed = float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            dsrActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsDead, observed ? npc.CastActionId : 0,
+                observed ? playback.Elapsed - (long)(castTime * 1000) : -1,
+                Targetable: npc.IsTargetable, NativeSnapshot: true));
         }
         playback.ObserveDsrRaid(dsrActors);
     }

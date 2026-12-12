@@ -45,5 +45,34 @@ internal static class XaiverDsrRescueEvidenceTests
         Stage(XaiverDsrRescueStage.RewindFailed, "explicit checkpoint return wins over conflicting positive samples");
         probe.Observe(2, 13, [new(31, ThordanP5, true, false)]);
         Stage(XaiverDsrRescueStage.RewindFailed, "failed pull never releases");
+        NativeSource();
+    }
+
+    private static void NativeSource()
+    {
+        const uint left = XaiverDsrRaidPreview.LeftEye, right = XaiverDsrRaidPreview.RightEye;
+        static XaiverDsrActor Sample(ulong id, uint oid, bool dead, bool targetable = false, uint cast = 0, long onset = -1)
+            => new(id, oid, dead, cast, onset, Targetable: targetable, NativeSnapshot: true);
+        var observer = new XaiverDsrRaidPreview();
+        observer.Reset();
+        observer.Observe(100, [Sample(10, left, false), Sample(11, right, false), Sample(12, 0x3147, false)], false);
+        observer.Observe(200, [Sample(10, left, true), Sample(11, right, true)], false);
+        observer.Observe(300, [Sample(60, Spear, true), Sample(70, ThordanP5, false, true)], false);
+        if (observer.CurrentAttackableBoss is not null) throw new Exception("DSR disappearance cannot prove all three terminal.");
+        observer.Observe(400, [Sample(12, 0x3147, true), Sample(60, Spear, false, true)], false);
+        observer.Observe(500, [Sample(61, Spear, true), Sample(70, ThordanP5, false, true)], false);
+        if (observer.CurrentAttackableBoss is not null) throw new Exception("DSR wrong spear does not unlock P5.");
+        observer.Observe(600, [Sample(60, Spear, true), Sample(70, ThordanP5, false)], false);
+        if (observer.CurrentAttackableBoss is not null) throw new Exception("DSR P5 still untargetable.");
+        var verified = observer.Observe(700, [Sample(70, ThordanP5, false, true, 27526, 690)], false).Single();
+        if (verified.ExecutableBossCast is not { Boss.Phase: 5, Boss.Instance: 70, Cast: 27526, CastOnset: 690 })
+            throw new Exception("DSR missing positive scoped P5 evidence.");
+        observer.Observe(800, [Sample(70, ThordanP5, false, true), Sample(90, XaiverDsrRaidPreview.NidhoggP6, false, true)], false);
+        observer.Observe(900, [Sample(70, ThordanP5, false, true)], false);
+        if (observer.CurrentAttackableBoss is not null)
+            throw new Exception("DSR P6 arrival permanently closes former P5 execution window.");
+        observer.Reset();
+        observer.Observe(100, [Sample(70, ThordanP5, false, true)], false);
+        if (observer.CurrentAttackableBoss is not null) throw new Exception("DSR late phase cannot open next pull.");
     }
 }
