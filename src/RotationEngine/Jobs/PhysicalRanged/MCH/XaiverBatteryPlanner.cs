@@ -473,7 +473,14 @@ public static class XaiverBatteryPlanner
         }
 
         if (schedule.Cycle == 1) return CanUseFirstTransitionQueen(schedule, window, battery, plan);
-        if (schedule.OffWindowSpends >= 2 || !LiveOffWindowQueen(window, battery, plan)) return false;
+        if (schedule.OffWindowSpends >= 2) return false;
+        // At a measured overcap, a later transition may use the last real pre-burst weave,
+        // even when the usual two-GCD setup deadline cannot be met. Keep the fallback
+        // out of Preparing and do not count a producer after this weave cutoff.
+        if (window.SecondsToWindow is >= 36 and <= 100 && plan.HasForecast &&
+            ShouldSpendBeforeOverflow(battery, plan) && plan.RebuildBeforeBurstWeave == 100)
+            return true;
+        if (!LiveOffWindowQueen(window, battery, plan)) return false;
         int target = StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends, window);
         if (target != 0 && battery == target) return true;
 

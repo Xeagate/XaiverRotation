@@ -18,7 +18,9 @@ class MachinistQueenWindow(unittest.TestCase):
     def test_queen_precedes_short_charge_only_inside_the_same_legal_budget(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
         start = text.index("var legalWeave = XaiverWeaveBudget.CanWeave")
-        queen = text.index("legalWeave && queenFirst", start)
+        gate = text.index("QueenOwnsInitialWeave(legalWeave, openQueen,", start)
+        queen = text.index("if ((queenFirst &&", gate)
+        self.assertIn("TryDeployRobot(", text[queen:text.index("TryWeave(", queen)])
         charge = text.index("TryBestDamageCharge(", queen)
         used = text.index("weavesUsed++;", charge)
         self.assertLess(queen, charge)
@@ -29,7 +31,8 @@ class MachinistQueenWindow(unittest.TestCase):
     def test_opener_keeps_native_confirmation_in_the_live_path(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
         slots = text.index("var legalWeave = XaiverWeaveBudget.CanWeave")
-        self.assertLess(text.index("openQueen ||", slots), text.index("TryWeave(", slots))
+        self.assertLess(text.index("QueenOwnsInitialWeave(legalWeave, openQueen,", slots),
+                        text.index("TryWeave(", slots))
         gcd = text.index("if (TryOpeningTool(manager, level, now))")
         full_metal = text.index("CanUseFullMetal(level, fullMetalNow", gcd)
         self.assertIn("var fullMetalNow = fullMetalReady && !reassembled && !waitForWildfireConfirmation", text)
@@ -91,9 +94,14 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertIn("queenSchedule = default;", text)
         self.assertIn("queenSchedule.ObserveWildfire(now, wildfireRecast", text)
 
-    def test_recurring_wildfire_precedes_only_nonurgent_weaves_in_its_eligible_slot(self):
+    def test_recurring_wildfire_keeps_its_reserved_legal_weave(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
-        self.assertIn("!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan) && !rescueCappedQueen", text)
+        policy = (Path(__file__).parents[2] / "src/RotationEngine/Jobs/PhysicalRanged/MCH/XaiverMachinistLivePolicy.cs").read_text()
+        gate = text.split("var queenFirst =", 1)[1].split(";", 1)[0]
+        self.assertIn("QueenOwnsInitialWeave(legalWeave, openQueen,", gate)
+        self.assertIn("IsLiveQueenPriority(robotWindow, gauge.Battery, opening), reserveReadyWildfire)", gate)
+        self.assertIn("legalWeave && (openerQueen || livePriority && !readyWildfireReserved)",
+                      policy.split("public static bool QueenOwnsInitialWeave", 1)[1].split(";", 1)[0])
         self.assertIn("TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.NativeNotReady", text)
         weave = text.split("private unsafe bool TryWeave(", 1)[1]
         self.assertLess(weave.index("if (recurringWindow && decision == XaiverMachinistBurstDecision.ApplyWildfire)"),

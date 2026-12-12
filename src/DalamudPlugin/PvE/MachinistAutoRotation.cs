@@ -441,8 +441,7 @@ internal sealed class MachinistAutoRotation : IRotation
             XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(robotWindow, gauge.Battery, imminentQueenOvercap,
                 queenReadyHeldAt > 0 ? now - queenReadyHeldAt : 0);
         holdQueenForRaidBuff = level >= 80 && !opening && repeatingBurst && !UseAreaTools && !rescueCappedQueen &&
-            XaiverMachinistLivePolicy.HoldRecurringQueen(robotWindow, observedRaidBuffInPull, partyBuffSeconds,
-                imminentQueenOvercap);
+            XaiverMachinistLivePolicy.HoldRecurringQueen(robotWindow, observedRaidBuffInPull, partyBuffSeconds, gauge.Battery);
         BurstStatus = wildfire.Phase switch
         {
             XaiverBurstPhase.Active => $"野火剩 {wildfire.ActiveSeconds:F1} 秒",
@@ -518,9 +517,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 wildfire.Phase == XaiverBurstPhase.Ready && now >= wildfirePendingUntil &&
                 (freeHypercharge || gauge.Heat >= 50) &&
                 GetReadyAction(manager, "Wildfire", "Wildfire", targetId, false) != 0;
-            var queenFirst = level >= 80 && (openQueen ||
-                IsLiveQueenPriority(robotWindow, gauge.Battery, opening) &&
-                (!reserveReadyWildfire || XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan) && !rescueCappedQueen && !confirmedFullQueenWindow));
+            var queenFirst = level >= 80 && XaiverMachinistLivePolicy.QueenOwnsInitialWeave(legalWeave, openQueen,
+                IsLiveQueenPriority(robotWindow, gauge.Battery, opening), reserveReadyWildfire);
             var overheatCheck = XaiverWeaveCheck.InvalidTiming;
             if (legalWeave && !actualOverheatShot && XaiverJobUtilityWeave.Find(manager, player, target) is { } utility)
             {
@@ -542,7 +540,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 return;
             }
             var damageChargeAllowed = !legalWeave && actualOverheatShot;
-            if ((legalWeave && queenFirst &&
+            if ((queenFirst &&
                     TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow)) ||
                 (legalWeave && TryWeave(manager, player.GameObjectId, gauge, level, remaining, now, wildfireRemaining, freeHypercharge,
                     fullMetalReady && !waitForWildfireEnd, fullMetalSeconds, gcdSeconds, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,

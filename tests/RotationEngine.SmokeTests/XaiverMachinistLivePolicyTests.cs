@@ -407,21 +407,35 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(missedBurst, 100, false, 9000) ||
             XaiverMachinistLivePolicy.ReleaseCappedQueenAfterStall(saveForNext, 100, true, 9000))
             throw new Exception("A capped gauge can recover after a missed window, but not just before the next burst.");
-        if (!XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, false) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, false) ||
-            !XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, true) ||
-            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), true, 0, false) ||
-            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(119, 9), true, 0, true) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(118, 8), true, 15, true) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(116, 6), true, 0, true) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(119, 9), false, 0, true) ||
-            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, true) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 15, true) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), false, 0, false) ||
-            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, false) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 6), true, 0, false) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, false))
+        if (!XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 18, 100) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(aboutToBurst, true, 0, 100) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), true, 0, 100) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(119, 9), true, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(118, 8), true, 15, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(116, 6), true, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(119, 9), false, 0, 100) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 15, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), false, 0, 100) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 7), true, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 6), true, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 9), false, 0, 100))
             throw new Exception("Queen must hold through observed-party setup and initial Wildfire even at overflow, then release for real buffs or bounded fallback.");
+        if (XaiverMachinistLivePolicy.QueenOwnsInitialWeave(true, false, true, true) ||
+            !XaiverMachinistLivePolicy.QueenOwnsInitialWeave(true, false, true, false) ||
+            !XaiverMachinistLivePolicy.QueenOwnsInitialWeave(true, true, false, true) ||
+            XaiverMachinistLivePolicy.QueenOwnsInitialWeave(false, true, true, false) ||
+            XaiverMachinistLivePolicy.QueenOwnsInitialWeave(false, false, true, false))
+            throw new Exception("A legal weave is mandatory, and ready Wildfire owns the initial recurring slot.");
+        var observedEarlyQueen = XaiverBurstWindow.Forecast(6.792f, 0);
+        var soloSetup = XaiverBurstWindow.Forecast(5.25f, 0);
+        if (!XaiverMachinistLivePolicy.HoldRecurringQueen(observedEarlyQueen, false, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(soloSetup, false, 0, 100) ||
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(soloSetup, false, 0, 90) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(observedEarlyQueen, true, 15, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(missedBurst, false, 0, 100))
+            throw new Exception("Only an actual party buff may bypass the solo startup window; missed-window recovery remains unblocked.");
         var preBurstWithoutHeat = XaiverBurstWindow.Forecast(8, 0);
         var readyWithoutHeat = XaiverBurstWindow.Forecast(0, 0);
         // Legacy safety allowed both while no Heat/proc pair was possible, or the recast exceeded five seconds.
