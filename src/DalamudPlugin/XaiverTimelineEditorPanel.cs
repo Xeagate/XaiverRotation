@@ -1077,9 +1077,9 @@ internal sealed partial class XaiverTimelineEditorPanel
                 {
                     if (skills.Count < 50 && PickTimelineSkill(skillJob, 0, "加入技能提示", "選擇下一個提示") is { } next)
                     {
-                        var hint = XaiverTimelineDraft.NewSkillHint(skillJob, next.Id, next.Label);
-                        hint["Type"] = "skillhint";
-                        skills.Add(hint);
+                        var addedHint = XaiverTimelineDraft.NewSkillHint(skillJob, next.Id, next.Label);
+                        addedHint["Type"] = "skillhint";
+                        skills.Add(addedHint);
                         Changed();
                     }
                     DrawRows(skills, "技能提示", 50, () => new JsonObject { ["ActionId"] = 0 },
@@ -1427,7 +1427,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
         "skillhint" => "職業技能提示", "hudvisible" => "既有視窗開關（相容）", "joboptions" => "戰技選項（單一／批次）",
         "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
-        "queueaction" => "加入技能佇列", "forceaction" => "強制使用技能",
+        "queueaction" => "加入佇列", "forceaction" => "強制使用",
         "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組（只提示）", "bardsongduration" => "詩人歌長",
         _ => kind,
     };
