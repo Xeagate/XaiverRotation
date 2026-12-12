@@ -17,13 +17,13 @@ public sealed class XaiverDmuMachinistMedicinePolicy
 {
     public int ConfirmedUses { get; private set; }
     public ulong? PendingRequest { get; private set; }
-    private ulong lastReceipt;
+    private ulong lastReceipt, lastRequest;
 
     public void ResetForConfirmedPullBoundary()
     {
         ConfirmedUses = 0;
         PendingRequest = null;
-        lastReceipt = 0;
+        lastReceipt = lastRequest = 0;
     }
 
     public XaiverDmuMedicineDecision Evaluate(in XaiverDmuMedicineFrame frame)
@@ -49,7 +49,8 @@ public sealed class XaiverDmuMachinistMedicinePolicy
     // cooldown readiness, or a local death; none proves that an accepted item failed.
     public bool RecordNativeAcceptance(in XaiverDmuMedicineFrame frame, ulong request)
     {
-        if (request == 0 || Evaluate(frame) != XaiverDmuMedicineDecision.Submit) return false;
+        if (request <= lastRequest || Evaluate(frame) != XaiverDmuMedicineDecision.Submit) return false;
+        lastRequest = request;
         PendingRequest = request;
         return true;
     }
