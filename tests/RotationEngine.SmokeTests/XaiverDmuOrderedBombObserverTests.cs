@@ -23,16 +23,26 @@ internal static class XaiverDmuOrderedBombObserverTests
             "No local receipt, no suppression; cannot inject a gain earlier than an evaluated frame.");
         Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 13, 200, Local, 0, 5546, slot: 0, token: 3, expiry: 2100)),
             "Exact local identity, distinct later gain and valid slot.");
+        live.Process();
+        Check(live.NextLiveSkill() is not null, "The authorized authored action is queued before Stay.");
+        var ownScope = new XaiverTimelineContext(Local, 31, Zone);
+        live.UpdateDmuStaySuppression(ownScope, 1000);
+        Check(live.DmuStaySuppressesXaiver && live.NextLiveSkill() is null,
+            "Shared dispatch pauses and removes pending authored actions without ending the session.");
         Check(live.EvaluateObservedDmuControl(F(1000), []) ==
             new XaiverDmuControlIntent(XaiverDmuControl.SelectSelf, true, Target: Local),
             "Real imported/playback route yields Stay suppression, not from caller-injected Bomb.");
-        Check(live.EvaluateObservedDmuControl(F(2200, Local), []).PauseAutomaticActions &&
+        live.UpdateDmuStaySuppression(ownScope, 2200);
+        Check(live.DmuStaySuppressesXaiver && live.EvaluateObservedDmuControl(F(2200, Local), []).PauseAutomaticActions &&
             !live.ObserveDmuOrderedEvent(E(PartyBombLost, 14, 2201, Local, 0, 5546, slot: 0, token: 4)),
             "Expiry alone and a mismatched local status loss cannot resume.");
         Check(live.ObserveDmuOrderedEvent(E(PartyBombLost, 15, 2202, Local, 0, 5546, slot: 0, token: 3)) &&
             live.EvaluateObservedDmuControl(F(2202, Local), []).Kind == XaiverDmuControl.RestoreTarget &&
             live.EvaluateObservedDmuControl(F(2203, Local), []).Kind != XaiverDmuControl.RestoreTarget,
             "Only verified loss can prompt single restoration.");
+        live.UpdateDmuStaySuppression(ownScope, 2203);
+        Check(!live.DmuStaySuppressesXaiver && live.InProgress && live.NextLiveSkill() is null,
+            "Resolution reopens dispatch; canceled actions do not replay.");
 
         live = Open(true);
         Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
@@ -49,6 +59,8 @@ internal static class XaiverDmuOrderedBombObserverTests
         for (int i = 0; i < 4; i++)
             Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, i == 0 ? Local : (ulong)(50 + i),
                 0, 5546, slot: i, token: 3, expiry: 2100)), "In-order second-set gains.");
+        live.UpdateDmuStaySuppression(ownScope, 1000);
+        Check(!live.DmuStaySuppressesXaiver, "Shared Stay guard does not consume Move.");
         Check(live.EvaluateObservedDmuControl(F(1000), []).Kind == XaiverDmuControl.Jump,
             "Second set may be Move although first set was Stay.");
         var death = new XaiverTimelineContext(Local, 31, Zone);
