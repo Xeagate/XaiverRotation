@@ -27,6 +27,31 @@ class DmuMachinistBurstBinding(unittest.TestCase):
                         live.index("if (!Submit(player"))
         self.assertIn("step => !DmuBlocksOpener", executor)
 
+    def test_read_only_traces_follow_observation_and_accepted_submission(self):
+        repo = self.ROOT
+        rotation = (repo / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        observation = (repo / "src/DalamudPlugin/XaiverDmuBurstObservation.cs").read_text()
+        self.assertLess(rotation.index("ReadOwnStatus(target, player.EntityId, WildfireStatus)"),
+                        rotation.index("XaiverDmuBurstObservation.ObserveOwnWildfire"))
+        medicine = rotation.split("private unsafe bool TryBurstMedicine", 1)[1].split("private unsafe", 1)[0]
+        self.assertLess(medicine.index("manager->UseAction"), medicine.index("RecordNativeAcceptance"))
+        self.assertNotIn("UseAction", observation)
+        self.assertNotIn("XaiverDmuMachinistMedicinePolicy", rotation)
+        self.assertNotIn("WildfireDamage", observation)
+        self.assertNotIn("MedicatedApplied", observation)
+
+    def test_p2_observer_supplies_identity_health_and_targetability_to_shared_gate(self):
+        observation = (self.ROOT / "src/DalamudPlugin/XaiverDmuBurstObservation.cs").read_text()
+        gate = (self.ROOT / "src/RotationEngine/PvE/XaiverDmuMachinistBurstGate.cs").read_text()
+        self.assertIn("0x4C32 or 0x4C34 or 0x4C35", observation)
+        self.assertIn("npc.GameObjectId, npc.BaseId, npc.IsTargetable, defeated, cast, npc.CurrentHp, npc.MaxHp, npc.IsDead", observation)
+        self.assertIn("Gate.Observe(territory, CollectionsMarshal.AsSpan(Actors), now)", observation)
+        self.assertIn("ObserveP2ToP3(actors);", gate)
+        self.assertIn("ObserveP1ToP2(actors);", gate)
+        self.assertIn("ObserveP3ToP4(actors);", gate)
+        self.assertIn("Gate.TracksP1Actor(npc.GameObjectId)", observation)
+        self.assertIn("(HoldingP1ToP2 || HoldingP2ToP3 || HoldingP3ToP4 || Evidence", gate)
+
 
 if __name__ == "__main__":
     unittest.main()

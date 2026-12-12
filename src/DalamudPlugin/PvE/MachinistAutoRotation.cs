@@ -262,6 +262,8 @@ internal sealed class MachinistAutoRotation : IRotation
         if (excavatorRemaining > 0) chainSawPendingUntil = 0;
         else excavatorPendingUntil = 0;
         var wildfireRemaining = ReadOwnStatus(target, player.EntityId, WildfireStatus);
+        if (!Plugin.IsTeachingProbe)
+            XaiverDmuBurstObservation.ObserveOwnWildfire(now, target.GameObjectId, wildfireRemaining);
         wildfireObservedUntil = wildfireRemaining is > 0 and <= 15
             ? now + (long)(wildfireRemaining * 1000) : 0;
         var wildfireRecast = UseAreaTools || level < 45 ? null : ReadEnabledRecast(manager, "Wildfire");
@@ -1031,6 +1033,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 return false;
             nextMedicineAttempt = now + 5000;
             Plugin.Trace.Accepted(row, label, now, isItem: true);
+            XaiverDmuBurstObservation.RecordNativeAcceptance(now, medicine: true, target);
             Status = $"已送出：{label}。";
             return true;
         }
@@ -1449,6 +1452,8 @@ internal sealed class MachinistAutoRotation : IRotation
             return false;
         }
         XaiverLiveDiagnostics.SubmissionResult(true, action);
+        if (action == 2878)
+            XaiverDmuBurstObservation.RecordNativeAcceptance(Environment.TickCount64, medicine: false, target);
         Plugin.Trace.Accepted(action, label, Environment.TickCount64);
         Status = $"已送出：{UiZhTw.Label(label)}。";
         nextAttempt = Environment.TickCount64 + XaiverActionCadence.AcceptedScanMilliseconds;
