@@ -19,6 +19,7 @@ internal static class XaiverJobTimelineRowsTests
 
     public static void Run()
     {
+        CheckBehaviorPicker();
         var options = new JsonArray();
         var optionAction = new JsonObject { ["Type"] = "joboptions", ["Options"] = options };
         for (int i = 0; i < 10; i++) options.Add(new JsonObject { ["Key"] = $"option{i}", ["Enabled"] = i < 6 });
@@ -134,5 +135,83 @@ internal static class XaiverJobTimelineRowsTests
             Cue:{ Job:19, ActionId:9, LiveSkill:true } }, "binding gate lost");
         Reject(() => XaiverJobTimelineRows.Edit(observed, 0, 19, 733, 9, "PLD", 9897, Catalog));
         Console.WriteLine("21 jobs x 3 modes: 63 edit/save/import/playback checks; trigger and observed gate checks passed.");
+    }
+
+    private static void CheckBehaviorPicker()
+    {
+        static XaiverTimelinePlan RoundTrip(uint job, JsonArray actions, bool cast = false)
+        {
+            var d = XaiverTimelineDraft.NewPtl();
+            d.Root["Meta"]!["JobId"] = job;
+            d.Root["Meta"]!["TerritoryId"] = 733;
+            var e = d.Root["Entries"]![0]!;
+            e["EntryGroup"]!["Actions"] = actions;
+            if (cast)
+            {
+                var anchor = XaiverTimelineDraft.NewAnchor("fixture cast", 5, "CastStart");
+                anchor["Sync"]!["ActionId"] = 9897;
+                anchor["Sync"]!["NpcNameId"] = 77; // synthetic identity for this test
+                anchor["Sync"]!["WindowAfter"] = 2;
+                d.Root["Anchors"]!.AsArray().Insert(1, anchor);
+                e["StartAnchorGuid"] = anchor["Guid"]!.DeepClone();
+                e["Offset"] = .5;
+            }
+            d.Validate();
+            var path = Path.Combine(Path.GetTempPath(), $"xaiver-behaviors-{Guid.NewGuid():N}.json");
+            XaiverTimelineEditorData.WriteNewDraftFile(path, d.ToJson());
+            try { return XaiverTimelineDraft.Open(XaiverTimelineEditorData.ReadTimelineFile(path).Item1).Validate(); }
+            finally { File.Delete(path); }
+        }
+
+        var ctx = new XaiverTimelineContext(9, 19, 733);
+        var playback = new XaiverTimelinePlayback();
+        var group = XaiverTimelineOverview.NewBehavior("enqueueskillgroup", 19, 7531, "A");
+        group["Skills"]!.AsArray().Add(XaiverTimelineOverview.NewBehavior("queueskill", 19, 9, "B"));
+        var hints = RoundTrip(19, new JsonArray(group));
+        Assert(!hints.HasLiveSkillNodes && hints.Preview.Select(x => x.ActionId).SequenceEqual(new uint[] { 7531, 9 }),
+            "group order / hints");
+        playback.Load(hints);
+        Assert(playback.Arm(ctx, false, useLiveSkills: true), "group arm");
+        playback.Observe(ctx, true, 1000); playback.Process();
+        Assert(playback.NextLiveSkill() == null, "old groups must remain inert");
+
+        var batch = XaiverTimelineOverview.NewBehavior("joboptions", 31);
+        batch["Options"] = new JsonArray(
+            new JsonObject { ["Key"] = "skill:2878", ["Enabled"] = true },
+            new JsonObject { ["Key"] = "skill:17209", ["Enabled"] = false });
+        var overrides = RoundTrip(31, new JsonArray(batch));
+        foreach (var granted in new[] { false, true })
+        {
+            playback.Load(overrides);
+            var mch = new XaiverTimelineContext(9, 31, 733);
+            Assert(!playback.Arm(ctx, false, useJobOptions: true) && playback.Arm(mch, false, useJobOptions: granted), "batch scope");
+            playback.Observe(mch, true, 1000); playback.Process();
+            Assert(playback.JobOptionsFor(19).Count == 0 && playback.JobOptionsFor(31).Count == (granted ? 2 : 0), "batch grant");
+            if (granted) Assert(playback.JobOptionsFor(31)[0].Enabled && !playback.JobOptionsFor(31)[1].Enabled, "override values");
+        }
+
+        foreach (var kind in new[] { "queueaction", "forceaction" })
+        foreach (var granted in new[] { false, true })
+        {
+            var plan = RoundTrip(19, new JsonArray(XaiverTimelineOverview.NewBehavior(kind, 19, 7531, "Rampart")), true);
+            playback.Load(plan);
+            Assert(playback.Arm(ctx, false, useLiveSkills: granted), "cast arm");
+            playback.Observe(ctx, true, 1000);
+            playback.Observe(ctx, true, 6000);
+            playback.RecordCast(9897, 6000, 11, 78, false);
+            playback.Observe(ctx, true, 6600); playback.Process();
+            Assert(playback.NextLiveSkill() == null, "nominal or wrong NPC");
+            playback.RecordCast(9897, 6600, 11, 77, false);
+            playback.Observe(ctx, true, 7099); playback.Process();
+            Assert(playback.NextLiveSkill() == null, "offset early");
+            playback.Observe(ctx, true, 7100); playback.Process();
+            var cue = playback.NextLiveSkill();
+            Assert(!granted ? cue == null : cue is { ActionId: 7531, At: 6100 } &&
+                cue.Value.SkillMode == (kind == "queueaction" ? XaiverTimelineSkillMode.Queue : XaiverTimelineSkillMode.Force), "cast dispatch");
+            Assert(XaiverWeaveBudget.CanWeave(0, 1.8f, false) && !XaiverWeaveBudget.CanWeave(2, .1f, false), "weave budget");
+            playback.Observe(ctx, true, 10101); playback.Process();
+            Assert(playback.NextLiveSkill() == null, "stale action");
+        }
+        Console.WriteLine("Behavior picker: hint group order, job override grant, cast+offset queue/force, expiration passed.");
     }
 }
