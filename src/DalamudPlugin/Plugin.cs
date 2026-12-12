@@ -1203,6 +1203,8 @@ public sealed class Plugin : IDalamudPlugin
                 StartRotation(automatic: true);
                 break;
             case "stop":
+                if (TimelinePlayback.IsAutoFollowEnabled)
+                    TimelinePlayback.Stop("已手動停止時間軸自動跟隨。");
                 autoRotation.Stop();
                 break;
             case "burst on":
