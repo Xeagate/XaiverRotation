@@ -51,6 +51,14 @@ internal static class XaiverLateUltimateProtectedBindingTests
         if (f.NextLiveSkill().HasValue)
             throw new Exception("FRU boss reappearance cannot replay prior-window skills.");
 
+        var gap = Bound(fc, XaiverTimelinePlan.FruRaidPreviewSource(), burn);
+        gap.Observe(fc, true, 2000);
+        gap.ObserveFruRaid([new(100, fru, true, false, burn, 0)], false);
+        if (!gap.NextLiveSkill().HasValue) throw new Exception("Expected before observation gap.");
+        gap.Observe(fc, true, 2600);
+        gap.ObserveFruRaid([new(100, fru, true, false, burn, 0)], false);
+        if (gap.NextLiveSkill().HasValue) throw new Exception("Fresh object after an unobserved gap cannot rescue a timed-out ticket.");
+
         try
         {
             Bound(tc, XaiverTimelinePlan.TopRaidPreviewSource(), 31624);

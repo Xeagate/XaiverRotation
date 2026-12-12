@@ -477,7 +477,8 @@ public sealed class XaiverTimelinePlayback
         }
         if (observedBindingBoss.Usable && (bindingAttackWindow != boss.AttackWindow ||
             observedBindingPhase != boss.Phase || observedBindingBoss.Instance != boss.Instance ||
-            observedBindingBoss.BaseId != boss.BaseId))
+            observedBindingBoss.BaseId != boss.BaseId ||
+            now - observedBindingSampleAt > XaiverRaidBindingExecutionPolicy.MaxSnapshotAgeMs))
             InvalidateObservedBossBindings();
 
         observedBindingPhase = boss.Phase;
