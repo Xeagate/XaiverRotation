@@ -10,6 +10,7 @@ internal static class XaiverUltimateTimelinesTests
         TestTeaRaidObserver();
         TestDsrCastObserver();
         TestObservedRaidIsolationAcrossVariants();
+        TestEarlyUltimateBindings();
         var raids = XaiverUltimateTimelines.Encounters;
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
         if (!raids.Select(x => x.Territory).SequenceEqual(expected))
@@ -560,4 +561,124 @@ internal static class XaiverUltimateTimelinesTests
                 throw new Exception($"Observed raid {territory} exposed unsupported nominal cues/actions.");
         }
     }
+
+    // Simulated object-table evidence, not a claim of an in-duty or FFLogs targetability capture.
+    private static void TestEarlyUltimateBindings()
+    {
+        static XaiverTimelinePlayback Bound(string source, XaiverTimelineContext ctx, uint verifiedCast)
+        {
+            var json = JsonNode.Parse(source)!.AsObject();
+            json["xaiverRaidBindings"] = new JsonArray(new JsonObject
+            {
+                ["TriggerActionId"] = JsonValue.Create(verifiedCast),
+                ["Action"] = new JsonObject
+                {
+                    ["Type"] = "queueaction",
+                    ["JobId"] = 31,
+                    ["ActionId"] = 2878,
+                },
+            });
+            var plan = XaiverTimelinePlan.Parse(json.ToJsonString());
+            var playback = new XaiverTimelinePlayback();
+            playback.Load(plan);
+            if (!plan.HasLiveSkillNodes || !playback.Arm(ctx, false, useLiveSkills: true))
+                throw new Exception("Fixture must use an explicitly authorized raid binding.");
+            return playback;
+        }
+
+        static void Check(bool ok, string detail)
+        {
+            if (!ok) throw new Exception("Early Ultimate observed binding: " + detail);
+        }
+
+        {
+            var ctx = new XaiverTimelineContext(1, 31, XaiverUcobRaidPreview.Territory);
+            var pb = Bound(XaiverTimelinePlan.UcobRaidPreviewSource(), ctx, 9964);
+            const uint twin = XaiverUcobRaidPreview.Twintania, nael = XaiverUcobRaidPreview.Nael, baha = XaiverUcobRaidPreview.Bahamut;
+            void Frame(long tick, XaiverUcobActor[] actors)
+            {
+                pb.Observe(ctx, true, 10_000 + tick);
+                pb.ObserveUcobRaid(actors, false, false);
+                pb.Process();
+            }
+            Frame(0, [new(11, twin, true, false, 0, -1)]);
+            Frame(500, [new(12, nael, true, false, 0, -1)]);
+            Frame(900, [new(13, baha, true, false, 9959, 900)]);
+            Frame(1500, [new(11, twin, true, false, 0, -1), new(12, nael, true, false, 0, -1)]);
+            Frame(2000, [new(11, twin, false, true, 0, -1), new(14, baha, true, false, 9964, 2000)]);
+            Check(!pb.NextLiveSkill().HasValue, "UCoB: one dead add plus a different Bahamut does not authorize P5");
+            Frame(2500, [new(12, nael, false, true, 0, -1), new(13, baha, false, false, 9964, 2500)]);
+            Check(!pb.NextLiveSkill().HasValue, "UCoB: correct Golden cast but still not selectable");
+            Frame(3500, [new(13, baha, true, false, 9964, 3500)]);
+            Check(pb.NextLiveSkill()?.ActionId == 2878, "UCoB: matching targetable Golden cast queues a binding");
+            pb.Stop("團滅");
+            Check(!pb.NextLiveSkill().HasValue, "UCoB: wipe discards queued action");
+            Check(pb.Arm(ctx, false, useLiveSkills: true), "UCoB: rearm after wipe");
+            Frame(0, [new(13, baha, true, false, 9964, 0)]);
+            Check(!pb.NextLiveSkill().HasValue, "UCoB: old phase actor cannot reopen P5 in a new pull");
+        }
+
+        {
+            var ctx = new XaiverTimelineContext(1, 31, XaiverUwuRaidPreview.Territory);
+            var pb = Bound(XaiverTimelinePlan.UwuRaidPreviewSource(), ctx, 11143);
+            const uint garuda = XaiverUwuRaidPreview.Garuda, ifrit = XaiverUwuRaidPreview.Ifrit,
+                titan = XaiverUwuRaidPreview.Titan, ultima = XaiverUwuRaidPreview.Ultima;
+            static XaiverUwuActor A(ulong instance, uint oid, long start, uint cast = 0, bool selectable = true, uint hp = 100)
+                => new(instance, oid, selectable, false, hp, cast, start);
+            void Frame(long tick, XaiverUwuActor[] actors, bool dead = false)
+            {
+                pb.Observe(ctx, true, 10_000 + tick, dead);
+                pb.ObserveUwuRaid(actors);
+                pb.Process();
+            }
+            Frame(0, [A(11, garuda, 0)]);
+            Frame(500, [A(12, ifrit, 500, 11102)]);
+            Frame(900, [A(13, titan, 900, 11517, false)]);
+            Frame(1500, [A(13, titan, 1500, selectable: false, hp: 1)]);
+            Frame(2100, [A(14, ultima, 2100, 11147, false)]);
+            Check(pb.Journal.Snapshot().Any(x => x.Row == 11147) && !pb.NextLiveSkill().HasValue,
+                "UWU: the debut mechanic may be shown without queueing the separate post-return binding");
+            Frame(2800, [A(15, ultima, 2800, 11143)]);
+            Check(!pb.NextLiveSkill().HasValue, "UWU: a different Ultima instance cannot release the binding");
+            Frame(3500, [A(14, ultima, 3500)]);
+            Frame(4000, [A(14, ultima, 4000, 11143)], dead: true);
+            Frame(4100, [A(14, ultima, 4000, 11143)]);
+            Check(!pb.NextLiveSkill().HasValue, "UWU: revival does not submit the cast seen during personal death");
+            Frame(4500, [A(14, ultima, 4500, 11143)]);
+            Check(pb.NextLiveSkill()?.ActionId == 2878, "UWU: a fresh post-return cast can queue after revival");
+        }
+
+        {
+            var ctx = new XaiverTimelineContext(1, 31, XaiverTeaRaidPreview.Territory);
+            var pb = Bound(XaiverTimelinePlan.TeaRaidPreviewSource(), ctx, 18557);
+            const uint liquid = XaiverTeaRaidPreview.LivingLiquid, bj = XaiverTeaRaidPreview.BruteJustice, cc = XaiverTeaRaidPreview.CruiseChaser,
+                ap = XaiverTeaRaidPreview.AlexanderPrime, pa = XaiverTeaRaidPreview.PerfectAlexander;
+            static XaiverTeaActor A(ulong instance, uint oid, long start, uint cast = 0,
+                bool selectable = true, uint hp = 100, bool dead = false)
+                => new(instance, oid, selectable, dead, hp, 100, cast != 0, cast, start);
+            void Frame(long tick, XaiverTeaActor[] actors)
+            {
+                pb.Observe(ctx, true, 10_000 + tick);
+                pb.ObserveTeaRaid(actors, false);
+                pb.Process();
+            }
+            Frame(0, [A(11, liquid, 0)]);
+            Frame(500, [A(11, liquid, 500, selectable: false, hp: 0, dead: true), A(12, bj, 500), A(13, cc, 500)]);
+            Frame(900, [A(12, bj, 900, selectable: false, hp: 1), A(13, cc, 900), A(14, ap, 900, 18522, false)]);
+            Check(!pb.Journal.Snapshot().Any(x => x.Row == 18522) && !pb.NextLiveSkill().HasValue,
+                "TEA: a single unavailable twin is insufficient even with incoming Stasis");
+            Frame(1500, [A(12, bj, 1500, selectable: false, hp: 1), A(13, cc, 1500, selectable: false),
+                A(14, ap, 1500, 18522, false)]);
+            Check(pb.Journal.Snapshot().Any(x => x.Row == 18522) && !pb.NextLiveSkill().HasValue,
+                "TEA: Stasis can appear as a mechanic hint while weapon binding remains unavailable");
+            Frame(2200, [A(14, ap, 2200)]);
+            Frame(2800, [A(14, ap, 2800, 19029, false, 1), A(15, pa, 2800, 18557)]);
+            Check(!pb.NextLiveSkill().HasValue, "TEA: Prime 1 HP but still casting cannot advance P4");
+            Frame(3500, [A(14, ap, 3500, selectable: false, hp: 1), A(15, pa, 3500, 18557, false)]);
+            Check(!pb.NextLiveSkill().HasValue, "TEA: a Perfect cast alone is not live targetability");
+            Frame(4300, [A(15, pa, 4300, 18557)]);
+            Check(pb.NextLiveSkill()?.ActionId == 2878, "TEA: witnessed selectable Perfect plus fresh phase cast queues the binding");
+        }
+    }
+
 }
