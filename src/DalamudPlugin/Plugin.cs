@@ -636,6 +636,7 @@ public sealed class Plugin : IDalamudPlugin
         ObserveTimelineHud();
         TimelineSkillForThisDraw = ReadTimelineSkillForDraw();
         DrawTeachingHotbars();
+        actionTimeline.DrawSavedHintOverlay();
         if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
             updateNotesWindow.ShowUnread();
         if (!bossModAiWindow.IsOpen && !updateNotesWindow.IsOpen && !statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
