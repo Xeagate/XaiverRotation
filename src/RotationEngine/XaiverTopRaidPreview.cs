@@ -4,7 +4,7 @@ public enum XaiverTopEventKind { Targetability, CastStarted, Effect, PlayerDown,
 public enum XaiverTopStage { Waiting, HelloWorldPhase, ThreeTrios, WaitingForAlpha, TransitionFailed, Alpha }
 public readonly record struct XaiverTopEvent(ulong Pull, ulong Sequence, XaiverTopEventKind Kind,
     ulong Actor = 0, uint Oid = 0, uint Aid = 0, bool Targetable = false, bool SuppressHint = false);
-public readonly record struct XaiverTopSignal(string Label, uint Action = 0);
+public readonly record struct XaiverTopSignal(string Label, uint Action = 0, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Bounded event-only TOP preview. The adapter supplies true in-game actor identities, cast/effect
 /// events and a new monotonically increasing pull generation on each confirmed encounter restart.
@@ -29,6 +29,7 @@ public sealed class XaiverTopRaidPreview
     public bool P5Targetable => Stage == XaiverTopStage.ThreeTrios && p5Targetable;
     public int TriosStarted => triosStarted;
     public ulong AlphaInstance => alpha;
+    public ulong P3Instance => p3;
 
     public bool BeginPull(uint territory, ulong pull)
     {

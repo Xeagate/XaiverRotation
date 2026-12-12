@@ -33,6 +33,23 @@ internal static class XaiverTopLiveObservationTests
         Assert(p.NextLiveSkill() is null && p.HudOverride is null && p.SongOverride is null &&
             p.JobOptionsFor(context.Job).Count == 0, "observed mode does not execute or write settings");
 
+        var supply = new XaiverTopLiveObservation();
+        var hello = supply.Observe([new(81, OmegaP3, true, HelloWorld, 0)], 100, false, _ => false).Single();
+        Assert(hello.ExecutableBossCast is { Boss.Phase: 3, Boss.Instance: 81, Cast: HelloWorld, CastOnset: 0 },
+            "TOP supplies positively locked live P3 and trigger evidence");
+        var firstWindow = hello.ExecutableBossCast!.Value.Boss.AttackWindow;
+        supply.Observe([], 180, false, _ => false).ToArray();
+        Assert(supply.CurrentAttackableBoss is null, "TOP observation gap invalidates execution window only");
+        supply.Observe([new(81, OmegaP3, true)], 260, false, _ => false).ToArray();
+        Assert(supply.CurrentAttackableBoss is { } back && back.AttackWindow != firstWindow, "TOP return cannot reuse expired ticket");
+        supply.Observe([new(81, OmegaP3, true), new(82, OmegaP3, true)], 340, false, _ => false).ToArray();
+        Assert(supply.CurrentAttackableBoss is null, "TOP same-OID ambiguity is not executable");
+        var readOnly = supply.Observe([new(83, OmegaP5, true, Delta, 400)], 420, false, _ => false).Single();
+        Assert(readOnly.Action == Delta && readOnly.ExecutableBossCast is null && supply.CurrentAttackableBoss is null,
+            "TOP trio remains a prompt, not an attack window");
+        supply.Reset();
+        Assert(supply.CurrentAttackableBoss is null, "TOP reset erases execution supply");
+
         var adapter = new XaiverTopLiveObservation();
         long time = 0;
         XaiverTopSignal[] Observe(params XaiverTopActor[] actors)
@@ -61,8 +78,9 @@ internal static class XaiverTopLiveObservationTests
             adapter.Stage == XaiverTopStage.WaitingForAlpha, "dead Alpha cannot release P6");
         Assert(Observe(new XaiverTopActor(alpha, AlphaOmega, true)).Single().Label == "P6 阿爾法歐米茄可打", "later explicit alpha");
         Assert(Observe(new XaiverTopActor(902, AlphaOmega, true, CosmoMemory, time)).Length == 0 &&
-            Observe(new XaiverTopActor(alpha, AlphaOmega, true, CosmoMemory, time)).Single().Action == CosmoMemory,
-            "P6 casts are bound to actual actor");
+            Observe(new XaiverTopActor(alpha, AlphaOmega, true, CosmoMemory, time)).Single()
+                .ExecutableBossCast is { Boss.Phase: 6, Boss.Instance: alpha, Cast: CosmoMemory },
+            "P6 casts and execution evidence are bound to actual actor");
 
         p.Observe(context, false, 1700);
         p.ObserveTopRaid([new(500, OmegaP3, true, HelloWorld, 0)]);

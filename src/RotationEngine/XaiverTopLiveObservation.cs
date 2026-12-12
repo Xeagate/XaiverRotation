@@ -7,11 +7,22 @@ public readonly record struct XaiverTopActor(ulong Instance, uint Oid, bool Targ
 public sealed class XaiverTopLiveObservation
 {
     private readonly XaiverTopRaidPreview tracker = new();
+    private readonly XaiverRaidNativeBossWindow executionBoss = new();
     private readonly Dictionary<(ulong Actor, uint Aid), long> casts = new();
     private ulong pull, sequence;
     private bool armed, wasDown;
 
     public XaiverTopStage Stage => tracker.Stage;
+    public XaiverRaidAttackableBoss? CurrentAttackableBoss => executionBoss.Current;
+
+    // Source: PR a2caabed EndwalkerUltimate timeline L146 and L355–356.
+    // P5's observed casts start trio/Blind Faith departures; none are opted into execution.
+    public static uint ExecutablePhaseForCast(uint action) => action switch
+    {
+        XaiverTopRaidPreview.HelloWorld => 3,
+        XaiverTopRaidPreview.CosmoMemory => 6,
+        _ => 0
+    };
 
     public static bool ObservesActor(uint oid) => oid is XaiverTopRaidPreview.OmegaP3 or XaiverTopRaidPreview.OmegaP5
         or XaiverTopRaidPreview.AlphaOmega or XaiverTopRaidPreview.Helper;
@@ -30,9 +41,22 @@ public sealed class XaiverTopLiveObservation
     public void Reset()
     {
         tracker.Stop();
+        executionBoss.Reset();
         casts.Clear();
         sequence = 0;
         armed = wasDown = false;
+    }
+
+    private void RefreshAttackableBoss(IReadOnlyList<XaiverTopActor> actors, long elapsed)
+    {
+        var (phase, oid, instance) = Stage switch
+        {
+            XaiverTopStage.HelloWorldPhase => (3u, XaiverTopRaidPreview.OmegaP3, tracker.P3Instance),
+            XaiverTopStage.Alpha => (6u, XaiverTopRaidPreview.AlphaOmega, tracker.AlphaInstance),
+            _ => (0u, 0u, 0ul)
+        };
+        executionBoss.Observe(elapsed, phase, oid, instance,
+            actors.Select(a => new XaiverRaidBossView(a.Instance, a.Oid, a.Targetable, a.Dead)));
     }
 
     public IEnumerable<XaiverTopSignal> Observe(IReadOnlyList<XaiverTopActor> actors, long elapsed, bool down,
@@ -61,6 +85,7 @@ public sealed class XaiverTopLiveObservation
                 yield return hint;
         }
 
+        RefreshAttackableBoss(actors, elapsed);
         foreach (var actor in actors.Where(a => !a.Dead && a.Instance != 0 && a.CastOnset >= 0 && a.CastOnset <= elapsed &&
             WatchesCast(a.Oid, a.CastAction)).OrderBy(a => a.CastOnset))
         {
@@ -74,7 +99,11 @@ public sealed class XaiverTopLiveObservation
             casts[key] = actor.CastOnset;
             if (tracker.Observe(new(pull, ++sequence, XaiverTopEventKind.CastStarted, actor.Instance, actor.Oid,
                 actor.CastAction, SuppressHint: duringDeath(actor.CastOnset))) is { } hint)
-                yield return hint;
+            {
+                RefreshAttackableBoss(actors, elapsed);
+                yield return hint with { ExecutableBossCast = executionBoss.Bind(ExecutablePhaseForCast(hint.Action),
+                    actor.Instance, actor.Oid, hint.Action, actor.CastOnset) };
+            }
         }
     }
 }
