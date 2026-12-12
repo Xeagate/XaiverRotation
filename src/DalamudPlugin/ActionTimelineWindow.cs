@@ -171,8 +171,11 @@ internal sealed class ActionTimelineWindow : Window
         }
         if (plan.IsUcobPldStMitigation && !playback.IsArmed && !playback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.RetryPending)
         {
-            ImGui.TextWrapped("每場只在確認黃金巴哈首個百京火光時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
-            if (ImGui.Button("自動跟隨戰鬥（僅騎士 ST 幕簾）"))
+            bool targeted = plan.UcobPldStMitigationVersion == 2;
+            ImGui.TextWrapped(targeted
+                ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 首個百京火光可嘗試幕簾。保持此面板開啟；不啟動循環、不切目標。"
+                : "每場只在確認黃金巴哈首個百京火光時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
+            if (ImGui.Button(targeted ? "自動跟隨戰鬥（騎士 ST 盾陣／幕簾）" : "自動跟隨戰鬥（僅騎士 ST 幕簾）"))
                 importStatus = !Plugin.IsTraining && playback.EnableUcobPldStAutoMitigation(
                     XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat])
                     ? "已啟用；等待新戰鬥。團滅後會等待新的脫戰到進戰。"
@@ -181,7 +184,7 @@ internal sealed class ActionTimelineWindow : Window
         if (playback.IsArmed || playback.IsAutoFollowEnabled || Plugin.TimelineExecutor.RetryPending)
         {
             if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" :
-                playback.IsUcobPldStAutoMitigation ? "取消騎士 ST 自動幕簾" :
+                playback.IsUcobPldStAutoMitigation ? "取消騎士 ST 自動減傷" :
                 playback.IsAutoHintEnabled ? "取消自動提示" : "停止執行"))
             {
                 if (plan.ExecutesOpener) rotation.Stop("已停止時間軸起手及自動循環。");

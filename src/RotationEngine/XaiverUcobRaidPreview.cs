@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 /// <summary>Observed game objects only. An absent actor is not proof of death or of targetability.</summary>
-public readonly record struct XaiverUcobActor(ulong Instance, uint Oid, bool Targetable, bool Dead, uint Cast, long CastOnset, bool SuppressHint = false);
+public readonly record struct XaiverUcobActor(ulong Instance, uint Oid, bool Targetable, bool Dead, uint Cast, long CastOnset, bool SuppressHint = false, ulong NativeCastTarget = 0, long NativeCastLength = 0);
 public readonly record struct XaiverUcobSignal(string Label, uint Action = 0, XaiverUcobActor? Source = null);
 
 /// <summary>Read-only UCoB live preview. OID and cast identities are pinned to BMR 30dea8fa.
@@ -125,6 +125,16 @@ public sealed class XaiverUcobRaidPreview
 
         return signals;
     }
+
+    internal bool MatchesTankbusterCaster(uint oid, ulong actor, uint cast) => actor != 0 && ((Phase, oid, cast) switch
+    {
+        (1, Twintania, 9897) => actor == twinOpening,
+        (2, Nael, 9910) => actor == naelOpening,
+        (3, Bahamut, 9941) => actor == bahamut,
+        (4, Twintania, 9897) => actor == twinAdd,
+        (4, Nael, 9910) => actor == naelAdd,
+        _ => false,
+    });
 
     private static bool IsLive(XaiverUcobActor? actor) => actor is { Targetable: true, Dead: false };
     internal ulong GoldenBossInstance => Phase == 5 ? bahamut : 0;
