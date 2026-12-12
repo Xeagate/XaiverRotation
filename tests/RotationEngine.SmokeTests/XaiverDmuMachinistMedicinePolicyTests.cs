@@ -20,7 +20,7 @@ internal static class XaiverDmuMachinistMedicinePolicyTests
         Check(p.RecordNativeAcceptance(frame, 5) && p.ConfirmedUses == 0 &&
             !p.RecordNativeAcceptance(frame, 6) && !p.RecordVerifiedRejection(6) &&
             !p.RecordVerifiedReceipt(11, 6), "Acceptance is not confirmation; no duplicate or mismatched receipt.");
-        Check(p.RecordVerifiedRejection(5) && p.RecordNativeAcceptance(frame, 7) &&
+        Check(p.RecordVerifiedRejection(5) && !p.RecordNativeAcceptance(frame, 5) && p.RecordNativeAcceptance(frame, 7) &&
             p.RecordVerifiedReceipt(11, 7) && !p.RecordVerifiedReceipt(11) &&
             !p.RecordVerifiedReceipt(10), "Count only a matched new application; reject repeats and older events.");
         Check(p.Evaluate(frame) == XaiverDmuMedicineDecision.WaitForWindow, "Second holds for its own window.");
