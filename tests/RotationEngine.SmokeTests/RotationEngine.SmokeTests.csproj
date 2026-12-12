@@ -4,6 +4,8 @@
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/DalamudPlugin/XaiverTimelineEditorData.cs" Link="Editor/XaiverTimelineEditorData.cs" />
+    <Compile Include="../../src/DalamudPlugin/XaiverUcobDefenseEditor.cs" Link="Editor/XaiverUcobDefenseEditor.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverBossModPositionBridge.cs" Link="Bridge/XaiverBossModPositionBridge.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
     <ProjectReference Include="../../src/Simulation/Simulation.csproj" />

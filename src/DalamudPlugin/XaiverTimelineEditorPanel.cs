@@ -178,8 +178,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.BeginDisabled(jsonEdited);
         ImGui.BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty));
         if (ImGui.Button("驗證並套用") && Check() && validated is { } plan)
-            status = apply(plan, draft.ToJson()) ? (plan.ReferenceOnly ? "已載入另存的時間軸。請在時間軸規劃選擇離線演練。" : "已套用。請在「時間軸規劃」確認後再預備。") :
-                "先停止舊時間軸的執行或預備，再套用。原時間軸未變。";
+            status = apply(plan, draft.ToJson()) ? (plan.UcobPldStMitigationVersion == 4
+                ? "已套用，尚未啟用。請到時間軸規劃確認騎士 ST 自動減傷；跨次使用請另存新檔。"
+                : plan.ReferenceOnly ? "已載入另存的時間軸。請在時間軸規劃選擇離線演練。" : "已套用。請在「時間軸規劃」確認後再預備。") :
+                "請先脫戰並取消自動跟隨、停止執行或預備，再套用。原時間軸未變。";
         ImGui.EndDisabled();
         ImGui.EndDisabled();
         ImGui.SameLine();
@@ -404,6 +406,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
+        if (tab == EditorTab && XaiverUcobDefenseEditor.Handles(draft)) { DrawUcobDefenseEditor(); return; }
         if (tab == "預設時間軸") { DrawUltimateLibrary(); return; }
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
         if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }
@@ -1399,6 +1402,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true, Guid? recentId = null, XaiverTimelineFileOrigin? fileOrigin = null)
     {
+        defenseSelection = 0;
         draft = next; anchorIndex = entryIndex = 0; status = "";
         resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
         jsonEdited = false;
@@ -1412,7 +1416,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (recordHistory) editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
-        else if (switchTab) selectedTab = draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
+        else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) ? EditorTab : draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
             draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
     }
     private bool Check()
