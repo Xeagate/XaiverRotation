@@ -865,6 +865,7 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             actionTimeline.TryRestoreBundledUcob();
+            actionTimeline.TryRestoreSavedHint();
             XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
             if (TimelineExecutor.RetryPending)
             {
