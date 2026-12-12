@@ -6,9 +6,12 @@ public enum XaiverDmuOrderedObservation
     PartyBombGained, PartyBombLost, P4ComponentLeft
 }
 
+public enum XaiverDmuEvidenceProvenance { Unknown, ClientStatusSnapshot, BossModAdvisory, VerifiedNativeOrdered }
+
 public readonly record struct XaiverDmuOrderedEvent(XaiverDmuOrderedObservation Kind, long Sequence, long Tick,
     uint Territory, ulong LocalPlayer, ulong Actor, uint Oid, uint Row, uint Param = 0,
-    int PartySlot = -1, long StatusToken = 0, long Expiry = 0);
+    int PartySlot = -1, long StatusToken = 0, long Expiry = 0,
+    XaiverDmuEvidenceProvenance Provenance = XaiverDmuEvidenceProvenance.Unknown);
 
 /// <summary>
 /// Normalizes an already source-verified ordered event stream. A native status poll
@@ -37,7 +40,8 @@ public sealed class XaiverDmuOrderedBombObserver
 
     public bool Observe(in XaiverDmuOrderedEvent e)
     {
-        if (e.Territory != XaiverDmuMechanicPolicy.Territory || e.LocalPlayer == 0 ||
+        if (e.Provenance != XaiverDmuEvidenceProvenance.VerifiedNativeOrdered ||
+            e.Territory != XaiverDmuMechanicPolicy.Territory || e.LocalPlayer == 0 ||
             e.Sequence <= previousSequence || e.Tick < previousTick ||
             owner != 0 && owner != e.LocalPlayer) return false;
         previousSequence = e.Sequence;
