@@ -13,8 +13,9 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
 {
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
+    public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
 }
-public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue);
+public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue, bool RequireObservedBoss = false);
 public readonly record struct XaiverCountdownNote(long RemainingMs, string Label);
 public enum XaiverOpenerActionKind { Gcd, Ability, Item }
 public readonly record struct XaiverOpenerAction(
@@ -171,7 +172,13 @@ public sealed class XaiverTimelinePlan
             if (trigger == 0 || kind is not ("queueaction" or "forceaction" or "joboptions") ||
                 reader.ReadObservedBinding(action) is not { } cue)
                 throw new FormatException("每筆應用節點都須有明確的讀條 ID、職業及技能或戰技選項。");
-            items.Add(new(trigger, cue));
+            var gate = Field(binding, "RequireObservedBoss");
+            if (gate.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.False or JsonValueKind.True))
+                throw new FormatException("RequireObservedBoss 必須是布林值。");
+            bool requireObservedBoss = gate.ValueKind == JsonValueKind.True;
+            if (requireObservedBoss && (!plan.IsUcobRaidPreview || !cue.LiveSkill || !XaiverUcobRaidPreview.IsGolden(trigger)))
+                throw new FormatException("王可攻擊判定目前只支援絕巴哈 P5 已核對讀條的原生技能動作。");
+            items.Add(new(trigger, cue, requireObservedBoss));
         }
         plan.RaidBindings = items.AsReadOnly();
         return plan;

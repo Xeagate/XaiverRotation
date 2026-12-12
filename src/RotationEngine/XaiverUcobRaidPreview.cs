@@ -2,7 +2,7 @@ namespace XaiverRotation.Engine;
 
 /// <summary>Observed game objects only. An absent actor is not proof of death or of targetability.</summary>
 public readonly record struct XaiverUcobActor(ulong Instance, uint Oid, bool Targetable, bool Dead, uint Cast, long CastOnset, bool SuppressHint = false);
-public readonly record struct XaiverUcobSignal(string Label, uint Action = 0);
+public readonly record struct XaiverUcobSignal(string Label, uint Action = 0, XaiverUcobActor? Source = null);
 
 /// <summary>Read-only UCoB live preview. OID and cast identities are pinned to BMR 30dea8fa.
 /// No nominal editor time, phase estimate, or effect-only row can emit a live cue.</summary>
@@ -37,9 +37,9 @@ public sealed class XaiverUcobRaidPreview
         if (elapsed < 0 || elapsed < lastTime) return [];
         lastTime = elapsed;
         var signals = new List<XaiverUcobSignal>();
-        void Hint(string label, uint action = 0)
+        void Hint(string label, uint action = 0, XaiverUcobActor? source = null)
         {
-            if (!suppressCues && !cutscene) signals.Add(new(label, action));
+            if (!suppressCues && !cutscene) signals.Add(new(label, action, source));
         }
         XaiverUcobActor? Unique(uint oid)
         {
@@ -120,14 +120,15 @@ public sealed class XaiverUcobRaidPreview
                 Phase == 4 && actor.Oid == Twintania && actor.Instance != twinAdd ||
                 Phase == 4 && actor.Oid == Nael && actor.Instance != naelAdd)
                 continue;
-            if (!actor.SuppressHint) Hint(label + "｜讀條開始", actor.Cast);
+            if (!actor.SuppressHint) Hint(label + "｜讀條開始", actor.Cast, actor);
         }
 
         return signals;
     }
 
     private static bool IsLive(XaiverUcobActor? actor) => actor is { Targetable: true, Dead: false };
-    private static bool IsGolden(uint action) => action is 9962 or 9964 or 9965 or 9967;
+    internal ulong GoldenBossInstance => Phase == 5 ? bahamut : 0;
+    internal static bool IsGolden(uint action) => action is 9962 or 9964 or 9965 or 9967;
 
     private static string? CastLabel(int phase, uint oid, uint id) => (phase, oid, id) switch
     {
