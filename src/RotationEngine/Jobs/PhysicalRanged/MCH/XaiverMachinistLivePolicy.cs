@@ -182,19 +182,26 @@ public static class XaiverMachinistLivePolicy
         (window.Phase == XaiverBurstPhase.Ready ||
             window.Phase == XaiverBurstPhase.Building && window.SecondsToWindow is >= 90 and <= 120);
 
+    public const float SoloQueenPrecastLead = 5.5f;
+
+    public static bool QueenOwnsInitialWeave(bool legalWeave, bool openerQueen,
+        bool livePriority, bool readyWildfireReserved) =>
+        legalWeave && (openerQueen || livePriority && !readyWildfireReserved);
+
     public static bool HoldRecurringQueen(XaiverBurstForecast window, bool raidBuffWasSeen,
-        float observedRaidBuff, bool imminentOvercap)
+        float observedRaidBuff, int battery)
     {
         if (observedRaidBuff >= 7) return false;
         // Ready is not Active: if party buffs were seen earlier in this pull,
         // do not release Queen just because Wildfire's cooldown reached zero.
         if (window.Phase == XaiverBurstPhase.Ready) return raidBuffWasSeen;
-        // In a party already known to buff, one predicted overcap must not
-        // bypass the brief alignment window. Ready's stalled-cap recovery is
-        // separately bounded by the caller; solo retains immediate overcap relief.
+        // Keep actual party-buff and stalled-Ready behavior unchanged. In solo
+        // Preparing, release only a full Queen within her observed startup lead;
+        // an impending overcap cannot cause an early first hit.
         if (window.Phase == XaiverBurstPhase.Active)
             return raidBuffWasSeen && window.ActiveSeconds > 6f;
-        if (window.IsPreparing) return raidBuffWasSeen || !imminentOvercap;
+        if (window.IsPreparing)
+            return raidBuffWasSeen || battery != 100 || window.SecondsToWindow is not (> 0 and <= SoloQueenPrecastLead);
         return false;
     }
 

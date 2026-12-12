@@ -31,6 +31,7 @@ internal static class XaiverBatteryPlannerTests
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
         CheckObservedQueenSchedule(safe, unsafeShort);
         CheckVariableQueenBattery();
+        CheckLaterQueenRecordedTimeline();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
@@ -343,6 +344,51 @@ internal static class XaiverBatteryPlannerTests
             throw new Exception("The 10-minute reference, its continuation, or a legal combo bridge regressed.");
     }
 
+    private static void CheckLaterQueenRecordedTimeline()
+    {
+        // Relative event offsets from the observed 80-Battery state. This freezes the GCD
+        // sequence to compare hypothetical confirmed spends; it is not a new live run.
+        (int At, int Battery)[] gains =
+        [
+            (7556, 10), (10086, 20), (20129, 10), (27667, 10), (37761, 10),
+            (45296, 10), (52902, 20), (55443, 20), (57982, 20),
+        ];
+        const int recastReady = 57733; // 120s since the observed 6m Wildfire.
+        const int actualWildfire = 58651;
+        const int originalSummon = 50941;
+        const int originalFirstHit = 56510;
+        const int observedStartup = originalFirstHit - originalSummon;
+        int Refill(int at, int cutoff) => Math.Min(100, gains.Where(g => g.At > at && g.At <= cutoff).Sum(g => g.Battery));
+
+        var setupCutoff = recastReady - 5000;
+        var lastWeaveCutoff = recastReady - (int)(XaiverMachinistLivePolicy.MinimumWeaveSeconds * 1000);
+        if (Refill(0, 55442) != 90 || Refill(0, 55443) != 100 ||
+            Refill(7556, 55442) != 80 || Refill(7556, 55443) != 100 ||
+            Refill(10086, lastWeaveCutoff) != 80 || Refill(10086, 57982) != 100 ||
+            originalSummon - 10086 != 40855 || originalFirstHit - actualWildfire != -2141 ||
+            55443 + observedStartup <= actualWildfire)
+            throw new Exception("Recorded late Queen timing, cap stall, or late producer exclusion changed.");
+
+        var schedule = new XaiverQueenSchedule();
+        for (var i = 0; i < 4; i++) schedule.ObserveWildfire(1_000 + i * 120_000, 120, verifiedOpener: i == 0);
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        var withOnTimeWeave = new XaiverBatteryPlan(true, 100, Refill(7556, setupCutoff), FirstOverflow: 10)
+        {
+            RebuildBeforeBurstWeave = Refill(7556, lastWeaveCutoff),
+        };
+        var transition = XaiverBurstWindow.Forecast((recastReady - 7556) / 1000f, 0);
+        var atCap = withOnTimeWeave with { RebuildBeforeBurstWeave = Refill(10086, lastWeaveCutoff) };
+        if (schedule.Cycle != 4 || withOnTimeWeave.CanRebuild ||
+            !XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transition, 90, withOnTimeWeave) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transition, 90, withOnTimeWeave with { FirstOverflow = 0 }) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transition, 90, withOnTimeWeave with { HasForecast = false }) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transition, 100, atCap))
+            throw new Exception("Only measured overflow with a timely full refill may bypass the usual late-round deadline.");
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transition, 90, withOnTimeWeave))
+            throw new Exception("Do not allow a third off-window Queen on a forecast.");
+    }
+
     private static void CheckVariableQueenBattery()
     {
         // The same confirmed burst, differing only in observed gauge and next legal tool.
@@ -387,8 +433,8 @@ internal static class XaiverBatteryPlannerTests
         var drifted = XaiverBatteryPlanner.Forecast(reopened with { NextBurstSeconds = 8 });
         var oldClock = XaiverBatteryPlanner.Forecast(reopened with { NextBurstSeconds = 7 });
         if (drifted.HoldBattery != 100 || oldClock.HoldBattery != 80 ||
-            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, false) ||
-            XaiverMachinistLivePolicy.HoldRecurringQueen(active, true, 12, false))
+            !XaiverMachinistLivePolicy.HoldRecurringQueen(XaiverBurstWindow.Forecast(0, 0), true, 0, 100) ||
+            XaiverMachinistLivePolicy.HoldRecurringQueen(active, true, 12, 100))
             throw new Exception("Use the updated burst deadline and observed party buffs after a return.");
     }
 }
