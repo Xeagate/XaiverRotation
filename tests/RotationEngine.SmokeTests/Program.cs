@@ -93,6 +93,7 @@ XaiverTimelineAutoHintTests.Run();
 XaiverUcobPldStAutoMitigationTests.Run();
 XaiverUcobSheltronTests.Run();
 XaiverUcobAuthoredDefenseTests.Run();
+XaiverBundledUcobConsentTests.Run();
 XaiverMachinistTimelineGaugePreviewTests.Run();
 XaiverTimelineRobustnessTests.Run();
 XaiverTimelineDraftTests.Run();

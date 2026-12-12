@@ -93,6 +93,9 @@ internal sealed class ActionTimelineWindow : Window
         finally { ImGui.EndTabBar(); }
     }
 
+    private XaiverTimelinePlan? builtInPlan;
+    private string? builtInSource, builtInHash;
+
     private void DrawPlan()
     {
         ImGui.TextWrapped("支援 相容 PTL、傳統觸發軸及 Xaiver 編輯器 JSON。讀條條件預設比對目前選取的敵人；可在時間軸明確指定 NPC 名稱 ID。");
@@ -117,8 +120,9 @@ internal sealed class ActionTimelineWindow : Window
             });
         ImGui.SameLine();
         if (ImGui.Button("從剪貼簿載入 JSON")) LoadPlan(ImGui.GetClipboardText());
-        if (ImGui.Button("載入內建絕巴哈騎士 ST 軸"))
-            LoadBundledUcobPldSt();
+        if (ImGui.Button("載入並啟用絕巴哈騎士 ST 軸"))
+            LoadAndEnableBundledUcob();
+        ImGui.TextWrapped("此按鈕會保存內建騎士 ST 軸並啟用自動減傷；可先在副本外用騎士、脫戰時按。只在絕巴哈的新戰鬥執行。此為 Garuda 戰報的分工範例，請先與隊友確認；幕簾預設只用第一輪。");
         if (playback.Plan is not null)
         {
             ImGui.SameLine();
@@ -171,7 +175,14 @@ internal sealed class ActionTimelineWindow : Window
             else
                 importStatus = "請先脫戰，並確認時間軸指定的職業及副本與目前相同。";
         }
-        if (plan.IsUcobPldStMitigation && !playback.IsArmed && !playback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.RetryPending)
+        bool savedBuiltIn = HasSavedBundledConsent;
+        if (savedBuiltIn)
+        {
+            ImGui.TextWrapped("內建騎士 ST 軸已啟用。關閉面板不停止；在絕巴哈、騎士且新進戰時才會執行。");
+            if (ImGui.Button("取消騎士 ST 自動減傷"))
+                CancelBundledUcobConsent(stopPlayback: true);
+        }
+        if (plan.IsUcobPldStMitigation && !savedBuiltIn && !ReferenceEquals(plan, builtInPlan) && !playback.IsArmed && !playback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.RetryPending)
         {
             bool targeted = plan.UcobPldStMitigationVersion >= 2;
             if (plan.UcobPldStMitigationVersion >= 3)
@@ -181,18 +192,21 @@ internal sealed class ActionTimelineWindow : Window
                     ImGui.TextWrapped($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → 減傷技能 {row.Action}（僅確定打你）");
             bool planned = plan.UcobPldStMitigationVersion == 4;
             ImGui.TextWrapped(planned
-                ? "P1–P4 依這份檔案的分工，在確認死刑打自己時才嘗試鐵壁、預警或盾陣；雪仇另限 P3。P5 只在指定的分攤輪次嘗試幕簾。保持面板開啟；不啟動循環、不切目標。"
+                ? "P1–P4 依這份檔案的分工，在確認死刑打自己時才嘗試鐵壁、預警或盾陣；雪仇另限 P3。P5 只在指定的分攤輪次嘗試幕簾。不啟動循環、不切目標。"
                 : targeted
                     ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 只嘗試此檔指定的分攤輪次。保持此面板開啟；不啟動循環、不切目標。"
                     : "每場只在確認黃金巴哈首個 Morn Afah 分攤時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
+            ImGui.TextWrapped("匯入檔的啟用不保存；請保持面板開啟。");
             if (ImGui.Button(planned ? "自動跟隨戰鬥（騎士 ST 自動減傷）"
                 : targeted ? "自動跟隨戰鬥（騎士 ST 盾陣／幕簾）" : "自動跟隨戰鬥（僅騎士 ST 幕簾）"))
+            {
                 importStatus = !Plugin.IsTraining && playback.EnableUcobPldStAutoMitigation(
                     XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat])
                     ? "已啟用；等待新戰鬥。團滅後會等待新的脫戰到進戰。"
                     : "先脫戰，確認目前為騎士、區域為絕巴哈姆特且未開練習模式。";
+            }
         }
-        if (playback.IsArmed || playback.IsAutoFollowEnabled || Plugin.TimelineExecutor.RetryPending)
+        if (!savedBuiltIn && (playback.IsArmed || playback.IsAutoFollowEnabled || Plugin.TimelineExecutor.RetryPending))
         {
             if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" :
                 playback.IsUcobPldStAutoMitigation ? "取消騎士 ST 自動減傷" :
@@ -203,7 +217,7 @@ internal sealed class ActionTimelineWindow : Window
                 playback.Stop();
             }
         }
-        else if (plan.ReferenceOnly)
+        else if (!savedBuiltIn && plan.ReferenceOnly)
         {
             ImGui.TextWrapped("離線演練：以合併刻度測試提示，不代表實戰同步，不執行任何技能。");
             if (referenceStart == 0 && ImGui.Button("開始離線演練"))
@@ -222,9 +236,9 @@ internal sealed class ActionTimelineWindow : Window
                 if (referenceCues.Count == 0 || elapsed > referenceCues[^1].At + 5000) referenceStart = 0;
             }
         }
-        else if (!plan.CanArm)
+        else if (!savedBuiltIn && !plan.CanArm)
             ImGui.TextDisabled("此時間軸只有倒數手動清單，沒有可預備的播放內容。");
-        else if (ImGui.Button(plan.ExecutesOpener ? "預備下一場自動起手" : "預備下一場戰鬥"))
+        else if (!savedBuiltIn && ImGui.Button(plan.ExecutesOpener ? "預備下一場自動起手" : "預備下一場戰鬥"))
         {
             bool allowHudForThisPull = useHudSettings;
             bool allowSkillsForThisPull = useLiveSkills && rotation.IsEnabled && !Plugin.IsTraining;
@@ -562,50 +576,106 @@ internal sealed class ActionTimelineWindow : Window
 
     private void LoadBundledUcobPldSt()
     {
-        const string resource = "Xaiver.Dalamud.Assets.UcobPldStGaruda.json";
-        using var stream = typeof(ActionTimelineWindow).Assembly.GetManifestResourceStream(resource);
-        if (stream is null)
-        {
-            importStatus = "無法載入內建絕巴哈騎士 ST 軸。";
-            return;
-        }
-        using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
-        // Same parser and replacement checks as an external file.
-        LoadPlan(reader.ReadToEnd());
+        if (!ReadBundledUcob() || builtInSource is null ||
+            !LoadPlan(builtInSource, bundled: true))
+            importStatus = "無法載入內建騎士 ST 軸，或請先停止目前的時間軸。";
     }
 
-    private void LoadPlan(string json, XaiverTimelineFileOrigin? origin = null)
+    private bool ReadBundledUcob()
+    {
+        if (builtInSource is not null) return true;
+        const string resource = "Xaiver.Dalamud.Assets.UcobPldStGaruda.json";
+        using var stream = typeof(ActionTimelineWindow).Assembly.GetManifestResourceStream(resource);
+        if (stream is null) return false;
+        using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
+        builtInSource = reader.ReadToEnd();
+        builtInHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(builtInSource)));
+        return true;
+    }
+
+    internal bool IsBundledUcobLoaded => builtInPlan is not null && ReferenceEquals(playback.Plan, builtInPlan);
+    internal bool HasSavedBundledConsent => IsBundledUcobLoaded &&
+        configuration.SavedUcobStConsent.Matches(Plugin.PlayerState.ContentId, builtInHash, builtIn: true);
+
+    private void LoadAndEnableBundledUcob()
+    {
+        var owner = Plugin.PlayerState.ContentId;
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.IsTraining || Plugin.ClientState.IsPvP ||
+            Plugin.Condition[ConditionFlag.InCombat] || XaiverTimelineObservation.Context().Job != 19 ||
+            Plugin.Transitioning || Plugin.ViewingCutscene || owner == 0)
+        {
+            importStatus = "請用騎士脫戰後再啟用，副本外也可以。";
+            return;
+        }
+        if (!ReferenceEquals(playback.Plan, builtInPlan) || builtInPlan is null)
+            LoadBundledUcobPldSt();
+        if (!ReferenceEquals(playback.Plan, builtInPlan) || builtInPlan is null || builtInHash is null) return;
+        configuration.SavedUcobStConsent = new(owner, builtInHash);
+        configuration.Save();
+        TryRestoreBundledUcob();
+        importStatus = "已儲存這個角色的內建 ST 軸；等進入絕巴哈並開始新一場戰鬥。";
+    }
+
+    internal void CancelBundledUcobConsent(bool stopPlayback)
+    {
+        if (configuration.SavedUcobStConsent.OwnerContentId != 0)
+        {
+            configuration.SavedUcobStConsent = default;
+            configuration.Save();
+        }
+        if (stopPlayback) playback.Stop("已取消騎士 ST 自動減傷。");
+    }
+
+    internal void TryRestoreBundledUcob()
+    {
+        if (configuration.SavedUcobStConsent.OwnerContentId == 0 || !Plugin.ClientState.IsLoggedIn ||
+            Plugin.Transitioning || Plugin.ViewingCutscene || Plugin.IsTraining || !ReadBundledUcob())
+            return;
+        var owner = Plugin.PlayerState.ContentId;
+        if (!configuration.SavedUcobStConsent.Matches(owner, builtInHash, builtIn: true)) return;
+        if (playback.Plan is null) LoadBundledUcobPldSt();
+        var context = XaiverTimelineObservation.Context();
+        var inCombat = Plugin.Condition[ConditionFlag.InCombat];
+        if (!playback.IsAutoFollowEnabled && configuration.SavedUcobStConsent.CanRestore(owner, builtInHash,
+            ReferenceEquals(playback.Plan, builtInPlan) && builtInPlan is not null, context, inCombat, Plugin.IsTraining))
+            playback.EnableUcobPldStAutoMitigation(context, inCombat);
+    }
+
+    private bool LoadPlan(string json, XaiverTimelineFileOrigin? origin = null, bool bundled = false)
     {
         exportStatus = "";
         try
         {
-            if (!ApplyEditedPlan(XaiverTimelinePlan.Parse(json), json, origin: origin))
-                importStatus = "請先停止舊時間軸的執行或預備，再載入。";
+            if (ApplyEditedPlan(XaiverTimelinePlan.Parse(json), json, origin: origin, bundled: bundled)) return true;
+            importStatus = "請先停止舊時間軸的執行或預備，再載入。";
         }
         catch (FormatException ex) { importStatus = ex.Message; }
+        return false;
     }
 
     private bool ApplyEditorDraft(XaiverTimelinePlan plan, string source) =>
         plan.IsObservedRaidPreview ? ApplyEditedPlan(plan, source) :
             ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin);
 
-    private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null)
+    private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null, bool bundled = false)
     {
         // Editing or validating is inert. A validated draft may replace only an inactive
         // plan and loading it never arms the opener or starts the combat rotation.
         if (playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending || Plugin.TimelineExecutor.Active)
             return false;
-        LoadParsedPlan(plan, source, editedRecent, origin);
+        LoadParsedPlan(plan, source, editedRecent, origin, bundled);
         return true;
     }
 
-    private void LoadParsedPlan(XaiverTimelinePlan parsed, string source, Guid? editedRecent, XaiverTimelineFileOrigin? origin)
+    private void LoadParsedPlan(XaiverTimelinePlan parsed, string source, Guid? editedRecent, XaiverTimelineFileOrigin? origin, bool bundled = false)
     {
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
         useHudSettings = useLiveSkills = useJobOptions = false;
+        if (!bundled) CancelBundledUcobConsent(stopPlayback: false);
         playback.Load(parsed);
+        builtInPlan = bundled ? parsed : null;
         loadedSource = source;
         static bool SamePath(XaiverTimelineFileOrigin? left, XaiverTimelineFileOrigin right) =>
             left is not null && string.Equals(left.FullPath, right.FullPath, StringComparison.OrdinalIgnoreCase);
@@ -632,7 +702,9 @@ internal sealed class ActionTimelineWindow : Window
         referenceStart = 0;
         referenceCues = [];
         useHudSettings = useLiveSkills = useJobOptions = false;
+        CancelBundledUcobConsent(stopPlayback: false);
         playback.Unload();
+        builtInPlan = null;
         loadedSource = null;
         preflight = null;
         useBardSettings = false;

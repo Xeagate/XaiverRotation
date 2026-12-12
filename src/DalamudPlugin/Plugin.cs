@@ -37,6 +37,9 @@ public sealed class Plugin : IDalamudPlugin
     internal static IClientState ClientState { get; private set; } = null!;
 
     [PluginService]
+    internal static IPlayerState PlayerState { get; private set; } = null!;
+
+    [PluginService]
     internal static IObjectTable ObjectTable { get; private set; } = null!;
 
     [PluginService]
@@ -861,6 +864,7 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
         try
         {
+            actionTimeline.TryRestoreBundledUcob();
             XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
             if (TimelineExecutor.RetryPending)
             {
@@ -876,11 +880,13 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "Xaiver timeline observation stopped.");
         }
         bossModObservationAllowed = !dutyDone && !wiped;
-        if (TimelinePlayback.IsUcobPldStAutoMitigation && (!actionTimeline.IsOpen || IsTraining))
-            TimelinePlayback.Stop("已關閉時間軸面板或切換練習，已取消騎士 ST 減傷。");
+        var scopedPanelOrConsent = actionTimeline.IsBundledUcobLoaded
+            ? actionTimeline.HasSavedBundledConsent : actionTimeline.IsOpen;
+        if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOrConsent))
+            TimelinePlayback.Stop("練習中或非內建軸面板已關閉：這場已停止減傷。");
         if (!autoRotation.IsEnabled)
         {
-            if (TimelinePlayback.IsUcobPldStAutoMitigation && actionTimeline.IsOpen && !IsTraining)
+            if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOrConsent && !IsTraining)
             {
                 // Separately authorized defense only; never turn on the rotation,
                 // choose a target, reopen a window, or invoke the offensive sender.
@@ -1203,6 +1209,7 @@ public sealed class Plugin : IDalamudPlugin
                 StartRotation(automatic: true);
                 break;
             case "stop":
+                actionTimeline.CancelBundledUcobConsent(stopPlayback: false);
                 if (TimelinePlayback.IsAutoFollowEnabled)
                     TimelinePlayback.Stop("已手動停止時間軸自動跟隨。");
                 autoRotation.Stop();
