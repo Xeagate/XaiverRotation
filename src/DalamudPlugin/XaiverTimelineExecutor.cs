@@ -335,6 +335,19 @@ internal sealed class XaiverTimelineExecutor
                 return false;
         }
 
+        if (cue.ScopedMornCastAt is { } mornCastAt)
+        {
+            var castCheckAt = Environment.TickCount64;
+            if (enemy is null || !XaiverPveTarget.IsAttackable(enemy) || !enemy.IsCasting ||
+                enemy.CastActionType != (byte)ActionType.Action || enemy.CastActionId != 9964 ||
+                !float.IsFinite(enemy.TotalCastTime) || enemy.TotalCastTime is < 5.85f or > 6.15f ||
+                !float.IsFinite(enemy.CurrentCastTime) || enemy.CurrentCastTime is < 0 or > 3 ||
+                Math.Abs(castCheckAt - (long)(enemy.CurrentCastTime * 1000) - mornCastAt) > 150)
+            {
+                playback.FinishLiveSkill(cue, false, "Morn Afah 原生讀條已中斷或變更，幕簾不補放。");
+                return false;
+            }
+        }
         if (cue.SheltronTicket is { } sheltron)
         {
             // Re-read the actual cast at the native submission boundary. Not the

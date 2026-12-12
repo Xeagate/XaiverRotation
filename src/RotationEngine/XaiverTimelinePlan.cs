@@ -14,6 +14,7 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
     public XaiverUcobSheltronTicket? SheltronTicket { get; init; }
+    public long? ScopedMornCastAt { get; init; }
     public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
 }
 public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue, bool RequireObservedBoss = false);
@@ -117,6 +118,7 @@ public sealed class XaiverTimelinePlan
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
     public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
     public int UcobPldStMitigationVersion { get; private set; }
+    public IReadOnlyList<int> UcobPldStMornOrdinals { get; private set; } = System.Array.AsReadOnly(new[] { 1 });
     internal const uint UcobPldStMornAfah = 9964, UcobPldStDivineVeil = 3540, PaladinJob = 19;
 
     public bool CanAutoFollowHints => CanArm && Job != 0 && Territory != 0 && !ExecutesOpener &&
@@ -234,9 +236,12 @@ public sealed class XaiverTimelinePlan
             var raidKind = Text(Field(top, "xaiverRaidPreview"));
             int version = 0;
             if (mitigation && (mitigationMarker.ValueKind != JsonValueKind.Number ||
-                !mitigationMarker.TryGetInt32(out version) || version is not (1 or 2) || raidKind != XaiverUcobRaidPreview.Kind ||
+                !mitigationMarker.TryGetInt32(out version) || version is not (1 or 2 or 3) || raidKind != XaiverUcobRaidPreview.Kind ||
                 job != PaladinJob || territory != XaiverUcobRaidPreview.Territory))
                 throw new FormatException("騎士 ST 減傷候選只支援絕巴哈、騎士及指定觀察格式。");
+            var mornOrdinals = Field(top, "xaiverUcobPldStMornOrdinals");
+            if (mornOrdinals.ValueKind != JsonValueKind.Undefined && (!mitigation || version != 3))
+                throw new FormatException("分攤輪次分工只可用於騎士 ST v3 候選。");
             if (raidKind == XaiverUcobRaidPreview.Kind)
             {
                 // The marker enables only the built-in observer. No imported hints, actions,
@@ -259,6 +264,17 @@ public sealed class XaiverTimelinePlan
                                 SkillMode: XaiverTimelineSkillMode.Queue, SongDurations: null, HudVisible: null, JobOptions: null } })
                         throw new FormatException("騎士 ST 減傷候選只接受確認黃金巴哈分攤讀條 9964 後排入自身神聖幕簾。");
                     ucob.UcobPldStMitigationVersion = version;
+                    if (mornOrdinals.ValueKind != JsonValueKind.Undefined)
+                    {
+                        if (mornOrdinals.ValueKind != JsonValueKind.Array || mornOrdinals.GetArrayLength() is < 1 or > 5)
+                            throw new FormatException("請指定一到五個 Morn Afah 分攤輪次。");
+                        var chosen = new SortedSet<int>();
+                        foreach (var ordinal in mornOrdinals.EnumerateArray())
+                            if (ordinal.ValueKind != JsonValueKind.Number || !ordinal.TryGetInt32(out var order) ||
+                                order is < 1 or > 5 || !chosen.Add(order))
+                                throw new FormatException("分攤輪次只可為不重複的 1–5 整數。");
+                        ucob.UcobPldStMornOrdinals = System.Array.AsReadOnly(chosen.ToArray());
+                    }
                 }
                 return ucob;
             }
