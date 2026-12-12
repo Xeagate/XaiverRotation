@@ -33,6 +33,7 @@ internal static class XaiverBatteryPlannerTests
         CheckVariableQueenBattery();
         CheckLaterQueenRecordedTimeline();
         CheckLaterQueenRepeatsAfterEightMinuteBurst();
+        CheckVariableTransitionSpendTimingMatrix();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
@@ -451,6 +452,53 @@ internal static class XaiverBatteryPlannerTests
         schedule.ObserveWildfire(tenMinutes + 12_000, 120, verifiedOpener: false);
         if (schedule.Cycle != 6 || schedule.OffWindowSpends != 0)
             throw new Exception("A delayed real 10m Wildfire must start the next budget and clear prior transition receipts.");
+    }
+
+    private static void CheckVariableTransitionSpendTimingMatrix()
+    {
+        // Synthetic alternate history, not a live result. Start the fifth
+        // cycle with one confirmed off-window spend, then vary the next
+        // transition's observed charge and the real timer read at that point.
+        var schedule = new XaiverQueenSchedule();
+        for (var i = 0; i < 5; i++)
+            schedule.ObserveWildfire(1_000 + i * 120_000, 120, verifiedOpener: i == 0);
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        (int Battery, float Seconds, int SetupBattery, int BeforeBurst,
+            float? FullAt, bool AutomaticSpend)[] cases =
+        [
+            (50, 51, 80, 100, 48.4f, false),
+            (60, 54, 100, 100, 48.4f, true),
+            (80, 51, 80, 100, 48.4f, false),
+            (90, 50, 60, 100, 48.4f, true),
+            (90, 49, 60, 100, 48.4f, false),
+            (90, 45, 40, 60, null, false),
+            (100, 51, 80, 100, 48.4f, true),
+            (100, 49, 60, 100, 48.4f, false),
+        ];
+        foreach (var c in cases)
+        {
+            // All confirmed Queen spends empty the gauge if nothing else
+            // has landed. At the same time, the spent size changes that
+            // Queen's output, not the charge that can be earned afterward.
+            if (!XaiverBatteryPlanner.ObservedQueenSpend(c.Battery, 0, robotActive: true,
+                    nativeSubmissionPending: false) ||
+                XaiverBatteryPlanner.ObservedQueenSpend(c.Battery, 0, robotActive: false,
+                    nativeSubmissionPending: false))
+                throw new Exception($"Battery confirmation mismatch for a {c.Battery} Queen.");
+
+            var inputs = new XaiverBatteryInputs(c.Seconds, 2.5f, .9f, 0, 45, null, true, 10,
+                false, 0, c.Battery, 20);
+            var beforeSpend = XaiverBatteryPlanner.Forecast(inputs);
+            var afterSpend = XaiverBatteryPlanner.ForecastRefill(inputs with { Battery = 0, NextGain = 0 });
+            var window = XaiverBurstWindow.Forecast(c.Seconds, 0);
+            if (beforeSpend.RebuildBattery != c.SetupBattery ||
+                afterSpend is not { } refill || refill.BatteryBeforeBurst != c.BeforeBurst ||
+                (c.FullAt.HasValue != refill.SecondsToFull.HasValue) ||
+                (c.FullAt is float target && MathF.Abs(refill.SecondsToFull.GetValueOrDefault() - target) > .01f) ||
+                XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, window, c.Battery, beforeSpend)
+                    != c.AutomaticSpend)
+                throw new Exception($"Unexpected next-burst Battery or weave decision for {c.Battery} at {c.Seconds}s.");
+        }
     }
 
     private static void CheckVariableQueenBattery()
