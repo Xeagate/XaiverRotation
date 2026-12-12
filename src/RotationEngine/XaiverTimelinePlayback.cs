@@ -13,6 +13,9 @@ public sealed class XaiverTimelinePlayback
     private readonly Queue<XaiverTimelineCue> recent = new();
     private readonly Dictionary<int, XaiverTimelineCast?> resolvedAnchors = new();
     private XaiverTimelineContext armed;
+    private XaiverTimelineContext autoHintContext;
+    private long autoHintIdleTick = -1;
+    private const long AutoHintCombatEdgeMaxMs = 500;
     private long started = -1;
     private long now;
     private readonly XaiverUcobRaidPreview ucobRaid = new();
@@ -47,6 +50,7 @@ public sealed class XaiverTimelinePlayback
     public XaiverTimelineJournal Journal { get; } = new();
     public XaiverTimelinePlan? Plan { get; private set; }
     public bool IsArmed => armed.IsValid;
+    public bool IsAutoHintEnabled => autoHintContext.IsValid;
     public bool InProgress => IsArmed && started >= 0;
     public bool MayObserveUcobCutscene => InProgress && Plan?.IsUcobRaidPreview == true && ucobRaid.MayObserveIntermission;
     public bool MayObserveFruCutscene => InProgress && Plan?.IsFruRaidPreview == true && fruRaid.MayHoldIntermission;
@@ -107,11 +111,42 @@ public sealed class XaiverTimelinePlayback
         return true;
     }
 
+    public bool EnableAutoHints(XaiverTimelineContext context, bool alreadyInCombat)
+    {
+        if (IsArmed || IsAutoHintEnabled || alreadyInCombat || !context.IsValid ||
+            Plan is not { CanAutoFollowHints: true } plan || plan.Job != context.Job || plan.Territory != context.Territory)
+            return false;
+        autoHintContext = context;
+        autoHintIdleTick = -1; // Only a fresh framework observation can establish the edge.
+        Status = "已啟用自動提示，等待下一場新戰鬥。";
+        return true;
+    }
+
+    // Native wipe notifications can precede the InCombat flag clearing. Retain
+    // only read-only permission and require a newly observed idle frame.
+    public void OnDutyWipe(bool allowAutoHintRetry)
+    {
+        const string message = "團滅：已停止規劃並清除本場覆寫。";
+        if (allowAutoHintRetry && IsAutoHintEnabled)
+            ResetAutoHintPull(message + " 自動提示等待下一場。");
+        else
+            Stop(message);
+    }
+
+    private void ResetAutoHintPull(string reason)
+    {
+        var retained = autoHintContext;
+        Stop(reason);
+        autoHintContext = retained;
+    }
+
     public void Stop(string reason = "規劃已停止。")
     {
         if (IsArmed) Journal.Record(new("session:end", "本次時間軸", 0, InProgress ? Elapsed : null,
             XaiverTimelineJournalState.Cancelled, reason));
         armed = default;
+        autoHintContext = default;
+        autoHintIdleTick = -1;
         started = -1;
         casts.Clear();
         fired.Clear();
@@ -148,6 +183,30 @@ public sealed class XaiverTimelinePlayback
     public void Observe(XaiverTimelineContext context, bool inCombat, long tick, bool isPlayerDead = false,
         bool ucobCutscene = false)
     {
+        if (IsAutoHintEnabled && !IsArmed)
+        {
+            if (context != autoHintContext || !context.IsValid)
+            {
+                Stop("角色、職業、區域或 PvE 狀態變更，已取消自動提示。");
+                return;
+            }
+            if (isPlayerDead || ucobCutscene)
+            {
+                autoHintIdleTick = -1;
+                return;
+            }
+            if (!inCombat)
+            {
+                autoHintIdleTick = tick;
+                return;
+            }
+            var continuousEdge = autoHintIdleTick >= 0 && tick - autoHintIdleTick is >= 0 and <= AutoHintCombatEdgeMaxMs;
+            autoHintIdleTick = -1;
+            if (!continuousEdge || !Arm(context, alreadyInCombat: false)) return;
+            // Arm resets every session field. Restore only the selection, not any
+            // opener, live skills, job option, song, or HUD permissions.
+            autoHintContext = context;
+        }
         if (!IsArmed) return;
         if (!context.IsValid && ucobCutscene && (MayObserveUcobCutscene || MayObserveTeaCutscene || MayObserveFruCutscene)) context = armed;
         if (context != armed || !context.IsValid)
@@ -183,7 +242,15 @@ public sealed class XaiverTimelinePlayback
             tick - ucobLastCombat is >= 0 and <= 90_000) &&
             !(MayObserveTeaCutscene && teaLastCombat >= 0 && tick - teaLastCombat is >= 0 and <= 90_000))
         {
-            if (started >= 0) Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
+            if (started >= 0)
+            {
+                if (IsAutoHintEnabled)
+                {
+                    ResetAutoHintPull("已離開戰鬥：自動提示等待下一場。");
+                    autoHintIdleTick = tick;
+                }
+                else Stop("已離開戰鬥，規劃停止。本場的歌長覆寫已清除。");
+            }
             return;
         }
         if (started < 0)

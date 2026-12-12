@@ -784,7 +784,7 @@ public sealed class Plugin : IDalamudPlugin
             autoRotation.OnDutyWipe();
             Timeline.ObserveCombat(0, 0, false, 0);
             TimelineExecutor.Reset();
-            TimelinePlayback.Stop("團滅：已停止規劃並清除本場覆寫。");
+            TimelinePlayback.OnDutyWipe(!dutyDone && !Transitioning && !ViewingCutscene);
             XaiverTimelineObservation.ResetCastSamples();
             if (retry is { } next) TimelineExecutor.QueueWipeRetry(next, now);
             return;

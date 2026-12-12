@@ -161,9 +161,18 @@ internal sealed class ActionTimelineWindow : Window
             ImGui.Checkbox("允許本場時間軸送出佇列技能", ref useLiveSkills);
         if (!playback.IsArmed && !plan.ReferenceOnly && plan.HasJobOptionNodes)
             ImGui.Checkbox("允許本場時間軸切換戰技選項", ref useJobOptions);
-        if (playback.IsArmed || Plugin.TimelineExecutor.RetryPending)
+        if (plan.CanAutoFollowHints && !playback.IsArmed && !playback.IsAutoHintEnabled && !Plugin.TimelineExecutor.RetryPending &&
+            ImGui.Button("自動跟隨戰鬥（只提示）"))
         {
-            if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" : "停止執行"))
+            if (playback.EnableAutoHints(XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat]))
+                importStatus = "等待新戰鬥。團滅後會等脫戰，再跟隨下一場；不會替你施放技能。";
+            else
+                importStatus = "請先脫戰，並確認時間軸指定的職業及副本與目前相同。";
+        }
+        if (playback.IsArmed || playback.IsAutoHintEnabled || Plugin.TimelineExecutor.RetryPending)
+        {
+            if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" :
+                playback.IsAutoHintEnabled ? "取消自動提示" : "停止執行"))
             {
                 if (plan.ExecutesOpener) rotation.Stop("已停止時間軸起手及自動循環。");
                 Plugin.TimelineExecutor.Reset();
