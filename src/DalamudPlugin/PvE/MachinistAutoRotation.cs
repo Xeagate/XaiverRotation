@@ -1164,6 +1164,7 @@ internal sealed class MachinistAutoRotation : IRotation
         !holdQueenForRaidBuff &&
         CanDeployForQueenSchedule(window, battery) &&
         (confirmedFullQueenWindow || rescueCappedQueen || XaiverBatteryPlanner.QueenTakesNextLegalWeave(window, battery, batteryPlan, allowGenericOdd: false) ||
+        (useObservedQueenSchedule && XaiverBatteryPlanner.CanUseFirstTransitionQueen(queenSchedule, window, battery, batteryPlan)) ||
         (!opening && XaiverBatteryPlanner.LiveOffWindowQueen(window, battery, batteryPlan)) ||
         (!opening && XaiverBatteryPlanner.LivePartialBurstQueen(window, battery, batteryPlan)));
 
