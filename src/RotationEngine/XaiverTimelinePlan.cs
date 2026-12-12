@@ -94,6 +94,8 @@ public sealed class XaiverTimelinePlan
     public string Format { get; }
     public uint Job { get; }
     public uint Territory { get; }
+    public bool DmuAutoFacing { get; private init; }
+    public bool DmuAccelerationBomb { get; private init; }
     public IReadOnlyList<XaiverTimelineCue> Preview { get; }
     public IReadOnlyList<XaiverCountdownNote> Countdown { get; }
     public IReadOnlyList<XaiverOpenerAction> OpenerActions { get; }
@@ -283,6 +285,13 @@ public sealed class XaiverTimelinePlan
                     referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
                     topRaidPreview: true));
             }
+            var dmu = Field(meta, "DmuMechanics");
+            if (dmu.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Object))
+                throw new FormatException("DmuMechanics 必須是物件。");
+            var dmuFacing = ReadDmuOption(dmu, "AutoFacing");
+            var dmuBomb = ReadDmuOption(dmu, "AccelerationBomb");
+            if ((dmuFacing || dmuBomb) && territory != XaiverDmuMechanicPolicy.Territory)
+                throw new FormatException("妖星自動面向或炸彈只適用於指定副本。");
             var p = new Reader();
             var anchors = Field(top, "Anchors");
             var entries = Field(top, "Entries");
@@ -325,7 +334,8 @@ public sealed class XaiverTimelinePlan
             else throw new FormatException("不支援的 JSON：找不到 Root 觸發樹、PTL 的 Anchors／Entries 或 Xaiver 事件。");
             var plan = new XaiverTimelinePlan(title, format, job, territory, tree, segments,
                 p.Warnings, p.Countdown, p.OpenerActions,
-                Text(Field(Field(top, "xaiverUltimateSource"), "kind")) == XaiverUltimateTimelines.FullReferenceKind);
+                Text(Field(Field(top, "xaiverUltimateSource"), "kind")) == XaiverUltimateTimelines.FullReferenceKind)
+                { DmuAutoFacing = dmuFacing, DmuAccelerationBomb = dmuBomb };
             if (plan.CueCount == 0 && plan.Countdown.Count == 0)
                 throw new FormatException("找不到可用的提示或支援的職業節點。");
             return plan;
@@ -1006,6 +1016,17 @@ public sealed class XaiverTimelinePlan
         JsonValueKind.Number => e.GetRawText(),
         _ => null
     };
+    private static bool ReadDmuOption(JsonElement settings, string key)
+    {
+        var value = Field(settings, key);
+        return value.ValueKind switch
+        {
+            JsonValueKind.Undefined or JsonValueKind.False => false,
+            JsonValueKind.True => true,
+            _ => throw new FormatException($"DmuMechanics.{key} 只接受 true / false。")
+        };
+    }
+
     private static uint UInt(JsonElement e) => uint.TryParse(Text(e), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
     private static double Number(JsonElement e) =>
         double.TryParse(Text(e), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) ? n : double.NaN;

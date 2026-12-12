@@ -33,7 +33,8 @@ public sealed class XaiverTimelinePlayback
     private int fruCueId;
     private bool allowBardSettings;
     private bool allowHudSettings;
-    private bool allowLiveSkills;
+    private bool allowLiveSkills, allowDmuMechanics;
+    private readonly XaiverDmuMechanicPolicy dmuMechanics = new();
     private bool allowJobOptions;
     private readonly List<XaiverTimelineJobOption> activeJobOptions = [];
     public IReadOnlyList<XaiverTimelineJobOption> JobOptionsFor(uint job) =>
@@ -102,6 +103,8 @@ public sealed class XaiverTimelinePlayback
         armed = context;
         allowBardSettings = useBardSettings && context.Job == 23 && !Plan.IsFruRaidPreview && !Plan.IsTopRaidPreview;
         allowHudSettings = useHudSettings && !Plan.IsFruRaidPreview && !Plan.IsTopRaidPreview;
+        allowDmuMechanics = useLiveSkills && context.Territory == XaiverDmuMechanicPolicy.Territory &&
+            !Plan.ReferenceOnly && !Plan.ExecutesOpener && (Plan.DmuAutoFacing || Plan.DmuAccelerationBomb);
         allowLiveSkills = useLiveSkills && !Plan.ExecutesOpener && Plan.HasLiveSkillNodes;
         allowJobOptions = useJobOptions && Plan.HasJobOptionNodes;
         return true;
@@ -141,6 +144,8 @@ public sealed class XaiverTimelinePlayback
         allowHudSettings = false;
         allowJobOptions = false;
         activeJobOptions.Clear();
+        allowDmuMechanics = false;
+        dmuMechanics.Reset();
         CancelLiveSkills(reason);
         Status = reason;
     }
@@ -193,6 +198,15 @@ public sealed class XaiverTimelinePlayback
         }
         if (!playerDead) Status = "播放中：按時間和實際讀條觸發。";
         if (Elapsed > 3_600_000) Stop("已到一小時播放上限。");
+    }
+
+    public XaiverDmuControlIntent EvaluateDmuControl(in XaiverDmuMechanicFrame frame,
+        ReadOnlySpan<XaiverDmuGazeEye> eyes)
+    {
+        if (!allowDmuMechanics || !InProgress || Plan is not { } plan ||
+            frame.Player != armed.Actor || frame.Territory != armed.Territory || frame.Now < now) return default;
+        var checkedFrame = playerDead ? frame with { Dead = true } : frame;
+        return dmuMechanics.Step(checkedFrame, eyes, plan.DmuAutoFacing, plan.DmuAccelerationBomb);
     }
 
     public void RecordCast(uint actionId, long onsetTick, ulong source = 0, uint npcNameId = 0, bool selected = true)
