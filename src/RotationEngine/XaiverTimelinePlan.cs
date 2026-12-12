@@ -112,6 +112,11 @@ public sealed class XaiverTimelinePlan
     public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
         RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
+    // No wildcard scope and no execution/direct configuration authority from automatic follow.
+    public bool CanAutoFollowHints => CanArm && Job != 0 && Territory != 0 && !ExecutesOpener &&
+        !HasLiveSkillNodes && !HasJobOptionNodes &&
+        Preview.Concat(RaidBindings.Select(b => b.Cue)).All(c =>
+            c.SkillMode == XaiverTimelineSkillMode.Hint && !c.SongDurations.HasValue && !c.HudVisible.HasValue);
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
     public IReadOnlySet<(uint NpcNameId, uint ActionId)> WatchedNpcCasts { get; }
