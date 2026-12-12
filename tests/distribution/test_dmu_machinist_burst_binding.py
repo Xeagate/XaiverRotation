@@ -47,7 +47,9 @@ class DmuMachinistBurstBinding(unittest.TestCase):
         self.assertIn("npc.GameObjectId, npc.BaseId, npc.IsTargetable, defeated, cast, npc.CurrentHp, npc.MaxHp", observation)
         self.assertIn("Gate.Observe(territory, CollectionsMarshal.AsSpan(Actors), now)", observation)
         self.assertIn("ObserveP2ToP3(actors);", gate)
-        self.assertIn("(HoldingP2ToP3 || Evidence", gate)
+        self.assertIn("ObserveP1ToP2(actors);", gate)
+        self.assertIn("Gate.TracksP1Actor(npc.GameObjectId)", observation)
+        self.assertIn("(HoldingP1ToP2 || HoldingP2ToP3 || Evidence", gate)
 
 
 if __name__ == "__main__":
