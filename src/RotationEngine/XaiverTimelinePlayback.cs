@@ -18,6 +18,9 @@ public sealed class XaiverTimelinePlayback
     private int scopedMornOrdinal;
     private long scopedMornOnset = -1, lastVeilAcceptedAt = -1;
     private const long VeilRecastFloorMs = 90_000;
+    private readonly Dictionary<(uint Phase, uint Cast), (ulong Boss, int Ordinal, long Onset)> scopedDefenseOrdinals = [];
+    private readonly HashSet<uint> scopedDefenseInvalid = [];
+    private long scopedDefenseSampleAt = -1;
     private long scopedGoldenObservationAt = -1;
     private long lastSheltronAcceptedAt = -1;
     private long autoHintIdleTick = -1;
@@ -184,6 +187,9 @@ public sealed class XaiverTimelinePlayback
         scopedMornOnset = lastVeilAcceptedAt = -1;
         scopedGoldenObservationAt = -1;
         lastSheltronAcceptedAt = -1;
+        scopedDefenseOrdinals.Clear();
+        scopedDefenseInvalid.Clear();
+        scopedDefenseSampleAt = -1;
         started = -1;
         casts.Clear();
         fired.Clear();
@@ -382,7 +388,7 @@ public sealed class XaiverTimelinePlayback
 
     private void OfferScopedSheltron(IReadOnlyList<XaiverUcobActor> snapshots, XaiverUcobActor? source, string key)
     {
-        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion is not (2 or 3) || !allowLiveSkills ||
+        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion is not (2 or 3 or 4) || !allowLiveSkills ||
             !observedBindingInCombat || playerDead ||
             source is not { Targetable: true, Dead: false, NativeCastLength: >= 3850 and <= 4150 } cast ||
             cast.NativeCastTarget != armed.Actor || cast.CastOnset < 0 || Elapsed - cast.CastOnset is < 0 or > 900 ||
@@ -393,22 +399,44 @@ public sealed class XaiverTimelinePlayback
             return;
         var ticket = new XaiverUcobSheltronTicket((uint)ucobRaid.Phase, cast.Oid, cast.Instance, cast.Cast,
             cast.NativeCastTarget, started + cast.CastOnset, started + cast.CastOnset + cast.NativeCastLength);
-        var cue = new XaiverTimelineCue(key + ":st-sheltron", "自身盾陣｜已確認讀條指向你", Elapsed,
-            XaiverUcobSheltron.Action, null, XaiverTimelineSkillMode.Queue, armed.Job, LiveSkill: true) { SheltronTicket = ticket };
+        uint action = XaiverUcobSheltron.Action;
+        if (Plan.UcobPldStMitigationVersion == 4)
+        {
+            if (scopedDefenseInvalid.Contains((uint)ucobRaid.Phase)) return;
+            if (scopedDefenseOrdinals.TryGetValue(((uint)ucobRaid.Phase, cast.Cast), out var count) &&
+                count.Boss == cast.Instance && count.Onset == cast.CastOnset)
+            {
+                var row = Plan.UcobPldStDefenses.FirstOrDefault(a => a.Phase == ucobRaid.Phase &&
+                    a.Cast == cast.Cast && a.Ordinal == count.Ordinal);
+                if (row.Action != 0) action = row.Action; // Replace Sheltron on this cast; no fallback on cooldown.
+            }
+        }
+        string label = action switch
+        {
+            XaiverUcobSheltron.Rampart => "鐵壁",
+            XaiverUcobSheltron.Sentinel => "預警",
+            XaiverUcobSheltron.Reprisal => "雪仇",
+            _ => "盾陣",
+        };
+        var cue = new XaiverTimelineCue(key + ":st-tankbuster", label + "｜已確認讀條指向你", Elapsed,
+            action, null, XaiverTimelineSkillMode.Queue, armed.Job, LiveSkill: true) { SheltronTicket = ticket };
         ApplyCueActions(ref cue);
     }
 
     public XaiverSheltronPermit CheckScopedSheltronSubmission(XaiverTimelineCue cue, XaiverUcobSheltronSample sample,
         ulong local, long tick, byte oath, bool alreadyCovered)
     {
-        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion is not (2 or 3) || !InProgress ||
+        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion is not (2 or 3 or 4) || !InProgress ||
             !allowLiveSkills || !observedBindingInCombat || playerDead || local != armed.Actor ||
-            cue.ActionId != XaiverUcobSheltron.Action || cue.Job != XaiverTimelinePlan.PaladinJob ||
+            cue.ActionId is not (XaiverUcobSheltron.Action or XaiverUcobSheltron.Rampart or
+                XaiverUcobSheltron.Sentinel or XaiverUcobSheltron.Reprisal) || cue.Job != XaiverTimelinePlan.PaladinJob ||
             cue.SheltronTicket is not { } ticket || !pendingSkills.Contains(cue) ||
-            ticket.Phase != ucobRaid.Phase || !ucobRaid.MatchesTankbusterCaster(sample.BossOid, sample.Boss, sample.Cast))
+            ticket.Phase != ucobRaid.Phase || scopedDefenseInvalid.Contains(ticket.Phase) ||
+            !ucobRaid.MatchesTankbusterCaster(sample.BossOid, sample.Boss, sample.Cast))
             return XaiverSheltronPermit.Reject;
         return XaiverUcobSheltron.Check(ticket, sample, local, tick, oath,
-            alreadyCovered || (lastSheltronAcceptedAt >= 0 && tick - lastSheltronAcceptedAt < 4000));
+            alreadyCovered || (lastSheltronAcceptedAt >= 0 && tick - lastSheltronAcceptedAt < 4000),
+            needsOath: cue.ActionId == XaiverUcobSheltron.Action);
     }
 
     public void ObserveUcobRaid(IReadOnlyList<XaiverUcobActor> actors, bool downForCount, bool cutscene)
@@ -425,12 +453,56 @@ public sealed class XaiverTimelinePlayback
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
         var phaseBefore = ucobRaid.Phase;
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
+        if (IsUcobPldStAutoMitigation && Plan.UcobPldStMitigationVersion == 4 && ucobRaid.Phase is >= 1 and <= 4)
+        {
+            var phase = (uint)ucobRaid.Phase;
+            if (phase == phaseBefore && (scopedDefenseSampleAt < 0 || now - scopedDefenseSampleAt > 500))
+                scopedDefenseInvalid.Add(phase);
+            scopedDefenseSampleAt = now;
+            bool HasUniqueScoped(uint oid, uint spell)
+            {
+                var members = observations.Where(a => a.Oid == oid && a.Instance != 0).Take(2).ToArray();
+                return members.Length == 1 && members[0] is { Dead: false, Targetable: true } sample &&
+                    ucobRaid.MatchesTankbusterCaster(oid, sample.Instance, spell);
+            }
+            bool verified = phase switch
+            {
+                1 => HasUniqueScoped(XaiverUcobRaidPreview.Twintania, 9897),
+                2 => HasUniqueScoped(XaiverUcobRaidPreview.Nael, 9910),
+                3 => HasUniqueScoped(XaiverUcobRaidPreview.Bahamut, 9941),
+                4 => HasUniqueScoped(XaiverUcobRaidPreview.Twintania, 9897) &&
+                     HasUniqueScoped(XaiverUcobRaidPreview.Nael, 9910),
+                _ => false,
+            };
+            if (!verified) scopedDefenseInvalid.Add(phase);
+            foreach (var known in scopedDefenseOrdinals)
+                if (known.Key.Phase == phase && Elapsed - known.Value.Onset < 3550 &&
+                    !observations.Any(a => a.Instance == known.Value.Boss && a.Cast == known.Key.Cast &&
+                        Math.Abs(a.CastOnset - known.Value.Onset) <= 300))
+                    scopedDefenseInvalid.Add(phase);
+            foreach (var actor in observations)
+            {
+                if (!ucobRaid.MatchesTankbusterCaster(actor.Oid, actor.Instance, actor.Cast)) continue;
+                var key = (phase, actor.Cast);
+                if (scopedDefenseOrdinals.TryGetValue(key, out var previous) &&
+                    actor.Instance == previous.Boss && Math.Abs(actor.CastOnset - previous.Onset) <= 300)
+                    continue;
+                if (cutscene || !actor.Targetable || actor.Dead || actor.CastOnset < 0 ||
+                    Elapsed - actor.CastOnset is < 0 or > 900 || actor.NativeCastLength is < 3850 or > 4150 ||
+                    observations.Count(a => a.Oid == actor.Oid && a.Instance != 0) != 1 ||
+                    (previous.Boss != 0 && (actor.Instance != previous.Boss || actor.CastOnset - previous.Onset < 3850)))
+                    scopedDefenseInvalid.Add(phase);
+                else
+                    scopedDefenseOrdinals[key] = (actor.Instance, previous.Ordinal + 1, actor.CastOnset);
+            }
+        }
         for (var i = pendingSkills.Count - 1; i >= 0; --i)
         {
             var pending = pendingSkills[i];
             if (pending.SheltronTicket is not { } ticket) continue;
             var expected = observations.Where(a => a.Oid == ticket.BossOid && a.Instance != 0).Take(2).ToArray();
-            if (!cutscene && expected.Length == 1 && expected[0] is { Targetable: true, Dead: false } actor &&
+            if (!cutscene && !scopedDefenseInvalid.Contains(ticket.Phase) &&
+                expected.Length == 1 && expected[0] is { Targetable: true, Dead: false } actor &&
                 ticket.Phase == ucobRaid.Phase && actor.Instance == ticket.Boss && actor.Cast == ticket.Cast &&
                 actor.NativeCastTarget == ticket.Target && actor.CastOnset >= 0 &&
                 Math.Abs(started + actor.CastOnset - ticket.StartedAt) <= 150)
@@ -453,7 +525,7 @@ public sealed class XaiverTimelinePlayback
                 observed[0].Targetable && !observed[0].Dead && !cutscene;
             if (!unique || (phaseBefore == 4 && observed[0].Cast != XaiverTimelinePlan.UcobPldStMornAfah))
                 scopedGoldenGap = true; // Any later Golden-only cast proves we missed the opening stack.
-            if (Plan.UcobPldStMitigationVersion == 3 && !scopedGoldenGap && unique && scopedMornOnset >= 0 &&
+            if (Plan.UcobPldStMitigationVersion >= 3 && !scopedGoldenGap && unique && scopedMornOnset >= 0 &&
                 Elapsed - scopedMornOnset < 5700 &&
                 (observed[0].Cast != XaiverTimelinePlan.UcobPldStMornAfah ||
                  Math.Abs(observed[0].CastOnset - scopedMornOnset) > 300))

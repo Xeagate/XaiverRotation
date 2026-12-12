@@ -27,7 +27,7 @@ internal static class XaiverUcobPldStAutoMitigationTests
         Reject(json.Replace("true", "false"));
         Reject(json.Replace("733", "734"));
         Reject(json.Replace(":19", ":31"));
-        Reject(json.Replace("Mitigation\":1", "Mitigation\":4"));
+        Reject(json.Replace("Mitigation\":1", "Mitigation\":5"));
         var plan = XaiverTimelinePlan.Parse(json);
         var ctx = new XaiverTimelineContext(9, 19, 733);
         var pb = new XaiverTimelinePlayback();

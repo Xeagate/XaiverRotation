@@ -118,6 +118,7 @@ public sealed class XaiverTimelinePlan
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
     public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
     public int UcobPldStMitigationVersion { get; private set; }
+    public IReadOnlyList<XaiverUcobDefenseAssignment> UcobPldStDefenses { get; private set; } = [];
     public IReadOnlyList<int> UcobPldStMornOrdinals { get; private set; } = System.Array.AsReadOnly(new[] { 1 });
     internal const uint UcobPldStMornAfah = 9964, UcobPldStDivineVeil = 3540, PaladinJob = 19;
 
@@ -236,12 +237,15 @@ public sealed class XaiverTimelinePlan
             var raidKind = Text(Field(top, "xaiverRaidPreview"));
             int version = 0;
             if (mitigation && (mitigationMarker.ValueKind != JsonValueKind.Number ||
-                !mitigationMarker.TryGetInt32(out version) || version is not (1 or 2 or 3) || raidKind != XaiverUcobRaidPreview.Kind ||
+                !mitigationMarker.TryGetInt32(out version) || version is not (1 or 2 or 3 or 4) || raidKind != XaiverUcobRaidPreview.Kind ||
                 job != PaladinJob || territory != XaiverUcobRaidPreview.Territory))
                 throw new FormatException("騎士 ST 減傷候選只支援絕巴哈、騎士及指定觀察格式。");
             var mornOrdinals = Field(top, "xaiverUcobPldStMornOrdinals");
-            if (mornOrdinals.ValueKind != JsonValueKind.Undefined && (!mitigation || version != 3))
+            if (mornOrdinals.ValueKind != JsonValueKind.Undefined && (!mitigation || version is not (3 or 4)))
                 throw new FormatException("分攤輪次分工只可用於騎士 ST v3 候選。");
+            var defenses = Field(top, "xaiverUcobPldStDefenses");
+            if (defenses.ValueKind != JsonValueKind.Undefined && (!mitigation || version != 4))
+                throw new FormatException("自訂 P1–P4 減傷只可用於騎士 ST v4。");
             if (raidKind == XaiverUcobRaidPreview.Kind)
             {
                 // The marker enables only the built-in observer. No imported hints, actions,
@@ -264,6 +268,26 @@ public sealed class XaiverTimelinePlan
                                 SkillMode: XaiverTimelineSkillMode.Queue, SongDurations: null, HudVisible: null, JobOptions: null } })
                         throw new FormatException("騎士 ST 減傷候選只接受確認黃金巴哈分攤讀條 9964 後排入自身神聖幕簾。");
                     ucob.UcobPldStMitigationVersion = version;
+                    if (defenses.ValueKind != JsonValueKind.Undefined)
+                    {
+                        if (defenses.ValueKind != JsonValueKind.Array || defenses.GetArrayLength() > 18)
+                            throw new FormatException("自訂減傷最多 18 筆。");
+                        var nodes = new List<XaiverUcobDefenseAssignment>();
+                        var keys = new HashSet<(uint, uint, int)>();
+                        foreach (var row in defenses.EnumerateArray())
+                        {
+                            if (row.ValueKind != JsonValueKind.Object) throw new FormatException("自訂減傷須為物件。");
+                            var order = Field(row, "Ordinal");
+                            if (order.ValueKind != JsonValueKind.Number || !order.TryGetInt32(out int ordinal))
+                                throw new FormatException("請指定正整數讀條輪次。");
+                            var a = new XaiverUcobDefenseAssignment(UInt(Field(row, "Phase")), UInt(Field(row, "Cast")),
+                                ordinal, UInt(Field(row, "ActionId")));
+                            if (!XaiverUcobSheltron.AllowedAssignment(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal)))
+                                throw new FormatException("不支援的王讀條、減傷或重複輪次。雪仇目前限 P3 確認自身死刑。");
+                            nodes.Add(a);
+                        }
+                        ucob.UcobPldStDefenses = nodes.AsReadOnly();
+                    }
                     if (mornOrdinals.ValueKind != JsonValueKind.Undefined)
                     {
                         if (mornOrdinals.ValueKind != JsonValueKind.Array || mornOrdinals.GetArrayLength() is < 1 or > 5)

@@ -1,0 +1,71 @@
+{
+  "Meta": {
+    "Name": "絕巴哈騎士 ST｜Garuda 戰報條件軸 v4",
+    "JobId": 19,
+    "TerritoryId": 733
+  },
+  "xaiverRaidPreview": "ucob-observed-raid-v1",
+  "xaiverUcobPldStMitigation": 4,
+  "xaiverUcobPldStMornOrdinals": [
+    1
+  ],
+  "xaiverRaidBindings": [
+    {
+      "TriggerActionId": 9964,
+      "RequireObservedBoss": true,
+      "Action": {
+        "Type": "queueaction",
+        "ActionId": 3540,
+        "JobId": 19
+      }
+    }
+  ],
+  "xaiverUcobPldStDefenses": [
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 1,
+      "ActionId": 17
+    },
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 3,
+      "ActionId": 7531
+    },
+    {
+      "Phase": 2,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 7531
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 2,
+      "ActionId": 7535
+    },
+    {
+      "Phase": 4,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 17
+    },
+    {
+      "Phase": 4,
+      "Cast": 9897,
+      "Ordinal": 2,
+      "ActionId": 7531
+    }
+  ],
+  "xaiverMitigationReference": {
+    "Notes": [
+      "Garuda 範例不是通用團減分工，若是其他隊伍，確認後改輪次或移除雪仇；默認未啟用，檔案本身不會施放。",
+      "若自訂列與當下王、原生讀條、實際自身目標、冷卻等條件不合就跳過。未指定讀條仍可使用 v2 的條件盾陣。",
+      "P5：Morn Afah 9964，不是地火 9967；只嘗試第 1 次。不要把未經核對的其他 FFLogs 戰隊團減套進來。",
+      "相容於同提交 CI 的 v4 測試建置，不相容目前公開 0.1.316.0。"
+    ],
+    "Garuda": "https://ja.fflogs.com/reports/9fKP8taJgDwR1TmC?fight=6&type=casts&view=events&source=10",
+    "Tonberry": "https://ja.fflogs.com/reports/bFBmvdPgXpC36M4Z?fight=10&type=casts&view=events&source=4"
+  }
+}

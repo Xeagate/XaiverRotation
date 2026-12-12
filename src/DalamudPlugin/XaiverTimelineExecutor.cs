@@ -279,7 +279,8 @@ internal sealed class XaiverTimelineExecutor
         bool scopedSheltron = cue.SheltronTicket.HasValue;
         if (playback.IsUcobPldStAutoMitigation &&
             (!step.Self || !ability || manager->GetAdjustedActionId(cue.ActionId) != cue.ActionId ||
-             (scopedSheltron ? cue.ActionId != XaiverUcobSheltron.Action : cue.ActionId != 3540 || !cue.ObservedBossTicket.HasValue)))
+             (scopedSheltron ? cue.ActionId is not (XaiverUcobSheltron.Action or XaiverUcobSheltron.Rampart or
+                 XaiverUcobSheltron.Sentinel or XaiverUcobSheltron.Reprisal) : cue.ActionId != 3540 || !cue.ObservedBossTicket.HasValue)))
         {
             playback.FinishLiveSkill(cue, false, "僅可用確認原生自身幕簾，其他技能形態不送出。");
             return false;
@@ -354,6 +355,12 @@ internal sealed class XaiverTimelineExecutor
             // selected target, target-of-target, enmity order, or log hit victim.
             var caster = Plugin.ObjectTable.SearchById(sheltron.Boss) as IBattleNpc;
             var spentCheckAt = Environment.TickCount64;
+            if (cue.ActionId == XaiverUcobSheltron.Reprisal &&
+                !CanApplyScopedReprisal(sheltron, caster, player, enemy))
+            {
+                playback.FinishLiveSkill(cue, false, "未確認雪仇只覆蓋指定王、已減傷或距離不符。");
+                return false;
+            }
             var permit = CheckScopedSheltronNative(playback, cue, caster, player, spentCheckAt);
             if (permit == XaiverSheltronPermit.Wait) return false;
             if (permit != XaiverSheltronPermit.Permit)
@@ -364,6 +371,28 @@ internal sealed class XaiverTimelineExecutor
         }
         if (!Submit(player, enemy, step, fighting: true, countdown: null)) return false;
         playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
+        return true;
+    }
+
+    private static bool CanApplyScopedReprisal(XaiverUcobSheltronTicket ticket, IBattleNpc? caster,
+        IPlayerCharacter player, IBattleNpc? selected)
+    {
+        // Level-synced Reprisal is a 5-yalm self-centered AoE, not a targeted hit.
+        // Refuse an already applied debuff and any other potentially hit enemy.
+        if (ticket.Phase != 3 || ticket.Cast != 9941 || caster is null || selected?.GameObjectId != ticket.Boss ||
+            !XaiverPveTarget.IsAttackable(caster)) return false;
+        var distance = System.Numerics.Vector3.Distance(player.Position, caster.Position);
+        if (!float.IsFinite(distance) || distance > 5f ||
+            caster.StatusList.Any(s => s.StatusId == 1193 && s.RemainingTime > 0))
+            return false;
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc npc || npc.GameObjectId == ticket.Boss || !XaiverPveTarget.IsAttackable(npc))
+                continue;
+            var other = System.Numerics.Vector3.Distance(player.Position, npc.Position);
+            if (!float.IsFinite(other) || !float.IsFinite(npc.HitboxRadius) || other <= 5f + npc.HitboxRadius)
+                return false;
+        }
         return true;
     }
 
@@ -383,7 +412,8 @@ internal sealed class XaiverTimelineExecutor
         var start = now - (long)(elapsed * 1000);
         var sample = new XaiverUcobSheltronSample(caster.BaseId, caster.GameObjectId, caster.CastActionId,
             caster.CastTargetObjectId, start, start + (long)(length * 1000), AliveAndTargetable: true);
-        var oath = Plugin.JobGauges.Get<global::Dalamud.Game.ClientState.JobGauge.Types.PLDGauge>().OathGauge;
+        byte oath = cue.ActionId == XaiverUcobSheltron.Action
+            ? Plugin.JobGauges.Get<global::Dalamud.Game.ClientState.JobGauge.Types.PLDGauge>().OathGauge : (byte)0;
         return playback.CheckScopedSheltronSubmission(cue, sample, player.GameObjectId, now, oath, alreadyCovered: false);
     }
 

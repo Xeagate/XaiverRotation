@@ -172,8 +172,11 @@ internal sealed class ActionTimelineWindow : Window
         if (plan.IsUcobPldStMitigation && !playback.IsArmed && !playback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.RetryPending)
         {
             bool targeted = plan.UcobPldStMitigationVersion >= 2;
-            if (plan.UcobPldStMitigationVersion == 3)
+            if (plan.UcobPldStMitigationVersion >= 3)
                 ImGui.TextWrapped($"此檔團減分工：Morn Afah 第 {string.Join("、", plan.UcobPldStMornOrdinals)} 次嘗試幕簾；未就緒或錯過不改到別輪。確認符合隊伍分工再啟用。");
+            if (plan.UcobPldStMitigationVersion == 4)
+                foreach (var row in plan.UcobPldStDefenses)
+                    ImGui.TextWrapped($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → 減傷技能 {row.Action}（僅確定打你）");
             ImGui.TextWrapped(targeted
                 ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 只嘗試此檔指定的分攤輪次。保持此面板開啟；不啟動循環、不切目標。"
                 : "每場只在確認黃金巴哈首個 Morn Afah 分攤時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
