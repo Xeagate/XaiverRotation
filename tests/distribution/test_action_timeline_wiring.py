@@ -186,7 +186,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("try { ImGui.TextUnformatted(text); }", window)
 
 
-    def test_anchor_and_region_tools_share_one_workspace(self):
+    def test_calibration_and_region_workspace_share_selection(self):
         ui = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
         library = (PLUGIN / "XaiverTimelineEditorPanel.Ultimates.cs").read_text()
         tabs = ui.split("string[] Tabs = [", 1)[1].split("];", 1)[0]
@@ -197,7 +197,14 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("selectedTab = EditorTab;", library)
         self.assertNotIn("DrawAnchorWorkspace", ui)
         view = ui.split("private void DrawTimelineWorkspace", 1)[1].split("private static void Region", 1)[0]
-        for call in ("DrawRuler(anchors)", "DrawAnchorProperties(anchors, entries)", "DrawUltimateBossTrack(phase)",
+        self.assertIn('"絕對錨點校準"', tabs)
+        calibration = ui.split('if (tab == "絕對錨點校準")', 1)[1].split('if (tab == EditorTab)', 1)[0]
+        self.assertIn("DrawAnchorProperties(anchors, entries)", calibration)
+        self.assertIn("selectedTab = EditorTab", calibration)
+        self.assertNotIn("DrawAnchorProperties(anchors, entries)", view)
+        self.assertIn('selectedTab = "絕對錨點校準"', view)
+        self.assertIn("Reset(XaiverTimelineOverview.MachinistReplay())", ui)
+        for call in ("DrawRuler(anchors)", "DrawUltimateBossTrack(phase)",
                      "DrawRegionRuler(anchors, entries)", "DrawEntryProperties(anchors, entries)", "DrawRegionNodes(anchors, entries)"):
             self.assertIn(call, view)
 
