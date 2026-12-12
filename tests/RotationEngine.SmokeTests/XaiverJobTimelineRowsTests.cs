@@ -19,6 +19,14 @@ internal static class XaiverJobTimelineRowsTests
 
     public static void Run()
     {
+        var options = new JsonArray();
+        var optionAction = new JsonObject { ["Type"] = "joboptions", ["Options"] = options };
+        for (int i = 0; i < 10; i++) options.Add(new JsonObject { ["Key"] = $"option{i}", ["Enabled"] = i < 6 });
+        var before = optionAction.ToJsonString();
+        Assert(XaiverTimelineOverview.OptionSummary(optionAction) == "批次｜開 6／關 4" && before == optionAction.ToJsonString(),
+            "batch count changes draft or counts inherited settings");
+        options.RemoveAt(0);
+        Assert(XaiverTimelineOverview.OptionSummary(optionAction) == "批次｜開 5／關 4", "reset to inherited");
         // A small offline per-job fixture, not a replacement for the in-client Action sheet.
         Dictionary<uint, uint> samples = new()
         {

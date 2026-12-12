@@ -24,7 +24,9 @@ internal static class XaiverTimelineJobControls
 
     internal static void DrawOptionGrid(uint job, bool batch, Func<string, bool?> read, Action<string, bool?> write)
     {
-        if (!ImGui.BeginTable("##TimelineJobOptionGrid", batch ? XaiverJobCombatControls.Columns : 1,
+        var columns = batch ? Math.Clamp((int)(ImGui.GetContentRegionAvail().X /
+            MathF.Max(1, ImGui.GetFontSize() * 8.5f)), 1, XaiverJobCombatControls.Columns) : 1;
+        if (!ImGui.BeginTable("##TimelineJobOptionGrid", columns,
                 ImGuiTableFlags.SizingStretchSame)) return;
         try
         {
@@ -52,7 +54,7 @@ internal static class XaiverTimelineJobControls
                     ImGui.PushStyleColor(ImGuiCol.Text, ink.ToAbgr());
                     try
                     {
-                        pressed = ImGui.Button(descriptor.Label + "　" + state + "##Option",
+                        pressed = ImGui.Button(descriptor.Label + "　" + state + (configured.HasValue ? "＊" : "") + "###Option",
                             new Vector2(-1, height));
                         hoverItem = ImGui.IsItemHovered();
                         clear = configured.HasValue && ImGui.IsItemClicked(ImGuiMouseButton.Right);
