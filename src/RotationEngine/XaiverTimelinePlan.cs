@@ -180,7 +180,8 @@ public sealed class XaiverTimelinePlan
                 plan.IsTopRaidPreview && XaiverTopLiveObservation.ExecutablePhaseForCast(trigger) != 0 ||
                 plan.IsFruRaidPreview && XaiverFruRaidObserver.ExecutablePhaseForCast(trigger) != 0 ||
                 plan.IsUwuRaidPreview && XaiverUwuRaidPreview.ExecutablePhaseForCast(trigger) != 0 ||
-                plan.IsTeaRaidPreview && XaiverTeaRaidPreview.ExecutablePhaseForCast(trigger) != 0;
+                plan.IsTeaRaidPreview && XaiverTeaRaidPreview.ExecutablePhaseForCast(trigger) != 0 ||
+                plan.IsDsrRaidPreview && XaiverDsrRaidPreview.ExecutablePhaseForCast(trigger) != 0;
             if (requireObservedBoss && (!cue.LiveSkill || !hasNativeAnchor))
                 throw new FormatException("王可攻擊判定只支援指定副本階段已核對讀條的原生技能動作。");
             items.Add(new(trigger, cue, requireObservedBoss));

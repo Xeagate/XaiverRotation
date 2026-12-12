@@ -35,6 +35,7 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverTopLiveObservation topRaid = new();
     private int topCueId;
     private readonly XaiverDsrRaidPreview dsrRaid = new();
+    private long dsrLastCombat = -1;
     private int dsrCueId;
     private readonly XaiverFruRaidObserver fruRaid = new();
     private long fruLastCombat = -1;
@@ -57,6 +58,7 @@ public sealed class XaiverTimelinePlayback
     public bool IsArmed => armed.IsValid;
     public bool InProgress => IsArmed && started >= 0;
     public bool MayObserveUcobCutscene => InProgress && Plan?.IsUcobRaidPreview == true && ucobRaid.MayObserveIntermission;
+    public bool MayObserveDsrCutscene => InProgress && Plan?.IsDsrRaidPreview == true && dsrRaid.MayHoldIntermission;
     public bool MayObserveFruCutscene => InProgress && Plan?.IsFruRaidPreview == true && fruRaid.MayHoldIntermission;
     public bool MayObserveTeaCutscene => InProgress && Plan?.IsTeaRaidPreview == true && teaRaid.MayObserveIntermission;
     public long Elapsed => started >= 0 ? Math.Max(0, now - started) : 0;
@@ -146,6 +148,7 @@ public sealed class XaiverTimelinePlayback
         fruLastCombat = -1;
         fruCueId = 0;
         dsrRaid.Reset();
+        dsrLastCombat = -1;
         dsrCueId = 0;
         playerDead = false;
         SongOverride = null;
@@ -162,7 +165,8 @@ public sealed class XaiverTimelinePlayback
         bool ucobCutscene = false)
     {
         if (!IsArmed) return;
-        if (!context.IsValid && ucobCutscene && (MayObserveUcobCutscene || MayObserveTeaCutscene || MayObserveFruCutscene)) context = armed;
+        if (!context.IsValid && ucobCutscene && (MayObserveUcobCutscene || MayObserveTeaCutscene || MayObserveFruCutscene ||
+            MayObserveDsrCutscene)) context = armed;
         if (context != armed || !context.IsValid)
         {
             Stop("角色、職業、區域或 PvE 狀態變更，規劃已停止。");
@@ -194,11 +198,13 @@ public sealed class XaiverTimelinePlayback
         }
         if (Plan?.IsTeaRaidPreview == true && inCombat) teaLastCombat = tick;
         if (Plan?.IsFruRaidPreview == true && inCombat) fruLastCombat = tick;
+        if (Plan?.IsDsrRaidPreview == true && inCombat) dsrLastCombat = tick;
         if (Plan?.IsUwuRaidPreview == true && inCombat) uwuLastCombat = tick;
         var holdUwu = Plan?.IsUwuRaidPreview == true && uwuRaid.MayHoldIntermission && uwuLastCombat >= 0 &&
             tick - uwuLastCombat is >= 0 and <= 90_000;
         var holdFru = MayObserveFruCutscene && fruLastCombat >= 0 && tick - fruLastCombat is >= 0 and <= 120_000;
-        if (!inCombat && !playerDead && !holdUwu && !holdFru && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
+        var holdDsr = MayObserveDsrCutscene && dsrLastCombat >= 0 && tick - dsrLastCombat is >= 0 and <= 90_000;
+        if (!inCombat && !playerDead && !holdUwu && !holdFru && !holdDsr && !(MayObserveUcobCutscene && ucobLastCombat >= 0 &&
             tick - ucobLastCombat is >= 0 and <= 90_000) &&
             !(MayObserveTeaCutscene && teaLastCombat >= 0 && tick - teaLastCombat is >= 0 and <= 90_000))
         {
@@ -386,21 +392,24 @@ public sealed class XaiverTimelinePlayback
             $"絕亞歷山大實戰觀察 P{teaRaid.Phase}｜只提示已核對的讀條與可選取；完整清單供參考。";
     }
 
-    public void ObserveDsrRaid(IReadOnlyList<XaiverDsrActor> actors)
+    public void ObserveDsrRaid(IReadOnlyList<XaiverDsrActor> actors, bool cutscene = false)
     {
         if (!InProgress || Plan?.IsDsrRaidPreview != true) return;
+        if (cutscene) recent.Clear();
         var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
-        foreach (var signal in dsrRaid.Observe(Elapsed, observed, playerDead))
+        var signals = dsrRaid.Observe(Elapsed, observed, playerDead || cutscene);
+        if (HasObservedBossBindings) RefreshSuppliedBossBindings(dsrRaid.CurrentAttackableBoss, cutscene);
+        foreach (var signal in signals)
         {
             var key = $"dsr-live:{++dsrCueId}";
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
-                "副本角色及讀條直接觀察；不推算轉場或可選取", signal.Action));
-            TriggerObservedBindings(signal.Action, key);
+                "副本角色及讀條直接觀察；受保護施放另驗原生可選取", signal.Action));
+            TriggerObservedBindings(signal.Action, key, supplied: signal.ExecutableBossCast);
         }
-        Status = playerDead ? "絕龍詩實戰觀察：保留本場，暫停個人提示。" :
+        Status = playerDead || cutscene ? "絕龍詩實戰觀察：保留本場，暫停個人提示。" :
             dsrRaid.LatestObservedPhase == 0 ? "絕龍詩實戰觀察：等待支援的讀條。" :
             $"絕龍詩實戰觀察：最近讀條屬 P{dsrRaid.LatestObservedPhase}，不代表轉場已完成。";
     }
