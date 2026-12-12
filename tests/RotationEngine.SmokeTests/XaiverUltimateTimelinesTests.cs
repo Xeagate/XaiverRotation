@@ -568,8 +568,16 @@ internal static class XaiverUltimateTimelinesTests
         static XaiverTimelinePlayback Bound(string source, XaiverTimelineContext ctx, uint verifiedCast)
         {
             var json = JsonNode.Parse(source)!.AsObject();
-            json["xaiverRaidBindings"] = JsonNode.Parse(
-                $"""[{"TriggerActionId":{{verifiedCast}},"Action":{"Type":"queueaction","JobId":31,"ActionId":2878} }]""");
+            json["xaiverRaidBindings"] = new JsonArray(new JsonObject
+            {
+                ["TriggerActionId"] = JsonValue.Create(verifiedCast),
+                ["Action"] = new JsonObject
+                {
+                    ["Type"] = "queueaction",
+                    ["JobId"] = 31,
+                    ["ActionId"] = 2878,
+                },
+            });
             var plan = XaiverTimelinePlan.Parse(json.ToJsonString());
             var playback = new XaiverTimelinePlayback();
             playback.Load(plan);
