@@ -3,7 +3,7 @@ namespace XaiverRotation.Engine;
 /// <summary>A named observation snapshot from the object table. Absence is never a death or HP observation.</summary>
 public readonly record struct XaiverTeaActor(ulong Instance, uint Oid, bool Targetable, bool Dead,
     uint Hp, uint MaxHp, bool IsCasting, uint Cast, long CastOnset, bool SuppressHint = false);
-public readonly record struct XaiverTeaSignal(string Label, uint Action = 0);
+public readonly record struct XaiverTeaSignal(string Label, uint Action = 0, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Bounded TEA observer. BMR 30dea8fa pins actor/transition evidence. AIDs and Traditional Chinese
 /// names are independently cross-checked in WfNrAg8D1B3KQmyt/F4 and the pinned TC Action sheet.</summary>
@@ -17,6 +17,9 @@ public sealed class XaiverTeaRaidPreview
     private ulong liquid, hand, bruteJustice, cruiseChaser, prime, perfect;
     private long lastElapsed = -1;
     private bool transitionReady;
+    private readonly XaiverRaidNativeBossWindow executionBoss = new();
+    public XaiverRaidAttackableBoss? CurrentAttackableBoss => executionBoss.Current;
+    public static uint ExecutablePhaseForCast(uint action) => action == 18557 ? 4u : 0u;
     public int Phase { get; private set; }
     // During a verified handover retain state, not queued cues.
     public bool MayObserveIntermission => Phase is >= 1 and <= 3 && transitionReady;
@@ -26,6 +29,7 @@ public sealed class XaiverTeaRaidPreview
     public void Reset()
     {
         Phase = 0;
+        executionBoss.Reset();
         liquid = hand = bruteJustice = cruiseChaser = prime = perfect = 0;
         lastElapsed = -1;
         transitionReady = false;
@@ -38,9 +42,9 @@ public sealed class XaiverTeaRaidPreview
         if (elapsed < 0 || elapsed < lastElapsed) return [];
         lastElapsed = elapsed;
         var signals = new List<XaiverTeaSignal>();
-        void Emit(string label, uint action = 0)
+        void Emit(string label, uint action = 0, XaiverRaidBossCast? executable = null)
         {
-            if (!suppressCues && !cutscene) signals.Add(new(label, action));
+            if (!suppressCues && !cutscene) signals.Add(new(label, action, executable));
         }
         XaiverTeaActor? Find(uint oid, ulong instance = 0, bool targetable = false)
         {
@@ -103,6 +107,9 @@ public sealed class XaiverTeaRaidPreview
             }
         }
 
+        // Stasis is a cue. Only a positively entered Perfect phase can bind.
+        executionBoss.Observe(elapsed, Phase == 4 && !cutscene ? 4u : 0u, PerfectAlexander, perfect,
+            actors.Select(a => new XaiverRaidBossView(a.Instance, a.Oid, a.Targetable, a.Dead || a.Hp == 0)));
         foreach (var actor in actors)
         {
             if (actor.Instance == 0 || !actor.IsCasting || actor.Dead ||
@@ -125,7 +132,8 @@ public sealed class XaiverTeaRaidPreview
             var key = (actor.Instance, actor.Cast);
             if (seen.TryGetValue(key, out var prior) && actor.CastOnset <= prior + 180) continue;
             seen[key] = actor.CastOnset;
-            if (!actor.SuppressHint) Emit(label + "｜讀條開始", actor.Cast);
+            if (!actor.SuppressHint) Emit(label + "｜讀條開始", actor.Cast,
+                executionBoss.Bind(ExecutablePhaseForCast(actor.Cast), actor.Instance, actor.Oid, actor.Cast, actor.CastOnset));
         }
         return signals;
     }

@@ -2,7 +2,7 @@ namespace XaiverRotation.Engine;
 
 public readonly record struct XaiverUwuActor(ulong Id, uint BaseId, bool Targetable, bool Dead, uint Hp,
     uint Cast = 0, long CastOnset = -1, bool SuppressHint = false);
-public readonly record struct XaiverUwuSignal(string Label, uint Action = 0);
+public readonly record struct XaiverUwuSignal(string Label, uint Action = 0, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Read-only observer for a positively identified same-pull UWU actor and cast subset.</summary>
 public sealed class XaiverUwuRaidPreview
@@ -14,6 +14,9 @@ public sealed class XaiverUwuRaidPreview
     private bool titanEnded, ultimaTargetable, suppression, boom;
     private readonly Dictionary<(ulong Actor, uint Cast), long> last = new();
 
+    private readonly XaiverRaidNativeBossWindow executionBoss = new();
+    public XaiverRaidAttackableBoss? CurrentAttackableBoss => executionBoss.Current;
+    public static uint ExecutablePhaseForCast(uint action) => action == 11143 ? 4u : 0u;
     public int Phase { get; private set; }
     public bool MayHoldIntermission => Phase == 3 && titanEnded || Phase == 4 && !ultimaTargetable;
     public static bool ObservesActor(uint id) => id is Garuda or Ifrit or Titan or Ultima;
@@ -21,6 +24,7 @@ public sealed class XaiverUwuRaidPreview
     public void Reset()
     {
         Phase = 0;
+        executionBoss.Reset();
         garuda = ifrit = titan = ultima = 0;
         titanEnded = ultimaTargetable = suppression = boom = false;
         last.Clear();
@@ -71,6 +75,9 @@ public sealed class XaiverUwuRaidPreview
             Cue("P4｜究極武器可選取");
         }
 
+        // Same, positively observed Ultima instance only; transition casts still remain cues.
+        executionBoss.Observe(elapsed, Phase == 4 && ultimaTargetable ? 4u : 0u, Ultima, ultima,
+            actors.Select(a => new XaiverRaidBossView(a.Id, a.BaseId, a.Targetable, a.Dead || a.Hp <= 1)));
         foreach (var a in actors)
         {
             if (!Valid(a) || !Fresh(a)) continue;
@@ -97,7 +104,9 @@ public sealed class XaiverUwuRaidPreview
             last[(a.Id, a.Cast)] = a.CastOnset;
             if (a.Cast == 11597) suppression = true;
             if (a.Cast == 11144) boom = true;
-            Cue(label, a.Cast, a.SuppressHint);
+            if (!quiet && !a.SuppressHint)
+                cues.Add(new(label, a.Cast, executionBoss.Bind(ExecutablePhaseForCast(a.Cast),
+                    a.Id, a.BaseId, a.Cast, a.CastOnset)));
         }
         return cues;
     }

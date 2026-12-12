@@ -287,6 +287,13 @@ internal sealed class XaiverTimelineExecutor
             return false;
         }
         var enemy = Plugin.TargetManager.Target as IBattleNpc;
+        if (cue.ObservedBossTicket.HasValue &&
+            playback.CheckObservedBossSubmission(cue, enemy?.GameObjectId ?? 0, enemy?.BaseId ?? 0,
+                enemy is not null && XaiverPveTarget.IsAttackable(enemy), now) != XaiverRaidBindingPermit.Permit)
+        {
+            playback.FinishLiveSkill(cue, false, "王或戰鬥階段已變更，這筆技能不補放。");
+            return false;
+        }
         if (!step.Self)
         {
             if (enemy is null || !XaiverPveTarget.IsAttackable(enemy) ||

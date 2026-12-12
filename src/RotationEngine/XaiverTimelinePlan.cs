@@ -13,8 +13,9 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
 {
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
+    public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
 }
-public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue);
+public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue, bool RequireObservedBoss = false);
 public readonly record struct XaiverCountdownNote(long RemainingMs, string Label);
 public enum XaiverOpenerActionKind { Gcd, Ability, Item }
 public readonly record struct XaiverOpenerAction(
@@ -112,6 +113,11 @@ public sealed class XaiverTimelinePlan
     public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
         RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
+    // No wildcard scope and no execution/direct configuration authority from automatic follow.
+    public bool CanAutoFollowHints => CanArm && Job != 0 && Territory != 0 && !ExecutesOpener &&
+        !HasLiveSkillNodes && !HasJobOptionNodes &&
+        Preview.Concat(RaidBindings.Select(b => b.Cue)).All(c =>
+            c.SkillMode == XaiverTimelineSkillMode.Hint && !c.SongDurations.HasValue && !c.HudVisible.HasValue);
     public IReadOnlyList<string> Warnings { get; }
     public IReadOnlySet<uint> WatchedActions { get; }
     public IReadOnlySet<(uint NpcNameId, uint ActionId)> WatchedNpcCasts { get; }
@@ -171,7 +177,19 @@ public sealed class XaiverTimelinePlan
             if (trigger == 0 || kind is not ("queueaction" or "forceaction" or "joboptions") ||
                 reader.ReadObservedBinding(action) is not { } cue)
                 throw new FormatException("每筆應用節點都須有明確的讀條 ID、職業及技能或戰技選項。");
-            items.Add(new(trigger, cue));
+            var gate = Field(binding, "RequireObservedBoss");
+            if (gate.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.False or JsonValueKind.True))
+                throw new FormatException("RequireObservedBoss 必須是布林值。");
+            bool requireObservedBoss = gate.ValueKind == JsonValueKind.True;
+            bool hasNativeAnchor = plan.IsUcobRaidPreview && XaiverUcobRaidPreview.IsGolden(trigger) ||
+                plan.IsTopRaidPreview && XaiverTopLiveObservation.ExecutablePhaseForCast(trigger) != 0 ||
+                plan.IsFruRaidPreview && XaiverFruRaidObserver.ExecutablePhaseForCast(trigger) != 0 ||
+                plan.IsUwuRaidPreview && XaiverUwuRaidPreview.ExecutablePhaseForCast(trigger) != 0 ||
+                plan.IsTeaRaidPreview && XaiverTeaRaidPreview.ExecutablePhaseForCast(trigger) != 0 ||
+                plan.IsDsrRaidPreview && XaiverDsrRaidPreview.ExecutablePhaseForCast(trigger) != 0;
+            if (requireObservedBoss && (!cue.LiveSkill || !hasNativeAnchor))
+                throw new FormatException("王可攻擊判定只支援指定副本階段已核對讀條的原生技能動作。");
+            items.Add(new(trigger, cue, requireObservedBoss));
         }
         plan.RaidBindings = items.AsReadOnly();
         return plan;
