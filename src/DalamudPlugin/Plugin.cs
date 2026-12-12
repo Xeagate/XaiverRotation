@@ -390,7 +390,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
     private bool manualMacroQueueUnavailable;
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
-    private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
+    private int dutyWipePending, dutyCompletedPending, dutyRecommencedPending, dtrModeCyclePending;
+    private readonly IDutyState.DutyRecommencedDelegate dutyRecommencedHandler;
     private readonly IDutyState.DutyCompletedDelegate dutyCompletedHandler;
     private readonly XaiverSystemStatus systemStatus;
 
@@ -475,6 +476,8 @@ public sealed class Plugin : IDalamudPlugin
         // Queue the signal for the same framework thread that owns executor state.
         dutyWipeHandler = _ => System.Threading.Interlocked.Exchange(ref dutyWipePending, 1);
         DutyState.DutyWiped += dutyWipeHandler;
+        dutyRecommencedHandler = _ => System.Threading.Interlocked.Exchange(ref dutyRecommencedPending, 1);
+        DutyState.DutyRecommenced += dutyRecommencedHandler;
         dutyCompletedHandler = _ => System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 1);
         DutyState.DutyCompleted += dutyCompletedHandler;
         Framework.Update += OnFrameworkUpdate;
@@ -507,6 +510,8 @@ public sealed class Plugin : IDalamudPlugin
         if (ReferenceEquals(activeBossModAiWindow, bossModAiWindow)) activeBossModAiWindow = null;
         bossModPosition.Dispose();
         DutyState.DutyWiped -= dutyWipeHandler;
+        DutyState.DutyRecommenced -= dutyRecommencedHandler;
+        XaiverDmuBurstObservation.Reset();
         DutyState.DutyCompleted -= dutyCompletedHandler;
         systemStatus.Dispose();
         TimelineExecutor.Forget();
@@ -761,6 +766,10 @@ public sealed class Plugin : IDalamudPlugin
         var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
         var wiped = System.Threading.Interlocked.Exchange(ref dutyWipePending, 0) != 0;
+        var recommenced = System.Threading.Interlocked.Exchange(ref dutyRecommencedPending, 0) != 0;
+        try { XaiverDmuBurstObservation.Update(now, wiped || recommenced || dutyDone); }
+        catch (System.Exception) { XaiverDmuBurstObservation.Gate.MarkObservationUnavailable(); }
+        DropDmuBurstCues();
         // Native UI events request a mode change; process it only on the normal framework path.
         var dtrModeCycle = System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 0) != 0;
         var pvp = ClientState.IsPvP;
@@ -859,6 +868,7 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
+            DropDmuBurstCues(); // Also drop Queue/Force cues enqueued by this frame.
             if (TimelineExecutor.RetryPending)
             {
                 if (Configuration.RetryOpenerAfterWipe)
@@ -943,6 +953,14 @@ public sealed class Plugin : IDalamudPlugin
             autoRotation.Stop("循環執行中發生錯誤，已停止。可在 /xllog 查看詳細原因。");
             Log.Error(ex, "Xaiver automatic rotation stopped.");
         }
+    }
+
+    private static void DropDmuBurstCues()
+    {
+        if (ClientState.TerritoryType != XaiverDmuMachinistBurstGate.Territory) return;
+        var target = TargetManager.Target?.GameObjectId ?? 0;
+        TimelinePlayback.DropLiveSkills(cue => XaiverDmuBurstObservation.Gate.BlocksStart(cue.Job, cue.ActionId, target),
+            XaiverDmuMachinistBurstGate.DropReason);
     }
 
     private bool HasEffectivePositionalAreaRoute(

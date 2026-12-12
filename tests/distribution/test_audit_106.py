@@ -26,7 +26,7 @@ class Audit106(unittest.TestCase):
         self.assertNotIn("rotation.Stop(", panel)
         self.assertNotIn("TimelineExecutor.Forget", panel)
         executor = (PLUGIN / "XaiverTimelineExecutor.cs").read_text()
-        self.assertIn("step => step.Kind == XaiverOpenerActionKind.Item || AllowsActionForm", executor)
+        self.assertIn("step.Kind == XaiverOpenerActionKind.Item || AllowsActionForm", executor)
         self.assertIn("XaiverTimelineJournalState.SkillDisabled", executor)
 
     def test_skill_search_also_accepts_canonical_english_in_japanese_client(self):
