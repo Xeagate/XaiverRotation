@@ -5,8 +5,8 @@ namespace XaiverRotation.SmokeTests;
 internal static class XaiverDmuMachinistBurstGateTests
 {
     private const uint Territory = 1363, Hypercharge = 17209, Queen = 16501, Wildfire = 2878, BlazingShot = 36978;
-    private static XaiverDmuActorSample P4(uint cast = 0, bool targetable = true, bool defeated = false) =>
-        new(10, 0x482B, targetable, defeated, cast);
+    private static XaiverDmuActorSample P4(uint cast = 0, bool targetable = true, bool defeated = false, bool nativeDead = false) =>
+        new(10, 0x482B, targetable, defeated, cast, NativeDead: nativeDead);
     private static XaiverDmuActorSample P5(bool targetable, ulong id = 20) =>
         new(id, 0x4C37, targetable, false, 0);
     private static XaiverDmuActorSample Helper(uint cast, ulong id = 30) => new(id, 99, false, false, cast);
@@ -20,6 +20,7 @@ internal static class XaiverDmuMachinistBurstGateTests
         CheckP1ToP2();
         CheckP2ToP3();
         CheckP3ToP4();
+        CheckP4TerminalEvidence();
         var gate = new XaiverDmuMachinistBurstGate();
         gate.Observe(999, [P4(49884), P5(true)], 1_000);
         Assert(gate.Evidence == XaiverDmuP4Evidence.None, "Same-looking boss in another territory must not arm.");
@@ -71,6 +72,9 @@ internal static class XaiverDmuMachinistBurstGateTests
         Assert(gate.P5FirstTargetableAt == 92_500 && !gate.BlocksStart(31, Hypercharge, 20) &&
             !gate.BlocksStart(31, Wildfire, 20) && gate.BlocksStart(31, Wildfire, 12) &&
             gate.BlocksStart(31, Queen, 12), "Release only for the positively selectable P5 instance.");
+        Assert(gate.P4NativeDeathObservedAt is null &&
+            gate.P4ReleaseEvidence == XaiverDmuP4ReleaseEvidence.OrderedP4AndSelectableP5,
+            "Same marked actor disappeared before unique P5; checkpoint not presented as native death.");
         live.FinishLiveSkill(live.NextLiveSkill()!.Value, true, "test");
         Assert(live.NextLiveSkill() is null, "Transition instructions must not reappear on release.");
 
@@ -88,6 +92,29 @@ internal static class XaiverDmuMachinistBurstGateTests
         gate.Reset(); // The adapter does this on DutyWiped or DutyRecommenced, not local death.
         Assert(!gate.BlocksStart(31, Queen, 10) && !gate.P5FirstTargetableAt.HasValue,
             "A confirmed pull boundary must clear all target and burst evidence.");
+    }
+
+    private static void CheckP4TerminalEvidence()
+    {
+        var gate = new XaiverDmuMachinistBurstGate();
+        gate.Observe(Territory, [P4(49884)], 100);
+        gate.Observe(Territory, [new(11, 0x482B, false, true, 0, NativeDead: true), P4()], 200);
+        Assert(gate.P4NativeDeathObservedAt is null, "Another instance cannot attest mapped P4 death.");
+        gate.Observe(Territory, [P4(targetable: false, defeated: true, nativeDead: true), P5(false)], 300);
+        Assert(gate.P4NativeDeathObservedAt == 300 &&
+            gate.P4ReleaseEvidence == XaiverDmuP4ReleaseEvidence.None,
+            "Exact actor death does not itself release P5.");
+        gate.Observe(Territory, [P5(true)], 400);
+        Assert(gate.P4ReleaseEvidence == XaiverDmuP4ReleaseEvidence.NativeP4DeathAndSelectableP5,
+            "Unique positive P5 can release with separately recorded exact P4 death.");
+
+        gate.Reset();
+        gate.Observe(Territory, [P4(49884)], 500);
+        gate.Observe(Territory, [P4(targetable: false, defeated: true, nativeDead: true)], 600);
+        gate.Observe(Territory, [P4()], 700);
+        gate.Observe(Territory, [P5(true)], 800);
+        Assert(gate.P4ReleaseEvidence == XaiverDmuP4ReleaseEvidence.MappedP4AndSelectableP5 &&
+            gate.P4NativeDeathObservedAt is null, "Contradictory living sample removes native death proof; don't stall a valid positive P5.");
     }
 
     private static void CheckP1ToP2()
