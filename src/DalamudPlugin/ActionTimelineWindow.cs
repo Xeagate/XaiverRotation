@@ -461,7 +461,8 @@ internal sealed class ActionTimelineWindow : Window
                         break;
                     }
                     ImGui.SameLine();
-                    if ((!plan.IsObservedRaidPreview || plan.UcobPldStMitigationVersion == 4) && ImGui.SmallButton("編輯"))
+                    if ((!plan.IsObservedRaidPreview || plan.UcobPldStMitigationVersion == 4 ||
+                         (!plan.IsUcobPldStMitigation && plan.RaidBindings.Any(b => b.Cue.LiveSkill))) && ImGui.SmallButton("編輯"))
                     {
                         editor.TryEditRecent(id, source);
                         EditorWindow.Open();
@@ -574,7 +575,8 @@ internal sealed class ActionTimelineWindow : Window
     }
 
     private bool ApplyEditorDraft(XaiverTimelinePlan plan, string source) =>
-        plan.IsObservedRaidPreview && plan.UcobPldStMitigationVersion != 4 ? ApplyEditedPlan(plan, source) :
+        (playback.IsAutoFollowEnabled || Plugin.Condition[ConditionFlag.InCombat]) ? false :
+        plan.IsObservedRaidPreview && plan.UcobPldStMitigationVersion != 4 && !plan.RaidBindings.Any(b => b.Cue.LiveSkill) ? ApplyEditedPlan(plan, source) :
             ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin);
 
     private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null)

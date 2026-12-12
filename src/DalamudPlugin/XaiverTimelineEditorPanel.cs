@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "預設時間軸", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "預設時間軸", EditorTab, "職業技能", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -406,6 +406,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
+        if (tab == "職業技能") { DrawJobRows(); return; }
         if (tab == EditorTab && XaiverUcobDefenseEditor.Handles(draft)) { DrawUcobDefenseEditor(); return; }
         if (tab == "預設時間軸") { DrawUltimateLibrary(); return; }
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
@@ -1402,6 +1403,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true, Guid? recentId = null, XaiverTimelineFileOrigin? fileOrigin = null)
     {
+        jobRowIndex = 0;
         defenseSelection = 0;
         draft = next; anchorIndex = entryIndex = 0; status = "";
         resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
@@ -1417,7 +1419,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
         else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) ? EditorTab : draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
-            draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
+            draft.Format == XaiverTimelineDraftFormat.Legacy && (draft.Root["Root"] is JsonObject || draft.Root["xaiverRaidBindings"] is JsonArray)
+                ? "職業技能" : draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
     }
     private bool Check()
     {
