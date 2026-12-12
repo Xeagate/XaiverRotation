@@ -4,6 +4,6 @@
 
 取消自動提示、換檔、職業或區域、不適用的過場、副本完成，都會取消此模式。自動跟隨不授權技能、職業選項、歌長、HUD、倒數或起手。含執行節點的時間軸仍須走原本按鈕。
 
-參照：PromeRotation/MasterPlayer `a2caabed7895d911fe73189cfd238f0fac430faf` 的 `masterplayer.json` 是插件發布描述，沒有證明自動啟播；WebTimeline `e854ea01b2928217c2afc1bc72924f0d9ff079f9` 的前端及匯入解析器未提供遊戲端拉怪重啟。這是 Xaiver 自己的原生狀態邊沿方案，不宣稱複製 PR 自動啟播。
+參照：PromeRotation/MasterPlayer `a2caabed7895d911fe73189cfd238f0fac430faf` 的 README 描述按職業儲存技能序列、開戰執行，但不代表已證明提示軸何時重啟或如何處理團滅；`masterplayer.json` 只提供套件資訊；WebTimeline `e854ea01b2928217c2afc1bc72924f0d9ff079f9` 的前端及匯入解析器未提供遊戲端拉怪重啟。這是 Xaiver 自己的原生狀態邊沿方案，不宣稱複製 PR 自動啟播。
 
 煙霧測試走載入、觀察、處理、原生團滅處理共用入口。Dalamud UI 與實戰無法由離線 smoke 覆蓋。
