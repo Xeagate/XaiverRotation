@@ -15,6 +15,11 @@ class DmuMachinistBurstBinding(unittest.TestCase):
         normal = frame.rsplit("XaiverTimelineObservation.Update", 1)[1]
         self.assertLess(normal.index("DropDmuBurstCues();"), normal.index("TimelineExecutor.TryLiveSkill("))
         self.assertIn("Gate.BlocksStart(31, 17209, targetId)", mow)
+        weave = mow.split("private unsafe bool TryWeave", 1)[1].split("private unsafe bool TryApplyWildfire", 1)[0]
+        self.assertLess(weave.index("var canWildfire = !XaiverDmuBurstObservation.Gate.BlocksStart(31, 2878, targetId)"),
+                        weave.index("var pairedNativeReady = recurringWindow && canWildfire"))
+        apply = mow.split("private unsafe bool TryApplyWildfire", 1)[1].split("private unsafe", 1)[0]
+        self.assertLess(apply.index("Gate.BlocksStart(31, 2878, targetId)"), apply.index("TryUse("))
         self.assertIn("Gate.CanAlignReturnQueen(targetId, gauge.Battery, partyBuffSeconds)", mow)
         self.assertIn("Gate.ObserveConfirmedQueenSpend(targetId)", mow)
         live = executor.split("internal unsafe bool TryLiveSkill", 1)[1].split("private unsafe bool Submit", 1)[0]
