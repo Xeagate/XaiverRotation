@@ -66,10 +66,13 @@ internal static class XaiverDmuBurstObservation
             if (entry is not IBattleNpc npc) continue;
             var cast = npc.IsCasting ? npc.CastActionId : 0u;
             if (npc.BaseId is not (0x4C32 or 0x4C35 or 0x482B or 0x4C37) &&
-                cast is not (47908 or 47909 or 47775 or 47776 or 47777)) continue;
+                cast is not (47908 or 47909 or 47775 or 47776 or 47777) &&
+                !Gate.TracksP1Actor(npc.GameObjectId) && !XaiverDmuMachinistBurstGate.IsP1SourceCast(cast)) continue;
             // Hidden spell helpers may have no HP, but their native casts
             // remain valid after the actor-scoped P4 opener/raidwide evidence.
-            var defeated = (npc.BaseId is 0x4C32 or 0x4C35 or 0x482B or 0x4C37) && (npc.IsDead || npc.CurrentHp == 0);
+            var trackedBoss = npc.BaseId is 0x4C32 or 0x4C35 or 0x482B or 0x4C37 ||
+                Gate.TracksP1Actor(npc.GameObjectId) || XaiverDmuMachinistBurstGate.IsP1SourceCast(cast);
+            var defeated = trackedBoss && (npc.IsDead || npc.CurrentHp == 0);
             Actors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, defeated, cast, npc.CurrentHp, npc.MaxHp));
         }
         Gate.Observe(territory, CollectionsMarshal.AsSpan(Actors), now);
