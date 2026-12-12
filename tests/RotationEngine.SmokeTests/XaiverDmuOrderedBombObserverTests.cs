@@ -24,6 +24,8 @@ internal static class XaiverDmuOrderedBombObserverTests
             !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 401, 0x4C33, 2056, 0x462)) &&
             live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 3, 130, 400, 0x4C36, 2056, 0x462)),
             "Known P4 source and exact truth dealer/status are required.");
+        Check(live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 4, 140, 400, 0x4C36, 47892)),
+            "A valid completion opens a later set but does not drop the previous truth assigned to follow-on gains.");
         for (int i = 0; i < 3; i++)
             Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, (ulong)(50 + i), 0, 5546,
                 slot: i + 1, token: 2, expiry: 2100)), "Distinct party holders may share their own status-slot token.");
