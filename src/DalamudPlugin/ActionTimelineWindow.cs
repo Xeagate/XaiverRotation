@@ -660,6 +660,26 @@ internal sealed class ActionTimelineWindow : Window
             playback.EnableUcobPldStAutoMitigation(context, inCombat);
     }
 
+    internal void DrawSavedHintOverlay()
+    {
+        // The separate banner keeps plain text hints visible after closing the
+        // configuration panel. Never opens the job HUD or watches another plan.
+        if (IsOpen || !playback.IsAutoHintEnabled || !playback.InProgress ||
+            !ReferenceEquals(playback.Plan, persistedHintPlan) ||
+            playback.LatestCue is not { } cue || playback.Elapsed - cue.At is < 0 or > 4000)
+            return;
+        ImGui.SetNextWindowSize(new Vector2(380, 0), ImGuiCond.FirstUseEver);
+        var visible = ImGui.Begin("時間軸提示###XaiverSavedHint", ImGuiWindowFlags.AlwaysAutoResize |
+            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing);
+        try
+        {
+            if (!visible) return;
+            DrawCueText(cue.Label);
+            if (ImGui.SmallButton("取消自動提示")) CancelSavedHint(stopPlayback: true);
+        }
+        finally { ImGui.End(); }
+    }
+
     private void CancelSavedHint(bool stopPlayback)
     {
         if (configuration.SavedHintTimelineOwner == 0) return;
