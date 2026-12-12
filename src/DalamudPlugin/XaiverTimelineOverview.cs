@@ -5,6 +5,56 @@ namespace Xaiver.Dalamud;
 
 internal static class XaiverTimelineOverview
 {
+    // Partial P5 cast evidence only. No projected B/D route, inferred downtime or hidden job overrides.
+    internal static XaiverTimelineDraft MachinistReplay()
+    {
+        var draft = XaiverTimelineDraft.NewPtl();
+        var meta = draft.Root["Meta"]!.AsObject();
+        meta["Name"] = "機工｜P5 尾段節錄（僅提示）";
+        meta["JobId"] = 31;
+        var anchors = draft.Root["Anchors"]!.AsArray();
+        var start = XaiverTimelineDraft.NewAnchor("末輪觀察起點", 1079.800, "None");
+        anchors.Insert(1, start);
+        anchors[2]!["Time"] = 1121;
+        anchors[2]!["Name"] = "節錄結束（非擊殺）";
+        draft.Root["Entries"]!.AsArray().Clear();
+
+        void Lane(string name, params (int Ms, string Label)[] rows)
+        {
+            var serial = XaiverTimelineDraft.NewNode("serial");
+            serial["Name"] = name;
+            var steps = serial["Children"]!.AsArray();
+            steps.Add(XaiverTimelineDraft.NewNode("condition")); // InCombat; no guessed boss ID
+            var previous = 1079800;
+            foreach (var (ms, label) in rows)
+            {
+                if (ms > previous)
+                {
+                    var delay = XaiverTimelineDraft.NewNode("delay");
+                    delay["DelayMs"] = ms - previous;
+                    steps.Add(delay);
+                }
+                var hint = XaiverTimelineDraft.NewNode("action");
+                hint["Name"] = label;
+                hint["Actions"]![0]!["Message"] = label;
+                steps.Add(hint);
+                previous = ms;
+            }
+            draft.AddEntry(start["Guid"]!.ToString(), name, serial);
+        }
+
+        Lane("女王｜熱量未知，電量為戰報推算",
+            (1079800, "召喚女王｜推算 70 電"), (1086103, "女王首擊"),
+            (1094553, "打樁槍"), (1097278, "王冠撞擊"), (1113011, "召喚女王｜推算 60 電"));
+        Lane("120 秒爆發｜用藥與團輔",
+            (1080381, "第四瓶爆發藥｜使用紀錄"), (1098439, "占卜開始"),
+            (1101077, "野火施放"), (1111671, "野火狀態消失（非傷害判定）"), (1118419, "占卜結束"));
+        Lane("工具技｜原軸，非換招試算",
+            (1097412, "鑽頭"), (1099914, "空氣錨"), (1109928, "迴轉飛鋸"),
+            (1112432, "掘地飛輪"));
+        return draft;
+    }
+
     internal static string State(XaiverTimelinePlayback playback, bool retry, bool rehearsal)
     {
         if (playback.Plan == null) return "尚未載入";

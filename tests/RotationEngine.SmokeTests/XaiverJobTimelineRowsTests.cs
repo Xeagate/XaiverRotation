@@ -20,6 +20,7 @@ internal static class XaiverJobTimelineRowsTests
     public static void Run()
     {
         CheckBehaviorPicker();
+        CheckP5Replay();
         var options = new JsonArray();
         var optionAction = new JsonObject { ["Type"] = "joboptions", ["Options"] = options };
         for (int i = 0; i < 10; i++) options.Add(new JsonObject { ["Key"] = $"option{i}", ["Enabled"] = i < 6 });
@@ -135,6 +136,32 @@ internal static class XaiverJobTimelineRowsTests
             Cue:{ Job:19, ActionId:9, LiveSkill:true } }, "binding gate lost");
         Reject(() => XaiverJobTimelineRows.Edit(observed, 0, 19, 733, 9, "PLD", 9897, Catalog));
         Console.WriteLine("21 jobs x 3 modes: 63 edit/save/import/playback checks; trigger and observed gate checks passed.");
+    }
+
+    private static void CheckP5Replay()
+    {
+        var d = XaiverTimelineOverview.MachinistReplay();
+        var path = Path.Combine(Path.GetTempPath(), $"xaiver-p5-{Guid.NewGuid():N}.json");
+        XaiverTimelineEditorData.WriteNewDraftFile(path, d.ToJson());
+        try
+        {
+            var read = XaiverTimelineDraft.Open(XaiverTimelineEditorData.ReadTimelineFile(path).Item1);
+            var plan = read.Validate();
+            Assert(!plan.HasLiveSkillNodes && !plan.HasJobOptionNodes && !plan.ExecutesOpener, "replay permissions");
+            Assert(plan.Evaluate(1079799, []).Count == 0 && plan.Evaluate(1079800, []).Count == 1, "start boundary");
+            Assert(plan.Evaluate(1118419, []).Count == 14, "three concurrent lanes");
+            var a = read.Root["Anchors"]![1]!;
+            a["DisplayBand"] = "120 秒爆發";
+            a["Time"] = 1080.8;
+            var wait = read.Root["Entries"]![0]!["EntryGroup"]!["Children"]![0]!["Conditions"]![0]!;
+            wait["Type"] = "CastStart";
+            wait["ActionId"] = 9897; // synthetic negative control, not a boss identification
+            var edited = XaiverTimelineDraft.Open(read.ToJson()).Validate();
+            var cues = edited.Evaluate(1120000, []);
+            Assert(cues.Count == 9 && cues.Any(c => c.At == 1102077 && c.Label == "野火施放") &&
+                cues.All(c => !c.LiveSkill), "blocked lane cannot stall or advance siblings after calibration");
+        }
+        finally { File.Delete(path); }
     }
 
     private static void CheckBehaviorPicker()

@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "預設時間軸", EditorTab, "職業技能", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "預設時間軸", "絕對錨點校準", EditorTab, "職業技能", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -282,6 +282,12 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (ImGui.BeginPopup("##NewTimelineDraft"))
             {
                 if (ImGui.MenuItem("錨點／行為組")) Reset(XaiverTimelineDraft.NewPtl());
+                if (ImGui.MenuItem("機工 P5 尾段節錄（僅提示）"))
+                {
+                    Reset(XaiverTimelineOverview.MachinistReplay());
+                    anchorIndex = 1;
+                    selectedTab = EditorTab;
+                }
                 if (ImGui.MenuItem("倒數／GCD 起手")) Reset(XaiverTimelineDraft.NewOpener());
                 ImGui.EndPopup();
             }
@@ -435,6 +441,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         var anchors = (JsonArray)draft.Root["Anchors"]!;
         var entries = (JsonArray)draft.Root["Entries"]!;
         anchorIndex = Math.Clamp(anchorIndex, 0, Math.Max(0, anchors.Count - 1));
+        if (tab == "絕對錨點校準")
+        {
+            ImGui.TextWrapped("全場秒數以進戰為零點。調整錨點會移動同區間行為，保留相對偏移。");
+            Region("全場定位", 180, () => DrawAnchorList(anchors));
+            DrawAnchorProperties(anchors, entries);
+            if (ImGui.Button("前往區間行為")) selectedTab = EditorTab;
+        }
         if (tab == EditorTab) DrawTimelineWorkspace(anchors, entries);
     }
 
@@ -502,6 +515,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             var phase = draft.IsFullUltimateReference && item is not null && XaiverTimelineDraft.Flag(item, "IsPhaseAnchor");
             label = (technical ? "技術・" : note ? "備註・" : phase && !label.StartsWith("Phase｜", StringComparison.Ordinal) ? "Phase｜" : "") + label;
             var time = XaiverTimelineDraft.Seconds(item, "Time");
+            var band = Text(item, "DisplayBand");
+            if (band is "60 秒爆發" or "120 秒爆發" or "不可輸出") label = $"[{band}] {label}";
             var stamp = double.IsFinite(time) ? $"{time:0.###} 秒" : "未設定";
             if (ImGui.Selectable($"{stamp}　{label}###XaiverAnchor{i}", anchorIndex == i))
                 anchorIndex = i;
@@ -536,6 +551,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.PushID("anchorFields");
             var id = Text(anchor, "Guid");
             EditText(anchor, "Name", "錨點名稱");
+            Choice(anchor, "DisplayBand", "區間標記（僅顯示）", ["一般", "60 秒爆發", "120 秒爆發", "不可輸出"]);
             var first = ReferenceEquals(anchor, anchors.OfType<JsonObject>().FirstOrDefault(a =>
                 !XaiverTimelineDraft.Flag(a, "IsTechnicalAnchor") && !XaiverTimelineDraft.Flag(a, "IsCommentAnchor")));
             var fixedStart = first && XaiverTimelineDraft.Seconds(anchor, "Time") == 0 &&
@@ -841,8 +857,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.SameLine();
         ImGui.TextDisabled(draft.IsFullUltimateReference ? "全場 Phase 刻度（可點選）" : "時間軸刻度（可點選錨點）");
         DrawRuler(anchors);
-        if (ImGui.CollapsingHeader("錨點屬性"))
-            DrawAnchorProperties(anchors, entries);
+        if (ImGui.SmallButton("校準絕對錨點")) selectedTab = "絕對錨點校準";
+        ImGui.TextWrapped("區間行為｜同時開始的行為組互不阻塞；組內用「依序」串接條件、等待與動作。");
         if (draft.IsFullUltimateReference && At(anchors, anchorIndex) is { } phase &&
             XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor"))
         {
