@@ -52,8 +52,12 @@ internal static class XaiverTimelineAutoHintTests
         HostFrame(4500, false);
         playback.Observe(ctx with { Territory = 56 }, false, 4550);
         HostFrame(4600, true);
-        Check(!playback.IsAutoHintEnabled && !playback.InProgress, "Changing territory cancels the permission.");
-        Check(playback.EnableAutoHints(ctx, false), "Could not reenable after cancel.");
+        Check(playback.IsAutoHintEnabled && !playback.InProgress, "An out-of-zone idle sample must not start the authored duty.");
+        HostFrame(4610, false);
+        HostFrame(4620, true);
+        Check(playback.InProgress, "A fresh authored-duty pull must start the retained hint plan.");
+        playback.Stop();
+        Check(playback.EnableAutoHints(ctx with { Territory = 56 }, false), "Could not select an idle hint file outside duty.");
         playback.Load(plan);
         Check(!playback.IsAutoHintEnabled, "Replacing the selected file must cancel automatic hints.");
         Check(playback.EnableAutoHints(ctx, false), "Could not reenable after loading.");

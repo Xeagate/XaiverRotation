@@ -234,6 +234,8 @@ public sealed class Configuration : IPluginConfiguration
     public int PostCombatStopDelaySeconds { get; set; } = XaiverPostCombatStop.DefaultDelaySeconds;
     public bool HudShowNextAction { get; set; } = true;
     public XaiverBundledUcobConsent SavedUcobStConsent { get; set; }
+    public string? SavedHintTimelineSource { get; set; }
+    public ulong SavedHintTimelineOwner { get; set; }
     public bool RetryOpenerAfterWipe { get; set; } = true;
     public int AutoTargetRefreshMilliseconds { get; set; } = XaiverSystemOptions.DefaultTargetRefresh;
     public bool ShowStatusOnServerBar { get; set; }

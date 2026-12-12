@@ -135,9 +135,9 @@ public sealed class XaiverTimelinePlayback
     public bool EnableAutoHints(XaiverTimelineContext context, bool alreadyInCombat)
     {
         if (IsArmed || IsAutoFollowEnabled || alreadyInCombat || !context.IsValid ||
-            Plan is not { CanAutoFollowHints: true } plan || plan.Job != context.Job || plan.Territory != context.Territory)
+            Plan is not { CanAutoFollowHints: true } plan || plan.Job != context.Job)
             return false;
-        autoHintContext = context;
+        autoHintContext = context with { Territory = plan.Territory };
         autoHintIdleTick = -1; // Only a fresh framework observation can establish the edge.
         Status = "已啟用自動提示，等待下一場新戰鬥。";
         return true;
@@ -236,7 +236,12 @@ public sealed class XaiverTimelinePlayback
         {
             if (context != autoHintContext || !context.IsValid)
             {
-                Stop("角色、職業、區域或 PvE 狀態變更，已取消自動提示。");
+                // A saved read-only selection can wait outside its duty. No outside
+                // observation may establish the matching idle-to-combat edge.
+                if (IsAutoHintEnabled && context.IsValid && context.Actor == autoHintContext.Actor &&
+                    context.Job == autoHintContext.Job)
+                    autoHintIdleTick = -1;
+                else Stop("角色、職業、區域或 PvE 狀態變更，已取消自動跟隨。");
                 return;
             }
             if (isPlayerDead || ucobCutscene)
