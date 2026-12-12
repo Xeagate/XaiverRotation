@@ -23,7 +23,7 @@ public sealed class XaiverDmuOrderedBombObserver
     private ulong owner, p4Boss, neoExdeath;
     private long previousSequence, previousTick, truthTick, resolved;
     private int set;
-    private bool active, invalid;
+    private bool active, invalid, awaitingNextTruth = true;
     private bool? truth;
 
     private readonly record struct Bomb(ulong Player, long Token, long Sequence, long Expiry, bool Truth);
@@ -35,6 +35,7 @@ public sealed class XaiverDmuOrderedBombObserver
         previousSequence = previousTick = truthTick = resolved = 0;
         set = 0;
         active = invalid = false;
+        awaitingNextTruth = true;
         truth = null;
     }
 
@@ -62,14 +63,18 @@ public sealed class XaiverDmuOrderedBombObserver
                 // PR DMUEnums and P4 parity fixture attribute 47892 to Neo
                 // Exdeath (0x4C36), not the Kefka 49884 phase marker.
                 if (e.Row != 47892 || e.Oid != 0x4C36 || neoExdeath == 0 || e.Actor != neoExdeath) return false;
-                if (truth is null || ++set > 3) return RejectAmbiguous();
-                truth = null;
+                if (truth is null || awaitingNextTruth || set >= 3) return RejectAmbiguous();
+                ++set;
+                // Close this cast, not the assignment record: gains may follow
+                // completion and still belong to the last observed truth.
+                awaitingNextTruth = set < 3;
                 return true;
             case XaiverDmuOrderedObservation.NeoExdeathTruthGained:
                 if (e.Oid != 0x4C36 || e.Row != 2056 || e.Param is not (0x461 or 0x462) ||
                     e.Actor == 0 || neoExdeath != 0 && e.Actor != neoExdeath) return false;
-                if (truth.HasValue || set >= 3) return RejectAmbiguous();
+                if (!awaitingNextTruth || set >= 3) return RejectAmbiguous();
                 neoExdeath = e.Actor;
+                awaitingNextTruth = false;
                 truth = e.Param == 0x462; // PR GrandCrossOrder; actual own gain must follow this set.
                 truthTick = e.Tick;
                 return true;
