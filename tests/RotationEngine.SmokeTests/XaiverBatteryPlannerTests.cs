@@ -534,15 +534,30 @@ internal static class XaiverBatteryPlannerTests
         shortWeave[2] = shortWeave[2] with { Gcd = 1.5f };
         if (XaiverBatteryPlanner.ShouldDeferEarlyQueenForSlots(4, liveWildfire, 2.5f, recorded, shortWeave))
             throw new Exception("Do not prefer a delayed Queen with no full-size legal candidate weave.");
+        var richRoute = (XaiverQueenForecastSlot[])recorded.Clone();
+        richRoute[8] = richRoute[8] with { Gain = 20 };
+        richRoute[9] = richRoute[9] with { Gain = 20 };
+        if (XaiverBatteryPlanner.ShouldDeferEarlyQueenForSlots(4, liveWildfire, 2.5f, richRoute, richRoute))
+            throw new Exception("Do not reject a valid 50 + 80 transition pair that also refills to 100.");
+
         var schedule = new XaiverQueenSchedule();
         for (var i = 0; i < 4; i++)
             schedule.ObserveWildfire(1000 + i * 120_000, 120, verifiedOpener: i == 0);
-        var live = new XaiverBatteryInputs(liveWildfire, 2.5f, 1, 0, 20, 10, true, 0, true, 0, 50, 0);
+        var live = new XaiverBatteryInputs(liveWildfire, 2.5f, 1.8f, 3, 33, 3, true, 0, true, 0, 50, 0);
         var window = XaiverBurstWindow.Forecast(liveWildfire, 0);
         var plan = XaiverBatteryPlanner.Forecast(live);
-        if (XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live, plan, robotAvailable: false) ||
+        if (!XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live, plan, robotAvailable: true) ||
+            XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live, plan, robotAvailable: false) ||
             XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live with { ChainSawReady = null }, plan, robotAvailable: true))
-            throw new Exception("Do not forecast an active/pending Queen or assume a missing tool clock.");
+            throw new Exception("Live projection must take the better route only with an available Queen and known tools.");
+
+        // Recorded combo started with Split, then Drill instead of Slug.
+        // Only the synthetic path with a preceding Slug can use a 10-Battery
+        // finisher here. Air Anchor cannot simply move behind Queen at 90.
+        var lastAirAnchorSlot = XaiverBurstWindow.Forecast(liveWildfire - recorded[^1].At, 0);
+        if (XaiverBatteryPlanner.PreferExactCombo(lastAirAnchorSlot, 90, comboReady: false) ||
+            !XaiverBatteryPlanner.PreferExactCombo(lastAirAnchorSlot, 90, comboReady: true))
+            throw new Exception("Do not give the fixed trace a combo finisher it did not have.");
     }
 
     private static void CheckVariableQueenBattery()
