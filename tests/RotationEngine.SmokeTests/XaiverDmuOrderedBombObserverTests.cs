@@ -11,10 +11,21 @@ internal static class XaiverDmuOrderedBombObserverTests
     internal static void Run()
     {
         var live = Open(true);
+        var opening = E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884);
+        Check(!live.ObserveDmuOrderedEvent(opening with { Provenance = XaiverDmuEvidenceProvenance.Unknown }) &&
+            !live.ObserveDmuOrderedEvent(opening with { Provenance = XaiverDmuEvidenceProvenance.ClientStatusSnapshot }) &&
+            !live.ObserveDmuOrderedEvent(opening with { Provenance = XaiverDmuEvidenceProvenance.BossModAdvisory }),
+            "Hints and arbitrary snapshots cannot present themselves as ordered native events.");
+        var raw = E(PartyBombGained, 880, 2100, Local, 0, 5546, slot: 0, token: 3, expiry: 2105);
+        Check(!live.ObserveDmuOrderedEvent(raw with { Provenance = XaiverDmuEvidenceProvenance.ClientStatusSnapshot }) &&
+            !live.ObserveDmuOrderedEvent(raw with { Provenance = XaiverDmuEvidenceProvenance.BossModAdvisory }),
+            "Untrusted evidence neither suppresses nor consumes sequence of future valid observations.");
         Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
             !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 401, 0x4C33, 2056, 0x462)) &&
             live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 3, 130, 400, 0x4C36, 2056, 0x462)),
             "Known P4 source and exact truth dealer/status are required.");
+        Check(live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 4, 140, 400, 0x4C36, 47892)),
+            "A valid completion opens a later set but does not drop the previous truth assigned to follow-on gains.");
         for (int i = 0; i < 3; i++)
             Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, (ulong)(50 + i), 0, 5546,
                 slot: i + 1, token: 2, expiry: 2100)), "Distinct party holders may share their own status-slot token.");
@@ -33,7 +44,10 @@ internal static class XaiverDmuOrderedBombObserverTests
             new XaiverDmuControlIntent(XaiverDmuControl.SelectSelf, true, Target: Local),
             "Real imported/playback route yields Stay suppression, not from caller-injected Bomb.");
         live.UpdateDmuStaySuppression(ownScope, 2200);
-        Check(live.DmuStaySuppressesXaiver && live.EvaluateObservedDmuControl(F(2200, Local), []).PauseAutomaticActions &&
+        var hintedLoss = E(PartyBombLost, 880, 2201, Local, 0, 5546, slot: 0, token: 3)
+            with { Provenance = XaiverDmuEvidenceProvenance.BossModAdvisory };
+        Check(!live.ObserveDmuOrderedEvent(hintedLoss) && live.DmuStaySuppressesXaiver &&
+            live.EvaluateObservedDmuControl(F(2200, Local), []).PauseAutomaticActions &&
             !live.ObserveDmuOrderedEvent(E(PartyBombLost, 14, 2201, Local, 0, 5546, slot: 0, token: 4)),
             "Expiry alone and a mismatched local status loss cannot resume.");
         Check(live.ObserveDmuOrderedEvent(E(PartyBombLost, 15, 2202, Local, 0, 5546, slot: 0, token: 3)) &&
@@ -53,9 +67,11 @@ internal static class XaiverDmuOrderedBombObserverTests
         live = Open(true);
         Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
             live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 400, 0x4C36, 2056, 0x462)) &&
-            live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 3, 121, Boss, 0x482B, 47892)) &&
-            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 4, 130, 400, 0x4C36, 2056, 0x461)),
-            "A source-backed completion establishes a new independent truth set.");
+            !live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 3, 121, Boss, 0x482B, 47892)) &&
+            !live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 4, 122, 401, 0x4C36, 47892)) &&
+            live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 5, 123, 400, 0x4C36, 47892)) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 6, 130, 400, 0x4C36, 2056, 0x461)),
+            "Only the same Neo Exdeath can complete Grand Cross; Kefka or a lookalike must not advance it.");
         for (int i = 0; i < 4; i++)
             Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, i == 0 ? Local : (ulong)(50 + i),
                 0, 5546, slot: i, token: 3, expiry: 2100)), "In-order second-set gains.");
@@ -69,13 +85,35 @@ internal static class XaiverDmuOrderedBombObserverTests
         live.Stop();
         Check(!live.ObserveDmuOrderedEvent(E(PartyBombLost, 14, 2200, Local, 0, 5546, slot: 0, token: 3)),
             "No stale event after pull stop.");
+        live = Open(true);
+        Check(live.ObserveDmuOrderedEvent(opening) &&
+            !live.ObserveDmuOrderedEvent(E(PartyBombGained, 2, 120, Local, 0, 5546, slot: 0, token: 3, expiry: 2100)) &&
+            !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 3, 120, 400, 0x4C36, 2056, 0x462)),
+            "Reversed same-frame polling order also cannot be treated as authoritative.");
+        live.UpdateDmuStaySuppression(ownScope, 1000);
+        Check(!live.DmuStaySuppressesXaiver, "Ambiguous snapshots do not activate any runtime sender pause.");
+        live = Open(true);
+        Check(live.ObserveDmuOrderedEvent(opening) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 400, 0x4C36, 2056, 0x462)) &&
+            live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 3, 125, 400, 0x4C36, 47892)),
+            "First set closes normally.");
+        for (int i = 0; i < 4; i++)
+            Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 130, i == 0 ? Local : (ulong)(50 + i),
+                0, 5546, slot: i, token: 3, expiry: 1450)), "Attributable only when the frame closes.");
+        live.UpdateDmuStaySuppression(ownScope, 130);
+        Check(!live.DmuStaySuppressesXaiver &&
+            !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 14, 130, 400, 0x4C36, 2056, 0x461)),
+            "A new set arriving after same-tick gains invalidates their attribution before use.");
+        live.UpdateDmuStaySuppression(ownScope, 140);
+        Check(!live.DmuStaySuppressesXaiver, "Later-set reverse order also remains inactive.");
         Check(!Open(false).ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)),
             "Author field alone cannot enable an unpermitted runtime.");
     }
 
     private static XaiverDmuOrderedEvent E(XaiverDmuOrderedObservation kind, long seq, long tick,
         ulong actor, uint oid, uint row, uint param = 0, int slot = -1, long token = 0, long expiry = 0) =>
-        new(kind, seq, tick, Zone, Local, actor, oid, row, param, slot, token, expiry);
+        new(kind, seq, tick, Zone, Local, actor, oid, row, param, slot, token, expiry,
+            XaiverDmuEvidenceProvenance.VerifiedNativeOrdered); // Synthetic fixture asserts this provenance; no game capture.
     private static XaiverDmuMechanicFrame F(long tick, ulong target = Boss) =>
         new(Zone, Local, false, false, tick, target, true, default, 0, 0, false);
     private static XaiverTimelinePlayback Open(bool permitted)

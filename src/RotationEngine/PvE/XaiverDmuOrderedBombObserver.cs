@@ -6,9 +6,12 @@ public enum XaiverDmuOrderedObservation
     PartyBombGained, PartyBombLost, P4ComponentLeft
 }
 
+public enum XaiverDmuEvidenceProvenance { Unknown, ClientStatusSnapshot, BossModAdvisory, VerifiedNativeOrdered }
+
 public readonly record struct XaiverDmuOrderedEvent(XaiverDmuOrderedObservation Kind, long Sequence, long Tick,
     uint Territory, ulong LocalPlayer, ulong Actor, uint Oid, uint Row, uint Param = 0,
-    int PartySlot = -1, long StatusToken = 0, long Expiry = 0);
+    int PartySlot = -1, long StatusToken = 0, long Expiry = 0,
+    XaiverDmuEvidenceProvenance Provenance = XaiverDmuEvidenceProvenance.Unknown);
 
 /// <summary>
 /// Normalizes an already source-verified ordered event stream. A native status poll
@@ -18,9 +21,9 @@ public sealed class XaiverDmuOrderedBombObserver
 {
     private readonly Dictionary<int, Bomb> bombs = new();
     private ulong owner, p4Boss, neoExdeath;
-    private long previousSequence, previousTick, truthTick, resolved;
+    private long previousSequence, previousTick, truthTick, resolved, lastGainTick = -1;
     private int set;
-    private bool active, invalid;
+    private bool active, invalid, awaitingNextTruth = true;
     private bool? truth;
 
     private readonly record struct Bomb(ulong Player, long Token, long Sequence, long Expiry, bool Truth);
@@ -30,14 +33,17 @@ public sealed class XaiverDmuOrderedBombObserver
         bombs.Clear();
         owner = p4Boss = neoExdeath = 0;
         previousSequence = previousTick = truthTick = resolved = 0;
+        lastGainTick = -1;
         set = 0;
         active = invalid = false;
+        awaitingNextTruth = true;
         truth = null;
     }
 
     public bool Observe(in XaiverDmuOrderedEvent e)
     {
-        if (e.Territory != XaiverDmuMechanicPolicy.Territory || e.LocalPlayer == 0 ||
+        if (e.Provenance != XaiverDmuEvidenceProvenance.VerifiedNativeOrdered ||
+            e.Territory != XaiverDmuMechanicPolicy.Territory || e.LocalPlayer == 0 ||
             e.Sequence <= previousSequence || e.Tick < previousTick ||
             owner != 0 && owner != e.LocalPlayer) return false;
         previousSequence = e.Sequence;
@@ -55,14 +61,21 @@ public sealed class XaiverDmuOrderedBombObserver
         switch (e.Kind)
         {
             case XaiverDmuOrderedObservation.GrandCrossFinished:
-                if (e.Row != 47892 || e.Actor != p4Boss || truth is null || ++set > 3) return RejectAmbiguous();
-                truth = null;
+                // PR DMUEnums and P4 parity fixture attribute 47892 to Neo
+                // Exdeath (0x4C36), not the Kefka 49884 phase marker.
+                if (e.Row != 47892 || e.Oid != 0x4C36 || neoExdeath == 0 || e.Actor != neoExdeath) return false;
+                if (truth is null || awaitingNextTruth || set >= 3) return RejectAmbiguous();
+                ++set;
+                // Close this cast, not the assignment record: gains may follow
+                // completion and still belong to the last observed truth.
+                awaitingNextTruth = set < 3;
                 return true;
             case XaiverDmuOrderedObservation.NeoExdeathTruthGained:
                 if (e.Oid != 0x4C36 || e.Row != 2056 || e.Param is not (0x461 or 0x462) ||
                     e.Actor == 0 || neoExdeath != 0 && e.Actor != neoExdeath) return false;
-                if (truth.HasValue || set >= 3) return RejectAmbiguous();
+                if (!awaitingNextTruth || set >= 3 || e.Tick == lastGainTick) return RejectAmbiguous();
                 neoExdeath = e.Actor;
+                awaitingNextTruth = false;
                 truth = e.Param == 0x462; // PR GrandCrossOrder; actual own gain must follow this set.
                 truthTick = e.Tick;
                 return true;
@@ -73,6 +86,7 @@ public sealed class XaiverDmuOrderedBombObserver
                 if (truth is not bool actualTruth || e.Tick <= truthTick || bombs.ContainsKey(e.PartySlot) ||
                     bombs.Values.Any(b => b.Player == bombHolder))
                     return RejectAmbiguous();
+                lastGainTick = e.Tick;
                 bombs[e.PartySlot] = new(e.Actor, e.StatusToken, e.Sequence, e.Expiry, actualTruth);
                 return true;
             case XaiverDmuOrderedObservation.PartyBombLost:
@@ -94,6 +108,9 @@ public sealed class XaiverDmuOrderedBombObserver
     public XaiverDmuBombReceipt Read(long now)
     {
         if (!active || invalid || now < previousTick) return default;
+        // Don't expose a gain until the tick has closed; a following truth
+        // in the same sampled frame would make its assignment ambiguous.
+        if (now <= lastGainTick) return new(0, 0, null, 0, false, resolved);
         // The four earliest outstanding 5546 rows, including an expired row
         // lacking a verified loss; do not advance from local clock alone.
         var firstWave = bombs.Values.OrderBy(b => b.Expiry).Take(4).ToArray();
