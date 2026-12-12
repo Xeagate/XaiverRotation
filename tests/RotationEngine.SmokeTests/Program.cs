@@ -31,6 +31,7 @@ XaiverFruLiveObservationTests.Run();
 XaiverMachinistActionRowsTests.Run();
 XaiverPveActionIdentityTests.Run();
 XaiverMachinistBurstReplayTests.Run();
+XaiverDmuMechanicPolicyTests.Run();
 XaiverBatteryPlannerTests.Run();
 XaiverRangedRotationTests.Run();
 XaiverTankRotationTests.Run();
