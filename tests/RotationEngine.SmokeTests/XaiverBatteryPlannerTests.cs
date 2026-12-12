@@ -32,6 +32,7 @@ internal static class XaiverBatteryPlannerTests
         CheckObservedQueenSchedule(safe, unsafeShort);
         CheckVariableQueenBattery();
         CheckLaterQueenRecordedTimeline();
+        CheckLaterQueenRepeatsAfterEightMinuteBurst();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
@@ -387,6 +388,69 @@ internal static class XaiverBatteryPlannerTests
         schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
         if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transition, 90, withOnTimeWeave))
             throw new Exception("Do not allow a third off-window Queen on a forecast.");
+    }
+
+    private static void CheckLaterQueenRepeatsAfterEightMinuteBurst()
+    {
+        // Synthetic 8m→10m case, not measured gameplay. Exercise the actual
+        // planner so the forecast can accept or reject a second transition.
+        var schedule = new XaiverQueenSchedule();
+        const long firstWildfire = 1_000;
+        for (var i = 0; i < 4; i++)
+            schedule.ObserveWildfire(firstWildfire + i * 120_000, 120, verifiedOpener: i == 0);
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+
+        const long eightMinutes = firstWildfire + 480_000;
+        schedule.ObserveWildfire(eightMinutes, 0, verifiedOpener: false);
+        if (schedule.Cycle != 4 || schedule.OffWindowSpends != 2)
+            throw new Exception("A ready recast must not reset the transition credits.");
+        schedule.ObserveWildfire(eightMinutes + 2_000, 118, verifiedOpener: false);
+        if (schedule.Cycle != 5 || schedule.OffWindowSpends != 0)
+            throw new Exception("The observed 8m Wildfire must start a fresh, fifth schedule cycle.");
+
+        var freshSpend = XaiverBatteryPlanner.ObservedQueenSpend(100, 0, robotActive: true,
+            nativeSubmissionPending: false);
+        var activeInputs = new XaiverBatteryInputs(0, 2.5f, 0, 0, 45, null, true, 10, false, 0, 0, 0);
+        var afterSpend = XaiverBatteryPlanner.NextCycleInputs(activeInputs, 118,
+            runningCurrentWindow: true, spendConfirmed: freshSpend);
+        var unconfirmed = XaiverBatteryPlanner.NextCycleInputs(activeInputs, 118,
+            runningCurrentWindow: true, spendConfirmed: false);
+        if (afterSpend.NextBurstSeconds != 118 ||
+            XaiverBatteryPlanner.ForecastRefill(afterSpend)?.BatteryBeforeBurst != 100 ||
+            unconfirmed.NextBurstSeconds != 0)
+            throw new Exception("The next budget must use the observed recast only after the 8m Battery spend is confirmed.");
+
+        var earlyInputs = activeInputs with { NextBurstSeconds = 92, Battery = 50 };
+        if (!XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, XaiverBurstWindow.Forecast(92, 0), 50,
+                XaiverBatteryPlanner.Forecast(earlyInputs)) ||
+            !XaiverBatteryPlanner.ObservedQueenSpend(50, 0, robotActive: true, nativeSubmissionPending: false))
+            throw new Exception("The early transition must be eligible and consume its own observed spend.");
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+
+        // Synthetic legal GCDs from a later 90-Battery state: existing Excavator, two
+        // Air Anchors, Chain Saw, then its Excavator. The last arrives at 47.5 seconds.
+        var middleInputs = activeInputs with { NextBurstSeconds = 51, Battery = 90, NextGain = 20 };
+        var late = XaiverBatteryPlanner.Forecast(middleInputs);
+        var missingFollowUp = XaiverBatteryPlanner.Forecast(middleInputs with
+            { CanFollowWithExcavator = false, ObservedExcavatorReady = true });
+        var window = XaiverBurstWindow.Forecast(51, 0);
+        if (XaiverBatteryPlanner.StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends, window) != 60 ||
+            late.CanRebuild || late.RebuildBattery != 80 || late.RebuildBeforeBurstWeave != 100 ||
+            !XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, window, 90, late) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, window, 90, missingFollowUp))
+            throw new Exception("8m→10m overflow relief must re-evaluate a legal full refill, not reuse the earlier cycle result.");
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, window, 90, late))
+            throw new Exception("The fifth window must still reject a third transition.");
+
+        const long tenMinutes = eightMinutes + 120_000;
+        schedule.ObserveWildfire(tenMinutes, 0, verifiedOpener: false);
+        if (schedule.Cycle != 5 || schedule.OffWindowSpends != 2)
+            throw new Exception("The scheduled 10m timestamp must not create an unobserved Wildfire.");
+        schedule.ObserveWildfire(tenMinutes + 12_000, 120, verifiedOpener: false);
+        if (schedule.Cycle != 6 || schedule.OffWindowSpends != 0)
+            throw new Exception("A delayed real 10m Wildfire must start the next budget and clear prior transition receipts.");
     }
 
     private static void CheckVariableQueenBattery()
