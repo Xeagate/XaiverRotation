@@ -69,8 +69,9 @@ public sealed class XaiverDmuOrderedBombObserver
             case XaiverDmuOrderedObservation.PartyBombGained:
                 if (e.Row != 5546 || e.PartySlot is < 0 or >= 8 || e.Actor == 0 || e.StatusToken <= 0 ||
                     e.Expiry <= e.Tick || e.Expiry - e.Tick > 120_000) return false;
+                var bombHolder = e.Actor;
                 if (truth is not bool actualTruth || e.Tick <= truthTick || bombs.ContainsKey(e.PartySlot) ||
-                    bombs.Values.Any(b => b.Player == e.Actor))
+                    bombs.Values.Any(b => b.Player == bombHolder))
                     return RejectAmbiguous();
                 bombs[e.PartySlot] = new(e.Actor, e.StatusToken, e.Sequence, e.Expiry, actualTruth);
                 return true;
