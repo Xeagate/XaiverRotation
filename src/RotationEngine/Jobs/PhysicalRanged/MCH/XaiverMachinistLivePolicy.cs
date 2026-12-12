@@ -222,7 +222,10 @@ public static class XaiverMachinistLivePolicy
     public static bool ShouldBankHeatForDouble(XaiverBurstForecast wildfire, int heat,
         float freeHeatSeconds, float? barrelRecast, bool recurring)
     {
-        if (!recurring || heat is < 0 or > 100 || wildfire.SecondsToWindow is not (> 0 and <= 28))
+        // With several tools available, the last 30 seconds may not contain
+        // enough combo GCDs to recover a paid spend. Protect the paid charge
+        // only when the separate free charge is expected at the observed window.
+        if (!recurring || heat is < 0 or > 100 || wildfire.SecondsToWindow is not (> 0 and <= 35))
             return false;
         var until = wildfire.SecondsToWindow.Value;
         if (float.IsFinite(freeHeatSeconds) && freeHeatSeconds > 0)
