@@ -864,7 +864,25 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
 
         DrawRegionTools(anchors, entries);
-        if (ImGui.GetContentRegionAvail().X < 1040)
+        var available = ImGui.GetContentRegionAvail().X;
+        if (available >= 620 && available < 1040)
+        {
+            if (!ImGui.BeginTable("XaiverTimelineCompactColumns", 2, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
+            try
+            {
+                ImGui.TableSetupColumn("選取", ImGuiTableColumnFlags.WidthStretch, .8f);
+                ImGui.TableSetupColumn("調整", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Region("錨點／區間", 145, () => DrawAnchorList(anchors, filterTechnical: true));
+                ImGui.TableNextColumn(); Region("區間刻度與行為組", 145, () => DrawRegionRuler(anchors, entries));
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Region("行為組屬性", 355, () => DrawEntryProperties(anchors, entries));
+                ImGui.TableNextColumn(); Region("節點屬性", 355, () => DrawRegionNodes(anchors, entries));
+            }
+            finally { ImGui.EndTable(); }
+            return;
+        }
+        if (available < 620)
         {
             Region("錨點／區間", 155, () => DrawAnchorList(anchors, filterTechnical: true));
             Region("區間刻度與行為組", 190, () => DrawRegionRuler(anchors, entries));
@@ -876,10 +894,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!ImGui.BeginTable("XaiverTimelineRegionColumns", 4, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
         try
         {
-            ImGui.TableSetupColumn("錨點／區間", ImGuiTableColumnFlags.WidthStretch, .85f);
+            ImGui.TableSetupColumn("錨點／區間", ImGuiTableColumnFlags.WidthStretch, .72f);
             ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthStretch, 1.13f);
-            ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.25f);
+            ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.82f);
             ImGui.TableNextRow();
             ImGui.TableNextColumn(); Region("錨點／區間", height, () => DrawAnchorList(anchors, filterTechnical: true));
             ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
@@ -989,7 +1007,9 @@ internal sealed partial class XaiverTimelineEditorPanel
                         Changed();
                     }
                     DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "queueskill", ["ActionId"] = 0 },
-                        action => DrawAction(action, skillJob, node), row => Text(row, "Name"));
+                        action => DrawAction(action, skillJob, node), row =>
+                            Text(row, "Type").Equals("joboptions", StringComparison.OrdinalIgnoreCase)
+                                ? XaiverTimelineOverview.OptionSummary(row) : Text(row, "Name"), expandOptions: true);
                 }
                 else if (SingleAction(node) is { } single)
                     DrawAction(single, skillJob, node);
@@ -1115,7 +1135,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             finally { ImGui.EndPopup(); }
         }
-        ImGui.TextDisabled("亮是開，暗是關。未設定的選項沿用職業設定。");
+        ImGui.TextUnformatted(XaiverTimelineOverview.OptionSummary(action));
+        ImGui.TextWrapped("亮是開，暗是關。＊代表本節點指定，右鍵可改回沿用。");
         JsonObject? Find(string key) => optionList?.OfType<JsonObject>().FirstOrDefault(x => Text(x, "Key") == key);
         XaiverTimelineJobControls.DrawOptionGrid(job, batch, key => Find(key) is { } item
             ? XaiverTimelineDraft.Flag(item, "Enabled") : null, (key, value) =>
@@ -1245,7 +1266,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
 
     private void DrawRows(JsonArray list, string label, int capacity, Func<JsonObject> create, Action<JsonObject> draw,
-        Func<JsonObject, string>? rowTitle = null)
+        Func<JsonObject, string>? rowTitle = null, bool expandOptions = false)
     {
         ImGui.PushID(label);
         if (list.Count < capacity && ImGui.Button("新增" + label)) { list.Add(create()); Changed(); }
@@ -1255,7 +1276,10 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.PushID(i);
             var name = rowTitle?.Invoke(row);
             var title = string.IsNullOrWhiteSpace(name) ? $"{label} {i + 1}" : $"{label} {i + 1}｜{name}";
-            var open = ImGui.TreeNode($"{title}###DraftRow");
+            var options = expandOptions && Text(row, "Type").Equals("joboptions", StringComparison.OrdinalIgnoreCase);
+            var open = options
+                ? ImGui.TreeNodeEx($"{title}###DraftRow", ImGuiTreeNodeFlags.DefaultOpen)
+                : ImGui.TreeNode($"{title}###DraftRow");
             var modified = false;
             if (open)
             {
