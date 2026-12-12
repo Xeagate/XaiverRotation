@@ -461,6 +461,17 @@ public sealed class XaiverTimelinePlayback
         RecordLiveSkill(cue, accepted ? XaiverTimelineJournalState.Accepted : XaiverTimelineJournalState.Rejected, detail);
     }
 
+    public void DropLiveSkills(Func<XaiverTimelineCue, bool> blocked, string reason)
+    {
+        for (int i = pendingSkills.Count - 1; i >= 0; i--)
+        {
+            var cue = pendingSkills[i];
+            if (!blocked(cue)) continue;
+            RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, reason);
+            pendingSkills.RemoveAt(i);
+        }
+    }
+
     public void CancelLiveSkills(string reason)
     {
         allowLiveSkills = false;

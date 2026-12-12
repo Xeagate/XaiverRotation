@@ -309,6 +309,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 var opening60 = priorQueenBattery == 60 &&
                     (opening || (queenOpening60PendingUntil > 0 && now <= queenOpening60PendingUntil));
                 queenSchedule.ConfirmQueenSpend(robotWindow.Phase, opening60);
+                XaiverDmuBurstObservation.Gate.ObserveConfirmedQueenSpend(targetId);
                 queenOpening60PendingUntil = 0;
                 nextBatteryHorizonCheck = 0;
                 justSpentQueenUntil = now + StatusConfirmationMilliseconds;
@@ -430,7 +431,8 @@ internal sealed class MachinistAutoRotation : IRotation
         }
         else batteryPlan = default;
         confirmedFullQueenWindow = level >= 80 && !opening && repeatingBurst && !UseAreaTools &&
-            XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(robotWindow, gauge.Battery, partyBuffSeconds);
+            (XaiverMachinistLivePolicy.IsConfirmedFullQueenWindow(robotWindow, gauge.Battery, partyBuffSeconds) ||
+                XaiverDmuBurstObservation.Gate.CanAlignReturnQueen(targetId, gauge.Battery, partyBuffSeconds));
         var imminentQueenOvercap = XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan);
         // Keep the cap observation through the Ready -> Building transition.
         if (gauge.Battery != 100 || gauge.IsRobotActive)
@@ -903,7 +905,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 fullMetalReady && !yieldFullMetalForSecond ? "・第二次超荷：優先保留即將到期的全金屬爆發" : "";
         // A projected Queen fill must not veto a feasible recurring pair. Actual imminent
         // battery overflow is still handled by the safety-priority Queen above.
-        var canHypercharge = (!delayHyperchargeForTools || yieldOrdinaryToolsForSecond) &&
+        var canHypercharge = !XaiverDmuBurstObservation.Gate.BlocksStart(31, 17209, targetId) &&
+            (!delayHyperchargeForTools || yieldOrdinaryToolsForSecond) &&
             (!delayHyperchargeForBattery || recurringPairSlot) && (!trackingRecurringPair || recurringPairSlot) &&
             !preparingOpeningTools && !reassembled &&
             hasOverheatShot && (!fullMetalReady || yieldFullMetalForSecond) &&
@@ -1154,9 +1157,10 @@ internal sealed class MachinistAutoRotation : IRotation
     }
 
     private bool CanDeployForQueenSchedule(XaiverBurstForecast window, int battery) =>
-        confirmedFullQueenWindow || rescueCappedQueen ||
+        !XaiverDmuBurstObservation.Gate.BlocksStart(31, QueenRow, targetId) &&
+        (confirmedFullQueenWindow || rescueCappedQueen ||
         !XaiverBatteryPlanner.WaitForHigherBurstQueen(window, battery, batteryPlan) &&
-        (!useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan));
+        (!useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan)));
 
     private bool IsLiveQueenPriority(XaiverBurstForecast window, int battery, bool opening) =>
         !holdQueenForRaidBuff &&
@@ -1170,6 +1174,11 @@ internal sealed class MachinistAutoRotation : IRotation
         XaiverBurstForecast window, bool opening, float partyBuffSeconds, bool fullMetalReady)
     {
         if (level < 40) return false;
+        if (XaiverDmuBurstObservation.Gate.BlocksStart(31, level >= 80 ? QueenRow : RookRow, targetId))
+        {
+            TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.BurstHeldByJob, XaiverDmuMachinistBurstGate.DropReason);
+            return false;
+        }
         if (holdQueenForRaidBuff)
         {
             TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.BurstHeldByJob, "保留到實際團輔／野火");
@@ -1430,7 +1439,8 @@ internal sealed class MachinistAutoRotation : IRotation
 
     private unsafe bool SubmitAction(ActionManager* manager, uint action, string label, ulong target)
     {
-        if (!Plugin.AllowsSkill(action) || Plugin.TrainingBlocksSubmission(action, label, target)) return false;
+        if (XaiverDmuBurstObservation.Gate.BlocksStart(31, action, targetId) ||
+            !Plugin.AllowsSkill(action) || Plugin.TrainingBlocksSubmission(action, label, target)) return false;
         if (!manager->UseAction(ActionType.Action, action, target))
         {
             XaiverLiveDiagnostics.SubmissionResult(false, action);

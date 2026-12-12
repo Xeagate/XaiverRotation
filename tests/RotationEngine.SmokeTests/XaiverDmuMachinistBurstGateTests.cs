@@ -1,0 +1,87 @@
+using XaiverRotation.Engine;
+
+namespace XaiverRotation.SmokeTests;
+
+internal static class XaiverDmuMachinistBurstGateTests
+{
+    private const uint Territory = 1363, Hypercharge = 17209, Queen = 16501, BlazingShot = 36978;
+    private static XaiverDmuActorSample P4(uint cast = 0, bool targetable = true, bool defeated = false) =>
+        new(10, 0x482B, targetable, defeated, cast);
+    private static XaiverDmuActorSample P5(bool targetable, ulong id = 20) =>
+        new(id, 0x4C37, targetable, false, 0);
+    private static XaiverDmuActorSample Helper(uint cast, ulong id = 30) => new(id, 99, false, false, cast);
+    private static void Assert(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+
+    internal static void Run()
+    {
+        var gate = new XaiverDmuMachinistBurstGate();
+        gate.Observe(999, [P4(49884), P5(true)], 1_000);
+        Assert(gate.Evidence == XaiverDmuP4Evidence.None, "Same-looking boss in another territory must not arm.");
+        gate.Observe(Territory, [P4(49738), Helper(47908), Helper(47775, 31)], 2_000);
+        Assert(!gate.BlocksStart(31, Queen, 10), "49738 alone and ambient helper casts cannot arm P4.");
+        gate.Observe(Territory, [P4(49884)], 3_000);
+        gate.Observe(Territory, [P4(), new(11, 0x482B, true, false, 49738)], 4_000);
+        Assert(gate.Evidence == XaiverDmuP4Evidence.P4Kefka, "An older same-OID actor cannot advance P4 evidence.");
+        gate.Observe(Territory, [P4(49738)], 5_000);
+        Assert(!gate.BlocksStart(31, Hypercharge, 10), "Earlier 49738 must not hold resources.");
+        gate.Observe(Territory, [P4(), Helper(47775, 31)], 6_000);
+        gate.Observe(Territory, [P4(), Helper(47908), Helper(47775, 31)], 7_000);
+        gate.Observe(Territory, [P4(), Helper(47775, 31)], 8_000);
+        Assert(gate.Evidence == XaiverDmuP4Evidence.Tsunami, "A stale lightning cast started before the ordered Tsunami cannot arm.");
+        gate.Observe(Territory, [P4()], 8_100);
+        gate.Observe(Territory, [P4(), Helper(47776, 31)], 9_000);
+        Assert(gate.BlocksStart(31, Queen, 10) && gate.BlocksStart(31, Hypercharge, 0) &&
+            !gate.BlocksStart(31, BlazingShot, 10) && !gate.BlocksStart(23, Queen, 10),
+            "Only new MCH starts must be held, not existing Overheat shots or another job.");
+        gate.Observe(Territory, [P4(49738)], 10_000);
+        Assert(gate.Evidence == XaiverDmuP4Evidence.TerminalUpsurge, "Second 49738 belongs to the armed terminal chain.");
+
+        var live = new XaiverTimelinePlayback();
+        live.Load(XaiverTimelinePlan.Parse("""
+            {"Root":{"Type":"action","Actions":[
+               {"Type":"queueaction","JobId":31,"ActionId":17209},
+               {"Type":"forceaction","JobId":31,"ActionId":16501},
+               {"Type":"queueaction","JobId":31,"ActionId":36978}
+            ]}}
+            """));
+        var context = new XaiverTimelineContext(99, 31, Territory);
+        Assert(live.Arm(context, false, useLiveSkills: true), "Authorised combat timeline should arm.");
+        live.Observe(context, true, 10_500);
+        live.Process();
+        Assert(live.NextLiveSkill()?.ActionId == Queen, "Force must enter the authorized queue first.");
+        live.DropLiveSkills(cue => gate.BlocksStart(cue.Job, cue.ActionId, 10), XaiverDmuMachinistBurstGate.DropReason);
+        Assert(live.NextLiveSkill()?.ActionId == BlazingShot, "Both Force and Queue starts must be consumed without dropping the existing shot.");
+
+        gate.Observe(Territory, [P5(false), new(12, 0x482B, true, false, 0)], 11_000);
+        gate.Observe(Territory, [], 91_000); // No time-based release; also covers a missing player snapshot during death.
+        Assert(gate.BlocksStart(31, Queen, 12) && !gate.P5FirstTargetableAt.HasValue,
+            "Empty observation, non-targetable P5 and other actor must not release the hold.");
+        gate.Observe(Territory, [P4(), P5(true)], 91_500);
+        Assert(gate.BlocksStart(31, Hypercharge, 20), "P4 still targetable means conflicting phase evidence.");
+        gate.Observe(Territory, [P4(defeated: true), P5(true), P5(true, 21)], 92_000);
+        Assert(!gate.P5FirstTargetableAt.HasValue, "Ambiguous duplicate P5 is not positive evidence.");
+        gate.Observe(Territory, [P4(defeated: true), P5(true)], 92_500);
+        Assert(gate.P5FirstTargetableAt == 92_500 && !gate.BlocksStart(31, Hypercharge, 20) &&
+            gate.BlocksStart(31, Queen, 12), "Release only for the positively selectable P5 instance.");
+        live.FinishLiveSkill(live.NextLiveSkill()!.Value, true, "test");
+        Assert(live.NextLiveSkill() is null, "Transition instructions must not reappear on release.");
+
+        Assert(!gate.CanAlignReturnQueen(20, 90, 18) && !gate.CanAlignReturnQueen(20, 100, 0) &&
+            !gate.CanAlignReturnQueen(20, 100, 5.408f) && gate.CanAlignReturnQueen(20, 100, 15),
+            "The return override uses actual carried Battery and available observed buff time.");
+        gate.ObserveConfirmedQueenSpend(12);
+        Assert(gate.CanAlignReturnQueen(20, 100, 15), "Unrelated target must not consume the receipt.");
+        gate.ObserveConfirmedQueenSpend(20);
+        Assert(!gate.CanAlignReturnQueen(20, 100, 15), "Only one verified return Queen debit consumes the override.");
+        gate.Observe(Territory, [P5(false)], 120_000);
+        Assert(gate.BlocksStart(31, Hypercharge, 20), "Unavailable P5 cannot start a new burst.");
+        gate.Observe(Territory, [P5(true)], 121_000);
+        Assert(gate.P5FirstTargetableAt == 92_500, "A later visibility change must not reset the phase clock.");
+        gate.Reset(); // The adapter does this on DutyWiped or DutyRecommenced, not local death.
+        Assert(!gate.BlocksStart(31, Queen, 10) && !gate.P5FirstTargetableAt.HasValue,
+            "A confirmed pull boundary must clear all target and burst evidence.");
+    }
+}

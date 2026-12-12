@@ -170,17 +170,21 @@ internal sealed class XaiverTimelineExecutor
             player.ClassJob.RowId == 31 && sequence.PendingStep is { Row: 2876, At: < 0, Self: true }
                 ? ReadMachinistCountdown(out _) : ReadCountdown();
         var at = fighting ? playback.Elapsed : countdown.HasValue ? -countdown.Value : (long?)null;
+        var capturedJob = player.ClassJob.RowId;
         onSkipped ??= (index, step, state, when) => RecordStep(playback.Journal, index, step, state, when,
             state switch
             {
                 XaiverTimelineJournalState.MissingGcd => "此格的 GCD 沒有送出。",
+                XaiverTimelineJournalState.SkillDisabled when DmuBlocksOpener(capturedJob, step,
+                    Plugin.TargetManager.Target?.GameObjectId ?? 0) => XaiverDmuMachinistBurstGate.DropReason,
                 XaiverTimelineJournalState.SkillDisabled => "此技能已停用，略過後繼續起手。",
                 _ => "已超過可送出的時限。",
             });
         var before = sequence.PendingStep;
         var beforeIndex = sequence.StepIndex;
         var next = sequence.Next(now, fighting, playback.Elapsed, countdown, onSkipped,
-            step => step.Kind == XaiverOpenerActionKind.Item || AllowsActionForm(step.Row, player.ClassJob.RowId));
+            step => !DmuBlocksOpener(player.ClassJob.RowId, step, target?.GameObjectId ?? 0) &&
+                (step.Kind == XaiverOpenerActionKind.Item || AllowsActionForm(step.Row, player.ClassJob.RowId)));
         if (before is { } cancelled && !sequence.IsActive && sequence.StepIndex == 0)
             RecordStep(playback.Journal, beforeIndex, cancelled, XaiverTimelineJournalState.Cancelled, at,
                 "倒數取消、重新開始，或原戰鬥已結束。");
@@ -253,6 +257,9 @@ internal sealed class XaiverTimelineExecutor
         return result;
     }
 
+    private static bool DmuBlocksOpener(uint job, XaiverOpenerAction step, ulong target) =>
+        step.Kind != XaiverOpenerActionKind.Item && XaiverDmuBurstObservation.Gate.BlocksStart(job, step.Row, target);
+
     private long nextLiveSkillAttempt;
 
     internal unsafe bool TryLiveSkill(XaiverTimelinePlayback playback, long now)
@@ -287,6 +294,11 @@ internal sealed class XaiverTimelineExecutor
             return false;
         }
         var enemy = Plugin.TargetManager.Target as IBattleNpc;
+        if (XaiverDmuBurstObservation.Gate.BlocksStart(cue.Job, cue.ActionId, enemy?.GameObjectId ?? 0))
+        {
+            playback.DropLiveSkills(x => x == cue, XaiverDmuMachinistBurstGate.DropReason);
+            return false;
+        }
         if (!step.Self)
         {
             if (enemy is null || !XaiverPveTarget.IsAttackable(enemy) ||
@@ -341,6 +353,8 @@ internal sealed class XaiverTimelineExecutor
         }
 
         var job = player.ClassJob.RowId;
+        if (DmuBlocksOpener(job, step, enemy?.GameObjectId ?? 0))
+            return Block(XaiverTimelineJournalState.Cancelled, XaiverDmuMachinistBurstGate.DropReason);
         var actionIssue = ValidateAction(step, job);
         if (actionIssue != XaiverOpenerIssue.None || !AllowsActionForm(step.Row, job))
             return Block(XaiverTimelineJournalState.InvalidCondition, "職業、技能形態或開關不符");
