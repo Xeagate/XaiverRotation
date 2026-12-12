@@ -27,5 +27,5 @@ class UcobStBuiltin(unittest.TestCase):
         self.assertIn("LoadPlan(reader.ReadToEnd())", loader)
         self.assertNotIn("EnableUcobPldStAutoMitigation", loader)
         self.assertNotIn(".Arm(", loader)
-        ui_opt_in = panel.index('ImGui.Button(targeted ? "自動跟隨戰鬥（騎士 ST 盾陣／幕簾）"')
+        ui_opt_in = panel.index('ImGui.Button(planned ? "自動跟隨戰鬥（騎士 ST 自動減傷）"')
         self.assertIn("playback.EnableUcobPldStAutoMitigation(", panel[ui_opt_in:ui_opt_in + 500])

@@ -179,10 +179,14 @@ internal sealed class ActionTimelineWindow : Window
             if (plan.UcobPldStMitigationVersion == 4)
                 foreach (var row in plan.UcobPldStDefenses)
                     ImGui.TextWrapped($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → 減傷技能 {row.Action}（僅確定打你）");
-            ImGui.TextWrapped(targeted
-                ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 只嘗試此檔指定的分攤輪次。保持此面板開啟；不啟動循環、不切目標。"
-                : "每場只在確認黃金巴哈首個 Morn Afah 分攤時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
-            if (ImGui.Button(targeted ? "自動跟隨戰鬥（騎士 ST 盾陣／幕簾）" : "自動跟隨戰鬥（僅騎士 ST 幕簾）"))
+            bool planned = plan.UcobPldStMitigationVersion == 4;
+            ImGui.TextWrapped(planned
+                ? "P1–P4 依這份檔案的分工，在確認死刑打自己時才嘗試鐵壁、預警或盾陣；雪仇另限 P3。P5 只在指定的分攤輪次嘗試幕簾。保持面板開啟；不啟動循環、不切目標。"
+                : targeted
+                    ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 只嘗試此檔指定的分攤輪次。保持此面板開啟；不啟動循環、不切目標。"
+                    : "每場只在確認黃金巴哈首個 Morn Afah 分攤時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
+            if (ImGui.Button(planned ? "自動跟隨戰鬥（騎士 ST 自動減傷）"
+                : targeted ? "自動跟隨戰鬥（騎士 ST 盾陣／幕簾）" : "自動跟隨戰鬥（僅騎士 ST 幕簾）"))
                 importStatus = !Plugin.IsTraining && playback.EnableUcobPldStAutoMitigation(
                     XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat])
                     ? "已啟用；等待新戰鬥。團滅後會等待新的脫戰到進戰。"
