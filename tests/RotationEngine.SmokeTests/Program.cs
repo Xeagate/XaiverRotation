@@ -99,6 +99,7 @@ foreach (var badLink in new[] { "https://evil.example/reports/ZX91DgqnkdVahvW7#f
     catch (FormatException) { }
 }
 XaiverUltimateTimelinesTests.Run();
+XaiverRaidBindingExecutionPolicyTests.Run();
 XaiverTopRaidPreviewTests.Run();
 XaiverTopLiveObservationTests.Run();
 XaiverFfLogsPublicClientTests.Run();
