@@ -1,4 +1,5 @@
 using XaiverRotation.Engine;
+using Xaiver.Dalamud;
 
 namespace XaiverRotation.SmokeTests;
 
@@ -27,6 +28,37 @@ internal static class XaiverUcobAuthoredDefenseTests
         Reject(json.Replace("\"ActionId\": 17", "\"ActionId\": 30"));
         Reject(json.Replace("\"ActionId\": 17", "\"ActionId\": 7535"));
         Reject(json.Replace("\"xaiverUcobPldStMitigation\": 4", "\"xaiverUcobPldStMitigation\": 3"));
+        var (original, _) = XaiverTimelineEditorData.ReadDraftFile(file);
+        Check(XaiverUcobDefenseEditor.Handles(original), "Missing v4 workspace.");
+        var before = original.ToJson();
+        var edited = XaiverUcobDefenseEditor.Replace(original, 0, 2, 7531);
+        Check(original.ToJson() == before && edited.Validate().UcobPldStDefenses[0] == new XaiverUcobDefenseAssignment(1,9897,2,7531),
+            "Draft isolation / named skill change failed.");
+        void InvalidEdit(int index, int ordinal, uint action)
+        {
+            try { XaiverUcobDefenseEditor.Replace(edited, index, ordinal, action); }
+            catch (FormatException) { return; }
+            throw new Exception("Invalid edit accepted.");
+        }
+        InvalidEdit(0, 3, 17);
+        InvalidEdit(0, 1, 7535);
+        InvalidEdit(0, 13, 17);
+        InvalidEdit(6, 6, 3540);
+        InvalidEdit(6, 1, 7531);
+        var saved = XaiverUcobDefenseEditor.Replace(edited, 6, 2, 3540);
+        var output = Path.Combine(Path.GetTempPath(), $"st-editor-{Guid.NewGuid():N}.json");
+        XaiverTimelineEditorData.WriteNewDraftFile(output, saved.ToJson());
+        XaiverTimelinePlan restored;
+        try
+        {
+            var (text, _) = XaiverTimelineEditorData.ReadTimelineFile(output);
+            restored = XaiverTimelinePlan.Parse(text);
+            Check(restored.UcobPldStMornOrdinals.SequenceEqual(new[] { 2 }) &&
+                restored.UcobPldStDefenses.Skip(1).SequenceEqual(plan.UcobPldStDefenses.Skip(1)) &&
+                text.Contains("xaiverMitigationReference") && restored.RaidBindings.Count == 1,
+                "Save/reload lost defensive assignments, notes or binding.");
+        }
+        finally { File.Delete(output); }
         var context = new XaiverTimelineContext(9, 19, 733);
         var pb = new XaiverTimelinePlayback();
         const long begin = 200000;
@@ -80,5 +112,17 @@ internal static class XaiverUcobAuthoredDefenseTests
         Samples(16500, 17000, b, 13);
         Frame(17000, b, 13, 9941, 17000, 9);
         Expect(7535, 17000, b, 13, 9941);
+        pb.Stop("fixture end");
+        pb.Load(restored);
+        Check(!pb.IsAutoFollowEnabled && !pb.IsArmed && pb.NextLiveSkill() == null, "Applied edits must not inherit execution.");
+        Check(pb.EnableUcobPldStAutoMitigation(context, false), "Edited plan needs explicit activation.");
+        pb.Observe(context, false, begin - 40);
+        Frame(0, t, 11);
+        Samples(100, 500, t, 11);
+        Samples(500, 4500, t, 11, 9897, 500, 10);
+        Check(pb.NextLiveSkill() == null, "First strike targeted the co-tank.");
+        Samples(4500, 5000, t, 11);
+        Frame(5000, t, 11, 9897, 5000, 9);
+        Expect(7531, 5000, t, 11, 9897);
     }
 }

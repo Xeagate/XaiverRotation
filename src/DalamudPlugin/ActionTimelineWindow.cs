@@ -176,7 +176,7 @@ internal sealed class ActionTimelineWindow : Window
                 ImGui.TextWrapped($"此檔團減分工：Morn Afah 第 {string.Join("、", plan.UcobPldStMornOrdinals)} 次嘗試幕簾；未就緒或錯過不改到別輪。確認符合隊伍分工再啟用。");
             if (plan.UcobPldStMitigationVersion == 4)
                 foreach (var row in plan.UcobPldStDefenses)
-                    ImGui.TextWrapped($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → 減傷技能 {row.Action}（僅確定打你）");
+                    ImGui.TextWrapped($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → {XaiverUcobDefenseEditor.Name(row.Action)}（僅確定打你）");
             bool planned = plan.UcobPldStMitigationVersion == 4;
             ImGui.TextWrapped(planned
                 ? "P1–P4 依這份檔案的分工，在確認死刑打自己時才嘗試鐵壁、預警或盾陣；雪仇另限 P3。P5 只在指定的分攤輪次嘗試幕簾。不啟動循環、不切目標。"
@@ -461,7 +461,7 @@ internal sealed class ActionTimelineWindow : Window
                         break;
                     }
                     ImGui.SameLine();
-                    if (!plan.IsObservedRaidPreview && ImGui.SmallButton("編輯"))
+                    if ((!plan.IsObservedRaidPreview || plan.UcobPldStMitigationVersion == 4) && ImGui.SmallButton("編輯"))
                     {
                         editor.TryEditRecent(id, source);
                         EditorWindow.Open();
@@ -574,7 +574,7 @@ internal sealed class ActionTimelineWindow : Window
     }
 
     private bool ApplyEditorDraft(XaiverTimelinePlan plan, string source) =>
-        plan.IsObservedRaidPreview ? ApplyEditedPlan(plan, source) :
+        plan.IsObservedRaidPreview && plan.UcobPldStMitigationVersion != 4 ? ApplyEditedPlan(plan, source) :
             ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin);
 
     private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null)
@@ -583,6 +583,8 @@ internal sealed class ActionTimelineWindow : Window
         // plan and loading it never arms the opener or starts the combat rotation.
         if (playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending || Plugin.TimelineExecutor.Active)
             return false;
+        if ((plan.UcobPldStMitigationVersion == 4 || playback.Plan?.UcobPldStMitigationVersion == 4) &&
+            (playback.IsAutoFollowEnabled || Plugin.Condition[ConditionFlag.InCombat])) return false;
         LoadParsedPlan(plan, source, editedRecent, origin);
         return true;
     }
@@ -610,7 +612,9 @@ internal sealed class ActionTimelineWindow : Window
         if (recentPlans.Count > 8) recentPlans.RemoveAt(recentPlans.Count - 1);
         preflight = null;
         useBardSettings = false;
-        importStatus = "載入成功。請先確認規劃再預備。";
+        importStatus = parsed.UcobPldStMitigationVersion == 4
+            ? "已載入。可在清單按「編輯」改減傷。要啟用請在絕巴哈內脫戰時按「自動跟隨戰鬥（騎士 ST 自動減傷）」並保持面板開啟。"
+            : "載入成功。請先確認規劃再預備。";
     }
 
     private void UnloadPlan()
