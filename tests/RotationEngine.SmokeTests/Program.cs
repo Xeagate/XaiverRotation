@@ -189,6 +189,7 @@ foreach (var invalidTankInput in new Action[]
     if (!rejected) throw new Exception("Invalid tank diagnostic input was accepted.");
 }
 XaiverMachinistResourceLedgerTests.Run();
+XaiverMachinistTimelineGaugePreviewTests.Run();
 XaiverMachinistCooldownLedgerTests.Run();
 
 var snapshot = new CombatSnapshot(

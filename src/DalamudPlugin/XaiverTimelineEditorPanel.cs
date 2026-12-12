@@ -985,10 +985,10 @@ internal sealed partial class XaiverTimelineEditorPanel
                         Changed();
                     }
                     DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "queueskill", ["ActionId"] = 0 },
-                        action => DrawAction(action, skillJob), row => Text(row, "Name"));
+                        action => DrawAction(action, skillJob, node), row => Text(row, "Name"));
                 }
                 else if (SingleAction(node) is { } single)
-                    DrawAction(single, skillJob);
+                    DrawAction(single, skillJob, node);
                 else ImGui.TextDisabled("未設定或不相容的動作，可在進階 JSON 修正。");
                 break;
             case "serial": case "parallel": case "folder": case "":
@@ -1014,7 +1014,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
 
 
-    private void DrawAction(JsonObject action, uint skillJob)
+    private void DrawAction(JsonObject action, uint skillJob, JsonObject node)
     {
         Choice(action, "Type", "節點動作", ActionTypes);
         switch (Text(action, "Type").ToLowerInvariant())
@@ -1032,9 +1032,16 @@ internal sealed partial class XaiverTimelineEditorPanel
             case "queueaction": case "forceaction":
                 ImGui.TextDisabled("實際送出，預備時須另行勾選本場允許；只在合法時機使用。");
                 DrawTimelineSkillAction(action, skillJob, "要送出的技能");
+                var actionJob = ReadTimelineActionJob(action, skillJob);
+                if (actionJob == XaiverMachinistTimelineGaugePreview.Job &&
+                    uint.TryParse(Text(action, "JobId"), out var explicitJob) && explicitJob == actionJob &&
+                    uint.TryParse(Text(action, "ActionId"), out var currentRow) && currentRow is > 0 and < 1_000_000)
+                    XaiverTimelineMachinistGaugePanel.Draw(currentRow);
                 break;
             case "joboptions":
                 DrawTimelineJobOptions(action, skillJob);
+                if (ReadTimelineActionJob(action, skillJob) == XaiverMachinistTimelineGaugePreview.Job)
+                    XaiverTimelineMachinistGaugePanel.Draw(XaiverMachinistTimelineGaugePreview.SingleLiveAction(node));
                 break;
             case "hudvisible":
                 Boolean(action, "Visible", "既有視窗顯示設定（相容）", true);
@@ -1058,6 +1065,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             default: ImGui.TextDisabled("未支援動作保留為資料，不會執行。"); break;
         }
     }
+
+    private static uint ReadTimelineActionJob(JsonObject action, uint fallback) =>
+        uint.TryParse(Text(action, "JobId"), out var saved) && saved != 0 ? saved : fallback;
 
     private bool timelineOptionBatch;
 
