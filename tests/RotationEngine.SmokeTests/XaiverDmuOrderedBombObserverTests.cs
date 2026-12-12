@@ -92,6 +92,20 @@ internal static class XaiverDmuOrderedBombObserverTests
             "Reversed same-frame polling order also cannot be treated as authoritative.");
         live.UpdateDmuStaySuppression(ownScope, 1000);
         Check(!live.DmuStaySuppressesXaiver, "Ambiguous snapshots do not activate any runtime sender pause.");
+        live = Open(true);
+        Check(live.ObserveDmuOrderedEvent(opening) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 400, 0x4C36, 2056, 0x462)) &&
+            live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 3, 125, 400, 0x4C36, 47892)),
+            "First set closes normally.");
+        for (int i = 0; i < 4; i++)
+            Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 130, i == 0 ? Local : (ulong)(50 + i),
+                0, 5546, slot: i, token: 3, expiry: 1450)), "Attributable only when the frame closes.");
+        live.UpdateDmuStaySuppression(ownScope, 130);
+        Check(!live.DmuStaySuppressesXaiver &&
+            !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 14, 130, 400, 0x4C36, 2056, 0x461)),
+            "A new set arriving after same-tick gains invalidates their attribution before use.");
+        live.UpdateDmuStaySuppression(ownScope, 140);
+        Check(!live.DmuStaySuppressesXaiver, "Later-set reverse order also remains inactive.");
         Check(!Open(false).ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)),
             "Author field alone cannot enable an unpermitted runtime.");
     }
