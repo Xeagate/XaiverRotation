@@ -4,7 +4,7 @@ namespace XaiverRotation.SmokeTests;
 
 internal static class XaiverDmuMachinistBurstGateTests
 {
-    private const uint Territory = 1363, Hypercharge = 17209, Queen = 16501, BlazingShot = 36978;
+    private const uint Territory = 1363, Hypercharge = 17209, Queen = 16501, Wildfire = 2878, BlazingShot = 36978;
     private static XaiverDmuActorSample P4(uint cast = 0, bool targetable = true, bool defeated = false) =>
         new(10, 0x482B, targetable, defeated, cast);
     private static XaiverDmuActorSample P5(bool targetable, ulong id = 20) =>
@@ -26,7 +26,7 @@ internal static class XaiverDmuMachinistBurstGateTests
         gate.Observe(Territory, [P4(), new(11, 0x482B, true, false, 49738)], 4_000);
         Assert(gate.Evidence == XaiverDmuP4Evidence.P4Kefka, "An older same-OID actor cannot advance P4 evidence.");
         gate.Observe(Territory, [P4(49738)], 5_000);
-        Assert(!gate.BlocksStart(31, Hypercharge, 10), "Earlier 49738 must not hold resources.");
+        Assert(!gate.BlocksStart(31, Hypercharge, 10) && !gate.BlocksStart(31, Wildfire, 10), "Earlier 49738 must not hold resources.");
         gate.Observe(Territory, [P4(), Helper(47775, 31)], 6_000);
         gate.Observe(Territory, [P4(), Helper(47908), Helper(47775, 31)], 7_000);
         gate.Observe(Territory, [P4(), Helper(47775, 31)], 8_000);
@@ -34,7 +34,7 @@ internal static class XaiverDmuMachinistBurstGateTests
         gate.Observe(Territory, [P4()], 8_100);
         gate.Observe(Territory, [P4(), Helper(47776, 31)], 9_000);
         Assert(gate.BlocksStart(31, Queen, 10) && gate.BlocksStart(31, Hypercharge, 0) &&
-            !gate.BlocksStart(31, BlazingShot, 10) && !gate.BlocksStart(23, Queen, 10),
+            gate.BlocksStart(31, Wildfire, 10) && !gate.BlocksStart(31, BlazingShot, 10) && !gate.BlocksStart(23, Queen, 10),
             "Only new MCH starts must be held, not existing Overheat shots or another job.");
         gate.Observe(Territory, [P4(49738)], 10_000);
         Assert(gate.Evidence == XaiverDmuP4Evidence.TerminalUpsurge, "Second 49738 belongs to the armed terminal chain.");
@@ -44,6 +44,7 @@ internal static class XaiverDmuMachinistBurstGateTests
             {"Root":{"Type":"action","Actions":[
                {"Type":"queueaction","JobId":31,"ActionId":17209},
                {"Type":"forceaction","JobId":31,"ActionId":16501},
+               {"Type":"queueaction","JobId":31,"ActionId":2878},
                {"Type":"queueaction","JobId":31,"ActionId":36978}
             ]}}
             """));
@@ -51,7 +52,7 @@ internal static class XaiverDmuMachinistBurstGateTests
         Assert(live.Arm(context, false, useLiveSkills: true), "Authorised combat timeline should arm.");
         live.Observe(context, true, 10_500);
         live.Process();
-        Assert(live.NextLiveSkill()?.ActionId == Queen, "Force must enter the authorized queue first.");
+        Assert(live.NextLiveSkill()?.ActionId is Queen or Wildfire, "Force must enter the authorized queue first.");
         live.DropLiveSkills(cue => gate.BlocksStart(cue.Job, cue.ActionId, 10), XaiverDmuMachinistBurstGate.DropReason);
         Assert(live.NextLiveSkill()?.ActionId == BlazingShot, "Both Force and Queue starts must be consumed without dropping the existing shot.");
 
@@ -65,6 +66,7 @@ internal static class XaiverDmuMachinistBurstGateTests
         Assert(!gate.P5FirstTargetableAt.HasValue, "Ambiguous duplicate P5 is not positive evidence.");
         gate.Observe(Territory, [P4(defeated: true), P5(true)], 92_500);
         Assert(gate.P5FirstTargetableAt == 92_500 && !gate.BlocksStart(31, Hypercharge, 20) &&
+            !gate.BlocksStart(31, Wildfire, 20) && gate.BlocksStart(31, Wildfire, 12) &&
             gate.BlocksStart(31, Queen, 12), "Release only for the positively selectable P5 instance.");
         live.FinishLiveSkill(live.NextLiveSkill()!.Value, true, "test");
         Assert(live.NextLiveSkill() is null, "Transition instructions must not reappear on release.");

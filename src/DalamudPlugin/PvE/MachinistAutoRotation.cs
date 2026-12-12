@@ -840,7 +840,8 @@ internal sealed class MachinistAutoRotation : IRotation
         damageChargeAllowed = false;
         var preparingOpeningTools = openerStep != XaiverMachinistOpener.Done;
         var recurringWindow = !opening && repeatingBurst && !UseAreaTools;
-        var canWildfire = !preparingOpeningTools && !UseAreaTools && level >= 45 && wildfireRemaining == 0 &&
+        var canWildfire = !XaiverDmuBurstObservation.Gate.BlocksStart(31, 2878, targetId) &&
+            !preparingOpeningTools && !UseAreaTools && level >= 45 && wildfireRemaining == 0 &&
             GetReadyAction(manager, "Wildfire", "Wildfire", targetId, false) != 0;
         var pairedNativeReady = recurringWindow && canWildfire && now >= wildfirePendingUntil &&
             !gauge.IsOverheated && (freeHypercharge || gauge.Heat >= 50);
@@ -1003,6 +1004,7 @@ internal sealed class MachinistAutoRotation : IRotation
 
     private unsafe bool TryApplyWildfire(ActionManager* manager, long now)
     {
+        if (XaiverDmuBurstObservation.Gate.BlocksStart(31, 2878, targetId)) return false;
         if (!TryUse(manager, "Wildfire", "Wildfire", targetId)) return false;
         wildfirePendingUntil = now + StatusConfirmationMilliseconds;
         return true;
