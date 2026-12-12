@@ -95,11 +95,12 @@ internal sealed class ActionTimelineWindow : Window
 
     private XaiverTimelinePlan? builtInPlan;
     private string? builtInSource, builtInHash;
+    private XaiverTimelinePlan? persistedHintPlan;
 
     private void DrawPlan()
     {
         ImGui.TextWrapped("支援 相容 PTL、傳統觸發軸及 Xaiver 編輯器 JSON。讀條條件預設比對目前選取的敵人；可在時間軸明確指定 NPC 名稱 ID。");
-        ImGui.TextWrapped("停止、死亡、團滅或換區不會卸載時間軸。僅本次遊戲開啟期間保留；重開遊戲後不會自動載入。");
+        ImGui.TextWrapped("停止、死亡、團滅或換區不會卸載時間軸。只有明確選擇「載入並啟用提示」的檔案會保留，下次登入同一角色時可恢復。");
         if (ImGui.TreeNode("支援的職業節點"))
         {
             foreach (var node in XaiverTimelineJobNodes.Supported) DrawCueText($"{node.Label}（{node.Type}）：{node.Description}");
@@ -120,6 +121,23 @@ internal sealed class ActionTimelineWindow : Window
             });
         ImGui.SameLine();
         if (ImGui.Button("從剪貼簿載入 JSON")) LoadPlan(ImGui.GetClipboardText());
+        ImGui.SameLine();
+        if (ImGui.Button("載入並啟用提示檔"))
+            dialogs.OpenFileDialog("選擇只提示的時間軸", ".json,.ptl", (accepted, path) =>
+            {
+                if (!accepted) return;
+                try
+                {
+                    var (source, origin) = XaiverTimelineEditorData.ReadTimelineFile(path);
+                    LoadAndEnableSavedHint(source, origin);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException or FormatException)
+                { importStatus = "無法讀取提示軸，請確認檔案格式與 UTF-8 編碼。"; }
+            });
+        ImGui.TextWrapped("只提示，不出招或修改設定。用對應職業脫戰時可先載入；進指定副本的新戰鬥才開始。");
+        if (configuration.SavedHintTimelineOwner != 0 && configuration.SavedHintTimelineOwner == Plugin.PlayerState.ContentId &&
+            ImGui.Button("取消保存的自動提示"))
+            CancelSavedHint(stopPlayback: true);
         if (ImGui.Button("載入並啟用絕巴哈騎士 ST 軸"))
             LoadAndEnableBundledUcob();
         ImGui.TextWrapped("此按鈕會保存內建騎士 ST 軸並啟用自動減傷；可先在副本外用騎士、脫戰時按。只在絕巴哈的新戰鬥執行。此為 Garuda 戰報的分工範例，請先與隊友確認；幕簾預設只用第一輪。");
@@ -212,6 +230,7 @@ internal sealed class ActionTimelineWindow : Window
                 playback.IsUcobPldStAutoMitigation ? "取消騎士 ST 自動減傷" :
                 playback.IsAutoHintEnabled ? "取消自動提示" : "停止執行"))
             {
+                CancelSavedHint(stopPlayback: false);
                 if (plan.ExecutesOpener) rotation.Stop("已停止時間軸起手及自動循環。");
                 Plugin.TimelineExecutor.Reset();
                 playback.Stop();
@@ -641,6 +660,68 @@ internal sealed class ActionTimelineWindow : Window
             playback.EnableUcobPldStAutoMitigation(context, inCombat);
     }
 
+    private void CancelSavedHint(bool stopPlayback)
+    {
+        if (configuration.SavedHintTimelineOwner == 0) return;
+        configuration.SavedHintTimelineOwner = 0;
+        configuration.SavedHintTimelineSource = null;
+        configuration.Save();
+        if (stopPlayback && ReferenceEquals(playback.Plan, persistedHintPlan))
+            playback.Stop("已取消保存的自動提示。");
+        persistedHintPlan = null;
+    }
+
+    private void LoadAndEnableSavedHint(string source, XaiverTimelineFileOrigin origin)
+    {
+        var plan = XaiverTimelinePlan.Parse(source);
+        var owner = Plugin.PlayerState.ContentId;
+        var ctx = XaiverTimelineObservation.Context();
+        if (!plan.CanAutoFollowHints)
+        {
+            importStatus = "僅能一鍵啟用指定職業及副本的純提示軸。含技能、起手或設定動作的檔案不會載入。";
+            return;
+        }
+        if (owner == 0 || !ctx.IsValid || ctx.Job != plan.Job || Plugin.Transitioning || Plugin.ViewingCutscene ||
+            Plugin.Condition[ConditionFlag.InCombat])
+        {
+            importStatus = "請使用對應職業脫戰後再載入，副本外也可以。";
+            return;
+        }
+        if (!ApplyEditedPlan(plan, source, origin: origin)) return;
+        if (!playback.EnableAutoHints(ctx, alreadyInCombat: false)) return;
+        persistedHintPlan = plan;
+        configuration.SavedHintTimelineOwner = owner;
+        configuration.SavedHintTimelineSource = source;
+        configuration.Save();
+        importStatus = "已載入並保存純提示軸，等待指定副本的新戰鬥。";
+    }
+
+    internal void TryRestoreSavedHint()
+    {
+        if (configuration.SavedHintTimelineOwner == 0 || configuration.SavedHintTimelineOwner != Plugin.PlayerState.ContentId ||
+            configuration.SavedHintTimelineSource is not { Length: > 0 } source || !Plugin.ClientState.IsLoggedIn ||
+            Plugin.Transitioning || Plugin.ViewingCutscene || Plugin.Condition[ConditionFlag.InCombat] ||
+            playback.IsArmed || playback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active || Plugin.TimelineExecutor.RetryPending)
+            return;
+        var context = XaiverTimelineObservation.Context();
+        if (!context.IsValid) return;
+        if (playback.Plan is null)
+        {
+            // Re-run the real importer after restart. Do not run this path for a
+            // different character, in combat or against a changed in-memory file.
+            if (persistedHintPlan is null)
+            {
+                try { persistedHintPlan = XaiverTimelinePlan.Parse(source); }
+                catch (FormatException) { CancelSavedHint(stopPlayback: false); return; }
+            }
+            if (!persistedHintPlan.CanAutoFollowHints) { CancelSavedHint(stopPlayback: false); return; }
+            if (persistedHintPlan.Job != context.Job) return;
+            LoadParsedPlan(persistedHintPlan, source, null, null, restoredHint: true);
+        }
+        if (ReferenceEquals(playback.Plan, persistedHintPlan))
+            playback.EnableAutoHints(context, alreadyInCombat: false);
+    }
+
     private bool LoadPlan(string json, XaiverTimelineFileOrigin? origin = null, bool bundled = false)
     {
         exportStatus = "";
@@ -667,13 +748,14 @@ internal sealed class ActionTimelineWindow : Window
         return true;
     }
 
-    private void LoadParsedPlan(XaiverTimelinePlan parsed, string source, Guid? editedRecent, XaiverTimelineFileOrigin? origin, bool bundled = false)
+    private void LoadParsedPlan(XaiverTimelinePlan parsed, string source, Guid? editedRecent, XaiverTimelineFileOrigin? origin, bool bundled = false, bool restoredHint = false)
     {
         StopOldOpener();
         referenceStart = 0;
         referenceCues = [];
         useHudSettings = useLiveSkills = useJobOptions = false;
         if (!bundled) CancelBundledUcobConsent(stopPlayback: false);
+        if (!restoredHint) CancelSavedHint(stopPlayback: false);
         playback.Load(parsed);
         builtInPlan = bundled ? parsed : null;
         loadedSource = source;
@@ -703,6 +785,7 @@ internal sealed class ActionTimelineWindow : Window
         referenceCues = [];
         useHudSettings = useLiveSkills = useJobOptions = false;
         CancelBundledUcobConsent(stopPlayback: false);
+        CancelSavedHint(stopPlayback: false);
         playback.Unload();
         builtInPlan = null;
         loadedSource = null;
