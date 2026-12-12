@@ -816,7 +816,7 @@ public sealed class Plugin : IDalamudPlugin
             }
             else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&
                 (TimelinePlayback.MayObserveUcobCutscene || TimelinePlayback.MayObserveTeaCutscene ||
-                 TimelinePlayback.MayObserveFruCutscene))
+                 TimelinePlayback.MayObserveFruCutscene || TimelinePlayback.MayObserveDsrCutscene))
             {
                 // The raid observation is read-only; the generic skill sender is still stopped.
                 try { XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead,

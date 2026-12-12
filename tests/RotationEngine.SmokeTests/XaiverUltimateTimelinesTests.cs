@@ -566,12 +566,13 @@ internal static class XaiverUltimateTimelinesTests
     // Simulated object-table evidence, not a claim of an in-duty or FFLogs targetability capture.
     private static void TestEarlyUltimateBindings()
     {
-        static XaiverTimelinePlayback Bound(string source, XaiverTimelineContext ctx, uint verifiedCast)
+        static XaiverTimelinePlayback Bound(string source, XaiverTimelineContext ctx, uint verifiedCast, bool requireBoss = false)
         {
             var json = JsonNode.Parse(source)!.AsObject();
             json["xaiverRaidBindings"] = new JsonArray(new JsonObject
             {
                 ["TriggerActionId"] = JsonValue.Create(verifiedCast),
+                ["RequireObservedBoss"] = requireBoss,
                 ["Action"] = new JsonObject
                 {
                     ["Type"] = "queueaction",
@@ -621,7 +622,7 @@ internal static class XaiverUltimateTimelinesTests
 
         {
             var ctx = new XaiverTimelineContext(1, 31, XaiverUwuRaidPreview.Territory);
-            var pb = Bound(XaiverTimelinePlan.UwuRaidPreviewSource(), ctx, 11143);
+            var pb = Bound(XaiverTimelinePlan.UwuRaidPreviewSource(), ctx, 11143, requireBoss: true);
             const uint garuda = XaiverUwuRaidPreview.Garuda, ifrit = XaiverUwuRaidPreview.Ifrit,
                 titan = XaiverUwuRaidPreview.Titan, ultima = XaiverUwuRaidPreview.Ultima;
             static XaiverUwuActor A(ulong instance, uint oid, long start, uint cast = 0, bool selectable = true, uint hp = 100)
@@ -646,12 +647,18 @@ internal static class XaiverUltimateTimelinesTests
             Frame(4100, [A(14, ultima, 4000, 11143)]);
             Check(!pb.NextLiveSkill().HasValue, "UWU: revival does not submit the cast seen during personal death");
             Frame(4500, [A(14, ultima, 4500, 11143)]);
-            Check(pb.NextLiveSkill()?.ActionId == 2878, "UWU: a fresh post-return cast can queue after revival");
+            var u = pb.NextLiveSkill();
+            Check(u is { ActionId: 2878, ObservedBossTicket: not null } &&
+                pb.CheckObservedBossSubmission(u.Value, 14, ultima, true, 14_550) == XaiverRaidBindingPermit.Permit,
+                "UWU: a fresh, guarded post-return cast can queue after revival");
+            Frame(4600, [A(14, ultima, 4600, selectable: false)]);
+            Frame(4700, [A(14, ultima, 4500, 11143)]);
+            Check(!pb.NextLiveSkill().HasValue, "UWU: returning Ultima cannot release the previous window.");
         }
 
         {
             var ctx = new XaiverTimelineContext(1, 31, XaiverTeaRaidPreview.Territory);
-            var pb = Bound(XaiverTimelinePlan.TeaRaidPreviewSource(), ctx, 18557);
+            var pb = Bound(XaiverTimelinePlan.TeaRaidPreviewSource(), ctx, 18557, requireBoss: true);
             const uint liquid = XaiverTeaRaidPreview.LivingLiquid, bj = XaiverTeaRaidPreview.BruteJustice, cc = XaiverTeaRaidPreview.CruiseChaser,
                 ap = XaiverTeaRaidPreview.AlexanderPrime, pa = XaiverTeaRaidPreview.PerfectAlexander;
             static XaiverTeaActor A(ulong instance, uint oid, long start, uint cast = 0,
@@ -678,7 +685,13 @@ internal static class XaiverUltimateTimelinesTests
             Frame(3500, [A(14, ap, 3500, selectable: false, hp: 1), A(15, pa, 3500, 18557, false)]);
             Check(!pb.NextLiveSkill().HasValue, "TEA: a Perfect cast alone is not live targetability");
             Frame(4300, [A(15, pa, 4300, 18557)]);
-            Check(pb.NextLiveSkill()?.ActionId == 2878, "TEA: witnessed selectable Perfect plus fresh phase cast queues the binding");
+            var a = pb.NextLiveSkill();
+            Check(a is { ActionId: 2878, ObservedBossTicket: not null } &&
+                pb.CheckObservedBossSubmission(a.Value, 15, pa, true, 14_350) == XaiverRaidBindingPermit.Permit &&
+                pb.CheckObservedBossSubmission(a.Value, 16, pa, true, 14_350) == XaiverRaidBindingPermit.WrongTarget,
+                "TEA: fresh, same selectable Perfect admits the guarded binding, not a different instance");
+            Frame(4400, [A(15, pa, 4400), A(16, pa, 4400)]);
+            Check(!pb.NextLiveSkill().HasValue, "TEA: ambiguous Perfect observations revoke queued skills.");
         }
     }
 
