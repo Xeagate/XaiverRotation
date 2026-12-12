@@ -16,3 +16,10 @@
 * Xaiver 的 `Dalamud.NET.Sdk/15.0.0` / `DalamudApiLevel 15` 是 API 版本；CI 下載的是當次 unversioned `dalamud-distrib/latest.zip`，不是私有方法符號或遊戲版面契約。這份草稿沒有新增任何私有攔截、BMR 依賴或原生事件橋接。
 
 離線回放禁止未知／Status 快照／BossMod 提示來源驅動停手，也拒絕同幀可能反序的真話狀態與炸彈指派。真正的 adapter 仍需提供：本次副本及玩家、可證實的 P4 啟用和施法完成、真話狀態的精確 NPC 與參數、同組 5546 gain/loss 時序、每玩家同一指派的 token。已證實的 loss 才能恢復，不以提示消失或時間經過取代。
+
+
+### PR 真正用到的資料路徑
+
+固定提交 `a2caabed7895d911fe73189cfd238f0fac430faf` 上，`src/Scripting/LiveScriptEventRouter.cs` 的共用事件路由確實可以透過 PromeEventBus 訂閱 LogSystemStatusAdd／Remove。但沿著絕妖星自身路徑，`Presets/Foray/Bozja/BozjaScript.cs` 在 Scan 處理角色快照；`BozjaEncounter.CompleteActor` 會呼叫 `BozjaEncounter.Statuses.cs::ObserveStatuses`，以每個角色的原生／回放狀態槽、狀態 ID 與來源差異合成 gain/loss（也把參數／一定幅度的刷新視作 gain），不是把通用 Prome 訂閱直接接給此機制。能用於提示的 frame 內順序，不等於所有 frame 都可安全得出正面的停手回執。
+
+`src/Scripting/NativeActionEffectCapture.cs` 則是另一條 Prome 內部、依賴 FFXIVClientStructs hook 的 ActionEffect.Receive 取證路徑；它不提供上述完整 status lifecycle。MasterPlayer.csproj 參照 PromeRotation／PromeRotation.Scripting 或 PromeRotation.SDK.CNGL。Xaiver 的 API/建置與該宿主不同，沒有可以直接採用的公用同契約訂閱。若將來有可驗證的雙框以上完整快照、原生順序／來源識別及失去狀態的證實，可以評估受限 adapter；這個提交沒有用快照缺列猜測，也沒有安裝任何 hook。
