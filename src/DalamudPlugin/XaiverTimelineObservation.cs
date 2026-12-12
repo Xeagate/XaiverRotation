@@ -49,7 +49,7 @@ internal static class XaiverTimelineObservation
              (Plugin.ClientState.TerritoryType == XaiverTeaRaidPreview.Territory && playback.Plan?.IsTeaRaidPreview == true) ||
              (Plugin.ClientState.TerritoryType == XaiverFruRaidObserver.Territory && playback.Plan?.IsFruRaidPreview == true) ||
              (Plugin.ClientState.TerritoryType == XaiverDsrRaidPreview.Territory && playback.Plan?.IsDsrRaidPreview == true));
-        if (playback.IsArmed)
+        if (playback.IsArmed || playback.IsAutoFollowEnabled)
             playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead, ucobCutscene);
         if (!playback.InProgress || playback.Plan is not { } plan)
         {
