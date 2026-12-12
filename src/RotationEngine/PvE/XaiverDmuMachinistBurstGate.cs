@@ -1,6 +1,6 @@
 namespace XaiverRotation.Engine;
 
-public readonly record struct XaiverDmuActorSample(ulong Instance, uint Oid, bool Targetable, bool Defeated, uint Cast);
+public readonly record struct XaiverDmuActorSample(ulong Instance, uint Oid, bool Targetable, bool Defeated, uint Cast, uint Hp = 0, uint MaxHp = 0);
 public enum XaiverDmuP4Evidence { None, P4Kefka, EarlierUpsurge, Tsunami, Hold, TerminalUpsurge, P5 }
 
 /** Observes only the source-pinned P4→P5 transition. A clock cannot create evidence. */
@@ -8,9 +8,11 @@ public sealed class XaiverDmuMachinistBurstGate
 {
     public const uint Territory = 1363;
     private const uint P4Oid = 0x482B, P5Oid = 0x4C37, P4OtherBosses = 49884, UltimaUpsurge = 49738;
-    public const string DropReason = "絕妖星後段轉場：不送出舊的野火、超荷或女王。";
+    public const string DropReason = "絕妖星轉場：不送出舊的野火、超荷或女王。";
     private Dictionary<ulong, uint> previousCasts = new(), currentCasts = new();
-    private ulong p4Instance, p5Instance;
+    private ulong p4Instance, p5Instance, p2Instance;
+    private bool p2Retreat, p3Selectable;
+    public bool HoldingP2ToP3 => p2Retreat && !p3Selectable;
     private bool p5Targetable, returnQueenSpent;
     public ulong ObservedP5Instance => p5Instance;
     public bool IsP5Targetable => p5Targetable;
@@ -21,7 +23,8 @@ public sealed class XaiverDmuMachinistBurstGate
     {
         previousCasts.Clear();
         currentCasts.Clear();
-        p4Instance = p5Instance = 0;
+        p4Instance = p5Instance = p2Instance = 0;
+        p2Retreat = p3Selectable = false;
         p5Targetable = returnQueenSpent = false;
         P5FirstTargetableAt = null;
         Evidence = XaiverDmuP4Evidence.None;
@@ -36,6 +39,7 @@ public sealed class XaiverDmuMachinistBurstGate
         }
 
         // A cast that merely remains visible cannot become evidence for a later marker.
+        ObserveP2ToP3(actors);
         currentCasts.Clear();
         ulong p4Marker = 0, availableP5 = 0;
         var p4CanStillBeHit = false;
@@ -107,13 +111,52 @@ public sealed class XaiverDmuMachinistBurstGate
         p5Targetable = p5Instance != 0 && availableP5 == p5Instance && !p5Ambiguous;
     }
 
+    private void ObserveP2ToP3(ReadOnlySpan<XaiverDmuActorSample> actors)
+    {
+        if (p3Selectable) return;
+        ulong visibleP2 = 0, visibleExdeath = 0;
+        var p2Ambiguous = false;
+        var p3Ambiguous = false;
+        var livingP2Retreat = false;
+        foreach (var actor in actors)
+        {
+            if (actor.Instance == 0 || actor.Defeated) continue;
+            if (actor.Oid == 0x4C32 && actor.Hp > 0 && actor.MaxHp >= actor.Hp)
+            {
+                if (actor.Targetable)
+                {
+                    p2Ambiguous |= visibleP2 != 0 && visibleP2 != actor.Instance;
+                    visibleP2 = actor.Instance;
+                }
+                else if (actor.Instance == p2Instance && actor.Hp < actor.MaxHp)
+                    livingP2Retreat = true;
+            }
+            if (actor.Oid == 0x4C35 && actor.Targetable)
+            {
+                p3Ambiguous |= visibleExdeath != 0 && visibleExdeath != actor.Instance;
+                visibleExdeath = actor.Instance;
+            }
+        }
+        // MasterPlayer a2caabed BozjaEncounter.DMU.cs L147–154 separately
+        // checks the living, damaged P2 actor. A missing sample is not a death/despawn event.
+        if (p2Retreat)
+        {
+            // Timeline DMU.cs L297/300–306: Exdeath's positive targetable edge
+            // is separate from advancing out of P2; don't release on the same sample.
+            if (visibleP2 == 0 && visibleExdeath != 0 && !p3Ambiguous) p3Selectable = true;
+            return;
+        }
+        if (p2Instance == 0 && visibleP2 != 0 && !p2Ambiguous) p2Instance = visibleP2;
+        else if (p2Instance != 0 && livingP2Retreat && visibleP2 == 0) p2Retreat = true;
+    }
+
     public void MarkObservationUnavailable() => p5Targetable = false;
 
     public static bool IsMachinistStart(uint job, uint row) => job == 31 && row is 2878 or 17209 or 16501 or 2864;
 
     public bool BlocksStart(uint job, uint row, ulong target) =>
         IsMachinistStart(job, row) &&
-        (Evidence is XaiverDmuP4Evidence.Hold or XaiverDmuP4Evidence.TerminalUpsurge ||
+        (HoldingP2ToP3 || Evidence is XaiverDmuP4Evidence.Hold or XaiverDmuP4Evidence.TerminalUpsurge ||
             Evidence == XaiverDmuP4Evidence.P5 && (!p5Targetable || target != p5Instance));
 
     public bool CanAlignReturnQueen(ulong target, int battery, float observedRaidBuffSeconds) =>
