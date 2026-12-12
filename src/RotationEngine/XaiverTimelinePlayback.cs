@@ -315,14 +315,16 @@ public sealed class XaiverTimelinePlayback
         }
         var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
-        foreach (var signal in uwuRaid.Observe(Elapsed, observed, playerDead))
+        var signals = uwuRaid.Observe(Elapsed, observed, playerDead);
+        if (HasObservedBossBindings) RefreshSuppliedBossBindings(uwuRaid.CurrentAttackableBoss, cutscene: false);
+        foreach (var signal in signals)
         {
             var key = $"uwu-live:{++uwuCueId}";
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "只依觀察到的可選取或讀條", signal.Action));
-            TriggerObservedBindings(signal.Action, key);
+            TriggerObservedBindings(signal.Action, key, supplied: signal.ExecutableBossCast);
         }
         Status = playerDead ? "絕神兵實戰觀察：保留階段，暫停個人提示。" : uwuRaid.Phase == 0 ?
             "絕神兵實戰觀察：等待迦樓羅可選取。" :
@@ -369,14 +371,16 @@ public sealed class XaiverTimelinePlayback
         }
         var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
-        foreach (var signal in teaRaid.Observe(Elapsed, observed, playerDead, cutscene))
+        var signals = teaRaid.Observe(Elapsed, observed, playerDead, cutscene);
+        if (HasObservedBossBindings) RefreshSuppliedBossBindings(teaRaid.CurrentAttackableBoss, cutscene);
+        foreach (var signal in signals)
         {
             var key = $"tea-live:{++teaCueId}";
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用 FFLogs 刻度或分期", signal.Action));
-            TriggerObservedBindings(signal.Action, key);
+            TriggerObservedBindings(signal.Action, key, supplied: signal.ExecutableBossCast);
         }
         Status = playerDead || cutscene ? "絕亞歷山大實戰觀察：保留階段，暫停個人提示。" :
             $"絕亞歷山大實戰觀察 P{teaRaid.Phase}｜只提示已核對的讀條與可選取；完整清單供參考。";
