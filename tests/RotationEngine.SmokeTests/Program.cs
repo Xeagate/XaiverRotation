@@ -100,8 +100,10 @@ foreach (var badLink in new[] { "https://evil.example/reports/ZX91DgqnkdVahvW7#f
 }
 XaiverUltimateTimelinesTests.Run();
 XaiverRaidBindingExecutionPolicyTests.Run();
+XaiverLateUltimateProtectedBindingTests.Run();
 XaiverTopRaidPreviewTests.Run();
 XaiverTopLiveObservationTests.Run();
+XaiverDsrRescueEvidenceTests.Run();
 XaiverFfLogsPublicClientTests.Run();
 XaiverJobOpenerDraftTests.Run();
 XaiverPrOpenerTextTests.Run();

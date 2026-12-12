@@ -6,7 +6,7 @@ namespace XaiverRotation.Engine;
 public enum FruReadOnlyPhase { AwaitingP1, P1, P2, CrystalIntermission, P3, P4, P5, Ended }
 public enum FruCastObservation { Started, Effect }
 
-public readonly record struct FruReadOnlyCue(uint ActionId, string Name, long AtMs);
+public readonly record struct FruReadOnlyCue(uint ActionId, string Name, long AtMs, XaiverRaidBossCast? ExecutableBossCast = null);
 public readonly record struct FruBossAnchor(ulong InstanceId, long FirstTargetableMs, bool Targetable);
 
 /// <summary>Selected FRU signals only. Real actor events in; no gameplay outputs.</summary>
@@ -18,13 +18,14 @@ public sealed class XaiverFruRaidPreview
     private long _run, _lastMs;
     private readonly Dictionary<uint, FruBossAnchor> _bosses = new();
     private readonly HashSet<(ulong, uint, long, FruCastObservation)> _seen = new();
-    private readonly HashSet<ulong> _iceVeils = new();
+    private ulong _iceVeil;
     private readonly Dictionary<ulong, HashSet<uint>> _statuses = new();
     private readonly HashSet<ulong> _dead = new();
     private readonly HashSet<ulong> _settled = new();
     private bool _iceVeilCleared, _crystalClosed;
 
     public FruReadOnlyPhase Phase { get; private set; }
+    public ulong IceVeilInstance => _iceVeil;
     public bool JunctionObserved { get; private set; }
     public bool CrystallizeTimeActive { get; private set; }
     public bool BothCurrentlyTargetable => Phase == FruReadOnlyPhase.P4 &&
@@ -40,7 +41,7 @@ public sealed class XaiverFruRaidPreview
         Phase = FruReadOnlyPhase.AwaitingP1;
         _bosses.Clear();
         _seen.Clear();
-        _iceVeils.Clear();
+        _iceVeil = 0;
         _dead.Clear();
         _settled.Clear();
         _statuses.Clear();
@@ -57,9 +58,9 @@ public sealed class XaiverFruRaidPreview
     public void ObserveIceVeil(long run, long atMs, ulong instance, bool deadOrDestroyed)
     {
         if (!Accept(run, atMs) || instance == 0 || Phase != FruReadOnlyPhase.CrystalIntermission) return;
-        if (!deadOrDestroyed)
-            _iceVeils.Add(instance);
-        else if (_iceVeils.Contains(instance))
+        if (!deadOrDestroyed && _iceVeil == 0)
+            _iceVeil = instance;
+        else if (deadOrDestroyed && _iceVeil == instance)
             _iceVeilCleared = true;
     }
 

@@ -18,13 +18,14 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverUcobRaidPreview ucobRaid = new();
     private long ucobLastCombat = -1;
     private int ucobCueId;
-    private ulong ucobPull, ucobAttackWindow = 1, ucobPersonalEpoch = 1;
-    private bool ucobBindingInCombat;
-    private XaiverRaidLiveBoss ucobBindingBoss;
-    private long ucobBindingSampleAt = -1;
-    private bool HasUcobObservedBossBindings => Plan?.RaidBindings.Any(x => x.RequireObservedBoss) == true;
-    private XaiverRaidExecutionEpoch UcobExecutionEpoch =>
-        new(armed.Territory, ucobPull, (uint)ucobRaid.Phase, ucobAttackWindow, ucobPersonalEpoch);
+    private ulong bindingPull, bindingAttackWindow = 1, bindingPersonalEpoch = 1;
+    private bool observedBindingInCombat;
+    private uint observedBindingPhase;
+    private XaiverRaidLiveBoss observedBindingBoss;
+    private long observedBindingSampleAt = -1;
+    private bool HasObservedBossBindings => Plan?.RaidBindings.Any(x => x.RequireObservedBoss) == true;
+    private XaiverRaidExecutionEpoch ExecutionEpoch =>
+        new(armed.Territory, bindingPull, observedBindingPhase, bindingAttackWindow, bindingPersonalEpoch);
     private readonly XaiverUwuRaidPreview uwuRaid = new();
     private long uwuLastCombat = -1;
     private int uwuCueId;
@@ -131,10 +132,11 @@ public sealed class XaiverTimelinePlayback
         uwuCueId = 0;
         ucobLastCombat = -1;
         ucobCueId = 0;
-        ucobBindingInCombat = false;
-        ucobBindingBoss = default;
-        ucobBindingSampleAt = -1;
-        ucobAttackWindow = ucobPersonalEpoch = 1;
+        observedBindingInCombat = false;
+        observedBindingPhase = 0;
+        observedBindingBoss = default;
+        observedBindingSampleAt = -1;
+        bindingAttackWindow = bindingPersonalEpoch = 1;
         teaRaid.Reset();
         teaLastCombat = -1;
         teaCueId = 0;
@@ -170,7 +172,7 @@ public sealed class XaiverTimelinePlayback
         now = tick;
         if (isPlayerDead != playerDead)
         {
-            if (isPlayerDead && HasUcobObservedBossBindings) ucobPersonalEpoch++;
+            if (isPlayerDead && HasObservedBossBindings) bindingPersonalEpoch++;
             if (isPlayerDead && started >= 0) deathWindows.Add((tick, long.MaxValue));
             else if (!isPlayerDead && deathWindows.Count > 0 && deathWindows[^1].End == long.MaxValue)
                 deathWindows[^1] = (deathWindows[^1].Start, tick);
@@ -185,10 +187,10 @@ public sealed class XaiverTimelinePlayback
             Status = "角色倒下：暫停個人提示，保留本場時間。";
         }
         if (Plan?.IsUcobRaidPreview == true && inCombat) ucobLastCombat = tick;
-        if (HasUcobObservedBossBindings)
+        if (HasObservedBossBindings)
         {
-            ucobBindingInCombat = inCombat && !ucobCutscene;
-            if (!ucobBindingInCombat) InvalidateUcobBossBindings();
+            observedBindingInCombat = inCombat && !ucobCutscene;
+            if (!observedBindingInCombat) InvalidateObservedBossBindings();
         }
         if (Plan?.IsTeaRaidPreview == true && inCombat) teaLastCombat = tick;
         if (Plan?.IsFruRaidPreview == true && inCombat) fruLastCombat = tick;
@@ -206,7 +208,7 @@ public sealed class XaiverTimelinePlayback
         if (started < 0)
         {
             started = tick;
-            if (HasUcobObservedBossBindings) ucobPull++;
+            if (HasObservedBossBindings) bindingPull++;
             Status = "播放中：按時間和實際讀條觸發。";
         }
         if (!playerDead) Status = "播放中：按時間和實際讀條觸發。";
@@ -289,7 +291,7 @@ public sealed class XaiverTimelinePlayback
         var observations = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
-        if (HasUcobObservedBossBindings) RefreshUcobBossBindings(observations, cutscene);
+        if (HasObservedBossBindings) RefreshUcobBossBindings(observations, cutscene);
         foreach (var signal in signals)
         {
             var key = $"ucob-live:{++ucobCueId}";
@@ -330,14 +332,20 @@ public sealed class XaiverTimelinePlayback
     public void ObserveTopRaid(IReadOnlyList<XaiverTopActor> actors)
     {
         if (!InProgress || Plan?.IsTopRaidPreview != true) return;
-        foreach (var signal in topRaid.Observe(actors, Elapsed, playerDead, onset => IsDuringDeathWindow(started + onset)))
+        var signals = topRaid.Observe(actors, Elapsed, playerDead, onset => IsDuringDeathWindow(started + onset));
+        if (HasObservedBossBindings)
+        {
+            signals = signals.ToArray(); // collect current attack-window evidence before invoking any binding
+            RefreshSuppliedBossBindings(topRaid.CurrentAttackableBoss, cutscene: false);
+        }
+        foreach (var signal in signals)
         {
             var key = $"top-live:{++topCueId}";
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(new(key, signal.Label, Elapsed, 0, null));
             Journal.Record(new(key, signal.Label, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察讀條或可選取；不使用戰報刻度", signal.Action));
-            TriggerObservedBindings(signal.Action, key);
+            TriggerObservedBindings(signal.Action, key, supplied: signal.ExecutableBossCast);
         }
         Status = playerDead ? "絕歐米茄實戰觀察：保留階段，暫停個人提示。" : topRaid.Stage switch
         {
@@ -404,14 +412,16 @@ public sealed class XaiverTimelinePlayback
         }
         var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
-        foreach (var signal in fruRaid.Observe(Elapsed, observed, playerDead || cutscene))
+        var signals = fruRaid.Observe(Elapsed, observed, playerDead || cutscene);
+        if (HasObservedBossBindings) RefreshSuppliedBossBindings(fruRaid.CurrentAttackableBoss, cutscene);
+        foreach (var signal in signals)
         {
             var key = $"fru-live:{++fruCueId}";
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(new(key, signal.Name, Elapsed, 0, null));
             Journal.Record(new(key, signal.Name, Elapsed, Elapsed, XaiverTimelineJournalState.Synced,
                 "直接觀察；不使用 FFLogs 刻度或分期", signal.ActionId));
-            TriggerObservedBindings(signal.ActionId, key);
+            TriggerObservedBindings(signal.ActionId, key, supplied: signal.ExecutableBossCast);
         }
         Status = playerDead || cutscene ? "絕伊甸實戰觀察：保留階段，暫停個人提示。" : fruRaid.Phase switch
         {
@@ -421,11 +431,11 @@ public sealed class XaiverTimelinePlayback
         };
     }
 
-    private void InvalidateUcobBossBindings()
+    private void InvalidateObservedBossBindings()
     {
-        if (ucobBindingBoss.Usable) ucobAttackWindow++;
-        ucobBindingBoss = default;
-        ucobBindingSampleAt = -1;
+        if (observedBindingBoss.Usable) bindingAttackWindow++;
+        observedBindingBoss = default;
+        observedBindingSampleAt = -1;
         for (var i = pendingSkills.Count - 1; i >= 0; --i)
         {
             var cue = pendingSkills[i];
@@ -438,22 +448,43 @@ public sealed class XaiverTimelinePlayback
     private void RefreshUcobBossBindings(IReadOnlyList<XaiverUcobActor> actors, bool cutscene)
     {
         XaiverUcobActor observed = default;
-        if (ucobBindingInCombat && !cutscene && ucobRaid.GoldenBossInstance != 0)
+        if (observedBindingInCombat && !cutscene && ucobRaid.GoldenBossInstance != 0)
         {
             foreach (var a in actors)
             {
                 if (a.Oid != XaiverUcobRaidPreview.Bahamut || a.Instance == 0) continue;
-                if (observed.Instance != 0) { InvalidateUcobBossBindings(); return; }
+                if (observed.Instance != 0) { InvalidateObservedBossBindings(); return; }
                 observed = a;
             }
         }
         bool canHit = observed.Instance != 0 && observed.Instance == ucobRaid.GoldenBossInstance &&
             observed.Targetable && !observed.Dead;
-        if (!canHit || (ucobBindingSampleAt >= 0 && now - ucobBindingSampleAt > XaiverRaidBindingExecutionPolicy.MaxSnapshotAgeMs))
-            InvalidateUcobBossBindings();
+        if (!canHit || (observedBindingSampleAt >= 0 && now - observedBindingSampleAt > XaiverRaidBindingExecutionPolicy.MaxSnapshotAgeMs))
+            InvalidateObservedBossBindings();
         if (!canHit) return;
-        ucobBindingBoss = new(observed.Instance, observed.Oid, true, true, true);
-        ucobBindingSampleAt = now;
+        observedBindingPhase = (uint)ucobRaid.Phase;
+        observedBindingBoss = new(observed.Instance, observed.Oid, true, true, true);
+        observedBindingSampleAt = now;
+    }
+
+    private void RefreshSuppliedBossBindings(XaiverRaidAttackableBoss? current, bool cutscene)
+    {
+        if (!observedBindingInCombat || cutscene || current is not { } boss ||
+            boss.SampleAt < 0 || boss.SampleAt > Elapsed)
+        {
+            InvalidateObservedBossBindings();
+            return;
+        }
+        if (observedBindingBoss.Usable && (bindingAttackWindow != boss.AttackWindow ||
+            observedBindingPhase != boss.Phase || observedBindingBoss.Instance != boss.Instance ||
+            observedBindingBoss.BaseId != boss.BaseId ||
+            now - observedBindingSampleAt > XaiverRaidBindingExecutionPolicy.MaxSnapshotAgeMs))
+            InvalidateObservedBossBindings();
+
+        observedBindingPhase = boss.Phase;
+        bindingAttackWindow = boss.AttackWindow;
+        observedBindingBoss = new(boss.Instance, boss.BaseId, true, true, true);
+        observedBindingSampleAt = started + boss.SampleAt;
     }
 
     /// <summary>Final boss-dependent binding check using a fresh client-side selected target.</summary>
@@ -462,13 +493,14 @@ public sealed class XaiverTimelinePlayback
     {
         if (cue.ObservedBossTicket is not { } ticket) return XaiverRaidBindingPermit.Permit;
         if (!pendingSkills.Contains(cue) || !InProgress || !allowLiveSkills) return XaiverRaidBindingPermit.Invalid;
-        var current = new XaiverRaidBindingSubmission(UcobExecutionEpoch, ucobBindingBoss,
-            actor, armed.Job, cue.ActionId, ucobBindingSampleAt, !playerDead, ucobBindingInCombat, false);
+        var current = new XaiverRaidBindingSubmission(ExecutionEpoch, observedBindingBoss,
+            actor, armed.Job, cue.ActionId, observedBindingSampleAt, !playerDead, observedBindingInCombat, false);
         if (!isAttackable || baseId != ticket.BossBaseId) return XaiverRaidBindingPermit.WrongTarget;
         return XaiverRaidBindingExecutionPolicy.Check(ticket, current, tick);
     }
 
-    private void TriggerObservedBindings(uint trigger, string observationKey, XaiverUcobActor? source = null)
+    private void TriggerObservedBindings(uint trigger, string observationKey, XaiverUcobActor? source = null,
+        XaiverRaidBossCast? supplied = null)
     {
         if (trigger == 0 || Plan is null || playerDead || (!allowLiveSkills && !allowJobOptions)) return;
         foreach (var binding in Plan.RaidBindings)
@@ -477,11 +509,21 @@ public sealed class XaiverTimelinePlayback
             var cue = binding.Cue with { At = Elapsed, Key = $"{observationKey}:{binding.Cue.Key}" };
             if (binding.RequireObservedBoss)
             {
-                if (source is not { } actor || !actor.Targetable || actor.Dead || actor.Instance != ucobBindingBoss.Instance ||
-                    actor.CastOnset < 0 || actor.CastOnset > Elapsed)
+                long onset;
+                if (source is { } actor && actor.Targetable && !actor.Dead &&
+                    actor.Instance == observedBindingBoss.Instance && actor.Cast == trigger)
+                    onset = actor.CastOnset;
+                else if (supplied is { } evidence && evidence.Cast == trigger &&
+                    evidence.Boss.Instance == observedBindingBoss.Instance && evidence.Boss.BaseId == observedBindingBoss.BaseId &&
+                    evidence.Boss.Phase == observedBindingPhase && evidence.Boss.AttackWindow == bindingAttackWindow &&
+                    evidence.Boss.SampleAt >= 0 && evidence.Boss.SampleAt <= Elapsed &&
+                    started + evidence.Boss.SampleAt == observedBindingSampleAt)
+                    onset = evidence.CastOnset;
+                else
                     continue;
-                var observation = new XaiverRaidBindingObservation(UcobExecutionEpoch, ucobBindingBoss,
-                    actor.Cast, started + actor.CastOnset, ucobBindingSampleAt, !playerDead, ucobBindingInCombat);
+                if (onset < 0 || onset > Elapsed) continue;
+                var observation = new XaiverRaidBindingObservation(ExecutionEpoch, observedBindingBoss,
+                    trigger, started + onset, observedBindingSampleAt, !playerDead, observedBindingInCombat);
                 if (XaiverRaidBindingExecutionPolicy.TryCreate(observation, trigger, cue.Job, cue.ActionId) is not { } ticket)
                     continue;
                 cue = cue with { ObservedBossTicket = ticket };

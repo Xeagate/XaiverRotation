@@ -220,7 +220,8 @@ internal static class XaiverTimelineObservation
             var castTime = npc.IsCasting && !npc.IsDead ? npc.CurrentCastTime : -1;
             var observed = float.IsFinite(castTime) && castTime is >= 0 and <= 60;
             topActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable,
-                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
+                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1,
+                Dead: npc.IsDead));
         }
         playback.ObserveTopRaid(topActors);
     }
