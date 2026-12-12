@@ -8,7 +8,7 @@ public sealed class XaiverDmuMachinistBurstGate
 {
     public const uint Territory = 1363;
     private const uint P4Oid = 0x482B, P5Oid = 0x4C37, P4OtherBosses = 49884, UltimaUpsurge = 49738;
-    public const string DropReason = "絕妖星後段轉場：不送出舊的超荷或女王。";
+    public const string DropReason = "絕妖星後段轉場：不送出舊的野火、超荷或女王。";
     private Dictionary<ulong, uint> previousCasts = new(), currentCasts = new();
     private ulong p4Instance, p5Instance;
     private bool p5Targetable, returnQueenSpent;
@@ -107,7 +107,7 @@ public sealed class XaiverDmuMachinistBurstGate
 
     public void MarkObservationUnavailable() => p5Targetable = false;
 
-    public static bool IsMachinistStart(uint job, uint row) => job == 31 && row is 17209 or 16501 or 2864;
+    public static bool IsMachinistStart(uint job, uint row) => job == 31 && row is 2878 or 17209 or 16501 or 2864;
 
     public bool BlocksStart(uint job, uint row, ulong target) =>
         IsMachinistStart(job, row) &&
