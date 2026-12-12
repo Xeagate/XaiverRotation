@@ -17,6 +17,7 @@ internal static class XaiverDmuMachinistBurstGateTests
 
     internal static void Run()
     {
+        CheckP2ToP3();
         var gate = new XaiverDmuMachinistBurstGate();
         gate.Observe(999, [P4(49884), P5(true)], 1_000);
         Assert(gate.Evidence == XaiverDmuP4Evidence.None, "Same-looking boss in another territory must not arm.");
@@ -85,5 +86,37 @@ internal static class XaiverDmuMachinistBurstGateTests
         gate.Reset(); // The adapter does this on DutyWiped or DutyRecommenced, not local death.
         Assert(!gate.BlocksStart(31, Queen, 10) && !gate.P5FirstTargetableAt.HasValue,
             "A confirmed pull boundary must clear all target and burst evidence.");
+    }
+
+    private static void CheckP2ToP3()
+    {
+        var gate = new XaiverDmuMachinistBurstGate();
+        XaiverDmuActorSample Boss(ulong actor, bool targetable, uint hp = 51, bool dead = false) =>
+            new(actor, 0x4C32, targetable, dead, 0, hp, 100);
+        XaiverDmuActorSample Exdeath(ulong id, bool targetable) =>
+            new(id, 0x4C35, targetable, false, 0, 100, 100);
+
+        gate.Observe(Territory, [Boss(40, false)], 100);
+        Assert(!gate.HoldingP2ToP3, "Missing a prior positive P2 identity is not a verified retreat.");
+        gate.Observe(Territory, [Boss(40, true)], 200);
+        gate.Observe(Territory, [], 300);
+        gate.Observe(Territory, [Boss(41, false), Boss(40, false, 100)], 400);
+        gate.Observe(Territory, [Boss(40, false, 0, true)], 500);
+        Assert(!gate.HoldingP2ToP3, "Missing, wrong-instance, full-HP and dead P2 samples do not attest retreat.");
+        gate.Observe(Territory, [Boss(40, false), Exdeath(45, true)], 600);
+        Assert(gate.HoldingP2ToP3 && gate.BlocksStart(31, Wildfire, 40) &&
+            gate.BlocksStart(31, Queen, 40) && gate.BlocksStart(31, Hypercharge, 0) &&
+            !gate.BlocksStart(31, BlazingShot, 40) && !gate.BlocksStart(31, 7410, 40),
+            "Confirmed retreat holds new starts only, without dropping normal GCDs or relabeling same-frame P3.");
+        gate.Observe(Territory, [], 100_000);
+        gate.Observe(Territory, [Exdeath(45, false)], 101_000);
+        gate.Observe(Territory, [Exdeath(45, true), Exdeath(46, true)], 102_000);
+        gate.Observe(Territory, [Boss(40, true), Exdeath(45, true)], 103_000);
+        Assert(gate.HoldingP2ToP3, "No clock, non-targetable, ambiguous or conflicting sample releases the hold.");
+        gate.Observe(Territory, [Exdeath(45, true)], 104_000);
+        Assert(!gate.HoldingP2ToP3 && !gate.BlocksStart(31, Wildfire, 45), "Verified selectable Exdeath reopens ordinary selection.");
+        gate.Reset();
+        gate.Observe(Territory, [Boss(40, false)], 105_000);
+        Assert(!gate.HoldingP2ToP3, "A new pull must not retain prior P2 identity.");
     }
 }
