@@ -24,6 +24,7 @@ XaiverMachinistLivePolicyTests.Run();
 XaiverDmuMachinistBurstGateTests.Run();
 XaiverDmuMachinistMedicinePolicyTests.Run();
 XaiverDmuBurstEvidenceJournalTests.Run();
+XaiverDmuP5BatteryVariantReplayTests.Run();
 XaiverSamuraiQuickPolicyTests.Run();
 XaiverMeleeQuickPolicyTests.Run();
 XaiverReaperQuickOptionTests.Run();
