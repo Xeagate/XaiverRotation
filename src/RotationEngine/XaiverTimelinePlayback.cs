@@ -420,6 +420,18 @@ public sealed class XaiverTimelinePlayback
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
         var wasGolden = ucobRaid.Phase == 5;
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
+        for (var i = pendingSkills.Count - 1; i >= 0; --i)
+        {
+            var pending = pendingSkills[i];
+            if (pending.SheltronTicket is not { } ticket) continue;
+            var expected = observations.Where(a => a.Oid == ticket.BossOid && a.Instance != 0).Take(2).ToArray();
+            if (!cutscene && expected.Length == 1 && expected[0] is { Targetable: true, Dead: false } actor &&
+                ticket.Phase == ucobRaid.Phase && actor.Instance == ticket.Boss && actor.Cast == ticket.Cast &&
+                actor.NativeCastTarget == ticket.Target && actor.CastOnset >= 0 &&
+                Math.Abs(started + actor.CastOnset - ticket.StartedAt) <= 150)
+                continue;
+            FinishLiveSkill(pending, false, "盾陣讀條或目標已變更，不補放。");
+        }
         long scopedOnset = -1;
         if (Plan.IsUcobPldStMitigation && ucobRaid.Phase == 5)
         {
