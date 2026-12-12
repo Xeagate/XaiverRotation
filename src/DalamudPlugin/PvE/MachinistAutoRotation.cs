@@ -905,8 +905,8 @@ internal sealed class MachinistAutoRotation : IRotation
                 fullMetalReady && !yieldFullMetalForSecond ? "・第二次超荷：優先保留即將到期的全金屬爆發" : "";
         // A projected Queen fill must not veto a feasible recurring pair. Actual imminent
         // battery overflow is still handled by the safety-priority Queen above.
-        var canHypercharge = !XaiverDmuBurstObservation.Gate.BlocksStart(31, 17209, targetId) &&
-            (!delayHyperchargeForTools || yieldOrdinaryToolsForSecond) &&
+        var canHypercharge = (!delayHyperchargeForTools || yieldOrdinaryToolsForSecond) &&
+            !XaiverDmuBurstObservation.Gate.BlocksStart(31, 17209, targetId) &&
             (!delayHyperchargeForBattery || recurringPairSlot) && (!trackingRecurringPair || recurringPairSlot) &&
             !preparingOpeningTools && !reassembled &&
             hasOverheatShot && (!fullMetalReady || yieldFullMetalForSecond) &&
