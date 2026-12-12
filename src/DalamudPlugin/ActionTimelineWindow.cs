@@ -117,6 +117,8 @@ internal sealed class ActionTimelineWindow : Window
             });
         ImGui.SameLine();
         if (ImGui.Button("從剪貼簿載入 JSON")) LoadPlan(ImGui.GetClipboardText());
+        if (ImGui.Button("載入內建絕巴哈騎士 ST 軸"))
+            LoadBundledUcobPldSt();
         if (playback.Plan is not null)
         {
             ImGui.SameLine();
@@ -157,7 +159,7 @@ internal sealed class ActionTimelineWindow : Window
             ImGui.Checkbox("允許這場戰鬥使用時間軸指定的詩人歌長", ref useBardSettings);
         if (!playback.IsArmed && !plan.ReferenceOnly && plan.Preview.Any(c => c.HudVisible.HasValue))
             ImGui.Checkbox("允許本場節點切換戰技懸浮窗", ref useHudSettings);
-        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener && plan.HasLiveSkillNodes)
+        if (!playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener && plan.HasLiveSkillNodes && !plan.IsUcobPldStMitigation)
             ImGui.Checkbox("允許本場時間軸送出佇列技能", ref useLiveSkills);
         if (!playback.IsArmed && !plan.ReferenceOnly && plan.HasJobOptionNodes)
             ImGui.Checkbox("允許本場時間軸切換戰技選項", ref useJobOptions);
@@ -169,9 +171,27 @@ internal sealed class ActionTimelineWindow : Window
             else
                 importStatus = "請先脫戰，並確認時間軸指定的職業及副本與目前相同。";
         }
-        if (playback.IsArmed || playback.IsAutoHintEnabled || Plugin.TimelineExecutor.RetryPending)
+        if (plan.IsUcobPldStMitigation && !playback.IsArmed && !playback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.RetryPending)
+        {
+            bool targeted = plan.UcobPldStMitigationVersion >= 2;
+            if (plan.UcobPldStMitigationVersion >= 3)
+                ImGui.TextWrapped($"此檔團減分工：Morn Afah 第 {string.Join("、", plan.UcobPldStMornOrdinals)} 次嘗試幕簾；未就緒或錯過不改到別輪。確認符合隊伍分工再啟用。");
+            if (plan.UcobPldStMitigationVersion == 4)
+                foreach (var row in plan.UcobPldStDefenses)
+                    ImGui.TextWrapped($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → 減傷技能 {row.Action}（僅確定打你）");
+            ImGui.TextWrapped(targeted
+                ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 只嘗試此檔指定的分攤輪次。保持此面板開啟；不啟動循環、不切目標。"
+                : "每場只在確認黃金巴哈首個 Morn Afah 分攤時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
+            if (ImGui.Button(targeted ? "自動跟隨戰鬥（騎士 ST 盾陣／幕簾）" : "自動跟隨戰鬥（僅騎士 ST 幕簾）"))
+                importStatus = !Plugin.IsTraining && playback.EnableUcobPldStAutoMitigation(
+                    XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat])
+                    ? "已啟用；等待新戰鬥。團滅後會等待新的脫戰到進戰。"
+                    : "先脫戰，確認目前為騎士、區域為絕巴哈姆特且未開練習模式。";
+        }
+        if (playback.IsArmed || playback.IsAutoFollowEnabled || Plugin.TimelineExecutor.RetryPending)
         {
             if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" :
+                playback.IsUcobPldStAutoMitigation ? "取消騎士 ST 自動減傷" :
                 playback.IsAutoHintEnabled ? "取消自動提示" : "停止執行"))
             {
                 if (plan.ExecutesOpener) rotation.Stop("已停止時間軸起手及自動循環。");
@@ -534,6 +554,20 @@ internal sealed class ActionTimelineWindow : Window
             importStatus = "無法讀取遊戲技能資料，起手尚未預備。";
             return false;
         }
+    }
+
+    private void LoadBundledUcobPldSt()
+    {
+        const string resource = "Xaiver.Dalamud.Assets.UcobPldStGaruda.json";
+        using var stream = typeof(ActionTimelineWindow).Assembly.GetManifestResourceStream(resource);
+        if (stream is null)
+        {
+            importStatus = "無法載入內建絕巴哈騎士 ST 軸。";
+            return;
+        }
+        using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
+        // Same parser and replacement checks as an external file.
+        LoadPlan(reader.ReadToEnd());
     }
 
     private void LoadPlan(string json, XaiverTimelineFileOrigin? origin = null)

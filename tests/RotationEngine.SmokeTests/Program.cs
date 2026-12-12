@@ -90,6 +90,10 @@ XaiverCasterMovementTests.Run();
 XaiverActionTraceTests.Run();
 XaiverTimelinePlanTests.Run();
 XaiverTimelineAutoHintTests.Run();
+XaiverUcobPldStAutoMitigationTests.Run();
+XaiverUcobSheltronTests.Run();
+XaiverUcobAuthoredDefenseTests.Run();
+XaiverMachinistTimelineGaugePreviewTests.Run();
 XaiverTimelineRobustnessTests.Run();
 XaiverTimelineDraftTests.Run();
 var ffLink = XaiverFfLogsPublicClient.ParseLink("https://www.fflogs.com/reports/ZX91DgqnkdVahvW7#fight=1&type=casts");
@@ -193,7 +197,6 @@ foreach (var invalidTankInput in new Action[]
     if (!rejected) throw new Exception("Invalid tank diagnostic input was accepted.");
 }
 XaiverMachinistResourceLedgerTests.Run();
-XaiverMachinistTimelineGaugePreviewTests.Run();
 XaiverMachinistCooldownLedgerTests.Run();
 
 var snapshot = new CombatSnapshot(
