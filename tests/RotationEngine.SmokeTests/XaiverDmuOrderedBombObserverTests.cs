@@ -18,7 +18,9 @@ internal static class XaiverDmuOrderedBombObserverTests
         for (int i = 0; i < 3; i++)
             Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, (ulong)(50 + i), 0, 5546,
                 slot: i + 1, token: 2, expiry: 2100)), "Distinct party holders may share their own status-slot token.");
-        Check(live.EvaluateObservedDmuControl(F(1000), []).Kind == XaiverDmuControl.None, "No local receipt, no suppression.");
+        Check(live.EvaluateObservedDmuControl(F(160), []).Kind == XaiverDmuControl.None &&
+            !live.ObserveDmuOrderedEvent(E(PartyBombGained, 13, 155, Local, 0, 5546, slot: 0, token: 3, expiry: 2100)),
+            "No local receipt, no suppression; cannot inject a gain earlier than an evaluated frame.");
         Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 13, 200, Local, 0, 5546, slot: 0, token: 3, expiry: 2100)),
             "Exact local identity, distinct later gain and valid slot.");
         Check(live.EvaluateObservedDmuControl(F(1000), []) ==
