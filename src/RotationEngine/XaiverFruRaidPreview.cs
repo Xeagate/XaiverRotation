@@ -6,7 +6,7 @@ namespace XaiverRotation.Engine;
 public enum FruReadOnlyPhase { AwaitingP1, P1, P2, CrystalIntermission, P3, P4, P5, Ended }
 public enum FruCastObservation { Started, Effect }
 
-public readonly record struct FruReadOnlyCue(uint ActionId, string Name, long AtMs);
+public readonly record struct FruReadOnlyCue(uint ActionId, string Name, long AtMs, XaiverRaidBossCast? ExecutableBossCast = null);
 public readonly record struct FruBossAnchor(ulong InstanceId, long FirstTargetableMs, bool Targetable);
 
 /// <summary>Selected FRU signals only. Real actor events in; no gameplay outputs.</summary>
