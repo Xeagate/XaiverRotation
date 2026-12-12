@@ -19,6 +19,7 @@ internal static class XaiverDmuMachinistBurstGateTests
     {
         CheckP1ToP2();
         CheckP2ToP3();
+        CheckP3ToP4();
         var gate = new XaiverDmuMachinistBurstGate();
         gate.Observe(999, [P4(49884), P5(true)], 1_000);
         Assert(gate.Evidence == XaiverDmuP4Evidence.None, "Same-looking boss in another territory must not arm.");
@@ -115,6 +116,48 @@ internal static class XaiverDmuMachinistBurstGateTests
         Assert(gate.HoldingP1ToP2, "No ambiguous, conflicting or untargetable release.");
         gate.Observe(Territory, [Boss(57, true)], 1200);
         Assert(!gate.HoldingP1ToP2, "Unique actual targetability releases and permits learning P2 actor.");
+    }
+
+    private static void CheckP3ToP4()
+    {
+        var gate = new XaiverDmuMachinistBurstGate();
+        XaiverDmuActorSample P2(bool targetable) => new(40, 0x4C32, targetable, false, 0, 60, 100);
+        XaiverDmuActorSample P3(ulong actor, uint oid, bool dead = false, bool zeroWithoutDead = false) =>
+            new(actor, oid, !dead, dead || zeroWithoutDead, 0, dead || zeroWithoutDead ? 0u : 100u, 100, dead);
+        XaiverDmuActorSample Kefka(ulong actor, bool targetable, uint cast = 0) =>
+            new(actor, 0x482B, targetable, false, cast, 100, 100);
+
+        void EnterP3()
+        {
+            gate.Reset();
+            gate.Observe(Territory, [P2(true)], 10);
+            gate.Observe(Territory, [P2(false)], 20);
+            gate.Observe(Territory, [P3(51, 0x4C35), P3(52, 0x4C34), Kefka(53, true)], 30);
+        }
+
+        EnterP3();
+        gate.Observe(Territory, [P3(52, 0x4C34, dead: true), P3(90, 0x4C35, dead: true)], 40);
+        gate.Observe(Territory, [], 50);
+        gate.Observe(Territory, [P3(51, 0x4C35, zeroWithoutDead: true)], 60);
+        Assert(!gate.HoldingP3ToP4, "Unknown absence, dead lookalike and zero HP without native IsDead do not attest both terminals.");
+        gate.Observe(Territory, [P3(51, 0x4C35, dead: true), Kefka(53, true)], 70);
+        Assert(gate.HoldingP3ToP4 && gate.BlocksStart(31, Queen, 53) &&
+            gate.BlocksStart(31, Wildfire, 53) && gate.BlocksStart(31, Hypercharge, 0) &&
+            !gate.BlocksStart(31, BlazingShot, 53), "Both confirmed deaths hold new starts, not an ongoing burst.");
+        gate.Observe(Territory, [Kefka(53, true)], 99_000);
+        gate.Observe(Territory, [Kefka(53, true), Kefka(54, true)], 100_000);
+        Assert(gate.HoldingP3ToP4, "Persistent shared OID or ambiguous two actors cannot release on elapsed time.");
+        gate.Observe(Territory, [Kefka(53, true, 49884), P3(51, 0x4C35)], 100_010);
+        Assert(gate.HoldingP3ToP4, "A positive contradictory living observation blocks release.");
+        gate.Observe(Territory, [Kefka(53, true, 49884), P3(51, 0x4C35, dead: true)], 100_020);
+        Assert(!gate.HoldingP3ToP4 && !gate.BlocksStart(31, Wildfire, 53), "Exact source-pinned P4 role can release an old shared-OID actor.");
+
+        EnterP3();
+        gate.Observe(Territory, [P3(51, 0x4C35, dead: true), P3(52, 0x4C34, dead: true)], 40);
+        gate.Observe(Territory, [Kefka(54, false)], 50);
+        Assert(gate.HoldingP3ToP4, "A new P4 actor that is untargetable is not a release.");
+        gate.Observe(Territory, [Kefka(54, true)], 60);
+        Assert(!gate.HoldingP3ToP4, "Unique newly targetable P4 can release immediately without waiting for 49884.");
     }
 
     private static void CheckP2ToP3()
