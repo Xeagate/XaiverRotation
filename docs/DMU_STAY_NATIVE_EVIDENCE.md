@@ -25,3 +25,5 @@
 `src/Scripting/NativeActionEffectCapture.cs` 則是另一條 Prome 內部、依賴 FFXIVClientStructs hook 的 ActionEffect.Receive 取證路徑；它不提供上述完整 status lifecycle。MasterPlayer.csproj 參照 PromeRotation／PromeRotation.Scripting 或 PromeRotation.SDK.CNGL。Xaiver 的 API/建置與該宿主不同，沒有可以直接採用的公用同契約訂閱。若將來有可驗證的雙框以上完整快照、原生順序／來源識別及失去狀態的證實，可以評估受限 adapter；這個提交沒有用快照缺列猜測，也沒有安裝任何 hook。
 
 來源補正：MasterPlayer 固定提交的 `MechanicRuntime/Upstream/Modules/Dawntrail/Ultimate/DMU/DMUEnums.cs` 第 199 行標註 47892 為 0x4C36 對自身；`tests/BozjaRegression.DawntrailUltimateDMU.cs` 第 430–442 行亦在 Neo Exdeath 實例輸入 Grand Cross 讀條及結束。Kefka 的 49884 只確認 P4，不能替 Neo Exdeath 提供 47892 完成證據。該上游測試為人工回放，不是玩家實戰擷取。
+
+同一個 47892 結束只允許接收下一組真話判斷，不會清除最近一組指派。PR 以最後已讀到的 Grand Cross set 歸屬 5546，因此在結束後、下一組真話到來以前的正面狀態 gain 仍使用上一組；同幀和無法歸屬的列仍不觸發。
