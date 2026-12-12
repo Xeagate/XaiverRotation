@@ -49,7 +49,7 @@ internal static class XaiverTimelineObservation
              (Plugin.ClientState.TerritoryType == XaiverTeaRaidPreview.Territory && playback.Plan?.IsTeaRaidPreview == true) ||
              (Plugin.ClientState.TerritoryType == XaiverFruRaidObserver.Territory && playback.Plan?.IsFruRaidPreview == true) ||
              (Plugin.ClientState.TerritoryType == XaiverDsrRaidPreview.Territory && playback.Plan?.IsDsrRaidPreview == true));
-        if (playback.IsArmed || playback.IsAutoHintEnabled)
+        if (playback.IsArmed || playback.IsAutoFollowEnabled)
             playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead, ucobCutscene);
         if (!playback.InProgress || playback.Plan is not { } plan)
         {
@@ -127,7 +127,11 @@ internal static class XaiverTimelineObservation
             var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
             var observable = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
             ucobActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead,
-                observable ? npc.CastActionId : 0, observable ? playback.Elapsed - (long)(castTime * 1000) : -1));
+                observable ? npc.CastActionId : 0, observable ? playback.Elapsed - (long)(castTime * 1000) : -1,
+                NativeCastTarget: observable && npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action
+                    ? npc.CastTargetObjectId : 0,
+                NativeCastLength: observable && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime is > 0 and <= 60
+                    ? (long)(npc.TotalCastTime * 1000) : 0));
         }
         bool downForCount = false;
         if (Plugin.ObjectTable.LocalPlayer is { } player)

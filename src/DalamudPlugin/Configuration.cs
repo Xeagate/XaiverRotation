@@ -233,6 +233,7 @@ public sealed class Configuration : IPluginConfiguration
     public bool StopAfterCombat { get; set; }
     public int PostCombatStopDelaySeconds { get; set; } = XaiverPostCombatStop.DefaultDelaySeconds;
     public bool HudShowNextAction { get; set; } = true;
+    public XaiverBundledUcobConsent SavedUcobStConsent { get; set; }
     public bool RetryOpenerAfterWipe { get; set; } = true;
     public int AutoTargetRefreshMilliseconds { get; set; } = XaiverSystemOptions.DefaultTargetRefresh;
     public bool ShowStatusOnServerBar { get; set; }

@@ -37,6 +37,9 @@ public sealed class Plugin : IDalamudPlugin
     internal static IClientState ClientState { get; private set; } = null!;
 
     [PluginService]
+    internal static IPlayerState PlayerState { get; private set; } = null!;
+
+    [PluginService]
     internal static IObjectTable ObjectTable { get; private set; } = null!;
 
     [PluginService]
@@ -784,8 +787,8 @@ public sealed class Plugin : IDalamudPlugin
             autoRotation.OnDutyWipe();
             Timeline.ObserveCombat(0, 0, false, 0);
             TimelineExecutor.Reset();
-            if (TimelinePlayback.IsAutoHintEnabled && !dutyDone && !Transitioning && !ViewingCutscene)
-                TimelinePlayback.OnDutyWipe(allowAutoHintRetry: true);
+            if (TimelinePlayback.IsAutoFollowEnabled && !dutyDone && !Transitioning && !ViewingCutscene)
+                TimelinePlayback.OnDutyWipe(allowAutoHintRetry: true, allowScopedMitigationRetry: !IsTraining);
             else
                 TimelinePlayback.Stop("團滅：已停止規劃並清除本場覆寫。");
             XaiverTimelineObservation.ResetCastSamples();
@@ -861,6 +864,7 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
         try
         {
+            actionTimeline.TryRestoreBundledUcob();
             XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
             if (TimelineExecutor.RetryPending)
             {
@@ -876,9 +880,26 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "Xaiver timeline observation stopped.");
         }
         bossModObservationAllowed = !dutyDone && !wiped;
+        var scopedPanelOrConsent = actionTimeline.IsBundledUcobLoaded
+            ? actionTimeline.HasSavedBundledConsent : actionTimeline.IsOpen;
+        if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOrConsent))
+            TimelinePlayback.Stop("練習中或非內建軸面板已關閉：這場已停止減傷。");
         if (!autoRotation.IsEnabled)
         {
-            TimelinePlayback.CancelLiveSkills("循環已關閉，清除未送出的技能。");
+            if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOrConsent && !IsTraining)
+            {
+                // Separately authorized defense only; never turn on the rotation,
+                // choose a target, reopen a window, or invoke the offensive sender.
+                try { TimelineExecutor.TryLiveSkill(TimelinePlayback, now); }
+                catch (System.Exception ex)
+                {
+                    TimelinePlayback.Stop("騎士 ST 減傷送出異常，已停止。");
+                    Log.Error(ex, "Scoped timeline mitigation stopped.");
+                    return;
+                }
+            }
+            else
+                TimelinePlayback.CancelLiveSkills("循環已關閉，清除未送出的技能。");
             if (!pvp && !dutyDone && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
                 !Condition[ConditionFlag.Unconscious] && actor is { CurrentHp: > 0 } &&
                 TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
@@ -1188,6 +1209,9 @@ public sealed class Plugin : IDalamudPlugin
                 StartRotation(automatic: true);
                 break;
             case "stop":
+                actionTimeline.CancelBundledUcobConsent(stopPlayback: false);
+                if (TimelinePlayback.IsAutoFollowEnabled)
+                    TimelinePlayback.Stop("已手動停止時間軸自動跟隨。");
                 autoRotation.Stop();
                 break;
             case "burst on":
