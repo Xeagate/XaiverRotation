@@ -65,9 +65,11 @@ internal static class XaiverDmuOrderedBombObserverTests
         live = Open(true);
         Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
             live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 400, 0x4C36, 2056, 0x462)) &&
-            live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 3, 121, Boss, 0x482B, 47892)) &&
-            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 4, 130, 400, 0x4C36, 2056, 0x461)),
-            "A source-backed completion establishes a new independent truth set.");
+            !live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 3, 121, Boss, 0x482B, 47892)) &&
+            !live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 4, 122, 401, 0x4C36, 47892)) &&
+            live.ObserveDmuOrderedEvent(E(GrandCrossFinished, 5, 123, 400, 0x4C36, 47892)) &&
+            live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 6, 130, 400, 0x4C36, 2056, 0x461)),
+            "Only the same Neo Exdeath can complete Grand Cross; Kefka or a lookalike must not advance it.");
         for (int i = 0; i < 4; i++)
             Check(live.ObserveDmuOrderedEvent(E(PartyBombGained, 10 + i, 150, i == 0 ? Local : (ulong)(50 + i),
                 0, 5546, slot: i, token: 3, expiry: 2100)), "In-order second-set gains.");
