@@ -276,9 +276,10 @@ internal sealed class XaiverTimelineExecutor
         var step = new XaiverOpenerAction(cue.At, cue.At + 3000, cue.ActionId, cue.Label,
             ability ? XaiverOpenerActionKind.Ability : XaiverOpenerActionKind.Gcd,
             action.CanTargetSelf && !action.CanTargetHostile);
+        bool scopedSheltron = cue.SheltronTicket.HasValue;
         if (playback.IsUcobPldStAutoMitigation &&
-            (cue.ActionId != 3540 || !step.Self || !ability || !cue.ObservedBossTicket.HasValue ||
-             manager->GetAdjustedActionId(cue.ActionId) != cue.ActionId))
+            (!step.Self || !ability || manager->GetAdjustedActionId(cue.ActionId) != cue.ActionId ||
+             (scopedSheltron ? cue.ActionId != XaiverUcobSheltron.Action : cue.ActionId != 3540 || !cue.ObservedBossTicket.HasValue)))
         {
             playback.FinishLiveSkill(cue, false, "僅可用確認原生自身幕簾，其他技能形態不送出。");
             return false;
@@ -334,9 +335,43 @@ internal sealed class XaiverTimelineExecutor
                 return false;
         }
 
+        if (cue.SheltronTicket is { } sheltron)
+        {
+            // Re-read the actual cast at the native submission boundary. Not the
+            // selected target, target-of-target, enmity order, or log hit victim.
+            var caster = Plugin.ObjectTable.SearchById(sheltron.Boss) as IBattleNpc;
+            var spentCheckAt = Environment.TickCount64;
+            var permit = CheckScopedSheltronNative(playback, cue, caster, player, spentCheckAt);
+            if (permit == XaiverSheltronPermit.Wait) return false;
+            if (permit != XaiverSheltronPermit.Permit)
+            {
+                playback.FinishLiveSkill(cue, false, "讀條、實際目標或時間窗失效，盾陣不補放。");
+                return false;
+            }
+        }
         if (!Submit(player, enemy, step, fighting: true, countdown: null)) return false;
         playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
         return true;
+    }
+
+    private static XaiverSheltronPermit CheckScopedSheltronNative(XaiverTimelinePlayback playback, XaiverTimelineCue cue,
+        IBattleNpc? caster, IPlayerCharacter player, long now)
+    {
+        if (caster is null || !XaiverPveTarget.IsAttackable(caster) || !caster.IsCasting ||
+            caster.CastActionType != (byte)ActionType.Action ||
+            player.ClassJob.RowId != 19 || Plugin.ClientState.TerritoryType != XaiverUcobRaidPreview.Territory ||
+            Plugin.Transitioning || Plugin.ViewingCutscene)
+            return XaiverSheltronPermit.Reject;
+        var length = caster.TotalCastTime;
+        var elapsed = caster.CurrentCastTime;
+        if (!float.IsFinite(length) || !float.IsFinite(elapsed) || length is < 3.85f or > 4.15f ||
+            elapsed < 0 || elapsed >= length)
+            return XaiverSheltronPermit.Reject;
+        var start = now - (long)(elapsed * 1000);
+        var sample = new XaiverUcobSheltronSample(caster.BaseId, caster.GameObjectId, caster.CastActionId,
+            caster.CastTargetObjectId, start, start + (long)(length * 1000), AliveAndTargetable: true);
+        var oath = Plugin.JobGauges.Get<global::Dalamud.Game.ClientState.JobGauge.Types.PLDGauge>().OathGauge;
+        return playback.CheckScopedSheltronSubmission(cue, sample, player.GameObjectId, now, oath, alreadyCovered: false);
     }
 
     private unsafe bool Submit(IPlayerCharacter player, IBattleNpc? enemy, XaiverOpenerAction step,

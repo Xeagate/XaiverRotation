@@ -13,6 +13,7 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
 {
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
+    public XaiverUcobSheltronTicket? SheltronTicket { get; init; }
     public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
 }
 public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue, bool RequireObservedBoss = false);
@@ -114,7 +115,8 @@ public sealed class XaiverTimelinePlan
         RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
-    public bool IsUcobPldStMitigation { get; private set; }
+    public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
+    public int UcobPldStMitigationVersion { get; private set; }
     internal const uint UcobPldStMornAfah = 9967, UcobPldStDivineVeil = 3540, PaladinJob = 19;
 
     public bool CanAutoFollowHints => CanArm && Job != 0 && Territory != 0 && !ExecutesOpener &&
@@ -230,10 +232,11 @@ public sealed class XaiverTimelinePlan
             var mitigationMarker = Field(top, "xaiverUcobPldStMitigation");
             var mitigation = mitigationMarker.ValueKind != JsonValueKind.Undefined;
             var raidKind = Text(Field(top, "xaiverRaidPreview"));
+            int version = 0;
             if (mitigation && (mitigationMarker.ValueKind != JsonValueKind.Number ||
-                !mitigationMarker.TryGetInt32(out var version) || version != 1 || raidKind != XaiverUcobRaidPreview.Kind ||
+                !mitigationMarker.TryGetInt32(out version) || version is not (1 or 2) || raidKind != XaiverUcobRaidPreview.Kind ||
                 job != PaladinJob || territory != XaiverUcobRaidPreview.Territory))
-                throw new FormatException("騎士 ST 減傷候選 v1 只支援絕巴哈、騎士及指定觀察格式。");
+                throw new FormatException("騎士 ST 減傷候選只支援絕巴哈、騎士及指定觀察格式。");
             if (raidKind == XaiverUcobRaidPreview.Kind)
             {
                 // The marker enables only the built-in observer. No imported hints, actions,
@@ -255,7 +258,7 @@ public sealed class XaiverTimelinePlan
                             Cue: { Job: PaladinJob, ActionId: UcobPldStDivineVeil, LiveSkill: true,
                                 SkillMode: XaiverTimelineSkillMode.Queue, SongDurations: null, HudVisible: null, JobOptions: null } })
                         throw new FormatException("騎士 ST 減傷候選只接受確認黃金巴哈讀條 9967 後排入自身神聖幕簾。");
-                    ucob.IsUcobPldStMitigation = true;
+                    ucob.UcobPldStMitigationVersion = version;
                 }
                 return ucob;
             }
