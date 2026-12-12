@@ -15,6 +15,7 @@ public readonly record struct XaiverBatteryHeat(bool Enabled, int Gauge, float R
 
 public readonly record struct XaiverBatteryPlan(bool HasForecast, int HoldBattery, int RebuildBattery, int FirstOverflow)
 {
+    public int? RebuildBeforeBurstWeave { get; init; }
     public int? BatteryBeforeBurst { get; init; }
     public int? BatteryByActiveDeadline { get; init; }
     public bool CanRebuild => HasForecast && RebuildBattery == 100;
@@ -89,6 +90,10 @@ public static class XaiverBatteryPlanner
             : (int?)null;
         return new(true, held, rebuilt, knownOverflow)
         {
+            // Leave an actual weave before Wildfire, even when the usual early setup cutoff is missed.
+            RebuildBeforeBurstWeave = a.Battery >= 90 && burst is >= 36 and <= 100 && rebuilt < 100
+                ? CountUntil(tools, a.FirstGcdSeconds, burst - XaiverMachinistLivePolicy.MinimumWeaveSeconds, burst, a.GcdSeconds, 0)
+                : null,
             BatteryBeforeBurst = beforeBurst,
             BatteryByActiveDeadline = byActiveDeadline,
         };
@@ -446,6 +451,13 @@ public static class XaiverBatteryPlanner
             Heat = current.Heat with { Gauge = Math.Min(100, current.Heat.Gauge + 5) },
         }).CanRebuild;
 
+    public static bool CanUseFirstTransitionQueen(XaiverQueenSchedule schedule, XaiverBurstForecast window,
+        int battery, XaiverBatteryPlan plan) =>
+        schedule.Cycle == 1 && schedule.OpeningQueenConfirmed && schedule.OffWindowSpends == 0 &&
+        StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends, window) == 90 &&
+        battery is >= 90 and <= 100 && plan.HasForecast &&
+        (plan.CanRebuild || plan.RebuildBeforeBurstWeave == 100);
+
     public static bool AllowsObservedQueenSchedule(XaiverQueenSchedule schedule, XaiverBurstForecast window,
         int battery, XaiverBatteryPlan plan)
     {
@@ -460,11 +472,10 @@ public static class XaiverBatteryPlanner
                 window.Phase is (XaiverBurstPhase.Preparing or XaiverBurstPhase.Ready);
         }
 
-        if (schedule.Cycle == 1 && !schedule.OpeningQueenConfirmed) return false;
-        int limit = schedule.Cycle == 1 ? 1 : 2;
-        if (schedule.OffWindowSpends >= limit || !LiveOffWindowQueen(window, battery, plan)) return false;
+        if (schedule.Cycle == 1) return CanUseFirstTransitionQueen(schedule, window, battery, plan);
+        if (schedule.OffWindowSpends >= 2 || !LiveOffWindowQueen(window, battery, plan)) return false;
         int target = StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends, window);
-        if (target != 0 && (schedule.Cycle == 1 ? battery >= target : battery == target)) return true;
+        if (target != 0 && battery == target) return true;
 
         // If a later intended threshold was skipped, prevent measured overcap only
         // when the same live forecast still guarantees enough battery to refill.
