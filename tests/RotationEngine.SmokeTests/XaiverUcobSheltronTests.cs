@@ -8,7 +8,7 @@ internal static class XaiverUcobSheltronTests
     {
         const string link = """
              {"Meta":{"JobId":19,"TerritoryId":733},"xaiverRaidPreview":"ucob-observed-raid-v1",
-              "xaiverUcobPldStMitigation":2,"xaiverRaidBindings":[{"TriggerActionId":9967,"RequireObservedBoss":true,
+              "xaiverUcobPldStMitigation":2,"xaiverRaidBindings":[{"TriggerActionId":9964,"RequireObservedBoss":true,
                       "Action":{"Type":"queueaction","ActionId":3540,"JobId":19}}]}
              """;
         const uint twin = XaiverUcobRaidPreview.Twintania, nael = XaiverUcobRaidPreview.Nael, baha = XaiverUcobRaidPreview.Bahamut;

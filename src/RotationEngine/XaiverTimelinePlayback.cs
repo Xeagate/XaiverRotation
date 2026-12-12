@@ -418,7 +418,7 @@ public sealed class XaiverTimelinePlayback
         }
         var observations = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
-        var wasGolden = ucobRaid.Phase == 5;
+        var phaseBefore = ucobRaid.Phase;
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
         for (var i = pendingSkills.Count - 1; i >= 0; --i)
         {
@@ -433,20 +433,30 @@ public sealed class XaiverTimelinePlayback
             FinishLiveSkill(pending, false, "盾陣讀條或目標已變更，不補放。");
         }
         long scopedOnset = -1;
+        if (Plan.IsUcobPldStMitigation && ucobRaid.Phase >= 4)
+        {
+            // Continuous observations through native transition ensure we
+            // cannot miss one stack and mistake a later cast as the first.
+            if (phaseBefore >= 4 && (scopedGoldenObservationAt < 0 || now - scopedGoldenObservationAt > 500))
+                scopedGoldenGap = true;
+            scopedGoldenObservationAt = now;
+        }
         if (Plan.IsUcobPldStMitigation && ucobRaid.Phase == 5)
         {
             var observed = observations.Where(a => a.Oid == XaiverUcobRaidPreview.Bahamut).Take(2).ToArray();
             var unique = observed.Length == 1 && observed[0].Instance == ucobRaid.GoldenBossInstance &&
                 observed[0].Targetable && !observed[0].Dead && !cutscene;
-            if (!unique || (wasGolden && (scopedGoldenObservationAt < 0 || now - scopedGoldenObservationAt > 500)))
-                scopedGoldenGap = true;
-            scopedGoldenObservationAt = now;
+            if (!unique || (phaseBefore == 4 && observed[0].Cast != XaiverTimelinePlan.UcobPldStMornAfah))
+                scopedGoldenGap = true; // Any later Golden-only cast proves we missed the opening stack.
             if (!scopedMornSeen && unique && observed[0].Cast == XaiverTimelinePlan.UcobPldStMornAfah)
             {
                 // Consume a positive occurrence even if we're dead, the packet
                 // is late, or the final selected actor will block submission.
                 scopedMornSeen = true;
-                if (wasGolden && !scopedGoldenGap && !playerDead && !observed[0].SuppressHint)
+                // The first Morn Afah can itself be the native confirmation
+                // of Golden Bahamut after the complete P4 chain.
+                if (phaseBefore == 4 && !scopedGoldenGap && !playerDead && !observed[0].SuppressHint &&
+                    observed[0].NativeCastLength is >= 5850 and <= 6150)
                     scopedOnset = observed[0].CastOnset;
             }
         }

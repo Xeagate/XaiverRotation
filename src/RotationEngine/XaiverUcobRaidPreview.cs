@@ -159,9 +159,9 @@ public sealed class XaiverUcobRaidPreview
         (3, Bahamut, 9958) => "連擊的三重奏",
         (3, Bahamut, 9959) => "群龍的八重奏",
         (5, Bahamut, 9962) => "死亡輪迴",
-        (5, Bahamut, 9964) => "無盡頓悟",
-        (5, Bahamut, 9965) => "無盡頓悟（狂暴）",
-        (5, Bahamut, 9967) => "百京火光",
+        (5, Bahamut, 9964) => "Morn Afah｜分攤傷害",
+        (5, Bahamut, 9965) => "狂暴",
+        (5, Bahamut, 9967) => "Exaflare｜地火預兆",
         _ => null,
     };
 }
