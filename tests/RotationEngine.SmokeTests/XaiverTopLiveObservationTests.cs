@@ -37,6 +37,8 @@ internal static class XaiverTopLiveObservationTests
         long time = 0;
         XaiverTopSignal[] Observe(params XaiverTopActor[] actors)
             => adapter.Observe(actors, time += 250, false, _ => false).ToArray();
+        Assert(Observe(new XaiverTopActor(500, OmegaP3, true, HelloWorld, 0, Dead: true)).Length == 0 &&
+            adapter.Stage == XaiverTopStage.Waiting, "dead selectable sample does not start P3 or cast");
         Observe(new XaiverTopActor(500, OmegaP3, true), new XaiverTopActor(502, OmegaP5, true));
         const ulong gold = 502;
         foreach (var trio in new[] { Delta, Sigma, Omega })
@@ -44,6 +46,8 @@ internal static class XaiverTopLiveObservationTests
             Assert(Observe(new XaiverTopActor(gold, OmegaP5, true, trio, time)).Single().Action == trio, "trio witnessed");
             Assert(Observe().Length == 0 && Observe(new XaiverTopActor(gold, OmegaP5, true)).Length == 0,
                 "missing object is not a confirmed blackout");
+            Observe(new XaiverTopActor(gold, OmegaP5, false, Dead: true));
+            Assert(Observe(new XaiverTopActor(gold, OmegaP5, true)).Length == 0, "dead sample is not verified blackout");
             Observe(new XaiverTopActor(gold, OmegaP5, false));
             Assert(Observe(new XaiverTopActor(gold, OmegaP5, true)).Length == 1, "explicit blackout and return");
         }
@@ -53,6 +57,8 @@ internal static class XaiverTopLiveObservationTests
             == BlindFaithPass && adapter.Stage == XaiverTopStage.WaitingForAlpha, "same-frame alpha not proof of later transition");
         Assert(Observe(new XaiverTopActor(alpha, AlphaOmega, true)).Length == 0, "repeated early alpha not truth");
         Observe(new XaiverTopActor(alpha, AlphaOmega, false));
+        Assert(Observe(new XaiverTopActor(alpha, AlphaOmega, true, Dead: true)).Length == 0 &&
+            adapter.Stage == XaiverTopStage.WaitingForAlpha, "dead Alpha cannot release P6");
         Assert(Observe(new XaiverTopActor(alpha, AlphaOmega, true)).Single().Label == "P6 阿爾法歐米茄可打", "later explicit alpha");
         Assert(Observe(new XaiverTopActor(902, AlphaOmega, true, CosmoMemory, time)).Length == 0 &&
             Observe(new XaiverTopActor(alpha, AlphaOmega, true, CosmoMemory, time)).Single().Action == CosmoMemory,

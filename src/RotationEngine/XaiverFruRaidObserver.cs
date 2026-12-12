@@ -40,9 +40,25 @@ public sealed class XaiverFruRaidObserver
         }
 
         // An absent object is not proof of death or despawn. All actual terminal input here is positive IsDead.
-        foreach (var actor in actors)
-            if (actor.Oid == XaiverFruRaidPreview.IceVeil && actor.Instance != 0)
-                tracker.ObserveIceVeil(run, elapsed, actor.Instance, actor.Dead);
+        var ice = tracker.IceVeilInstance;
+        if (ice != 0)
+        {
+            if (actors.Any(x => x.Oid == XaiverFruRaidPreview.IceVeil && x.Instance == ice && x.Dead) &&
+                !actors.Any(x => x.Oid == XaiverFruRaidPreview.IceVeil && x.Instance == ice && !x.Dead))
+                tracker.ObserveIceVeil(run, elapsed, ice, true);
+        }
+        else if (tracker.Phase == FruReadOnlyPhase.CrystalIntermission)
+        {
+            ulong unique = 0;
+            foreach (var actor in actors)
+            {
+                if (actor.Oid != XaiverFruRaidPreview.IceVeil || actor.Instance == 0 || actor.Dead) continue;
+                if (unique != 0 && unique != actor.Instance) { unique = 0; break; }
+                unique = actor.Instance;
+            }
+            if (unique != 0 && !actors.Any(x => x.Oid == XaiverFruRaidPreview.IceVeil && x.Instance == unique && x.Dead))
+                tracker.ObserveIceVeil(run, elapsed, unique, false);
+        }
 
         // Lock only a unique, directly observed and targetable battle NPC. Do not replace locked instances.
         foreach (var oid in BossOids)
