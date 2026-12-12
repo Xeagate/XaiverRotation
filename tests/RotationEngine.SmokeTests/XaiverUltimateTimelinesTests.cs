@@ -11,6 +11,7 @@ internal static class XaiverUltimateTimelinesTests
         TestDsrCastObserver();
         TestObservedRaidIsolationAcrossVariants();
         TestEarlyUltimateBindings();
+        TestUcobObservedBossSubmit();
         var raids = XaiverUltimateTimelines.Encounters;
         uint[] expected = [733, 777, 887, 968, 1122, 1238, 1363];
         if (!raids.Select(x => x.Territory).SequenceEqual(expected))
@@ -679,6 +680,71 @@ internal static class XaiverUltimateTimelinesTests
             Frame(4300, [A(15, pa, 4300, 18557)]);
             Check(pb.NextLiveSkill()?.ActionId == 2878, "TEA: witnessed selectable Perfect plus fresh phase cast queues the binding");
         }
+    }
+
+
+    private static void TestUcobObservedBossSubmit()
+    {
+        var json = JsonNode.Parse(XaiverTimelinePlan.UcobRaidPreviewSource())!.AsObject();
+        json["xaiverRaidBindings"] = JsonNode.Parse("""
+            [{"TriggerActionId":9964,"RequireObservedBoss":true,"Action":{"Type":"queueaction","JobId":31,"ActionId":17209}}]
+            """);
+        var plan = XaiverTimelinePlan.Parse(json.ToJsonString());
+        if (!plan.RaidBindings.Single().RequireObservedBoss) throw new Exception("UCoB boss guard not parsed.");
+        var unsupported = JsonNode.Parse(XaiverTimelinePlan.TeaRaidPreviewSource())!.AsObject();
+        unsupported["xaiverRaidBindings"] = json["xaiverRaidBindings"]!.DeepClone();
+        try
+        {
+            XaiverTimelinePlan.Parse(unsupported.ToJsonString());
+            throw new Exception("Unsupported protected profile must fail closed.");
+        }
+        catch (FormatException) { }
+
+        var ctx = new XaiverTimelineContext(9, 31, XaiverUcobRaidPreview.Territory);
+        var pb = new XaiverTimelinePlayback();
+        pb.Load(plan);
+        if (!pb.Arm(ctx, false, useLiveSkills: true)) throw new Exception("Protected profile cannot arm.");
+        const uint twin = XaiverUcobRaidPreview.Twintania, nael = XaiverUcobRaidPreview.Nael,
+            baha = XaiverUcobRaidPreview.Bahamut;
+        const long pull = 200_000;
+        void Frame(long elapsed, XaiverUcobActor[] actors, bool dead = false)
+        {
+            pb.Observe(ctx, true, pull + elapsed, dead);
+            pb.ObserveUcobRaid(actors, false, false);
+            pb.Process();
+        }
+        Frame(0, [new(11, twin, true, false, 0, -1)]);
+        Frame(500, [new(12, nael, true, false, 0, -1)]);
+        Frame(900, [new(13, baha, true, false, 9959, 900)]);
+        Frame(1500, [new(11, twin, true, false, 0, -1), new(12, nael, true, false, 0, -1)]);
+        Frame(2000, [new(11, twin, false, true, 0, -1), new(12, nael, false, true, 0, -1)]);
+        Frame(2300, [new(13, baha, false, false, 9964, 2300)]);
+        if (pb.NextLiveSkill().HasValue) throw new Exception("Protected UCoB cast may not start before the boss is selectable.");
+        Frame(2700, [new(13, baha, true, false, 9964, 2700)]);
+        var cue = pb.NextLiveSkill() ?? throw new Exception("Fresh UCoB Golden cast did not queue.");
+        if (!cue.ObservedBossTicket.HasValue ||
+            pb.CheckObservedBossSubmission(cue, 13, baha, true, pull + 2750) != XaiverRaidBindingPermit.Permit)
+            throw new Exception("Observed Golden ticket should admit the same living target.");
+        if (pb.CheckObservedBossSubmission(cue, 14, baha, true, pull + 2750) != XaiverRaidBindingPermit.WrongTarget ||
+            pb.CheckObservedBossSubmission(cue, 13, baha, false, pull + 2750) == XaiverRaidBindingPermit.Permit ||
+            pb.CheckObservedBossSubmission(cue, 13, baha, true, pull + 2990) != XaiverRaidBindingPermit.StaleObservation)
+            throw new Exception("Replacement, unavailable or stale target may not send a self-targeted offensive action.");
+        Frame(2800, []); // missing object identity revokes the old action; it is not proof of a phase change
+        Frame(2900, [new(13, baha, true, false, 9964, 2700)]);
+        if (pb.NextLiveSkill().HasValue ||
+            pb.CheckObservedBossSubmission(cue, 13, baha, true, pull + 2900) == XaiverRaidBindingPermit.Permit)
+            throw new Exception("Returning target cannot replay the cancelled old cast.");
+
+        Frame(3200, [new(13, baha, true, false, 9964, 3200)], dead: true);
+        Frame(3300, [new(13, baha, true, false, 9964, 3200)]);
+        if (pb.NextLiveSkill().HasValue) throw new Exception("Cast during personal death must not replay on revival.");
+        Frame(3650, [new(13, baha, true, false, 9964, 3650)]);
+        var afterRevival = pb.NextLiveSkill() ?? throw new Exception("Personal death must retain the observed phase.");
+        if (afterRevival.ObservedBossTicket!.Value.Epoch.PersonalEpoch == cue.ObservedBossTicket!.Value.Epoch.PersonalEpoch)
+            throw new Exception("Revived player must not share the earlier personal epoch.");
+        pb.Stop("團滅");
+        if (pb.CheckObservedBossSubmission(afterRevival, 13, baha, true, pull + 3670) == XaiverRaidBindingPermit.Permit)
+            throw new Exception("Stopped pull must not retain authorizations.");
     }
 
 }
