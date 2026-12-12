@@ -27,7 +27,7 @@ internal static class XaiverUcobPldStAutoMitigationTests
         Reject(json.Replace("true", "false"));
         Reject(json.Replace("733", "734"));
         Reject(json.Replace(":19", ":31"));
-        Reject(json.Replace("Mitigation\":1", "Mitigation\":3"));
+        Reject(json.Replace("Mitigation\":1", "Mitigation\":4"));
         var plan = XaiverTimelinePlan.Parse(json);
         var ctx = new XaiverTimelineContext(9, 19, 733);
         var pb = new XaiverTimelinePlayback();
@@ -109,6 +109,55 @@ internal static class XaiverUcobPldStAutoMitigationTests
         Golden();
         Morn(2660);
         Check(pb.NextLiveSkill()?.ActionId == 3540, "Correctly observed later fresh pull should offer Veil again.");
+
+        string V3(string ordinals) => json.Replace("Mitigation\":1", "Mitigation\":3" + ordinals);
+        Reject(V3(",\"xaiverUcobPldStMornOrdinals\":[1,1]"));
+        Reject(V3(",\"xaiverUcobPldStMornOrdinals\":[6]"));
+        Reject(V3(",\"xaiverUcobPldStMornOrdinals\":[\"2\"]"));
+        Reject(V3(",\"xaiverUcobPldStMornOrdinals\":[]"));
+        Reject(json.Replace("Mitigation\":1", "Mitigation\":2,\"xaiverUcobPldStMornOrdinals\":[1,4]"));
+        Check(XaiverTimelinePlan.Parse(V3("")).UcobPldStMornOrdinals.SequenceEqual(new[] { 1 }),
+            "V3 without an assignment must retain the first-only default.");
+        pb.Load(XaiverTimelinePlan.Parse(V3(",\"xaiverUcobPldStMornOrdinals\":[1,2,4]")));
+        tick += 10_000;
+        Check(pb.EnableUcobPldStAutoMitigation(ctx, false), "Explicit v3 lease could not be activated.");
+        pb.Observe(ctx, false, tick - 25);
+        Golden();
+        Morn(2600);
+        var openerVeil = pb.NextLiveSkill() ?? throw new Exception("Assigned first stack must queue.");
+        pb.FinishLiveSkill(openerVeil, true, "synthetic native accept #1");
+        void Continuity(long previousCast, long until)
+        {
+            for (var rel = previousCast + 200; rel < until; rel += 200)
+                Frame(rel, [rel - previousCast < 6000
+                    ? new(13, baha, true, false, 9964, previousCast, NativeCastLength: 6000)
+                    : new(13, baha, true, false, 0, -1)]);
+        }
+        Continuity(2600, 52_600);
+        Morn(52_600);
+        Check(pb.NextLiveSkill() == null, "Assigned but cooling second window must not queue.");
+        Continuity(52_600, 88_600);
+        Morn(88_600);
+        Check(pb.NextLiveSkill() == null, "Unassigned third cannot steal mitigation.");
+        Continuity(88_600, 122_600);
+        Morn(122_600);
+        var fourth = pb.NextLiveSkill() ?? throw new Exception("Verified fourth and cooled-down Veil must queue.");
+        Check(fourth.ScopedMornCastAt == tick + 122_600, "Native cast timestamp must be retained for final validation.");
+        pb.FinishLiveSkill(fourth, true, "synthetic native accept #4");
+        Frame(122_700, [new(13, baha, true, false, 9964, 122_600, NativeCastLength: 6000)]);
+        Check(pb.NextLiveSkill() == null, "Same cast polling must not enqueue again.");
+        pb.Load(XaiverTimelinePlan.Parse(V3(",\"xaiverUcobPldStMornOrdinals\":[2]")));
+        tick += 300_000;
+        Check(pb.EnableUcobPldStAutoMitigation(ctx, false), "Single future explicit assignment rejected.");
+        pb.Observe(ctx, false, tick - 25);
+        Golden();
+        Morn(2600);
+        Check(pb.NextLiveSkill() == null, "Unassigned first must not execute.");
+        Continuity(2600, 52_600);
+        Morn(53_010); // Last native poll was 52_400: gap over 500ms.
+        Continuity(53_010, 90_000);
+        Morn(90_000);
+        Check(pb.NextLiveSkill() == null, "Polling gap permanently invalidates current and future ordinal assumptions.");
         pb.Observe(ctx with { Job = 31 }, true, tick + 2690);
         Check(!pb.IsAutoFollowEnabled && pb.NextLiveSkill() == null, "Changing job must invalidate the scoped authority.");
     }

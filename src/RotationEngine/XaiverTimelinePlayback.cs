@@ -14,7 +14,10 @@ public sealed class XaiverTimelinePlayback
     private readonly Dictionary<int, XaiverTimelineCast?> resolvedAnchors = new();
     private XaiverTimelineContext armed;
     private XaiverTimelineContext autoHintContext;
-    private bool scopedMitigation, scopedMornSeen, scopedGoldenGap;
+    private bool scopedMitigation, scopedGoldenGap;
+    private int scopedMornOrdinal;
+    private long scopedMornOnset = -1, lastVeilAcceptedAt = -1;
+    private const long VeilRecastFloorMs = 90_000;
     private long scopedGoldenObservationAt = -1;
     private long lastSheltronAcceptedAt = -1;
     private long autoHintIdleTick = -1;
@@ -176,7 +179,9 @@ public sealed class XaiverTimelinePlayback
         armed = default;
         autoHintContext = default;
         autoHintIdleTick = -1;
-        scopedMitigation = scopedMornSeen = scopedGoldenGap = false;
+        scopedMitigation = scopedGoldenGap = false;
+        scopedMornOrdinal = 0;
+        scopedMornOnset = lastVeilAcceptedAt = -1;
         scopedGoldenObservationAt = -1;
         lastSheltronAcceptedAt = -1;
         started = -1;
@@ -377,7 +382,7 @@ public sealed class XaiverTimelinePlayback
 
     private void OfferScopedSheltron(IReadOnlyList<XaiverUcobActor> snapshots, XaiverUcobActor? source, string key)
     {
-        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion != 2 || !allowLiveSkills ||
+        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion is not (2 or 3) || !allowLiveSkills ||
             !observedBindingInCombat || playerDead ||
             source is not { Targetable: true, Dead: false, NativeCastLength: >= 3850 and <= 4150 } cast ||
             cast.NativeCastTarget != armed.Actor || cast.CastOnset < 0 || Elapsed - cast.CastOnset is < 0 or > 900 ||
@@ -396,7 +401,7 @@ public sealed class XaiverTimelinePlayback
     public XaiverSheltronPermit CheckScopedSheltronSubmission(XaiverTimelineCue cue, XaiverUcobSheltronSample sample,
         ulong local, long tick, byte oath, bool alreadyCovered)
     {
-        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion != 2 || !InProgress ||
+        if (!IsUcobPldStAutoMitigation || Plan?.UcobPldStMitigationVersion is not (2 or 3) || !InProgress ||
             !allowLiveSkills || !observedBindingInCombat || playerDead || local != armed.Actor ||
             cue.ActionId != XaiverUcobSheltron.Action || cue.Job != XaiverTimelinePlan.PaladinJob ||
             cue.SheltronTicket is not { } ticket || !pendingSkills.Contains(cue) ||
@@ -448,16 +453,31 @@ public sealed class XaiverTimelinePlayback
                 observed[0].Targetable && !observed[0].Dead && !cutscene;
             if (!unique || (phaseBefore == 4 && observed[0].Cast != XaiverTimelinePlan.UcobPldStMornAfah))
                 scopedGoldenGap = true; // Any later Golden-only cast proves we missed the opening stack.
-            if (!scopedMornSeen && unique && observed[0].Cast == XaiverTimelinePlan.UcobPldStMornAfah)
+            if (Plan.UcobPldStMitigationVersion == 3 && !scopedGoldenGap && unique && scopedMornOnset >= 0 &&
+                Elapsed - scopedMornOnset < 5700 &&
+                (observed[0].Cast != XaiverTimelinePlan.UcobPldStMornAfah ||
+                 Math.Abs(observed[0].CastOnset - scopedMornOnset) > 300))
+                scopedGoldenGap = true; // An aborted cast cannot prove a completed ordinal.
+            if (!scopedGoldenGap && unique && observed[0].Cast == XaiverTimelinePlan.UcobPldStMornAfah)
             {
-                // Consume a positive occurrence even if we're dead, the packet
-                // is late, or the final selected actor will block submission.
-                scopedMornSeen = true;
-                // The first Morn Afah can itself be the native confirmation
-                // of Golden Bahamut after the complete P4 chain.
-                if (phaseBefore == 4 && !scopedGoldenGap && !playerDead && !observed[0].SuppressHint &&
-                    observed[0].NativeCastLength is >= 5850 and <= 6150)
-                    scopedOnset = observed[0].CastOnset;
+                var cast = observed[0];
+                if (scopedMornOnset < 0 || cast.CastOnset > scopedMornOnset + 300)
+                {
+                    // A new ordinal must be a fresh complete cast start, never
+                    // an estimate after a gap or a duplicate of one still active.
+                    if (cast.CastOnset < 0 || Elapsed - cast.CastOnset is < 0 or > 900 ||
+                        cast.NativeCastLength is < 5850 or > 6150 || scopedMornOrdinal >= 5 ||
+                        (scopedMornOrdinal == 0 ? phaseBefore != 4 : cast.CastOnset - scopedMornOnset < 5850))
+                        scopedGoldenGap = true;
+                    else
+                    {
+                        scopedMornOnset = cast.CastOnset;
+                        ++scopedMornOrdinal; // Count native casts even during individual death.
+                        if (!playerDead && !cast.SuppressHint && Plan.UcobPldStMornOrdinals.Contains(scopedMornOrdinal) &&
+                            (lastVeilAcceptedAt < 0 || now - lastVeilAcceptedAt >= VeilRecastFloorMs))
+                            scopedOnset = cast.CastOnset;
+                    }
+                }
             }
         }
         if (HasObservedBossBindings) RefreshUcobBossBindings(observations, cutscene);
@@ -705,7 +725,8 @@ public sealed class XaiverTimelinePlayback
                     trigger, started + onset, observedBindingSampleAt, !playerDead, observedBindingInCombat);
                 if (XaiverRaidBindingExecutionPolicy.TryCreate(observation, trigger, cue.Job, cue.ActionId) is not { } ticket)
                     continue;
-                cue = cue with { ObservedBossTicket = ticket };
+                cue = cue with { ObservedBossTicket = ticket,
+                    ScopedMornCastAt = IsUcobPldStAutoMitigation && trigger == XaiverTimelinePlan.UcobPldStMornAfah ? started + onset : null };
             }
             ApplyCueActions(ref cue);
         }
@@ -758,6 +779,7 @@ public sealed class XaiverTimelinePlayback
     {
         if (!pendingSkills.Remove(cue)) return;
         if (accepted && cue.SheltronTicket.HasValue) lastSheltronAcceptedAt = now;
+        if (accepted && cue.ScopedMornCastAt.HasValue) lastVeilAcceptedAt = now;
         RecordLiveSkill(cue, accepted ? XaiverTimelineJournalState.Accepted : XaiverTimelineJournalState.Rejected, detail);
     }
 
