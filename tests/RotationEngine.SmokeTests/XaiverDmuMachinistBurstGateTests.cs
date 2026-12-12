@@ -17,6 +17,7 @@ internal static class XaiverDmuMachinistBurstGateTests
 
     internal static void Run()
     {
+        CheckP1ToP2();
         CheckP2ToP3();
         var gate = new XaiverDmuMachinistBurstGate();
         gate.Observe(999, [P4(49884), P5(true)], 1_000);
@@ -86,6 +87,34 @@ internal static class XaiverDmuMachinistBurstGateTests
         gate.Reset(); // The adapter does this on DutyWiped or DutyRecommenced, not local death.
         Assert(!gate.BlocksStart(31, Queen, 10) && !gate.P5FirstTargetableAt.HasValue,
             "A confirmed pull boundary must clear all target and burst evidence.");
+    }
+
+    private static void CheckP1ToP2()
+    {
+        var gate = new XaiverDmuMachinistBurstGate();
+        XaiverDmuActorSample P1(ulong id, bool targetable, uint cast = 0, bool dead = false) =>
+            new(id, 99, targetable, dead, cast, 70, 100);
+        XaiverDmuActorSample Boss(ulong id, bool targetable) =>
+            new(id, 0x4C32, targetable, false, 0, 100, 100);
+        gate.Observe(Territory, [P1(55, true, 50179), P1(56, true, 50179)], 100);
+        Assert(!gate.TracksP1Actor(55), "Do not pick an ambiguous opening source.");
+        gate.Observe(Territory, [P1(55, true, 50179)], 200);
+        gate.Observe(Territory, [P1(56, true, 47801)], 300);
+        gate.Observe(Territory, [P1(55, false)], 400);
+        Assert(!gate.HoldingP1ToP2, "Wrong-source TeleTrouncing does not attest late P1.");
+        gate.Observe(Territory, [P1(55, true, 47801)], 500);
+        gate.Observe(Territory, [], 600);
+        gate.Observe(Territory, [P1(55, false, dead: true)], 700);
+        Assert(!gate.HoldingP1ToP2, "Unknown absence or death does not attest a living retreat.");
+        gate.Observe(Territory, [P1(55, false), Boss(57, true)], 800);
+        Assert(gate.HoldingP1ToP2 && gate.BlocksStart(31, Wildfire, 55) &&
+            !gate.BlocksStart(31, BlazingShot, 55), "Same-source positive retreat, not same-frame P2 release.");
+        gate.Observe(Territory, [Boss(57, false)], 900);
+        gate.Observe(Territory, [Boss(57, true), Boss(58, true)], 1000);
+        gate.Observe(Territory, [P1(55, true), Boss(57, true)], 1100);
+        Assert(gate.HoldingP1ToP2, "No ambiguous, conflicting or untargetable release.");
+        gate.Observe(Territory, [Boss(57, true)], 1200);
+        Assert(!gate.HoldingP1ToP2, "Unique actual targetability releases and permits learning P2 actor.");
     }
 
     private static void CheckP2ToP3()
