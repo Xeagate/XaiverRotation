@@ -35,6 +35,8 @@ public sealed class XaiverTimelinePlayback
     private bool allowHudSettings;
     private bool allowLiveSkills, allowDmuMechanics;
     private readonly XaiverDmuMechanicPolicy dmuMechanics = new();
+    private readonly XaiverDmuOrderedBombObserver dmuBombObserver = new();
+    private long lastDmuEvidenceEvaluation = -1;
     private bool allowJobOptions;
     private readonly List<XaiverTimelineJobOption> activeJobOptions = [];
     public IReadOnlyList<XaiverTimelineJobOption> JobOptionsFor(uint job) =>
@@ -146,6 +148,8 @@ public sealed class XaiverTimelinePlayback
         activeJobOptions.Clear();
         allowDmuMechanics = false;
         dmuMechanics.Reset();
+        dmuBombObserver.Reset();
+        lastDmuEvidenceEvaluation = -1;
         CancelLiveSkills(reason);
         Status = reason;
     }
@@ -198,6 +202,25 @@ public sealed class XaiverTimelinePlayback
         }
         if (!playerDead) Status = "播放中：按時間和實際讀條觸發。";
         if (Elapsed > 3_600_000) Stop("已到一小時播放上限。");
+    }
+
+    public bool ObserveDmuOrderedEvent(in XaiverDmuOrderedEvent observation) =>
+        allowDmuMechanics && InProgress && !playerDead && Plan?.DmuAccelerationBomb == true &&
+        observation.LocalPlayer == armed.Actor && observation.Territory == armed.Territory &&
+        observation.Tick >= Math.Max(now, lastDmuEvidenceEvaluation) && dmuBombObserver.Observe(observation);
+
+    public XaiverDmuControlIntent EvaluateObservedDmuControl(in XaiverDmuMechanicFrame frame,
+        ReadOnlySpan<XaiverDmuGazeEye> eyes)
+    {
+        if (!allowDmuMechanics || !InProgress || frame.Player != armed.Actor ||
+            frame.Territory != armed.Territory || frame.Now < Math.Max(now, lastDmuEvidenceEvaluation)) return default;
+        lastDmuEvidenceEvaluation = frame.Now;
+        var validated = frame with
+        {
+            Bomb = dmuBombObserver.Read(frame.Now),
+            EvidenceInvalid = frame.EvidenceInvalid || dmuBombObserver.EvidenceInvalid
+        };
+        return EvaluateDmuControl(validated, eyes);
     }
 
     public XaiverDmuControlIntent EvaluateDmuControl(in XaiverDmuMechanicFrame frame,
