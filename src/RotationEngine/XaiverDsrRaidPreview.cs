@@ -1,8 +1,8 @@
 namespace XaiverRotation.Engine;
 
 public readonly record struct XaiverDsrActor(ulong Id, uint Oid, bool Dead, uint Cast, long CastOnset,
-    bool SuppressHint = false);
-public readonly record struct XaiverDsrSignal(int Phase, uint Action, string Label);
+    bool SuppressHint = false, bool Targetable = false, bool NativeSnapshot = false);
+public readonly record struct XaiverDsrSignal(int Phase, uint Action, string Label, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Exact timed cast observations, not a replacement for the complete encounter state machine.</summary>
 public sealed class XaiverDsrRaidPreview
@@ -16,13 +16,20 @@ public sealed class XaiverDsrRaidPreview
 
     private readonly Dictionary<(ulong Instance, uint Action), long> casts = [];
     private readonly Dictionary<uint, ulong> sources = [];
+    private readonly XaiverDsrNativeRescueObservation rescue = new();
+    public XaiverRaidAttackableBoss? CurrentAttackableBoss => rescue.CurrentAttackableBoss;
+    public bool MayHoldIntermission => rescue.MayHoldIntermission;
+    // PR a2caabed EndwalkerUltimate timeline L784: P5 Thordan casts the scoped native trigger.
+    public static uint ExecutablePhaseForCast(uint action) => action == 27526 ? 5u : 0u;
     public int LatestObservedPhase { get; private set; }
 
     public static bool ObservesActor(uint oid) => oid is Adelphel or Grinnaux or Charibert or Thordan or Nidhogg or
-        LeftEye or RightEye or ThordanP5 or NidhoggP6 or Hraesvelgr or DragonKing;
+        LeftEye or RightEye or ThordanP5 or NidhoggP6 or Hraesvelgr or DragonKing or
+        0x3147 or XaiverDsrRescueEvidence.Spear;
 
     public void Reset()
     {
+        rescue.Reset();
         casts.Clear();
         sources.Clear();
         LatestObservedPhase = 0;
@@ -30,6 +37,7 @@ public sealed class XaiverDsrRaidPreview
 
     public IReadOnlyList<XaiverDsrSignal> Observe(long elapsed, IReadOnlyList<XaiverDsrActor> actors, bool quiet)
     {
+        rescue.Observe(elapsed, actors);
         List<XaiverDsrSignal> signals = [];
         // Stable if two dragons cast together. Old stages cannot resurface after a newer stage was observed.
         var ordered = actors.Select(a => (Actor: a, Entry: Identify(a.Oid, a.Cast)))
@@ -50,7 +58,8 @@ public sealed class XaiverDsrRaidPreview
             casts[key] = actor.CastOnset;
             LatestObservedPhase = entry.Phase;
             if (!quiet && !actor.SuppressHint)
-                signals.Add(new(entry.Phase, actor.Cast, $"P{entry.Phase}｜{entry.Name}"));
+                signals.Add(new(entry.Phase, actor.Cast, $"P{entry.Phase}｜{entry.Name}",
+                    rescue.Bind(actor, ExecutablePhaseForCast(actor.Cast))));
         }
         return signals;
 
