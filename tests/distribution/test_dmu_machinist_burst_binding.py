@@ -27,6 +27,19 @@ class DmuMachinistBurstBinding(unittest.TestCase):
                         live.index("if (!Submit(player"))
         self.assertIn("step => !DmuBlocksOpener", executor)
 
+    def test_read_only_traces_follow_observation_and_accepted_submission(self):
+        repo = self.ROOT
+        rotation = (repo / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        observation = (repo / "src/DalamudPlugin/XaiverDmuBurstObservation.cs").read_text()
+        self.assertLess(rotation.index("ReadOwnStatus(target, player.EntityId, WildfireStatus)"),
+                        rotation.index("XaiverDmuBurstObservation.ObserveOwnWildfire"))
+        medicine = rotation.split("private unsafe bool TryBurstMedicine", 1)[1].split("private unsafe", 1)[0]
+        self.assertLess(medicine.index("manager->UseAction"), medicine.index("RecordNativeAcceptance"))
+        self.assertNotIn("UseAction", observation)
+        self.assertNotIn("XaiverDmuMachinistMedicinePolicy", rotation)
+        self.assertNotIn("WildfireDamage", observation)
+        self.assertNotIn("MedicatedApplied", observation)
+
 
 if __name__ == "__main__":
     unittest.main()
