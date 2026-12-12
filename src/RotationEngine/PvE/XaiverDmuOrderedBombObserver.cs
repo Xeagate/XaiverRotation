@@ -59,7 +59,10 @@ public sealed class XaiverDmuOrderedBombObserver
         switch (e.Kind)
         {
             case XaiverDmuOrderedObservation.GrandCrossFinished:
-                if (e.Row != 47892 || e.Actor != p4Boss || truth is null || ++set > 3) return RejectAmbiguous();
+                // PR DMUEnums and P4 parity fixture attribute 47892 to Neo
+                // Exdeath (0x4C36), not the Kefka 49884 phase marker.
+                if (e.Row != 47892 || e.Oid != 0x4C36 || neoExdeath == 0 || e.Actor != neoExdeath) return false;
+                if (truth is null || ++set > 3) return RejectAmbiguous();
                 truth = null;
                 return true;
             case XaiverDmuOrderedObservation.NeoExdeathTruthGained:
