@@ -1,6 +1,7 @@
 namespace XaiverRotation.Engine;
 
 public readonly record struct XaiverDmuActorSample(ulong Instance, uint Oid, bool Targetable, bool Defeated, uint Cast, uint Hp = 0, uint MaxHp = 0, bool NativeDead = false);
+public enum XaiverDmuP4ReleaseEvidence { None, MappedP4AndSelectableP5, OrderedP4AndSelectableP5, NativeP4DeathAndSelectableP5 }
 public enum XaiverDmuP4Evidence { None, P4Kefka, EarlierUpsurge, Tsunami, Hold, TerminalUpsurge, P5 }
 
 /** Observes only the source-pinned P4→P5 transition. A clock cannot create evidence. */
@@ -27,6 +28,8 @@ public sealed class XaiverDmuMachinistBurstGate
     public ulong ObservedP5Instance => p5Instance;
     public bool IsP5Targetable => p5Targetable;
     public long? P5FirstTargetableAt { get; private set; }
+    public long? P4NativeDeathObservedAt { get; private set; }
+    public XaiverDmuP4ReleaseEvidence P4ReleaseEvidence { get; private set; }
     public XaiverDmuP4Evidence Evidence { get; private set; }
 
     public void Reset()
@@ -42,6 +45,8 @@ public sealed class XaiverDmuMachinistBurstGate
         p4OidPreviouslyTargetable.Clear();
         p5Targetable = returnQueenSpent = false;
         P5FirstTargetableAt = null;
+        P4NativeDeathObservedAt = null;
+        P4ReleaseEvidence = XaiverDmuP4ReleaseEvidence.None;
         Evidence = XaiverDmuP4Evidence.None;
     }
 
@@ -60,6 +65,8 @@ public sealed class XaiverDmuMachinistBurstGate
         currentCasts.Clear();
         ulong p4Marker = 0, availableP5 = 0;
         var p4CanStillBeHit = false;
+        var p4NativeDead = false;
+        var p4NativeAlive = false;
         var p4Present = false;
         var p4MarkerAmbiguous = false;
         var p5Ambiguous = false;
@@ -69,10 +76,15 @@ public sealed class XaiverDmuMachinistBurstGate
         foreach (var actor in actors)
         {
             if (actor.Instance == 0) continue;
-            if (p4Instance != 0 && actor.Instance == p4Instance && actor.Oid == P4Oid && !actor.Defeated)
+            if (p4Instance != 0 && actor.Instance == p4Instance && actor.Oid == P4Oid)
             {
-                p4Present = true;
-                p4CanStillBeHit |= actor.Targetable;
+                p4NativeDead |= actor.NativeDead;
+                if (!actor.Defeated && !actor.NativeDead)
+                {
+                    p4Present = true;
+                    p4NativeAlive = true;
+                    p4CanStillBeHit |= actor.Targetable;
+                }
             }
             if (actor.Oid == P5Oid && actor.Instance != p4Instance && actor.Targetable && !actor.Defeated)
             {
@@ -117,12 +129,25 @@ public sealed class XaiverDmuMachinistBurstGate
                 break;
         }
 
+        if (p5Instance == 0)
+        {
+            if (p4NativeAlive) P4NativeDeathObservedAt = null;
+            else if (p4NativeDead) P4NativeDeathObservedAt ??= now;
+        }
+
         // Like the reference's targetability condition, only positive targetability
         // of the live P5 actor can release. Merely losing P4, or a countdown, is not enough.
         if (p5Instance == 0 && p4Instance != 0 && !p4CanStillBeHit && availableP5 != 0 && !p5Ambiguous)
         {
             p5Instance = availableP5;
             P5FirstTargetableAt = now;
+            // Distinguish direct IsDead from an event-ordered handoff with a
+            // unique new target. Neither timeout nor silence proves destruction.
+            P4ReleaseEvidence = P4NativeDeathObservedAt.HasValue
+                ? XaiverDmuP4ReleaseEvidence.NativeP4DeathAndSelectableP5
+                : Evidence is XaiverDmuP4Evidence.Hold or XaiverDmuP4Evidence.TerminalUpsurge
+                    ? XaiverDmuP4ReleaseEvidence.OrderedP4AndSelectableP5
+                    : XaiverDmuP4ReleaseEvidence.MappedP4AndSelectableP5;
             Evidence = XaiverDmuP4Evidence.P5;
         }
         p5Targetable = p5Instance != 0 && availableP5 == p5Instance && !p5Ambiguous;
