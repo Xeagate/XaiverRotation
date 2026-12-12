@@ -176,8 +176,11 @@ public sealed class XaiverTimelinePlan
             if (gate.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.False or JsonValueKind.True))
                 throw new FormatException("RequireObservedBoss 必須是布林值。");
             bool requireObservedBoss = gate.ValueKind == JsonValueKind.True;
-            if (requireObservedBoss && (!plan.IsUcobRaidPreview || !cue.LiveSkill || !XaiverUcobRaidPreview.IsGolden(trigger)))
-                throw new FormatException("王可攻擊判定目前只支援絕巴哈 P5 已核對讀條的原生技能動作。");
+            bool hasNativeAnchor = plan.IsUcobRaidPreview && XaiverUcobRaidPreview.IsGolden(trigger) ||
+                plan.IsTopRaidPreview && XaiverTopLiveObservation.ExecutablePhaseForCast(trigger) != 0 ||
+                plan.IsFruRaidPreview && XaiverFruRaidObserver.ExecutablePhaseForCast(trigger) != 0;
+            if (requireObservedBoss && (!cue.LiveSkill || !hasNativeAnchor))
+                throw new FormatException("王可攻擊判定只支援指定副本階段已核對讀條的原生技能動作。");
             items.Add(new(trigger, cue, requireObservedBoss));
         }
         plan.RaidBindings = items.AsReadOnly();
