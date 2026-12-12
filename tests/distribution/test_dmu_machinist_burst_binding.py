@@ -40,6 +40,15 @@ class DmuMachinistBurstBinding(unittest.TestCase):
         self.assertNotIn("WildfireDamage", observation)
         self.assertNotIn("MedicatedApplied", observation)
 
+    def test_p2_observer_supplies_identity_health_and_targetability_to_shared_gate(self):
+        observation = (self.ROOT / "src/DalamudPlugin/XaiverDmuBurstObservation.cs").read_text()
+        gate = (self.ROOT / "src/RotationEngine/PvE/XaiverDmuMachinistBurstGate.cs").read_text()
+        self.assertIn("0x4C32 or 0x4C35", observation)
+        self.assertIn("npc.GameObjectId, npc.BaseId, npc.IsTargetable, defeated, cast, npc.CurrentHp, npc.MaxHp", observation)
+        self.assertIn("Gate.Observe(territory, CollectionsMarshal.AsSpan(Actors), now)", observation)
+        self.assertIn("ObserveP2ToP3(actors);", gate)
+        self.assertIn("(HoldingP2ToP3 || Evidence", gate)
+
 
 if __name__ == "__main__":
     unittest.main()
