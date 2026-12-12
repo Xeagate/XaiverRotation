@@ -117,7 +117,7 @@ public sealed class XaiverTimelinePlan
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
     public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
     public int UcobPldStMitigationVersion { get; private set; }
-    internal const uint UcobPldStMornAfah = 9967, UcobPldStDivineVeil = 3540, PaladinJob = 19;
+    internal const uint UcobPldStMornAfah = 9964, UcobPldStDivineVeil = 3540, PaladinJob = 19;
 
     public bool CanAutoFollowHints => CanArm && Job != 0 && Territory != 0 && !ExecutesOpener &&
         !HasLiveSkillNodes && !HasJobOptionNodes &&
@@ -257,7 +257,7 @@ public sealed class XaiverTimelinePlan
                         ucob.RaidBindings[0] is not { TriggerAction: UcobPldStMornAfah, RequireObservedBoss: true,
                             Cue: { Job: PaladinJob, ActionId: UcobPldStDivineVeil, LiveSkill: true,
                                 SkillMode: XaiverTimelineSkillMode.Queue, SongDurations: null, HudVisible: null, JobOptions: null } })
-                        throw new FormatException("騎士 ST 減傷候選只接受確認黃金巴哈讀條 9967 後排入自身神聖幕簾。");
+                        throw new FormatException("騎士 ST 減傷候選只接受確認黃金巴哈分攤讀條 9964 後排入自身神聖幕簾。");
                     ucob.UcobPldStMitigationVersion = version;
                 }
                 return ucob;

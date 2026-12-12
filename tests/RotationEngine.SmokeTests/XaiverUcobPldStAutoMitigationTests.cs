@@ -9,7 +9,7 @@ internal static class XaiverUcobPldStAutoMitigationTests
         const string json = """
           {"Meta":{"Name":"絕巴哈姆特｜騎士 ST 單次幕簾・候選測試","JobId":19,"TerritoryId":733},
            "xaiverRaidPreview":"ucob-observed-raid-v1","xaiverUcobPldStMitigation":1,
-           "xaiverRaidBindings":[{"TriggerActionId":9967,"RequireObservedBoss":true,
+           "xaiverRaidBindings":[{"TriggerActionId":9964,"RequireObservedBoss":true,
               "Action":{"Type":"queueaction","ActionId":3540,"JobId":19}}],
            "xaiverMitigationReference":{"note":"唯讀參考，不可執行"}}
           """;
@@ -22,7 +22,8 @@ internal static class XaiverUcobPldStAutoMitigationTests
         }
         Reject(json.Replace("3540", "7535"));
         Reject(json.Replace("queueaction", "forceaction"));
-        Reject(json.Replace("9967", "9962"));
+        Reject(json.Replace("9964", "9962"));
+        Reject(json.Replace("9964", "9967")); // Exaflare cannot trigger Veil.
         Reject(json.Replace("true", "false"));
         Reject(json.Replace("733", "734"));
         Reject(json.Replace(":19", ":31"));
@@ -49,10 +50,10 @@ internal static class XaiverUcobPldStAutoMitigationTests
             Frame(500, [new(12, nael, true, false, 0, -1)]);
             Frame(900, [new(13, baha, true, false, 9959, 900)]);
             Frame(1500, [new(11, twin, true, false, 0, -1), new(12, nael, true, false, 0, -1)]);
-            Frame(2000, [new(11, twin, false, true, 0, -1), new(12, nael, false, true, 0, -1)]);
-            Frame(2400, [new(13, baha, true, false, 9962, 2400)]);
+            Frame(1950, [new(11, twin, false, true, 0, -1), new(12, nael, false, true, 0, -1)]);
+            Frame(2350, [new(13, baha, true, false, 0, -1)]);
         }
-        void Morn(long elapsed, bool dead = false) => Frame(elapsed, [new(13, baha, true, false, 9967, elapsed)], dead);
+        void Morn(long elapsed, bool dead = false) => Frame(elapsed, [new(13, baha, true, false, 9964, elapsed, NativeCastLength: 6000)], dead);
         Golden();
         Morn(2600);
         Check(pb.NextLiveSkill() == null, "No automatic action on import alone.");
@@ -75,7 +76,7 @@ internal static class XaiverUcobPldStAutoMitigationTests
             pb.CheckObservedBossSubmission(first, 13, baha, false, tick + 2650) != XaiverRaidBindingPermit.Permit,
             "A native boss ticket and the exact eligible actor are still required for a self defense.");
         pb.FinishLiveSkill(first, true, "synthetic native accept");
-        Frame(2650, [new(13, baha, true, false, 9967, 2600)]);
+        Frame(2650, [new(13, baha, true, false, 9964, 2600, NativeCastLength: 6000)]);
         Morn(3060);
         Check(pb.NextLiveSkill() == null, "Repeated cast or another Morn cannot spend mitigation.");
         pb.OnDutyWipe(allowAutoHintRetry: true, allowScopedMitigationRetry: true);
@@ -85,7 +86,7 @@ internal static class XaiverUcobPldStAutoMitigationTests
         pb.Observe(ctx, false, tick - 40);
         Golden();
         Morn(2600, dead: true);
-        Frame(2650, [new(13, baha, true, false, 9967, 2600)]);
+        Frame(2650, [new(13, baha, true, false, 9964, 2600, NativeCastLength: 6000)]);
         Morn(3050);
         Check(pb.NextLiveSkill() == null, "Death cannot replay any later ordinal.");
         pb.OnDutyWipe(allowAutoHintRetry: true, allowScopedMitigationRetry: true);
@@ -94,6 +95,14 @@ internal static class XaiverUcobPldStAutoMitigationTests
         Golden();
         Morn(3010);
         Check(pb.NextLiveSkill() == null, "Lost coverage before the first Golden raidwide must fail closed.");
+        pb.OnDutyWipe(allowAutoHintRetry: true, allowScopedMitigationRetry: true);
+        tick += 10_000;
+        pb.Observe(ctx, false, tick - 25);
+        Golden();
+        Frame(2550, [new(13, baha, true, false, 9967, 2550, NativeCastLength: 4000)]);
+        Check(pb.NextLiveSkill() == null, "Exaflare is not the Morn Afah stack.");
+        Morn(2660);
+        Check(pb.NextLiveSkill() == null, "A later stack after missing the opening stack must never trigger Veil.");
         pb.OnDutyWipe(allowAutoHintRetry: true, allowScopedMitigationRetry: true);
         tick += 10_000;
         pb.Observe(ctx, false, tick - 25);

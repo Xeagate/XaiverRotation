@@ -173,8 +173,8 @@ internal sealed class ActionTimelineWindow : Window
         {
             bool targeted = plan.UcobPldStMitigationVersion == 2;
             ImGui.TextWrapped(targeted
-                ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 首個百京火光可嘗試幕簾。保持此面板開啟；不啟動循環、不切目標。"
-                : "每場只在確認黃金巴哈首個百京火光時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
+                ? "P1–P4 只有讀條明確指向你、忠義至少 50 且技能可用才嘗試盾陣；P5 首個 Morn Afah 分攤可嘗試幕簾。保持此面板開啟；不啟動循環、不切目標。"
+                : "每場只在確認黃金巴哈首個 Morn Afah 分攤時嘗試一次自身神聖幕簾。需保持此面板開啟並選取王；不啟動循環、不切目標。");
             if (ImGui.Button(targeted ? "自動跟隨戰鬥（騎士 ST 盾陣／幕簾）" : "自動跟隨戰鬥（僅騎士 ST 幕簾）"))
                 importStatus = !Plugin.IsTraining && playback.EnableUcobPldStAutoMitigation(
                     XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat])
