@@ -69,16 +69,27 @@ internal static class XaiverJobTimelineRowsTests
             var live = mode != "skillhint";
             var context = new XaiverTimelineContext(9, job, 733);
             var pb = new XaiverTimelinePlayback();
+            string Display(bool retry = false) => XaiverTimelineOverview.State(pb, retry, false);
+            Assert(Display() == "尚未載入", "empty");
             pb.Load(plan);
+            Assert(Display() == "已載入，未啟用" && Display(true) == "等待重新預備", "inactive versus retry");
+            if (!live)
+            {
+                Assert(pb.EnableAutoHints(context, false) && Display() == "自動跟隨，等待新戰鬥", "follow not running");
+                pb.Stop();
+            }
             Assert(!pb.IsArmed && !pb.IsAutoFollowEnabled && plan.HasLiveSkillNodes == live &&
                 plan.CanAutoFollowHints == !live, "authorization changed");
             Assert(!pb.Arm(new(9, other, 733), false) && !pb.Arm(new(9, job, 734), false), "scope");
             Assert(pb.Arm(context, false), "arm inert");
+            Assert(Display() == "已預備，等待進戰", "armed not running");
             pb.Observe(context, true, 1000);
+            Assert(Display() == "本場計時中", "timer");
             pb.Observe(context, true, 2250);
             pb.Process();
             Assert(pb.NextLiveSkill() == null && pb.LatestCue?.ActionId == samples[job], "inert edit");
             pb.Load(plan);
+            Assert(Display() == "已載入，未啟用", "reload");
             Assert(pb.Arm(context, false, useLiveSkills: true), "authorize");
             pb.Observe(context, true, 3000);
             pb.Observe(context, true, 4249);

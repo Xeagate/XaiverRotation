@@ -65,21 +65,18 @@ internal sealed class ActionTimelineWindow : Window
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
-            XaiverWindowSurface.DrawGlass(appearance, 0.75f);
+            XaiverWindowSurface.DrawGlass(appearance, 0.75f, minimumOpacity: .95f);
         dialogs.Draw();
         if (!ImGui.BeginTabBar("XaiverTimelineTabs")) return;
         try
         {
             if (ImGui.BeginTabItem("時間軸規劃"))
             {
-                try
-                {
-                    DrawPlan();
-                    ImGui.Separator();
-                    if (ImGui.Button("開啟時間軸編輯器"))
-                        EditorWindow.Open();
-                }
-                finally { ImGui.EndTabItem(); }
+                try { DrawPlan(); } finally { ImGui.EndTabItem(); }
+            }
+            if (ImGui.BeginTabItem("時間軸編輯"))
+            {
+                try { DrawEditing(); } finally { ImGui.EndTabItem(); }
             }
             if (ImGui.BeginTabItem("起手"))
             {
@@ -89,19 +86,44 @@ internal sealed class ActionTimelineWindow : Window
             {
                 try { DrawExecutionJournal(); } finally { ImGui.EndTabItem(); }
             }
+            if (ImGui.BeginTabItem("進階診斷"))
+            {
+                try { DrawDiagnostics(); } finally { ImGui.EndTabItem(); }
+            }
         }
         finally { ImGui.EndTabBar(); }
     }
 
     private void DrawPlan()
     {
-        ImGui.TextWrapped("支援 相容 PTL、傳統觸發軸及 Xaiver 編輯器 JSON。讀條條件預設比對目前選取的敵人；可在時間軸明確指定 NPC 名稱 ID。");
-        ImGui.TextWrapped("停止、死亡、團滅或換區不會卸載時間軸。僅本次遊戲開啟期間保留；重開遊戲後不會自動載入。");
-        if (ImGui.TreeNode("支援的職業節點"))
+        var state = XaiverTimelineOverview.State(playback, Plugin.TimelineExecutor.RetryPending, referenceStart != 0);
+        if (playback.Plan is { } current)
         {
-            foreach (var node in XaiverTimelineJobNodes.Supported) DrawCueText($"{node.Label}（{node.Type}）：{node.Description}");
-            ImGui.TreePop();
+            DrawCueText($"{state}　｜　{current.Title}");
+            if (current.Warnings.Count > 0)
+                ImGui.TextUnformatted($"匯入與播放警告 {current.Warnings.Count} 項，請見「進階診斷」。");
+            if (current.ExecutesOpener && preflight is { Count: > 0 } checks)
+            {
+                var errors = checks.Count(row => XaiverOpenerValidation.BlocksArming(row.Issue));
+                ImGui.TextUnformatted($"起手檢查：{errors} 項錯誤、{checks.Count - errors} 項提醒，請見「進階診斷」。");
+            }
+            if (playback.IsUcobPldStAutoMitigation)
+                ImGui.TextWrapped("騎士 ST 自動減傷已啟用，請保持面板開啟。");
+            if (playback.IsAutoHintEnabled)
+                ImGui.TextWrapped("僅提示，不會施放技能。");
+            if (playback.IsArmed || (!playback.IsAutoFollowEnabled && playback.Status != "已載入，尚未啟動。"))
+                DrawCueText(playback.Status);
+            if (current.ExecutesOpener && Plugin.TimelineExecutor.Status.Length != 0)
+                DrawCueText(Plugin.TimelineExecutor.Status);
+            if (playback.InProgress) ImGui.TextUnformatted($"當前時間　{FormatTime(playback.Elapsed)}");
+            DrawPlaybackControls(current);
+            foreach (var cue in playback.Recent.Take(3))
+                DrawCueText($"{FormatTime(cue.At)}　{CueLabel(cue)}");
+
+            ImGui.Separator();
         }
+        else ImGui.TextUnformatted("尚未載入　｜　請選擇 JSON 或 PTL 檔案。");
+
         if (ImGui.Button("匯入 JSON 檔"))
             dialogs.OpenFileDialog("選擇時間軸", ".json,.ptl", (accepted, path) =>
             {
@@ -123,16 +145,20 @@ internal sealed class ActionTimelineWindow : Window
             if (ImGui.Button("卸載時間軸")) UnloadPlan();
         }
         if (importStatus.Length != 0) DrawCueText(importStatus);
+        if (recentPlans.Count != 0) ImGui.TextDisabled("切換或修改已匯入的規劃，請到「時間軸編輯」。");
+    }
+
+    private void DrawEditing()
+    {
+        if (ImGui.Button("開啟時間軸編輯器"))
+            EditorWindow.Open();
+        ImGui.TextWrapped("修改已匯入的時間軸，請按清單中的「編輯」。清單只保留到本次遊戲結束。");
         DrawRecentPlans();
         DrawRecentDeleteDialog();
+        if (importStatus.Length != 0) DrawCueText(importStatus);
         if (playback.Plan is not { } plan) return;
-        DrawCueText($"已載入：{plan.Title}｜{plan.Format}｜{plan.CueCount} 個提示或職業節點");
-        ImGui.TextDisabled($"職業：{(plan.Job == 0 ? "不限" : plan.Job.ToString())}　區域：{(plan.Territory == 0 ? "不限" : plan.Territory.ToString())}");
-        if (plan.Warnings.Count > 0 && ImGui.TreeNode($"匯入與播放警告（{plan.Warnings.Count}）"))
-        {
-            foreach (var warning in plan.Warnings) DrawCueText(warning);
-            ImGui.TreePop();
-        }
+        if (plan.IsObservedRaidPreview && !playback.IsArmed)
+            DrawRaidApplication(plan);
         if (plan.Countdown.Count > 0 && ImGui.TreeNode(plan.ExecutesOpener ? "倒數起手動作" : "倒數手動清單（不自動播放）"))
         {
             foreach (var note in plan.Countdown)
@@ -150,8 +176,45 @@ internal sealed class ActionTimelineWindow : Window
             if (plan.Preview.Count > 40) ImGui.TextDisabled("此處只預覽前 40 個節點。");
             ImGui.TreePop();
         }
-        if (plan.IsObservedRaidPreview && !playback.IsArmed)
-            DrawRaidApplication(plan);
+    }
+
+    private void DrawDiagnostics()
+    {
+        ImGui.TextWrapped("支援 相容 PTL、傳統觸發軸及 Xaiver 編輯器 JSON。讀條條件預設比對目前選取的敵人；可在時間軸明確指定 NPC 名稱 ID。");
+        ImGui.TextWrapped("停止、死亡、團滅或換區不會卸載時間軸。僅本次遊戲開啟期間保留；重開遊戲後不會自動載入。");
+        if (ImGui.TreeNode("支援的職業節點"))
+        {
+            foreach (var node in XaiverTimelineJobNodes.Supported) DrawCueText($"{node.Label}（{node.Type}）：{node.Description}");
+            ImGui.TreePop();
+        }
+        if (playback.Plan is not { } plan) return;
+        DrawCueText($"已載入：{plan.Title}｜{plan.Format}｜{plan.CueCount} 個提示或職業節點");
+        ImGui.TextDisabled($"職業：{(plan.Job == 0 ? "不限" : plan.Job.ToString())}　區域：{(plan.Territory == 0 ? "不限" : plan.Territory.ToString())}");
+        if (plan.Warnings.Count > 0 && ImGui.TreeNode($"匯入與播放警告（{plan.Warnings.Count}）"))
+        {
+            foreach (var warning in plan.Warnings) DrawCueText(warning);
+            ImGui.TreePop();
+        }
+        foreach (var cue in playback.Recent) DrawCueText($"{FormatTime(cue.At)}　{CueLabel(cue)}");
+        if (plan.UcobPldStMitigationVersion == 4)
+            foreach (var row in plan.UcobPldStDefenses)
+                DrawCueText($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → {XaiverUcobDefenseEditor.Name(row.Action)}（僅確定打你）");
+        if (plan.ExecutesOpener && preflight is { Count: > 0 } report)
+        {
+            for (var i = 0; i < Math.Min(report.Count, 20); i++)
+            {
+                var finding = report[i];
+                DrawCueText((XaiverOpenerValidation.BlocksArming(finding.Issue) ? "錯誤｜" : "提醒｜") + finding.Describe());
+            }
+            if (report.Count > 20) DrawCueText($"另有 {report.Count - 20} 項未列出。");
+        }
+        if (playback.IsArmed || !playback.IsAutoFollowEnabled) DrawCueText(playback.Status);
+        if (plan.ExecutesOpener && Plugin.TimelineExecutor.Status.Length != 0)
+            DrawCueText(Plugin.TimelineExecutor.Status);
+    }
+
+    private void DrawPlaybackControls(XaiverTimelinePlan plan)
+    {
         if (plan.ExecutesOpener && ImGui.Button("檢查起手 ID")) RunPreflight(plan);
         if (!playback.IsArmed && XaiverTimelineObservation.Context().Job == 23)
             ImGui.Checkbox("允許這場戰鬥使用時間軸指定的詩人歌長", ref useBardSettings);
@@ -165,7 +228,7 @@ internal sealed class ActionTimelineWindow : Window
             ImGui.Button("自動跟隨戰鬥（只提示）"))
         {
             if (playback.EnableAutoHints(XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat]))
-                importStatus = "等待新戰鬥。團滅後會等脫戰，再跟隨下一場；不會替你施放技能。";
+                importStatus = "";
             else
                 importStatus = "請先脫戰，並確認時間軸指定的職業及副本與目前相同。";
         }
@@ -174,9 +237,12 @@ internal sealed class ActionTimelineWindow : Window
             bool targeted = plan.UcobPldStMitigationVersion >= 2;
             if (plan.UcobPldStMitigationVersion >= 3)
                 ImGui.TextWrapped($"此檔團減分工：Morn Afah 第 {string.Join("、", plan.UcobPldStMornOrdinals)} 次嘗試幕簾；未就緒或錯過不改到別輪。確認符合隊伍分工再啟用。");
-            if (plan.UcobPldStMitigationVersion == 4)
+            if (plan.UcobPldStMitigationVersion == 4 && ImGui.TreeNode("確認各階段減傷分工"))
+            {
                 foreach (var row in plan.UcobPldStDefenses)
-                    ImGui.TextWrapped($"P{row.Phase}｜讀條 {row.Cast} 第 {row.Ordinal} 次 → {XaiverUcobDefenseEditor.Name(row.Action)}（僅確定打你）");
+                    DrawCueText($"P{row.Phase}｜{(row.Cast == 9897 ? "雙塔尼亞" : row.Cast == 9910 ? "奈爾" : "巴哈姆特")} 第 {row.Ordinal} 次 → {XaiverUcobDefenseEditor.Name(row.Action)}");
+                ImGui.TreePop();
+            }
             bool planned = plan.UcobPldStMitigationVersion == 4;
             ImGui.TextWrapped(planned
                 ? "P1–P4 依這份檔案的分工，在確認死刑打自己時才嘗試鐵壁、預警或盾陣；雪仇另限 P3。P5 只在指定的分攤輪次嘗試幕簾。不啟動循環、不切目標。"
@@ -189,7 +255,7 @@ internal sealed class ActionTimelineWindow : Window
             {
                 importStatus = !Plugin.IsTraining && playback.EnableUcobPldStAutoMitigation(
                     XaiverTimelineObservation.Context(), Plugin.Condition[ConditionFlag.InCombat])
-                    ? "已啟用；等待新戰鬥。團滅後會等待新的脫戰到進戰。"
+                    ? ""
                     : "先脫戰，確認目前為騎士、區域為絕巴哈姆特且未開練習模式。";
             }
         }
@@ -202,6 +268,7 @@ internal sealed class ActionTimelineWindow : Window
                 if (plan.ExecutesOpener) rotation.Stop("已停止時間軸起手及自動循環。");
                 Plugin.TimelineExecutor.Reset();
                 playback.Stop();
+                importStatus = "";
             }
         }
         else if (plan.ReferenceOnly)
@@ -248,21 +315,6 @@ internal sealed class ActionTimelineWindow : Window
                     playback.Stop("無法啟動自動起手：請確認職業循環已啟用。");
             }
         }
-        if (plan.ExecutesOpener && preflight is { Count: > 0 } report)
-        {
-            for (var i = 0; i < Math.Min(report.Count, 20); i++)
-            {
-                var finding = report[i];
-                DrawCueText((XaiverOpenerValidation.BlocksArming(finding.Issue) ? "錯誤｜" : "提醒｜") + finding.Describe());
-            }
-            if (report.Count > 20) DrawCueText($"另有 {report.Count - 20} 項未列出。");
-        }
-        DrawCueText(playback.Status);
-        if (plan.ExecutesOpener && Plugin.TimelineExecutor.Status.Length != 0)
-            DrawCueText(Plugin.TimelineExecutor.Status);
-        if (playback.InProgress) ImGui.TextUnformatted($"當前時間　{FormatTime(playback.Elapsed)}");
-        foreach (var cue in playback.Recent)
-            DrawCueText($"{FormatTime(cue.At)}　{CueLabel(cue)}");
     }
 
     private void DrawRaidApplication(XaiverTimelinePlan plan)
@@ -614,9 +666,7 @@ internal sealed class ActionTimelineWindow : Window
         if (recentPlans.Count > 8) recentPlans.RemoveAt(recentPlans.Count - 1);
         preflight = null;
         useBardSettings = false;
-        importStatus = parsed.UcobPldStMitigationVersion == 4
-            ? "已載入。可在清單按「編輯」改減傷。要啟用請在絕巴哈內脫戰時按「自動跟隨戰鬥（騎士 ST 自動減傷）」並保持面板開啟。"
-            : "載入成功。請先確認規劃再預備。";
+        importStatus = "";
     }
 
     private void UnloadPlan()
