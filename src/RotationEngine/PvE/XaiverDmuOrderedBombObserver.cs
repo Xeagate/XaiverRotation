@@ -21,7 +21,7 @@ public sealed class XaiverDmuOrderedBombObserver
 {
     private readonly Dictionary<int, Bomb> bombs = new();
     private ulong owner, p4Boss, neoExdeath;
-    private long previousSequence, previousTick, truthTick, resolved;
+    private long previousSequence, previousTick, truthTick, resolved, lastGainTick = -1;
     private int set;
     private bool active, invalid, awaitingNextTruth = true;
     private bool? truth;
@@ -33,6 +33,7 @@ public sealed class XaiverDmuOrderedBombObserver
         bombs.Clear();
         owner = p4Boss = neoExdeath = 0;
         previousSequence = previousTick = truthTick = resolved = 0;
+        lastGainTick = -1;
         set = 0;
         active = invalid = false;
         awaitingNextTruth = true;
@@ -72,7 +73,7 @@ public sealed class XaiverDmuOrderedBombObserver
             case XaiverDmuOrderedObservation.NeoExdeathTruthGained:
                 if (e.Oid != 0x4C36 || e.Row != 2056 || e.Param is not (0x461 or 0x462) ||
                     e.Actor == 0 || neoExdeath != 0 && e.Actor != neoExdeath) return false;
-                if (!awaitingNextTruth || set >= 3) return RejectAmbiguous();
+                if (!awaitingNextTruth || set >= 3 || e.Tick == lastGainTick) return RejectAmbiguous();
                 neoExdeath = e.Actor;
                 awaitingNextTruth = false;
                 truth = e.Param == 0x462; // PR GrandCrossOrder; actual own gain must follow this set.
@@ -85,6 +86,7 @@ public sealed class XaiverDmuOrderedBombObserver
                 if (truth is not bool actualTruth || e.Tick <= truthTick || bombs.ContainsKey(e.PartySlot) ||
                     bombs.Values.Any(b => b.Player == bombHolder))
                     return RejectAmbiguous();
+                lastGainTick = e.Tick;
                 bombs[e.PartySlot] = new(e.Actor, e.StatusToken, e.Sequence, e.Expiry, actualTruth);
                 return true;
             case XaiverDmuOrderedObservation.PartyBombLost:
@@ -106,6 +108,9 @@ public sealed class XaiverDmuOrderedBombObserver
     public XaiverDmuBombReceipt Read(long now)
     {
         if (!active || invalid || now < previousTick) return default;
+        // Don't expose a gain until the tick has closed; a following truth
+        // in the same sampled frame would make its assignment ambiguous.
+        if (now <= lastGainTick) return new(0, 0, null, 0, false, resolved);
         // The four earliest outstanding 5546 rows, including an expired row
         // lacking a verified loss; do not advance from local clock alone.
         var firstWave = bombs.Values.OrderBy(b => b.Expiry).Take(4).ToArray();
