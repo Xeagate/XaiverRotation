@@ -24,8 +24,9 @@ internal static class XaiverTimelineJobControls
 
     internal static void DrawOptionGrid(uint job, bool batch, Func<string, bool?> read, Action<string, bool?> write)
     {
-        var columns = batch ? Math.Clamp((int)(ImGui.GetContentRegionAvail().X /
-            MathF.Max(1, ImGui.GetFontSize() * 8.5f)), 1, XaiverJobCombatControls.Columns) : 1;
+        var maximumColumns = batch ? XaiverJobCombatControls.Columns : 1;
+        var columns = Math.Clamp((int)(ImGui.GetContentRegionAvail().X /
+            MathF.Max(1, ImGui.GetFontSize() * 8.5f)), 1, maximumColumns);
         if (!ImGui.BeginTable("##TimelineJobOptionGrid", columns,
                 ImGuiTableFlags.SizingStretchSame)) return;
         try
