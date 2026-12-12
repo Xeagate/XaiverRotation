@@ -111,7 +111,7 @@ internal sealed class ActionTimelineWindow : Window
                 ImGui.TextWrapped("騎士 ST 自動減傷已啟用，請保持面板開啟。");
             if (playback.IsAutoHintEnabled)
                 ImGui.TextWrapped("僅提示，不會施放技能。");
-            if (playback.IsArmed || !playback.IsAutoFollowEnabled)
+            if (playback.IsArmed || (!playback.IsAutoFollowEnabled && playback.Status != "已載入，尚未啟動。"))
                 DrawCueText(playback.Status);
             if (current.ExecutesOpener && Plugin.TimelineExecutor.Status.Length != 0)
                 DrawCueText(Plugin.TimelineExecutor.Status);
