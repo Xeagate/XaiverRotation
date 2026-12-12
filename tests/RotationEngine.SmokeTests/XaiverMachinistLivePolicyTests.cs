@@ -6,6 +6,26 @@ internal static class XaiverMachinistLivePolicyTests
 {
     public static void Run()
     {
+        // Same shape as the missed transition: 90 now; the refill reaches 100
+        // only after the usual two-GCD cutoff, but still leaves a legal weave.
+        var transition = new XaiverQueenSchedule();
+        transition.ObserveWildfire(1_000, 120, true);
+        var transitionWindow = XaiverBurstWindow.Forecast(59, 0);
+        var transitionInput = new XaiverBatteryInputs(59, 2.5f, 0, 15, null, null, false, 0, true, 0, 90, 0);
+        var lateRefill = XaiverBatteryPlanner.Forecast(transitionInput);
+        if (lateRefill.CanRebuild || lateRefill.RebuildBeforeBurstWeave != 100 ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(transition, transitionWindow, 90, lateRefill))
+            throw new Exception("Late refill must not manufacture an unconfirmed opener.");
+        transition.ConfirmQueenSpend(XaiverBurstPhase.Active, opening60: true);
+        if (!XaiverBatteryPlanner.AllowsObservedQueenSchedule(transition, transitionWindow, 90, lateRefill) ||
+            XaiverBatteryPlanner.CanUseFirstTransitionQueen(transition, transitionWindow, 80, lateRefill) ||
+            XaiverBatteryPlanner.CanUseFirstTransitionQueen(transition, transitionWindow, 90,
+                XaiverBatteryPlanner.Forecast(transitionInput with { NextBurstSeconds = 55.5f })))
+            throw new Exception("Only a confirmed first 90 Battery Queen with room to refill and weave may use the late path.");
+        transition.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        if (XaiverBatteryPlanner.CanUseFirstTransitionQueen(transition, transitionWindow, 90, lateRefill))
+            throw new Exception("Do not repeat the first transition Queen.");
+
         static bool Prepare(long? remaining, int level = 100, bool area = false, bool fighting = false,
             bool accepted = false, bool hasBuff = false) =>
             XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(remaining, level, area, fighting, accepted, hasBuff);
