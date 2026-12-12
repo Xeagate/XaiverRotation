@@ -19,7 +19,7 @@ internal sealed class UpdateNotesWindow : Window
     private bool bannerFailureReported;
 
     public UpdateNotesWindow(Configuration configuration, bool firstInstall)
-        : base("XaiverRotation｜版本更新###XaiverUpdateNotes", ImGuiWindowFlags.NoCollapse)
+        : base("版本更新###XaiverUpdateNotes", ImGuiWindowFlags.NoCollapse)
     {
         this.configuration = configuration;
         this.firstInstall = firstInstall;
@@ -70,52 +70,42 @@ internal sealed class UpdateNotesWindow : Window
 
     public override void Draw()
     {
-        var width = ImGui.GetContentRegionAvail().X;
+        // This window is drawn inside Plugin.DrawWindowsCore's Traditional
+        // Chinese font scope. Keep the same face for headings and body.
+        var entry = Array.Find(notes, item => item.Version == version);
+        DrawWrapped(entry?.Title ?? "版本更新");
+        ImGui.TextDisabled(string.IsNullOrWhiteSpace(entry?.Date) ? $"版本 {version}" : $"版本 {version}   {entry.Date}");
+        ImGui.Separator();
+
+        var footerReserve = ImGui.GetFrameHeightWithSpacing() + 2 * ImGui.GetStyle().ItemSpacing.Y;
         try
         {
-            if (!bannerFailureReported && width > 0 && Plugin.Textures.GetFromManifestResource(typeof(UpdateNotesWindow).Assembly, BannerResource)
-                .TryGetWrap(out var banner, out _))
-                ImGui.Image(banner.Handle, new Vector2(width, width * 292f / 964f));
-            else
-                ImGui.TextUnformatted("XaiverRotation｜版本更新公告");
-        }
-        catch (Exception ex)
-        {
-            if (!bannerFailureReported)
+            if (XaiverWindowSurface.BeginRegion("XaiverUpdateNotesBody", new Vector2(0, -footerReserve), false, 0.34f))
             {
-                Plugin.Log.Warning($"更新公告橫幅無法顯示：{ex.Message}");
-                bannerFailureReported = true;
+                DrawBanner();
+                if (entry is null)
+                    DrawWrapped("插件已更新，本版未附詳細說明。");
+                else
+                {
+                    DrawSection("修正", entry.Fixes);
+                    DrawSection("變更", entry.Changes);
+                    DrawSection("驗證狀態", entry.Testing);
+                }
             }
-            ImGui.TextUnformatted("XaiverRotation｜版本更新公告");
         }
+        finally { ImGui.EndChild(); }
 
-        ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextUnformatted($"本次更新  ·  v{version}");
-        var entry = Array.Find(notes, item => item.Version == version);
-        if (entry is null)
-        {
-            ImGui.TextWrapped("插件已更新。本版未附詳細更新說明。");
-        }
-        else
-        {
-            ImGui.TextWrapped($"{entry.Title}｜{entry.Date}");
-            DrawSection("修正", entry.Fixes);
-            DrawSection("變更", entry.Changes);
-            DrawSection("驗證狀態", entry.Testing);
-        }
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        const float buttonWidth = 118;
         var remaining = ImGui.GetContentRegionAvail().X;
+        var buttonWidth = MathF.Min(MathF.Max(1, remaining),
+            MathF.Max(118, ImGui.CalcTextSize("知道了").X + 2 * ImGui.GetStyle().FramePadding.X));
         if (remaining > buttonWidth)
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + remaining - buttonWidth);
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(.55f, .16f, .26f, 1f));
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(.67f, .20f, .31f, 1f));
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(.45f, .12f, .20f, 1f));
         bool accepted;
-        try { accepted = ImGui.Button("知道了", new Vector2(buttonWidth, 32)); }
+        try { accepted = ImGui.Button("知道了", new Vector2(buttonWidth, 0)); }
         finally { ImGui.PopStyleColor(3); }
         if (accepted)
         {
@@ -124,12 +114,42 @@ internal sealed class UpdateNotesWindow : Window
         }
     }
 
-    private static void DrawSection(string heading, string[] items)
+    private void DrawBanner()
     {
-        if (items.Length == 0) return;
+        if (bannerFailureReported) return;
+        try
+        {
+            const float aspect = 964f / 292f;
+            var width = MathF.Min(ImGui.GetContentRegionAvail().X, 118f * aspect);
+            if (width > 0 && Plugin.Textures.GetFromManifestResource(typeof(UpdateNotesWindow).Assembly, BannerResource)
+                .TryGetWrap(out var banner, out _))
+            {
+                ImGui.Image(banner.Handle, new Vector2(width, width / aspect));
+                ImGui.Spacing();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning($"更新公告橫幅無法顯示：{ex.Message}");
+            bannerFailureReported = true;
+        }
+    }
+
+    private static void DrawWrapped(string text)
+    {
+        ImGui.PushTextWrapPos(0f);
+        try { ImGui.TextUnformatted(text); }
+        finally { ImGui.PopTextWrapPos(); }
+    }
+
+    private static void DrawSection(string heading, string[]? items)
+    {
+        if (items is not { Length: > 0 }) return;
         ImGui.TextUnformatted(heading);
+        ImGui.Separator();
         foreach (var item in items)
-            ImGui.TextWrapped($"• {item}");
+            if (!string.IsNullOrWhiteSpace(item))
+                DrawWrapped($"- {item}");
         ImGui.Spacing();
     }
 
