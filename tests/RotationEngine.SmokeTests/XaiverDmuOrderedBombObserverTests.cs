@@ -11,6 +11,15 @@ internal static class XaiverDmuOrderedBombObserverTests
     internal static void Run()
     {
         var live = Open(true);
+        var opening = E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884);
+        Check(!live.ObserveDmuOrderedEvent(opening with { Provenance = XaiverDmuEvidenceProvenance.Unknown }) &&
+            !live.ObserveDmuOrderedEvent(opening with { Provenance = XaiverDmuEvidenceProvenance.ClientStatusSnapshot }) &&
+            !live.ObserveDmuOrderedEvent(opening with { Provenance = XaiverDmuEvidenceProvenance.BossModAdvisory }),
+            "Hints and arbitrary snapshots cannot present themselves as ordered native events.");
+        var raw = E(PartyBombGained, 880, 2100, Local, 0, 5546, slot: 0, token: 3, expiry: 2105);
+        Check(!live.ObserveDmuOrderedEvent(raw with { Provenance = XaiverDmuEvidenceProvenance.ClientStatusSnapshot }) &&
+            !live.ObserveDmuOrderedEvent(raw with { Provenance = XaiverDmuEvidenceProvenance.BossModAdvisory }),
+            "Untrusted evidence neither suppresses nor consumes sequence of future valid observations.");
         Check(live.ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)) &&
             !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 2, 120, 401, 0x4C33, 2056, 0x462)) &&
             live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 3, 130, 400, 0x4C36, 2056, 0x462)),
@@ -33,7 +42,10 @@ internal static class XaiverDmuOrderedBombObserverTests
             new XaiverDmuControlIntent(XaiverDmuControl.SelectSelf, true, Target: Local),
             "Real imported/playback route yields Stay suppression, not from caller-injected Bomb.");
         live.UpdateDmuStaySuppression(ownScope, 2200);
-        Check(live.DmuStaySuppressesXaiver && live.EvaluateObservedDmuControl(F(2200, Local), []).PauseAutomaticActions &&
+        var hintedLoss = E(PartyBombLost, 880, 2201, Local, 0, 5546, slot: 0, token: 3)
+            with { Provenance = XaiverDmuEvidenceProvenance.BossModAdvisory };
+        Check(!live.ObserveDmuOrderedEvent(hintedLoss) && live.DmuStaySuppressesXaiver &&
+            live.EvaluateObservedDmuControl(F(2200, Local), []).PauseAutomaticActions &&
             !live.ObserveDmuOrderedEvent(E(PartyBombLost, 14, 2201, Local, 0, 5546, slot: 0, token: 4)),
             "Expiry alone and a mismatched local status loss cannot resume.");
         Check(live.ObserveDmuOrderedEvent(E(PartyBombLost, 15, 2202, Local, 0, 5546, slot: 0, token: 3)) &&
@@ -69,13 +81,21 @@ internal static class XaiverDmuOrderedBombObserverTests
         live.Stop();
         Check(!live.ObserveDmuOrderedEvent(E(PartyBombLost, 14, 2200, Local, 0, 5546, slot: 0, token: 3)),
             "No stale event after pull stop.");
+        live = Open(true);
+        Check(live.ObserveDmuOrderedEvent(opening) &&
+            !live.ObserveDmuOrderedEvent(E(PartyBombGained, 2, 120, Local, 0, 5546, slot: 0, token: 3, expiry: 2100)) &&
+            !live.ObserveDmuOrderedEvent(E(NeoExdeathTruthGained, 3, 120, 400, 0x4C36, 2056, 0x462)),
+            "Reversed same-frame polling order also cannot be treated as authoritative.");
+        live.UpdateDmuStaySuppression(ownScope, 1000);
+        Check(!live.DmuStaySuppressesXaiver, "Ambiguous snapshots do not activate any runtime sender pause.");
         Check(!Open(false).ObserveDmuOrderedEvent(E(P4GrandCrossComponentEntered, 1, 110, Boss, 0x482B, 49884)),
             "Author field alone cannot enable an unpermitted runtime.");
     }
 
     private static XaiverDmuOrderedEvent E(XaiverDmuOrderedObservation kind, long seq, long tick,
         ulong actor, uint oid, uint row, uint param = 0, int slot = -1, long token = 0, long expiry = 0) =>
-        new(kind, seq, tick, Zone, Local, actor, oid, row, param, slot, token, expiry);
+        new(kind, seq, tick, Zone, Local, actor, oid, row, param, slot, token, expiry,
+            XaiverDmuEvidenceProvenance.VerifiedNativeOrdered); // Synthetic fixture asserts this provenance; no game capture.
     private static XaiverDmuMechanicFrame F(long tick, ulong target = Boss) =>
         new(Zone, Local, false, false, tick, target, true, default, 0, 0, false);
     private static XaiverTimelinePlayback Open(bool permitted)
