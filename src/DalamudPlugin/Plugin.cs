@@ -404,6 +404,12 @@ public sealed class Plugin : IDalamudPlugin
         TimelinePlayback.ResetForNewSession();
         var savedConfiguration = PluginInterface.GetPluginConfig() as Configuration;
         Configuration = savedConfiguration ?? new Configuration();
+        // Retire any saved built-in grant when moving to file-only mitigation.
+        if (Configuration.SavedUcobStConsent != default)
+        {
+            Configuration.SavedUcobStConsent = default;
+            Configuration.Save();
+        }
         Configuration.MigrateBardSongDefaults();
         Configuration.MergeLegacy120Switches();
         skillConfiguration = Configuration;
@@ -864,7 +870,6 @@ public sealed class Plugin : IDalamudPlugin
             Timeline.ObserveCombat(0, 0, false, 0);
         try
         {
-            actionTimeline.TryRestoreBundledUcob();
             XaiverTimelineObservation.Update(TimelinePlayback, now, isPlayerDead: isLocalPlayerDead);
             if (TimelineExecutor.RetryPending)
             {
@@ -880,13 +885,12 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error(ex, "Xaiver timeline observation stopped.");
         }
         bossModObservationAllowed = !dutyDone && !wiped;
-        var scopedPanelOrConsent = actionTimeline.IsBundledUcobLoaded
-            ? actionTimeline.HasSavedBundledConsent : actionTimeline.IsOpen;
-        if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOrConsent))
-            TimelinePlayback.Stop("練習中或非內建軸面板已關閉：這場已停止減傷。");
+        var scopedPanelOpen = actionTimeline.IsOpen;
+        if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOpen))
+            TimelinePlayback.Stop("練習中或時間軸面板已關閉：這場已停止減傷。");
         if (!autoRotation.IsEnabled)
         {
-            if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOrConsent && !IsTraining)
+            if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOpen && !IsTraining)
             {
                 // Separately authorized defense only; never turn on the rotation,
                 // choose a target, reopen a window, or invoke the offensive sender.
@@ -1209,7 +1213,6 @@ public sealed class Plugin : IDalamudPlugin
                 StartRotation(automatic: true);
                 break;
             case "stop":
-                actionTimeline.CancelBundledUcobConsent(stopPlayback: false);
                 if (TimelinePlayback.IsAutoFollowEnabled)
                     TimelinePlayback.Stop("已手動停止時間軸自動跟隨。");
                 autoRotation.Stop();
