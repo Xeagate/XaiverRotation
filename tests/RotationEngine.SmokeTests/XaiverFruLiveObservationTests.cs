@@ -29,8 +29,13 @@ public static class XaiverFruLiveObservationTests
         session.Observe(context, true, 2000);
         session.ObserveFruRaid([new(200, p2, true, false, 40224, 999)], false);
         session.Observe(context, false, 2100);
+        session.ObserveFruRaid([new(302, ice, false, false), new(300, ice, false, false)], false);
+        session.ObserveFruRaid([new(302, ice, false, true), new(400, p3, true, false)], false);
+        if (session.Recent.Any(c => c.Label.Contains("P3｜")))
+            throw new Exception("FRU ambiguous Ice Veil sample must not pick a terminal identity by order.");
         session.ObserveFruRaid([new(300, ice, false, false)], false);
         session.Observe(context, false, 2200);
+        session.ObserveFruRaid([new(301, ice, false, false)], false);
         session.ObserveFruRaid([new(301, ice, false, true), new(400, p3, true, false)], false);
         if (!session.InProgress || session.Recent.Any(c => c.Label.Contains("P3｜")))
             throw new Exception("FRU requires positive same-instance ice death.");

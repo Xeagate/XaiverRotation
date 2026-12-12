@@ -1,7 +1,8 @@
 namespace XaiverRotation.Engine;
 
 /// <summary>Current-pull snapshots from the object table. No lookup of selected target or synthesis of hit events.</summary>
-public readonly record struct XaiverTopActor(ulong Instance, uint Oid, bool Targetable, uint CastAction = 0, long CastOnset = -1);
+public readonly record struct XaiverTopActor(ulong Instance, uint Oid, bool Targetable, uint CastAction = 0, long CastOnset = -1,
+    bool Dead = false);
 
 public sealed class XaiverTopLiveObservation
 {
@@ -53,14 +54,14 @@ public sealed class XaiverTopLiveObservation
         // in the first Helper-pass sample from being treated as a later transition.
         foreach (var actor in actors)
         {
-            if (actor.Oid is not (XaiverTopRaidPreview.OmegaP3 or XaiverTopRaidPreview.OmegaP5 or XaiverTopRaidPreview.AlphaOmega))
+            if (actor.Dead || actor.Oid is not (XaiverTopRaidPreview.OmegaP3 or XaiverTopRaidPreview.OmegaP5 or XaiverTopRaidPreview.AlphaOmega))
                 continue;
             if (tracker.Observe(new(pull, ++sequence, XaiverTopEventKind.Targetability,
                 actor.Instance, actor.Oid, Targetable: actor.Targetable)) is { } hint)
                 yield return hint;
         }
 
-        foreach (var actor in actors.Where(a => a.Instance != 0 && a.CastOnset >= 0 && a.CastOnset <= elapsed &&
+        foreach (var actor in actors.Where(a => !a.Dead && a.Instance != 0 && a.CastOnset >= 0 && a.CastOnset <= elapsed &&
             WatchesCast(a.Oid, a.CastAction)).OrderBy(a => a.CastOnset))
         {
             var key = (actor.Instance, actor.CastAction);
