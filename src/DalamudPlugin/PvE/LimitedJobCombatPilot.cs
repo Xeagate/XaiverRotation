@@ -24,8 +24,9 @@ internal sealed class LimitedJobCombatPilot
     internal bool TryArm(bool summon = false)
     {
         Stop();
-        if (!CanRun() || !XaiverPveTarget.TryObserve(out var current, out _, out var target) ||
-            Plugin.TargetManager.Target?.GameObjectId != target?.GameObjectId ||
+        if (!CanRun() || !XaiverPveTarget.TryObserve(out var current, out var actor, out var target) ||
+            actor is null || target is null || !XaiverTargetSelector.CanContinueAuto(actor, target) ||
+            Plugin.TargetManager.Target?.GameObjectId != target.GameObjectId ||
             XaiverLimitedJobs.Find(current.Job) is null || (summon && current.Job != XaiverLimitedJobs.BeastmasterRow) ||
             !XaiverLimitedJobPilot.AllowsTerritory(current.Territory)) return false;
         run = current;
@@ -47,7 +48,7 @@ internal sealed class LimitedJobCombatPilot
     {
         if (!IsArmed) return;
         if (!CanRun() || !XaiverPveTarget.TryObserve(out var current, out var actor, out var target) ||
-            current != run || actor is null || target is null ||
+            current != run || actor is null || target is null || !XaiverTargetSelector.CanContinueAuto(actor, target) ||
             Plugin.TargetManager.Target?.GameObjectId != run.Target)
         {
             Stop();
