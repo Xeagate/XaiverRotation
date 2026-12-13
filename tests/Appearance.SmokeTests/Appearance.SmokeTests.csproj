@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/DalamudPlugin/XaiverFloatingRunLight.cs" Link="XaiverFloatingRunLight.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverFloatingCrest.cs" Link="XaiverFloatingCrest.cs" />
     <Compile Include="../../src/DalamudPlugin/AppearanceCatalog.cs" Link="AppearanceCatalog.cs" />
     <Compile Include="../../src/DalamudPlugin/UiZhTw.cs" Link="UiZhTw.cs" />

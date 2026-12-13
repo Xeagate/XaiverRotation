@@ -153,3 +153,27 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("XaiverFloatingTargetStatus.Next(priority, configuration.TargetOptionsFor(job))", header)
         self.assertIn("rotation.TrySetAutoTargetPriority(job, next)", header)
         self.assertNotIn("TargetManager.Target", header)
+
+    def test_operating_indicator_and_manual_accent_do_not_add_widgets(self):
+        src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
+        run = src.split("private void DrawRunIndicator(", 1)[1].split("private void DrawCompactRow(", 1)[0]
+        self.assertIn("OpenWindowChromeClip(draw)", run)
+        self.assertIn("var enabled = rotation.IsEnabled;", run)
+        self.assertIn("XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize()", run)
+        self.assertIn("draw.PathStroke(enabled ? green : gray", run)
+        self.assertNotIn("Button(", run)
+        self.assertIn("DrawRunIndicator(compactLamp, layout.Scale)", src)
+        self.assertIn("DrawRunIndicator(lamp, layout.Scale)", src)
+        self.assertIn("lamp = fit.Lamp", src)
+        modes = src.split("private void DrawModes(", 1)[1].split("private void DrawAutoTargetChoices(", 1)[0]
+        self.assertIn("manualMin = ImGui.GetItemRectMin()", modes)
+        self.assertIn("manualMax = ImGui.GetItemRectMax()", modes)
+        self.assertLess(modes.index("if (selected == XaiverFloatingMode.Manual)"), modes.index("XaiverFloatingRunLight.ManualBar("))
+        self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)
+
+    def test_update_note_bullet_cannot_wrap_away_from_first_line(self):
+        src = (Path(__file__).parents[2] / "src/DalamudPlugin/UpdateNotesWindow.cs").read_text()
+        section = src.split("private static void DrawSection(", 1)[1]
+        self.assertLess(section.index('ImGui.TextUnformatted("•")'), section.index("ImGui.SameLine("))
+        self.assertLess(section.index("ImGui.SameLine("), section.index("ImGui.TextWrapped(item)"))
+        self.assertNotIn('ImGui.TextWrapped($"• ', section)

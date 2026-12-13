@@ -68,6 +68,29 @@ public static class XaiverLimitedJobResources
         return state.Boosted ? 0 : XaiverLimitedJobPilot.BlueMage(equipped, false, ready);
     }
 
+    // Lucid Dreaming is a separately learned caster role action (ClassJobCategory 120), not a
+    // Blue Magic spellbook slot. The native host still validates its exact role row and readiness.
+    public const uint LucidDreaming = 7562, LucidDreamingStatus = 1204;
+    public const uint LucidCasterCategory = 120;
+    public static uint BlueCommonGcd(ReadOnlySpan<uint> equipped)
+    {
+        if (equipped.Length != XaiverLimitedJobPilot.BlueMageSlotCount) return 0;
+        if (equipped.Contains(XaiverLimitedJobPilot.SonicBoom)) return XaiverLimitedJobPilot.SonicBoom;
+        if (equipped.Contains(XaiverLimitedJobPilot.WaterCannon)) return XaiverLimitedJobPilot.WaterCannon;
+        return equipped.Contains(SongOfTorment) ? SongOfTorment : 0;
+    }
+
+    public static uint BlueRecovery(ReadOnlySpan<uint> equipped, BlueState state, int level,
+        uint currentMp, uint maxMp, bool lucidActive, bool safeWindow, Func<uint, bool> ready)
+    {
+        if (!safeWindow || lucidActive || state.Waning || state.Shelled || state.WaxingSeconds != 0 ||
+            state.Role is not (Mimic.Unset or Mimic.Tank or Mimic.Damage or Mimic.Healer) || level is < 14 or > 80 ||
+            maxMp is 0 or > 10_000 || currentMp > maxMp || (ulong)currentMp * 5 > (ulong)maxMp * 3 ||
+            BlueCommonGcd(equipped) == 0)
+            return 0;
+        return ready(LucidDreaming) ? LucidDreaming : 0;
+    }
+
     public const uint AvalancheAxe = 44884, MistralAxe = 44887, SpinningAxe = 44888, GaleAxe = 44889;
     public const uint RallyingCheer = 44904, Rally = 44905, Trick = 47093;
     public const uint VolantHeart = 4595, RampantHeart = 4596, DurantHeart = 4597, EldritchHeart = 4598;
@@ -90,7 +113,7 @@ public static class XaiverLimitedJobResources
         if (!Valid(state) || level is < 1 or > 50) return 0;
         // Current level 50 full-TP replacements are all AoE (two also move). This
         // single-target mode intentionally leaves those button changes to the player.
-        if (state.PlayerTp >= Spend && (level < 50 || state.PlayerTp < Cap) && state.Battlehorn > 0)
+        if (CanSpendPilotPlayerTp(level, state.PlayerTp) && state.Battlehorn > 0)
         {
             (uint row, int unlock) = state.Heart switch
             {
@@ -109,16 +132,21 @@ public static class XaiverLimitedJobResources
     {
         if (!safeWindow || !Valid(state) || level is < 1 or > 50 || state.Battlehorn == 0) return 0;
         if (level >= 8 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Heart == Affinity.None &&
-            state.PlayerTp >= Spend && (level < 50 || state.PlayerTp < Cap) &&
+            CanSpendPilotPlayerTp(level, state.PlayerTp) &&
             state.FamiliarTp >= Spend && ready(Trick)) return Trick;
         // Rally consumes Mastered Instinct; Cheer consumes Natural Instinct. Only
         // spend when it crosses the 100-point threshold with zero predicted overflow.
-        if (level >= 28 && state.Mastered > 0 &&
-            CrossesThreshold(state.PlayerTp, 40 + 70 * state.Mastered) && ready(Rally)) return Rally;
+        var rallyGain = 40 + 70 * state.Mastered;
+        if (level >= 28 && state.Mastered > 0 && CrossesThreshold(state.PlayerTp, rallyGain) &&
+            CanSpendPilotPlayerTp(level, state.PlayerTp + rallyGain) && ready(Rally)) return Rally;
         if (level >= 40 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Natural > 0 &&
             CrossesThreshold(state.FamiliarTp, 30 + 70 * state.Natural) && ready(RallyingCheer)) return RallyingCheer;
         return 0;
     }
+
+    // At the capped level, 250 TP morphs into actions that this single-target pilot does not own.
+    private static bool CanSpendPilotPlayerTp(int level, int playerTp) =>
+        playerTp >= Spend && (level < 50 || playerTp < Cap);
 
     public static bool CrossesThreshold(int observedTp, int gain) =>
         observedTp is >= 0 and < Spend && gain is >= 0 and <= Cap &&

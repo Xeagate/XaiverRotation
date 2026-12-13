@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using XaiverRotation.Engine;
 using Xaiver.Dalamud;
@@ -310,3 +311,84 @@ foreach (var modeForCrest in new[] { XaiverFloatingMode.Off, XaiverFloatingMode.
     }
 }
 Console.WriteLine("PASS: floating crest coverage, day/night variants, control clearance, and clipped panels.");
+
+CheckFloatingRunLight();
+Console.WriteLine("PASS: rounded floating run path continuity, idle light, title clearance and manual underline.");
+
+static void CheckFloatingRunLight()
+{
+    if (XaiverFloatingRunLight.Pulse(false, 1.05) != 0 ||
+        XaiverFloatingRunLight.Pulse(true, 1.05) < .99f ||
+        XaiverFloatingRunLight.Pulse(true, 0) > .01f ||
+        XaiverFloatingRunLight.IdlePeriod <= XaiverFloatingRunLight.ActivePeriod)
+        throw new InvalidOperationException("Only active indicators should breathe. Stopped flow should slow down.");
+
+    var points = new Vector2[XaiverFloatingRunLight.Samples];
+    foreach (var compact in new[] { true, false })
+    foreach (var scale in new[] { .5f, 1f, 1.5f, 3f })
+    {
+        var padding = 8 * scale;
+        var layout = XaiverFloatingLayout.Measure(compact, scale, padding, padding, 32, 36, 32);
+        foreach (var size in new[] { layout.Minimum, layout.Maximum })
+        {
+            var available = size.X - 2 * padding;
+            if (compact)
+            {
+                var lamp = XaiverFloatingRunLight.CompactLamp(Vector2.Zero, layout);
+                if (lamp.X + 5.2f * scale > layout.CompactIconWidth + layout.Gap || lamp.Y < 5.2f * scale)
+                    throw new InvalidOperationException("Compact lamp must not overlap the mode rail.");
+            }
+            else
+            {
+                foreach (var width in new[] { 80f, 340f })
+                {
+                    var brand = layout.ExpandedHeader(available, width).BrandWidth;
+                    var text = brand - layout.ExpandedTextOffset - layout.ExpandedTextEndPadding;
+                    var start = new Vector2(layout.ExpandedTextOffset, 16);
+                    var fit = XaiverFloatingRunLight.Title(start, width, text, 1, scale);
+                    if (fit.FontScale <= 0 || fit.Lamp.X + 5.2f * scale > brand || fit.Lamp.Y != start.Y ||
+                        fit.Lamp.X - 5.2f * scale <= start.X + width * fit.FontScale)
+                        throw new InvalidOperationException("Title lamp must clear both the label and commands.");
+                }
+            }
+            var rail = compact ? layout.AvailableCompactRailWidth(available) : available;
+            var cell = new Vector2((rail - 2 * layout.ModeRailInset) / 3, layout.RailHeight);
+            var (from, to) = XaiverFloatingRunLight.ManualBar(Vector2.Zero, cell, scale);
+            if (from.X <= 0 || to.X >= cell.X || from.Y - 1.8f * scale <= cell.Y - 6 * scale ||
+                to.Y + 1.8f * scale >= cell.Y)
+                throw new InvalidOperationException("Manual bar must be below the label and inside the button.");
+
+            foreach (var on in new[] { true, false })
+            {
+                var period = on ? XaiverFloatingRunLight.ActivePeriod : XaiverFloatingRunLight.IdlePeriod;
+                var sides = 0;
+                var first = Vector2.Zero;
+                var previous = Vector2.Zero;
+                for (var frame = 0; frame <= 256; frame++)
+                {
+                    var stroke = XaiverFloatingRunLight.Trace(points, size, scale, on, period * frame / 256);
+                    if (stroke <= 0) throw new InvalidOperationException("Missing edge segment.");
+                    for (var i = 0; i < points.Length; i++)
+                    {
+                        var q = points[i];
+                        var edge = Vector2.Min(q, size - q);
+                        if (!float.IsFinite(q.X + q.Y) || Math.Min(edge.X, edge.Y) < stroke * .5f ||
+                            i > 0 && Vector2.Distance(q, points[i - 1]) > 3.7f * scale)
+                            throw new InvalidOperationException("Runner cut across the window, broke or reached the clip.");
+                    }
+                    var head = points[^1];
+                    if (head.X < 3 * scale) sides |= 1;
+                    if (head.Y < 3 * scale) sides |= 2;
+                    if (head.X > size.X - 3 * scale) sides |= 4;
+                    if (head.Y > size.Y - 3 * scale) sides |= 8;
+                    if (frame == 0) first = head;
+                    else if (Vector2.Distance(head, previous) > 7 * scale)
+                        throw new InvalidOperationException("Runner jumped instead of following the rim.");
+                    previous = head;
+                }
+                if (sides != 15 || Vector2.Distance(first, previous) > .01f)
+                    throw new InvalidOperationException("The runner must travel all four sides and wrap smoothly.");
+            }
+        }
+    }
+}

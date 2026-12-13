@@ -58,6 +58,26 @@ internal static class XaiverLimitedJobResourceTests
         Eq(SharpenedKnife, BlueMage(spells, manualWaxing with { TargetStunned = true }, Ready));
         Eq(0, BlueMage(spells, manualWaxing with { Waning = true, TargetStunned = true }, Ready));
 
+        Eq(XaiverLimitedJobPilot.WaterCannon, BlueCommonGcd(spells));
+        Eq(0, BlueCommonGcd(spells.AsSpan(0, 23)));
+        Eq(LucidDreaming, BlueRecovery(spells, blue, 14, 6000, 10000, false, true, Ready));
+        Eq(LucidDreaming, BlueRecovery(spells, blue with { Role = Mimic.Healer }, 80, 0, 10000, false, true, Ready));
+        Eq(LucidDreaming, BlueRecovery(spells, blue with { Role = Mimic.Tank, Guard = true }, 80, 4800, 8000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 14, 6001, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 13, 5000, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 81, 5000, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 14, 0, 0, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 14, 0, 10001, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 14, 10001, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 14, 5000, 10000, true, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 14, 5000, 10000, false, false, Ready));
+        Eq(0, BlueRecovery(spells, blue with { Shelled = true }, 14, 5000, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue with { WaxingSeconds = 0.01f }, 14, 5000, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue with { Waning = true }, 14, 5000, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue with { Role = Mimic.Conflicting }, 14, 5000, 10000, false, true, Ready));
+        Eq(0, BlueRecovery(spells, blue, 14, 5000, 10000, false, true, _ => false));
+        Eq(0, BlueRecovery(new uint[24], blue, 14, 5000, 10000, false, true, Ready));
+
         var beast = new BeastState(100, 100, 1, 7, 0, 0, Affinity.Volant);
         Eq(AvalancheAxe, BeastGcd(beast, 50, 0, 0, Ready));
         Eq(MistralAxe, BeastGcd(beast with { Heart = Affinity.Rampant }, 50, 0, 0, Ready));
@@ -84,6 +104,13 @@ internal static class XaiverLimitedJobResourceTests
         Eq(Rally, BeastWeave(beast with { PlayerTp = 0, Mastered = 1 }, 28, true, true, Ready));
         Eq(0, BeastWeave(beast with { PlayerTp = 1, Mastered = 3 }, 28, true, true, Ready));
         Eq(Rally, BeastWeave(beast with { PlayerTp = 49, Mastered = 2 }, 28, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PlayerTp = 0, Mastered = 3 }, 50, true, true,
+            row => row == Rally ? throw new Exception("Capped Rally must not reach native readiness.") : true));
+        Eq(Rally, BeastWeave(beast with { PlayerTp = 0, Mastered = 3 }, 49, true, true, Ready));
+        Eq(Rally, BeastWeave(beast with { PlayerTp = 69, Mastered = 2 }, 50, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PlayerTp = 70, Mastered = 2 }, 50, true, true, Ready));
+        Eq(RallyingCheer, BeastWeave(beast with { PlayerTp = 70, Mastered = 2, FamiliarTp = 0, Natural = 1 },
+            50, true, true, Ready));
         Eq(RallyingCheer, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 40, true, true, Ready));
         Eq(0, BeastWeave(beast with { FamiliarTp = 11, Natural = 3 }, 50, true, true, Ready));
         Eq(0, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 39, true, true, Ready));
