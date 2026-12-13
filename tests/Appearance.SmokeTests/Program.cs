@@ -313,7 +313,7 @@ foreach (var modeForCrest in new[] { XaiverFloatingMode.Off, XaiverFloatingMode.
 Console.WriteLine("PASS: floating crest coverage, day/night variants, control clearance, and clipped panels.");
 
 CheckFloatingRunLight();
-Console.WriteLine("PASS: rounded floating run path continuity, idle light, title clearance and manual underline.");
+Console.WriteLine("PASS: outer runner continuity, Manual red / Auto green / Off gray, title lamp, portrait rim and static glyph clearance.");
 
 static void CheckFloatingRunLight()
 {
@@ -335,6 +335,13 @@ static void CheckFloatingRunLight()
         XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Manual, 1).Opacity - dim < .6f)
         throw new InvalidOperationException("Expected pulsing Manual red, Auto green, and steady gray while stopped.");
 
+    foreach (var pulse in new[] { 0f, .5f, 1f })
+    {
+        if (XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Manual, pulse).Color != 0xFF4749FFu ||
+            XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Auto, pulse).Color != 0xFF74EE64u ||
+            XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Off, pulse).Color != 0x9DB1B1B1u)
+            throw new InvalidOperationException("Outer runner tint must follow the mode and not change with the title lamp's brightness.");
+    }
     var points = new Vector2[XaiverFloatingRunLight.Samples];
     foreach (var compact in new[] { true, false })
     foreach (var scale in new[] { .5f, 1f, 1.5f, 3f })
@@ -349,10 +356,24 @@ static void CheckFloatingRunLight()
                 var rail = layout.AvailableCompactRailWidth(available);
                 var cell = (rail - 2 * layout.ModeRailInset) / 3;
                 var used = layout.CompactIconWidth + rail + 2 * layout.ActionWidth + 3 * layout.Gap;
-                const float maxGlyphExtent = 8 + 5.6f / 2;
-                if (Math.Abs(available - used) > .01f || cell < 48 * scale ||
-                    maxGlyphExtent * scale >= layout.RailHeight / 2 - layout.ModeRailInset)
-                    throw new InvalidOperationException("Compact glyph outlines must fit with pull and lock present.");
+                var room = Math.Min(cell, layout.RailHeight) / 2 - layout.ModeRailInset;
+                var portrait = XaiverFloatingRunLight.PortraitHalfFrame(layout);
+                if (portrait <= layout.CompactArtworkSide / 2 || portrait >= layout.CompactIconWidth / 2 ||
+                    portrait > layout.HeaderHeight / 2 + layout.EdgeClearance - 2 * scale)
+                    throw new InvalidOperationException("Portrait rim must clear the controls and outer sweep.");
+                var arc = XaiverManualIcon.Arc;
+                if (Math.Abs(available - used) > .01f || cell < 48 * scale || arc.Length < 8 ||
+                    XaiverManualIcon.Outer.Length() * scale >= room || XaiverManualIcon.Tip.X <= 0 ||
+                    XaiverManualIcon.Inner.Y <= arc[^1].Y || XaiverManualIcon.Outer.Y >= arc[^1].Y ||
+                    Vector2.Distance(-arc[0], XaiverManualIcon.Tip) < XaiverManualIcon.Weight)
+                    throw new InvalidOperationException("Both manual arrows need visible heads and separation.");
+                for (var i = 0; i < arc.Length; i++)
+                {
+                    var r = arc[i].Length();
+                    if (r is < 7.3f or > 7.6f || (r + XaiverManualIcon.Weight / 2) * scale >= room ||
+                        i > 0 && Vector2.Distance(arc[i - 1], arc[i]) > 1.7f)
+                        throw new InvalidOperationException("Manual arrows must remain continuous circular arcs.");
+                }
             }
             else
             {

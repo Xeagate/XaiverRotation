@@ -26,6 +26,11 @@ internal static class XaiverFloatingRunLight
         return (fontScale, title + new Vector2(width * fontScale + 8 * scale, 0));
     }
 
+    // Borrow at most a third of the vertical clearance, without changing the hit area.
+    internal static float PortraitHalfFrame(XaiverFloatingLayout layout) =>
+        Math.Min(layout.CompactArtworkSide * .5f + 2 * layout.Scale,
+            Math.Min(layout.CompactIconWidth * .5f, layout.HeaderHeight * .5f + layout.EdgeClearance / 3));
+
     internal static (uint Color, float Opacity) Lamp(XaiverFloatingMode mode, float pulse) => mode switch
     {
         XaiverFloatingMode.Manual => (Red, .32f + .68f * pulse),
@@ -87,4 +92,21 @@ internal static class XaiverFloatingRunLight
         }
         return stroke;
     }
+}
+
+// The second arrow is the first rotated 180 degrees about the glyph centre.
+// Fixed screen-space samples keep the static icon independent of the animated frame.
+internal static class XaiverManualIcon
+{
+    internal const float Weight = 2.8f;
+    private static readonly Vector2[] ArcPoints =
+    [
+        new(-5.7f, 4.8f), new(-6.5f, 3.6f), new(-7.1f, 2.3f), new(-7.4f, .9f),
+        new(-7.45f, -.6f), new(-7.2f, -2f), new(-6.7f, -3.3f), new(-5.9f, -4.6f),
+        new(-4.9f, -5.6f), new(-3.7f, -6.45f), new(-2.3f, -7.05f), new(-1f, -7.35f),
+    ];
+    internal static ReadOnlySpan<Vector2> Arc => ArcPoints;
+    internal static readonly Vector2 Tip = new(3.5f, -7.5f);
+    internal static readonly Vector2 Outer = new(-1.65f, -10.8f);
+    internal static readonly Vector2 Inner = new(-1.65f, -4.2f);
 }
