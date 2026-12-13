@@ -38,6 +38,10 @@ Source: https://github.com/OverlayPlugin/cactbot/tree/82629dcfad4850e46f23bb3529
 Version: v0.37.5. Original timeline text is bundled unmodified; Xaiver derives separately labeled editable rehearsal segments and does not execute cactbot sync, loop or jump scripting.
 
 
+Separately, the Xaiver editor source-path catalog and offline O4S/Dancing Mad test fixtures use pinned raidboss revision 36b206c78a6615bbedfaa9e0b74be24e0d2a9175:
+https://github.com/OverlayPlugin/cactbot/tree/36b206c78a6615bbedfaa9e0b74be24e0d2a9175/ui/raidboss/data
+The catalog adapts repository path metadata. Neither TypeScript nor additional original timeline text from this revision is bundled with the plugin by this feature. The two unchanged original text files are kept with offline tests only.
+
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

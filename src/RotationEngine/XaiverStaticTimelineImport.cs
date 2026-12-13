@@ -12,11 +12,38 @@ public static class XaiverStaticTimelineImport
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     public static (XaiverTimelineDraft Draft, int Imported, int Skipped) Parse(string text)
+        => ParseCore(text, null);
+
+    public static (XaiverTimelineDraft Draft, int Imported, int Skipped) ParseCactbot(string text, string sourceKey)
+    {
+        var source = XaiverCactbotCatalog.Sources.FirstOrDefault(x => x.Key == sourceKey && x.HasTimeline)
+            ?? throw new FormatException("請選擇有 TXT 時間軸的 Cactbot 來源。");
+        return ParseCore(text, source);
+    }
+
+    private static (XaiverTimelineDraft Draft, int Imported, int Skipped) ParseCore(
+        string text, XaiverCactbotCatalog.Source? source)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > XaiverTimelinePlan.MaxJsonChars)
             throw new FormatException("請貼上不超過 100 萬字元的時間軸文字。");
         var rows = new List<(int AtMs, string Label)>();
         var skipped = 0;
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
+        if (source is not null)
+        {
+            // hideall applies irrespective of its position. If the syntax is ambiguous,
+            // fail rather than show an explicitly hidden row as a player cue.
+            using var directives = new StringReader(text.TrimStart('\uFEFF'));
+            while (directives.ReadLine() is { } row)
+            {
+                var line = row.Trim();
+                if (!line.StartsWith("hideall ", StringComparison.Ordinal) &&
+                    !line.StartsWith("hideall\t", StringComparison.Ordinal)) continue;
+                var match = line.Length <= 512 ? Line.Match("0 " + line[8..]) : Match.Empty;
+                if (!match.Success) throw new FormatException("無法辨識 Cactbot 的 hideall，請勿將這份來源當成固定提示。");
+                hidden.Add(match.Groups["label"].Value.Trim());
+            }
+        }
         using var input = new StringReader(text.TrimStart('\uFEFF'));
         while (input.ReadLine() is { } row)
         {
@@ -25,7 +52,8 @@ public static class XaiverStaticTimelineImport
             var m = line.Length <= 512 ? Line.Match(line) : Match.Empty;
             if (!m.Success || !double.TryParse(m.Groups["seconds"].Value, NumberStyles.AllowDecimalPoint,
                     CultureInfo.InvariantCulture, out var at) || at < 0 || at > 3599 ||
-                m.Groups["label"].Value.Trim() is not { Length: > 0 } name || name.Equals("--sync--", StringComparison.OrdinalIgnoreCase))
+                m.Groups["label"].Value.Trim() is not { Length: > 0 } name || name.Equals("--sync--", StringComparison.OrdinalIgnoreCase) ||
+                (source is not null && (name.StartsWith("--", StringComparison.Ordinal) || hidden.Contains(name))))
             { skipped++; continue; }
             if (rows.Count == 300)
                 throw new FormatException("一次最多匯入 300 筆固定時間提示，請先分割文字。");
@@ -46,6 +74,21 @@ public static class XaiverStaticTimelineImport
             ((JsonObject)((JsonArray)action["Actions"]!)[0]!)["Message"] = label;
             draft.AddEntry(start, label, action);
             ((JsonObject)entries[^1]!)["Offset"] = atMs / 1000d;
+        }
+        if (source is not null)
+        {
+            ((JsonObject)draft.Root["Meta"]!)["Name"] = $"Cactbot 靜態提示：{source.Key}";
+            draft.Root["xaiverCactbotSource"] = new JsonObject
+            {
+                ["kind"] = "static-subset-user-selected-source",
+                ["revision"] = XaiverCactbotCatalog.Revision,
+                ["sourceKey"] = source.Key,
+                ["timelineUrl"] = source.TimelineUrl,
+                ["triggerUrl"] = source.TriggerUrl,
+                ["importedRows"] = rows.Count,
+                ["skippedNonCommentRows"] = skipped,
+                ["scope"] = "literal-time-label-only; not encounter synchronization or triggers",
+            };
         }
         draft.Validate();
         return (draft, rows.Count, skipped);

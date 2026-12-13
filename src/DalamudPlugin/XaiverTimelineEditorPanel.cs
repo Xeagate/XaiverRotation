@@ -57,7 +57,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     private bool regionLines = true, showTechnical, resetRegionScroll = true, showInlineAnchors;
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
-    private string staticImport = "", staticImportStatus = "";
+    private string staticImport = "", staticImportStatus = "", cactbotSearch = "";
+    private XaiverCactbotCatalog.Source? cactbotSource;
     private static readonly string[] Tabs = ["基本設定", "預設時間軸", "絕對錨點校準", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
@@ -407,13 +408,42 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void DrawStaticImport()
     {
         ImGui.TextWrapped("僅擷取固定時間提示：秒數＋雙引號名稱。含同步、跳轉、持續時間、觸發器或其他指令的整行會略過，不會執行程式碼。");
+        ImGui.TextUnformatted($"Cactbot 來源目錄：{XaiverCactbotCatalog.Sources.Count} 筆來源組，不代表完整機制支援。");
+        ImGui.InputText("搜尋來源（版本／類型／檔名）", ref cactbotSearch, 160);
+        if (ImGui.BeginCombo("Cactbot 來源", cactbotSource?.Key ?? "無（一般純文字）"))
+        {
+            if (ImGui.Selectable("無（一般純文字）", cactbotSource is null)) cactbotSource = null;
+            var matches = XaiverCactbotCatalog.Sources.Where(x =>
+                x.Key.Contains(cactbotSearch.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+            foreach (var source in matches.Take(80))
+            {
+                var coverage = source.HasTimeline ? "有 TXT" : "無 TXT";
+                if (source.HasTriggers) coverage += "／TS 未支援";
+                if (ImGui.Selectable($"{source.Key}（{coverage}）", cactbotSource == source)) cactbotSource = source;
+            }
+            if (matches.Length > 80) ImGui.TextDisabled("只顯示前 80 筆，請輸入更精確的搜尋文字。");
+            if (matches.Length == 0) ImGui.TextDisabled("沒有符合的來源。");
+            ImGui.EndCombo();
+        }
+        if (cactbotSource is { } cactbot)
+        {
+            if (cactbot.TimelineUrl is { } txt && ImGui.Button("複製來源 TXT 連結")) ImGui.SetClipboardText(txt);
+            if (cactbot.TriggerUrl is { } ts)
+            {
+                if (cactbot.HasTimeline) ImGui.SameLine();
+                if (ImGui.Button("複製未支援的 TS 來源連結")) ImGui.SetClipboardText(ts);
+            }
+            ImGui.TextWrapped("請貼上來源中的 TXT，不要貼 TypeScript。草稿只記錄你選的來源，未驗證貼上的文字與來源相同，亦不保證副本實戰時間。");
+        }
         ImGui.InputTextMultiline("##XaiverStaticTimelineImport", ref staticImport, XaiverTimelinePlan.MaxJsonChars + 1,
             new Vector2(-1, Math.Max(160, ImGui.GetContentRegionAvail().Y - 80)));
         if (ImGui.Button("匯入並取代目前草稿"))
         {
             try
             {
-                var result = XaiverStaticTimelineImport.Parse(staticImport);
+                var result = cactbotSource is { } source
+                    ? XaiverStaticTimelineImport.ParseCactbot(staticImport, source.Key)
+                    : XaiverStaticTimelineImport.Parse(staticImport);
                 Reset(result.Draft);
                 staticImportStatus = $"已匯入 {result.Imported} 筆固定時間提示；略過 {result.Skipped} 行非支援語法。";
                 status = staticImportStatus;
