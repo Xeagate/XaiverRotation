@@ -11,6 +11,7 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverEncounterObservation
 {
     private readonly Raid raid = new();
+    private readonly XaiverDmuSelfObservation selfBomb = new();
     private readonly List<Raid.Cast> actors = new(4);
     private readonly List<Raid.Marker> markers = new(4);
     private readonly XaiverEncounterRuntime runtime = new();
@@ -21,6 +22,7 @@ internal sealed class XaiverEncounterObservation
     {
         runtime.Reset();
         raid.Reset();
+        selfBomb.Reset();
         actors.Clear();
         markers.Clear();
         previous = default;
@@ -60,7 +62,7 @@ internal sealed class XaiverEncounterObservation
 
         if (objectiveModule is not { } module)
         {
-            ObserveRaid(new(key.Territory, key.Duty, key.Player), now);
+            ObserveRaid(new(key.Territory, key.Duty, key.Player), now, player);
             return;
         }
 
@@ -84,13 +86,15 @@ internal sealed class XaiverEncounterObservation
         runtime.Observe(new(key.Territory, key.Duty, key.Player, boss), now, inCombat: true, objective);
     }
 
-    private void ObserveRaid(Raid.Scope scope, long now)
+    private void ObserveRaid(Raid.Scope scope, long now, IBattleChara player)
     {
+        var p5 = false;
         actors.Clear();
         markers.Clear();
         foreach (var entry in Plugin.ObjectTable)
         {
             if (entry is not IBattleNpc { IsDead: false } enemy) continue;
+            if (scope.Zone == Raid.Dmu && enemy.BaseId == 0x4C37) p5 = true;
             var role = Raid.Identify(scope, enemy.NameId, enemy.BaseId);
             if (role == Raid.Role.Unknown) continue;
             // Include noncasting actors for ambiguity checks. Untargetable actors can still cast.
@@ -104,6 +108,24 @@ internal sealed class XaiverEncounterObservation
         }
         raid.Observe(scope, now, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(actors),
             System.Runtime.InteropServices.CollectionsMarshal.AsSpan(markers));
+        if (scope.Zone == Raid.Dmu)
+            selfBomb.Observe(scope, now, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(actors), p5,
+                LocalEffect(player), raid.Read(scope, now).Second?.ActorTag);
+    }
+
+    private static XaiverDmuSelfObservation.Effect LocalEffect(IBattleChara player)
+    {
+        XaiverDmuSelfObservation.Effect local = default;
+        foreach (var status in player.StatusList)
+            local = local.Add(status.StatusId, status.SourceId, status.Param, status.RemainingTime);
+        return local;
+    }
+
+    internal XaiverDmuSelfObservation.Reading? ReadBomb(Raid.Scope scope, long now)
+    {
+        if (scope.Zone != Raid.Dmu || Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
+            player.GameObjectId != scope.Player) return null;
+        return selfBomb.Read(scope, now, LocalEffect(player));
     }
 
     internal (Raid.Cue? First, Raid.Cue? Second) ReadRaid(Raid.Scope scope, long now) =>
