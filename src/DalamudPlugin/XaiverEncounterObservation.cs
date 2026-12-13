@@ -45,7 +45,12 @@ internal sealed class XaiverEncounterObservation
             Reset();
             return;
         }
-        if (previous != key || now < nextPoll - 125)
+        if (now < 0 || previous == key && now < nextPoll - 125)
+        {
+            Reset();
+            return;
+        }
+        if (previous != key)
         {
             Reset();
             previous = key;
