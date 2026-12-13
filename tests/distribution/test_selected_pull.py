@@ -27,7 +27,24 @@ class SelectedPullWiringTests(unittest.TestCase):
         self.assertIn("if (selectedPull.CanAttempt(SelectedPullEnabled, IsEnabled, inCombat, alive, Plugin.IsTraining))", wait)
         self.assertIn("TrySelectedPull(actor, now, timelineOwnsActions)", wait)
 
-    def test_explicit_job_workspace_only(self):
+    def test_compact_pull_is_separate_from_mode_clicks(self):
+        src = (ROOT / "src/DalamudPlugin/FloatingControlWindow.cs").read_text(encoding="utf-8")
+        row = src.split("private void DrawCompactRow(", 1)[1].split("private bool DrawCompactIcon(", 1)[0]
+        pull = src.split("private void DrawCompactPullToggle(", 1)[1].split("private void DrawLockToggle(", 1)[0]
+        self.assertEqual(1, src.count("DrawCompactPullToggle(layout);"))
+        self.assertLess(row.index("DrawModes("), row.index("DrawCompactPullToggle("))
+        self.assertLess(row.index("DrawCompactPullToggle("), row.index("DrawLockToggle("))
+        self.assertEqual(1, src.count("configuration.SetSelectedPullFor("))
+        setter = pull.index("configuration.SetSelectedPullFor(job, !active);")
+        for gate in ("configuration.SelectedPullFor(job)", "job != 0", "rotation.MayConfigureAutoTarget(job)",
+                     'Pill("主動攻擊##FloatingSelectedPull" + job', "&& allowed && Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == job"):
+            self.assertIn(gate, pull[:setter])
+        self.assertNotIn("startRotation(", pull)
+        self.assertNotIn("UseAction(", pull)
+        self.assertNotIn("rotation.Stop(", pull)
+        self.assertIn("主動攻擊（主動開怪）", pull)
+
+    def test_explicit_job_workspace_and_no_job_options_shortcut(self):
         ui = (ROOT / "src/DalamudPlugin/StatusWindow.cs").read_text(encoding="utf-8")
         overlay = (ROOT / "src/DalamudPlugin/JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         self.assertNotIn("SetSelectedPull(", overlay)

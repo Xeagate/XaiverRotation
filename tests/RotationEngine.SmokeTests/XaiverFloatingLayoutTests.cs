@@ -47,7 +47,7 @@ internal static class XaiverFloatingLayoutTests
         var compactAvailable = compact.Minimum.X - 20;
         var compactRail = compact.AvailableCompactRailWidth(compactAvailable);
         var compactRailScaled = compactScaled.AvailableCompactRailWidth(compactScaled.Minimum.X - 30);
-        var compactOccupied = compactRail + compact.CompactIconWidth + compact.ActionWidth + 2 * compact.Gap;
+        var compactOccupied = compactRail + compact.CompactIconWidth + 2 * compact.ActionWidth + 3 * compact.Gap;
         var textBudget = open.ExpandedTextOffset + labelWidth + open.ExpandedTextEndPadding;
         if (brand < textBudget || brand - textBudget > 1 || wider <= brand || wideCommand <= command ||
             3 * command / 300 < .45f || 3 * largestCommand / 700 < .50f ||

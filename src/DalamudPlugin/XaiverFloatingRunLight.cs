@@ -9,8 +9,10 @@ internal static class XaiverFloatingRunLight
 {
     internal const int Samples = 33;
     internal const uint Green = 0xFF74EE64u; // ABGR
+    internal const uint Red = 0xFF4749FFu;
     internal const uint Gray = 0x9DB1B1B1u;
     internal const double ActivePeriod = 3.6;
+    internal const double AutoPeriod = ActivePeriod / 1.5;
     internal const double IdlePeriod = 8.4;
 
     internal static float Pulse(bool enabled, double seconds) =>
@@ -24,25 +26,28 @@ internal static class XaiverFloatingRunLight
         return (fontScale, title + new Vector2(width * fontScale + 8 * scale, 0));
     }
 
-    internal static Vector2 CompactLamp(Vector2 start, XaiverFloatingLayout layout) =>
-        start + new Vector2((layout.CompactIconWidth + layout.CompactArtworkSide) * .5f + 2 * layout.Scale,
-            layout.HeaderHeight * .5f - layout.CompactArtworkSide * .5f + 5 * layout.Scale);
-
-    internal static (Vector2 From, Vector2 To) ManualBar(Vector2 min, Vector2 max, float scale)
+    internal static (uint Color, float Opacity) Lamp(XaiverFloatingMode mode, float pulse) => mode switch
     {
-        var middle = new Vector2((min.X + max.X) * .5f, max.Y - 3.5f * scale);
-        var half = new Vector2(Math.Min(15 * scale, (max.X - min.X) * .29f), 0);
-        return (middle - half, middle + half);
-    }
+        XaiverFloatingMode.Manual => (Red, .32f + .68f * pulse),
+        XaiverFloatingMode.Auto => (Green, .54f + .46f * pulse),
+        _ => (Gray, 0x9D / 255f),
+    };
+
+    internal static double Period(XaiverFloatingMode mode) => mode switch
+    {
+        XaiverFloatingMode.Auto => AutoPeriod,
+        XaiverFloatingMode.Manual => ActivePeriod,
+        _ => IdlePeriod,
+    };
 
     // Arc length, not polar angle: constant speed on both long rails and all four round corners.
-    internal static float Trace(Span<Vector2> points, Vector2 size, float scale, bool enabled, double seconds)
+    internal static float Trace(Span<Vector2> points, Vector2 size, float scale, XaiverFloatingMode mode, double seconds)
     {
         if (points.Length < 2 || !float.IsFinite(size.X) || !float.IsFinite(size.Y) ||
             !float.IsFinite(scale) || scale <= 0 || !double.IsFinite(seconds) ||
             size.X < 36 * scale || size.Y < 23 * scale) return 0;
 
-        var stroke = enabled ? Math.Max(1.5f, 1.9f * scale) : Math.Max(1f, 1.35f * scale);
+        var stroke = mode != XaiverFloatingMode.Off ? Math.Max(1.5f, 1.9f * scale) : Math.Max(1f, 1.35f * scale);
         var inset = stroke * .5f + .25f;
         var radius = Math.Min(25 * scale, size.Y * .45f + 2 * scale);
         radius = Math.Min(radius, Math.Min(size.X, size.Y) * .5f) - inset;
@@ -52,7 +57,7 @@ internal static class XaiverFloatingRunLight
         var flat = far - new Vector2(near);
         var arc = radius * MathF.PI * .5f;
         var half = flat.X + flat.Y + 2 * arc;
-        var period = enabled ? ActivePeriod : IdlePeriod;
+        var period = Period(mode);
         var head = (float)((seconds % period) / period) * (2 * half);
         var length = Math.Min(half * .28f, 116 * scale);
 

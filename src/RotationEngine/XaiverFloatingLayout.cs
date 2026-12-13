@@ -52,7 +52,7 @@ public readonly record struct XaiverFloatingLayout(
     public float ModeRailInset => 3 * Scale;
 
     public float AvailableCompactRailWidth(float available) =>
-        Math.Max(1, available - CompactIconWidth - ActionWidth - 2 * Gap);
+        Math.Max(1, available - CompactIconWidth - 2 * ActionWidth - 3 * Gap); // pull and lock
 
     public float ContentTopInset(float windowHeight) =>
         EdgeClearance + Math.Clamp(windowHeight - Minimum.Y, 0, Maximum.Y - Minimum.Y) * .5f;

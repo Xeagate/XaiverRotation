@@ -88,10 +88,9 @@ internal sealed class FloatingControlWindow : Window
         ImGui.SetCursorPosY(top);
         if (collapsed)
         {
-            var compactLamp = XaiverFloatingRunLight.CompactLamp(ImGui.GetCursorScreenPos(), layout);
             DrawCompactRow(layout);
             if (IsOpen && configuration.FloatingControlCollapsed)
-                DrawRunIndicator(compactLamp, layout.Scale);
+                DrawRunIndicator(null, layout.Scale);
             return;
         }
 
@@ -173,16 +172,17 @@ internal sealed class FloatingControlWindow : Window
 
     // Paint last, after all three buttons can change the mode and outside the body clip.
     // No widgets, hit regions, or changes to the floating layout.
-    private void DrawRunIndicator(Vector2 lamp, float scale)
+    private void DrawRunIndicator(Vector2? titleLamp, float scale)
     {
         var draw = ImGui.GetWindowDrawList();
         using var chrome = XaiverWindowSurface.OpenWindowChromeClip(draw);
         if (!chrome.Active) return;
         var start = ImGui.GetWindowPos();
         var enabled = rotation.IsEnabled;
+        var mode = enabled ? rotation.SelectedMode : XaiverFloatingMode.Off;
         var time = ImGui.GetTime();
         Span<Vector2> edge = stackalloc Vector2[XaiverFloatingRunLight.Samples];
-        var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, enabled, time);
+        var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, mode, time);
         if (stroke <= 0) return;
 
         const uint green = XaiverFloatingRunLight.Green;
@@ -197,11 +197,13 @@ internal sealed class FloatingControlWindow : Window
                 draw.PathStroke(enabled ? green : gray, ImDrawFlags.None, stroke);
         }
 
+        if (titleLamp is not { } lamp) return;
         var pulse = XaiverFloatingRunLight.Pulse(enabled, time);
+        var (color, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
         if (enabled)
-            draw.AddCircleFilled(lamp, (4 + 1.2f * pulse) * scale, WithOpacity(green, .15f + .22f * pulse), 20);
+            draw.AddCircleFilled(lamp, (4 + 1.2f * pulse) * scale, WithOpacity(color, .15f + .22f * pulse), 20);
         draw.AddCircleFilled(lamp, 3.3f * scale, 0xF4121513u, 20);
-        draw.AddCircleFilled(lamp, 2.45f * scale, enabled ? WithOpacity(green, .54f + .46f * pulse) : gray, 20);
+        draw.AddCircleFilled(lamp, 2.45f * scale, WithOpacity(color, opacity), 20);
     }
 
     private void DrawCompactRow(XaiverFloatingLayout layout)
@@ -213,6 +215,8 @@ internal sealed class FloatingControlWindow : Window
         DrawModes(layout, railWidth);
         // The last mode's hit rect ends at the inside edge of the rail.
         ImGui.SameLine(0, layout.Gap + layout.ModeRailInset);
+        DrawCompactPullToggle(layout);
+        ImGui.SameLine(0, layout.Gap);
         DrawLockToggle(layout);
     }
 
@@ -379,6 +383,48 @@ internal sealed class FloatingControlWindow : Window
         }
     }
 
+    // Independent from Auto/Manual/Off. Include the job in the ID so a switch mid-click cancels it.
+    private void DrawCompactPullToggle(XaiverFloatingLayout layout)
+    {
+        var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        var active = configuration.SelectedPullFor(job);
+        var allowed = job != 0 && (active || rotation.MayConfigureAutoTarget(job));
+        var scale = layout.Scale;
+        Vector2 center;
+        ImGui.BeginDisabled(!allowed);
+        try
+        {
+            if (Pill("主動攻擊##FloatingSelectedPull" + job, layout.ActionWidth, layout.HeaderHeight, scale, out center)
+                && allowed && Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == job)
+            {
+                configuration.SetSelectedPullFor(job, !active);
+                active = configuration.SelectedPullFor(job);
+            }
+        }
+        finally { ImGui.EndDisabled(); }
+
+        var draw = ImGui.GetWindowDrawList();
+        var color = active ? Lavender : allowed ? MutedInk : WithOpacity(MutedInk, .45f);
+        var line = Math.Max(1f, 1.6f * scale);
+        draw.AddCircle(center, 6.3f * scale, color, 24, line);
+        for (var i = 0; i < 4; i++)
+        {
+            var ray = (i % 2 == 0 ? Vector2.UnitX : Vector2.UnitY) * (i < 2 ? scale : -scale);
+            draw.AddLine(center + 4.4f * ray, center + 8.5f * ray, color, line);
+        }
+        if (active)
+            draw.AddCircleFilled(center, 2.5f * scale, color, 16);
+        else
+        {
+            var slash = new Vector2(6.6f, 6.6f) * scale;
+            draw.AddLine(center - slash, center + slash, color, line);
+        }
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            Tooltip($"主動攻擊（主動開怪）：{(active ? "開啟" : "關閉")}\n" +
+                "依職業記住設定。循環啟動後，每場只對你已選的敵人開怪，倒數時等待。" +
+                (!allowed ? "\n目前無法啟用。" : Plugin.IsTraining ? "\n練習模式只提示，不會出手。" : ""));
+    }
+
     private void DrawLockToggle(XaiverFloatingLayout layout)
     {
         var scale = layout.Scale;
@@ -437,8 +483,8 @@ internal sealed class FloatingControlWindow : Window
         var selected = rotation.SelectedMode;
         var inset = layout.ModeRailInset;
         var cellWidth = Math.Max(1, (width - 2 * inset) / Modes.Length);
-        var manualMin = Vector2.Zero;
-        var manualMax = Vector2.Zero;
+        Span<Vector2> glyphs = stackalloc Vector2[Modes.Length];
+        Span<uint> inks = stackalloc uint[Modes.Length];
         for (var i = 0; i < Modes.Length; ++i)
         {
             if (i > 0) ImGui.SameLine(0, 0);
@@ -447,11 +493,6 @@ internal sealed class FloatingControlWindow : Window
             var max = min + new Vector2(cellWidth, height);
             var mode = (XaiverFloatingMode)i;
             var leftClicked = ImGui.InvisibleButton(Modes[i] + "##Mode", new Vector2(cellWidth, height));
-            if (mode == XaiverFloatingMode.Manual)
-            {
-                manualMin = ImGui.GetItemRectMin();
-                manualMax = ImGui.GetItemRectMax();
-            }
             var rightClicked = mode == XaiverFloatingMode.Auto && ImGui.IsItemClicked(ImGuiMouseButton.Right);
             if (leftClicked && mode != selected)
             {
@@ -470,19 +511,25 @@ internal sealed class FloatingControlWindow : Window
                 neutral: mode == XaiverFloatingMode.Off);
             var center = (min + max) * .5f;
             var color = highlight ? SelectedRailInk(mode == XaiverFloatingMode.Off) : MutedInk;
-            var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, expanded ? 1.04f : 1);
-            if (mode == XaiverFloatingMode.Manual)
-                labelScale = Math.Min(labelScale, (height - 12 * scale) / ImGui.GetFontSize());
-            var textWidth = ImGui.CalcTextSize(Modes[i]).X * labelScale;
-            var powerScale = (expanded ? 1.22f : 1) * scale;
-            var iconWidth = 12 * powerScale;
-            var gap = 6 * scale;
-            if (mode == XaiverFloatingMode.Off && cellWidth >= textWidth + iconWidth + gap + 8 * scale)
+            if (!expanded)
             {
-                DrawPower(center - new Vector2((textWidth + gap) * .5f, 0), powerScale, color);
-                center.X += (iconWidth + gap) * .5f;
+                glyphs[i] = center;
+                inks[i] = color;
             }
-            DrawCentered(Modes[i], center, color, labelScale);
+            else
+            {
+                var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, 1.04f);
+                var textWidth = ImGui.CalcTextSize(Modes[i]).X * labelScale;
+                var powerScale = 1.22f * scale;
+                var iconWidth = 12 * powerScale;
+                var gap = 6 * scale;
+                if (mode == XaiverFloatingMode.Off && cellWidth >= textWidth + iconWidth + gap + 8 * scale)
+                {
+                    DrawPower(center - new Vector2((textWidth + gap) * .5f, 0), powerScale, color);
+                    center.X += (iconWidth + gap) * .5f;
+                }
+                DrawCentered(Modes[i], center, color, labelScale);
+            }
             if (ImGui.IsItemHovered())
             {
                 var help = mode switch
@@ -491,19 +538,64 @@ internal sealed class FloatingControlWindow : Window
                     XaiverFloatingMode.Manual => "進入 PvE 戰鬥後，對你選取的敵對目標施放循環技能。",
                     _ => "解除預備並停止自動施放循環技能。",
                 };
-                Tooltip(highlight && mode != XaiverFloatingMode.Off ? $"{rotation.Status}\n{help} 離開戰鬥不會施放。" : help);
+                if (!expanded) help = $"{Modes[i]}：{help}";
+                Tooltip(highlight && mode != XaiverFloatingMode.Off ? $"{rotation.Status}\n{help} 戰前開怪由「主動攻擊」另外控制。" : help);
             }
         }
 
-        if (selected == XaiverFloatingMode.Manual)
+        if (!expanded)
         {
-            var (from, to) = XaiverFloatingRunLight.ManualBar(manualMin, manualMax, scale);
-            var pulse = XaiverFloatingRunLight.Pulse(true, ImGui.GetTime());
-            var draw = ImGui.GetWindowDrawList();
-            draw.AddLine(from, to, 0xC8130A1Du, Math.Max(2.5f, 3.6f * scale));
-            draw.AddLine(from, to, WithOpacity(0xFF4749FFu, .52f + .48f * pulse), Math.Max(1.5f, 2f * scale));
+            // Resolve selection after every button has handled its click. Only one outline is lit.
+            var pulse = XaiverFloatingRunLight.Pulse(rotation.IsEnabled, ImGui.GetTime());
+            for (var i = 0; i < Modes.Length; i++)
+                DrawCompactMode((XaiverFloatingMode)i, glyphs[i], scale, inks[i], (XaiverFloatingMode)i == selected, pulse);
         }
         DrawAutoTargetChoices();
+    }
+
+    // Draw-only marks: the existing invisible buttons still own left/right clicks, focus and help.
+    private static void DrawCompactMode(XaiverFloatingMode mode, Vector2 center, float scale, uint color, bool active, float pulse)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        Vector2 At(float x, float y) => center + new Vector2(x, y) * scale;
+        if (active)
+        {
+            var (tint, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
+            // Trace the actual silhouette underneath the ink, never the button rectangle.
+            Stroke(0xEF17111Du, 5.6f);
+            Stroke(WithOpacity(tint, opacity), 4.2f);
+        }
+
+        void Stroke(uint ink, float width)
+        {
+            switch (mode)
+            {
+                case XaiverFloatingMode.Auto:
+                    draw.AddTriangle(At(-5, -8), At(8, 0), At(-5, 8), ink, width * scale);
+                    break;
+                case XaiverFloatingMode.Manual:
+                    draw.AddRect(At(-7.1f, -7), At(-3, 7), ink, .8f * scale, ImDrawFlags.None, width * scale);
+                    draw.AddRect(At(3, -7), At(7.1f, 7), ink, .8f * scale, ImDrawFlags.None, width * scale);
+                    break;
+                case XaiverFloatingMode.Off:
+                    DrawPower(center, 1.22f * scale, ink, 1.2f + width / 1.22f);
+                    break;
+            }
+        }
+
+        switch (mode)
+        {
+            case XaiverFloatingMode.Auto:
+                draw.AddTriangleFilled(At(-5, -8), At(8, 0), At(-5, 8), color);
+                break;
+            case XaiverFloatingMode.Manual:
+                draw.AddRectFilled(At(-7.1f, -7), At(-3, 7), color, .8f * scale);
+                draw.AddRectFilled(At(3, -7), At(7.1f, 7), color, .8f * scale);
+                break;
+            case XaiverFloatingMode.Off:
+                DrawPower(center, 1.22f * scale, color);
+                break;
+        }
     }
 
     private void DrawAutoTargetChoices()
@@ -641,7 +733,7 @@ internal sealed class FloatingControlWindow : Window
         Diamond(at, scale);
     }
 
-    private static void DrawPower(Vector2 center, float scale, uint color)
+    private static void DrawPower(Vector2 center, float scale, uint color, float weight = 1.2f)
     {
         var draw = ImGui.GetWindowDrawList();
         for (var i = 0; i < 12; i++)
@@ -649,9 +741,9 @@ internal sealed class FloatingControlWindow : Window
             var a = -MathF.PI / 3 + i * MathF.PI * 5 / 36;
             var b = a + MathF.PI * 5 / 36;
             draw.AddLine(center + 5 * scale * new Vector2(MathF.Cos(a), MathF.Sin(a)),
-                center + 5 * scale * new Vector2(MathF.Cos(b), MathF.Sin(b)), color, 1.2f * scale);
+                center + 5 * scale * new Vector2(MathF.Cos(b), MathF.Sin(b)), color, weight * scale);
         }
-        draw.AddLine(center, center - new Vector2(0, 6 * scale), color, 1.2f * scale);
+        draw.AddLine(center, center - new Vector2(0, 6 * scale), color, weight * scale);
     }
 
     private void Diamond(Vector2 at, float scale)

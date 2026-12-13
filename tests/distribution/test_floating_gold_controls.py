@@ -154,7 +154,7 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("rotation.TrySetAutoTargetPriority(job, next)", header)
         self.assertNotIn("TargetManager.Target", header)
 
-    def test_operating_indicator_and_manual_accent_do_not_add_widgets(self):
+    def test_compact_outline_replaces_standalone_lamp_without_adding_widgets(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
         run = src.split("private void DrawRunIndicator(", 1)[1].split("private void DrawCompactRow(", 1)[0]
         self.assertIn("OpenWindowChromeClip(draw)", run)
@@ -162,13 +162,16 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize()", run)
         self.assertIn("draw.PathStroke(enabled ? green : gray", run)
         self.assertNotIn("Button(", run)
-        self.assertIn("DrawRunIndicator(compactLamp, layout.Scale)", src)
+        self.assertIn("DrawRunIndicator(null, layout.Scale)", src)
         self.assertIn("DrawRunIndicator(lamp, layout.Scale)", src)
         self.assertIn("lamp = fit.Lamp", src)
         modes = src.split("private void DrawModes(", 1)[1].split("private void DrawAutoTargetChoices(", 1)[0]
-        self.assertIn("manualMin = ImGui.GetItemRectMin()", modes)
-        self.assertIn("manualMax = ImGui.GetItemRectMax()", modes)
-        self.assertLess(modes.index("if (selected == XaiverFloatingMode.Manual)"), modes.index("XaiverFloatingRunLight.ManualBar("))
+        self.assertIn("if (titleLamp is not { } lamp) return;", run)
+        self.assertNotIn("CompactLamp(", src)
+        self.assertNotIn("ManualBar(", src)
+        self.assertIn("(XaiverFloatingMode)i == selected, pulse", modes)
+        self.assertIn("Stroke(WithOpacity(tint, opacity)", modes)
+        self.assertIn("XaiverFloatingRunLight.Lamp(mode, pulse)", run)
         self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)
 
     def test_update_note_bullet_cannot_wrap_away_from_first_line(self):
@@ -177,3 +180,23 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertLess(section.index('ImGui.TextUnformatted("•")'), section.index("ImGui.SameLine("))
         self.assertLess(section.index("ImGui.SameLine("), section.index("ImGui.TextWrapped(item)"))
         self.assertNotIn('ImGui.TextWrapped($"• ', section)
+
+    def test_only_compact_modes_hide_labels_and_retain_tooltips(self):
+        src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
+        modes, icons = src.split("private static void DrawCompactMode(", 1)
+        modes = modes.split("private void DrawModes(", 1)[1]
+        icons = icons.split("private void DrawAutoTargetChoices(", 1)[0]
+        self.assertIn("DrawCompactMode((XaiverFloatingMode)i, glyphs[i]", modes)
+        self.assertIn("if (!expanded)", modes)
+        self.assertIn("DrawCentered(Modes[i], center, color, labelScale)", modes)
+        self.assertIn('if (!expanded) help = $"{Modes[i]}：{help}";', modes)
+        self.assertIn("ImGui.IsItemClicked(ImGuiMouseButton.Right)", modes)
+        self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)
+        self.assertNotIn("Button(", icons)
+        self.assertNotIn("AddText(", icons)
+        self.assertNotIn("AddCircleFilled(", icons)
+        self.assertIn("draw.AddTriangle(", icons)
+        self.assertIn("draw.AddTriangleFilled(", icons)
+        self.assertEqual(2, icons.count("draw.AddRect("))
+        self.assertEqual(2, icons.count("draw.AddRectFilled("))
+        self.assertEqual(2, icons.count("DrawPower("))
