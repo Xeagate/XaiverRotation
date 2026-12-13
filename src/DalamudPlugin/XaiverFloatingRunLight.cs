@@ -17,7 +17,7 @@ internal static class XaiverFloatingRunLight
         enabled ? .5f - .5f * (float)Math.Cos(Math.Tau * (seconds % 2.1 / 2.1)) : 0;
 
     // Keep a fixed gap and the full halo inside the brand block, even with oversized UI fonts.
-    internal const float TitleReserve = 14;
+    private const float TitleReserve = 14;
     internal static (float FontScale, Vector2 Lamp) Title(Vector2 title, float width, float available, float preferred, float scale)
     {
         var fontScale = Math.Min(preferred, Math.Max(0, available - TitleReserve * scale) / Math.Max(1, width));
@@ -26,7 +26,7 @@ internal static class XaiverFloatingRunLight
 
     internal static Vector2 CompactLamp(Vector2 start, XaiverFloatingLayout layout) =>
         start + new Vector2((layout.CompactIconWidth + layout.CompactArtworkSide) * .5f + 2 * layout.Scale,
-            layout.HeaderHeight * .5f - layout.CompactArtworkSide * .5f + 4 * layout.Scale);
+            layout.HeaderHeight * .5f - layout.CompactArtworkSide * .5f + 5 * layout.Scale);
 
     internal static (Vector2 From, Vector2 To) ManualBar(Vector2 min, Vector2 max, float scale)
     {

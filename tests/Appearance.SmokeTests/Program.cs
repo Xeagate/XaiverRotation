@@ -342,7 +342,7 @@ static void CheckFloatingRunLight()
             {
                 foreach (var width in new[] { 80f, 340f })
                 {
-                    var brand = layout.ExpandedHeader(available, width + XaiverFloatingRunLight.TitleReserve * scale).BrandWidth;
+                    var brand = layout.ExpandedHeader(available, width).BrandWidth;
                     var text = brand - layout.ExpandedTextOffset - layout.ExpandedTextEndPadding;
                     var start = new Vector2(layout.ExpandedTextOffset, 16);
                     var fit = XaiverFloatingRunLight.Title(start, width, text, 1, scale);
