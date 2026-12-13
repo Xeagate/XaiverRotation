@@ -384,6 +384,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly JobCombatOptionsWindow jobCombatOptionsWindow;
     private uint lastFloatingJob;
     private readonly CombatAutoRotation autoRotation = new();
+    private readonly LimitedJobCombatPilot limitedJobPilot = new();
     private readonly XaiverTeachingPreview teachingPreview = new(TeachingPreviewSuggestion);
     private long? teachingHintAge;
     private uint lastTeachingCandidate;
@@ -890,6 +891,23 @@ public sealed class Plugin : IDalamudPlugin
         var scopedPanelOpen = actionTimeline.IsOpen;
         if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOpen))
             TimelinePlayback.Stop("練習中或時間軸面板已關閉：這場已停止減傷。");
+        if (limitedJobPilot.IsArmed)
+        {
+            if (autoRotation.IsEnabled || TimelinePlayback.IsArmed || TimelineExecutor.Active ||
+                !RotationControlsVisible || dutyDone || wiped)
+                limitedJobPilot.Stop();
+            else
+            {
+                try { limitedJobPilot.Update(now); }
+                catch (System.Exception ex)
+                {
+                    limitedJobPilot.Stop();
+                    Log.Warning(ex, "限制職測試停止：無法驗證現行客戶端資料。");
+                }
+                // Never run another sender in a frame in which the pilot may have submitted.
+                return;
+            }
+        }
         if (!autoRotation.IsEnabled)
         {
             if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOpen && !IsTraining)
@@ -1214,7 +1232,28 @@ public sealed class Plugin : IDalamudPlugin
             case "auto":
                 StartRotation(automatic: true);
                 break;
+            case "limited pilot":
+            case "limited pilot pets":
+                try
+                {
+                    if (RotationControlsVisible && !autoRotation.IsEnabled && !TimelinePlayback.IsArmed &&
+                        !TimelineExecutor.Active && limitedJobPilot.TryArm(arguments.Trim().Equals("limited pilot pets",
+                            System.StringComparison.OrdinalIgnoreCase)))
+                        Log.Information("限制職測試已啟用：僅本場、當前手選目標、單體基礎技能。");
+                    else
+                    {
+                        limitedJobPilot.Stop();
+                        Log.Information("限制職測試未啟用：請在支援的野外區域以青魔法師或馴獸師手動進戰，並保持控制視窗開啟。");
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    limitedJobPilot.Stop();
+                    Log.Warning(ex, "限制職測試無法啟用。");
+                }
+                break;
             case "stop":
+                limitedJobPilot.Stop();
                 if (TimelinePlayback.IsAutoFollowEnabled)
                     TimelinePlayback.Stop("已手動停止時間軸自動跟隨。");
                 autoRotation.Stop();
@@ -1370,6 +1409,7 @@ public sealed class Plugin : IDalamudPlugin
     private void SetTrainingMode(bool enabled)
     {
         if (Configuration.TrainingMode == enabled) return;
+        limitedJobPilot.Stop();
         autoRotation.Stop("練習模式已切換；請重新選擇控制模式。");
         Trace.Clear();
         ClearActionHints();
