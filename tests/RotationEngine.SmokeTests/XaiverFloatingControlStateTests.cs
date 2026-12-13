@@ -10,23 +10,25 @@ internal static class XaiverFloatingControlStateTests
         {
             var state = new XaiverFloatingControlState();
             var pull = new XaiverSelectedPull();
-            void Click(XaiverFloatingMode request, uint job, bool eligible) =>
+            void Click(XaiverFloatingMode request, uint job) =>
                 XaiverJobAttackSelection.Apply(request, job, 31,
                     automatic => state.Select(automatic ? XaiverFloatingMode.Auto : XaiverFloatingMode.Manual),
-                    () => { state.Select(XaiverFloatingMode.Off); pull.Cancel(); },
-                    () => state.Selected == mode && eligible,
-                    value => { if (value) pull.Arm(); else pull.Cancel(); });
-            Click(mode, 19, true);
+                    () => { state.Select(XaiverFloatingMode.Off); pull.Cancel(); });
+            Click(mode, 19);
             if (state.IsEnabled || pull.Armed) throw new Exception("Preview of another job cannot start a pull.");
-            Click(mode, 31, false);
-            if (state.Selected != mode || pull.Armed) throw new Exception("Blocked pull should not arm.");
-            Click(mode, 31, true);
+            Click(mode, 31);
+            if (state.Selected != mode || pull.Armed) throw new Exception("Starting a mode must not permit a pull.");
+            Click(mode, 31);
+            if (pull.Armed) throw new Exception("Repeated mode selection must not grant consent.");
+            pull.Arm();
             if (!pull.Armed || state.Selected != mode ||
                 state.Observe(false, false) != XaiverRotationPhase.WaitingForCombat ||
                 state.Observe(true, false) != XaiverRotationPhase.WaitingForTarget ||
                 state.Observe(true, true) != XaiverRotationPhase.Active)
-                throw new Exception("Job workspace click must select the mode and arm once.");
-            Click(XaiverFloatingMode.Off, 19, true);
+                throw new Exception("Only explicit consent can arm once outside combat.");
+            pull.Observe(true, true, false);
+            if (pull.Armed) throw new Exception("A separate pull permission must expire on combat entry.");
+            Click(XaiverFloatingMode.Off, 19);
             if (state.IsEnabled || pull.Armed) throw new Exception("Off must stop even from another job preview.");
         }
 
