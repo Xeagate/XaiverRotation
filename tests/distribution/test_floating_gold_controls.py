@@ -82,7 +82,7 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("Palette(0xFFF388E9, appearance.Look.Accent, .95f)", src)
         self.assertIn("var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);", src)
         self.assertIn("var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);", src)
-        self.assertIn("ImGui.CalcTextSize(widestStatus).X * preferredStatus", src)
+        self.assertIn('Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・單體…").X) * preferredStatus', src)
         self.assertIn("ImGui.SameLine(0, layout.Gap);", src)
         self.assertIn('ImGui.InvisibleButton("XaiverRotation##Move"', src)
         self.assertIn("var side = layout.ExpandedArtworkSide;", src)
@@ -145,7 +145,8 @@ class FloatingGoldControls(unittest.TestCase):
         root = Path(__file__).parents[2]
         src = (root / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
         header = src.split("private void DrawExpandedHeader(", 1)[1].split("private void DrawCommandGroup(", 1)[0]
-        self.assertIn("isAuto && job != 0 && rotation.ActiveJob == job", header)
+        self.assertIn("var canUseStatus = job != 0 && rotation.ActiveJob == job", header)
+        self.assertIn("var canCyclePriority = isAuto && canUseStatus;", header)
         self.assertIn("var priority = Plugin.AutoTargetPriority;", header)
         self.assertIn("var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority)", header)
         self.assertIn("clicked && overAutoStatus && !drag.WasDragged", header)
