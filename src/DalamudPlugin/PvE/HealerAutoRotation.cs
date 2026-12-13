@@ -345,7 +345,9 @@ internal sealed class HealerAutoRotation : IRotation
         {
             action = job switch
             {
-                24 => ChooseWhiteMageDamage(),
+                24 => First(ChooseWhiteMageSpender(), MaintainDot(WhiteMageDots, "Aero","Aero II","Dia"),
+                    areaDamage ? TouchEnemy(8, "Holy","Holy III") : default,
+                    Enemy("Stone","Stone II","Stone III","Stone IV","Glare","Glare III")),
                 28 => First(RecoverFairy(), MaintainDot(ScholarDots, "Bio","Bio II","Biolysis"),
                     areaDamage ? TouchEnemy(5, "Art of War","Art of War II") : default, Enemy("Ruin","Broil","Broil II","Broil III","Broil IV"),
                     Enemy("Ruin II")),
@@ -432,7 +434,7 @@ internal sealed class HealerAutoRotation : IRotation
         };
         bool MultiCharge(string name) => XaiverHealerLivePolicy.HasExtraHealingCharge(job, name, actor.Level);
 
-        Spell ChooseWhiteMageDamage()
+        Spell ChooseWhiteMageSpender()
         {
             var misery = Plugin.JobGauges.Get<WHMGauge>().BloodLily >= 3 ? Enemy("Afflatus Misery") : default;
             foreach (var status in actor.StatusList)
@@ -445,10 +447,7 @@ internal sealed class HealerAutoRotation : IRotation
                     return glare;
                 break;
             }
-            if (misery.Valid) return misery;
-            return First(MaintainDot(WhiteMageDots, "Aero","Aero II","Dia"),
-                areaDamage ? TouchEnemy(8, "Holy","Holy III") : default,
-                Enemy("Stone","Stone II","Stone III","Stone IV","Glare","Glare III"));
+            return misery;
         }
         Spell ChooseWhiteMage(ulong t, bool group, double hp)
         {
