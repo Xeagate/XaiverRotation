@@ -1,0 +1,53 @@
+name: Verify public Xaiver 0.1.332.0
+on:
+  push:
+    branches:
+      - verify/xaiver-0.1.332.0-anonymous-download
+permissions: {}
+jobs:
+  anonymous-release-download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify anonymous public feed and package bytes
+        shell: python
+        run: |
+          import hashlib, io, json, time, urllib.request, zipfile
+          base = "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/"
+          version = "0.1.332.0"
+          commit = "3da7bdc122c2d3d8a83f1c78e17fc2929feeee4c"
+          run = "49151205116"
+          digest = "d37fbe393e9073477024eaeac0404240d4c0fa2c12423be2e40d3ff144a03e17"
+          def read(url):
+              req = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  assert r.status == 200, r.status
+                  return r.read()
+          for i in range(25):
+              [entry] = json.loads(read(base + "repo.json"))
+              latest = json.loads(read(base + "latest.json"))
+              if latest["version"] == entry["AssemblyVersion"] == version:
+                  break
+              assert latest["version"] in ("0.1.331.0", version)
+              assert entry["AssemblyVersion"] in ("0.1.331.0", version)
+              time.sleep(15)
+          else:
+              raise AssertionError("Public manifest remained cached on 0.1.331.")
+          assert latest["sourceCommit"] == commit
+          assert latest["workflowRun"] == "https://github.com/Xeagate/XaiverRotation/actions/runs/" + run
+          assert latest["sha256"] == digest
+          assert entry["Name"] == entry["InternalName"] == "XaiverRotation" and entry["DalamudApiLevel"] == 15
+          assert not entry["IsHide"] and not entry["IsTestingExclusive"]
+          package = base + "packages/" + version + "/XaiverRotation.zip"
+          assert entry["DownloadLinkInstall"] == entry["DownloadLinkUpdate"] == package
+          data = read(package)
+          assert hashlib.sha256(data).hexdigest() == digest
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              assert z.testzip() is None
+              assert {"XaiverRotation.dll", "RotationEngine.dll", "XaiverRotation.json"} <= set(z.namelist())
+              manifest = json.loads(z.read("XaiverRotation.json").decode("utf-8-sig"))
+              assert all(manifest[k] == entry[k] for k in ("AssemblyVersion", "InternalName", "DalamudApiLevel"))
+              dll = z.read("XaiverRotation.dll")
+              for k in ("Version", "TryStart", "Refresh", "Stop"):
+                  assert ("BossMod.AI.ExternalMovement." + k).encode("utf-16-le") in dll, k
+              print(f"Verified anonymous public feed + ZIP HTTP 200, {version}, API 15, {len(data)} bytes, {len(z.namelist())} entries, SHA-256 {digest}")
+          assert hashlib.sha256(read(entry["IconUrl"])).hexdigest() == latest["iconSha256"]
