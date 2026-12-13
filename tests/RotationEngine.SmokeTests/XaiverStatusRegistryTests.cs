@@ -146,6 +146,8 @@ namespace XaiverRotation.SmokeTests
                 Check(Show(2, "新增", "幻惑").Contains("幻惑 (501)"), "lookup via native SID sheet");
                 Show(2, "幻惑 (501)##501");
                 Check(config.EncounterWatchLists["Dispellable"].Contains(501u), "add SID");
+                foreach (var id in XaiverEncounterLists.Defaults(XaiverEncounterLists.Category.Tankbuster))
+                    Plugin.DataManager.Actions.Add(new(id, new("預設讀條"), false, false, 10));
                 var choices = Show(4, "新增", "黑暗");
                 Check(choices.Contains("黑暗衝擊") && !choices.Contains("黑暗瞬發"), "AID picker");
                 Show(4, "黑暗衝擊 (501)##501");
@@ -332,7 +334,10 @@ namespace Dalamud.Bindings.ImGui
         internal static bool BeginPopupContextItem(string title) => false;
         internal static void CloseCurrentPopup() => Popup = -1;
         internal static void EndPopup() { }
-        internal static bool BeginTooltip() => true;
+        internal static void BeginTooltip() { }
+        internal static void BeginGroup() => Depth++;
+        internal static void EndGroup() => Depth--;
+        internal static bool IsItemClicked() => false;
         internal static void EndTooltip() { }
         internal static void Image(int handle, System.Numerics.Vector2 size) { }
     }

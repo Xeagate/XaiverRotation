@@ -244,13 +244,21 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
     private static void Tooltip(string text)
     {
         if (!ImGui.IsItemHovered()) return;
-        if (!ImGui.BeginTooltip()) return;
+        ImGui.BeginTooltip();
         try { ImGui.TextUnformatted(text); }
         finally { ImGui.EndTooltip(); }
     }
 
     private static bool DrawEntry(Entry item, string tag, bool add)
     {
+        ImGui.BeginGroup();
+        try { return DrawContent(item, tag, add); }
+        finally { ImGui.EndGroup(); }
+    }
+
+    private static bool DrawContent(Entry item, string tag, bool add)
+    {
+        var iconPressed = false;
         if (item.Icon is > 0 and not 215049)
         {
             try
@@ -259,6 +267,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
                 if (image != null)
                 {
                     ImGui.Image(image.Handle, new Vector2(1.05f, 1.4f) * ImGui.GetFontSize());
+                    iconPressed = add && ImGui.IsItemClicked();
                     Tooltip($"{item.Name} ({item.Id})");
                     ImGui.SameLine();
                 }
@@ -268,7 +277,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
         var label = $"{tag}{item.Name} ({item.Id})";
         var pressed = ImGui.Selectable($"{label}##{item.Id}", false);
         Tooltip(add ? $"加入 {label}" : $"{label}　右鍵或 Delete 移除");
-        return pressed;
+        return pressed || iconPressed;
     }
 
     private void DrawOffers(Kind kind, uint[] ids, Column state)
