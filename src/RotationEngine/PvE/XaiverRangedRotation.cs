@@ -23,13 +23,14 @@ public sealed record XaiverBardMaintenance(
     double? ResonantSeconds = null, double? EncoreSeconds = null, double? GcdSeconds = null,
     bool ClearHawksEye = false, bool SpendUnpooledCharges = false, bool HawkSpenderAfterRecast = false,
     bool HoldFinaleForBattleVoice = false, bool PoolApexForBattleVoice = false,
-    bool RefreshDotsInBattleVoice = false, bool PrioritizeSongTransition = false);
+    bool RefreshDotsInBattleVoice = false, bool PrioritizeSongTransition = false,
+    bool LastPitchWeaveBeforeSongEnds = false);
 
 public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,
     IReadOnlyDictionary<XaiverDancerAction, double>? ProcSeconds = null, bool TechnicalStepApproaching = false,
     bool StandardFinishMissingBeforeBurst = false, bool DevilmentUnavailableAtLevel = false,
-    bool ThreefoldFanDanceActive = false);
+    bool ThreefoldFanDanceActive = false, XaiverDancerAction ExpiringCombo = XaiverDancerAction.None);
 
 public sealed record XaiverRangedPlan<TAction>(TAction Gcd, TAction OffGcd) where TAction : struct, Enum;
 

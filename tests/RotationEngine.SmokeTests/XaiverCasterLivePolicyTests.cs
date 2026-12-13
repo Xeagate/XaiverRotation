@@ -15,6 +15,15 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1600, 0, 4))
             throw new Exception("BLM final Fire IV must require exactly one missing Soul and native-level affordable MP.");
 
+        if (XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, true, false) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, false, true) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, true, true) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, false, false) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(60, 20, true, false) ||
+            XaiverCasterLivePolicy.PreferBlackRedDualcast(20, 60, false, true) ||
+            XaiverCasterLivePolicy.PreferBlackRedDualcast(-1, -1, false, false))
+            throw new Exception("RDM long instant casts must balance mana, then favor the missing proc on a tie.");
+
         if (!XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(.8f, 2.5f) ||
             XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(4, 2.5f) ||
             XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(0, 2.5f) ||

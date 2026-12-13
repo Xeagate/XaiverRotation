@@ -11,6 +11,10 @@ public static partial class XaiverCasterLivePolicy
     public static bool PreferBlackMana(int white, int black) =>
         white is >= 0 and <= 100 && black is >= 0 and <= 100 && black <= white;
 
+    // When gauges tie, aim to gain the missing proc rather than refresh the only proc already held.
+    public static bool PreferBlackRedDualcast(int white, int black, bool verfireReady, bool verstoneReady) =>
+        PreferBlackMana(white, black) && (white != black || !verfireReady || verstoneReady);
+
     public static bool ShouldRescueRedGrandImpact(float remaining, float nextGcd) =>
         float.IsFinite(remaining) && remaining > 0 &&
         float.IsFinite(nextGcd) && nextGcd is > 0 and <= 4 && remaining <= nextGcd + .15f;

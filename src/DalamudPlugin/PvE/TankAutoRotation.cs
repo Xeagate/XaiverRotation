@@ -314,13 +314,22 @@ internal sealed class TankAutoRotation : IRotation
                     // An expiring proc beats Goring inside the buff window, unless both are expiring.
                     if (lastDivineGcd && !(useGoring && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(goring, recast)) &&
                         Submit(m, choices.GetValueOrDefault(XaiverTankIntent.HolySpirit))) return;
-                    if (useGoring && Submit(m, Ready("Goring Blade", singleTarget))) return;
                     var follow = actor.Level >= 76 && near && !area
                         ? Own(SepulchreReadyStatus) ? ProvenFollowup("Atonement", "Sepulchre", singleTarget) :
                           Own(SupplicationReadyStatus) ? ProvenFollowup("Atonement", "Supplication", singleTarget) :
                           Own(AtonementReadyStatus) ? Ready("Atonement", singleTarget) : default
                         : default;
-                    if (follow.IsValid && Submit(m, follow)) return;
+                    var saveFollow = useGoring && follow.IsValid && XaiverTankWindowPolicy.SavePaladinFollowup(
+                        follow.Name switch
+                        {
+                            "Sepulchre" => Remaining(SepulchreReadyStatus),
+                            "Supplication" => Remaining(SupplicationReadyStatus),
+                            "Atonement" => Remaining(AtonementReadyStatus),
+                            _ => 0,
+                        }, goring, Remaining(FightOrFlightStatus), recast);
+                    if (saveFollow && Submit(m, follow)) return;
+                    if (useGoring && Submit(m, Ready("Goring Blade", singleTarget))) return;
+                    if (!saveFollow && follow.IsValid && Submit(m, follow)) return;
                 }
                 var fightOrFlight = rows.GetValueOrDefault("Fight or Flight");
                 var alignMagicBurst = align60 && fightOrFlight != 0 && Plugin.AllowsSkill(fightOrFlight);
@@ -384,6 +393,11 @@ internal sealed class TankAutoRotation : IRotation
                 single = Prior("Maim") ? Ready(tempest <= 12 && eyeAvailable
                         ? "Storm's Eye" : "Storm's Path", singleTarget) :
                     Prior("Heavy Swing") && Known("Maim") ? Ready("Maim", singleTarget) : Ready(first, singleTarget);
+                // A known and enabled Eye may still fail the native availability check.
+                // Preserve the Maim finisher rather than dropping straight to Heavy Swing.
+                if (gcd && !area && XaiverTankWindowPolicy.TryWarriorPath(actor.Level, Prior("Maim"),
+                        tempest <= 12 && eyeAvailable, single.IsValid))
+                    single = Ready("Storm's Path", singleTarget);
                 group = Prior("Overpower") && mythrilAvailable ? Ready("Mythril Tempest", Self) : Ready("Overpower", Self);
                 // Do not strand three observed Inner Release stacks when Tempest expired or wasn't applied.
                 if (free || canBeginWarriorBurst || gauge >= 90)
@@ -474,7 +488,17 @@ internal sealed class TankAutoRotation : IRotation
                 var nextFiller = area && group.IsValid ? group.Name : single.Name;
                 var bloodOnNext = (bloodWeapon ? 10 : 0) +
                     (nextFiller is "Souleater" or "Stalwart Soul" ? 20 : 0);
-                if (XaiverDarkKnightPolicy.MaySpendBlood(gauge, free, darkBurst, shadowCooldown, bloodOnNext))
+                var spendBlood = XaiverDarkKnightPolicy.MaySpendBlood(gauge, free, darkBurst, shadowCooldown, bloodOnNext);
+                if (gcd && !spendBlood && near && gauge > 70 && !free && !bloodWeapon &&
+                    actor.Level >= 62 && (cut.IsValid || (area && sweep.IsValid)))
+                {
+                    var generator = Resolve(m, "Blood Weapon", ["Delirium"]);
+                    if (generator.IsValid && generator.Name == (actor.Level >= 68 ? "Delirium" : "Blood Weapon") &&
+                        m->GetActionStatus(ActionType.Action, generator.Id, Self, false) == 0)
+                        spendBlood = XaiverTankWindowPolicy.MakeBloodRoom(actor.Level, gauge, free, bloodWeapon,
+                            RawCooldown(generator.Id), ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f);
+                }
+                if (spendBlood)
                 {
                     if (cut.IsValid) choices[XaiverTankIntent.Bloodspiller] = cut;
                     if (sweep.IsValid) choices[XaiverTankIntent.Quietus] = sweep;
@@ -601,8 +625,13 @@ internal sealed class TankAutoRotation : IRotation
                     XaiverTankBurstPreparation.GunbreakerFangChargeAtRisk(
                         (int)m->GetCurrentCharges(fang.Id), (int)ActionManager.GetMaxCharges(fang.Id, actor.Level),
                         m->GetRecastTime(ActionType.Action, fang.Id),
-                        m->GetRecastTimeElapsed(ActionType.Action, fang.Id), nextGcd) &&
-                    Submit(m, fang)) return;
+                        m->GetRecastTimeElapsed(ActionType.Action, fang.Id), nextGcd))
+                {
+                    if (!area && XaiverTankWindowPolicy.ProtectReignBeforeFang(actor.Level, gun.AmmoComboStep,
+                            reignSeconds, sonicSeconds, gauge, noMercySeconds, nextGcd) &&
+                        Submit(m, Ready("Reign of Beasts", singleTarget))) return;
+                    if (Submit(m, fang)) return;
+                }
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || !noMercyEnabled) &&
                     gnbOptions.HasFlag(XaiverGunbreakerQuickOption.PreferReign) &&
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;
