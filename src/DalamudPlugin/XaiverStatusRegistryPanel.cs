@@ -37,7 +37,7 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
 
     private static IEnumerable<Registry.Row> Catalog()
     {
-        var rows = new List<Registry.Row>();
+        var rows = new List<Registry.Row>(6000);
         foreach (var r in Plugin.DataManager.GetExcelSheet<RowStatus>())
             if (r.RowId != 0)
                 rows.Add(new(r.RowId, r.Name.ToString(), r.CanDispel, r.IsPermanent, r.IsFcBuff, r.Icon, r.LockActions));

@@ -151,6 +151,14 @@ namespace XaiverRotation.SmokeTests
                 Plugin.ClientState.TerritoryType = 698;
                 Plugin.DutyState.RowId = 259;
                 Check(!Render().Contains("絕妖星本人炸彈倒數"), "other duty");
+                self.StatusList = [new(1384, 0, 4)];
+                Check(Render().Contains("O4S 本人炸彈倒數"), "O4S local status");
+                self.StatusList = [new(1384, 0, float.NaN), new(2056, 1121, 10)];
+                Check(!Render().Contains("O4S 本人炸彈倒數") && !Render().Contains("提示規則：絕妖星"),
+                    "invalid TTL, cross-duty marker");
+                ally.StatusList = [new(910, 0, 1.25f)];
+                Check(!Render().Contains("既有驅散候選"), "short timer without changing the job rule");
+                ally.StatusList = [new(910, 2, 4, 9)];
                 self.StatusList = [new(1384, 0, 4), new(1384, 0, 4, 8)];
                 Check(!Render().Contains("O4S 本人炸彈倒數"), "multiple local bombs are ambiguous");
                 self.StatusList = [new(999, 1, 4, 81), new(999, 2, 6, 81)];

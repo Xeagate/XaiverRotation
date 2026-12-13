@@ -40,5 +40,6 @@ class StatusRegistryBoundary(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data.encode('ascii')).hexdigest(),
                          'd2ebd9936914827d3c4c373c0fd2014de26c6e2b0a5e0605bfc73db13efe9b5a')
         notice = (ROOT / 'THIRD-PARTY-NOTICES.txt').read_text(encoding='utf-8')
-        self.assertEqual(notice.count('/Ultimate/'), 8)
+        for duty in ('UCOB', 'UWU', 'TEA', 'DSW1', 'DSW2', 'TOP', 'FRU', 'DMU'):
+            self.assertIn(f'/Ultimate/{duty}/{duty}Enums.cs', notice)
         self.assertIn('BSD 3-Clause License', notice)
