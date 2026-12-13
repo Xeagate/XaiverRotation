@@ -89,6 +89,8 @@ internal sealed class FloatingControlWindow : Window
         if (collapsed)
         {
             DrawCompactRow(layout);
+            if (IsOpen && configuration.FloatingControlCollapsed)
+                DrawRunIndicator(null, layout.Scale);
             return;
         }
 
@@ -170,7 +172,7 @@ internal sealed class FloatingControlWindow : Window
 
     // Paint last, after all three buttons can change the mode and outside the body clip.
     // No widgets, hit regions, or changes to the floating layout.
-    private void DrawRunIndicator(Vector2 lamp, float scale)
+    private void DrawRunIndicator(Vector2? titleLamp, float scale)
     {
         var draw = ImGui.GetWindowDrawList();
         using var chrome = XaiverWindowSurface.OpenWindowChromeClip(draw);
@@ -195,6 +197,7 @@ internal sealed class FloatingControlWindow : Window
                 draw.PathStroke(enabled ? green : gray, ImDrawFlags.None, stroke);
         }
 
+        if (titleLamp is not { } lamp) return;
         var pulse = XaiverFloatingRunLight.Pulse(enabled, time);
         var (color, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
         if (enabled)
@@ -480,7 +483,8 @@ internal sealed class FloatingControlWindow : Window
         var selected = rotation.SelectedMode;
         var inset = layout.ModeRailInset;
         var cellWidth = Math.Max(1, (width - 2 * inset) / Modes.Length);
-        var compactLamp = Vector2.Zero;
+        Span<Vector2> glyphs = stackalloc Vector2[Modes.Length];
+        Span<uint> inks = stackalloc uint[Modes.Length];
         for (var i = 0; i < Modes.Length; ++i)
         {
             if (i > 0) ImGui.SameLine(0, 0);
@@ -509,8 +513,8 @@ internal sealed class FloatingControlWindow : Window
             var color = highlight ? SelectedRailInk(mode == XaiverFloatingMode.Off) : MutedInk;
             if (!expanded)
             {
-                DrawCompactMode(mode, center, scale, color);
-                if (highlight) compactLamp = XaiverFloatingRunLight.CompactLamp(center, scale);
+                glyphs[i] = center;
+                inks[i] = color;
             }
             else
             {
@@ -539,24 +543,54 @@ internal sealed class FloatingControlWindow : Window
             }
         }
 
-        if (!expanded && IsOpen && configuration.FloatingControlCollapsed)
-            DrawRunIndicator(compactLamp, layout.Scale);
+        if (!expanded)
+        {
+            // Resolve selection after every button has handled its click. Only one outline is lit.
+            var pulse = XaiverFloatingRunLight.Pulse(rotation.IsEnabled, ImGui.GetTime());
+            for (var i = 0; i < Modes.Length; i++)
+                DrawCompactMode((XaiverFloatingMode)i, glyphs[i], scale, inks[i], (XaiverFloatingMode)i == selected, pulse);
+        }
         DrawAutoTargetChoices();
     }
 
     // Draw-only marks: the existing invisible buttons still own left/right clicks, focus and help.
-    private static void DrawCompactMode(XaiverFloatingMode mode, Vector2 center, float scale, uint color)
+    private static void DrawCompactMode(XaiverFloatingMode mode, Vector2 center, float scale, uint color, bool active, float pulse)
     {
         var draw = ImGui.GetWindowDrawList();
         Vector2 At(float x, float y) => center + new Vector2(x, y) * scale;
+        if (active)
+        {
+            var (tint, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
+            // Trace the actual silhouette underneath the ink, never the button rectangle.
+            Stroke(0xEF17111Du, 5.6f);
+            Stroke(WithOpacity(tint, opacity), 4.2f);
+        }
+
+        void Stroke(uint ink, float width)
+        {
+            switch (mode)
+            {
+                case XaiverFloatingMode.Auto:
+                    draw.AddTriangle(At(-5, -8), At(8, 0), At(-5, 8), ink, width * scale);
+                    break;
+                case XaiverFloatingMode.Manual:
+                    draw.AddRect(At(-7.1f, -7), At(-3, 7), ink, .8f * scale, ImDrawFlags.None, width * scale);
+                    draw.AddRect(At(3, -7), At(7.1f, 7), ink, .8f * scale, ImDrawFlags.None, width * scale);
+                    break;
+                case XaiverFloatingMode.Off:
+                    DrawPower(center, 1.22f * scale, ink, 1.2f + width / 1.22f);
+                    break;
+            }
+        }
+
         switch (mode)
         {
             case XaiverFloatingMode.Auto:
                 draw.AddTriangleFilled(At(-5, -8), At(8, 0), At(-5, 8), color);
                 break;
             case XaiverFloatingMode.Manual:
-                draw.AddRectFilled(At(-6, -7), At(-1.8f, 7), color, .8f * scale);
-                draw.AddRectFilled(At(1.8f, -7), At(6, 7), color, .8f * scale);
+                draw.AddRectFilled(At(-7.1f, -7), At(-3, 7), color, .8f * scale);
+                draw.AddRectFilled(At(3, -7), At(7.1f, 7), color, .8f * scale);
                 break;
             case XaiverFloatingMode.Off:
                 DrawPower(center, 1.22f * scale, color);
@@ -699,7 +733,7 @@ internal sealed class FloatingControlWindow : Window
         Diamond(at, scale);
     }
 
-    private static void DrawPower(Vector2 center, float scale, uint color)
+    private static void DrawPower(Vector2 center, float scale, uint color, float weight = 1.2f)
     {
         var draw = ImGui.GetWindowDrawList();
         for (var i = 0; i < 12; i++)
@@ -707,9 +741,9 @@ internal sealed class FloatingControlWindow : Window
             var a = -MathF.PI / 3 + i * MathF.PI * 5 / 36;
             var b = a + MathF.PI * 5 / 36;
             draw.AddLine(center + 5 * scale * new Vector2(MathF.Cos(a), MathF.Sin(a)),
-                center + 5 * scale * new Vector2(MathF.Cos(b), MathF.Sin(b)), color, 1.2f * scale);
+                center + 5 * scale * new Vector2(MathF.Cos(b), MathF.Sin(b)), color, weight * scale);
         }
-        draw.AddLine(center, center - new Vector2(0, 6 * scale), color, 1.2f * scale);
+        draw.AddLine(center, center - new Vector2(0, 6 * scale), color, weight * scale);
     }
 
     private void Diamond(Vector2 at, float scale)

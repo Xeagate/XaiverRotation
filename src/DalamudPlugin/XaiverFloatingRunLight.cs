@@ -26,9 +26,6 @@ internal static class XaiverFloatingRunLight
         return (fontScale, title + new Vector2(width * fontScale + 8 * scale, 0));
     }
 
-    // Place the lamp beside the selected glyph inside its existing hit rectangle.
-    internal static Vector2 CompactLamp(Vector2 center, float scale) => center + new Vector2(16 * scale, 0);
-
     internal static (uint Color, float Opacity) Lamp(XaiverFloatingMode mode, float pulse) => mode switch
     {
         XaiverFloatingMode.Manual => (Red, .32f + .68f * pulse),

@@ -348,12 +348,11 @@ static void CheckFloatingRunLight()
             {
                 var rail = layout.AvailableCompactRailWidth(available);
                 var cell = (rail - 2 * layout.ModeRailInset) / 3;
-                var center = new Vector2(cell / 2, layout.RailHeight / 2);
-                var lamp = XaiverFloatingRunLight.CompactLamp(center, scale);
                 var used = layout.CompactIconWidth + rail + 2 * layout.ActionWidth + 3 * layout.Gap;
-                if (Math.Abs(available - used) > .01f || cell < 48 * scale || lamp.Y != center.Y ||
-                    lamp.X - 5.2f * scale <= center.X + 8 * scale || lamp.X + 5.2f * scale >= cell - 2 * scale)
-                    throw new InvalidOperationException("Compact lamp must fit beside each glyph with pull and lock present.");
+                const float maxGlyphExtent = 8 + 5.6f / 2;
+                if (Math.Abs(available - used) > .01f || cell < 48 * scale ||
+                    maxGlyphExtent * scale >= layout.RailHeight / 2 - layout.ModeRailInset)
+                    throw new InvalidOperationException("Compact glyph outlines must fit with pull and lock present.");
             }
             else
             {
