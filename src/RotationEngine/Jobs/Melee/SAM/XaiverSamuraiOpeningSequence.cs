@@ -33,6 +33,9 @@ public sealed class XaiverSamuraiOpeningSequence
         new("Tsubame-gaeshi", "Tendo Kaeshi Setsugekka", false),
     ];
 
+    // The editor previews the same route without creating or advancing a live sequence.
+    public static IReadOnlyList<Step> Steps { get; } = Array.AsReadOnly(Route);
+
     private const int ConfirmationMilliseconds = 220;
     private int cursor = -1;
     private ulong target;

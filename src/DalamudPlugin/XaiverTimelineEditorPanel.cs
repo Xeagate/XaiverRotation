@@ -145,12 +145,23 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (sourceFactory is null) ImGui.TextDisabled("此預設尚無實戰觀察軸。");
     }
 
-    private static bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
+    internal XaiverAppearance TabAppearance { private get; set; } = new();
+
+    internal bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
     {
-        ImGui.PushStyleColor(ImGuiCol.Tab, XaiverColor.FromHex(0x26313Bu).ToAbgr());
-        ImGui.PushStyleColor(ImGuiCol.TabHovered, XaiverColor.FromHex(0x345266u).ToAbgr());
-        ImGui.PushStyleColor(ImGuiCol.TabActive, XaiverColor.FromHex(0x176B57u).ToAbgr());
-        ImGui.PushStyleColor(ImGuiCol.Text, XaiverColor.White.ToAbgr());
+        var look = TabAppearance.Look;
+        var normal = ImGui.ColorConvertU32ToFloat4(look.SecondaryBackground.ToAbgr());
+        var accent = ImGui.ColorConvertU32ToFloat4(look.Accent.ToAbgr());
+        var ink = look.IsLight ? new Vector4(0, 0, 0, 1) : Vector4.One;
+        var idle = TabSurface(normal, look.IsLight);
+        var hover = TabSurface(Vector4.Lerp(normal, accent, .30f), look.IsLight);
+        var active = TabSurface(Vector4.Lerp(normal, accent, .65f), look.IsLight);
+        ImGui.PushStyleColor(ImGuiCol.Tab, idle);
+        ImGui.PushStyleColor(ImGuiCol.TabHovered, hover);
+        ImGui.PushStyleColor(ImGuiCol.TabActive, active);
+        ImGui.PushStyleColor(ImGuiCol.TabUnfocused, idle);
+        ImGui.PushStyleColor(ImGuiCol.TabUnfocusedActive, active);
+        ImGui.PushStyleColor(ImGuiCol.Text, ink);
         try
         {
             var selected = ImGui.BeginTabItem(tab, flags);
@@ -159,11 +170,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                 var min = ImGui.GetItemRectMin();
                 var max = ImGui.GetItemRectMax();
                 ImGui.GetWindowDrawList().AddRectFilled(new Vector2(min.X + 4, max.Y - 3),
-                    new Vector2(max.X - 4, max.Y - 1), XaiverColor.FromHex(0x9EF4CBu).ToAbgr());
+                    new Vector2(max.X - 4, max.Y - 1), ImGui.GetColorU32(ImGuiCol.Text));
             }
             return selected;
         }
-        finally { ImGui.PopStyleColor(4); }
+        finally { ImGui.PopStyleColor(6); }
     }
 
     private void DrawDocumentToolbar(FileDialogManager dialogs, string? loadedSource)
@@ -847,13 +858,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!ImGui.BeginTable("XaiverTimelineRegionColumns", 3, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
         try
         {
-            ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthStretch, 1.15f);
             ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.65f);
+            ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableNextRow();
-            ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
             ImGui.TableNextColumn(); Region("行為組屬性", height, () => DrawEntryProperties(anchors, entries));
             ImGui.TableNextColumn(); Region("節點屬性", height, () => DrawRegionNodes(anchors, entries));
+            ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
         }
         finally { ImGui.EndTable(); }
     }
@@ -1182,8 +1193,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             if (!string.IsNullOrWhiteSpace(Text(meta, "Name"))) EditText(meta, "Name", "名稱");
             else EditText(doc, "title", "名稱");
-            if (fixedJob == 0) Scope(meta);
-            else Id(meta, "TerritoryId", "區域 ID（0＝不限）", false, false);
+            if (fixedJob == 0) DrawScopeChoices(meta);
+            else DrawTerritoryChoices(meta);
         }
         else EditText(doc, "title", "名稱");
         Number(doc, "durationSeconds", "總長度（秒）", 45);
@@ -1279,13 +1290,13 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void DrawScopeChoices(JsonObject obj)
     {
         ScopeDropdown(obj, "JobId", "職業", XaiverRoleLab.Jobs.Select(x => (x.Row, JobDisplayName(x.Row, x.Code))));
-        var encounters = XaiverUltimateTimelines.Encounters.ToDictionary(x => x.Territory, x => x.Name);
-        var territories = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>()
-            .Where(x => x.RowId != 0 && x.ContentFinderCondition.IsValid)
-            .Select(x => (x.RowId, encounters.TryGetValue(x.RowId, out var name)
-                ? name : x.ContentFinderCondition.Value.Name.ToString()))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Item2));
-        ScopeDropdown(obj, "TerritoryId", "區域／副本", territories);
+        DrawTerritoryChoices(obj);
+    }
+
+    private void DrawTerritoryChoices(JsonObject obj)
+    {
+        ScopeDropdown(obj, "TerritoryId", "區域／副本",
+            XaiverUltimateTimelines.Encounters.Select(x => (x.Territory, x.Name)));
     }
 
     private static string JobDisplayName(uint id, string fallback) =>
@@ -1310,12 +1321,6 @@ internal sealed partial class XaiverTimelineEditorPanel
                 }
         }
         finally { ImGui.EndCombo(); }
-    }
-
-    private void Scope(JsonObject obj)
-    {
-        Id(obj, "JobId", "職業 ID（0＝不限）", false, false);
-        Id(obj, "TerritoryId", "區域 ID（0＝不限）", false, false);
     }
 
     private void DrawRows(JsonArray list, string label, int capacity, Func<JsonObject> create, Action<JsonObject> draw,

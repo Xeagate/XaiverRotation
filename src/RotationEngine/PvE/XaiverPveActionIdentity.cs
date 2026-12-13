@@ -718,6 +718,25 @@ public static class XaiverPveActionIdentity
 
     public static string? Key(uint row) => Pins.TryGetValue(row, out var pin) ? pin.Key : null;
 
+    /// <summary>Editor-only lookup. Never resolve a shared name (e.g. Ruin) across jobs.</summary>
+    public static uint? OpenerRow(XaiverPveJobRules job, string key)
+    {
+        // Transformed actions can have no owner; require the job's exact starter category.
+        var category = Pins.Values.FirstOrDefault(pin => !pin.Role && pin.Key == job.StarterAction &&
+            (pin.Job == job.JobRow || pin.Job == job.BaseJobRow)).Category;
+        if (category == 0) return null;
+        uint? found = null;
+        foreach (var (id, pin) in Pins)
+        {
+            if (pin.Role || pin.Key != key ||
+                !(pin.Job == job.JobRow || pin.Job == job.BaseJobRow || pin.Job == 0 && pin.Category == category))
+                continue;
+            if (found is not null) return null;
+            found = id;
+        }
+        return found;
+    }
+
     public static string? Resolve(uint row, uint job, uint category, bool isPvp, bool isRole)
     {
         if (isPvp || !Pins.TryGetValue(row, out var pin) || category != pin.Category || isRole != pin.Role)
