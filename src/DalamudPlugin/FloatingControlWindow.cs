@@ -88,16 +88,20 @@ internal sealed class FloatingControlWindow : Window
         ImGui.SetCursorPosY(top);
         if (collapsed)
         {
+            var compactLamp = XaiverFloatingRunLight.CompactLamp(ImGui.GetCursorScreenPos(), layout);
             DrawCompactRow(layout);
+            if (IsOpen && configuration.FloatingControlCollapsed)
+                DrawRunIndicator(compactLamp, layout.Scale);
             return;
         }
 
-        DrawExpandedHeader(layout);
+        DrawExpandedHeader(layout, out var lamp);
         if (IsOpen && !configuration.FloatingControlCollapsed)
         {
             var headerBottom = top + layout.HeaderHeight;
             ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));
             DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true);
+            DrawRunIndicator(lamp, layout.Scale);
         }
     }
 
@@ -132,7 +136,6 @@ internal sealed class FloatingControlWindow : Window
         if (Metallic)
             XaiverWindowSurface.DrawTechnologyTrim(draw, panelMin, panelMax, radius, scale,
                 appearance.Look, start.Y + 7 * scale);
-        DrawRunIndicator(start, end, scale, radius);
         var middle = start.X + size.X * .5f;
         if (Ornate)
         {
@@ -168,47 +171,37 @@ internal sealed class FloatingControlWindow : Window
         }
     }
 
-    // Decorative only: no widgets, input regions or changes to the floating layout.
-    private void DrawRunIndicator(Vector2 start, Vector2 end, float scale, float radius)
+    // Paint last, after all three buttons can change the mode and outside the body clip.
+    // No widgets, hit regions, or changes to the floating layout.
+    private void DrawRunIndicator(Vector2 lamp, float scale)
     {
-        var size = end - start;
-        if (size.X < 36 * scale || size.Y < 23 * scale) return;
-
         var draw = ImGui.GetWindowDrawList();
+        using var chrome = XaiverWindowSurface.OpenWindowChromeClip(draw);
+        if (!chrome.Active) return;
+        var start = ImGui.GetWindowPos();
         var enabled = rotation.IsEnabled;
-        var lamp = new Vector2(start.X + 5.5f * scale, start.Y + size.Y * .5f);
-        const uint emerald = 0xFF74EE64u; // ABGR
-        const uint lampKeyline = 0xF4162417u;
-        if (!enabled)
+        var time = ImGui.GetTime();
+        Span<Vector2> edge = stackalloc Vector2[XaiverFloatingRunLight.Samples];
+        var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, enabled, time);
+        if (stroke <= 0) return;
+
+        const uint green = XaiverFloatingRunLight.Green;
+        const uint gray = XaiverFloatingRunLight.Gray;
+        // A separate dark keyline keeps the narrow stroke visible on gold and light themes.
+        for (var pass = 0; pass < 2; pass++)
         {
-            draw.AddCircleFilled(lamp, 3.1f * scale, lampKeyline, 16);
-            draw.AddCircleFilled(lamp, 2.25f * scale, 0xFF939393u, 16);
-            var idleClock = ImGui.GetTime();
-            var inset = Math.Min(radius + 4 * scale, size.Y * .41f);
-            var idlePhase = .5f - .5f * (float)Math.Cos(Math.Tau * (idleClock % 5.8 / 5.8));
-            var x = end.X - 5.5f * scale;
-            var y = start.Y + inset + (size.Y - 2 * inset) * idlePhase;
-            draw.AddLine(new Vector2(x, y - 3 * scale), new Vector2(x, y + 3 * scale), 0x82959595u, 2.1f * scale);
-            return;
+            foreach (var point in edge) draw.PathLineTo(start + point);
+            if (pass == 0)
+                draw.PathStroke(enabled ? 0xDC0B160Cu : 0x600C0C0Cu, ImDrawFlags.None, stroke + Math.Max(1, 1.6f * scale));
+            else
+                draw.PathStroke(enabled ? green : gray, ImDrawFlags.None, stroke);
         }
 
-        var time = ImGui.GetTime();
-        var running = rotation.IsRunning;
-        var pulse = .5f - .5f * (float)Math.Cos(Math.Tau * (time % 2.1 / 2.1));
-        var light = (running ? .75f : .52f) + .23f * pulse;
-        draw.AddCircleFilled(lamp, (3.7f + .9f * pulse) * scale, WithOpacity(emerald, .14f + .16f * pulse), 16);
-        draw.AddCircleFilled(lamp, 3.05f * scale, lampKeyline, 16);
-        draw.AddCircleFilled(lamp, 2.35f * scale, WithOpacity(emerald, light), 16);
-
-        // Keep the runner in the right-hand chrome. Short compact frames use
-        // the same normalized travel without crossing the rounded corners.
-        var railInset = Math.Min(radius + 2 * scale, size.Y * .37f);
-        var travel = .5f - .5f * (float)Math.Cos(Math.Tau * (time % 2.8 / 2.8));
-        var box = new Vector2(end.X - 5.5f * scale,
-            start.Y + railInset + (size.Y - 2 * railInset) * travel);
-        var half = new Vector2(2.4f, 3.1f) * scale;
-        draw.AddRectFilled(box - half - new Vector2(scale), box + half + new Vector2(scale), lampKeyline, 1.6f * scale);
-        Outline(box - half, box + half, WithOpacity(emerald, running ? .97f : .75f), scale, Math.Max(1f, 1.2f * scale));
+        var pulse = XaiverFloatingRunLight.Pulse(enabled, time);
+        if (enabled)
+            draw.AddCircleFilled(lamp, (4 + 1.2f * pulse) * scale, WithOpacity(green, .15f + .22f * pulse), 20);
+        draw.AddCircleFilled(lamp, 3.3f * scale, 0xF4121513u, 20);
+        draw.AddCircleFilled(lamp, 2.45f * scale, enabled ? WithOpacity(green, .54f + .46f * pulse) : gray, 20);
     }
 
     private void DrawCompactRow(XaiverFloatingLayout layout)
@@ -251,14 +244,15 @@ internal sealed class FloatingControlWindow : Window
         return true;
     }
 
-    private void DrawExpandedHeader(XaiverFloatingLayout layout)
+    private void DrawExpandedHeader(XaiverFloatingLayout layout, out Vector2 lamp)
     {
         var fontSize = ImGui.GetFontSize();
         var preferredTitle = Math.Min(1.04f, layout.HeaderHeight * .47f / fontSize);
         var preferredStatus = Math.Min(.86f, layout.HeaderHeight * .43f / fontSize);
         // Budget for the widest status so the gear group doesn't move when its value changes.
         var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);
-        var labelWidth = Math.Max(ImGui.CalcTextSize(Title).X * preferredTitle,
+        var titleWidth = ImGui.CalcTextSize(Title).X;
+        var labelWidth = Math.Max(titleWidth * preferredTitle,
             Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・單體…").X) * preferredStatus);
         var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);
         var start = ImGui.GetCursorScreenPos();
@@ -270,8 +264,10 @@ internal sealed class FloatingControlWindow : Window
         DrawArtwork(new Vector2(start.X + side * .5f, middle), side);
         var textX = start.X + layout.ExpandedTextOffset;
         var textWidth = brand - layout.ExpandedTextOffset - layout.ExpandedTextEndPadding;
-        var titleScale = FitLabel(Title, textWidth, preferredTitle);
-        DrawLeft(Title, new Vector2(textX, middle - layout.HeaderHeight * .24f), Ink, titleScale);
+        var title = new Vector2(textX, middle - layout.HeaderHeight * .24f);
+        var fit = XaiverFloatingRunLight.Title(title, titleWidth, textWidth, preferredTitle, layout.Scale);
+        lamp = fit.Lamp;
+        DrawLeft(Title, title, Ink, fit.FontScale);
         var selectedMode = rotation.SelectedMode;
         var isAuto = selectedMode == XaiverFloatingMode.Auto;
         var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
@@ -441,6 +437,8 @@ internal sealed class FloatingControlWindow : Window
         var selected = rotation.SelectedMode;
         var inset = layout.ModeRailInset;
         var cellWidth = Math.Max(1, (width - 2 * inset) / Modes.Length);
+        var manualMin = Vector2.Zero;
+        var manualMax = Vector2.Zero;
         for (var i = 0; i < Modes.Length; ++i)
         {
             if (i > 0) ImGui.SameLine(0, 0);
@@ -449,6 +447,11 @@ internal sealed class FloatingControlWindow : Window
             var max = min + new Vector2(cellWidth, height);
             var mode = (XaiverFloatingMode)i;
             var leftClicked = ImGui.InvisibleButton(Modes[i] + "##Mode", new Vector2(cellWidth, height));
+            if (mode == XaiverFloatingMode.Manual)
+            {
+                manualMin = ImGui.GetItemRectMin();
+                manualMax = ImGui.GetItemRectMax();
+            }
             var rightClicked = mode == XaiverFloatingMode.Auto && ImGui.IsItemClicked(ImGuiMouseButton.Right);
             if (leftClicked && mode != selected)
             {
@@ -468,6 +471,8 @@ internal sealed class FloatingControlWindow : Window
             var center = (min + max) * .5f;
             var color = highlight ? SelectedRailInk(mode == XaiverFloatingMode.Off) : MutedInk;
             var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, expanded ? 1.04f : 1);
+            if (mode == XaiverFloatingMode.Manual)
+                labelScale = Math.Min(labelScale, (height - 12 * scale) / ImGui.GetFontSize());
             var textWidth = ImGui.CalcTextSize(Modes[i]).X * labelScale;
             var powerScale = (expanded ? 1.22f : 1) * scale;
             var iconWidth = 12 * powerScale;
@@ -490,6 +495,14 @@ internal sealed class FloatingControlWindow : Window
             }
         }
 
+        if (selected == XaiverFloatingMode.Manual)
+        {
+            var (from, to) = XaiverFloatingRunLight.ManualBar(manualMin, manualMax, scale);
+            var pulse = XaiverFloatingRunLight.Pulse(true, ImGui.GetTime());
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddLine(from, to, 0xC8130A1Du, Math.Max(2.5f, 3.6f * scale));
+            draw.AddLine(from, to, WithOpacity(0xFF4749FFu, .52f + .48f * pulse), Math.Max(1.5f, 2f * scale));
+        }
         DrawAutoTargetChoices();
     }
 

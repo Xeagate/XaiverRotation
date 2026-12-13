@@ -129,7 +129,12 @@ internal sealed class UpdateNotesWindow : Window
         if (items.Length == 0) return;
         ImGui.TextUnformatted(heading);
         foreach (var item in items)
-            ImGui.TextWrapped($"• {item}");
+        {
+            // Keep the marker outside the CJK word wrapper so it never occupies a line alone.
+            ImGui.TextUnformatted("•");
+            ImGui.SameLine(0, ImGui.GetFontSize() * .3f);
+            ImGui.TextWrapped(item);
+        }
         ImGui.Spacing();
     }
 
