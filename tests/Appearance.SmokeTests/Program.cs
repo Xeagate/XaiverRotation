@@ -264,3 +264,49 @@ if (UiZhTw.Label("Double Check") != "雙將" || UiZhTw.Label("Automaton Queen") 
     UiZhTw.Label("UNMAPPED_NAME") != "UNMAPPED_NAME")
     throw new InvalidOperationException("Official names must render in the correct PvE/PvP display lane without an unverified fallback translation.");
 Console.WriteLine("PASS: official action labels, separate PvE/PvP terminology, and unknown-name fallback.");
+
+
+var crestShapes = new HashSet<string>();
+foreach (var crestFamily in groupedFamilies)
+{
+    var paths = XaiverFloatingCrest.For(crestFamily).ToArray();
+    if (crestFamily == AppearanceCatalog.Amethyst)
+    {
+        if (paths.Length != 0) throw new InvalidOperationException("Do not overlay the classic crystal.");
+        continue;
+    }
+    if (paths.Length == 0 || !crestShapes.Add(string.Join("|", paths.Select(path => string.Join(";", path)))))
+        throw new InvalidOperationException($"Missing or duplicate crest: {crestFamily}");
+    if (paths.Any(path => path.Length < 2 || path.Any(p => MathF.Abs(p.X) > 30 || MathF.Abs(p.Y) > 3)))
+        throw new InvalidOperationException($"Out-of-band geometry: {crestFamily}");
+    foreach (var crestMode in new[] { AppearanceCatalog.Day, AppearanceCatalog.Night })
+    {
+        var themedLook = AppearanceCatalog.ResolveDisplay(crestFamily, crestMode, 0xB19CDF);
+        if (XaiverFloatingCrest.For(AppearanceCatalog.FamilyOf(themedLook.Name)).Length != paths.Length)
+            throw new InvalidOperationException($"Variant lost its crest: {themedLook.Name}");
+    }
+}
+
+foreach (var compact in new[] { false, true })
+foreach (var crestScale in new[] { .75f, 1f, 1.5f, 2.5f })
+foreach (var modeForCrest in new[] { XaiverFloatingMode.Off, XaiverFloatingMode.Manual })
+{
+    var padding = 8 * crestScale;
+    var panelLayout = XaiverFloatingLayout.Measure(compact, crestScale, padding, padding, 32, 36, 32, modeForCrest);
+    foreach (var panelSize in new[] { panelLayout.Minimum, panelLayout.Maximum })
+    {
+        var y0 = padding + panelLayout.ContentTopInset(panelSize.Y);
+        var (inset, unit, stroke) = XaiverFloatingCrest.Fit(panelLayout, compact, panelSize, y0);
+        var extent = 3 * unit + stroke * .5f + 1;
+        var y1 = y0 + panelLayout.HeaderHeight +
+            (compact ? 0 : panelLayout.Gap + panelLayout.RailHeight + panelLayout.AreaRailRise);
+        if (unit <= 0 || inset - extent < 2 * crestScale - .001f ||
+            inset + extent > y0 + .001f || panelSize.Y - inset - extent < y1 - .001f)
+            throw new InvalidOperationException("A floating crest must stay inside its rim and outside controls.");
+        if (XaiverFloatingCrest.Fit(panelLayout, compact, panelSize, 0).Unit != 0 ||
+            XaiverFloatingCrest.Fit(panelLayout, compact, panelSize, panelSize.Y).Unit != 0 ||
+            XaiverFloatingCrest.Fit(panelLayout, compact, panelSize, float.NaN).Unit != 0)
+            throw new InvalidOperationException("A clipped panel must skip decoration.");
+    }
+}
+Console.WriteLine("PASS: floating crest coverage, day/night variants, control clearance, and clipped panels.");
