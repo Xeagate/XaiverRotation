@@ -6,6 +6,24 @@ internal static class XaiverMeleeLivePolicyTests
 {
     internal static void Run()
     {
+        const XaiverMonkBeastForm opo = XaiverMonkBeastForm.Opo;
+        const XaiverMonkBeastForm raptor = XaiverMonkBeastForm.Raptor;
+        const XaiverMonkBeastForm coeurl = XaiverMonkBeastForm.Coeurl;
+        const XaiverMonkBeastForm none = XaiverMonkBeastForm.None;
+        bool Solar(bool forceSolar, bool forceLunar, bool solarOpen, bool lunarOpen,
+            XaiverMonkBeastForm first, XaiverMonkBeastForm second) =>
+            XaiverMonkLivePolicy.ChooseSolarBalance(forceSolar, forceLunar, solarOpen, lunarOpen, first, second);
+        if (XaiverMonkLivePolicy.BalanceCandidates(Solar(false, false, false, false, opo, raptor),
+                opo, opo | raptor) != coeurl ||
+            Solar(false, false, false, false, opo, opo) ||
+            Solar(false, false, false, false, opo, none) ||
+            Solar(false, false, false, false, opo | coeurl, raptor) ||
+            Solar(false, false, true, false, opo, raptor) ||
+            Solar(false, true, false, false, opo, raptor) ||
+            !Solar(true, false, true, false, opo, raptor) ||
+            !Solar(false, false, false, true, opo, none))
+            throw new Exception("Monk default Balance must recover the third distinct form without overriding observed Nadi or explicit preferences.");
+
         if (!XaiverMeleeUptime.MayUseMonkReply(1, 20, wind: false) ||
             !XaiverMeleeUptime.MayUseMonkReply(1, 10, wind: true) ||
             XaiverMeleeUptime.MayUseMonkReply(1, 10.1f, wind: true) ||
