@@ -21,6 +21,7 @@ internal sealed class HealerAutoRotation : IRotation
     private const uint SacredSightStatus = 3879;
     private const uint ChainStratagemStatus = 1221;
     private const uint ImpactImminentStatus = 3882;
+    private const uint DivinationStatus = 1878;
     private const uint DiviningStatus = 3893;
     private const uint LightspeedStatus = 841;
     private static readonly uint[] WhiteMageDots = [143, 144, 1871]; // Aero, Aero II, Dia
@@ -344,10 +345,7 @@ internal sealed class HealerAutoRotation : IRotation
         {
             action = job switch
             {
-                24 => First(Plugin.JobGauges.Get<WHMGauge>().BloodLily >= 3 ? Enemy("Afflatus Misery") : default,
-                    OwnLiveStatus(SacredSightStatus) ? Enemy("Glare IV") : default, MaintainDot(WhiteMageDots, "Aero","Aero II","Dia"),
-                    areaDamage ? TouchEnemy(8, "Holy","Holy III") : default,
-                    Enemy("Stone","Stone II","Stone III","Stone IV","Glare","Glare III")),
+                24 => ChooseWhiteMageDamage(),
                 28 => First(RecoverFairy(), MaintainDot(ScholarDots, "Bio","Bio II","Biolysis"),
                     areaDamage ? TouchEnemy(5, "Art of War","Art of War II") : default, Enemy("Ruin","Broil","Broil II","Broil III","Broil IV"),
                     Enemy("Ruin II")),
@@ -369,6 +367,9 @@ internal sealed class HealerAutoRotation : IRotation
 
         else if (gcd && job == 28)
             action = RecoverFairy();
+        else if (job == 28 && XaiverHealerLivePolicy.MayRefillScholarDuringDowntime(
+            hasEnemy, need.Target != 0, weave, Plugin.JobGauges.Get<SCHGauge>().Aetherflow))
+            action = Center("Aetherflow");
 
         var targetlessCard = false;
         if (job == 33 && XaiverHealerLivePolicy.MayPlayTargetlessCard(hasEnemy, need.Target != 0,
@@ -431,6 +432,24 @@ internal sealed class HealerAutoRotation : IRotation
         };
         bool MultiCharge(string name) => XaiverHealerLivePolicy.HasExtraHealingCharge(job, name, actor.Level);
 
+        Spell ChooseWhiteMageDamage()
+        {
+            var misery = Plugin.JobGauges.Get<WHMGauge>().BloodLily >= 3 ? Enemy("Afflatus Misery") : default;
+            foreach (var status in actor.StatusList)
+            {
+                if (status.SourceId != actor.EntityId || status.StatusId != SacredSightStatus ||
+                    !float.IsFinite(status.RemainingTime) || status.RemainingTime <= 0) continue;
+                var glare = Enemy("Glare IV");
+                if (glare.Valid && (!misery.Valid || XaiverHealerLivePolicy.PrioritizeGlareIV(
+                    status.RemainingTime, status.Param, ActionManager.GetAdjustedRecastTime(ActionType.Action, row) / 1000f)))
+                    return glare;
+                break;
+            }
+            if (misery.Valid) return misery;
+            return First(MaintainDot(WhiteMageDots, "Aero","Aero II","Dia"),
+                areaDamage ? TouchEnemy(8, "Holy","Holy III") : default,
+                Enemy("Stone","Stone II","Stone III","Stone IV","Glare","Glare III"));
+        }
         Spell ChooseWhiteMage(ulong t, bool group, double hp)
         {
             var lilies = Plugin.JobGauges.Get<WHMGauge>().Lily;
@@ -475,9 +494,16 @@ internal sealed class HealerAutoRotation : IRotation
         }
         Spell ChooseAstrologianDamageWeave()
         {
-            var divination = actor.StatusList.Any(s => s.SourceId == actor.EntityId && s.StatusId == 1878 &&
-                float.IsFinite(s.RemainingTime) && s.RemainingTime > 1);
-            var partyBuff = Center("Divination");
+            var divination = false;
+            var covered = false;
+            foreach (var status in actor.StatusList)
+            {
+                // Check any source for overlap. A teammate's Divination can also cover our held Lord.
+                if (status.StatusId != DivinationStatus) continue;
+                covered |= XaiverHealerLivePolicy.DivinationBlocksRecast(status.RemainingTime);
+                divination |= XaiverHealerLivePolicy.DivinationCoversCrown(status.RemainingTime);
+            }
+            var partyBuff = covered ? default : Center("Divination");
             if (partyBuff.Valid) return partyBuff;
 
             var requestedCard = ChooseRequestedCard();
@@ -571,8 +597,11 @@ internal sealed class HealerAutoRotation : IRotation
             if (!canDamage || enemy is null || enemy.MaxHp == 0) return default;
             // Recover from a changed target rather than lock the GCD until its existing DoT expires.
             if (!finishPreparedCast && (double)enemy.CurrentHp / enemy.MaxHp < 0.30) return default;
+            var prepMs = !armed && rows.TryGetValue("Eukrasia", out var prepRow)
+                ? ActionManager.GetAdjustedRecastTime(ActionType.Action, prepRow) : 0;
+            var refresh = XaiverHealerLivePolicy.SageDotPreparationThreshold(armed, prepMs);
             if (!finishPreparedCast && enemy.StatusList.Any(s => s.SourceId == actor.EntityId &&
-                Array.IndexOf(SageDots, s.StatusId) >= 0 && (!float.IsFinite(s.RemainingTime) || s.RemainingTime > 2.5f)))
+                Array.IndexOf(SageDots, s.StatusId) >= 0 && (!float.IsFinite(s.RemainingTime) || s.RemainingTime > refresh)))
                 return default;
             var wantArea = areaDamage && actor.Level >= 82 && distance <= 5 &&
                 XaiverOffensiveAoeGuard.CandidateAllowed(37032);

@@ -5,6 +5,23 @@ public readonly record struct XaiverHealingNeed(ulong Target, bool Group, double
 
 public static class XaiverHealerLivePolicy
 {
+    // Blood Lily does not time out; don't trade the last usable Sacred Sight cast for Misery.
+    public static bool PrioritizeGlareIV(float remaining, int stacks, float gcdSeconds) =>
+        float.IsFinite(remaining) && remaining > 0 && float.IsFinite(gcdSeconds) &&
+        gcdSeconds is > 0 and <= 3 && remaining <= gcdSeconds * (stacks is >= 1 and <= 3 ? stacks : 1);
+
+    public static bool MayRefillScholarDuringDowntime(bool hasEnemy, bool triage, bool weave, int flow) =>
+        !hasEnemy && !triage && weave && flow == 0;
+
+    // An unknown duration should not authorize overwriting a buff, or spending a held crown under it.
+    public static bool DivinationBlocksRecast(float remaining) => !float.IsFinite(remaining) || remaining > 0;
+    public static bool DivinationCoversCrown(float remaining) => float.IsFinite(remaining) && remaining > 1;
+
+    // Advance only the preparation, never the actual transformed DoT. Invalid/missing
+    // recast data or an already armed Sage keeps the normal refresh threshold.
+    public static float SageDotPreparationThreshold(bool armed, int eukrasiaRecastMs) =>
+        2.5f + (!armed && eukrasiaRecastMs is > 0 and <= 1500 ? eukrasiaRecastMs / 1000f : 0);
+
     public static bool MayRecoverFairy(long absentMilliseconds, long sinceAcceptedSummonMilliseconds) =>
         absentMilliseconds >= 1_000 && sinceAcceptedSummonMilliseconds >= 6_000;
 
