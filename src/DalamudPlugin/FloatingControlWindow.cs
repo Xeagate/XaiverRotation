@@ -29,7 +29,6 @@ internal sealed class FloatingControlWindow : Window
     private static uint WithOpacity(uint color, float alpha) =>
         (color & 0x00FFFFFFu) | ((uint)MathF.Round(Math.Clamp(alpha, 0, 1) * 255) << 24);
 
-    private static readonly string[] AreaChoices = ["單體", "群體"];
     private static readonly string[] Modes = ["自動", "手動", "關閉"];
     private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
@@ -39,9 +38,6 @@ internal sealed class FloatingControlWindow : Window
     private readonly Action hide;
     private XaiverFloatingLayout? preparedLayout;
     private bool preparedCollapsed;
-    private Vector2? baseWindowPosition;
-    private bool heldAtViewportTop;
-    private double areaShownAt;
     private uint autoTargetPopupJob;
     private XaiverFloatingDrag drag;
 
@@ -68,18 +64,6 @@ internal sealed class FloatingControlWindow : Window
         // even while locked, without allowing the previous layout's bounds to win for a frame.
         Size = preparedLayout != layout || preparedCollapsed != collapsed ? SavedSize(layout, collapsed) / ValidGlobalScale() : null;
         SizeCondition = ImGuiCond.Always;
-        if (layout.AreaRailRise != (preparedLayout?.AreaRailRise ?? 0))
-        {
-            if (layout.ShowsAreaRail) areaShownAt = ImGui.GetTime();
-            if (baseWindowPosition is { } anchor)
-            {
-                var position = layout.WithAreaRise(anchor);
-                var top = ImGui.GetMainViewport().WorkPos.Y;
-                heldAtViewportTop = position.Y < top;
-                position.Y = Math.Max(position.Y, top);
-                ImGui.SetNextWindowPos(position, ImGuiCond.Always);
-            }
-        }
         preparedLayout = layout;
         preparedCollapsed = collapsed;
     }
@@ -91,9 +75,7 @@ internal sealed class FloatingControlWindow : Window
         if (drag.Update(ImGui.GetMousePos(), ImGui.IsMouseDown(ImGuiMouseButton.Left), locked) is { } position)
         {
             ImGui.SetWindowPos(position, ImGuiCond.Always);
-            heldAtViewportTop = false;
         }
-        if (!heldAtViewportTop) baseWindowPosition = layout.ToBasePosition(ImGui.GetWindowPos());
 
         var collapsed = preparedCollapsed;
         if (!locked && !ImGui.IsMouseDown(ImGuiMouseButton.Left) && !collapsed)
@@ -114,14 +96,6 @@ internal sealed class FloatingControlWindow : Window
         if (IsOpen && !configuration.FloatingControlCollapsed)
         {
             var headerBottom = top + layout.HeaderHeight;
-            if (layout.ShowsAreaRail)
-            {
-                ImGui.SetCursorPosX(left);
-                var (offset, width) = layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X);
-                var progress = (float)((ImGui.GetTime() - areaShownAt) / .11);
-                ImGui.SetCursorPos(new Vector2(left + offset, layout.AreaRailTop(headerBottom, progress)));
-                DrawAreaModes(layout, width);
-            }
             ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));
             DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true);
         }
@@ -209,6 +183,12 @@ internal sealed class FloatingControlWindow : Window
         {
             draw.AddCircleFilled(lamp, 3.1f * scale, lampKeyline, 16);
             draw.AddCircleFilled(lamp, 2.25f * scale, 0xFF939393u, 16);
+            var idleClock = ImGui.GetTime();
+            var inset = Math.Min(radius + 4 * scale, size.Y * .41f);
+            var idlePhase = .5f - .5f * (float)Math.Cos(Math.Tau * (idleClock % 5.8 / 5.8));
+            var x = end.X - 5.5f * scale;
+            var y = start.Y + inset + (size.Y - 2 * inset) * idlePhase;
+            draw.AddLine(new Vector2(x, y - 3 * scale), new Vector2(x, y + 3 * scale), 0x82959595u, 2.1f * scale);
             return;
         }
 
@@ -433,56 +413,6 @@ internal sealed class FloatingControlWindow : Window
                 Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
         else
             DrawCentered("X", center, Lavender);
-    }
-
-    private void DrawAreaModes(XaiverFloatingLayout layout, float width)
-    {
-        var job = XaiverRoleLab.Find(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
-        var configured = Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
-            !Plugin.Transitioning && !Plugin.ViewingCutscene &&
-            job.Capability == XaiverJobCapability.ManualStart && configuration.RotationEnabledFor(job.Row);
-        var activeForJob = rotation.IsEnabled && rotation.ActiveJob == job.Row;
-        var mayChange = configured && activeForJob;
-        var selected = activeForJob ? rotation.AreaMode : configuration.AreaFor(job.Row);
-        var pending = activeForJob ? rotation.PendingAreaMode : null;
-        var scale = layout.Scale;
-        var start = ImGui.GetCursorScreenPos();
-        var height = layout.AreaRailHeight;
-        var end = start + new Vector2(width, height);
-        DrawControlFill(start, end, height * .5f, Palette(0xA4211423u, appearance.Look.SecondaryBackground, .64f), scale);
-        DrawControlRim(start, end, Gold, height * .5f, scale);
-
-        var inset = layout.AreaRailInset;
-        var cellWidth = Math.Max(1, (width - 2 * inset) / AreaChoices.Length);
-        ImGui.BeginDisabled(!mayChange);
-        for (var i = 0; i < AreaChoices.Length; ++i)
-        {
-            if (i > 0) ImGui.SameLine(0, 0);
-            else ImGui.SetCursorPosX(ImGui.GetCursorPosX() + inset);
-            var min = ImGui.GetCursorScreenPos();
-            var max = min + new Vector2(cellWidth, height);
-            var area = i == 1;
-            var label = AreaChoices[i];
-            if (ImGui.InvisibleButton(label + "##AreaMode", new Vector2(cellWidth, height)) &&
-                mayChange && area != (pending ?? selected))
-                rotation.TrySetAreaPreference(configuration, job.Row, area);
-            var highlight = configured && area == selected;
-            var awaitsApply = configured && pending == area;
-            var hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
-            DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, mayChange && hovered, ImGui.IsItemFocused());
-            var color = highlight ? SelectedRailInk() : awaitsApply ? Lavender : MutedInk;
-            if (!mayChange) color = WithOpacity(color, highlight ? .8f : .54f);
-            var text = awaitsApply ? label + "…" : label;
-            DrawCentered(text, (min + max) * .5f, color, FitLabel(text, cellWidth - 5 * scale, .90f));
-            if (hovered)
-            {
-                Tooltip(!mayChange ? "需要已啟用 PvE 循環的職業。"
-                    : awaitsApply ? "待套用：等目前的連段、技能或時間軸起手結束再切換。"
-                    : area ? "允許目前職業使用群體循環技能，仍依各技能的適用條件判定。"
-                    : "停用群體輸出路線，保留單體循環。不會改變選敵模式。");
-            }
-        }
-        ImGui.EndDisabled();
     }
 
     private void DrawModes(XaiverFloatingLayout layout, float width, bool expanded = false)
@@ -771,7 +701,7 @@ internal sealed class FloatingControlWindow : Window
     {
         var look = appearance.Look;
         return XaiverFloatingLayout.Measure(collapsed, scale, padding.X, padding.Y,
-            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit, rotation.SelectedMode);
+            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit, XaiverFloatingMode.Off);
     }
 
     // WindowHost multiplies Size and SizeConstraints by GlobalScale on Begin.
