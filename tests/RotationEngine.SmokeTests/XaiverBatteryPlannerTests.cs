@@ -34,6 +34,7 @@ internal static class XaiverBatteryPlannerTests
         CheckLaterQueenRecordedTimeline();
         CheckDeferredEarlyQueenRoute();
         CheckQueenSubmission();
+        XaiverQueenTransitionReplayTests.Run();
         CheckLaterQueenRepeatsAfterEightMinuteBurst();
         CheckVariableTransitionSpendTimingMatrix();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
