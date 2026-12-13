@@ -29,7 +29,6 @@ internal sealed class FloatingControlWindow : Window
     private static uint WithOpacity(uint color, float alpha) =>
         (color & 0x00FFFFFFu) | ((uint)MathF.Round(Math.Clamp(alpha, 0, 1) * 255) << 24);
 
-    private static readonly string[] AreaChoices = ["單體", "群體"];
     private static readonly string[] Modes = ["自動", "手動", "關閉"];
     private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
@@ -39,9 +38,6 @@ internal sealed class FloatingControlWindow : Window
     private readonly Action hide;
     private XaiverFloatingLayout? preparedLayout;
     private bool preparedCollapsed;
-    private Vector2? baseWindowPosition;
-    private bool heldAtViewportTop;
-    private double areaShownAt;
     private uint autoTargetPopupJob;
     private XaiverFloatingDrag drag;
 
@@ -68,18 +64,6 @@ internal sealed class FloatingControlWindow : Window
         // even while locked, without allowing the previous layout's bounds to win for a frame.
         Size = preparedLayout != layout || preparedCollapsed != collapsed ? SavedSize(layout, collapsed) / ValidGlobalScale() : null;
         SizeCondition = ImGuiCond.Always;
-        if (layout.AreaRailRise != (preparedLayout?.AreaRailRise ?? 0))
-        {
-            if (layout.ShowsAreaRail) areaShownAt = ImGui.GetTime();
-            if (baseWindowPosition is { } anchor)
-            {
-                var position = layout.WithAreaRise(anchor);
-                var top = ImGui.GetMainViewport().WorkPos.Y;
-                heldAtViewportTop = position.Y < top;
-                position.Y = Math.Max(position.Y, top);
-                ImGui.SetNextWindowPos(position, ImGuiCond.Always);
-            }
-        }
         preparedLayout = layout;
         preparedCollapsed = collapsed;
     }
@@ -91,9 +75,7 @@ internal sealed class FloatingControlWindow : Window
         if (drag.Update(ImGui.GetMousePos(), ImGui.IsMouseDown(ImGuiMouseButton.Left), locked) is { } position)
         {
             ImGui.SetWindowPos(position, ImGuiCond.Always);
-            heldAtViewportTop = false;
         }
-        if (!heldAtViewportTop) baseWindowPosition = layout.ToBasePosition(ImGui.GetWindowPos());
 
         var collapsed = preparedCollapsed;
         if (!locked && !ImGui.IsMouseDown(ImGuiMouseButton.Left) && !collapsed)
@@ -114,14 +96,6 @@ internal sealed class FloatingControlWindow : Window
         if (IsOpen && !configuration.FloatingControlCollapsed)
         {
             var headerBottom = top + layout.HeaderHeight;
-            if (layout.ShowsAreaRail)
-            {
-                ImGui.SetCursorPosX(left);
-                var (offset, width) = layout.CenteredAreaRail(ImGui.GetContentRegionAvail().X);
-                var progress = (float)((ImGui.GetTime() - areaShownAt) / .11);
-                ImGui.SetCursorPos(new Vector2(left + offset, layout.AreaRailTop(headerBottom, progress)));
-                DrawAreaModes(layout, width);
-            }
             ImGui.SetCursorPos(new Vector2(left, layout.RailTop(headerBottom)));
             DrawModes(layout, ImGui.GetContentRegionAvail().X, expanded: true);
         }
@@ -158,6 +132,7 @@ internal sealed class FloatingControlWindow : Window
         if (Metallic)
             XaiverWindowSurface.DrawTechnologyTrim(draw, panelMin, panelMax, radius, scale,
                 appearance.Look, start.Y + 7 * scale);
+        DrawRunIndicator(start, end, scale, radius);
         var middle = start.X + size.X * .5f;
         if (Ornate)
         {
@@ -191,6 +166,49 @@ internal sealed class FloatingControlWindow : Window
                 }
             }
         }
+    }
+
+    // Decorative only: no widgets, input regions or changes to the floating layout.
+    private void DrawRunIndicator(Vector2 start, Vector2 end, float scale, float radius)
+    {
+        var size = end - start;
+        if (size.X < 36 * scale || size.Y < 23 * scale) return;
+
+        var draw = ImGui.GetWindowDrawList();
+        var enabled = rotation.IsEnabled;
+        var lamp = new Vector2(start.X + 5.5f * scale, start.Y + size.Y * .5f);
+        const uint emerald = 0xFF74EE64u; // ABGR
+        const uint lampKeyline = 0xF4162417u;
+        if (!enabled)
+        {
+            draw.AddCircleFilled(lamp, 3.1f * scale, lampKeyline, 16);
+            draw.AddCircleFilled(lamp, 2.25f * scale, 0xFF939393u, 16);
+            var idleClock = ImGui.GetTime();
+            var inset = Math.Min(radius + 4 * scale, size.Y * .41f);
+            var idlePhase = .5f - .5f * (float)Math.Cos(Math.Tau * (idleClock % 5.8 / 5.8));
+            var x = end.X - 5.5f * scale;
+            var y = start.Y + inset + (size.Y - 2 * inset) * idlePhase;
+            draw.AddLine(new Vector2(x, y - 3 * scale), new Vector2(x, y + 3 * scale), 0x82959595u, 2.1f * scale);
+            return;
+        }
+
+        var time = ImGui.GetTime();
+        var running = rotation.IsRunning;
+        var pulse = .5f - .5f * (float)Math.Cos(Math.Tau * (time % 2.1 / 2.1));
+        var light = (running ? .75f : .52f) + .23f * pulse;
+        draw.AddCircleFilled(lamp, (3.7f + .9f * pulse) * scale, WithOpacity(emerald, .14f + .16f * pulse), 16);
+        draw.AddCircleFilled(lamp, 3.05f * scale, lampKeyline, 16);
+        draw.AddCircleFilled(lamp, 2.35f * scale, WithOpacity(emerald, light), 16);
+
+        // Keep the runner in the right-hand chrome. Short compact frames use
+        // the same normalized travel without crossing the rounded corners.
+        var railInset = Math.Min(radius + 2 * scale, size.Y * .37f);
+        var travel = .5f - .5f * (float)Math.Cos(Math.Tau * (time % 2.8 / 2.8));
+        var box = new Vector2(end.X - 5.5f * scale,
+            start.Y + railInset + (size.Y - 2 * railInset) * travel);
+        var half = new Vector2(2.4f, 3.1f) * scale;
+        draw.AddRectFilled(box - half - new Vector2(scale), box + half + new Vector2(scale), lampKeyline, 1.6f * scale);
+        Outline(box - half, box + half, WithOpacity(emerald, running ? .97f : .75f), scale, Math.Max(1f, 1.2f * scale));
     }
 
     private void DrawCompactRow(XaiverFloatingLayout layout)
@@ -241,7 +259,7 @@ internal sealed class FloatingControlWindow : Window
         // Budget for the widest status so the gear group doesn't move when its value changes.
         var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);
         var labelWidth = Math.Max(ImGui.CalcTextSize(Title).X * preferredTitle,
-            ImGui.CalcTextSize(widestStatus).X * preferredStatus);
+            Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・單體…").X) * preferredStatus);
         var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton("XaiverRotation##Move", new Vector2(brand, layout.HeaderHeight));
@@ -257,22 +275,36 @@ internal sealed class FloatingControlWindow : Window
         var selectedMode = rotation.SelectedMode;
         var isAuto = selectedMode == XaiverFloatingMode.Auto;
         var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
-        var canCyclePriority = isAuto && job != 0 && rotation.ActiveJob == job &&
+        var canUseStatus = job != 0 && rotation.ActiveJob == job &&
             Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP && !Plugin.Transitioning && !Plugin.ViewingCutscene;
+        var canCyclePriority = isAuto && canUseStatus;
+        var isManual = selectedMode == XaiverFloatingMode.Manual;
+        var canCycleArea = isManual && canUseStatus &&
+            XaiverRoleLab.Find(job).Capability == XaiverJobCapability.ManualStart && configuration.RotationEnabledFor(job);
         var hovered = ImGui.IsItemHovered();
         var mouse = ImGui.GetMousePos();
         var overAutoStatus = canCyclePriority && hovered && mouse.X >= textX && mouse.Y >= middle;
+        var overManualStatus = canCycleArea && hovered && mouse.X >= textX && mouse.Y >= middle;
         var priority = Plugin.AutoTargetPriority;
         if (clicked && overAutoStatus && !drag.WasDragged)
         {
             var next = XaiverFloatingTargetStatus.Next(priority, configuration.TargetOptionsFor(job));
             if (rotation.TrySetAutoTargetPriority(job, next)) priority = next;
         }
+        // A status click changes only the current job's area preference, never the mode.
+        if (clicked && overManualStatus && !drag.WasDragged)
+            rotation.TrySetAreaPreference(configuration, job, !(rotation.PendingAreaMode ?? rotation.AreaMode));
         var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority) : "目前：" + Modes[(int)selectedMode];
-        DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f), overAutoStatus ? Lavender : MutedInk,
-            FitLabel(modeText, textWidth, preferredStatus));
+        if (canCycleArea)
+            modeText += "・" + ((rotation.PendingAreaMode ?? rotation.AreaMode) ? "群體" : "單體") +
+                (rotation.PendingAreaMode.HasValue ? "…" : "");
+        DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f),
+            overAutoStatus || overManualStatus ? Lavender : MutedInk, FitLabel(modeText, textWidth, preferredStatus));
         if (overAutoStatus)
-            Tooltip("Click to cycle target priority.");
+            Tooltip("點一下切換選敵優先順序。");
+        else if (overManualStatus)
+            Tooltip(rotation.PendingAreaMode.HasValue ? "待套用：目前動作結束後切換。再次點擊可更改選擇。" :
+                "點一下切換單體／群體，不會改變手動模式。");
         else if (hovered)
             Tooltip(configuration.FloatingControlLocked ? $"{Title} {VersionLabel}\n{rotation.Status}\n位置與大小已鎖定。" :
                 $"{Title} {VersionLabel}\n{rotation.Status}\n拖曳標題可移動；可拖曳右下角縮放。");
@@ -395,56 +427,6 @@ internal sealed class FloatingControlWindow : Window
                 Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
         else
             DrawCentered("X", center, Lavender);
-    }
-
-    private void DrawAreaModes(XaiverFloatingLayout layout, float width)
-    {
-        var job = XaiverRoleLab.Find(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
-        var configured = Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
-            !Plugin.Transitioning && !Plugin.ViewingCutscene &&
-            job.Capability == XaiverJobCapability.ManualStart && configuration.RotationEnabledFor(job.Row);
-        var activeForJob = rotation.IsEnabled && rotation.ActiveJob == job.Row;
-        var mayChange = configured && activeForJob;
-        var selected = activeForJob ? rotation.AreaMode : configuration.AreaFor(job.Row);
-        var pending = activeForJob ? rotation.PendingAreaMode : null;
-        var scale = layout.Scale;
-        var start = ImGui.GetCursorScreenPos();
-        var height = layout.AreaRailHeight;
-        var end = start + new Vector2(width, height);
-        DrawControlFill(start, end, height * .5f, Palette(0xA4211423u, appearance.Look.SecondaryBackground, .64f), scale);
-        DrawControlRim(start, end, Gold, height * .5f, scale);
-
-        var inset = layout.AreaRailInset;
-        var cellWidth = Math.Max(1, (width - 2 * inset) / AreaChoices.Length);
-        ImGui.BeginDisabled(!mayChange);
-        for (var i = 0; i < AreaChoices.Length; ++i)
-        {
-            if (i > 0) ImGui.SameLine(0, 0);
-            else ImGui.SetCursorPosX(ImGui.GetCursorPosX() + inset);
-            var min = ImGui.GetCursorScreenPos();
-            var max = min + new Vector2(cellWidth, height);
-            var area = i == 1;
-            var label = AreaChoices[i];
-            if (ImGui.InvisibleButton(label + "##AreaMode", new Vector2(cellWidth, height)) &&
-                mayChange && area != (pending ?? selected))
-                rotation.TrySetAreaPreference(configuration, job.Row, area);
-            var highlight = configured && area == selected;
-            var awaitsApply = configured && pending == area;
-            var hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
-            DrawRailSegment(min, max, height, cellWidth, scale, inset, highlight, mayChange && hovered, ImGui.IsItemFocused());
-            var color = highlight ? SelectedRailInk() : awaitsApply ? Lavender : MutedInk;
-            if (!mayChange) color = WithOpacity(color, highlight ? .8f : .54f);
-            var text = awaitsApply ? label + "…" : label;
-            DrawCentered(text, (min + max) * .5f, color, FitLabel(text, cellWidth - 5 * scale, .90f));
-            if (hovered)
-            {
-                Tooltip(!mayChange ? "需要已啟用 PvE 循環的職業。"
-                    : awaitsApply ? "待套用：等目前的連段、技能或時間軸起手結束再切換。"
-                    : area ? "允許目前職業使用群體循環技能，仍依各技能的適用條件判定。"
-                    : "停用群體輸出路線，保留單體循環。不會改變選敵模式。");
-            }
-        }
-        ImGui.EndDisabled();
     }
 
     private void DrawModes(XaiverFloatingLayout layout, float width, bool expanded = false)
@@ -733,7 +715,7 @@ internal sealed class FloatingControlWindow : Window
     {
         var look = appearance.Look;
         return XaiverFloatingLayout.Measure(collapsed, scale, padding.X, padding.Y,
-            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit, rotation.SelectedMode);
+            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit, XaiverFloatingMode.Off);
     }
 
     // WindowHost multiplies Size and SizeConstraints by GlobalScale on Begin.

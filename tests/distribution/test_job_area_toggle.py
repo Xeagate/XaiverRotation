@@ -20,3 +20,12 @@ class SharedAreaToggleTests(unittest.TestCase):
         self.assertIn("TrySetAreaPreference(configuration, row, !area)", draw)
         self.assertIn("!pvp && configuration.RotationEnabledFor(row)", draw)
         self.assertNotIn("Start(", draw)
+
+    def test_floating_controls_keep_clickable_modes_without_a_second_area_rail(self):
+        floating = (ROOT / "src/DalamudPlugin/FloatingControlWindow.cs").read_text(encoding="utf-8")
+        self.assertNotIn("DrawAreaModes", floating)
+        self.assertEqual(1, floating.count("TrySetAreaPreference("))
+        self.assertIn("look.MinHit, XaiverFloatingMode.Off", floating)
+        self.assertIn('ImGui.InvisibleButton(Modes[i] + "##Mode"', floating)
+        self.assertIn("startRotation(mode == XaiverFloatingMode.Auto)", floating)
+        self.assertIn("rotation.Stop()", floating)
