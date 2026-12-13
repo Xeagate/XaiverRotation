@@ -145,7 +145,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (sourceFactory is null) ImGui.TextDisabled("此預設尚無實戰觀察軸。");
     }
 
-    private static bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
+    internal static bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
     {
         ImGui.PushStyleColor(ImGuiCol.Tab, XaiverColor.FromHex(0x26313Bu).ToAbgr());
         ImGui.PushStyleColor(ImGuiCol.TabHovered, XaiverColor.FromHex(0x345266u).ToAbgr());
@@ -847,13 +847,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!ImGui.BeginTable("XaiverTimelineRegionColumns", 3, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
         try
         {
-            ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthStretch, 1.15f);
             ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.65f);
+            ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableNextRow();
-            ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
             ImGui.TableNextColumn(); Region("行為組屬性", height, () => DrawEntryProperties(anchors, entries));
             ImGui.TableNextColumn(); Region("節點屬性", height, () => DrawRegionNodes(anchors, entries));
+            ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
         }
         finally { ImGui.EndTable(); }
     }
@@ -1279,13 +1279,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void DrawScopeChoices(JsonObject obj)
     {
         ScopeDropdown(obj, "JobId", "職業", XaiverRoleLab.Jobs.Select(x => (x.Row, JobDisplayName(x.Row, x.Code))));
-        var encounters = XaiverUltimateTimelines.Encounters.ToDictionary(x => x.Territory, x => x.Name);
-        var territories = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>()
-            .Where(x => x.RowId != 0 && x.ContentFinderCondition.IsValid)
-            .Select(x => (x.RowId, encounters.TryGetValue(x.RowId, out var name)
-                ? name : x.ContentFinderCondition.Value.Name.ToString()))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Item2));
-        ScopeDropdown(obj, "TerritoryId", "區域／副本", territories);
+        ScopeDropdown(obj, "TerritoryId", "區域／副本",
+            XaiverUltimateTimelines.Encounters.Select(x => (x.Territory, x.Name)));
     }
 
     private static string JobDisplayName(uint id, string fallback) =>
