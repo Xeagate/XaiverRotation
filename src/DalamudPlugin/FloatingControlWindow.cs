@@ -164,6 +164,33 @@ internal sealed class FloatingControlWindow : Window
             Ornament(new Vector2(middle, start.Y + 7 * scale), scale, size.X);
             Ornament(new Vector2(middle, end.Y - 7 * scale), scale, size.X);
         }
+        else
+        {
+            var contentTop = ImGui.GetCursorPosY() + layout.ContentTopInset(size.Y);
+            var (inset, unit, stroke) = XaiverFloatingCrest.Fit(layout, preparedCollapsed, size, contentTop);
+            if (unit == 0) return;
+            var look = appearance.Look;
+            var paths = XaiverFloatingCrest.For(AppearanceCatalog.FamilyOf(look.Name));
+            // Preserve the theme hue while darkening pale accents on light surfaces.
+            var accent = XaiverColor.Lerp(look.Accent, look.Label, look.IsLight ? .38f : .10f);
+            var edge = XaiverColor.Lerp(look.Separator, accent, .4f);
+            var primary = accent.WithAlpha(.96f).ToAbgr();
+            var secondary = edge.WithAlpha(.86f).ToAbgr();
+            for (var i = 0; i < paths.Length; i++)
+            {
+                var path = paths[i];
+                var color = i == 0 ? primary : secondary;
+                for (var j = 1; j < path.Length; j++)
+                {
+                    var a = path[j - 1] * unit;
+                    var b = path[j] * unit;
+                    draw.AddLine(new Vector2(middle + a.X, start.Y + inset + a.Y),
+                        new Vector2(middle + b.X, start.Y + inset + b.Y), color, stroke);
+                    draw.AddLine(new Vector2(middle + a.X, end.Y - inset - a.Y),
+                        new Vector2(middle + b.X, end.Y - inset - b.Y), color, stroke);
+                }
+            }
+        }
     }
 
     private void DrawCompactRow(XaiverFloatingLayout layout)
