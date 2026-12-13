@@ -13,6 +13,14 @@ internal sealed partial class XaiverTimelineEditorPanel
         new PAction(16500, ActionType.Gcd, ActionTargetType.Target),
         new PAction(36979, ActionType.OffGcd, ActionTargetType.Target),
         new PAction(16498, ActionType.Gcd, ActionTargetType.Target),
+
+        // 如何修改（以下是備註，不會進到技能清單）：
+        // 加一招：new PAction(技能ID, ActionType.Gcd, ActionTargetType.Target),
+        // 插技用 ActionType.OffGcd；對自己用 ActionTargetType.Self。
+        // 倒數爆發藥：轉成起手草稿 → 倒數（技能／物品）→ 填普通品質的物品 ID、剩餘秒數與 HQ。
+        // 起手內減傷：以實際技能 ID 加一筆 OffGcd，自身減傷用 Self。
+        // 副本減傷或其他時間軸技能：在「時間軸編輯器」選王的錨點及區間，再新增行為組，
+        // 設定區間內的偏移，選「加入技能佇列」或「顯示提示」。PAction 文字不接受副本錨點或物品。
         """;
     private string prOpenerText = "";
     private string? prOpenerError;
