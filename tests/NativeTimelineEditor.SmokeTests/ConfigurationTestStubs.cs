@@ -9,6 +9,7 @@ namespace Dalamud.Configuration
 
 namespace Xaiver.Dalamud
 {
+    internal readonly record struct XaiverLook(bool IsMetallic);
     internal static class Plugin
     {
         internal static readonly TestPluginInterface PluginInterface = new();
