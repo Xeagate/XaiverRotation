@@ -23,14 +23,20 @@ Xaiver 的既有循環仍涵蓋 21 個一般職業；22、23 的目標是另外�
 先在任一允許的野外區域（134、135、137、148、152）手動選敵並進戰，保持 Xaiver 控制視窗開啟，再輸入 `/xaiver limited pilot`。輸入 `/xaiver stop`、關閉控制視窗、脫戰、死亡、換目標、換職業／區域或啟用其他循環／時間軸會停止；下一場不會自動啟用。不適用於任何副本。
 
 - 青魔法師只使用當前 24 格中確定有裝備的法術。攻擊姿態可安排 Off-guard、Mortal Flame、Bristle＋Song of Torment，另有 Sonic Boom 和 Water Cannon；坦／補模仿與 Mighty Guard 保留治療和減傷給使用者，只在無現有 Boost 時允許基礎填充。自身已有 Waxing 時檢查剩餘時間，不自動開月之笛；Waning Nocturne、Diamondback、互相衝突的模仿或讀不到技能組都會停手。
-- 馴獸師讀取目前深度驗證的原生職業量譜：持有 100 TP 且親和狀態與量譜一致才依循對應斧技。玩家／使魔 TP 分開算；已手動召喚 Cu Sith 時才可下單體 Trick，Rally／Rallying Cheer 需有對應本能層數、能跨過 100 且不溢出，且只在有安全插技空檔時送出。資料不一致時不出手。未自動召喚、捕獲或更換使魔，也未啟用 250 TP 的範圍或突進變化技。
+- 馴獸師讀取目前深度驗證的原生職業量譜：持有 100 TP 且親和狀態與量譜一致才依循對應斧技。玩家／使魔 TP 分開算；只有通用 Trick **及**具名技能均為直接單體的 10 種使魔可以代下指令；會再檢查使魔玩家身分、使魔選中同一敵人、兩種技能路徑均在射程及視線內。Rally／Rallying Cheer 要能跨過 100 不溢出才在安全插技空檔排入。未捕獲、更換使魔，也未啟用 250 TP 的範圍或突進變化技。
 - 不會開怪、切換目標、使用道具或略過遊戲可用性、距離、視線與動作鎖。
+
+### 額外選用使魔召喚
+
+馴獸師可用 `/xaiver limited pilot pets` 額外允許召喚：同一場最多送出一次，只選已在遊戲設定且確認直接單體的 Battlehorn 使魔；依第一、第二、第三號順序找就緒且等級已解鎖的號角。已召喚、無合法空檔、手動目的地改變或無法驗證使魔資料時不動。一般 `/xaiver limited pilot` 不會自動召喚。
+
+允許列以 [XBMPet](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/XBMPet.csv)、[Pet](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Pet.csv) 與 [Action](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Action.csv) 交叉核對：coblyn、mandragora、mantis、apkallu、colibri、coeurl、antling、hydra、rotting goobbue、Karlabos。Cu Sith 不在其中：通用 45187 是單體，具名 Rake（44935）是範圍。在原生回放確認兩者如何解析之前，不能以單體假設替玩家放。
 
 ## 查證與仍待實測
 
 - 數字與技能機制比對 [Action](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Action.csv)、[ActionTransient](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/ActionTransient.csv)、[Status](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Status.csv) 與 [XBMPet](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/XBMPet.csv)，不以其他插件的優先序當本案實作。遊戲內只有核對本地技能列、技能原始形態、射程、視線與就緒狀態後才送出。
 - 量譜欄位／親和枚舉確認存在於本地 Dalamud 15.0.4.3 已安裝參考組件。只透過已具名的 `JobGaugeManager` API 讀取，不寫量譜、不找記憶體位址或安裝其他插件。
-- 目前沒有遊戲端紀錄證明讀值與 UI 一致；需核對 Cu Sith 實際命令、親和變更、等級同步、換技能組、停止條件與原生回應。其他使魔、完整月之笛套組、AoE 與 250 TP 變招留待分別驗證。
+- 目前沒有遊戲端紀錄證明讀值與 UI 一致；需核對已允許使魔的實際命令與 Cu Sith 變招歧義、親和變更、等級同步、換技能組、停止條件與原生回應。其他使魔、完整月之笛套組、AoE 與 250 TP 變招留待分別驗證。
 
 ## 下一階段的驗收條件
 
