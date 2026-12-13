@@ -24,7 +24,16 @@ class ReaperQuickOptions(unittest.TestCase):
         self.assertIn('!reaperNo120 && XaiverMeleeLivePolicy.CanUseReaperArcaneCircle', self.block)
         self.assertIn('reaperUseSoulBuilder && reaper.Soul <= 50', self.block)
         self.assertIn('reaperUseSoulBuilder && (HasBuilderCharge("Soul Slice")', self.block)
-        self.assertIn('near && designCanRefresh ? First(Area("Whorl of Death")', self.block)
+        self.assertIn('var whorlCanRefresh = area && Enabled("Whorl of Death") &&', self.block)
+        self.assertIn(
+            'var designCanRefresh = reaperMaintainDesign && (Enabled("Shadow of Death") || whorlCanRefresh);',
+            self.block,
+        )
+        self.assertRegex(
+            self.block,
+            r'near && designCanRefresh\s*\? First\(whorlCanRefresh \? Around\("Whorl of Death"\)'
+            r' : default, Target\("Shadow of Death"\)\)',
+        )
         self.assertIn('XaiverMeleeQuickOption.Enshroud) && canReap && Enabled("Enshroud")', self.block)
         self.assertIn('reaperUseGluttony && canStartGluttony && gluttonyFits && Enabled("Gluttony")', self.block)
         self.assertIn('ShroudReplacement("Gluttony", "Sacrificium")', self.block)

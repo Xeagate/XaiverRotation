@@ -404,6 +404,35 @@ internal sealed class MachinistAutoRotation : IRotation
         {
             var input = ReadBatteryInputs(manager, player, gauge, level, robotWindow, gcdSeconds,
                 nextGcd, nextBatteryGain, freeHeatSeconds, tools);
+            // Reconcile the current overheat flag with what can actually be
+            // ready at the next GCD. This only refines the existing overflow
+            // signal; deployment still goes through the normal schedule/weave.
+            if (useObservedQueenSchedule && queenSchedule.Cycle >= 2 && queenSchedule.OffWindowSpends < 2 &&
+                wildfire.Phase == XaiverBurstPhase.Building && partyBuffSeconds <= 0 &&
+                gauge.IsOverheated && !gauge.IsRobotActive && now >= queenPendingUntil &&
+                !reassembled && !fullMetalReady && now >= barrelPendingUntil && now >= reassemblePendingUntil &&
+                target.IsTargetable && target.CurrentHp > 0 && Plugin.Condition[ConditionFlag.InCombat] &&
+                nextBatteryGain == 0 && gauge.Battery is 90 or 100)
+            {
+                var tool = XaiverBatteryPlanner.OverheatExitTool(input,
+                    ReadOwnStatus(player, player.EntityId, OverheatedStatus));
+                var verified = tool switch
+                {
+                    XaiverBatteryProducer.AirAnchor => SkillRow("Air Anchor") != 0 &&
+                        IsToolReady(manager, "Hot Shot", "Air Anchor",
+                            requiredRow: SkillRow("Air Anchor"), secondsUntilGcd: nextGcd),
+                    XaiverBatteryProducer.ChainSaw => IsSawReadyForNextGcd(manager, level,
+                        XaiverMachinistSawForm.ChainSaw, nextGcd),
+                    XaiverBatteryProducer.Excavator => IsSawReadyForNextGcd(manager, level,
+                        XaiverMachinistSawForm.Excavator, nextGcd),
+                    _ => false,
+                };
+                if (verified)
+                {
+                    nextBatteryGain = 20;
+                    input = input with { NextGain = nextBatteryGain };
+                }
+            }
             // Keep the current raid-buff context for deploying a Queen. Once her spend
             // is observed, use the actual next cooldown for planning the refill instead.
             var refillInputs = XaiverBatteryPlanner.NextCycleInputs(input, robotAnchorRecast,
@@ -1172,7 +1201,7 @@ internal sealed class MachinistAutoRotation : IRotation
         var hyper = hasOverheatShot ? ReadEnabledRecast(manager, "Hypercharge") : null;
         var heat = new XaiverBatteryHeat(hyper.HasValue, gauge.Heat, hyper ?? float.PositiveInfinity,
             freeHeatSeconds, overheatUntil, overheatShots, UseAreaTools);
-        var observedExcavator = excavatorRemaining > nextGcd &&
+        var observedExcavator = XaiverBatteryPlanner.ExcavatorSurvivesToGcd(excavatorRemaining, nextGcd) &&
             IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd);
         return new(window.SecondsToWindow, gcd, nextGcd, tools.AirAnchor, tools.ChainSaw, tools.Drill,
             canExcavate, observedExcavator ? excavatorRemaining : 0, canCombo, combo, gauge.Battery, gain,
@@ -1336,11 +1365,12 @@ internal sealed class MachinistAutoRotation : IRotation
     private unsafe int EstimateNextBatteryGain(ActionManager* manager, int level, bool overheated, bool fullMetalReady,
         float secondsUntilGcd)
     {
-        if (XaiverMachinistLivePolicy.IsExcavatorExpiring(excavatorRemaining - secondsUntilGcd, overheated) &&
-            IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, secondsUntilGcd))
+        var excavatorNext = XaiverBatteryPlanner.ExcavatorSurvivesToGcd(excavatorRemaining, secondsUntilGcd) &&
+            IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, secondsUntilGcd);
+        if (excavatorNext && XaiverMachinistLivePolicy.IsExcavatorExpiring(excavatorRemaining - secondsUntilGcd, overheated))
             return 20;
         if (overheated || fullMetalReady || openerStep == XaiverMachinistOpener.Drill) return 0;
-        if (IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, secondsUntilGcd) ||
+        if (excavatorNext ||
             IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.ChainSaw, secondsUntilGcd) ||
             IsToolReady(manager, "Hot Shot", "Air Anchor", secondsUntilGcd: secondsUntilGcd))
             return 20;
