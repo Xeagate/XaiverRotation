@@ -31,7 +31,7 @@ internal static class XaiverQueenTransitionReplayTests
         new(29053, Gcd.Shot), new(30568, Gcd.Shot), new(32079, Gcd.Drill), new(34614, Gcd.Air), new(37152, Gcd.Clean),
     ];
 
-    private enum Route { Original, SwapFor60, BankFor70 }
+    private enum Route { Original, SwapFor60, BankFor70, EarlyMetal70 }
     private static Cast[] Sequence(Route route) => route switch
     {
         Route.Original => Observed,
@@ -48,6 +48,15 @@ internal static class XaiverQueenTransitionReplayTests
             .Concat(new Cast[] { new(-36024, Gcd.Split), new(-33524, Gcd.Slug), new(-31024, Gcd.Clean),
                 new(11896, Gcd.Slug), new(14435, Gcd.Shot), new(15935, Gcd.Shot), new(17435, Gcd.Shot),
                 new(18935, Gcd.Shot), new(20435, Gcd.Shot), new(21963, Gcd.Drill) })
+            .OrderBy(c => c.Time).ToArray(),
+        // Alternative only: same Wildfire, but Full Metal must shift outside
+        // it. This currently conflicts with the solo pre-Wildfire hold policy.
+        Route.EarlyMetal70 => Sequence(Route.BankFor70)
+            .Where(c => c.Time < -710 || c.Time >= 21963)
+            .Concat(new Cast[] { new(-710, Gcd.Metal), new(1779, Gcd.Shot), new(3279, Gcd.Shot),
+                new(4779, Gcd.Shot), new(6279, Gcd.Shot), new(7779, Gcd.Shot), new(9279, Gcd.Slug),
+                new(11896, Gcd.Shot), new(13396, Gcd.Shot), new(14896, Gcd.Shot), new(16396, Gcd.Shot),
+                new(17896, Gcd.Shot), new(19469, Gcd.Excavator) })
             .OrderBy(c => c.Time).ToArray(),
         _ => throw new ArgumentException(),
     };
@@ -81,7 +90,13 @@ internal static class XaiverQueenTransitionReplayTests
     {
         int battery = 0, heat = 40, spill = 0, heatLoss = 0, combo = 0, expires = 0;
         int saw = int.MinValue, transition = 0, burst = 0, heatAtWildfire = 0;
-        int[] hc = route == Route.BankFor70 ? [-83276, 2358, 12476, 22587] : [-83276, -37986, 2358, 22587];
+        int freeAt = route == Route.EarlyMetal70 ? 700 : 2358;
+        int[] hc = route switch
+        {
+            Route.BankFor70 => [-83276, freeAt, 12476, 22587],
+            Route.EarlyMetal70 => [-83276, freeAt, 10800, 22587],
+            _ => [-83276, -37986, freeAt, 22587],
+        };
         int shots = 0, next = 0, lastGcd = -100000, lastInterval = 2500;
         var actions = Sequence(route);
         foreach (var c in actions)
@@ -92,7 +107,7 @@ internal static class XaiverQueenTransitionReplayTests
             if (next < hc.Length && hc[next] < c.Time)
             {
                 Require(shots == 0 && (next == 0 || hc[next] - hc[next - 1] >= 10000), "HC spacing");
-                if (hc[next] != 2358) heat -= 50; // 2358 consumed observed Hypercharged, not Reassemble.
+                if (hc[next] != freeAt) heat -= 50; // Free via Barrel Stabilizer, not Reassemble.
                 Require(heat >= 0, "paid Hypercharge");
                 shots = 5;
                 next++;
@@ -124,7 +139,7 @@ internal static class XaiverQueenTransitionReplayTests
             }
             if (c.Time == -5777) { burst = battery; battery = 0; } // observed Q at -5200 before next GCD
             if (c.Time == -710) heatAtWildfire = heat;
-            if (c.Time == 19469)
+            if (c.Time == 19469 && c.Action == Gcd.Split)
             {
                 Require(battery == 50, "observed +20048 Q");
                 battery = 0;
@@ -166,6 +181,7 @@ internal static class XaiverQueenTransitionReplayTests
         Require(Replay(Route.Original, int.MinValue) == (60, 0, 100, 35, 0), "original");
         Require(Replay(Route.SwapFor60, -61166) == (0, 60, 100, 35, 0), "50+60+100, second HC still late");
         Require(Replay(Route.BankFor70, -61166) == (0, 70, 100, 100, 5), "50+70+100, 5 heat cost");
+        Require(Replay(Route.EarlyMetal70, -61166) == (0, 70, 100, 100, 5), "early Metal candidate");
         Require(Replay(Route.SwapFor60, int.MinValue).Spill == 60 && Replay(Route.BankFor70, int.MinValue).Spill == 70,
             "failed summon is not a debit");
         // Conditional on finding a later legal weave and receiving the debit
@@ -182,12 +198,26 @@ internal static class XaiverQueenTransitionReplayTests
         pair.Observe(100623, 10, true, false);
         pair.Observe(102358, 8.265f, true, true);
         pair.Observe(111000, 0, true, false);
-        Require(pair.CanFitFullSequence(112476, 1.959f) && pair.CanStart(112476) &&
-            XaiverWeaveBudget.CanWeave(0, 1.959f, false) &&
-            XaiverWeaveBudget.CanWeave(0, .953f, true), "modeled second HC / moved Reassemble");
-        pair.Observe(112476, 0, true, true);
-        Require(pair.Confirmed == 2 && pair.SecondsLeft(120435) > 0 && pair.SecondsLeft(120635) == 0,
-            "second fifth shot has only 188 ms of timing slack");
-        Console.WriteLine("PASS: 6→8m conditional counterfactuals: 50+60+100 zero spill/late HC; 50+70+100 zero spill/+5 lost Heat, 188ms margin; failures not credited.");
+        // Calendar alone fits by 188 ms, but the engine's damage-slot check
+        // rejects the second HC. Never treat that calendar as executable.
+        Require(pair.CanStart(112476) && XaiverWeaveBudget.CanWeave(0, 1.959f, false) &&
+            XaiverWeaveBudget.CanWeave(0, .953f, true), "modeled second HC / moved Reassemble slots");
+        var slots = XaiverBurstWindow.DamageSlots(pair.SecondsLeft(112476), 1.959f, 1.5f);
+        Require(pair.SecondsLeft(120435) > 0 && pair.SecondsLeft(120635) == 0 &&
+            slots < 5 && !pair.CanFitFullSequence(112476, 1.959f), "second HC unsafe with only 188 ms slack");
+
+        var early = new XaiverMachinistDoubleBurst();
+        early.Observe(100623, 10, true, false);
+        early.Observe(100700, 9.923f, true, true);
+        early.Observe(108000, 2.623f, true, false);
+        Require(XaiverWeaveBudget.CanWeave(1, 1.079f, false) &&
+            XaiverWeaveBudget.CanWeave(0, 1.096f, false) && XaiverWeaveBudget.CanWeave(0, 1.863f, false) &&
+            early.PreferSecond(110800, 1.096f, true), "early Metal: modeled HC and Reassemble slots");
+        early.Observe(110800, 0, true, true);
+        Require(early.Confirmed == 2 && early.SecondsLeft(117896) > 2.7f, "early Metal second HC margin");
+        var before = XaiverBurstWindow.Forecast(.71f, 0);
+        Require(XaiverMachinistLivePolicy.WaitForRecurringWildfireBeforeFullMetal(before, 0, 22, 2.5f),
+            "solo policy blocks moving Full Metal before Wildfire");
+        Console.WriteLine($"PASS: 6→8m conditional: 50+60+100 zero Battery spill/late HC; 50+70+100 zero Battery spill/5 Heat lost; second HC {slots}/5 safe slots; earlier Metal conflicts with hold policy; failures not credited.");
     }
 }
