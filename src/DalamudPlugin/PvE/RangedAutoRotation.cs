@@ -48,6 +48,7 @@ internal sealed class RangedAutoRotation : IRotation
             Status = "無法驗證遠敏職業的起手技能，未啟動。";
             return false;
         }
+        policy.Dispel.Reset();
         nextAttempt = 0;
         weavesUsed = 0;
         lastRemaining = 0;
@@ -90,10 +91,15 @@ internal sealed class RangedAutoRotation : IRotation
                 }
                 if (Plugin.IsTraining) return;
             }
-            if (policy.OffGcdAction is { Row: 3561 or 7408 } support && Submit(m, support, weave: true))
+            if (policy.OffGcdAction is { Row: 3561 or 7408 } support)
             {
-                weavesUsed++;
-                return;
+                if (Submit(m, support, weave: true))
+                {
+                    weavesUsed++;
+                    return;
+                }
+                // Never try a vanished/rejected Paean twice in this dispatch cycle.
+                if (support.Row == XaiverDispelPolicy.Paean) return;
             }
             if (player.ClassJob.RowId == 23 && Plugin.BardQuickOptions.Has(XaiverBardQuickOption.BurstMedicine) &&
                 !Plugin.IsTraining && BardMedicineWindow(player) &&
@@ -150,6 +156,8 @@ internal sealed class RangedAutoRotation : IRotation
         if (!Plugin.AllowsSkill(action.Row) ||
             !RangedLivePreview.IsCandidateReady(manager, action.Row, action.Target, action.Charged) ||
             Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target) ||
+            (action.Row == XaiverDispelPolicy.Paean &&
+                (!weave || !policy.Dispel.Confirm(manager, action.Cleanse, action.Row, action.Target))) ||
             !XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Row, action.Target), action.Row))
             return false;
         nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
@@ -159,6 +167,7 @@ internal sealed class RangedAutoRotation : IRotation
             acceptedShortDanceCycle = XaiverRangedAutoPolicy.IsDancerShortDanceCycle(action.Row);
         }
         var acceptedAt = Environment.TickCount64;
+        if (action.Row == XaiverDispelPolicy.Paean) policy.Dispel.Accepted(action.Cleanse, acceptedAt);
         if (!weave) policy.ObserveAccepted(action, acceptedAt);
         Plugin.Trace.Accepted(action.Row, action.Name, acceptedAt);
         Status = $"已送出：{UiZhTw.Label(action.Name)}";

@@ -52,6 +52,7 @@ internal sealed class HealerAutoRotation : IRotation
     private string gcdStarter = "";
     private bool area;
     private readonly XaiverCasterMovement movement = new();
+    private readonly XaiverPartyDispel dispel = new();
     private long nextAttempt;
     private readonly XaiverSagePreparation sagePreparation = new();
     private ulong sageActor;
@@ -76,6 +77,7 @@ internal sealed class HealerAutoRotation : IRotation
     public bool Start(uint selectedJob, bool areaMode)
     {
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Healer } rules) return false;
+        dispel.Reset();
         rows.Clear();
         var baseJob = rules.BaseJobRow;
         var allowed = rules.ActionNames.ToHashSet(StringComparer.Ordinal);
@@ -333,6 +335,7 @@ internal sealed class HealerAutoRotation : IRotation
             ? Ready("Summon Eos", actor.GameObjectId) : default;
 
         var action = default(Spell);
+        var cleanse = default(XaiverDispelCandidate);
         if (need.Target != 0)
         {
             var t = need.Target;
@@ -340,6 +343,11 @@ internal sealed class HealerAutoRotation : IRotation
             action = ChooseTriage(t, need.Group && !prioritizeSingle);
             if (!action.Valid && prioritizeSingle)
                 action = ChooseTriage(t, group: true);
+        }
+        else if (gcd && (job != 40 || !(sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation)) &&
+            (cleanse = dispel.Find(manager, job)).Target != 0)
+        {
+            action = new(XaiverDispelPolicy.Esuna, cleanse.Target, "Esuna");
         }
         else if (hasEnemy && gcd)
         {
@@ -392,12 +400,14 @@ internal sealed class HealerAutoRotation : IRotation
         }
 
         if (!action.Valid || !Plugin.AllowsSkill(action.Row) || Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)) return;
+        if (action.Row == XaiverDispelPolicy.Esuna && !dispel.Confirm(manager, cleanse, action.Row, action.Target)) return;
         if (!manager->UseAction(ActionType.Action, action.Row, action.Target))
         {
             XaiverLiveDiagnostics.SubmissionResult(false, action.Row);
             return;
         }
         XaiverLiveDiagnostics.SubmissionResult(true, action.Row);
+        if (action.Row == XaiverDispelPolicy.Esuna) dispel.Accepted(cleanse, now);
         var offGcd = weave || targetlessCard || action.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (action.Name == "Summon Eos") lastEosAt = now;

@@ -323,6 +323,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 "離下次無情超過五秒時，可以提早使用彈藥；不影響倍攻留彈。");
             AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
         }
+        else if (XaiverDispelPolicy.Healer(row))
+        {
+            Add("自動驅散", DrawEsuna);
+        }
         else if (row == Machinist)
         {
             AddPreference(XaiverMachinistQuickOption.PreferSaw, "先打飛鋸", "開場第一個 GCD 優先施放迴轉飛鋸；未就緒時照原起手。戰鬥中仍保護即將到期的技能及爆發窗口。");
@@ -681,6 +685,18 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, shown, option),
                 enabledForJob && !pvp && !controlled, enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。", controlled))
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
+    }
+
+    private void DrawEsuna()
+    {
+        var enabled = XaiverDispelPolicy.Enabled(row, configuration.AutoEsunaJobs);
+        if (!DrawButton("esuna", "自動驅散", enabled, !pvp,
+                "各治療職分別設定，預設關閉。戰鬥中優先補血，再用復原解除自己或 30 公尺內隊友可驅散、剩餘超過 1.25 秒的狀態。")) return;
+        configuration.AutoEsunaJobs ??= new();
+        if (enabled) configuration.AutoEsunaJobs.Remove(row);
+        else configuration.AutoEsunaJobs.Add(row);
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
     }
 
     private void DrawArea()

@@ -32,7 +32,9 @@ internal sealed class RangedLivePreview
             bardDotsRefreshedInVoice = true;
     }
 
-    internal readonly record struct Candidate(uint Row, ulong Target, string Name, bool Charged);
+    internal readonly XaiverPartyDispel Dispel = new();
+    internal readonly record struct Candidate(uint Row, ulong Target, string Name, bool Charged,
+        XaiverDispelCandidate Cleanse = default);
     internal Candidate? GcdAction { get; set; }
     internal Candidate? OffGcdAction { get; set; }
     internal bool GcdWindow { get; private set; }
@@ -231,22 +233,10 @@ internal sealed class RangedLivePreview
             if (Plugin.ObjectTable.LocalPlayer is not { } bard) return null;
             if (level >= 35 && options.Has(XaiverBardQuickOption.AutoPaean))
             {
-                var statuses = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>();
-                Candidate? Cleanse(IBattleChara actor)
-                {
-                    if (!actor.IsTargetable || actor.CurrentHp == 0 || actor.GameObjectId == 0) return null;
-                    foreach (var status in actor.StatusList)
-                        if (status.StatusId != 0 && statuses.TryGetRow(status.StatusId, out var row) &&
-                            XaiverBardQuickPolicy.CanCleanse(row.CanDispel, status.RemainingTime))
-                            return TryReady(manager, actions, actor.GameObjectId, false, "The Warden's Paean", "the Warden's Paean");
-                    return null;
-                }
-
-                if (Cleanse(bard) is { } self) return self;
-                for (var i = 0; i < Math.Min(Plugin.PartyList.Length, 8); ++i)
-                    if (Plugin.PartyList[i]?.GameObject is IBattleChara member && member.GameObjectId != bard.GameObjectId &&
-                        Cleanse(member) is { } ally)
-                        return ally;
+                var plan = Dispel.Find(manager, Bard);
+                if (plan.Target != 0 && TryReady(manager, actions, plan.Target, false, "The Warden's Paean", "the Warden's Paean")
+                    is { Row: XaiverDispelPolicy.Paean } paean)
+                    return paean with { Cleanse = plan };
             }
 
             if (level >= 66 && options.Has(XaiverBardQuickOption.AutoMinne))
