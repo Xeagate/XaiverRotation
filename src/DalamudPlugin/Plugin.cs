@@ -1407,6 +1407,7 @@ public sealed class Plugin : IDalamudPlugin
     private void SetTrainingMode(bool enabled)
     {
         if (Configuration.TrainingMode == enabled) return;
+        limitedJobPilot.Stop();
         autoRotation.Stop("練習模式已切換；請重新選擇控制模式。");
         Trace.Clear();
         ClearActionHints();
