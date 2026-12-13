@@ -15,7 +15,7 @@ using XaiverRotation.Engine;
 namespace Xaiver.Dalamud;
 
 /// <summary>Reads published BossModReborn encounter telemetry. Never modifies navigation or combat.</summary>
-internal sealed class XaiverBossModEncounterPanel
+internal sealed partial class XaiverBossModEncounterPanel
 {
     private readonly ICallGateSubscriber<string?> moduleType;
     private readonly ICallGateSubscriber<int> nextDamageType;
@@ -297,6 +297,7 @@ internal sealed class XaiverBossModEncounterPanel
     private unsafe void DrawEmbeddedHazards()
     {
         ImGui.TextUnformatted("Xaiver 內建機制提示");
+        if (DrawRaidMechanics(Environment.TickCount64)) return;
         var duty = Plugin.DutyState.ContentFinderCondition.RowId;
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning ||
             Plugin.ViewingCutscene || !XaiverEmbeddedEncounterHazards.IsSupported(duty))
