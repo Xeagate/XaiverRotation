@@ -30,6 +30,21 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.WhorlCoversSelected(float.NaN, true))
             throw new Exception("Reaper Whorl must cover the selected center and meet the pack threshold.");
 
+        XaiverAoeEnemy[] ninjaPack =
+        [
+            new(1, new(4, 0)), new(2, new(-4, 0)), new(3, new(0, 4)),
+        ];
+        var ninjaPlayer = System.Numerics.Vector2.Zero;
+        var ninjaAim = ninjaPack[0].Center;
+        if (!XaiverOffensiveAoePolicy.Allows(2254, ninjaPlayer, ninjaAim, ninjaPack) ||
+            XaiverOffensiveAoePolicy.Allows(7401, ninjaPlayer, ninjaAim, ninjaPack) ||
+            XaiverOffensiveAoePolicy.Allows(36959, ninjaPlayer, ninjaAim, ninjaPack))
+            throw new Exception("NIN self-centered combo eligibility does not prove the target-centered Ninki splash.");
+        ninjaPack[1] = new(2, new(1, 0));
+        if (!XaiverOffensiveAoePolicy.Allows(7401, ninjaPlayer, ninjaAim, ninjaPack) ||
+            !XaiverOffensiveAoePolicy.Allows(36959, ninjaPlayer, ninjaAim, ninjaPack))
+            throw new Exception("NIN Ninki splash still qualifies when all three centers are in range.");
+
         if (!XaiverMeleeUptime.MayUseMonkReply(1, 20, wind: false) ||
             !XaiverMeleeUptime.MayUseMonkReply(1, 10, wind: true) ||
             XaiverMeleeUptime.MayUseMonkReply(1, 10.1f, wind: true) ||
