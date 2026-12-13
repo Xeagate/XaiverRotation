@@ -56,19 +56,19 @@ internal static class XaiverLimitedJobResourceTests
         Eq(0, BeastGcd(beast with { Heart = Affinity.Unknown }, 50, 0, 0, Ready));
 
         beast = beast with { Heart = Affinity.None };
-        Eq(Trick, BeastWeave(beast, 8, true, Ready));
-        Eq(0, BeastWeave(beast, 7, true, Ready));
-        Eq(0, BeastWeave(beast, 50, false, Ready));
-        Eq(0, BeastWeave(beast with { PetRow = 2 }, 50, true, Ready));
-        Eq(0, BeastWeave(beast with { Battlehorn = 4 }, 50, true, Ready));
-        Eq(0, BeastWeave(beast with { FamiliarTp = 99 }, 50, true, Ready));
-        Eq(0, BeastWeave(beast with { PlayerTp = 250 }, 50, true, Ready));
-        Eq(Rally, BeastWeave(beast with { PlayerTp = 0, Mastered = 1 }, 28, true, Ready));
-        Eq(0, BeastWeave(beast with { PlayerTp = 1, Mastered = 3 }, 28, true, Ready));
-        Eq(Rally, BeastWeave(beast with { PlayerTp = 49, Mastered = 2 }, 28, true, Ready));
-        Eq(RallyingCheer, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 40, true, Ready));
-        Eq(0, BeastWeave(beast with { FamiliarTp = 11, Natural = 3 }, 50, true, Ready));
-        Eq(0, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 39, true, Ready));
+        Eq(Trick, BeastWeave(beast, 8, true, true, Ready));
+        Eq(0, BeastWeave(beast, 7, true, true, Ready));
+        Eq(0, BeastWeave(beast, 50, false, true, Ready));
+        Eq(0, BeastWeave(beast with { PetRow = 6 }, 50, true, true, Ready));
+        Eq(0, BeastWeave(beast with { Battlehorn = 4 }, 50, true, true, Ready));
+        Eq(0, BeastWeave(beast with { FamiliarTp = 99 }, 50, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PlayerTp = 250 }, 50, true, true, Ready));
+        Eq(Rally, BeastWeave(beast with { PlayerTp = 0, Mastered = 1 }, 28, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PlayerTp = 1, Mastered = 3 }, 28, true, true, Ready));
+        Eq(Rally, BeastWeave(beast with { PlayerTp = 49, Mastered = 2 }, 28, true, true, Ready));
+        Eq(RallyingCheer, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 40, true, true, Ready));
+        Eq(0, BeastWeave(beast with { FamiliarTp = 11, Natural = 3 }, 50, true, true, Ready));
+        Eq(0, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 39, true, true, Ready));
         if (!CrossesThreshold(1, 99) || !CrossesThreshold(20, 230) ||
             CrossesThreshold(20, 231) || CrossesThreshold(1, 98) ||
             CrossesThreshold(100, 0) || CrossesThreshold(-1, 101))
