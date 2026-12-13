@@ -13,11 +13,11 @@ public struct XaiverSelectedPull
     }
 }
 
-/// <summary>Only explicit job workspace clicks reach this path. Normal mode changes remain passive.</summary>
+/// <summary>Workspace mode selection is passive until combat; pull consent is a separate control.</summary>
 public static class XaiverJobAttackSelection
 {
     public static void Apply(XaiverFloatingMode requested, uint job, uint currentJob,
-        System.Action<bool> start, System.Action stop, System.Func<bool> canArm, System.Action<bool> setPull)
+        System.Action<bool> start, System.Action stop)
     {
         if (requested == XaiverFloatingMode.Off)
         {
@@ -27,6 +27,5 @@ public static class XaiverJobAttackSelection
         if (job == 0 || job != currentJob || requested is not (XaiverFloatingMode.Auto or XaiverFloatingMode.Manual))
             return;
         start(requested == XaiverFloatingMode.Auto);
-        setPull(canArm());
     }
 }
