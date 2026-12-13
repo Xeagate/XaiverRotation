@@ -77,6 +77,10 @@ public static partial class XaiverRangedRotation
                 gcd = XaiverDancerAction.LastDance;
             else if (allowStandard && ready.Contains(XaiverDancerAction.FinishingMove))
                 gcd = XaiverDancerAction.FinishingMove;
+            else if (timing?.ExpiringCombo is { } combo &&
+                     combo == (areaMode ? XaiverDancerAction.AreaCombo : XaiverDancerAction.SingleCombo) &&
+                     ready.Contains(combo))
+                gcd = combo;
             else if (allowStandard && timing?.TechnicalStepApproaching != true && ready.Contains(XaiverDancerAction.StandardStep))
                 gcd = XaiverDancerAction.StandardStep;
             else
