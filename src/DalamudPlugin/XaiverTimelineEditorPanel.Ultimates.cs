@@ -36,6 +36,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                     selected = XaiverUltimateTimelines.EditablePhaseAnchorIndex(draft, encounter, ultimatePhase);
                 }
                 if (selected is { } index) anchorIndex = index;
+                focusedBossCue = null;
                 selectedTab = EditorTab;
                 status = selected is not null ? "正在編輯完整時間軸。可切換 Phase，修改會留在這份草稿。" :
                     "已回到目前草稿；所選 Phase 錨點已改動，請在左側清單確認。";
@@ -46,7 +47,18 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         var rows = XaiverUltimateTimelines.BossTrack(draft, phase);
         ImGui.TextUnformatted($"此 Phase 的副本技能／機制（{rows.Count}）");
-        ImGui.TextDisabled("點技能列定位行為組。全場與 Phase 為編輯刻度，原始秒數供對照。");
+        ImGui.TextDisabled("選事件只編輯到下一個事件開始的區間。全場與原始秒數僅供校準。");
+        if (draft.Root["Entries"] is not JsonArray entries) return;
+        if (focusedBossCue is null || entries.IndexOf(focusedBossCue) < 0 ||
+            !InRegion(focusedBossCue, (JsonArray)draft.Root["Anchors"]!))
+        {
+            if (rows.Count != 0)
+            {
+                entryIndex = rows[0].EntryIndex;
+                focusedBossCue = At(entries, entryIndex);
+            }
+            else focusedBossCue = null;
+        }
         if (rows.Count == 0)
         {
             ImGui.TextDisabled("此 Phase 沒有內建的副本事件。");
@@ -94,8 +106,12 @@ internal sealed partial class XaiverTimelineEditorPanel
                     };
                     var prefix = row.Enabled ? "" : "（停用）";
                     var tags = BossTagLabel(row.Tags);
-                    if (ImGui.Selectable($"{prefix}{tags}[{kind}] {row.Name}###BossTrackRow{row.EntryIndex}", entryIndex == row.EntryIndex))
+                    if (ImGui.Selectable($"{prefix}{tags}[{kind}] {row.Name}###BossTrackRow{row.EntryIndex}", ReferenceEquals(focusedBossCue, At(entries, row.EntryIndex))))
+                    {
                         entryIndex = row.EntryIndex;
+                        focusedBossCue = At(entries, row.EntryIndex);
+                        resetRegionScroll = true;
+                    }
                     if (ImGui.IsItemHovered())
                     {
                         ImGui.BeginTooltip();

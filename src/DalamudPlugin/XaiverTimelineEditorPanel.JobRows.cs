@@ -51,7 +51,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         if (jobRows.Count == 0)
         {
-            ImGui.TextWrapped("此軸沒有指定職業的可編輯技能。一般 PTL 請到「時間軸編輯器」安排技能；起手請到「自訂起手」。");
+            ImGui.TextWrapped("此軸沒有指定職業的可編輯技能。起手草稿也可到「自訂起手」調整。");
             return;
         }
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();

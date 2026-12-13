@@ -43,7 +43,7 @@ internal sealed class ActionTimelineWindow : Window
     private bool raidOptionBatch;
     private string raidSkillSearch = "";
     private readonly Dictionary<string, bool> raidOptionDraft = new(StringComparer.Ordinal);
-    internal XaiverTimelineEditorWindow EditorWindow { get; }
+    private bool selectInlineEditor;
 
     internal ActionTimelineWindow(XaiverAppearance appearance,
         XaiverTimelinePlayback playback, CombatAutoRotation rotation, Configuration configuration, XaiverJobOpenerWorkspace jobOpeners)
@@ -54,8 +54,6 @@ internal sealed class ActionTimelineWindow : Window
         this.rotation = rotation;
         this.configuration = configuration;
         this.jobOpeners = jobOpeners;
-        EditorWindow = new XaiverTimelineEditorWindow(appearance,
-            editorDialogs => editor.Draw(editorDialogs, loadedSource, ApplyEditorDraft));
         Flags |= ImGuiWindowFlags.NoBackground;
         Size = new Vector2(1160, 670);
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(560, 400), MaximumSize = new Vector2(2400, 1600) };
@@ -77,6 +75,12 @@ internal sealed class ActionTimelineWindow : Window
             if (ImGui.BeginTabItem("時間軸編輯"))
             {
                 try { DrawEditing(); } finally { ImGui.EndTabItem(); }
+            }
+            var editorFlags = selectInlineEditor ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+            if (ImGui.BeginTabItem("Xaiver 時間軸編輯器", editorFlags))
+            {
+                selectInlineEditor = false;
+                try { editor.Draw(dialogs, loadedSource, ApplyEditorDraft); } finally { ImGui.EndTabItem(); }
             }
             if (ImGui.BeginTabItem("起手"))
             {
@@ -150,8 +154,6 @@ internal sealed class ActionTimelineWindow : Window
 
     private void DrawEditing()
     {
-        if (ImGui.Button("開啟時間軸編輯器"))
-            EditorWindow.Open();
         ImGui.TextWrapped("修改已匯入的時間軸，請按清單中的「編輯」。清單只保留到本次遊戲結束。");
         DrawRecentPlans();
         DrawRecentDeleteDialog();
@@ -517,7 +519,7 @@ internal sealed class ActionTimelineWindow : Window
                          (!plan.IsUcobPldStMitigation && plan.RaidBindings.Any(b => b.Cue.LiveSkill))) && ImGui.SmallButton("編輯"))
                     {
                         editor.TryEditRecent(id, source);
-                        EditorWindow.Open();
+                        selectInlineEditor = true;
                     }
                     ImGui.SameLine();
                     if (ImGui.SmallButton("刪除"))
