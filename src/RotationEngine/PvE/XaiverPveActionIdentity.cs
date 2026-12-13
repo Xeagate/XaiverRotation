@@ -256,6 +256,7 @@ public static class XaiverPveActionIdentity
         [7546] = (uint.MaxValue, 114, true, "True North"),
         [7561] = (uint.MaxValue, 120, true, "Swiftcast"),
         [7562] = (uint.MaxValue, 120, true, "Lucid Dreaming"),
+        [7568] = (uint.MaxValue, 117, true, "Esuna"),
         [7867] = (34, 111, false, "Iaijutsu"),
         [15989] = (38, 150, false, "Cascade"),
         [15990] = (38, 150, false, "Fountain"),

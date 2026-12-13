@@ -24,5 +24,5 @@ public static class XaiverBardQuickPolicy
         hp > 0 && maxHp > 0 && hp <= maxHp && (ulong)hp * 2 <= maxHp;
 
     public static bool CanCleanse(bool canDispel, float duration) =>
-        canDispel && float.IsFinite(duration) && duration > 1.25f;
+        XaiverDispelPolicy.Removable(canDispel, duration);
 }
