@@ -7,6 +7,33 @@ public readonly record struct XaiverBatteryInputs(float? NextBurstSeconds, float
 
 public enum XaiverBatteryProducer { None, AirAnchor, ChainSaw, Excavator, CleanShot }
 
+// A native "true" is a request, not evidence that a Queen spawned. Remain
+// conservative when a late sample has neither the pet nor an observed debit.
+public enum XaiverQueenReceipt { None, Waiting, Active, DebitOnly, Unconfirmed }
+
+public struct XaiverQueenSubmission
+{
+    private bool attempted, waiting;
+    public void BeginScan() => attempted = false;
+    public bool TryAttempt()
+    {
+        if (attempted || waiting) return false;
+        attempted = true;
+        return true;
+    }
+
+    public void Accepted() => waiting = true;
+
+    public XaiverQueenReceipt Observe(long now, long pendingUntil, bool robotActive, bool observedSpend)
+    {
+        if (!waiting) return XaiverQueenReceipt.None;
+        if (!robotActive && !observedSpend && now < pendingUntil) return XaiverQueenReceipt.Waiting;
+        waiting = false;
+        return robotActive ? XaiverQueenReceipt.Active :
+            observedSpend ? XaiverQueenReceipt.DebitOnly : XaiverQueenReceipt.Unconfirmed;
+    }
+}
+
 public readonly record struct XaiverQueenForecastSlot(float At, float Gcd, int Gain);
 
 public readonly record struct XaiverBatteryRefill(int BatteryBeforeBurst, int GcdsEvaluated,
@@ -417,7 +444,8 @@ public static class XaiverBatteryPlanner
         if (!robotAvailable || schedule.Cycle <= 1 || schedule.OffWindowSpends != 0 ||
             input.Battery != 50 || !immediatePlan.CanRebuild ||
             StandardOddQueenTarget(schedule.Cycle, 0, window) != 50 ||
-            !input.AirAnchorReady.HasValue || !input.ChainSawReady.HasValue ||
+            input.AirAnchorReady is not (>= 0 and <= 120) || input.ChainSawReady is not (>= 0 and <= 120) ||
+            input.DrillReady is not (>= 0 and <= 120) ||
             !TryReadClock(input, out var burst) || window.SecondsToWindow != burst)
             return false;
 
@@ -427,7 +455,24 @@ public static class XaiverBatteryPlanner
         Span<XaiverQueenForecastSlot> hold = stackalloc XaiverQueenForecastSlot[80];
         var spendCount = ProjectQueenSlots(input, 0, burst, spend);
         var holdCount = ProjectQueenSlots(input, 50, burst, hold);
-        return ShouldDeferEarlyQueenForSlots(schedule.Cycle, burst, input.GcdSeconds, spend[..spendCount], hold[..holdCount]);
+        if (!ShouldDeferEarlyQueenForSlots(schedule.Cycle, burst, input.GcdSeconds, spend[..spendCount], hold[..holdCount]))
+            return false;
+
+        // The slot comparison only estimates gains. Re-evaluate the real tool
+        // state after a hypothetical debit: 0 vs 100 changes late combo/heat logic.
+        var timeline = new ToolTimeline(input);
+        int battery = input.Battery;
+        for (int i = 0; i + 1 < holdCount; i++)
+        {
+            var at = hold[i].At;
+            battery = Math.Min(100, battery + timeline.Advance(at, burst - at, battery, input.GcdSeconds, out var gcd));
+            if (battery < 100 && battery + hold[i + 1].Gain <= 100) continue;
+            var weave = XaiverMachinistLivePolicy.MinimumWeaveSeconds;
+            if (gcd < 2 * weave || burst - at - weave < 36) return false;
+            return CountUntil(timeline, at + gcd, burst - QueenLead(input.GcdSeconds),
+                burst, input.GcdSeconds, 0) == 100;
+        }
+        return false;
     }
 
     private static int ProjectQueenSlots(XaiverBatteryInputs input, int battery, float burst,
@@ -576,6 +621,11 @@ public static class XaiverBatteryPlanner
         if (!LiveOffWindowQueen(window, battery, plan)) return false;
         int target = StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends, window);
         if (target != 0 && battery == target) return true;
+
+        // A deliberately deferred (or skipped) first transition has already
+        // missed the 50 target. At 100 take a real legal weave while the strict
+        // refill still fits, not only when a generator is the immediate next GCD.
+        if (battery == 100 && schedule.OffWindowSpends == 0) return true;
 
         // If a later intended threshold was skipped, prevent measured overcap only
         // when the same live forecast still guarantees enough battery to refill.

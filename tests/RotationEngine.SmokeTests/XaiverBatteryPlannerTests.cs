@@ -33,6 +33,7 @@ internal static class XaiverBatteryPlannerTests
         CheckVariableQueenBattery();
         CheckLaterQueenRecordedTimeline();
         CheckDeferredEarlyQueenRoute();
+        CheckQueenSubmission();
         CheckLaterQueenRepeatsAfterEightMinuteBurst();
         CheckVariableTransitionSpendTimingMatrix();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
@@ -502,6 +503,32 @@ internal static class XaiverBatteryPlannerTests
         }
     }
 
+    private static void CheckQueenSubmission()
+    {
+        var request = new XaiverQueenSubmission();
+        request.BeginScan();
+        if (!request.TryAttempt() || request.TryAttempt() ||
+            request.Observe(1, 0, false, false) != XaiverQueenReceipt.None)
+            throw new Exception("Native rejection must not latch a request or allow a second attempt on the same scan.");
+        request.BeginScan();
+        if (!request.TryAttempt()) throw new Exception("A new legal scan may retry a rejected request.");
+        request.Accepted();
+        request.BeginScan();
+        if (request.Observe(1799, 1800, false, false) != XaiverQueenReceipt.Waiting || request.TryAttempt() ||
+            request.Observe(1800, 1800, false, false) != XaiverQueenReceipt.Unconfirmed ||
+            request.Observe(1801, 1800, false, false) != XaiverQueenReceipt.None || !request.TryAttempt())
+            throw new Exception("UseAction=true is not a confirmed summon; expire one time and allow a new legal attempt.");
+        request.Accepted();
+        if (request.Observe(2300, 3600, false, true) != XaiverQueenReceipt.DebitOnly ||
+            request.Observe(2350, 3600, true, true) != XaiverQueenReceipt.None)
+            throw new Exception("An observed debit alone is not proof of a pet or of a damage event.");
+        request.BeginScan();
+        if (!request.TryAttempt()) throw new Exception("An independent new request must be testable.");
+        request.Accepted();
+        if (request.Observe(4200, 5800, true, false) != XaiverQueenReceipt.Active)
+            throw new Exception("A pet may appear before Battery updates; do not treat that as a timeout.");
+    }
+
     private static void CheckDeferredEarlyQueenRoute()
     {
         // 6→8m fixed action replay, relative to the confirmed 50-Battery transition.
@@ -548,8 +575,44 @@ internal static class XaiverBatteryPlannerTests
         var plan = XaiverBatteryPlanner.Forecast(live);
         if (!XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live, plan, robotAvailable: true) ||
             XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live, plan, robotAvailable: false) ||
-            XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live with { ChainSawReady = null }, plan, robotAvailable: true))
+            XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live with { ChainSawReady = null }, plan, robotAvailable: true) ||
+            XaiverBatteryPlanner.ShouldDeferEarlyQueen(schedule, window, live with { DrillReady = float.NaN }, plan, robotAvailable: true))
             throw new Exception("Live projection must take the better route only with an available Queen and known tools.");
+
+        // Verify the actual schedule gate after the held route reaches 100.
+        // No next producer is required to spend a capped *first* transition
+        // when the strict two-GCD refill fits. Do not bypass any weaker plan.
+        var later = XaiverBurstWindow.Forecast(63.70f, 0);
+        var strict = new XaiverBatteryPlan(true, 100, 100, 0);
+        if (!XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, later, 100, strict) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, later, 90, strict) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, later, 100, strict with { RebuildBattery = 90 }) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, later, 100, strict with { HasForecast = false }) ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, XaiverBurstWindow.Forecast(31, 0), 100, strict))
+            throw new Exception("Only a capped transition with a full strict refill can pre-empt a later overflow.");
+        schedule.ConfirmQueenSpend(later.Phase);
+        if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, later, 100, strict))
+            throw new Exception("A completed transition does not enable a second forecast-only cap release.");
+
+        static (int Spill, int Ending) Replay(XaiverQueenForecastSlot[] slots, int debitAfter)
+        {
+            int battery = debitAfter < 0 ? 0 : 50;
+            int spill = 0;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                battery += slots[i].Gain;
+                spill += Math.Max(0, battery - 100);
+                battery = Math.Min(100, battery);
+                if (i == debitAfter)
+                {
+                    if (battery != 100) throw new Exception("The delayed transition must have 100 when spent.");
+                    battery = 0;
+                }
+            }
+            return (spill, battery);
+        }
+        if (Replay(recorded, -1) != (60, 100) || Replay(recorded, 2) != (10, 100))
+            throw new Exception("Same-order 6→8m replay must leave a residual 10 even after a confirmed 100 debit.");
 
         // Recorded combo started with Split, then Drill instead of Slug.
         // Only the synthetic path with a preceding Slug can use a 10-Battery
