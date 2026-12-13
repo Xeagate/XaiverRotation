@@ -94,6 +94,22 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("finally { (phase, sharedGroup) = prior; }", forecast)
         self.assertNotIn("UseAction", forecast)
 
+    def test_own_recast_projection_is_scoped_to_the_read_only_teaching_slot(self):
+        forecast = (ROOT / "XaiverTeachingForecast.cs").read_text()
+        preview = (ROOT / "XaiverTeachingPreview.cs").read_text()
+        for token in ("!Plugin.IsTeachingProbe", "manager->ActionQueued", "player.IsCasting",
+                      "phase == Phase.Position", "!Plugin.AllowsSkill(row)",
+                      "manager->LastUsedActionSequence != manager->LastHandledActionSequence",
+                      "GetRecastGroupDetail(sharedGroup)", "shared == null || !shared->IsActive",
+                      "XaiverHotbarTeachingPolicy.OwnRecastFitsSlot(", "return Gcd && sharedGroup >= 0"):
+            self.assertIn(token, forecast)
+        self.assertIn("weave: false, positionOnly: true", preview)
+        for adapter in ("CasterAutoRotation", "HealerAutoRotation", "TankAutoRotation",
+                        "MeleeAutoRotation", "MachinistAutoRotation", "RangedLivePreview"):
+            source = (ROOT / f"PvE/{adapter}.cs").read_text()
+            self.assertIn("XaiverTeachingForecast.NextGcd(", source)
+            self.assertIn("XaiverTeachingForecast.Ready(", source)
+
     def test_legal_weave_lookahead_precedes_shared_gcd_lookahead(self):
         preview = (ROOT / "XaiverTeachingPreview.cs").read_text()
         normal = preview.split("                planner.Update(player, target);", 1)[1]

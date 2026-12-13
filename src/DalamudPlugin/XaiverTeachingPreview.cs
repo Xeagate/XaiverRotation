@@ -98,7 +98,7 @@ internal sealed class XaiverTeachingPreview(XaiverTrainingHint suggestion, bool 
                 if (positionOnly)
                 {
                     if (inCombat && !player.IsCasting && !manager->ActionQueued)
-                        XaiverTeachingForecast.Run(() => planner.Update(player, target), weave: false);
+                        XaiverTeachingForecast.Run(() => planner.Update(player, target), weave: false, positionOnly: true);
                     if (!suggestion.ProposedThisFrame) suggestion.Clear();
                     return;
                 }

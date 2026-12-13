@@ -7,6 +7,28 @@ internal static class XaiverTrainingHintTests
 {
     internal static void Run()
     {
+        // Actual shared/own clocks, in seconds. Only project to an already existing slot.
+        static bool Fits(float elapsed, bool weave = false, float animationLock = .5f,
+            float sharedElapsed = 1, int charges = 1, float interval = 0, float ownTotal = 40) =>
+            XaiverHotbarTeachingPolicy.OwnRecastFitsSlot(weave, 2.5f, sharedElapsed,
+                animationLock, ownTotal, elapsed, charges, interval);
+
+        if (!Fits(38.5f) || Fits(38.49f) || Fits(39.5f, sharedElapsed: 2.25f) ||
+            Fits(39.9f, animationLock: .6f, sharedElapsed: 2) ||
+            !Fits(39.5f, weave: true) || Fits(39.49f, weave: true) ||
+            Fits(39.9f, weave: true, animationLock: 0) ||
+            Fits(39.9f, weave: true, sharedElapsed: 1.3f) ||
+            Fits(39.9f, weave: true, animationLock: 1.1f, sharedElapsed: 0))
+            throw new Exception("Never forecast a tool after the shared slot or an ability past a legal unlock.");
+
+        if (!Fits(19f, charges: 2, interval: 20) || Fits(18f, charges: 2, interval: 20) ||
+            Fits(20.5f, charges: 2, interval: 20) || Fits(19f, charges: 2, interval: 19.5f) ||
+            Fits(39.9f, charges: 0) || Fits(40) || Fits(-1) || Fits(float.NaN) ||
+            Fits(39.9f, sharedElapsed: float.NaN) || Fits(39.9f, sharedElapsed: 2.5f) ||
+            Fits(39.9f, animationLock: float.PositiveInfinity) ||
+            XaiverHotbarTeachingPolicy.OwnRecastFitsSlot(false, 5, 1, 0, 40, 39, 1, 0))
+            throw new Exception("Require coherent native recast/charge clocks and a bounded shared slot.");
+
         const uint iaijutsu = XaiverHotbarTeachingPolicy.SamuraiIaijutsuRoot;
         bool Snow(uint hint, bool action, uint command, uint apparent, uint morph) =>
             XaiverHotbarTeachingPolicy.MatchesSamuraiSnowMoonFlower(hint, action, command, apparent, morph);
