@@ -750,6 +750,7 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         var now = System.Environment.TickCount64;
+        actionTimeline.TickActLive(now);
         bossModObservationAllowed = false;
         if (Configuration.TeachingHotbarEnabled) TeachingSuggestion.BeginFrame();
         try

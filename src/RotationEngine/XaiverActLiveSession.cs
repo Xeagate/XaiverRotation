@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace XaiverRotation.Engine;
 
 /// <summary>Read-only client for the upstream OverlayPlugin modern WebSocket, fixed to loopback.</summary>
-public sealed class XaiverActLiveSession : IDisposable
+public sealed class XaiverActLiveSession : IXaiverActConnection
 {
     public const string Endpoint = "ws://127.0.0.1:10501/ws";
     public const int MaxMessageBytes = 8192;

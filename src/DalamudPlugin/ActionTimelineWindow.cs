@@ -54,6 +54,7 @@ internal sealed class ActionTimelineWindow : Window
         this.playback = playback;
         this.rotation = rotation;
         this.configuration = configuration;
+        editor.InitializeActLive(configuration);
         this.jobOpeners = jobOpeners;
         Flags |= ImGuiWindowFlags.NoBackground;
         Size = new Vector2(1160, 670);
@@ -61,9 +62,10 @@ internal sealed class ActionTimelineWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
+    internal void TickActLive(long now) => editor.TickActLive(now);
     internal void StopActLive() => editor.StopActLive();
 
-    public override void OnClose() => StopActLive();
+    public override void OnClose() => editor.OnActLiveWindowClosed();
 
     public override void Draw()
     {
