@@ -131,6 +131,8 @@ namespace XaiverRotation.SmokeTests
                     new(999, new("未標記")), new(1001, new("持續"), false, true), new(1002, new("部隊"), false, false, true)]);
                 for (uint i = 6000; i < 10100; ++i) rows.Add(new(i, new("項目")));
                 Plugin.ClientState.IsLoggedIn = true;
+                Plugin.ClientState.TerritoryType = 1363;
+                Plugin.DutyState.RowId = 1094;
                 var self = new Plugin.ReplayActor(100, 50)
                 {
                     StatusList = [new(5546, 0, 6), new(999, 1122, 3, 81), new(999, 1121, 2, 82),
@@ -146,11 +148,16 @@ namespace XaiverRotation.SmokeTests
                     first.Contains("99999　未收錄｜僅觀察") && first.Contains("持續生效") &&
                     first.Contains("部隊效果生效") && first.Contains("既有驅散候選") && first.Contains("絕妖星本人炸彈倒數"),
                     "live sample, anonymous, permanent, unknown, distinct sources, no duplicate subjects");
+                Plugin.ClientState.TerritoryType = 698;
+                Plugin.DutyState.RowId = 259;
+                Check(!Render().Contains("絕妖星本人炸彈倒數"), "other duty");
+                self.StatusList = [new(1384, 0, 4), new(1384, 0, 4, 8)];
+                Check(!Render().Contains("O4S 本人炸彈倒數"), "multiple local bombs are ambiguous");
                 self.StatusList = [new(999, 1, 4, 81), new(999, 2, 6, 81)];
                 Check(Render().Contains("同來源 2 筆") && !Render().Contains("5546"), "no fabricated instance or stale sample");
                 self.StatusList = [];
                 Plugin.PartyList = [];
-                Check(Render().Contains("〔目前目標〕"), "target");
+                Check(Render().Contains("〔目前目標〕") && !Render().Contains("既有驅散候選"), "target");
                 Plugin.ClientState.IsPvP = true;
                 Check(!Render().Contains("Doom"), "PvP");
                 Plugin.ClientState.IsPvP = false;
@@ -163,10 +170,10 @@ namespace XaiverRotation.SmokeTests
                 Check(Render(null, "項目").Contains("1/513 頁") && Render(click: "下一頁").Contains("6008　項目"), "pagination");
                 var watch = Render("Xaiver 清單", "");
                 Check(watch.Contains("777　自訂") && !watch.Contains("999　未標記"), "no action ID overlap");
-                Check(Render("BMR 絕妖星").Contains("2056　無名稱") && !Render().Contains("1384"), "duty index");
+                Check(Render("BMR 七絕").Contains("2056　無名稱") && !Render().Contains("1384"), "duty index");
                 Check(Render("提示規則").Contains("符合 3 筆") && Render("既有驅散候選").Contains("符合 1 筆"), "capabilities");
                 var all = new Registry(Enumerable.Range(1, 6000).Select(i => new Registry.Row((uint)i, "")), null, new uint[96]);
-                Check(all.Catalog.Count(r => all.Includes(Registry.View.Dmu, r)) == 61 && all.ReferenceCount == 0, "reference sets");
+                Check(all.Catalog.Count(r => all.Includes(Registry.View.Ultimate, r)) == 188 && all.ReferenceCount == 0, "reference sets");
                 Check(Registry.Classify(new(0, "unknown", true)) == Registry.Capability.Observe &&
                     Registry.Classify(new(1384, "Bomb", true)) == Registry.Capability.Hint, "metadata cannot escalate");
                 Check(Render("RSR 四類", click: "複製來源網址").Contains("已複製") && ImGui.Clipboard == Registry.Source, "source");
@@ -184,6 +191,7 @@ namespace XaiverRotation.SmokeTests
                 Plugin.ObjectTable.LocalPlayer = null;
                 Plugin.TargetManager.Target = null;
                 Plugin.DataManager.Rows.Clear();
+                Plugin.ClientState.TerritoryType = Plugin.DutyState.RowId = 0;
                 Plugin.PartyList = [];
                 Plugin.ClientState.IsLoggedIn = Plugin.ClientState.IsPvP = Plugin.Transitioning = false;
                 ImGui.Output.Clear();

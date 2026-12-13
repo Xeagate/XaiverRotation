@@ -2,7 +2,15 @@ Third-party notice: BossModReborn positional geometry and selected encounter mec
 Source: https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/7.5.8.15/BossMod/BossModule/AIHints.cs
 Encounter cast-shape and objective-timer sources (7.5.8.15, 30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f):
 https://github.com/FFXIV-CombatReborn/BossmodReborn/tree/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/RealmReborn/Trial
-DMU status reference IDs (same version): https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/DMU/DMUEnums.cs
+Ultimate status reference IDs (same version), SID in:
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/DMU/DMUEnums.cs
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/FRU/FRUEnums.cs
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Endwalker/Ultimate/DSW1/DSW1Enums.cs
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Endwalker/Ultimate/DSW2/DSW2Enums.cs
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Endwalker/Ultimate/TOP/TOPEnums.cs
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Shadowbringers/Ultimate/TEA/TEAEnums.cs
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Stormblood/Ultimate/UCOB/UCOBEnums.cs
+https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Stormblood/Ultimate/UWU/UWUEnums.cs
 Adapted components only; no BossModReborn DLL or full engine is bundled.
 
 BSD 3-Clause License

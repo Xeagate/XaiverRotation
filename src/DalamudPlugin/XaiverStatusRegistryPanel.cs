@@ -14,7 +14,7 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
 {
     private static readonly string[] Views =
-        ["目前狀態", "遊戲全表", "Xaiver 清單", "BMR 絕妖星", "RSR 四類", "提示規則", "既有驅散候選"];
+        ["目前狀態", "遊戲全表", "Xaiver 清單", "BMR 七絕", "RSR 四類", "提示規則", "既有驅散候選"];
     private const int PageSize = 8;
     private Registry? index;
     private Registry.View view;
@@ -25,6 +25,8 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
     private readonly HashSet<ulong> subjects = [];
     private readonly Dictionary<(ulong Actor, uint Id, uint Source), (Registry.Seen Seen, int N)> observed = [];
     private readonly List<(Registry.Seen Seen, int N)> live = [];
+    private readonly HashSet<uint> personal = [];
+    private readonly HashSet<uint> ambiguous = [];
 
     internal void Invalidate()
     {
@@ -74,6 +76,8 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
             {
                 index ??= new Registry(Catalog(), configuration.EncounterWatchLists, configuration.StatusReferenceIds);
                 if (index.Count == 0) { ImGui.TextDisabled("遊戲狀態表尚未就緒，請更新資料表。"); return; }
+                if (view == Registry.View.Reference && configuration.StatusReferenceIds != null && index.ReferenceCount == 0)
+                    ImGui.TextDisabled("儲存的 RSR ID 未通過驗證，未套用標籤。");
                 if (view == Registry.View.Current) DrawCurrent(index);
                 else DrawCatalog(index);
             }
@@ -84,6 +88,8 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
             }
             finally
             {
+                personal.Clear();
+                ambiguous.Clear();
                 subjects.Clear();
                 observed.Clear();
                 live.Clear();
@@ -101,11 +107,13 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
             return;
         }
 
-        Read(player, "本人");
+        uint zone = Plugin.ClientState.TerritoryType;
+        var duty = Plugin.DutyState.ContentFinderCondition.RowId;
+        Read(player, Registry.Subject.Self, "本人", zone, duty);
         for (var i = 0; i < Math.Min(Plugin.PartyList.Length, 8); ++i)
             if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter ally && ally.GameObjectId != player.GameObjectId)
-                Read(ally, $"隊員 {i + 1}");
-        if (Plugin.TargetManager.Target is IBattleChara target) Read(target, "目前目標");
+                Read(ally, Registry.Subject.Party, $"隊員 {i + 1}", zone, duty);
+        if (Plugin.TargetManager.Target is IBattleChara target) Read(target, Registry.Subject.Target, "目前目標", zone, duty);
         foreach (var item in observed.Values)
             if (XaiverEncounterLists.Matches(filter, item.Seen.Id, registry.Lookup(item.Seen.Id).Name ?? ""))
                 live.Add(item);
@@ -114,21 +122,22 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
         for (var i = start; i < end; ++i)
         {
             var (seen, n) = live[i];
-            ImGui.TextWrapped(registry.Describe(seen.Id, seen, n));
+            ImGui.TextWrapped(registry.Describe(seen.Id, seen, n, ambiguous.Contains(seen.Id)));
         }
     }
 
-    private void Read(IBattleChara actor, string subject)
+    private void Read(IBattleChara actor, Registry.Subject subject, string label, uint zone, uint duty)
     {
         var key = actor.GameObjectId;
         if (key is 0 or 0xE0000000 || actor.CurrentHp == 0 || !subjects.Add(key)) return;
         foreach (var status in actor.StatusList)
         {
             if (status.StatusId == 0) continue;
+            if (subject == Registry.Subject.Self && !personal.Add(status.StatusId)) ambiguous.Add(status.StatusId);
             var identity = (key, status.StatusId, status.SourceId);
             observed.TryGetValue(identity, out var old);
-            observed[identity] = (new(key, subject, status.StatusId, status.SourceId, status.Param,
-                status.RemainingTime), old.N + 1);
+            observed[identity] = (new(subject, label, status.StatusId, status.SourceId, status.Param,
+                status.RemainingTime, zone, duty), old.N + 1);
         }
     }
 
