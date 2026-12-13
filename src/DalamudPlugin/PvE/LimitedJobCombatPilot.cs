@@ -59,7 +59,7 @@ internal sealed class LimitedJobCombatPilot
             (actor.StatusFlags & StatusFlags.IsCasting) != 0) return;
 
         var actions = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-        static bool IsSelf(uint row) => row is Bristle or Rally or RallyingCheer;
+        static bool IsSelf(uint row) => row is Bristle or Whistle or Rally or RallyingCheer;
         bool Ready(uint row)
         {
             if (!actions.TryGetRow(row, out var action) || action.ClassJob.RowId != current.Job ||
@@ -88,7 +88,8 @@ internal sealed class LimitedJobCombatPilot
             var state = new BlueState(role, SelfHas(XaiverLimitedJobPilot.WaningNocturne), SelfHas(MightyGuard),
                 SelfHas(Diamondback), target.StatusList.Any(s => s.StatusId == Vulnerability),
                 target.StatusList.Any(s => s.StatusId == MortalFlameDebuff), bleed?.RemainingTime ?? 0,
-                waxing?.RemainingTime ?? 0, SelfHas(Boost), 100f * target.CurrentHp / target.MaxHp);
+                waxing?.RemainingTime ?? 0, SelfHas(Boost), 100f * target.CurrentHp / target.MaxHp,
+                SelfHas(Harmonize), target.StatusList.Any(s => s.StatusId == Stun && s.RemainingTime > 0));
             choice = BlueMage(equipped, state, Ready);
         }
         else if (current.Job == XaiverLimitedJobs.BeastmasterRow)
