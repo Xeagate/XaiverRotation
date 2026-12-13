@@ -89,9 +89,9 @@ namespace XaiverRotation.SmokeTests
                 Check(Empty(Step(ex with { CastActionType = 2 })) && Empty(Step(ex with { NameId = 6055 })) &&
                     Empty(Step(ex with { GameObjectId = 1234 })) && Empty(Step(ex with { IsDead = true })) &&
                     Empty(Step(ex with { CurrentCastTime = float.NaN })), "bad source/time");
-                Check(Step(neo).Contains("O4S P2｜大十字 α") &&
-                    Step(neo with { CastActionId = 9260 }).Contains("大十字 δ") &&
-                    Step(neo with { CastActionId = 9261 }).Contains("大十字 ω"), "phase 2");
+                Check(Step(neo).Contains("O4S P2｜大十字 Alpha") &&
+                    Step(neo with { CastActionId = 9260 }).Contains("大十字 Delta") &&
+                    Step(neo with { CastActionId = 9261 }).Contains("大十字 Omega"), "phase 2");
                 Check(Empty(panel.Render(t + 401, false)), "stale");
                 var frozen = ex with { CurrentCastTime = 2.8f };
                 Check(!Empty(Step(frozen)) && !Empty(Step(frozen)) && Empty(Step(frozen)), "no timer extension");
