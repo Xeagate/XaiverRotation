@@ -313,7 +313,7 @@ foreach (var modeForCrest in new[] { XaiverFloatingMode.Off, XaiverFloatingMode.
 Console.WriteLine("PASS: floating crest coverage, day/night variants, control clearance, and clipped panels.");
 
 CheckFloatingRunLight();
-Console.WriteLine("PASS: outer runner continuity, Manual red / Auto green / Off gray, title and compact glyph clearance.");
+Console.WriteLine("PASS: outer runner continuity, Manual red / Auto green / Off gray, title lamp, portrait rim and static glyph clearance.");
 
 static void CheckFloatingRunLight()
 {
@@ -357,12 +357,10 @@ static void CheckFloatingRunLight()
                 var cell = (rail - 2 * layout.ModeRailInset) / 3;
                 var used = layout.CompactIconWidth + rail + 2 * layout.ActionWidth + 3 * layout.Gap;
                 var room = Math.Min(cell, layout.RailHeight) / 2 - layout.ModeRailInset;
-                var glyph = new Vector2(cell / 2, layout.RailHeight / 2);
-                var lamp = XaiverFloatingRunLight.CompactLamp(glyph, scale);
-                var halo = 5.2f * scale;
-                if (lamp.Y != glyph.Y || lamp.X - halo <= glyph.X + 9 * scale ||
-                    lamp.X + halo >= cell - 2 * scale || halo >= room)
-                    throw new InvalidOperationException("Compact lamp must clear the static glyph and both neighbouring modes.");
+                var portrait = XaiverFloatingRunLight.PortraitHalfFrame(layout);
+                if (portrait <= layout.CompactArtworkSide / 2 || portrait >= layout.CompactIconWidth / 2 ||
+                    portrait > layout.HeaderHeight / 2 + layout.EdgeClearance - 2 * scale)
+                    throw new InvalidOperationException("Portrait rim must clear the controls and outer sweep.");
                 var arc = XaiverManualIcon.Arc;
                 if (Math.Abs(available - used) > .01f || cell < 48 * scale || arc.Length < 8 ||
                     XaiverManualIcon.Outer.Length() * scale >= room || XaiverManualIcon.Tip.X <= 0 ||
