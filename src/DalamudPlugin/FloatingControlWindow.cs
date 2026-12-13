@@ -259,7 +259,7 @@ internal sealed class FloatingControlWindow : Window
         // Budget for the widest status so the gear group doesn't move when its value changes.
         var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);
         var labelWidth = Math.Max(ImGui.CalcTextSize(Title).X * preferredTitle,
-            ImGui.CalcTextSize(widestStatus).X * preferredStatus);
+            Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・單體…").X) * preferredStatus);
         var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton("XaiverRotation##Move", new Vector2(brand, layout.HeaderHeight));
@@ -275,22 +275,36 @@ internal sealed class FloatingControlWindow : Window
         var selectedMode = rotation.SelectedMode;
         var isAuto = selectedMode == XaiverFloatingMode.Auto;
         var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
-        var canCyclePriority = isAuto && job != 0 && rotation.ActiveJob == job &&
+        var canUseStatus = job != 0 && rotation.ActiveJob == job &&
             Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP && !Plugin.Transitioning && !Plugin.ViewingCutscene;
+        var canCyclePriority = isAuto && canUseStatus;
+        var isManual = selectedMode == XaiverFloatingMode.Manual;
+        var canCycleArea = isManual && canUseStatus &&
+            XaiverRoleLab.Find(job).Capability == XaiverJobCapability.ManualStart && configuration.RotationEnabledFor(job);
         var hovered = ImGui.IsItemHovered();
         var mouse = ImGui.GetMousePos();
         var overAutoStatus = canCyclePriority && hovered && mouse.X >= textX && mouse.Y >= middle;
+        var overManualStatus = canCycleArea && hovered && mouse.X >= textX && mouse.Y >= middle;
         var priority = Plugin.AutoTargetPriority;
         if (clicked && overAutoStatus && !drag.WasDragged)
         {
             var next = XaiverFloatingTargetStatus.Next(priority, configuration.TargetOptionsFor(job));
             if (rotation.TrySetAutoTargetPriority(job, next)) priority = next;
         }
+        // A status click changes only the current job's area preference, never the mode.
+        if (clicked && overManualStatus && !drag.WasDragged)
+            rotation.TrySetAreaPreference(configuration, job, !(rotation.PendingAreaMode ?? rotation.AreaMode));
         var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority) : "目前：" + Modes[(int)selectedMode];
-        DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f), overAutoStatus ? Lavender : MutedInk,
-            FitLabel(modeText, textWidth, preferredStatus));
+        if (canCycleArea)
+            modeText += "・" + ((rotation.PendingAreaMode ?? rotation.AreaMode) ? "群體" : "單體") +
+                (rotation.PendingAreaMode.HasValue ? "…" : "");
+        DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f),
+            overAutoStatus || overManualStatus ? Lavender : MutedInk, FitLabel(modeText, textWidth, preferredStatus));
         if (overAutoStatus)
-            Tooltip("Click to cycle target priority.");
+            Tooltip("點一下切換選敵優先順序。");
+        else if (overManualStatus)
+            Tooltip(rotation.PendingAreaMode.HasValue ? "待套用：目前動作結束後切換。再次點擊可更改選擇。" :
+                "點一下切換單體／群體，不會改變手動模式。");
         else if (hovered)
             Tooltip(configuration.FloatingControlLocked ? $"{Title} {VersionLabel}\n{rotation.Status}\n位置與大小已鎖定。" :
                 $"{Title} {VersionLabel}\n{rotation.Status}\n拖曳標題可移動；可拖曳右下角縮放。");
