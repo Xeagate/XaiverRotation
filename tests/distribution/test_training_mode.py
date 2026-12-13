@@ -8,7 +8,7 @@ PLUGIN = Path(__file__).resolve().parents[2] / "src/DalamudPlugin"
 
 class TrainingMode(unittest.TestCase):
     def test_all_native_outbound_submission_paths_have_a_training_stop(self):
-        expected = {"CombatAutoRotation.cs": 1, "CasterAutoRotation.cs": 2, "HealerAutoRotation.cs": 1, "TankAutoRotation.cs": 1,
+        expected = {"LimitedJobCombatPilot.cs": 1, "CombatAutoRotation.cs": 1, "CasterAutoRotation.cs": 2, "HealerAutoRotation.cs": 1, "TankAutoRotation.cs": 1,
                     "MeleeAutoRotation.cs": 1, "MonkPreparation.cs": 1, "ReaperPreparation.cs": 1, "RangedAutoRotation.cs": 2, "MachinistAutoRotation.cs": 2, "XaiverTimelineExecutor.cs": 1}
         observed = {}
         for path in [*PLUGIN.glob("*.cs"), *PLUGIN.glob("PvE/*.cs"), *PLUGIN.glob("PvP/*.cs")]:
@@ -34,6 +34,7 @@ class TrainingMode(unittest.TestCase):
         source = (PLUGIN / "Plugin.cs").read_text()
         setter = source.split("private void SetTrainingMode", 1)[1].split("private void SetFloating", 1)[0]
         self.assertLess(setter.index("autoRotation.Stop("), setter.index("Configuration.TrainingMode = enabled"))
+        self.assertLess(setter.index("limitedJobPilot.Stop("), setter.index("Configuration.TrainingMode = enabled"))
         blockers = source.split("internal static unsafe bool TrainingBlocksSubmission", 1)[1].split("internal static bool Shows", 1)[0]
         self.assertIn("if (!IsTraining) return false;", blockers)
         self.assertNotIn("Trace.Accepted", blockers)
