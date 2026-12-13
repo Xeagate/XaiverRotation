@@ -34,11 +34,21 @@ class BossModEncounterPanelTests(unittest.TestCase):
             self.assertIn(f'"BossMod.{channel}"', panel)
         draw = panel.split("internal void Draw(bool providerInstalled)", 1)[1].split(
             "private void DrawDmuComparison", 1)[0]
-        self.assertLess(draw.index("if (active != true)"), draw.index("DrawDmuComparison(now)"))
+        self.assertLess(draw.index("if (active != true)"), draw.index("DrawDmuComparison(now, local)"))
+        self.assertLess(draw.index("DrawLocalBomb();"), draw.index("if (!providerInstalled"))
+        raw = panel.split("private static LocalBomb DrawLocalBomb()", 1)[1].split(
+            "private void DrawDmuComparison", 1)[0]
+        for guard in ("Plugin.ClientState.IsLoggedIn", "Plugin.ClientState.IsPvP", "Plugin.Transitioning",
+                      "Plugin.ViewingCutscene", "LocalBomb.O4S", "XaiverDmuBossModMonitor.Territory",
+                      "Plugin.ObjectTable.LocalPlayer", "player.StatusList", "status.SourceId",
+                      "status.RemainingTime", "local.Describe()"):
+            self.assertIn(guard, raw)
+        for forbidden in ("Call(", "dmu.Observe", "Plugin.PartyList", "TargetManager", "ActionManager"):
+            self.assertNotIn(forbidden, raw)
         compare = panel.split("private void DrawDmuComparison", 1)[1].split(
             "private unsafe void DrawEmbeddedHazards", 1)[0]
         for guard in ("Plugin.DutyState.ContentFinderCondition.RowId", "ConditionFlag.InCombat",
-                      "Plugin.ObjectTable.LocalPlayer", "player.StatusList", "status.SourceId",
+                      "Plugin.ObjectTable.LocalPlayer", "!local.InWindow", "player.EntityId != local.Player",
                       "Plugin.PartyList[i]", "member.EntityId != player.EntityId", "npc.BaseId",
                       "dmu.Observe(", "ImGui.TextWrapped(line)"):
             self.assertIn(guard, compare)

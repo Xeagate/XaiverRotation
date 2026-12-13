@@ -19,6 +19,28 @@ internal static class XaiverDmuBossModMonitorTests
             if (!valid) throw new InvalidOperationException($"DMU BMR comparison failed: {label}");
         }
 
+        var o4s = new XaiverDmuBossModMonitor.LocalBomb(698, 7).Add(5546, 400, 2);
+        Check(o4s.Count == 0 && o4s.Describe()!.Contains("目前未讀到"), "ignore DMU in O4S");
+        o4s = o4s.Add(1384, 400, 3);
+        Check(o4s.Count == 1 && !o4s.InWindow && o4s.Describe()!.Contains("1384") &&
+            o4s.Describe()!.Contains("剩餘"), "O4S display only");
+        var local = new XaiverDmuBossModMonitor.LocalBomb(1363, 7).Add(1384, 400, 4);
+        Check(local.Count == 0, "ignore O4S in DMU");
+        var early = local.Add(5546, 400, 14);
+        Check(!early.InWindow && early.Describe()!.Contains("剩餘 14") && early.Source == 400, "early status");
+        var active = local.Add(5546, 400, 7);
+        Check(active.InWindow && active.Describe()!.Contains("5546"), "seven second threshold");
+        var duplicate = active.Add(5546, 401, 6);
+        Check(!duplicate.InWindow && duplicate.Describe()!.Contains("多筆"), "ambiguous status");
+        foreach (var bad in new[] { float.NaN, float.PositiveInfinity, -1f, 0f })
+        {
+            var invalidTime = local.Add(5546, 400, bad);
+            Check(!invalidTime.InWindow && invalidTime.Describe()!.Contains("無效"), "bad duration");
+        }
+        Check(new XaiverDmuBossModMonitor.LocalBomb(694, 7).Add(1384, 1, 4).Describe() == null, "O4 normal");
+        Check(new XaiverDmuBossModMonitor.LocalBomb(1363, 0).Add(5546, 1, 4).Count == 0, "no player");
+        Check(!local.InWindow && local.Describe()!.Contains("目前未讀到"), "new frame has no prior status");
+
         void Seed()
         {
             monitor.Reset();
