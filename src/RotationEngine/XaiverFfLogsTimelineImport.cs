@@ -10,8 +10,9 @@ public static class XaiverFfLogsTimelineImport
     public readonly record struct Actor(int Id, string Name);
     public readonly record struct Cast(long ReportTimeMs, int SourceId, uint ActionId, string Name);
     public readonly record struct Row(long OffsetMs, uint ActionId, string Name);
-    public sealed record Report(IReadOnlyList<Fight> Fights, IReadOnlyList<Actor> Actors, IReadOnlyList<Cast> Casts, int Skipped, bool IsMappedExport = false);
-    public sealed record Preview(XaiverTimelineDraft Draft, IReadOnlyList<Row> Rows);
+    public readonly record struct Mechanic(long ReportTimeMs, uint ActionId, string Name);
+    public sealed record Report(IReadOnlyList<Fight> Fights, IReadOnlyList<Actor> Actors, IReadOnlyList<Cast> Casts, int Skipped, bool IsMappedExport = false, IReadOnlyList<Mechanic>? Mechanics = null);
+    public sealed record Preview(XaiverTimelineDraft Draft, IReadOnlyList<Row> Rows, int AnchorCount = 0);
 
     public static Report Read(string text)
     {
@@ -59,13 +60,16 @@ public static class XaiverFfLogsTimelineImport
                     actors.TryAdd(id, label);
             var names = Names(Field(master, "abilities"), "gameID", "name");
             var casts = new List<Cast>();
+            var mechanics = new List<Mechanic>();
+            var enemies = Names(Field(report, "enemies"), "id", "name");
             var skipped = 0;
             foreach (var e in eventList.EnumerateArray())
             {
                 var ability = Field(e, "ability");
                 var idField = Field(e, "abilityGameID");
                 if (idField.ValueKind == JsonValueKind.Undefined) idField = Field(ability, "guid");
-                if (Label(Field(e, "type"), "") != "cast" || Field(e, "isFake").ValueKind is not
+                var type = Label(Field(e, "type"), "");
+                if (type is not ("cast" or "begincast") || Field(e, "isFake").ValueKind is not
                         (JsonValueKind.False or JsonValueKind.Undefined) ||
                     !Milliseconds(Field(e, "timestamp"), out var at) ||
                     !PositiveId(Field(e, "sourceID"), out var actor) ||
@@ -76,12 +80,19 @@ public static class XaiverFfLogsTimelineImport
                 }
                 var label = Label(Field(ability, "name"),
                     id <= int.MaxValue && names.TryGetValue((int)id, out var a) ? a : $"技能 #{id}");
+                var enemy = Field(e, "xaiverEnemy").ValueKind == JsonValueKind.True || enemies.ContainsKey(actor);
+                if (type == "begincast")
+                {
+                    if (enemy) mechanics.Add(new(at, id, label));
+                    else skipped++;
+                    continue;
+                }
                 casts.Add(new(at, actor, id, label));
                 actors.TryAdd(actor, $"來源 #{actor}");
             }
             if (casts.Count == 0) throw new FormatException("找不到可匯入的完成施放事件（cast）。");
             return new(fights, actors.OrderBy(x => x.Key).Select(x => new Actor(x.Key, x.Value)).ToArray(),
-                casts.OrderBy(x => x.ReportTimeMs).ToArray(), skipped);
+                casts.OrderBy(x => x.ReportTimeMs).ToArray(), skipped, Mechanics: mechanics);
         }
         catch (JsonException ex) { throw new FormatException("FF Logs JSON 格式不正確，或資料巢狀太深。", ex); }
     }
@@ -139,14 +150,14 @@ public static class XaiverFfLogsTimelineImport
         return report.Actors.Where(x => seen.Contains(x.Id)).ToArray();
     }
 
-    public static Preview CreatePreview(Report report, int fightId, int sourceId)
+    public static Preview CreatePreview(Report report, int fightId, int sourceId, IReadOnlySet<uint>? actionFilter = null)
     {
         var fight = report.Fights.FirstOrDefault(x => x.Id == fightId);
         if (fight.Id <= 0 || sourceId <= 0) throw new FormatException("請選擇一場戰鬥與一個施放來源。");
-        var rows = report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight))
+        var rows = report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight) && (actionFilter is null || actionFilter.Contains(c.ActionId)))
             .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, c.Name)).Take(301).ToArray();
         if (rows.Length == 0) throw new FormatException("此來源在所選戰鬥期間沒有完成的施放事件。");
-        if (rows.Length > 300) throw new FormatException("一次最多匯入 300 筆；請縮小 FF Logs 事件查詢範圍。");
+        if (rows.Length > 300) throw new FormatException("一次最多匯入 300 筆；請填入技能 ID 縮小範圍。");
 
         var draft = XaiverTimelineDraft.NewPtl();
         var anchors = (JsonArray)draft.Root["Anchors"]!;
@@ -154,19 +165,32 @@ public static class XaiverFfLogsTimelineImport
         entries.Clear();
         ((JsonObject)draft.Root["Meta"]!)["Name"] = $"FF Logs 戰鬥 #{fight.Id} · 來源 #{sourceId}";
         ((JsonObject)anchors[^1]!)["Time"] = Math.Max(.001, (fight.EndMs - fight.StartMs) / 1000d);
-        var start = XaiverTimelineDraft.Text((JsonObject)anchors[0]!, "Guid");
+        var indexed = new List<(long Ms, string Guid)> { (0, XaiverTimelineDraft.Text((JsonObject)anchors[0]!, "Guid")) };
+        var mechanics = (report.Mechanics ?? []).Where(m => m.ReportTimeMs > fight.StartMs && m.ReportTimeMs < fight.EndMs)
+            .GroupBy(m => m.ReportTimeMs).OrderBy(group => group.Key).Take(299).ToArray();
+        if (mechanics.Length > 298) throw new FormatException("讀條錨點超過 298 筆，未匯入不完整時間軸。");
+        foreach (var group in mechanics)
+        {
+            var at = group.Key - fight.StartMs;
+            var label = string.Join("／", group.Select(m => m.Name).Distinct(StringComparer.Ordinal));
+            var anchor = XaiverTimelineDraft.NewAnchor(label[..Math.Min(label.Length, 100)], at / 1000d, "None");
+            anchors.Insert(anchors.Count - 1, anchor);
+            indexed.Add((at, XaiverTimelineDraft.Text(anchor, "Guid")));
+        }
+        var index = 0;
         foreach (var row in rows)
         {
+            while (index + 1 < indexed.Count && indexed[index + 1].Ms <= row.OffsetMs) index++;
             var node = XaiverTimelineDraft.NewNode("action");
             node["Name"] = row.Name;
             node["Actions"] = new JsonArray(new JsonObject { ["Type"] = "enqueueskill", ["ActionId"] = row.ActionId });
-            draft.AddEntry(start, row.Name, node);
-            ((JsonObject)entries[^1]!)["Offset"] = row.OffsetMs / 1000d;
+            draft.AddEntry(indexed[index].Guid, row.Name, node);
+            ((JsonObject)entries[^1]!)["Offset"] = (row.OffsetMs - indexed[index].Ms) / 1000d;
         }
         var validated = draft.Validate();
         if (validated.ExecutesOpener || validated.CueCount != rows.Length)
             throw new FormatException("匯入草稿未能保留所有技能提示；目前草稿未變更。");
-        return new(draft, rows);
+        return new(draft, rows, mechanics.Length);
     }
 
     private static bool InFight(Cast cast, Fight fight) => cast.ReportTimeMs >= fight.StartMs && cast.ReportTimeMs < fight.EndMs;
