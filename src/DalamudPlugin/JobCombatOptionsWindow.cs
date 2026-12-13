@@ -131,7 +131,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     internal float WidestLabel()
     {
         var widest = 0f;
-        foreach (var button in buttons) widest = MathF.Max(widest, ImGui.CalcTextSize(button.Label).X);
+        foreach (var button in buttons)
+            widest = MathF.Max(widest, ImGui.CalcTextSize(button.Label == "AI身位" ? "AI身位：只走身位" : button.Label).X);
         return widest;
     }
 
@@ -610,24 +611,86 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
     private void DrawMeleeOption(XaiverMeleeQuickOption flag, string label, string description, bool invert)
     {
+        if (flag == XaiverMeleeQuickOption.BossModPosition)
+        {
+            DrawAiMovement(label, description);
+            return;
+        }
         var prior = configuration.MeleeQuickOptionsFor(row);
         var shown = Plugin.MeleeQuickOptions(row);
         var controlled = Overridden(flag);
-        var clicked = DrawButton($"melee-{flag}", label, shown.Has(flag) != invert, !pvp && !controlled, description, controlled);
-        if (flag == XaiverMeleeQuickOption.BossModPosition && !pvp && ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            Plugin.OpenBossModAiWindow();
-        if (!clicked) return;
-        if (flag == XaiverMeleeQuickOption.BossModPosition)
-        {
-            configuration.SetBossModPositionFor(row, !prior.Has(flag));
-            if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        if (!DrawButton($"melee-{flag}", label, shown.Has(flag) != invert, !pvp && !controlled, description, controlled))
             return;
-        }
         configuration.MeleeQuickOptionsByJob ??= new();
         configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
+
+    private void DrawAiMovement(string label, string description)
+    {
+        var selected = configuration.SelectedAiMovement(row);
+        var locked = pvp || Overridden(XaiverMeleeQuickOption.BossModPosition);
+        var status = selected == XaiverAiMovementMode.Full && !Plugin.SupportsFullBossModMovement
+            ? "無法使用" : MovementLabel(selected);
+        var caption = $"{label}：{status}";
+        var help = description + " 點選展開模式。重新啟動後不會自動開啟。";
+        var popup = $"ai-movement-menu##JobCombat{row}";
+        bool open;
+        if (asCheckboxes)
+        {
+            ImGui.TableNextColumn();
+            ImGui.BeginDisabled(locked);
+            try
+            {
+                open = ImGui.Button($"{caption}##JobCombatAiMovement");
+                ExplainOption(help);
+            }
+            finally { ImGui.EndDisabled(); }
+        }
+        else
+            open = DrawButton("ai-movement", caption, selected != XaiverAiMovementMode.Off, !locked, help, locked && !pvp);
+
+        if (!pvp && ImGui.IsItemClicked(ImGuiMouseButton.Right)) Plugin.OpenBossModAiWindow();
+        if (open && !locked) ImGui.OpenPopup(popup);
+        if (!ImGui.BeginPopup(popup)) return;
+        try
+        {
+            ImGui.BeginDisabled(locked);
+            try
+            {
+                Choice(XaiverAiMovementMode.Off);
+                Choice(XaiverAiMovementMode.PositionalOnly);
+                var supported = Plugin.SupportsFullBossModMovement;
+                ImGui.BeginDisabled(!supported);
+                try
+                {
+                    Choice(XaiverAiMovementMode.Full, supported ? null : "完整移動（目前不可用）");
+                    ExplainOption(supported
+                        ? "由 BossModReborn 管理移動，可能閃避機制；不保證優先身位，也不會替你施放技能。"
+                        : "目前的 BossModReborn 未提供可驗證的完整移動接管介面。此模式不會啟用。");
+                }
+                finally { ImGui.EndDisabled(); }
+                if (selected == XaiverAiMovementMode.Off)
+                    ImGui.TextDisabled($"偏好：{MovementLabel(configuration.SavedAiMovementPreference(row))}");
+            }
+            finally { ImGui.EndDisabled(); }
+        }
+        finally { ImGui.EndPopup(); }
+
+        void Choice(XaiverAiMovementMode mode, string? display = null)
+        {
+            if (ImGui.Selectable(display ?? MovementLabel(mode), selected == mode) && !locked)
+                Plugin.ApplyBossModMovementSelection(row, mode);
+        }
+    }
+
+    private static string MovementLabel(XaiverAiMovementMode mode) => mode switch
+    {
+        XaiverAiMovementMode.PositionalOnly => "只走身位",
+        XaiverAiMovementMode.Full => "完整移動",
+        _ => "關閉",
+    };
 
     private (string? Text, XaiverPositionalNeed Side) PositionalHint(CombatAutoRotation runtime)
     {
