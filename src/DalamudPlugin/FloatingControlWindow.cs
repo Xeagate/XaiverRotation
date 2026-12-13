@@ -487,8 +487,6 @@ internal sealed class FloatingControlWindow : Window
         var selected = rotation.SelectedMode;
         var inset = layout.ModeRailInset;
         var cellWidth = Math.Max(1, (width - 2 * inset) / Modes.Length);
-        Span<Vector2> glyphs = stackalloc Vector2[Modes.Length];
-        Span<uint> inks = stackalloc uint[Modes.Length];
         for (var i = 0; i < Modes.Length; ++i)
         {
             if (i > 0) ImGui.SameLine(0, 0);
@@ -516,10 +514,7 @@ internal sealed class FloatingControlWindow : Window
             var center = (min + max) * .5f;
             var color = highlight ? SelectedRailInk(mode == XaiverFloatingMode.Off) : MutedInk;
             if (!expanded)
-            {
-                glyphs[i] = center;
-                inks[i] = color;
-            }
+                DrawCompactMode(mode, center, scale, color);
             else
             {
                 var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, 1.04f);
@@ -547,54 +542,29 @@ internal sealed class FloatingControlWindow : Window
             }
         }
 
-        if (!expanded)
-        {
-            // Resolve selection after every button has handled its click. Only one outline is lit.
-            var pulse = XaiverFloatingRunLight.Pulse(rotation.IsEnabled, ImGui.GetTime());
-            for (var i = 0; i < Modes.Length; i++)
-                DrawCompactMode((XaiverFloatingMode)i, glyphs[i], scale, inks[i], (XaiverFloatingMode)i == selected, pulse);
-        }
         DrawAutoTargetChoices();
     }
 
     // Draw-only marks: the existing invisible buttons still own left/right clicks, focus and help.
-    private static void DrawCompactMode(XaiverFloatingMode mode, Vector2 center, float scale, uint color, bool active, float pulse)
+    private static void DrawCompactMode(XaiverFloatingMode mode, Vector2 center, float scale, uint color)
     {
         var draw = ImGui.GetWindowDrawList();
         Vector2 At(float x, float y) => center + new Vector2(x, y) * scale;
-        if (active)
-        {
-            var (tint, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
-            // Trace the actual silhouette underneath the ink, never the button rectangle.
-            Stroke(0xEF17111Du, 5.6f);
-            Stroke(WithOpacity(tint, opacity), 4.2f);
-        }
-
-        void Stroke(uint ink, float width)
-        {
-            switch (mode)
-            {
-                case XaiverFloatingMode.Auto:
-                    draw.AddTriangle(At(-5, -8), At(8, 0), At(-5, 8), ink, width * scale);
-                    break;
-                case XaiverFloatingMode.Manual:
-                    draw.AddRect(At(-7.1f, -7), At(-3, 7), ink, .8f * scale, ImDrawFlags.None, width * scale);
-                    draw.AddRect(At(3, -7), At(7.1f, 7), ink, .8f * scale, ImDrawFlags.None, width * scale);
-                    break;
-                case XaiverFloatingMode.Off:
-                    DrawPower(center, 1.22f * scale, ink, 1.2f + width / 1.22f);
-                    break;
-            }
-        }
-
         switch (mode)
         {
             case XaiverFloatingMode.Auto:
                 draw.AddTriangleFilled(At(-5, -8), At(8, 0), At(-5, 8), color);
                 break;
             case XaiverFloatingMode.Manual:
-                draw.AddRectFilled(At(-7.1f, -7), At(-3, 7), color, .8f * scale);
-                draw.AddRectFilled(At(3, -7), At(7.1f, 7), color, .8f * scale);
+                for (var sign = -1; sign <= 1; sign += 2)
+                {
+                    var factor = sign * scale;
+                    foreach (var point in XaiverManualIcon.Arc)
+                        draw.PathLineTo(center + point * factor);
+                    draw.PathStroke(color, ImDrawFlags.None, XaiverManualIcon.Weight * scale);
+                    draw.AddTriangleFilled(center + XaiverManualIcon.Tip * factor, center + XaiverManualIcon.Inner * factor,
+                        center + XaiverManualIcon.Outer * factor, color);
+                }
                 break;
             case XaiverFloatingMode.Off:
                 DrawPower(center, 1.22f * scale, color);
@@ -737,7 +707,7 @@ internal sealed class FloatingControlWindow : Window
         Diamond(at, scale);
     }
 
-    private static void DrawPower(Vector2 center, float scale, uint color, float weight = 1.2f)
+    private static void DrawPower(Vector2 center, float scale, uint color)
     {
         var draw = ImGui.GetWindowDrawList();
         for (var i = 0; i < 12; i++)
@@ -745,9 +715,9 @@ internal sealed class FloatingControlWindow : Window
             var a = -MathF.PI / 3 + i * MathF.PI * 5 / 36;
             var b = a + MathF.PI * 5 / 36;
             draw.AddLine(center + 5 * scale * new Vector2(MathF.Cos(a), MathF.Sin(a)),
-                center + 5 * scale * new Vector2(MathF.Cos(b), MathF.Sin(b)), color, weight * scale);
+                center + 5 * scale * new Vector2(MathF.Cos(b), MathF.Sin(b)), color, 1.2f * scale);
         }
-        draw.AddLine(center, center - new Vector2(0, 6 * scale), color, weight * scale);
+        draw.AddLine(center, center - new Vector2(0, 6 * scale), color, 1.2f * scale);
     }
 
     private void Diamond(Vector2 at, float scale)

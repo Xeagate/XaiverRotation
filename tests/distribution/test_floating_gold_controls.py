@@ -154,7 +154,7 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("rotation.TrySetAutoTargetPriority(job, next)", header)
         self.assertNotIn("TargetManager.Target", header)
 
-    def test_compact_outline_replaces_standalone_lamp_without_adding_widgets(self):
+    def test_outer_sweep_tracks_mode_while_compact_icons_stay_static(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
         run = src.split("private void DrawRunIndicator(", 1)[1].split("private void DrawCompactRow(", 1)[0]
         self.assertIn("OpenWindowChromeClip(draw)", run)
@@ -175,8 +175,9 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("if (titleLamp is not { } lamp) return;", run)
         self.assertNotIn("CompactLamp(", src)
         self.assertNotIn("ManualBar(", src)
-        self.assertIn("(XaiverFloatingMode)i == selected, pulse", modes)
-        self.assertIn("Stroke(WithOpacity(tint, opacity)", modes)
+        self.assertNotIn("XaiverFloatingRunLight.", modes)
+        self.assertNotIn("ImGui.GetTime()", modes)
+        self.assertNotIn("WithOpacity(", modes)
         self.assertIn("XaiverFloatingRunLight.Lamp(mode, pulse)", run)
         self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)
 
@@ -192,7 +193,7 @@ class FloatingGoldControls(unittest.TestCase):
         modes, icons = src.split("private static void DrawCompactMode(", 1)
         modes = modes.split("private void DrawModes(", 1)[1]
         icons = icons.split("private void DrawAutoTargetChoices(", 1)[0]
-        self.assertIn("DrawCompactMode((XaiverFloatingMode)i, glyphs[i]", modes)
+        self.assertIn("DrawCompactMode(mode, center, scale, color)", modes)
         self.assertIn("if (!expanded)", modes)
         self.assertIn("DrawCentered(Modes[i], center, color, labelScale)", modes)
         self.assertIn('if (!expanded) help = $"{Modes[i]}：{help}";', modes)
@@ -201,8 +202,10 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertNotIn("Button(", icons)
         self.assertNotIn("AddText(", icons)
         self.assertNotIn("AddCircleFilled(", icons)
-        self.assertIn("draw.AddTriangle(", icons)
-        self.assertIn("draw.AddTriangleFilled(", icons)
-        self.assertEqual(2, icons.count("draw.AddRect("))
-        self.assertEqual(2, icons.count("draw.AddRectFilled("))
-        self.assertEqual(2, icons.count("DrawPower("))
+        self.assertEqual(2, icons.count("draw.AddTriangleFilled("))
+        self.assertNotIn("draw.AddRectFilled(", icons)
+        self.assertIn("for (var sign = -1; sign <= 1; sign += 2)", icons)
+        self.assertIn("foreach (var point in XaiverManualIcon.Arc)", icons)
+        self.assertIn("draw.PathStroke(color, ImDrawFlags.None, XaiverManualIcon.Weight * scale)", icons)
+        self.assertIn("XaiverManualIcon.Tip * factor", icons)
+        self.assertEqual(1, icons.count("DrawPower("))
