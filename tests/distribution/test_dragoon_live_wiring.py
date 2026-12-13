@@ -38,7 +38,18 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertIn("target == dragoonLastWeaponskillTarget && now - lastWeaponskillAt is >= 0 and <= 2800", self.source)
 
     def test_weaves_use_actual_next_gcd_and_observed_native_procs(self):
-        self.assertIn("MayUseLifeSurge(nextDragoonGcd.Name, actor.Level", self.block)
+        life_surge = self.block.split("string? nextLifeSurgeWeaponskill = nextDragoonGcd.Name;", 1)[1].split(
+            '? Around("Life Surge") : default', 1
+        )[0]
+        self.assertIn('nextLifeSurgeWeaponskill is ("Doom Spike" or "Sonic Thrust" or "Coerthan Torment")', life_surge)
+        self.assertRegex(
+            life_surge, r"!WithCurrentFootprint\(nextDragoonGcd\)\.IsValid\)\s+nextLifeSurgeWeaponskill = null;"
+        )
+        self.assertIn(
+            "MayUseLifeSurge(nextLifeSurgeWeaponskill, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)",
+            life_surge,
+        )
+        self.assertIn("XaiverOffensiveAoeGuard.CandidateAllowed(candidate.Id)", self.source)
         self.assertIn('var mirage = diveSeconds > 0 ? Target("Mirage Dive") : default;', self.block)
         self.assertIn('var starcross = starcrossSeconds > 0 ? ReadyStarcross() : default;', self.block)
         self.assertIn('var rise = riseSeconds > 0 ? ReadyRise() : default;', self.block)
