@@ -29,6 +29,7 @@ XaiverTimelineFileOriginTests.Run();
 XaiverFruTcReplayTests.Run();
 XaiverFruLiveObservationTests.Run();
 XaiverMachinistActionRowsTests.Run();
+XaiverMachinistFillerTests.Run();
 XaiverPveActionIdentityTests.Run();
 XaiverMachinistBurstReplayTests.Run();
 XaiverBatteryPlannerTests.Run();
