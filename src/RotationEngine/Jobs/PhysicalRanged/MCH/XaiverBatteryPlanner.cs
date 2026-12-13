@@ -7,6 +7,8 @@ public readonly record struct XaiverBatteryInputs(float? NextBurstSeconds, float
 
 public enum XaiverBatteryProducer { None, AirAnchor, ChainSaw, Excavator, CleanShot }
 
+public readonly record struct XaiverQueenForecastSlot(float At, float Gcd, int Gain);
+
 public readonly record struct XaiverBatteryRefill(int BatteryBeforeBurst, int GcdsEvaluated,
     float? SecondsToFull, XaiverBatteryProducer[] Producers);
 
@@ -405,6 +407,97 @@ public static class XaiverBatteryPlanner
         if (spent == 0 && seconds is >= 74 and <= 100) return 50;
         // If the early split was missed, fall back to measured overflow protection.
         return spent == 1 && seconds is >= 38 and <= 78 ? 60 + ((cycle - 2) % 3) * 10 : 0;
+    }
+
+    public static bool ShouldDeferEarlyQueen(XaiverQueenSchedule schedule, XaiverBurstForecast window,
+        XaiverBatteryInputs input, XaiverBatteryPlan immediatePlan, bool robotAvailable)
+    {
+        // Only refine the predicted early 50. The first 60/90 sequence, actual
+        // burst execution and native submission checks use their existing routes.
+        if (!robotAvailable || schedule.Cycle <= 1 || schedule.OffWindowSpends != 0 ||
+            input.Battery != 50 || !immediatePlan.CanRebuild ||
+            StandardOddQueenTarget(schedule.Cycle, 0, window) != 50 ||
+            !input.AirAnchorReady.HasValue || !input.ChainSawReady.HasValue ||
+            !TryReadClock(input, out var burst) || window.SecondsToWindow != burst)
+            return false;
+
+        // One normal/short GCD per step, at most 67 events in these <=100s windows.
+        // The two timelines both project from this tick's observed recasts.
+        Span<XaiverQueenForecastSlot> spend = stackalloc XaiverQueenForecastSlot[80];
+        Span<XaiverQueenForecastSlot> hold = stackalloc XaiverQueenForecastSlot[80];
+        var spendCount = ProjectQueenSlots(input, 0, burst, spend);
+        var holdCount = ProjectQueenSlots(input, 50, burst, hold);
+        return ShouldDeferEarlyQueenForSlots(schedule.Cycle, burst, input.GcdSeconds, spend[..spendCount], hold[..holdCount]);
+    }
+
+    private static int ProjectQueenSlots(XaiverBatteryInputs input, int battery, float burst,
+        Span<XaiverQueenForecastSlot> output)
+    {
+        var tools = new ToolTimeline(input);
+        var count = 0;
+        for (var at = input.FirstGcdSeconds; at < burst && count < output.Length;)
+        {
+            var gain = tools.Advance(at, burst - at, battery, input.GcdSeconds, out var gcd);
+            output[count++] = new(at, gcd, gain);
+            battery = Math.Min(100, battery + gain);
+            at += gcd;
+        }
+        return count;
+    }
+
+    // Compare complete intervals, not just recharge after the proposed debit.
+    // The later route needs a confirmed forecast for a legal overcap-preventing
+    // weave and for a full burst Queen. For the incumbent route, overestimate
+    // the second Queen's availability (ignore future pet overlap); do not
+    // switch merely because hypothetical overlap made it look weaker.
+    public static bool ShouldDeferEarlyQueenForSlots(int cycle, float burst, float gcd,
+        ReadOnlySpan<XaiverQueenForecastSlot> spendNow, ReadOnlySpan<XaiverQueenForecastSlot> keep)
+    {
+        if (cycle <= 1 || !float.IsFinite(burst) || burst is < 74 or > 100 ||
+            !float.IsFinite(gcd) || gcd is < 1.9f or > 3.5f)
+            return false;
+        int deferred = LargestTransitionForSlots(cycle, burst, gcd, keep, initialBattery: 50, defer: true);
+        if (deferred <= 50) return false;
+        int incumbentSecond = LargestTransitionForSlots(cycle, burst, gcd, spendNow, initialBattery: 0, defer: false);
+        return deferred > 50 + incumbentSecond;
+    }
+
+    private static int LargestTransitionForSlots(int cycle, float burst, float gcd,
+        ReadOnlySpan<XaiverQueenForecastSlot> slots, int initialBattery, bool defer)
+    {
+        var leadCutoff = burst - QueenLead(gcd);
+        var minWeave = XaiverMachinistLivePolicy.MinimumWeaveSeconds;
+        var weaveCutoff = burst - minWeave;
+        int strictGains = 0, lateGains = 0;
+        foreach (var slot in slots)
+        {
+            if (slot.At <= leadCutoff) strictGains += slot.Gain;
+            if (slot.At <= weaveCutoff) lateGains += slot.Gain;
+        }
+        var battery = initialBattery;
+        int best = 0;
+        for (int i = 0; i + 1 < slots.Length; i++)
+        {
+            var slot = slots[i];
+            battery = Math.Min(100, battery + slot.Gain);
+            if (slot.At <= leadCutoff) strictGains -= slot.Gain;
+            if (slot.At <= weaveCutoff) lateGains -= slot.Gain;
+            // A delayed plan intentionally asks for a full-size slot. The live
+            // adapter still checks actual animation lock and remaining budget.
+            var estimatedWeave = slot.At + (defer ? minWeave : 0);
+            var seconds = burst - estimatedWeave;
+            if (battery < 50 || seconds is < 36 or > 100 ||
+                slot.Gcd < (defer ? 2 * minWeave : minWeave))
+                continue;
+            var next = slots[i + 1];
+            var imminentOverflow = next.At - slot.At <= slot.Gcd + .15f &&
+                battery > 80 && battery + next.Gain > 100;
+            int standard = StandardOddQueenTarget(cycle, defer ? 0 : 1, new(XaiverBurstPhase.Building, seconds, 0));
+            bool legalRefill = strictGains >= 100 && (battery == standard || imminentOverflow) ||
+                imminentOverflow && lateGains >= 100;
+            if (legalRefill && (!defer || imminentOverflow)) best = Math.Max(best, battery);
+        }
+        return best;
     }
 
     public static bool CanUseStandardOddQueen(int target, int observedBattery, XaiverBatteryPlan plan) =>

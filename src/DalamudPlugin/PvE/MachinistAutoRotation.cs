@@ -100,6 +100,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private long firstObservedWildfireAt;
     private XaiverQueenSchedule queenSchedule;
     private bool useObservedQueenSchedule;
+    private bool deferEarlyQueen;
     private int nextBatteryGain;
     private bool postponedBatteryTool;
     private bool resumeFullMetalAfterBattery;
@@ -388,6 +389,7 @@ internal sealed class MachinistAutoRotation : IRotation
         firstRepeatHardTool = protectExcavator ||
             XaiverMachinistLivePolicy.ProtectsFirstRepeatDrill(tools.Drill, tools.DrillCharges, nextGcd);
         var horizonDue = level >= 80 && now >= nextBatteryHorizonCheck;
+        deferEarlyQueen = false;
         if (level >= 80)
         {
             var input = ReadBatteryInputs(manager, player, gauge, level, robotWindow, gcdSeconds,
@@ -401,6 +403,8 @@ internal sealed class MachinistAutoRotation : IRotation
             var activeBudget = robotWindow.Phase == XaiverBurstPhase.Active && !opening
                 ? Math.Max(partyBuffSeconds, robotWindow.ActiveSeconds) : 0;
             batteryPlan = XaiverBatteryPlanner.Forecast(input, activeBudget);
+            deferEarlyQueen = useObservedQueenSchedule && XaiverBatteryPlanner.ShouldDeferEarlyQueen(
+                queenSchedule, robotWindow, input, batteryPlan, !gauge.IsRobotActive && now >= queenPendingUntil);
             if (horizonDue)
             {
                 nextBatteryHorizonCheck = now + 350;
@@ -455,7 +459,9 @@ internal sealed class MachinistAutoRotation : IRotation
         if (level >= 80)
         {
             BurstStatus += $" 電量 {gauge.Battery}/100・熱量 {gauge.Heat}/100";
-            if (offWindowTarget != 0 && !CanDeployForQueenSchedule(robotWindow, gauge.Battery))
+            if (deferEarlyQueen)
+                BurstStatus += "・暫留 50 電：預估稍後可多用電量，且下一輪仍可回滿";
+            else if (offWindowTarget != 0 && !CanDeployForQueenSchedule(robotWindow, gauge.Battery))
                 BurstStatus += $"・過渡女王目標 {offWindowTarget} 電，下一輪預估回 {batteryPlan.RebuildBattery}/100 電";
             else if (XaiverBatteryPlanner.ShouldSpendBeforeOverflow(gauge.Battery, batteryPlan))
                 BurstStatus += "・下一招會溢出，優先派女王";
@@ -1155,7 +1161,7 @@ internal sealed class MachinistAutoRotation : IRotation
 
     private bool CanDeployForQueenSchedule(XaiverBurstForecast window, int battery) =>
         confirmedFullQueenWindow || rescueCappedQueen ||
-        !XaiverBatteryPlanner.WaitForHigherBurstQueen(window, battery, batteryPlan) &&
+        !deferEarlyQueen && !XaiverBatteryPlanner.WaitForHigherBurstQueen(window, battery, batteryPlan) &&
         (!useObservedQueenSchedule || XaiverBatteryPlanner.AllowsObservedQueenSchedule(queenSchedule, window, battery, batteryPlan));
 
     private bool IsLiveQueenPriority(XaiverBurstForecast window, int battery, bool opening) =>
@@ -1183,7 +1189,8 @@ internal sealed class MachinistAutoRotation : IRotation
         // Shared by every automated deployment path, including the quick resource-dump option.
         if (!CanDeployForQueenSchedule(window, gauge.Battery))
         {
-            var reason = XaiverBatteryPlanner.WaitForHigherBurstQueen(window, gauge.Battery, batteryPlan)
+            var reason = deferEarlyQueen ? "暫留 50 電，稍後過渡仍可回滿" :
+                XaiverBatteryPlanner.WaitForHigherBurstQueen(window, gauge.Battery, batteryPlan)
                 ? $"本輪等合法產電，預估 {batteryPlan.BatteryByActiveDeadline}/100 電"
                 : $"按第 {queenSchedule.Cycle} 輪女王節奏保留；預估下一輪 {batteryPlan.RebuildBattery}/100 電";
             TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.BurstHeldByJob, reason);
