@@ -69,6 +69,26 @@ internal static class XaiverLimitedJobResourceTests
         Eq(RallyingCheer, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 40, true, true, Ready));
         Eq(0, BeastWeave(beast with { FamiliarTp = 11, Natural = 3 }, 50, true, true, Ready));
         Eq(0, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 39, true, true, Ready));
+        Eq(Trick, BeastWeave(beast with { PetRow = 25 }, 8, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PetRow = 25 }, 8, true, false, Ready));
+        Eq(0, BeastWeave(beast with { PetRow = 40 }, 8, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PetRow = 25, FamiliarTp = 0, Natural = 1 }, 50, true, false, Ready));
+        static bool Known(int _) => true;
+        byte[] equippedPets = [40, 25, 47];
+        Eq(0, XaiverLimitedFamiliar.Summon(equippedPets, 50, 0, false, false, false, true, Known, Ready));
+        Eq(0, XaiverLimitedFamiliar.Summon(equippedPets, 50, 1, false, true, false, true, Known, Ready));
+        Eq(0, XaiverLimitedFamiliar.Summon(equippedPets, 50, 0, true, true, false, true, Known, Ready));
+        Eq(0, XaiverLimitedFamiliar.Summon(equippedPets, 50, 0, false, true, true, true, Known, Ready));
+        Eq(0, XaiverLimitedFamiliar.Summon(equippedPets, 50, 0, false, true, false, false, Known, Ready));
+        Eq(0, XaiverLimitedFamiliar.Summon(equippedPets, 9, 0, false, true, false, true, Known, Ready));
+        Eq(0, XaiverLimitedFamiliar.Summon(equippedPets.AsSpan(0, 2), 50, 0, false, true, false, true, Known, Ready));
+        Eq(XaiverLimitedFamiliar.SecondBattlehorn, XaiverLimitedFamiliar.Summon(equippedPets, 10, 0, false, true, false, true, Known, Ready));
+        Eq(XaiverLimitedFamiliar.ThirdBattlehorn, XaiverLimitedFamiliar.Summon(equippedPets, 20, 0, false, true, false, true, row => row == 47, Ready));
+        Eq(XaiverLimitedFamiliar.ThirdBattlehorn, XaiverLimitedFamiliar.Summon(equippedPets, 20, 0, false, true, false, true, Known, row => row != XaiverLimitedFamiliar.SecondBattlehorn));
+        Eq(XaiverLimitedFamiliar.FirstBattlehorn, XaiverLimitedFamiliar.Summon(new byte[] {1, 0, 0}, 1, 0, false, true, false, true, Known, Ready));
+        Eq(0, XaiverLimitedFamiliar.SingleTargetTrickRow(20));
+        Eq(0, XaiverLimitedFamiliar.SingleTargetTrickRow(51));
+        Eq(49695, XaiverLimitedFamiliar.SingleTargetTrickRow(48));
         if (!CrossesThreshold(1, 99) || !CrossesThreshold(20, 230) ||
             CrossesThreshold(20, 231) || CrossesThreshold(1, 98) ||
             CrossesThreshold(100, 0) || CrossesThreshold(-1, 101))
