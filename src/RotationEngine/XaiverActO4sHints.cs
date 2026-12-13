@@ -110,5 +110,5 @@ public sealed class XaiverActO4sHints
 
     // Exact aliases from the pinned O4S trigger set's timeline replacements; never match Neo.
     private static bool IsExdeath(string name)
-        => name is "Exdeath" or "エクスデス" or "艾克斯迪司" or "\uC5D1\uC2A4\uB370\uC2A4";
+        => name is "Exdeath" or "エクスデス" or "艾克斯迪司";
 }

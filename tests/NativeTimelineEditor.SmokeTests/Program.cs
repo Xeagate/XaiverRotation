@@ -228,7 +228,7 @@ var actReplay = XaiverActO4sHints.Replay(string.Join("\n", new[]
     o4Zone, // stale zone change must not reset the gate
     Cast("17", "23FD"),
     "01|2026-12-13T08:00:18.1230000+08:00|2BA|O4S|hash",
-    Cast("19", "23FB", "엑스데스"), // new O4S session
+    Cast("19", "23FB"), // new O4S session
     Cast("05", "23FD"), // stale action from prior session
 }));
 if (actReplay.Matched != 4 || actReplay.IgnoredOrInvalid != 14 ||
