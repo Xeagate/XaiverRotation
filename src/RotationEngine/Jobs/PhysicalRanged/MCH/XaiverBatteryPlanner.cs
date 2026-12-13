@@ -212,6 +212,35 @@ public static class XaiverBatteryPlanner
         return new(battery, gcds, fullAt, result.ToArray());
     }
 
+    public static bool ExcavatorSurvivesToGcd(float remaining, float nextGcd) =>
+        remaining is > 0 and <= 31 && nextGcd is >= 0 and <= 5 && remaining > nextGcd;
+
+    // The gauge describes *now*, not the weaponskill at the end of this weave.
+    // A known overheat exit can expose a +20 tool. Do not infer a tool from a
+    // later slot, bypass the two-GCD refill deadline, or assume a Queen debit.
+    public static XaiverBatteryProducer OverheatExitTool(XaiverBatteryInputs input, float ownStatusSeconds)
+    {
+        var heat = input.Heat;
+        var at = input.FirstGcdSeconds;
+        const float margin = .25f;
+        if (input.NextGain != 0 || input.Battery is not (90 or 100) || heat.Area ||
+            !TryReadClock(input, out var burst) || burst is < 36 or >= 90 ||
+            at < XaiverMachinistLivePolicy.MinimumWeaveSeconds || at > input.GcdSeconds ||
+            heat.RemainingShots is < 1 or > 5 ||
+            !float.IsFinite(ownStatusSeconds) || ownStatusSeconds <= 0 ||
+            !float.IsFinite(heat.OverheatUntil) || heat.OverheatUntil <= 0 ||
+            Math.Abs(ownStatusSeconds - heat.OverheatUntil) > margin ||
+            Math.Max(ownStatusSeconds, heat.OverheatUntil) + margin >= at)
+            return XaiverBatteryProducer.None;
+
+        var tools = new ToolTimeline(input);
+        var gain = tools.Advance(at, burst - at, input.Battery, input.GcdSeconds, out _, out var first);
+        if (gain != 20 || (first == XaiverBatteryProducer.Excavator &&
+            (!input.ObservedExcavatorReady || input.ExcavatorProcSeconds <= at + margin)))
+            return XaiverBatteryProducer.None;
+        return Forecast(input).CanRebuild ? first : XaiverBatteryProducer.None;
+    }
+
     private static bool TryReadClock(XaiverBatteryInputs a, out float next)
     {
         next = a.NextBurstSeconds.GetValueOrDefault(float.NaN);
