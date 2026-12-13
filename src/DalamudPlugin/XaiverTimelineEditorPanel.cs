@@ -147,10 +147,11 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     internal static bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
     {
-        ImGui.PushStyleColor(ImGuiCol.Tab, XaiverColor.FromHex(0x26313Bu).ToAbgr());
-        ImGui.PushStyleColor(ImGuiCol.TabHovered, XaiverColor.FromHex(0x345266u).ToAbgr());
-        ImGui.PushStyleColor(ImGuiCol.TabActive, XaiverColor.FromHex(0x176B57u).ToAbgr());
-        ImGui.PushStyleColor(ImGuiCol.Text, XaiverColor.White.ToAbgr());
+        var style = ImGui.GetStyle();
+        // Resolve every frame so existing tabs immediately follow theme changes.
+        ImGui.PushStyleColor(ImGuiCol.Tab, style.Colors[(int)ImGuiCol.FrameBg]);
+        ImGui.PushStyleColor(ImGuiCol.TabHovered, style.Colors[(int)ImGuiCol.HeaderHovered]);
+        ImGui.PushStyleColor(ImGuiCol.TabActive, style.Colors[(int)ImGuiCol.HeaderActive]);
         try
         {
             var selected = ImGui.BeginTabItem(tab, flags);
@@ -159,11 +160,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                 var min = ImGui.GetItemRectMin();
                 var max = ImGui.GetItemRectMax();
                 ImGui.GetWindowDrawList().AddRectFilled(new Vector2(min.X + 4, max.Y - 3),
-                    new Vector2(max.X - 4, max.Y - 1), XaiverColor.FromHex(0x9EF4CBu).ToAbgr());
+                    new Vector2(max.X - 4, max.Y - 1), ImGui.GetColorU32(ImGuiCol.CheckMark));
             }
             return selected;
         }
-        finally { ImGui.PopStyleColor(4); }
+        finally { ImGui.PopStyleColor(3); }
     }
 
     private void DrawDocumentToolbar(FileDialogManager dialogs, string? loadedSource)
