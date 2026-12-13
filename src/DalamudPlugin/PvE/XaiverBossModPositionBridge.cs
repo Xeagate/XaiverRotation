@@ -368,6 +368,17 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         return null;
     }
 
+    private bool StopIfOwnedMovementWidened()
+    {
+        // A missing endpoint or temporary read gap does not prove an external change.
+        // With a positive readback of an unrestricted mode or actions, however, stop
+        // only the AI that Xaiver actually started before dropping its restrictions.
+        if (!movementPrepared || !startedByXaiver || !Available() ||
+            (Read("MovementMode") != "Full" && Read("ForbidActions") != "False")) return false;
+        PauseOwnedMovement(stop: true);
+        return true;
+    }
+
     internal void Offer(string? goal, ulong target, Vector3 actorPosition, long now, string idle = "等待戰鬥與需要走位的技能")
     {
         if (goal is null)
@@ -395,7 +406,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 try
                 {
                     var blocked = ConfigurationBlock();
-                    if (blocked is not null && movementPrepared && startedByXaiver) PauseOwnedMovement(stop: true);
+                    if (blocked is not null) StopIfOwnedMovementWidened();
                     CanHandleMovement = blocked is null;
                     Status = !Installed ? "獨立模式：身位提示及真北；不自動走路" :
                         manualMovementHold ? "自動移動已手動停用" : activationNotice ?? blocked ?? $"優先XR｜{idle}";
@@ -424,8 +435,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             // Never take over another actor's preset, paused movement, or full movement.
             if (ConfigurationBlock() is { } blocked)
             {
-                if (movementPrepared && startedByXaiver) PauseOwnedMovement(stop: true);
-                else Release();
+                if (!StopIfOwnedMovementWidened()) Release();
                 CanHandleMovement = false;
                 Status = blocked;
                 return;
