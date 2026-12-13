@@ -7,26 +7,24 @@ public static class XaiverLimitedFamiliar
 {
     public const uint FirstBattlehorn = 44881, SecondBattlehorn = 44892, ThirdBattlehorn = 44894;
 
-    public static uint SingleTargetTrickRow(int configuredPet) => configuredPet switch
+    // XBMPet.Action and Pet.Abilities[0] must both be direct single-target
+    // before the host is allowed to issue the generic Trick command.
+    public static (uint Trick, uint Named) DirectRows(int configuredPet) => configuredPet switch
     {
-        1 or 14 or 22 or 24 or 32 or 49 => 45187,
-        3 or 12 or 26 or 30 or 31 or 39 => 45188,
-        16 or 18 or 37 or 43 => 45186,
-        2 => 48643,
-        21 or 27 or 34 => 48644,
-        7 or 33 or 50 => 48645,
-        11 => 48646,
-        23 => 48647,
-        4 or 15 or 41 => 48648,
-        47 => 49690,
-        29 or 35 => 49691,
-        13 or 25 => 49692,
-        44 => 49693,
-        45 => 49694,
-        9 or 48 => 49695,
-        5 => 49696,
-        _ => 0
+        7 => (48645, 44947),
+        12 => (45188, 44957),
+        16 => (45186, 44965),
+        24 => (45187, 44981),
+        32 => (45187, 44997),
+        33 => (48645, 44999),
+        37 => (45186, 45007),
+        43 => (45186, 45019),
+        45 => (49694, 45023),
+        48 => (49695, 45029),
+        _ => default
     };
+
+    public static uint SingleTargetTrickRow(int configuredPet) => DirectRows(configuredPet).Trick;
 
     public static uint Summon(ReadOnlySpan<byte> assigned, int level, int currentHorn, bool hasOwnedPet,
         bool optedIn, bool alreadySummoned, bool window, Func<int, bool> verified, Func<uint, bool> ready)
