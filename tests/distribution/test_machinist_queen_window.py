@@ -129,3 +129,20 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertLess(weave.index("if (recurringWindow && decision == XaiverMachinistBurstDecision.ApplyWildfire)"),
                         weave.index("if (!shortCycle && weavesUsed == 0"))
         self.assertIn('GetReadyAction(manager, "Wildfire", "Wildfire", targetId, false)', weave)
+
+    def test_anchor90_native_probe_is_bounded_and_read_only(self):
+        src = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        scope = src.split("var anchorRisk =", 1)[1].split(";", 1)[0]
+        for guard in ("!Plugin.IsTraining", "gauge.Battery == 90", "!gauge.IsRobotActive",
+                      "anchorCd <= nextGcd + gcdSeconds", "ConditionFlag.InCombat"):
+            self.assertIn(guard, scope)
+        self.assertIn("legalWeave && now >= nextAnchorWeaveSample && anchorRisk", src)
+        self.assertIn("now >= nextAnchorGcdSample && anchorRisk", src)
+        for lane in ("Gcd", "Weave"):
+            self.assertEqual(src.count(f"nextAnchor{lane}Sample = now + 1000;"), 1)
+        probe = src.split("private unsafe void TraceAnchorWindow(", 1)[1].split("private readonly record struct BatteryTools", 1)[0]
+        for field in ("GetActionStatus", "tools.DrillCharges", "manager->Combo.Timer", "CanCleanShot",
+                      "manager->AnimationLock", "doubleBurst.Confirmed", "wildfire.SecondsToWindow"):
+            self.assertIn(field, probe)
+        for command in ("SubmitAction(", "TryUse(", "TryDeployRobot(", "->UseAction(", "GameObjectId", "player.Name"):
+            self.assertNotIn(command, probe)
