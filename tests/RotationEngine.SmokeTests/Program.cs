@@ -15,6 +15,7 @@ XaiverManualMacroQueueTests.Run();
 XaiverJobOptionsTests.Run();
 XaiverOffensiveAoeTests.Run();
 XaiverLimitedJobsTests.Run();
+XaiverLimitedJobPilotTests.Run();
 XaiverJobCombatOptionsTests.Run();
 XaiverSystemOptionsTests.Run();
 XaiverPresentationOptionsTests.Run();
