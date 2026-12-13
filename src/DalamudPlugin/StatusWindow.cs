@@ -60,7 +60,7 @@ internal sealed partial class StatusWindow : Window
     private static readonly (string Name, string Keywords)[] Pages =
     [
         ("總覽", "主頁 戰鬥 目前職業 公共冷卻 gcd 版本"),
-        ("職業與循環", "技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 熱鍵列 高亮 顏色"),
+        ("職業與循環", "主動攻擊 主動開怪 自動 手動 技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 熱鍵列 高亮 顏色"),
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃 透明 色系 懸浮窗 診斷 縮放 間距 緊湊 排版 內距"),
         ("職能診斷", "求解器狀態 診斷 判定鏈 Always GCD oGCD 教學 離線"),
@@ -216,28 +216,39 @@ internal sealed partial class StatusWindow : Window
 
     private void DrawDirectCycleControls()
     {
-        ImGui.TextUnformatted("直接控制循環");
+        ImGui.TextUnformatted("主動攻擊與循環");
         ControlWidgets.Header(autoRotation);
-        if (ImGui.BeginTable("##DirectMacroControls", 2, ImGuiTableFlags.SizingStretchSame))
+        var job = jobDefaults.SelectedJob;
+        var current = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        var reason = CombatAutoRotation.StartBlockedReason();
+        ImGui.TextWrapped("點自動或手動即啟動循環。戰前只對已選敵人開怪一次，倒數時等待；進戰後自動會選敵，手動由你選敵。");
+        if (job != current) ImGui.TextDisabled("請切換到這個職業再啟動。");
+        if (ImGui.BeginTable("##DirectMacroControls", 3, ImGuiTableFlags.SizingStretchSame))
         {
             try
             {
-                ImGui.TableNextColumn();
-                ImGui.BeginDisabled(autoRotation.IsEnabled);
-                if (XaiverWindowSurface.ControlButton("啟動循環##DirectStart", primary: true))
-                    autoRotation.Start(configuration.AreaFor(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0));
-                ImGui.EndDisabled();
-                ImGui.TableNextColumn();
-                ImGui.BeginDisabled(!autoRotation.IsEnabled);
-                if (XaiverWindowSurface.ControlButton("停止循環##DirectStop"))
-                    autoRotation.Stop();
-                ImGui.EndDisabled();
+                DrawMode("自動", XaiverFloatingMode.Auto);
+                DrawMode("手動", XaiverFloatingMode.Manual);
+                DrawMode("關閉", XaiverFloatingMode.Off);
             }
             finally { ImGui.EndTable(); }
         }
-        var reason = CombatAutoRotation.StartBlockedReason();
+        void DrawMode(string label, XaiverFloatingMode mode)
+        {
+            ImGui.TableNextColumn();
+            ImGui.BeginDisabled(mode == XaiverFloatingMode.Off ? !autoRotation.IsEnabled :
+                job != current || current == 0 || reason is not null);
+            try
+            {
+                if (XaiverWindowSurface.ControlButton(label + "##JobAttack", primary: autoRotation.SelectedMode == mode))
+                    autoRotation.SelectJobAttack(job, mode, configuration.AreaFor(job));
+            }
+            finally { ImGui.EndDisabled(); }
+        }
+        if (autoRotation.SelectedPullArmed) ImGui.TextUnformatted("已允許下一次主動開怪。");
+        else if (Plugin.IsTraining) ImGui.TextDisabled("練習模式只提示，不會出手。");
         ImGui.TextWrapped(autoRotation.IsEnabled ? autoRotation.Status :
-            reason ?? "環境條件已通過，等待手動啟動。");
+            reason ?? "環境條件已通過，請選擇自動或手動。");
         if (!autoRotation.IsEnabled && autoRotation.Status != "關閉" && autoRotation.Status != reason)
             ImGui.TextWrapped($"上次執行結果：{autoRotation.Status}");
         ImGui.Separator();
