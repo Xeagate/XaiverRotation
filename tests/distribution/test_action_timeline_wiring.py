@@ -52,8 +52,8 @@ class ActionTimelineWiringTests(unittest.TestCase):
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         project = (PLUGIN / "XaiverRotation.Dalamud.csproj").read_text(encoding="utf-8")
         plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
-        self.assertIn('ImGui.BeginTabItem("時間軸編輯")', timeline)
-        self.assertIn('ImGui.BeginTabItem("進階診斷")', timeline)
+        self.assertIn('editor.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None)', timeline)
+        self.assertIn('editor.BeginReadableEditorTab("進階診斷", ImGuiTabItemFlags.None)', timeline)
         overview = timeline.split("private void DrawPlan()", 1)[1].split("private void DrawEditing()", 1)[0]
         editing = timeline.split("private void DrawEditing()", 1)[1].split("private void DrawDiagnostics()", 1)[0]
         self.assertIn("DrawRecentPlans();", editing)
@@ -67,9 +67,9 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("editor.Draw(dialogs, loadedSource, ApplyEditorDraft)", timeline)
         self.assertNotIn("actionTimeline.EditorWindow", plugin)
         self.assertNotIn("EditorWindow.Open()", timeline)
-        editing_tab = timeline.index('ImGui.BeginTabItem("時間軸編輯")')
-        editor_tab = timeline.index('ImGui.BeginTabItem("Xaiver 時間軸編輯器"')
-        self.assertEqual(timeline[editing_tab:editor_tab].count("ImGui.BeginTabItem"), 1)
+        editing_tab = timeline.index('editor.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None)')
+        editor_tab = timeline.index('editor.BeginReadableEditorTab("Xaiver 時間軸編輯器"')
+        self.assertEqual(timeline[editing_tab:editor_tab].count("editor.BeginReadableEditorTab"), 1)
         self.assertIn(': base("Xaiver時間軸###XaiverCombatTimeline")', timeline)
         self.assertNotIn("XaiverPtlEditor.Open", timeline)
         self.assertNotIn("Xaiver.Dalamud.Ptl.", project)
