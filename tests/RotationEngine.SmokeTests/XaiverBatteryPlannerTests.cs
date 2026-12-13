@@ -274,7 +274,7 @@ internal static class XaiverBatteryPlannerTests
 
     private static void CheckTransitionOverflowRefill()
     {
-        // Relative cast offsets from the first capped Anchor, not per-frame
+        // Cast milliseconds in each minute, starting with the capped Anchor, not per-frame
         // native state. The four Clean Shots and following Anchor each spill.
         static void ReplayCap(int[] offsets, int summon, int held)
         {
@@ -292,8 +292,8 @@ internal static class XaiverBatteryPlannerTests
                 !XaiverBatteryPlanner.ObservedQueenSpend(battery, 0, false, true))
                 throw new Exception("MCH: 10 on entry plus 60 while capped; submission is not a debit.");
         }
-        ReplayCap([0, 10077, 17613, 27734, 35266, 42895], 43474, 43474);
-        ReplayCap([0, 7491, 17559, 25090, 32626, 40162], 40742, 40742);
+        ReplayCap([5471, 15548, 23084, 33205, 40737, 48366], 48945, 43474);
+        ReplayCap([10010, 17501, 27569, 35100, 42636, 50172], 50752, 40742);
 
         // Reconstructed legal slots. Drill/Barrel recasts, availability and exact
         // weave placement are controlled inputs, not claimed native observations.
@@ -303,10 +303,11 @@ internal static class XaiverBatteryPlannerTests
             AirAnchorReady = 32.12f, ChainSawReady = 36.638f, DrillReady = 11.7f, ComboStep = 2,
             Battery = 100, NextGain = 10, Heat = input.Heat with { Gauge = 40 } };
         var schedule = new XaiverQueenSchedule();
-        int? Probe(XaiverBatteryInputs state, float? barrel = 42.1f, long held = 0) =>
-            XaiverBatteryPlanner.TransitionOverflowRefill(schedule, state, barrel, held);
+        int? Probe(XaiverBatteryInputs state, float? barrel = 42.1f) =>
+            XaiverBatteryPlanner.TransitionOverflowRefill(schedule, state, barrel);
         var baseline = XaiverBatteryPlanner.Forecast(input);
-        for (int cycle = 1; cycle <= 6; cycle++)
+        // Repeat through 14/16 minutes as synthetic invariants, not live observations.
+        for (int cycle = 1; cycle <= 8; cycle++)
         {
             schedule.ObserveWildfire(1000 + (cycle - 1) * 120_000, 120, cycle == 1);
             if (Probe(input) != null) throw new Exception("MCH: no unconfirmed first spend.");
@@ -318,17 +319,26 @@ internal static class XaiverBatteryPlannerTests
             }
             if (baseline.RebuildBeforeBurstWeave != 90 ||
                 XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, XaiverBurstWindow.Forecast(49.538f, 0), 90, baseline) ||
-                Probe(input) != 100 || Probe(input, null) != null || Probe(input, 55) != null ||
-                Probe(cap, 32, 5999) != null || Probe(cap, 32, 6000) != 80 ||
+                Probe(input) != 100 || Probe(input with { Battery = 100 }) != 100 ||
+                Probe(input, null) != 90 || Probe(input, 55) != 90 ||
+                Probe(cap, 32) != 80 || Probe(cap with { AirAnchorReady = 41, ChainSawReady = 60 }, 32) != 50 ||
                 schedule.OffWindowSpends != 1)
-                throw new Exception($"MCH: unexpected transition projection {cycle}: {baseline}, {Probe(input)}, {Probe(cap, 32, 6000)}.");
+                throw new Exception($"MCH: unexpected transition projection {cycle}: {baseline}, {Probe(input)}, {Probe(cap, 32)}.");
             if (cycle == 5)
             {
                 // 10m: Anchor 5.673s before CD, Queen 582ms later. The 10-point
                 // loss is real; do not trade the burst Queen for a transition.
-                var near = input with { NextBurstSeconds = 7.473f };
-                if (XaiverBatteryPlanner.Forecast(near).FirstOverflow != 10 || Probe(near) != null)
-                    throw new Exception("MCH: late 90+20 is not a sustained cap.");
+                // Observed Split -> Drill leaves only Split, not a Slug combo.
+                // Counterfactual: an already valid Slug could instead finish
+                // for exactly 100; this does not prove a safe earlier reorder.
+                var near = input with { NextBurstSeconds = 7.473f, ComboStep = 1 };
+                var alt = near with { ComboStep = 2, NextGain = 10 };
+                var window = XaiverBurstWindow.Forecast(near.NextBurstSeconds, 0);
+                if (XaiverBatteryPlanner.Forecast(near).FirstOverflow != 10 || Probe(near) != null ||
+                    XaiverBatteryPlanner.PreferExactCombo(window, near.Battery, near.ComboStep == 2) ||
+                    !XaiverBatteryPlanner.PreferExactCombo(window, alt.Battery, alt.ComboStep == 2) ||
+                    XaiverBatteryPlanner.Forecast(alt).FirstOverflow != 0 || Probe(alt) != null)
+                    throw new Exception("MCH: no fictional Clean or extra Queen just before burst.");
             }
             if (cycle == 6)
             {
@@ -336,8 +346,8 @@ internal static class XaiverBatteryPlannerTests
                 // use synthetic Heat/Drill because cast-only records omit both.
                 var late = cap with { FirstGcdSeconds = 1.4f, NextBurstSeconds = 39.083f,
                     AirAnchorReady = 33.909f, ChainSawReady = 36.244f };
-                if (Probe(late, 32, 6091) != 60)
-                    throw new Exception($"MCH: expected partial 12m refill, got {Probe(late, 32, 6091)}.");
+                if (Probe(late, 32) != 60)
+                    throw new Exception($"MCH: expected partial 12m refill, got {Probe(late, 32)}.");
             }
             foreach (var blocked in new[] {
                 input with { Battery = 80 }, input with { NextGain = 10 }, input with { NextGain = 0 },
@@ -348,16 +358,16 @@ internal static class XaiverBatteryPlannerTests
                 input with { Heat = input.Heat with { Area = true } },
                 input with { Heat = input.Heat with { RemainingShots = 2 } },
                 cap with { ComboStep = 1 }, cap with { CanBuildCombo = false },
-                cap with { AirAnchorReady = 41, ChainSawReady = 60 },
+                cap with { AirAnchorReady = 41, ChainSawReady = 60, NextBurstSeconds = 36 },
             })
-                if (Probe(blocked, 32, 9000) != null)
+                if (Probe(blocked, 32) != null)
                     throw new Exception($"MCH: invalid transition override: {blocked}.");
             if (XaiverMachinistLivePolicy.QueenOwnsInitialWeave(
                     XaiverWeaveBudget.CanWeave(0, 1.4f, false, 1.4f), false, Probe(input).HasValue, false) ||
                 XaiverMachinistLivePolicy.QueenOwnsInitialWeave(true, false, Probe(input).HasValue, true))
                 throw new Exception("MCH: never bypass animation lock or a reserved Wildfire.");
             schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
-            if (Probe(input) != null || Probe(cap, 32, 9000) != null)
+            if (Probe(input) != null || Probe(cap, 32) != null)
                 throw new Exception("MCH: no third transition Queen.");
         }
         Console.WriteLine("PASS: MCH recurring transition overflow; 8/12m cap traces, 10m near-burst guard, Heat and debit.");

@@ -244,7 +244,7 @@ public static class XaiverBatteryPlanner
     // Only reconsider a rejected second transition. Never manufacture a spend
     // from the projection: the live adapter still needs native acceptance and debit.
     public static int? TransitionOverflowRefill(XaiverQueenSchedule schedule, XaiverBatteryInputs input,
-        float? barrelRecast, long cappedMilliseconds)
+        float? barrelRecast)
     {
         var at = input.FirstGcdSeconds;
         if (schedule.Cycle < 2 || schedule.OffWindowSpends != 1 ||
@@ -268,11 +268,10 @@ public static class XaiverBatteryPlanner
             return null;
         var late = CountUntil(tools, at, burst - XaiverMachinistLivePolicy.MinimumWeaveSeconds,
             burst, input.GcdSeconds, 0);
-        if (late == 100) return late;
-        // If the 90+20 opportunity was missed, require a sustained cap and a
-        // usable Queen plus a 10-point margin by the last weave. Partial fill
-        // can delay the burst Queen; never label it full or allow optional dumps.
-        return input.Battery == 100 && cappedMilliseconds >= 6_000 && late >= 60 ? late : null;
+        // An imminent, verified generator is already a deadline. Don't wait
+        // for a cap timer, but keep enough projected for a legal next Queen.
+        // A partial refill can delay her and must never be reported as full.
+        return late >= 50 ? late : null;
     }
 
     private static bool TryReadClock(XaiverBatteryInputs a, out float next)

@@ -572,7 +572,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 target.IsTargetable && target.CurrentHp > 0 && Plugin.Condition[ConditionFlag.InCombat] &&
                 Plugin.AllowsSkill(RookRow, QueenRow))
                 transitionRefill = XaiverBatteryPlanner.TransitionOverflowRefill(queenSchedule, transitionInputs,
-                    ReadEnabledRecast(manager, "Barrel Stabilizer"), queenReadyHeldAt > 0 ? now - queenReadyHeldAt : 0);
+                    ReadEnabledRecast(manager, "Barrel Stabilizer"));
             var queenFirst = level >= 80 && XaiverMachinistLivePolicy.QueenOwnsInitialWeave(legalWeave, openQueen,
                 transitionRefill.HasValue || IsLiveQueenPriority(robotWindow, gauge.Battery, opening), reserveReadyWildfire);
             var overheatCheck = XaiverWeaveCheck.InvalidTiming;
