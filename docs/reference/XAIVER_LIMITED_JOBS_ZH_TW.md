@@ -36,6 +36,12 @@ Xaiver 的既有循環仍涵蓋 21 個一般職業；22、23 的目標是另外�
 
 支援已裝備的 Matra Magic（須 DPS 模仿、手動開啟 Waxing）、Whistle／Triple Trident（有夠長的手動爆發窗才自動準備 Whistle；已手動準備則保留給 Triple Trident）、Mighty Guard 下的 Goblin Punch，以及敵人已暈眩才評估 Sharpened Knife。每招需通過遊戲原生技能、目標、射程、讀條和冷卻檢查。不自動切模仿、不自動開月之笛、不自動暈、不用帶擊退的 Rose of Destruction、沒裝就不送招。精確的時間門檻是保守離線設定（3／6 秒），不是實戰延遲保證。
 
+### 青魔法師 MP 回復
+
+預設不改開啟方式。在同一個已手動選敵進戰的試驗中，確認已裝備的共用冷卻技能、實際有安全插技空檔，等級至少 14、MP 不高於 60%，且沒有清醒夢或月之笛前／後狀態時，可使用清醒夢。這招是職能技能，不占 24 格青魔法；本地技能資料仍須符合職能分類、目標為自己且可使用。離線用例含 60% 邊界、等級同步、無技能組、既有狀態與空檔不足。實戰仍須核對低 MP 轉向及插技是否拖到下一個 GCD。
+
+身分核對：[官方角色技能指南](https://na.finalfantasyxiv.com/jobguide/pictomancer/)、[Action](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Action.csv)、[ClassJobCategory](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/ClassJobCategory.csv)、[Status](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Status.csv)。
+
 ## 查證與仍待實測
 
 - 數字與技能機制比對 [Action](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Action.csv)、[ActionTransient](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/ActionTransient.csv)、[Status](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Status.csv) 與 [XBMPet](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/XBMPet.csv)，不以其他插件的優先序當本案實作。遊戲內只有核對本地技能列、技能原始形態、射程、視線與就緒狀態後才送出。

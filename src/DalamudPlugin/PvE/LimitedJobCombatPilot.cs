@@ -18,7 +18,7 @@ internal sealed class LimitedJobCombatPilot
 {
     private XaiverAutoRun run;
     private long nextAttempt;
-    private bool beastWeaved, summonEnabled, summoned;
+    private bool beastWeaved, blueWeaved, summonEnabled, summoned;
     internal bool IsArmed => run.IsValid;
 
     internal bool TryArm(bool summon = false)
@@ -38,7 +38,7 @@ internal sealed class LimitedJobCombatPilot
     {
         run = default;
         nextAttempt = 0;
-        beastWeaved = summonEnabled = summoned = false;
+        beastWeaved = blueWeaved = summonEnabled = summoned = false;
     }
 
     private static bool CanRun() => !Plugin.Transitioning && !Plugin.ViewingCutscene && !Plugin.IsTraining &&
@@ -63,12 +63,18 @@ internal sealed class LimitedJobCombatPilot
 
         var actions = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
         static bool IsSummon(uint row) => row is FirstBattlehorn or SecondBattlehorn or ThirdBattlehorn;
-        static bool IsSelf(uint row) => IsSummon(row) || row is Bristle or Whistle or Rally or RallyingCheer;
+        static bool IsSelf(uint row) => IsSummon(row) || row is Bristle or Whistle or Rally or RallyingCheer or LucidDreaming;
         bool Ready(uint row)
         {
-            if (!actions.TryGetRow(row, out var action) || action.ClassJob.RowId != current.Job ||
-                action.IsPvP || action.ClassJobLevel > actor.Level || action.EffectRange != 0 ||
+            if (!actions.TryGetRow(row, out var action) || action.IsPvP ||
+                action.ClassJobLevel > actor.Level || action.EffectRange != 0 ||
                 manager->GetAdjustedActionId(row) != row || !Plugin.AllowsSkill(row)) return false;
+            if (row == LucidDreaming)
+            {
+                if (current.Job != XaiverLimitedJobs.BlueMageRow || !action.IsRoleAction ||
+                    action.ClassJobCategory.RowId != LucidCasterCategory) return false;
+            }
+            else if (action.ClassJob.RowId != current.Job) return false;
             if (IsSelf(row))
                 return action.CanTargetSelf && manager->GetActionStatus(ActionType.Action, row, actor.GameObjectId) == 0;
             return action.CanTargetHostile &&
@@ -94,7 +100,20 @@ internal sealed class LimitedJobCombatPilot
                 target.StatusList.Any(s => s.StatusId == MortalFlameDebuff), bleed?.RemainingTime ?? 0,
                 waxing?.RemainingTime ?? 0, SelfHas(Boost), 100f * target.CurrentHp / target.MaxHp,
                 SelfHas(Harmonize), target.StatusList.Any(s => s.StatusId == Stun && s.RemainingTime > 0));
-            choice = BlueMage(equipped, state, Ready);
+            var reference = BlueCommonGcd(equipped);
+            choice = 0;
+            if (reference != 0 && actions.TryGetRow(reference, out var gcdRow) &&
+                gcdRow.ClassJob.RowId == current.Job && gcdRow.CooldownGroup == 58)
+            {
+                var recasting = manager->IsRecastTimerActive(ActionType.Action, reference);
+                if (!recasting) blueWeaved = false;
+                var left = recasting ? manager->GetRecastTime(ActionType.Action, reference) -
+                    manager->GetRecastTimeElapsed(ActionType.Action, reference) : 0f;
+                var window = recasting && left >= 0.9f && XaiverWeaveBudget.CanWeave(blueWeaved ? 1 : 0, left, true);
+                choice = BlueRecovery(equipped, state, actor.Level, actor.CurrentMp, actor.MaxMp,
+                    SelfHas(LucidDreamingStatus), window, Ready);
+            }
+            if (choice == 0) choice = BlueMage(equipped, state, Ready);
         }
         else if (current.Job == XaiverLimitedJobs.BeastmasterRow)
         {
@@ -172,6 +191,7 @@ internal sealed class LimitedJobCombatPilot
         if (Plugin.TrainingBlocksSubmission(choice, name, recipient)) return;
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, choice, recipient), choice)) return;
         if (isWeave) beastWeaved = true;
+        if (choice == LucidDreaming) blueWeaved = true;
         if (IsSummon(choice)) summoned = true;
         nextAttempt = now + 250;
         Plugin.Trace.Accepted(choice, name, now);
