@@ -7,47 +7,68 @@ namespace Xaiver.Dalamud;
 internal sealed partial class XaiverTimelineEditorPanel
 {
     private const string ActLiveTab = "ACT 即時提示";
-    private XaiverActLiveSession? actLive;
-    private long actRetryAt;
+    private readonly XaiverActConnectionController actLive = new(() => new XaiverActLiveSession());
+    private Configuration? actLiveConfiguration;
 
-    internal void StopActLive()
+    internal void InitializeActLive(Configuration configuration)
     {
-        actLive?.Dispose();
-        actLive = null;
+        actLiveConfiguration = configuration;
+        actLive.SetAutoConnect(configuration.ActAutoConnectOnStartup, Environment.TickCount64);
     }
+
+    internal void TickActLive(long now) => actLive.Tick(now, DateTimeOffset.UtcNow);
+    internal void StopActLive() => actLive.Dispose();
+    internal void OnActLiveWindowClosed() => actLive.OnWindowClosed();
 
     private void DrawActLive()
     {
-        ImGui.TextWrapped("先開啟 ACT 與 OverlayPlugin 的本機 WebSocket（127.0.0.1:10501）。此處預設關閉；只接收即時進區及事件，沒有讀檔、技能或移動控制。關閉時間軸視窗即中止連線。");
-        var now = DateTimeOffset.UtcNow;
-        var snapshot = actLive?.Current(now);
-        var canStart = actLive is null || snapshot?.Link == XaiverActLiveSession.LinkState.Disconnected;
-        ImGui.BeginDisabled(!canStart || Environment.TickCount64 < actRetryAt);
-        if (ImGui.Button("連線到本機 ACT"))
+        ImGui.TextWrapped("先開啟 ACT 與 OverlayPlugin 的本機 WebSocket（127.0.0.1:10501）。只接收即時進區及事件，沒有讀檔、技能或移動控制。");
+        var now = Environment.TickCount64;
+        if (actLiveConfiguration is { } configuration)
         {
-            StopActLive();
-            actRetryAt = Environment.TickCount64 + 3000;
-            actLive = new XaiverActLiveSession();
+            var auto = configuration.ActAutoConnectOnStartup;
+            if (ImGui.Checkbox("啟動時自動連線", ref auto))
+            {
+                actLive.SetAutoConnect(auto, now);
+                configuration.ActAutoConnectOnStartup = auto;
+                configuration.Save();
+            }
         }
+        ImGui.TextWrapped("勾選後，即使沒有開啟編輯器，插件也會在背景接上本機 ACT；取消勾選會立即中止連線。也可只中止本次，不改下次啟動設定。");
+
+        ImGui.BeginDisabled(!actLive.CanConnectManually(now));
+        if (ImGui.Button("連線到本機 ACT")) actLive.ConnectManually(now);
         ImGui.EndDisabled();
-        if (actLive is null) return;
-        ImGui.SameLine();
-        if (ImGui.Button("中止 ACT 連線"))
+        var snapshot = actLive.Current(DateTimeOffset.UtcNow);
+        if (snapshot is not null || actLive.NextAttemptAt is not null)
         {
-            StopActLive();
-            return;
+            ImGui.SameLine();
+            if (ImGui.Button("中止本次 ACT 連線"))
+            {
+                actLive.DisconnectForSession();
+                return;
+            }
         }
-        snapshot = actLive.Current(now);
-        ActionTimelineWindow.DrawCueText(snapshot.Link switch
+        if (actLive.NextAttemptAt is { } next)
         {
-            XaiverActLiveSession.LinkState.Connecting => "連線中…",
-            XaiverActLiveSession.LinkState.WaitingForLiveLog => "已連線，尚未收到即時 ACT 事件。",
-            XaiverActLiveSession.LinkState.Receiving when !snapshot.HasZone => "收到 ACT 事件，尚未取得區域；請等待區域更新。",
-            XaiverActLiveSession.LinkState.Receiving => "已收到即時 ACT 事件。",
-            XaiverActLiveSession.LinkState.Stale => "超過 20 秒未收到即時事件，暫停顯示提示。",
-            _ => "ACT 未連線或已斷線；請確認已啟動本機 OverlayPlugin，再按連線。",
-        });
+            var seconds = Math.Max(0, (next - now + 999) / 1000);
+            ActionTimelineWindow.DrawCueText($"等待本機 ACT，{seconds} 秒後重試。");
+        }
+        else if (actLive.DisconnectedForSession)
+            ActionTimelineWindow.DrawCueText("本次已中止，不會再自動連線。");
+        else
+        {
+            ActionTimelineWindow.DrawCueText(snapshot?.Link switch
+            {
+                XaiverActLiveSession.LinkState.Connecting => "連線中…",
+                XaiverActLiveSession.LinkState.WaitingForLiveLog => "已連線，尚未收到即時 ACT 事件。",
+                XaiverActLiveSession.LinkState.Receiving when snapshot is { HasZone: false } => "收到 ACT 事件，尚未取得區域；請等待區域更新。",
+                XaiverActLiveSession.LinkState.Receiving => "已收到即時 ACT 事件。",
+                XaiverActLiveSession.LinkState.Stale => "超過 20 秒未收到即時事件，暫停顯示提示。",
+                _ => "ACT 未連線或已斷線；請確認已啟動本機 OverlayPlugin，再按連線。",
+            });
+        }
         ImGui.TextUnformatted("目前只支援 O4S 艾克斯迪司的火、冰、雷三項提示。");
-        if (snapshot.Hint is { } hint) ActionTimelineWindow.DrawCueText(hint.Label);
+        if (snapshot?.Hint is { } hint) ActionTimelineWindow.DrawCueText(hint.Label);
     }
 }

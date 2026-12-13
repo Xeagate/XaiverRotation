@@ -269,3 +269,5 @@ Console.WriteLine("PASS: ACT live subscriber contract (cached zone, rawLine, pin
 
 if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
     await ActLiveTransportSmoke.Run();
+
+ActConnectionPolicySmoke.Run();
