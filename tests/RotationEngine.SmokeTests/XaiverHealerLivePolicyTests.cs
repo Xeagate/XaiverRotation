@@ -6,6 +6,7 @@ internal static class XaiverHealerLivePolicyTests
 {
     internal static void Run()
     {
+        CheckDamageAndDowntime();
         CheckSagePreparation();
         if (!XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Eukrasia") ||
             !XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Eukrasian Dosis III") ||
@@ -76,6 +77,39 @@ internal static class XaiverHealerLivePolicyTests
             throw new Exception("Charge-aware healing fallbacks must honor the native sync level and job.");
         if (XaiverHealerLivePolicy.Observe([new(1,0,100,0),new(2,71,100,0),new(3,150,100,0)]).Target != 0)
             throw new Exception("Dead, invalid and healthy observations must not trigger healing.");
+    }
+
+    private static void CheckDamageAndDowntime()
+    {
+        if (!XaiverHealerLivePolicy.PrioritizeGlareIV(2.5f, 1, 2.5f) ||
+            !XaiverHealerLivePolicy.PrioritizeGlareIV(5.9f, 3, 2f) ||
+            XaiverHealerLivePolicy.PrioritizeGlareIV(6.1f, 3, 2f) ||
+            XaiverHealerLivePolicy.PrioritizeGlareIV(4f, 9, 2.5f) ||
+            XaiverHealerLivePolicy.PrioritizeGlareIV(0, 1, 2.5f) ||
+            XaiverHealerLivePolicy.PrioritizeGlareIV(float.NaN, 1, 2.5f) ||
+            XaiverHealerLivePolicy.PrioritizeGlareIV(1, 1, 0))
+            throw new Exception("WHM: protect expiring Sacred Sight stacks, not an unverified or roomy proc.");
+
+        if (!XaiverHealerLivePolicy.MayRefillScholarDuringDowntime(false, false, true, 0) ||
+            XaiverHealerLivePolicy.MayRefillScholarDuringDowntime(true, false, true, 0) ||
+            XaiverHealerLivePolicy.MayRefillScholarDuringDowntime(false, true, true, 0) ||
+            XaiverHealerLivePolicy.MayRefillScholarDuringDowntime(false, false, false, 0) ||
+            XaiverHealerLivePolicy.MayRefillScholarDuringDowntime(false, false, true, 1))
+            throw new Exception("SCH: refill only in an empty combat weave with zero stacks and no enemy or triage.");
+
+        if (!XaiverHealerLivePolicy.DivinationBlocksRecast(.3f) ||
+            !XaiverHealerLivePolicy.DivinationBlocksRecast(float.NaN) ||
+            XaiverHealerLivePolicy.DivinationBlocksRecast(0) ||
+            !XaiverHealerLivePolicy.DivinationCoversCrown(1.1f) ||
+            XaiverHealerLivePolicy.DivinationCoversCrown(1) ||
+            XaiverHealerLivePolicy.DivinationCoversCrown(float.NaN))
+            throw new Exception("AST: do not overwrite Divination or claim a crown under an uncertain/expiring buff.");
+
+        if (XaiverHealerLivePolicy.SageDotPreparationThreshold(false, 1000) != 3.5f ||
+            XaiverHealerLivePolicy.SageDotPreparationThreshold(true, 1000) != 2.5f ||
+            XaiverHealerLivePolicy.SageDotPreparationThreshold(false, 0) != 2.5f ||
+            XaiverHealerLivePolicy.SageDotPreparationThreshold(false, 2500) != 2.5f)
+            throw new Exception("SGE: use verified Eukrasia lead only before arming, not while applying the DoT.");
     }
 
     private static void CheckSagePreparation()
