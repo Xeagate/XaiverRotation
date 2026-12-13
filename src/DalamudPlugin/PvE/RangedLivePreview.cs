@@ -84,7 +84,7 @@ internal sealed class RangedLivePreview
         {
             var reference = job == Bard ? Resolve(manager, catalog, "Heavy Shot", "Burst Shot") :
                 Resolve(manager, catalog, "Cascade");
-            if (XaiverTeachingForecast.Gcd && !XaiverTeachingForecast.NextGcd(manager, reference)) return;
+            if (!XaiverTeachingForecast.NextGcd(manager, reference) && XaiverTeachingForecast.Gcd) return;
         }
 
         if (job == Bard)

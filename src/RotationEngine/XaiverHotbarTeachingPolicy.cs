@@ -22,6 +22,39 @@ public static class XaiverHotbarTeachingPolicy
         bool hasPreviewTarget = false) =>
         enabled && hasPlan && (inCombat || hasPreviewTarget) && !pvp && playerJob != 0 && playerJob == runningJob;
 
+    // Display-only: both clocks must be active, well-formed and observed on this probe.
+    // Do not turn a fractional cooldown into a reason to wait past a usable slot.
+    public static bool OwnRecastFitsSlot(bool weave, float sharedTotal, float sharedElapsed,
+        float animationLock, float ownTotal, float ownElapsed, int maxCharges, float chargeInterval)
+    {
+        if (!float.IsFinite(sharedTotal) || sharedTotal is <= 0 or > 10 ||
+            !float.IsFinite(sharedElapsed) || sharedElapsed < 0 || sharedElapsed >= sharedTotal ||
+            !float.IsFinite(animationLock) || animationLock < 0 ||
+            !float.IsFinite(ownTotal) || ownTotal <= 0 || !float.IsFinite(ownElapsed) ||
+            ownElapsed < 0 || ownElapsed >= ownTotal || maxCharges < 1)
+            return false;
+
+        var sharedLeft = sharedTotal - sharedElapsed;
+        var slot = weave ? animationLock : sharedLeft;
+        if (weave)
+        {
+            if (slot is <= 0 or > 1 || !XaiverWeaveBudget.CanWeave(0,
+                XaiverActionCadence.ProjectWeaveRemaining(sharedLeft, animationLock),
+                XaiverWeaveBudget.IsShortCycle(sharedTotal))) return false;
+        }
+        else if (slot > 2.5f || animationLock > slot) return false;
+
+        // With zero charges, only project a first charge when the native group really
+        // describes a full multi-charge clock. Never infer a refill from a partial cycle.
+        if (maxCharges > 1)
+        {
+            if (!float.IsFinite(chargeInterval) || chargeInterval <= 0 || ownElapsed >= chargeInterval ||
+                MathF.Abs(ownTotal - chargeInterval * maxCharges) > .01f) return false;
+            ownTotal = chargeInterval;
+        }
+        return ownTotal - ownElapsed <= slot;
+    }
+
     // A manual/independent probe may briefly propose a starter while the
     // current combo continues. Restrict only the filler, not valid abilities.
     public static bool CanShowDragoonFallback(uint row, int level, bool comboActive, uint previous) =>
