@@ -3,25 +3,13 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Dalamud.Bindings.ImGui;
 using XaiverRotation.Engine;
+using static Xaiver.Dalamud.XaiverTimelineEditorData;
 
 namespace Xaiver.Dalamud;
 
 internal sealed partial class XaiverTimelineEditorPanel
 {
-    private const string PrOpenerSample = """
-        // 可貼上完整固定格式的 IOpener，或直接貼上這種技能清單。
-        new PAction(16500, ActionType.Gcd, ActionTargetType.Target),
-        new PAction(36979, ActionType.OffGcd, ActionTargetType.Target),
-        new PAction(16498, ActionType.Gcd, ActionTargetType.Target),
-
-        // 如何修改（以下是備註，不會進到技能清單）：
-        // 加一招：new PAction(技能ID, ActionType.Gcd, ActionTargetType.Target),
-        // 插技用 ActionType.OffGcd；對自己用 ActionTargetType.Self。
-        // 倒數爆發藥：轉成起手草稿 → 倒數（技能／物品）→ 填普通品質的物品 ID、剩餘秒數與 HQ。
-        // 起手內減傷：以實際技能 ID 加一筆 OffGcd，自身減傷用 Self。
-        // 副本減傷或其他時間軸技能：在「時間軸編輯器」選王的錨點及區間，再新增行為組，
-        // 設定區間內的偏移，選「加入技能佇列」或「顯示提示」。PAction 文字不接受副本錨點或物品。
-        """;
+    private uint prExampleJob;
     private string prOpenerText = "";
     private string? prOpenerError;
     private float prAssumedGcdSeconds = 2.5f;
@@ -34,19 +22,50 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.SetNextItemWidth(110);
         if (ImGui.InputFloat("匯入公冷估計（秒）", ref prAssumedGcdSeconds, 0.05f, 0.1f, "%.2f")) InvalidatePrOpener();
         ImGui.TextWrapped("插技偏移會先填入 0.70／1.40 秒；匯入後請按技能逐格調整公冷與時機。");
-        if (ImGui.Button("填入起手範例") && string.IsNullOrWhiteSpace(prOpenerText))
-        { prOpenerText = PrOpenerSample; InvalidatePrOpener(); }
-        if (ImGui.IsItemHovered() && !string.IsNullOrWhiteSpace(prOpenerText))
-            ImGui.SetTooltip("請先清空文字，再填入範例。");
+        var job = DrawTimelineSkillJob();
+        var role = XaiverRoleLab.Find(job);
+        var example = job switch { 31 => "工具起手範例", 34 => "已開明鏡起手範例", _ => "首招範例" };
+        var hasText = !string.IsNullOrWhiteSpace(prOpenerText);
+        ImGui.BeginDisabled(role.Row == 0 || hasText);
+        var fill = ImGui.Button(role.Row == 0 ? "填入起手範例" : $"填入 {UiZhTw.Label(role.Code)}{example}");
+        ImGui.EndDisabled();
+        if (fill && !hasText && role.Row != 0)
+        {
+            InvalidatePrOpener();
+            try
+            {
+                var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+                prOpenerText = JobOpenerExample(job, id =>
+                    sheet.TryGetRow(id, out var row) ? XaiverLocalActionRows.Key(row) : null);
+                prExampleJob = job;
+            }
+            catch (FormatException ex) { prOpenerError = ex.Message; }
+        }
+        if (role.Row == 0) ImGui.TextDisabled("請先在基本設定選職業，或登入並切換至戰鬥職業。");
+        else if (hasText) ImGui.TextDisabled("請先清空文字，再填入其他範例。");
+        if (prExampleJob != 0 && prExampleJob != job)
+        {
+            InvalidatePrOpener();
+            ImGui.TextWrapped("職業已切換，範例仍保留原職業。請切回原職業或清空文字後重填。");
+        }
         var height = Math.Clamp(ImGui.GetContentRegionAvail().Y * .48f, 110f, 275f);
         if (ImGui.InputTextMultiline("##XaiverPrOpenerText", ref prOpenerText, XaiverPrOpenerText.MaxChars + 1,
             new Vector2(-1, height)))
+        {
             InvalidatePrOpener();
+            if (string.IsNullOrWhiteSpace(prOpenerText)) prExampleJob = 0;
+        }
 
+        if (prExampleJob != 0 && prExampleJob != job) return;
         if (ImGui.Button("檢查起手文字"))
         {
             InvalidatePrOpener();
-            try { prOpenerPreview = XaiverPrOpenerText.Parse(prOpenerText, prAssumedGcdSeconds); }
+            try
+            {
+                var result = XaiverPrOpenerText.Parse(prOpenerText, prAssumedGcdSeconds);
+                if (prExampleJob != 0) ScopeOpenerExample(result.Draft, prExampleJob);
+                prOpenerPreview = result;
+            }
             catch (FormatException ex) { prOpenerError = ex.Message; }
         }
         if (prOpenerError is not null) ActionTimelineWindow.DrawCueText(prOpenerError);

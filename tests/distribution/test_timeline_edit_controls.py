@@ -27,6 +27,22 @@ class TimelineEditControls(unittest.TestCase):
         self.assertIn("else if (pressed) write(descriptor.Key, !on)", grid)
         self.assertIn("descriptor.ReadSaved?.Invoke(config)", grid)
 
+    def test_timeline_operator_layout_and_job_examples(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
+        opener = (PLUGIN / "XaiverTimelineEditorPanel.OpenerImport.cs").read_text()
+        wide = editor.split('BeginTable("XaiverTimelineRegionColumns"', 1)[1].split("finally", 1)[0]
+        self.assertLess(wide.index('Region("節點屬性"'), wide.index('Region("區間刻度與行為組"'))
+        territory = editor.split("private void DrawTerritoryChoices", 1)[1].split("private static string JobDisplayName", 1)[0]
+        self.assertIn("XaiverUltimateTimelines.Encounters.Select", territory)
+        self.assertNotIn("GetExcelSheet", territory)
+        self.assertIn('?? $"自訂 #{current}"', editor)
+        self.assertIn("var job = DrawTimelineSkillJob()", opener)
+        self.assertIn("if (fill && !hasText && role.Row != 0)", opener)
+        self.assertIn("JobOpenerExample(job,", opener)
+        self.assertIn("XaiverLocalActionRows.Key(row)", opener)
+        self.assertIn("prExampleJob != job) return", opener)
+        self.assertIn("ScopeOpenerExample(result.Draft, prExampleJob)", opener)
+
     def test_local_delete_popup_still_requires_confirmation(self):
         action = (PLUGIN / "ActionTimelineWindow.cs").read_text()
         popup = action.split("private void DrawRecentDeleteDialog()", 1)[1].split("private bool RunPreflight", 1)[0]
@@ -38,7 +54,17 @@ class TimelineEditControls(unittest.TestCase):
     def test_text_on_tab_and_option_surfaces_has_at_least_four_point_five_contrast(self):
         ui = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
         grid = (PLUGIN / "XaiverTimelineJobControls.cs").read_text()
-        tabs = ui.split("private static bool BeginReadableEditorTab", 1)[1].split("ImGuiCol.Text", 1)[0]
+        tabs = ui.split("internal bool BeginReadableEditorTab", 1)[1].split("private void DrawDocumentToolbar", 1)[0]
+        outer = (PLUGIN / "ActionTimelineWindow.cs").read_text()
+        self.assertIn("editor.TabAppearance = appearance", outer)
+        self.assertEqual(outer.count("editor.BeginReadableEditorTab("), 6)
+        self.assertIn("BeginReadableEditorTab(tab, requested", ui)
+        self.assertIn("var look = TabAppearance.Look", tabs)
+        self.assertEqual(tabs.count("TabSurface("), 3)
+        self.assertIn("ImGuiCol.Text, ink", tabs)
+        self.assertIn("AddRectFilled", tabs)
+        self.assertEqual(tabs.count("PushStyleColor("), 6)
+        self.assertIn("ImGui.PopStyleColor(6)", tabs)
         tile = "\n".join(line for line in grid.splitlines() if "var fill =" in line or "var hover =" in line)
 
         def linear(c):
@@ -53,8 +79,8 @@ class TimelineEditControls(unittest.TestCase):
             light, dark = sorted((luminance(rgb), luminance(fg)), reverse=True)
             self.assertGreaterEqual((light + .05) / (dark + .05), 4.5, rgb)
 
-        for rgb in re.findall(r"0x([0-9A-F]{6})u", tabs):
-            check(rgb, "FFFFFF")
+        # Tab colours are now dynamic; NativeTimelineEditor.SmokeTests exercises TabSurface.
+        self.assertNotIn("FromHex(", tabs)
         ink = re.search(r"var ink = on \? XaiverColor.FromHex\(0x([0-9A-F]{6})u\)", grid)[1]
         for line in tile.splitlines():
             on, off = re.findall(r"0x([0-9A-F]{6})u", line)

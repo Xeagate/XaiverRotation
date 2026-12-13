@@ -174,6 +174,63 @@ Throws<FormatException>(() => ReadClipboardGroup("""{"Name":"不是行為組"}""
 
 Console.WriteLine("PASS: native timeline editor Unicode I/O, no clobber/partial writes, unsigned IDs, legacy nodes and hints, playable anchors and paste-depth bounds.");
 
+// Exercise the same example generator, parser and job scoping used by the editor button.
+(uint Job, uint Starter)[] jobExamples = [
+    (19, 9), (20, 53), (21, 31), (22, 75), (23, 97), (24, 119), (25, 141),
+    (27, 163), (28, 17869), (30, 2240), (31, 2866), (32, 3617), (33, 3596), (34, 7477),
+    (35, 7503), (37, 16137), (38, 15989), (39, 24373), (40, 24283), (41, 34606), (42, 34650)
+];
+if (!jobExamples.Select(x => x.Job).Order().SequenceEqual(XaiverRoleLab.Jobs.Select(x => x.Row).Order()))
+    throw new InvalidOperationException("Editor example coverage must match the job selector.");
+foreach (var (job, starter) in jobExamples)
+{
+    var textExample = JobOpenerExample(job, XaiverPveActionIdentity.Key);
+    var parsed = XaiverPrOpenerText.Parse(textExample, 2.5);
+    ScopeOpenerExample(parsed.Draft, job);
+    var reopened = XaiverTimelineDraft.Open(parsed.Draft.ToJson());
+    if (reopened.Root["Meta"]!["JobId"]!.GetValue<uint>() != job || reopened.Root["executeOpener"]!.GetValue<bool>() ||
+        !textExample.Contains("倒數爆發藥") || !textExample.Contains("偏移 1 秒") || !textExample.Contains("自身減傷"))
+        throw new InvalidOperationException($"Invalid scope, execution or notes for job {job}");
+    var sequence = new List<uint>();
+    foreach (var action in reopened.Root["opener"]!.AsArray())
+    {
+        sequence.Add(action!["actionId"]!.GetValue<uint>());
+        foreach (var weave in action["weaves"]!.AsArray())
+            sequence.Add(weave!["actionId"]!.GetValue<uint>());
+    }
+    uint[] expected = job switch
+    {
+        31 => [16500, 16498, 25788, 36981],
+        34 => [7481, 16482, 7482, 7480, 36966, 16481, 36967, 7499, 7481, 36964, 7489, 25781,
+            16487, 25782, 7481, 7490, 7482, 7492, 36963, 7480, 36966, 36967],
+        _ => [starter]
+    };
+    if (!sequence.SequenceEqual(expected) || parsed.CountdownCount != 0)
+        throw new InvalidOperationException($"Wrong job action, order or active comment for {job}.");
+}
+Throws<FormatException>(() => JobOpenerExample(999, XaiverPveActionIdentity.Key));
+Throws<FormatException>(() => JobOpenerExample(31, id => id == 36981 ? null : XaiverPveActionIdentity.Key(id)));
+if (XaiverUltimateTimelines.Encounters.Select(e => e.Territory).Distinct().Count() != 7)
+    throw new InvalidOperationException("Expected seven distinct Ultimate selector entries.");
+Console.WriteLine("PASS: 21 scoped PvE text examples: MCH tools, SAM after Meikyo, 19 dynamic-job starters, inert notes and seven Ultimate choices.");
+
+foreach (var light in new[] { true, false })
+foreach (var r in new[] { 0, 32, 96, 128, 192, 255 })
+foreach (var g in new[] { 0, 32, 96, 128, 192, 255 })
+foreach (var b in new[] { 0, 32, 96, 128, 192, 255 })
+{
+    static double Linear8(float x)
+    {
+        var c = Math.Round(x * 255) / 255;
+        return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+    }
+    var tab = TabSurface(new System.Numerics.Vector4(r / 255f, g / 255f, b / 255f, .2f), light);
+    var luma = .2126 * Linear8(tab.X) + .7152 * Linear8(tab.Y) + .0722 * Linear8(tab.Z);
+    var ratio = light ? (luma + .05) / .05 : 1.05 / (luma + .05);
+    if (tab.W != 1 || ratio < 4.5) throw new InvalidOperationException($"Low tab contrast {ratio}.");
+}
+Console.WriteLine("PASS: 432 light and dark tab surfaces meet 4.5:1 after colour quantization.");
+
 static void Throws<T>(Action action) where T : Exception
 {
     try { action(); }

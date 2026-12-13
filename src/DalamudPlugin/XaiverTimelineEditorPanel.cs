@@ -145,13 +145,23 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (sourceFactory is null) ImGui.TextDisabled("此預設尚無實戰觀察軸。");
     }
 
-    internal static bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
+    internal XaiverAppearance TabAppearance { private get; set; } = new();
+
+    internal bool BeginReadableEditorTab(string tab, ImGuiTabItemFlags flags)
     {
-        var style = ImGui.GetStyle();
-        // Resolve every frame so existing tabs immediately follow theme changes.
-        ImGui.PushStyleColor(ImGuiCol.Tab, style.Colors[(int)ImGuiCol.FrameBg]);
-        ImGui.PushStyleColor(ImGuiCol.TabHovered, style.Colors[(int)ImGuiCol.HeaderHovered]);
-        ImGui.PushStyleColor(ImGuiCol.TabActive, style.Colors[(int)ImGuiCol.HeaderActive]);
+        var look = TabAppearance.Look;
+        var normal = ImGui.ColorConvertU32ToFloat4(look.SecondaryBackground.ToAbgr());
+        var accent = ImGui.ColorConvertU32ToFloat4(look.Accent.ToAbgr());
+        var ink = look.IsLight ? new Vector4(0, 0, 0, 1) : Vector4.One;
+        var idle = TabSurface(normal, look.IsLight);
+        var hover = TabSurface(Vector4.Lerp(normal, accent, .30f), look.IsLight);
+        var active = TabSurface(Vector4.Lerp(normal, accent, .65f), look.IsLight);
+        ImGui.PushStyleColor(ImGuiCol.Tab, idle);
+        ImGui.PushStyleColor(ImGuiCol.TabHovered, hover);
+        ImGui.PushStyleColor(ImGuiCol.TabActive, active);
+        ImGui.PushStyleColor(ImGuiCol.TabUnfocused, idle);
+        ImGui.PushStyleColor(ImGuiCol.TabUnfocusedActive, active);
+        ImGui.PushStyleColor(ImGuiCol.Text, ink);
         try
         {
             var selected = ImGui.BeginTabItem(tab, flags);
@@ -160,11 +170,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                 var min = ImGui.GetItemRectMin();
                 var max = ImGui.GetItemRectMax();
                 ImGui.GetWindowDrawList().AddRectFilled(new Vector2(min.X + 4, max.Y - 3),
-                    new Vector2(max.X - 4, max.Y - 1), ImGui.GetColorU32(ImGuiCol.CheckMark));
+                    new Vector2(max.X - 4, max.Y - 1), ImGui.GetColorU32(ImGuiCol.Text));
             }
             return selected;
         }
-        finally { ImGui.PopStyleColor(3); }
+        finally { ImGui.PopStyleColor(6); }
     }
 
     private void DrawDocumentToolbar(FileDialogManager dialogs, string? loadedSource)
@@ -1183,8 +1193,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             if (!string.IsNullOrWhiteSpace(Text(meta, "Name"))) EditText(meta, "Name", "名稱");
             else EditText(doc, "title", "名稱");
-            if (fixedJob == 0) Scope(meta);
-            else Id(meta, "TerritoryId", "區域 ID（0＝不限）", false, false);
+            if (fixedJob == 0) DrawScopeChoices(meta);
+            else DrawTerritoryChoices(meta);
         }
         else EditText(doc, "title", "名稱");
         Number(doc, "durationSeconds", "總長度（秒）", 45);
@@ -1280,6 +1290,11 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void DrawScopeChoices(JsonObject obj)
     {
         ScopeDropdown(obj, "JobId", "職業", XaiverRoleLab.Jobs.Select(x => (x.Row, JobDisplayName(x.Row, x.Code))));
+        DrawTerritoryChoices(obj);
+    }
+
+    private void DrawTerritoryChoices(JsonObject obj)
+    {
         ScopeDropdown(obj, "TerritoryId", "區域／副本",
             XaiverUltimateTimelines.Encounters.Select(x => (x.Territory, x.Name)));
     }
@@ -1306,12 +1321,6 @@ internal sealed partial class XaiverTimelineEditorPanel
                 }
         }
         finally { ImGui.EndCombo(); }
-    }
-
-    private void Scope(JsonObject obj)
-    {
-        Id(obj, "JobId", "職業 ID（0＝不限）", false, false);
-        Id(obj, "TerritoryId", "區域 ID（0＝不限）", false, false);
     }
 
     private void DrawRows(JsonArray list, string label, int capacity, Func<JsonObject> create, Action<JsonObject> draw,

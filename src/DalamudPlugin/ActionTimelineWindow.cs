@@ -50,6 +50,7 @@ internal sealed class ActionTimelineWindow : Window
         : base("Xaiver時間軸###XaiverCombatTimeline")
     {
         this.appearance = appearance;
+        editor.TabAppearance = appearance;
         this.playback = playback;
         this.rotation = rotation;
         this.configuration = configuration;
@@ -68,29 +69,29 @@ internal sealed class ActionTimelineWindow : Window
         if (!ImGui.BeginTabBar("XaiverTimelineTabs")) return;
         try
         {
-            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("時間軸規劃", ImGuiTabItemFlags.None))
+            if (editor.BeginReadableEditorTab("時間軸規劃", ImGuiTabItemFlags.None))
             {
                 try { DrawPlan(); } finally { ImGui.EndTabItem(); }
             }
-            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None))
+            if (editor.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None))
             {
                 try { DrawEditing(); } finally { ImGui.EndTabItem(); }
             }
             var editorFlags = selectInlineEditor ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("Xaiver 時間軸編輯器", editorFlags))
+            if (editor.BeginReadableEditorTab("Xaiver 時間軸編輯器", editorFlags))
             {
                 selectInlineEditor = false;
                 try { editor.Draw(dialogs, loadedSource, ApplyEditorDraft); } finally { ImGui.EndTabItem(); }
             }
-            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("起手", ImGuiTabItemFlags.None))
+            if (editor.BeginReadableEditorTab("起手", ImGuiTabItemFlags.None))
             {
                 try { DrawOpener(); } finally { ImGui.EndTabItem(); }
             }
-            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("執行對照", ImGuiTabItemFlags.None))
+            if (editor.BeginReadableEditorTab("執行對照", ImGuiTabItemFlags.None))
             {
                 try { DrawExecutionJournal(); } finally { ImGui.EndTabItem(); }
             }
-            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("進階診斷", ImGuiTabItemFlags.None))
+            if (editor.BeginReadableEditorTab("進階診斷", ImGuiTabItemFlags.None))
             {
                 try { DrawDiagnostics(); } finally { ImGui.EndTabItem(); }
             }
