@@ -83,17 +83,17 @@ public static class XaiverLimitedJobResources
         return XaiverLimitedJobPilot.Beastmaster(level, combo, comboSeconds, ready);
     }
 
-    public static uint BeastWeave(BeastState state, int level, bool safeWindow, Func<uint, bool> ready)
+    public static uint BeastWeave(BeastState state, int level, bool safeWindow, bool pairedTargetVerified, Func<uint, bool> ready)
     {
         if (!safeWindow || !Valid(state) || level is < 1 or > 50 || state.Battlehorn == 0) return 0;
-        if (level >= 8 && state.PetRow == CuSithRow && state.Heart == Affinity.None &&
+        if (level >= 8 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Heart == Affinity.None &&
             state.PlayerTp >= Spend && (level < 50 || state.PlayerTp < Cap) &&
             state.FamiliarTp >= Spend && ready(Trick)) return Trick;
         // Rally consumes Mastered Instinct; Cheer consumes Natural Instinct. Only
         // spend when it crosses the 100-point threshold with zero predicted overflow.
         if (level >= 28 && state.Mastered > 0 &&
             CrossesThreshold(state.PlayerTp, 40 + 70 * state.Mastered) && ready(Rally)) return Rally;
-        if (level >= 40 && state.PetRow == CuSithRow && state.Natural > 0 &&
+        if (level >= 40 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Natural > 0 &&
             CrossesThreshold(state.FamiliarTp, 30 + 70 * state.Natural) && ready(RallyingCheer)) return RallyingCheer;
         return 0;
     }
