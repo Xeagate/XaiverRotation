@@ -1624,8 +1624,13 @@ internal sealed class MeleeAutoRotation : IRotation
                 var reaperUseGluttony = reaperQuick.Has(XaiverMeleeQuickOption.Gluttony);
                 var reaperMaintainDesign = reaperQuick.Has(XaiverMeleeQuickOption.Dot);
                 var design = Remaining(XaiverReaperPolicy.DeathsDesign, true);
-                var designCanRefresh = reaperMaintainDesign &&
-                    (Enabled("Shadow of Death") || (area && Enabled("Whorl of Death")));
+                // This refresh serves the selected target's own mark. Other enemies
+                // meeting the pack threshold cannot stand in for that target.
+                var whorlCanRefresh = area && Enabled("Whorl of Death") &&
+                    rows.TryGetValue("Whorl of Death", out var whorlRow) &&
+                    XaiverReaperPolicy.WhorlCoversSelected(distance + Math.Max(0, target.HitboxRadius),
+                        XaiverOffensiveAoeGuard.CandidateAllowed(whorlRow));
+                var designCanRefresh = reaperMaintainDesign && (Enabled("Shadow of Death") || whorlCanRefresh);
                 var soulReaver = Remaining(XaiverReaperPolicy.SoulReaver) > 0;
                 var enshroudSeconds = Math.Max(reaper.EnshroudedTimeRemaining / 1000f, Remaining(XaiverReaperPolicy.Enshrouded));
                 var enshrouded = reaperInShroud;
@@ -1719,7 +1724,9 @@ internal sealed class MeleeAutoRotation : IRotation
 
                 if (gcd)
                 {
-                    var refresh = near && designCanRefresh ? First(Area("Whorl of Death"), Target("Shadow of Death")) : default;
+                    var refresh = near && designCanRefresh
+                        ? First(whorlCanRefresh ? Around("Whorl of Death") : default, Target("Shadow of Death"))
+                        : default;
                     if (enshrouded)
                     {
                         // A buff can appear a frame before the native gauge; don't start a non-shroud GCD.
