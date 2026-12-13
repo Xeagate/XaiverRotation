@@ -31,6 +31,8 @@ class SelectedPullWiringTests(unittest.TestCase):
         ui = (ROOT / "src/DalamudPlugin/StatusWindow.cs").read_text(encoding="utf-8")
         overlay = (ROOT / "src/DalamudPlugin/JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         self.assertNotIn("SetSelectedPull(", overlay)
+        self.assertNotIn("CanArmSelectedPull", overlay)
+        self.assertNotIn("SelectedPullArmed", overlay)
         self.assertNotIn("SelectJobAttack(", overlay)
         self.assertIn("jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions, DrawDirectCycleControls)", ui)
         self.assertEqual(1, ui.count("autoRotation.SelectJobAttack("))

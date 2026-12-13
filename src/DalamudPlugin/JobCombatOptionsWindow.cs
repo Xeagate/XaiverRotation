@@ -55,8 +55,7 @@ internal sealed class JobCombatOptionsWindow : Window
             XaiverJobCombatControls.ButtonHeightEm, em, titleWidth, controls.WidestLabel(),
             controls.FooterWidth(rotation, configuration), controls.FooterLines(rotation, configuration),
             style.WindowPadding, style.CellPadding, style.FramePadding, style.ItemSpacing.Y, style.ScrollbarSize,
-            style.WindowMinSize, ImGuiHelpers.GlobalScale, controls.FooterHeight(rotation, configuration) +
-            (rotation.CanArmSelectedPull || rotation.SelectedPullArmed ? ImGui.GetFrameHeightWithSpacing() : 0));
+            style.WindowMinSize, ImGuiHelpers.GlobalScale, controls.FooterHeight(rotation, configuration));
         // Dalamud multiplies Size and SizeConstraints by GlobalScale when applying them.
         // Resize once on open/job change; clearing Size afterwards preserves manual resizing.
         Size = fit.ShouldFit(row, minimum) ? minimum : null;
