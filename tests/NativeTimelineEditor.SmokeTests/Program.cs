@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using XaiverRotation.Engine;
 using static Xaiver.Dalamud.XaiverTimelineEditorData;
@@ -242,3 +243,26 @@ if (actLiveObserver.Observe(o4Zone) is not null || actLiveObserver.Observe(Cast(
     actLiveObserver.Observe(Cast("03", "23FB")) is not null)
     throw new InvalidOperationException("The typed ACT observer must work one raw event at a time.");
 Console.WriteLine("PASS: read-only O4S ACT Network Log replay; zone, boss, cast IDs, locales, staleness and duplicate gates.");
+
+var liveEnvelope = new XaiverActLiveSession.Events();
+var receivedAt = new DateTimeOffset(2026, 12, 13, 8, 0, 4, TimeSpan.FromHours(8));
+static byte[] ActEnvelope(string type, string line) =>
+    JsonSerializer.SerializeToUtf8Bytes(new { type, rawLine = line });
+if (liveEnvelope.Accept(ActEnvelope("ArbitraryCactbotOutput", Cast("04", "23FB")), receivedAt) ||
+    !liveEnvelope.Accept(ActEnvelope("LogLine", Cast("04", "23FB")), receivedAt) ||
+    liveEnvelope.Snapshot.Hint is not null ||
+    !liveEnvelope.Accept("""{"type":"ChangeZone","zoneID":698}"""u8.ToArray(), receivedAt) ||
+    !liveEnvelope.Accept(ActEnvelope("LogLine", Cast("04", "23FB")), receivedAt) ||
+    liveEnvelope.Snapshot.Hint?.CastId != 0x23FB ||
+    liveEnvelope.Snapshot.LastLogAt != receivedAt ||
+    !liveEnvelope.Accept("""{"type":"ChangeZone","zoneID":799}"""u8.ToArray(), receivedAt.AddSeconds(1)) ||
+    liveEnvelope.Snapshot.Hint is not null ||
+    !liveEnvelope.Accept(ActEnvelope("LogLine", Cast("06", "23FC")), receivedAt.AddSeconds(2)) ||
+    liveEnvelope.Snapshot.Hint is not null ||
+    !liveEnvelope.Accept("""{"type":"ChangeZone","zoneID":698}"""u8.ToArray(), receivedAt.AddSeconds(30)) ||
+    !liveEnvelope.Accept(ActEnvelope("LogLine", Cast("06", "23FC")), receivedAt.AddSeconds(30)) ||
+    liveEnvelope.Snapshot.Hint is not null ||
+    liveEnvelope.Accept(new byte[XaiverActLiveSession.MaxMessageBytes + 1], receivedAt) ||
+    liveEnvelope.Accept("""{"type":"ChangeZone","zoneID":"698"}"""u8.ToArray(), receivedAt))
+    throw new InvalidOperationException("The live OverlayPlugin envelope must reject stale actions, unsupported messages and bad zone/payload inputs.");
+Console.WriteLine("PASS: ACT live subscriber contract (cached zone, rawLine, pinning, stale events, latest-hint-only).");

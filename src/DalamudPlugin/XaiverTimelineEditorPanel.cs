@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "預設時間軸", "絕對錨點校準", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActReplayTab, "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "預設時間軸", "絕對錨點校準", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -353,7 +353,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (tab == EditorTab && XaiverUcobDefenseEditor.Handles(draft)) { DrawUcobDefenseEditor(); return; }
         if (tab == "預設時間軸") { DrawUltimateLibrary(); return; }
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
-        if (tab == ActReplayTab) { DrawActReplay(); return; }
+        if (tab == ActLiveTab) { DrawActLive(); return; }
         if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }
         if (tab == "自訂起手")
         {

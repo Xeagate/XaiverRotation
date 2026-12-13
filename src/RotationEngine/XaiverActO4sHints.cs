@@ -52,8 +52,16 @@ public sealed class XaiverActO4sHints
         return new(hints.AsReadOnly(), matched, ignored);
     }
 
+    public void ObserveZone(uint zone, DateTimeOffset at)
+    {
+        if (zone == 0 || zone == currentZone || (zoneChangedAt is { } previous && at < previous)) return;
+        currentZone = zone;
+        zoneChangedAt = at;
+        lastHints.Clear();
+    }
+
     /// <summary>A hint requires a preceding valid territory record from the same source session.</summary>
-    public Hint? Observe(string line)
+    public Hint? Observe(string line, DateTimeOffset? receivedAt = null)
     {
         if (line.Length > MaxLogLine || !(line.StartsWith("01|", StringComparison.Ordinal) ||
             line.StartsWith("20|", StringComparison.Ordinal))) return null;
@@ -61,16 +69,16 @@ public sealed class XaiverActO4sHints
         if (f.Length < 4 || !DateTimeOffset.TryParseExact(f[1], ActDates, CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var at)) return null;
 
+        if (receivedAt is { } now && (now - at > TimeSpan.FromSeconds(8) || at - now > TimeSpan.FromSeconds(2)))
+            return null;
+
         // Date comparison uses the instant (logs may include an offset). A delayed zone record
         // cannot re-open a prior territory after a later known transition.
         if (zoneChangedAt is { } zoneTime && at < zoneTime) return null;
         if (f[0] == "01")
         {
             if (f.Length is not (4 or 5) || !TryHex(f[2], out var zone) || zone == 0) return null;
-            if (zone == currentZone) return null;
-            currentZone = zone;
-            zoneChangedAt = at;
-            lastHints.Clear();
+            ObserveZone(zone, at);
             return null;
         }
 
@@ -102,5 +110,5 @@ public sealed class XaiverActO4sHints
 
     // Exact aliases from the pinned O4S trigger set's timeline replacements; never match Neo.
     private static bool IsExdeath(string name)
-        => name is "Exdeath" or "エクスデス" or "艾克斯迪司" or "엑스데스";
+        => name is "Exdeath" or "エクスデス" or "艾克斯迪司" or "\uC5D1\uC2A4\uB370\uC2A4";
 }

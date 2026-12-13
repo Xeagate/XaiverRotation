@@ -1,0 +1,138 @@
+using System.Net.Http;
+using System.Net.WebSockets;
+using System.Text.Json;
+
+namespace XaiverRotation.Engine;
+
+/// <summary>Read-only client for the upstream OverlayPlugin modern WebSocket, fixed to loopback.</summary>
+public sealed class XaiverActLiveSession : IDisposable
+{
+    public const string Endpoint = "ws://127.0.0.1:10501/ws";
+    public const int MaxMessageBytes = 8192;
+    private static readonly byte[] Subscribe = """{"call":"subscribe","events":["ChangeZone","LogLine"]}"""u8.ToArray();
+    private static readonly TimeSpan StaleInterval = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan HintDuration = TimeSpan.FromSeconds(6);
+    private readonly CancellationTokenSource stop = new();
+    private readonly Task worker;
+    private Snapshot state = new(LinkState.Connecting, false, null, null);
+    private bool disposed;
+
+    public enum LinkState { Connecting, WaitingForLiveLog, Receiving, Stale, Disconnected }
+    public sealed record Snapshot(LinkState Link, bool HasZone, DateTimeOffset? LastLogAt, XaiverActO4sHints.Hint? Hint, DateTimeOffset? ConnectedAt = null);
+
+    public XaiverActLiveSession()
+    {
+        var token = stop.Token;
+        worker = Task.Run(() => Run(token), CancellationToken.None);
+    }
+
+    public Snapshot Current(DateTimeOffset now)
+    {
+        var latest = Volatile.Read(ref state);
+        if (latest.Link is LinkState.Receiving or LinkState.WaitingForLiveLog &&
+            (latest.LastLogAt ?? latest.ConnectedAt) is { } activity && now - activity > StaleInterval)
+            return latest with { Link = LinkState.Stale, Hint = null };
+        if (latest.Hint is { } hint && now - hint.At > HintDuration)
+            return latest with { Hint = null };
+        return latest;
+    }
+
+    private void Publish(Snapshot next) => Volatile.Write(ref state, next);
+
+    private async Task Run(CancellationToken stopToken)
+    {
+        try
+        {
+            using var http = new HttpMessageInvoker(new SocketsHttpHandler
+            {
+                UseProxy = false,
+                AllowAutoRedirect = false,
+            });
+            using var socket = new ClientWebSocket();
+            using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(stopToken))
+            {
+                connectTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                await socket.ConnectAsync(new Uri(Endpoint), http, connectTimeout.Token).ConfigureAwait(false);
+                await socket.SendAsync(new ReadOnlyMemory<byte>(Subscribe), WebSocketMessageType.Text,
+                    endOfMessage: true, connectTimeout.Token).ConfigureAwait(false);
+            }
+            var observer = new Events(DateTimeOffset.UtcNow);
+            Publish(observer.Snapshot);
+            var buffer = new byte[MaxMessageBytes];
+            while (!stopToken.IsCancellationRequested)
+            {
+                var length = 0;
+                ValueWebSocketReceiveResult frame;
+                do
+                {
+                    frame = await socket.ReceiveAsync(buffer.AsMemory(length), stopToken).ConfigureAwait(false);
+                    if (frame.MessageType != WebSocketMessageType.Text) return;
+                    length += frame.Count;
+                    if (length == MaxMessageBytes && !frame.EndOfMessage) return;
+                }
+                while (!frame.EndOfMessage);
+                if (observer.Accept(buffer.AsMemory(0, length), DateTimeOffset.UtcNow))
+                    Publish(observer.Snapshot);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (WebSocketException) { }
+        catch (HttpRequestException) { }
+        catch (IOException) { }
+        finally { Publish(new(LinkState.Disconnected, false, null, null)); }
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        stop.Cancel();
+        _ = worker.ContinueWith(_ => stop.Dispose(), CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    // Pure event-envelope entry point shared by live transport and offline verification.
+    public sealed class Events(DateTimeOffset? connectedAt = null)
+    {
+        private readonly XaiverActO4sHints observer = new();
+        private uint territory;
+        public Snapshot Snapshot { get; private set; } = new(LinkState.WaitingForLiveLog, false, null, null, connectedAt);
+
+        public bool Accept(ReadOnlyMemory<byte> message, DateTimeOffset receivedAt)
+        {
+            if (message.Length is 0 or > MaxMessageBytes) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(message, new JsonDocumentOptions { MaxDepth = 8 });
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type)
+                    || type.ValueKind != JsonValueKind.String) return false;
+                switch (type.GetString())
+                {
+                    case "ChangeZone":
+                        if (!root.TryGetProperty("zoneID", out var id) || id.ValueKind != JsonValueKind.Number ||
+                            !id.TryGetUInt32(out var z) || z == 0) return false;
+                        if (territory != z)
+                        {
+                            territory = z;
+                            observer.ObserveZone(z, receivedAt);
+                            Snapshot = Snapshot with { HasZone = true, Hint = null };
+                        }
+                        return true;
+                    case "LogLine":
+                        if (!root.TryGetProperty("rawLine", out var raw) || raw.ValueKind != JsonValueKind.String
+                            || raw.GetString() is not { Length: > 0 } line) return false;
+                        // ChangeZone is subscribed first; never re-open a zone using a delayed embed of line 01.
+                        var hint = line.StartsWith("20|", StringComparison.Ordinal) ? observer.Observe(line, receivedAt) : null;
+                        Snapshot = Snapshot with
+                        {
+                            Link = LinkState.Receiving, LastLogAt = receivedAt, Hint = hint ?? Snapshot.Hint,
+                        };
+                        return true;
+                    default: return false;
+                }
+            }
+            catch (JsonException) { return false; }
+        }
+    }
+}
