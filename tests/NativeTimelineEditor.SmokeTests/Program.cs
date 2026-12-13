@@ -26,19 +26,19 @@ if (sourceCatalog.Count != 433 || sourceCatalog.Count(x => x.HasTimeline) != 312
     sourceCatalog.Count(x => x.HasTriggers) != 431 ||
     sourceCatalog.Select(x => x.Key).Distinct(StringComparer.Ordinal).Count() != sourceCatalog.Count)
     throw new InvalidOperationException("Pinned Cactbot catalog must retain TXT-only and TS-only sources without duplicating pairs.");
-foreach (var (key, file, imported, skipped, firstMs) in new[]
+foreach (var (sourceKey, file, imported, skipped, firstMs) in new[]
 {
     ("04-sb/raid/o4s", "o4s.txt", 40, 151, 17300),
     ("07-dt/ultimate/dancing_mad", "dancing_mad.txt", 133, 294, 37400),
 })
 {
     var path = Path.Combine(AppContext.BaseDirectory, "CactbotFixtures", file);
-    var result = XaiverStaticTimelineImport.ParseCactbot(File.ReadAllText(path), key);
+    var result = XaiverStaticTimelineImport.ParseCactbot(File.ReadAllText(path), sourceKey);
     var reopened = XaiverTimelineDraft.Open(result.Draft.ToJson());
     var metadata = reopened.Root["xaiverCactbotSource"]!;
     var plan = reopened.Validate();
     if (result.Imported != imported || result.Skipped != skipped || plan.ExecutesOpener ||
-        metadata["sourceKey"]?.GetValue<string>() != key ||
+        metadata["sourceKey"]?.GetValue<string>() != sourceKey ||
         metadata["revision"]?.GetValue<string>() != XaiverCactbotCatalog.Revision ||
         metadata["importedRows"]?.GetValue<int>() != imported ||
         !plan.Evaluate(firstMs, []).Any(x => x.At == firstMs) ||
