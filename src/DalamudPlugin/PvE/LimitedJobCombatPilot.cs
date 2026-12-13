@@ -8,6 +8,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using NativeGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 using XaiverRotation.Engine;
 using static XaiverRotation.Engine.XaiverLimitedJobResources;
+using static XaiverRotation.Engine.XaiverLimitedFamiliar;
 using NativeAffinity = FFXIVClientStructs.FFXIV.Client.Game.Gauge.BeastmasterAffinity;
 
 namespace Xaiver.Dalamud;
@@ -17,17 +18,18 @@ internal sealed class LimitedJobCombatPilot
 {
     private XaiverAutoRun run;
     private long nextAttempt;
-    private bool beastWeaved;
+    private bool beastWeaved, summonEnabled, summoned;
     internal bool IsArmed => run.IsValid;
 
-    internal bool TryArm()
+    internal bool TryArm(bool summon = false)
     {
         Stop();
         if (!CanRun() || !XaiverPveTarget.TryObserve(out var current, out _, out var target) ||
             Plugin.TargetManager.Target?.GameObjectId != target?.GameObjectId ||
-            XaiverLimitedJobs.Find(current.Job) is null ||
+            XaiverLimitedJobs.Find(current.Job) is null || (summon && current.Job != XaiverLimitedJobs.BeastmasterRow) ||
             !XaiverLimitedJobPilot.AllowsTerritory(current.Territory)) return false;
         run = current;
+        summonEnabled = summon;
         return true;
     }
 
@@ -35,7 +37,7 @@ internal sealed class LimitedJobCombatPilot
     {
         run = default;
         nextAttempt = 0;
-        beastWeaved = false;
+        beastWeaved = summonEnabled = summoned = false;
     }
 
     private static bool CanRun() => !Plugin.Transitioning && !Plugin.ViewingCutscene && !Plugin.IsTraining &&
@@ -59,7 +61,8 @@ internal sealed class LimitedJobCombatPilot
             (actor.StatusFlags & StatusFlags.IsCasting) != 0) return;
 
         var actions = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-        static bool IsSelf(uint row) => row is Bristle or Rally or RallyingCheer;
+        static bool IsSummon(uint row) => row is FirstBattlehorn or SecondBattlehorn or ThirdBattlehorn;
+        static bool IsSelf(uint row) => IsSummon(row) || row is Bristle or Rally or RallyingCheer;
         bool Ready(uint row)
         {
             if (!actions.TryGetRow(row, out var action) || action.ClassJob.RowId != current.Job ||
@@ -126,16 +129,30 @@ internal sealed class LimitedJobCombatPilot
                 gauge.NaturalInstinct, gauge.MasteredInstinct, observed);
             if (!Valid(state)) return;
 
-            // Guard the Cu Sith trick itself and its pet-side action (XBMPet row 1).
-            if (pet == CuSithRow && (!actions.TryGetRow(45187, out var petAction) ||
-                petAction.IsPvP || !petAction.CanTargetHostile || petAction.EffectRange != 0)) return;
+            bool VerifiedPet(int configured)
+            {
+                var petRow = SingleTargetTrickRow(configured);
+                return petRow != 0 && actions.TryGetRow(petRow, out var petAction) &&
+                    !petAction.IsPvP && petAction.CanTargetHostile && petAction.EffectRange == 0 && petAction.CastType == 1;
+            }
+
+            var buddyEntry = Plugin.BuddyList.PetBuddy;
+            var ownedPet = buddyEntry?.GameObject as IBattleNpc;
+            var canCommand = VerifiedPet(pet) && ownedPet is { CurrentHp: > 0 } &&
+                ownedPet.OwnerId == actor.EntityId && ownedPet.SubKind == (byte)BattleNpcSubKind.Pet &&
+                ownedPet.TargetObjectId == run.Target && ownedPet.Address != nint.Zero &&
+                ActionManager.GetActionInRangeOrLoS(SingleTargetTrickRow(pet),
+                    (NativeGameObject*)ownedPet.Address, (NativeGameObject*)target.Address) == 0;
             var gcdActive = manager->IsRecastTimerActive(ActionType.Action, XaiverLimitedJobPilot.SmashAxe);
             if (!gcdActive) beastWeaved = false;
             var left = gcdActive
                 ? manager->GetRecastTime(ActionType.Action, XaiverLimitedJobPilot.SmashAxe) -
                   manager->GetRecastTimeElapsed(ActionType.Action, XaiverLimitedJobPilot.SmashAxe)
                 : 0f;
-            choice = BeastWeave(state, actor.Level, !beastWeaved && float.IsFinite(left) && left >= 0.9f, Ready);
+            var weave = !beastWeaved && float.IsFinite(left) && left >= 0.9f;
+            choice = Summon(pets, actor.Level, horn, buddyEntry is not null, summonEnabled, summoned, weave,
+                VerifiedPet, Ready);
+            if (choice == 0) choice = BeastWeave(state, actor.Level, weave, canCommand, Ready);
             isWeave = choice != 0;
             if (!isWeave)
                 choice = BeastGcd(state, actor.Level, manager->Combo.Action, manager->Combo.Timer, Ready);
@@ -149,6 +166,7 @@ internal sealed class LimitedJobCombatPilot
         if (Plugin.TrainingBlocksSubmission(choice, name, recipient)) return;
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, choice, recipient), choice)) return;
         if (isWeave) beastWeaved = true;
+        if (IsSummon(choice)) summoned = true;
         nextAttempt = now + 250;
         Plugin.Trace.Accepted(choice, name, now);
     }
