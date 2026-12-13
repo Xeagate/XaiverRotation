@@ -1,23 +1,34 @@
 namespace XaiverRotation.Engine;
 
-/// <summary>Explicit one-pull permission. It never survives a fight or a switch to practice.</summary>
+/// <summary>Per-encounter delivery latch. The user's per-job preference lives in Configuration.</summary>
 public struct XaiverSelectedPull
 {
-    public bool Armed { get; private set; }
+    private ulong pendingActor;
+    private uint pendingTerritory;
+    public bool AwaitingCombat => pendingActor != 0;
 
-    public void Arm() => Armed = true;
-    public void Cancel() => Armed = false;
-    public void Observe(bool inCombat, bool alive, bool teaching)
+    public bool CanAttempt(bool configured, bool enabled, bool inCombat, bool alive, bool teaching) =>
+        configured && enabled && !inCombat && alive && !teaching && !AwaitingCombat;
+
+    public void MarkSubmitted(ulong actor, uint territory)
     {
-        if (inCombat || !alive || teaching) Cancel();
+        pendingActor = actor;
+        pendingTerritory = territory;
+    }
+
+    public void ObserveContext(ulong actor, uint territory, bool inCombat)
+    {
+        if (!AwaitingCombat || actor == 0 || territory == 0) return;
+        // No timeout: target changes, mode changes and transient failures must not duplicate an accepted opener.
+        if (inCombat || actor != pendingActor || territory != pendingTerritory) this = default;
     }
 }
 
-/// <summary>Only explicit job workspace clicks reach this path. Normal mode changes remain passive.</summary>
+/// <summary>Changing modes never modifies the independent per-job pull preference.</summary>
 public static class XaiverJobAttackSelection
 {
     public static void Apply(XaiverFloatingMode requested, uint job, uint currentJob,
-        System.Action<bool> start, System.Action stop, System.Func<bool> canArm, System.Action<bool> setPull)
+        System.Action<bool> start, System.Action stop)
     {
         if (requested == XaiverFloatingMode.Off)
         {
@@ -27,6 +38,5 @@ public static class XaiverJobAttackSelection
         if (job == 0 || job != currentJob || requested is not (XaiverFloatingMode.Auto or XaiverFloatingMode.Manual))
             return;
         start(requested == XaiverFloatingMode.Auto);
-        setPull(canArm());
     }
 }

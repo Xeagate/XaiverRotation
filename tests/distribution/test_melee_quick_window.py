@@ -9,7 +9,8 @@ class MeleeQuickWindow(unittest.TestCase):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         adapter = (ROOT / "PvE/MeleeAutoRotation.cs").read_text(encoding="utf-8")
         shared = ui.split("else if (row == Ninja)", 1)[1].split("void Add(string label", 1)[0]
-        self.assertEqual(shared.count('Add("AOE", DrawArea)'), 3)
+        self.assertEqual(ui.count('Add("單體／群體", DrawArea)'), 1)
+        self.assertNotIn('DrawArea', shared)
         self.assertNotIn('Add("真北", DrawTrueNorth)', ui)
         melee_shared = ui.split('if (XaiverRoleLab.Find(row).Role == "Melee")', 1)[1].split("void Add(string label", 1)[0]
         self.assertIn('AddPosition();', melee_shared)
@@ -117,7 +118,7 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn("action.Required", hint)
         self.assertIn("UiZhTw.Label(action.Skill)", hint)
         monk = ui.split("else if (row == Monk)", 1)[1].split("void Add(string label", 1)[0]
-        self.assertNotIn('Add("AOE", DrawArea)', monk)
+        self.assertNotIn('DrawArea', monk)
         self.assertLess(monk.index("XaiverMeleeQuickOption.No60"), monk.index("XaiverMeleeQuickOption.FormShift"))
         self.assertLess(monk.index("XaiverMeleeQuickOption.FormShift"), monk.index("XaiverMeleeQuickOption.NoBalance"))
         self.assertIn("DisplayPositionalFallback.Read(row, runtime.SelectedEncounterTarget", hint)

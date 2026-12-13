@@ -19,6 +19,19 @@ public sealed class Configuration : IPluginConfiguration
     public Dictionary<uint, HashSet<uint>> DisabledSkillsByJob { get; set; } = new();
 
     public HashSet<uint> DisabledRotationJobs { get; set; } = new();
+    // Missing in older profiles: never infer a pull preference from a targeting mode.
+    public HashSet<uint> SelectedPullJobs { get; set; } = new();
+    internal bool SelectedPullFor(uint job) => job != 0 && SelectedPullJobs?.Contains(job) == true;
+
+    internal void SetSelectedPullFor(uint job, bool enabled)
+    {
+        if (job == 0 || SelectedPullFor(job) == enabled) return;
+        SelectedPullJobs ??= new();
+        if (enabled) SelectedPullJobs.Add(job);
+        else SelectedPullJobs.Remove(job);
+        Save();
+    }
+
     public Dictionary<uint, bool> AreaModeByJob { get; set; } = new();
     internal bool RotationEnabledFor(uint job) => job != 0 && DisabledRotationJobs?.Contains(job) != true;
 

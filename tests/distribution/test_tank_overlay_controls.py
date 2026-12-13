@@ -37,14 +37,15 @@ class TankOverlayControlsTests(unittest.TestCase):
             for group in bindings:
                 for row in group:
                     self.assertIn(f'"{names[row]}"', TANK)
-            self.assertIn('Add("AOE", DrawArea)', branch)
-        self.assertIn('DrawArea("單體", single: true)', job_controls("DarkKnight"))
+            self.assertNotIn("DrawArea", branch)
+        self.assertEqual(OVERLAY.count('Add("單體／群體", DrawArea);'), 1)
+        self.assertIn('area ? "群體" : "單體"', OVERLAY)
 
     def test_paladin_overlay_exact_three_column_order_and_per_tank_toggle(self):
         section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1].split("else if (row == Warrior)", 1)[0]
         labels = re.findall(r'Add(?:Option|Skills|Paladin)?\((?:[^,\n"]+, )?"([^"\n]+)"', section)
-        self.assertEqual(["120爆發", "打斷", "內丹", "60對齊", "戰逃反應", "絕對統治",
-                          "遠離投盾", "遠離聖靈", "AOE"], labels)
+        self.assertEqual(["120爆發", "打斷", "內丹", "單體／群體", "60對齊", "戰逃反應", "絕對統治",
+                          "遠離投盾", "遠離聖靈"], labels)
         self.assertIn("SupportsSixtySecondAlignment(row)", section)
         self.assertIn('DrawButton($"tank60-{row}", "60對齊", shown, !pvp && !controlled, help, controlled)', OVERLAY)
         self.assertIn('var shown = Plugin.TankAlign60For(row);', OVERLAY)
@@ -66,12 +67,12 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn("gcd && Own(WarriorRuinationReadyStatus)", TANK)
         self.assertNotIn('Ready("Primal Rend", singleTarget)', TANK)
         self.assertIn("XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level)", TANK)
-        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !single && !area)", OVERLAY)
+        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !area)", OVERLAY)
 
 
     def test_gunbreaker_switches_control_live_ready_policy(self):
         branch = job_controls("Gunbreaker")
-        for label in ("停手", "無情", "血壤", "單體", "AOE", "先打血壤連", "延後血壤", "傾瀉資源", "遠離閃雷彈"):
+        for label in ("停手", "無情", "血壤", "先打血壤連", "延後血壤", "傾瀉資源", "遠離閃雷彈"):
             self.assertIn(f'"{label}"', branch)
         for id in (16138, 16164, 16143):
             self.assertRegex(branch, rf'AddSkills\([^\n]+, {id}\)')

@@ -41,10 +41,10 @@ class JobCombatWindow(unittest.TestCase):
         self.assertNotIn("目前職業：", window)
         self.assertIn('AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹",', window)
         self.assertNotIn('AddOption(XaiverJobCombatOption.AllowSelfProtection, "自保",', window)
-        for label in ("先打飛鋸", "機器人", "快速爆發", "槍管加熱", "傾瀉資源", "野火", "超荷", "整備", "AOE"):
+        for label in ("先打飛鋸", "機器人", "快速爆發", "槍管加熱", "傾瀉資源", "野火", "超荷", "整備", "單體／群體"):
             self.assertIn(f'"{label}"', window)
         self.assertIn("XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob", window)
-        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !single && !area)", window)
+        self.assertIn("rotation.TrySetAreaPreference(configuration, row, !area)", window)
         for operation in ("UseAction", "ActionManager", "StartRotation", "FloatingControlVisible"):
             self.assertNotIn(operation, window)
 
@@ -57,7 +57,8 @@ class JobCombatWindow(unittest.TestCase):
                       "明鏡止水", "傾瀉資源", "殘心", "AI身位", "奧義斬浪", "強制墊刀",
                       "照破", "震天", "燕飛", "AOE疾閃"):
             self.assertIn(f'"{label}"', samurai)
-        self.assertIn('Add("AOE", DrawArea);', samurai)
+        self.assertEqual(window.count('Add("單體／群體", DrawArea);'), 1)
+        self.assertNotIn('DrawArea', samurai.split("void Add(string label", 1)[0])
         self.assertIn("font.Push();", window)
         self.assertIn("pushedFont?.Pop();", window)
         self.assertIn("CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale)", plugin)

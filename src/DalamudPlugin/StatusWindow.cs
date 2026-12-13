@@ -221,7 +221,7 @@ internal sealed partial class StatusWindow : Window
         var job = jobDefaults.SelectedJob;
         var current = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         var reason = CombatAutoRotation.StartBlockedReason();
-        ImGui.TextWrapped("點自動或手動即啟動循環。戰前只對已選敵人開怪一次，倒數時等待；進戰後自動會選敵，手動由你選敵。");
+        ImGui.TextWrapped("自動／手動只啟動循環，預設等你先開怪。進戰後，自動會選敵，手動由你選敵。");
         if (job != current) ImGui.TextDisabled("請切換到這個職業再啟動。");
         if (ImGui.BeginTable("##DirectMacroControls", 3, ImGuiTableFlags.SizingStretchSame))
         {
@@ -245,8 +245,16 @@ internal sealed partial class StatusWindow : Window
             }
             finally { ImGui.EndDisabled(); }
         }
-        if (autoRotation.SelectedPullArmed) ImGui.TextUnformatted("已允許下一次主動開怪。");
-        else if (Plugin.IsTraining) ImGui.TextDisabled("練習模式只提示，不會出手。");
+        var activePull = configuration.SelectedPullFor(job);
+        ImGui.BeginDisabled(job == 0 || (job != current && !activePull));
+        try
+        {
+            if (ImGui.Checkbox("主動開怪", ref activePull))
+                configuration.SetSelectedPullFor(job, activePull);
+        }
+        finally { ImGui.EndDisabled(); }
+        ImGui.TextWrapped("依職業記住設定。勾選且循環啟動時，每場只對你已選的敵人開怪，倒數時等待。取消勾選不會關閉循環。");
+        if (Plugin.IsTraining) ImGui.TextDisabled("練習模式只提示，不會出手。");
         ImGui.TextWrapped(autoRotation.IsEnabled ? autoRotation.Status :
             reason ?? "環境條件已通過，請選擇自動或手動。");
         if (!autoRotation.IsEnabled && autoRotation.Status != "關閉" && autoRotation.Status != reason)

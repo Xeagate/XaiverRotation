@@ -55,8 +55,7 @@ internal sealed class JobCombatOptionsWindow : Window
             XaiverJobCombatControls.ButtonHeightEm, em, titleWidth, controls.WidestLabel(),
             controls.FooterWidth(rotation, configuration), controls.FooterLines(rotation, configuration),
             style.WindowPadding, style.CellPadding, style.FramePadding, style.ItemSpacing.Y, style.ScrollbarSize,
-            style.WindowMinSize, ImGuiHelpers.GlobalScale, controls.FooterHeight(rotation, configuration) +
-            (rotation.CanArmSelectedPull || rotation.SelectedPullArmed ? ImGui.GetFrameHeightWithSpacing() : 0));
+            style.WindowMinSize, ImGuiHelpers.GlobalScale, controls.FooterHeight(rotation, configuration));
         // Dalamud multiplies Size and SizeConstraints by GlobalScale when applying them.
         // Resize once on open/job change; clearing Size afterwards preserves manual resizing.
         Size = fit.ShouldFit(row, minimum) ? minimum : null;
@@ -271,6 +270,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
             : "對目前正在讀條且可打斷的敵人使用職業打斷技能。");
         AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
+        // Every supported PvE job gets one switch; the existing saved preference is per job.
+        if (XaiverRoleLab.Find(row).Row != 0)
+            Add("單體／群體", DrawArea);
         if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
         {
             Add("60對齊", DrawTankAlignment60);
@@ -282,7 +284,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("絕對統治", "允許安魂祈禱／絕對統治；停用時也不會自動送出由這一技能家族接續的榮耀之劍。", 7383, 36921);
             AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "投盾作為遠距離備援，啟用時關閉「遠離聖靈」。仍須是已交戰且在範圍內的目標。");
             AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "聖靈作為遠距離備援，啟用時關閉「遠離投盾」。不影響正常循環的聖靈；需詠唱時須站定。");
-            Add("AOE", DrawArea);
         }
         else if (row == Warrior)
         {
@@ -292,14 +293,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("裂石飛環", "允許循環使用裂石飛環，不停用低等級的原初之魂或獨立的狂魂。", 3549);
             AddSkills("解放", "允許狂暴／原初的解放；停用時也不自動送出由此技能家族接續的原初的怒震。", 38, 7389);
             AddSkills("戰嚎", "允許在既有資源、充能與插技條件下使用戰嚎。", 52);
-            Add("AOE", DrawArea);
         }
         else if (row == DarkKnight)
         {
             AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
             AddSkills("血濺", "允許血濺及其已就緒的單體變招。", 7392);
             AddSkills("吸血深淵", "允許在既有群體及插技條件下使用吸血深淵。", 3641);
-            Add("單體", () => DrawArea("單體", single: true));
             AddSkills("寂滅", "允許寂滅及其已就緒的群體變招；不會略過目標數限制。", 7391);
             AddSkills("掠影示現", "允許在既有爆發與插技條件下使用掠影示現。", 16472);
             AddSkills("掠影的蔑視", "允許使用已取得觸發的掠影的蔑視。", 36932);
@@ -310,15 +309,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("精雕怒斬", "允許循環在近身時使用精雕怒斬。", 3643);
             AddSkills("腐穢大地", "允許循環鋪設腐穢大地，不影響已存在的地面效果。", 3639);
             AddSkills("腐穢黑暗", "允許在既有腐穢大地與插技條件下使用腐穢黑暗。", 25755);
-            Add("AOE", DrawArea);
         }
         else if (row == Gunbreaker)
         {
             Add("停手", DrawGunbreakerStop);
             AddSkills("無情", "允許循環使用無情，仍保留彈藥及插技條件。", 16138);
             AddSkills("血壤", "允許循環使用血壤。停用不會取消已取得的崛起之心。", 16164);
-            Add("單體", () => DrawArea("單體", single: true));
-            Add("AOE", DrawArea);
             AddGunbreaker(XaiverGunbreakerQuickOption.PreferReign, "先打血壤連",
                 "崛起之心已就緒時，在爆發窗優先開啟血壤連段；不打斷已開始的連段，也不蓋掉快過期的技能。");
             AddGunbreaker(XaiverGunbreakerQuickOption.DelayBloodfest, "延後血壤",
@@ -342,7 +338,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("野火", "允許循環使用野火；仍受 120 爆發和技能條件限制。", 2878);
             AddSkills("超荷", "允許循環使用超荷；保留武器技冷卻與插技檢查。", 17209);
             AddSkills("整備", "允許循環使用整備。", 2876);
-            Add("AOE", DrawArea);
         }
         else if (row == Bard)
         {
@@ -350,7 +345,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddBard(XaiverBardQuickOption.AutoMinne, "大地神", "隊伍中附近有存活成員血量不高於 50% 時，允許使用大地神的抒情戀歌。");
             AddBard(XaiverBardQuickOption.AlignMinuet, "對齊旅神", "旅神將轉好時短暫等待以維持既有歌軸。");
             AddBard(XaiverBardQuickOption.AutoPaean, "自動驅散", "只針對遊戲已標示可驅散的自身或隊友狀態。");
-            Add("啟用多目標", () => DrawArea("啟用多目標"));
             AddSkills("側風誘導箭", "允許使用側風誘導箭。", 3562);
             AddSkills("絕峰箭", "允許使用絕峰箭及爆破箭。", 16496, 25784);
             AddSkills("唱歌", "允許三首歌曲；關閉不會中斷已在播放的歌曲。", 3559, 114, 116);
@@ -388,7 +382,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSummoner(XaiverSummonerQuickOption.NoCrimsonGapCloser, "禁用突進", "不要主動使用深紅旋風突進，不會修改遊戲原生位移。");
             AddSummoner(XaiverSummonerQuickOption.SpendResources, "傾瀉資源", "提高可用資源的消耗優先度。");
             AddSummoner(XaiverSummonerQuickOption.CrimsonCyclone, "深紅旋風", "允許原生深紅旋風突進，仍受合法目標、距離及禁止位移設定限制。");
-            Add("AOE", DrawArea);
         }
         else if (row == RedMage)
         {
@@ -399,7 +392,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddRedMage(XaiverRedMageQuickOption.NoAcceleration, "促進", "允許使用促進。", invert: true);
             AddRedMage(XaiverRedMageQuickOption.SpendResources, "傾瀉資源", "資源足夠時提高魔法劍連段的優先度。");
             AddRedMage(XaiverRedMageQuickOption.Corps, "短兵相接", "允許原生突進；仍受冷卻、距離及安全插技限制。");
-            Add("AOE", DrawArea);
         }
         else if (row == Pictomancer)
         {
@@ -421,7 +413,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddPct(XaiverPictomancerQuickOption.SpendResources, "傾瀉資源", "偏好消耗可用資源。");
             AddPct(XaiverPictomancerQuickOption.SpendPalette, "傾瀉減色", "提高使用減色的優先度。");
             AddPct(XaiverPictomancerQuickOption.SpendPaint, "傾瀉彩繪", "提高消耗可用顏料的優先度。");
-            Add("AOE", DrawArea);
         }
         else if (row == Viper)
         {
@@ -432,7 +423,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddViper(XaiverViperQuickOption.NoReawaken, "祖靈降臨", "允許開始祖靈降臨。", invert: true);
             AddViper(XaiverViperQuickOption.NoIre, "蛇靈氣", "允許使用蛇靈氣，仍避免資源溢出。", invert: true);
             AddViper(XaiverViperQuickOption.NoVice, "強碎靈蛇", "允許開始強碎靈蛇的單體或群體路線。", invert: true);
-            Add("AOE", DrawArea);
         }
         else if (row == Samurai)
         {
@@ -449,7 +439,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("照破", "允許使用照破。", 16487);
             AddSkills("震天", "允許必殺劍・震天。自動施放前至少 35 劍氣，扣除 25 點後保留至少 10 點；仍優先預留殘心。", 7490);
             AddSkills("燕飛", "允許離開近戰距離時使用燕飛，仍保護待回返技能。", 7486);
-            Add("AOE", DrawArea);
             AddSamurai(XaiverSamuraiQuickOption.AoeQuickIaijutsu, "AOE疾閃", "群體模式時，若奧義不會到期且已確認兩閃，優先使用對應的群體居合。");
         }
 
@@ -464,7 +453,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.Ranged, "離遠飛刀", "近戰距離外允許飛刀補空檔，保留忍術與目標安全檢查。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提早消耗忍術與忍氣，不等待爆發才消耗。");
             AddMelee(XaiverMeleeQuickOption.Align120, "鎌鼬對齊120", "短暫保留殘影鎌鼬以對齊已知冷卻，不讓即將到期的觸發逾時。");
-            Add("AOE", DrawArea);
         }
         else if (row == Reaper)
         {
@@ -477,7 +465,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提前傾瀉可用量譜；仍保留技能安全判定。");
             AddMelee(XaiverMeleeQuickOption.ReaperFiller, "隱匿揮割", "允許隱匿揮割及對應靈魂填充技能。");
             AddMelee(XaiverMeleeQuickOption.Gluttony, "暴食", "允許主動使用暴食，不取消已變化的附體技能。");
-            Add("AOE", DrawArea);
             AddMelee(XaiverMeleeQuickOption.Dot, "死亡烙印", "維持死亡烙印易傷效果，不是持續傷害。");
         }
         else if (row == Dragoon)
@@ -495,7 +482,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.NoDash, "禁用位移", "禁止循環主動發出帶位移的跳躍動作。");
             AddMelee(XaiverMeleeQuickOption.HighJump, "高跳", "允許跳躍／高跳技能家族及相應後續。");
             AddMelee(XaiverMeleeQuickOption.Align120, "對齊爆發", "戰鬥連禱即將就緒時，短暫等待再開可對齊的爆發技能。");
-            Add("AOE", DrawArea);
         }
         else if (row == Monk)
         {
@@ -697,14 +683,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
     }
 
-    private void DrawArea() => DrawArea("AOE");
-
-    private void DrawArea(string label, bool single = false)
+    private void DrawArea()
     {
         var area = rotation.AreaPreferenceFor(configuration, row);
-        if (DrawButton(single ? "job-single" : "job-area", label, area != single, !pvp && configuration.RotationEnabledFor(row),
-                "切換目前職業的單體／群體循環。群體攻擊仍須至少三個有效目標，不會改變選敵模式或重新啟動循環。"))
-            rotation.TrySetAreaPreference(configuration, row, !single && !area);
+        if (DrawButton("job-area", area ? "群體" : "單體", area, !pvp && configuration.RotationEnabledFor(row),
+                "點一下切換單體／群體，設定依職業保存。仍依既有目標與技能條件出招，不改選敵模式，也不重新啟動循環。"))
+            rotation.TrySetAreaPreference(configuration, row, !area);
     }
 
     private void DrawSamurai(XaiverSamuraiQuickOption option, string label, string description)
