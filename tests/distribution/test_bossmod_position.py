@@ -196,7 +196,7 @@ class BossModPositionTests(unittest.TestCase):
         stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
         self.assertIn("var released = Release();", stop)
         self.assertIn("if (released) RestoreStartupFields();", stop)
-        self.assertIn("return released;", stop)
+        self.assertIn("return released && writtenMovementMode is null;", stop)
 
     def test_independent_dummy_route_preview_has_no_movement_side_effect(self):
         panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
@@ -282,8 +282,12 @@ class BossModPositionTests(unittest.TestCase):
         ui = (SRC / "JobCombatOptionsWindow.cs").read_text()
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         self.assertNotIn("使用 Xaiver Rotation 身位", panel)
-        self.assertNotIn("SetBossModPositionFor", panel)
-        self.assertIn("configuration.SetBossModPositionFor(row, !prior.Has(flag))", ui)
+        self.assertNotIn("ApplyBossModMovementSelection", panel)
+        self.assertNotIn("DrawAiMovement", panel)
+        menu = ui.split("private void DrawAiMovement", 1)[1].split("private static string MovementLabel", 1)[0]
+        self.assertIn('DrawButton("ai-movement", caption', menu)
+        self.assertIn("ImGui.OpenPopup(popup)", menu)
+        self.assertIn("Plugin.ApplyBossModMovementSelection(row, mode)", menu)
         self.assertNotIn("FollowRSRDesiredPositional", panel)
         guard = bridge.split("private string? ConfigurationBlock()", 1)[1].split("internal void Offer", 1)[0]
         self.assertLess(guard.index("!movementPrepared"), guard.index("ConflictingRsr() && !TryGiveXaiverPriority()"))
@@ -295,11 +299,14 @@ class BossModPositionTests(unittest.TestCase):
     def test_auto_movement_activation_is_positional_only_guarded_and_owned(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
         plugin = (SRC / "Plugin.cs").read_text()
-        activate = bridge.split("internal bool EnsureAutoMovement", 1)[1].split("private bool TryGuardActions", 1)[0]
-        self.assertLess(activate.index('["AIConfig", "MovementMode", "PositionalOnly"]'),
-                        activate.index("Plugin.TrySetBossModNativeMovement(true)"))
-        self.assertLess(activate.index('Read("MovementMode") != "PositionalOnly"'),
+        activate = bridge.split("internal bool EnsureAutoMovement", 1)[1].split("private bool TryScopePositionalMode", 1)[0]
+        scoped = bridge.split("private bool TryScopePositionalMode", 1)[1].split("private bool TryRestoreMovementMode", 1)[0]
+        self.assertLess(activate.index("TryScopePositionalMode(preexistingNavigation)"),
                         activate.index("TryGuardActions()"))
+        self.assertLess(scoped.index('SetScoped("MovementMode", "PositionalOnly")'),
+                        scoped.index('Read("MovementMode") == writtenMovementMode'))
+        self.assertIn('providerAlreadyNavigating || mode != "Full"', scoped)
+        self.assertNotIn("configuration.InvokeFunc", scoped)
         self.assertLess(activate.index("TryGuardActions()"), activate.index("TryGiveXaiverPriority()"))
         self.assertLess(activate.index("TryGiveXaiverPriority()"), activate.index("Plugin.TrySetBossModNativeMovement(true)"))
         self.assertIn("startedByXaiver = !preexistingNavigation", activate)
