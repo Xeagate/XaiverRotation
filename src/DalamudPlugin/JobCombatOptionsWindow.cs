@@ -273,6 +273,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         // Every supported PvE job gets one switch; the existing saved preference is per job.
         if (XaiverRoleLab.Find(row).Row != 0)
             Add("單體／群體", DrawArea);
+        if (XaiverDispelPolicy.Healer(row))
+            Add("自動驅散", DrawEsuna);
         if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
         {
             Add("60對齊", DrawTankAlignment60);
@@ -681,6 +683,18 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, shown, option),
                 enabledForJob && !pvp && !controlled, enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。", controlled))
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
+    }
+
+    private void DrawEsuna()
+    {
+        var enabled = XaiverDispelPolicy.Enabled(row, configuration.AutoEsunaJobs);
+        if (!DrawButton("esuna", "自動驅散", enabled, !pvp,
+                "各治療職分別設定，預設關閉。戰鬥中優先補血，再用復原解除自己或 30 公尺內隊友可驅散、剩餘超過 1.25 秒的狀態。")) return;
+        configuration.AutoEsunaJobs ??= new();
+        if (enabled) configuration.AutoEsunaJobs.Remove(row);
+        else configuration.AutoEsunaJobs.Add(row);
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
     }
 
     private void DrawArea()

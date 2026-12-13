@@ -62,6 +62,8 @@ public sealed class Configuration : IPluginConfiguration
     }
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
+    // Separate explicit consent per healer, never granted by a timeline or mode switch.
+    public HashSet<uint> AutoEsunaJobs { get; set; } = new();
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;
     public XaiverDancerQuickOption DancerQuickOptions { get; set; }
     public XaiverSummonerQuickOption SummonerQuickOptions { get; set; } = XaiverSummonerQuickOption.NoCrimsonGapCloser;

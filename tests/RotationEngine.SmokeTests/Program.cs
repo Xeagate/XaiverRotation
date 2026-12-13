@@ -136,6 +136,7 @@ XaiverCastSourceTests.Run();
 XaiverDiagnosticsExportTests.Run();
 XaiverTrainingHintTests.Run();
 XaiverHealerLivePolicyTests.Run();
+XaiverDispelTests.Run();
 XaiverSkillSwitchTests.Run();
 XaiverSemanticRotationTests.Run();
 foreach (var healer in new[] { "WHM", "SCH", "AST", "SGE" })
