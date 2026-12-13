@@ -29,6 +29,7 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(28, 0), 90) ||
             XaiverBatteryPlanner.ShouldFillBeforeQueen(XaiverBurstWindow.Forecast(10, 0), 100))
             throw new Exception("MCH 90/100 timing, overflow, or measured refill scenarios regressed.");
+        CheckOverheatExitPressure();
         CheckObservedQueenSchedule(safe, unsafeShort);
         CheckVariableQueenBattery();
         CheckLaterQueenRecordedTimeline();
@@ -268,6 +269,67 @@ internal static class XaiverBatteryPlannerTests
             XaiverBatteryPlanner.ForecastHorizon(sustained, 960).Known ||
             XaiverBatteryPlanner.ForecastHorizon(sustained with { NextBurstSeconds = null }, 0).Known)
             throw new Exception("Do not promise a Queen through missing generators, or plan beyond 16 minutes.");
+    }
+
+    private static void CheckOverheatExitPressure()
+    {
+        // Synthetic feed: 90 Battery, final weave, Air Anchor ready next, then
+        // enough producers to refill even under the standard Queen lead.
+        var heat = new XaiverBatteryHeat(true, 0, 3, 0, .45f, 1, false);
+        var input = new XaiverBatteryInputs(72, 2.5f, 1.25f, 1, 3, 15, true, 0, true, 0, 90, 0, heat);
+        static XaiverBatteryProducer Tool(XaiverBatteryInputs state, float status = .5f) =>
+            XaiverBatteryPlanner.OverheatExitTool(state, status);
+        if (Tool(input) != XaiverBatteryProducer.AirAnchor ||
+            Tool(input with { ChainSawReady = 1 }) != XaiverBatteryProducer.ChainSaw ||
+            Tool(input with { Battery = 100, ObservedExcavatorReady = true, ExcavatorProcSeconds = 8 }) !=
+                XaiverBatteryProducer.Excavator)
+            throw new Exception("MCH: forecast the first tool after verified Overheat expiry.");
+
+        foreach (var blocked in new[]
+        {
+            input with { NextGain = 10 }, input with { Battery = 80 }, input with { FirstGcdSeconds = .5f },
+            input with { NextBurstSeconds = 35 }, input with { NextBurstSeconds = 90 },
+            input with { FirstGcdSeconds = float.NaN }, input with { FirstGcdSeconds = 3 },
+            input with { Heat = heat with { OverheatUntil = 1.25f } },
+            input with { Heat = heat with { OverheatUntil = float.NaN } },
+            input with { Heat = heat with { RemainingShots = 0 } },
+            input with { Heat = heat with { Area = true } },
+            input with { ExcavatorProcSeconds = 1.4f, ObservedExcavatorReady = true },
+            input with { AirAnchorReady = 1.3f, DrillReady = 0 }, // later tool, not first
+            input with { AirAnchorReady = 3, ComboStep = 2 }, // Clean = +10; no spill
+            input with { ChainSawReady = null, CanBuildCombo = false }, // cannot refill
+        })
+            if (Tool(blocked) != XaiverBatteryProducer.None)
+                throw new Exception($"MCH: ineligible Overheat forecast: {blocked}.");
+        if (Tool(input, 0) != XaiverBatteryProducer.None || Tool(input, .1f) != XaiverBatteryProducer.None ||
+            Tool(input, float.NaN) != XaiverBatteryProducer.None ||
+            Tool(input with { Heat = heat with { OverheatUntil = .95f } }, 1) != XaiverBatteryProducer.None ||
+            XaiverBatteryPlanner.ExcavatorSurvivesToGcd(1.25f, 1.25f) ||
+            XaiverBatteryPlanner.ExcavatorSurvivesToGcd(.7f, 1.25f) ||
+            XaiverBatteryPlanner.ExcavatorSurvivesToGcd(float.NaN, 1.25f) ||
+            !XaiverBatteryPlanner.ExcavatorSurvivesToGcd(1.26f, 1.25f))
+            throw new Exception("MCH: status, gauge and tool must agree at the next GCD.");
+
+        var schedule = new XaiverQueenSchedule();
+        for (var i = 0; i < 4; i++) schedule.ObserveWildfire(1000 + i * 120_000, 120, i == 0);
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        var window = XaiverBurstWindow.Forecast(72, 0);
+        var blind = XaiverBatteryPlanner.Forecast(input);
+        var corrected = XaiverBatteryPlanner.Forecast(input with { NextGain = 20 });
+        var eligible = XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, window, 90, corrected);
+        if (blind.FirstOverflow != 0 || corrected.FirstOverflow != 10 || !corrected.CanRebuild ||
+            XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, window, 90, blind) || !eligible ||
+            !XaiverMachinistLivePolicy.QueenOwnsInitialWeave(
+                XaiverWeaveBudget.CanWeave(0, 1.25f, true, 0), false, eligible, false) ||
+            XaiverMachinistLivePolicy.QueenOwnsInitialWeave(
+                XaiverWeaveBudget.CanWeave(1, 1.25f, true, 0), false, eligible, false) ||
+            XaiverMachinistLivePolicy.QueenOwnsInitialWeave(true, false, eligible, true) ||
+            XaiverBatteryPlanner.ObservedQueenSpend(90, 90, false, true) || schedule.OffWindowSpends != 1)
+            throw new Exception("MCH: 90+20 exposes a legal weave, not a debit or a second weave.");
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
+        if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, window, 90, corrected))
+            throw new Exception("MCH: never create a third transition Queen.");
+        Console.WriteLine("PASS: MCH Overheat exit +20, expiry, refill, weave and Queen schedule gates.");
     }
 
     private static void CheckObservedQueenSchedule(XaiverBatteryPlan safe, XaiverBatteryPlan cannotRefill)
