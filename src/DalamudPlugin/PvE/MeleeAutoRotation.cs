@@ -999,6 +999,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     var inDragoonBurst = dragoon.LOTDTimer > 0 ||
                         Remaining(XaiverDragoonPolicy.LanceCharge) > 0 ||
                         Remaining(XaiverDragoonPolicy.BattleLitany) > 0;
+                    string? nextLifeSurgeWeaponskill = nextDragoonGcd.Name;
+                    // A predicted AoE must still meet the current three-target footprint before we spend the buff.
+                    if (nextLifeSurgeWeaponskill is ("Doom Spike" or "Sonic Thrust" or "Coerthan Torment") &&
+                        !WithCurrentFootprint(nextDragoonGcd).IsValid)
+                        nextLifeSurgeWeaponskill = null;
                     var mirage = diveSeconds > 0 ? Target("Mirage Dive") : default;
                     var starcross = starcrossSeconds > 0 ? ReadyStarcross() : default;
                     var rise = riseSeconds > 0 ? ReadyRise() : default;
@@ -1028,7 +1033,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoon60 && !powerSurgeNext && !holdEvenSetup && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(litanyLeft)
                             ? Around("Lance Charge") : default,
                         dragoon120 && !powerSurgeNext ? Around("Battle Litany") : default,
-                        XaiverDragoonPolicy.MayUseLifeSurge(nextDragoonGcd.Name, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)
+                        XaiverDragoonPolicy.MayUseLifeSurge(nextLifeSurgeWeaponskill, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)
                             ? Around("Life Surge") : default,
                         dragoon60 && !powerSurgeNext && !holdEvenSetup ? Target("Geirskogul") : default,
                         stardiver, dragonfire, nastrond, starcross, rise,
