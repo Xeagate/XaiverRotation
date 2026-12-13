@@ -13,7 +13,7 @@ namespace Xaiver.Dalamud;
 internal sealed partial class XaiverTimelineEditorPanel
 {
     private string ffLogsJson = "";
-    private string ffLogsLink = "";
+    private string ffLogsLink = "", ffLogsActionFilter = "";
     private Task<XaiverFfLogsTimelineImport.Report>? ffLogsFetch;
     private string? ffLogsError;
     private XaiverFfLogsTimelineImport.Report? ffLogsReport;
@@ -24,7 +24,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawFfLogsImport(FileDialogManager dialogs)
     {
-        ImGui.TextWrapped("貼上 FF Logs 單場戰報網址，讀取公開戰鬥紀錄；匯入後可編輯技能提示及時間。");
+        ImGui.TextWrapped("貼上 FF Logs 單場戰報網址，讀取公開戰鬥紀錄；匯入敵方讀條會建立絕對時間錨點；所選角色的技能可作為編輯底稿。");
         ImGui.BeginDisabled(ffLogsFetch is not null || jsonEdited);
         ImGui.InputText("戰報網址", ref ffLogsLink, 1024);
         if (ImGui.Button("讀取戰報網址"))
@@ -117,21 +117,43 @@ internal sealed partial class XaiverTimelineEditorPanel
             finally { ImGui.EndCombo(); }
         }
         if (actor.Id == 0) return;
+        if (ImGui.InputText("技能 ID（逗號分隔，可留空）", ref ffLogsActionFilter, 256))
+        {
+            ffLogsPreview = null;
+            ffLogsError = null;
+        }
         if (ImGui.Button("預覽技能與時間"))
         {
             ffLogsPreview = null;
             ffLogsError = null;
-            try { ffLogsPreview = XaiverFfLogsTimelineImport.CreatePreview(report, fight.Id, actor.Id); }
+            try
+            {
+                HashSet<uint>? filter = null;
+                if (!string.IsNullOrWhiteSpace(ffLogsActionFilter))
+                {
+                    filter = [];
+                    foreach (var part in ffLogsActionFilter.Split([',', '，', '、'], StringSplitOptions.TrimEntries))
+                    {
+                        if (!uint.TryParse(part, out var id) || id == 0)
+                            throw new FormatException("技能 ID 必須是正整數，以逗號分隔。");
+                        filter.Add(id);
+                    }
+                }
+                ffLogsPreview = XaiverFfLogsTimelineImport.CreatePreview(report, fight.Id, actor.Id, filter);
+            }
             catch (FormatException ex) { ffLogsError = ex.Message; }
         }
         if (ffLogsPreview is not { } preview) return;
+        ImGui.TextWrapped(preview.AnchorCount > 0
+            ? $"匯入 {preview.AnchorCount} 個敵方讀條錨點（戰報時間，非實戰同步訊號）。"
+            : "紀錄沒有可辨識的敵方讀條；保留開戰與結束錨點。");
         ImGui.TextWrapped($"{preview.Rows.Count} 筆技能提示；來源資料中有 {report.Skipped} 筆非支援事件已略過。時間以所選戰鬥起點為 0。");
         if (ImGui.BeginTable("XaiverFfLogsPreview", 3, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 155)))
         {
             try
             {
                 ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("相對時間");
+                ImGui.TableSetupColumn("開戰起算");
                 ImGui.TableSetupColumn("技能 ID");
                 ImGui.TableSetupColumn("紀錄名稱");
                 ImGui.TableHeadersRow();
@@ -149,7 +171,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!ImGui.BeginPopupModal("確認取代編輯器草稿##FfLogs", ImGuiWindowFlags.AlwaysAutoResize)) return;
         try
         {
-            ImGui.TextWrapped("這會替換目前草稿。到「時間軸編輯器」選取行為組即可調整時間或技能 ID，不會變更或啟動已載入的時間軸。");
+            ImGui.TextWrapped("這會開啟新的未存草稿。原檔不會覆寫，已載入的時間軸不會變更或啟動；可用復原回到原草稿。");
             if (ImGui.Button("確認取代"))
             {
                 Reset(preview.Draft);
