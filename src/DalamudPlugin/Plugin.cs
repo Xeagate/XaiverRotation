@@ -777,7 +777,10 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         var now = System.Environment.TickCount64;
-        actionTimeline.TickActLive(now);
+        var actLocalEntity = ClientState.IsLoggedIn && !Transitioning && !Condition[ConditionFlag.Unconscious] &&
+            System.Threading.Volatile.Read(ref dutyWipePending) == 0 && System.Threading.Volatile.Read(ref dutyCompletedPending) == 0 &&
+            ObjectTable.LocalPlayer is { CurrentHp: > 0 } actPlayer ? actPlayer.EntityId : 0u;
+        actionTimeline.TickActLive(now, actLocalEntity, ClientState.TerritoryType);
         bossModObservationAllowed = false;
         if (Configuration.TeachingHotbarEnabled) TeachingSuggestion.BeginFrame();
         try

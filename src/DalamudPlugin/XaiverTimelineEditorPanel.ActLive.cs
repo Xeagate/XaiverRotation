@@ -16,7 +16,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         actLive.SetAutoConnect(configuration.ActAutoConnectOnStartup, Environment.TickCount64);
     }
 
-    internal void TickActLive(long now) => actLive.Tick(now, DateTimeOffset.UtcNow);
+    internal void TickActLive(long now, uint entity, uint territory) => actLive.Tick(now, DateTimeOffset.UtcNow, entity, territory);
     internal void StopActLive() => actLive.Dispose();
     internal void OnActLiveWindowClosed() => actLive.OnWindowClosed();
 
@@ -39,7 +39,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.BeginDisabled(!actLive.CanConnectManually(now));
         if (ImGui.Button("連線到本機 ACT")) actLive.ConnectManually(now);
         ImGui.EndDisabled();
-        var snapshot = actLive.Current(DateTimeOffset.UtcNow);
+        var utcNow = DateTimeOffset.UtcNow;
+        var snapshot = actLive.Current(utcNow);
         if (snapshot is not null || actLive.NextAttemptAt is not null)
         {
             ImGui.SameLine();
@@ -70,5 +71,14 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         ImGui.TextUnformatted("目前只支援 O4S 艾克斯迪司的火、冰、雷三項提示。");
         if (snapshot?.Hint is { } hint) ActionTimelineWindow.DrawCueText(hint.Label);
+        ImGui.TextUnformatted("ACT 本人狀態｜O4S／絕妖星：加速度炸彈");
+        ActionTimelineWindow.DrawCueText(snapshot?.SelfStatus switch
+        {
+            { Kind: XaiverActSelfStatus.ConfirmedKind.Removed } => "已收到 ACT 本人狀態移除事件；不代表機制判定成功。",
+            { EstimatedEnd: { } ends } when ends > utcNow => $"已收到 ACT 本人狀態取得事件；估計剩餘 {(ends - utcNow).TotalSeconds:0.0} 秒。",
+            { Kind: XaiverActSelfStatus.ConfirmedKind.Gained } => "估計倒數已到，ACT 尚未確認移除。",
+            _ when snapshot?.StatusScope is null => "目前無法以 ACT 和遊戲同時確認本人與副本。",
+            _ => "尚未收到可核實的本人狀態事件；不代表狀態已移除。",
+        });
     }
 }

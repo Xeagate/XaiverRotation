@@ -9,16 +9,18 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
 {
     public const string Endpoint = "ws://127.0.0.1:10501/ws";
     public const int MaxMessageBytes = 8192;
-    private static readonly byte[] Subscribe = """{"call":"subscribe","events":["ChangeZone","LogLine"]}"""u8.ToArray();
+    private static readonly byte[] Subscribe = """{"call":"subscribe","events":["ChangeZone","ChangePrimaryPlayer","LogLine"]}"""u8.ToArray();
     private static readonly TimeSpan StaleInterval = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan HintDuration = TimeSpan.FromSeconds(6);
     private readonly CancellationTokenSource stop = new();
     private readonly Task worker;
     private Snapshot state = new(LinkState.Connecting, false, null, null);
     private bool disposed;
+    private XaiverActSelfStatus.Scope? localScope;
 
     public enum LinkState { Connecting, WaitingForLiveLog, Receiving, Stale, Disconnected }
-    public sealed record Snapshot(LinkState Link, bool HasZone, DateTimeOffset? LastLogAt, XaiverActO4sHints.Hint? Hint, DateTimeOffset? ConnectedAt = null);
+    public sealed record Snapshot(LinkState Link, bool HasZone, DateTimeOffset? LastLogAt, XaiverActO4sHints.Hint? Hint, DateTimeOffset? ConnectedAt = null,
+        XaiverActSelfStatus.Scope? StatusScope = null, XaiverActSelfStatus.Observation? SelfStatus = null);
 
     public XaiverActLiveSession()
     {
@@ -26,12 +28,25 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
         worker = Task.Run(() => Run(token), CancellationToken.None);
     }
 
+    public void SetLocalIdentity(uint entityId, uint territory, DateTimeOffset now)
+    {
+        var before = Volatile.Read(ref localScope);
+        if (!XaiverActSelfStatus.IsPlayerId(entityId) || !XaiverActSelfStatus.IsSupportedTerritory(territory))
+        {
+            if (before is not null) Volatile.Write(ref localScope, null);
+        }
+        else if (before is null || before.EntityId != entityId || before.Territory != territory)
+            Volatile.Write(ref localScope, new XaiverActSelfStatus.Scope(entityId, territory, now));
+    }
+
     public Snapshot Current(DateTimeOffset now)
     {
         var latest = Volatile.Read(ref state);
+        if (!ReferenceEquals(latest.StatusScope, Volatile.Read(ref localScope)))
+            latest = latest with { StatusScope = null, SelfStatus = null };
         if (latest.Link is LinkState.Receiving or LinkState.WaitingForLiveLog &&
             (latest.LastLogAt ?? latest.ConnectedAt) is { } activity && now - activity > StaleInterval)
-            return latest with { Link = LinkState.Stale, Hint = null };
+            return latest with { Link = LinkState.Stale, Hint = null, StatusScope = null, SelfStatus = null };
         if (latest.Hint is { } hint && now - hint.At > HintDuration)
             return latest with { Hint = null };
         return latest;
@@ -71,7 +86,7 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
                     if (length == MaxMessageBytes && !frame.EndOfMessage) return;
                 }
                 while (!frame.EndOfMessage);
-                if (observer.Accept(buffer.AsMemory(0, length), DateTimeOffset.UtcNow))
+                if (observer.Accept(buffer.AsMemory(0, length), DateTimeOffset.UtcNow, Volatile.Read(ref localScope)))
                     Publish(observer.Snapshot);
             }
         }
@@ -95,10 +110,11 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
     public sealed class Events(DateTimeOffset? connectedAt = null)
     {
         private readonly XaiverActO4sHints observer = new();
-        private uint territory;
+        private uint territory, actPlayer;
+        private DateTimeOffset actContextSince;
         public Snapshot Snapshot { get; private set; } = new(LinkState.WaitingForLiveLog, false, null, null, connectedAt);
 
-        public bool Accept(ReadOnlyMemory<byte> message, DateTimeOffset receivedAt)
+        public bool Accept(ReadOnlyMemory<byte> message, DateTimeOffset receivedAt, XaiverActSelfStatus.Scope? local = null)
         {
             if (message.Length is 0 or > MaxMessageBytes) return false;
             try
@@ -116,7 +132,20 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
                         {
                             territory = z;
                             observer.ObserveZone(z, receivedAt);
-                            Snapshot = Snapshot with { HasZone = true, Hint = null };
+                            actPlayer = 0; // Require primary player for the new ACT duty.
+                            actContextSince = receivedAt;
+                            Snapshot = Snapshot with { HasZone = true, Hint = null, SelfStatus = null, StatusScope = null };
+                        }
+                        return true;
+                    case "ChangePrimaryPlayer":
+                        if (!root.TryGetProperty("charID", out var actorId) || actorId.ValueKind != JsonValueKind.Number ||
+                            !actorId.TryGetUInt32(out var a)) return false;
+                        var nextActor = XaiverActSelfStatus.IsPlayerId(a) && territory != 0 ? a : 0;
+                        if (nextActor != actPlayer)
+                        {
+                            actPlayer = nextActor;
+                            actContextSince = receivedAt;
+                            Snapshot = Snapshot with { SelfStatus = null, StatusScope = null };
                         }
                         return true;
                     case "LogLine":
@@ -124,9 +153,18 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
                             || raw.GetString() is not { Length: > 0 } line) return false;
                         // ChangeZone is subscribed first; never re-open a zone using a delayed embed of line 01.
                         var hint = line.StartsWith("20|", StringComparison.Ordinal) ? observer.Observe(line, receivedAt) : null;
+                        var currentScope = local is not null && territory == local.Territory && actPlayer == local.EntityId
+                            ? local : null;
+                        var continuity = Snapshot.LastLogAt is { } last && receivedAt - last <= StaleInterval;
+                        var previous = currentScope is not null && ReferenceEquals(currentScope, Snapshot.StatusScope) && continuity
+                            ? Snapshot.SelfStatus : null;
+                        // An observation from the old scope may not cross a zone, relog, character or stale-stream boundary.
+                        var status = currentScope is null ? null : XaiverActSelfStatus.Read(line, currentScope, receivedAt, actContextSince);
                         Snapshot = Snapshot with
                         {
                             Link = LinkState.Receiving, LastLogAt = receivedAt, Hint = hint ?? Snapshot.Hint,
+                            StatusScope = currentScope,
+                            SelfStatus = status is not null && (previous is null || status.At > previous.At) ? status : previous,
                         };
                         return true;
                     default: return false;
