@@ -16,6 +16,9 @@ public sealed class Configuration : IPluginConfiguration
     public int Version { get; set; } // Absent in very old saves, so those still migrate.
     public string? LastReadUpdateVersion { get; set; }
 
+    // Manual panel annotations only. Keys distinguish status IDs from action IDs.
+    public Dictionary<string, uint[]> EncounterWatchLists { get; set; } = new();
+
     public Dictionary<uint, HashSet<uint>> DisabledSkillsByJob { get; set; } = new();
 
     public HashSet<uint> DisabledRotationJobs { get; set; } = new();
