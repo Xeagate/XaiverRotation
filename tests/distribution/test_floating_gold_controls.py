@@ -177,3 +177,13 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertLess(section.index('ImGui.TextUnformatted("•")'), section.index("ImGui.SameLine("))
         self.assertLess(section.index("ImGui.SameLine("), section.index("ImGui.TextWrapped(item)"))
         self.assertNotIn('ImGui.TextWrapped($"• ', section)
+
+    def test_play_triangle_belongs_to_compact_auto_only(self):
+        src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
+        modes = src.split("private void DrawModes(", 1)[1].split("private void DrawAutoTargetChoices(", 1)[0]
+        self.assertIn("var playback = !expanded && mode == XaiverFloatingMode.Auto;", modes)
+        play = modes.split("if (playback)\n            {", 1)[1].split("else if (mode == XaiverFloatingMode.Off", 1)[0]
+        self.assertIn("AddTriangleFilled(", play)
+        self.assertIn("DrawCentered(Modes[i], center, color, labelScale)", modes)
+        self.assertIn("ImGui.IsItemClicked(ImGuiMouseButton.Right)", modes)
+        self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)

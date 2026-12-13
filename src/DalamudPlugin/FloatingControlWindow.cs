@@ -473,11 +473,22 @@ internal sealed class FloatingControlWindow : Window
             var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, expanded ? 1.04f : 1);
             if (mode == XaiverFloatingMode.Manual)
                 labelScale = Math.Min(labelScale, (height - 12 * scale) / ImGui.GetFontSize());
+            var playback = !expanded && mode == XaiverFloatingMode.Auto;
+            if (playback)
+                labelScale = Math.Min(labelScale, Math.Min(Math.Max(1, cellWidth - 26 * scale) / Math.Max(1, ImGui.CalcTextSize(Modes[i]).X),
+                    (height - 8 * scale) / ImGui.GetFontSize()));
             var textWidth = ImGui.CalcTextSize(Modes[i]).X * labelScale;
             var powerScale = (expanded ? 1.22f : 1) * scale;
             var iconWidth = 12 * powerScale;
             var gap = 6 * scale;
-            if (mode == XaiverFloatingMode.Off && cellWidth >= textWidth + iconWidth + gap + 8 * scale)
+            if (playback)
+            {
+                var play = center - new Vector2((textWidth + gap) * .5f, 0);
+                ImGui.GetWindowDrawList().AddTriangleFilled(play + new Vector2(-5, -6) * scale,
+                    play + new Vector2(6, 0) * scale, play + new Vector2(-5, 6) * scale, color);
+                center.X += (iconWidth + gap) * .5f;
+            }
+            else if (mode == XaiverFloatingMode.Off && cellWidth >= textWidth + iconWidth + gap + 8 * scale)
             {
                 DrawPower(center - new Vector2((textWidth + gap) * .5f, 0), powerScale, color);
                 center.X += (iconWidth + gap) * .5f;
