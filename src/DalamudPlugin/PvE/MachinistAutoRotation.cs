@@ -399,6 +399,7 @@ internal sealed class MachinistAutoRotation : IRotation
             tools.Drill, tools.AirAnchor, tools.ChainSaw, tools.DrillCharges);
         firstRepeatHardTool = protectExcavator ||
             XaiverMachinistLivePolicy.ProtectsFirstRepeatDrill(tools.Drill, tools.DrillCharges, nextGcd);
+        var transitionInputs = default(XaiverBatteryInputs);
         var horizonDue = level >= 80 && now >= nextBatteryHorizonCheck;
         if (level >= 80)
         {
@@ -441,6 +442,7 @@ internal sealed class MachinistAutoRotation : IRotation
             delayHyperchargeForBattery = !opening && !fullMetalNow && XaiverBatteryPlanner.ShouldDeferHypercharge(refillInputs);
             var activeBudget = robotWindow.Phase == XaiverBurstPhase.Active && !opening
                 ? Math.Max(partyBuffSeconds, robotWindow.ActiveSeconds) : 0;
+            transitionInputs = input;
             batteryPlan = XaiverBatteryPlanner.Forecast(input, activeBudget);
             if (horizonDue)
             {
@@ -558,8 +560,21 @@ internal sealed class MachinistAutoRotation : IRotation
                 wildfire.Phase == XaiverBurstPhase.Ready && now >= wildfirePendingUntil &&
                 (freeHypercharge || gauge.Heat >= 50) &&
                 GetReadyAction(manager, "Wildfire", "Wildfire", targetId, false) != 0;
+            // A one-weave exception only. Do not alter the GCD schedule, resource
+            // dump gate or future Queen state when the native submission fails.
+            int? transitionRefill = null;
+            if (legalWeave && !shortCycle && useObservedQueenSchedule && imminentQueenOvercap &&
+                !reserveReadyWildfire && !holdQueenForRaidBuff && !CanDeployForQueenSchedule(robotWindow, gauge.Battery) &&
+                wildfire.Phase == XaiverBurstPhase.Building && partyBuffSeconds <= 0 &&
+                !gauge.IsRobotActive && now >= queenPendingUntil && now >= justSpentQueenUntil &&
+                !gauge.IsOverheated && !reassembled && !fullMetalReady &&
+                now >= barrelPendingUntil && now >= reassemblePendingUntil && now >= hyperchargePendingUntil &&
+                target.IsTargetable && target.CurrentHp > 0 && Plugin.Condition[ConditionFlag.InCombat] &&
+                Plugin.AllowsSkill(RookRow, QueenRow))
+                transitionRefill = XaiverBatteryPlanner.TransitionOverflowRefill(queenSchedule, transitionInputs,
+                    ReadEnabledRecast(manager, "Barrel Stabilizer"));
             var queenFirst = level >= 80 && XaiverMachinistLivePolicy.QueenOwnsInitialWeave(legalWeave, openQueen,
-                IsLiveQueenPriority(robotWindow, gauge.Battery, opening), reserveReadyWildfire);
+                transitionRefill.HasValue || IsLiveQueenPriority(robotWindow, gauge.Battery, opening), reserveReadyWildfire);
             var overheatCheck = XaiverWeaveCheck.InvalidTiming;
             if (legalWeave && !actualOverheatShot && XaiverJobUtilityWeave.Find(manager, player, target) is { } utility)
             {
@@ -582,7 +597,7 @@ internal sealed class MachinistAutoRotation : IRotation
             }
             var damageChargeAllowed = !legalWeave && actualOverheatShot;
             if ((queenFirst &&
-                    TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow)) ||
+                    TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow, transitionRefill)) ||
                 (legalWeave && TryWeave(manager, player.GameObjectId, gauge, level, remaining, now, wildfireRemaining, freeHypercharge,
                     fullMetalReady && !waitForWildfireEnd, fullMetalSeconds, gcdSeconds, reassembled, wildfire, partyBuffSeconds, shortCycle, freeHeatSeconds,
                     robotWindow, opening, delayHyperchargeForBattery, delayHyperchargeForTools, out damageChargeAllowed)) ||
@@ -1222,7 +1237,7 @@ internal sealed class MachinistAutoRotation : IRotation
         (!opening && XaiverBatteryPlanner.LivePartialBurstQueen(window, battery, batteryPlan)));
 
     private unsafe bool TryDeployRobot(ActionManager* manager, MCHGauge gauge, int level, long now,
-        XaiverBurstForecast window, bool opening, float partyBuffSeconds, bool fullMetalReady)
+        XaiverBurstForecast window, bool opening, float partyBuffSeconds, bool fullMetalReady, int? transitionRefill = null)
     {
         if (level < 40) return false;
         if (holdQueenForRaidBuff)
@@ -1236,7 +1251,7 @@ internal sealed class MachinistAutoRotation : IRotation
             return false;
         }
         // Shared by every automated deployment path, including the quick resource-dump option.
-        if (!CanDeployForQueenSchedule(window, gauge.Battery))
+        if (!transitionRefill.HasValue && !CanDeployForQueenSchedule(window, gauge.Battery))
         {
             var reason = XaiverBatteryPlanner.WaitForHigherBurstQueen(window, gauge.Battery, batteryPlan)
                 ? $"本輪等合法產電，預估 {batteryPlan.BatteryByActiveDeadline}/100 電"
@@ -1244,7 +1259,7 @@ internal sealed class MachinistAutoRotation : IRotation
             TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.BurstHeldByJob, reason);
             return false;
         }
-        var priority = level >= 80 && IsLiveQueenPriority(window, gauge.Battery, opening);
+        var priority = level >= 80 && (transitionRefill.HasValue || IsLiveQueenPriority(window, gauge.Battery, opening));
         bool deploy = level < 80
             ? XaiverMachinistLivePolicy.ShouldDeployRobot(window, gauge.Battery,
                 UseAreaTools ? 0 : nextBatteryGain, UseAreaTools, partyBuffSeconds >= 7)
@@ -1290,7 +1305,8 @@ internal sealed class MachinistAutoRotation : IRotation
             return false;
         queenPendingUntil = now + StatusConfirmationMilliseconds;
         queenOpening60PendingUntil = opening && gauge.Battery == 60 ? queenPendingUntil : 0;
-        var note = rescueCappedQueen && partyBuffSeconds < 7 ? "（滿電防溢出，未確認團輔）" : "";
+        var note = transitionRefill is int refill ? $"（過渡防溢電，野火前預估回 {refill} 電）" :
+            rescueCappedQueen && partyBuffSeconds < 7 ? "（滿電防溢出，未確認團輔）" : "";
         queenNote = $"已送出 {gauge.Battery} 電女王{note}";
         return true;
     }

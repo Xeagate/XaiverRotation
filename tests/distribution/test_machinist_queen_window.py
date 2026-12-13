@@ -85,7 +85,7 @@ class MachinistQueenWindow(unittest.TestCase):
         priority = text.split("private bool IsLiveQueenPriority", 1)[1].split("private unsafe bool TryDeployRobot", 1)[0]
         deploy = text.split("private unsafe bool TryDeployRobot", 1)[1]
         self.assertIn("CanDeployForQueenSchedule(window, battery) &&", priority)
-        self.assertLess(deploy.index("if (!CanDeployForQueenSchedule(window, gauge.Battery))"),
+        self.assertLess(deploy.index("if (!transitionRefill.HasValue && !CanDeployForQueenSchedule(window, gauge.Battery))"),
                         deploy.index("CanDumpResources"))
         self.assertIn("queenSchedule.ConfirmQueenSpend(robotWindow.Phase, opening60);", text)
         self.assertIn("priorQueenBattery == 60", text)
@@ -93,6 +93,28 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertIn("XaiverBatteryPlanner.CanRefillAfterFirstTransitionCombo(", text)
         self.assertIn("queenSchedule = default;", text)
         self.assertIn("queenSchedule.ObserveWildfire(now, wildfireRecast", text)
+
+    def test_transition_rescue_only_enters_initial_weave_and_preserves_native_gates(self):
+        text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        gate = text.split("int? transitionRefill = null;", 1)[1].split("transitionRefill = XaiverBatteryPlanner.", 1)[0]
+        for requirement in ("legalWeave && !shortCycle", "useObservedQueenSchedule && imminentQueenOvercap",
+                            "!reserveReadyWildfire", "!holdQueenForRaidBuff", "!CanDeployForQueenSchedule(",
+                            "wildfire.Phase == XaiverBurstPhase.Building", "partyBuffSeconds <= 0",
+                            "!gauge.IsRobotActive", "now >= queenPendingUntil", "now >= justSpentQueenUntil",
+                            "!gauge.IsOverheated", "!reassembled", "!fullMetalReady", "now >= hyperchargePendingUntil",
+                            "target.IsTargetable && target.CurrentHp > 0", "Plugin.Condition[ConditionFlag.InCombat]",
+                            "Plugin.AllowsSkill(RookRow, QueenRow)"):
+            self.assertIn(requirement, gate)
+        self.assertEqual(text.count(", transitionRefill)"), 1)
+        self.assertIn("fullMetalNow, transitionRefill)", text.split("if ((queenFirst &&", 1)[1].split("TryWeave(", 1)[0])
+        deploy = text.split("private unsafe bool TryDeployRobot", 1)[1].split("return true;", 1)[0]
+        guards = ["if (holdQueenForRaidBuff)", "if (gauge.IsRobotActive || now < queenPendingUntil)",
+                  "if (!transitionRefill.HasValue && !CanDeployForQueenSchedule", "var priority",
+                  "ResolveAction(", "Plugin.AllowsSkill(RookRow, QueenRow)", "manager->GetActionStatus(",
+                  "if (nativeStatus != 0)", "if (!SubmitAction(", "queenPendingUntil = now +"]
+        positions = [deploy.index(s) for s in guards]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn("ConfirmQueenSpend", deploy)
 
     def test_recurring_wildfire_keeps_its_reserved_legal_weave(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
