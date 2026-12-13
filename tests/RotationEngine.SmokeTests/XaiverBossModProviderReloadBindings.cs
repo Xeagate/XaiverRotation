@@ -48,14 +48,26 @@ namespace Dalamud.Plugin
 
 namespace Dalamud.Game.ClientState.Conditions
 {
-    internal enum ConditionFlag { Mounted, InFlight }
+    internal enum ConditionFlag { Mounted, InFlight, InCombat, Unconscious }
 }
 
 namespace Dalamud.Game.ClientState.Objects.Types
 {
+    internal record struct ReplayStatus(uint StatusId, ushort Param, float RemainingTime);
     internal interface IBattleNpc
     {
         uint NameId { get; }
+        bool IsDead => false;
+        uint CurrentHp => 1;
+        uint BaseId => 0;
+        uint EntityId => (uint)GameObjectId;
+        bool IsCasting => false;
+        bool IsTargetable => true;
+        byte CastActionType => 0;
+        uint CastActionId => 0;
+        float CurrentCastTime => 0;
+        float TotalCastTime => 0;
+        ReplayStatus[] StatusList => [];
         ulong GameObjectId { get; }
         Vector3 Position { get; }
         float Rotation { get; }
@@ -97,9 +109,16 @@ namespace Xaiver.Dalamud
         internal static ReplayCondition Condition { get; } = new();
         internal static ReplayClientState ClientState { get; } = new();
         internal sealed record ReplayActor(uint CurrentHp, ulong GameObjectId);
-        internal sealed class ReplayObjectTable { public ReplayActor? LocalPlayer => null; }
+        internal sealed class ReplayObjectTable : List<object> { public ReplayActor? LocalPlayer { get; set; } }
+        internal static bool Transitioning, ViewingCutscene;
+        internal static ReplayDuty DutyState { get; } = new();
+        internal sealed class ReplayDuty
+        {
+            public ReplayDuty ContentFinderCondition => this;
+            public uint RowId { get; set; }
+        }
         internal sealed class ReplayTargetManager { public object? Target => null; }
-        internal sealed class ReplayCondition { public bool this[ConditionFlag key] => false; }
-        internal sealed class ReplayClientState { public uint TerritoryType => 0; }
+        internal sealed class ReplayCondition : HashSet<ConditionFlag> { public bool this[ConditionFlag key] => Contains(key); }
+        internal sealed class ReplayClientState { public uint TerritoryType { get; set; } public bool IsLoggedIn, IsPvP; }
     }
 }
