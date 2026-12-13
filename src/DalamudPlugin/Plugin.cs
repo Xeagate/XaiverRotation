@@ -237,10 +237,8 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool WantsPositionalForecast(uint job) =>
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
     internal static bool VnavPositionalFallbackEnabled => skillConfiguration?.VnavPositionalFallback == true;
-    // Stock BossMod only reports navigation/destination, not ownership of an active
-    // follow session. Full must stay unavailable until the provider can issue and
-    // revoke a caller-owned session atomically. Never emulate it with /bmrai on/off.
-    internal static bool SupportsFullBossModMovement => false;
+    // No command fallback: stock BossMod IPC does not prove native ownership.
+    internal static bool SupportsFullBossModMovement => activeBossModPosition?.FullMovementAvailable == true;
 
     internal static void ApplyBossModMovementSelection(uint job, XaiverAiMovementMode mode)
     {
@@ -248,7 +246,7 @@ public sealed class Plugin : IDalamudPlugin
             return;
         if (ObjectTable.LocalPlayer?.ClassJob.RowId != job) return;
         activeBossModPosition?.Disable();
-        if (mode == XaiverAiMovementMode.PositionalOnly) activeBossModPosition?.AllowExplicitRestart();
+        if (mode != XaiverAiMovementMode.Off) activeBossModPosition?.AllowExplicitRestart();
         ClearActionHints();
     }
 
@@ -272,8 +270,16 @@ public sealed class Plugin : IDalamudPlugin
 
     internal static bool SendBossModAiCommand(string command)
     {
-        if (ClientState.IsPvP || activeBossModPosition?.Installed != true ||
-            !CommandManager.Commands.ContainsKey("/bmrai")) return false;
+        if (ClientState.IsPvP || activeBossModPosition?.Installed != true) return false;
+        if (ObjectTable.LocalPlayer is { } local &&
+            skillConfiguration?.SelectedAiMovement(local.ClassJob.RowId) == XaiverAiMovementMode.Full)
+        {
+            if (command == "off") return activeBossModPosition.StopFullFromPanel();
+            if (command != "on" || !MayActivateBossModMovement(local) || !SupportsFullBossModMovement) return false;
+            activeBossModPosition.AllowExplicitRestart(); // Framework verifies the combat gates before starting.
+            return true;
+        }
+        if (!CommandManager.Commands.ContainsKey("/bmrai")) return false;
         if (command == "on" && ObjectTable.LocalPlayer is { } player &&
             MeleeQuickOptions(player.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition) &&
             activeBossModPosition is { } bridge)
@@ -1067,6 +1073,18 @@ public sealed class Plugin : IDalamudPlugin
             bossModPosition.Disable();
             return;
         }
+        var selectedJob = currentPlayer.ClassJob.RowId;
+        if (Configuration.SelectedAiMovement(selectedJob) == XaiverAiMovementMode.Full)
+        {
+            var allowed = bossModObservationAllowed && !TimelineExecutor.Active &&
+                Condition[ConditionFlag.InCombat] &&
+                TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc fullTarget &&
+                XaiverPveTarget.IsAttackable(fullTarget) &&
+                !XaiverManualPositionalPreview.HasActiveNinjaMudraOrTenChiJin(currentPlayer);
+            bossModPosition.UpdateFullMovement(selectedJob, allowed, now);
+            return; // Do not start the legacy provider or offer a separate XR positional.
+        }
+        if (!bossModPosition.StopFullMovement()) return;
         if (!MeleeQuickOptions(currentPlayer.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition))
         {
             bossModPosition.Disable();

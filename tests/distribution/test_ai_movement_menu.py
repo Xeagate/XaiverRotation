@@ -19,12 +19,21 @@ class AiMovementMenuTests(unittest.TestCase):
         self.assertIn("Choice(XaiverAiMovementMode.Full", menu)
         self.assertIn("Plugin.ApplyBossModMovementSelection(row, mode)", menu)
         plugin = self.read("src/DalamudPlugin/Plugin.cs")
-        self.assertIn("SupportsFullBossModMovement => false", plugin)
+        self.assertIn("SupportsFullBossModMovement => activeBossModPosition?.FullMovementAvailable == true", plugin)
+        scope = plugin.split("Configuration.SelectedAiMovement(selectedJob) == XaiverAiMovementMode.Full", 1)[1].split(
+            "if (!bossModPosition.StopFullMovement())", 1
+        )[0]
+        self.assertIn("bossModObservationAllowed && !TimelineExecutor.Active", scope)
+        self.assertIn("Condition[ConditionFlag.InCombat]", scope)
+        self.assertIn("XaiverPveTarget.IsAttackable(fullTarget)", scope)
+        self.assertIn("!XaiverManualPositionalPreview.HasActiveNinjaMudraOrTenChiJin(currentPlayer)", scope)
+        self.assertIn("bossModPosition.UpdateFullMovement(selectedJob, allowed, now)", scope)
+        self.assertNotIn("EnsureAutoMovement", scope)
         start = plugin.split("internal static void ApplyBossModMovementSelection", 1)[1].split(
             "internal static string BossModPositionStatus", 1
         )[0]
         self.assertIn("SetAiMovementFor(job, mode, SupportsFullBossModMovement)", start)
-        self.assertIn("if (mode == XaiverAiMovementMode.PositionalOnly)", start)
+        self.assertIn("if (mode != XaiverAiMovementMode.Off)", start)
         self.assertNotIn("TrySetBossModNativeMovement", start)
 
     def test_save_preference_not_enable_and_scoped_provider_lease(self):
