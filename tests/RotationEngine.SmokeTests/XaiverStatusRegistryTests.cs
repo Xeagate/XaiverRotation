@@ -108,7 +108,8 @@ namespace Dalamud.Bindings.ImGui
         internal static void SameLine() { }
         internal static void TextUnformatted(string text) => Output.Add(text);
         internal static void SetClipboardText(string text) => Clipboard = text;
-        internal static string GetClipboardText() => Clipboard;
+        internal static int Reads;
+        internal static string GetClipboardText() { Reads++; return Clipboard; }
     }
 }
 
@@ -170,6 +171,15 @@ namespace XaiverRotation.SmokeTests
                 Show(2);
                 Check(!config.EncounterWatchLists["Dispellable"].Contains(501u) &&
                     config.EncounterWatchLists["Tankbuster"].Contains(501u), "Delete only hovered SID");
+                ImGui.HoverLabel = null;
+                ImGui.Clipboard = "do not read";
+                var reads = ImGui.Reads;
+                Show(2);
+                Check(ImGui.Reads == reads, "no unsolicited clipboard reads");
+                Show(-1, "複製預設來源");
+                Check(ImGui.Clipboard == XaiverStatusRegistry.Source, "status reference URL");
+                Check(Show(-1, "讀取四欄預設").Contains("來源不符") && ImGui.Reads == reads + 1,
+                    "reject partial source from actual UI");
                 Check(XaiverListSource.Parse(false, "[1,2]") == null &&
                     XaiverListSource.Parse(true, "[1,2]") == null, "reject fake defaults");
             }

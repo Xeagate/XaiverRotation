@@ -67,28 +67,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
             var statuses = start == 0;
             if (ImGui.InputTextWithHint("##WatchFilter", statuses ? "狀態名稱或 SID" : "敵方技能名稱或 AID", ref filters[lane], 96))
                 for (var i = start; i < start + 4; ++i) { columns[i].Saved = null; columns[i].Page = 0; }
-            if (ImGui.SmallButton("複製預設來源"))
-            {
-                try { ImGui.SetClipboardText(XaiverListSource.Url(statuses)); messages[lane] = "已複製來源網址。"; }
-                catch { messages[lane] = "無法寫入剪貼簿。"; }
-            }
-            ImGui.SameLine();
-            if (ImGui.SmallButton("讀取四欄預設"))
-            {
-                try
-                {
-                    var seed = XaiverListSource.Parse(statuses, ImGui.GetClipboardText());
-                    if (seed == null) messages[lane] = "來源不符，未變更。請複製這個分頁的完整來源內容。";
-                    else
-                    {
-                        for (var i = 0; i < 4; ++i) columns[start + i].Reference = seed[i];
-                        messages[lane] = "已驗證本次使用的四欄預設。選擇各欄「合併」或「還原」才會儲存。";
-                    }
-                }
-                catch { messages[lane] = "無法讀取剪貼簿。"; }
-            }
-            ImGui.TextWrapped("可直接貼上單欄 JSON。或複製來源網址 → 瀏覽器全選複製原文 → 讀取四欄預設（RSR 7.5.8.22）。");
-            if (messages[lane].Length > 0) ImGui.TextWrapped(messages[lane]);
+            DrawReference(lane, start, statuses);
             ReadActive(statuses);
             if (!ImGui.BeginTable("##WatchGrid", 4, ImGuiTableFlags.BordersInner | ImGuiTableFlags.Resizable |
                 ImGuiTableFlags.ScrollX | ImGuiTableFlags.SizingFixedFit, new Vector2(0, 0))) return;
@@ -216,6 +195,32 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
                 return;
             }
         }
+    }
+
+    private void DrawReference(int lane, int start, bool statuses)
+    {
+        if (ImGui.SmallButton("複製預設來源"))
+        {
+            try { ImGui.SetClipboardText(XaiverListSource.Url(statuses)); messages[lane] = "已複製來源網址。"; }
+            catch { messages[lane] = "無法寫入剪貼簿。"; }
+        }
+        ImGui.SameLine();
+        if (ImGui.SmallButton("讀取四欄預設"))
+        {
+            try
+            {
+                var seed = XaiverListSource.Parse(statuses, ImGui.GetClipboardText());
+                if (seed == null) messages[lane] = "來源不符，未變更。請複製這個分頁的完整來源內容。";
+                else
+                {
+                    for (var i = 0; i < 4; ++i) columns[start + i].Reference = seed[i];
+                    messages[lane] = "已驗證本次使用的四欄預設。選擇各欄「合併」或「還原」才會儲存。";
+                }
+            }
+            catch { messages[lane] = "無法讀取剪貼簿。"; }
+        }
+        ImGui.TextWrapped("可直接貼上單欄 JSON。或複製來源網址 → 瀏覽器全選複製原文 → 讀取四欄預設（RSR 7.5.8.22）。");
+        if (messages[lane].Length > 0) ImGui.TextWrapped(messages[lane]);
     }
 
     private static Entry Lookup(Kind kind, uint id)
