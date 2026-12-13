@@ -40,6 +40,24 @@ internal static class XaiverLimitedJobResourceTests
         Eq(Bristle, BlueMage(spells, blue with { OffGuardPresent = true, FlamePresent = true }, Ready));
         Eq(0, BlueMage(spells.AsSpan(0, 23), blue, Ready));
 
+        spells[4] = 0; // off-guard deliberately omitted in this independent burst fixture
+        spells[5] = TripleTrident;
+        spells[6] = Whistle;
+        spells[7] = MatraMagic;
+        spells[8] = SharpenedKnife;
+        spells[9] = GoblinPunch;
+        var manualWaxing = blue with { FlamePresent = true, BleedSeconds = 30 };
+        Eq(MatraMagic, BlueMage(spells, manualWaxing with { WaxingSeconds = 3 }, Ready));
+        Eq(TripleTrident, BlueMage(spells, manualWaxing with { Role = Mimic.Unset, WaxingSeconds = 5.99f }, Ready));
+        Eq(Whistle, BlueMage(spells, manualWaxing with { Role = Mimic.Unset, WaxingSeconds = 6 }, Ready));
+        Eq(TripleTrident, BlueMage(spells, manualWaxing with { Harmonized = true }, Ready));
+        Eq(0, BlueMage(spells, manualWaxing with { Harmonized = true }, row => row != TripleTrident));
+        Eq(0, BlueMage(spells, manualWaxing with { Harmonized = true, WaxingSeconds = 2.99f }, Ready));
+        Eq(XaiverLimitedJobPilot.WaterCannon, BlueMage(spells, manualWaxing with { Role = Mimic.Healer, WaxingSeconds = 10 }, Ready));
+        Eq(GoblinPunch, BlueMage(spells, manualWaxing with { Role = Mimic.Tank, Guard = true }, Ready));
+        Eq(SharpenedKnife, BlueMage(spells, manualWaxing with { TargetStunned = true }, Ready));
+        Eq(0, BlueMage(spells, manualWaxing with { Waning = true, TargetStunned = true }, Ready));
+
         var beast = new BeastState(100, 100, 1, CuSithRow, 0, 0, Affinity.Volant);
         Eq(AvalancheAxe, BeastGcd(beast, 50, 0, 0, Ready));
         Eq(MistralAxe, BeastGcd(beast with { Heart = Affinity.Rampant }, 50, 0, 0, Ready));

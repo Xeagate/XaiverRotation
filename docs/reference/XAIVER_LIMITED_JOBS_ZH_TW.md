@@ -26,6 +26,10 @@ Xaiver 的既有循環仍涵蓋 21 個一般職業；22、23 的目標是另外�
 - 馴獸師讀取目前深度驗證的原生職業量譜：持有 100 TP 且親和狀態與量譜一致才依循對應斧技。玩家／使魔 TP 分開算；使魔通用 Trick 與具名行為必須都是單體；Cu Sith 的具名 Rake 為範圍，故本稿不代它下令。Rally 需有對應本能層數、能跨過 100、不溢出且有安全插技空檔。未自動召喚、捕獲或更換使魔，也未啟用 250 TP 的範圍或突進變化技。
 - 不會開怪、切換目標、使用道具或略過遊戲可用性、距離、視線與動作鎖。
 
+### 青魔法師手動爆發與坦姿
+
+支援已裝備的 Matra Magic（須 DPS 模仿、手動開啟 Waxing）、Whistle／Triple Trident（有夠長的手動爆發窗才自動準備 Whistle；已手動準備則保留給 Triple Trident）、Mighty Guard 下的 Goblin Punch，以及敵人已暈眩才評估 Sharpened Knife。每招需通過遊戲原生技能、目標、射程、讀條和冷卻檢查。不自動切模仿、不自動開月之笛、不自動暈、不用帶擊退的 Rose of Destruction、沒裝就不送招。精確的時間門檻是保守離線設定（3／6 秒），不是實戰延遲保證。
+
 ## 查證與仍待實測
 
 - 數字與技能機制比對 [Action](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Action.csv)、[ActionTransient](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/ActionTransient.csv)、[Status](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/Status.csv) 與 [XBMPet](https://github.com/xivapi/ffxiv-datamining/blob/master/csv/en/XBMPet.csv)，不以其他插件的優先序當本案實作。遊戲內只有核對本地技能列、技能原始形態、射程、視線與就緒狀態後才送出。
