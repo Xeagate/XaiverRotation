@@ -16,6 +16,10 @@ namespace Xaiver.Dalamud;
 /// <summary>Reads published BossModReborn encounter telemetry. Never modifies navigation or combat.</summary>
 internal sealed class XaiverBossModEncounterPanel
 {
+    private readonly ICallGateSubscriber<string?> moduleType;
+    private readonly ICallGateSubscriber<int> specialMode;
+    private readonly ICallGateSubscriber<float> specialModeIn;
+    private readonly XaiverDmuBossModMonitor dmu = new();
     private readonly ICallGateSubscriber<bool> activeModule;
     private readonly ICallGateSubscriber<string?> moduleName;
     private readonly (string Label, ICallGateSubscriber<float> Endpoint)[] sources;
@@ -33,6 +37,9 @@ internal sealed class XaiverBossModEncounterPanel
     internal XaiverBossModEncounterPanel(IDalamudPluginInterface pi, XaiverEncounterObservation observation)
     {
         this.observation = observation;
+        moduleType = pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleType");
+        specialMode = pi.GetIpcSubscriber<int>("BossMod.Hints.SpecialModeType");
+        specialModeIn = pi.GetIpcSubscriber<float>("BossMod.Hints.SpecialModeIn");
         activeModule = pi.GetIpcSubscriber<bool>("BossMod.HasActiveModule");
         moduleName = pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleName");
         sources =
@@ -52,6 +59,7 @@ internal sealed class XaiverBossModEncounterPanel
 
     internal void Reset()
     {
+        dmu.Reset();
         observedAt = -1;
         active = null;
         name = null;
@@ -146,11 +154,13 @@ internal sealed class XaiverBossModEncounterPanel
         Sample(Plugin.ClientState.TerritoryType, now);
         if (active != true)
         {
+            dmu.Reset();
             ImGui.TextDisabled(active == false ? "目前沒有運作中的副本模組。" : "BossModReborn 未提供副本模組資料。");
             return;
         }
 
         ImGui.TextWrapped(string.IsNullOrWhiteSpace(name) ? "副本模組運作中" : $"目前模組：{name}");
+        DrawDmuComparison(now);
         visible.Clear();
         foreach (var (label, seconds) in samples)
             if (XaiverEncounterTiming.ReadCountdown(seconds, observedAt, now) is { } remaining)
@@ -160,6 +170,74 @@ internal sealed class XaiverBossModEncounterPanel
         foreach (var (label, seconds) in visible)
             ImGui.TextUnformatted($"{label}　{seconds:F1} 秒");
         ImGui.TextWrapped("預測只供參考，不會指揮移動、施放技能或更改已載入的 Xaiver時間軸。");
+    }
+
+    private void DrawDmuComparison(long now)
+    {
+        var zone = Plugin.ClientState.TerritoryType;
+        var duty = Plugin.DutyState.ContentFinderCondition.RowId;
+        if (zone != XaiverDmuBossModMonitor.Territory || duty != XaiverDmuBossModMonitor.Duty ||
+            Plugin.ViewingCutscene || !Plugin.Condition[ConditionFlag.InCombat] ||
+            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
+            Plugin.PartyList.Length != 8 || Plugin.PartyList.IsAlliance)
+        {
+            dmu.Reset();
+            return;
+        }
+
+        var bombs = 0;
+        uint source = 0;
+        var remaining = 0f;
+        foreach (var status in player.StatusList)
+        {
+            if (status.StatusId != XaiverDmuBossModMonitor.Bomb) continue;
+            ++bombs;
+            source = status.SourceId;
+            remaining = status.RemainingTime;
+        }
+        if (bombs == 0 || remaining > 7)
+        {
+            dmu.Reset();
+            return;
+        }
+
+        var matches = 0;
+        var slot = -1;
+        uint actor = 0;
+        for (var i = 0; i < 8; ++i)
+        {
+            if (Plugin.PartyList[i] is not { } member || member.EntityId != player.EntityId) continue;
+            slot = i;
+            actor = member.EntityId;
+            ++matches;
+        }
+        var kefkaCount = 0;
+        var neoCount = 0;
+        uint kefka = 0, neo = 0;
+        foreach (var entry in Plugin.ObjectTable)
+        {
+            if (entry is not IBattleNpc npc) continue;
+            if (npc.BaseId == XaiverDmuBossModMonitor.Kefka)
+            {
+                ++kefkaCount;
+                kefka = npc.EntityId;
+            }
+            else if (npc.BaseId == XaiverDmuBossModMonitor.Neo)
+            {
+                ++neoCount;
+                neo = npc.EntityId;
+            }
+        }
+
+        var module = ReadName(moduleType);
+        var mode = Call(specialMode);
+        var countdown = Call(specialModeIn);
+        var after = Call(specialMode);
+        var witness = new XaiverDmuBossModMonitor.Witness(player.EntityId, slot, actor, kefka, neo, source, mode ?? 0);
+        var line = dmu.Observe(new(now, zone, duty, module, witness, matches, kefkaCount, neoCount,
+            bombs, remaining, countdown, after));
+        if (line is not null) ImGui.TextWrapped(line);
+        else ImGui.TextDisabled("本人加速度炸彈：尚無一致的 BMR 提示。");
     }
 
     private unsafe void DrawEmbeddedHazards()

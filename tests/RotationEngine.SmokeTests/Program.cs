@@ -96,6 +96,7 @@ XaiverMonkLivePolicyTests.Run();
 XaiverPositionalTests.Run();
 XaiverSixMeleePositionalReplayTests.Run();
 XaiverBossModProviderReloadTests.Run();
+XaiverDmuBossModMonitorTests.Run();
 XaiverPositionalRouteReplayTests.Run();
 XaiverEmbeddedEncounterHazardsTests.Run();
 XaiverEncounterModuleTests.Run();
