@@ -118,9 +118,15 @@ public sealed class Plugin : IDalamudPlugin
         XaiverTimelineJobControls.EffectiveFlags(31u, skillConfiguration?.MachinistQuickOptions ?? XaiverMachinistQuickOption.None,
             XaiverMachinistLivePolicy.Toggle);
 
-    internal static XaiverMeleeQuickOption MeleeQuickOptions(uint job) =>
-        XaiverTimelineJobControls.EffectiveFlags(job,
+    internal static XaiverMeleeQuickOption MeleeQuickOptions(uint job)
+    {
+        const XaiverMeleeQuickOption movement = XaiverMeleeQuickOption.BossModPosition;
+        var flags = XaiverTimelineJobControls.EffectiveFlags(job,
             skillConfiguration?.MeleeQuickOptionsFor(job) ?? XaiverMeleeQuickPolicy.Default(job), XaiverMeleeQuickPolicy.Toggle);
+        // A timeline may suspend the already selected mode; it cannot start movement.
+        return skillConfiguration?.SelectedAiMovement(job) == XaiverAiMovementMode.PositionalOnly
+            ? flags : flags & ~movement;
+    }
 
     internal static XaiverSamuraiQuickOption SamuraiQuickOptions =>
         XaiverTimelineJobControls.EffectiveFlags(34u, skillConfiguration?.SamuraiQuickOptions ?? XaiverSamuraiQuickOption.None,
@@ -231,6 +237,21 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool WantsPositionalForecast(uint job) =>
         MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
     internal static bool VnavPositionalFallbackEnabled => skillConfiguration?.VnavPositionalFallback == true;
+    // Stock BossMod only reports navigation/destination, not ownership of an active
+    // follow session. Full must stay unavailable until the provider can issue and
+    // revoke a caller-owned session atomically. Never emulate it with /bmrai on/off.
+    internal static bool SupportsFullBossModMovement => false;
+
+    internal static void ApplyBossModMovementSelection(uint job, XaiverAiMovementMode mode)
+    {
+        if (ClientState.IsPvP || skillConfiguration?.SetAiMovementFor(job, mode, SupportsFullBossModMovement) != true)
+            return;
+        if (ObjectTable.LocalPlayer?.ClassJob.RowId != job) return;
+        activeBossModPosition?.Disable();
+        if (mode == XaiverAiMovementMode.PositionalOnly) activeBossModPosition?.AllowExplicitRestart();
+        ClearActionHints();
+    }
+
     internal static string BossModPositionStatus => activeBossModPosition?.Status ?? "未連線";
     internal static XaiverPositionalNeed BossModPositionDirection =>
         activeBossModPosition?.ActiveDirection(TargetManager.Target?.GameObjectId ?? 0) ?? XaiverPositionalNeed.None;
