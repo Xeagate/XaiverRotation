@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using LocalBomb = XaiverRotation.Engine.XaiverDmuBossModMonitor.LocalBomb;
 using GameAction = Lumina.Excel.Sheets.Action;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
@@ -137,6 +138,7 @@ internal sealed class XaiverBossModEncounterPanel
 
     internal void Draw(bool providerInstalled)
     {
+        var local = DrawLocalBomb();
         DrawNativeCasts();
 
         ImGui.Separator();
@@ -160,7 +162,7 @@ internal sealed class XaiverBossModEncounterPanel
         }
 
         ImGui.TextWrapped(string.IsNullOrWhiteSpace(name) ? "副本模組運作中" : $"目前模組：{name}");
-        DrawDmuComparison(now);
+        DrawDmuComparison(now, local);
         visible.Clear();
         foreach (var (label, seconds) in samples)
             if (XaiverEncounterTiming.ReadCountdown(seconds, observedAt, now) is { } remaining)
@@ -172,32 +174,50 @@ internal sealed class XaiverBossModEncounterPanel
         ImGui.TextWrapped("預測只供參考，不會指揮移動、施放技能或更改已載入的 Xaiver時間軸。");
     }
 
-    private void DrawDmuComparison(long now)
+    private static LocalBomb DrawLocalBomb()
+    {
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP ||
+            Plugin.Transitioning || Plugin.ViewingCutscene) return default;
+        uint zone = Plugin.ClientState.TerritoryType;
+        if (zone is not (XaiverDmuBossModMonitor.Territory or LocalBomb.O4S)) return default;
+        var player = Plugin.ObjectTable.LocalPlayer;
+        var local = new LocalBomb(zone, player?.EntityId ?? 0);
+        if (player is { CurrentHp: > 0 })
+        {
+            foreach (var status in player.StatusList)
+                local = local.Add(status.StatusId, status.SourceId, status.RemainingTime);
+        }
+        else local = new LocalBomb(zone, 0);
+        ImGui.TextWrapped(local.Describe()!);
+        if (zone == LocalBomb.O4S) ImGui.TextDisabled("僅顯示本人狀態，不套用絕妖星動靜提示。");
+        else if (local.ValidTimer && local.Remaining > 7) ImGui.TextDisabled("倒數 7 秒內才比對 BMR 提示。");
+        ImGui.Separator();
+        return local;
+    }
+
+    private void DrawDmuComparison(long now, LocalBomb local)
     {
         var zone = Plugin.ClientState.TerritoryType;
         var duty = Plugin.DutyState.ContentFinderCondition.RowId;
-        if (zone != XaiverDmuBossModMonitor.Territory || duty != XaiverDmuBossModMonitor.Duty ||
-            Plugin.ViewingCutscene || !Plugin.Condition[ConditionFlag.InCombat] ||
-            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
-            Plugin.PartyList.Length != 8 || Plugin.PartyList.IsAlliance)
+        if (!local.InWindow || local.Zone != zone)
         {
             dmu.Reset();
             return;
         }
-
-        var bombs = 0;
-        uint source = 0;
-        var remaining = 0f;
-        foreach (var status in player.StatusList)
-        {
-            if (status.StatusId != XaiverDmuBossModMonitor.Bomb) continue;
-            ++bombs;
-            source = status.SourceId;
-            remaining = status.RemainingTime;
-        }
-        if (bombs == 0 || remaining > 7)
+        if (zone != XaiverDmuBossModMonitor.Territory || duty != XaiverDmuBossModMonitor.Duty ||
+            Plugin.ViewingCutscene || !Plugin.Condition[ConditionFlag.InCombat] ||
+            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player || player.EntityId != local.Player ||
+            Plugin.PartyList.Length != 8 || Plugin.PartyList.IsAlliance)
         {
             dmu.Reset();
+            ImGui.TextDisabled("BMR 對照：等待副本、戰鬥與八人小隊資料。");
+            return;
+        }
+        var module = ReadName(moduleType);
+        if (module != XaiverDmuBossModMonitor.Module)
+        {
+            dmu.Reset();
+            ImGui.TextDisabled(string.IsNullOrWhiteSpace(module) ? "BMR 對照：無模組類別資料。" : "BMR 對照：目前不是絕妖星模組。");
             return;
         }
 
@@ -229,15 +249,18 @@ internal sealed class XaiverBossModEncounterPanel
             }
         }
 
-        var module = ReadName(moduleType);
         var mode = Call(specialMode);
         var countdown = Call(specialModeIn);
         var after = Call(specialMode);
-        var witness = new XaiverDmuBossModMonitor.Witness(player.EntityId, slot, actor, kefka, neo, source, mode ?? 0);
+        var witness = new XaiverDmuBossModMonitor.Witness(player.EntityId, slot, actor, kefka, neo, local.Source, mode ?? 0);
         var line = dmu.Observe(new(now, zone, duty, module, witness, matches, kefkaCount, neoCount,
-            bombs, remaining, countdown, after));
+            local.Count, local.Remaining, countdown, after));
         if (line is not null) ImGui.TextWrapped(line);
-        else ImGui.TextDisabled("本人加速度炸彈：尚無一致的 BMR 提示。");
+        else if (matches != 1 || kefkaCount != 1 || neoCount != 1)
+            ImGui.TextDisabled("BMR 對照：本人或機制角色未能唯一辨識。");
+        else if (mode is null || countdown is null || after is null)
+            ImGui.TextDisabled("BMR 對照：無法讀取模式或倒數。");
+        else ImGui.TextDisabled("BMR 對照：等待來源與動靜倒數一致。");
     }
 
     private unsafe void DrawEmbeddedHazards()

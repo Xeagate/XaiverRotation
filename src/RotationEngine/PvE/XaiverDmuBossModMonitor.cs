@@ -74,4 +74,31 @@ public sealed class XaiverDmuBossModMonitor
         var hint = id.Mode == 1 ? "靜" : "動";
         return $"本人加速度炸彈 {sample.LocalSeconds:F1} 秒　BMR 同期提示：{hint}（僅供對照）";
     }
+
+    // One frame, one local player. No BMR or combat dependency and no mode inference.
+    public readonly record struct LocalBomb(uint Zone, uint Player, int Count = 0,
+        uint Source = 0, float Remaining = 0)
+    {
+        public const uint O4S = 698, O4SBomb = 0x568;
+        public uint StatusId => Zone switch { Territory => Bomb, O4S => O4SBomb, _ => 0 };
+        public bool Readable => StatusId != 0 && Player is not (0 or 0xE0000000);
+        public bool ValidTimer => Count == 1 && float.IsFinite(Remaining) && Remaining > 0;
+        public bool InWindow => Zone == Territory && Readable && ValidTimer && Remaining <= 7;
+        public LocalBomb Add(uint status, uint source, float seconds) =>
+            !Readable || status != StatusId ? this : this with
+            {
+                Count = Count + 1, Source = source, Remaining = seconds,
+            };
+
+        public string? Describe()
+        {
+            if (StatusId == 0) return null;
+            var prefix = $"本人加速度炸彈（{(Zone == O4S ? "O4S" : "絕妖星")} · {StatusId}）：";
+            if (!Readable) return prefix + "無法讀取本人資料";
+            if (Count == 0) return prefix + "目前未讀到";
+            if (Count != 1) return prefix + "多筆狀態，無法辨識";
+            if (!ValidTimer) return prefix + "已讀到，倒數無效";
+            return prefix + $"剩餘 {Remaining:F1} 秒";
+        }
+    }
 }
