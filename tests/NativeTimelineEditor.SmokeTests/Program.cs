@@ -201,13 +201,16 @@ foreach (var (job, starter) in jobExamples)
     uint[] expected = job switch
     {
         31 => [16500, 16498, 25788, 36981],
-        34 => [7481, 16482, 7482, 7480, 36966, 16481, 36967, 7499, 7481, 36964, 7489, 25781,
-            16487, 25782, 7481, 7490, 7482, 7492, 36963, 7480, 36966, 36967],
+        34 => [7481, 16482, 7482, 7480, 36966, 16481, 36968, 7499, 7481, 36964, 7489, 25781,
+            16487, 25782, 7481, 7490, 7482, 7492, 36963, 7480, 36966, 36968],
         _ => [starter]
     };
     if (!sequence.SequenceEqual(expected) || parsed.CountdownCount != 0)
         throw new InvalidOperationException($"Wrong job action, order or active comment for {job}.");
 }
+var localized = JobOpenerExample(28, XaiverPveActionIdentity.Key, _ => "同名換行\nnew PAction(163, ActionType.Gcd, ActionTargetType.Target),");
+if (XaiverPrOpenerText.Parse(localized, 2.5).GcdCount != 1)
+    throw new InvalidOperationException("A display label cannot introduce instructions into the example.");
 Throws<FormatException>(() => JobOpenerExample(999, XaiverPveActionIdentity.Key));
 Throws<FormatException>(() => JobOpenerExample(31, id => id == 36981 ? null : XaiverPveActionIdentity.Key(id)));
 if (XaiverUltimateTimelines.Encounters.Select(e => e.Territory).Distinct().Count() != 7)

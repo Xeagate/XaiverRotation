@@ -23,6 +23,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (ImGui.InputFloat("匯入公冷估計（秒）", ref prAssumedGcdSeconds, 0.05f, 0.1f, "%.2f")) InvalidatePrOpener();
         ImGui.TextWrapped("插技偏移會先填入 0.70／1.40 秒；匯入後請按技能逐格調整公冷與時機。");
         var job = DrawTimelineSkillJob();
+        // A custom, unsupported job must not silently become the logged-in job.
+        var bound = Text(draft.Root["Meta"] as JsonObject, "JobId");
+        if (bound.Length != 0 && (!uint.TryParse(bound, out var saved) || saved != 0 && saved != job))
+            job = 0;
         var role = XaiverRoleLab.Find(job);
         var example = job switch { 31 => "工具起手範例", 34 => "已開明鏡起手範例", _ => "首招範例" };
         var hasText = !string.IsNullOrWhiteSpace(prOpenerText);
@@ -36,7 +40,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             {
                 var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
                 prOpenerText = JobOpenerExample(job, id =>
-                    sheet.TryGetRow(id, out var row) ? XaiverLocalActionRows.Key(row) : null);
+                    sheet.TryGetRow(id, out var row) ? XaiverLocalActionRows.Key(row) : null, key => UiZhTw.Label(key));
                 prExampleJob = job;
             }
             catch (FormatException ex) { prOpenerError = ex.Message; }

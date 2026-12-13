@@ -29,7 +29,7 @@ internal static class XaiverTimelineEditorData
         return limit;
     }
 
-    internal static string JobOpenerExample(uint job, Func<uint, string?> clientKey)
+    internal static string JobOpenerExample(uint job, Func<uint, string?> clientKey, Func<string, string>? localize = null)
     {
         var rules = XaiverRotationEngine.FindPve(job) ?? throw new FormatException("請先指定戰鬥職業。");
         var lines = new StringBuilder();
@@ -39,7 +39,9 @@ internal static class XaiverTimelineEditorData
             if (id is not uint row || clientKey(row) != key)
                 throw new FormatException($"無法核對 {rules.Code} 的 {key} 技能，未填入範例。");
             var kind = weave ? "OffGcd" : "Gcd";
-            lines.AppendLine($"new PAction({row}, ActionType.{kind}, ActionTargetType.{(self ? "Self" : "Target")}), // {label ?? key}");
+            var name = label ?? localize?.Invoke(key) ?? key;
+            if (name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029')) name = key;
+            lines.AppendLine($"new PAction({row}, ActionType.{kind}, ActionTargetType.{(self ? "Self" : "Target")}), // {name}");
         }
 
         if (job == 31)
@@ -71,7 +73,9 @@ internal static class XaiverTimelineEditorData
         }
         lines.AppendLine();
         lines.AppendLine("// 編輯：每行一招，先放 Gcd，再加 OffGcd。把技能 ID 換成該職業能用的招式。");
-        lines.AppendLine("// 自身減傷語法（僅坦克鐵壁範例）：new PAction(7531, ActionType.OffGcd, ActionTargetType.Self),");
+        lines.AppendLine(job == 31
+            ? $"// 自身減傷語法（機工士策動範例）：new PAction({XaiverMachinistLivePolicy.TacticianRow}, ActionType.OffGcd, ActionTargetType.Self),"
+            : "// 自身減傷語法（僅坦克鐵壁範例）：new PAction(7531, ActionType.OffGcd, ActionTargetType.Self),");
         lines.AppendLine("// 目標技能用 ActionTargetType.Target。檢查通過不代表等級、變身技能或時機可用。");
         lines.AppendLine("// 倒數爆發藥：轉成起手草稿 → 倒數（技能／物品）→ 新增倒數項目，物品 ID 填普通品質 ID、剩餘秒數填 2；高品質另勾 HQ。");
         lines.AppendLine("// 副本減傷：在副本草稿的時間軸編輯器選錨點 → 新增行為組 → 偏移 1 秒 → 加入技能佇列 → 選減傷。");
