@@ -5,15 +5,16 @@ namespace XaiverRotation.Engine;
 /// <summary>Single-target decisions based on verified job data; zero means no proposed action.</summary>
 public static class XaiverLimitedJobResources
 {
-    public const uint SongOfTorment = 11386, Bristle = 11393, OffGuard = 11411, MortalFlame = 34579;
+    public const uint SongOfTorment = 11386, Bristle = 11393, OffGuard = 11411, MortalFlame = 34579,
+        Whistle = 18309, TripleTrident = 23264, MatraMagic = 23285, GoblinPunch = 34563, SharpenedKnife = 11400;
     public const uint Bleeding = 1714, Boost = 1716, Vulnerability = 1717, Waxing = 1718,
         MightyGuard = 1719, Diamondback = 1722, MimicTank = 2124, MimicDps = 2125,
-        MimicHealer = 2126, MortalFlameDebuff = 3643;
+        MimicHealer = 2126, MortalFlameDebuff = 3643, Harmonize = 2118, Stun = 2;
 
     public enum Mimic { Unset, Tank, Damage, Healer, Conflicting }
     public readonly record struct BlueState(Mimic Role, bool Waning, bool Guard, bool Shelled,
         bool OffGuardPresent, bool FlamePresent, float BleedSeconds, float WaxingSeconds,
-        bool Boosted, float TargetHpPercent);
+        bool Boosted, float TargetHpPercent, bool Harmonized = false, bool TargetStunned = false);
 
     public static uint BlueMage(ReadOnlySpan<uint> equipped, BlueState state, Func<uint, bool> ready)
     {
@@ -23,15 +24,31 @@ public static class XaiverLimitedJobResources
             !float.IsFinite(state.TargetHpPercent) || state.TargetHpPercent is <= 0 or > 100)
             return 0;
 
+        // Keep a player's existing physical preparation for the actual equipped finisher.
+        var physicalAllowed = !state.Guard && state.Role is (Mimic.Unset or Mimic.Damage);
+        if (state.Harmonized)
+            return physicalAllowed && (state.WaxingSeconds == 0 || state.WaxingSeconds >= 3f) &&
+                equipped.Contains(TripleTrident) && ready(TripleTrident) ? TripleTrident : 0;
+
         // Tank/healer modes keep manual ownership of defensives and healing. Honor ongoing
         // damage windows but never initiate Moon Flute: Waning can block an urgent player action.
-        if (!state.Guard && state.Role is (Mimic.Unset or Mimic.Damage) && state.TargetHpPercent >= 25)
+        if (physicalAllowed && state.TargetHpPercent >= 25)
         {
             bool songNeeded = state.BleedSeconds <= 3f && equipped.Contains(SongOfTorment);
             bool flameNeeded = !state.FlamePresent && equipped.Contains(MortalFlame);
             if (state.Boosted && songNeeded && ready(SongOfTorment)) return SongOfTorment;
 
             if (equipped.Contains(OffGuard) && !state.OffGuardPresent && !state.Boosted && ready(OffGuard)) return OffGuard;
+            // Use burst spells here only in the user's manually opened Waxing window.
+            // Matra shares cooldown with tank/healer spells, so requires live DPS mimic.
+            if (state.WaxingSeconds >= 3f && state.Role == Mimic.Damage &&
+                equipped.Contains(MatraMagic) && ready(MatraMagic)) return MatraMagic;
+            if (state.WaxingSeconds >= 3f && equipped.Contains(TripleTrident) && ready(TripleTrident))
+            {
+                if (!state.Boosted && state.WaxingSeconds >= 6f && equipped.Contains(Whistle) && ready(Whistle))
+                    return Whistle;
+                return TripleTrident;
+            }
             if (flameNeeded && ready(MortalFlame)) return MortalFlame;
             if (songNeeded)
             {
@@ -42,6 +59,11 @@ public static class XaiverLimitedJobResources
                 if (ready(SongOfTorment)) return SongOfTorment;
             }
         }
+        if (!state.Boosted && state.Guard && equipped.Contains(GoblinPunch) && ready(GoblinPunch))
+            return GoblinPunch;
+        if (!state.Boosted && physicalAllowed && state.TargetStunned &&
+            equipped.Contains(SharpenedKnife) && ready(SharpenedKnife))
+            return SharpenedKnife;
         // Do not consume a manually prepared damage boost with a filler.
         return state.Boosted ? 0 : XaiverLimitedJobPilot.BlueMage(equipped, false, ready);
     }
@@ -83,17 +105,17 @@ public static class XaiverLimitedJobResources
         return XaiverLimitedJobPilot.Beastmaster(level, combo, comboSeconds, ready);
     }
 
-    public static uint BeastWeave(BeastState state, int level, bool safeWindow, Func<uint, bool> ready)
+    public static uint BeastWeave(BeastState state, int level, bool safeWindow, bool pairedTargetVerified, Func<uint, bool> ready)
     {
         if (!safeWindow || !Valid(state) || level is < 1 or > 50 || state.Battlehorn == 0) return 0;
-        if (level >= 8 && state.PetRow == CuSithRow && state.Heart == Affinity.None &&
+        if (level >= 8 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Heart == Affinity.None &&
             state.PlayerTp >= Spend && (level < 50 || state.PlayerTp < Cap) &&
             state.FamiliarTp >= Spend && ready(Trick)) return Trick;
         // Rally consumes Mastered Instinct; Cheer consumes Natural Instinct. Only
         // spend when it crosses the 100-point threshold with zero predicted overflow.
         if (level >= 28 && state.Mastered > 0 &&
             CrossesThreshold(state.PlayerTp, 40 + 70 * state.Mastered) && ready(Rally)) return Rally;
-        if (level >= 40 && state.PetRow == CuSithRow && state.Natural > 0 &&
+        if (level >= 40 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Natural > 0 &&
             CrossesThreshold(state.FamiliarTp, 30 + 70 * state.Natural) && ready(RallyingCheer)) return RallyingCheer;
         return 0;
     }
