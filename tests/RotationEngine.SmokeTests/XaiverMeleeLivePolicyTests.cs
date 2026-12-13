@@ -24,6 +24,12 @@ internal static class XaiverMeleeLivePolicyTests
             !Solar(false, false, false, true, opo, none))
             throw new Exception("Monk default Balance must recover the third distinct form without overriding observed Nadi or explicit preferences.");
 
+        if (!XaiverReaperPolicy.WhorlCoversSelected(5f, true) ||
+            XaiverReaperPolicy.WhorlCoversSelected(5.01f, true) ||
+            XaiverReaperPolicy.WhorlCoversSelected(4f, false) ||
+            XaiverReaperPolicy.WhorlCoversSelected(float.NaN, true))
+            throw new Exception("Reaper Whorl must cover the selected center and meet the pack threshold.");
+
         if (!XaiverMeleeUptime.MayUseMonkReply(1, 20, wind: false) ||
             !XaiverMeleeUptime.MayUseMonkReply(1, 10, wind: true) ||
             XaiverMeleeUptime.MayUseMonkReply(1, 10.1f, wind: true) ||
