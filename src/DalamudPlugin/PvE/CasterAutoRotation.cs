@@ -640,7 +640,9 @@ internal sealed class CasterAutoRotation : IRotation
                         {
                             var thunder = Instant(RankedEnemy(thunderRank, "Verthunder"));
                             var aero = Instant(RankedEnemy(aeroRank, "Veraero"));
-                            choice = blackMana ? First(thunder, aero) : First(aero, thunder);
+                            var preferBlackDualcast = XaiverCasterLivePolicy.PreferBlackRedDualcast(
+                                red.WhiteMana, red.BlackMana, Own(1234), Own(1235));
+                            choice = preferBlackDualcast ? First(thunder, aero) : First(aero, thunder);
                         }
                         if (!choice.Valid) choice = grand;
                         if (!choice.Valid && area)
