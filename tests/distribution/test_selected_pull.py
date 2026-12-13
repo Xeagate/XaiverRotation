@@ -23,3 +23,15 @@ class SelectedPullWiringTests(unittest.TestCase):
         wait = update.split("== XaiverRotationPhase.WaitingForCombat)", 1)[1].split("if (timelineOwnsActions)", 1)[0]
         self.assertIn("if (selectedPull.Armed)", wait)
         self.assertIn("TrySelectedPull(actor, now, timelineOwnsActions)", wait)
+
+    def test_explicit_job_workspace_only(self):
+        ui = (ROOT / "src/DalamudPlugin/StatusWindow.cs").read_text(encoding="utf-8")
+        overlay = (ROOT / "src/DalamudPlugin/JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        self.assertNotIn("SetSelectedPull(", overlay)
+        self.assertNotIn("SelectJobAttack(", overlay)
+        self.assertIn("jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions, DrawDirectCycleControls)", ui)
+        self.assertEqual(1, ui.count("autoRotation.SelectJobAttack("))
+        self.assertIn('DrawMode("自動", XaiverFloatingMode.Auto)', ui)
+        self.assertIn('DrawMode("手動", XaiverFloatingMode.Manual)', ui)
+        self.assertIn('DrawMode("關閉", XaiverFloatingMode.Off)', ui)
+        self.assertIn("ActiveJob == job && SelectedMode == requested && CanArmSelectedPull", ROTATION)

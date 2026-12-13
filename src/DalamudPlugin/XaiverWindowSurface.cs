@@ -89,7 +89,7 @@ internal static class XaiverWindowSurface
         public void Dispose() { if (Active) draw.PopClipRect(); }
     }
 
-    internal static void DrawGlass(XaiverAppearance appearance, float amount, bool fullChrome = false)
+    internal static void DrawGlass(XaiverAppearance appearance, float amount, bool fullChrome = false, float minimumOpacity = 0f)
     {
         var look = appearance.Look;
         var scale = appearance.Scale;
@@ -101,6 +101,7 @@ internal static class XaiverWindowSurface
         var strength = float.IsFinite(amount) ? Math.Clamp(amount, 0, 1) : .75f;
         var fillOpacity = Plugin.UsesNativeGlass || look.IsMetallic
             ? appearance.PanelOpacity() : Math.Max(.9f, appearance.PanelOpacity());
+        fillOpacity = Math.Max(fillOpacity, Math.Clamp(minimumOpacity, 0f, 1f));
         var metalRim = look.IsMetallic || AppearanceCatalog.FamilyOf(look.Name) == AppearanceCatalog.Amethyst;
         var end = start + size;
         var radius = Math.Clamp(ImGui.GetStyle().WindowRounding, 0, MathF.Min(size.X, size.Y) * .5f);

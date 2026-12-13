@@ -53,8 +53,19 @@ class ActionTimelineWiringTests(unittest.TestCase):
         project = (PLUGIN / "XaiverRotation.Dalamud.csproj").read_text(encoding="utf-8")
         window = (PLUGIN / "XaiverTimelineEditorWindow.cs").read_text(encoding="utf-8")
         plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
-        self.assertIn('if (ImGui.Button("開啟時間軸編輯器"))\n                        EditorWindow.Open();', timeline)
-        self.assertNotIn('ImGui.BeginTabItem("時間軸編輯"', timeline)
+        self.assertIn('ImGui.BeginTabItem("時間軸編輯")', timeline)
+        self.assertIn('ImGui.BeginTabItem("進階診斷")', timeline)
+        overview = timeline.split("private void DrawPlan()", 1)[1].split("private void DrawEditing()", 1)[0]
+        editing = timeline.split("private void DrawEditing()", 1)[1].split("private void DrawDiagnostics()", 1)[0]
+        self.assertIn('if (ImGui.Button("開啟時間軸編輯器"))\n            EditorWindow.Open();', editing)
+        self.assertIn("DrawRecentPlans();", editing)
+        self.assertIn("DrawRaidApplication(plan);", editing)
+        self.assertNotIn("editor.Draw(", editing)
+        self.assertIn("XaiverTimelineOverview.State(", overview)
+        self.assertIn("DrawPlaybackControls(current);", overview)
+        self.assertIn("current.Warnings.Count", overview)
+        self.assertNotIn("DrawRaidApplication(", overview)
+        self.assertNotIn("DrawRecentPlans(", overview)
         self.assertIn("editor.Draw(editorDialogs, loadedSource, ApplyEditorDraft)", timeline)
         self.assertIn("windowSystem.AddWindow(actionTimeline.EditorWindow);", plugin)
         self.assertIn(': base("Xaiver 時間軸編輯器###XaiverTimelineEditor")', window)
@@ -175,7 +186,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("try { ImGui.TextUnformatted(text); }", window)
 
 
-    def test_anchor_and_region_tools_share_one_workspace(self):
+    def test_calibration_and_region_workspace_share_selection(self):
         ui = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
         library = (PLUGIN / "XaiverTimelineEditorPanel.Ultimates.cs").read_text()
         tabs = ui.split("string[] Tabs = [", 1)[1].split("];", 1)[0]
@@ -186,7 +197,14 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("selectedTab = EditorTab;", library)
         self.assertNotIn("DrawAnchorWorkspace", ui)
         view = ui.split("private void DrawTimelineWorkspace", 1)[1].split("private static void Region", 1)[0]
-        for call in ("DrawRuler(anchors)", "DrawAnchorProperties(anchors, entries)", "DrawUltimateBossTrack(phase)",
+        self.assertIn('"絕對錨點校準"', tabs)
+        calibration = ui.split('if (tab == "絕對錨點校準")', 1)[1].split('if (tab == EditorTab)', 1)[0]
+        self.assertIn("DrawAnchorProperties(anchors, entries)", calibration)
+        self.assertIn("selectedTab = EditorTab", calibration)
+        self.assertNotIn("DrawAnchorProperties(anchors, entries)", view)
+        self.assertIn('selectedTab = "絕對錨點校準"', view)
+        self.assertIn("Reset(XaiverTimelineOverview.MachinistReplay())", ui)
+        for call in ("DrawRuler(anchors)", "DrawUltimateBossTrack(phase)",
                      "DrawRegionRuler(anchors, entries)", "DrawEntryProperties(anchors, entries)", "DrawRegionNodes(anchors, entries)"):
             self.assertIn(call, view)
 

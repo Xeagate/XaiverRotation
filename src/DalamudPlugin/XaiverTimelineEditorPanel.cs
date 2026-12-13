@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "預設時間軸", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "預設時間軸", "絕對錨點校準", EditorTab, "職業技能", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -178,8 +178,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.BeginDisabled(jsonEdited);
         ImGui.BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty));
         if (ImGui.Button("驗證並套用") && Check() && validated is { } plan)
-            status = apply(plan, draft.ToJson()) ? (plan.ReferenceOnly ? "已載入另存的時間軸。請在時間軸規劃選擇離線演練。" : "已套用。請在「時間軸規劃」確認後再預備。") :
-                "先停止舊時間軸的執行或預備，再套用。原時間軸未變。";
+            status = apply(plan, draft.ToJson()) ? (plan.UcobPldStMitigationVersion == 4
+                ? "已套用，尚未啟用。請到時間軸規劃確認騎士 ST 自動減傷；跨次使用請另存新檔。"
+                : plan.ReferenceOnly ? "已載入另存的時間軸。請在時間軸規劃選擇離線演練。" : "已套用。請在「時間軸規劃」確認後再預備。") :
+                "請先脫戰並取消自動跟隨、停止執行或預備，再套用。原時間軸未變。";
         ImGui.EndDisabled();
         ImGui.EndDisabled();
         ImGui.SameLine();
@@ -280,6 +282,12 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (ImGui.BeginPopup("##NewTimelineDraft"))
             {
                 if (ImGui.MenuItem("錨點／行為組")) Reset(XaiverTimelineDraft.NewPtl());
+                if (ImGui.MenuItem("機工 P5 尾段節錄（僅提示）"))
+                {
+                    Reset(XaiverTimelineOverview.MachinistReplay());
+                    anchorIndex = 1;
+                    selectedTab = EditorTab;
+                }
                 if (ImGui.MenuItem("倒數／GCD 起手")) Reset(XaiverTimelineDraft.NewOpener());
                 ImGui.EndPopup();
             }
@@ -404,6 +412,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
+        if (tab == "職業技能") { DrawJobRows(); return; }
+        if (tab == EditorTab && XaiverUcobDefenseEditor.Handles(draft)) { DrawUcobDefenseEditor(); return; }
         if (tab == "預設時間軸") { DrawUltimateLibrary(); return; }
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
         if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }
@@ -431,6 +441,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         var anchors = (JsonArray)draft.Root["Anchors"]!;
         var entries = (JsonArray)draft.Root["Entries"]!;
         anchorIndex = Math.Clamp(anchorIndex, 0, Math.Max(0, anchors.Count - 1));
+        if (tab == "絕對錨點校準")
+        {
+            ImGui.TextWrapped("全場秒數以進戰為零點。調整錨點會移動同區間行為，保留相對偏移。");
+            Region("全場定位", 180, () => DrawAnchorList(anchors));
+            DrawAnchorProperties(anchors, entries);
+            if (ImGui.Button("前往區間行為")) selectedTab = EditorTab;
+        }
         if (tab == EditorTab) DrawTimelineWorkspace(anchors, entries);
     }
 
@@ -498,6 +515,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             var phase = draft.IsFullUltimateReference && item is not null && XaiverTimelineDraft.Flag(item, "IsPhaseAnchor");
             label = (technical ? "技術・" : note ? "備註・" : phase && !label.StartsWith("Phase｜", StringComparison.Ordinal) ? "Phase｜" : "") + label;
             var time = XaiverTimelineDraft.Seconds(item, "Time");
+            var band = Text(item, "DisplayBand");
+            if (band is "60 秒爆發" or "120 秒爆發" or "不可輸出") label = $"[{band}] {label}";
             var stamp = double.IsFinite(time) ? $"{time:0.###} 秒" : "未設定";
             if (ImGui.Selectable($"{stamp}　{label}###XaiverAnchor{i}", anchorIndex == i))
                 anchorIndex = i;
@@ -532,6 +551,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.PushID("anchorFields");
             var id = Text(anchor, "Guid");
             EditText(anchor, "Name", "錨點名稱");
+            Choice(anchor, "DisplayBand", "區間標記（僅顯示）", ["一般", "60 秒爆發", "120 秒爆發", "不可輸出"]);
             var first = ReferenceEquals(anchor, anchors.OfType<JsonObject>().FirstOrDefault(a =>
                 !XaiverTimelineDraft.Flag(a, "IsTechnicalAnchor") && !XaiverTimelineDraft.Flag(a, "IsCommentAnchor")));
             var fixedStart = first && XaiverTimelineDraft.Seconds(anchor, "Time") == 0 &&
@@ -837,8 +857,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.SameLine();
         ImGui.TextDisabled(draft.IsFullUltimateReference ? "全場 Phase 刻度（可點選）" : "時間軸刻度（可點選錨點）");
         DrawRuler(anchors);
-        if (ImGui.CollapsingHeader("錨點屬性"))
-            DrawAnchorProperties(anchors, entries);
+        if (ImGui.SmallButton("校準絕對錨點")) selectedTab = "絕對錨點校準";
+        ImGui.TextWrapped("區間行為｜同時開始的行為組互不阻塞；組內用「依序」串接條件、等待與動作。");
         if (draft.IsFullUltimateReference && At(anchors, anchorIndex) is { } phase &&
             XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor"))
         {
@@ -860,7 +880,25 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
 
         DrawRegionTools(anchors, entries);
-        if (ImGui.GetContentRegionAvail().X < 1040)
+        var available = ImGui.GetContentRegionAvail().X;
+        if (available >= 620 && available < 1040)
+        {
+            if (!ImGui.BeginTable("XaiverTimelineCompactColumns", 2, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
+            try
+            {
+                ImGui.TableSetupColumn("選取", ImGuiTableColumnFlags.WidthStretch, .8f);
+                ImGui.TableSetupColumn("調整", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Region("錨點／區間", 145, () => DrawAnchorList(anchors, filterTechnical: true));
+                ImGui.TableNextColumn(); Region("區間刻度與行為組", 145, () => DrawRegionRuler(anchors, entries));
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); Region("行為組屬性", 355, () => DrawEntryProperties(anchors, entries));
+                ImGui.TableNextColumn(); Region("節點屬性", 355, () => DrawRegionNodes(anchors, entries));
+            }
+            finally { ImGui.EndTable(); }
+            return;
+        }
+        if (available < 620)
         {
             Region("錨點／區間", 155, () => DrawAnchorList(anchors, filterTechnical: true));
             Region("區間刻度與行為組", 190, () => DrawRegionRuler(anchors, entries));
@@ -872,10 +910,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!ImGui.BeginTable("XaiverTimelineRegionColumns", 4, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
         try
         {
-            ImGui.TableSetupColumn("錨點／區間", ImGuiTableColumnFlags.WidthStretch, .85f);
+            ImGui.TableSetupColumn("錨點／區間", ImGuiTableColumnFlags.WidthStretch, .72f);
             ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthStretch, 1.13f);
-            ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.25f);
+            ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.82f);
             ImGui.TableNextRow();
             ImGui.TableNextColumn(); Region("錨點／區間", height, () => DrawAnchorList(anchors, filterTechnical: true));
             ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
@@ -979,13 +1017,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                 var skillJob = DrawTimelineSkillJob();
                 if (Rows(node, "Actions", create: node["Action"] is null) is { } actions)
                 {
-                    if (actions.Count < 50 && PickTimelineSkill(skillJob, 0, "安排技能", "選擇技能並加入行為組") is { } planned)
-                    {
-                        actions.Add(XaiverTimelineDraft.NewSkillHint(skillJob, planned.Id, planned.Label));
-                        Changed();
-                    }
+                    DrawNewBehavior(node, actions, skillJob);
                     DrawRows(actions, "動作", 50, () => new JsonObject { ["Type"] = "queueskill", ["ActionId"] = 0 },
-                        action => DrawAction(action, skillJob, node), row => Text(row, "Name"));
+                        action => DrawAction(action, skillJob, node), row =>
+                            Text(row, "Type").Equals("joboptions", StringComparison.OrdinalIgnoreCase)
+                                ? XaiverTimelineOverview.OptionSummary(row) : $"{KindLabel(Text(row, "Type"))} {Text(row, "Name")}", expandOptions: true);
                 }
                 else if (SingleAction(node) is { } single)
                     DrawAction(single, skillJob, node);
@@ -1030,7 +1066,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
             case "queueaction": case "forceaction":
-                ImGui.TextDisabled("實際送出，預備時須另行勾選本場允許；只在合法時機使用。");
+                ImGui.TextWrapped("預備時需允許本場送招並啟動循環。佇列等合法時機；強制只提高優先順序，不略過限制。");
+                ImGui.TextWrapped("戰報時間僅供參考。使用「開始讀條」錨點時，本場觀察到相符讀條後才按偏移計時；入列超過 3 秒不補放。");
                 DrawTimelineSkillAction(action, skillJob, "要送出的技能");
                 var actionJob = ReadTimelineActionJob(action, skillJob);
                 if (actionJob == XaiverMachinistTimelineGaugePreview.Job &&
@@ -1051,8 +1088,19 @@ internal sealed partial class XaiverTimelineEditorPanel
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
             case "enqueueskillgroup":
+                ImGui.TextWrapped("技能組依清單順序提示，不會送出技能。");
                 if (Rows(action, "Skills", true) is { } skills)
-                    DrawRows(skills, "技能提示", 50, () => new JsonObject { ["ActionId"] = 0 }, r => DrawTimelineSkillAction(r, skillJob, "技能"));
+                {
+                    if (skills.Count < 50 && PickTimelineSkill(skillJob, 0, "加入技能提示", "選擇下一個提示") is { } next)
+                    {
+                        var addedHint = XaiverTimelineDraft.NewSkillHint(skillJob, next.Id, next.Label);
+                        addedHint["Type"] = "skillhint";
+                        skills.Add(addedHint);
+                        Changed();
+                    }
+                    DrawRows(skills, "技能提示", 50, () => new JsonObject { ["ActionId"] = 0 },
+                        r => DrawTimelineSkillAction(r, skillJob, "技能"), r => Text(r, "Name"));
+                }
                 break;
             case "bardsongduration":
                 if (Object(action, "Params") is { } p)
@@ -1070,6 +1118,64 @@ internal sealed partial class XaiverTimelineEditorPanel
         uint.TryParse(Text(action, "JobId"), out var saved) && saved != 0 ? saved : fallback;
 
     private bool timelineOptionBatch;
+    private JsonObject? behaviorOwner;
+    private string pendingBehavior = "";
+    private JsonObject? expandBehavior;
+
+    private void DrawNewBehavior(JsonObject node, JsonArray actions, uint job)
+    {
+        if (!ReferenceEquals(behaviorOwner, node))
+        {
+            behaviorOwner = node;
+            pendingBehavior = "";
+        }
+        if (actions.Count >= 50) { ImGui.TextDisabled("動作已達 50 筆上限。"); return; }
+
+        if (ImGui.BeginCombo("##NewBehavior", "新增行為"))
+        {
+            try
+            {
+                if (ImGui.Selectable("新增文字提示")) pendingBehavior = "showhint";
+                if (ImGui.Selectable("新增空白動作")) pendingBehavior = "blank";
+                if (ImGui.Selectable("批量設定戰技懸浮窗")) pendingBehavior = "joboptions";
+                if (ImGui.Selectable("加入技能佇列")) pendingBehavior = "queueaction";
+                if (ImGui.Selectable("加入技能組（只提示）")) pendingBehavior = "enqueueskillgroup";
+                if (ImGui.Selectable("強制使用技能")) pendingBehavior = "forceaction";
+                if (ImGui.Selectable("新增單一技能提示")) pendingBehavior = "queueskill";
+            }
+            finally { ImGui.EndCombo(); }
+        }
+        if (pendingBehavior.Length == 0) return;
+        if (pendingBehavior == "blank")
+        {
+            Add(new JsonObject { ["Type"] = "queueskill", ["ActionId"] = 0 });
+            return;
+        }
+        if (pendingBehavior == "showhint")
+        {
+            Add(new JsonObject { ["Type"] = "showhint", ["Message"] = "確認下一步。" });
+            return;
+        }
+        if (XaiverRoleLab.Find(job).Row == 0) { ImGui.TextDisabled("請先選擇戰鬥職業。"); return; }
+        if (pendingBehavior == "joboptions")
+        {
+            timelineOptionBatch = true;
+            Add(XaiverTimelineOverview.NewBehavior(pendingBehavior, job));
+            return;
+        }
+        if (ImGui.SmallButton("取消新增")) { pendingBehavior = ""; return; }
+        ImGui.TextWrapped(KindLabel(pendingBehavior));
+        if (PickTimelineSkill(job, 0, "安排技能", "選擇技能並加入行為組") is { } planned)
+            Add(XaiverTimelineOverview.NewBehavior(pendingBehavior, job, planned.Id, planned.Label));
+
+        void Add(JsonObject row)
+        {
+            pendingBehavior = "";
+            actions.Add(row);
+            expandBehavior = row;
+            Changed();
+        }
+    }
 
     private void DrawTimelineJobOptions(JsonObject action, uint defaultJob)
     {
@@ -1111,7 +1217,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             finally { ImGui.EndPopup(); }
         }
-        ImGui.TextDisabled("亮是開，暗是關。未設定的選項沿用職業設定。");
+        ImGui.TextUnformatted(XaiverTimelineOverview.OptionSummary(action));
+        ImGui.TextWrapped("亮是開，暗是關。＊代表本節點指定，右鍵可改回沿用。");
         JsonObject? Find(string key) => optionList?.OfType<JsonObject>().FirstOrDefault(x => Text(x, "Key") == key);
         XaiverTimelineJobControls.DrawOptionGrid(job, batch, key => Find(key) is { } item
             ? XaiverTimelineDraft.Flag(item, "Enabled") : null, (key, value) =>
@@ -1241,17 +1348,25 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
 
     private void DrawRows(JsonArray list, string label, int capacity, Func<JsonObject> create, Action<JsonObject> draw,
-        Func<JsonObject, string>? rowTitle = null)
+        Func<JsonObject, string>? rowTitle = null, bool expandOptions = false)
     {
         ImGui.PushID(label);
-        if (list.Count < capacity && ImGui.Button("新增" + label)) { list.Add(create()); Changed(); }
+        if (!expandOptions && list.Count < capacity && ImGui.Button("新增" + label)) { list.Add(create()); Changed(); }
         for (var i = 0; i < Math.Min(list.Count, 150); i++)
         {
             if (list[i] is not JsonObject row) { ImGui.TextDisabled("不相容的列請用進階 JSON 修正。"); continue; }
             ImGui.PushID(i);
             var name = rowTitle?.Invoke(row);
             var title = string.IsNullOrWhiteSpace(name) ? $"{label} {i + 1}" : $"{label} {i + 1}｜{name}";
-            var open = ImGui.TreeNode($"{title}###DraftRow");
+            if (expandOptions && ReferenceEquals(expandBehavior, row))
+            {
+                ImGui.SetNextItemOpen(true);
+                expandBehavior = null;
+            }
+            var options = expandOptions && Text(row, "Type").Equals("joboptions", StringComparison.OrdinalIgnoreCase);
+            var open = options
+                ? ImGui.TreeNodeEx($"{title}###DraftRow", ImGuiTreeNodeFlags.DefaultOpen)
+                : ImGui.TreeNode($"{title}###DraftRow");
             var modified = false;
             if (open)
             {
@@ -1329,7 +1444,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         "skillhint" => "職業技能提示", "hudvisible" => "既有視窗開關（相容）", "joboptions" => "戰技選項（單一／批次）",
         "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
         "queueaction" => "加入佇列", "forceaction" => "強制使用",
-        "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組提示", "bardsongduration" => "詩人歌長",
+        "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組（只提示）", "bardsongduration" => "詩人歌長",
         _ => kind,
     };
     private void EditText(JsonObject row, string key, string label, int max = 140)
@@ -1399,6 +1514,8 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true, Guid? recentId = null, XaiverTimelineFileOrigin? fileOrigin = null)
     {
+        jobRowIndex = 0;
+        defenseSelection = 0;
         draft = next; anchorIndex = entryIndex = 0; status = "";
         resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
         jsonEdited = false;
@@ -1412,8 +1529,9 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (recordHistory) editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
-        else if (switchTab) selectedTab = draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
-            draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
+        else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) ? EditorTab : draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
+            draft.Format == XaiverTimelineDraftFormat.Legacy && (draft.Root["Root"] is JsonObject || draft.Root["xaiverRaidBindings"] is JsonArray)
+                ? "職業技能" : draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
     }
     private bool Check()
     {

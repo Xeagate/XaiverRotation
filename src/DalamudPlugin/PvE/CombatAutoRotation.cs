@@ -55,7 +55,14 @@ internal sealed class CombatAutoRotation
         !Plugin.Condition[ConditionFlag.InCombat] && ReadArmContext(out _) is null;
     private string status = "關閉";
 
-    internal void SetSelectedPull(bool enabled)
+    internal void SelectJobAttack(uint job, XaiverFloatingMode requested, bool areaMode)
+    {
+        XaiverJobAttackSelection.Apply(requested, job, Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0,
+            automatic => Start(areaMode, automatic), () => Stop(),
+            () => ActiveJob == job && SelectedMode == requested && CanArmSelectedPull, SetSelectedPull);
+    }
+
+    private void SetSelectedPull(bool enabled)
     {
         if (!enabled || !CanArmSelectedPull)
         {
@@ -543,7 +550,7 @@ internal sealed class CombatAutoRotation
             return;
         }
 
-        // Mode selection alone never initiates combat. On combat end keep the user's selection
+        // Only an explicit Job Attack click grants a one-shot pull. On combat end keep the user's selection
         // but discard every previous target, card request, mudra and pending attack.
         var now = Environment.TickCount64;
         var inCombat = Plugin.Condition[ConditionFlag.InCombat];
