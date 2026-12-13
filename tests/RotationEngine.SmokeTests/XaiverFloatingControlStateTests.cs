@@ -13,23 +13,27 @@ internal static class XaiverFloatingControlStateTests
             void Click(XaiverFloatingMode request, uint job) =>
                 XaiverJobAttackSelection.Apply(request, job, 31,
                     automatic => state.Select(automatic ? XaiverFloatingMode.Auto : XaiverFloatingMode.Manual),
-                    () => { state.Select(XaiverFloatingMode.Off); pull.Cancel(); });
+                    () => state.Select(XaiverFloatingMode.Off));
+            bool Ready(bool optedIn) => pull.CanAttempt(optedIn, state.IsEnabled, false, true, false);
             Click(mode, 19);
-            if (state.IsEnabled || pull.Armed) throw new Exception("Preview of another job cannot start a pull.");
+            if (state.IsEnabled || Ready(true)) throw new Exception("Preview of another job cannot start a pull.");
             Click(mode, 31);
-            if (state.Selected != mode || pull.Armed) throw new Exception("Starting a mode must not permit a pull.");
+            if (state.Selected != mode || Ready(false)) throw new Exception("Starting a mode must not permit a pull.");
             Click(mode, 31);
-            if (pull.Armed) throw new Exception("Repeated mode selection must not grant consent.");
-            pull.Arm();
-            if (!pull.Armed || state.Selected != mode ||
-                state.Observe(false, false) != XaiverRotationPhase.WaitingForCombat ||
-                state.Observe(true, false) != XaiverRotationPhase.WaitingForTarget ||
-                state.Observe(true, true) != XaiverRotationPhase.Active)
-                throw new Exception("Only explicit consent can arm once outside combat.");
-            pull.Observe(true, true, false);
-            if (pull.Armed) throw new Exception("A separate pull permission must expire on combat entry.");
+            if (Ready(false)) throw new Exception("Repeated mode selection must not grant consent.");
+            if (!Ready(true) || Ready(false)) throw new Exception("The independent switch must take effect immediately.");
+            pull.MarkSubmitted(42, 9);
+            Click(mode == XaiverFloatingMode.Auto ? XaiverFloatingMode.Manual : XaiverFloatingMode.Auto, 31);
+            if (Ready(true)) throw new Exception("Changing mode cannot repeat an accepted pull.");
             Click(XaiverFloatingMode.Off, 19);
-            if (state.IsEnabled || pull.Armed) throw new Exception("Off must stop even from another job preview.");
+            if (state.IsEnabled || Ready(true)) throw new Exception("Off must stop even from another job preview.");
+            Click(mode, 31);
+            if (Ready(true)) throw new Exception("Restarting before combat cannot resend the opener.");
+            Click(XaiverFloatingMode.Off, 31);
+            pull.ObserveContext(42, 9, true);
+            if (Ready(true)) throw new Exception("An encounter must not restart a stopped rotation.");
+            Click(mode, 31);
+            if (!Ready(true) || Ready(false)) throw new Exception("The next encounter must respect the saved preference.");
         }
 
         var ui = new XaiverFloatingControlState();

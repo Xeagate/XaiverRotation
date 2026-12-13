@@ -45,22 +45,32 @@ XaiverAutoRunTests.Run();
 XaiverEncounterRecoveryTests.Run();
 XaiverFloatingControlStateTests.Run();
 var selectedPullPermission = new XaiverSelectedPull();
-if (selectedPullPermission.Armed) throw new Exception("A rotation mode alone must not authorize a selected pull.");
-selectedPullPermission.Arm();
-selectedPullPermission.Observe(inCombat: false, alive: true, teaching: false);
-if (!selectedPullPermission.Armed) throw new Exception("A valid waiting frame lost explicit pull permission.");
-selectedPullPermission.Observe(inCombat: true, alive: true, teaching: false);
-selectedPullPermission.Observe(inCombat: false, alive: true, teaching: false);
-if (selectedPullPermission.Armed) throw new Exception("Pull permission must not carry into the next encounter.");
-selectedPullPermission.Arm();
-selectedPullPermission.Observe(inCombat: false, alive: false, teaching: false);
-if (selectedPullPermission.Armed) throw new Exception("Death must discard pull permission.");
-selectedPullPermission.Arm();
-selectedPullPermission.Observe(inCombat: false, alive: true, teaching: true);
-if (selectedPullPermission.Armed) throw new Exception("Teaching mode must discard pull permission.");
-selectedPullPermission.Arm();
-selectedPullPermission.Cancel();
-if (selectedPullPermission.Armed) throw new Exception("An accepted or manually cancelled pull must disarm.");
+if (selectedPullPermission.CanAttempt(false, true, false, true, false) ||
+    selectedPullPermission.CanAttempt(true, false, false, true, false) ||
+    selectedPullPermission.CanAttempt(true, true, true, true, false) ||
+    selectedPullPermission.CanAttempt(true, true, false, false, false) ||
+    selectedPullPermission.CanAttempt(true, true, false, true, true))
+    throw new Exception("Opt-out, mode off, combat, death or practice must prevent pulling.");
+for (var round = 0; round < 3; ++round)
+{
+    if (!selectedPullPermission.CanAttempt(true, true, false, true, false))
+        throw new Exception("A saved opt-in must permit each new encounter.");
+    selectedPullPermission.MarkSubmitted(42, 9);
+    selectedPullPermission.ObserveContext(0, 0, false);
+    selectedPullPermission.ObserveContext(42, 9, false);
+    if (selectedPullPermission.CanAttempt(true, true, false, true, false))
+        throw new Exception("No duplicate in the accepted-to-combat gap, even after a missing actor frame.");
+    selectedPullPermission.ObserveContext(42, 9, true);
+    if (selectedPullPermission.CanAttempt(true, true, true, true, false))
+        throw new Exception("Combat entry cannot start a second pull.");
+    selectedPullPermission.ObserveContext(42, 9, false);
+}
+selectedPullPermission.MarkSubmitted(42, 9);
+selectedPullPermission.ObserveContext(42, 10, false);
+if (selectedPullPermission.AwaitingCombat) throw new Exception("A territory change ends the original pull.");
+selectedPullPermission.MarkSubmitted(42, 10);
+selectedPullPermission.ObserveContext(43, 10, false);
+if (selectedPullPermission.AwaitingCombat) throw new Exception("Another actor cannot inherit a pending send.");
 
 XaiverFloatingLayoutTests.Run();
 XaiverTargetRankingTests.Run();

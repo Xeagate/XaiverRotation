@@ -245,17 +245,16 @@ internal sealed partial class StatusWindow : Window
             }
             finally { ImGui.EndDisabled(); }
         }
-        var activePull = job == current && autoRotation.SelectedPullArmed;
-        ImGui.BeginDisabled(job != current || (!autoRotation.CanArmSelectedPull && !activePull));
+        var activePull = configuration.SelectedPullFor(job);
+        ImGui.BeginDisabled(job == 0 || (job != current && !activePull));
         try
         {
-            if (ImGui.Checkbox("主動開怪（僅下一次）", ref activePull))
-                autoRotation.SetSelectedPull(job, activePull);
+            if (ImGui.Checkbox("主動開怪", ref activePull))
+                configuration.SetSelectedPullFor(job, activePull);
         }
         finally { ImGui.EndDisabled(); }
-        ImGui.TextWrapped("啟動循環後可另外勾選；只對已選敵人出手，倒數時等待。成功送招或進戰後即取消。");
-        if (autoRotation.SelectedPullArmed) ImGui.TextUnformatted("已允許下一次主動開怪。");
-        else if (Plugin.IsTraining) ImGui.TextDisabled("練習模式只提示，不會出手。");
+        ImGui.TextWrapped("依職業記住設定。勾選且循環啟動時，每場只對你已選的敵人開怪，倒數時等待。取消勾選不會關閉循環。");
+        if (Plugin.IsTraining) ImGui.TextDisabled("練習模式只提示，不會出手。");
         ImGui.TextWrapped(autoRotation.IsEnabled ? autoRotation.Status :
             reason ?? "環境條件已通過，請選擇自動或手動。");
         if (!autoRotation.IsEnabled && autoRotation.Status != "關閉" && autoRotation.Status != reason)

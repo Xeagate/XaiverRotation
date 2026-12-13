@@ -776,6 +776,9 @@ public sealed class Plugin : IDalamudPlugin
         catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
+        // Observe a real combat entry even if the user switched the rotation off just after sending.
+        autoRotation.ObserveSelectedPullContext(actor?.GameObjectId ?? 0, ClientState.TerritoryType,
+            Condition[ConditionFlag.InCombat]);
         reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
             wiped, now);
         var isLocalPlayerDead = actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious];

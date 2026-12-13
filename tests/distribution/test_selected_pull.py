@@ -15,13 +15,16 @@ class SelectedPullWiringTests(unittest.TestCase):
                          "IsTeachingTarget(enemy)", "GetActionInRangeOrLoS", "Plugin.AllowsSkill(", "Plugin.TrainingBlocksSubmission(",
                          "action.EffectRange != 0", "Target?.GameObjectId != target"):
             self.assertIn(required, method[:submission])
-        self.assertIn("selectedPull.Cancel()", method[submission:])
+        self.assertIn("!SelectedPullEnabled", method[:submission])
+        self.assertIn("selectedPull.MarkSubmitted(", method[submission:])
+        self.assertEqual(1, ROTATION.count("selectedPull.MarkSubmitted("))
+        self.assertNotIn("selectedPull.MarkSubmitted(", method[:submission])
 
     def test_only_out_of_combat_arm_can_reach_submission(self):
         update = ROTATION.split("public void Update(", 1)[1]
         self.assertEqual(1, update.count("TrySelectedPull("))
         wait = update.split("== XaiverRotationPhase.WaitingForCombat)", 1)[1].split("if (timelineOwnsActions)", 1)[0]
-        self.assertIn("if (selectedPull.Armed)", wait)
+        self.assertIn("if (selectedPull.CanAttempt(SelectedPullEnabled, IsEnabled, inCombat, alive, Plugin.IsTraining))", wait)
         self.assertIn("TrySelectedPull(actor, now, timelineOwnsActions)", wait)
 
     def test_explicit_job_workspace_only(self):
@@ -34,11 +37,24 @@ class SelectedPullWiringTests(unittest.TestCase):
         self.assertIn('DrawMode("自動", XaiverFloatingMode.Auto)', ui)
         self.assertIn('DrawMode("手動", XaiverFloatingMode.Manual)', ui)
         self.assertIn('DrawMode("關閉", XaiverFloatingMode.Off)', ui)
-        self.assertEqual(1, ui.count("autoRotation.SetSelectedPull("))
-        self.assertIn('ImGui.Checkbox("主動開怪（僅下一次）", ref activePull)', ui)
-        mode = ROTATION.split("internal void SelectJobAttack(", 1)[1].split("internal void SetSelectedPull(", 1)[0]
-        self.assertNotIn("SetSelectedPull", mode)
-        self.assertNotIn("selectedPull.Arm", mode)
-        consent = ROTATION.split("internal void SetSelectedPull(", 1)[1].split("public bool IsRunning", 1)[0]
-        self.assertIn("job != ActiveJob", consent)
-        self.assertIn("!enabled || !CanArmSelectedPull", consent)
+        self.assertEqual(1, ui.count("configuration.SetSelectedPullFor(job, activePull)"))
+        self.assertIn("var activePull = configuration.SelectedPullFor(job);", ui)
+        self.assertIn('ImGui.Checkbox("主動開怪", ref activePull)', ui)
+        self.assertNotIn("僅下一次", ui)
+        self.assertNotIn("SetSelectedPullFor(", ROTATION + overlay)
+        self.assertIn("Plugin.SavedJobOptionConfiguration?.SelectedPullFor(ActiveJob) == true", ROTATION)
+
+    def test_job_preferences_default_off_and_persist_separately_from_delivery(self):
+        config = (ROOT / "src/DalamudPlugin/Configuration.cs").read_text(encoding="utf-8")
+        self.assertIn("public HashSet<uint> SelectedPullJobs { get; set; } = new();", config)
+        self.assertIn("job != 0 && SelectedPullJobs?.Contains(job) == true", config)
+        setter = config.split("internal void SetSelectedPullFor(", 1)[1].split("\n    }", 1)[0]
+        for token in ("SelectedPullJobs.Add(job)", "SelectedPullJobs.Remove(job)", "Save()"):
+            self.assertIn(token, setter)
+        plugin = (ROOT / "src/DalamudPlugin/Plugin.cs").read_text(encoding="utf-8")
+        runtime = plugin.split("private void UpdateRuntime(", 1)[1]
+        self.assertLess(runtime.index("autoRotation.ObserveSelectedPullContext("),
+                        runtime.index("if (!autoRotation.IsEnabled)"))
+        self.assertEqual(1, ROTATION.count("selectedPull = default;"))
+        self.assertIn("selectedPull = default;", ROTATION.split("internal void OnDutyWipe()", 1)[1].split("}", 1)[0])
+        self.assertIn("selectedPullStarter = 0;", ROTATION.split("public void Stop(", 1)[1].split("private void ResetSession(", 1)[0])

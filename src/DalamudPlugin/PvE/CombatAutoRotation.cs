@@ -50,29 +50,17 @@ internal sealed class CombatAutoRotation
     private XaiverSelectedPull selectedPull;
     private uint selectedPullStarter;
     private long nextSelectedPullAttempt;
-    internal bool SelectedPullArmed => selectedPull.Armed;
-    internal bool CanArmSelectedPull => IsEnabled && !Plugin.IsTraining && !Plugin.ClientState.IsPvP &&
-        !Plugin.Condition[ConditionFlag.InCombat] && ReadArmContext(out _) is null;
+    private bool SelectedPullEnabled => Plugin.SavedJobOptionConfiguration?.SelectedPullFor(ActiveJob) == true;
+
+    internal void ObserveSelectedPullContext(ulong actor, uint territory, bool inCombat) =>
+        selectedPull.ObserveContext(actor, territory, inCombat);
+
     private string status = "關閉";
 
     internal void SelectJobAttack(uint job, XaiverFloatingMode requested, bool areaMode)
     {
         XaiverJobAttackSelection.Apply(requested, job, Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0,
             automatic => Start(areaMode, automatic), () => Stop());
-    }
-
-    internal void SetSelectedPull(uint job, bool enabled)
-    {
-        if (job == 0 || job != ActiveJob || job != Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId) return;
-        if (!enabled || !CanArmSelectedPull)
-        {
-            selectedPull.Cancel();
-            return;
-        }
-
-        selectedPull.Arm();
-        selectedPullStarter = 0;
-        nextSelectedPullAttempt = 0;
     }
 
     public bool IsRunning => session.IsValid || supportSession;
@@ -157,7 +145,6 @@ internal sealed class CombatAutoRotation
         var nextMode = automatic ? XaiverFloatingMode.Auto : XaiverFloatingMode.Manual;
         if (mode.Selected != nextMode)
         {
-            selectedPull.Cancel();
             initialTarget.ModeChanged(automatic && allowInitialSelection, Plugin.TargetManager.Target?.GameObjectId ?? 0);
             automaticCandidate = null;
             postCombatStop.Reset();
@@ -326,6 +313,7 @@ internal sealed class CombatAutoRotation
 
     internal void OnDutyWipe()
     {
+        selectedPull = default;
         Plugin.Trace.Clear();
         if (IsEnabled) Stop("已偵測到團滅，上一場循環已重設。請重新啟動。");
     }
@@ -344,7 +332,8 @@ internal sealed class CombatAutoRotation
         if (preserveConfirmedWipeCandidate) Plugin.TimelineExecutor.SuspendWipeAuthorization(AutomaticTargeting, AreaMode);
         else Plugin.TimelineExecutor.Forget();
         mode.Select(XaiverFloatingMode.Off);
-        selectedPull.Cancel();
+        selectedPullStarter = 0;
+        nextSelectedPullAttempt = 0;
         initialTarget.ModeChanged(false, 0);
         pendingAreaMode = null;
         postCombatStop.Reset();
@@ -526,14 +515,14 @@ internal sealed class CombatAutoRotation
             status = "主動開怪等待：距離、視線或技能尚未就緒。";
             return;
         }
-        if (Plugin.TargetManager.Target?.GameObjectId != target || Plugin.Condition[ConditionFlag.InCombat] ||
+        if (!SelectedPullEnabled || Plugin.TargetManager.Target?.GameObjectId != target || Plugin.Condition[ConditionFlag.InCombat] ||
             Plugin.IsTraining || XaiverTimelineExecutor.HasVisibleCountdown())
             return;
         var label = XaiverLocalActionRows.Key(action)!;
         if (Plugin.TrainingBlocksSubmission(row, label, target)) return;
         if (!manager->UseAction(ActionType.Action, row, target)) return;
 
-        selectedPull.Cancel();
+        selectedPull.MarkSubmitted(actor.GameObjectId, Plugin.ClientState.TerritoryType);
         Plugin.Trace.Accepted(row, label, now);
         status = "已送出第一擊；進戰後交給原循環。";
     }
@@ -550,13 +539,12 @@ internal sealed class CombatAutoRotation
             return;
         }
 
-        // Only an explicit Job Attack click grants a one-shot pull. On combat end keep the user's selection
+        // Only the saved job preference grants permission. On combat end keep the user's selection
         // but discard every previous target, card request, mudra and pending attack.
         var now = Environment.TickCount64;
         var inCombat = Plugin.Condition[ConditionFlag.InCombat];
         initialTarget.ObserveSelected(Plugin.TargetManager.Target?.GameObjectId ?? 0);
         var alive = actor.CurrentHp > 0 && !Plugin.Condition[ConditionFlag.Unconscious];
-        selectedPull.Observe(inCombat, alive, Plugin.IsTraining);
         var encounteredEnemy = suspendedEnemy != 0 ? suspendedEnemy :
             session.Target != 0 ? session.Target : timelineEnemy;
         var allyFighting = (!alive || recovery.IsSuspended) &&
@@ -632,8 +620,10 @@ internal sealed class CombatAutoRotation
                 else
                     status = $"整備：尚無有效遊戲倒數（{nativeSource}）。";
             }
-            if (selectedPull.Armed)
+            if (selectedPull.CanAttempt(SelectedPullEnabled, IsEnabled, inCombat, alive, Plugin.IsTraining))
                 TrySelectedPull(actor, now, timelineOwnsActions);
+            else if (SelectedPullEnabled && selectedPull.AwaitingCombat && alive && !Plugin.IsTraining)
+                status = "已送出第一擊，等待進戰，不會重複開怪。";
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.WaitingForCombat);
             return;
         }
