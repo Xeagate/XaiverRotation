@@ -34,6 +34,9 @@ public static class XaiverReaperPolicy
     public static int EnhancedLane(bool firstBuff, bool firstEnabled, bool secondBuff, bool secondEnabled) =>
         firstBuff && firstEnabled ? 1 : secondBuff && secondEnabled ? 2 : 0;
 
+    public static bool WhorlCoversSelected(float centerDistance, bool packQualifies) =>
+        packQualifies && float.IsFinite(centerDistance) && centerDistance is >= 0 and <= 5;
+
     public const float GrimConeRange = 8;
     public const float ShroudFinisherRange = 25;
 
