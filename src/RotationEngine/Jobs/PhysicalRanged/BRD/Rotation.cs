@@ -68,6 +68,11 @@ public static partial class XaiverRangedRotation
             if (maintenance is { PrioritizeSongTransition: true, NextSong: XaiverBardAction.WanderersMinuet } &&
                 ready.Contains(maintenance.NextSong))
                 offGcd = maintenance.NextSong;
+            // Flush the last safe Pitch Perfect weave rather than carrying it past Minuet.
+            // This only precedes Voice when the pitch stacks are actually about to expire.
+            else if (pitchReady && repertoire > 0 &&
+                     maintenance is { LastPitchWeaveBeforeSongEnds: true, SongRemainingSeconds: > 0 and <= 1.5 })
+                offGcd = XaiverBardAction.PitchPerfect;
             else if (ready.Contains(XaiverBardAction.BattleVoice))
                 offGcd = XaiverBardAction.BattleVoice;
             else if (pitchReady && (repertoire == 3 ||
