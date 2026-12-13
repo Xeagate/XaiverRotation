@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
+using Dalamud.Interface.Textures;
 using System.Text.Json;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -16,15 +18,30 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
 {
     private readonly XaiverStatusRegistryPanel registry = new(configuration);
     private static readonly string[] Categories =
-        ["無敵", "優先關注", "可驅散負面狀態", "禁詠唱關注", "坦克重擊", "範圍攻擊", "擊退", "停詠唱關注"];
-    private readonly List<(uint Id, string Name)> results = new();
-    private readonly List<(uint Id, string Name)> filtered = new();
-    private readonly HashSet<uint> current = new();
-    private readonly HashSet<uint> targetStatuses = new();
-    private const int PageSize = 10;
-    private int category = 1, page;
-    private string filter = "", note = "";
-    private bool confirmReset, rebuild = true;
+        ["無敵", "優先目標", "可驅散負面狀態", "禁詠唱關注", "死刑（坦克重擊）", "範圍攻擊（AoE）", "擊退", "停詠唱關注"];
+    private static readonly string[] Help =
+    [
+        "無敵狀態標記，不會自動換目標。", "優先關注的目標狀態，不等於選敵順序。",
+        "可驅散的高風險候選，不是自動驅散開關。", "注意本人詠唱時機，不會自動停手。",
+        "可能的坦克重擊，須另查實際受擊者。", "範圍傷害候選，不一定命中全隊。",
+        "擊退候選，不會自動開防擊退。", "注意讀條結束時間，不會自動取消詠唱。"
+    ];
+    private const int PageSize = 20;
+    private readonly record struct Entry(uint Id, string Name, uint Icon = 0);
+    private sealed class Column
+    {
+        internal string Message = "";
+        internal int Page, AddPage;
+        internal bool Confirm, UseReference;
+        internal uint[]? Reference;
+        internal List<Entry>? Saved, Offers;
+    }
+
+    private readonly Column[] columns = Categories.Select(_ => new Column()).ToArray();
+    private readonly string[] filters = ["", ""];
+    private readonly string[] messages = ["", ""];
+    private readonly HashSet<uint> current = new(), targetStatuses = new();
+    private string picker = "";
 
     internal void Draw()
     {
@@ -46,95 +63,64 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
         if (!ImGui.BeginTabItem(label)) return;
         try
         {
-            ImGui.TextWrapped("可從 RSR 複製單一分類的 ID 清單，再貼到對應分類。");
-            if (category < start || category >= start + 4) Select(start);
-            if (ImGui.BeginCombo("分類", Categories[category]))
+            var lane = start / 4;
+            var statuses = start == 0;
+            if (ImGui.InputTextWithHint("##WatchFilter", statuses ? "狀態名稱或 SID" : "敵方技能名稱或 AID", ref filters[lane], 96))
+                for (var i = start; i < start + 4; ++i) { columns[i].Saved = null; columns[i].Page = 0; }
+            if (ImGui.SmallButton("複製預設來源"))
+            {
+                try { ImGui.SetClipboardText(XaiverListSource.Url(statuses)); messages[lane] = "已複製來源網址。"; }
+                catch { messages[lane] = "無法寫入剪貼簿。"; }
+            }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("讀取四欄預設"))
             {
                 try
                 {
-                    for (var i = start; i < start + 4; ++i)
-                        if (ImGui.Selectable(Categories[i], i == category)) Select(i);
+                    var seed = XaiverListSource.Parse(statuses, ImGui.GetClipboardText());
+                    if (seed == null) messages[lane] = "來源不符，未變更。請複製這個分頁的完整來源內容。";
+                    else
+                    {
+                        for (var i = 0; i < 4; ++i) columns[start + i].Reference = seed[i];
+                        messages[lane] = "已驗證本次使用的四欄預設。選擇各欄「合併」或「還原」才會儲存。";
+                    }
                 }
-                finally { ImGui.EndCombo(); }
+                catch { messages[lane] = "無法讀取剪貼簿。"; }
             }
-            var kind = (Kind)category;
-            var ids = configuration.EncounterWatchLists?.GetValueOrDefault(kind.ToString())
-                ?? XaiverEncounterLists.Defaults(kind);
-            if (ImGui.InputTextWithHint("##WatchFilter", "依名稱或 ID 篩選", ref filter, 96))
+            ImGui.TextWrapped("可直接貼上單欄 JSON。或複製來源網址 → 瀏覽器全選複製原文 → 讀取四欄預設（RSR 7.5.8.22）。");
+            if (messages[lane].Length > 0) ImGui.TextWrapped(messages[lane]);
+            ReadActive(statuses);
+            if (!ImGui.BeginTable("##WatchGrid", 4, ImGuiTableFlags.BordersInner | ImGuiTableFlags.Resizable |
+                ImGuiTableFlags.ScrollX | ImGuiTableFlags.SizingFixedFit, new Vector2(0, 0))) return;
+            try
             {
-                results.Clear();
-                note = "";
-                confirmReset = false;
-                page = 0;
-                rebuild = true;
-            }
-            ImGui.SameLine();
-            if (ImGui.Button("查表新增")) Search(kind, ids);
-            if (ImGui.Button("複製本類"))
-            {
-                try { ImGui.SetClipboardText(JsonSerializer.Serialize(ids)); note = "已複製 ID 陣列。"; }
-                catch { note = "無法複製清單。"; }
-            }
-            ImGui.SameLine();
-            if (ImGui.Button("貼上合併"))
-            {
-                try { Merge(kind, ids, ImGui.GetClipboardText()); }
-                catch { note = "無法讀取清單。"; }
-                return;
-            }
-            ImGui.SameLine();
-            if (ImGui.Button("重設本類")) confirmReset = true;
-            if (confirmReset)
-            {
-                ImGui.TextWrapped("還原這個分類的 Xaiver 範例？自訂項目會被取代。");
-                if (ImGui.Button("確認還原")) { Save(kind, null); return; }
-                ImGui.SameLine();
-                if (ImGui.Button("取消還原")) confirmReset = false;
-            }
-            if (note.Length > 0) ImGui.TextWrapped(note);
-            foreach (var item in results)
-            {
-                if (ImGui.SmallButton($"加入##Watch{item.Id}"))
+                var width = Math.Max(ImGui.GetFontSize() * 12, (ImGui.GetContentRegionAvail().X - 48) / 4);
+                for (var i = start; i < start + 4; ++i)
+                    ImGui.TableSetupColumn(Categories[i], ImGuiTableColumnFlags.WidthFixed, width);
+                ImGui.TableSetupScrollFreeze(0, 1);
+                ImGui.TableHeadersRow();
+                ImGui.TableNextRow();
+                for (var i = start; i < start + 4; ++i)
                 {
-                    Merge(kind, ids, $"[{item.Id}]");
-                    return;
+                    if (!ImGui.TableNextColumn()) continue;
+                    ImGui.PushID(i);
+                    try { DrawColumn(i, filters[lane]); }
+                    finally { ImGui.PopID(); }
                 }
-                ImGui.SameLine();
-                ImGui.TextWrapped($"{item.Id}　{item.Name}");
             }
-            DrawSaved(kind, ids);
+            finally { ImGui.EndTable(); }
         }
         finally { ImGui.EndTabItem(); }
     }
 
-    private void Select(int index)
+    private void ReadActive(bool statuses)
     {
-        category = index;
-        filter = note = "";
-        results.Clear();
-        confirmReset = false;
-        rebuild = true;
-        page = 0;
-    }
-
-    private void DrawSaved(Kind kind, uint[] ids)
-    {
-        if (rebuild)
-        {
-            filtered.Clear();
-            foreach (var id in ids.Take(XaiverEncounterLists.Limit).Distinct().Order())
-            {
-                var name = Resolve(kind, id) ?? "目前資料表無可用項目";
-                if (XaiverEncounterLists.Matches(filter, id, name)) filtered.Add((id, name));
-            }
-            rebuild = false;
-        }
         current.Clear();
         targetStatuses.Clear();
         if (Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP && !Plugin.Transitioning &&
             !Plugin.ViewingCutscene && Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 } player)
         {
-            if (XaiverEncounterLists.IsStatus(kind))
+            if (statuses)
             {
                 foreach (var status in player.StatusList) current.Add(status.StatusId);
                 if (Plugin.TargetManager.Target is IBattleNpc target && XaiverPveTarget.IsAttackable(target))
@@ -146,57 +132,198 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
                 current.Add(enemy.CastActionId);
         }
 
-        ImGui.TextUnformatted($"本類 {ids.Length} 筆　符合 {filtered.Count} 筆");
-        if (filtered.Count == 0) return;
-        page = Math.Clamp(page, 0, (filtered.Count - 1) / PageSize);
-        if (page > 0 && ImGui.SmallButton("上一頁")) --page;
-        if ((page + 1) * PageSize < filtered.Count && ImGui.SmallButton("下一頁")) ++page;
-        for (var i = page * PageSize; i < Math.Min((page + 1) * PageSize, filtered.Count); ++i)
+    }
+
+    private void DrawColumn(int index, string filter)
+    {
+        var state = columns[index];
+        var kind = (Kind)index;
+        var ids = configuration.EncounterWatchLists?.GetValueOrDefault(kind.ToString())
+            ?? XaiverEncounterLists.Defaults(kind);
+        ImGui.TextWrapped(Help[index]);
+        if (ImGui.Button("新增"))
         {
-            var (id, name) = filtered[i];
-            if (ImGui.SmallButton($"移除##Watch{id}"))
+            picker = filter;
+            state.Offers = null;
+            state.AddPage = 0;
+            ImGui.OpenPopup("查表新增");
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("複製本類"))
+        {
+            try { ImGui.SetClipboardText(JsonSerializer.Serialize(ids)); state.Message = "已複製 ID 陣列。"; }
+            catch { state.Message = "無法複製清單。"; }
+        }
+        if (ImGui.Button("貼上合併"))
+        {
+            try { Merge(kind, ids, ImGui.GetClipboardText()); }
+            catch { state.Message = "無法讀取清單。"; }
+            return;
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("重設本類")) { state.Confirm = true; state.UseReference = false; }
+        Tooltip("確認後只還原這一欄的 Xaiver 範例。");
+        if (state.Reference is { } seed)
+        {
+            ImGui.TextUnformatted($"RSR 預設 {seed.Length} 筆");
+            if (ImGui.SmallButton("合併"))
             {
-                Save(kind, ids.Where(value => value != id).ToArray());
+                var union = ids.Union(seed).Order().ToArray();
+                if (union.Length <= XaiverEncounterLists.Limit) Save(kind, union);
+                else state.Message = "超過 4096 筆，未合併。";
                 return;
             }
             ImGui.SameLine();
-            var tag = !current.Contains(id) ? "" : XaiverEncounterLists.IsStatus(kind) ? "〔本人〕" : "〔目標讀條〕";
-            if (targetStatuses.Contains(id)) tag += "〔目標〕";
-            ImGui.TextWrapped($"{tag}{id}　{name}");
+            if (ImGui.SmallButton("還原")) { state.Confirm = state.UseReference = true; }
+        }
+        if (state.Confirm)
+        {
+            ImGui.TextWrapped($"將以{(state.UseReference ? " RSR 預設" : " Xaiver 範例")}取代本欄。");
+            if (ImGui.SmallButton("確認還原")) { Save(kind, state.UseReference ? state.Reference : null); return; }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("取消")) state.Confirm = false;
+        }
+        if (state.Message.Length > 0) ImGui.TextWrapped(state.Message);
+        if (ImGui.BeginPopup("查表新增"))
+        {
+            try { DrawOffers(kind, ids, state); }
+            finally { ImGui.EndPopup(); }
+            return;
+        }
+        var saved = state.Saved ??= ids.Take(XaiverEncounterLists.Limit).Distinct().Order()
+            .Select(id => Lookup(kind, id)).Where(item => XaiverEncounterLists.Matches(filter, item.Id, item.Name)).ToList();
+        ImGui.TextUnformatted($"符合 {saved.Count} / {ids.Length}");
+        Pages(saved.Count, ref state.Page);
+        for (var n = state.Page * PageSize; n < Math.Min(saved.Count, (state.Page + 1) * PageSize); ++n)
+        {
+            var item = saved[n];
+            var tag = current.Contains(item.Id) ? (index < 4 ? "〔本人〕" : "〔目標讀條〕") : "";
+            if (targetStatuses.Contains(item.Id)) tag += "〔目標〕";
+            DrawEntry(item, tag, false);
+            var remove = ImGui.IsItemHovered() && ImGui.IsKeyPressed(ImGuiKey.Delete, false);
+            if (ImGui.BeginPopupContextItem($"remove{item.Id}"))
+            {
+                try
+                {
+                    ImGui.TextWrapped($"{item.Name} ({item.Id})");
+                    if (ImGui.SmallButton("移除")) { remove = true; ImGui.CloseCurrentPopup(); }
+                }
+                finally { ImGui.EndPopup(); }
+            }
+            if (remove)
+            {
+                Save(kind, ids.Where(id => id != item.Id).ToArray());
+                return;
+            }
         }
     }
 
-    private void Search(Kind kind, uint[] ids)
+    private static Entry Lookup(Kind kind, uint id)
     {
-        results.Clear();
-        if (string.IsNullOrWhiteSpace(filter)) { note = "請先輸入名稱或 ID。"; return; }
+        if (XaiverEncounterLists.IsStatus(kind))
+        {
+            if (Plugin.DataManager.GetExcelSheet<RowStatus>().TryGetRow(id, out var s))
+                return new(id, s.Name.IsEmpty ? "未命名狀態" : s.Name.ToString(), s.Icon);
+        }
+        else if (Plugin.DataManager.GetExcelSheet<RowAction>().TryGetRow(id, out var a) && !a.Name.IsEmpty)
+            return new(id, a.Name.ToString());
+        return new(id, "本機資料表未收錄");
+    }
+
+    private static void Pages(int count, ref int page)
+    {
+        page = Math.Clamp(page, 0, Math.Max(0, (count - 1) / PageSize));
+        if (count <= PageSize) return;
+        if (ImGui.SmallButton("上頁") && page > 0) --page;
+        ImGui.SameLine();
+        ImGui.TextUnformatted($"{page + 1}/{(count + PageSize - 1) / PageSize}");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("下頁") && (page + 1) * PageSize < count) ++page;
+    }
+
+    private static void Tooltip(string text)
+    {
+        if (!ImGui.IsItemHovered()) return;
+        if (!ImGui.BeginTooltip()) return;
+        try { ImGui.TextUnformatted(text); }
+        finally { ImGui.EndTooltip(); }
+    }
+
+    private static bool DrawEntry(Entry item, string tag, bool add)
+    {
+        if (item.Icon is > 0 and not 215049)
+        {
+            try
+            {
+                var image = Plugin.Textures.GetFromGameIcon(new GameIconLookup(item.Icon)).GetWrapOrDefault();
+                if (image != null)
+                {
+                    ImGui.Image(image.Handle, new Vector2(1.05f, 1.4f) * ImGui.GetFontSize());
+                    Tooltip($"{item.Name} ({item.Id})");
+                    ImGui.SameLine();
+                }
+            }
+            catch (Exception) { /* Text remains usable when the client has no matching texture. */ }
+        }
+        var label = $"{tag}{item.Name} ({item.Id})";
+        var pressed = ImGui.Selectable($"{label}##{item.Id}", false);
+        Tooltip(add ? $"加入 {label}" : $"{label}　右鍵或 Delete 移除");
+        return pressed;
+    }
+
+    private void DrawOffers(Kind kind, uint[] ids, Column state)
+    {
+        ImGui.SetNextItemWidth(18 * ImGui.GetFontSize());
+        if (ImGui.InputTextWithHint("##picker", "名稱或 ID", ref picker, 96))
+        {
+            state.AddPage = 0;
+            state.Offers = null;
+        }
+        if (!XaiverEncounterLists.IsStatus(kind) && string.IsNullOrWhiteSpace(picker))
+        {
+            ImGui.TextUnformatted("請輸入敵方技能名稱或 ID。");
+            return;
+        }
+        var offers = state.Offers ??= Search(kind, ids, picker.Trim());
+        if (offers.Count == 0) ImGui.TextUnformatted("沒有符合的可新增項目。");
+        Pages(offers.Count, ref state.AddPage);
+        for (var n = state.AddPage * PageSize; n < Math.Min(offers.Count, (state.AddPage + 1) * PageSize); ++n)
+        {
+            var item = offers[n];
+            if (!DrawEntry(item, "", true)) continue;
+            Merge(kind, ids, $"[{item.Id}]");
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+    }
+
+    private static List<Entry> Search(Kind kind, uint[] ids, string query)
+    {
         var saved = ids.ToHashSet();
-        void Offer(uint id, string name)
+        var tokens = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var matches = new List<Entry>();
+        void Offer(uint id, string name, uint icon = 0)
         {
-            if (id != 0 && !saved.Contains(id) && XaiverEncounterLists.Matches(filter, id, name))
-                results.Add((id, name));
+            if (id == 0 || saved.Contains(id)) return;
+            foreach (var token in tokens)
+                if (!XaiverEncounterLists.Matches(token, id, name)) return;
+            matches.Add(new(id, name, icon));
         }
-        if (uint.TryParse(filter, out var exact))
-        {
-            if (Resolve(kind, exact) is { } name) Offer(exact, name);
-        }
-        else if (XaiverEncounterLists.IsStatus(kind))
+        if (XaiverEncounterLists.IsStatus(kind))
         {
             foreach (var row in Plugin.DataManager.GetExcelSheet<RowStatus>())
-            {
-                if (Eligible(kind, row)) Offer(row.RowId, row.Name.ToString());
-                if (results.Count >= PageSize) break;
-            }
+                if (Eligible(kind, row) && row.Icon is > 0 and not 215049)
+                    Offer(row.RowId, row.Name.ToString(), row.Icon);
         }
         else
         {
             foreach (var row in Plugin.DataManager.GetExcelSheet<RowAction>())
-            {
                 if (Eligible(row)) Offer(row.RowId, row.Name.ToString());
-                if (results.Count >= PageSize) break;
-            }
         }
-        note = results.Count == 0 ? "找不到可新增項目，或已在本類。" : "可新增項目（最多顯示 10 筆）";
+        uint.TryParse(query, out var exact);
+        return matches.OrderByDescending(x => x.Id == exact)
+            .ThenByDescending(x => x.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(x => x.Id).ToList();
     }
 
     private static bool Eligible(Kind kind, RowStatus row) => !row.Name.IsEmpty &&
@@ -216,7 +343,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
     private void Merge(Kind kind, uint[] ids, string? data)
     {
         var merged = XaiverEncounterLists.Merge(ids, data, id => Resolve(kind, id) != null);
-        if (merged == null) { note = "未變更。請確認 ID 陣列、分類、版本與筆數（最多 4096 筆）。"; return; }
+        if (merged == null) { columns[(int)kind].Message = "未變更。請確認 ID 陣列、分類、版本與筆數（最多 4096 筆）。"; return; }
         Save(kind, merged);
     }
 
@@ -232,11 +359,13 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
         {
             if (previous != null) settings[key] = previous;
             else settings.Remove(key);
-            note = "清單儲存失敗。";
+            columns[(int)kind].Message = "清單儲存失敗。";
             return;
         }
         registry.Invalidate();
-        Select(category);
-        note = "已儲存本類清單。";
+        var state = columns[(int)kind];
+        state.Confirm = false;
+        state.Saved = state.Offers = null;
+        columns[(int)kind].Message = "已儲存本類清單。";
     }
 }
