@@ -6,11 +6,63 @@ internal static class XaiverMeleeLivePolicyTests
 {
     internal static void Run()
     {
+        const XaiverMonkBeastForm opo = XaiverMonkBeastForm.Opo;
+        const XaiverMonkBeastForm raptor = XaiverMonkBeastForm.Raptor;
+        const XaiverMonkBeastForm coeurl = XaiverMonkBeastForm.Coeurl;
+        const XaiverMonkBeastForm none = XaiverMonkBeastForm.None;
+        bool Solar(bool forceSolar, bool forceLunar, bool solarOpen, bool lunarOpen,
+            XaiverMonkBeastForm first, XaiverMonkBeastForm second) =>
+            XaiverMonkLivePolicy.ChooseSolarBalance(forceSolar, forceLunar, solarOpen, lunarOpen, first, second);
+        if (XaiverMonkLivePolicy.BalanceCandidates(Solar(false, false, false, false, opo, raptor),
+                opo, opo | raptor) != coeurl ||
+            Solar(false, false, false, false, opo, opo) ||
+            Solar(false, false, false, false, opo, none) ||
+            Solar(false, false, false, false, opo | coeurl, raptor) ||
+            Solar(false, false, true, false, opo, raptor) ||
+            Solar(false, true, false, false, opo, raptor) ||
+            !Solar(true, false, true, false, opo, raptor) ||
+            !Solar(false, false, false, true, opo, none))
+            throw new Exception("Monk default Balance must recover the third distinct form without overriding observed Nadi or explicit preferences.");
+
+        if (!XaiverReaperPolicy.WhorlCoversSelected(5f, true) ||
+            XaiverReaperPolicy.WhorlCoversSelected(5.01f, true) ||
+            XaiverReaperPolicy.WhorlCoversSelected(4f, false) ||
+            XaiverReaperPolicy.WhorlCoversSelected(float.NaN, true))
+            throw new Exception("Reaper Whorl must cover the selected center and meet the pack threshold.");
+
+        XaiverAoeEnemy[] ninjaPack =
+        [
+            new(1, new(4, 0)), new(2, new(-4, 0)), new(3, new(0, 4)),
+        ];
+        var ninjaPlayer = System.Numerics.Vector2.Zero;
+        var ninjaAim = ninjaPack[0].Center;
+        if (!XaiverOffensiveAoePolicy.Allows(2254, ninjaPlayer, ninjaAim, ninjaPack) ||
+            XaiverOffensiveAoePolicy.Allows(7401, ninjaPlayer, ninjaAim, ninjaPack) ||
+            XaiverOffensiveAoePolicy.Allows(36959, ninjaPlayer, ninjaAim, ninjaPack))
+            throw new Exception("NIN self-centered combo eligibility does not prove the target-centered Ninki splash.");
+        ninjaPack[1] = new(2, new(1, 0));
+        if (!XaiverOffensiveAoePolicy.Allows(7401, ninjaPlayer, ninjaAim, ninjaPack) ||
+            !XaiverOffensiveAoePolicy.Allows(36959, ninjaPlayer, ninjaAim, ninjaPack))
+            throw new Exception("NIN Ninki splash still qualifies when all three centers are in range.");
+
         if (!XaiverMeleeUptime.MayUseMonkReply(1, 20, wind: false) ||
             !XaiverMeleeUptime.MayUseMonkReply(1, 10, wind: true) ||
             XaiverMeleeUptime.MayUseMonkReply(1, 10.1f, wind: true) ||
             XaiverMeleeUptime.MayUseMonkReply(0, 5, wind: false))
             throw new Exception("MNK ranged replies need their actual Rumination, and Wind has a shorter range.");
+        if (!XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 40, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 61, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 62, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 71, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Coerthan Torment", 72, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Full Thrust", 50, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 39, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 62, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 72, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 70, true) ||
+            XaiverDragoonPolicy.MayUseLifeSurge(null, 70, false))
+            throw new Exception("Dragoon Life Surge did not follow the strongest available synced AoE combo step.");
+
         if (!XaiverDragoonPolicy.MayUseRangedProc("Starcross", 1, 20, true) ||
             !XaiverDragoonPolicy.MayUseRangedProc("Nastrond", 1, 15, true) ||
             XaiverDragoonPolicy.MayUseRangedProc("Nastrond", 1, 15.1f, true) ||

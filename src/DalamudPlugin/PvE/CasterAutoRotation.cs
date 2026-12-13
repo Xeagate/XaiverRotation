@@ -42,6 +42,8 @@ internal sealed class CasterAutoRotation : IRotation
 
     private const ulong Self = 0xE000_0000;
     private const uint BlackTriplecastStatus = 1211;
+    private long blackManafontSubmittedAt = -1;
+    private int blackManafontPreviousMp;
     private long pictoPullStartedAt = -1;
     private long pictoSwiftcastPendingUntil;
     private readonly Dictionary<string, uint> rows = new(StringComparer.Ordinal);
@@ -127,6 +129,7 @@ internal sealed class CasterAutoRotation : IRotation
         }
         job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset();
         nextAttempt = 0; emboldenReadySince = 0; garudaHoldStartedAt = 0; petAbsentSince = 0; lastCarbuncleAt = 0; searingReadySince = 0; weavesUsed = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
+        blackManafontSubmittedAt = -1;
         pictoPullStartedAt = -1;
         if (selectedJob == 42) pictoSwiftcastPendingUntil = 0;
         Status = "已啟動法系自動循環（預覽）。";
@@ -271,6 +274,9 @@ internal sealed class CasterAutoRotation : IRotation
                         choice = thunder;
                     else if (polyglot.Valid && (!stationary || black.PolyglotStacks >= cap))
                         choice = polyglot;
+                    else if (black.InAstralFire && XaiverCasterLivePolicy.WaitForBlackManafontMp(
+                        blackManafontSubmittedAt, now, blackManafontPreviousMp, mp))
+                        return; // Keep Astral Fire while the just-accepted Manafont MP update is pending.
                     else if (black.InAstralFire)
                     {
                         var paradox = !area && !Own(165) && XaiverCasterLivePolicy.CanSpendBlackFireParadox(
@@ -384,6 +390,10 @@ internal sealed class CasterAutoRotation : IRotation
                 Spell RubySpell() => Mode(IsAdjusted("Precious Brilliance", rubyArea)
                         ? To("Precious Brilliance", rubyArea) : default,
                     IsAdjusted("Gemshine", rubySingle) ? To("Gemshine", rubySingle) : default);
+                Spell AttunedGem() => Mode(To("Precious Brilliance","Ruby Outburst","Ruby Disaster","Ruby Catastrophe","Topaz Outburst",
+                        "Topaz Disaster","Topaz Catastrophe","Emerald Outburst","Emerald Disaster","Emerald Catastrophe"),
+                    To("Gemshine","Ruby Ruin","Ruby Ruin II","Ruby Ruin III","Ruby Rite","Topaz Ruin","Topaz Ruin II",
+                        "Topaz Ruin III","Topaz Rite","Emerald Ruin","Emerald Ruin II","Emerald Ruin III","Emerald Rite"));
                 Spell ExactAstral(string name)
                 {
                     var spell = To("Astral Flow", name);
@@ -409,6 +419,16 @@ internal sealed class CasterAutoRotation : IRotation
                     // Native strike follow-through has no displacement and remains usable after a manual Cyclone.
                     if (!choice.Valid && XaiverCasterLivePolicy.CanCompleteSummonerCrimsonStrike(targetDistance, Own(4403)))
                         choice = First(ExactAstral("Crimson Strike"), To("Crimson Strike"));
+                    // Rescue only one immediately usable expiring gem before a new Demi can replace it.
+                    if (!choice.Valid && !demiCurrentlyActive && summoner.SummonTimerRemaining == 0 &&
+                        summoner.AttunementCount == 1 && summoner.AttunementTimerRemaining is > 0 and <= 2500)
+                    {
+                        var lastGem = AttunedGem();
+                        if (lastGem.Valid && XaiverCasterLivePolicy.CanRescueSummonerGem(
+                            summoner.AttunementCount, summoner.AttunementTimerRemaining,
+                            ActionManager.GetAdjustedCastTime(ActionType.Action, lastGem.Row, applyProcs: true)))
+                            choice = lastGem;
+                    }
                     var trance = XaiverCasterLivePolicy.SummonerTranceRoot(actor.Level);
                     if (!choice.Valid && !SmnOption(XaiverSummonerQuickOption.NoDemi) && trance is not null &&
                         XaiverCasterLivePolicy.CanStartSummonerTrance(hasPet, summoner.SummonTimerRemaining, demiCurrentlyActive))
@@ -454,10 +474,7 @@ internal sealed class CasterAutoRotation : IRotation
                         Math.Max(OwnTime(2701), OwnTime(1212)), refillAvailable))
                         choice = To("Ruin IV");
                     if (!choice.Valid && summoner.AttunementCount > 0)
-                        choice = Mode(To("Precious Brilliance","Ruby Outburst","Ruby Disaster","Ruby Catastrophe","Topaz Outburst",
-                            "Topaz Disaster","Topaz Catastrophe","Emerald Outburst","Emerald Disaster","Emerald Catastrophe"),
-                            To("Gemshine","Ruby Ruin","Ruby Ruin II","Ruby Ruin III","Ruby Rite","Topaz Ruin","Topaz Ruin II",
-                            "Topaz Ruin III","Topaz Rite","Emerald Ruin","Emerald Ruin II","Emerald Ruin III","Emerald Rite"));
+                        choice = AttunedGem();
                     if (!choice.Valid && !SmnOption(XaiverSummonerQuickOption.NoPrimals) &&
                         summoner.SummonTimerRemaining == 0 && summoner.AttunementCount == 0)
                     {
@@ -640,7 +657,9 @@ internal sealed class CasterAutoRotation : IRotation
                         {
                             var thunder = Instant(RankedEnemy(thunderRank, "Verthunder"));
                             var aero = Instant(RankedEnemy(aeroRank, "Veraero"));
-                            choice = blackMana ? First(thunder, aero) : First(aero, thunder);
+                            var preferBlackDualcast = XaiverCasterLivePolicy.PreferBlackRedDualcast(
+                                red.WhiteMana, red.BlackMana, Own(1234), Own(1235));
+                            choice = preferBlackDualcast ? First(thunder, aero) : First(aero, thunder);
                         }
                         if (!choice.Valid) choice = grand;
                         if (!choice.Valid && area)
@@ -835,9 +854,11 @@ internal sealed class CasterAutoRotation : IRotation
                         ? Around("Subtractive Palette") : default;
                     var prioritySubtractive = XaiverPictomancerQuickPolicy.PrioritizeSubtractive(
                         picto, painter.PalleteGauge, Own(3690), Own(3674), Own(3691)) ? subtractive : default;
-                    choice = First(starry, swift, prioritySubtractive, striking, creature,
-                        painter.MooglePortraitReady ? To("Mog of the Ages") : default,
-                        painter.MadeenPortraitReady ? To("Retribution of the Madeen") : default, subtractive);
+                    var portrait = First(painter.MooglePortraitReady ? To("Mog of the Ages") : default,
+                        painter.MadeenPortraitReady ? To("Retribution of the Madeen") : default);
+                    var protectPortrait = XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(portrait.Valid, creature.Name)
+                        ? portrait : default;
+                    choice = First(starry, swift, prioritySubtractive, striking, protectPortrait, creature, portrait, subtractive);
                 }
                 break;
         }
@@ -866,6 +887,11 @@ internal sealed class CasterAutoRotation : IRotation
         }
         var offGcd = weave || choice.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
+        if (job == 25 && choice.Name == "Manafont")
+        {
+            blackManafontSubmittedAt = now;
+            blackManafontPreviousMp = mp;
+        }
         if (choice.Name == "Summon Carbuncle") lastCarbuncleAt = now;
         if (job == 42 && choice.Name == "Swiftcast") pictoSwiftcastPendingUntil = now + 1400;
         if (job == 35 && choice.Name is ("Acceleration" or "Swiftcast")) redOpenerSetupUsed = true;

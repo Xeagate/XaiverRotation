@@ -7,6 +7,29 @@ internal static class XaiverCasterLivePolicyTests
 {
     internal static void Run()
     {
+        if (!XaiverCasterLivePolicy.WaitForBlackManafontMp(1000, 1250, 1500, 1500) ||
+            XaiverCasterLivePolicy.WaitForBlackManafontMp(1000, 1250, 1500, 10000) ||
+            XaiverCasterLivePolicy.WaitForBlackManafontMp(1000, 1600, 1500, 1500) ||
+            XaiverCasterLivePolicy.WaitForBlackManafontMp(-1, 25, 0, 0) ||
+            XaiverCasterLivePolicy.WaitForBlackManafontMp(1000, 999, 1500, 1500))
+            throw new Exception("Black Mage must preserve Astral Fire only during the bounded Manafont MP handoff.");
+
+        if (!XaiverCasterLivePolicy.CanRescueSummonerGem(1, 900, 0) ||
+            !XaiverCasterLivePolicy.CanRescueSummonerGem(1, 2500, 2200) ||
+            XaiverCasterLivePolicy.CanRescueSummonerGem(2, 900, 0) ||
+            XaiverCasterLivePolicy.CanRescueSummonerGem(1, 2510, 0) ||
+            XaiverCasterLivePolicy.CanRescueSummonerGem(1, 1800, 1700) ||
+            XaiverCasterLivePolicy.CanRescueSummonerGem(1, 0, 0))
+            throw new Exception("Summoner may rescue only the final expiring gem that has time to land.");
+
+        if (!XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, "Winged Muse") ||
+            !XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, "Fanged Muse") ||
+            XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, "Pom Muse") ||
+            XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, "Clawed Muse") ||
+            XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(false, "Winged Muse") ||
+            XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, null))
+            throw new Exception("Pictomancer must protect only a ready portrait at risk of being replaced.");
+
         if (!XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1600, 0, 5) ||
             !XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 800, 1, 5) ||
             XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1599, 0, 5) ||
@@ -14,6 +37,15 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(99, 1900, 0, 5) ||
             XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(100, 1600, 0, 4))
             throw new Exception("BLM final Fire IV must require exactly one missing Soul and native-level affordable MP.");
+
+        if (XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, true, false) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, false, true) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, true, true) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(45, 45, false, false) ||
+            !XaiverCasterLivePolicy.PreferBlackRedDualcast(60, 20, true, false) ||
+            XaiverCasterLivePolicy.PreferBlackRedDualcast(20, 60, false, true) ||
+            XaiverCasterLivePolicy.PreferBlackRedDualcast(-1, -1, false, false))
+            throw new Exception("RDM long instant casts must balance mana, then favor the missing proc on a tie.");
 
         if (!XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(.8f, 2.5f) ||
             XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(4, 2.5f) ||

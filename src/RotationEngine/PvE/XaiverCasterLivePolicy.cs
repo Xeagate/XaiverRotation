@@ -2,6 +2,17 @@ namespace XaiverRotation.Engine;
 
 public static partial class XaiverCasterLivePolicy
 {
+    public static bool WaitForBlackManafontMp(long submittedAt, long now, int previousMp, int observedMp) =>
+        submittedAt >= 0 && now >= submittedAt && now - submittedAt < 600 &&
+        previousMp is >= 0 and < 10000 && observedMp == previousMp;
+
+    public static bool CanRescueSummonerGem(int attunementCount, int remainingMs, int castMs) =>
+        attunementCount == 1 && remainingMs is > 0 and <= 2500 &&
+        castMs >= 0 && castMs <= remainingMs - 150;
+
+    public static bool ShouldPrioritizePictoPortrait(bool portraitReady, string? creatureMuse) =>
+        portraitReady && creatureMuse is "Winged Muse" or "Fanged Muse";
+
     public static bool CanBeginCast(int adjustedMilliseconds, bool stationary) =>
         adjustedMilliseconds >= 0 && (adjustedMilliseconds == 0 || stationary);
 
@@ -10,6 +21,10 @@ public static partial class XaiverCasterLivePolicy
 
     public static bool PreferBlackMana(int white, int black) =>
         white is >= 0 and <= 100 && black is >= 0 and <= 100 && black <= white;
+
+    // When gauges tie, aim to gain the missing proc rather than refresh the only proc already held.
+    public static bool PreferBlackRedDualcast(int white, int black, bool verfireReady, bool verstoneReady) =>
+        PreferBlackMana(white, black) && (white != black || !verfireReady || verstoneReady);
 
     public static bool ShouldRescueRedGrandImpact(float remaining, float nextGcd) =>
         float.IsFinite(remaining) && remaining > 0 &&

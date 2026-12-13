@@ -215,6 +215,8 @@ internal sealed class RangedLivePreview
                 ClearHawksEye: options.Has(XaiverBardQuickOption.ClearHawksEye) && HasOwnStatus(3861),
                 SpendUnpooledCharges: !options.Has(XaiverBardQuickOption.PoolHeartbreak),
                 PrioritizeSongTransition: automatic && nextSong == XaiverBardAction.WanderersMinuet,
+                LastPitchWeaveBeforeSongEnds: automatic && weave && seconds is > 0 and <= 1.5 &&
+                    (seconds <= .85 || ShortGcd || !XaiverWeaveBudget.CanFitTwo(remaining)),
                 HoldFinaleForBattleVoice: voiceDue,
                 PoolApexForBattleVoice: voiceDue,
                 RefreshDotsInBattleVoice: automatic && voiceActive && !bardDotsRefreshedInVoice,
@@ -455,6 +457,21 @@ internal sealed class RangedLivePreview
             [XaiverDancerAction.FinishingMove] = ActiveProcSeconds(3868),
             [XaiverDancerAction.DanceOfTheDawn] = ActiveProcSeconds(3869),
         } : null;
+        var expiringCombo = XaiverDancerAction.None;
+        // A ready starter under the same intent is not a combo finisher. Compare the
+        // exact native finisher to the observed timer and the next ordinary GCD.
+        if (gcd && previous != 0 && actions.TryGetValue("Cascade", out var cascadeRow))
+        {
+            var gcdMs = ActionManager.GetAdjustedRecastTime(ActionType.Action, cascadeRow);
+            if (gcdMs is > 0 and <= 4000 && float.IsFinite(manager->Combo.Timer) &&
+                manager->Combo.Timer > 0 && manager->Combo.Timer <= gcdMs / 1000f + .2f)
+            {
+                if (area && labels.GetValueOrDefault(XaiverDancerAction.AreaCombo).Name == "Bladeshower")
+                    expiringCombo = XaiverDancerAction.AreaCombo;
+                else if (!area && labels.GetValueOrDefault(XaiverDancerAction.SingleCombo).Name == "Fountain")
+                    expiringCombo = XaiverDancerAction.SingleCombo;
+            }
+        }
         var plan = XaiverRangedRotation.EvaluateDancer(true, true, area, gcd, weave, burst,
             gauge.Esprit, gauge.Feathers, false, XaiverDancerAction.None,
             new HashSet<XaiverDancerAction>(labels.Keys), allowTechnicalStep: automatic,
@@ -463,7 +480,8 @@ internal sealed class RangedLivePreview
                 DevilmentUnavailableAtLevel: Plugin.ObjectTable.LocalPlayer is { Level: < 62 },
                 ThreefoldFanDanceActive: ActiveProcSeconds(1820) > 0 &&
                     Plugin.ObjectTable.LocalPlayer is { Level: >= 66 } &&
-                    actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree)),
+                    actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree),
+                ExpiringCombo: expiringCombo),
             quick: quick, opening: opening);
         SetActions(labels.GetValueOrDefault(plan.Gcd), labels.GetValueOrDefault(plan.OffGcd));
 

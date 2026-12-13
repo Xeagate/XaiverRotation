@@ -70,9 +70,33 @@ class HealerRotationAvailabilityTests(unittest.TestCase):
 
     def test_whm_glare_iv_is_a_proven_sacred_sight_spender_not_a_filler_rank(self):
         self.assertIn('SacredSightStatus = 3879', SOURCE)
-        self.assertIn('OwnLiveStatus(SacredSightStatus) ? Enemy("Glare IV")', SOURCE)
+        self.assertIn('24 => First(ChooseWhiteMageSpender(), MaintainDot(WhiteMageDots,', SOURCE)
+        spender = SOURCE.split("Spell ChooseWhiteMageSpender()", 1)[1].split("Spell ChooseWhiteMage(", 1)[0]
+        glare = spender.index('var glare = Enemy("Glare IV")')
+        self.assertIn('status.SourceId != actor.EntityId || status.StatusId != SacredSightStatus', spender[:glare])
+        self.assertIn('!float.IsFinite(status.RemainingTime) || status.RemainingTime <= 0) continue;', spender[:glare])
+        self.assertIn('glare.Valid && (!misery.Valid || XaiverHealerLivePolicy.PrioritizeGlareIV(', spender[glare:])
+        self.assertIn('status.RemainingTime, status.Param, ActionManager.GetAdjustedRecastTime(', spender[glare:])
         self.assertIn('Enemy("Stone","Stone II","Stone III","Stone IV","Glare","Glare III")', SOURCE)
         self.assertNotIn('"Glare","Glare III","Glare IV"))', SOURCE)
+
+    def test_job_specific_weave_and_dot_gates_feed_the_live_resolver(self):
+        idle = SOURCE.split('else if (gcd && job == 28)', 1)[1].split('var targetlessCard', 1)[0]
+        self.assertIn('job == 28 && XaiverHealerLivePolicy.MayRefillScholarDuringDowntime(', idle)
+        self.assertIn('hasEnemy, need.Target != 0, weave, Plugin.JobGauges.Get<SCHGauge>().Aetherflow', idle)
+        self.assertIn('action = Center("Aetherflow")', idle)
+        self.assertNotIn('Energy Drain', idle)
+        ast = SOURCE.split('Spell ChooseAstrologianDamageWeave()', 1)[1].split('var requestedCard', 1)[0]
+        self.assertIn('status.StatusId != DivinationStatus', ast)
+        self.assertNotIn('SourceId', ast)
+        self.assertIn('covered |= XaiverHealerLivePolicy.DivinationBlocksRecast(status.RemainingTime)', ast)
+        self.assertIn('divination |= XaiverHealerLivePolicy.DivinationCoversCrown(status.RemainingTime)', ast)
+        self.assertIn('covered ? default : Center("Divination")', ast)
+        sage = SOURCE.split('Spell ChooseSageDot(bool armed,', 1)[1]
+        self.assertIn('!armed && rows.TryGetValue("Eukrasia", out var prepRow)', sage)
+        self.assertIn('ActionManager.GetAdjustedRecastTime(ActionType.Action, prepRow)', sage)
+        self.assertIn('XaiverHealerLivePolicy.SageDotPreparationThreshold(armed, prepMs)', sage)
+        self.assertIn('Array.IndexOf(SageDots, s.StatusId) >= 0 && (!float.IsFinite(s.RemainingTime) || s.RemainingTime > refresh)', sage)
 
     def test_sage_held_eukrasia_can_use_only_non_morph_damage_fallbacks(self):
         section = SOURCE.split('Spell ChooseSageDamage()', 1)[1].split('Spell ChooseSageDot(bool armed,', 1)[0]

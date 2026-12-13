@@ -6,6 +6,7 @@ internal static class XaiverRangedRotationTests
 {
     public static void Run()
     {
+        CheckExpiryHandoffs();
         var waitingForVoice = new XaiverBardMaintenance(
             HoldFinaleForBattleVoice: true, PoolApexForBattleVoice: true);
         var burstActions = new HashSet<XaiverBardAction> { XaiverBardAction.RadiantFinale,
@@ -465,4 +466,34 @@ internal static class XaiverRangedRotationTests
             throw new Exception("Bard must refresh existing DoTs at five seconds or once in Battle Voice without guessing missing DoTs.");
 
     }
+    private static void CheckExpiryHandoffs()
+    {
+        XaiverBardAction Bard(double songSeconds, int stacks, bool weave = true, bool lastSlot = true) =>
+            XaiverRangedRotation.EvaluateBard(true, true, false, false, weave, false, 0, stacks, false,
+                new HashSet<XaiverBardAction> { XaiverBardAction.BattleVoice, XaiverBardAction.PitchPerfect },
+                new XaiverBardMaintenance(SongRemainingSeconds: songSeconds, LastPitchWeaveBeforeSongEnds: lastSlot)).OffGcd;
+        if (Bard(1.0, 1) != XaiverBardAction.PitchPerfect ||
+            Bard(1.6, 1) != XaiverBardAction.BattleVoice ||
+            Bard(1.0, 1, lastSlot: false) != XaiverBardAction.BattleVoice ||
+            Bard(1.0, 0) != XaiverBardAction.BattleVoice || Bard(1.0, 3, false) != XaiverBardAction.None)
+            throw new InvalidOperationException("Bard must rescue expiring Pitch without broadly moving Battle Voice.");
+
+        XaiverDancerAction Dancer(bool area, XaiverDancerAction combo, XaiverDancerQuickOption quick,
+            params XaiverDancerAction[] ready) =>
+            XaiverRangedRotation.EvaluateDancer(true, true, area, true, false, false, 0, 0, false,
+                XaiverDancerAction.None, ready.ToHashSet(), allowTechnicalStep: true,
+                timing: new(ExpiringCombo: combo), quick: quick).Gcd;
+        var standard = XaiverDancerAction.StandardStep;
+        var single = XaiverDancerAction.SingleCombo;
+        var areaCombo = XaiverDancerAction.AreaCombo;
+        var no = XaiverDancerQuickOption.None;
+        if (Dancer(false, single, no, standard, single) != single ||
+            Dancer(true, areaCombo, no, standard, areaCombo) != areaCombo ||
+            Dancer(true, single, no, standard, single) != standard ||
+            Dancer(false, single, no, standard) != standard ||
+            Dancer(false, single, XaiverDancerQuickOption.ForceStandard, standard, single) != standard ||
+            Dancer(false, single, no, standard, single, XaiverDancerAction.TechnicalStep) != XaiverDancerAction.TechnicalStep)
+            throw new InvalidOperationException("Dancer must rescue only playable expiring combos without overriding intentional dances.");
+    }
+
 }

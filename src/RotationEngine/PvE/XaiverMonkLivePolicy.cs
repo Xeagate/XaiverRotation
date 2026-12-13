@@ -9,6 +9,16 @@ public static class XaiverMonkLivePolicy
     private const XaiverMonkBeastForm AllForms = XaiverMonkBeastForm.Opo |
         XaiverMonkBeastForm.Raptor | XaiverMonkBeastForm.Coeurl;
 
+    // Two observed distinct forms can still finish the stronger Solar Blitz. Do not
+    // overwrite an explicit route choice or open Solar again when Lunar is missing.
+    public static bool ChooseSolarBalance(bool forceSolar, bool forceLunar, bool solarOpen, bool lunarOpen,
+        XaiverMonkBeastForm first, XaiverMonkBeastForm second) =>
+        forceSolar != forceLunar ? forceSolar :
+        !solarOpen && (lunarOpen || IsOneForm(first) && IsOneForm(second) && first != second);
+
+    private static bool IsOneForm(XaiverMonkBeastForm form) =>
+        form is XaiverMonkBeastForm.Opo or XaiverMonkBeastForm.Raptor or XaiverMonkBeastForm.Coeurl;
+
     public static XaiverMonkBeastForm BalanceCandidates(bool solar, XaiverMonkBeastForm first,
         XaiverMonkBeastForm seen)
     {
