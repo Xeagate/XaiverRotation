@@ -17,6 +17,16 @@ public static class XaiverMachinistFiller
         return XaiverMachinistFillerStep.Split;
     }
 
+    // One Drill charge with room before the next recharge is flexible for one GCD.
+    // At 90+ battery, leave this optional reordering to the burst/resource policy.
+    public static bool CanSaveExpiringClean(float comboSeconds, float nextGcd, float normalGcd,
+        int battery, int drillCharges, float? drillRecharge) =>
+        float.IsFinite(comboSeconds) && float.IsFinite(nextGcd) && nextGcd >= 0 &&
+        normalGcd is >= 1.5f and <= 3f && comboSeconds > nextGcd &&
+        comboSeconds <= nextGcd + normalGcd && battery is >= 0 and <= 80 &&
+        drillCharges == 1 && drillRecharge is float recharge && float.IsFinite(recharge) &&
+        recharge > nextGcd + normalGcd + .25f;
+
     // Effective switches include the current timeline's overrides. Missing or mismatched native
     // rows are not proof of an opt-out, and must not turn a temporary failure into a restart.
     public static bool CanRestartAfterRejection(uint root, uint upgrade, uint adjusted,
