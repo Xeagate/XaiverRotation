@@ -129,19 +129,23 @@ internal sealed class LimitedJobCombatPilot
                 gauge.NaturalInstinct, gauge.MasteredInstinct, observed);
             if (!Valid(state)) return;
 
+            bool VerifiedPetAction(uint row) => row != 0 && actions.TryGetRow(row, out var petAction) &&
+                !petAction.IsPvP && petAction.CanTargetHostile && petAction.EffectRange == 0 && petAction.CastType == 1;
             bool VerifiedPet(int configured)
             {
-                var petRow = SingleTargetTrickRow(configured);
-                return petRow != 0 && actions.TryGetRow(petRow, out var petAction) &&
-                    !petAction.IsPvP && petAction.CanTargetHostile && petAction.EffectRange == 0 && petAction.CastType == 1;
+                var rows = DirectRows(configured);
+                return VerifiedPetAction(rows.Trick) && VerifiedPetAction(rows.Named);
             }
 
             var buddyEntry = Plugin.BuddyList.PetBuddy;
             var ownedPet = buddyEntry?.GameObject as IBattleNpc;
+            var routes = DirectRows(pet);
             var canCommand = VerifiedPet(pet) && ownedPet is { CurrentHp: > 0 } &&
                 ownedPet.OwnerId == actor.EntityId && ownedPet.SubKind == (byte)BattleNpcSubKind.Pet &&
                 ownedPet.TargetObjectId == run.Target && ownedPet.Address != nint.Zero &&
-                ActionManager.GetActionInRangeOrLoS(SingleTargetTrickRow(pet),
+                ActionManager.GetActionInRangeOrLoS(routes.Trick,
+                    (NativeGameObject*)ownedPet.Address, (NativeGameObject*)target.Address) == 0 &&
+                ActionManager.GetActionInRangeOrLoS(routes.Named,
                     (NativeGameObject*)ownedPet.Address, (NativeGameObject*)target.Address) == 0;
             var gcdActive = manager->IsRecastTimerActive(ActionType.Action, XaiverLimitedJobPilot.SmashAxe);
             if (!gcdActive) beastWeaved = false;
