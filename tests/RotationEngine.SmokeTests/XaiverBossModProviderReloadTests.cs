@@ -18,6 +18,7 @@ internal static class XaiverBossModProviderReloadTests
                 ["BossMod.Configuration"] = new Gate<List<string>, bool, List<string>>((args, _) =>
                 {
                     if (args.Count == 2) return Fields.TryGetValue(args[1], out var field) ? [field] : [];
+                    if (args[1] == "MovementMode") PersistentModeWrites++;
                     Fields[args[1]] = args[2];
                     return [];
                 }),
@@ -38,6 +39,7 @@ internal static class XaiverBossModProviderReloadTests
             ResetConfiguration();
         }
 
+        internal int PersistentModeWrites { get; private set; }
         internal bool Loaded { get; set; } = true;
         internal bool Navigating { get; set; }
         internal bool DropGoalWrite { get; set; }
@@ -125,7 +127,39 @@ internal static class XaiverBossModProviderReloadTests
         CheckManualHoldThroughJobChange(Require);
         CheckRepeatRearGoal(Require);
         CheckNativeDisplayControls(Require);
+        CheckMovementLease(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
+    }
+
+    private static void CheckMovementLease(Action<bool, string> require)
+    {
+        Plugin.MovementCommands.Clear();
+        var provider = new Provider();
+        provider.Fields["MovementMode"] = "Full";
+        provider.Navigating = true;
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        require(!bridge.EnsureAutoMovement(10_000) && provider.Fields["MovementMode"] == "Full" &&
+            Plugin.MovementCommands.Count == 0 && provider.PersistentModeWrites == 0,
+            "An external Full route in progress may not be commandeered.");
+
+        provider.Navigating = false;
+        require(bridge.EnsureAutoMovement(11_100) && provider.Fields["MovementMode"] == "PositionalOnly" &&
+            provider.PersistentModeWrites == 0 && Plugin.MovementCommands.SequenceEqual([true]),
+            "Legacy positional start switches its mode only for this session.");
+        bridge.Offer("Rear", 541, default, 11_110);
+        bridge.Disable();
+        require(provider.Fields["MovementMode"] == "Full" && provider.Fields["DesiredPositional"] == "Any" &&
+            provider.Fields["ForbidActions"] == "False" && provider.Fields["FollowRSRDesiredPositional"] == "True" &&
+            provider.PersistentModeWrites == 0 && Plugin.MovementCommands.SequenceEqual([true, false]),
+            "Disable stops the owned attempt, clears its goal, and restores only its scoped mode and guards.");
+
+        require(bridge.EnsureAutoMovement(12_250), "Re-activation must acquire a fresh scoped lease.");
+        provider.Fields["MovementMode"] = "Full"; // Strong native evidence, not a missing endpoint.
+        bridge.Offer("Rear", 541, default, 12_260);
+        require(!bridge.CanHandleMovement && provider.Fields["MovementMode"] == "Full" &&
+            !bridge.EnsureAutoMovement(13_400) && Plugin.MovementCommands.SequenceEqual([true, false, true, false]),
+            "A known external widening stops our start, preserves the changed mode and requires a new opt-in.");
+        Console.WriteLine("PASS: actual movement bridge never commandeers a live Full route and restores its own scoped preferences.");
     }
 
     private static void CheckPanelRearm(Action<bool, string> require)

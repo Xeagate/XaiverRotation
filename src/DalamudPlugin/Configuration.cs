@@ -69,17 +69,39 @@ public sealed class Configuration : IPluginConfiguration
     public XaiverRedMageQuickOption RedMageQuickOptions { get; set; }
     public XaiverViperQuickOption ViperQuickOptions { get; set; }
     public Dictionary<uint, XaiverMeleeQuickOption> MeleeQuickOptionsByJob { get; set; } = new();
-    internal XaiverMeleeQuickOption MeleeQuickOptionsFor(uint job) =>
-        XaiverMeleeQuickPolicy.Selected(job, MeleeQuickOptionsByJob);
+    public Dictionary<uint, XaiverAiMovementMode> AiMovementPreferencesByJob { get; set; } = new();
+    private readonly Dictionary<uint, XaiverAiMovementControl> aiMovementSession = new();
+    internal XaiverAiMovementMode SavedAiMovementPreference(uint job) =>
+        AiMovementControlFor(job).Preferred;
+    internal XaiverAiMovementMode SelectedAiMovement(uint job) => AiMovementControlFor(job).Active;
 
-    internal void SetBossModPositionFor(uint job, bool enabled)
+    private XaiverAiMovementControl AiMovementControlFor(uint job) =>
+        aiMovementSession.TryGetValue(job, out var control) ? control :
+            new(AiMovementPreferencesByJob?.GetValueOrDefault(job) ?? XaiverAiMovementMode.Off);
+
+    internal XaiverMeleeQuickOption MeleeQuickOptionsFor(uint job)
     {
         const XaiverMeleeQuickOption flag = XaiverMeleeQuickOption.BossModPosition;
-        var current = MeleeQuickOptionsFor(job);
-        if (current.Has(flag) == enabled) return;
-        MeleeQuickOptionsByJob ??= new();
-        MeleeQuickOptionsByJob[job] = enabled ? current | flag : current & ~flag;
-        Save();
+        // Legacy saved enable bits and timeline overrides are never an activation receipt.
+        var saved = XaiverMeleeQuickPolicy.Selected(job, MeleeQuickOptionsByJob) & ~flag;
+        return SelectedAiMovement(job) == XaiverAiMovementMode.Off ? saved : saved | flag;
+    }
+
+    internal bool SetAiMovementFor(uint job, XaiverAiMovementMode mode, bool fullSupported)
+    {
+        if (!XaiverManualPositionalPreview.IsMelee(job)) return false;
+        var control = AiMovementControlFor(job);
+        var prior = control.Preferred;
+        if (!control.Select(mode, fullSupported)) return false;
+        aiMovementSession[job] = control;
+        if (mode != XaiverAiMovementMode.Off && (prior != control.Preferred ||
+            AiMovementPreferencesByJob?.ContainsKey(job) != true))
+        {
+            AiMovementPreferencesByJob ??= new();
+            AiMovementPreferencesByJob[job] = control.Preferred;
+            Save();
+        }
+        return true;
     }
 
     public bool MachinistAreaMode { get; set; }

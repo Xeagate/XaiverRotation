@@ -77,7 +77,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private string? lastPolledGoal;
     private bool movementPrepared, startedByXaiver, manualMovementHold;
     private bool ownsActionGuard, ownsRsrPriority;
-    private string? activationNotice;
+    private string? activationNotice, originalMovementMode, writtenMovementMode;
 
     internal string Status { get; private set; } = "等待戰鬥與需要走位的技能";
     internal bool CanHandleMovement { get; private set; }
@@ -138,7 +138,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         try
         {
             if (field == "DesiredPositional") Release();
-            if (field == "MovementMode" && value == "Full" || field == "ForbidActions" && value == "False")
+            if (field == "MovementMode" || field == "ForbidActions" && value == "False")
             {
                 if (!PauseOwnedMovement(stop: true)) return false;
             }
@@ -174,10 +174,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (now < nextActivationPoll) return false;
         nextActivationPoll = now + 1000;
         if (!Available()) return false;
-
         string? blocked = null;
         try
         {
+            // A failed cleanup remains our responsibility; do not layer a fresh lease over it.
+            if (writtenMovementMode is not null && !TryRestoreMovementMode())
+            {
+                activationNotice = "等待還原 BossMod 移動模式";
+                return false;
+            }
             var preexistingNavigation = navigation.InvokeFunc();
             if (Read("ForbidMovement") != "False") blocked = "BossMod AI 移動已暫停";
             else if (!FollowsSelf()) blocked = SelfFollowRequired;
@@ -186,10 +191,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 blocked = "無法讀取 BossMod 身位設定，本次不移動";
             else if (!XaiverBossModPositionalPolicy.MayWrite(current, owned))
                 blocked = $"BossMod 目前身位為 {current}，請設為不限（Any）";
-            else if (Read("MovementMode") != "PositionalOnly" &&
-                     (configuration.InvokeFunc(["AIConfig", "MovementMode", "PositionalOnly"], true) is not { Count: 0 } ||
-                      Read("MovementMode") != "PositionalOnly"))
-                blocked = "無法切換為只走身位；未啟用自動移動";
+            else if (!TryScopePositionalMode(preexistingNavigation))
+                blocked = "無法安全切換為只走身位；未啟用自動移動";
             else if (!TryGuardActions())
                 blocked = "無法確認僅移動、不施放技能；未啟用自動移動";
             else if (!TryGiveXaiverPriority())
@@ -211,6 +214,36 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         CanHandleMovement = false;
         RestoreStartupFields();
         return false;
+    }
+
+    private bool TryScopePositionalMode(bool providerAlreadyNavigating)
+    {
+        var mode = Read("MovementMode");
+        if (mode == "PositionalOnly") return true;
+        // Do not replace the mode of an external route that is already moving.
+        if (providerAlreadyNavigating || mode != "Full" || !SetScoped("MovementMode", "PositionalOnly"))
+            return false;
+        originalMovementMode = mode;
+        writtenMovementMode = "PositionalOnly";
+        return Read("MovementMode") == writtenMovementMode;
+    }
+
+    private bool TryRestoreMovementMode()
+    {
+        if (writtenMovementMode is null) return true;
+        var current = Read("MovementMode");
+        if (current is null) return false;
+        if (XaiverAiMovementControl.ShouldRestore(current, writtenMovementMode, originalMovementMode) &&
+            (!SetScoped("MovementMode", originalMovementMode!) || Read("MovementMode") != originalMovementMode))
+            return false;
+        originalMovementMode = writtenMovementMode = null;
+        return true;
+    }
+
+    internal void AllowExplicitRestart()
+    {
+        manualMovementHold = false;
+        nextActivationPoll = 0;
     }
 
     private bool TryGuardActions()
@@ -239,6 +272,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         try
         {
             if (!configuration.HasFunction || !transient.HasFunction) return;
+            if (!TryRestoreMovementMode()) return;
             if (ownsRsrPriority && RestoreField("FollowRSRDesiredPositional", "False", "True"))
                 ownsRsrPriority = false;
             if (ownsActionGuard && RestoreField("ForbidActions", "True", "False"))
@@ -257,7 +291,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (startedByXaiver && Installed && !Plugin.TrySetBossModNativeMovement(false)) return false;
         startedByXaiver = movementPrepared = false;
         if (released) RestoreStartupFields();
-        return released;
+        return released && writtenMovementMode is null;
     }
 
     private bool PauseOwnedMovement(bool stop)
@@ -334,6 +368,17 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         return null;
     }
 
+    private bool StopIfOwnedMovementWidened()
+    {
+        // A missing endpoint or temporary read gap does not prove an external change.
+        // With a positive readback of an unrestricted mode or actions, however, stop
+        // only the AI that Xaiver actually started before dropping its restrictions.
+        if (!movementPrepared || !startedByXaiver || !Available() ||
+            (Read("MovementMode") != "Full" && Read("ForbidActions") != "False")) return false;
+        PauseOwnedMovement(stop: true);
+        return true;
+    }
+
     internal void Offer(string? goal, ulong target, Vector3 actorPosition, long now, string idle = "等待戰鬥與需要走位的技能")
     {
         if (goal is null)
@@ -361,6 +406,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 try
                 {
                     var blocked = ConfigurationBlock();
+                    if (blocked is not null) StopIfOwnedMovementWidened();
                     CanHandleMovement = blocked is null;
                     Status = !Installed ? "獨立模式：身位提示及真北；不自動走路" :
                         manualMovementHold ? "自動移動已手動停用" : activationNotice ?? blocked ?? $"優先XR｜{idle}";
@@ -389,7 +435,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             // Never take over another actor's preset, paused movement, or full movement.
             if (ConfigurationBlock() is { } blocked)
             {
-                Release();
+                if (!StopIfOwnedMovementWidened()) Release();
                 CanHandleMovement = false;
                 Status = blocked;
                 return;
@@ -559,12 +605,14 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // Missing IPC alone is not proof of unload, and manual holds are user-owned.
     private void ForgetUnloadedProvider()
     {
-        if (!movementPrepared && !startedByXaiver && !ownsActionGuard && !ownsRsrPriority && owned is null)
+        if (!movementPrepared && !startedByXaiver && !ownsActionGuard && !ownsRsrPriority &&
+            owned is null && writtenMovementMode is null)
             return;
         fallback.Clear();
         ResetOwnership();
         movementPrepared = startedByXaiver = false;
         ownsActionGuard = ownsRsrPriority = false;
+        originalMovementMode = writtenMovementMode = null;
         haveWait = CanHandleMovement = false;
         nextPoll = nextIdlePoll = nextActivationPoll = providerRetryAt = 0;
         lastPolledTarget = 0;
