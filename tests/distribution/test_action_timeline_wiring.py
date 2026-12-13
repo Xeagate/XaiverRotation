@@ -94,7 +94,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         for label in ("基本設定", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"):
             self.assertIn(f'"{label}"', editor)
-        self.assertIn('BeginTable("XaiverTimelineRegionColumns", 4', editor)
+        self.assertIn('BeginTable("XaiverTimelineRegionColumns", 3', editor)
         self.assertIn("DrawRuler(anchors);", editor)
         self.assertIn("XaiverStaticTimelineImport.Parse(staticImport)", editor)
         self.assertIn("recentPlans.Count > 8", timeline)
@@ -108,7 +108,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("DrawPrOpenerImport();", editor)
         self.assertIn("new XaiverTimelineRuler(span, StepMilliseconds[regionStep], groups)", editor)
         self.assertIn("ImGui.IsItemClicked(ImGuiMouseButton.Right)", editor)
-        self.assertIn("offsetSeconds: tickMs / 1000d", editor)
+        self.assertIn("offsetSeconds: from + tickMs / 1000d", editor)
         self.assertIn('note["IsCommentAnchor"] = true', editor)
         self.assertIn("DrawNodePicker(group, 0, ref visited)", editor)
         self.assertIn("DrawNodeProperties(node)", editor)
