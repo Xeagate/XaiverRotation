@@ -51,13 +51,20 @@ namespace Xaiver.Dalamud
             public bool TryGetRow(uint id, out T item)
             {
                 item = this.FirstOrDefault(x => x is Row r && r.RowId == id)!;
+                if (typeof(T) == typeof(Lumina.Excel.Sheets.Action))
+                {
+                    item = this.FirstOrDefault(x => x is Lumina.Excel.Sheets.Action a && a.RowId == id)!;
+                    return this.Any(x => x is Lumina.Excel.Sheets.Action a && a.RowId == id);
+                }
                 return this.Any(x => x is Row r && r.RowId == id);
             }
         }
         internal static class DataManager
         {
             internal static Table<Row> Rows = [];
-            internal static Table<T> GetExcelSheet<T>() => (Table<T>)(object)Rows;
+            internal static Table<Lumina.Excel.Sheets.Action> Actions = [];
+            internal static Table<T> GetExcelSheet<T>() => typeof(T) == typeof(Row)
+                ? (Table<T>)(object)Rows : (Table<T>)(object)Actions;
         }
     }
 }
@@ -71,7 +78,7 @@ namespace Dalamud.Bindings.ImGui
         internal static int TabDepth;
         internal static bool BeginTabItem(string label)
         {
-            if (label != "狀態總覽") return false;
+            if (label != Tab) return false;
             ++TabDepth;
             return true;
         }
@@ -82,7 +89,13 @@ namespace Dalamud.Bindings.ImGui
         internal static void EndTabBar() { }
         internal static bool BeginCombo(string label, string preview) => Choice != null;
         internal static void EndCombo() => Choice = null;
-        internal static bool Selectable(string label, bool selected) => Choice == label;
+        internal static bool Selectable(string label, bool selected)
+        {
+            Hover = label == HoverLabel;
+            if (Tab == "狀態總覽") return Choice == label;
+            Output.Add(label);
+            return Click == label && Column == Edit;
+        }
         internal static bool InputTextWithHint(string id, string hint, ref string text, int len)
         {
             if (Filter == null) return false;
@@ -90,12 +103,13 @@ namespace Dalamud.Bindings.ImGui
             Filter = null;
             return true;
         }
-        internal static bool SmallButton(string label) => Click == label;
-        internal static bool Button(string label) => Click == label;
+        internal static bool SmallButton(string label) => Click == label && (Tab == "狀態總覽" || Column == Edit);
+        internal static bool Button(string label) => Click == label && (Tab == "狀態總覽" || Column == Edit);
         internal static void SameLine() { }
         internal static void TextUnformatted(string text) => Output.Add(text);
         internal static void SetClipboardText(string text) => Clipboard = text;
-        internal static string GetClipboardText() => Clipboard;
+        internal static int Reads;
+        internal static string GetClipboardText() { Reads++; return Clipboard; }
     }
 }
 
@@ -106,6 +120,75 @@ namespace XaiverRotation.SmokeTests
         private static void Check(bool pass, string name)
         {
             if (!pass) throw new InvalidOperationException("Status registry: " + name);
+        }
+
+        private static void ListChecks()
+        {
+            var config = new Configuration();
+            var panel = new XaiverEncounterListsPanel(config);
+            string Show(int index, string? click = null, string? query = null)
+            {
+                ImGui.Tab = index < 4 ? "狀態" : "敵方技能";
+                ImGui.Filter = query;
+                ImGui.Click = click;
+                ImGui.Edit = index;
+                ImGui.Output.Clear();
+                panel.Draw();
+                Check(ImGui.TabDepth == 0 && ImGui.Depth == 0, "closed UI");
+                return string.Join("\n", ImGui.Output);
+            }
+            try
+            {
+                Plugin.DataManager.Rows.Add(new(501, new("幻惑"), true, Icon: 51));
+                Plugin.DataManager.Actions.AddRange([new(501, new("黑暗衝擊"), false, false, 12),
+                    new(502, new("黑暗瞬發"), false, false, 0)]);
+                Check(Show(0).Contains("無敵") && Show(0).Contains("禁詠唱關注"), "four status columns");
+                Check(Show(4).Contains("死刑") && Show(4).Contains("範圍攻擊"), "four action columns");
+                Check(Show(2, "新增", "幻惑").Contains("幻惑 (501)"), "lookup via native SID sheet");
+                Show(2, "幻惑 (501)##501");
+                Check(config.EncounterWatchLists["Dispellable"].Contains(501u), "add SID");
+                foreach (var id in XaiverEncounterLists.Defaults(XaiverEncounterLists.Category.Tankbuster))
+                    Plugin.DataManager.Actions.Add(new(id, new("預設讀條"), false, false, 10));
+                var choices = Show(4, "新增", "黑暗");
+                Check(choices.Contains("黑暗衝擊") && !choices.Contains("黑暗瞬發"), "AID picker");
+                Show(4, "黑暗衝擊 (501)##501");
+                Check(config.EncounterWatchLists["Tankbuster"].Contains(501u), "same ID distinct AID");
+                Show(4, "複製本類");
+                Show(5, "貼上合併");
+                Check(config.EncounterWatchLists["Area"].Contains(501u), "user clipboard action merge");
+                ImGui.Clipboard = "[502]";
+                Show(5, "貼上合併");
+                Check(!config.EncounterWatchLists["Area"].Contains(502u), "reject invalid action");
+                Show(5, "重設本類");
+                Check(config.EncounterWatchLists.ContainsKey("Area"), "requires confirmation");
+                config.Fail = true;
+                Show(5, "確認還原");
+                Check(config.EncounterWatchLists.ContainsKey("Area"), "rollback");
+                config.Fail = false;
+                Show(5, "確認還原");
+                Check(!config.EncounterWatchLists.ContainsKey("Area"), "reset single lane");
+                ImGui.HoverLabel = "幻惑 (501)##501";
+                Show(2);
+                Check(!config.EncounterWatchLists["Dispellable"].Contains(501u) &&
+                    config.EncounterWatchLists["Tankbuster"].Contains(501u), "Delete only hovered SID");
+                ImGui.HoverLabel = null;
+                ImGui.Clipboard = "do not read";
+                var reads = ImGui.Reads;
+                Show(2);
+                Check(ImGui.Reads == reads, "no unsolicited clipboard reads");
+                Show(-1, "複製預設來源");
+                Check(ImGui.Clipboard == XaiverStatusRegistry.Source, "status reference URL");
+                Check(Show(-1, "讀取四欄預設").Contains("來源不符") && ImGui.Reads == reads + 1,
+                    "reject partial source from actual UI");
+                Check(XaiverListSource.Parse(false, "[1,2]") == null &&
+                    XaiverListSource.Parse(true, "[1,2]") == null, "reject fake defaults");
+            }
+            finally
+            {
+                ImGui.Tab = "狀態總覽";
+                ImGui.HoverLabel = null;
+                Plugin.DataManager.Actions.Clear();
+            }
         }
 
         public static void Run()
@@ -192,6 +275,7 @@ namespace XaiverRotation.SmokeTests
                 Check(Render(click: "清除 RSR 對照").Contains("儲存失敗") && config.StatusReferenceIds?.Length == 3, "rollback");
                 config.Fail = false;
                 Check(Render(click: "清除 RSR 對照").Contains("已清除") && config.StatusReferenceIds == null, "clear only reference");
+                ListChecks();
                 Console.WriteLine("PASS: native status catalog, live subjects, provenance and capability routing through encounter lists.");
             }
             finally
@@ -207,5 +291,64 @@ namespace XaiverRotation.SmokeTests
                 ImGui.Clipboard = "";
             }
         }
+    }
+}
+
+namespace Dalamud.Interface.Textures
+{
+    internal record struct GameIconLookup(uint Id);
+}
+namespace Xaiver.Dalamud
+{
+    internal static partial class Plugin
+    {
+        internal static class Textures
+        {
+            internal sealed class Icon
+            {
+                internal int Handle => 1;
+                internal Icon? GetWrapOrDefault() => null;
+            }
+            internal static Icon GetFromGameIcon(global::Dalamud.Interface.Textures.GameIconLookup lookup) => new();
+        }
+    }
+}
+namespace Dalamud.Bindings.ImGui
+{
+    internal enum ImGuiKey { Delete }
+    internal enum ImGuiTableColumnFlags { WidthFixed }
+    internal enum ImGuiTableFlags { BordersInner, Resizable, ScrollX, SizingFixedFit }
+    internal static partial class ImGui
+    {
+        internal static int Column = -1, Edit = -1, Depth, Popup = -1;
+        internal static string Tab = "狀態總覽";
+        internal static string? HoverLabel;
+        internal static bool Hover;
+        internal static void PushID(int n) { Column = n; Depth++; }
+        internal static void PopID() { Column = -1; Depth--; }
+        internal static bool BeginTable(string name, int count, ImGuiTableFlags flags, System.Numerics.Vector2 size)
+            { ++Depth; return count == 4; }
+        internal static void EndTable() => --Depth;
+        internal static void TableSetupColumn(string name, ImGuiTableColumnFlags flags, float width) => Output.Add(name);
+        internal static void TableSetupScrollFreeze(int x, int y) { }
+        internal static void TableHeadersRow() { }
+        internal static void TableNextRow() { }
+        internal static bool TableNextColumn() => true;
+        internal static System.Numerics.Vector2 GetContentRegionAvail() => new(1000, 900);
+        internal static float GetFontSize() => 16;
+        internal static void SetNextItemWidth(float width) { }
+        internal static bool IsItemHovered() => Hover;
+        internal static bool IsKeyPressed(ImGuiKey key, bool repeat) => Hover;
+        internal static void OpenPopup(string title) => Popup = Column;
+        internal static bool BeginPopup(string title) => Popup == Column;
+        internal static bool BeginPopupContextItem(string title) => false;
+        internal static void CloseCurrentPopup() => Popup = -1;
+        internal static void EndPopup() { }
+        internal static void BeginTooltip() { }
+        internal static void BeginGroup() => Depth++;
+        internal static void EndGroup() => Depth--;
+        internal static bool IsItemClicked() => false;
+        internal static void EndTooltip() { }
+        internal static void Image(int handle, System.Numerics.Vector2 size) { }
     }
 }
