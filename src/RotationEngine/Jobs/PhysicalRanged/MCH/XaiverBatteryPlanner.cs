@@ -241,6 +241,40 @@ public static class XaiverBatteryPlanner
         return Forecast(input).CanRebuild ? first : XaiverBatteryProducer.None;
     }
 
+    // Only reconsider a rejected second transition. Never manufacture a spend
+    // from the projection: the live adapter still needs native acceptance and debit.
+    public static int? TransitionOverflowRefill(XaiverQueenSchedule schedule, XaiverBatteryInputs input,
+        float? barrelRecast, long cappedMilliseconds)
+    {
+        var at = input.FirstGcdSeconds;
+        if (schedule.Cycle < 2 || schedule.OffWindowSpends != 1 ||
+            input.Battery is not (90 or 100) || input.NextGain is not (10 or 20) ||
+            input.Battery + input.NextGain <= 100 || !TryReadClock(input, out var burst) ||
+            burst is < 36 or > 78 || at < XaiverMachinistLivePolicy.MinimumWeaveSeconds || at > input.GcdSeconds ||
+            !input.CanBuildCombo || input.ComboStep is < 0 or > 2 || !input.CanFollowWithExcavator ||
+            input.AirAnchorReady is not (>= 0 and <= 41) || input.ChainSawReady is not (>= 0 and <= 61) ||
+            input.DrillReady is not (>= 0 and <= 21) || input.DrillCharges is < 0 or > 2 ||
+            !input.Heat.Enabled || input.Heat.Area || input.Heat.RemainingShots != 0 ||
+            input.Heat.OverheatUntil != 0 || input.Heat.Gauge is < 0 or > 100 ||
+            input.Heat.ReadyAt is not (>= 0 and <= 11) || input.Heat.FreeUntil != 0 ||
+            input.ExcavatorProcSeconds != 0 || input.ObservedExcavatorReady)
+            return null;
+
+        // Account for the same paid Heat hold as the live recurring burst.
+        // An unknown/late Barrel grants no extra paid-Heat reservation.
+        var tools = new ToolTimeline(input, barrelRecast);
+        var probe = tools;
+        if (probe.Advance(at, burst - at, 0, input.GcdSeconds, out _) != input.NextGain)
+            return null;
+        var late = CountUntil(tools, at, burst - XaiverMachinistLivePolicy.MinimumWeaveSeconds,
+            burst, input.GcdSeconds, 0);
+        if (late == 100) return late;
+        // If the 90+20 opportunity was missed, require a sustained cap and a
+        // usable Queen plus a 10-point margin by the last weave. Partial fill
+        // can delay the burst Queen; never label it full or allow optional dumps.
+        return input.Battery == 100 && cappedMilliseconds >= 6_000 && late >= 60 ? late : null;
+    }
+
     private static bool TryReadClock(XaiverBatteryInputs a, out float next)
     {
         next = a.NextBurstSeconds.GetValueOrDefault(float.NaN);
@@ -292,8 +326,11 @@ public static class XaiverBatteryPlanner
         private float hyper, freeUntil, overheatUntil;
         private readonly bool canHypercharge, area;
 
-        public ToolTimeline(XaiverBatteryInputs a)
+        private readonly float? bankBarrel;
+
+        public ToolTimeline(XaiverBatteryInputs a, float? bankBarrel = null)
         {
+            this.bankBarrel = bankBarrel;
             air = ReadyAt(a.AirAnchorReady);
             saw = ReadyAt(a.ChainSawReady);
             chargedDrill = a.DrillCharges is >= 0 and <= 2;
@@ -333,7 +370,10 @@ public static class XaiverBatteryPlanner
                 Math.Max(0, drill - at), Math.Max(0, air - at), Math.Max(0, saw - at),
                 chargedDrill ? drillCharges : -1);
             var free = freeUntil > at;
-            if (shots == 0 && canHypercharge && at >= hyper && !prepareQueen && !holdForTool && (free || heat >= 50))
+            if (shots == 0 && canHypercharge && at >= hyper && !prepareQueen && !holdForTool && (free || heat >= 50) &&
+                !(bankBarrel is float barrel && barrel is >= 0 and <= 120 &&
+                  XaiverMachinistLivePolicy.ShouldBankHeatForDouble(XaiverBurstWindow.Forecast(secondsToBurst, 0),
+                      heat, Math.Max(0, freeUntil - at), Math.Max(0, barrel - at), recurring: true)))
             {
                 if (free) freeUntil = 0;
                 else heat -= 50;
