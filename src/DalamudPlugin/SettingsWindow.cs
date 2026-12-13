@@ -424,9 +424,9 @@ internal sealed class SettingsWindow : Window
         var columns = AppearanceCatalog.ThemeCardColumns(availableWidth, minimum, gap);
         var cardWidth = MathF.Max(1, MathF.Floor((availableWidth - gap * (columns - 1)) / columns));
         var cardHeight = MathF.Max(48, ImGui.GetFrameHeight() + 18);
-        for (var i = 0; i < AppearanceCatalog.PrimaryThemeCount; i++)
+        for (var i = 0; i < AppearanceCatalog.Themes.Count; i++)
         {
-            if (i % columns != 0) ImGui.SameLine();
+            if (i % columns != 0 && i != AppearanceCatalog.PrimaryThemeCount) ImGui.SameLine();
             var option = AppearanceCatalog.Themes[i];
             var selected = option == theme;
             var label = UiZhTw.LookFamilyName(option.Family);
@@ -463,14 +463,6 @@ internal sealed class SettingsWindow : Window
             if (clicked && !selected) Select(option);
             ImGui.PopID();
         }
-
-        if (ImGui.CollapsingHeader("其他既有配色"))
-            for (var i = AppearanceCatalog.PrimaryThemeCount; i < AppearanceCatalog.Themes.Count; i++)
-            {
-                var option = AppearanceCatalog.Themes[i];
-                if (ImGui.Selectable(UiZhTw.LookFamilyName(option.Family), option == theme) && option != theme)
-                    Select(option);
-            }
 
         ImGui.TextWrapped(theme.Description);
         ImGui.TextDisabled($"目前外觀：{UiZhTw.LookName(SelectedLook.Name)}");
