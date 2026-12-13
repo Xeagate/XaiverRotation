@@ -58,7 +58,10 @@ public static class XaiverFfLogsPublicClient
                 foreach (var item in events["data"]?.AsArray() ?? throw new FormatException("FF Logs 事件格式異常。"))
                 {
                     if (all.Count >= 20000) throw new FormatException("戰鬥事件過多。");
-                    all.Add(item?.DeepClone());
+                    var clone = item?.DeepClone();
+                    if (clone is JsonObject combatEvent)
+                        combatEvent["xaiverEnemy"] = hostility == "Enemies";
+                    all.Add(clone);
                 }
                 var next = events["nextPageTimestamp"];
                 if (next is null) break;
