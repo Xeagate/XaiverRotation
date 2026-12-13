@@ -174,6 +174,27 @@ Throws<FormatException>(() => ReadClipboardGroup("""{"Name":"不是行為組"}""
 
 Console.WriteLine("PASS: native timeline editor Unicode I/O, no clobber/partial writes, unsigned IDs, legacy nodes and hints, playable anchors and paste-depth bounds.");
 
+if (XaiverUltimateTimelines.Encounters.Select(e => e.Territory).Distinct().Count() != 7)
+    throw new InvalidOperationException("Expected seven distinct Ultimate selector entries.");
+Console.WriteLine("PASS: 21 scoped PvE text examples: MCH tools, SAM after Meikyo, 19 dynamic-job starters, inert notes and seven Ultimate choices.");
+
+foreach (var light in new[] { true, false })
+foreach (var r in new[] { 0, 32, 96, 128, 192, 255 })
+foreach (var g in new[] { 0, 32, 96, 128, 192, 255 })
+foreach (var b in new[] { 0, 32, 96, 128, 192, 255 })
+{
+    static double Linear8(float x)
+    {
+        var c = Math.Round(x * 255) / 255;
+        return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+    }
+    var tab = TabSurface(new System.Numerics.Vector4(r / 255f, g / 255f, b / 255f, .2f), light);
+    var luma = .2126 * Linear8(tab.X) + .7152 * Linear8(tab.Y) + .0722 * Linear8(tab.Z);
+    var ratio = light ? (luma + .05) / .05 : 1.05 / (luma + .05);
+    if (tab.W != 1 || ratio < 4.5) throw new InvalidOperationException($"Low tab contrast {ratio}.");
+}
+Console.WriteLine("PASS: 432 light and dark tab surfaces meet 4.5:1 after colour quantization.");
+
 static void Throws<T>(Action action) where T : Exception
 {
     try { action(); }

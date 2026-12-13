@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,6 +12,23 @@ namespace Xaiver.Dalamud;
 /// <summary>Data handling for the native editor, independent of ImGui or a live game session.</summary>
 internal static class XaiverTimelineEditorData
 {
+    // Keep the selected theme's hue; move towards white or black only as needed.
+    // Opaque tab backgrounds keep the game scene from lowering label contrast.
+    internal static Vector4 TabSurface(Vector4 surface, bool light)
+    {
+        static float Linear(float c) => c <= .04045f ? c / 12.92f : MathF.Pow((c + .055f) / 1.055f, 2.4f);
+        surface.W = 1;
+        var limit = light ? Vector4.One : new Vector4(0, 0, 0, 1);
+        for (var i = 0; i < 20; ++i)
+        {
+            var l = .2126f * Linear(surface.X) + .7152f * Linear(surface.Y) + .0722f * Linear(surface.Z);
+            var contrast = light ? (l + .05f) / .05f : 1.05f / (l + .05f);
+            if (contrast >= 4.6f) return surface;
+            surface = Vector4.Lerp(surface, limit, .1f);
+        }
+        return limit;
+    }
+
     private static readonly UTF8Encoding Utf8 = new(false, true);
     internal static byte[] EncodeDraft(string snapshot) => Utf8.GetBytes(snapshot);
 

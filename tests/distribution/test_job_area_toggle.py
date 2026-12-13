@@ -16,7 +16,7 @@ class SharedAreaToggleTests(unittest.TestCase):
     def test_control_toggles_saved_job_preference_without_starting_rotation(self):
         draw = PANEL.split("private void DrawArea()", 1)[1].split("private void DrawSamurai(", 1)[0]
         self.assertIn("AreaPreferenceFor(configuration, row)", draw)
-        self.assertIn('area ? "群體" : "單體"', draw)
+        self.assertIn('area ? "群體" : "單體", !area,', draw)
         self.assertIn("TrySetAreaPreference(configuration, row, !area)", draw)
         self.assertIn("!pvp && configuration.RotationEnabledFor(row)", draw)
         self.assertNotIn("Start(", draw)
