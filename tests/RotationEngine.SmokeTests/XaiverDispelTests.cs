@@ -68,6 +68,13 @@ internal static class XaiverDispelTests
                 !policy.Allows(ally with { SampledAt = 7500 }) &&
                 policy.Allows(self with { SampledAt = 7500 }) &&
                 policy.Allows(ally with { SampledAt = 7500, Remaining = 12 }), "Duplicate, recovery or refresh handling.");
+            var first = ally with { Status = 17, Remaining = 12, SampledAt = 8000 };
+            var second = first with { Status = 910, Remaining = 5, SampledAt = 10500 };
+            policy.Accepted(first, 8000);
+            Check(policy.Confirm(second, second), "A second removable effect must remain addressable.");
+            policy.Accepted(second, 10500);
+            Check(!policy.Allows(first with { SampledAt = 13000, Remaining = 7 }),
+                "A second accepted effect must not reopen a stale first one.");
             policy.Reset();
             Check(policy.Confirm(ally, ally), "Session reset retained the old hold.");
         }

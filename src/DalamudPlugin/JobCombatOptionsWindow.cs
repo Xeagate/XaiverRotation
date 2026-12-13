@@ -273,8 +273,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         // Every supported PvE job gets one switch; the existing saved preference is per job.
         if (XaiverRoleLab.Find(row).Row != 0)
             Add("單體／群體", DrawArea);
-        if (XaiverDispelPolicy.Healer(row))
-            Add("自動驅散", DrawEsuna);
         if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
         {
             Add("60對齊", DrawTankAlignment60);
@@ -324,6 +322,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddGunbreaker(XaiverGunbreakerQuickOption.SpendCartridges, "傾瀉資源",
                 "離下次無情超過五秒時，可以提早使用彈藥；不影響倍攻留彈。");
             AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
+        }
+        else if (XaiverDispelPolicy.Healer(row))
+        {
+            Add("自動驅散", DrawEsuna);
         }
         else if (row == Machinist)
         {

@@ -34,9 +34,9 @@ public sealed class XaiverDispelPolicy
             candidate.Distance < best.Distance ||
             (candidate.Distance == best.Distance && candidate.Target < best.Target));
 
-    // Keep one most recent accepted request per recipient in this session.
-    // Never re-submit for the same continuously observed, decreasing effect.
-    private readonly Dictionary<ulong, XaiverDispelCandidate> sent = new();
+    // Different removable effects can coexist on a recipient. Accepting the
+    // second must not clear the duplicate guard for the first.
+    private readonly Dictionary<(ulong Target, uint Status, ulong Source), XaiverDispelCandidate> sent = new();
     private long blockedUntil;
 
     public void Reset()
@@ -51,7 +51,7 @@ public sealed class XaiverDispelPolicy
             candidate.Target is 0 or 0xE0000000 || candidate.Status == 0 ||
             candidate.SampledAt < blockedUntil || !Removable(true, candidate.Remaining))
             return false;
-        if (!sent.TryGetValue(candidate.Target, out var prior) || !SameEffect(prior, candidate))
+        if (!sent.TryGetValue((candidate.Target, candidate.Status, candidate.Source), out var prior) || !SameEffect(prior, candidate))
             return true;
         var elapsed = (candidate.SampledAt - prior.SampledAt) / 1000d;
         // No application serial is available. A new expiry beyond jitter is
@@ -71,7 +71,7 @@ public sealed class XaiverDispelPolicy
 
     public void Accepted(XaiverDispelCandidate request, long now)
     {
-        sent[request.Target] = request;
+        sent[(request.Target, request.Status, request.Source)] = request;
         blockedUntil = now + 1_250;
     }
 }
