@@ -19,10 +19,18 @@ internal sealed partial class XaiverBossModEncounterPanel
             ImGui.TextDisabled("等待進入戰鬥。");
             return true;
         }
-        var (a, b) = observation.ReadRaid(new(zone, duty, player.GameObjectId), now);
+        var scope = new Raid.Scope(zone, duty, player.GameObjectId);
+        var (a, b) = observation.ReadRaid(scope, now);
         if (a is { } one) Show(one);
         if (b is { } two) Show(two);
-        if (a == null && b == null)
+        if (observation.ReadBomb(scope, now) is { } bomb)
+        {
+            var window = bomb.Seconds <= 7 ? "已進入最後 7 秒" : "尚未進入最後 7 秒";
+            var context = bomb.ConcurrentTag != null ? $"首次見到時，Neo 讀條標記：{bomb.ConcurrentTag}（僅同期）。"
+                : bomb.Anonymous ? "遊戲未提供來源。" : "無可靠的同期讀條標記。";
+            ImGui.TextWrapped($"絕妖星 P4｜本人 5546 連續觀察：{window}。{context}未確認本人動靜或解除。");
+        }
+        else if (a == null && b == null)
             ImGui.TextDisabled(zone == Raid.O4s
                 ? "等待 O4S 強化火冰雷或大十字讀條。"
                 : "等待絕妖星 P4 大十字或全隊傷害讀條。");
