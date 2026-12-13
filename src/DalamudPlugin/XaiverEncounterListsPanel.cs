@@ -14,6 +14,7 @@ namespace Xaiver.Dalamud;
 // Kept separate from the forecast and the job settings. No encounter automation consumes these tags.
 internal sealed class XaiverEncounterListsPanel(Configuration configuration)
 {
+    private readonly XaiverStatusRegistryPanel registry = new(configuration);
     private static readonly string[] Categories =
         ["無敵", "優先關注", "可驅散負面狀態", "禁詠唱關注", "坦克重擊", "範圍攻擊", "擊退", "停詠唱關注"];
     private readonly List<(uint Id, string Name)> results = new();
@@ -33,6 +34,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
         if (!ImGui.BeginTabBar("##EncounterRules")) return;
         try
         {
+            registry.Draw();
             Tab("狀態", 0);
             Tab("敵方技能", 4);
         }
@@ -232,6 +234,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
             note = "清單儲存失敗。";
             return;
         }
+        registry.Invalidate();
         Select(category);
         note = "已儲存本類清單。";
     }

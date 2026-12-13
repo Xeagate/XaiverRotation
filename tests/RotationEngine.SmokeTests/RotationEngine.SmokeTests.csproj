@@ -11,6 +11,8 @@
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverBossModPositionBridge.cs" Link="Bridge/XaiverBossModPositionBridge.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverEncounterObservation.cs" Link="Encounter/XaiverEncounterObservation.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverBossModEncounterPanel.Raid.cs" Link="Encounter/XaiverBossModEncounterPanel.Raid.cs" />
+    <Compile Include="../../src/DalamudPlugin/XaiverEncounterListsPanel.cs" Link="Encounter/XaiverEncounterListsPanel.cs" />
+    <Compile Include="../../src/DalamudPlugin/XaiverStatusRegistryPanel.cs" Link="Encounter/XaiverStatusRegistryPanel.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
     <ProjectReference Include="../../src/Simulation/Simulation.csproj" />
     <ProjectReference Include="../../src/Spatial/Spatial.csproj" />
