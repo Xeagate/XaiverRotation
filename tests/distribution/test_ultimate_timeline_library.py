@@ -92,7 +92,7 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         plugin = ROOT / 'src' / 'DalamudPlugin'
         editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
         lane = (plugin / 'XaiverTimelineEditorPanel.Ultimates.cs').read_text()
-        self.assertLess(editor.index('DrawUltimateBossTrack(phase)'), editor.index('Region("錨點／區間"'))
+        self.assertLess(editor.index('DrawUltimateBossTrack(phase)'), editor.index('DrawRegionRuler(anchors, entries)', editor.index('DrawUltimateBossTrack(phase)')))
         self.assertIn('XaiverUltimateTimelines.BossTrack(draft, phase)', lane)
         for token in ('全場秒數', 'Phase 內', '原始秒數', '副本技能／機制', 'entryIndex = row.EntryIndex'):
             self.assertIn(token, lane)
