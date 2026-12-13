@@ -68,29 +68,29 @@ internal sealed class ActionTimelineWindow : Window
         if (!ImGui.BeginTabBar("XaiverTimelineTabs")) return;
         try
         {
-            if (ImGui.BeginTabItem("時間軸規劃"))
+            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("時間軸規劃", ImGuiTabItemFlags.None))
             {
                 try { DrawPlan(); } finally { ImGui.EndTabItem(); }
             }
-            if (ImGui.BeginTabItem("時間軸編輯"))
+            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None))
             {
                 try { DrawEditing(); } finally { ImGui.EndTabItem(); }
             }
             var editorFlags = selectInlineEditor ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-            if (ImGui.BeginTabItem("Xaiver 時間軸編輯器", editorFlags))
+            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("Xaiver 時間軸編輯器", editorFlags))
             {
                 selectInlineEditor = false;
                 try { editor.Draw(dialogs, loadedSource, ApplyEditorDraft); } finally { ImGui.EndTabItem(); }
             }
-            if (ImGui.BeginTabItem("起手"))
+            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("起手", ImGuiTabItemFlags.None))
             {
                 try { DrawOpener(); } finally { ImGui.EndTabItem(); }
             }
-            if (ImGui.BeginTabItem("執行對照"))
+            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("執行對照", ImGuiTabItemFlags.None))
             {
                 try { DrawExecutionJournal(); } finally { ImGui.EndTabItem(); }
             }
-            if (ImGui.BeginTabItem("進階診斷"))
+            if (XaiverTimelineEditorPanel.BeginReadableEditorTab("進階診斷", ImGuiTabItemFlags.None))
             {
                 try { DrawDiagnostics(); } finally { ImGui.EndTabItem(); }
             }
