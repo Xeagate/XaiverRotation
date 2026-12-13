@@ -11,7 +11,7 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
 
 namespace Dalamud.Bindings.ImGui
 {
-    internal static class ImGui
+    internal static partial class ImGui
     {
         public static readonly List<string> Output = [];
         public static void TextWrapped(string message) => Output.Add(message);

@@ -14,6 +14,7 @@ namespace Xaiver.Dalamud;
 // Kept separate from the forecast and the job settings. No encounter automation consumes these tags.
 internal sealed class XaiverEncounterListsPanel(Configuration configuration)
 {
+    private readonly XaiverStatusRegistryPanel registry = new(configuration);
     private static readonly string[] Categories =
         ["無敵", "優先關注", "可驅散負面狀態", "禁詠唱關注", "坦克重擊", "範圍攻擊", "擊退", "停詠唱關注"];
     private readonly List<(uint Id, string Name)> results = new();
@@ -29,10 +30,11 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
     {
         ImGui.Separator();
         if (!ImGui.CollapsingHeader("狀態與敵方技能清單")) return;
-        ImGui.TextWrapped("僅供比對，不改變選敵、施放或移動。可從 RSR 複製單一分類的 ID 清單，再貼到對應分類。");
+        ImGui.TextWrapped("僅供比對，不改變選敵、施放或移動。");
         if (!ImGui.BeginTabBar("##EncounterRules")) return;
         try
         {
+            registry.Draw();
             Tab("狀態", 0);
             Tab("敵方技能", 4);
         }
@@ -44,6 +46,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
         if (!ImGui.BeginTabItem(label)) return;
         try
         {
+            ImGui.TextWrapped("可從 RSR 複製單一分類的 ID 清單，再貼到對應分類。");
             if (category < start || category >= start + 4) Select(start);
             if (ImGui.BeginCombo("分類", Categories[category]))
             {
@@ -232,6 +235,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
             note = "清單儲存失敗。";
             return;
         }
+        registry.Invalidate();
         Select(category);
         note = "已儲存本類清單。";
     }

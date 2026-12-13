@@ -17,6 +17,8 @@ public sealed class Configuration : IPluginConfiguration
     public string? LastReadUpdateVersion { get; set; }
     public bool ActAutoConnectOnStartup { get; set; } // Absent in older saves: opt-in only.
 
+    public uint[]? StatusReferenceIds { get; set; } // Optional reference only; validated on read.
+
     // Manual panel annotations only. Keys distinguish status IDs from action IDs.
     public Dictionary<string, uint[]> EncounterWatchLists { get; set; } = new();
 

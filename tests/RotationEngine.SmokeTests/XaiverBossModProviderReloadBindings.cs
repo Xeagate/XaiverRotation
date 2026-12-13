@@ -53,7 +53,7 @@ namespace Dalamud.Game.ClientState.Conditions
 
 namespace Dalamud.Game.ClientState.Objects.Types
 {
-    internal record struct ReplayStatus(uint StatusId, ushort Param, float RemainingTime);
+    internal record struct ReplayStatus(uint StatusId, ushort Param, float RemainingTime, uint SourceId = 0);
     internal interface IBattleNpc
     {
         uint NameId { get; }
@@ -94,7 +94,7 @@ namespace Xaiver.Dalamud
         internal static bool IsAttackable(IBattleNpc npc) => false;
     }
 
-    internal static class Plugin
+    internal static partial class Plugin
     {
         internal static List<bool> MovementCommands { get; } = [];
         internal static bool TrySetBossModNativeMovement(bool enabled)
@@ -108,7 +108,11 @@ namespace Xaiver.Dalamud
         internal static ReplayTargetManager TargetManager { get; } = new();
         internal static ReplayCondition Condition { get; } = new();
         internal static ReplayClientState ClientState { get; } = new();
-        internal sealed record ReplayActor(uint CurrentHp, ulong GameObjectId);
+        internal sealed record ReplayActor(uint CurrentHp, ulong GameObjectId) :
+            global::Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter
+        {
+            public ReplayStatus[] StatusList { get; set; } = [];
+        }
         internal sealed class ReplayObjectTable : List<object> { public ReplayActor? LocalPlayer { get; set; } }
         internal static bool Transitioning, ViewingCutscene;
         internal static ReplayDuty DutyState { get; } = new();
@@ -117,7 +121,7 @@ namespace Xaiver.Dalamud
             public ReplayDuty ContentFinderCondition => this;
             public uint RowId { get; set; }
         }
-        internal sealed class ReplayTargetManager { public object? Target => null; }
+        internal sealed class ReplayTargetManager { public object? Target { get; set; } }
         internal sealed class ReplayCondition : HashSet<ConditionFlag> { public bool this[ConditionFlag key] => Contains(key); }
         internal sealed class ReplayClientState { public uint TerritoryType { get; set; } public bool IsLoggedIn, IsPvP; }
     }
