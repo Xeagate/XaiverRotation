@@ -11,6 +11,19 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverMeleeUptime.MayUseMonkReply(1, 10.1f, wind: true) ||
             XaiverMeleeUptime.MayUseMonkReply(0, 5, wind: false))
             throw new Exception("MNK ranged replies need their actual Rumination, and Wind has a shorter range.");
+        if (!XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 40, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 61, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 62, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 71, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Coerthan Torment", 72, false) ||
+            !XaiverDragoonPolicy.MayUseLifeSurge("Full Thrust", 50, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 39, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Doom Spike", 62, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 72, false) ||
+            XaiverDragoonPolicy.MayUseLifeSurge("Sonic Thrust", 70, true) ||
+            XaiverDragoonPolicy.MayUseLifeSurge(null, 70, false))
+            throw new Exception("Dragoon Life Surge did not follow the strongest available synced AoE combo step.");
+
         if (!XaiverDragoonPolicy.MayUseRangedProc("Starcross", 1, 20, true) ||
             !XaiverDragoonPolicy.MayUseRangedProc("Nastrond", 1, 15, true) ||
             XaiverDragoonPolicy.MayUseRangedProc("Nastrond", 1, 15.1f, true) ||
