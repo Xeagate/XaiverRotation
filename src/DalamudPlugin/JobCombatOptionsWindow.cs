@@ -686,7 +686,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawArea()
     {
         var area = rotation.AreaPreferenceFor(configuration, row);
-        if (DrawButton("job-area", area ? "群體" : "單體", area, !pvp && configuration.RotationEnabledFor(row),
+        if (DrawButton("job-area", area ? "群體" : "單體", !area, !pvp && configuration.RotationEnabledFor(row),
                 "點一下切換單體／群體，設定依職業保存。仍依既有目標與技能條件出招，不改選敵模式，也不重新啟動循環。"))
             rotation.TrySetAreaPreference(configuration, row, !area);
     }
