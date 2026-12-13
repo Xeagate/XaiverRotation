@@ -37,6 +37,14 @@ internal static class XaiverMachinistFillerTests
             XaiverMachinistFiller.CanRestartAfterRejection(21, 22, 0, true, false) ||
             XaiverMachinistFiller.CanRestartAfterRejection(21, 22, 99, true, false))
             throw new Exception("Missing or mismatched rows must not synthesize a chain or disabled switch.");
+        if (!XaiverMachinistFiller.CanSaveExpiringClean(1.3f, .2f, 2.5f, 80, 1, 8f) ||
+            XaiverMachinistFiller.CanSaveExpiringClean(.2f, .2f, 2.5f, 80, 1, 8f) ||
+            XaiverMachinistFiller.CanSaveExpiringClean(3f, .2f, 2.5f, 80, 1, 8f) ||
+            XaiverMachinistFiller.CanSaveExpiringClean(1.3f, .2f, 2.5f, 90, 1, 8f) ||
+            XaiverMachinistFiller.CanSaveExpiringClean(1.3f, .2f, 2.5f, 80, 2, 8f) ||
+            XaiverMachinistFiller.CanSaveExpiringClean(1.3f, .2f, 2.5f, 80, 1, 2.8f) ||
+            XaiverMachinistFiller.CanSaveExpiringClean(1.3f, .2f, 2.5f, 80, 1, null))
+            throw new Exception("Expiring combo priority must not cap Drill or battery.");
         Console.WriteLine("PASS: MCH native combo continuation, rejection, disabled skills and expiry.");
     }
 }
