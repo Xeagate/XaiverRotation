@@ -68,6 +68,29 @@ public static class XaiverLimitedJobResources
         return state.Boosted ? 0 : XaiverLimitedJobPilot.BlueMage(equipped, false, ready);
     }
 
+    // Lucid Dreaming is a separately learned caster role action (ClassJobCategory 120), not a
+    // Blue Magic spellbook slot. The native host still validates its exact role row and readiness.
+    public const uint LucidDreaming = 7562, LucidDreamingStatus = 1204;
+    public const uint LucidCasterCategory = 120;
+    public static uint BlueCommonGcd(ReadOnlySpan<uint> equipped)
+    {
+        if (equipped.Length != XaiverLimitedJobPilot.BlueMageSlotCount) return 0;
+        if (equipped.Contains(XaiverLimitedJobPilot.SonicBoom)) return XaiverLimitedJobPilot.SonicBoom;
+        if (equipped.Contains(XaiverLimitedJobPilot.WaterCannon)) return XaiverLimitedJobPilot.WaterCannon;
+        return equipped.Contains(SongOfTorment) ? SongOfTorment : 0;
+    }
+
+    public static uint BlueRecovery(ReadOnlySpan<uint> equipped, BlueState state, int level,
+        uint currentMp, uint maxMp, bool lucidActive, bool safeWindow, Func<uint, bool> ready)
+    {
+        if (!safeWindow || lucidActive || state.Waning || state.Shelled || state.WaxingSeconds != 0 ||
+            state.Role is not (Mimic.Unset or Mimic.Tank or Mimic.Damage or Mimic.Healer) || level is < 14 or > 80 ||
+            maxMp is 0 or > 10_000 || currentMp > maxMp || (ulong)currentMp * 5 > (ulong)maxMp * 3 ||
+            BlueCommonGcd(equipped) == 0)
+            return 0;
+        return ready(LucidDreaming) ? LucidDreaming : 0;
+    }
+
     public const uint AvalancheAxe = 44884, MistralAxe = 44887, SpinningAxe = 44888, GaleAxe = 44889;
     public const uint RallyingCheer = 44904, Rally = 44905, Trick = 47093;
     public const uint VolantHeart = 4595, RampantHeart = 4596, DurantHeart = 4597, EldritchHeart = 4598;
