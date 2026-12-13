@@ -3,6 +3,7 @@ namespace XaiverRotation.Engine;
 public interface IXaiverActConnection : IDisposable
 {
     XaiverActLiveSession.Snapshot Current(DateTimeOffset now);
+    void SetLocalIdentity(uint entityId, uint territory, DateTimeOffset now);
 }
 
 /// <summary>Startup opt-in and bounded retry policy; state lives only for the current plugin session.</summary>
@@ -43,7 +44,7 @@ public sealed class XaiverActConnectionController(Func<IXaiverActConnection> con
         lock (gate) return connection?.Current(now);
     }
 
-    public void Tick(long now, DateTimeOffset utcNow)
+    public void Tick(long now, DateTimeOffset utcNow, uint localEntity = 0, uint localTerritory = 0)
     {
         lock (gate)
         {
@@ -66,6 +67,7 @@ public sealed class XaiverActConnectionController(Func<IXaiverActConnection> con
 
             if (connection is null && nextAttemptAt is { } scheduled && now >= scheduled)
                 Start(now);
+            connection?.SetLocalIdentity(localEntity, localTerritory, utcNow);
         }
     }
 

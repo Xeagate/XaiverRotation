@@ -777,7 +777,6 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         var now = System.Environment.TickCount64;
-        actionTimeline.TickActLive(now);
         bossModObservationAllowed = false;
         if (Configuration.TeachingHotbarEnabled) TeachingSuggestion.BeginFrame();
         try
@@ -806,6 +805,10 @@ public sealed class Plugin : IDalamudPlugin
         catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
+        // Invalidate ACT evidence on the same framework tick that consumes a duty reset.
+        var actLocalEntity = !wiped && !dutyDone && ClientState.IsLoggedIn && !Transitioning &&
+            !Condition[ConditionFlag.Unconscious] && actor is { CurrentHp: > 0 } ? actor.EntityId : 0u;
+        actionTimeline.TickActLive(now, actLocalEntity, ClientState.TerritoryType);
         // Observe a real combat entry even if the user switched the rotation off just after sending.
         autoRotation.ObserveSelectedPullContext(actor?.GameObjectId ?? 0, ClientState.TerritoryType,
             Condition[ConditionFlag.InCombat]);

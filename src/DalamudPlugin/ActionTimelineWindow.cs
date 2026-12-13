@@ -62,7 +62,7 @@ internal sealed class ActionTimelineWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
-    internal void TickActLive(long now) => editor.TickActLive(now);
+    internal void TickActLive(long now, uint entity, uint territory) => editor.TickActLive(now, entity, territory);
     internal void StopActLive() => editor.StopActLive();
 
     public override void OnClose() => editor.OnActLiveWindowClosed();
