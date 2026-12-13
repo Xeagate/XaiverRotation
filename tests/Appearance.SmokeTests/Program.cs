@@ -313,7 +313,7 @@ foreach (var modeForCrest in new[] { XaiverFloatingMode.Off, XaiverFloatingMode.
 Console.WriteLine("PASS: floating crest coverage, day/night variants, control clearance, and clipped panels.");
 
 CheckFloatingRunLight();
-Console.WriteLine("PASS: rounded floating run path continuity, idle light, title clearance and manual underline.");
+Console.WriteLine("PASS: outer runner continuity, Manual red / Auto green / Off gray, title and compact glyph clearance.");
 
 static void CheckFloatingRunLight()
 {
@@ -335,6 +335,13 @@ static void CheckFloatingRunLight()
         XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Manual, 1).Opacity - dim < .6f)
         throw new InvalidOperationException("Expected pulsing Manual red, Auto green, and steady gray while stopped.");
 
+    foreach (var pulse in new[] { 0f, .5f, 1f })
+    {
+        if (XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Manual, pulse).Color != 0xFF4749FFu ||
+            XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Auto, pulse).Color != 0xFF74EE64u ||
+            XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Off, pulse).Color != 0x9DB1B1B1u)
+            throw new InvalidOperationException("Outer runner tint must follow the mode and never breathe with the glyph.");
+    }
     var points = new Vector2[XaiverFloatingRunLight.Samples];
     foreach (var compact in new[] { true, false })
     foreach (var scale in new[] { .5f, 1f, 1.5f, 3f })

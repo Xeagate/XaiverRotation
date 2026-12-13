@@ -185,21 +185,25 @@ internal sealed class FloatingControlWindow : Window
         var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, mode, time);
         if (stroke <= 0) return;
 
-        const uint green = XaiverFloatingRunLight.Green;
-        const uint gray = XaiverFloatingRunLight.Gray;
+        // The runner shares the mode tint, but not the lamp's breathing opacity.
+        var pulse = XaiverFloatingRunLight.Pulse(enabled, time);
+        var (color, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
         // A separate dark keyline keeps the narrow stroke visible on gold and light themes.
         for (var pass = 0; pass < 2; pass++)
         {
             foreach (var point in edge) draw.PathLineTo(start + point);
             if (pass == 0)
-                draw.PathStroke(enabled ? 0xDC0B160Cu : 0x600C0C0Cu, ImDrawFlags.None, stroke + Math.Max(1, 1.6f * scale));
+                draw.PathStroke(mode switch
+                {
+                    XaiverFloatingMode.Manual => 0xDC0B0B16u,
+                    XaiverFloatingMode.Auto => 0xDC0B160Cu,
+                    _ => 0x600C0C0Cu,
+                }, ImDrawFlags.None, stroke + Math.Max(1, 1.6f * scale));
             else
-                draw.PathStroke(enabled ? green : gray, ImDrawFlags.None, stroke);
+                draw.PathStroke(color, ImDrawFlags.None, stroke);
         }
 
         if (titleLamp is not { } lamp) return;
-        var pulse = XaiverFloatingRunLight.Pulse(enabled, time);
-        var (color, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
         if (enabled)
             draw.AddCircleFilled(lamp, (4 + 1.2f * pulse) * scale, WithOpacity(color, .15f + .22f * pulse), 20);
         draw.AddCircleFilled(lamp, 3.3f * scale, 0xF4121513u, 20);
