@@ -58,12 +58,12 @@ internal sealed class CombatAutoRotation
     internal void SelectJobAttack(uint job, XaiverFloatingMode requested, bool areaMode)
     {
         XaiverJobAttackSelection.Apply(requested, job, Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0,
-            automatic => Start(areaMode, automatic), () => Stop(),
-            () => ActiveJob == job && SelectedMode == requested && CanArmSelectedPull, SetSelectedPull);
+            automatic => Start(areaMode, automatic), () => Stop());
     }
 
-    private void SetSelectedPull(bool enabled)
+    internal void SetSelectedPull(uint job, bool enabled)
     {
+        if (job == 0 || job != ActiveJob || job != Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId) return;
         if (!enabled || !CanArmSelectedPull)
         {
             selectedPull.Cancel();
