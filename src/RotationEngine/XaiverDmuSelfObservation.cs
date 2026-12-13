@@ -115,7 +115,9 @@ public sealed class XaiverDmuSelfObservation
             InvalidateSpan();
             return;
         }
-        if (n.Action == 47892 && (currentTag != concurrent || n.Elapsed <= previousCast.Elapsed))
+        if (n.Action == 47892 && (previousCast.Action != 47892 || currentTag != concurrent ||
+            previousCast.Total != n.Total || n.Elapsed <= previousCast.Elapsed ||
+            Math.Abs(n.Elapsed - previousCast.Elapsed - elapsed) > .1f))
             concurrent = null;
         previousCast = n;
         confirmed = true;

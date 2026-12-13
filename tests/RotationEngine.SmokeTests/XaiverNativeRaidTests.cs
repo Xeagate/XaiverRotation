@@ -131,6 +131,10 @@ namespace XaiverRotation.SmokeTests
                 }
                 void Baseline()
                 {
+                    // End the previous fixture cast. Rewinding Elapsed on a continuous actor
+                    // must not extend its cast deadline to keep successive cases alive.
+                    local.StatusList = [];
+                    Step(afterCast, phaseBoss);
                     Tick(1);
                     Tick(1.125f);
                 }
@@ -141,12 +145,14 @@ namespace XaiverRotation.SmokeTests
                     var view = Tick(1.375f, Bomb(7));
                     Check(view.Contains("本人 5546 連續觀察：已進入最後 7 秒") &&
                         view.Contains("首次見到時，Neo 讀條標記：真（僅同期）") &&
-                        view.Contains("未確認本人動靜或解除") && !view.Contains("同期提示："), "local observation only");
+                        view.Contains("未確認本人動靜或解除") && !view.Contains("同期提示："), "local observation only: " + view);
                 }
                 Check(!Seen(Tick(0, Bomb(8))) && !Seen(Tick(.125f, Bomb(7.875f))), "late attach");
                 Track();
                 local.StatusList = [Bomb(6.875f)];
                 Check(Seen(Step(afterCast, phaseBoss)), "local continuity independent of cast end");
+                var recast = Tick(1.5f, Bomb(6.75f));
+                Check(Seen(recast) && !recast.Contains("首次見到時"), "later cast cannot inherit the prior observation tag");
                 local.StatusList = [];
                 var missing = Step(afterCast, phaseBoss);
                 Check(!Seen(missing) && !missing.Contains("已解除") && !missing.Contains("成功"), "absence is not a removal");
