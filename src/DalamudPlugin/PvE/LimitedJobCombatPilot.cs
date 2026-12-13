@@ -72,7 +72,13 @@ internal sealed class LimitedJobCombatPilot
             choice = XaiverLimitedJobPilot.BlueMage(equipped, waning, Ready);
         }
         else if (current.Job == XaiverLimitedJobs.BeastmasterRow)
+        {
+            // Check the typed host gauge is actually initialized for this job even though the
+            // basic combo does not spend or need to infer either owner's or familiar's TP.
+            var gauges = JobGaugeManager.Instance();
+            if (gauges == null || gauges->CurrentGauge == null || gauges->ClassJobId != current.Job) return;
             choice = XaiverLimitedJobPilot.Beastmaster(actor.Level, manager->Combo.Action, manager->Combo.Timer, Ready);
+        }
         else
             return;
 
