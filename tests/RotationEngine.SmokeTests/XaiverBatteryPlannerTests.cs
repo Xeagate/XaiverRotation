@@ -275,8 +275,8 @@ internal static class XaiverBatteryPlannerTests
     private static void CheckTransitionOverflowRefill()
     {
         // Cast milliseconds in each minute, starting with the capped Anchor, not per-frame
-        // native state. The four Clean Shots and following Anchor each spill.
-        static void ReplayCap(int[] offsets, int summon, int held)
+        // native state. The Clean Shots and following Anchor each spill.
+        static void ReplayCap(int[] offsets, int summon, int held, int expectedLoss)
         {
             int battery = 90, loss = 0;
             for (var i = 0; i < offsets.Length; i++)
@@ -287,13 +287,14 @@ internal static class XaiverBatteryPlannerTests
                 loss += Math.Max(0, battery + gain - 100);
                 battery = Math.Min(100, battery + gain);
             }
-            if (summon - offsets[0] != held || loss != 70 ||
+            if (summon - offsets[0] != held || loss != expectedLoss ||
                 XaiverBatteryPlanner.ObservedQueenSpend(battery, battery, false, true) ||
                 !XaiverBatteryPlanner.ObservedQueenSpend(battery, 0, false, true))
-                throw new Exception("MCH: 10 on entry plus 60 while capped; submission is not a debit.");
+                throw new Exception("MCH: cap duration, overflow or spend confirmation mismatch.");
         }
-        ReplayCap([5471, 15548, 23084, 33205, 40737, 48366], 48945, 43474);
-        ReplayCap([10010, 17501, 27569, 35100, 42636, 50172], 50752, 40742);
+        ReplayCap([5471, 15548, 23084, 33205, 40737, 48366], 48945, 43474, 70);
+        ReplayCap([10010, 17501, 27569, 35100, 42636, 50172], 50752, 40742, 70);
+        ReplayCap([10777, 28490, 35983, 43564, 51145], 51724, 40947, 60);
 
         // Reconstructed legal slots. Drill/Barrel recasts, availability and exact
         // weave placement are controlled inputs, not claimed native observations.
@@ -306,7 +307,7 @@ internal static class XaiverBatteryPlannerTests
         int? Probe(XaiverBatteryInputs state, float? barrel = 42.1f) =>
             XaiverBatteryPlanner.TransitionOverflowRefill(schedule, state, barrel);
         var baseline = XaiverBatteryPlanner.Forecast(input);
-        // Repeat through 14/16 minutes as synthetic invariants, not live observations.
+        // Repeat the same synthetic invariants for every recurring window through 16m.
         for (int cycle = 1; cycle <= 8; cycle++)
         {
             schedule.ObserveWildfire(1000 + (cycle - 1) * 120_000, 120, cycle == 1);
@@ -349,6 +350,27 @@ internal static class XaiverBatteryPlannerTests
                 if (Probe(late, 32) != 60)
                     throw new Exception($"MCH: expected partial 12m refill, got {Probe(late, 32)}.");
             }
+            if (cycle == 7)
+            {
+                // 14m: Clean B90 at +8.280 -> Anchor +10.777 in the final
+                // minute. Sample 700ms after Clean. Use hypothetical Heat and
+                // Drill state; retain room for the intervening five short GCDs.
+                var final = input with { FirstGcdSeconds = 1.797f, NextBurstSeconds = 46.991f,
+                    AirAnchorReady = 1.527f, ChainSawReady = 44.226f, DrillReady = 16.757f,
+                    Heat = input.Heat with { Gauge = 40 } };
+                // If that slot was unavailable, the first capped finisher
+                // follows five overheat shots and a Drill, only 29.32s to CD.
+                var missed = cap with { FirstGcdSeconds = 1.839f, NextBurstSeconds = 29.32f,
+                    AirAnchorReady = 24.126f, ChainSawReady = 26.555f, DrillReady = 19.3f,
+                    Heat = cap.Heat with { Gauge = 0 } };
+                var old = XaiverBatteryPlanner.Forecast(final);
+                if (old.RebuildBeforeBurstWeave != 90 ||
+                    XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule,
+                        XaiverBurstWindow.Forecast(final.NextBurstSeconds, 0), 90, old) ||
+                    Probe(final, 40) != 90 || Probe(missed, 23) != 70 ||
+                    Probe(missed with { NextBurstSeconds = 28 }, 23) != null)
+                    throw new Exception($"MCH: 14m imminent 90+20 projection: {old}, {Probe(final, 40)}.");
+            }
             foreach (var blocked in new[] {
                 input with { Battery = 80 }, input with { NextGain = 10 }, input with { NextGain = 0 },
                 input with { AirAnchorReady = null }, input with { AirAnchorReady = 3 },
@@ -370,7 +392,7 @@ internal static class XaiverBatteryPlannerTests
             if (Probe(input) != null || Probe(cap, 32) != null)
                 throw new Exception("MCH: no third transition Queen.");
         }
-        Console.WriteLine("PASS: MCH recurring transition overflow; 8/12m cap traces, 10m near-burst guard, Heat and debit.");
+        Console.WriteLine("PASS: MCH recurring transition overflow; 8/12/14m cap traces, 10m near-burst guard, Heat and debit.");
     }
 
     private static void CheckOverheatExitPressure()

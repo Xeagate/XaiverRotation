@@ -250,7 +250,10 @@ public static class XaiverBatteryPlanner
         if (schedule.Cycle < 2 || schedule.OffWindowSpends != 1 ||
             input.Battery is not (90 or 100) || input.NextGain is not (10 or 20) ||
             input.Battery + input.NextGain <= 100 || !TryReadClock(input, out var burst) ||
-            burst is < 36 or > 78 || at < XaiverMachinistLivePolicy.MinimumWeaveSeconds || at > input.GcdSeconds ||
+            // A five-shot sequence can push the first capped finisher past
+            // 36s. Reserve the extra room (>28s) for an actual cap only.
+            burst is <= 28 or > 78 || (input.Battery < 100 && burst < 36) ||
+            at < XaiverMachinistLivePolicy.MinimumWeaveSeconds || at > input.GcdSeconds ||
             !input.CanBuildCombo || input.ComboStep is < 0 or > 2 || !input.CanFollowWithExcavator ||
             input.AirAnchorReady is not (>= 0 and <= 41) || input.ChainSawReady is not (>= 0 and <= 61) ||
             input.DrillReady is not (>= 0 and <= 21) || input.DrillCharges is < 0 or > 2 ||
