@@ -61,6 +61,10 @@ internal sealed class ActionTimelineWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
+    internal void StopActLive() => editor.StopActLive();
+
+    public override void OnClose() => StopActLive();
+
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)

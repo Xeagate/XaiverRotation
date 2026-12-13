@@ -510,6 +510,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        actionTimeline.StopActLive();
         manualMacroQueue.Dispose();
         Framework.Update -= OnFrameworkUpdate;
         if (ReferenceEquals(activeBossModPosition, bossModPosition)) activeBossModPosition = null;
