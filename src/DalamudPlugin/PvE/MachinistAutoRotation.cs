@@ -690,16 +690,28 @@ internal sealed class MachinistAutoRotation : IRotation
             TryUse(manager, "Spread Shot", "Scattergun", targetId))
             return;
 
-        if (manager->Combo.Timer > 0 && manager->Combo.Action != 0)
+        // Tools may intervene without breaking the game's combo. A rejected continuation is not
+        // evidence that the combo ended: read the native state again on the next normal poll.
+        var filler = XaiverMachinistFiller.Next(level, manager->Combo.Timer, manager->Combo.Action,
+            split, SkillRow("Heated Split Shot"), SkillRow("Slug Shot"), SkillRow("Heated Slug Shot"));
+        if (filler != XaiverMachinistFillerStep.Split)
         {
-            var previous = manager->Combo.Action;
-            if (level >= 26 && (previous == SkillRow("Slug Shot") || previous == SkillRow("Heated Slug Shot")))
+            var (root, upgrade) = filler == XaiverMachinistFillerStep.Clean
+                ? ("Clean Shot", "Heated Clean Shot") : ("Slug Shot", "Heated Slug Shot");
+            if (TryUse(manager, root, upgrade, targetId)) return;
+
+            // Only an explicit job/timeline switch should allow the existing starter fallback.
+            // A recast, native refusal, transient row or training preview must not send a second GCD.
+            var baseRow = SkillRow(root);
+            var adjusted = baseRow == 0 ? 0u : manager->GetAdjustedActionId(baseRow);
+            var disabled = Plugin.SavedJobOptionConfiguration?.DisabledSkillsByJob;
+            bool Enabled(uint row) => row != 0 && XaiverTimelineJobControls.EffectiveSkill(31, row,
+                XaiverSkillSwitches.Allows(disabled, 31, row));
+            if (!XaiverMachinistFiller.CanRestartAfterRejection(baseRow, SkillRow(upgrade), adjusted,
+                    Enabled(baseRow), Enabled(adjusted)))
             {
-                if (TryUse(manager, "Clean Shot", "Heated Clean Shot", targetId)) return;
-            }
-            if (level >= 2 && (previous == split || previous == SkillRow("Heated Split Shot")))
-            {
-                if (TryUse(manager, "Slug Shot", "Heated Slug Shot", targetId)) return;
+                if (!Plugin.IsTraining) Status = $"機工士：等待連擊續段「{UiZhTw.Label(root)}」。";
+                return;
             }
         }
         if (TryUse(manager, "Split Shot", "Heated Split Shot", targetId) || Plugin.IsTraining) return;
