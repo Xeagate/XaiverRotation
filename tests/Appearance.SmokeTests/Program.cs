@@ -323,6 +323,18 @@ static void CheckFloatingRunLight()
         XaiverFloatingRunLight.IdlePeriod <= XaiverFloatingRunLight.ActivePeriod)
         throw new InvalidOperationException("Only active indicators should breathe. Stopped flow should slow down.");
 
+    if (Math.Abs(XaiverFloatingRunLight.Period(XaiverFloatingMode.Auto) * 1.5 - 3.6) > 1e-6 ||
+        XaiverFloatingRunLight.Period(XaiverFloatingMode.Manual) != 3.6 ||
+        XaiverFloatingRunLight.Period(XaiverFloatingMode.Off) != 8.4)
+        throw new InvalidOperationException("Only the Auto runner should accelerate.");
+    var (manual, dim) = XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Manual, XaiverFloatingRunLight.Pulse(true, 0));
+    var (auto, normal) = XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Auto, XaiverFloatingRunLight.Pulse(true, 0));
+    var off = XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Off, 0);
+    if (manual != 0xFF4749FFu || auto != 0xFF74EE64u || off.Color != XaiverFloatingRunLight.Gray ||
+        off != XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Off, 1) || dim <= 0 || dim >= normal ||
+        XaiverFloatingRunLight.Lamp(XaiverFloatingMode.Manual, 1).Opacity - dim < .6f)
+        throw new InvalidOperationException("Expected pulsing Manual red, Auto green, and steady gray while stopped.");
+
     var points = new Vector2[XaiverFloatingRunLight.Samples];
     foreach (var compact in new[] { true, false })
     foreach (var scale in new[] { .5f, 1f, 1.5f, 3f })
@@ -334,9 +346,14 @@ static void CheckFloatingRunLight()
             var available = size.X - 2 * padding;
             if (compact)
             {
-                var lamp = XaiverFloatingRunLight.CompactLamp(Vector2.Zero, layout);
-                if (lamp.X + 5.2f * scale > layout.CompactIconWidth + layout.Gap || lamp.Y < 5.2f * scale)
-                    throw new InvalidOperationException("Compact lamp must not overlap the mode rail.");
+                var rail = layout.AvailableCompactRailWidth(available);
+                var cell = (rail - 2 * layout.ModeRailInset) / 3;
+                var center = new Vector2(cell / 2, layout.RailHeight / 2);
+                var lamp = XaiverFloatingRunLight.CompactLamp(center, scale);
+                var used = layout.CompactIconWidth + rail + 2 * layout.ActionWidth + 3 * layout.Gap;
+                if (Math.Abs(available - used) > .01f || cell < 48 * scale || lamp.Y != center.Y ||
+                    lamp.X - 5.2f * scale <= center.X + 8 * scale || lamp.X + 5.2f * scale >= cell - 2 * scale)
+                    throw new InvalidOperationException("Compact lamp must fit beside each glyph with pull and lock present.");
             }
             else
             {
@@ -351,22 +368,15 @@ static void CheckFloatingRunLight()
                         throw new InvalidOperationException("Title lamp must clear both the label and commands.");
                 }
             }
-            var rail = compact ? layout.AvailableCompactRailWidth(available) : available;
-            var cell = new Vector2((rail - 2 * layout.ModeRailInset) / 3, layout.RailHeight);
-            var (from, to) = XaiverFloatingRunLight.ManualBar(Vector2.Zero, cell, scale);
-            if (from.X <= 0 || to.X >= cell.X || from.Y - 1.8f * scale <= cell.Y - 6 * scale ||
-                to.Y + 1.8f * scale >= cell.Y)
-                throw new InvalidOperationException("Manual bar must be below the label and inside the button.");
-
-            foreach (var on in new[] { true, false })
+            foreach (var mode in new[] { XaiverFloatingMode.Auto, XaiverFloatingMode.Manual, XaiverFloatingMode.Off })
             {
-                var period = on ? XaiverFloatingRunLight.ActivePeriod : XaiverFloatingRunLight.IdlePeriod;
+                var period = XaiverFloatingRunLight.Period(mode);
                 var sides = 0;
                 var first = Vector2.Zero;
                 var previous = Vector2.Zero;
                 for (var frame = 0; frame <= 256; frame++)
                 {
-                    var stroke = XaiverFloatingRunLight.Trace(points, size, scale, on, period * frame / 256);
+                    var stroke = XaiverFloatingRunLight.Trace(points, size, scale, mode, period * frame / 256);
                     if (stroke <= 0) throw new InvalidOperationException("Missing edge segment.");
                     for (var i = 0; i < points.Length; i++)
                     {

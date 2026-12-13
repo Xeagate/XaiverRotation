@@ -154,7 +154,7 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("rotation.TrySetAutoTargetPriority(job, next)", header)
         self.assertNotIn("TargetManager.Target", header)
 
-    def test_operating_indicator_and_manual_accent_do_not_add_widgets(self):
+    def test_operating_indicator_follows_selected_glyph_without_adding_widgets(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
         run = src.split("private void DrawRunIndicator(", 1)[1].split("private void DrawCompactRow(", 1)[0]
         self.assertIn("OpenWindowChromeClip(draw)", run)
@@ -166,9 +166,10 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("DrawRunIndicator(lamp, layout.Scale)", src)
         self.assertIn("lamp = fit.Lamp", src)
         modes = src.split("private void DrawModes(", 1)[1].split("private void DrawAutoTargetChoices(", 1)[0]
-        self.assertIn("manualMin = ImGui.GetItemRectMin()", modes)
-        self.assertIn("manualMax = ImGui.GetItemRectMax()", modes)
-        self.assertLess(modes.index("if (selected == XaiverFloatingMode.Manual)"), modes.index("XaiverFloatingRunLight.ManualBar("))
+        self.assertIn("if (highlight) compactLamp = XaiverFloatingRunLight.CompactLamp(center, scale);", modes)
+        self.assertIn("if (!expanded && IsOpen && configuration.FloatingControlCollapsed)", modes)
+        self.assertNotIn("ManualBar(", src)
+        self.assertIn("XaiverFloatingRunLight.Lamp(mode, pulse)", run)
         self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)
 
     def test_update_note_bullet_cannot_wrap_away_from_first_line(self):
@@ -178,12 +179,18 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertLess(section.index("ImGui.SameLine("), section.index("ImGui.TextWrapped(item)"))
         self.assertNotIn('ImGui.TextWrapped($"• ', section)
 
-    def test_play_triangle_belongs_to_compact_auto_only(self):
+    def test_only_compact_modes_hide_labels_and_retain_tooltips(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
-        modes = src.split("private void DrawModes(", 1)[1].split("private void DrawAutoTargetChoices(", 1)[0]
-        self.assertIn("var playback = !expanded && mode == XaiverFloatingMode.Auto;", modes)
-        play = modes.split("if (playback)\n            {", 1)[1].split("else if (mode == XaiverFloatingMode.Off", 1)[0]
-        self.assertIn("AddTriangleFilled(", play)
+        modes, icons = src.split("private static void DrawCompactMode(", 1)
+        modes = modes.split("private void DrawModes(", 1)[1]
+        icons = icons.split("private void DrawAutoTargetChoices(", 1)[0]
+        self.assertIn("if (!expanded)\n            {\n                DrawCompactMode(mode, center, scale, color);", modes)
         self.assertIn("DrawCentered(Modes[i], center, color, labelScale)", modes)
+        self.assertIn('if (!expanded) help = $"{Modes[i]}：{help}";', modes)
         self.assertIn("ImGui.IsItemClicked(ImGuiMouseButton.Right)", modes)
         self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)
+        self.assertNotIn("Button(", icons)
+        self.assertNotIn("AddText(", icons)
+        self.assertIn("draw.AddTriangleFilled(", icons.split("case XaiverFloatingMode.Auto:")[1].split("break;")[0])
+        self.assertEqual(2, icons.split("case XaiverFloatingMode.Manual:")[1].split("break;")[0].count("draw.AddRectFilled("))
+        self.assertIn("DrawPower(", icons.split("case XaiverFloatingMode.Off:")[1].split("break;")[0])
