@@ -153,6 +153,32 @@ namespace XaiverRotation.SmokeTests
                 Check(!Render().Contains("絕妖星本人炸彈倒數"), "other duty");
                 self.StatusList = [new(1384, 0, 4)];
                 Check(Render().Contains("O4S 本人炸彈倒數"), "O4S local status");
+                // Load all eight extra references after the original catalog-size check.
+                uint[] extra = [1380, 1381, 1382, 454, 587, 452, 1023, 1385];
+                foreach (var id in extra) rows.Add(new(id, new($"原文{id}")));
+                foreach (var id in extra)
+                {
+                    self.StatusList = [new(id, 0, 8)];
+                    var detail = Render(click: "更新資料表");
+                    var scope = id switch
+                    {
+                        587 => "本人取得",
+                        452 or 1385 => "本人取得（Omega）",
+                        1023 => "目標記錄；本人提示分 Delta／Omega",
+                        _ => "本人取得／解除"
+                    };
+                    Check(detail.Contains($"原文{id}｜僅觀察") && detail.Contains("cactbot O4S 對照：" + scope)
+                        && !detail.Contains("提示規則："), $"O4S reference without action {id}");
+                }
+                Plugin.DutyState.RowId = 1094;
+                Check(!Render().Contains("cactbot O4S"), "not this duty");
+                Plugin.DutyState.RowId = 259;
+                self.StatusList = [];
+                ally.StatusList = [new(1382, 0, 5)];
+                Check(!Render().Contains("cactbot O4S"), "not self");
+                Check(Render("遊戲全表", "1382").Contains("cactbot O4S 對照：本人取得／解除")
+                    && Render().Contains("BMR：絕妖星"), "coexisting catalog references");
+                Render("目前狀態", "");
                 self.StatusList = [new(1384, 0, float.NaN), new(2056, 1121, 10)];
                 Check(!Render().Contains("O4S 本人炸彈倒數") && !Render().Contains("提示規則：絕妖星"),
                     "invalid TTL, cross-duty marker");
