@@ -21,6 +21,44 @@ if (OperatingSystem.IsWindows())
     Console.WriteLine("PASS: Windows generic credential round trip, update, isolated removal.");
 }
 
+var sourceCatalog = XaiverCactbotCatalog.Sources;
+if (sourceCatalog.Count != 433 || sourceCatalog.Count(x => x.HasTimeline) != 312 ||
+    sourceCatalog.Count(x => x.HasTriggers) != 431 ||
+    sourceCatalog.Select(x => x.Key).Distinct(StringComparer.Ordinal).Count() != sourceCatalog.Count)
+    throw new InvalidOperationException("Pinned Cactbot catalog must retain TXT-only and TS-only sources without duplicating pairs.");
+foreach (var (sourceKey, file, imported, skipped, firstMs) in new[]
+{
+    ("04-sb/raid/o4s", "o4s.txt", 40, 151, 17300),
+    ("07-dt/ultimate/dancing_mad", "dancing_mad.txt", 133, 294, 37400),
+})
+{
+    var path = Path.Combine(AppContext.BaseDirectory, "CactbotFixtures", file);
+    var result = XaiverStaticTimelineImport.ParseCactbot(File.ReadAllText(path), sourceKey);
+    var reopened = XaiverTimelineDraft.Open(result.Draft.ToJson());
+    var metadata = reopened.Root["xaiverCactbotSource"]!;
+    var plan = reopened.Validate();
+    if (result.Imported != imported || result.Skipped != skipped || plan.ExecutesOpener ||
+        metadata["sourceKey"]?.GetValue<string>() != sourceKey ||
+        metadata["revision"]?.GetValue<string>() != XaiverCactbotCatalog.Revision ||
+        metadata["importedRows"]?.GetValue<int>() != imported ||
+        !plan.Evaluate(firstMs, []).Any(x => x.At == firstMs) ||
+        ((JsonArray)reopened.Root["Entries"]!).Any(x => (x?["EntryGroup"]?["Actions"]?[0]?["ActionId"]?.GetValue<long>() ?? 0L) > 0))
+        throw new InvalidOperationException($"Cactbot offline fixture {file} must preserve cue-only behavior, loss counts and provenance.");
+}
+var hiddenCue = XaiverStaticTimelineImport.ParseCactbot(
+    "1 \"secret\"\n2 \"public\"\n3 \"--technical--\"\nhideall \"secret\"\n4 \"jumped\" jump 0",
+    "04-sb/raid/o4s");
+if (hiddenCue.Imported != 1 || hiddenCue.Skipped != 4 ||
+    XaiverStaticTimelineImport.Parse("1 \"plain\"").Draft.Root["xaiverCactbotSource"] is not null)
+    throw new InvalidOperationException("Control rows and explicitly hidden cues must never become Cactbot static cues.");
+try
+{
+    XaiverStaticTimelineImport.ParseCactbot("1 \"plain\"", sourceCatalog.First(x => !x.HasTimeline).Key);
+    throw new InvalidOperationException("Script-only sources must not be imported as static timelines.");
+}
+catch (FormatException) { }
+Console.WriteLine("PASS: Cactbot editor import of pinned O4S/DMU original TXT, cue-only round trip, catalog and unsupported data.");
+
 var ffLogsJson = """
 {"data":{"reportData":{"report":{
   "fights":[{"id":1,"name":"測試一","startTime":10000,"endTime":15000.0},{"id":2,"startTime":15000,"endTime":20000}],
