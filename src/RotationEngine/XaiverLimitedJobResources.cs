@@ -90,7 +90,7 @@ public static class XaiverLimitedJobResources
         if (!Valid(state) || level is < 1 or > 50) return 0;
         // Current level 50 full-TP replacements are all AoE (two also move). This
         // single-target mode intentionally leaves those button changes to the player.
-        if (state.PlayerTp >= Spend && (level < 50 || state.PlayerTp < Cap) && state.Battlehorn > 0)
+        if (CanSpendPilotPlayerTp(level, state.PlayerTp) && state.Battlehorn > 0)
         {
             (uint row, int unlock) = state.Heart switch
             {
@@ -109,16 +109,21 @@ public static class XaiverLimitedJobResources
     {
         if (!safeWindow || !Valid(state) || level is < 1 or > 50 || state.Battlehorn == 0) return 0;
         if (level >= 8 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Heart == Affinity.None &&
-            state.PlayerTp >= Spend && (level < 50 || state.PlayerTp < Cap) &&
+            CanSpendPilotPlayerTp(level, state.PlayerTp) &&
             state.FamiliarTp >= Spend && ready(Trick)) return Trick;
         // Rally consumes Mastered Instinct; Cheer consumes Natural Instinct. Only
         // spend when it crosses the 100-point threshold with zero predicted overflow.
-        if (level >= 28 && state.Mastered > 0 &&
-            CrossesThreshold(state.PlayerTp, 40 + 70 * state.Mastered) && ready(Rally)) return Rally;
+        var rallyGain = 40 + 70 * state.Mastered;
+        if (level >= 28 && state.Mastered > 0 && CrossesThreshold(state.PlayerTp, rallyGain) &&
+            CanSpendPilotPlayerTp(level, state.PlayerTp + rallyGain) && ready(Rally)) return Rally;
         if (level >= 40 && pairedTargetVerified && XaiverLimitedFamiliar.SingleTargetTrickRow(state.PetRow) != 0 && state.Natural > 0 &&
             CrossesThreshold(state.FamiliarTp, 30 + 70 * state.Natural) && ready(RallyingCheer)) return RallyingCheer;
         return 0;
     }
+
+    // At the capped level, 250 TP morphs into actions that this single-target pilot does not own.
+    private static bool CanSpendPilotPlayerTp(int level, int playerTp) =>
+        playerTp >= Spend && (level < 50 || playerTp < Cap);
 
     public static bool CrossesThreshold(int observedTp, int gain) =>
         observedTp is >= 0 and < Spend && gain is >= 0 and <= Cap &&

@@ -84,6 +84,13 @@ internal static class XaiverLimitedJobResourceTests
         Eq(Rally, BeastWeave(beast with { PlayerTp = 0, Mastered = 1 }, 28, true, true, Ready));
         Eq(0, BeastWeave(beast with { PlayerTp = 1, Mastered = 3 }, 28, true, true, Ready));
         Eq(Rally, BeastWeave(beast with { PlayerTp = 49, Mastered = 2 }, 28, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PlayerTp = 0, Mastered = 3 }, 50, true, true,
+            row => row == Rally ? throw new Exception("Capped Rally must not reach native readiness.") : true));
+        Eq(Rally, BeastWeave(beast with { PlayerTp = 0, Mastered = 3 }, 49, true, true, Ready));
+        Eq(Rally, BeastWeave(beast with { PlayerTp = 69, Mastered = 2 }, 50, true, true, Ready));
+        Eq(0, BeastWeave(beast with { PlayerTp = 70, Mastered = 2 }, 50, true, true, Ready));
+        Eq(RallyingCheer, BeastWeave(beast with { PlayerTp = 70, Mastered = 2, FamiliarTp = 0, Natural = 1 },
+            50, true, true, Ready));
         Eq(RallyingCheer, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 40, true, true, Ready));
         Eq(0, BeastWeave(beast with { FamiliarTp = 11, Natural = 3 }, 50, true, true, Ready));
         Eq(0, BeastWeave(beast with { FamiliarTp = 0, Natural = 1 }, 39, true, true, Ready));
