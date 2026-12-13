@@ -85,6 +85,7 @@ internal static class ActConnectionPolicySmoke
         public XaiverActLiveSession.LinkState Link = XaiverActLiveSession.LinkState.Connecting;
         public bool Closed { get; private set; }
         public XaiverActLiveSession.Snapshot Current(DateTimeOffset now) => new(Link, false, null, null);
+        public void SetLocalIdentity(uint entityId, uint territory, DateTimeOffset now) { }
         public void Dispose() => Closed = true;
     }
 }
