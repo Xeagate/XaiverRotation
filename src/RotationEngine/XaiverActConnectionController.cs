@@ -9,87 +9,116 @@ public interface IXaiverActConnection : IDisposable
 public sealed class XaiverActConnectionController(Func<IXaiverActConnection> connect) : IDisposable
 {
     private static readonly int[] StartupRetryDelays = [5000, 15000, 45000];
+    private readonly object gate = new();
     private IXaiverActConnection? connection;
     private bool disposed, sessionDisconnected, initialSequence, linkReached;
     private int retries;
     private long manualAllowedAt;
-    public bool AutoConnect { get; private set; }
-    public long? NextAttemptAt { get; private set; }
-    public bool DisconnectedForSession => sessionDisconnected;
+    private bool autoConnect;
+    private long? nextAttemptAt;
+    public bool AutoConnect { get { lock (gate) return autoConnect; } }
+    public long? NextAttemptAt { get { lock (gate) return nextAttemptAt; } }
+    public bool DisconnectedForSession { get { lock (gate) return sessionDisconnected; } }
 
     public void SetAutoConnect(bool enabled, long now)
     {
-        if (disposed || enabled == AutoConnect) return;
-        AutoConnect = enabled;
-        sessionDisconnected = false;
-        if (!enabled)
+        lock (gate)
         {
-            DisconnectCore();
-            return;
+            if (disposed || enabled == autoConnect) return;
+            autoConnect = enabled;
+            sessionDisconnected = false;
+            if (!enabled)
+            {
+                DisconnectCore();
+                return;
+            }
+            initialSequence = true;
+            retries = 0;
+            if (connection is null) nextAttemptAt = now;
         }
-        initialSequence = true;
-        retries = 0;
-        if (connection is null) NextAttemptAt = now;
     }
 
-    public XaiverActLiveSession.Snapshot? Current(DateTimeOffset now) => connection?.Current(now);
+    public XaiverActLiveSession.Snapshot? Current(DateTimeOffset now)
+    {
+        lock (gate) return connection?.Current(now);
+    }
 
     public void Tick(long now, DateTimeOffset utcNow)
     {
-        if (disposed) return;
-        var current = Current(utcNow);
-        if (current?.Link == XaiverActLiveSession.LinkState.Disconnected)
+        lock (gate)
         {
-            connection!.Dispose();
-            connection = null;
-            if (initialSequence && !linkReached && retries < StartupRetryDelays.Length)
-                NextAttemptAt = now + StartupRetryDelays[retries++];
-            else
-                initialSequence = false;
-        }
-        else if (current?.Link is XaiverActLiveSession.LinkState.Receiving or
-            XaiverActLiveSession.LinkState.WaitingForLiveLog or XaiverActLiveSession.LinkState.Stale)
-        {
-            linkReached = true;
-        }
+            if (disposed) return;
+            var current = connection?.Current(utcNow);
+            if (current?.Link == XaiverActLiveSession.LinkState.Disconnected)
+            {
+                connection!.Dispose();
+                connection = null;
+                if (initialSequence && !linkReached && retries < StartupRetryDelays.Length)
+                    nextAttemptAt = now + StartupRetryDelays[retries++];
+                else
+                    initialSequence = false;
+            }
+            else if (current?.Link is XaiverActLiveSession.LinkState.Receiving or
+                XaiverActLiveSession.LinkState.WaitingForLiveLog or XaiverActLiveSession.LinkState.Stale)
+            {
+                linkReached = true;
+            }
 
-        if (connection is null && NextAttemptAt is { } scheduled && now >= scheduled)
-            Start(now);
+            if (connection is null && nextAttemptAt is { } scheduled && now >= scheduled)
+                Start(now);
+        }
     }
 
-    public bool CanConnectManually(long now) => !disposed && connection is null && now >= manualAllowedAt;
+    public bool CanConnectManually(long now)
+    {
+        lock (gate) return CanStartManually(now);
+    }
+
+    private bool CanStartManually(long now) => !disposed && connection is null && now >= manualAllowedAt;
 
     public void ConnectManually(long now)
     {
-        if (!CanConnectManually(now)) return;
-        initialSequence = false;
-        sessionDisconnected = false;
-        Start(now);
+        lock (gate)
+        {
+            if (!CanStartManually(now)) return;
+            initialSequence = false;
+            sessionDisconnected = false;
+            Start(now);
+        }
     }
 
     public void DisconnectForSession()
     {
-        if (disposed) return;
-        DisconnectCore();
-        sessionDisconnected = true;
+        lock (gate)
+        {
+            if (disposed) return;
+            DisconnectCore();
+            sessionDisconnected = true;
+        }
     }
 
     public void OnWindowClosed()
     {
-        if (!AutoConnect) DisconnectCore();
+        lock (gate)
+        {
+            if (!autoConnect) DisconnectCore();
+        }
     }
 
     public void Dispose()
     {
-        if (disposed) return;
-        disposed = true;
-        DisconnectCore();
+        lock (gate)
+        {
+            if (disposed) return;
+            disposed = true;
+            DisconnectCore();
+        }
     }
 
     private void Start(long now)
     {
         manualAllowedAt = now + 3000;
-        NextAttemptAt = null;
+        nextAttemptAt = null;
         linkReached = false;
         connection = connect();
     }
@@ -98,7 +127,7 @@ public sealed class XaiverActConnectionController(Func<IXaiverActConnection> con
     {
         connection?.Dispose();
         connection = null;
-        NextAttemptAt = null;
+        nextAttemptAt = null;
         initialSequence = false;
         linkReached = false;
     }
