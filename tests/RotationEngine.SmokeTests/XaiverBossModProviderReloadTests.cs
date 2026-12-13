@@ -31,6 +31,26 @@ internal static class XaiverBossModProviderReloadTests
                 ["BossMod.AI.SetPreset"] = new Gate<string, object>(_ => new()),
                 ["BossMod.Presets.Get"] = new Gate<string, string?>(_ => null),
                 ["BossMod.AI.IsNavigating"] = new Gate<bool>(() => Navigating),
+                ["BossMod.AI.ExternalMovement.Version"] = new Gate<int>(() => 1) { HasFunction = false },
+                ["BossMod.AI.ExternalMovement.TryStart"] = new Gate<Guid, bool>(claim =>
+                {
+                    FullStartCalls++;
+                    if (ForeignFull || FullClaim != Guid.Empty) return false;
+                    FullClaim = claim;
+                    return true;
+                }),
+                ["BossMod.AI.ExternalMovement.Refresh"] = new Gate<Guid, bool>(claim =>
+                {
+                    FullRefreshCalls++;
+                    return !ForeignFull && FullClaim == claim;
+                }),
+                ["BossMod.AI.ExternalMovement.Stop"] = new Gate<Guid, int>(claim =>
+                {
+                    FullStopCalls++;
+                    if (ForeignFull || FullClaim != claim) return 0;
+                    FullClaim = Guid.Empty;
+                    return 1;
+                }),
                 ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(position => position != UnsafePosition),
                 ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => -1),
                 ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
@@ -39,6 +59,13 @@ internal static class XaiverBossModProviderReloadTests
             ResetConfiguration();
         }
 
+        internal void EnableFullContract() =>
+            ((Gate<int>)gates["BossMod.AI.ExternalMovement.Version"]).HasFunction = true;
+        internal bool ForeignFull { get; set; }
+        internal Guid FullClaim { get; set; }
+        internal int FullStartCalls { get; private set; }
+        internal int FullRefreshCalls { get; private set; }
+        internal int FullStopCalls { get; private set; }
         internal int PersistentModeWrites { get; private set; }
         internal bool Loaded { get; set; } = true;
         internal bool Navigating { get; set; }
@@ -128,7 +155,48 @@ internal static class XaiverBossModProviderReloadTests
         CheckRepeatRearGoal(Require);
         CheckNativeDisplayControls(Require);
         CheckMovementLease(Require);
+        CheckOwnedFull(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
+    }
+
+    private static void CheckOwnedFull(Action<bool, string> require)
+    {
+        Plugin.MovementCommands.Clear();
+        var provider = new Provider();
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        require(!bridge.FullMovementAvailable && !bridge.UpdateFullMovement(20, true, 20_000) &&
+            provider.FullStartCalls == 0 && Plugin.MovementCommands.Count == 0,
+            "Stock provider is fail-closed; never emulate Full with native commands.");
+
+        provider.EnableFullContract();
+        require(bridge.FullMovementAvailable && !bridge.UpdateFullMovement(20, false, 20_010) &&
+            provider.FullStartCalls == 0, "No claim before Xaiver confirms its safety gates.");
+        provider.ForeignFull = true;
+        require(!bridge.UpdateFullMovement(20, true, 20_100) && provider.FullStartCalls == 1 &&
+            provider.FullStopCalls == 0, "A foreign full session refuses the claim and is never stopped.");
+        provider.ForeignFull = false;
+        require(!bridge.UpdateFullMovement(20, true, 20_500) && provider.FullStartCalls == 1,
+            "An unsuccessful claim cannot keep retrying after someone else's session ends.");
+
+        bridge.AllowExplicitRestart();
+        require(bridge.UpdateFullMovement(20, true, 20_600) && provider.FullClaim != Guid.Empty &&
+            provider.FullStartCalls == 2 && provider.FullRefreshCalls == 1 &&
+            !bridge.CanHandleMovement && provider.Fields["MovementMode"] == "PositionalOnly" &&
+            provider.Fields["ForbidActions"] == "False" && Plugin.MovementCommands.Count == 0,
+            "A native token acknowledges Full without changing positional flags or holding skills.");
+        require(bridge.UpdateFullMovement(20, true, 20_700) && provider.FullRefreshCalls == 1,
+            "Frame polling does not repeatedly call a live heartbeat.");
+        require(!bridge.UpdateFullMovement(20, false, 20_900) && provider.FullClaim == Guid.Empty &&
+            provider.FullStopCalls == 1, "Leaving a safe context releases exactly this claim.");
+        require(bridge.UpdateFullMovement(20, true, 21_000), "A new eligible combat window can renew the opted-in session.");
+        provider.FullClaim = Guid.NewGuid();
+        provider.ForeignFull = true;
+        require(!bridge.UpdateFullMovement(20, true, 21_300) && provider.FullClaim != Guid.Empty &&
+            provider.FullStopCalls == 2 && Plugin.MovementCommands.Count == 0,
+            "Loss of receipt stops renewing without stopping the replacement session.");
+        require(!bridge.UpdateFullMovement(20, true, 21_800) && provider.FullStartCalls == 3,
+            "Provider ownership loss requires another explicit selection.");
+        Console.WriteLine("PASS: typed BossMod Full claims use the native lease and never a stock command fallback.");
     }
 
     private static void CheckMovementLease(Action<bool, string> require)
