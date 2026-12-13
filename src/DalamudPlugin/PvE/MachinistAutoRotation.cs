@@ -378,7 +378,19 @@ internal sealed class MachinistAutoRotation : IRotation
             Plugin.MachinistQuickOptions, openerStep, openingSawUsed);
         var sawNext = (prioritizeOpeningSaw || preferQuickSaw) &&
             IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.ChainSaw, nextGcd);
-        nextBatteryGain = exactCombo ? 10 : sawNext ? 20 : EstimateNextBatteryGain(manager, level, gauge.IsOverheated, fullMetalNow || fullMetalPending,
+        // Salvage a native combo finisher only ahead of a flexible Drill, never a
+        // ready battery tool or an opener/burst action. Use the same choice in the battery preview.
+        var saveExpiringClean = level >= 94 && !UseAreaTools && openerStep == XaiverMachinistOpener.Done &&
+            !opening && !gauge.IsOverheated && !reassembled && !fullMetalReady && !fullMetalPending &&
+            !fillBeforeQueen && wildfire.Phase == XaiverBurstPhase.Building && !wildfire.IsPreparing &&
+            wildfire.SecondsToWindow > 2 * gcdSeconds && wildfireRemaining <= 0 && partyBuffSeconds <= 0 &&
+            XaiverMachinistFiller.CanSaveExpiringClean(manager->Combo.Timer, nextGcd, gcdSeconds,
+                gauge.Battery, tools.DrillCharges, tools.Drill) &&
+            CanCleanShot(manager, level, nextGcd) &&
+            !IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, nextGcd) &&
+            !IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.ChainSaw, nextGcd) &&
+            !IsToolReady(manager, "Hot Shot", "Air Anchor", secondsUntilGcd: nextGcd);
+        nextBatteryGain = (exactCombo || saveExpiringClean) ? 10 : sawNext ? 20 : EstimateNextBatteryGain(manager, level, gauge.IsOverheated, fullMetalNow || fullMetalPending,
             nextGcd);
         var delayHyperchargeForBattery = false;
         var protectExcavator = XaiverMachinistLivePolicy.ShouldProtectExcavator(excavatorRemaining, nextGcd,
@@ -683,6 +695,8 @@ internal sealed class MachinistAutoRotation : IRotation
             XaiverMachinistLivePolicy.HasTimeForHeatBridge(gauge.Heat,
                 Math.Max(partyBuffSeconds, doubleBurst.SecondsLeft(now)), gcdSeconds) &&
             TryHeatBridge(manager, split))
+            return;
+        if (saveExpiringClean && TryUse(manager, "Clean Shot", "Heated Clean Shot", targetId))
             return;
         if (!reassembled && TryDamageTool(manager, level))
             return;
