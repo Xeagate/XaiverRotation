@@ -126,16 +126,19 @@ internal sealed class LimitedJobCombatPilot
                 gauge.NaturalInstinct, gauge.MasteredInstinct, observed);
             if (!Valid(state)) return;
 
-            // Guard the Cu Sith trick itself and its pet-side action (XBMPet row 1).
-            if (pet == CuSithRow && (!actions.TryGetRow(45187, out var petAction) ||
-                petAction.IsPvP || !petAction.CanTargetHostile || petAction.EffectRange != 0)) return;
+            // XBMPet's generic Trick row and Pet.Abilities[0] both have to be direct single
+            // targets. Cu Sith's named Rake is AoE on the matched data, so its commands stay manual.
+            bool MatchesDirectPetRow(uint id) => actions.TryGetRow(id, out var a) &&
+                !a.IsPvP && a.CanTargetHostile && a.EffectRange == 0 && a.CastType == 1;
+            var confirmedPet = pet == CuSithRow && MatchesDirectPetRow(45187) && MatchesDirectPetRow(44935);
             var gcdActive = manager->IsRecastTimerActive(ActionType.Action, XaiverLimitedJobPilot.SmashAxe);
             if (!gcdActive) beastWeaved = false;
             var left = gcdActive
                 ? manager->GetRecastTime(ActionType.Action, XaiverLimitedJobPilot.SmashAxe) -
                   manager->GetRecastTimeElapsed(ActionType.Action, XaiverLimitedJobPilot.SmashAxe)
                 : 0f;
-            choice = BeastWeave(state, actor.Level, !beastWeaved && float.IsFinite(left) && left >= 0.9f, Ready);
+            choice = BeastWeave(state, actor.Level, !beastWeaved && float.IsFinite(left) && left >= 0.9f,
+                row => (row is not (Trick or RallyingCheer) || confirmedPet) && Ready(row));
             isWeave = choice != 0;
             if (!isWeave)
                 choice = BeastGcd(state, actor.Level, manager->Combo.Action, manager->Combo.Timer, Ready);
