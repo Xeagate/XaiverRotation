@@ -1233,10 +1233,12 @@ public sealed class Plugin : IDalamudPlugin
                 StartRotation(automatic: true);
                 break;
             case "limited pilot":
+            case "limited pilot pets":
                 try
                 {
                     if (RotationControlsVisible && !autoRotation.IsEnabled && !TimelinePlayback.IsArmed &&
-                        !TimelineExecutor.Active && limitedJobPilot.TryArm())
+                        !TimelineExecutor.Active && limitedJobPilot.TryArm(arguments.Trim().Equals("limited pilot pets",
+                            System.StringComparison.OrdinalIgnoreCase)))
                         Log.Information("限制職測試已啟用：僅本場、當前手選目標、單體基礎技能。");
                     else
                     {
