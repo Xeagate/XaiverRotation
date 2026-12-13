@@ -24,7 +24,11 @@ class AreaPreferenceSurfaces(unittest.TestCase):
         self.assertIn("!area && kind is (XaiverBardAction.AreaFiller or XaiverBardAction.AreaProc or XaiverBardAction.AreaCharge)", ranged)
         self.assertIn("!area && kind is (XaiverDancerAction.AreaCombo or XaiverDancerAction.AreaProc or XaiverDancerAction.FanDanceII)", ranged)
         melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text()
-        self.assertIn('First(area ? Target("Hellfrog Medium","Deathfrog Medium") : default,', melee)
+        self.assertRegex(
+            melee,
+            r'First\(area \? WithCurrentFootprint\(Target\("Hellfrog Medium","Deathfrog Medium"\)\) : default,'
+            r'\s*Target\("Bhavacakra","Zesho Meppo"\)',
+        )
         self.assertIn('area ? WithCurrentFootprint(Target("Hissatsu: Guren")) : default, Target("Hissatsu: Senei")', melee)
         tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
         self.assertIn('var drain = area && XaiverDarkKnightPolicy.PreferAbyssalDrain', tank)
