@@ -158,6 +158,7 @@ internal sealed class FloatingControlWindow : Window
         if (Metallic)
             XaiverWindowSurface.DrawTechnologyTrim(draw, panelMin, panelMax, radius, scale,
                 appearance.Look, start.Y + 7 * scale);
+        DrawRunIndicator(start, end, scale, radius);
         var middle = start.X + size.X * .5f;
         if (Ornate)
         {
@@ -191,6 +192,43 @@ internal sealed class FloatingControlWindow : Window
                 }
             }
         }
+    }
+
+    // Decorative only: no widgets, input regions or changes to the floating layout.
+    private void DrawRunIndicator(Vector2 start, Vector2 end, float scale, float radius)
+    {
+        var size = end - start;
+        if (size.X < 36 * scale || size.Y < 23 * scale) return;
+
+        var draw = ImGui.GetWindowDrawList();
+        var enabled = rotation.IsEnabled;
+        var lamp = new Vector2(start.X + 5.5f * scale, start.Y + size.Y * .5f);
+        const uint emerald = 0xFF74EE64u; // ABGR
+        const uint lampKeyline = 0xF4162417u;
+        if (!enabled)
+        {
+            draw.AddCircleFilled(lamp, 3.1f * scale, lampKeyline, 16);
+            draw.AddCircleFilled(lamp, 2.25f * scale, 0xFF939393u, 16);
+            return;
+        }
+
+        var time = ImGui.GetTime();
+        var running = rotation.IsRunning;
+        var pulse = .5f - .5f * (float)Math.Cos(Math.Tau * (time % 2.1 / 2.1));
+        var light = (running ? .75f : .52f) + .23f * pulse;
+        draw.AddCircleFilled(lamp, (3.7f + .9f * pulse) * scale, WithOpacity(emerald, .14f + .16f * pulse), 16);
+        draw.AddCircleFilled(lamp, 3.05f * scale, lampKeyline, 16);
+        draw.AddCircleFilled(lamp, 2.35f * scale, WithOpacity(emerald, light), 16);
+
+        // Keep the runner in the right-hand chrome. Short compact frames use
+        // the same normalized travel without crossing the rounded corners.
+        var railInset = Math.Min(radius + 2 * scale, size.Y * .37f);
+        var travel = .5f - .5f * (float)Math.Cos(Math.Tau * (time % 2.8 / 2.8));
+        var box = new Vector2(end.X - 5.5f * scale,
+            start.Y + railInset + (size.Y - 2 * railInset) * travel);
+        var half = new Vector2(2.4f, 3.1f) * scale;
+        draw.AddRectFilled(box - half - new Vector2(scale), box + half + new Vector2(scale), lampKeyline, 1.6f * scale);
+        Outline(box - half, box + half, WithOpacity(emerald, running ? .97f : .75f), scale, Math.Max(1f, 1.2f * scale));
     }
 
     private void DrawCompactRow(XaiverFloatingLayout layout)
