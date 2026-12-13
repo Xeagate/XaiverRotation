@@ -58,6 +58,30 @@ Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read(ffLogsJson.Replace
 Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read(ffLogsJson.Replace("\"nextPageTimestamp\":null,", "")));
 Throws<FormatException>(() => XaiverFfLogsTimelineImport.CreatePreview(ffLogs, 2, 8));
 Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read("https://www.fflogs.com/reports/example"));
+var calibrated = XaiverFfLogsTimelineImport.Read("""
+{"fights":[{"id":9,"startTime":100000,"endTime":120000}],"events":[
+ {"type":"begincast","sourceID":3,"abilityGameID":9901,"timestamp":103125,"xaiverEnemy":true},
+ {"type":"begincast","sourceID":3,"abilityGameID":9950,"timestamp":103125,"xaiverEnemy":true},
+ {"type":"cast","sourceID":3,"abilityGameID":9901,"timestamp":106500,"xaiverEnemy":true},
+ {"type":"begincast","sourceID":7,"abilityGameID":42,"timestamp":102000},
+ {"type":"begincast","sourceID":3,"abilityGameID":9950,"timestamp":119000,"xaiverEnemy":true,"isFake":true},
+ {"type":"cast","sourceID":7,"abilityGameID":7535,"timestamp":103125},
+ {"type":"cast","sourceID":7,"abilityGameID":7535,"timestamp":103626},
+ {"type":"cast","sourceID":7,"abilityGameID":42,"timestamp":104203}
+]}
+""");
+var focused = XaiverFfLogsTimelineImport.CreatePreview(calibrated, 9, 7, new HashSet<uint> { 7535 });
+var calibratedAnchors = focused.Draft.Root["Anchors"]!.AsArray();
+var calibratedRows = focused.Draft.Root["Entries"]!.AsArray();
+if (focused.AnchorCount != 1 || calibratedAnchors.Count != 3 ||
+    calibratedAnchors[1]!["Time"]!.GetValue<double>() != 3.125 ||
+    calibratedAnchors[1]!["Sync"]!["Type"]!.GetValue<string>() != "None" ||
+    focused.Rows.Count != 2 || focused.Rows[1].OffsetMs != 3626 ||
+    calibratedRows[0]!["StartAnchorGuid"]!.GetValue<string>() != calibratedAnchors[1]!["Guid"]!.GetValue<string>() ||
+    calibratedRows[0]!["Offset"]!.GetValue<double>() != 0 ||
+    calibratedRows[1]!["Offset"]!.GetValue<double>() != .501 ||
+    focused.Draft.Validate().CueCount != 2 || focused.Draft.Validate().ExecutesOpener)
+    throw new InvalidOperationException("FF Logs must preserve absolute mechanics and interval offsets as advisory drafts.");
 var ffLegacy = XaiverFfLogsTimelineImport.Read("""
 {"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],
 "events":[{"type":"cast","timestamp":1040,"sourceID":2,"ability":{"guid":251,"name":"技能"}}]}

@@ -11,7 +11,8 @@ internal static class XaiverFfLogsPublicClientTests
         using var http = new HttpClient(handler);
         var report = XaiverFfLogsPublicClient.ReadAsync("https://www.fflogs.com/reports/ZX91DgqnkdVahvW7#fight=1", "test", "test-secret", http).GetAwaiter().GetResult();
         if (handler.Calls != 5 || report.Casts.Count != 3 || report.Fights.Single().Id != 1 ||
-            XaiverFfLogsTimelineImport.CreatePreview(report, 1, 2).Rows.Count != 2)
+            XaiverFfLogsTimelineImport.CreatePreview(report, 1, 2) is not { AnchorCount: 1, Rows: { Count: 2 } } ||
+            report.Mechanics is not [{ ReportTimeMs: 1725, ActionId: 89 }])
             throw new Exception("FF Logs paginated import lost a cast, fight or actor");
         using var quotaHandler = new FakeApi(quota: true);
         using var quotaHttp = new HttpClient(quotaHandler);
@@ -48,7 +49,7 @@ internal static class XaiverFfLogsPublicClientTests
                     2 => """{"fights":[{"id":1,"name":"Test","startTime":1000,"endTime":6000}],"masterData":{"actors":[{"id":2,"name":"Actor"},{"id":3,"name":"Boss"}],"abilities":[{"gameID":88,"name":"Skill"}]}}""",
                     3 => """{"events":{"data":[{"type":"cast","timestamp":1100,"sourceID":2,"abilityGameID":88}],"nextPageTimestamp":2000}}""",
                     4 => """{"events":{"data":[{"type":"cast","timestamp":2000,"sourceID":2,"abilityGameID":88}],"nextPageTimestamp":null}}""",
-                    5 => """{"events":{"data":[{"type":"cast","timestamp":3000,"sourceID":3,"abilityGameID":88}],"nextPageTimestamp":null}}""",
+                    5 => """{"events":{"data":[{"type":"begincast","timestamp":1725,"sourceID":3,"abilityGameID":89},{"type":"cast","timestamp":3000,"sourceID":3,"abilityGameID":88}],"nextPageTimestamp":null}}""",
                     _ => throw new Exception("unexpected API request")
                 };
                 if (Calls == 4 && body["variables"]?["start"]?.GetValue<double>() != 2000)
