@@ -764,10 +764,10 @@ internal sealed class MeleeAutoRotation : IRotation
                         };
                         var solar = MonkOption(XaiverMeleeQuickOption.Solar);
                         var lunar = MonkOption(XaiverMeleeQuickOption.Lunar);
-                        var chooseSolar = solar != lunar ? solar :
-                            monk.Nadi.HasFlag(Nadi.Lunar) && !monk.Nadi.HasFlag(Nadi.Solar);
                         var first = Form(monk.BeastChakra1);
                         var second = Form(monk.BeastChakra2);
+                        var chooseSolar = XaiverMonkLivePolicy.ChooseSolarBalance(solar, lunar,
+                            monk.Nadi.HasFlag(Nadi.Solar), monk.Nadi.HasFlag(Nadi.Lunar), first, second);
                         var third = Form(monk.BeastChakra3);
                         var candidates = third != XaiverMonkBeastForm.None ? XaiverMonkBeastForm.None :
                             XaiverMonkLivePolicy.BalanceCandidates(chooseSolar, first, first | second);
