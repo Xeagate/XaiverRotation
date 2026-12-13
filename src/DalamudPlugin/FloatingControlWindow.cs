@@ -89,8 +89,6 @@ internal sealed class FloatingControlWindow : Window
         if (collapsed)
         {
             DrawCompactRow(layout);
-            if (IsOpen && configuration.FloatingControlCollapsed)
-                DrawRunIndicator(null, layout.Scale);
             return;
         }
 
@@ -172,7 +170,7 @@ internal sealed class FloatingControlWindow : Window
 
     // Paint last, after all three buttons can change the mode and outside the body clip.
     // No widgets, hit regions, or changes to the floating layout.
-    private void DrawRunIndicator(Vector2? titleLamp, float scale)
+    private void DrawRunIndicator(Vector2 lamp, float scale)
     {
         var draw = ImGui.GetWindowDrawList();
         using var chrome = XaiverWindowSurface.OpenWindowChromeClip(draw);
@@ -203,7 +201,6 @@ internal sealed class FloatingControlWindow : Window
                 draw.PathStroke(color, ImDrawFlags.None, stroke);
         }
 
-        if (titleLamp is not { } lamp) return;
         if (enabled)
             draw.AddCircleFilled(lamp, (4 + 1.2f * pulse) * scale, WithOpacity(color, .15f + .22f * pulse), 20);
         draw.AddCircleFilled(lamp, 3.3f * scale, 0xF4121513u, 20);
@@ -487,6 +484,7 @@ internal sealed class FloatingControlWindow : Window
         var selected = rotation.SelectedMode;
         var inset = layout.ModeRailInset;
         var cellWidth = Math.Max(1, (width - 2 * inset) / Modes.Length);
+        Vector2? selectedCenter = null;
         for (var i = 0; i < Modes.Length; ++i)
         {
             if (i > 0) ImGui.SameLine(0, 0);
@@ -514,7 +512,10 @@ internal sealed class FloatingControlWindow : Window
             var center = (min + max) * .5f;
             var color = highlight ? SelectedRailInk(mode == XaiverFloatingMode.Off) : MutedInk;
             if (!expanded)
+            {
                 DrawCompactMode(mode, center, scale, color);
+                if (highlight) selectedCenter = center;
+            }
             else
             {
                 var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, 1.04f);
@@ -542,6 +543,8 @@ internal sealed class FloatingControlWindow : Window
             }
         }
 
+        if (!expanded && selectedCenter is { } glyph)
+            DrawRunIndicator(XaiverFloatingRunLight.CompactLamp(glyph, scale), scale);
         DrawAutoTargetChoices();
     }
 

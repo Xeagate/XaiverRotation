@@ -26,6 +26,9 @@ internal static class XaiverFloatingRunLight
         return (fontScale, title + new Vector2(width * fontScale + 8 * scale, 0));
     }
 
+    // Stay clear of the entire static glyph and the adjacent mode, even at minimum width.
+    internal static Vector2 CompactLamp(Vector2 glyph, float scale) => glyph + new Vector2(17 * scale, 0);
+
     internal static (uint Color, float Opacity) Lamp(XaiverFloatingMode mode, float pulse) => mode switch
     {
         XaiverFloatingMode.Manual => (Red, .32f + .68f * pulse),
