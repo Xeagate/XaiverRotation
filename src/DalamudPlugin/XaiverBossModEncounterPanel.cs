@@ -18,6 +18,8 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverBossModEncounterPanel
 {
     private readonly ICallGateSubscriber<string?> moduleType;
+    private readonly ICallGateSubscriber<int> nextDamageType;
+    private readonly ICallGateSubscriber<float> nextDamage, raidwideHint, tankbusterHint;
     private readonly ICallGateSubscriber<int> specialMode;
     private readonly ICallGateSubscriber<float> specialModeIn;
     private readonly XaiverDmuBossModMonitor dmu = new();
@@ -38,6 +40,10 @@ internal sealed class XaiverBossModEncounterPanel
     internal XaiverBossModEncounterPanel(IDalamudPluginInterface pi, XaiverEncounterObservation observation)
     {
         this.observation = observation;
+        nextDamageType = pi.GetIpcSubscriber<int>("BossMod.Hints.NextDamageType");
+        nextDamage = pi.GetIpcSubscriber<float>("BossMod.Hints.NextDamageIn");
+        raidwideHint = pi.GetIpcSubscriber<float>("BossMod.Hints.NextRaidwideDamageIn");
+        tankbusterHint = pi.GetIpcSubscriber<float>("BossMod.Hints.NextTankbusterDamageIn");
         moduleType = pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleType");
         specialMode = pi.GetIpcSubscriber<int>("BossMod.Hints.SpecialModeType");
         specialModeIn = pi.GetIpcSubscriber<float>("BossMod.Hints.SpecialModeIn");
@@ -74,12 +80,37 @@ internal sealed class XaiverBossModEncounterPanel
             territory = currentTerritory;
             Reset();
         }
-        if (observedAt >= 0 && now - observedAt < 250) return;
+        if (observedAt >= 0 && now >= observedAt && now - observedAt < 250) return;
         observedAt = now;
         active = Call(activeModule);
         name = active == true ? ReadName(moduleName) : null;
         for (var i = 0; i < sources.Length; i++)
             samples[i] = (sources[i].Label, active == true ? Call(sources[i].Endpoint) ?? float.NaN : float.NaN);
+        if (active != true) return;
+
+        var before = Call(nextDamageType);
+        var seconds = Call(nextDamage);
+        var after = Call(nextDamageType);
+        Merge(0, XaiverEncounterTiming.Damage.Raidwide, raidwideHint);
+        Merge(1, XaiverEncounterTiming.Damage.Tankbuster, tankbusterHint);
+
+        void Merge(int index, XaiverEncounterTiming.Damage kind, ICallGateSubscriber<float> hint)
+        {
+            var forecast = XaiverEncounterTiming.Nearest(kind, samples[index].Seconds, Call(hint),
+                before, seconds, after);
+            if (forecast is not { } match)
+            {
+                samples[index] = (sources[index].Label, float.NaN);
+                return;
+            }
+            var source = match.Source switch
+            {
+                XaiverEncounterTiming.Origin.Timeline => "時間軸",
+                XaiverEncounterTiming.Origin.TypedHint => "分類提示",
+                _ => "最近傷害",
+            };
+            samples[index] = ($"{sources[index].Label}（{source}）", match.Seconds);
+        }
     }
 
     private void DrawNativeCasts()
