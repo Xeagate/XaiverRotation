@@ -1263,7 +1263,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var bunshin = canSpendNinki && !teamOpeningDelay && NinjaOption(XaiverMeleeQuickOption.Bunshin)
                         ? Around("Bunshin") : default;
                     var ninkiDamage = canSpendNinki
-                        ? First(area ? Target("Hellfrog Medium","Deathfrog Medium") : default,
+                        ? First(area ? WithCurrentFootprint(Target("Hellfrog Medium","Deathfrog Medium")) : default,
                             Target("Bhavacakra","Zesho Meppo")) : default;
                     var enhancedDamage = ninkiDamage.Name is "Zesho Meppo" or "Deathfrog Medium";
                     var ninkiSpend = enhancedDamage ? ninkiDamage : First(bunshin, ninkiDamage);
