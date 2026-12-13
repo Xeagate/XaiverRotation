@@ -6,6 +6,37 @@ internal static class XaiverMeleeLivePolicyTests
 {
     internal static void Run()
     {
+        var savedMovement = new XaiverAiMovementControl(XaiverAiMovementMode.Full);
+        if (savedMovement.Active != XaiverAiMovementMode.Off ||
+            savedMovement.Preferred != XaiverAiMovementMode.Full ||
+            savedMovement.Select(XaiverAiMovementMode.Full, fullSupported: false) ||
+            savedMovement.Effective(true, true) != XaiverAiMovementMode.Off)
+            throw new Exception("Saved, unsupported or unconfirmed Full must not arm movement.");
+        var movement = new XaiverAiMovementControl();
+        if (movement.Preferred != XaiverAiMovementMode.PositionalOnly ||
+            !movement.Select(XaiverAiMovementMode.PositionalOnly, fullSupported: false) ||
+            movement.Effective(true, false) != XaiverAiMovementMode.PositionalOnly ||
+            movement.Effective(false, true) != XaiverAiMovementMode.Off ||
+            !movement.Select(XaiverAiMovementMode.Off, fullSupported: false) ||
+            movement.Active != XaiverAiMovementMode.Off)
+            throw new Exception("Explicit positional selection can be suspended or turned off without forgetting the preference.");
+        if (!savedMovement.Select(XaiverAiMovementMode.Full, fullSupported: true) ||
+            savedMovement.Effective(true, false) != XaiverAiMovementMode.Off ||
+            savedMovement.Effective(true, true) != XaiverAiMovementMode.Full ||
+            !savedMovement.Select(XaiverAiMovementMode.Off, fullSupported: true) ||
+            savedMovement.Preferred != XaiverAiMovementMode.Full ||
+            XaiverAiMovementControl.OwnsFullSession(null, 7) ||
+            XaiverAiMovementControl.OwnsFullSession(0, 0) ||
+            XaiverAiMovementControl.OwnsFullSession(7, null) ||
+            XaiverAiMovementControl.OwnsFullSession(7, 8) ||
+            !XaiverAiMovementControl.OwnsFullSession(7, 7))
+            throw new Exception("Full requires explicit opt-in, capability and the exact native ownership receipt.");
+        if (!XaiverAiMovementControl.ShouldRestore("PositionalOnly", "PositionalOnly", "Full") ||
+            XaiverAiMovementControl.ShouldRestore("Full", "PositionalOnly", "Full") ||
+            XaiverAiMovementControl.ShouldRestore("External", "PositionalOnly", "Full") ||
+            XaiverAiMovementControl.ShouldRestore(null, "PositionalOnly", "Full"))
+            throw new Exception("Restore only our own surviving BMR mode lease, not unrelated preferences.");
+
         const XaiverMonkBeastForm opo = XaiverMonkBeastForm.Opo;
         const XaiverMonkBeastForm raptor = XaiverMonkBeastForm.Raptor;
         const XaiverMonkBeastForm coeurl = XaiverMonkBeastForm.Coeurl;

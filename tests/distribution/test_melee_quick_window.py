@@ -24,7 +24,10 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn("var shown = Plugin.MeleeQuickOptions(row);", ui)
         self.assertIn("var lit = enabled && (clickable || timelineControlled);", ui)
         self.assertNotIn('"開啟"', ui)
-        self.assertNotIn('"關閉"', ui)
+        before, tail = ui.split("private static string MovementLabel", 1)
+        menu_labels, after = tail.split("private (string? Text, XaiverPositionalNeed Side) PositionalHint", 1)
+        self.assertNotIn('"關閉"', before + after)
+        self.assertIn('_ => "關閉"', menu_labels)
 
     def test_machinist_switches_use_shared_settings_and_live_routes(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
