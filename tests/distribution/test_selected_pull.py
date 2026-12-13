@@ -34,4 +34,11 @@ class SelectedPullWiringTests(unittest.TestCase):
         self.assertIn('DrawMode("自動", XaiverFloatingMode.Auto)', ui)
         self.assertIn('DrawMode("手動", XaiverFloatingMode.Manual)', ui)
         self.assertIn('DrawMode("關閉", XaiverFloatingMode.Off)', ui)
-        self.assertIn("ActiveJob == job && SelectedMode == requested && CanArmSelectedPull", ROTATION)
+        self.assertEqual(1, ui.count("autoRotation.SetSelectedPull("))
+        self.assertIn('ImGui.Checkbox("主動開怪（僅下一次）", ref activePull)', ui)
+        mode = ROTATION.split("internal void SelectJobAttack(", 1)[1].split("internal void SetSelectedPull(", 1)[0]
+        self.assertNotIn("SetSelectedPull", mode)
+        self.assertNotIn("selectedPull.Arm", mode)
+        consent = ROTATION.split("internal void SetSelectedPull(", 1)[1].split("public bool IsRunning", 1)[0]
+        self.assertIn("job != ActiveJob", consent)
+        self.assertIn("!enabled || !CanArmSelectedPull", consent)
