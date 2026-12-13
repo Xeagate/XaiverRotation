@@ -27,3 +27,21 @@ class BossModEncounterPanelTests(unittest.TestCase):
         self.assertIn("Math.Min(casts.Count, VisibleCastLimit)", panel)
         self.assertIn("if (territory != currentTerritory)", panel)
         self.assertIn("ReadCountdown(seconds, observedAt, now)", panel)
+
+    def test_dmu_comparison_is_only_in_the_read_only_panel(self):
+        panel = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
+        for channel in ("ActiveModuleType", "Hints.SpecialModeType", "Hints.SpecialModeIn"):
+            self.assertIn(f'"BossMod.{channel}"', panel)
+        draw = panel.split("internal void Draw(bool providerInstalled)", 1)[1].split(
+            "private void DrawDmuComparison", 1)[0]
+        self.assertLess(draw.index("if (active != true)"), draw.index("DrawDmuComparison(now)"))
+        compare = panel.split("private void DrawDmuComparison", 1)[1].split(
+            "private unsafe void DrawEmbeddedHazards", 1)[0]
+        for guard in ("Plugin.DutyState.ContentFinderCondition.RowId", "ConditionFlag.InCombat",
+                      "Plugin.ObjectTable.LocalPlayer", "player.StatusList", "status.SourceId",
+                      "Plugin.PartyList[i]", "member.EntityId != player.EntityId", "npc.BaseId",
+                      "dmu.Observe(", "ImGui.TextWrapped(line)"):
+            self.assertIn(guard, compare)
+        self.assertEqual(compare.count("Call(specialMode)"), 2)
+        for prohibited in ("Jump", "FaceTarget", "TargetManager", "ActionManager", ".Publish(", ".Send("):
+            self.assertNotIn(prohibited, compare)
