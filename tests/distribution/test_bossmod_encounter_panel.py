@@ -55,3 +55,16 @@ class BossModEncounterPanelTests(unittest.TestCase):
         self.assertEqual(compare.count("Call(specialMode)"), 2)
         for prohibited in ("Jump", "FaceTarget", "TargetManager", "ActionManager", ".Publish(", ".Send("):
             self.assertNotIn(prohibited, compare)
+
+    def test_damage_hints_are_scoped_to_the_active_panel_module(self):
+        panel = (SRC / "XaiverBossModEncounterPanel.cs").read_text()
+        for endpoint in ("NextDamageType", "NextDamageIn", "NextRaidwideDamageIn", "NextTankbusterDamageIn"):
+            self.assertIn(f'"BossMod.Hints.{endpoint}"', panel)
+        sample = panel.split("private void Sample(", 1)[1].split("private void DrawNativeCasts", 1)[0]
+        self.assertLess(sample.index("if (active != true) return;"), sample.index("Call(nextDamageType)"))
+        self.assertLess(sample.index("Call(nextDamageType)"), sample.index("Call(nextDamage)"))
+        self.assertLess(sample.index("Call(nextDamage)"), sample.rindex("Call(nextDamageType)"))
+        self.assertIn("Merge(0, XaiverEncounterTiming.Damage.Raidwide, raidwideHint)", sample)
+        self.assertIn("Merge(1, XaiverEncounterTiming.Damage.Tankbuster, tankbusterHint)", sample)
+        self.assertLess(panel.index('("全隊傷害", Timer('), panel.index('("坦克重擊", Timer('))
+        self.assertIn("XaiverEncounterTiming.Nearest(", sample)

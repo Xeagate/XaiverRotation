@@ -44,6 +44,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private readonly Dictionary<string, float> drafts = new(StringComparer.Ordinal);
     private readonly XaiverDummyTerrainPreview terrainPreview = new();
     private readonly XaiverBossModEncounterPanel encounterPanel = new(Plugin.PluginInterface, observation);
+    private readonly XaiverEncounterListsPanel encounterLists = new(configuration);
     private long refreshAt;
     private string? preset;
     private string presetInput = "";
@@ -104,7 +105,11 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             if (ImGui.BeginTabItem("副本機制", requestedPane == Pane.Encounter ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             {
                 if (requestedPane == Pane.Encounter) requestedPane = Pane.None;
-                try { encounterPanel.Draw(bossMod.Installed); }
+                try
+                {
+                    encounterPanel.Draw(bossMod.Installed);
+                    encounterLists.Draw();
+                }
                 finally { ImGui.EndTabItem(); }
             }
             if (ImGui.BeginTabItem("功能視窗", requestedPane == Pane.Windows ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))

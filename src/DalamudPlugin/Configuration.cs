@@ -17,6 +17,9 @@ public sealed class Configuration : IPluginConfiguration
     public string? LastReadUpdateVersion { get; set; }
     public bool ActAutoConnectOnStartup { get; set; } // Absent in older saves: opt-in only.
 
+    // Manual panel annotations only. Keys distinguish status IDs from action IDs.
+    public Dictionary<string, uint[]> EncounterWatchLists { get; set; } = new();
+
     public Dictionary<uint, HashSet<uint>> DisabledSkillsByJob { get; set; } = new();
 
     public HashSet<uint> DisabledRotationJobs { get; set; } = new();
