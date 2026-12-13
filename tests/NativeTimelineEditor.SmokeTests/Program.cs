@@ -266,3 +266,6 @@ if (liveEnvelope.Accept(ActEnvelope("ArbitraryCactbotOutput", Cast("04", "23FB")
     liveEnvelope.Accept("""{"type":"ChangeZone","zoneID":"698"}"""u8.ToArray(), receivedAt))
     throw new InvalidOperationException("The live OverlayPlugin envelope must reject stale actions, unsupported messages and bad zone/payload inputs.");
 Console.WriteLine("PASS: ACT live subscriber contract (cached zone, rawLine, pinning, stale events, latest-hint-only).");
+
+if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+    await ActLiveTransportSmoke.Run();
