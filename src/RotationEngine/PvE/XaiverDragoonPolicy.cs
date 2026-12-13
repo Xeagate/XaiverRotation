@@ -84,7 +84,9 @@ public static class XaiverDragoonPolicy
 
     public static bool MayUseLifeSurge(string? nextWeaponskill, int level, bool alreadyActive) =>
         !alreadyActive && (nextWeaponskill is ("Full Thrust" or "Heavens' Thrust" or "Drakesbane" or "Coerthan Torment") ||
-            level < 26 && nextWeaponskill == "Disembowel");
+            level < 26 && nextWeaponskill == "Disembowel" ||
+            level is >= 40 and < 62 && nextWeaponskill == "Doom Spike" ||
+            level is >= 62 and < 72 && nextWeaponskill == "Sonic Thrust");
 
     public static bool ShouldSpendFocus(int focus, bool nextAddsFocus, bool inBurst, bool hasBurstTools) =>
         focus >= 2 && (nextAddsFocus || inBurst || !hasBurstTools);
