@@ -133,6 +133,17 @@ public sealed class XaiverStatusRegistry
         _ => false
     };
 
+    // Reference to trigger scope, never a live phase/assignment or an ACT removal.
+    // cactbot o4s.ts 8d12b650; see docs/XAIVER_STATUS_REGISTRY.md.
+    private static string O4sReference(uint id) => id switch
+    {
+        1380 or 1381 or 1382 or 454 => "本人取得／解除",
+        587 => "本人取得",
+        452 or 1385 => "本人取得（Omega）",
+        1023 => "目標記錄；本人提示分 Delta／Omega",
+        _ => ""
+    };
+
     public string Describe(uint id, Seen? active = null, int copies = 1, bool ambiguousSelf = false)
     {
         var row = Lookup(id);
@@ -162,6 +173,12 @@ public sealed class XaiverStatusRegistry
             _ => "僅觀察"
         };
         var tags = watch.GetValueOrDefault(id, "");
+        if (row.Id != 0 && (active is null ||
+            (active is { Territory: 698, Duty: 259, Recipient: Subject.Self } local && local.Id == id)))
+        {
+            var scope = O4sReference(id);
+            if (scope.Length > 0) tags += $"　cactbot O4S 對照：{scope}";
+        }
         if (Ultimates.TryGetValue(id, out var appearances)) tags += $"　BMR：{appearances}";
         if (reference.TryGetValue(id, out var kind)) tags += $"　RSR：{kind}";
         if (row.Id != 0)

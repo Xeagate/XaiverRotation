@@ -20,10 +20,12 @@ class RaidEntryPointTests(unittest.TestCase):
 
     def test_native_reader_does_not_route_instructions_or_external_hints(self):
         for path in (SRC / "XaiverEncounterObservation.cs", SRC / "XaiverBossModEncounterPanel.Raid.cs",
-                     ROOT / "src/RotationEngine/XaiverRaidMechanics.cs"):
+                     ROOT / "src/RotationEngine/XaiverRaidMechanics.cs",
+                     ROOT / "src/RotationEngine/XaiverDmuSelfObservation.cs"):
             with self.subTest(path=path.name):
                 code = path.read_text(encoding="utf-8-sig")
                 for token in ("TargetManager", "SendCommand", "ProcessCommand", "UseAction", "SetTarget",
                               "GetIpcSubscriber", "InvokeAction", "InvokeFunc", "XaiverAct", "EncounterWatchLists",
-                              "ActionManager", "SetPosition", "FaceTarget", "MovementCommands", "TimelinePlayback"):
+                              "ActionManager", "SetPosition", "FaceTarget", "MovementCommands", "TimelinePlayback",
+                              "SpecialModeType", "PartyList", "SelectedTarget", "XaiverPartyDispel"):
                     self.assertNotIn(token, code)
