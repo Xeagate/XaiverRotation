@@ -7,18 +7,21 @@ using Dalamud.Game.ClientState.Objects.Types;
 using XaiverRotation.Engine;
 using RowStatus = Lumina.Excel.Sheets.Status;
 using Registry = XaiverRotation.Engine.XaiverStatusRegistry;
+using Kind = XaiverRotation.Engine.XaiverEncounterLists.Category;
 
 namespace Xaiver.Dalamud;
 
 // Open-tab, read-only inspection. Reuse the game's sheet rather than a frozen translation.
-internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
+internal sealed class XaiverStatusRegistryPanel(Configuration configuration, Func<Kind, uint[]?>? readAeCache = null)
 {
     private static readonly string[] Views =
-        ["目前狀態", "遊戲全表", "Xaiver 清單", "BMR 七絕", "RSR 四類", "提示規則", "既有驅散候選"];
+        ["目前狀態", "遊戲全表", "Xaiver 清單", "BMR 七絕", "RSR 四類", "提示規則", "既有驅散候選", "來源整合"];
     private const int PageSize = 8;
     private Registry? index;
     private Registry.View view;
     private string filter = "", notice = "";
+    private uint[]? aeInvulnerable, aeNoCasting;
+    private string aeNotice = "";
     private int page;
     private bool dirty = true;
     private readonly List<uint> matches = [];
@@ -70,14 +73,17 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
             }
             ImGui.SameLine();
             if (ImGui.SmallButton("更新資料表")) Invalidate();
-            if (view == Registry.View.Reference) DrawReference();
+            if (view is Registry.View.Reference or Registry.View.Sources) DrawReference();
+            if (view == Registry.View.Sources) DrawAeReference();
 
             try
             {
-                index ??= new Registry(Catalog(), configuration.EncounterWatchLists, configuration.StatusReferenceIds);
+                index ??= new Registry(Catalog(), configuration.EncounterWatchLists, configuration.StatusReferenceIds, aeInvulnerable, aeNoCasting);
                 if (index.Count == 0) { ImGui.TextDisabled("遊戲狀態表尚未就緒，請更新資料表。"); return; }
                 if (view == Registry.View.Reference && configuration.StatusReferenceIds != null && index.ReferenceCount == 0)
                     ImGui.TextDisabled("儲存的 RSR ID 未通過驗證，未套用標籤。");
+                if (view == Registry.View.Sources)
+                    ImGui.TextWrapped($"AE 已驗 {index.AeCount} 個 SID｜RSR 已驗 {index.ReferenceCount} 個 SID。各來源獨立保留，查表不代表處理機制。");
                 if (view == Registry.View.Current) DrawCurrent(index);
                 else DrawCatalog(index);
             }
@@ -146,9 +152,18 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
         if (dirty)
         {
             matches.Clear();
-            foreach (var row in registry.Catalog)
-                if (registry.Includes(view, row) && XaiverEncounterLists.Matches(filter, row.Id, row.Name))
-                    matches.Add(row.Id);
+            if (view == Registry.View.Sources)
+            {
+                foreach (var id in registry.SourceIds)
+                    if (XaiverEncounterLists.Matches(filter, id, (registry.Lookup(id).Name ?? "") + registry.SourceTags(id)))
+                        matches.Add(id);
+            }
+            else
+            {
+                foreach (var row in registry.Catalog)
+                    if (registry.Includes(view, row) && XaiverEncounterLists.Matches(filter, row.Id, row.Name))
+                        matches.Add(row.Id);
+            }
             matches.Sort();
             dirty = false;
         }
@@ -167,6 +182,19 @@ internal sealed class XaiverStatusRegistryPanel(Configuration configuration)
         ImGui.TextUnformatted($"遊戲表 {total} 筆　符合 {count} 筆　{page + 1}/{pages} 頁");
         start = page * PageSize;
         end = Math.Min(start + PageSize, count);
+    }
+
+    private void DrawAeReference()
+    {
+        if (ImGui.SmallButton("讀取 AE 狀態來源"))
+        {
+            uint[]? Get(Kind kind) => readAeCache is null ? XaiverAeListSource.ReadLocal(kind) : readAeCache(kind);
+            aeInvulnerable = Get(Kind.Invulnerable);
+            aeNoCasting = Get(Kind.NoCasting);
+            aeNotice = $"AE 無敵 {aeInvulnerable?.Length ?? 0} 筆、禁詠唱 {aeNoCasting?.Length ?? 0} 筆；0 表示快取未取得或未通過驗證。";
+            Invalidate();
+        }
+        if (aeNotice.Length != 0) ImGui.TextWrapped(aeNotice);
     }
 
     private void DrawReference()
