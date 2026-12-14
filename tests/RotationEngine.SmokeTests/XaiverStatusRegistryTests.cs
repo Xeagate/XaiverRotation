@@ -217,7 +217,12 @@ namespace XaiverRotation.SmokeTests
         public static void Run()
         {
             var config = new Configuration { EncounterWatchLists = new() { ["Priority"] = [777], ["Area"] = [999] } };
-            var panel = new XaiverEncounterListsPanel(config);
+            var sourceReads = new List<XaiverEncounterLists.Category>();
+            var panel = new XaiverEncounterListsPanel(config, kind =>
+            {
+                sourceReads.Add(kind);
+                return kind == XaiverEncounterLists.Category.Invulnerable ? [1382u, 987654u] : [1382u];
+            });
             string Render(string? view = null, string? query = null, string? click = null)
             {
                 ImGui.Choice = view;
@@ -324,6 +329,15 @@ namespace XaiverRotation.SmokeTests
                 Check(Render(click: "清除 RSR 對照").Contains("儲存失敗") && config.StatusReferenceIds?.Length == 3, "rollback");
                 config.Fail = false;
                 Check(Render(click: "清除 RSR 對照").Contains("已清除") && config.StatusReferenceIds == null, "clear only reference");
+                Check(sourceReads.Count == 0, "unified status page must not read AE without a button press");
+                var unified = Render("來源整合", "1382", "讀取 AE 狀態來源");
+                Check(sourceReads.SequenceEqual(new[] { XaiverEncounterLists.Category.Invulnerable, XaiverEncounterLists.Category.NoCasting }) &&
+                    unified.Contains("AE：無敵／禁詠唱") && unified.Contains("BMR：絕妖星") &&
+                    unified.Contains("僅觀察") && !unified.Contains("提示規則："), "same SID keeps labels and does not grant action");
+                Check(Render(null, "987654").Contains("987654　未收錄") &&
+                    Render(null, "AE：無敵").Contains("AE：無敵"), "missing client rows and source search");
+                Check(sourceReads.Count == 2 && !config.EncounterWatchLists.ContainsKey("Invulnerable") &&
+                    config.StatusReferenceIds == null, "source preview never serializes AE or changes saved rules");
                 ListChecks();
                 Console.WriteLine("PASS: native status catalog, live subjects, provenance and capability routing through encounter lists.");
             }

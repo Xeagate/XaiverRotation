@@ -16,7 +16,7 @@ namespace Xaiver.Dalamud;
 // Kept separate from the forecast and the job settings. No encounter automation consumes these tags.
 internal sealed class XaiverEncounterListsPanel(Configuration configuration, Func<Kind, uint[]?>? readAeCache = null)
 {
-    private readonly XaiverStatusRegistryPanel registry = new(configuration);
+    private readonly XaiverStatusRegistryPanel registry = new(configuration, readAeCache);
     private static readonly string[] Categories =
         ["無敵", "優先目標", "可驅散負面狀態", "禁詠唱關注", "死刑（坦克重擊）", "範圍攻擊（AoE）", "擊退", "停詠唱關注"];
     private static readonly string[] Help =
