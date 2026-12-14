@@ -350,7 +350,8 @@ public sealed class Plugin : IDalamudPlugin
             return true;
         }
         var manager = ActionManager.Instance();
-        if (manager != null && !XaiverOffensiveAoeGuard.SubmissionAllowed(manager->GetAdjustedActionId(row), target))
+        var effective = manager == null ? 0u : manager->GetAdjustedActionId(row);
+        if (manager != null && !XaiverOffensiveAoeGuard.SubmissionAllowed(effective, target))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.InsufficientAoeTargets, row);
             return true;
@@ -362,6 +363,7 @@ public sealed class Plugin : IDalamudPlugin
                 probeOutput?.Observe(row, label, now);
             return true;
         }
+        if (!IsTraining && OwnNativeStatusBlocksSubmission(effective)) return true;
         if (skillConfiguration?.TeachingHotbarEnabled == true)
             TeachingSuggestion.Observe(row, label, now);
         NextAction.Observe(row, label, target, now, XaiverNextActionStage.Ready);
@@ -370,6 +372,35 @@ public sealed class Plugin : IDalamudPlugin
         XaiverLiveDiagnostics.Training(row);
         return true;
     }
+    private static bool OwnNativeStatusBlocksSubmission(uint effective)
+    {
+        // Do not invent a restriction from imported lists, a fallback action, or another player.
+        // The existing native availability checks still run when scope/evidence is absent.
+        if (effective == 0 || XaiverNativeSubmissionStatus.IsSpecialFallback(effective) ||
+            !ClientState.IsLoggedIn || ClientState.IsPvP || Transitioning || ViewingCutscene ||
+            DutyState.ContentFinderCondition.RowId == 0 || !Condition[ConditionFlag.InCombat] ||
+            Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
+            return false;
+        uint category = 0;
+        foreach (var st in actor.StatusList)
+        {
+            if (!XaiverNativeSubmissionStatus.IsKnown(st.StatusId)) continue;
+            if (category == 0)
+            {
+                var sheet = DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>();
+                if (!sheet.TryGetRow(effective, out var action) || action.ActionCategory.RowId is not (2 or 3 or 4))
+                    return false;
+                category = action.ActionCategory.RowId;
+            }
+            if (!XaiverNativeSubmissionStatus.Blocks(category, st.StatusId, st.RemainingTime, localActor: true))
+                continue;
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective,
+                detail: $"本人狀態 {st.StatusId} 限制本技能類別");
+            return true;
+        }
+        return false;
+    }
+
     internal static void ClearActionHints()
     {
         TrainingHint.Clear();
