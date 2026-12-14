@@ -207,6 +207,21 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     internal bool CanHandleMovement { get; private set; }
     internal bool Installed => plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn");
 
+    private readonly ICallGateSubscriber<ulong, uint, ulong, int> externalActionBlock =
+        pi.GetIpcSubscriber<ulong, uint, ulong, int>("BossMod.Hints.GetExternalActionBlockReason");
+
+    internal int ReadExternalActionBlock(ulong actor, uint adjustedAction, ulong target)
+    {
+        if (actor == 0 || adjustedAction == 0 || !Installed) return 0;
+        try
+        {
+            if (!externalActionBlock.HasFunction) return 0;
+            var answer = externalActionBlock.InvokeFunc(actor, adjustedAction, target);
+            return answer is >= 1 and <= 5 ? answer : 0;
+        }
+        catch { return 0; }
+    }
+
     internal readonly record struct EncounterHints(float? Raidwide, float? Tankbuster, bool? CurrentPositionSafe);
 
     internal EncounterHints ReadEncounterHints(Vector3? position)

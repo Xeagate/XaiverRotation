@@ -51,6 +51,9 @@ internal static class XaiverBossModProviderReloadTests
                     FullClaim = Guid.Empty;
                     return 1;
                 }),
+                ["BossMod.Hints.GetExternalActionBlockReason"] = new Gate<ulong, uint, ulong, int>((actor, action, target) =>
+                    BlockFault ? throw new InvalidOperationException("provider disconnected") :
+                    actor == 123 && action == 222 && target == 321 ? BlockAnswer : 0),
                 ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(position => position != UnsafePosition),
                 ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => -1),
                 ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
@@ -61,6 +64,10 @@ internal static class XaiverBossModProviderReloadTests
 
         internal void EnableFullContract() =>
             ((Gate<int>)gates["BossMod.AI.ExternalMovement.Version"]).HasFunction = true;
+        internal bool BlockFault { get; set; }
+        internal int BlockAnswer { get; set; }
+        internal void EnableActionBlock() =>
+            ((Gate<ulong, uint, ulong, int>)gates["BossMod.Hints.GetExternalActionBlockReason"]).HasFunction = true;
         internal bool ForeignFull { get; set; }
         internal Guid FullClaim { get; set; }
         internal int FullStartCalls { get; private set; }
@@ -90,6 +97,7 @@ internal static class XaiverBossModProviderReloadTests
         public ICallGateSubscriber<R> GetIpcSubscriber<R>(string key) => (ICallGateSubscriber<R>)gates[key];
         public ICallGateSubscriber<T, R> GetIpcSubscriber<T, R>(string key) => (ICallGateSubscriber<T, R>)gates[key];
         public ICallGateSubscriber<T, U, R> GetIpcSubscriber<T, U, R>(string key) => (ICallGateSubscriber<T, U, R>)gates[key];
+        public ICallGateSubscriber<T, U, V, R> GetIpcSubscriber<T, U, V, R>(string key) => (ICallGateSubscriber<T, U, V, R>)gates[key];
     }
 
     public static void Run()
@@ -101,6 +109,16 @@ internal static class XaiverBossModProviderReloadTests
 
         var provider = new Provider();
         using var bridge = new XaiverBossModPositionBridge(provider);
+        provider.BlockAnswer = 3;
+        Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "missing endpoint preserves existing actions");
+        provider.EnableActionBlock();
+        Require(bridge.ReadExternalActionBlock(123, 222, 321) == 3, "passes exact actor, adjusted action, target to BMR");
+        Require(bridge.ReadExternalActionBlock(124, 222, 321) == 0, "other actor does not block");
+        provider.BlockAnswer = 99;
+        Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "unknown reason must not block");
+        provider.BlockFault = true;
+        Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "IPC failure must not freeze submission");
+        provider.BlockFault = false;
         Require(bridge.EnsureAutoMovement(1000), "First instance should start with the movement-only guard.");
         bridge.Offer("Rear", 541, default, 1000);
         Require(bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear" &&
