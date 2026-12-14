@@ -14,7 +14,7 @@ using Kind = XaiverRotation.Engine.XaiverEncounterLists.Category;
 namespace Xaiver.Dalamud;
 
 // Kept separate from the forecast and the job settings. No encounter automation consumes these tags.
-internal sealed class XaiverEncounterListsPanel(Configuration configuration)
+internal sealed class XaiverEncounterListsPanel(Configuration configuration, Func<Kind, uint[]?>? readAeCache = null)
 {
     private readonly XaiverStatusRegistryPanel registry = new(configuration);
     private static readonly string[] Categories =
@@ -30,7 +30,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
     private readonly record struct Entry(uint Id, string Name, uint Icon = 0);
     private sealed class Column
     {
-        internal string Message = "";
+        internal string Message = "", ReferenceName = "";
         internal int Page, AddPage;
         internal bool Confirm, UseReference;
         internal uint[]? Reference;
@@ -144,7 +144,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
         Tooltip("確認後只還原這一欄的 Xaiver 範例。");
         if (state.Reference is { } seed)
         {
-            ImGui.TextUnformatted($"RSR 預設 {seed.Length} 筆");
+            ImGui.TextUnformatted($"{state.ReferenceName} 預設 {seed.Length} 筆");
             if (ImGui.SmallButton("合併"))
             {
                 var union = ids.Union(seed).Order().ToArray();
@@ -157,7 +157,7 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
         }
         if (state.Confirm)
         {
-            ImGui.TextWrapped($"將以{(state.UseReference ? " RSR 預設" : " Xaiver 範例")}取代本欄。");
+            ImGui.TextWrapped($"將以{(state.UseReference ? $" {state.ReferenceName} 預設" : " Xaiver 範例")}取代本欄。");
             if (ImGui.SmallButton("確認還原")) { Save(kind, state.UseReference ? state.Reference : null); return; }
             ImGui.SameLine();
             if (ImGui.SmallButton("取消")) state.Confirm = false;
@@ -213,14 +213,39 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration)
                 if (seed == null) messages[lane] = "來源不符，未變更。請複製這個分頁的完整來源內容。";
                 else
                 {
-                    for (var i = 0; i < 4; ++i) columns[start + i].Reference = seed[i];
+                    for (var i = 0; i < 4; ++i) StageReference(columns[start + i], seed[i], "RSR");
                     messages[lane] = "已驗證本次使用的四欄預設。選擇各欄「合併」或「還原」才會儲存。";
                 }
             }
             catch { messages[lane] = "無法讀取剪貼簿。"; }
         }
+        ImGui.SameLine();
+        if (ImGui.SmallButton("讀取 AE 本機預設"))
+        {
+            var selected = statuses ? new[] { 0, 3 } : new[] { 4, 5 };
+            var ready = new List<string>(2);
+            foreach (var i in selected)
+            {
+                var ids = readAeCache is null ? XaiverAeListSource.ReadLocal((Kind)i) : readAeCache((Kind)i);
+                if (ids is { Length: > 0 })
+                {
+                    StageReference(columns[i], ids, "AE");
+                    ready.Add($"{Categories[i]} {ids.Length} 筆");
+                }
+                else if (columns[i].ReferenceName == "AE") StageReference(columns[i], null, "");
+            }
+            messages[lane] = ready.Count == 0 ? "沒有找到或驗證任何 AE 預設；未改動已儲存清單。"
+                : $"已驗證 {ready.Count}/2 欄：{string.Join("、", ready)}。只預覽，選欄合併後才儲存。";
+        }
         ImGui.TextWrapped("可直接貼上單欄 JSON。或複製來源網址 → 瀏覽器全選複製原文 → 讀取四欄預設（RSR 7.5.8.22）。");
         if (messages[lane].Length > 0) ImGui.TextWrapped(messages[lane]);
+    }
+
+    private static void StageReference(Column column, uint[]? ids, string name)
+    {
+        column.Reference = ids;
+        column.ReferenceName = name;
+        column.Confirm = column.UseReference = false;
     }
 
     private static Entry Lookup(Kind kind, uint id)
