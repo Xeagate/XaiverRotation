@@ -14,7 +14,7 @@ public sealed class XaiverStatusRegistry
     public enum Subject { Self, Party, Target }
     public readonly record struct Seen(Subject Recipient, string Label, uint Id, uint Source,
         ushort Param, float Remaining, uint Territory, uint Duty);
-    public enum View { Current, Catalog, Watch, Ultimate, Reference, Hints, Dispel }
+    public enum View { Current, Catalog, Watch, Ultimate, Reference, Hints, Dispel, Sources }
     public enum Capability { Observe, Hint, ExistingDispelCheck }
 
     // Cross-reference only; no role, phase, target, or advice is inferred from membership.
@@ -68,12 +68,18 @@ public sealed class XaiverStatusRegistry
     private readonly Dictionary<uint, Row> catalog = [];
     private readonly Dictionary<uint, string> watch = [];
     private readonly Dictionary<uint, string> reference = [];
+    private readonly Dictionary<uint, string> aeReference = [];
+    private static readonly uint[] O4sReferenceIds = [1380, 1381, 1382, 454, 587, 452, 1385, 1023];
+    public int AeCount => aeReference.Count;
+    public IEnumerable<uint> SourceIds => watch.Keys.Concat(reference.Keys).Concat(Ultimates.Keys)
+        .Concat(aeReference.Keys).Concat(O4sReferenceIds).Distinct();
     public int ReferenceCount => reference.Count;
     public int Count => catalog.Count;
     public IEnumerable<Row> Catalog => catalog.Values;
     public Row Lookup(uint id) => catalog.GetValueOrDefault(id);
 
-    public XaiverStatusRegistry(IEnumerable<Row> data, IReadOnlyDictionary<string, uint[]>? saved, uint[]? imported)
+    public XaiverStatusRegistry(IEnumerable<Row> data, IReadOnlyDictionary<string, uint[]>? saved, uint[]? imported,
+        uint[]? aeInvulnerable = null, uint[]? aeNoCasting = null)
     {
         foreach (var entry in data)
             if (entry.Id != 0) catalog.TryAdd(entry.Id, entry);
@@ -88,7 +94,27 @@ public sealed class XaiverStatusRegistry
         }
         if (Verified(imported))
             for (var i = 0; i < imported!.Length; ++i)
-                reference[imported[i]] = ReferenceTags[i < 29 ? 0 : i < 32 ? 1 : i < 65 ? 2 : 3];
+                AddTag(reference, imported[i], ReferenceTags[i < 29 ? 0 : i < 32 ? 1 : i < 65 ? 2 : 3]);
+        foreach (var id in (aeInvulnerable ?? []).Take(XaiverEncounterLists.Limit).Distinct())
+            AddTag(aeReference, id, "無敵");
+        foreach (var id in (aeNoCasting ?? []).Take(XaiverEncounterLists.Limit).Distinct())
+            AddTag(aeReference, id, "禁詠唱");
+    }
+
+    private static void AddTag(Dictionary<uint, string> items, uint id, string tag)
+    {
+        if (id == 0) return;
+        items[id] = items.TryGetValue(id, out var previous) ? previous + "／" + tag : tag;
+    }
+
+    public string SourceTags(uint id, bool includeO4s = true)
+    {
+        var tags = watch.GetValueOrDefault(id, "");
+        if (includeO4s && O4sReference(id) is { Length: > 0 } scope) tags += $"　cactbot O4S 對照：{scope}";
+        if (Ultimates.TryGetValue(id, out var appearances)) tags += $"　BMR：{appearances}";
+        if (reference.TryGetValue(id, out var kind)) tags += $"　RSR：{kind}";
+        if (aeReference.TryGetValue(id, out var ae)) tags += $"　AE：{ae}";
+        return tags;
     }
 
     // Clipboard only. No evaluator, network, code compilation, or storage of raw text.
@@ -172,15 +198,8 @@ public sealed class XaiverStatusRegistry
             Capability.ExistingDispelCheck => "既有驅散候選（須另啟用並檢查）",
             _ => "僅觀察"
         };
-        var tags = watch.GetValueOrDefault(id, "");
-        if (row.Id != 0 && (active is null ||
-            (active is { Territory: 698, Duty: 259, Recipient: Subject.Self } local && local.Id == id)))
-        {
-            var scope = O4sReference(id);
-            if (scope.Length > 0) tags += $"　cactbot O4S 對照：{scope}";
-        }
-        if (Ultimates.TryGetValue(id, out var appearances)) tags += $"　BMR：{appearances}";
-        if (reference.TryGetValue(id, out var kind)) tags += $"　RSR：{kind}";
+        var tags = SourceTags(id, active is null ||
+            (row.Id != 0 && active is { Territory: 698, Duty: 259, Recipient: Subject.Self } local && local.Id == id));
         if (row.Id != 0)
         {
             if (row.Dispellable) tags += "　遊戲：可驅散";
