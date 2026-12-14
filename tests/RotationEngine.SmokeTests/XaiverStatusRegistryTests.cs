@@ -125,7 +125,12 @@ namespace XaiverRotation.SmokeTests
         private static void ListChecks()
         {
             var config = new Configuration();
-            var panel = new XaiverEncounterListsPanel(config);
+            var aeReads = new List<XaiverEncounterLists.Category>();
+            var panel = new XaiverEncounterListsPanel(config, kind =>
+            {
+                aeReads.Add(kind);
+                return kind == XaiverEncounterLists.Category.Invulnerable ? [7001u] : null;
+            });
             string Show(int index, string? click = null, string? query = null)
             {
                 ImGui.Tab = index < 4 ? "狀態" : "敵方技能";
@@ -182,6 +187,24 @@ namespace XaiverRotation.SmokeTests
                     "reject partial source from actual UI");
                 Check(XaiverListSource.Parse(false, "[1,2]") == null &&
                     XaiverListSource.Parse(true, "[1,2]") == null, "reject fake defaults");
+                Check(aeReads.Count == 0, "no unsolicited AE reads");
+                Check(Show(-1, "讀取 AE 本機預設").Contains("1/2 欄") &&
+                    aeReads.SequenceEqual(new[] { XaiverEncounterLists.Category.Invulnerable, XaiverEncounterLists.Category.NoCasting }),
+                    "only read two matching local caches");
+                Check(!config.EncounterWatchLists.ContainsKey("Invulnerable"), "AE preview does not save");
+                Check(Show(0).Contains("AE 預設 1 筆"), "AE source label");
+                Show(0, "合併");
+                Check(config.EncounterWatchLists["Invulnerable"].Contains(7001u) && config.EncounterWatchLists["Invulnerable"].Contains(325u),
+                    "user-requested AE merge retains Xaiver IDs");
+                Check(!config.EncounterWatchLists.ContainsKey("NoCasting"), "missing cache does not save or clear other lanes");
+                var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("17,19")));
+                const string cache = """{"formatVersion":1,"revision":1,"payload":{"data":[19,17],"downloadedAtUtc":"ignored"}}""";
+                Check(XaiverAeListSource.ParseVerified(cache, 2, digest)?.SequenceEqual(new uint[] {17,19}) == true, "normalizes only cache IDs");
+                Check(XaiverAeListSource.ParseVerified(cache.Replace("[19,17]", "[19,19]"), 2, digest) == null &&
+                    XaiverAeListSource.ParseVerified(cache.Replace("[19,17]", "[19,18]"), 2, digest) == null &&
+                    XaiverAeListSource.ParseVerified(cache.Replace("\"revision\":1", "\"revision\":2"), 2, digest) == null &&
+                    XaiverAeListSource.ParseVerified(cache.Replace("\"data\":", "\"data\":[19,17],\"data\":"), 2, digest) == null,
+                    "reject duplicates, unknown revision, modified and ambiguous AE data");
             }
             finally
             {

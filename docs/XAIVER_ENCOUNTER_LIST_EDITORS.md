@@ -8,6 +8,12 @@
 - 可從 RSR 同一欄複製 JSON 數字陣列，按「貼上合併」。未知、類別不符或超出 4096 筆的輸入整批拒絕。單欄獨立儲存；重設本類需確認，只還原 Xaiver 範例。沒有改動既有設定格式。
 - **完整預設**：在對應分頁按「複製預設來源」，用瀏覽器打開，複製全部原文，回來按「讀取四欄預設」。只接受下方固定版的完整檔案，驗證後只在本次視窗保留分類數字。各欄選「合併」保留自訂，或「還原」並確認取代該欄，才保存。確認過的上游表未必每列都有本機名稱；這種列保留編號，不當成可新增候選。不連網下載、不執行來源、不寫入「狀態總覽」的獨立 RSR 對照表。
 
+## AEAssist4 1.0.2 本機預設
+
+安裝過相符的 AEAssist4 時，在對應分頁按「讀取 AE 本機預設」。僅在按下時讀取對應的兩個快取檔：狀態分頁為無敵 32 筆、禁詠唱 25 筆；敵方技能分頁為死刑 599 筆、AoE 2,015 筆。已核對的快取為格式 1／修訂 1，並逐類驗證排序後 ID 的 SHA-256；不是 AE 所有預設、處理邏輯或 VFX 資料。快取不存在、變更或損壞時不猜資料，不改原清單。預覽後仍須逐欄選擇合併，重設或還原仍需確認。四個未有同類 AE 資料的欄位不變。
+
+不內附、轉發或上傳第三方清單，不執行 AE，也不抓取網路資料。名字使用本機遊戲表，缺名稱保留 ID。無敵與禁詠唱使用 SID；AoE 和死刑使用 AID，同號也不混用。這些標記不代表自動停手、驅散、減傷或走位。
+
 ## RSR 7.5.8.22 行為核對（不是本頁的自動功能）
 
 [介面](https://github.com/FFXIV-CombatReborn/RotationSolverReborn/blob/3ed2d390f2e6a80b8c7251f0f2a04a820a3f23a3/RotationSolver/UI/MainWindow/MainWindow_List.cs#L104-L640)／[預設與個人差異](https://github.com/FFXIV-CombatReborn/RotationSolverReborn/blob/3ed2d390f2e6a80b8c7251f0f2a04a820a3f23a3/RotationSolver/Configuration/OtherConfiguration.cs#L189-L239)／[狀態表](https://github.com/FFXIV-CombatReborn/RotationSolverReborn/blob/3ed2d390f2e6a80b8c7251f0f2a04a820a3f23a3/RotationSolver/Engine/Data/Resources/StatusLists.cs)／[技能表](https://github.com/FFXIV-CombatReborn/RotationSolverReborn/blob/3ed2d390f2e6a80b8c7251f0f2a04a820a3f23a3/RotationSolver/Engine/Data/Resources/ActionLists.cs)。Xaiver 自行實作，以本機資料與編號呈現，不隨附上游程式或完整清單。此處數字為預設數量，不包含個人加入或刪除的內容。
