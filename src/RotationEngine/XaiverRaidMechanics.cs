@@ -3,17 +3,18 @@ namespace XaiverRotation.Engine;
 /// <summary>Live actor snapshots only. No timeline extrapolation, action queue, or inferred effect removal.</summary>
 public sealed class XaiverRaidMechanics
 {
-    public const uint O4s = 698, O4sDuty = 259, Dmu = 1363, DmuDuty = 1094;
+    public const uint O4s = 698, O4sDuty = 259, Dmu = 1363, DmuDuty = 1094, Tea = 887, TeaDuty = 694;
+    public const uint PerfectAlexander = 0x2C55;
     public const uint P4Kefka = 0x482B, P4Neo = 0x4C36;
     public const uint ExdeathName = 6052, NeoName = 6055;
-    public enum Role { Unknown, Exdeath, Neo, P4KefkaActor, P4NeoActor }
-    public enum Stage { O4sExdeath, O4sNeo, DmuP4 }
+    public enum Role { Unknown, Exdeath, Neo, P4KefkaActor, P4NeoActor, PerfectAlexanderActor }
+    public enum Stage { O4sExdeath, O4sNeo, DmuP4, TeaP4FinalWord }
     public readonly record struct Scope(uint Zone, uint Duty, ulong Player);
     public readonly record struct Cast(Role Role, uint Actor, uint Action, float Elapsed, float Total);
     public readonly record struct Marker(uint Actor, uint Id, ushort Param, float Seconds);
     public readonly record struct Cue(Stage Phase, uint Action, string Message, float Seconds, string? ActorTag);
 
-    public static bool Supports(uint zone, uint duty) => (zone, duty) is (O4s, O4sDuty) or (Dmu, DmuDuty);
+    public static bool Supports(uint zone, uint duty) => (zone, duty) is (O4s, O4sDuty) or (Dmu, DmuDuty) or (Tea, TeaDuty);
 
     // O4S uses the BNpcName row, not localized names or similarly named actors in another duty.
     public static Role Identify(Scope scope, uint nameId, uint baseId) =>
@@ -23,6 +24,7 @@ public sealed class XaiverRaidMechanics
             (O4s, O4sDuty, NeoName, _) => Role.Neo,
             (Dmu, DmuDuty, _, P4Kefka) => Role.P4KefkaActor,
             (Dmu, DmuDuty, _, P4Neo) => Role.P4NeoActor,
+            (Tea, TeaDuty, _, PerfectAlexander) => Role.PerfectAlexanderActor,
             _ => Role.Unknown,
         };
 
@@ -37,6 +39,8 @@ public sealed class XaiverRaidMechanics
             (O4s, Role.Neo, 0x242D) => (Stage.O4sNeo, "大十字 Omega"),
             (Dmu, Role.P4NeoActor, 47892) => (Stage.DmuP4, "大十字：全隊傷害，留意附加狀態"),
             (Dmu, Role.P4KefkaActor, 49738) => (Stage.DmuP4, "全隊傷害（49738）"),
+            (Tea, Role.PerfectAlexanderActor, 18558) => (Stage.TeaP4FinalWord, "動劍：保持移動"),
+            (Tea, Role.PerfectAlexanderActor, 18559) => (Stage.TeaP4FinalWord, "靜劍：停止移動與攻擊"),
             _ => null,
         };
 
@@ -58,6 +62,7 @@ public sealed class XaiverRaidMechanics
     }
 
     private readonly Channel first = new(), second = new();
+    private readonly TeaOpening teaOpening = new();
     private Scope active;
     private long last = -1;
     public const long LifetimeMs = 400;
@@ -65,6 +70,7 @@ public sealed class XaiverRaidMechanics
     public void Reset()
     {
         active = default;
+        teaOpening.Reset();
         last = -1;
         first.ClearCue();
         second.ClearCue();
@@ -85,6 +91,14 @@ public sealed class XaiverRaidMechanics
         last = now;
         first.ClearFrame();
         second.ClearFrame();
+        if (scope.Zone == Tea)
+        {
+            foreach (var actor in actors)
+                if (actor.Role == Role.PerfectAlexanderActor) first.Add(actor);
+            if (teaOpening.Qualifies(scope, now, first)) Apply(first, markers);
+            else first.ClearCue();
+            return;
+        }
         foreach (var actor in actors)
         {
             if (actor.Role is Role.Exdeath or Role.P4KefkaActor) first.Add(actor);
@@ -122,6 +136,63 @@ public sealed class XaiverRaidMechanics
         var tag = cast.Role == Role.P4NeoActor ? ActorTag(cast.Actor, markers) : default;
         channel.TagEnd = last + (long)Math.Ceiling(tag.Seconds * 1000d);
         channel.Current = new(rule.Phase, cast.Action, rule.Description, seconds, tag.Label);
+    }
+
+    // Facts from BossmodReborn TEAEnums and TEAStates.P4FinalWord; no time-based cue.
+    // The bounded context is only to reject later casts, not to predict or resolve the mechanic.
+    private sealed class TeaOpening
+    {
+        private uint source, action;
+        private long start;
+        private float elapsed;
+        private int count;
+        public void Reset() { source = action = 0; start = 0; elapsed = 0; count = 0; }
+
+        public bool Qualifies(Scope scope, long now, Channel channel)
+        {
+            if (channel.Duplicate || channel.Input is not { } cast ||
+                cast.Actor is < 0x40000000 or >= 0x50000000 || cast.Actor == scope.Player ||
+                (source != 0 && (source != cast.Actor || now - start > 21000)))
+            {
+                Reset();
+                return false;
+            }
+            if (cast.Action == 0)
+            {
+                action = 0;
+                return false;
+            }
+            if (cast.Action is not (18557 or 18558 or 18559) ||
+                XaiverEncounterTiming.ReadTargetCast(cast.Elapsed, cast.Total) is not > 0 ||
+                cast.Total is < 3.5f or > 4.5f)
+            {
+                Reset();
+                return false;
+            }
+            if (source == 0)
+            {
+                if (cast.Action != 18557 || cast.Elapsed > .5f) return false;
+                source = cast.Actor;
+                start = now;
+                action = cast.Action;
+                elapsed = cast.Elapsed;
+                return false;
+            }
+            if (action == cast.Action && cast.Elapsed >= elapsed)
+            {
+                elapsed = cast.Elapsed;
+                return action != 18557;
+            }
+            if (action != 0 || cast.Action == 18557 || count >= 2 || cast.Elapsed > .5f)
+            {
+                Reset();
+                return false;
+            }
+            count++;
+            action = cast.Action;
+            elapsed = cast.Elapsed;
+            return true;
+        }
     }
 
     private static (string? Label, float Seconds) ActorTag(uint actor, ReadOnlySpan<Marker> markers)
