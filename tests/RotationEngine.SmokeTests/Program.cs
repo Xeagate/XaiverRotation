@@ -103,6 +103,7 @@ XaiverPositionalRouteReplayTests.Run();
 XaiverEmbeddedEncounterHazardsTests.Run();
 XaiverEncounterModuleTests.Run();
 XaiverNativeRaidTests.Run();
+XaiverDmuBombDecisionGateTests.Run();
 XaiverStatusRegistryTests.Run();
 XaiverNinjaTenChiJinTests.Run();
 XaiverCasterLivePolicyTests.Run();
