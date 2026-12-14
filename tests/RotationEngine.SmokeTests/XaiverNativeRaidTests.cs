@@ -235,6 +235,53 @@ namespace XaiverRotation.SmokeTests
                 Plugin.ViewingCutscene = false;
                 client.IsLoggedIn = false;
                 Check(Empty(Step(gc)), "logout");
+
+                client.IsLoggedIn = true;
+                client.TerritoryType = 887;
+                duty.RowId = 694;
+                var finalWord = new Boss(0, 0x2C55, 0x40000401, 18557, .125f, 4);
+                var motion = finalWord with { CastActionId = 18558 };
+                var still = finalWord with { CastActionId = 18559 };
+                var idle = finalWord with { CastActionId = 0 };
+                void Arm()
+                {
+                    panel.Render(t, invalidated: true);
+                    Check(Empty(Step(finalWord)) && Empty(Step(idle)), "TEA context only");
+                }
+                Check(Empty(Step(motion)), "TEA late attach");
+                Arm();
+                Check(Step(motion).Contains("絕亞歷山大 P4 開場｜動劍：保持移動"), "TEA motion");
+                Check(Empty(Step(idle)) && Step(still).Contains("靜劍：停止移動與攻擊"), "TEA stillness");
+                Check(Empty(Step(idle)) && Empty(Step(motion)), "TEA third cast excluded");
+                Arm();
+                Check(!Empty(Step(still)) && Empty(Step(idle)) &&
+                    !Empty(Step(still)), "TEA same type in separate windows");
+                Check(Empty(panel.Render(t + 401, update: false)), "TEA stale display");
+                t += 401;
+                Check(Empty(Step(still)), "TEA stale context");
+                Arm();
+                Check(Empty(Step(motion with { GameObjectId = 0x40000777 })), "TEA wrong actor");
+                Arm();
+                Check(Empty(Step(motion, idle with { GameObjectId = 0x40000777 })), "TEA ambiguity");
+                Arm();
+                Check(Empty(Step(motion with { BaseId = 0x2C9F })), "TEA cutscene actor");
+                Arm();
+                Check(!Empty(Step(still with { CurrentCastTime = .375f })) &&
+                    Empty(Step(still)), "TEA rewind");
+                Arm();
+                Check(Empty(Step(still with { CastActionId = 18584 })) &&
+                    Empty(Step(idle)) && Empty(Step(still)), "TEA Alpha is not an opening cue");
+                Arm();
+                conditions.Add(ConditionFlag.Unconscious);
+                Check(Empty(Step(motion)), "TEA local death");
+                conditions.Remove(ConditionFlag.Unconscious);
+                Check(Empty(Step(still)), "TEA no post-death reuse");
+                Arm();
+                duty.RowId = 695;
+                Check(Empty(Step(motion)), "TEA wrong duty");
+                duty.RowId = 694;
+                Check(Empty(Step(motion)), "TEA no post-duty reuse");
+                Console.WriteLine("PASS: native TEA opening Motion/Stillness through sampler and raid panel.");
                 Console.WriteLine("PASS: Xaiver native encounter observer through raid panel output, O4S and DMU.");
             }
             finally

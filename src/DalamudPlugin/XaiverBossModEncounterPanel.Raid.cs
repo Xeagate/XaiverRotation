@@ -33,7 +33,8 @@ internal sealed partial class XaiverBossModEncounterPanel
         else if (a == null && b == null)
             ImGui.TextDisabled(zone == Raid.O4s
                 ? "等待 O4S 強化火冰雷或大十字讀條。"
-                : "等待絕妖星 P4 大十字或全隊傷害讀條。");
+                : zone == Raid.Tea ? "等待絕亞歷山大 P4 開場動靜劍（僅觀察）。"
+                    : "等待絕妖星 P4 大十字或全隊傷害讀條。");
         return true;
     }
 
@@ -43,6 +44,7 @@ internal sealed partial class XaiverBossModEncounterPanel
         {
             Raid.Stage.O4sExdeath => "O4S P1",
             Raid.Stage.O4sNeo => "O4S P2",
+            Raid.Stage.TeaP4FinalWord => "絕亞歷山大 P4 開場",
             _ => "絕妖星 P4",
         };
         ImGui.TextWrapped($"{phase}｜{cue.Message}　讀條剩 {cue.Seconds:F1} 秒（遊戲讀條）");
