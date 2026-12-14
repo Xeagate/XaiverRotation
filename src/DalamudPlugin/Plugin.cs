@@ -364,6 +364,7 @@ public sealed class Plugin : IDalamudPlugin
             return true;
         }
         if (!IsTraining && OwnNativeStatusBlocksSubmission(effective)) return true;
+        if (!IsTraining && BossModGazeBlocksSubmission(effective)) return true;
         if (skillConfiguration?.TeachingHotbarEnabled == true)
             TeachingSuggestion.Observe(row, label, now);
         NextAction.Observe(row, label, target, now, XaiverNextActionStage.Ready);
@@ -372,6 +373,19 @@ public sealed class Plugin : IDalamudPlugin
         XaiverLiveDiagnostics.Training(row);
         return true;
     }
+    private static bool BossModGazeBlocksSubmission(uint effective)
+    {
+        if (activeBossModPosition is not { } bridge || effective == 0 ||
+            !ClientState.IsLoggedIn || ClientState.IsPvP || Transitioning || ViewingCutscene ||
+            DutyState.ContentFinderCondition.RowId == 0 || !Condition[ConditionFlag.InCombat] ||
+            Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor ||
+            !bridge.ShouldHoldActionForGaze(actor.GameObjectId))
+            return false;
+
+        XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective, detail: "BMR 凝視判定中，暫緩 Xaiver 新出招");
+        return true;
+    }
+
     private static bool OwnNativeStatusBlocksSubmission(uint effective)
     {
         // Do not invent a restriction from imported lists, a fallback action, or another player.
