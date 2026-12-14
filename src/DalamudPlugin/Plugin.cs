@@ -365,6 +365,7 @@ public sealed class Plugin : IDalamudPlugin
             return true;
         }
         if (!IsTraining && OwnNativeStatusBlocksSubmission(effective)) return true;
+        if (!IsTraining && BmrMechanicBlocksSubmission(effective, target)) return true;
         if (skillConfiguration?.TeachingHotbarEnabled == true)
             TeachingSuggestion.Observe(row, label, now);
         NextAction.Observe(row, label, target, now, XaiverNextActionStage.Ready);
@@ -373,6 +374,30 @@ public sealed class Plugin : IDalamudPlugin
         XaiverLiveDiagnostics.Training(row);
         return true;
     }
+    private static bool BmrMechanicBlocksSubmission(uint effective, ulong target)
+    {
+        if (effective == 0 || XaiverNativeSubmissionStatus.IsSpecialFallback(effective) ||
+            activeBossModPosition is not { } bridge || !ClientState.IsLoggedIn || ClientState.IsPvP ||
+            Transitioning || ViewingCutscene || DutyState.ContentFinderCondition.RowId == 0 ||
+            !Condition[ConditionFlag.InCombat] || Condition[ConditionFlag.Unconscious] ||
+            ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
+            return false;
+
+        var reason = bridge.ReadExternalActionBlock(actor.GameObjectId, effective, target);
+        var detail = reason switch
+        {
+            1 => "BMR 凝視：暫緩新出招",
+            2 => "BMR 禁止攻擊：暫緩新出招",
+            3 => "BMR 詠唱窗口不足：暫緩新詠唱",
+            4 => "BMR 判定目前目標不可攻擊",
+            5 => "BMR 既有技能安全條件拒絕行為",
+            _ => null,
+        };
+        if (detail == null) return false;
+        XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective, detail: detail);
+        return true;
+    }
+
     private static bool OwnNativeStatusBlocksSubmission(uint effective)
     {
         // Do not invent a restriction from imported lists, a fallback action, or another player.

@@ -10,6 +10,15 @@ namespace Dalamud.Plugin.Ipc
     internal interface ICallGateSubscriber<T, TResult> : IGate { TResult InvokeFunc(T a); void InvokeAction(T a); }
     internal interface ICallGateSubscriber<T, U, TResult> : IGate { TResult InvokeFunc(T a, U b); }
 
+    internal interface ICallGateSubscriber<T, U, V, TResult> : IGate { TResult InvokeFunc(T a, U b, V c); }
+
+    internal sealed class Gate<T, U, V, TResult>(Func<T, U, V, TResult> f) : ICallGateSubscriber<T, U, V, TResult>
+    {
+        public bool HasFunction { get; set; }
+        public bool HasAction => false;
+        public TResult InvokeFunc(T a, U b, V c) => f(a, b, c);
+    }
+
     internal sealed class Gate<TResult>(Func<TResult> f) : ICallGateSubscriber<TResult>
     {
         public bool HasFunction { get; set; } = true;
@@ -43,6 +52,7 @@ namespace Dalamud.Plugin
         ICallGateSubscriber<R> GetIpcSubscriber<R>(string key);
         ICallGateSubscriber<T, R> GetIpcSubscriber<T, R>(string key);
         ICallGateSubscriber<T, U, R> GetIpcSubscriber<T, U, R>(string key);
+        ICallGateSubscriber<T, U, V, R> GetIpcSubscriber<T, U, V, R>(string key);
     }
 }
 
