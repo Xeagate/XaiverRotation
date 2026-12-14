@@ -1,3 +1,4 @@
+using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Dalamud;
 using Dalamud.Interface;
@@ -418,6 +419,7 @@ public sealed class Plugin : IDalamudPlugin
     public Configuration Configuration { get; }
     private readonly WindowSystem windowSystem = new("XaiverRotation");
     private readonly XaiverAppearance appearance;
+    private readonly XaiverStandaloneGazeAssist standaloneGaze = new();
     private readonly XaiverBossModPositionBridge bossModPosition;
     private static XaiverBossModPositionBridge? activeBossModPosition;
     private static XaiverBossModAiWindow? activeBossModAiWindow;
@@ -1023,6 +1025,11 @@ public sealed class Plugin : IDalamudPlugin
                 Configuration.PostCombatStopDelaySeconds)) return;
         TrainingHint.BeginFrame();
         NextAction.BeginFrame();
+        if (Configuration.StandaloneGazePreview && autoRotation.SelectedMode == XaiverFloatingMode.Auto &&
+            !IsTraining && !TimelineExecutor.Active && !bossModPosition.Installed &&
+            !PluginInterface.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "RotationSolverReborn") &&
+            standaloneGaze.Tick(now))
+            return; // no new Xaiver timeline or rotation submissions during this active native cast window
         bool suppress;
         try
         {

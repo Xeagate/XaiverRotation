@@ -20,6 +20,7 @@ public sealed class Configuration : IPluginConfiguration
     public uint[]? StatusReferenceIds { get; set; } // Optional reference only; validated on read.
 
     // Manual panel annotations only. Keys distinguish status IDs from action IDs.
+    public bool StandaloneGazePreview { get; set; }
     public Dictionary<string, uint[]> EncounterWatchLists { get; set; } = new();
 
     public Dictionary<uint, HashSet<uint>> DisabledSkillsByJob { get; set; } = new();
