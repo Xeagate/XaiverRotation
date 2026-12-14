@@ -1,3 +1,4 @@
+using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Dalamud;
 using Dalamud.Interface;
