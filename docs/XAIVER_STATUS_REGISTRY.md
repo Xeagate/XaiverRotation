@@ -23,6 +23,15 @@
 - [BMR 角色狀態生命週期](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Data/ActorState.cs#L810-L844)：來源替換等也會產生移除。七絕 SID 來源見 [BSD 授權及各檔案](../THIRD-PARTY-NOTICES.txt)：絕妖星 61、絕伊甸 28、絕龍詩兩模組聯集 21、絕歐米茄 38、絕亞歷山大 30、絕巴哈 10、絕神兵 8；合併跨本重複後 188 個，均在上述表格，8 個無名。
 - [cactbot O4S](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts) 用十六進位 568 即十進位 1384；單獨一筆不能代表 Omega 階段或目前朝向。僅辨識編號，不引入其腳本。
 
+### O4S 補充對照
+
+遊戲全表列出來源，現場只在 O4S（區域 698、內容 259）本人資料列附上相同標籤。下列說明是外部檔案的觸發條件，不是 Xaiver 收到的事件、目前階段或分工。名稱以本機遊戲為準。這八個補充編號不加入 ACT 清單、不改提示、驅散或任何操作。
+
+- [本人取得及解除](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts#L242-L296)：0x564、565、566、1C6（1380、1381、1382、454），無階段條件。[1382 另有 Delta 分職責提示](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts#L905-L950)。
+- [本人取得](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts#L792-L798)：0x24B（587）未限階段。[0x1C4（452）](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts#L848-L864)與 [0x569（1385）](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts#L953-L965) 限 Omega。
+- [0x3FF（1023）](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts#L866-L884)：記錄取得者；只有本人提示分 Delta、Omega，不因變數名稱便認定該人一定是治療。
+- [階段追蹤](https://github.com/OverlayPlugin/cactbot/blob/8d12b650896aed42e56bcfe07c8580426ab2b9f8/ui/raidboss/data/04-sb/raid/o4s.ts#L205-L234)依指定王讀條，不從上述狀態推斷。後四種只有取得觸發；前四種也沒有唯一實例或解除理由。本機只讀遊戲快照，未複製外部腳本。
+
 ## 驗收
 
 離線測試把正式清單入口、狀態取樣和繪製接到模擬遊戲資料與 ImGui，測試超過 4096 列、不同來源、同狀態多筆、錯區、無名欄位、永久與部隊狀態、未知 ID、剪貼簿拒絕及儲存失敗。遊戲內需另驗本機資料表、實際顯示及剪貼簿。未證明新增控制能力，亦未更動既有處理。

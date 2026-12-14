@@ -12,6 +12,14 @@
 - 只保留本次讀條。重複取樣不延後原倒數；兩個不同來源可並列，同類角色不唯一、O4S 跨階衝突則不猜。缺失讀條立即清除，超過 400 毫秒未更新不顯示。換人、換區、團滅、完成、死亡、脫戰、轉場、讀取失敗、時間倒退均清除，沒有補發。
 - 2056 是 Neo 當下的狀態，不代表該次判定、更不是本人的加速度炸彈指派。不同批次可能交錯；不把角色狀態和 5546 自行配對，不把消失判定為成功或恢復。未涵蓋完整副本，沒有對應資料就等待。
 
+### 絕妖星 P4：本人 5546 的連續觀察
+
+- 上方原始狀態回答「我現在有沒有這個狀態」。這裡另標「本人 5546 連續觀察」，只表示看到同一名本人的取樣從無到有，且倒數有持續減少。區分最後 7 秒內外，並非短／長批次。沒有這行時仍可看原始狀態。
+- 僅限 1363／1094、進戰、本人存活、Neo 和 P4 Kefka 各一位且不見 P5。至少兩幀無此狀態，再兩幀同來源單筆、參數為 0、計時有效且遞減。缺幀超過 400 ms、凍結、重掛、預計終點漂移逾 250 ms、重複、死亡、換人、換角色情境、轉場或讀取中斷均不續用舊資料。畫面重讀只可否決當前觀察。
+- 無來源或空來源標記只顯示「遊戲未提供來源」。只有來源明確為同一 Neo，且前後兩次取樣都在同一段持續推進的 47892 讀條，唯一有效 2056 標記相同，才附註當時看見的標記。與後續讀條混淆時隱藏該附註。沒有把同期讀條轉成本人的真假或動靜指派。
+- [讀條分組與狀態目標](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/DMU/Phase4.cs#L26-L141)、[元素事件](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/DMU/Phase4.cs#L475-L489)、[炸彈提示](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/DMU/Phase4.cs#L643-L694)、[團隊階段](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/DMU/DMUStates.cs#L378-L422)、[狀態編號與來源](https://github.com/FFXIV-CombatReborn/BossmodReborn/blob/30dea8fa2589a7c1a0fcc6ee1a3a640ac5d9959f/BossMod/Modules/Dawntrail/Ultimate/DMU/DMUEnums.cs#L339-L350) 只作參照。遊戲可能不提供來源，並非每次都能標記。8 人中的四次狀態消失、四次元素事件不能證明本人的單次機制結果。
+- 取樣不等於事件，無法辨認兩幀間覆掛且參數、來源與預計期限完全相同的情況。狀態消失或倒數歸零只清除該行。ACT 本人的取得／移除事件、BMR 同期模式仍在各自入口，不互相代替，不會自動操作。僅完成離線模擬，不代表遊戲實測。
+
 ## 參考與權利界線
 
 僅比對可觀察規則、公開介面、數字與作用域。獨立實作，不內嵌第三方程式碼、規則庫或腳本，不增加套件。下列授權說明限於核對的版本與檔案。
