@@ -207,6 +207,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     internal bool CanHandleMovement { get; private set; }
     internal bool Installed => plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn");
 
+    private readonly ICallGateSubscriber<ulong, bool> holdForGaze =
+        pi.GetIpcSubscriber<ulong, bool>("BossMod.Hints.ShouldHoldExternalActionForGaze");
+
     internal readonly record struct EncounterHints(float? Raidwide, float? Tankbuster, bool? CurrentPositionSafe);
 
     internal EncounterHints ReadEncounterHints(Vector3? position)
@@ -233,6 +236,14 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             try { return isSafe.InvokeFunc(actual); }
             catch { return null; }
         }
+    }
+
+    // Older or unloaded providers never block a submission. Query fresh on every attempt.
+    internal bool ShouldHoldActionForGaze(ulong actorId)
+    {
+        if (actorId == 0 || !Installed) return false;
+        try { return holdForGaze.HasFunction && holdForGaze.InvokeFunc(actorId); }
+        catch { return false; }
     }
 
     internal bool ReadPanel(string[] keys, Dictionary<string, string> values, out string? preset, out Vector3? goal)

@@ -51,6 +51,8 @@ internal static class XaiverBossModProviderReloadTests
                     FullClaim = Guid.Empty;
                     return 1;
                 }),
+                ["BossMod.Hints.ShouldHoldExternalActionForGaze"] = new Gate<ulong, bool>(id =>
+                    GazeFault ? throw new InvalidOperationException("provider unloaded") : id == GazeActor && id != 0) { HasFunction = false },
                 ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(position => position != UnsafePosition),
                 ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => -1),
                 ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
@@ -61,6 +63,10 @@ internal static class XaiverBossModProviderReloadTests
 
         internal void EnableFullContract() =>
             ((Gate<int>)gates["BossMod.AI.ExternalMovement.Version"]).HasFunction = true;
+        internal void SetGazeAvailable(bool available) =>
+            ((Gate<ulong, bool>)gates["BossMod.Hints.ShouldHoldExternalActionForGaze"]).HasFunction = available;
+        internal ulong GazeActor { get; set; }
+        internal bool GazeFault { get; set; }
         internal bool ForeignFull { get; set; }
         internal Guid FullClaim { get; set; }
         internal int FullStartCalls { get; private set; }
@@ -101,6 +107,19 @@ internal static class XaiverBossModProviderReloadTests
 
         var provider = new Provider();
         using var bridge = new XaiverBossModPositionBridge(provider);
+        provider.GazeActor = 123;
+        Require(!bridge.ShouldHoldActionForGaze(123), "An old provider never pauses Xaiver.");
+        provider.SetGazeAvailable(true);
+        Require(bridge.ShouldHoldActionForGaze(123) && !bridge.ShouldHoldActionForGaze(432) &&
+            !bridge.ShouldHoldActionForGaze(0), "Only the local actor in the current gaze window is paused.");
+        provider.GazeFault = true;
+        Require(!bridge.ShouldHoldActionForGaze(123), "Provider fault does not freeze Xaiver.");
+        provider.GazeFault = false;
+        provider.Loaded = false;
+        Require(!bridge.ShouldHoldActionForGaze(123), "Unloaded provider does not freeze Xaiver.");
+        provider.Loaded = true;
+        provider.GazeActor = 0;
+        Require(!bridge.ShouldHoldActionForGaze(123), "The next attempt resumes when the window clears.");
         Require(bridge.EnsureAutoMovement(1000), "First instance should start with the movement-only guard.");
         bridge.Offer("Rear", 541, default, 1000);
         Require(bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear" &&
