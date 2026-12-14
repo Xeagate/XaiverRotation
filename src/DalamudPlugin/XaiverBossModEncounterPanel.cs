@@ -171,6 +171,16 @@ internal sealed partial class XaiverBossModEncounterPanel
     {
         var local = DrawLocalBomb();
         DrawNativeCasts();
+        if (Plugin.SavedJobOptionConfiguration is { } config)
+        {
+            var gaze = config.StandaloneGazePreview;
+            if (ImGui.Checkbox("獨立凝視轉身（試驗：闇之世界首領）", ref gaze))
+            {
+                config.StandaloneGazePreview = gaze;
+                config.Save();
+            }
+            ImGui.TextDisabled(providerInstalled ? "BMR 已載入，獨立轉身不接管。" : "只在自動模式、指定首領的凝視讀條時生效。");
+        }
 
         ImGui.Separator();
         DrawEmbeddedHazards();
