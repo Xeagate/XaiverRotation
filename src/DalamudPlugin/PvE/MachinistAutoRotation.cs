@@ -74,6 +74,8 @@ internal sealed class MachinistAutoRotation : IRotation
     private long excavatorPendingUntil;
     private float excavatorRemaining;
     private long startedAt;
+    private long nextAnchorGcdSample;
+    private long nextAnchorWeaveSample;
     private bool resumedEncounter;
     private bool initialWindowRead;
     private bool sawOwnWildfire;
@@ -181,6 +183,7 @@ internal sealed class MachinistAutoRotation : IRotation
             nextQueenPlanNote = "";
             observedRaidBuffInPull = firstRepeatWindow = holdQueenForRaidBuff = firstRepeatHardTool = false;
             nextBatteryGain = 0;
+            nextAnchorGcdSample = nextAnchorWeaveSample = 0;
             postponedBatteryTool = false;
             resumeFullMetalAfterBattery = false;
             queenNote = "";
@@ -543,6 +546,12 @@ internal sealed class MachinistAutoRotation : IRotation
             BurstStatus += $"・雙超荷 {doubleBurst.Confirmed}/2";
         if (partyBuffSeconds > 0)
             BurstStatus += $" 團隊增益最長剩 {partyBuffSeconds:F1} 秒。";
+        // Sample the GCD before Anchor and the preceding weave independently.
+        // A forecast is not evidence of a cast, a successful Queen or an actual spill.
+        var anchorRisk = !Plugin.IsTraining && level >= 80 && !UseAreaTools &&
+            openerStep == XaiverMachinistOpener.Done && gauge.Battery == 90 &&
+            !gauge.IsRobotActive && tools.AirAnchor is float anchorCd &&
+            anchorCd <= nextGcd + gcdSeconds + .25f && Plugin.Condition[ConditionFlag.InCombat];
         if (gcdActive && !XaiverTeachingForecast.NextGcd(manager, adjustedSplit))
         {
             var cycle = currentCycle;
@@ -575,6 +584,11 @@ internal sealed class MachinistAutoRotation : IRotation
                     ReadEnabledRecast(manager, "Barrel Stabilizer"));
             var queenFirst = level >= 80 && XaiverMachinistLivePolicy.QueenOwnsInitialWeave(legalWeave, openQueen,
                 transitionRefill.HasValue || IsLiveQueenPriority(robotWindow, gauge.Battery, opening), reserveReadyWildfire);
+            if (legalWeave && now >= nextAnchorWeaveSample && anchorRisk)
+            {
+                nextAnchorWeaveSample = now + 1000;
+                TraceAnchorWindow(manager, gauge, tools, level, now, nextGcd, wildfire, queenFirst, reserveReadyWildfire);
+            }
             var overheatCheck = XaiverWeaveCheck.InvalidTiming;
             if (legalWeave && !actualOverheatShot && XaiverJobUtilityWeave.Find(manager, player, target) is { } utility)
             {
@@ -625,6 +639,11 @@ internal sealed class MachinistAutoRotation : IRotation
                 };
             }
             return;
+        }
+        if (now >= nextAnchorGcdSample && anchorRisk)
+        {
+            nextAnchorGcdSample = now + 1000;
+            TraceAnchorWindow(manager, gauge, tools, level, now, nextGcd, wildfire, null, null);
         }
         weavesUsed = 0;
         lastGcdElapsed = 0;
@@ -1153,6 +1172,23 @@ internal sealed class MachinistAutoRotation : IRotation
             if (++count >= 6) break;
         }
         return Math.Max(1, count);
+    }
+
+    // Local diagnostics only. Missing/disabled rows are not ready; never submit from a probe.
+    private unsafe void TraceAnchorWindow(ActionManager* manager, MCHGauge gauge, BatteryTools tools,
+        int level, long now, float nextGcd, XaiverBurstForecast wildfire, bool? queenFirst, bool? reserveWildfire)
+    {
+        var queen = ResolveAction(manager, "Rook Autoturret", "Automaton Queen", QueenRow);
+        var native = queen == 0 ? "n/a" : manager->GetActionStatus(ActionType.Action, queen, NoExplicitTarget).ToString();
+        var drill = GetReadyAction(manager, "Drill", "Drill", targetId, level >= 94);
+        var slug = GetReadyAction(manager, "Slug Shot", "Heated Slug Shot", targetId, false);
+        var clean = GetReadyAction(manager, "Clean Shot", "Heated Clean Shot", targetId, false);
+        Plugin.Log.Information($"[MCH:Anchor90] t={now - startedAt}ms lane={(queenFirst.HasValue ? "weave" : "gcd")} " +
+            $"anchor={tools.AirAnchor:F3} gcd={nextGcd:F3} lock={manager->AnimationLock:F3} forecast={nextBatteryGain} " +
+            $"drill={drill} charges={tools.DrillCharges} refill={tools.Drill:F3} combo={manager->Combo.Action}/{manager->Combo.Timer:F3} " +
+            $"slug={slug} clean={clean} cleanCombo={CanCleanShot(manager, level, nextGcd)} " +
+            $"queenNative={native} pending={now < queenPendingUntil} first={queenFirst} reserved={reserveWildfire} " +
+            $"wf={wildfire.Phase}/{wildfire.SecondsToWindow:F3} heat={gauge.Heat} overheat={gauge.IsOverheated} double={doubleBurst.Confirmed}");
     }
 
     private readonly record struct BatteryTools(float? AirAnchor, float? ChainSaw, float? Drill, int DrillCharges);
