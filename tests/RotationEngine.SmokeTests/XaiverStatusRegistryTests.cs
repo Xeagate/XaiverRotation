@@ -122,6 +122,72 @@ namespace XaiverRotation.SmokeTests
             if (!pass) throw new InvalidOperationException("Status registry: " + name);
         }
 
+        private static void OnlineCenterChecks()
+        {
+            var count = 0;
+            var snapshot = new XaiverPublicListSnapshot(DateTimeOffset.Now,
+                XaiverPublicListCenter.Sources.Select(_ =>
+                    (IReadOnlyList<XaiverPublicListEntry>)[new(9021, "9021"), new(9022, "9022")]).ToArray());
+            var config = new Configuration();
+            var panel = new XaiverEncounterListsPanel(config, readOnlineCache: () => null,
+                refreshOnline: () => Interlocked.Increment(ref count) == 1 ? Task.FromResult(snapshot) :
+                    Task.FromException<XaiverPublicListSnapshot>(new IOException("simulated network failure")));
+            string Draw(string tab, string? click = null, string? filter = null)
+            {
+                ImGui.Tab = tab;
+                ImGui.Edit = ImGui.Column;
+                ImGui.Click = click;
+                ImGui.Filter = filter;
+                ImGui.Output.Clear();
+                panel.Draw();
+                Check(ImGui.TabDepth == 0, "online center tab stack balances");
+                return string.Join("\n", ImGui.Output);
+            }
+            try
+            {
+                Check(XaiverPublicListCenter.Sources.Count == 8 &&
+                      XaiverPublicListCenter.Sources.Take(4).All(l => !l.UsesVfxPaths) &&
+                      XaiverPublicListCenter.Sources.Skip(4).All(l => l.UsesVfxPaths), "separate all eight fixed sources");
+                Check(Draw("在線資料中心").Contains("尚未取得名單") && count == 0, "no fetch when opening panel");
+                Draw("在線資料中心", "立即刷新");
+                Check(SpinWait.SpinUntil(() => Draw("在線資料中心").Contains("共 2 筆"), 2500), "manual refresh updates the actual panel");
+                Check(Draw("在線資料中心", filter: "9022").Contains("符合 1 / 共 2 筆"), "filters actual panel");
+                Draw("在線資料中心", "立即刷新");
+                Check(SpinWait.SpinUntil(() => Draw("在線資料中心").Contains("刷新失敗"), 2500)
+                      && Draw("在線資料中心").Contains("符合 1 / 共 2 筆"), "failed refresh retains last verified preview");
+                Check(config.EncounterWatchLists.Count == 0 && count == 2, "online preview never commits watch-list settings");
+            }
+            finally
+            {
+                ImGui.Tab = ""; ImGui.Choice = ImGui.Click = ImGui.Filter = null;
+            }
+
+            static XaiverPublicListSource Fixture(string raw, bool vfx, int count)
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(raw);
+                var header = System.Text.Encoding.ASCII.GetBytes($"blob {bytes.Length}\0");
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(header.Concat(bytes).ToArray()));
+                return new("fixture", "fixture/source", "00000000", "fixture.json", vfx, count, hash);
+            }
+            static bool Rejected(string raw, bool vfx, int count)
+            {
+                try { _ = XaiverPublicListCenter.Parse(Fixture(raw, vfx, count), System.Text.Encoding.UTF8.GetBytes(raw)); }
+                catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException) { return true; }
+                return false;
+            }
+            var parsed = XaiverPublicListCenter.Parse(Fixture("[17,19]", false, 2), "[17,19]"u8.ToArray());
+            Check(parsed.Select(i => i.Id).SequenceEqual(new uint?[] { 17, 19 }), "parses typed IDs");
+            Check(Rejected("[17,17]", false, 2) && Rejected("[17,0]", false, 2) &&
+                Rejected("[17]", false, 2) && Rejected("[\"17\"]", false, 1) &&
+                Rejected("[\"vfx/../outside\"]", true, 1), "invalid, duplicate, zero, excess or traversal rejected");
+            try
+            {
+                _ = XaiverPublicListCenter.Parse(Fixture("[17,19]", false, 2), "[17,18]"u8.ToArray());
+                throw new InvalidOperationException("Modified source with matching counts was not rejected.");
+            }
+            catch (InvalidDataException) { }
+        }
+
         private static void ListChecks()
         {
             var config = new Configuration();
@@ -339,6 +405,7 @@ namespace XaiverRotation.SmokeTests
                 Check(sourceReads.Count == 2 && !config.EncounterWatchLists.ContainsKey("Invulnerable") &&
                     config.StatusReferenceIds == null, "source preview never serializes AE or changes saved rules");
                 ListChecks();
+            OnlineCenterChecks();
                 Console.WriteLine("PASS: native status catalog, live subjects, provenance and capability routing through encounter lists.");
             }
             finally
