@@ -204,10 +204,11 @@ internal sealed class FloatingControlWindow : Window
         }
 
         if (titleLamp is not { } lamp) return;
+        var (haloRadius, rimRadius, coreRadius) = XaiverFloatingRunLight.TitleRadii(pulse, scale);
         if (enabled)
-            draw.AddCircleFilled(lamp, (4 + 1.2f * pulse) * scale, WithOpacity(color, .15f + .22f * pulse), 20);
-        draw.AddCircleFilled(lamp, 3.3f * scale, 0xF4121513u, 20);
-        draw.AddCircleFilled(lamp, 2.45f * scale, WithOpacity(color, opacity), 20);
+            draw.AddCircleFilled(lamp, haloRadius, WithOpacity(color, .15f + .22f * pulse), 20);
+        draw.AddCircleFilled(lamp, rimRadius, 0xF4121513u, 20);
+        draw.AddCircleFilled(lamp, coreRadius, WithOpacity(color, opacity), 20);
     }
 
     private void DrawCompactRow(XaiverFloatingLayout layout)
@@ -818,7 +819,7 @@ internal sealed class FloatingControlWindow : Window
     }
 
     private Vector2 SavedSize(XaiverFloatingLayout layout, bool collapsed) =>
-        collapsed ? layout.Default : layout.RestoreExpandedSize(new Vector2(
+        collapsed ? layout.CompactEntrySize : layout.RestoreExpandedSize(new Vector2(
             configuration.FloatingExpandedWidth, configuration.FloatingExpandedHeight));
 
     private void SaveExpandedSize(XaiverFloatingLayout layout)

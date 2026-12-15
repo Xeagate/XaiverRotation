@@ -19,11 +19,16 @@ internal static class XaiverFloatingRunLight
         enabled ? .5f - .5f * (float)Math.Cos(Math.Tau * (seconds % 2.1 / 2.1)) : 0;
 
     // Keep a fixed gap and the full halo inside the brand block, even with oversized UI fonts.
-    private const float TitleReserve = 14;
+    private const float TitleGap = 8;
+    private const float TitleClearance = 1.5f;
+    internal const float TitleHaloMaximum = 6.5f;
+    private const float TitleReserve = TitleGap + TitleHaloMaximum + TitleClearance;
+    internal static (float Halo, float Rim, float Core) TitleRadii(float pulse, float scale) =>
+        ((5f + 1.5f * Math.Clamp(pulse, 0, 1)) * scale, 4.125f * scale, 3.0625f * scale);
     internal static (float FontScale, Vector2 Lamp) Title(Vector2 title, float width, float available, float preferred, float scale)
     {
         var fontScale = Math.Min(preferred, Math.Max(0, available - TitleReserve * scale) / Math.Max(1, width));
-        return (fontScale, title + new Vector2(width * fontScale + 8 * scale, 0));
+        return (fontScale, title + new Vector2(width * fontScale + TitleGap * scale, 0));
     }
 
     // Borrow at most a third of the vertical clearance, without changing the hit area.

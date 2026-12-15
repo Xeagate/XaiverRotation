@@ -383,8 +383,11 @@ static void CheckFloatingRunLight()
                     var text = brand - layout.ExpandedTextOffset - layout.ExpandedTextEndPadding;
                     var start = new Vector2(layout.ExpandedTextOffset, 16);
                     var fit = XaiverFloatingRunLight.Title(start, width, text, 1, scale);
-                    if (fit.FontScale <= 0 || fit.Lamp.X + 5.2f * scale > brand || fit.Lamp.Y != start.Y ||
-                        fit.Lamp.X - 5.2f * scale <= start.X + width * fit.FontScale)
+                    var (halo, rim, core) = XaiverFloatingRunLight.TitleRadii(1, scale);
+                    if (Math.Abs(halo - XaiverFloatingRunLight.TitleHaloMaximum * scale) > .01f ||
+                        Math.Abs(core - 2.45f * 1.25f * scale) > .01f || rim <= core || halo <= rim ||
+                        fit.FontScale <= 0 || fit.Lamp.X + halo > brand || fit.Lamp.Y != start.Y ||
+                        fit.Lamp.X - halo <= start.X + width * fit.FontScale)
                         throw new InvalidOperationException("Title lamp must clear both the label and commands.");
                 }
             }

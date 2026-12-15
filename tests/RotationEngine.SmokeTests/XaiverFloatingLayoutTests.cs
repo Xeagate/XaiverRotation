@@ -37,6 +37,11 @@ internal static class XaiverFloatingLayoutTests
             MathF.Abs(scaledManual.Minimum.Y - manual.Minimum.Y * 1.5f) > .51f)
             throw new Exception("The floating panel must fit all three expanded rows and the compact row, including invisible hit height and DPI.");
 
+        if (compact.CompactEntrySize.X != compact.Minimum.X || compact.CompactEntrySize.Y != compact.Default.Y ||
+            compact.CompactEntrySize.X >= compact.Default.X || compact.CompactEntrySize != compactManual.CompactEntrySize ||
+            Vector2.Distance(compactScaled.CompactEntrySize, compact.CompactEntrySize * 1.5f) > .01f)
+            throw new Exception("Collapse must instantly fit the minimum width without changing compact height or depending on mode.");
+
         const float labelWidth = 100;
         var (brand, command) = open.ExpandedHeader(300, labelWidth);
         var (wider, wideCommand) = open.ExpandedHeader(480, labelWidth);

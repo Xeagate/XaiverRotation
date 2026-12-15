@@ -31,6 +31,9 @@ public readonly record struct XaiverFloatingLayout(
         return new(scale, gap, header, segments, edge, 44 * scale, showArea, min, max, initial);
     }
 
+    // Collapse to the minimum allowed width without changing the existing compact height.
+    public Vector2 CompactEntrySize => new(Minimum.X, Default.Y);
+
     public float ActionWidth => 29 * Scale;
     public float CompactUtilityGlyphScale => Scale * .76f;
     public float CompactArtworkSide => Math.Min(34 * Scale, HeaderHeight - 2 * Scale);
