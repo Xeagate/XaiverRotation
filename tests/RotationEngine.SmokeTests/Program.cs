@@ -28,6 +28,32 @@ if (args is ["--audit-108", var auditRound] && int.TryParse(auditRound, out var 
 XaiverOfflineAudit108.Run();
 XaiverManualMacroQueueTests.Run();
 XaiverJobOptionsTests.Run();
+{
+    var selected = new Dictionary<XaiverPotionStat, uint>
+    {
+        [XaiverPotionStat.Dexterity] = 49235,
+        [XaiverPotionStat.Strength] = 45000,
+    };
+    string? Item(uint row) => row switch
+    {
+        49235 => "Grade 4 Gemdraught of Dexterity",
+        45000 => "Grade 2 Tincture of Dexterity",
+        _ => null,
+    };
+    if (XaiverBurstMedicineChoice.Resolve(31, selected, true, Item) != 49235 ||
+        XaiverBurstMedicineChoice.Resolve(23, selected, true, Item) != 49235 ||
+        XaiverBurstMedicineChoice.Resolve(31, selected, false, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(19, selected, true, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(42, selected, true, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(0, selected, true, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(31, null, true, Item) is not null ||
+        XaiverBurstMedicineChoice.JobStat(43) != XaiverPotionStat.Strength ||
+        XaiverBurstMedicineChoice.JobStat(36) != XaiverPotionStat.Intelligence ||
+        XaiverBurstMedicineChoice.ItemStat("Grade 1 Gemdraught of Vitality") is not null ||
+        XaiverBurstMedicineChoice.ItemStat("Grade 4 Gemdraught of Dexterity counterfeit") is not null)
+        throw new Exception("Burst medicines must resolve one explicit, enabled, job-appropriate item only.");
+    Console.WriteLine("PASS: burst-medicine slot resolution, missing/disabled/wrong stat, and limited job classification.");
+}
 XaiverOffensiveAoeTests.Run();
 XaiverNativeSubmissionStatusTests.Run();
 XaiverLimitedJobsTests.Run();

@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using XaiverRotation.Engine;
@@ -21,11 +22,20 @@ internal sealed class SettingsWindow : Window
     private readonly XaiverAppearance appearance;
     private string optionSearch = "";
     private string? requestedTab;
+    private bool focusBurstMedicine;
+
+    internal void OpenBurstMedicineSettings()
+    {
+        IsOpen = true;
+        requestedTab = "自動與目標";
+        focusBurstMedicine = true;
+    }
+    private Dictionary<XaiverPotionStat, List<(uint Row, string Name)>>? medicineOptions;
     private static readonly (string Tab, string Keywords)[] OptionSearch =
     [
         ("通用", "手動 技能 巨集 排隊 佇列 macro /ac"),
         ("系統", "副本 完成 復活 死亡 倒下 團滅 起手 重試 退戰 延時 關閉 伺服器 資訊列 DTR 模式 通知 過場 區域"),
-        ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE"),
+        ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE 爆發藥 力量 靈巧 智力 意力 濃縮藥"),
         ("視窗與提示", "視窗開關 小型控制 懸浮窗 戰技懸浮窗 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
     ];
 
@@ -185,7 +195,15 @@ internal sealed class SettingsWindow : Window
         if (!ImGui.BeginTabBar("XaiverAutoTabs")) return;
         try
         {
-            DrawCombatSubtab("控制", DrawTargetControls);
+            if (focusBurstMedicine)
+            {
+                if (ImGui.BeginTabItem("控制", ImGuiTabItemFlags.SetSelected))
+                {
+                    try { DrawTargetControls(); }
+                    finally { ImGui.EndTabItem(); }
+                }
+            }
+            else DrawCombatSubtab("控制", DrawTargetControls);
             DrawCombatSubtab("判定", () => XaiverDecisionPanel.Draw(autoRotation));
             DrawCombatSubtab("選敵設定", DrawTargetSettings);
         }
@@ -210,6 +228,48 @@ internal sealed class SettingsWindow : Window
         ImGui.BulletText("切換群體模式，不會更改選敵方式。");
         ImGui.BulletText("技能 HUD 單獨開啟不會啟動循環。");
         ImGui.TextWrapped("快捷列巨集：/xaiver manual、/xaiver auto、/xaiver stop。");
+        DrawBurstMedicineSettings();
+    }
+
+    private void DrawBurstMedicineSettings()
+    {
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextUnformatted("爆發藥");
+        if (focusBurstMedicine)
+        {
+            ImGui.SetScrollHereY(.15f);
+            focusBurstMedicine = false;
+        }
+        ImGui.TextWrapped("各主屬性可指定一瓶。只有戰技懸浮窗勾選爆發藥，且到達職業既有的爆發時機，才使用選定的藥；未選或缺貨不會改喝別瓶。");
+        ImGui.TextWrapped("目前自動時機支援吟遊詩人與機工士。");
+        medicineOptions ??= XaiverMachinistMedicine.Options();
+        configuration.BurstMedicineChoices ??= new();
+        DrawSlot(XaiverPotionStat.Strength, "力量");
+        DrawSlot(XaiverPotionStat.Dexterity, "靈巧");
+        DrawSlot(XaiverPotionStat.Intelligence, "智力");
+        DrawSlot(XaiverPotionStat.Mind, "意力");
+
+        void DrawSlot(XaiverPotionStat stat, string label)
+        {
+            configuration.BurstMedicineChoices.TryGetValue(stat, out var row);
+            medicineOptions.TryGetValue(stat, out var choices);
+            var selected = choices?.Find(item => item.Row == row).Name;
+            if (!ImGui.BeginCombo($"{label}##BurstPotion{stat}", selected ?? "未選")) return;
+            try
+            {
+                if (ImGui.Selectable("未選", row == 0) && configuration.BurstMedicineChoices.Remove(stat))
+                    configuration.Save();
+                if (choices is null) return;
+                foreach (var item in choices)
+                    if (ImGui.Selectable($"{item.Name}##BurstPotion{item.Row}", row == item.Row) && row != item.Row)
+                    {
+                        configuration.BurstMedicineChoices[stat] = item.Row;
+                        configuration.Save();
+                    }
+            }
+            finally { ImGui.EndCombo(); }
+        }
     }
 
     private void DrawTargetSettings()

@@ -30,6 +30,8 @@ internal sealed class JobCombatOptionsWindow : Window
         Flags |= ImGuiWindowFlags.NoCollapse;
     }
 
+    internal void SetOpenBurstMedicineSettings(Action open) => controls.OpenBurstMedicineSettings = open;
+
     public override void OnOpen() => fit.Reopen();
 
     public override void PreDraw()
@@ -804,6 +806,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.Save();
     }
 
+    internal Action? OpenBurstMedicineSettings { get; set; }
+
     private bool DrawButton(string id, string label, bool enabled, bool clickable, string description,
         bool timelineControlled = false)
     {
@@ -817,7 +821,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             {
                 var checkedValue = enabled;
                 var changed = ImGui.Checkbox($"{label}##JobCombat{id}", ref checkedValue);
-                ExplainOption(description);
+                ExplainButton();
                 return changed && clickable;
             }
             finally { ImGui.EndDisabled(); }
@@ -848,13 +852,24 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             bool pressed;
             try { pressed = ImGui.Button($"{label}##JobCombat{id}", new Vector2(-1, ButtonHeightEm * ImGui.GetFontSize())); }
             finally { ImGui.PopStyleColor(); }
-            ExplainOption(description);
+            ExplainButton();
             return pressed && clickable;
         }
         finally
         {
             ImGui.EndDisabled();
             ImGui.PopStyleColor(4);
+        }
+
+        void ExplainButton()
+        {
+            if (!pvp && row is 23 or 31 && label == "爆發藥" &&
+                ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) OpenBurstMedicineSettings?.Invoke();
+                ExplainOption($"{description} {XaiverMachinistMedicine.Describe(row)} 右鍵開啟爆發藥設定。");
+            }
+            else ExplainOption(description);
         }
     }
 

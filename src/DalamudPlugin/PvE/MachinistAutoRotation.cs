@@ -1081,7 +1081,7 @@ internal sealed class MachinistAutoRotation : IRotation
         nextMedicineAttempt = now + 1500;
         var inventory = InventoryManager.Instance();
         if (inventory == null) return false;
-        foreach (var row in XaiverMachinistMedicine.AvailableRows())
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(31))
         {
             bool hq = inventory->GetInventoryItemCount(row, true) > 0;
             if (!hq && inventory->GetInventoryItemCount(row, false) <= 0) continue;
