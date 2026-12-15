@@ -5,6 +5,21 @@ using XaiverRotation.Simulation;
 using XaiverRotation.Spatial;
 using XaiverRotation.Extensions;
 
+if (args is ["--ae-public-preview-network-smoke"])
+{
+    var cache = Path.Combine(Path.GetTempPath(), "xaiver-public-list-" + Guid.NewGuid().ToString("N"), "cache.json");
+    var center = new XaiverPublicListCenter(cache);
+    if (center.TryReadCache() is not null) throw new Exception("Expected empty isolated cache.");
+    var pulled = await center.RefreshAsync();
+    var restored = center.TryReadCache() ?? throw new Exception("Verified cache did not round-trip.");
+    if (!pulled.Lists.Select(x => x.Count).SequenceEqual(XaiverPublicListCenter.Sources.Select(x => x.ExpectedCount)) ||
+        !pulled.Lists.Zip(restored.Lists).All(entry => entry.First.SequenceEqual(entry.Second)))
+        throw new Exception("Source snapshot did not round-trip.");
+    Console.WriteLine("PASS: fixed public GET, eight verified production files, cache round-trip: " +
+        string.Join(",", pulled.Lists.Select(x => x.Count)));
+    return;
+}
+
 if (args is ["--audit-108", var auditRound] && int.TryParse(auditRound, out var round108))
 {
     XaiverOfflineAudit108.Run(round108);

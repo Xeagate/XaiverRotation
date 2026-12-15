@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Interface.Textures;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Objects.Types;
 using XaiverRotation.Engine;
@@ -14,7 +15,7 @@ using Kind = XaiverRotation.Engine.XaiverEncounterLists.Category;
 namespace Xaiver.Dalamud;
 
 // Kept separate from the forecast and the job settings. No encounter automation consumes these tags.
-internal sealed class XaiverEncounterListsPanel(Configuration configuration, Func<Kind, uint[]?>? readAeCache = null)
+internal sealed class XaiverEncounterListsPanel(Configuration configuration, Func<Kind, uint[]?>? readAeCache = null, Func<XaiverPublicListSnapshot?>? readOnlineCache = null, Func<Task<XaiverPublicListSnapshot>>? refreshOnline = null)
 {
     private readonly XaiverStatusRegistryPanel registry = new(configuration, readAeCache);
     private static readonly string[] Categories =
@@ -42,6 +43,15 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration, Fun
     private readonly string[] messages = ["", ""];
     private readonly HashSet<uint> current = new(), targetStatuses = new();
     private string picker = "";
+    private readonly XaiverPublicListCenter onlineCenter = new(XaiverPublicListCenter.DefaultCachePath);
+    private Task<XaiverPublicListSnapshot>? onlineFetch;
+    private XaiverPublicListSnapshot? onlineSnapshot;
+    private DateTimeOffset? onlineCheckedAt;
+    private List<Entry>? onlineRows;
+    private int onlineKind, onlinePage;
+    private bool onlineOpened;
+    private string onlineFilter = "", onlineMessage = "";
+
 
     internal void Draw()
     {
@@ -52,10 +62,94 @@ internal sealed class XaiverEncounterListsPanel(Configuration configuration, Fun
         try
         {
             registry.Draw();
+            DrawOnlineListCenter();
             Tab("狀態", 0);
             Tab("敵方技能", 4);
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawOnlineListCenter()
+    {
+        if (!ImGui.BeginTabItem("在線資料中心")) return;
+        try
+        {
+            if (!onlineOpened)
+            {
+                onlineOpened = true;
+                onlineSnapshot = (readOnlineCache ?? onlineCenter.TryReadCache)();
+            }
+            if (onlineFetch is { IsCompleted: true } completed)
+            {
+                if (completed.IsCompletedSuccessfully)
+                {
+                    onlineSnapshot = completed.Result;
+                    onlineRows = null;
+                    onlineMessage = "八份公開清單已驗證並保存。";
+                }
+                else
+                {
+                    _ = completed.Exception;
+                    onlineMessage = "刷新失敗，保留上次通過核對的資料。";
+                }
+                onlineCheckedAt = DateTimeOffset.Now;
+                onlineFetch = null;
+            }
+            ImGui.TextWrapped("只讀公開的 AE 固定來源。更新後只供查看，不會修改自訂清單或戰鬥設定。");
+            if (onlineFetch is null && ImGui.SmallButton("立即刷新"))
+            {
+                onlineMessage = "正在下載並核對公開名單……";
+                onlineFetch = Task.Run(refreshOnline ?? (() => onlineCenter.RefreshAsync()));
+            }
+            if (onlineMessage.Length > 0) ImGui.TextWrapped(onlineMessage);
+            if (onlineSnapshot is not null)
+                ImGui.TextUnformatted($"最後成功下載：{onlineSnapshot.DownloadedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
+            if (onlineCheckedAt is { } checkedAt)
+                ImGui.TextUnformatted($"上次檢查：{checkedAt:yyyy-MM-dd HH:mm:ss}");
+
+            var sources = XaiverPublicListCenter.Sources;
+            if (ImGui.BeginCombo("公開資料", sources[onlineKind].Label))
+            {
+                try
+                {
+                    for (var i = 0; i < sources.Count; i++)
+                        if (ImGui.Selectable(sources[i].Label, i == onlineKind) && i != onlineKind)
+                        {
+                            onlineKind = i;
+                            onlinePage = 0;
+                            onlineRows = null;
+                        }
+                }
+                finally { ImGui.EndCombo(); }
+            }
+            var source = sources[onlineKind];
+            ImGui.TextUnformatted($"{source.FileName} · {source.Revision[..8]}");
+            if (ImGui.SmallButton("複製資料來源網址"))
+            {
+                try { ImGui.SetClipboardText(source.Link); }
+                catch { onlineMessage = "無法複製來源網址。"; }
+            }
+            if (ImGui.InputTextWithHint("##OnlineFind", "遊戲名稱、編號或特效路徑", ref onlineFilter, 96))
+            {
+                onlineRows = null;
+                onlinePage = 0;
+            }
+            if (onlineSnapshot is not { } currentSnapshot)
+            {
+                ImGui.TextWrapped("尚未取得名單。按「立即刷新」才會連線。");
+                return;
+            }
+            var entries = currentSnapshot.Lists[onlineKind];
+            var rows = onlineRows ??= entries.Select(e => e.Id is { } id
+                    ? Lookup(onlineKind < 2 ? Kind.Tankbuster : Kind.Invulnerable, id)
+                    : new Entry(0, e.Display))
+                .Where(row => XaiverEncounterLists.Matches(onlineFilter, row.Id, row.Name)).ToList();
+            ImGui.TextUnformatted($"符合 {rows.Count} / 共 {entries.Count} 筆");
+            Pages(rows.Count, ref onlinePage);
+            foreach (var row in rows.Skip(onlinePage * PageSize).Take(PageSize))
+                ImGui.TextUnformatted(row.Id is > 0 ? $"{row.Name} ({row.Id})" : row.Name);
+        }
+        finally { ImGui.EndTabItem(); }
     }
 
     private void Tab(string label, int start)
