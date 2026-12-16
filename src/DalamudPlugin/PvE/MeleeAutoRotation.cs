@@ -23,7 +23,10 @@ internal sealed class MeleeAutoRotation : IRotation
         if (started && activation.Job == 41)
             viperOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
         if (started && activation.Job == 30)
+        {
             ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
+            ninjaPhantomOpening = new(activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
+        }
         if (started && activation.Job == 34)
             samuraiOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt;
         return started;
@@ -118,6 +121,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private bool awaitingSuitonStatus;
     private ulong tcjTarget;
     private long tcjPendingUntil;
+    private XaiverNinjaOpeningGcdGate ninjaPhantomOpening = new(false);
     private long ninjaOpenedAt, ninjaTeamPendingUntil, ninjaStrikePendingUntil;
     private ulong ninjaStrikePendingTarget, ninjaTeamPendingTarget;
     private long ninjaDreamReadySince;
@@ -185,6 +189,7 @@ internal sealed class MeleeAutoRotation : IRotation
             return false;
         }
         ninjaOpenedAt = -1;
+        ninjaPhantomOpening = new(false);
         ninjaTeamPendingUntil = ninjaStrikePendingUntil = 0;
         ninjaStrikePendingTarget = ninjaTeamPendingTarget = 0;
         ninjaDreamReadySince = -1;
@@ -317,6 +322,8 @@ internal sealed class MeleeAutoRotation : IRotation
         if (reaperTiming) nextAttempt = now + (activeShroudPoll
             ? XaiverReaperPolicy.ShroudPollMilliseconds : XaiverReaperPolicy.CandidatePollMilliseconds);
         var m = ActionManager.Instance();
+        if (ninjaTiming && m != null && !Plugin.IsTeachingProbe)
+            ninjaPhantomOpening.Observe(m->LastHandledActionSequence);
         if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
@@ -405,11 +412,13 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (!TenChiJinVariantAllowed(row) || row == XaiverNinjaTenChiJin.Doton &&
                     distance > XaiverNinjaTenChiJin.DotonDistance) return;
                 var on = row == XaiverNinjaTenChiJin.Doton ? Self : enemy;
+                var sequenceBeforeTcj = m->LastUsedActionSequence;
                 if (m->GetActionStatus(ActionType.Action, row, on) == 0 &&
                     Submit(m, new(row, on, XaiverNinjaTenChiJin.VariantName(row)!), XaiverNinjaBurstPolicy.AfterInputMilliseconds))
                 {
                     tcjLastSubmitted = row;
                     lastWeaponskill = XaiverNinjaTenChiJin.VariantName(row);
+                    if (!Plugin.IsTeachingProbe) ninjaPhantomOpening.Submitted(sequenceBeforeTcj, m->LastUsedActionSequence);
                     lastWeaponskillId = row;
                     lastWeaponskillAt = now;
                     if (row == XaiverNinjaTenChiJin.Suiton)
@@ -476,6 +485,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 .FirstOrDefault(name => rows.TryGetValue(name, out var id) && id == jutsuId);
             if (jutsuName is null) return;
             var step = XaiverMeleeLivePolicy.NextMudra(mudra, mudraRoute, jutsuName);
+            var sequenceBeforeJutsu = m->LastUsedActionSequence;
             if (step == XaiverMudraDecision.Reject)
             {
                 RecoverNinjaMudra("結印狀態與預期不符，等待遊戲重置結印後續接。");
@@ -494,6 +504,7 @@ internal sealed class MeleeAutoRotation : IRotation
                      Submit(m, new(jutsuId, enemy, jutsuName), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds))
             {
                 lastWeaponskill = jutsuName;
+                if (!Plugin.IsTeachingProbe) ninjaPhantomOpening.Submitted(sequenceBeforeJutsu, m->LastUsedActionSequence);
                 lastWeaponskillId = jutsuId;
                 lastWeaponskillAt = now;
                 if (XaiverMeleeLivePolicy.MudraThird(mudraRoute) is not null)
@@ -1211,7 +1222,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var holdPhantom = ninja120 && !ninjaSpend && NinjaOption(XaiverMeleeQuickOption.Align120) &&
                         nextTwoMinute is > 0 and <= 8 && phantomSeconds > nextTwoMinute.Value + ninjaGcd;
                     var raiju = near ? Target("Fleeting Raiju") : default;
-                    var phantom = !holdPhantom && phantomSeconds > 0 ? Target("Phantom Kamaitachi") : default;
+                    var phantom = ninjaPhantomOpening.Ready && !holdPhantom && phantomSeconds > 0 ? Target("Phantom Kamaitachi") : default;
                     var raijuStacks = 0;
                     foreach (var status in actor.StatusList)
                         if (status.StatusId == 2690 && status.SourceId == source && status.RemainingTime > 0)
@@ -2214,6 +2225,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds :
                 weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds))
         {
+            if (ninjaTiming && gcd && !nativeWeave && !Plugin.IsTeachingProbe)
+                ninjaPhantomOpening.Submitted(sequenceBeforeSubmission, m->LastUsedActionSequence);
             if (nativeWeave) weavesUsed++;
             else if (gcd)
             {

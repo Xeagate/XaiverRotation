@@ -189,6 +189,21 @@ XaiverEncounterModuleTests.Run();
 XaiverNativeRaidTests.Run();
 XaiverStatusRegistryTests.Run();
 XaiverNinjaTenChiJinTests.Run();
+var phantomOpening = new XaiverNinjaOpeningGcdGate(true);
+phantomOpening.Submitted(10, 10);
+phantomOpening.Observe(10);
+if (phantomOpening.Ready) throw new Exception("A rejected Ninja action must not unlock Phantom.");
+phantomOpening.Submitted(10, 11);
+phantomOpening.Observe(10);
+phantomOpening.Observe(11);
+phantomOpening.Observe(11);
+if (phantomOpening.Ready) throw new Exception("One accepted Ninja GCD must not unlock Phantom.");
+phantomOpening.Submitted(11, 12);
+if (phantomOpening.Ready) throw new Exception("An unconfirmed second GCD must not unlock Phantom.");
+phantomOpening.Observe(12);
+if (!phantomOpening.Ready || !new XaiverNinjaOpeningGcdGate(false).Ready)
+    throw new Exception("Two confirmed GCDs unlock Phantom; resumed combat is unaffected.");
+
 XaiverCasterLivePolicyTests.Run();
 XaiverCasterMovementTests.Run();
 XaiverActionTraceTests.Run();
