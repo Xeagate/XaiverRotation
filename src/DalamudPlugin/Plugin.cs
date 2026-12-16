@@ -526,7 +526,8 @@ public sealed class Plugin : IDalamudPlugin
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
-        jobCombatOptionsWindow.SetOpenBurstMedicineSettings(settingsWindow.OpenBurstMedicineSettings);
+        statusWindow.DrawBurstMedicineSettings = settingsWindow.DrawBurstMedicineSettings;
+        jobCombatOptionsWindow.SetOpenBurstMedicineSettings(statusWindow.OpenBurstMedicineSettings);
         jobCombatOptionsWindow.IsOpen = Configuration.JobCombatOptionsVisible;
         statusWindow.ToggleJobCombatOptions = () => SetJobCombatOptionsVisible(!jobCombatOptionsWindow.IsOpen);
         settingsWindow.ChangeJobCombatOptionsVisible = SetJobCombatOptionsVisible;
