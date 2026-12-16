@@ -326,7 +326,7 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         var distance = scopedPositionDistance ?? ReadDistance();
         if (!float.IsFinite(distance)) return;
-        var near = distance <= (area ? 5 : 3.5f);
+        var near = XaiverMeleeUptime.InMeleeReach(distance);
         var dragoonOuterLine = job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
         var monkMeditatesAtRange = job == 20 && !Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) &&
@@ -2350,7 +2350,7 @@ internal sealed class MeleeAutoRotation : IRotation
             return;
         var distance = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z)) -
             Math.Max(0, target.HitboxRadius);
-        if (!float.IsFinite(distance) || distance > 3.5f) return;
+        if (!XaiverMeleeUptime.InMeleeReach(distance)) return;
 
         bool Own(uint id) => actor.StatusList.Any(s => s.StatusId == id && s.SourceId == actor.EntityId &&
             float.IsFinite(s.RemainingTime) && s.RemainingTime > 0);

@@ -90,7 +90,7 @@ internal static class XaiverTargetSelector
 
     private static float EffectiveRange(IPlayerCharacter actor) =>
         XaiverMeleeUptime.RangedAnchor(actor.ClassJob.RowId) > 0
-            ? 3.5f
+            ? XaiverMeleeUptime.MeleeReach
             : XaiverRoleLab.Find(actor.ClassJob.RowId).Role is "Melee" or "Tank" ? 5 : 25;
 
     private static bool IsSelectedEngagedDummy(IBattleNpc npc) =>

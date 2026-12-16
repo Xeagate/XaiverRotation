@@ -4,7 +4,7 @@ namespace XaiverRotation.Engine;
 public static class XaiverMonkSamuraiPositionals
 {
     // Matches the selector's single-target reach threshold, including the native edge tolerance.
-    public static bool InReach(float distanceToHitbox) => float.IsFinite(distanceToHitbox) && distanceToHitbox <= 3.5f;
+    public static bool InReach(float distanceToHitbox) => XaiverMeleeUptime.InMeleeReach(distanceToHitbox);
 
     public static bool WithinSamuraiGcdHandoff(bool sameTarget, long sinceAcceptedMilliseconds, int recastMilliseconds) =>
         sameTarget && recastMilliseconds is >= 1500 and <= 3000 &&
