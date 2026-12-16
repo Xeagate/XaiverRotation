@@ -65,7 +65,7 @@ internal static class XaiverFloatingRunLight
             !float.IsFinite(scale) || scale <= 0 || !double.IsFinite(seconds) ||
             size.X < 36 * scale || size.Y < 23 * scale) return 0;
 
-        var stroke = Math.Max(1.7f, 2.2f * scale);
+        var stroke = Math.Max(2.3f, 3.1f * scale);
         var inset = stroke * .5f + .25f;
         var radius = Math.Min(25 * scale, size.Y * .45f + 2 * scale);
         radius = Math.Min(radius, Math.Min(size.X, size.Y) * .5f) - inset;
