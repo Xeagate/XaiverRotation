@@ -859,13 +859,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!ImGui.BeginTable("XaiverTimelineRegionColumns", 3, ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingStretchProp)) return;
         try
         {
+            ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthStretch, 1.15f);
             ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthStretch, 1.65f);
-            ImGui.TableSetupColumn("區間刻度", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableNextRow();
+            ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
             ImGui.TableNextColumn(); Region("行為組屬性", height, () => DrawEntryProperties(anchors, entries));
             ImGui.TableNextColumn(); Region("節點屬性", height, () => DrawRegionNodes(anchors, entries));
-            ImGui.TableNextColumn(); Region("區間刻度與行為組", height, () => DrawRegionRuler(anchors, entries));
         }
         finally { ImGui.EndTable(); }
     }
