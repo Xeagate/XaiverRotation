@@ -17,9 +17,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn('case "timeline":', plugin)
         self.assertNotIn('ImGui.Button("Xaiver時間軸")', settings)
         nav = status.split("var showNavigation", 1)[1].split("DrawSidebarFooter();", 1)[0]
-        self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();\n'
-                      '                ImGui.Separator();\n'
-                      '                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();', nav)
+        self.assertIn('ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();', nav)
         self.assertIn("statusWindow.ToggleTimeline = ToggleTimelineUi;", plugin)
         self.assertIn('case "timeline":\n                ToggleTimelineUi();', plugin)
         self.assertIn("private void ToggleTimelineUi() => actionTimeline.Toggle();", plugin)

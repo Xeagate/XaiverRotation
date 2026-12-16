@@ -74,8 +74,8 @@ class JobOptionsWiringTests(unittest.TestCase):
 
     def test_settings_remains_a_live_control_when_other_windows_are_shut(self):
         plugin = self.read("Plugin.cs")
-        self.assertIn("new SettingsWindow(Configuration, appearance, autoRotation)", plugin)
-        self.assertIn("statusWindow.IsOpen || settingsWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen;", plugin)
+        self.assertIn("new SettingsWindow(Configuration, autoRotation)", plugin)
+        self.assertIn("statusWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen;", plugin)
         self.assertIn("var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;", plugin)
         self.assertIn("TimelineExecutor.ObserveWipeRetry(TimelinePlayback, autoRotation, now, controlsVisible)", plugin)
         self.assertIn("if (!RotationControlsVisible &&", plugin)

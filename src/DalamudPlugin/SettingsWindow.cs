@@ -2,12 +2,12 @@ using System;
 using System.Numerics;
 using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Windowing;
 using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
 
-internal sealed class SettingsWindow : Window
+// Shared settings content for the main window; it has no independent window lifecycle.
+internal sealed class SettingsWindow
 {
     private static readonly (uint Rgb, string Label)[] AccentChoices =
     [
@@ -19,7 +19,6 @@ internal sealed class SettingsWindow : Window
     ];
     private readonly Configuration configuration;
     private readonly CombatAutoRotation autoRotation;
-    private readonly XaiverAppearance appearance;
     private string optionSearch = "";
     private string? requestedTab;
     private uint burstMedicinePreviewJob;
@@ -33,17 +32,11 @@ internal sealed class SettingsWindow : Window
         ("視窗與提示", "視窗開關 小型控制 懸浮窗 戰技懸浮窗 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
     ];
 
-    public SettingsWindow(Configuration configuration, XaiverAppearance appearance, CombatAutoRotation autoRotation)
-        : base("XaiverRotation 設定###XaiverSettings")
+    public SettingsWindow(Configuration configuration, CombatAutoRotation autoRotation)
     {
         this.configuration = configuration;
         this.autoRotation = autoRotation;
-        this.appearance = appearance;
-        Flags |= ImGuiWindowFlags.NoBackground;
         SelectedLook = ResolveLook();
-        Size = new Vector2(470, 440);
-        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(410, 400), MaximumSize = new Vector2(1050, 850) };
-        SizeCondition = ImGuiCond.FirstUseEver;
     }
 
     internal Action? OpenJobs { get; set; }
@@ -59,10 +52,8 @@ internal sealed class SettingsWindow : Window
     internal Action? DrawManualMacroQueue { get; set; }
     internal XaiverLook SelectedLook { get; private set; }
 
-    public override void Draw()
+    internal void DrawPluginOptions()
     {
-        if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
-            XaiverWindowSurface.DrawGlass(appearance, 0.75f);
         DrawOptionSearch();
         if (!ImGui.BeginTabBar("XaiverSettingsTabs", ImGuiTabBarFlags.FittingPolicyScroll)) return;
         try
