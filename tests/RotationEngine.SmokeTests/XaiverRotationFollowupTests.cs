@@ -10,8 +10,15 @@ internal static class XaiverRotationFollowupTests
         {
             if (!pass) throw new Exception(failure);
         }
-        foreach (var (job, range) in new (uint, float)[] { (22, 20), (30, 20), (34, 20), (39, 25) })
+        foreach (var (job, range) in new (uint, float)[] { (20, 20), (22, 20), (30, 20), (34, 20), (39, 25), (41, 20) })
         {
+            foreach (var nearDistance in new[] { -0.1f, 2.97f, 3f })
+                Check(XaiverMeleeUptime.InMeleeReach(nearDistance) &&
+                    !XaiverMeleeUptime.MayUseRangedFiller(job, nearDistance, false, true, true),
+                    "Ranged filler displaced a reachable melee GCD.");
+            Check(!XaiverMeleeUptime.InMeleeReach(3.001f) &&
+                XaiverMeleeUptime.MayUseRangedFiller(job, 3.001f, false, true, true),
+                "Crossing three yalms did not enable a legal ranged fallback.");
             Check(XaiverMeleeUptime.MayUseRangedFiller(job, range, false, true, true), "Appropriate engaged ranged fallback lost.");
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, range + .01f, false, true, true), "Ranged fallback ignored range.");
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, 0, true, true, true), "Ranged filler displaced melee.");

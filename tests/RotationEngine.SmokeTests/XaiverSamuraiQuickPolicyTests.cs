@@ -38,7 +38,7 @@ internal static class XaiverSamuraiQuickPolicyTests
             XaiverSamuraiQuickPolicy.HoldOpeningOgi(true, 0, true, 2.8f, 2.14f))
             throw new Exception("Samurai opener holds Ogi behind the first Tendo pair and Higanbana without losing Ogi on expiry.");
 
-        if (!XaiverMonkSamuraiPositionals.InReach(3.5f) || XaiverMonkSamuraiPositionals.InReach(3.501f) ||
+        if (!XaiverMonkSamuraiPositionals.InReach(3f) || XaiverMonkSamuraiPositionals.InReach(3.001f) ||
             XaiverMonkSamuraiPositionals.InReach(float.NaN) || XaiverMonkSamuraiPositionals.InReach(float.NegativeInfinity))
             throw new Exception("An out-of-range or invalid positional observation must cancel movement.");
 

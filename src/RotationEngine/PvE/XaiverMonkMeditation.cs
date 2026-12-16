@@ -7,7 +7,7 @@ public static class XaiverMonkMeditation
     public const uint Steeled = 36940, Forbidden = 36942;
 
     public static bool OutOfReach(float distanceToHitbox, bool area) =>
-        float.IsFinite(distanceToHitbox) && distanceToHitbox > (area ? 5f : 3.5f);
+        float.IsFinite(distanceToHitbox) && distanceToHitbox > (area ? 5f : XaiverMeleeUptime.MeleeReach);
 
     public static bool CanMeditate(bool enabled, bool inCombat, bool gcdReady, int level, int chakra,
         float distanceToHitbox, bool area, bool hasReadyRangedAttack) =>

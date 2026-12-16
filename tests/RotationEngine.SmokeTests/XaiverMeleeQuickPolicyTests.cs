@@ -94,7 +94,7 @@ internal static class XaiverMeleeQuickPolicyTests
             XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 8f, false, true) ||
             XaiverMonkMeditation.CanMeditate(true, true, true, 54, 5, 9f, false, false) ||
             XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 4.8f, true, false) ||
-            XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 3.5f, false, false) ||
+            XaiverMonkMeditation.CanMeditate(true, true, true, 54, 4, 3f, false, false) ||
             XaiverMonkMeditation.CanMeditate(true, false, true, 54, 4, 8f, false, false) ||
             XaiverMonkMeditation.CanMeditate(true, true, false, 54, 4, 8f, false, false) ||
             XaiverMonkMeditation.CanMeditate(false, true, true, 54, 4, 8f, false, false) ||
