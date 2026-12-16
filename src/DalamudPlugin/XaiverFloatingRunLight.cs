@@ -50,6 +50,14 @@ internal static class XaiverFloatingRunLight
         _ => IdlePeriod,
     };
 
+    internal static (float Wake, float Core, float Head) Trail(float progress)
+    {
+        var t = Math.Clamp(progress, 0, 1);
+        var core = t * t * (3 - 2 * t);
+        var leading = Math.Clamp((t - .82f) / .18f, 0, 1);
+        return (core, core, .58f * leading * leading);
+    }
+
     // Arc length, not polar angle: constant speed on both long rails and all four round corners.
     internal static float Trace(Span<Vector2> points, Vector2 size, float scale, XaiverFloatingMode mode, double seconds)
     {

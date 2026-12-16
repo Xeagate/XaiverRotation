@@ -391,6 +391,17 @@ static void CheckFloatingRunLight()
                         throw new InvalidOperationException("Title lamp must clear both the label and commands.");
                 }
             }
+            var priorWake = -1f;
+            for (var sample = 0; sample <= 32; sample++)
+            {
+                var progress = sample / 32f;
+                var (wake, core, headGlow) = XaiverFloatingRunLight.Trail(progress);
+                if (wake < priorWake || wake is < 0 or > 1 || core is < 0 or > 1 ||
+                    headGlow is < 0 or > .58f || (progress <= .82f && headGlow != 0) ||
+                    (sample == 0 && wake != 0) || (sample == 32 && (wake != 1 || headGlow < .57f)))
+                    throw new InvalidOperationException("The floating highlight must have a fading tail and one bounded leading highlight.");
+                priorWake = wake;
+            }
             foreach (var mode in new[] { XaiverFloatingMode.Auto, XaiverFloatingMode.Manual, XaiverFloatingMode.Off })
             {
                 var period = XaiverFloatingRunLight.Period(mode);
