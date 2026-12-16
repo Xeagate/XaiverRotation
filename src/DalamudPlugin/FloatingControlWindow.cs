@@ -203,7 +203,7 @@ internal sealed class FloatingControlWindow : Window
                 draw.AddLine(a, b, WithOpacity(keyline, wake * .7f), stroke + 1.6f * scale);
                 draw.AddLine(a, b, WithOpacity(color, wake), stroke * (.48f + .52f * core));
                 if (head > 0)
-                    draw.AddLine(a, b, WithOpacity(0xFFFFFFFFu, head), Math.Max(.7f, .65f * scale));
+                    draw.AddLine(a, b, WithOpacity(0xFFFFFFFFu, head), Math.Max(.95f, .85f * scale));
             }
         }
 

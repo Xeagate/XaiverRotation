@@ -411,7 +411,7 @@ static void CheckFloatingRunLight()
                 for (var frame = 0; frame <= 256; frame++)
                 {
                     var stroke = XaiverFloatingRunLight.Trace(points, size, scale, mode, period * frame / 256);
-                    if (Math.Abs(stroke - Math.Max(1.7f, 2.2f * scale)) > .001f) throw new InvalidOperationException("All modes must display the same thicker runner.");
+                    if (Math.Abs(stroke - Math.Max(2.3f, 3.1f * scale)) > .001f) throw new InvalidOperationException("All modes must display the same thicker runner.");
                     for (var i = 0; i < points.Length; i++)
                     {
                         var q = points[i];
