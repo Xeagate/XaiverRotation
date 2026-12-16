@@ -80,6 +80,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static INotificationManager Notifications { get; private set; } = null!;
 
     private static Configuration? skillConfiguration;
+    internal static Configuration? GetBurstMedicineConfiguration() => skillConfiguration;
 
     internal static int AutoTargetRefresh => XaiverSystemOptions.TargetRefresh(
         skillConfiguration?.AutoTargetRefreshMilliseconds ?? XaiverSystemOptions.DefaultTargetRefresh);
@@ -525,6 +526,7 @@ public sealed class Plugin : IDalamudPlugin
             () => settingsWindow.IsOpen = true, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
+        jobCombatOptionsWindow.SetOpenBurstMedicineSettings(settingsWindow.OpenBurstMedicineSettings);
         jobCombatOptionsWindow.IsOpen = Configuration.JobCombatOptionsVisible;
         statusWindow.ToggleJobCombatOptions = () => SetJobCombatOptionsVisible(!jobCombatOptionsWindow.IsOpen);
         settingsWindow.ChangeJobCombatOptionsVisible = SetJobCombatOptionsVisible;

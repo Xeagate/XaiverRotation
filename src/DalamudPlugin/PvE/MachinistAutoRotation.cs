@@ -1081,7 +1081,7 @@ internal sealed class MachinistAutoRotation : IRotation
         nextMedicineAttempt = now + 1500;
         var inventory = InventoryManager.Instance();
         if (inventory == null) return false;
-        foreach (var row in XaiverMachinistMedicine.AvailableRows())
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(31))
         {
             bool hq = inventory->GetInventoryItemCount(row, true) > 0;
             if (!hq && inventory->GetInventoryItemCount(row, false) <= 0) continue;
@@ -1502,6 +1502,11 @@ internal sealed class MachinistAutoRotation : IRotation
 
     private unsafe bool SubmitAction(ActionManager* manager, uint action, string label, ulong target)
     {
+        // A ready action may differ from the forecast. Never assume a queued
+        // Queen has spent Battery; wait for the actual gauge to show room.
+        if (XaiverMachinistActionRows.WouldOverflowBattery(Plugin.JobGauges.Get<MCHGauge>().Battery,
+                action, manager->Combo.Timer, manager->Combo.Action))
+            return false;
         if (!Plugin.AllowsSkill(action) || Plugin.TrainingBlocksSubmission(action, label, target)) return false;
         if (!manager->UseAction(ActionType.Action, action, target))
         {

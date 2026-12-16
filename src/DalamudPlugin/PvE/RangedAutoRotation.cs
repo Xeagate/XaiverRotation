@@ -131,7 +131,7 @@ internal sealed class RangedAutoRotation : IRotation
         const ulong self = 0xE000_0000;
         var inventory = InventoryManager.Instance();
         if (inventory == null) return false;
-        foreach (var row in XaiverMachinistMedicine.AvailableRows())
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(23))
         {
             var hq = inventory->GetInventoryItemCount(row, true) > 0;
             if (!hq && inventory->GetInventoryItemCount(row, false) <= 0) continue;

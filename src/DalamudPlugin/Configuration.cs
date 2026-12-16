@@ -67,6 +67,7 @@ public sealed class Configuration : IPluginConfiguration
         get => paladinRangedOptions;
         set => paladinRangedOptions = XaiverPaladinRangedPolicy.Normalize(value);
     }
+    public Dictionary<XaiverPotionStat, uint> BurstMedicineChoices { get; set; } = new();
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     // Separate explicit consent per healer, never granted by a timeline or mode switch.

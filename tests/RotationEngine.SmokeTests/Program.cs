@@ -28,6 +28,73 @@ if (args is ["--audit-108", var auditRound] && int.TryParse(auditRound, out var 
 XaiverOfflineAudit108.Run();
 XaiverManualMacroQueueTests.Run();
 XaiverJobOptionsTests.Run();
+{
+    var selected = new Dictionary<XaiverPotionStat, uint>
+    {
+        [XaiverPotionStat.Dexterity] = 49235,
+        [XaiverPotionStat.Strength] = 45000,
+    };
+    string? Item(uint row) => row switch
+    {
+        49235 => "Grade 4 Gemdraught of Dexterity",
+        45000 => "Grade 2 Tincture of Dexterity",
+        _ => null,
+    };
+    if (XaiverBurstMedicineChoice.Resolve(31, selected, true, Item) != 49235 ||
+        XaiverBurstMedicineChoice.Resolve(23, selected, true, Item) != 49235 ||
+        XaiverBurstMedicineChoice.Resolve(31, selected, false, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(19, selected, true, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(42, selected, true, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(0, selected, true, Item) is not null ||
+        XaiverBurstMedicineChoice.Resolve(31, null, true, Item) is not null ||
+        XaiverBurstMedicineChoice.JobStat(43) != XaiverPotionStat.Strength ||
+        XaiverBurstMedicineChoice.JobStat(36) != XaiverPotionStat.Intelligence ||
+        XaiverBurstMedicineChoice.ItemStat("Grade 1 Gemdraught of Vitality") is not null ||
+        XaiverBurstMedicineChoice.ItemStat("Grade 4 Gemdraught of Dexterity counterfeit") is not null)
+        throw new Exception("Burst medicines must resolve one explicit, enabled, job-appropriate item only.");
+    foreach (var job in Enumerable.Range(0, 100).Select(id => (uint)id))
+    {
+        var automatic = job is 23 or 31;
+        if (XaiverBurstMedicineChoice.HasAutomaticTiming(job) != automatic ||
+            XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, true, Item) != (automatic ? 49235u : (uint?)null) ||
+            XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, false, Item) is not null)
+            throw new Exception($"Unexpected burst-medicine timing availability for job {job}.");
+    }
+    var slots = new Dictionary<XaiverPotionStat, uint>
+    {
+        [XaiverPotionStat.Strength] = 1,
+        [XaiverPotionStat.Dexterity] = 2,
+        [XaiverPotionStat.Intelligence] = 3,
+        [XaiverPotionStat.Mind] = 4,
+    };
+    string? AllSlots(uint row) => row is >= 1 and <= 4
+        ? $"Grade 1 Tincture of {(XaiverPotionStat)(row - 1)}" : null;
+    foreach (var job in new uint[] { 19, 30, 35, 24, 36, 43 })
+    {
+        if (XaiverBurstMedicineChoice.Resolve(job, slots, true, AllSlots) is null ||
+            XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, true, AllSlots) is not null)
+            throw new Exception($"A configured slot must not activate an unsupported job ({job}).");
+    }
+    var profileGroups = new (XaiverPotionStat Stat, uint[] Jobs)[]
+    {
+        (XaiverPotionStat.Strength, [19, 21, 32, 37, 20, 22, 34, 39, 43]),
+        (XaiverPotionStat.Dexterity, [30, 41, 23, 31, 38]),
+        (XaiverPotionStat.Intelligence, [25, 27, 35, 42, 36]),
+        (XaiverPotionStat.Mind, [24, 28, 33, 40]),
+    };
+    var profiles = XaiverBurstMedicineChoice.JobProfiles;
+    if (profiles.Count != 23 || !profiles.ToHashSet().SetEquals(profileGroups.SelectMany(group => group.Jobs)))
+        throw new Exception("The settings must expose exactly 23 distinct job profiles including BLU/BST.");
+    foreach (var (stat, jobs) in profileGroups)
+        foreach (var job in jobs)
+            if (XaiverBurstMedicineChoice.JobStat(job) != stat ||
+                XaiverBurstMedicineChoice.Resolve(job, slots, true, AllSlots) != slots[stat])
+                throw new Exception($"Incorrect burst-medicine preview for profile {job}.");
+    slots[XaiverPotionStat.Dexterity] = 1;
+    if (XaiverBurstMedicineChoice.ResolveAutomatic(31, slots, true, AllSlots) is not null)
+        throw new Exception("An incorrect Dexterity item must not fall back to a different slot.");
+    Console.WriteLine("PASS: burst-medicine slot resolution, explicit BRD/MCH timing gate, and no wrong-stat fallback.");
+}
 XaiverOffensiveAoeTests.Run();
 XaiverNativeSubmissionStatusTests.Run();
 XaiverLimitedJobsTests.Run();

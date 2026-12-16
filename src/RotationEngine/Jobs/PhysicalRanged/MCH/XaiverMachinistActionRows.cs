@@ -22,6 +22,21 @@ public static class XaiverMachinistActionRows
         !isPvp && category == PlayerCategory && job is 0 or 31 &&
         Names.TryGetValue(row, out var expected) && expected.Equals(name, StringComparison.Ordinal);
 
+    // The live submission guard uses the resolved player row, not the forecast
+    // producer or an optimistic pet-use acknowledgement. Combo bonuses use
+    // the native predecessor and require a still-live combo.
+    public static bool WouldOverflowBattery(int observedBattery, uint row, float comboRemaining, uint previousComboRow)
+    {
+        var gain = row switch
+        {
+            2872 or 16500 or 25788 or 36981 => 20, // Hot Shot, Air Anchor, Chain Saw, Excavator
+            2873 when comboRemaining > 0 && previousComboRow is 2868 or 7412 => 10, // Clean Shot
+            7413 when comboRemaining > 0 && previousComboRow == 7412 => 10, // Heated Clean Shot
+            _ => 0
+        };
+        return gain > 0 && observedBattery + gain > 100;
+    }
+
     public static bool HasStarter(IReadOnlyDictionary<string, uint> verified) =>
         verified.TryGetValue("Split Shot", out var starter) && starter == StarterRow;
 

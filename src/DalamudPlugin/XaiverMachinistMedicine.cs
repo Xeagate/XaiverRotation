@@ -1,23 +1,59 @@
 using System.Collections.Generic;
 using Dalamud.Game;
 using Lumina.Excel.Sheets;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
 
 internal static class XaiverMachinistMedicine
 {
-    // Exact Global Item rows, strongest to weakest. Localized UI labels are not used.
-    private static readonly (uint Row, string Name)[] DexterityMedicine =
-    [
-        (49235, "Grade 4 Gemdraught of Dexterity"), (45996, "Grade 3 Gemdraught of Dexterity"),
-        (44163, "Grade 2 Gemdraught of Dexterity"), (44158, "Grade 1 Gemdraught of Dexterity"),
-    ];
-
-    internal static IEnumerable<uint> AvailableRows()
+    internal static IEnumerable<uint> AvailableRows(uint job)
     {
+        var config = Plugin.GetBurstMedicineConfiguration();
+        if (config is null) yield break;
+        var enabled = IsOverlayEnabled(job, config);
         var sheet = Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English);
-        foreach (var (row, expected) in DexterityMedicine)
-            if (sheet.TryGetRow(row, out var item) && item.Name.ToString() == expected)
-                yield return row;
+        var selected = XaiverBurstMedicineChoice.ResolveAutomatic(job, config.BurstMedicineChoices, enabled,
+            row => sheet.TryGetRow(row, out var item) ? item.Name.ToString() : null);
+        if (selected is { } row) yield return row;
     }
+
+    internal static bool IsOverlayEnabled(uint job, Configuration config) => job switch
+        {
+            31 => (config.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0,
+            23 => (config.BardQuickOptions & XaiverBardQuickOption.BurstMedicine) != 0,
+            _ => false,
+        };
+
+    internal static Dictionary<XaiverPotionStat, List<(uint Row, string Name)>> Options()
+    {
+        var output = new Dictionary<XaiverPotionStat, List<(uint, string)>>();
+        foreach (var item in Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English))
+        {
+            if (item.RowId is 0 or >= 1_000_000) continue;
+            var english = item.Name.ToString();
+            if (XaiverBurstMedicineChoice.ItemStat(english) is not { } stat) continue;
+            if (!output.TryGetValue(stat, out var list)) output[stat] = list = new();
+            list.Add((item.RowId, DisplayName(item.RowId) ?? english));
+        }
+        foreach (var list in output.Values) list.Sort((left, right) => right.Item1.CompareTo(left.Item1));
+        return output;
+    }
+
+    internal static unsafe string Describe(uint job)
+    {
+        var config = Plugin.GetBurstMedicineConfiguration();
+        var sheet = Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English);
+        var selected = XaiverBurstMedicineChoice.Resolve(job, config?.BurstMedicineChoices, true,
+            row => sheet.TryGetRow(row, out var item) ? item.Name.ToString() : null);
+        if (selected is not { } row) return "指定藥品：未選。";
+        var inventory = InventoryManager.Instance();
+        var suffix = inventory != null && inventory->GetInventoryItemCount(row, true) <= 0 &&
+            inventory->GetInventoryItemCount(row, false) <= 0 ? "（缺貨）" : "";
+        return $"指定藥品：{DisplayName(row) ?? row.ToString()}{suffix}。";
+    }
+
+    internal static string? DisplayName(uint row) =>
+        Plugin.DataManager.GetExcelSheet<Item>().TryGetRow(row, out var item) ? item.Name.ToString() : null;
 }

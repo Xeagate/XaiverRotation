@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using XaiverRotation.Engine;
@@ -21,11 +22,21 @@ internal sealed class SettingsWindow : Window
     private readonly XaiverAppearance appearance;
     private string optionSearch = "";
     private string? requestedTab;
+    private bool focusBurstMedicine;
+    private uint burstMedicinePreviewJob;
+
+    internal void OpenBurstMedicineSettings()
+    {
+        IsOpen = true;
+        requestedTab = "自動與目標";
+        focusBurstMedicine = true;
+    }
+    private Dictionary<XaiverPotionStat, List<(uint Row, string Name)>>? medicineOptions;
     private static readonly (string Tab, string Keywords)[] OptionSearch =
     [
         ("通用", "手動 技能 巨集 排隊 佇列 macro /ac"),
         ("系統", "副本 完成 復活 死亡 倒下 團滅 起手 重試 退戰 延時 關閉 伺服器 資訊列 DTR 模式 通知 過場 區域"),
-        ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE"),
+        ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE 爆發藥 力量 靈巧 智力 意力 濃縮藥"),
         ("視窗與提示", "視窗開關 小型控制 懸浮窗 戰技懸浮窗 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
     ];
 
@@ -185,7 +196,15 @@ internal sealed class SettingsWindow : Window
         if (!ImGui.BeginTabBar("XaiverAutoTabs")) return;
         try
         {
-            DrawCombatSubtab("控制", DrawTargetControls);
+            if (focusBurstMedicine)
+            {
+                if (ImGui.BeginTabItem("控制", ImGuiTabItemFlags.SetSelected))
+                {
+                    try { DrawTargetControls(); }
+                    finally { ImGui.EndTabItem(); }
+                }
+            }
+            else DrawCombatSubtab("控制", DrawTargetControls);
             DrawCombatSubtab("判定", () => XaiverDecisionPanel.Draw(autoRotation));
             DrawCombatSubtab("選敵設定", DrawTargetSettings);
         }
@@ -210,6 +229,99 @@ internal sealed class SettingsWindow : Window
         ImGui.BulletText("切換群體模式，不會更改選敵方式。");
         ImGui.BulletText("技能 HUD 單獨開啟不會啟動循環。");
         ImGui.TextWrapped("快捷列巨集：/xaiver manual、/xaiver auto、/xaiver stop。");
+        DrawBurstMedicineSettings();
+    }
+
+    private void DrawBurstMedicineSettings()
+    {
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextUnformatted("爆發藥");
+        if (focusBurstMedicine)
+        {
+            ImGui.SetScrollHereY(.15f);
+            focusBurstMedicine = false;
+        }
+        ImGui.TextWrapped("各主屬性可指定一瓶。只有戰技懸浮窗勾選爆發藥，且到達職業既有的爆發時機，才使用選定的藥；未選或缺貨不會改喝別瓶。");
+        ImGui.TextWrapped("目前自動時機只支援吟遊詩人與機工士。其他職業可先儲存對應屬性藥品，但不會自動用藥。");
+        var currentJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (currentJob == 0)
+            ImGui.TextWrapped("目前職業：未登入或無法取得。");
+        else if (!XaiverBurstMedicineChoice.HasAutomaticTiming(currentJob))
+            ImGui.TextWrapped("目前職業：未接自動用藥時機，不會自動用藥。");
+        else
+        {
+            var enabled = XaiverMachinistMedicine.IsOverlayEnabled(currentJob, configuration);
+            ImGui.TextWrapped(enabled ? "戰技懸浮窗：爆發藥已勾選。" : "戰技懸浮窗：爆發藥未勾選，不會自動用藥。");
+            ImGui.TextWrapped(XaiverMachinistMedicine.Describe(currentJob));
+        }
+        medicineOptions ??= XaiverMachinistMedicine.Options();
+        configuration.BurstMedicineChoices ??= new();
+        DrawSlot(XaiverPotionStat.Strength, "力量");
+        DrawSlot(XaiverPotionStat.Dexterity, "靈巧");
+        DrawSlot(XaiverPotionStat.Intelligence, "智力");
+        DrawSlot(XaiverPotionStat.Mind, "意力");
+        ImGui.Spacing();
+        var previewJob = burstMedicinePreviewJob == 0 ? currentJob : burstMedicinePreviewJob;
+        if (ImGui.BeginCombo("職業預覽##BurstPotionJob", burstMedicinePreviewJob == 0
+            ? $"目前職業（{JobName(currentJob)}）" : JobName(previewJob)))
+        {
+            try
+            {
+                if (ImGui.Selectable("跟隨目前職業", burstMedicinePreviewJob == 0)) burstMedicinePreviewJob = 0;
+                foreach (var job in XaiverBurstMedicineChoice.JobProfiles)
+                    if (ImGui.Selectable($"{JobName(job)}##BurstPotionJob{job}", burstMedicinePreviewJob == job))
+                        burstMedicinePreviewJob = job;
+            }
+            finally { ImGui.EndCombo(); }
+        }
+        previewJob = burstMedicinePreviewJob == 0 ? currentJob : burstMedicinePreviewJob;
+        if (XaiverBurstMedicineChoice.JobStat(previewJob) is { } stat)
+        {
+            var label = stat switch
+            {
+                XaiverPotionStat.Strength => "力量",
+                XaiverPotionStat.Dexterity => "靈巧",
+                XaiverPotionStat.Intelligence => "智力",
+                _ => "意力",
+            };
+            ImGui.TextUnformatted($"{JobName(previewJob)}／主屬性：{label}");
+            ImGui.TextWrapped(XaiverMachinistMedicine.Describe(previewJob));
+            ImGui.TextWrapped(!XaiverBurstMedicineChoice.HasAutomaticTiming(previewJob)
+                ? "執行狀態：未接自動用藥時機，不會自動用藥。"
+                : XaiverMachinistMedicine.IsOverlayEnabled(previewJob, configuration)
+                    ? "執行狀態：已接既有爆發時機，懸浮窗已勾選；仍須有指定藥品且符合使用條件。"
+                    : "執行狀態：已接既有爆發時機，但懸浮窗未勾選。");
+        }
+        string JobName(uint row) => row switch
+        {
+            0 => "未登入",
+            36 => "青魔導士（特職）",
+            43 => "馴獸師（特職）",
+            _ => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(row, out var job)
+                ? job.Name.ToString() : $"職業 {row}",
+        };
+
+        void DrawSlot(XaiverPotionStat stat, string label)
+        {
+            configuration.BurstMedicineChoices.TryGetValue(stat, out var row);
+            medicineOptions.TryGetValue(stat, out var choices);
+            var selected = choices?.Find(item => item.Row == row).Name;
+            if (!ImGui.BeginCombo($"{label}##BurstPotion{stat}", selected ?? "未選")) return;
+            try
+            {
+                if (ImGui.Selectable("未選", row == 0) && configuration.BurstMedicineChoices.Remove(stat))
+                    configuration.Save();
+                if (choices is null) return;
+                foreach (var item in choices)
+                    if (ImGui.Selectable($"{item.Name}##BurstPotion{item.Row}", row == item.Row) && row != item.Row)
+                    {
+                        configuration.BurstMedicineChoices[stat] = item.Row;
+                        configuration.Save();
+                    }
+            }
+            finally { ImGui.EndCombo(); }
+        }
     }
 
     private void DrawTargetSettings()
