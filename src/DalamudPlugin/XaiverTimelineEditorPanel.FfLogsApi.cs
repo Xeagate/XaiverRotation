@@ -8,9 +8,8 @@ namespace Xaiver.Dalamud;
 
 internal sealed partial class XaiverTimelineEditorPanel
 {
-    private const string FfApiPopup = "FFLogs API 設定##XaiverFfLogsApi";
     private string ffApiId = "", ffApiSecret = "", ffApiStatus = "";
-    private bool ffApiSaved, ffApiOk, ffApiForgetConfirm, ffApiSaving, ffApiPopupWasOpen;
+    private bool ffApiSaved, ffApiOk, ffApiForgetConfirm, ffApiSaving, ffApiExpanded;
     private Task<XaiverFfLogsPublicClient.Quota>? ffApiTest;
     private XaiverFfLogsPublicClient.Quota? ffApiQuota;
     private DateTimeOffset ffApiChecked;
@@ -26,13 +25,9 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void OpenFfLogsApi()
     {
-        // A non-modal popup can be dismissed while the network test is running.
-        // Reopen it without resetting the running operation or its status.
-        if (ffApiTest is not null)
-        {
-            ImGui.OpenPopup(FfApiPopup);
-            return;
-        }
+        if (ffApiExpanded) return;
+        ffApiExpanded = true;
+        if (ffApiTest is not null) return;
         ffApiId = ffApiSecret = ffApiStatus = "";
         ffApiForgetConfirm = ffApiOk = false;
         ffApiQuota = null;
@@ -53,25 +48,13 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
         }
         catch (Exception) { ffApiStatus = "無法讀取本機 API 設定，請重新輸入。"; }
-        ImGui.OpenPopup(FfApiPopup);
     }
 
     private void DrawFfLogsApi()
     {
-        ImGui.SetNextWindowSize(new Vector2(510, 0), ImGuiCond.Appearing);
-        // Do not dim the whole game viewport. ImGui modal dimming inherits the
-        // host theme's overlay color, which can be a bright wash.
-        if (!ImGui.BeginPopup(FfApiPopup, ImGuiWindowFlags.AlwaysAutoResize))
-        {
-            if (ffApiPopupWasOpen)
-            {
-                ffApiId = ffApiSecret = "";
-                ffApiForgetConfirm = false;
-                ffApiPopupWasOpen = false;
-            }
-            return;
-        }
-        ffApiPopupWasOpen = true;
+        if (!ffApiExpanded) return;
+        ImGui.Separator();
+        ImGui.PushID("XaiverFfLogsInlineApi");
         ImGui.TextUnformatted("FFLogs API 設定");
         ImGui.Separator();
         try
@@ -159,10 +142,11 @@ internal sealed partial class XaiverTimelineEditorPanel
                     ImGui.SetClipboardText("https://www.fflogs.com/api/docs");
             }
             ImGui.BeginDisabled(ffApiTest is not null);
-            if (ImGui.Button("關閉"))
+            if (ImGui.Button("收合 API 設定"))
             {
                 ffApiId = ffApiSecret = "";
-                ImGui.CloseCurrentPopup();
+                ffApiForgetConfirm = false;
+                ffApiExpanded = false;
             }
             ImGui.SameLine();
             ImGui.BeginDisabled(!ffApiSaved);
@@ -189,6 +173,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             ImGui.EndDisabled();
         }
-        finally { ImGui.EndPopup(); }
+        finally { ImGui.PopID(); }
+        ImGui.Separator();
     }
 }

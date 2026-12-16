@@ -30,8 +30,21 @@ class FfLogsTimelineWiring(unittest.TestCase):
         self.assertIn('CredReadW', vault)
         self.assertNotIn('File.WriteAllText', vault)
         self.assertIn('刷新額度', settings)
-        self.assertIn("ImGui.BeginPopup(FfApiPopup", settings)
-        self.assertNotIn("ImGui.BeginPopupModal(FfApiPopup", settings)
+
+    def test_api_settings_are_inline_and_explicitly_collapsed(self):
+        plugin = ROOT / "src/DalamudPlugin"
+        importer = (plugin / "XaiverTimelineEditorPanel.FfLogsImport.cs").read_text(encoding="utf-8")
+        settings = (plugin / "XaiverTimelineEditorPanel.FfLogsApi.cs").read_text(encoding="utf-8")
+        self.assertLess(importer.index('ImGui.Button("設定FFLogs API")'), importer.index("DrawFfLogsApi();"))
+        self.assertIn("ffApiExpanded = true;", settings)
+        self.assertIn("if (!ffApiExpanded) return;", settings)
+        self.assertIn('ImGui.PushID("XaiverFfLogsInlineApi")', settings)
+        self.assertIn("finally { ImGui.PopID(); }", settings)
+        self.assertIn('ImGui.Button("收合 API 設定")', settings)
+        self.assertIn("ffApiExpanded = false;", settings)
+        for separate_window in ("OpenPopup", "BeginPopup", "EndPopup", "CloseCurrentPopup", "SetNextWindowSize", "ImGui.Begin("):
+            self.assertNotIn(separate_window, settings)
+
 
 
 if __name__ == "__main__":

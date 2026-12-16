@@ -34,7 +34,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             ffLogsFetch = Task.Run(() => ReadFfLogsConfigured(requestedLink));
         }
         ImGui.SameLine();
+        ImGui.BeginDisabled(ffApiExpanded);
         if (ImGui.Button("設定FFLogs API")) OpenFfLogsApi();
+        ImGui.EndDisabled();
         ImGui.EndDisabled();
         DrawFfLogsApi();
         if (ffLogsFetch is { IsCompleted: true } done)

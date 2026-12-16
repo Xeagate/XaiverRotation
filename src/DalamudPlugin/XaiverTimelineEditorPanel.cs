@@ -75,6 +75,27 @@ internal sealed partial class XaiverTimelineEditorPanel
             historyInitialized = true;
         }
         if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
+        if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspace", ImGuiTabBarFlags.FittingPolicyScroll)) return;
+        try
+        {
+            string? requested = selectedTab.Length == 0 ? null : selectedTab;
+            selectedTab = "";
+            foreach (var tab in Tabs)
+            {
+                if (!BeginReadableEditorTab(tab, requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) continue;
+                try
+                {
+                    DrawEditorCommands(dialogs, loadedSource, apply);
+                    DrawTab(tab, dialogs);
+                }
+                finally { ImGui.EndTabItem(); }
+            }
+        }
+        finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawEditorCommands(FileDialogManager dialogs, string? loadedSource, Func<XaiverTimelinePlan,string,bool> apply)
+    {
         DrawDocumentToolbar(dialogs, loadedSource);
         if (draft.IsFullUltimateReference)
             ImGui.TextWrapped("完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘。另存新檔後可載入離線演練，不會覆寫原始資料。");
@@ -98,19 +119,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (jsonEdited) ImGui.TextDisabled("先將 JSON 更新到草稿，才能驗證、套用或儲存。");
         else if (draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty))
             ImGui.TextWrapped("預設時間軸尚未另存或有未儲存的修改。請先點「另存新檔」，再驗證並套用；原始時間軸不會被覆寫。");
-
-        if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspace", ImGuiTabBarFlags.FittingPolicyScroll)) return;
-        try
-        {
-            string? requested = selectedTab.Length == 0 ? null : selectedTab;
-            selectedTab = "";
-            foreach (var tab in Tabs)
-            {
-                if (!BeginReadableEditorTab(tab, requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) continue;
-                try { DrawTab(tab, dialogs); } finally { ImGui.EndTabItem(); }
-            }
-        }
-        finally { ImGui.EndTabBar(); }
     }
 
     private void DrawRaidObservation(Func<XaiverTimelinePlan,string,bool> apply)
