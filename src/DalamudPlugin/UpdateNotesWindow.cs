@@ -19,7 +19,10 @@ internal sealed class UpdateNotesWindow : Window
     private bool bannerFailureReported;
 
     public UpdateNotesWindow(Configuration configuration, bool firstInstall)
-        : base("XaiverRotation｜版本更新###XaiverUpdateNotes", ImGuiWindowFlags.NoCollapse)
+        // The banner scales in both dimensions from available width. Reserve the scrollbar
+        // gutter even on short notes so overflow cannot toggle the layout on alternating frames.
+        : base("XaiverRotation｜版本更新###XaiverUpdateNotes",
+            ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysVerticalScrollbar)
     {
         this.configuration = configuration;
         this.firstInstall = firstInstall;

@@ -188,6 +188,14 @@ class FloatingGoldControls(unittest.TestCase):
         self.assertIn("XaiverFloatingRunLight.Lamp(mode, pulse)", run)
         self.assertEqual(modes.count("ImGui.InvisibleButton("), 1)
 
+    def test_update_notes_reserves_scrollbar_width_on_every_frame(self):
+        src = (Path(__file__).parents[2] / "src/DalamudPlugin/UpdateNotesWindow.cs").read_text(encoding="utf-8")
+        constructor = src.split("public UpdateNotesWindow(", 1)[1].split("this.configuration", 1)[0]
+        self.assertIn("ImGuiWindowFlags.AlwaysVerticalScrollbar", constructor)
+        self.assertNotIn("ImGuiWindowFlags.NoScrollbar", constructor)
+        self.assertIn("ImGui.GetContentRegionAvail().X", src)
+        self.assertIn('ImGui.Button("知道了"', src)
+
     def test_update_note_bullet_cannot_wrap_away_from_first_line(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/UpdateNotesWindow.cs").read_text()
         section = src.split("private static void DrawSection(", 1)[1]
