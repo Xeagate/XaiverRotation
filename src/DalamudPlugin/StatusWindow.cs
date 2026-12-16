@@ -41,6 +41,7 @@ internal sealed partial class StatusWindow : Window
     private enum SolverSection { Pve, PvpPractice, PvpReference }
     private SolverSection solverSection;
     private bool focusSolverTab;
+    private bool focusBurstMedicineTab;
     private readonly RangedLivePreview rangedPreview = new();
     private uint labJob;
     private bool roleCombat = true, roleTarget = true, roleArea, roleBurst = true;
@@ -52,6 +53,7 @@ internal sealed partial class StatusWindow : Window
     internal System.Action? ToggleBossModAi { get; set; }
     internal System.Action? OpenUpdateNotes { get; set; }
     internal System.Action? DrawAppearanceSettings { get; set; }
+    internal System.Action? DrawBurstMedicineSettings { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
     internal Action? DrawManualMacroQueue { get; set; }
@@ -60,7 +62,7 @@ internal sealed partial class StatusWindow : Window
     private static readonly (string Name, string Keywords)[] Pages =
     [
         ("總覽", "主頁 戰鬥 目前職業 公共冷卻 gcd 版本"),
-        ("職業與循環", "主動攻擊 主動開怪 自動 手動 技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 熱鍵列 高亮 顏色"),
+        ("職業與循環", "主動攻擊 主動開怪 自動 手動 技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 熱鍵列 高亮 顏色 爆發藥 藥品 力量 靈巧 智力 意力 濃縮藥"),
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃 透明 色系 懸浮窗 診斷 縮放 間距 緊湊 排版 內距"),
         ("職能診斷", "求解器狀態 診斷 判定鏈 Always GCD oGCD 教學 離線"),
@@ -133,8 +135,8 @@ internal sealed partial class StatusWindow : Window
                     if (MatchesPage(i)) Nav(i, NavLabel(i));
                 if (!string.IsNullOrWhiteSpace(filter) && !SidebarOrder.Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");
-                ImGui.Separator();
                 if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
+                ImGui.Separator();
                 if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
                 if (ImGui.Button("BossModReborn##XaiverBossModLauncher", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("開啟 BossMod Reborn 繁中控制窗，可調整雷達、提示、移動與身位。");
@@ -437,6 +439,12 @@ internal sealed partial class StatusWindow : Window
         page = index;
         if (index != JobWorkspacePage || string.IsNullOrWhiteSpace(filter)) return;
         bool Has(string term) => filter.Contains(term, StringComparison.OrdinalIgnoreCase);
+        if (Has("爆發藥") || Has("藥品") || Has("濃縮藥"))
+        {
+            focusSolverTab = false;
+            focusBurstMedicineTab = true;
+            return;
+        }
 
         if (Has("演練") || Has("情境") || Has("PVE_AI"))
             solverSection = SolverSection.PvpPractice;
@@ -447,6 +455,7 @@ internal sealed partial class StatusWindow : Window
         else
             return;
 
+        focusBurstMedicineTab = false;
         focusSolverTab = true;
     }
 
@@ -632,10 +641,32 @@ internal sealed partial class StatusWindow : Window
         IsOpen = true;
     }
 
+    internal void OpenBurstMedicineSettings()
+    {
+        OpenJobs();
+        focusSolverTab = false;
+        focusBurstMedicineTab = true;
+    }
+
     private void DrawJobWorkspace()
     {
         jobDefaults.FollowCurrentJob();
         jobDefaults.DrawPicker(configuration);
+        if (jobDefaults.IsLimitedJobPreview)
+        {
+            jobDefaults.DrawLimitedJobPreview();
+            // The medicine page is shared; this never enables a limited job's runtime options.
+            if (ImGui.BeginTabBar("XaiverJobWorkspace", ImGuiTabBarFlags.FittingPolicyScroll))
+            {
+                try
+                {
+                    DrawJobTab("職業配置", () => ImGui.TextDisabled("限定職業只提供預覽。"));
+                    DrawBurstMedicineTab();
+                }
+                finally { ImGui.EndTabBar(); }
+            }
+            return;
+        }
         var job = jobDefaults.SelectedJob;
         if (labJob != job)
         {
@@ -645,10 +676,11 @@ internal sealed partial class StatusWindow : Window
         var entry = XaiverRoleLab.Find(job);
         ImGui.TextUnformatted($"{UiZhTw.Label(entry.Code)}（{entry.Code}）");
         ImGui.Separator();
-        if (!ImGui.BeginTabBar("XaiverJobWorkspace")) return;
+        if (!ImGui.BeginTabBar("XaiverJobWorkspace", ImGuiTabBarFlags.FittingPolicyScroll)) return;
         try
         {
             DrawJobTab("職業配置", () => jobDefaults.DrawPreset(configuration, autoRotation, ToggleJobCombatOptions, DrawDirectCycleControls));
+            DrawBurstMedicineTab();
             DrawJobTab("起手", () => jobOpeners.Draw(job));
             DrawJobTab("教學模式", DrawTeachingSettings);
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job, quickToggle: true));
@@ -658,6 +690,12 @@ internal sealed partial class StatusWindow : Window
                 focusSolverTab = false;
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawBurstMedicineTab()
+    {
+        if (DrawJobTab("爆發藥", () => DrawBurstMedicineSettings?.Invoke(), focusBurstMedicineTab))
+            focusBurstMedicineTab = false;
     }
 
     private static readonly string[] TeachingEffectLabels = ["玻璃光邊", "霓虹描邊", "柔和呼吸", "流光幻彩", "琥珀金邊"];

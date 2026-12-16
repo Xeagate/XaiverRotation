@@ -30,7 +30,9 @@ class TimelineEditControls(unittest.TestCase):
     def test_timeline_operator_layout(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
         wide = editor.split('BeginTable("XaiverTimelineRegionColumns"', 1)[1].split("finally", 1)[0]
-        self.assertLess(wide.index('Region("節點屬性"'), wide.index('Region("區間刻度與行為組"'))
+        for layout in (wide, editor.split("if (available < 820)", 1)[1].split("var height", 1)[0]):
+            self.assertLess(layout.index('Region("區間刻度與行為組"'), layout.index('Region("行為組屬性"'))
+            self.assertLess(layout.index('Region("行為組屬性"'), layout.index('Region("節點屬性"'))
         territory = editor.split("private void DrawTerritoryChoices", 1)[1].split("private static string JobDisplayName", 1)[0]
         self.assertIn("XaiverUltimateTimelines.Encounters.Select", territory)
         self.assertNotIn("GetExcelSheet", territory)

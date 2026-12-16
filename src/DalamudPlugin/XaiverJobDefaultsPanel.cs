@@ -10,13 +10,46 @@ internal sealed class XaiverJobDefaultsPanel
 {
     private static readonly string[] Roles = ["Tank", "Healer", "Melee", "Physical ranged", "Caster"];
     private static readonly string[] RoleLabels = ["坦克", "治療", "近戰", "遠敏", "法系"];
+    // Preview-only entries are intentionally not added to the rotation registry.
+    private static readonly (uint Row, string Code, string Name, string Role)[] LimitedJobs =
+    [
+        (43, "BST", "馴獸師", "Melee"),
+        (36, "BLU", "青魔導士", "Caster"),
+    ];
+    private uint limitedPreviewJob;
+    private uint lastPickerLiveJob;
+    private bool followPickerOnNextView = true;
     private readonly XaiverJobWorkspaceSelection selection = new();
     private uint selected => selection.Selected;
     private readonly XaiverJobCombatControls combatControls = new();
 
     internal uint SelectedJob => selected;
-    internal void FollowOnNextView() => selection.FollowOnNextView();
-    internal void FollowCurrentJob() => selection.Observe(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0);
+    internal bool IsLimitedJobPreview => limitedPreviewJob != 0;
+    internal void FollowOnNextView()
+    {
+        selection.FollowOnNextView();
+        followPickerOnNextView = true;
+    }
+
+    internal void FollowCurrentJob()
+    {
+        var liveJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (liveJob != 0 && (followPickerOnNextView || lastPickerLiveJob != liveJob))
+        {
+            limitedPreviewJob = Array.Exists(LimitedJobs, job => job.Row == liveJob) ? liveJob : 0;
+            lastPickerLiveJob = liveJob;
+            followPickerOnNextView = false;
+        }
+        selection.Observe(liveJob);
+    }
+
+    internal void DrawLimitedJobPreview()
+    {
+        var job = Array.Find(LimitedJobs, job => job.Row == limitedPreviewJob);
+        ImGui.TextUnformatted($"{job.Name}（{job.Code}）");
+        ImGui.TextWrapped("限定職業｜這裡僅供查看，不會啟用自動循環或改變原有的限定職業試驗開關。");
+        ImGui.Separator();
+    }
 
     internal void DrawPicker(Configuration config)
     {
@@ -164,13 +197,17 @@ internal sealed class XaiverJobDefaultsPanel
             ImGui.PushID((int)job.Row);
             try
             {
-                var chosen = selected == job.Row;
+                var chosen = !IsLimitedJobPreview && selected == job.Row;
                 var enabled = config.RotationEnabledFor(job.Row);
                 var icon = Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + job.Row), out var tex) &&
                     tex.TryGetWrap(out var wrap, out _) ? wrap : null;
                 if (chosen) ImGui.PushStyleColor(ImGuiCol.Button, 0xff654787u);
                 var label = icon is not null ? $"     {job.Code}##Job" : $"{(enabled ? job.Code : job.Code + " ×")}##Job";
-                if (ImGui.Button(label, new Vector2(tile, height))) selection.Browse(job.Row);
+                if (ImGui.Button(label, new Vector2(tile, height)))
+                {
+                    limitedPreviewJob = 0;
+                    selection.Browse(job.Row);
+                }
                 if (chosen) ImGui.PopStyleColor();
                 if (icon is not null)
                 {
@@ -188,6 +225,24 @@ internal sealed class XaiverJobDefaultsPanel
                 }
             }
             finally { ImGui.PopID(); }
+        }
+        foreach (var job in LimitedJobs)
+        {
+            if (job.Role != Roles[group]) continue;
+            if (index++ % perRow != 0) ImGui.SameLine();
+            ImGui.PushID((int)job.Row);
+            var chosen = limitedPreviewJob == job.Row;
+            if (chosen) ImGui.PushStyleColor(ImGuiCol.Button, 0xff654787u);
+            try
+            {
+                if (ImGui.Button($"{job.Code}\n限定##Job", new Vector2(tile, height))) limitedPreviewJob = job.Row;
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{job.Name}（限定職業，僅供查看）");
+            }
+            finally
+            {
+                if (chosen) ImGui.PopStyleColor();
+                ImGui.PopID();
+            }
         }
     }
 
