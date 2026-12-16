@@ -183,25 +183,27 @@ internal sealed class FloatingControlWindow : Window
         var time = ImGui.GetTime();
         var pulse = XaiverFloatingRunLight.Pulse(enabled, time);
         var (color, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
-        if (mode != XaiverFloatingMode.Off)
+        Span<Vector2> edge = stackalloc Vector2[XaiverFloatingRunLight.Samples];
+        var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, mode, time);
+        if (stroke > 0)
         {
-            Span<Vector2> edge = stackalloc Vector2[XaiverFloatingRunLight.Samples];
-            var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, mode, time);
-            if (stroke > 0)
+            // Three nested strokes yield a fading wake and a crisp bright leading edge.
+            // No whole-frame flash; the main mode tint remains readable on every theme.
+            var keyline = mode switch
             {
-                // Three nested strokes yield a fading wake and a crisp bright leading edge.
-                // No whole-frame flash; the main mode tint remains readable on every theme.
-                var keyline = mode == XaiverFloatingMode.Manual ? 0xDC0B0B16u : 0xDC0B160Cu;
-                for (var i = 1; i < edge.Length; i++)
-                {
-                    var (wake, core, head) = XaiverFloatingRunLight.Trail(i / (float)(edge.Length - 1));
-                    var a = start + edge[i - 1];
-                    var b = start + edge[i];
-                    draw.AddLine(a, b, WithOpacity(keyline, wake * .7f), stroke + 1.6f * scale);
-                    draw.AddLine(a, b, WithOpacity(color, wake), stroke * (.48f + .52f * core));
-                    if (head > 0)
-                        draw.AddLine(a, b, WithOpacity(0xFFFFFFFFu, head), Math.Max(.7f, .65f * scale));
-                }
+                XaiverFloatingMode.Manual => 0xDC0B0B16u,
+                XaiverFloatingMode.Auto => 0xDC0B160Cu,
+                _ => 0xDC0C0C0Cu,
+            };
+            for (var i = 1; i < edge.Length; i++)
+            {
+                var (wake, core, head) = XaiverFloatingRunLight.Trail(i / (float)(edge.Length - 1));
+                var a = start + edge[i - 1];
+                var b = start + edge[i];
+                draw.AddLine(a, b, WithOpacity(keyline, wake * .7f), stroke + 1.6f * scale);
+                draw.AddLine(a, b, WithOpacity(color, wake), stroke * (.48f + .52f * core));
+                if (head > 0)
+                    draw.AddLine(a, b, WithOpacity(0xFFFFFFFFu, head), Math.Max(.7f, .65f * scale));
             }
         }
 
