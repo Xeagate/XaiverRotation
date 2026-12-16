@@ -105,6 +105,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private long reaperVoidWaitAt, reaperEntryPendingUntil, reaperPerfectioPendingUntil, reaperExecutionerPendingUntil;
     private long samuraiOpenedAt = -1;
     private readonly XaiverSamuraiOpeningSequence samuraiOpening = new();
+    private readonly XaiverSamuraiQuickPolicy.OpeningGcdGate samuraiOpeningGcds = new();
     private int samuraiOpeningTendoPairs;
     private bool samuraiOpeningMeikyoObserved;
     private long samuraiRepeatWaitAt = -1;
@@ -223,6 +224,7 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperVoidWaitAt = reaperEntryPendingUntil = reaperPerfectioPendingUntil = reaperExecutionerPendingUntil = 0;
         samuraiOpenedAt = -1;
         samuraiOpening.Reset();
+        samuraiOpeningGcds.Reset();
         samuraiOpeningTendoPairs = 0;
         samuraiOpeningMeikyoObserved = false;
         samuraiRepeatWaitAt = -1;
@@ -1372,6 +1374,16 @@ internal sealed class MeleeAutoRotation : IRotation
                 var sam = Plugin.JobGauges.Get<SAMGauge>();
                 var samQuick = Plugin.SamuraiQuickOptions;
                 var samuraiHoldBurst = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
+                var samComboLeft = m->Combo.Timer;
+                var samStarter = Prev("Hakaze", "Gyofu");
+                var samComboInProgress = XaiverSamuraiQuickPolicy.NativeComboInProgress(samComboLeft,
+                    (samStarter && (Known("Jinpu") || Known("Shifu") || Known("Yukikaze"))) ||
+                    (Prev("Jinpu") && Known("Gekko")) || (Prev("Shifu") && Known("Kasha")) ||
+                    (Prev("Fuga", "Fuko") && (Known("Mangetsu") || Known("Oka"))));
+                var canUseMeikyo = XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(meikyoActive, samComboInProgress);
+                if (!Plugin.IsTeachingProbe)
+                    samuraiOpeningGcds.Observe(m->LastHandledActionSequence, now);
+                var zanshinAfterOpenerGcds = samuraiOpeningGcds.Allows(samuraiOpenedAt >= 0);
                 var kaeshiForm = Resolve(m, "Tsubame-gaeshi",
                     ["Kaeshi: Setsugekka","Tendo Kaeshi Setsugekka","Kaeshi: Goken","Tendo Kaeshi Goken"]);
                 var kaeshiShape = XaiverMeleeFinisherTargets.ForKaeshi(kaeshiForm.Name);
@@ -1414,6 +1426,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (openingTendo && meikyoActive && !Plugin.IsTeachingProbe)
                     samuraiOpeningMeikyoObserved = true;
                 var samSen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
+                var snowOnly = XaiverSamuraiQuickPolicy.HasOnlySnowSen(sam.HasSetsu, sam.HasGetsu, sam.HasKa);
                 // Never use Gyoten outside this user-specified route.
                 bool OpenerStepEnabled(XaiverSamuraiOpeningSequence.Step step) =>
                     Enabled(step.Slot) && Enabled(step.Action);
@@ -1423,7 +1436,10 @@ internal sealed class MeleeAutoRotation : IRotation
                     meikyoActive, lastWeaponskillId == 0 && samSen == 0, enemy,
                     m->LastHandledActionSequence, now, OpenerStepEnabled) && samuraiOpening.Next is { } openingStep)
                 {
-                    var openerCandidate = (!openingStep.Meikyo || meikyoActive) &&
+                    var openerCandidate = (openingStep.Action != "Meikyo Shisui" || canUseMeikyo) &&
+                        (openingStep.Action != "Zanshin" || zanshinAfterOpenerGcds) &&
+                        (openingStep.Action != "Higanbana" || snowOnly) &&
+                        (!openingStep.Meikyo || meikyoActive) &&
                         (!openingStep.Combo || Prev("Hakaze", "Gyofu"))
                         ? Ready(m, openingStep.Self ? Self : enemy, openingStep.Slot,
                             openingStep.Action == openingStep.Slot ? [] : [openingStep.Action])
@@ -1458,10 +1474,12 @@ internal sealed class MeleeAutoRotation : IRotation
                     higanbanaLeft <= XaiverSamuraiQuickPolicy.HiganbanaRefreshWindow(samGcd);
                 var nativeComboFinisher = !area && (Prev("Jinpu") && Enabled("Gekko") ||
                                                    Prev("Shifu") && Enabled("Kasha"));
-                var comboExpiring = nativeComboFinisher && float.IsFinite(samGcd) &&
-                    samGcd > 0 && m->Combo.Timer <= samGcd + .2f;
+                var comboExpiring = XaiverSamuraiQuickPolicy.BasicComboNeedsCurrentGcd(samComboLeft, samGcd, samComboInProgress);
                 var prepareHiganbanaSen = XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(pendingRepeat, area,
-                    Enabled("Iaijutsu") && Enabled("Higanbana") && !higanbanaPending, samSen, higanbanaLeft, samGcd);
+                    Enabled("Iaijutsu") && Enabled("Higanbana") && Enabled("Yukikaze") && !higanbanaPending,
+                    samSen, higanbanaLeft, samGcd) &&
+                    (maintainedFugetsu is null || maintainedFugetsu > 2 * samGcd + 2f) &&
+                    (maintainedFuka is null || maintainedFuka > 2 * samGcd + 2f);
                 var samAoeFinisher = XaiverMeleeLivePolicy.SamuraiAoeFinisher(fugetsu, fuka, sam.HasGetsu, sam.HasKa);
                 // The same native candidates determine both the imminent movement goal and the actual GCD.
                 ActionChoice SelectSamuraiGcd(bool preview, out bool waitingOnRepeat)
@@ -1518,11 +1536,23 @@ internal sealed class MeleeAutoRotation : IRotation
                         }
                     }
                     if (!planned.IsValid && XaiverSamuraiQuickPolicy.CanBuffer(samQuick, area, pendingRepeat,
-                            grantsNewSen && nativeComboFinisher, m->Combo.Timer, Remaining(2959), samGcd))
+                            grantsNewSen && nativeComboFinisher, samComboLeft, Remaining(2959), samGcd))
                         planned = Prev("Jinpu") ? To("Gekko") : To("Kasha");
+                    if (!planned.IsValid && comboExpiring)
+                    {
+                        if (Prev("Jinpu")) planned = To("Gekko");
+                        else if (Prev("Shifu")) planned = To("Kasha");
+                        else if (area && Prev("Fuga", "Fuko")) planned = SamAoeFinisher();
+                        else if (samStarter && prepareHiganbanaSen) planned = To("Yukikaze");
+                        if (!planned.IsValid && samStarter)
+                            planned = First(fugetsu == 0 ? To("Jinpu") : default,
+                                fuka == 0 ? To("Shifu") : default, !sam.HasGetsu ? To("Jinpu") : default,
+                                !sam.HasKa ? To("Shifu") : default, !sam.HasSetsu ? To("Yukikaze") : default,
+                                To("Jinpu"), To("Shifu"), To("Yukikaze"));
+                    }
                     if (!planned.IsValid && !higanbanaPending &&
                         XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
-                            sen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
+                            snowOnly, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
                     {
                         var flower = To("Iaijutsu","Higanbana");
                         if (flower.Name == "Higanbana") planned = flower;
@@ -1557,6 +1587,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (!planned.IsValid && !holdOpeningOgi) planned = startOgi;
                     if (!planned.IsValid && meikyoActive)
                         planned = First(area ? SamAoeFinisher() : default, SamuraiSingleMeikyo());
+                    if (!planned.IsValid && prepareHiganbanaSen && !meikyoActive && !area)
+                    {
+                        if (samStarter) planned = To("Yukikaze");
+                        else if (!samComboInProgress) planned = To(firstName, "Gyofu");
+                    }
                     if (!planned.IsValid && area && Known("Fuga"))
                         planned = Prev("Fuga","Fuko") && (Known("Mangetsu") || Known("Oka"))
                             ? SamAoeFinisher()
@@ -1584,15 +1619,12 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 else
                 {
-                    bool comboFinisherNext = area && Known("Fuga")
-                        ? Prev("Fuga","Fuko") && (Enabled("Mangetsu") || Enabled("Oka"))
-                        : Prev("Jinpu") && Enabled("Gekko") || Prev("Shifu") && Enabled("Kasha");
                     var previewPosition = Plugin.WantsPositionalForecast(job);
                     var blockedPosition = false;
                     var samNext = previewPosition || Plugin.UseTrueNorthForPositionals
                         ? SelectSamuraiGcd(preview: true, out blockedPosition) : default;
                     if (previewPosition) PreviewPosition(samNext, blocked: blockedPosition);
-                    var zanshin = sam.Kenki >= 50 ? Target("Zanshin") : default;
+                    var zanshin = zanshinAfterOpenerGcds && sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
                     var no120 = samuraiHoldBurst;
@@ -1613,8 +1645,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         sam.Kenki <= 50 || freeKenkiSpace.IsValid);
                     var prepareIkishoten = holdShoha && ikishotenNative.IsValid ? freeKenkiSpace : default;
                     var dumpKenki = samQuick.Has(XaiverSamuraiQuickOption.SpendResources) && sam.Kenki >= 85;
-                    var meikyo = XaiverMeleeLivePolicy.CanUseSamuraiMeikyo(meikyoActive, comboFinisherNext)
-                        ? Around("Meikyo Shisui") : default;
+                    var meikyo = canUseMeikyo && !prepareHiganbanaSen ? Around("Meikyo Shisui") : default;
                     if (openingTendo && samuraiOpeningMeikyoObserved && samuraiOpeningTendoPairs == 0)
                         meikyo = default;
                     var openerMeikyo = openingTendo && !pendingRepeat &&
@@ -1622,7 +1653,6 @@ internal sealed class MeleeAutoRotation : IRotation
                          samuraiOpeningTendoPairs == 1 && lastWeaponskill == "Tendo Kaeshi Setsugekka")
                         ? meikyo : default;
                     action = First(openerMeikyo, zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin,
-                        prepareHiganbanaSen ? meikyo : default,
                         prepareIkishoten, dumpKenki ? kenkiFiller : default, ikishoten,
                         holdShoha ? default : Target("Shoha"),
                         meikyo,
@@ -2293,6 +2323,8 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             if (job == 34 && !Plugin.IsTeachingProbe)
             {
+                if (gcd && !nativeWeave && samuraiOpenedAt >= 0)
+                    samuraiOpeningGcds.Submit(sequenceBeforeSubmission, m->LastUsedActionSequence, now);
                 samuraiOpening.Submit(action.Name, gcd, sequenceBeforeSubmission, m->LastUsedActionSequence, now);
                 if (action.Name == "Meikyo Shisui") samuraiOpeningMeikyoObserved = true;
                 if (action.Name == "Tendo Kaeshi Setsugekka") ++samuraiOpeningTendoPairs;

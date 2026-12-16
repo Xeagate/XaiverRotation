@@ -58,6 +58,46 @@ public static class XaiverSamuraiQuickPolicy
         if (!setsu) yield return "Yukikaze";
     }
 
+    public static bool NativeComboInProgress(float seconds, bool hasContinuation) =>
+        hasContinuation && float.IsFinite(seconds) && seconds is > 0 and <= 30;
+
+    public static bool BasicComboNeedsCurrentGcd(float seconds, float gcd, bool hasContinuation) =>
+        NativeComboInProgress(seconds, hasContinuation) && float.IsFinite(gcd) &&
+        gcd > 0 && seconds <= gcd + .2f;
+
+    // Only count changed native sequences that the client subsequently handles.
+    public sealed class OpeningGcdGate
+    {
+        private int confirmed, pendingSequence;
+        private long pendingAt = -1;
+        public bool Allows(bool observedOpener) => !observedOpener || confirmed >= 2;
+        public void Reset()
+        {
+            confirmed = pendingSequence = 0;
+            pendingAt = -1;
+        }
+
+        public void Observe(int handledSequence, long now)
+        {
+            if (pendingAt < 0) return;
+            if (handledSequence == pendingSequence)
+            {
+                confirmed = Math.Min(2, confirmed + 1);
+                pendingAt = -1;
+            }
+            else if (now - pendingAt > 700) pendingAt = -1;
+        }
+
+        public void Submit(int before, int after, long now)
+        {
+            if (confirmed < 2 && before != after)
+            {
+                pendingSequence = after;
+                pendingAt = now;
+            }
+        }
+    }
+
     public static bool InTendoOpener(int level, bool area, long encounterStart, long now, bool actionsEnabled) =>
         level >= 100 && !area && actionsEnabled && encounterStart >= 0 &&
         now - encounterStart is >= 0 and <= 36_000;
@@ -126,9 +166,11 @@ public static class XaiverSamuraiQuickPolicy
         return gcd + HiganbanaCastSeconds + .35f;
     }
 
-    public static bool CanRefreshHiganbana(bool repeatPending, bool nativeComboExpiring, int sen, bool area,
+    public static bool HasOnlySnowSen(bool setsu, bool getsu, bool ka) => setsu && !getsu && !ka;
+
+    public static bool CanRefreshHiganbana(bool repeatPending, bool nativeComboExpiring, bool snowOnly, bool area,
         float dot, float? fugetsu, float? fuka, float gcdSeconds) =>
-        !repeatPending && !nativeComboExpiring && sen == 1 && !area &&
+        !repeatPending && !nativeComboExpiring && snowOnly && !area &&
         dot >= 0 && dot <= HiganbanaRefreshWindow(gcdSeconds) &&
         (fugetsu is null or > 2f) && (fuka is null or > 2f);
 

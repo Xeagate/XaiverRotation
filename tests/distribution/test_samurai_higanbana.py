@@ -9,7 +9,11 @@ class SamuraiHiganbana(unittest.TestCase):
     def test_live_refresh_reads_own_target_dot_and_reserves_one_sen(self):
         self.assertIn("Remaining(1228, true)", SAM)
         self.assertIn("samuraiHiganbanaTarget == enemy", SAM)
-        self.assertIn("prepareHiganbanaSen ? meikyo : default", SAM)
+        self.assertIn("canUseMeikyo && !prepareHiganbanaSen", SAM)
+        self.assertIn("HasOnlySnowSen(sam.HasSetsu, sam.HasGetsu, sam.HasKa)", SAM)
+        self.assertIn('openingStep.Action != "Higanbana" || snowOnly', SAM)
+        self.assertIn("snowOnly, area, higanbanaLeft", SAM)
+        self.assertIn('if (samStarter) planned = To("Yukikaze")', SAM)
         self.assertIn("XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,", SAM)
         self.assertIn('if (flower.Name == "Higanbana") planned = flower;', SAM)
 
@@ -41,6 +45,22 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertIn("m->LastHandledActionSequence, now, OpenerStepEnabled", SAM)
         self.assertIn("openerCandidate.Name == openingStep.Action", SAM)
         self.assertIn("samuraiOpening.Submit(action.Name, gcd, sequenceBeforeSubmission, m->LastUsedActionSequence, now)", SOURCE)
+
+    def test_basic_combo_blocks_meikyo_and_wins_last_gcd_over_new_burst(self):
+        self.assertIn('var samStarter = Prev("Hakaze", "Gyofu");', SAM)
+        self.assertIn('CanUseSamuraiMeikyo(meikyoActive, samComboInProgress)', SAM)
+        self.assertIn('openingStep.Action != "Meikyo Shisui" || canUseMeikyo', SAM)
+        self.assertIn('var meikyo = canUseMeikyo && !prepareHiganbanaSen ?', SAM)
+        self.assertLess(SAM.index('if (!planned.IsValid && comboExpiring)'), SAM.index('var startOgi ='))
+        priority = SAM.split('if (!planned.IsValid && comboExpiring)', 1)[1].split('CanRefreshHiganbana', 1)[0]
+        self.assertLess(priority.index('!sam.HasKa ? To("Shifu")'), priority.index('!sam.HasSetsu ? To("Yukikaze")'))
+
+    def test_zanshin_waits_for_observed_gcds_in_fixed_and_fallback_openers(self):
+        self.assertIn('openingStep.Action != "Zanshin" || zanshinAfterOpenerGcds', SAM)
+        self.assertIn('var zanshin = zanshinAfterOpenerGcds &&', SAM)
+        self.assertIn('samuraiOpeningGcds.Observe(m->LastHandledActionSequence, now)', SAM)
+        self.assertIn('if (gcd && !nativeWeave && samuraiOpenedAt >= 0)', SOURCE)
+        self.assertIn('samuraiOpeningGcds.Submit(sequenceBeforeSubmission, m->LastUsedActionSequence, now)', SOURCE)
 
     def test_snow_moon_flower_teaching_preserves_the_exact_native_form(self):
         finisher = SAM.split('var iaijutsu = Resolve(m, "Iaijutsu",', 1)[1].split("planned = startOgi;", 1)[0]
