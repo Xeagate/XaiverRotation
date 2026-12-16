@@ -7,7 +7,7 @@ namespace Xaiver.Dalamud;
 // Screen-pixel geometry, independent of the theme's inset rims and ornaments.
 internal static class XaiverFloatingRunLight
 {
-    internal const int Samples = 33;
+    internal const int Samples = 43;
     internal const uint Green = 0xFF74EE64u; // ABGR
     internal const uint Red = 0xFF4749FFu;
     internal const uint Gray = 0x9DB1B1B1u;
@@ -65,7 +65,7 @@ internal static class XaiverFloatingRunLight
             !float.IsFinite(scale) || scale <= 0 || !double.IsFinite(seconds) ||
             size.X < 36 * scale || size.Y < 23 * scale) return 0;
 
-        var stroke = mode != XaiverFloatingMode.Off ? Math.Max(1.5f, 1.9f * scale) : Math.Max(1f, 1.35f * scale);
+        var stroke = Math.Max(1.7f, 2.2f * scale);
         var inset = stroke * .5f + .25f;
         var radius = Math.Min(25 * scale, size.Y * .45f + 2 * scale);
         radius = Math.Min(radius, Math.Min(size.X, size.Y) * .5f) - inset;
@@ -77,7 +77,7 @@ internal static class XaiverFloatingRunLight
         var half = flat.X + flat.Y + 2 * arc;
         var period = Period(mode);
         var head = (float)((seconds % period) / period) * (2 * half);
-        var length = Math.Min(half * .28f, 116 * scale);
+        var length = Math.Min(half * .35f, 146 * scale);
 
         for (var i = 0; i < points.Length; i++)
         {
