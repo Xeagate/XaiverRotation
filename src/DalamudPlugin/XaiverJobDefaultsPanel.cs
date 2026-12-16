@@ -235,7 +235,21 @@ internal sealed class XaiverJobDefaultsPanel
             if (chosen) ImGui.PushStyleColor(ImGuiCol.Button, 0xff654787u);
             try
             {
-                if (ImGui.Button($"{job.Code}\n限定##Job", new Vector2(tile, height))) limitedPreviewJob = job.Row;
+                var icon = Plugin.Textures.TryGetFromGameIcon(new GameIconLookup(62100 + job.Row), out var tex) &&
+                    tex.TryGetWrap(out var wrap, out _) ? wrap : null;
+                var label = icon is null ? $"{job.Code}\n限定##Job" : "##Job";
+                if (ImGui.Button(label, new Vector2(tile, height))) limitedPreviewJob = job.Row;
+                if (icon is not null)
+                {
+                    // Render icon and labels without creating another hover/click target.
+                    var from = ImGui.GetItemRectMin() + new Vector2(5, 8);
+                    var draw = ImGui.GetWindowDrawList();
+                    draw.AddImage(icon.Handle, from, from + new Vector2(22), Vector2.Zero, Vector2.One, 0xffffffffu);
+                    var text = ImGui.GetColorU32(ImGuiCol.Text);
+                    var textOrigin = ImGui.GetItemRectMin() + new Vector2(30, 3);
+                    draw.AddText(textOrigin, text, job.Code);
+                    draw.AddText(textOrigin + new Vector2(0, ImGui.GetTextLineHeight()), text, "限定");
+                }
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{job.Name}（限定職業，僅供查看）");
             }
             finally

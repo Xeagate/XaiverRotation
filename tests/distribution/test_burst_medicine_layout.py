@@ -35,6 +35,10 @@ class BurstMedicineLayoutTests(unittest.TestCase):
         self.assertIn('(36, "BLU", "青魔導士", "Caster")', picker)
         limited_tiles = picker.split("foreach (var job in LimitedJobs)", 1)[1].split("private void SetEnabled", 1)[0]
         self.assertIn("limitedPreviewJob = job.Row;", limited_tiles)
+        self.assertIn("new GameIconLookup(62100 + job.Row)", limited_tiles)
+        self.assertIn("draw.AddImage(icon.Handle", limited_tiles)
+        self.assertIn('text, "限定"', limited_tiles)
+        self.assertIn('icon is null ? $"{job.Code}\\n限定##Job"', limited_tiles)
         self.assertNotIn("RotationEnabledFor", limited_tiles)
         self.assertNotIn("SetEnabled", limited_tiles)
         limited_view = status.split("if (jobDefaults.IsLimitedJobPreview)", 1)[1].split("var job = jobDefaults.SelectedJob;", 1)[0]
