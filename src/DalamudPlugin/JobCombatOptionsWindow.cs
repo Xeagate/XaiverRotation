@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using Dalamud.Interface.Utility;
@@ -515,6 +516,11 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 "啟用時將 BossMod 的移動模式設為只走身位。走不到且真北可用時才補真北；右鍵開啟 AI 控制窗。");
         }
 
+        if (floatingOverlay && !describeOnly && XaiverBurstMedicineChoice.JobProfiles.Contains(row) &&
+            !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
+            Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,
+                "本職業尚未驗證自動用藥時機，不會自動用藥。"));
+
         void Add(string label, Action action) => buttons.Add((label, action));
         void Describe<T>(T flag, string label, Func<Configuration, T> readSaved, bool invert = false) where T : struct, Enum =>
             timelineOptions.Add(new(XaiverTimelineJobControls.FlagKey(flag), label, invert,
@@ -863,7 +869,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
         void ExplainButton()
         {
-            if (!pvp && row is 23 or 31 && label == "爆發藥" &&
+            if (!pvp && XaiverBurstMedicineChoice.JobProfiles.Contains(row) && label == "爆發藥" &&
                 ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) OpenBurstMedicineSettings?.Invoke();

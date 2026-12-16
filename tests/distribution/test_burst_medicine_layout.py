@@ -40,3 +40,14 @@ class BurstMedicineLayoutTests(unittest.TestCase):
         limited_view = status.split("if (jobDefaults.IsLimitedJobPreview)", 1)[1].split("var job = jobDefaults.SelectedJob;", 1)[0]
         self.assertIn("return;", limited_view)
         self.assertNotIn("DrawPreset(", limited_view)
+
+class AllJobMedicineOverlayTests(unittest.TestCase):
+    def test_unverified_jobs_get_navigation_only_without_timeline_descriptor_or_toggle(self):
+        overlay = (PLUGIN / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        preview = overlay.split("if (floatingOverlay && !describeOnly && XaiverBurstMedicineChoice.JobProfiles.Contains(row)", 1)[1]
+        preview = preview.split("void Add(string label, Action action)", 1)[0]
+        self.assertIn("!XaiverBurstMedicineChoice.HasAutomaticTiming(row)", preview)
+        self.assertIn('"BurstMedicinePreview", "爆發藥", false, false,', preview)
+        self.assertIn("尚未驗證自動用藥時機，不會自動用藥", preview)
+        self.assertNotIn("timelineOptions", preview)
+        self.assertIn('!pvp && XaiverBurstMedicineChoice.JobProfiles.Contains(row) && label == "爆發藥"', overlay)
