@@ -12,17 +12,19 @@ internal static class XaiverMachinistMedicine
     {
         var config = Plugin.GetBurstMedicineConfiguration();
         if (config is null) yield break;
-        var enabled = job switch
+        var enabled = IsOverlayEnabled(job, config);
+        var sheet = Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English);
+        var selected = XaiverBurstMedicineChoice.ResolveAutomatic(job, config.BurstMedicineChoices, enabled,
+            row => sheet.TryGetRow(row, out var item) ? item.Name.ToString() : null);
+        if (selected is { } row) yield return row;
+    }
+
+    internal static bool IsOverlayEnabled(uint job, Configuration config) => job switch
         {
             31 => (config.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0,
             23 => (config.BardQuickOptions & XaiverBardQuickOption.BurstMedicine) != 0,
             _ => false,
         };
-        var sheet = Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English);
-        var selected = XaiverBurstMedicineChoice.Resolve(job, config.BurstMedicineChoices, enabled,
-            row => sheet.TryGetRow(row, out var item) ? item.Name.ToString() : null);
-        if (selected is { } row) yield return row;
-    }
 
     internal static Dictionary<XaiverPotionStat, List<(uint Row, string Name)>> Options()
     {

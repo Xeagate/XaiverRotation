@@ -27,6 +27,12 @@ public static class XaiverBurstMedicineChoice
         return match.Success && Enum.TryParse<XaiverPotionStat>(match.Groups[2].Value, out var stat) ? stat : null;
     }
 
+    public static bool HasAutomaticTiming(uint job) => job is 23 or 31;
+
+    public static uint? ResolveAutomatic(uint job, IReadOnlyDictionary<XaiverPotionStat, uint>? selections,
+        bool enabled, Func<uint, string?> itemName) =>
+        HasAutomaticTiming(job) ? Resolve(job, selections, enabled, itemName) : null;
+
     public static uint? Resolve(uint job, IReadOnlyDictionary<XaiverPotionStat, uint>? selections,
         bool enabled, Func<uint, string?> itemName) =>
         enabled && JobStat(job) is { } stat && selections is not null &&

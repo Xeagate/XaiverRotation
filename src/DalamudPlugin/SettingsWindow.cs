@@ -242,7 +242,18 @@ internal sealed class SettingsWindow : Window
             focusBurstMedicine = false;
         }
         ImGui.TextWrapped("各主屬性可指定一瓶。只有戰技懸浮窗勾選爆發藥，且到達職業既有的爆發時機，才使用選定的藥；未選或缺貨不會改喝別瓶。");
-        ImGui.TextWrapped("目前自動時機支援吟遊詩人與機工士。");
+        ImGui.TextWrapped("目前自動時機只支援吟遊詩人與機工士。其他職業可先儲存對應屬性藥品，但不會自動用藥。");
+        var currentJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        if (currentJob == 0)
+            ImGui.TextWrapped("目前職業：未登入或無法取得。");
+        else if (!XaiverBurstMedicineChoice.HasAutomaticTiming(currentJob))
+            ImGui.TextWrapped("目前職業：未接自動用藥時機，不會自動用藥。");
+        else
+        {
+            var enabled = XaiverMachinistMedicine.IsOverlayEnabled(currentJob, configuration);
+            ImGui.TextWrapped(enabled ? "戰技懸浮窗：爆發藥已勾選。" : "戰技懸浮窗：爆發藥未勾選，不會自動用藥。");
+            ImGui.TextWrapped(XaiverMachinistMedicine.Describe(currentJob));
+        }
         medicineOptions ??= XaiverMachinistMedicine.Options();
         configuration.BurstMedicineChoices ??= new();
         DrawSlot(XaiverPotionStat.Strength, "力量");
