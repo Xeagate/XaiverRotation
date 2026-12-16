@@ -181,26 +181,28 @@ internal sealed class FloatingControlWindow : Window
         var enabled = rotation.IsEnabled;
         var mode = enabled ? rotation.SelectedMode : XaiverFloatingMode.Off;
         var time = ImGui.GetTime();
-        Span<Vector2> edge = stackalloc Vector2[XaiverFloatingRunLight.Samples];
-        var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, mode, time);
-        if (stroke <= 0) return;
-
-        // The runner shares the mode tint, but not the lamp's breathing opacity.
         var pulse = XaiverFloatingRunLight.Pulse(enabled, time);
         var (color, opacity) = XaiverFloatingRunLight.Lamp(mode, pulse);
-        // A separate dark keyline keeps the narrow stroke visible on gold and light themes.
-        for (var pass = 0; pass < 2; pass++)
+        if (mode != XaiverFloatingMode.Off)
         {
-            foreach (var point in edge) draw.PathLineTo(start + point);
-            if (pass == 0)
-                draw.PathStroke(mode switch
+            Span<Vector2> edge = stackalloc Vector2[XaiverFloatingRunLight.Samples];
+            var stroke = XaiverFloatingRunLight.Trace(edge, ImGui.GetWindowSize(), scale, mode, time);
+            if (stroke > 0)
+            {
+                // Three nested strokes yield a fading wake and a crisp bright leading edge.
+                // No whole-frame flash; the main mode tint remains readable on every theme.
+                var keyline = mode == XaiverFloatingMode.Manual ? 0xDC0B0B16u : 0xDC0B160Cu;
+                for (var i = 1; i < edge.Length; i++)
                 {
-                    XaiverFloatingMode.Manual => 0xDC0B0B16u,
-                    XaiverFloatingMode.Auto => 0xDC0B160Cu,
-                    _ => 0x600C0C0Cu,
-                }, ImDrawFlags.None, stroke + Math.Max(1, 1.6f * scale));
-            else
-                draw.PathStroke(color, ImDrawFlags.None, stroke);
+                    var (wake, core, head) = XaiverFloatingRunLight.Trail(i / (float)(edge.Length - 1));
+                    var a = start + edge[i - 1];
+                    var b = start + edge[i];
+                    draw.AddLine(a, b, WithOpacity(keyline, wake * .7f), stroke + 1.6f * scale);
+                    draw.AddLine(a, b, WithOpacity(color, wake), stroke * (.48f + .52f * core));
+                    if (head > 0)
+                        draw.AddLine(a, b, WithOpacity(0xFFFFFFFFu, head), Math.Max(.7f, .65f * scale));
+                }
+            }
         }
 
         if (titleLamp is not { } lamp) return;
