@@ -31,10 +31,11 @@ internal sealed partial class StatusWindow : Window
     private const int ShortcutsPage = 5;
     private const int GameStatusPage = 6;
     private const int QueuePage = 7;
+    private const int PluginOptionsPage = 8;
     private static readonly int[] SidebarOrder =
     [
         OverviewPage, JobWorkspacePage, ActionsPage, QueuePage,
-        GameStatusPage, ShortcutsPage, DiagnosticsPage, AppearancePage,
+        GameStatusPage, ShortcutsPage, DiagnosticsPage, AppearancePage, PluginOptionsPage,
     ];
     private const string SolverTab = "職業循環求解器";
     private const string AbilityWeaveLabel = "能力技（插技／oGCD）";
@@ -48,7 +49,7 @@ internal sealed partial class StatusWindow : Window
     private bool roleGcd = true, roleWeave = true, roleReady = true, roleNeedsHealing = true;
     private int roleResource = -1;
 
-    internal System.Action? ToggleSettings { get; set; }
+    internal System.Action? DrawPluginOptions { get; set; }
     internal System.Action? ToggleTimeline { get; set; }
     internal System.Action? ToggleBossModAi { get; set; }
     internal System.Action? OpenUpdateNotes { get; set; }
@@ -69,6 +70,7 @@ internal sealed partial class StatusWindow : Window
         ("快捷指令", "熱鍵 快捷鍵 快捷列巨集 巨集 複製 手動 自動 manual auto toggle 職業 時間軸 懸浮窗 120爆發 burst"),
         ("遊戲狀態", "角色 區域 卡片 小隊 目標 血量"),
         ("技能佇列", "隊列 排隊 插技 判定鏈 執行窗口 巨集 GCD 動畫鎖"),
+        ("插件設定", "常用 系統 自動與目標 視窗與面板 宏巨集 復活 團滅 冷卻 DTR HUD auto options settings"),
     ];
     private bool copiedShortcut;
     private readonly XaiverCombatRecordPanel combatRecord;
@@ -135,7 +137,6 @@ internal sealed partial class StatusWindow : Window
                     if (MatchesPage(i)) Nav(i, NavLabel(i));
                 if (!string.IsNullOrWhiteSpace(filter) && !SidebarOrder.Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");
-                if (ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();
                 ImGui.Separator();
                 if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
                 if (ImGui.Button("BossModReborn##XaiverBossModLauncher", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
@@ -155,6 +156,7 @@ internal sealed partial class StatusWindow : Window
                     case JobWorkspacePage: DrawJobWorkspace(); break;
                     case ActionsPage: DrawActions(); break;
                     case AppearancePage: DrawAppearanceSettings?.Invoke(); break;
+                    case PluginOptionsPage: DrawPluginOptions?.Invoke(); break;
                     case DiagnosticsPage: DrawDiagnostics(); break;
                     case ShortcutsPage: DrawShortcuts(); break;
                     case GameStatusPage: gameStatus.Draw(); break;
@@ -410,6 +412,17 @@ internal sealed partial class StatusWindow : Window
                     Dot(i == 1 ? 4 : -3 + i, y, 2.35f);
                 }
                 break;
+            case PluginOptionsPage: // Gear; draw at the same scale and ink as the other sidebar icons.
+                draw.AddCircle(center, 6.2f * unit, ink, 20, stroke);
+                draw.AddCircle(center, 2.3f * unit, ink, 14, stroke);
+                for (var i = 0; i < 8; ++i)
+                {
+                    var angle = i * MathF.Tau / 8;
+                    var x = MathF.Cos(angle);
+                    var y = MathF.Sin(angle);
+                    Line(x * 6.1f, y * 6.1f, x * 9, y * 9);
+                }
+                break;
             case DiagnosticsPage: // Inspection list.
                 for (var y = -6; y <= 6; y += 6)
                 {
@@ -631,6 +644,14 @@ internal sealed partial class StatusWindow : Window
             }
         }
 
+    }
+
+    internal void OpenPluginOptions()
+    {
+        filter = "";
+        Navigate(PluginOptionsPage);
+        IsOpen = true;
+        BringToFront();
     }
 
     internal void OpenJobs()

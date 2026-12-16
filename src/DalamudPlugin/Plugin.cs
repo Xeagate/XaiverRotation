@@ -513,7 +513,7 @@ public sealed class Plugin : IDalamudPlugin
         var jobOpeners = new XaiverJobOpenerWorkspace(Configuration);
         statusWindow = new StatusWindow(Configuration, autoRotation, appearance, jobOpeners,
             new XaiverCombatRecordPanel(Timeline, Configuration, autoRotation));
-        settingsWindow = new SettingsWindow(Configuration, appearance, autoRotation);
+        settingsWindow = new SettingsWindow(Configuration, autoRotation);
         updateNotesWindow = new UpdateNotesWindow(Configuration, firstInstall: savedConfiguration is null);
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
@@ -523,7 +523,7 @@ public sealed class Plugin : IDalamudPlugin
         statusWindow.ToggleBossModAi = bossModAiWindow.ToggleDisplay;
         statusWindow.OpenUpdateNotes = () => updateNotesWindow.IsOpen = true;
         floatingControl = new FloatingControlWindow(Configuration, autoRotation, appearance, StartRotation,
-            () => settingsWindow.IsOpen = true, () => SetFloating(false));
+            OpenSettingsUi, () => SetFloating(false));
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
         statusWindow.DrawBurstMedicineSettings = settingsWindow.DrawBurstMedicineSettings;
@@ -537,7 +537,7 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow.ChangeTrainingMode = SetTrainingMode;
         settingsWindow.DrawManualMacroQueue = DrawManualMacroQueue;
         statusWindow.DrawManualMacroQueue = DrawManualMacroQueue;
-        statusWindow.ToggleSettings = ToggleSettingsUi;
+        statusWindow.DrawPluginOptions = settingsWindow.DrawPluginOptions;
         statusWindow.DrawAppearanceSettings = settingsWindow.DrawDisplay;
         statusWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.ToggleHud = () => actionHud.Toggle();
@@ -554,7 +554,6 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(jobCombatOptionsWindow);
         windowSystem.AddWindow(controlWindow);
         windowSystem.AddWindow(statusWindow);
-        windowSystem.AddWindow(settingsWindow);
         windowSystem.AddWindow(updateNotesWindow);
 
         var command = new CommandInfo(OnCommand)
@@ -568,7 +567,7 @@ public sealed class Plugin : IDalamudPlugin
 
         PluginInterface.UiBuilder.Draw += DrawWindows;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
-        PluginInterface.UiBuilder.OpenConfigUi += ToggleSettingsUi;
+        PluginInterface.UiBuilder.OpenConfigUi += OpenSettingsUi;
         // Queue the signal for the same framework thread that owns executor state.
         dutyWipeHandler = _ => System.Threading.Interlocked.Exchange(ref dutyWipePending, 1);
         DutyState.DutyWiped += dutyWipeHandler;
@@ -612,7 +611,7 @@ public sealed class Plugin : IDalamudPlugin
         TimelinePlayback.ResetForNewSession();
         PluginInterface.UiBuilder.Draw -= DrawWindows;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
-        PluginInterface.UiBuilder.OpenConfigUi -= ToggleSettingsUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= OpenSettingsUi;
         if (commandRegistration.ReleaseIfOwned(CommandManager.Commands.TryGetValue(CommandName, out var current)
             ? current.Handler : null))
             CommandManager.RemoveHandler(CommandName);
@@ -733,7 +732,7 @@ public sealed class Plugin : IDalamudPlugin
         DrawTeachingHotbars();
         if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
             updateNotesWindow.ShowUnread();
-        if (!bossModAiWindow.IsOpen && !updateNotesWindow.IsOpen && !statusWindow.IsOpen && !settingsWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
+        if (!bossModAiWindow.IsOpen && !updateNotesWindow.IsOpen && !statusWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
             return;
 
         RefreshUiFont();
@@ -746,7 +745,6 @@ public sealed class Plugin : IDalamudPlugin
         var native = UsesNativeGlass;
         var metallic = look.IsMetallic;
         SetBackground(statusWindow);
-        SetBackground(settingsWindow);
         SetBackground(controlWindow);
         SetBackground(actionHud);
         SetBackground(actionTimeline);
@@ -1330,7 +1328,7 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "options":
             case "settings":
-                settingsWindow.IsOpen = true;
+                OpenSettingsUi();
                 break;
             case "hotkeys":
                 statusWindow.OpenShortcuts();
@@ -1529,7 +1527,7 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private bool RotationControlsVisible =>
-        statusWindow.IsOpen || settingsWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen;
+        statusWindow.IsOpen || controlWindow.IsOpen || floatingControl.IsOpen;
 
     private void RestoreFloatingWindowsForJob()
     {
@@ -1589,7 +1587,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void ToggleMainUi() => statusWindow.Toggle();
 
-    private void ToggleSettingsUi() => settingsWindow.Toggle();
+    private void OpenSettingsUi() => statusWindow.OpenPluginOptions();
 
     private void ToggleTimelineUi() => actionTimeline.Toggle();
 }

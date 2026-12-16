@@ -200,26 +200,37 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("var iconCenter = new Vector2(left + SidebarInset()", row)
         self.assertIn("Pages[index].Name.Contains(term, StringComparison.OrdinalIgnoreCase)", menu)
         self.assertIn("DrawJobProfileIcon(draw, iconCenter", row)
-        setting = menu.index('ImGui.Button("插件設定", new Vector2(-1, 0))')
-        self.assertGreater(menu.index("DrawSidebarFooter();", setting), setting)
+        navigation = menu.index("if (MatchesPage(i)) Nav(i, NavLabel(i));")
+        self.assertGreater(menu.index("DrawSidebarFooter();", navigation), navigation)
 
-    def test_sidebar_keeps_only_settings_entry_not_the_old_options_page_or_window_buttons(self):
+    def test_sidebar_does_not_duplicate_embedded_settings_with_window_buttons(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         nav = menu.split("var showNavigation", 1)[1].split("DrawSidebarFooter();", 1)[0]
         for moved in ("小型控制", "懸浮窗", "戰技懸浮窗", "技能 HUD"):
             self.assertNotIn(f'ImGui.Button("{moved}', nav)
-        self.assertEqual(nav.count('ImGui.Button("插件設定"'), 1)
+        self.assertNotIn('ImGui.Button("插件設定"', nav)
         self.assertNotIn("插件選項", menu)
-        self.assertNotIn("PluginOptionsPage", menu)
-        self.assertNotIn("DrawPluginOptions", menu)
 
-    def test_sidebar_settings_button_toggles_existing_window(self):
+    def test_plugin_settings_is_embedded_and_keeps_every_entry_point(self):
         menu = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
-        self.assertIn('ImGui.Button("插件設定", new Vector2(-1, 0))) ToggleSettings?.Invoke();', menu)
-        self.assertIn('statusWindow.ToggleSettings = ToggleSettingsUi;', plugin)
-        self.assertIn('private void ToggleSettingsUi() => settingsWindow.Toggle();', plugin)
-        self.assertIn('statusWindow.DrawAppearanceSettings = settingsWindow.DrawDisplay;', plugin)
+        settings = (ROOT / "SettingsWindow.cs").read_text(encoding="utf-8")
+        self.assertIn("DiagnosticsPage, AppearancePage, PluginOptionsPage,", menu)
+        pages = menu.split("[] Pages =", 1)[1].split("private bool copiedShortcut", 1)[0]
+        self.assertEqual(pages.count('("插件設定",'), 1)
+        self.assertIn("case PluginOptionsPage: // Gear", menu)
+        self.assertIn("case PluginOptionsPage: DrawPluginOptions?.Invoke(); break;", menu)
+        self.assertIn("statusWindow.DrawPluginOptions = settingsWindow.DrawPluginOptions;", plugin)
+        self.assertIn("private void OpenSettingsUi() => statusWindow.OpenPluginOptions();", plugin)
+        self.assertIn("PluginInterface.UiBuilder.OpenConfigUi += OpenSettingsUi;", plugin)
+        self.assertIn('case "options":\n            case "settings":\n                OpenSettingsUi();', plugin)
+        self.assertIn("OpenSettingsUi, () => SetFloating(false)", plugin)
+        self.assertIn('Navigate(PluginOptionsPage);\n        IsOpen = true;', menu)
+        self.assertNotIn("windowSystem.AddWindow(settingsWindow)", plugin)
+        self.assertNotIn("SettingsWindow : Window", settings)
+        self.assertIn("statusWindow.DrawAppearanceSettings = settingsWindow.DrawDisplay;", plugin)
+        for section in ("DrawGeneral", "DrawSystem", "DrawCombatOptions", "DrawQuickPanelSettings"):
+            self.assertIn(", " + section + ");", settings)
 
 
     def test_sidebar_uses_distinct_profession_skill_and_diagnostic_labels(self):
@@ -268,7 +279,7 @@ class JobCombatWindow(unittest.TestCase):
         order = menu.split("int[] SidebarOrder =", 1)[1].split("];", 1)[0]
         self.assertEqual([part.strip().lstrip("[").strip() for part in order.split(",") if part.strip()], [
             "OverviewPage", "JobWorkspacePage", "ActionsPage", "QueuePage", "GameStatusPage",
-            "ShortcutsPage", "DiagnosticsPage", "AppearancePage",
+            "ShortcutsPage", "DiagnosticsPage", "AppearancePage", "PluginOptionsPage",
         ])
         self.assertEqual(menu.count("foreach (var i in SidebarOrder)"), 2)
 
