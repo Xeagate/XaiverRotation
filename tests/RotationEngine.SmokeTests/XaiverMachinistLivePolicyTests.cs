@@ -6,6 +6,28 @@ internal static class XaiverMachinistLivePolicyTests
 {
     public static void Run()
     {
+        foreach (var action in new uint[] { 2872, 16500, 25788, 36981 })
+        {
+            if (XaiverMachinistActionRows.WouldOverflowBattery(80, action, 0, 0) ||
+                !XaiverMachinistActionRows.WouldOverflowBattery(90, action, 0, 0) ||
+                !XaiverMachinistActionRows.WouldOverflowBattery(100, action, 0, 0) ||
+                XaiverMachinistActionRows.WouldOverflowBattery(0, action, 0, 0))
+                throw new Exception("A confirmed +20 producer must wait for room on the observed gauge; exactly 100 is legal.");
+        }
+        foreach (var pair in new (uint Action, uint Prev)[] { (2873, 2868), (2873, 7412), (7413, 7412) })
+        {
+            if (XaiverMachinistActionRows.WouldOverflowBattery(90, pair.Action, 10, pair.Prev) ||
+                !XaiverMachinistActionRows.WouldOverflowBattery(100, pair.Action, 10, pair.Prev) ||
+                XaiverMachinistActionRows.WouldOverflowBattery(100, pair.Action, 0, pair.Prev) ||
+                XaiverMachinistActionRows.WouldOverflowBattery(100, pair.Action, 10, 2866))
+                throw new Exception("Only an active, matching Clean Shot combo grants +10 Battery.");
+        }
+        foreach (var action in new uint[] { 16498, 36978, 17209, 16501, 2878, 36982 })
+        {
+            if (XaiverMachinistActionRows.WouldOverflowBattery(100, action, 0, 0))
+                throw new Exception("The Battery guard must not suppress Drill, Overheat, Queen, Wildfire or Full Metal.");
+        }
+
         // Same shape as the missed transition: 90 now; the refill reaches 100
         // only after the usual two-GCD cutoff, but still leaves a legal weave.
         var transition = new XaiverQueenSchedule();
