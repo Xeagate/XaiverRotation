@@ -23,6 +23,7 @@ internal sealed class SettingsWindow : Window
     private string optionSearch = "";
     private string? requestedTab;
     private bool focusBurstMedicine;
+    private uint burstMedicinePreviewJob;
 
     internal void OpenBurstMedicineSettings()
     {
@@ -260,6 +261,46 @@ internal sealed class SettingsWindow : Window
         DrawSlot(XaiverPotionStat.Dexterity, "靈巧");
         DrawSlot(XaiverPotionStat.Intelligence, "智力");
         DrawSlot(XaiverPotionStat.Mind, "意力");
+        ImGui.Spacing();
+        var previewJob = burstMedicinePreviewJob == 0 ? currentJob : burstMedicinePreviewJob;
+        if (ImGui.BeginCombo("職業預覽##BurstPotionJob", burstMedicinePreviewJob == 0
+            ? $"目前職業（{JobName(currentJob)}）" : JobName(previewJob)))
+        {
+            try
+            {
+                if (ImGui.Selectable("跟隨目前職業", burstMedicinePreviewJob == 0)) burstMedicinePreviewJob = 0;
+                foreach (var job in XaiverBurstMedicineChoice.JobProfiles)
+                    if (ImGui.Selectable($"{JobName(job)}##BurstPotionJob{job}", burstMedicinePreviewJob == job))
+                        burstMedicinePreviewJob = job;
+            }
+            finally { ImGui.EndCombo(); }
+        }
+        previewJob = burstMedicinePreviewJob == 0 ? currentJob : burstMedicinePreviewJob;
+        if (XaiverBurstMedicineChoice.JobStat(previewJob) is { } stat)
+        {
+            var label = stat switch
+            {
+                XaiverPotionStat.Strength => "力量",
+                XaiverPotionStat.Dexterity => "靈巧",
+                XaiverPotionStat.Intelligence => "智力",
+                _ => "意力",
+            };
+            ImGui.TextUnformatted($"{JobName(previewJob)}／主屬性：{label}");
+            ImGui.TextWrapped(XaiverMachinistMedicine.Describe(previewJob));
+            ImGui.TextWrapped(!XaiverBurstMedicineChoice.HasAutomaticTiming(previewJob)
+                ? "執行狀態：未接自動用藥時機，不會自動用藥。"
+                : XaiverMachinistMedicine.IsOverlayEnabled(previewJob, configuration)
+                    ? "執行狀態：已接既有爆發時機，懸浮窗已勾選；仍須有指定藥品且符合使用條件。"
+                    : "執行狀態：已接既有爆發時機，但懸浮窗未勾選。");
+        }
+        string JobName(uint row) => row switch
+        {
+            0 => "未登入",
+            36 => "青魔導士（特職）",
+            43 => "馴獸師（特職）",
+            _ => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>().TryGetRow(row, out var job)
+                ? job.Name.ToString() : $"職業 {row}",
+        };
 
         void DrawSlot(XaiverPotionStat stat, string label)
         {

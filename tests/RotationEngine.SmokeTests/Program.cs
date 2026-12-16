@@ -75,6 +75,21 @@ XaiverJobOptionsTests.Run();
             XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, true, AllSlots) is not null)
             throw new Exception($"A configured slot must not activate an unsupported job ({job}).");
     }
+    var profileGroups = new (XaiverPotionStat Stat, uint[] Jobs)[]
+    {
+        (XaiverPotionStat.Strength, [19, 21, 32, 37, 20, 22, 34, 39, 43]),
+        (XaiverPotionStat.Dexterity, [30, 41, 23, 31, 38]),
+        (XaiverPotionStat.Intelligence, [25, 27, 35, 42, 36]),
+        (XaiverPotionStat.Mind, [24, 28, 33, 40]),
+    };
+    var profiles = XaiverBurstMedicineChoice.JobProfiles;
+    if (profiles.Count != 23 || !profiles.ToHashSet().SetEquals(profileGroups.SelectMany(group => group.Jobs)))
+        throw new Exception("The settings must expose exactly 23 distinct job profiles including BLU/BST.");
+    foreach (var (stat, jobs) in profileGroups)
+        foreach (var job in jobs)
+            if (XaiverBurstMedicineChoice.JobStat(job) != stat ||
+                XaiverBurstMedicineChoice.Resolve(job, slots, true, AllSlots) != slots[stat])
+                throw new Exception($"Incorrect burst-medicine preview for profile {job}.");
     slots[XaiverPotionStat.Dexterity] = 1;
     if (XaiverBurstMedicineChoice.ResolveAutomatic(31, slots, true, AllSlots) is not null)
         throw new Exception("An incorrect Dexterity item must not fall back to a different slot.");

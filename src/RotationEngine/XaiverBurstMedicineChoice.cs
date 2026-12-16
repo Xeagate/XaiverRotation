@@ -27,6 +27,11 @@ public static class XaiverBurstMedicineChoice
         return match.Success && Enum.TryParse<XaiverPotionStat>(match.Groups[2].Value, out var stat) ? stat : null;
     }
 
+    private static readonly IReadOnlyList<uint> Profiles = Array.AsReadOnly<uint>(
+        [19, 21, 32, 37, 24, 28, 33, 40, 20, 22, 30, 34, 39, 41, 23, 31, 38, 25, 27, 35, 42, 36, 43]);
+
+    public static IReadOnlyList<uint> JobProfiles => Profiles;
+
     public static bool HasAutomaticTiming(uint job) => job is 23 or 31;
 
     public static uint? ResolveAutomatic(uint job, IReadOnlyDictionary<XaiverPotionStat, uint>? selections,
