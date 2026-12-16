@@ -17,7 +17,8 @@ public sealed class XaiverSamuraiOpeningSequence
         new("Hissatsu: Senei", "Hissatsu: Senei", true),
         new("Tsubame-gaeshi", "Tendo Kaeshi Setsugekka", false),
         new("Meikyo Shisui", "Meikyo Shisui", true, true),
-        new("Gekko", "Gekko", false, Meikyo: true),
+        // This slot sets up Higanbana specifically: it must be the Snow Sen.
+        new("Yukikaze", "Yukikaze", false, Meikyo: true),
         new("Zanshin", "Zanshin", true),
         new("Iaijutsu", "Higanbana", false),
         new("Ogi Namikiri", "Ogi Namikiri", false),

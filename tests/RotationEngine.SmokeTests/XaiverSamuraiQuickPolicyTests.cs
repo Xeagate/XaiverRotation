@@ -77,6 +77,32 @@ internal static class XaiverSamuraiQuickPolicyTests
             Hold(baseline, true, false, 120, true))
             throw new Exception("Shoha reserves only the bounded measured Ikishoten window, including native ready.");
 
+        if (!XaiverSamuraiQuickPolicy.NativeComboInProgress(29f, true) ||
+            XaiverSamuraiQuickPolicy.NativeComboInProgress(0f, true) ||
+            XaiverSamuraiQuickPolicy.NativeComboInProgress(60f, true) ||
+            XaiverSamuraiQuickPolicy.NativeComboInProgress(5f, false) ||
+            !XaiverSamuraiQuickPolicy.BasicComboNeedsCurrentGcd(2.3f, 2.4f, true) ||
+            XaiverSamuraiQuickPolicy.BasicComboNeedsCurrentGcd(3f, 2.4f, true))
+            throw new Exception("Samurai must use the live basic combo deadline and not a 60-second clock.");
+
+        var openerGcds = new XaiverSamuraiQuickPolicy.OpeningGcdGate();
+        openerGcds.Reset();
+        if (openerGcds.Allows(true) || !openerGcds.Allows(false))
+            throw new Exception("Zanshin gating applies to a known pull, not a mid-fight resume.");
+        openerGcds.Submit(8, 8, 20);
+        openerGcds.Observe(8, 30);
+        openerGcds.Submit(8, 9, 40);
+        openerGcds.Observe(8, 50);
+        if (openerGcds.Allows(true)) throw new Exception("Rejected and unresolved presses do not count.");
+        openerGcds.Observe(9, 60);
+        openerGcds.Observe(9, 70);
+        if (openerGcds.Allows(true)) throw new Exception("One handled GCD may not count twice.");
+        openerGcds.Submit(9, 10, 80);
+        openerGcds.Observe(10, 90);
+        if (!openerGcds.Allows(true)) throw new Exception("Zanshin is available after the second handled GCD.");
+        openerGcds.Reset();
+        if (openerGcds.Allows(true)) throw new Exception("A fresh pull must not inherit old GCDs.");
+
         if (!XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(100, true, false, false) ||
             XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(49, true, false, false) ||
             XaiverSamuraiQuickPolicy.MaySuggestMeikyoOpener(100, false, false, false) ||
@@ -95,11 +121,19 @@ internal static class XaiverSamuraiQuickPolicyTests
             !Order(100, false, false, false, 25, 25, XaiverEnemyArc.Flank).SequenceEqual(["Kasha", "Gekko", "Yukikaze"]))
             throw new Exception("Meikyo follow-up ordering must prioritize missing buffs without wasting existing Sen.");
 
-        if (!XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, 1, false, 4.1f, 20, 20, 2.5f) ||
-            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, 1, false, 4.3f, 20, 20, 2.5f) ||
-            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(true, false, 1, false, 0, 20, 20, 2.5f) ||
-            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, true, 1, false, 0, 20, 20, 2.5f) ||
-            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, 2, false, 0, 20, 20, 2.5f) ||
+        for (var mask = 0; mask < 8; ++mask)
+        {
+            var snowOnly = XaiverSamuraiQuickPolicy.HasOnlySnowSen(
+                (mask & 4) != 0, (mask & 1) != 0, (mask & 2) != 0);
+            if (snowOnly != (mask == 4) ||
+                XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, snowOnly, false, 0, 20, 20, 2.5f) != (mask == 4))
+                throw new Exception("Higanbana consumes Snow alone, not the Moon or Flower Sen.");
+        }
+        if (!XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, true, false, 4.1f, 20, 20, 2.5f) ||
+            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, true, false, 4.3f, 20, 20, 2.5f) ||
+            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(true, false, true, false, 0, 20, 20, 2.5f) ||
+            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, true, true, false, 0, 20, 20, 2.5f) ||
+            XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, false, false, 0, 20, 20, 2.5f) ||
             !XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(false, false, true, 0, 8, 2.5f) ||
             XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(true, false, true, 0, 8, 2.5f) ||
             XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(false, false, false, 0, 8, 2.5f))
@@ -141,7 +175,7 @@ internal static class XaiverSamuraiQuickPolicyTests
             ("Meikyo Shisui", true), ("Gekko", false), ("Ikishoten", true),
             ("Kasha", false), ("Yukikaze", false), ("Tendo Setsugekka", false),
             ("Hissatsu: Senei", true), ("Tendo Kaeshi Setsugekka", false),
-            ("Meikyo Shisui", true), ("Gekko", false), ("Zanshin", true),
+            ("Meikyo Shisui", true), ("Yukikaze", false), ("Zanshin", true),
             ("Higanbana", false), ("Ogi Namikiri", false), ("Shoha", true),
             ("Kaeshi: Namikiri", false), ("Gekko", false), ("Hissatsu: Shinten", true),
             ("Kasha", false), ("Hissatsu: Gyoten", true), ("Gyofu", false),
@@ -244,7 +278,7 @@ internal static class XaiverSamuraiQuickPolicyTests
             "Hissatsu: Senei" or "Hissatsu: Shinten" => kenki >= 25,
             "Tendo Kaeshi Setsugekka" => step.Slot == "Tsubame-gaeshi" && repeat == "Tendo",
             "Zanshin" => zanshin && kenki >= 50,
-            "Higanbana" => step.Slot == "Iaijutsu" && (sen is 1 or 2 or 4) && repeat.Length == 0,
+            "Higanbana" => step.Slot == "Iaijutsu" && sen == 4 && repeat.Length == 0,
             "Ogi Namikiri" => DotApplied && ikishoten && !OgiRecast && repeat.Length == 0,
             "Shoha" => meditation == 3,
             "Kaeshi: Namikiri" => step.Slot == "Ogi Namikiri" && repeat == "Ogi",
