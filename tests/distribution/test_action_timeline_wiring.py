@@ -68,7 +68,9 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertNotIn("EditorWindow.Open()", timeline)
         editing_tab = timeline.index('editor.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None)')
         editor_tab = timeline.index('editor.BeginReadableEditorTab("Xaiver 時間軸編輯器"')
-        self.assertEqual(timeline[editing_tab:editor_tab].count("editor.BeginReadableEditorTab"), 1)
+        self.assertLess(editing_tab, editor_tab)
+        self.assertLess(timeline.index('editor.BeginReadableEditorTab("進階診斷"'), editor_tab)
+        self.assertIn("ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder", timeline[editing_tab:editor_tab])
         self.assertIn(': base("Xaiver時間軸###XaiverCombatTimeline")', timeline)
         self.assertNotIn("XaiverPtlEditor.Open", timeline)
         self.assertNotIn("Xaiver.Dalamud.Ptl.", project)
@@ -209,8 +211,8 @@ class ActionTimelineWiringTests(unittest.TestCase):
 
     def test_workspace_tabs_precede_toolbar_and_keep_name_status_and_actions(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
-        start = editor.index('ImGui.BeginTabBar("XaiverTimelineEditorWorkspaceCalibrationV2"')
-        self.assertIn("ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder", editor)
+        start = editor.index('ImGui.BeginTabBar("XaiverTimelineEditorWorkspaceCalibrationV3"')
+        self.assertNotIn("ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder", editor)
         commands = editor.index("DrawEditorCommands(dialogs, loadedSource, apply);")
         self.assertLess(start, commands)
         self.assertLess(commands, editor.index("DrawTab(tab, dialogs);"))
