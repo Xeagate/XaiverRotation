@@ -6,6 +6,9 @@ namespace XaiverRotation.Engine;
 /// <summary>Offline conversion of bounded FF Logs event data to advisory PTL rows.</summary>
 public static class XaiverFfLogsTimelineImport
 {
+    internal const string DraftSourceKind = "fflogs-full-fight";
+    internal const int MaxCastRows = 1200;
+
     public readonly record struct Fight(int Id, long StartMs, long EndMs, string Name);
     public readonly record struct Actor(int Id, string Name);
     public readonly record struct Cast(long ReportTimeMs, int SourceId, uint ActionId, string Name);
@@ -155,11 +158,12 @@ public static class XaiverFfLogsTimelineImport
         var fight = report.Fights.FirstOrDefault(x => x.Id == fightId);
         if (fight.Id <= 0 || sourceId <= 0) throw new FormatException("請選擇一場戰鬥與一個施放來源。");
         var rows = report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight) && (actionFilter is null || actionFilter.Contains(c.ActionId)))
-            .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, c.Name)).Take(301).ToArray();
+            .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, c.Name)).Take(MaxCastRows + 1).ToArray();
         if (rows.Length == 0) throw new FormatException("此來源在所選戰鬥期間沒有完成的施放事件。");
-        if (rows.Length > 300) throw new FormatException("一次最多匯入 300 筆；請填入技能 ID 縮小範圍。");
+        if (rows.Length > MaxCastRows) throw new FormatException($"施放事件超過 {MaxCastRows} 筆，未匯入不完整草稿。");
 
         var draft = XaiverTimelineDraft.NewPtl();
+        draft.Root["xaiverFfLogsSource"] = new JsonObject { ["kind"] = DraftSourceKind, ["fightId"] = fight.Id, ["sourceId"] = sourceId };
         var anchors = (JsonArray)draft.Root["Anchors"]!;
         var entries = (JsonArray)draft.Root["Entries"]!;
         entries.Clear();

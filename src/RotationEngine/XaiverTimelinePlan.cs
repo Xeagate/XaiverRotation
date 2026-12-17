@@ -364,7 +364,8 @@ public sealed class XaiverTimelinePlan
                     referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
                     topRaidPreview: true));
             }
-            var p = new Reader();
+            var fullFight = Text(Field(Field(top, "xaiverFfLogsSource"), "kind")) == XaiverFfLogsTimelineImport.DraftSourceKind;
+            var p = new Reader(fullFight ? 5000 : MaxNodes);
             var anchors = Field(top, "Anchors");
             var entries = Field(top, "Entries");
             var root = Field(top, "Root");
@@ -598,14 +599,14 @@ public sealed class XaiverTimelinePlan
     private sealed record Entry(long Offset, Node Tree);
     private static Node Empty(string kind = "serial") => new(kind, 0, null, [], []);
 
-    private sealed class Reader
+    private sealed class Reader(int maxNodes = MaxNodes)
     {
         private int nodes, identity;
         public List<string> Warnings { get; } = [];
 
         private void Count()
         {
-            if (++nodes > MaxNodes) throw new FormatException("時間軸節點太多，請拆成較小檔案。");
+            if (++nodes > maxNodes) throw new FormatException("時間軸節點太多，請拆成較小檔案。");
         }
 
         private void Warn(string message)

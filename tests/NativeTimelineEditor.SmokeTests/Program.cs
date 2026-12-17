@@ -83,6 +83,23 @@ if (focused.AnchorCount != 1 || calibratedAnchors.Count != 3 ||
     calibratedRows[1]!["Offset"]!.GetValue<double>() != .501 ||
     focused.Draft.Validate().CueCount != 2 || focused.Draft.Validate().ExecutesOpener)
     throw new InvalidOperationException("FF Logs must preserve absolute mechanics and interval offsets as advisory drafts.");
+var longCasts = Enumerable.Range(0, 1200)
+    .Select(n => new XaiverFfLogsTimelineImport.Cast(1000 + n * 500L, 7, 88, "Repeated cast"))
+    .Append(new XaiverFfLogsTimelineImport.Cast(1250, 8, 89, "Other actor"))
+    .Append(new XaiverFfLogsTimelineImport.Cast(700000, 7, 90, "Other fight")).ToArray();
+var longReport = new XaiverFfLogsTimelineImport.Report(
+    [new(11, 1000, 620000, "Long fight"), new(12, 650000, 710000, "Next fight")],
+    [new(7, "Selected actor"), new(8, "Other actor")], longCasts, 0);
+var longPreview = XaiverFfLogsTimelineImport.CreatePreview(longReport, 11, 7);
+var reopenedLong = XaiverTimelineDraft.Open(longPreview.Draft.ToJson());
+var longPlan = reopenedLong.Validate();
+if (longPreview.Rows.Count != 1200 || longPreview.Rows[^1].OffsetMs != 599500 ||
+    longPreview.Rows.Any(r => r.ActionId != 88) || longPlan.CueCount != 1200 || longPlan.ExecutesOpener ||
+    reopenedLong.EntryLimit != 1200 || XaiverTimelineDraft.NewPtl().EntryLimit != 300)
+    throw new InvalidOperationException("FF Logs full-fight import must preserve all selected casts without changing normal drafts.");
+var overLimit = longReport with { Casts = longCasts.Append(new(610000, 7, 88, "Extra cast")).ToArray() };
+Throws<FormatException>(() => XaiverFfLogsTimelineImport.CreatePreview(overLimit, 11, 7));
+Console.WriteLine("PASS: whole selected-actor fight, 1,200 timed cues saved and reopened, no silent truncation.");
 var ffLegacy = XaiverFfLogsTimelineImport.Read("""
 {"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],
 "events":[{"type":"cast","timestamp":1040,"sourceID":2,"ability":{"guid":251,"name":"技能"}}]}

@@ -119,7 +119,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             finally { ImGui.EndCombo(); }
         }
         if (actor.Id == 0) return;
-        if (ImGui.InputText("技能 ID（逗號分隔，可留空）", ref ffLogsActionFilter, 256))
+        if (ImGui.InputText("技能 ID（留空匯入所選施放者整場）", ref ffLogsActionFilter, 256))
         {
             ffLogsPreview = null;
             ffLogsError = null;

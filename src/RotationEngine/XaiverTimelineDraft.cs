@@ -17,7 +17,9 @@ public sealed class XaiverTimelineDraft
     public JsonObject Root { get; }
     public bool IsFullUltimateReference => Text(Root["xaiverUltimateSource"] as JsonObject, "kind") ==
         XaiverUltimateTimelines.FullReferenceKind;
-    public int EntryLimit => IsFullUltimateReference ? 440 : 300;
+    public int EntryLimit => IsFullUltimateReference ? 440 :
+        Text(Root["xaiverFfLogsSource"] as JsonObject, "kind") == XaiverFfLogsTimelineImport.DraftSourceKind
+            ? XaiverFfLogsTimelineImport.MaxCastRows : 300;
     public XaiverTimelineDraftFormat Format => Root["Anchors"] is JsonArray && Root["Entries"] is JsonArray
         ? XaiverTimelineDraftFormat.Ptl : Text(Root, "schemaVersion") == "1"
             ? XaiverTimelineDraftFormat.Opener : XaiverTimelineDraftFormat.Legacy;
