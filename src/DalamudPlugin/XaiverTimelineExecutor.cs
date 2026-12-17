@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Dalamud.Game;
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -496,6 +497,17 @@ internal sealed class XaiverTimelineExecutor
         if (nativeStatus != 0)
             return Block(XaiverTimelineJournalState.Unavailable, manager->IsRecastTimerActive(type, id) ?
                 "技能仍在冷卻" : $"遊戲回報尚未就緒（{nativeStatus}）");
+        // Scripted opener and cue dispatch do not pass through the job adapter.
+        if (type == ActionType.Action && Plugin.ObjectTable.LocalPlayer is { } player &&
+            player.ClassJob.RowId == 31)
+        {
+            var battery = Plugin.JobGauges.Get<MCHGauge>().Battery;
+            var timer = manager->Combo.Timer;
+            var previous = manager->Combo.Action;
+            if (XaiverMachinistActionRows.WouldOverflowBattery(battery, id, timer, previous) ||
+                XaiverMachinistActionRows.WouldOverflowBattery(battery, manager->GetAdjustedActionId(id), timer, previous))
+                return Block(XaiverTimelineJournalState.InvalidCondition, "這一步會使機工士電量溢出，未送出。");
+        }
         if (Plugin.TrainingBlocksSubmission(step.Row, step.Label, target))
             return Block(XaiverTimelineJournalState.InvalidCondition, "練習模式不會送出");
         if (!manager->UseAction(type, id, target, extra))
