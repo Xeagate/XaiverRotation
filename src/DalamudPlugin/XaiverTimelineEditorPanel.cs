@@ -24,7 +24,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private int anchorIndex, entryIndex;
     private bool jsonEdited, dirty = true;
     private readonly XaiverTimelineEditHistory editHistory = new();
-    private string? savedSnapshot;
+    private string? savedSnapshot, openedDraftSnapshot;
     internal Guid? RecentDraftId { get; private set; }
     internal XaiverTimelineFileOrigin? DraftFileOrigin { get; private set; }
 
@@ -40,7 +40,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             if (!historyInitialized)
             {
-                editHistory.Record(draft.ToJson());
+                editHistory.Record(openedDraftSnapshot = draft.ToJson());
                 historyInitialized = true;
             }
             Reset(XaiverTimelineDraft.Open(source), recentId: id);
@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "預設時間軸", "絕對錨點校準", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "絕對錨點校準", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON", EditorTab];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -71,7 +71,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!ImGui.IsAnyItemActive()) editHistory.EndGroup();
         if (!historyInitialized)
         {
-            editHistory.Record(draft.ToJson());
+            editHistory.Record(openedDraftSnapshot = draft.ToJson());
             historyInitialized = true;
         }
         if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
@@ -358,8 +358,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
+        if (tab == EditorTab && ImGui.CollapsingHeader("預設時間軸", ImGuiTreeNodeFlags.DefaultOpen)) DrawUltimateLibrary();
         if (tab == EditorTab && XaiverUcobDefenseEditor.Handles(draft)) { DrawUcobDefenseEditor(); return; }
-        if (tab == "預設時間軸") { DrawUltimateLibrary(); return; }
+
         if (tab == "固定時間文字匯入") { DrawStaticImport(); return; }
         if (tab == ActLiveTab) { DrawActLive(); return; }
         if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }
@@ -1511,7 +1512,11 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         var snapshot = draft.ToJson();
         editHistory.EndGroup();
-        if (recordHistory) editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
+        if (recordHistory)
+        {
+            openedDraftSnapshot = snapshot;
+            editHistory.Record(snapshot, recentId: RecentDraftId, fileOrigin: DraftFileOrigin);
+        }
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
         else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) ? EditorTab : draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :

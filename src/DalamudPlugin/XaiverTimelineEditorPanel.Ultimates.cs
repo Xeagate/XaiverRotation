@@ -31,12 +31,18 @@ internal sealed partial class XaiverTimelineEditorPanel
                     // Never regenerate over changes when the selected encounter is already open.
                     var sameEncounter = draft.IsFullUltimateReference &&
                         Text(draft.Root["xaiverUltimateSource"] as JsonObject, "path") == encounter.SourcePath + ".txt";
+                    if (!sameEncounter && dirty && draft.ToJson() != openedDraftSnapshot)
+                    {
+                        status = "目前草稿有未儲存的修改。請先另存新檔，再切換絕本。";
+                        return;
+                    }
                     if (!sameEncounter)
                         Reset(XaiverUltimateTimelines.CreateFullDraft(encounter));
                     selected = XaiverUltimateTimelines.EditablePhaseAnchorIndex(draft, encounter, ultimatePhase);
                 }
                 if (selected is { } index) anchorIndex = index;
                 focusedBossCue = null;
+                resetRegionScroll = true;
                 selectedTab = EditorTab;
                 status = selected is not null ? "正在編輯完整時間軸。可切換 Phase，修改會留在這份草稿。" :
                     "已回到目前草稿；所選 Phase 錨點已改動，請在左側清單確認。";
@@ -58,6 +64,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 focusedBossCue = At(entries, entryIndex);
             }
             else focusedBossCue = null;
+                resetRegionScroll = true;
         }
         if (rows.Count == 0)
         {
