@@ -205,9 +205,13 @@ class ActionTimelineWiringTests(unittest.TestCase):
             self.assertIn(call, view)
 
 
-    def test_document_toolbar_precedes_workspace_and_keeps_name_status_and_actions(self):
-        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
-        self.assertLess(editor.index("DrawDocumentToolbar(dialogs, loadedSource)"), editor.index("ImGui.BeginTabBar"))
+    def test_workspace_tabs_precede_toolbar_and_keep_name_status_and_actions(self):
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
+        start = editor.index('ImGui.BeginTabBar("XaiverTimelineEditorWorkspace"')
+        commands = editor.index("DrawEditorCommands(dialogs, loadedSource, apply);")
+        self.assertLess(start, commands)
+        self.assertLess(commands, editor.index("DrawTab(tab, dialogs);"))
+        self.assertIn("DrawDocumentToolbar(dialogs, loadedSource);", editor.split("private void DrawEditorCommands", 1)[1])
         bar = editor.split("private void DrawDocumentToolbar", 1)[1].split("private static string FitDocumentTitle", 1)[0]
         self.assertIn('Text(draft.Root["Meta"] as JsonObject, "Name")', bar)
         self.assertIn('dirty || jsonEdited ? "● 未儲存" : "已儲存"', bar)
