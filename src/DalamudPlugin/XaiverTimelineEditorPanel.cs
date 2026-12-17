@@ -54,7 +54,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly int[] StepMilliseconds = [100, 250, 500, 1000, 2000, 5000, 10000];
     private static readonly string[] RegionPrecisions = ["1 位", "2 位", "3 位"];
     private int regionStep = 2, regionPrecision = 1;
-    private bool regionLines = true, showTechnical, resetRegionScroll = true, showInlineAnchors;
+    private bool regionLines = true, showTechnical, resetRegionScroll = true;
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
     private string staticImport = "", staticImportStatus = "";
@@ -75,14 +75,16 @@ internal sealed partial class XaiverTimelineEditorPanel
             historyInitialized = true;
         }
         if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
-        if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspace", ImGuiTabBarFlags.FittingPolicyScroll)) return;
+        if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspaceCalibrationV2", ImGuiTabBarFlags.FittingPolicyScroll)) return;
         try
         {
             string? requested = selectedTab.Length == 0 ? null : selectedTab;
             selectedTab = "";
             foreach (var tab in Tabs)
             {
-                if (!BeginReadableEditorTab(tab, requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) continue;
+                var flags = requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                if (tab == EditorTab) flags |= ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder;
+                if (!BeginReadableEditorTab(tab, flags)) continue;
                 try
                 {
                     DrawEditorCommands(dialogs, loadedSource, apply);
@@ -395,6 +397,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (tab == "絕對錨點校準")
         {
             ImGui.TextWrapped("全場秒數以進戰為零點。調整錨點會移動同區間行為，保留相對偏移。");
+            ImGui.SetNextItemWidth(150);
+            ImGui.SliderFloat("縮放", ref rulerZoom, 1f, 6f, "%.1fx");
             DrawRuler(anchors);
             Region("全場定位", 180, () => DrawAnchorList(anchors));
             DrawAnchorProperties(anchors, entries);
@@ -824,22 +828,13 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawTimelineWorkspace(JsonArray anchors, JsonArray entries)
     {
-        ImGui.SetNextItemWidth(150);
-        ImGui.SliderFloat("縮放", ref rulerZoom, 1f, 6f, "%.1fx");
-        ImGui.SameLine();
-        ImGui.TextDisabled(draft.IsFullUltimateReference ? "全場 Phase 刻度（可點選）" : "時間軸刻度（可點選錨點）");
-        DrawRuler(anchors);
-        if (ImGui.SmallButton("校準絕對錨點")) selectedTab = "絕對錨點校準";
-        ImGui.SameLine();
-        if (ImGui.SmallButton("顯示區間錨點")) showInlineAnchors = !showInlineAnchors;
-        if (showInlineAnchors)
-            Region("錨點／區間", 110, () => DrawAnchorList(anchors, filterTechnical: true));
+        ImGui.TextUnformatted($"目前區間：{Text(At(anchors, anchorIndex), "Name")}");
         ImGui.TextWrapped("區間行為｜同時開始的行為組互不阻塞；組內用「依序」串接條件、等待與動作。");
         if (draft.IsFullUltimateReference && At(anchors, anchorIndex) is { } phase &&
             XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor"))
         {
             DrawUltimateBossTrack(phase);
-            ImGui.TextWrapped("實戰提示測試：先另存目前完整時間軸，確認 Phase 技能偏移。非開場 Phase 須在錨點屬性指定實際開始讀條的技能 ID；僅複製目前職業已安排的技能，不播放整套副本參考刻度。");
+            ImGui.TextWrapped("實戰提示測試：先另存目前完整時間軸，確認 Phase 技能偏移。非開場 Phase 須在「絕對錨點校準」指定實際開始讀條的技能 ID；僅複製目前職業已安排的技能，不播放整套副本參考刻度。");
             var testJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
             ImGui.BeginDisabled(dirty || DraftFileOrigin is null || testJob == 0);
             var makeTest = ImGui.Button("建立此 Phase 實戰提示測試副本");

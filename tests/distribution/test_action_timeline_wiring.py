@@ -198,16 +198,19 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("DrawAnchorProperties(anchors, entries)", calibration)
         self.assertIn("selectedTab = EditorTab", calibration)
         self.assertNotIn("DrawAnchorProperties(anchors, entries)", view)
-        self.assertIn('selectedTab = "絕對錨點校準"', view)
+        self.assertNotIn("DrawRuler(anchors)", view)
+        self.assertNotIn("DrawAnchorList(", view)
+        self.assertIn("DrawRuler(anchors)", calibration)
         self.assertIn("Reset(XaiverTimelineOverview.MachinistReplay())", ui)
-        for call in ("DrawRuler(anchors)", "DrawUltimateBossTrack(phase)",
+        for call in ("DrawUltimateBossTrack(phase)",
                      "DrawRegionRuler(anchors, entries)", "DrawEntryProperties(anchors, entries)", "DrawRegionNodes(anchors, entries)"):
             self.assertIn(call, view)
 
 
     def test_workspace_tabs_precede_toolbar_and_keep_name_status_and_actions(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
-        start = editor.index('ImGui.BeginTabBar("XaiverTimelineEditorWorkspace"')
+        start = editor.index('ImGui.BeginTabBar("XaiverTimelineEditorWorkspaceCalibrationV2"')
+        self.assertIn("ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder", editor)
         commands = editor.index("DrawEditorCommands(dialogs, loadedSource, apply);")
         self.assertLess(start, commands)
         self.assertLess(commands, editor.index("DrawTab(tab, dialogs);"))
