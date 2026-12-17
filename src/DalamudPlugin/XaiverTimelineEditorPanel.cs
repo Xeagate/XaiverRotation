@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "絕對錨點校準", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "絕對錨點校準", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON", EditorTab];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
