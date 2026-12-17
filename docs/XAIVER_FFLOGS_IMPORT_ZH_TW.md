@@ -4,7 +4,7 @@
 
 按「轉成可編輯時間軸」並確認後，原生 PTL 編輯器的行為組可改時間偏移及「單一技能提示」的技能 ID。這僅替換編輯器草稿，不卸載、預備或啟動任何已載入時間軸；匯入內容也不會自動施放技能。
 
-支援 [FF Logs 官方 v2 API](https://www.fflogs.com/v2-api-docs/ff/report.doc.html) 的 `data.reportData.report` JSON 回應，需包含戰鬥 ID、開始及結束時間（`fights`），以及 `events.data` 和 `events.nextPageTimestamp`。事件讀取 `type: "cast"`、`timestamp`、`sourceID`、`abilityGameID`；可選 `masterData` 補充施放者和技能名稱。也接受結合 `fights`、`events` 陣列的 v1 風格 JSON，其中技能 ID 為 `ability.guid`，可選 `friendlies`／`enemies` 補名稱。一次限 300 筆同一來源技能提示。
+支援 [FF Logs 官方 v2 API](https://www.fflogs.com/v2-api-docs/ff/report.doc.html) 的 `data.reportData.report` JSON 回應，需包含戰鬥 ID、開始及結束時間（`fights`），以及 `events.data` 和 `events.nextPageTimestamp`。事件讀取 `type: "cast"`、`timestamp`、`sourceID`、`abilityGameID`；可選 `masterData` 補充施放者和技能名稱。也接受結合 `fights`、`events` 陣列的 v1 風格 JSON，其中技能 ID 為 `ability.guid`，可選 `friendlies`／`enemies` 補名稱。技能 ID 留空時匯入所選施放者的完成施放事件。沒有固定的施放筆數上限；若完整草稿超出既有的 JSON 檔案大小限制，會拒絕匯入而不截斷。
 
 戰報網址透過官方公開 API 讀取所有分頁。首次依 [操作設定](XAIVER_TIMELINE_RUNTIME.md) 建立個人 API client。若使用離線 JSON，先取齊希望使用的範圍，合併事件並確認最後頁的 `nextPageTimestamp` 為 `null`；若要匯入更少的事件，可先縮小 API 查詢範圍。介面流程參考 [PromeRotation PureTimeline 與 FF Logs 工作區](https://github.com/ShoOtaku/TimelineEditor)，解析器獨立實作，未複製外部程式碼。
 

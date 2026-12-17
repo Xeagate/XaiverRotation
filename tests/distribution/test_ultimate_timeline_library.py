@@ -49,7 +49,7 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
         library = (plugin / 'XaiverTimelineEditorPanel.Ultimates.cs').read_text()
         self.assertNotIn('"基本設定", "預設時間軸", "絕對錨點校準", EditorTab', editor)
-        self.assertIn('ActLiveTab, "進階 JSON", EditorTab];', editor)
+        self.assertIn('"絕對錨點校準", EditorTab, "自訂起手"', editor)
         self.assertIn('if (tab == EditorTab && ImGui.CollapsingHeader("預設時間軸", ImGuiTreeNodeFlags.DefaultOpen)) DrawUltimateLibrary();', editor)
         self.assertIn('ImGui.Combo("Phase", ref ultimatePhase, phases, phases.Length)', library)
         self.assertIn('XaiverUltimateTimelines.EditablePhaseAnchorIndex(draft, encounter, ultimatePhase)', library)

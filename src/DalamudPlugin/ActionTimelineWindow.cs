@@ -72,7 +72,7 @@ internal sealed class ActionTimelineWindow : Window
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f, minimumOpacity: .95f);
         dialogs.Draw();
-        if (!ImGui.BeginTabBar("XaiverTimelineTabs")) return;
+        if (!ImGui.BeginTabBar("XaiverTimelineTabsOuterEditorRight")) return;
         try
         {
             if (editor.BeginReadableEditorTab("時間軸規劃", ImGuiTabItemFlags.None))
@@ -82,12 +82,6 @@ internal sealed class ActionTimelineWindow : Window
             if (editor.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None))
             {
                 try { DrawEditing(); } finally { ImGui.EndTabItem(); }
-            }
-            var editorFlags = selectInlineEditor ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-            if (editor.BeginReadableEditorTab("Xaiver 時間軸編輯器", editorFlags))
-            {
-                selectInlineEditor = false;
-                try { editor.Draw(dialogs, loadedSource, ApplyEditorDraft); } finally { ImGui.EndTabItem(); }
             }
             if (editor.BeginReadableEditorTab("起手", ImGuiTabItemFlags.None))
             {
@@ -100,6 +94,13 @@ internal sealed class ActionTimelineWindow : Window
             if (editor.BeginReadableEditorTab("進階診斷", ImGuiTabItemFlags.None))
             {
                 try { DrawDiagnostics(); } finally { ImGui.EndTabItem(); }
+            }
+            var editorFlags = ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder;
+            if (selectInlineEditor) editorFlags |= ImGuiTabItemFlags.SetSelected;
+            if (editor.BeginReadableEditorTab("Xaiver 時間軸編輯器", editorFlags))
+            {
+                selectInlineEditor = false;
+                try { editor.Draw(dialogs, loadedSource, ApplyEditorDraft); } finally { ImGui.EndTabItem(); }
             }
         }
         finally { ImGui.EndTabBar(); }

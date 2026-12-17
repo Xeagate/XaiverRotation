@@ -58,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string anchorNote = "", displayedRegion = "";
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "絕對錨點校準", "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON", EditorTab];
+    private static readonly string[] Tabs = ["基本設定", "絕對錨點校準", EditorTab, "自訂起手", "除錯資訊", "固定時間文字匯入", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -75,7 +75,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             historyInitialized = true;
         }
         if (!jsonEdited && validationPending && Environment.TickCount64 >= validateAfter) Check();
-        if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspaceCalibrationV2", ImGuiTabBarFlags.FittingPolicyScroll)) return;
+        if (!ImGui.BeginTabBar("XaiverTimelineEditorWorkspaceCalibrationV3", ImGuiTabBarFlags.FittingPolicyScroll)) return;
         try
         {
             string? requested = selectedTab.Length == 0 ? null : selectedTab;
@@ -83,7 +83,6 @@ internal sealed partial class XaiverTimelineEditorPanel
             foreach (var tab in Tabs)
             {
                 var flags = requested == tab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                if (tab == EditorTab) flags |= ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder;
                 if (!BeginReadableEditorTab(tab, flags)) continue;
                 try
                 {

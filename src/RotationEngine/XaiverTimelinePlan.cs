@@ -364,6 +364,7 @@ public sealed class XaiverTimelinePlan
                     referencePreview: reference.Preview.Select(c => c with { Label = $"參考｜{c.Label}" }).ToArray(),
                     topRaidPreview: true));
             }
+            var fullFight = Text(Field(Field(top, "xaiverFfLogsSource"), "kind")) == XaiverFfLogsTimelineImport.DraftSourceKind;
             var p = new Reader();
             var anchors = Field(top, "Anchors");
             var entries = Field(top, "Entries");
@@ -381,7 +382,7 @@ public sealed class XaiverTimelinePlan
             if (hasPtl)
             {
                 format = "相容 PTL";
-                segments = p.ReadSegments(anchors, entries);
+                segments = p.ReadSegments(anchors, entries, fullFight);
             }
             else if (legacyWeb)
             {
@@ -598,14 +599,15 @@ public sealed class XaiverTimelinePlan
     private sealed record Entry(long Offset, Node Tree);
     private static Node Empty(string kind = "serial") => new(kind, 0, null, [], []);
 
-    private sealed class Reader
+    private sealed class Reader(int maxNodes = MaxNodes)
     {
         private int nodes, identity;
+        private bool flatHintScope;
         public List<string> Warnings { get; } = [];
 
         private void Count()
         {
-            if (++nodes > MaxNodes) throw new FormatException("時間軸節點太多，請拆成較小檔案。");
+            if (++nodes > maxNodes && !flatHintScope) throw new FormatException("時間軸節點太多，請拆成較小檔案。");
         }
 
         private void Warn(string message)
@@ -831,7 +833,7 @@ public sealed class XaiverTimelinePlan
             return name;
         }
 
-        public Segment[] ReadSegments(JsonElement sourceAnchors, JsonElement sourceEntries)
+        public Segment[] ReadSegments(JsonElement sourceAnchors, JsonElement sourceEntries, bool fullFight = false)
         {
             var anchors = new List<(string Key, string Name, long At, JsonElement Sync, bool Enabled, bool Phase, bool End)>();
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -868,7 +870,16 @@ public sealed class XaiverTimelinePlan
             var entries = new Dictionary<string, List<Entry>>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in Array(sourceEntries))
             {
-                Count();
+                var group = Field(e, "EntryGroup");
+                if (group.ValueKind == JsonValueKind.Undefined) group = Field(e, "EntryGroupDef");
+                // Only flat FF Logs hints use the serialized-size budget instead of the
+                // general execution tree budget. Other rows retain normal safeguards.
+                var actions = Field(group, "Actions");
+                var flatHint = fullFight && Text(Field(group, "Type")) == "action" &&
+                    !Items(group, "Children", "Child").Any() &&
+                    actions.ValueKind == JsonValueKind.Array && actions.GetArrayLength() == 1 &&
+                    Text(Field(actions[0], "Type")) == "enqueueskill";
+                if (!flatHint) Count();
                 if (!Enabled(e)) continue;
                 var key = Text(Field(e, "StartAnchorGuid"));
                 var at = key is not null ? anchors.FindIndex(a => a.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) : -1;
@@ -887,11 +898,11 @@ public sealed class XaiverTimelinePlan
                 {
                     Warn($"{name}：Offset 必須小於錨點間隔，已略過。"); continue;
                 }
-                var group = Field(e, "EntryGroup");
-                if (group.ValueKind == JsonValueKind.Undefined) group = Field(e, "EntryGroupDef");
                 if (group.ValueKind != JsonValueKind.Object) { Warn($"{name}：沒有支援的節點群組。"); continue; }
                 if (!entries.TryGetValue(anchors[at].Key, out var list)) entries[anchors[at].Key] = list = [];
-                list.Add(new(offset, ReadNode(group)));
+                var before = nodes;
+                try { flatHintScope = flatHint; list.Add(new(offset, ReadNode(group))); }
+                finally { flatHintScope = false; if (flatHint) nodes = before; }
             }
             var segments = new List<Segment>();
             foreach (var a in anchors.Take(anchors.Count - 1))
