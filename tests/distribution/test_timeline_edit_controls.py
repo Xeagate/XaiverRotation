@@ -53,7 +53,7 @@ class TimelineEditControls(unittest.TestCase):
         outer = (PLUGIN / "ActionTimelineWindow.cs").read_text()
         self.assertIn("editor.TabAppearance = appearance", outer)
         self.assertEqual(outer.count("editor.BeginReadableEditorTab("), 6)
-        self.assertIn("BeginReadableEditorTab(tab, requested", ui)
+        self.assertIn("BeginReadableEditorTab(tab, flags)", ui)
         self.assertIn("var look = TabAppearance.Look", tabs)
         self.assertEqual(tabs.count("TabSurface("), 3)
         self.assertIn("ImGuiCol.Text, ink", tabs)
