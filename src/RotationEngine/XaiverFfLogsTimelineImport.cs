@@ -7,7 +7,6 @@ namespace XaiverRotation.Engine;
 public static class XaiverFfLogsTimelineImport
 {
     internal const string DraftSourceKind = "fflogs-full-fight";
-    internal const int MaxCastRows = 1200;
 
     public readonly record struct Fight(int Id, long StartMs, long EndMs, string Name);
     public readonly record struct Actor(int Id, string Name);
@@ -158,9 +157,8 @@ public static class XaiverFfLogsTimelineImport
         var fight = report.Fights.FirstOrDefault(x => x.Id == fightId);
         if (fight.Id <= 0 || sourceId <= 0) throw new FormatException("請選擇一場戰鬥與一個施放來源。");
         var rows = report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight) && (actionFilter is null || actionFilter.Contains(c.ActionId)))
-            .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, c.Name)).Take(MaxCastRows + 1).ToArray();
+            .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, c.Name)).ToArray();
         if (rows.Length == 0) throw new FormatException("此來源在所選戰鬥期間沒有完成的施放事件。");
-        if (rows.Length > MaxCastRows) throw new FormatException($"施放事件超過 {MaxCastRows} 筆，未匯入不完整草稿。");
 
         var draft = XaiverTimelineDraft.NewPtl();
         draft.Root["xaiverFfLogsSource"] = new JsonObject { ["kind"] = DraftSourceKind, ["fightId"] = fight.Id, ["sourceId"] = sourceId };
@@ -188,8 +186,15 @@ public static class XaiverFfLogsTimelineImport
             var node = XaiverTimelineDraft.NewNode("action");
             node["Name"] = row.Name;
             node["Actions"] = new JsonArray(new JsonObject { ["Type"] = "enqueueskill", ["ActionId"] = row.ActionId });
-            draft.AddEntry(indexed[index].Guid, row.Name, node);
-            ((JsonObject)entries[^1]!)["Offset"] = (row.OffsetMs - indexed[index].Ms) / 1000d;
+            // New import: every entry contains just this one node, so IDs can be allocated
+            // in order without rescanning all previous entries for each cast.
+            node["Id"] = entries.Count + 1;
+            entries.Add(new JsonObject
+            {
+                ["Guid"] = Guid.NewGuid().ToString(), ["Name"] = row.Name, ["StartAnchorGuid"] = indexed[index].Guid,
+                ["Enabled"] = true, ["EntryGroup"] = node,
+                ["Offset"] = (row.OffsetMs - indexed[index].Ms) / 1000d
+            });
         }
         var validated = draft.Validate();
         if (validated.ExecutesOpener || validated.CueCount != rows.Length)
