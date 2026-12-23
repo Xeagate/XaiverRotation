@@ -31,6 +31,8 @@ internal static class XaiverBossModProviderReloadTests
                 ["BossMod.AI.SetPreset"] = new Gate<string, object>(_ => new()),
                 ["BossMod.Presets.Get"] = new Gate<string, string?>(_ => null),
                 ["BossMod.AI.IsNavigating"] = new Gate<bool>(() => Navigating),
+                ["BossMod.AI.GetMovementMode"] = new Gate<string>(() => ModeOverride ?? Fields["MovementMode"]) { HasFunction = false },
+                ["BossMod.AI.IsMovementModeOverridden"] = new Gate<bool>(() => ModeOverride != null) { HasFunction = false },
                 ["BossMod.AI.ExternalMovement.Version"] = new Gate<int>(() => 1) { HasFunction = false },
                 ["BossMod.AI.ExternalMovement.TryStart"] = new Gate<Guid, bool>(claim =>
                 {
@@ -64,6 +66,12 @@ internal static class XaiverBossModProviderReloadTests
 
         internal void EnableFullContract() =>
             ((Gate<int>)gates["BossMod.AI.ExternalMovement.Version"]).HasFunction = true;
+        internal string? ModeOverride { get; set; }
+        internal void SetModernModeAvailable(bool mode, bool overridden)
+        {
+            ((Gate<string>)gates["BossMod.AI.GetMovementMode"]).HasFunction = mode;
+            ((Gate<bool>)gates["BossMod.AI.IsMovementModeOverridden"]).HasFunction = overridden;
+        }
         internal bool BlockFault { get; set; }
         internal int BlockAnswer { get; set; }
         internal void EnableActionBlock() =>
@@ -188,7 +196,37 @@ internal static class XaiverBossModProviderReloadTests
         CheckNativeDisplayControls(Require);
         CheckMovementLease(Require);
         CheckOwnedFull(Require);
+        CheckEffectiveMode(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
+    }
+
+    private static void CheckEffectiveMode(Action<bool, string> require)
+    {
+        Plugin.MovementCommands.Clear();
+        var provider = new Provider();
+        provider.SetModernModeAvailable(true, true);
+        provider.ModeOverride = "Full";
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        require(!bridge.EnsureAutoMovement(1000) && Plugin.MovementCommands.Count == 0,
+            "Known external Full override must not activate a proposed positional route.");
+        provider.ModeOverride = null;
+        require(bridge.EnsureAutoMovement(2000), "Confirmed effective PositionalOnly may activate.");
+        bridge.Offer("Rear", 541, default, 2000);
+        require(bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear",
+            "Modern provider must accept positional goal under effective positional mode.");
+        provider.SetModernModeAvailable(false, false);
+        bridge.Offer("Rear", 541, default, 2200);
+        require(!bridge.CanHandleMovement && Plugin.MovementCommands.SequenceEqual([true]),
+            "Previously observed modern endpoint gap cannot fall back or issue a stop.");
+        provider.SetModernModeAvailable(true, true);
+        provider.ModeOverride = "Full";
+        bridge.Offer("Rear", 541, default, 2400);
+        require(!bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Any" &&
+            Plugin.MovementCommands.SequenceEqual([true]),
+            "External takeover withdraws our goal without disabling the foreign route.");
+        provider.ModeOverride = null;
+        require(!bridge.EnsureAutoMovement(3500), "External takeover must require explicit rearm.");
+        Console.WriteLine("PASS: actual bridge observes modern effective movement mode, transient IPC gaps and external override.");
     }
 
     private static void CheckOwnedFull(Action<bool, string> require)
