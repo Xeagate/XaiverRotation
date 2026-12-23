@@ -630,6 +630,7 @@ internal sealed class CombatAutoRotation
 
         if (timelineOwnsActions)
         {
+            if (activeRotation == machinist) machinist.ObserveQueenReceiptWithoutTarget(now);
             // Preserve only an observed hostile. Do not dispatch the regular rotation while
             // the timeline owns submission, but recovery must remember the encounter even before ActivateSession.
             if (timelineEnemy == 0 && Plugin.TargetManager.Target is IBattleNpc timelineTarget &&
@@ -701,6 +702,7 @@ internal sealed class CombatAutoRotation
         {
             if (!waitingForTarget) Plugin.ClearActionHints();
             waitingForTarget = true;
+            if (activeRotation == machinist) machinist.ObserveQueenReceiptWithoutTarget(now);
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.TargetUnavailable);
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
             using var aoe = XaiverOffensiveAoeGuard.Begin(actor, null);

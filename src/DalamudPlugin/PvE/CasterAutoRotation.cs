@@ -270,19 +270,6 @@ internal sealed class CasterAutoRotation : IRotation
         // Count the uncharged Amplifier receipt and require an actual damage context as well.
         var blackMedicineContext = job != 25 || Plugin.JobGauges.Get<BLMGauge>().InAstralFire &&
             (Own(738) || actor.StatusList.Any(s => XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, s.StatusId, s.RemainingTime) >= 10));
-        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && blackMedicineContext && !downtime && !Plugin.IsTraining &&
-            Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
-            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
-            medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),
-                XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig),
-                weave && XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remaining, true, false), true) &&
-            TryObservedMedicine(m, actor.GameObjectId, now))
-        {
-            medicineWindow.Accepted();
-            weavesUsed++;
-            return;
-        }
-
         switch (job)
         {
             case 25:
@@ -916,6 +903,29 @@ internal sealed class CasterAutoRotation : IRotation
         {
             var lucid = Ready(m, actor.GameObjectId, XaiverMpRecovery.LucidName, stationary, []);
             if (lucid.Valid) choice = lucid;
+        }
+
+        // If the actual priority decision selected the native-ready burst starter, use the
+        // earlier legal potion slot. Otherwise only a confirmed active effect permits use.
+        // Never replace a required Lucid recovery or an unavailable/held starter.
+        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && blackMedicineContext &&
+            !downtime && !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] &&
+            Plugin.AllowsSkill(med.Action) && choice.Row != XaiverMpRecovery.LucidRow &&
+            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
+            XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig) && weave &&
+            XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remaining, true, false))
+        {
+            var exactStarter = choice.Valid && choice.Row == med.Action &&
+                choice.Name is "Searing Light" or "Embolden" or "Starry Muse" or "Amplifier";
+            var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job), exactStarter, true);
+            var activeWindow = medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
+                medicineConfig.MedicineStartFor(job), true, true, true);
+            if ((prepare || activeWindow) && TryObservedMedicine(m, actor.GameObjectId, now))
+            {
+                if (prepare) medicineWindow.AcceptedPreparation(); else medicineWindow.Accepted();
+                weavesUsed++;
+                return;
+            }
         }
 
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||

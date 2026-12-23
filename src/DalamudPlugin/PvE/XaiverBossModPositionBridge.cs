@@ -59,6 +59,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         catch { return false; }
     }
 
+    private readonly ICallGateSubscriber<string> effectiveMode = pi.GetIpcSubscriber<string>("BossMod.AI.GetMovementMode");
+    private readonly ICallGateSubscriber<bool> modeOverridden = pi.GetIpcSubscriber<bool>("BossMod.AI.IsMovementModeOverridden");
+    private bool modernModeObserved;
+
     private readonly ICallGateSubscriber<bool> navigation = pi.GetIpcSubscriber<bool>("BossMod.AI.IsNavigating");
     private readonly ICallGateSubscriber<Vector3, bool> isSafe =
         pi.GetIpcSubscriber<Vector3, bool>("BossMod.Hints.IsPositionSafe");
@@ -318,7 +322,13 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (movementPrepared)
         {
             var installed = ReadInstalled();
-            if (installed == true) return true;
+            if (installed == true)
+            {
+                if (EffectivePositionalOnly()) return true;
+                StopIfOwnedMovementWidened();
+                CanHandleMovement = false;
+                return false;
+            }
             if (installed == false) ForgetUnloadedProvider();
             CanHandleMovement = false;
             return false;
@@ -330,9 +340,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         try
         {
             // A failed cleanup remains our responsibility; do not layer a fresh lease over it.
-            if (writtenMovementMode is not null && !TryRestoreMovementMode())
+            if ((startedByXaiver || owned is not null || writtenMovementMode is not null || ownsActionGuard || ownsRsrPriority) &&
+                !StopOwnedMovement())
             {
-                activationNotice = "等待還原 BossMod 移動模式";
+                activationNotice = "等待還原 BossMod 身位控制與暫存保護";
                 return false;
             }
             var preexistingNavigation = navigation.InvokeFunc();
@@ -368,16 +379,40 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         return false;
     }
 
+    // The newer provider has transient external overrides. Never confuse its
+    // persistent configured mode with the effective movement mode.
+    private (bool Known, bool External, string? Effective) ReadEffectiveMode()
+    {
+        try
+        {
+            if (effectiveMode.HasFunction || modeOverridden.HasFunction) modernModeObserved = true;
+            if (!modernModeObserved) return (true, false, Read("MovementMode"));
+            if (!effectiveMode.HasFunction || !modeOverridden.HasFunction) return (false, false, null);
+            var overridden = modeOverridden.InvokeFunc();
+            var mode = effectiveMode.InvokeFunc();
+            return (mode is "Full" or "PositionalOnly", overridden, mode);
+        }
+        catch { return (false, false, null); }
+    }
+
+    private bool EffectivePositionalOnly()
+    {
+        var native = ReadEffectiveMode();
+        return native.Known && !native.External && native.Effective == "PositionalOnly";
+    }
+
     private bool TryScopePositionalMode(bool providerAlreadyNavigating)
     {
         var mode = Read("MovementMode");
+        var native = ReadEffectiveMode();
+        if (!native.Known || native.External || native.Effective != mode) return false;
         if (mode == "PositionalOnly") return true;
         // Do not replace the mode of an external route that is already moving.
         if (providerAlreadyNavigating || mode != "Full" || !SetScoped("MovementMode", "PositionalOnly"))
             return false;
         originalMovementMode = mode;
         writtenMovementMode = "PositionalOnly";
-        return Read("MovementMode") == writtenMovementMode;
+        return Read("MovementMode") == writtenMovementMode && EffectivePositionalOnly();
     }
 
     private bool TryRestoreMovementMode()
@@ -435,7 +470,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     }
 
     private bool RestoreField(string field, string ours, string original) =>
-        Read(field) is { } current && (current == original || current == ours && SetScoped(field, original));
+        XaiverAiMovementControl.RestoreOwnedBoolean(() => Read(field), value => SetScoped(field, value), ours, original);
 
     private bool StopOwnedMovement()
     {
@@ -443,10 +478,24 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         CanHandleMovement = false;
         var installed = ReadInstalled();
         if (installed is null) return false;
-        if (startedByXaiver && installed == true && !Plugin.TrySetBossModNativeMovement(false)) return false;
+        if (installed == false)
+        {
+            // Confirmed unload destroys all owned transient fields even if no route was held.
+            ForgetUnloadedProvider();
+            return true;
+        }
+        if (startedByXaiver && installed == true)
+        {
+            var native = ReadEffectiveMode();
+            if (!native.Known) return false;
+            // An external override may own the current route. Its mode must not
+            // be disabled using our older, untyped startup receipt.
+            if (!native.External && !Plugin.TrySetBossModNativeMovement(false)) return false;
+        }
         startedByXaiver = movementPrepared = false;
         if (released) RestoreStartupFields();
-        return released && writtenMovementMode is null;
+        return XaiverAiMovementControl.PositionalCleanupComplete(released, writtenMovementMode is not null,
+            ownsActionGuard, ownsRsrPriority);
     }
 
     private bool PauseOwnedMovement(bool stop)
@@ -509,7 +558,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (ReadInstalled() == false) ForgetUnloadedProvider();
             return "未載入支援身位介面的 BossModReborn";
         }
-        if (Read("MovementMode") != "PositionalOnly") return "BossMod AI 須設為只走身位";
+        if (Read("MovementMode") != "PositionalOnly" || !EffectivePositionalOnly()) return "BossMod AI 有外部模式覆寫或未確認只走身位";
         if (Read("ForbidMovement") != "False") return "BossMod AI 移動已暫停";
         if (aiPreset.InvokeFunc() != string.Empty) return "BossMod AI 預設須留空";
         if (manualMovementHold) return "自動移動已手動停用";
@@ -528,8 +577,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         // A missing endpoint or temporary read gap does not prove an external change.
         // With a positive readback of an unrestricted mode or actions, however, stop
         // only the AI that Xaiver actually started before dropping its restrictions.
-        if (!movementPrepared || !startedByXaiver || !Available() ||
-            (Read("MovementMode") != "Full" && Read("ForbidActions") != "False")) return false;
+        if (!movementPrepared || !Available()) return false;
+        var native = ReadEffectiveMode();
+        if (native.Known && native.External)
+        {
+            PauseOwnedMovement(stop: true);
+            return true;
+        }
+        if (!startedByXaiver || !native.Known ||
+            (native.Effective != "Full" && Read("ForbidActions") != "False")) return false;
         PauseOwnedMovement(stop: true);
         return true;
     }
@@ -760,6 +816,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // Missing IPC alone is not proof of unload, and manual holds are user-owned.
     private void ForgetUnloadedProvider()
     {
+        modernModeObserved = false;
         if (!movementPrepared && !startedByXaiver && !ownsActionGuard && !ownsRsrPriority &&
             owned is null && writtenMovementMode is null)
             return;

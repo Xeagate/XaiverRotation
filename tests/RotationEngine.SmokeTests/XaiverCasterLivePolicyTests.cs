@@ -240,6 +240,16 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanEnterBlackAoeFire(50, 3799, 0) ||
             !XaiverCasterLivePolicy.CanEnterBlackAoeFire(25, 3000, 0))
             throw new Exception("BLM should not leave Ice without the available MP and level-appropriate Hearts.");
+        // AE 1.4.0 follow-up uses floor(34% * current MP), measured on its CN
+        // level-100 dummy. The official action tooltip says one-third reduction,
+        // not its integer rounding. Preserve the conservative TW Ice exit gate
+        // while the boundary is still unverified against native TW gauge traces.
+        foreach (var (mp, expectedCnRemainder, conservativeTwGate) in new[]
+            { (2352, 799, false), (2353, 800, false), (2382, 809, false),
+              (2399, 815, false), (2400, 816, true), (2500, 850, true) })
+            if (mp * 34 / 100 != expectedCnRemainder ||
+                XaiverCasterLivePolicy.CanEnterBlackAoeFire(100, mp, 3) != conservativeTwGate)
+                throw new Exception("BLM low-MP boundary must not silently adopt unverified rounding.");
         if (XaiverCasterLivePolicy.ReadNextMuseCharge(2, 120, 58) != 2 ||
             XaiverCasterLivePolicy.ReadNextMuseCharge(1, 120, 116) != 4 ||
             XaiverCasterLivePolicy.ReadNextMuseCharge(2, 120, 61).HasValue ||

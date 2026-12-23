@@ -196,7 +196,13 @@ class BossModPositionTests(unittest.TestCase):
         stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
         self.assertIn("var released = Release();", stop)
         self.assertIn("if (released) RestoreStartupFields();", stop)
-        self.assertIn("return released && writtenMovementMode is null;", stop)
+        self.assertIn("PositionalCleanupComplete(released, writtenMovementMode is not null,", stop)
+        self.assertIn("ownsActionGuard, ownsRsrPriority", stop)
+        self.assertIn("if (installed == false)", stop)
+        self.assertIn("ForgetUnloadedProvider();", stop)
+        self.assertIn("RestoreOwnedBoolean(() => Read(field), value => SetScoped(field, value)", bridge)
+        restart = bridge.split("internal bool EnsureAutoMovement", 1)[1].split("private bool TryScopePositionalMode", 1)[0]
+        self.assertLess(restart.index("!StopOwnedMovement()"), restart.index("var preexistingNavigation"))
 
     def test_independent_dummy_route_preview_has_no_movement_side_effect(self):
         panel = (SRC / "XaiverBossModAiWindow.cs").read_text()
@@ -310,7 +316,10 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(activate.index("TryGuardActions()"), activate.index("TryGiveXaiverPriority()"))
         self.assertLess(activate.index("TryGiveXaiverPriority()"), activate.index("Plugin.TrySetBossModNativeMovement(true)"))
         self.assertIn("startedByXaiver = !preexistingNavigation", activate)
-        self.assertRegex(activate, r"if \(movementPrepared\)\s*\{\s*var installed = ReadInstalled\(\);\s*if \(installed == true\) return true;\s*if \(installed == false\) ForgetUnloadedProvider\(\);")
+        self.assertIn("if (movementPrepared)", activate)
+        self.assertIn("if (EffectivePositionalOnly()) return true;", activate)
+        self.assertIn("StopIfOwnedMovementWidened();", activate)
+        self.assertIn("if (installed == false) ForgetUnloadedProvider();", activate)
         self.assertIn("if (manualMovementHold) return false;", activate)
         self.assertIn('SetScoped("ForbidActions", "True")', bridge)
         self.assertIn('SetScoped("FollowRSRDesiredPositional", "False")', bridge)
@@ -329,3 +338,14 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(changed.index("Set(goal)"), changed.index('Read("DesiredPositional")'))
         self.assertLess(changed.index("if (accepted != goal)"), changed.index("CanHandleMovement = true;"))
         self.assertIn("navigating = false;", changed)
+
+    def test_effective_movement_override_is_never_treated_as_native_ownership(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        self.assertIn('GetIpcSubscriber<string>("BossMod.AI.GetMovementMode")', bridge)
+        self.assertIn('GetIpcSubscriber<bool>("BossMod.AI.IsMovementModeOverridden")', bridge)
+        read = bridge.split("private (bool Known, bool External, string? Effective) ReadEffectiveMode()", 1)[1].split("private bool EffectivePositionalOnly()", 1)[0]
+        self.assertIn("if (!modernModeObserved)", read)
+        self.assertIn("if (!effectiveMode.HasFunction || !modeOverridden.HasFunction) return (false, false, null)", read)
+        self.assertIn("native.Known && !native.External && native.Effective", bridge)
+        self.assertIn("native.Known && native.External", bridge)
+        self.assertIn("if (!native.External && !Plugin.TrySetBossModNativeMovement(false))", bridge)

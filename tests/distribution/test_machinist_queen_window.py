@@ -116,6 +116,24 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn("ConfirmQueenSpend", deploy)
 
+    def test_targetless_queen_receipt_is_observation_only(self):
+        root = Path(__file__).parents[2]
+        mch = (root / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
+        outer = (root / "src/DalamudPlugin/PvE/CombatAutoRotation.cs").read_text()
+        observe = mch.split("internal void ObserveQueenReceiptWithoutTarget", 1)[1].split("public unsafe void Update", 1)[0]
+        for required in ("Plugin.IsTraining", "Plugin.IsTeachingProbe", "pendingQueenReceipt.Confirms(",
+                         "gauge.LastSummonBatteryPower", "gauge.IsRobotActive",
+                         "queenSchedule.ConfirmQueenSpend", "pendingQueenReceipt = default;",
+                         "priorQueenBattery = gauge.Battery;"):
+            self.assertIn(required, observe)
+        self.assertNotIn("SubmitAction", observe)
+        self.assertNotIn("ActionManager", observe)
+        self.assertNotIn("medicineWindow", observe)
+        self.assertEqual(outer.count("machinist.ObserveQueenReceiptWithoutTarget(now);"), 2)
+        self.assertIn("pendingQueenReceipt = default;", mch.split("var observedSpend =", 1)[1].split("if (queenPendingUntil", 1)[0])
+        self.assertLess(mch.index("var acceptedBattery = gauge.Battery;"),
+                        mch.index('if (!SubmitAction(manager, row, level >= 80 ? "Automaton Queen"'))
+
     def test_recurring_wildfire_keeps_its_reserved_legal_weave(self):
         text = (Path(__file__).parents[2] / "src/DalamudPlugin/PvE/MachinistAutoRotation.cs").read_text()
         policy = (Path(__file__).parents[2] / "src/RotationEngine/Jobs/PhysicalRanged/MCH/XaiverMachinistLivePolicy.cs").read_text()

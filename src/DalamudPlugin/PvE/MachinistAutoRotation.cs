@@ -90,6 +90,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private long openerExcavatorAt;
     private long openerToolBlockedAt;
     private long queenPendingUntil, queenOpening60PendingUntil;
+    private XaiverQueenReceipt pendingQueenReceipt;
     private XaiverMachinistOpener openerStep;
     private bool openingSawUsed;
     internal XaiverMachinistOpener OpenerStep => openerStep;
@@ -169,6 +170,7 @@ internal sealed class MachinistAutoRotation : IRotation
             initialWindowRead = sawOwnWildfire = repeatingBurst = false;
             openerExcavatorAt = openerToolBlockedAt = 0;
             queenPendingUntil = queenOpening60PendingUntil = 0;
+            pendingQueenReceipt = default;
             openerStep = XaiverMachinistOpener.Done;
             openingSawUsed = false;
             batteryPlan = default;
@@ -204,11 +206,32 @@ internal sealed class MachinistAutoRotation : IRotation
     public void Stop(string reason = "關閉")
     {
         targetId = 0;
+        pendingQueenReceipt = default;
         medicineWindow.Reset(false);
         openerStep = XaiverMachinistOpener.Done;
         openingSawUsed = false;
         BurstStatus = "";
         Status = reason;
+    }
+
+    // No damage candidate, no native submission, no forecast. Preserve only
+    // an already accepted summon whose exact gauge receipt is still visible.
+    internal void ObserveQueenReceiptWithoutTarget(long now)
+    {
+        if (!IsRunning || Plugin.IsTraining || Plugin.IsTeachingProbe ||
+            pendingQueenReceipt.Battery < 50)
+            return;
+        var gauge = Plugin.JobGauges.Get<MCHGauge>();
+        if (!pendingQueenReceipt.Confirms(now, queenSchedule.Cycle, gauge.Battery,
+            gauge.LastSummonBatteryPower, gauge.IsRobotActive))
+            return;
+        queenSchedule.ConfirmQueenSpend(pendingQueenReceipt.Phase, pendingQueenReceipt.Opening60);
+        queenSpentInActiveBurst = pendingQueenReceipt.Phase == XaiverBurstPhase.Active;
+        priorQueenBattery = gauge.Battery;
+        pendingQueenReceipt = default;
+        queenPendingUntil = queenOpening60PendingUntil = 0;
+        nextBatteryHorizonCheck = 0;
+        justSpentQueenUntil = now + StatusConfirmationMilliseconds;
     }
 
     public unsafe void Update(IPlayerCharacter player, IBattleNpc target)
@@ -297,7 +320,9 @@ internal sealed class MachinistAutoRotation : IRotation
             if (!sawOwnWildfire && !repeatingBurst && wildfireRecast is float remainingRecast &&
                 remainingRecast is >= 105 and <= 120)
                 firstObservedWildfireAt = Math.Max(startedAt, now - (long)((120 - remainingRecast) * 1000));
+            var previousCycle = queenSchedule.Cycle;
             queenSchedule.ObserveWildfire(now, wildfireRecast, !sawOwnWildfire && !repeatingBurst);
+            if (queenSchedule.Cycle != previousCycle) queenSpentInActiveBurst = false;
             sawOwnWildfire = true;
         }
         else if (sawOwnWildfire) repeatingBurst = true;
@@ -324,6 +349,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 var opening60 = priorQueenBattery == 60 &&
                     (opening || (queenOpening60PendingUntil > 0 && now <= queenOpening60PendingUntil));
                 queenSchedule.ConfirmQueenSpend(robotWindow.Phase, opening60);
+                pendingQueenReceipt = default;
                 queenOpening60PendingUntil = 0;
                 nextBatteryHorizonCheck = 0;
                 justSpentQueenUntil = now + StatusConfirmationMilliseconds;
@@ -1325,13 +1351,17 @@ internal sealed class MachinistAutoRotation : IRotation
             TraceQueenHold(level, gauge.Battery, XaiverDecisionReason.NativeNotReady, "女王未就緒", nativeStatus);
             return false;
         }
+        var acceptedBattery = gauge.Battery;
         if (!SubmitAction(manager, row, level >= 80 ? "Automaton Queen" : "Rook Autoturret", NoExplicitTarget))
             return false;
         queenPendingUntil = now + StatusConfirmationMilliseconds;
-        queenOpening60PendingUntil = opening && gauge.Battery == 60 ? queenPendingUntil : 0;
+        queenOpening60PendingUntil = opening && acceptedBattery == 60 ? queenPendingUntil : 0;
+        if (!Plugin.IsTeachingProbe && !Plugin.IsTraining)
+            pendingQueenReceipt = new(now, acceptedBattery, queenSchedule.Cycle, window.Phase,
+                opening && acceptedBattery == 60);
         var note = transitionRefill is int refill ? $"（過渡防溢電，野火前預估回 {refill} 電）" :
             rescueCappedQueen && partyBuffSeconds < 7 ? "（滿電防溢出，未確認團輔）" : "";
-        queenNote = $"已送出 {gauge.Battery} 電女王{note}";
+        queenNote = $"已送出 {acceptedBattery} 電女王{note}";
         return true;
     }
 

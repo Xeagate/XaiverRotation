@@ -31,6 +31,25 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverAiMovementControl.OwnsFullSession(7, 8) ||
             !XaiverAiMovementControl.OwnsFullSession(7, 7))
             throw new Exception("Full requires explicit opt-in, capability and the exact native ownership receipt.");
+        foreach (var released in new[] { false, true })
+        foreach (var modePending in new[] { false, true })
+        foreach (var guardPending in new[] { false, true })
+        foreach (var priorityPending in new[] { false, true })
+            if (XaiverAiMovementControl.PositionalCleanupComplete(released, modePending, guardPending, priorityPending) !=
+                (released && !modePending && !guardPending && !priorityPending))
+                throw new Exception("A pending positional ownership flag must block a new full lease.");
+        string? actual = "True";
+        var writes = 0;
+        if (XaiverAiMovementControl.RestoreOwnedBoolean(() => actual, _ => { writes++; return true; }, "True", "False") || writes != 1)
+            throw new Exception("Provider write acknowledgement without readback must retain ownership.");
+        if (!XaiverAiMovementControl.RestoreOwnedBoolean(() => actual, value => { actual = value; return true; }, "True", "False") || actual != "False")
+            throw new Exception("Readback-confirmed boolean restoration must complete.");
+        actual = null;
+        if (XaiverAiMovementControl.RestoreOwnedBoolean(() => actual, _ => throw new Exception("Unknown read must not write"), "True", "False"))
+            throw new Exception("Unknown provider value treated as restored.");
+        actual = "False";
+        if (!XaiverAiMovementControl.RestoreOwnedBoolean(() => actual, _ => throw new Exception("Already restored must not write"), "True", "False"))
+            throw new Exception("Already restored field not accepted.");
         if (!XaiverAiMovementControl.ShouldRestore("PositionalOnly", "PositionalOnly", "Full") ||
             XaiverAiMovementControl.ShouldRestore("Full", "PositionalOnly", "Full") ||
             XaiverAiMovementControl.ShouldRestore("External", "PositionalOnly", "Full") ||

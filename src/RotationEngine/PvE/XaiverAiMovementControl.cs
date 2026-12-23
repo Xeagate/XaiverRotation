@@ -34,6 +34,17 @@ public struct XaiverAiMovementControl
     public static bool ShouldRestore(string? current, string? written, string? original) =>
         original is not null && written is not null && current == written && current != original;
 
+    // A write acknowledgement alone is not evidence that the provider restored a field.
+    public static bool RestoreOwnedBoolean(Func<string?> read, Func<string, bool> write, string ours, string original)
+    {
+        var current = read();
+        if (current == original) return true;
+        return current == ours && write(original) && read() == original;
+    }
+
+    public static bool PositionalCleanupComplete(bool routeReleased, bool modePending, bool actionGuardPending, bool rsrPriorityPending)
+        => routeReleased && !modePending && !actionGuardPending && !rsrPriorityPending;
+
     // Never infer session ownership from a destination or the mere presence of an active token.
     public static bool OwnsFullSession(long? startedToken, long? observedToken) =>
         startedToken is > 0 && observedToken == startedToken;

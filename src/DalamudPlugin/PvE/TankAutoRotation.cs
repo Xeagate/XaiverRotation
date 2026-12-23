@@ -318,6 +318,22 @@ internal sealed class TankAutoRotation : IRotation
                 choices[intent] = a;
         }
 
+        bool TryPrepareTankBurst(ResolvedAction selected)
+        {
+            if (medicineEffect is not { } prepMed || actor.Level < prepMed.MinimumLevel || !near || continuationPending ||
+                !selected.IsValid || selected.Id != prepMed.Action || !weave || Plugin.IsTraining ||
+                !Plugin.Condition[ConditionFlag.InCombat] || !Plugin.AllowsSkill(prepMed.Action) ||
+                Plugin.GetBurstMedicineConfiguration() is not { } prepConfig ||
+                !XaiverMachinistMedicine.IsOverlayEnabled(jobRow, prepConfig) ||
+                !medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(jobRow), true,
+                    XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
+                        XaiverWeaveBudget.IsShortCycle(cycle), remaining, true, false)) ||
+                !TryObservedMedicine(m, actor.GameObjectId, now, jobRow)) return false;
+            medicineWindow.AcceptedPreparation();
+            weavesUsed++;
+            return true;
+        }
+
         switch (job)
         {
             case XaiverTankJob.Paladin:
@@ -405,6 +421,7 @@ internal sealed class TankAutoRotation : IRotation
                     var honorReady = honor.Name == "Blade of Honor" ? honor : default;
                     var honorFirst = XaiverTankBurstPreparation.ShouldUsePaladinHonorBeforeFightOrFlight(
                         physicalBurst.IsValid, Own(FightOrFlightStatus), honorSeconds, recast);
+                    if ((!honorFirst || !honorReady.IsValid) && TryPrepareTankBurst(physicalBurst)) return;
                     if (TryOffGcd(m, honorFirst ? honorReady : default, physicalBurst,
                             honorFirst ? default : honorReady, magicBurst,
                             near && actor.Level >= 50 ? Ready("Circle of Scorn", Self) : default,
@@ -492,7 +509,9 @@ internal sealed class TankAutoRotation : IRotation
                         ? Ready("Orogeny", Self) : default;
                     var holdWarriorDamage = actor.Level >= 70 && canActivateWarriorBurst &&
                         XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, free, EnabledCooldown("Inner Release"));
-                    if (TryOffGcd(m, canActivateWarriorBurst ? Ready("Berserk", Self, burstRanks) : default,
+                    var warriorStarter = canActivateWarriorBurst ? Ready("Berserk", Self, burstRanks) : default;
+                    if (TryPrepareTankBurst(warriorStarter)) return;
+                    if (TryOffGcd(m, warriorStarter,
                         holdWarriorDamage ? default : orogeny, holdWarriorDamage ? default : upheaval)) return;
                 }
                 break;
@@ -591,6 +610,7 @@ internal sealed class TankAutoRotation : IRotation
                 var delirium = near && !bloodWeapon && !lowDelirium && !enhancedDelirium
                     ? RankedReady("Blood Weapon", "Delirium", 68, Self) : default;
                 var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
+                if (weave && TryPrepareTankBurst(livingShadow)) return;
                 if (weave && TryOffGcd(m, livingShadow,
                     saltFollowup, delirium, salt,
                     shadow, drain, carve, maySpendMp ? spendMp : default)) return;
@@ -721,6 +741,7 @@ internal sealed class TankAutoRotation : IRotation
                     var holdGunbreakerDamage = canStartNoMercy && !delayNoMercy &&
                         XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, burst, noMercyCooldown);
                     var bowShock = actor.Level >= 62 && !holdGunbreakerDamage ? Ready("Bow Shock", Self) : default;
+                    if (!refill.IsValid && !burst && !delayNoMercy && canStartNoMercy && TryPrepareTankBurst(noMercyReady)) return;
                     if (TryOffGcd(m,
                         refill, burst || delayNoMercy || !canStartNoMercy ? default : noMercyReady,
                         bowShock, holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget))) return;

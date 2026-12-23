@@ -36,6 +36,7 @@ internal static class XaiverBatteryPlannerTests
         CheckLaterQueenRecordedTimeline();
         CheckLaterQueenRepeatsAfterEightMinuteBurst();
         CheckVariableTransitionSpendTimingMatrix();
+        CheckQueenReceiptAcrossUntargetableFrames();
         // 2.50-GCD baseline: first odd = 90, later odds = 50 + 60/70/80.
         var earlyOdd = XaiverBurstWindow.Forecast(85, 0);
         if (XaiverBatteryPlanner.StandardOddCycle(58, odd) != 1 ||
@@ -575,6 +576,35 @@ internal static class XaiverBatteryPlannerTests
         schedule.ConfirmQueenSpend(XaiverBurstPhase.Building);
         if (XaiverBatteryPlanner.AllowsObservedQueenSchedule(schedule, transition, 90, withOnTimeWeave))
             throw new Exception("Do not allow a third off-window Queen on a forecast.");
+    }
+
+    private static void CheckQueenReceiptAcrossUntargetableFrames()
+    {
+        var schedule = new XaiverQueenSchedule();
+        schedule.ObserveWildfire(1000, 120, true);
+        schedule.ConfirmQueenSpend(XaiverBurstPhase.Active, opening60: true);
+        var receipt = new XaiverQueenReceipt(60_000, 90, schedule.Cycle, XaiverBurstPhase.Building, false);
+        // Boss becomes untargetable immediately after the native submission. Neither
+        // last summon alone nor the active flag alone establishes this spend.
+        if (receipt.Confirms(60_100, schedule.Cycle, 90, 90, true) ||
+            receipt.Confirms(60_100, schedule.Cycle, 0, 60, true) ||
+            receipt.Confirms(60_100, schedule.Cycle, 0, 90, false) ||
+            receipt.Confirms(61_800, schedule.Cycle, 0, 90, true) ||
+            receipt.Confirms(59_999, schedule.Cycle, 0, 90, true) ||
+            receipt.Confirms(60_100, schedule.Cycle + 1, 0, 90, true))
+            throw new Exception("Unconfirmed or stale transition receipts must not consume a Queen slot.");
+        if (!receipt.Confirms(60_500, schedule.Cycle, 0, 90, true))
+            throw new Exception("Observed summon and exact gauge debit should survive targetless updates.");
+        schedule.ConfirmQueenSpend(receipt.Phase, receipt.Opening60);
+        receipt = default;
+        if (schedule.OffWindowSpends != 1 ||
+            receipt.Confirms(60_700, schedule.Cycle, 0, 90, true) ||
+            XaiverBatteryPlanner.StandardOddQueenTarget(schedule.Cycle, schedule.OffWindowSpends,
+                XaiverBurstWindow.Forecast(55, 0)) != 0)
+            throw new Exception("The first transition credit must remain consumed after target recovery; never duplicate it.");
+        schedule.ObserveWildfire(121_000, 120, false);
+        if (schedule.Cycle != 2 || schedule.OffWindowSpends != 0)
+            throw new Exception("Only the next actual Wildfire should reset the Queen budget.");
     }
 
     private static void CheckLaterQueenRepeatsAfterEightMinuteBurst()

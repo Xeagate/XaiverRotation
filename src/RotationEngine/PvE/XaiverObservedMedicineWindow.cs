@@ -148,11 +148,14 @@ public sealed class XaiverObservedMedicineWindow
            acceptedOrdinal != ordinal + 1 && (mode == XaiverMedicineStart.Opening ||
                mode == XaiverMedicineStart.SecondBurst && ordinal >= 1) && pairedReady && legalWeave;
 
-    public bool MayPrepareHealerWindow(long now, XaiverMedicineStart mode, bool exactNativeReady, bool legalWeave)
+    public bool MayPrepareSelectedWindow(long now, XaiverMedicineStart mode, bool exactNativeReady, bool legalWeave)
         => known && seenInactive && !active && lastObservation == now &&
            (!everyOther60 || ((ordinal + 1) & 1) == 1 && (onset < 0 || now - onset <= 90_000)) &&
            acceptedOrdinal != ordinal + 1 && (mode == XaiverMedicineStart.Opening ||
                mode == XaiverMedicineStart.SecondBurst && ordinal >= (everyOther60 ? 2 : 1)) && exactNativeReady && legalWeave;
+
+    public bool MayPrepareHealerWindow(long now, XaiverMedicineStart mode, bool exactNativeReady, bool legalWeave)
+        => MayPrepareSelectedWindow(now, mode, exactNativeReady, legalWeave);
 
     public void AcceptedPreparation() { if (known && seenInactive && !active) acceptedOrdinal = ordinal + 1; }
     public void Accepted() { if (known && active) acceptedOrdinal = ordinal; }

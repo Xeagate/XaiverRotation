@@ -2306,6 +2306,22 @@ internal sealed class MeleeAutoRotation : IRotation
         var actionFitsWeave = reaperInShroud ? shroudWindow :
             ninjaNinjutsuWindow ? XaiverNinjaBurstPolicy.CanWeaveAfterNinjutsu(weavesUsed, remaining, weaveLock, actionLock) :
             XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd && !pairedViperAction, weaveLock, actionLock);
+        // The exact selected burst starter has already passed the job's resource and
+        // priority rules; unlike an elapsed timer, this is an actual native-ready candidate.
+        // Do not enter committed mudra, Shroud, or generation chains to use an item.
+        if (medicineEffect is { } prepMed && actor.Level >= prepMed.MinimumLevel && near && !medicineTransformed &&
+            action.IsValid && action.Id == prepMed.Action && nativeWeave && actionFitsWeave &&
+            !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(prepMed.Action) &&
+            Plugin.GetBurstMedicineConfiguration() is { } prepConfig &&
+            XaiverMachinistMedicine.IsOverlayEnabled(job, prepConfig) &&
+            medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(job), true,
+                XaiverMedicineEffects.LegalMeleeWeave(job, weave, shortGcd, baseCycle, remaining, weavesUsed, medicineTransformed)) &&
+            TryObservedMedicine(m, actor.GameObjectId, now))
+        {
+            medicineWindow.AcceptedPreparation();
+            weavesUsed++;
+            return;
+        }
         var sequenceBeforeSubmission = m->LastUsedActionSequence;
         if (action.IsValid && (gcd || nativeWeave && actionFitsWeave) &&
             Submit(m, action, viperTiming

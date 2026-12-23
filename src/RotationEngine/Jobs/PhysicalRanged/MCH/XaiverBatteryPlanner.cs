@@ -57,6 +57,18 @@ public struct XaiverQueenSchedule
     }
 }
 
+// Receipt-only bridge across frames where no attackable target exists. Never
+// manufacture a phase or a summon from an elapsed encounter clock.
+public readonly record struct XaiverQueenReceipt(long AcceptedAt, int Battery,
+    int Cycle, XaiverBurstPhase Phase, bool Opening60)
+{
+    public bool Confirms(long now, int currentCycle, int remainingBattery,
+        int lastSummonBattery, bool robotActive) =>
+        Battery is >= 50 and <= 100 && Cycle == currentCycle &&
+        now >= AcceptedAt && now - AcceptedAt < 1800 &&
+        remainingBattery == 0 && lastSummonBattery == Battery && robotActive;
+}
+
 /// <summary>Slot-based projection for one stable-target interval, refreshed from live recasts.
 /// Does not assume that a projected cast landed, does not invent unknown tool recasts,
 /// and targets two observed GCDs before burst, with at least five seconds for Queen's startup.</summary>

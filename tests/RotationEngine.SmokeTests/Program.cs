@@ -29,6 +29,7 @@ XaiverOfflineAudit108.Run();
 XaiverManualMacroQueueTests.Run();
 XaiverJobOptionsTests.Run();
 XaiverObservedMedicineWindowTests.Run();
+XaiverMedicineCoverageReplayTests.Run();
 {
     var selected = new Dictionary<XaiverPotionStat, uint>
     {

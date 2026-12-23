@@ -126,15 +126,22 @@ internal sealed class RangedAutoRotation : IRotation
                 Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
                 (job != 38 || !Plugin.JobGauges.Get<DNCGauge>().IsDancing) &&
                 Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
-                medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),
-                    XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig),
-                    XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
-                        policy.ShortGcd || acceptedShortDanceCycle, policy.GcdRemaining, true, false), true) &&
-                TryBardMedicine(m, player.GameObjectId, now, job))
+                XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig) &&
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
+                    policy.ShortGcd || acceptedShortDanceCycle, policy.GcdRemaining, true, false))
             {
-                medicineWindow.Accepted();
-                weavesUsed++;
-                return;
+                // BRD: only the actually selected ready Battle Voice ability is a preparation receipt.
+                // DNC: do not insert an item into the dance or guess the future Technical Step GCD.
+                var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job),
+                    job == 23 && policy.OffGcdAction is { Row: 118 }, true);
+                var activeWindow = medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
+                    medicineConfig.MedicineStartFor(job), true, true, true);
+                if ((prepare || activeWindow) && TryBardMedicine(m, player.GameObjectId, now, job))
+                {
+                    if (prepare) medicineWindow.AcceptedPreparation(); else medicineWindow.Accepted();
+                    weavesUsed++;
+                    return;
+                }
             }
             if (policy.OffGcdAction is { } weave && Submit(m, weave, weave: true)) weavesUsed++;
         }
