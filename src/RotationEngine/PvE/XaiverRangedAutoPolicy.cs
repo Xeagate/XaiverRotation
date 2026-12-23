@@ -2,6 +2,9 @@ namespace XaiverRotation.Engine;
 
 public static class XaiverRangedAutoPolicy
 {
+    public static bool IsDancerImprovisationChannel(uint status, uint source, uint self, float remaining) =>
+        status == 1827 && self != 0 && source == self && float.IsFinite(remaining) && remaining > 0;
+
     public static bool MayFinishDance(string adjustedFinish, int stepCount) => adjustedFinish switch
     {
         "Standard Finish" or "Double Standard Finish" => stepCount == 2,
@@ -39,11 +42,11 @@ public static class XaiverRangedAutoPolicy
     // the current song when a cooldown, skill setting, or level sync rules out that transition.
     public static XaiverBardAction SongTransition(string currentSong, string lastSong, double remaining,
         IReadOnlySet<XaiverBardAction> ready, XaiverBardSongDurations? planned = null, bool allowDefaultCatchup = false,
-        int orderIndex = 0)
+        int orderIndex = 0, uint effectiveLevel = 100)
     {
         if (!double.IsFinite(remaining) || remaining is < 0 or > XaiverBardSongDurations.MaxSeconds)
             return XaiverBardAction.None;
-        if (remaining == 0) return NextSong(lastSong, ready, orderIndex);
+        if (remaining == 0) return NextSong(lastSong, ready, orderIndex, effectiveLevel);
         var duration = (planned ?? XaiverBardSongDurations.Default).Normalize();
         var elapsed = XaiverBardSongDurations.MaxSeconds - remaining;
         // The native 120s Minuet recast is the anchor. Allow Paeon to absorb up to
@@ -63,8 +66,26 @@ public static class XaiverRangedAutoPolicy
         var current = Array.IndexOf(order, SongAction(currentSong));
         if (current < 0) return XaiverBardAction.None;
         var next = order[(current + 1) % order.Length];
-        return ready.Contains(next) ? next : XaiverBardAction.None;
+        if (IsSongLearned(next, effectiveLevel) && ready.Contains(next)) return next;
+        // At levels without the planned next song, a different learned song
+        // may rescue the final 1.5s. This never skips an unlocked but held or
+        // cooling song, never repeats the active song, and leaves 100 unchanged.
+        if (remaining > 1.5 || IsSongLearned(next, effectiveLevel))
+            return XaiverBardAction.None;
+        var fallback = order[(current + 2) % order.Length];
+        return fallback != order[current] && IsSongLearned(fallback, effectiveLevel) && ready.Contains(fallback)
+            ? fallback : XaiverBardAction.None;
     }
+
+    public static bool IsSongLearned(XaiverBardAction song, uint effectiveLevel) => song switch
+    {
+        XaiverBardAction.MagesBallad => effectiveLevel >= 30,
+        XaiverBardAction.ArmysPaeon => effectiveLevel >= 40,
+        XaiverBardAction.WanderersMinuet => effectiveLevel >= 52,
+        _ => false,
+    };
+
+    public static bool HasSyncedApexWithoutBlast(uint effectiveLevel) => effectiveLevel is >= 80 and < 86;
 
     private const XaiverBardAction Minuet = XaiverBardAction.WanderersMinuet;
     private const XaiverBardAction Ballad = XaiverBardAction.MagesBallad;
@@ -79,7 +100,8 @@ public static class XaiverRangedAutoPolicy
     public static int NormalizeSongOrder(int index) =>
         index >= 0 && index < SongOrders.Length ? index : 0;
 
-    public static XaiverBardAction NextSong(string lastSong, IReadOnlySet<XaiverBardAction> ready, int orderIndex = 0)
+    public static XaiverBardAction NextSong(string lastSong, IReadOnlySet<XaiverBardAction> ready, int orderIndex = 0,
+        uint effectiveLevel = 100)
     {
         var order = SongOrders[NormalizeSongOrder(orderIndex)];
         var last = Array.IndexOf(order, SongAction(lastSong));
@@ -87,7 +109,7 @@ public static class XaiverRangedAutoPolicy
         for (var offset = 1; offset <= order.Length; offset++)
         {
             var song = order[(last + offset) % order.Length];
-            if (ready.Contains(song)) return song;
+            if (IsSongLearned(song, effectiveLevel) && ready.Contains(song)) return song;
         }
         return XaiverBardAction.None;
     }

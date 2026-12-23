@@ -19,6 +19,7 @@ internal sealed class MachinistAutoRotation : IRotation
     {
         if (activation.Job != 31 || activation.Target is not { } enemy) return false;
         Start(activation.Area, enemy, activation.Resuming, activation.EncounterStartedAt);
+        medicineWindow.Reset(IsRunning && activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
         return IsRunning;
     }
 
@@ -67,6 +68,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private long bioblasterPendingUntil;
     private long reassemblePendingUntil;
     private long barrelPendingUntil;
+    private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextMedicineAttempt;
     private long hyperchargePendingUntil;
     private XaiverMachinistDoubleBurst doubleBurst;
@@ -146,6 +148,8 @@ internal sealed class MachinistAutoRotation : IRotation
 
             targetId = target.GameObjectId;
             nextAttempt = 0;
+            medicineWindow.Reset(false);
+            nextMedicineAttempt = 0;
             weavesUsed = 0;
             lastGcdElapsed = 0;
             shortAcceptedCycle = false;
@@ -200,6 +204,7 @@ internal sealed class MachinistAutoRotation : IRotation
     public void Stop(string reason = "關閉")
     {
         targetId = 0;
+        medicineWindow.Reset(false);
         openerStep = XaiverMachinistOpener.Done;
         openingSawUsed = false;
         BurstStatus = "";
@@ -213,6 +218,8 @@ internal sealed class MachinistAutoRotation : IRotation
         if (target.GameObjectId != targetId)
         {
             targetId = target.GameObjectId;
+            // Target switches can hide a prior Wildfire; ordinal is no longer certain.
+            medicineWindow.Reset(false);
             // Never carry the committed opener or a pending per-target debuff to a new target.
             openerStep = XaiverMachinistOpener.Done;
             openingSawUsed = false;
@@ -224,6 +231,14 @@ internal sealed class MachinistAutoRotation : IRotation
         }
 
         var now = Environment.TickCount64;
+        var observedMedicineWildfire = 0f;
+        foreach (var status in target.StatusList)
+            if (status.StatusId == WildfireStatus && status.SourceId == player.EntityId)
+            {
+                observedMedicineWildfire = status.RemainingTime;
+                break;
+            }
+        medicineWindow.Observe(now, observedMedicineWildfire, 10);
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var manager = ActionManager.Instance();
@@ -993,15 +1008,23 @@ internal sealed class MachinistAutoRotation : IRotation
         // The final eligible slot is for confirmed pairing, not ordinary Queen or damage charges.
         if (recurringWindow && decision == XaiverMachinistBurstDecision.ApplyWildfire)
             return TryApplyWildfire(manager, now);
+        // Keep the original native paired pre-Wildfire slot. The second mode
+        // requires an observed first Wildfire; generic party buffs cannot count it.
+        var pairedMedicineReady = canWildfire && (canHypercharge || canOpenWildfire) &&
+            decision == XaiverMachinistBurstDecision.HoldWeave && now >= wildfirePendingUntil &&
+            !preparingFullMetal && !waitingForBarrel && !preserveForBurst;
         if (!gauge.IsOverheated && !preparingOpeningTools && !reassembled && !Plugin.IsTraining &&
+            !UseAreaTools && Plugin.Condition[ConditionFlag.InCombat] &&
             (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0 &&
-            XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortCycle, remaining,
-                canWildfire && (canHypercharge || canOpenWildfire) &&
-                    decision is XaiverMachinistBurstDecision.HoldWeave && now >= wildfirePendingUntil &&
-                    !preparingFullMetal && !waitingForBarrel && !preserveForBurst,
-                UseAreaTools && partyBuffSeconds >= 10) &&
+            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
+            medicineWindow.MayPreparePairedWindow(now, medicineConfig.MedicineStartFor(31), pairedMedicineReady,
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortCycle, remaining,
+                    pairedMedicineReady, false)) &&
             TryBurstMedicine(manager, playerId, now))
+        {
+            medicineWindow.AcceptedPreparation();
             return true;
+        }
         if ((Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.WildfirePriority) != 0)
         {
             if (decision == XaiverMachinistBurstDecision.ApplyWildfire)

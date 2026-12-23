@@ -63,10 +63,10 @@ class HealerRotationAvailabilityTests(unittest.TestCase):
         self.assertNotIn('Astral Draw', healing)
 
     def test_sage_taurochole_preserves_gauge_and_existing_reduction(self):
-        self.assertIn('sage.Addersgall > 0 && hp <= 45 && CanApplyTaurochole(t) ? Ready("Taurochole",t)', SOURCE)
+        self.assertIn('sage.Addersgall > 0 && hp <= 45 && !directHeals.Awaiting(t, hp, now, observe: !Plugin.IsTeachingProbe) && CanApplyTaurochole(t)', SOURCE)
         self.assertIn('ally.GameObjectId == recipient', SOURCE)
         self.assertIn('s.StatusId is 2618 or 2619', SOURCE)
-        self.assertIn('sage.Addersgall > 0 ? Ready("Druochole",t)', SOURCE)
+        self.assertIn('? directHeals.Awaiting(t, hp, now, observe: !Plugin.IsTeachingProbe) ? default : Ready("Druochole",t)', SOURCE)
 
     def test_whm_glare_iv_is_a_proven_sacred_sight_spender_not_a_filler_rank(self):
         self.assertIn('SacredSightStatus = 3879', SOURCE)

@@ -7,6 +7,7 @@ internal static class XaiverRangedRotationTests
     public static void Run()
     {
         CheckExpiryHandoffs();
+        CheckSyncedBard();
         var waitingForVoice = new XaiverBardMaintenance(
             HoldFinaleForBattleVoice: true, PoolApexForBattleVoice: true);
         var burstActions = new HashSet<XaiverBardAction> { XaiverBardAction.RadiantFinale,
@@ -466,6 +467,37 @@ internal static class XaiverRangedRotationTests
             throw new Exception("Bard must refresh existing DoTs at five seconds or once in Battle Voice without guessing missing DoTs.");
 
     }
+    private static void CheckSyncedBard()
+    {
+        var ready = new HashSet<XaiverBardAction>
+        {
+            XaiverBardAction.SingleFiller, XaiverBardAction.SingleProc,
+            XaiverBardAction.AreaProc, XaiverBardAction.BlastArrow, XaiverBardAction.ApexArrow,
+            XaiverBardAction.PoisonBite, XaiverBardAction.WindBite
+        };
+        XaiverBardAction Choose(XaiverBardMaintenance timing, bool area = false, int gauge = 80) =>
+            XaiverRangedRotation.EvaluateBard(true, true, area, true, false, false, gauge, 0, false, ready, timing).Gcd;
+        if (Choose(new(SyncedBarrageActive: true)) != XaiverBardAction.SingleProc ||
+            Choose(new(SyncedBarrageActive: true), area: true) != XaiverBardAction.AreaProc ||
+            Choose(new(SyncedBarrageActive: false)) != XaiverBardAction.BlastArrow)
+            throw new Exception("A real synced Barrage proc wins before flexible follow-up GCDs, without changing the 100-level route.");
+        ready.Remove(XaiverBardAction.BlastArrow);
+        ready.Remove(XaiverBardAction.SingleProc);
+        ready.Remove(XaiverBardAction.AreaProc);
+        if (Choose(new(SyncedApexWithoutBlast: true)) != XaiverBardAction.ApexArrow ||
+            Choose(new(SyncedApexWithoutBlast: true), gauge: 79) != XaiverBardAction.SingleFiller ||
+            Choose(new(SyncedApexWithoutBlast: true, PoolApexForBattleVoice: true)) != XaiverBardAction.SingleFiller ||
+            Choose(new(SyncedApexWithoutBlast: false)) != XaiverBardAction.SingleFiller)
+            throw new Exception("Level 80-85 Apex fallback must be bounded and preserve the confirmed Voice reserve.");
+        if (Choose(new(.2, 2.8, true), gauge: 0) != XaiverBardAction.PoisonBite ||
+            Choose(new(2.8, .2, true), gauge: 0) != XaiverBardAction.WindBite ||
+            Choose(new(0, 0, true), gauge: 0) != XaiverBardAction.WindBite)
+            throw new Exception("Individual synced bite refresh preserves the most urgent existing DoT and missing-DoT order.");
+        ready.Add(XaiverBardAction.IronJaws);
+        if (Choose(new(.2, 2.8, true), gauge: 0) != XaiverBardAction.IronJaws)
+            throw new Exception("An available Iron Jaws is still preferred over individual refreshes.");
+    }
+
     private static void CheckExpiryHandoffs()
     {
         XaiverBardAction Bard(double songSeconds, int stacks, bool weave = true, bool lastSlot = true) =>

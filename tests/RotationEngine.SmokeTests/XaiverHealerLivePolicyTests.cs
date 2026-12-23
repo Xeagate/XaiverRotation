@@ -7,6 +7,8 @@ internal static class XaiverHealerLivePolicyTests
     internal static void Run()
     {
         CheckDamageAndDowntime();
+        CheckFeyUnionRelease();
+        CheckDirectHealReceipt();
         CheckSagePreparation();
         if (!XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Eukrasia") ||
             !XaiverHealerLivePolicy.UsesSageShortNativeGcd(40, "Eukrasian Dosis III") ||
@@ -77,6 +79,49 @@ internal static class XaiverHealerLivePolicyTests
             throw new Exception("Charge-aware healing fallbacks must honor the native sync level and job.");
         if (XaiverHealerLivePolicy.Observe([new(1,0,100,0),new(2,71,100,0),new(3,150,100,0)]).Target != 0)
             throw new Exception("Dead, invalid and healthy observations must not trigger healing.");
+    }
+
+    private static void CheckDirectHealReceipt()
+    {
+        var receipt = new XaiverHealingReceiptPolicy();
+        receipt.Accepted(100, 20, 1000);
+        receipt.Accepted(200, 32, 1150);
+        if (!receipt.Awaiting(100, 20, 2499, observe: false) || !receipt.Awaiting(200, 32.5, 1500) ||
+            receipt.Awaiting(100, 20, 2500, observe: false) || receipt.Awaiting(100, 19, 1300, observe: false) ||
+            receipt.Awaiting(100, 21, 1300, observe: false) || receipt.Awaiting(300, 20, 1300) ||
+            receipt.Awaiting(100, double.NaN, 1300) || receipt.Awaiting(100, 20, 999, observe: false) ||
+            !receipt.Awaiting(100, 20, 1300) || receipt.Awaiting(100, 19, 1350) ||
+            receipt.Awaiting(100, 20, 1400) ||
+            !XaiverHealingReceiptPolicy.IsGuardedDirectHeal(28, "Lustrate") ||
+            !XaiverHealingReceiptPolicy.IsGuardedDirectHeal(40, "Druochole") ||
+            !XaiverHealingReceiptPolicy.IsGuardedDirectHeal(40, "Taurochole") ||
+            XaiverHealingReceiptPolicy.IsGuardedDirectHeal(28, "Indomitability"))
+            throw new Exception("Single-target resource heals guard only real accepted receipts while health is unchanged, and release for new damage/health or deadline.");
+        receipt.Reset();
+        if (receipt.Awaiting(100, 20, 1200)) throw new Exception("Heal receipt must not survive stop/restart.");
+    }
+
+    private static void CheckFeyUnionRelease()
+    {
+        bool Release(bool tankbuster, params XaiverFeyUnionRecipient[] targets) =>
+            XaiverHealerLivePolicy.MayDissolveOwnFeyUnion(100, 200, tankbuster, targets);
+        var healthy = new XaiverFeyUnionRecipient(10, 200, 2f, 95, 100, false);
+        var ownSource = healthy with { Source = 100 };
+        var foreign = healthy with { Source = 202 };
+        var dead = healthy with { Hp = 0, Dead = true };
+        if (!Release(false, healthy) || !Release(false, ownSource) || !Release(true, dead) ||
+            !Release(false, healthy, foreign with { Hp = 10 }) ||
+            Release(false, foreign) || Release(false, healthy with { Source = 0 }) ||
+            Release(false, healthy with { Hp = 94 }) || Release(true, healthy) ||
+            Release(false, healthy with { StatusSeconds = 0 }) ||
+            Release(false, healthy with { StatusSeconds = float.NaN }) ||
+            Release(false, healthy, healthy with { Id = 20, Hp = 90 }) ||
+            Release(false, healthy with { MaxHp = 0 }) ||
+            XaiverHealerLivePolicy.MayDissolveOwnFeyUnion(100, 0, false, [healthy]))
+            throw new Exception("SCH release requires verified own tether and valid healthy/dead recipients; don't cancel other Scholar links.");
+        if (XaiverPveActionIdentity.Resolve(XaiverHealerLivePolicy.DissolveUnionRow, 0, 29, false, false) != "Dissolve Union" ||
+            XaiverPveActionIdentity.Resolve(XaiverHealerLivePolicy.DissolveUnionRow, 28, 29, false, false) != null)
+            throw new Exception("Dissolve Union requires the exact native job/category row.");
     }
 
     private static void CheckDamageAndDowntime()

@@ -3,12 +3,31 @@ namespace XaiverRotation.Engine;
 public readonly record struct XaiverHealerAlly(ulong Id, uint Hp, uint MaxHp, float Distance);
 public readonly record struct XaiverHealingNeed(ulong Target, bool Group, double TargetHpPercent = 100);
 
+public readonly record struct XaiverFeyUnionRecipient(ulong Id, uint Source, float StatusSeconds,
+    uint Hp, uint MaxHp, bool Dead);
+
 public static class XaiverHealerLivePolicy
 {
     // Blood Lily does not time out; don't trade the last usable Sacred Sight cast for Misery.
     public static bool PrioritizeGlareIV(float remaining, int stacks, float gcdSeconds) =>
         float.IsFinite(remaining) && remaining > 0 && float.IsFinite(gcdSeconds) &&
         gcdSeconds is > 0 and <= 3 && remaining <= gcdSeconds * (stacks is >= 1 and <= 3 ? stacks : 1);
+
+    // Medicine consumes an entire optional weave. Reject incomplete/low-HP party observations,
+    // known incoming damage, triage, cleansing, or a ready non-damage utility action.
+    public static bool MayUseMedicine(bool hasEnemy, bool triage, bool incomingDamage,
+        bool utilityPending, bool healingPreparation, IEnumerable<(uint Hp, uint MaxHp)> party)
+    {
+        if (!hasEnemy || triage || incomingDamage || utilityPending || healingPreparation) return false;
+        var observed = false;
+        foreach (var member in party)
+        {
+            observed = true;
+            if (member.Hp == 0 || member.MaxHp == 0 || member.Hp > member.MaxHp ||
+                (ulong)member.Hp * 100 < (ulong)member.MaxHp * 90) return false;
+        }
+        return observed;
+    }
 
     public static bool MayRefillScholarDuringDowntime(bool hasEnemy, bool triage, bool weave, int flow) =>
         !hasEnemy && !triage && weave && flow == 0;
@@ -24,6 +43,32 @@ public static class XaiverHealerLivePolicy
 
     public static bool MayRecoverFairy(long absentMilliseconds, long sinceAcceptedSummonMilliseconds) =>
         absentMilliseconds >= 1_000 && sinceAcceptedSummonMilliseconds >= 6_000;
+
+    public const uint FeyUnionRecipientStatus = 1223;
+    public const uint DissolveUnionRow = 7869;
+
+    // Only an unambiguous currently owned link can authorize auto-release.
+    // Unknown or another Scholar's source does not count. If several matching
+    // observations arrive, every recipient must be eligible before cancelling.
+    public static bool MayDissolveOwnFeyUnion(uint self, uint ownedFairy, bool tankbusterSoon,
+        IEnumerable<XaiverFeyUnionRecipient> recipients)
+    {
+        if (self == 0) return false;
+        var found = false;
+        foreach (var recipient in recipients)
+        {
+            if (recipient.Id == 0 || recipient.Source == 0 ||
+                (recipient.Source != self && (ownedFairy == 0 || recipient.Source != ownedFairy)) ||
+                !float.IsFinite(recipient.StatusSeconds) || recipient.StatusSeconds <= 0)
+                continue;
+            found = true;
+            if (recipient.Dead && recipient.Hp == 0) continue;
+            if (tankbusterSoon || recipient.Dead || recipient.Hp == 0 || recipient.MaxHp == 0 ||
+                recipient.Hp > recipient.MaxHp || (ulong)recipient.Hp * 100 < (ulong)recipient.MaxHp * 95)
+                return false;
+        }
+        return found;
+    }
 
     public static bool UsesSageShortNativeGcd(uint job, string? name) =>
         job == 40 && (name == "Eukrasia" || name?.StartsWith("Eukrasian ", StringComparison.Ordinal) == true);

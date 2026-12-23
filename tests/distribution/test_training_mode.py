@@ -8,8 +8,8 @@ PLUGIN = Path(__file__).resolve().parents[2] / "src/DalamudPlugin"
 
 class TrainingMode(unittest.TestCase):
     def test_all_native_outbound_submission_paths_have_a_training_stop(self):
-        expected = {"LimitedJobCombatPilot.cs": 1, "CombatAutoRotation.cs": 1, "CasterAutoRotation.cs": 3, "HealerAutoRotation.cs": 1, "TankAutoRotation.cs": 1,
-                    "MeleeAutoRotation.cs": 1, "MonkPreparation.cs": 1, "ReaperPreparation.cs": 1, "RangedAutoRotation.cs": 2, "MachinistAutoRotation.cs": 2, "XaiverTimelineExecutor.cs": 1}
+        expected = {"LimitedJobCombatPilot.cs": 1, "CombatAutoRotation.cs": 1, "CasterAutoRotation.cs": 3, "HealerAutoRotation.cs": 2, "TankAutoRotation.cs": 2,
+                    "MeleeAutoRotation.cs": 2, "MonkPreparation.cs": 1, "ReaperPreparation.cs": 1, "RangedAutoRotation.cs": 2, "MachinistAutoRotation.cs": 2, "XaiverTimelineExecutor.cs": 1}
         observed = {}
         for path in [*PLUGIN.glob("*.cs"), *PLUGIN.glob("PvE/*.cs"), *PLUGIN.glob("PvP/*.cs")]:
             source = path.read_text()
@@ -17,7 +17,7 @@ class TrainingMode(unittest.TestCase):
             if not native:
                 continue
             observed[path.name] = len(native)
-            if path.name in {"MachinistAutoRotation.cs", "RangedAutoRotation.cs"}:
+            if path.name in {"MachinistAutoRotation.cs", "RangedAutoRotation.cs", "MeleeAutoRotation.cs", "TankAutoRotation.cs", "HealerAutoRotation.cs"}:
                 for i, item in enumerate(native):
                     prior = native[i - 1].end() if i else 0
                     following = native[i + 1].start() if i + 1 < len(native) else len(source)

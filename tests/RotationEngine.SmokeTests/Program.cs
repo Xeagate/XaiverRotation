@@ -55,9 +55,9 @@ XaiverObservedMedicineWindowTests.Run();
         throw new Exception("Burst medicines must resolve one explicit, enabled, job-appropriate item only.");
     foreach (var job in Enumerable.Range(0, 100).Select(id => (uint)id))
     {
-        var automatic = job is 23 or 31 or 27 or 35 or 42;
+        var automatic = job is >= 19 and <= 42 && job is not (26 or 29 or 36);
         if (XaiverBurstMedicineChoice.HasAutomaticTiming(job) != automatic ||
-            XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, true, Item) != (job is 23 or 31 ? 49235u : (uint?)null) ||
+            XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, true, Item) != (job is 23 or 30 or 31 or 38 or 41 ? 49235u : (uint?)null) ||
             XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, false, Item) is not null)
             throw new Exception($"Unexpected burst-medicine timing availability for job {job}.");
     }
@@ -70,7 +70,7 @@ XaiverObservedMedicineWindowTests.Run();
     };
     string? AllSlots(uint row) => row is >= 1 and <= 4
         ? $"Grade 1 Tincture of {(XaiverPotionStat)(row - 1)}" : null;
-    foreach (var job in new uint[] { 19, 30, 25, 24, 36, 43 })
+    foreach (var job in new uint[] { 36, 43 })
     {
         if (XaiverBurstMedicineChoice.Resolve(job, slots, true, AllSlots) is null ||
             XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, true, AllSlots) is not null)
@@ -91,10 +91,14 @@ XaiverObservedMedicineWindowTests.Run();
             if (XaiverBurstMedicineChoice.JobStat(job) != stat ||
                 XaiverBurstMedicineChoice.Resolve(job, slots, true, AllSlots) != slots[stat])
                 throw new Exception($"Incorrect burst-medicine preview for profile {job}.");
-    foreach (var job in new uint[] { 27, 35, 42 })
+    foreach (var job in new uint[] { 25, 27, 35, 42 })
         if (XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, true, AllSlots) != 3 ||
             XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, false, AllSlots) is not null)
             throw new Exception("Observed caster timing must select only enabled intelligence medicine.");
+    foreach (var (job, medicine) in new (uint, uint)[] { (19, 1), (20, 1), (21, 1), (22, 1), (24, 4), (28, 4), (30, 2), (32, 1), (33, 4), (34, 1), (37, 1), (38, 2), (39, 1), (40, 4), (41, 2) })
+        if (XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, true, AllSlots) != medicine ||
+            XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, false, AllSlots) is not null)
+            throw new Exception("Observed ranged/melee timing must preserve the correct explicit stat slot.");
     if (XaiverBurstMedicineChoice.AvailableItemAction(49235, true, false) != 1049235 ||
         XaiverBurstMedicineChoice.AvailableItemAction(49235, true, true) != 1049235 ||
         XaiverBurstMedicineChoice.AvailableItemAction(49235, false, true) != 49235 ||

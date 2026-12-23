@@ -330,6 +330,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         else if (XaiverDispelPolicy.Healer(row))
         {
             Add("自動驅散", DrawEsuna);
+            if (row == 28)
+                Add("自動融光解除", DrawScholarUnionRelease);
         }
         else if (row == Machinist)
         {
@@ -340,7 +342,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("全金屬爆發", "單獨允許或停用全金屬爆發變招，不會停用槍管加熱。", 36982);
             AddPreference(XaiverMachinistQuickOption.AutoMitigation, "自動減傷", "自身血量不高於 50% 且有安全插技時使用策動；不覆蓋策動、行吟或防守之桑巴。");
             AddPreference(XaiverMachinistQuickOption.WildfirePriority, "野火優先", "保留插技窗口給野火，不先送出可延後的機器人或充能傷害技；不略過防溢出與爆發搭配。");
-            AddPreference(XaiverMachinistQuickOption.BurstMedicine, "爆發藥", "爆發前有足夠插技空間時，使用背包中已確認的靈巧爆發藥；會消耗道具。");
+            AddPreference(XaiverMachinistQuickOption.BurstMedicine, "爆發藥", "野火與超荷實際配對且插技足夠時用藥；右鍵可選首次或第二次爆發。");
             AddPreference(XaiverMachinistQuickOption.SaveResources, "存資源", "已知爆發在 24 秒內時，無溢出風險才多保留熱量及電量；與傾瀉資源互斥。");
             AddPreference(XaiverMachinistQuickOption.SpendResources, "傾瀉資源", "離下次爆發較遠時優先消耗電量及接近滿額的熱量。");
             AddSkills("野火", "允許循環使用野火；仍受 120 爆發和技能條件限制。", 2878);
@@ -359,7 +361,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddBard(XaiverBardQuickOption.ClearHawksEye, "清空鷹眼", "提高已就緒鷹眼變招的優先度，不犧牲即將到期的效果。");
             AddBard(XaiverBardQuickOption.PoolHeartbreak, "存碎心箭", "安全時保留碎心箭充能；接近上限仍先消耗。");
             AddBard(XaiverBardQuickOption.HoldPersonalBurst, "爆發", "允許猛者強擊、紛亂箭等個人爆發。", invert: true);
-            AddBard(XaiverBardQuickOption.BurstMedicine, "爆發藥", "已觀測爆發增益且插技窗口充足時使用靈巧爆發藥；會消耗背包道具。");
+            AddBard(XaiverBardQuickOption.BurstMedicine, "爆發藥", "本人戰鬥之聲已生效且插技窗口充足才使用靈巧爆發藥；右鍵可選首次或第二次爆發。");
             AddSkills("DOT", "允許詩人的持續傷害技能及伶牙利齒。", 100, 113, 7406, 7407, 3560);
         }
         else if (row == Dancer)
@@ -516,7 +518,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 "啟用時將 BossMod 的移動模式設為只走身位。走不到且真北可用時才補真北；右鍵開啟 AI 控制窗。");
         }
 
-        if (floatingOverlay && !describeOnly && XaiverMedicineEffects.For(row) is not null)
+        if (floatingOverlay && !describeOnly && row is not (23 or 31) && XaiverMedicineEffects.For(row) is not null)
             Add("爆發藥", () =>
             {
                 var enabled = XaiverMachinistMedicine.IsOverlayEnabled(row, configuration);
@@ -778,6 +780,15 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.AutoEsunaJobs ??= new();
         if (enabled) configuration.AutoEsunaJobs.Remove(row);
         else configuration.AutoEsunaJobs.Add(row);
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
+    }
+
+    private void DrawScholarUnionRelease()
+    {
+        if (!DrawButton("sch-union-release", "自動融光解除", configuration.AutoDissolveScholarUnion, !pvp,
+                "預設關閉。戰鬥中只在已確認自己或自己的仙女維持的融光目標達 95% 血量（或死亡）時安全解除，已知即將承受死刑時保留；不替你開始連線。")) return;
+        configuration.AutoDissolveScholarUnion = !configuration.AutoDissolveScholarUnion;
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }

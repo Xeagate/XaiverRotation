@@ -189,6 +189,13 @@ public sealed class Plugin : IDalamudPlugin
 
     internal static bool UsesNativeGlass => skillConfiguration?.UseNativeGlass == true;
     internal static Configuration? SavedJobOptionConfiguration => skillConfiguration;
+    internal static bool HealerMedicineDamageSoon(System.Numerics.Vector3 position)
+    {
+        var hints = activeBossModPosition?.ReadEncounterHints(position);
+        return hints?.Raidwide is >= 0 and <= 5 || hints?.Tankbuster is >= 0 and <= 5;
+    }
+    internal static bool ScholarTankbusterSoon(System.Numerics.Vector3 position) =>
+        activeBossModPosition?.ReadEncounterHints(position).Tankbuster is >= 0 and <= 5;
     internal static bool HasGlassAccentOverride => skillConfiguration?.AppearanceAccent is > 0 and <= 0xFFFFFF;
 
     private static XaiverCombatTimeline Timeline { get; } = new();

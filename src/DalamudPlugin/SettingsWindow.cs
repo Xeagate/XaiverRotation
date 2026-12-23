@@ -213,7 +213,7 @@ internal sealed class SettingsWindow
         ImGui.Separator();
         ImGui.TextUnformatted("爆發藥");
         ImGui.TextWrapped("各主屬性可指定一瓶。只有戰技懸浮窗勾選爆發藥，且到達職業既有的爆發時機，才使用選定的藥；未選或缺貨不會改喝別瓶。");
-        ImGui.TextWrapped("既有自動時機：吟遊詩人、機工士。召喚士、赤魔導士、繪靈法師新增本人實際爆發辨識及兩種首次用藥時機；其他職業暫不自動用藥。");
+        ImGui.TextWrapped("機工士保留野火配對前插技、依實際野火計次（群體與目標更換後暫不自動）。詩人、舞者、武士、武僧、忍者、龍騎士、鐮刀使、毒蛇劍士、黑魔法師、召喚師、赤魔導士、繪靈法師依本人實際爆發增益或核心技能效果與兩種首次用藥模式。坦克：暗黑騎士依實際分身；騎士、戰士、絕槍戰士依本人每隔一次實際60秒爆發，若節奏不再明確就停用，並非保證團輔同步。補師優先治療、驅散與已知傷害；賢者按實際 Psyche 配對。青魔、馴獸師暫不自動用藥。");
         var currentJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         if (currentJob == 0)
             ImGui.TextWrapped("目前職業：未登入或無法取得。");
@@ -257,7 +257,7 @@ internal sealed class SettingsWindow
             };
             ImGui.TextUnformatted($"{JobName(previewJob)}／主屬性：{label}");
             ImGui.TextWrapped(XaiverMachinistMedicine.Describe(previewJob));
-            if (XaiverMedicineEffects.For(previewJob) is not null)
+            if (previewJob == 31 || XaiverMedicineEffects.For(previewJob) is not null)
             {
                 var mode = configuration.MedicineStartFor(previewJob);
                 if (ImGui.BeginCombo("首次用藥##ObservedMedicineStart", mode == XaiverMedicineStart.SecondBurst ? "第二次實際爆發" : "第一次實際爆發"))

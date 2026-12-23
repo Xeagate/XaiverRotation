@@ -93,6 +93,13 @@ internal sealed class RangedLivePreview
             ReadBard(manager, catalog, enemy, area, player.Level, player.EntityId, automatic);
         else
         {
+            // A manually started Improvisation is a channel, not an invitation
+            // to resume a normal GCD. Preserve it without auto-starting/ending.
+            if (HasActiveDancerImprovisation(player))
+            {
+                Clear("即興表演進行中，保留手動引導。");
+                return;
+            }
             var quick = Plugin.DancerQuickOptions;
             var distance = DistanceTo(player, enemy);
             var automaticArea = !area && (quick & XaiverDancerQuickOption.MultiTarget) != 0 &&
@@ -106,6 +113,11 @@ internal sealed class RangedLivePreview
         static float DistanceTo(IPlayerCharacter actor, IBattleNpc npc) =>
             Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(npc.Position.X, npc.Position.Z)) - Math.Max(0, npc.HitboxRadius);
     }
+
+    internal static bool HasActiveDancerImprovisation(IPlayerCharacter actor) =>
+        actor.ClassJob.RowId == Dancer && actor.StatusList.Any(status =>
+            XaiverRangedAutoPolicy.IsDancerImprovisationChannel(status.StatusId, status.SourceId,
+                actor.EntityId, status.RemainingTime));
 
     private unsafe void ReadBard(ActionManager* manager, Dictionary<string, uint> actions, IBattleNpc enemy, bool area, uint level, uint source, bool automatic)
     {
@@ -179,7 +191,8 @@ internal sealed class RangedLivePreview
         var nextSong = automatic
             ? XaiverRangedAutoPolicy.SongTransition(gauge.Song.ToString(), gauge.LastSong.ToString(), seconds, ready,
                 Plugin.BardSongDurations, allowDefaultCatchup: options.Has(XaiverBardQuickOption.AlignMinuet) &&
-                    Plugin.TimelinePlayback.SongOverride is null, orderIndex: Plugin.BardSongOrder)
+                    Plugin.TimelinePlayback.SongOverride is null, orderIndex: Plugin.BardSongOrder,
+                effectiveLevel: level)
             : XaiverBardAction.None;
         // HP is an explicit preview heuristic, not an estimate of encounter lifetime.
         var allowDots = automatic && enemy.MaxHp != 0 && (double)enemy.CurrentHp / enemy.MaxHp >= 0.3 &&
@@ -224,7 +237,9 @@ internal sealed class RangedLivePreview
                 RefreshDotsInBattleVoice: automatic && voiceActive && !bardDotsRefreshedInVoice,
                 HawkSpenderAfterRecast: automatic && weave &&
                     HasOwnStatus(3861) && (CanClearHawkAfterRecast("Straight Shot", "Refulgent Arrow") ||
-                        area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite"))));
+                        area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite")),
+                SyncedBarrageActive: automatic && level is >= 38 and < 100 && HasOwnStatus(128),
+                SyncedApexWithoutBlast: automatic && XaiverRangedAutoPolicy.HasSyncedApexWithoutBlast(level)));
         var utility = automatic && weave ? FindBardUtility() : null;
         SetActions(labels.GetValueOrDefault(plan.Gcd), utility ?? labels.GetValueOrDefault(plan.OffGcd));
 

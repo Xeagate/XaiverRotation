@@ -274,6 +274,15 @@ internal sealed class XaiverTimelineExecutor
             return false;
         }
         var ability = action.ActionCategory.RowId == 4;
+        // A scheduled role-utility cue must not cancel an underway mudra/TCJ.
+        // Return without completing it; normal queue deadlines still decide
+        // whether it can be retried after the native sequence ends.
+        if (cue.Job == 30 && action.IsRoleAction &&
+            XaiverManualPositionalPreview.HasActiveNinjaMudraOrTenChiJin(player))
+            return false;
+        if (cue.Job == 38 && action.IsRoleAction &&
+            RangedLivePreview.HasActiveDancerImprovisation(player))
+            return false;
         var step = new XaiverOpenerAction(cue.At, cue.At + 3000, cue.ActionId, cue.Label,
             ability ? XaiverOpenerActionKind.Ability : XaiverOpenerActionKind.Gcd,
             action.CanTargetSelf && !action.CanTargetHostile);

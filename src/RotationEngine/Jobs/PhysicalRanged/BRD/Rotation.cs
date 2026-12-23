@@ -32,12 +32,20 @@ public static partial class XaiverRangedRotation
         var gcd = XaiverBardAction.None;
         if (gcdReady)
         {
-            if (ready.Contains(XaiverBardAction.BlastArrow))
+            // At synced levels an observed Barrage must be spent with its
+            // actual ready proc, independently of the optional Hawk's Eye rule.
+            var barrage = maintenance?.SyncedBarrageActive == true
+                ? SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc)
+                : XaiverBardAction.None;
+            if (barrage != XaiverBardAction.None)
+                gcd = barrage;
+            else if (ready.Contains(XaiverBardAction.BlastArrow))
                 gcd = XaiverBardAction.BlastArrow;
             else if (ready.Contains(XaiverBardAction.ApexArrow) &&
                      (soulVoice == 100 || (soulVoice >= 80 &&
                          (maintenance?.PoolApexForBattleVoice != true &&
-                             (burstWindow || maintenance?.MidcycleApexWindow == true)))))
+                             (burstWindow || maintenance?.MidcycleApexWindow == true ||
+                                maintenance?.SyncedApexWithoutBlast == true)))))
                 gcd = XaiverBardAction.ApexArrow;
             else if (!areaMode && (NeedsIronJawsInPartyBurst(ready, maintenance) || NeedsIronJawsBeforeFlexibleProcs(ready, maintenance)))
                 gcd = XaiverBardAction.IronJaws;
@@ -146,10 +154,14 @@ public static partial class XaiverRangedRotation
         if (poison > 0 && wind > 0 && Math.Min(poison, wind) <= 5 &&
             ready.Contains(XaiverBardAction.IronJaws))
             return XaiverBardAction.IronJaws;
-        if (wind <= refreshSeconds && ready.Contains(XaiverBardAction.WindBite))
-            return XaiverBardAction.WindBite;
-        if (poison <= refreshSeconds && ready.Contains(XaiverBardAction.PoisonBite))
+        var windDue = wind <= refreshSeconds && ready.Contains(XaiverBardAction.WindBite);
+        var poisonDue = poison <= refreshSeconds && ready.Contains(XaiverBardAction.PoisonBite);
+        // Below Iron Jaws level (or when it is disabled), refresh the more
+        // urgent known bite first instead of always overwriting the wind DoT.
+        if (poisonDue && (!windDue || poison < wind))
             return XaiverBardAction.PoisonBite;
+        if (windDue)
+            return XaiverBardAction.WindBite;
         return XaiverBardAction.None;
     }
 

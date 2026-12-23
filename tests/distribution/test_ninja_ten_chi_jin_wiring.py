@@ -27,7 +27,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
 
     def test_kassatsu_gets_first_legal_weave_and_precedes_tcj(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
-        self.assertIn("var startTcj = weave && !holdTcjForKassatsu", ninja)
+        self.assertIn("var startTcj = weave && !yieldTcjForStrike && !holdTcjForKassatsu", ninja)
         self.assertIn("kassatsu, openingTeam", ninja)
         self.assertLess(ninja.index("kassatsu, openingTeam"), ninja.index("startTcj, enhancedDamage"))
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
@@ -47,7 +47,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn('Around("Kassatsu")', start)
         for former_gate in ("shadowWalker", "mudraPressure", "ninjaBurst", "kassatsuWindow", "trickRecast"):
             self.assertNotIn(former_gate, start)
-        self.assertIn("var startTcj = weave && !holdTcjForKassatsu && (!setupSuiton || tcjOpeningPriority) && ninja120", ninja)
+        self.assertIn("var startTcj = weave && !yieldTcjForStrike && !holdTcjForKassatsu && (!setupSuiton || tcjOpeningPriority) && ninja120", ninja)
         self.assertIn("holdPlainMudraForKassatsu = kassatsuPending", ninja)
         self.assertIn("(!kassatsuActive || powered)", ninja)
         self.assertIn("m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0", ninja)

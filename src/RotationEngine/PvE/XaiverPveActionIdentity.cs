@@ -186,6 +186,8 @@ public static class XaiverPveActionIdentity
         [7396] = (20, 21, false, "Brotherhood"),
         [7397] = (22, 23, false, "Sonic Thrust"),
         [7399] = (22, 23, false, "Mirage Dive"),
+        [7437] = (28, 29, false, "Aetherpact"),
+        [XaiverHealerLivePolicy.DissolveUnionRow] = (0, 29, false, "Dissolve Union"),
         [7400] = (22, 23, false, "Nastrond"),
         [7401] = (30, 92, false, "Hellfrog Medium"),
         [7402] = (30, 92, false, "Bhavacakra"),

@@ -5,6 +5,13 @@ internal static class XaiverRangedAutoPolicyTests
 {
     internal static void Run()
     {
+        if (!XaiverRangedAutoPolicy.IsDancerImprovisationChannel(1827, 100, 100, 1) ||
+            XaiverRangedAutoPolicy.IsDancerImprovisationChannel(2695, 100, 100, 1) ||
+            XaiverRangedAutoPolicy.IsDancerImprovisationChannel(2697, 100, 100, 1) ||
+            XaiverRangedAutoPolicy.IsDancerImprovisationChannel(1827, 200, 100, 1) ||
+            XaiverRangedAutoPolicy.IsDancerImprovisationChannel(1827, 100, 100, 0) ||
+            XaiverRangedAutoPolicy.IsDancerImprovisationChannel(1827, 100, 100, float.NaN))
+            throw new Exception("Dancer channel blocking must identify only own current Improvisation, not its regen/shield.");
         if (!XaiverRangedAutoPolicy.MayFinishDance("Double Standard Finish", 2) ||
             !XaiverRangedAutoPolicy.MayFinishDance("Quadruple Technical Finish", 4) ||
             XaiverRangedAutoPolicy.MayFinishDance("Standard Finish", 1) ||
@@ -110,6 +117,23 @@ internal static class XaiverRangedAutoPolicyTests
             XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 13,
                 all, custom, allowDefaultCatchup: true) != XaiverBardAction.None)
             throw new Exception("Default phase recovery must be bounded and must not shorten custom songs.");
+        var lowLevelSongs = new HashSet<XaiverBardAction> { XaiverBardAction.ArmysPaeon, XaiverBardAction.MagesBallad };
+        if (XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 1, lowLevelSongs,
+                effectiveLevel: 40) != XaiverBardAction.MagesBallad ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 1.51, lowLevelSongs,
+                effectiveLevel: 40) != XaiverBardAction.None ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 1, lowLevelSongs,
+                effectiveLevel: 52) != XaiverBardAction.None ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 1, all,
+                effectiveLevel: 40) != XaiverBardAction.MagesBallad ||
+            XaiverRangedAutoPolicy.NextSong("None", all, effectiveLevel: 29) != XaiverBardAction.None ||
+            XaiverRangedAutoPolicy.NextSong("None", all, effectiveLevel: 30) != XaiverBardAction.MagesBallad ||
+            !XaiverRangedAutoPolicy.HasSyncedApexWithoutBlast(80) ||
+            !XaiverRangedAutoPolicy.HasSyncedApexWithoutBlast(85) ||
+            XaiverRangedAutoPolicy.HasSyncedApexWithoutBlast(79) ||
+            XaiverRangedAutoPolicy.HasSyncedApexWithoutBlast(86))
+            throw new Exception("BRD sync: skip unavailable song only in final window; unlock songs and Apex at real levels.");
+
         var synced = new HashSet<XaiverBardAction> { XaiverBardAction.MagesBallad };
         if (XaiverRangedAutoPolicy.SongTransition("None", "MagesBalladLastPlayed", 0, synced) != XaiverBardAction.MagesBallad ||
             XaiverRangedAutoPolicy.SongTransition("MagesBallad", "MagesBalladLastPlayed", 1, synced) != XaiverBardAction.None)

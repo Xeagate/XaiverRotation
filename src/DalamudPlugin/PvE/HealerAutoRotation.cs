@@ -15,7 +15,14 @@ namespace Xaiver.Dalamud;
 internal sealed class HealerAutoRotation : IRotation
 {
     bool IRotation.AllowsTargetless => true;
-    bool IRotation.Start(XaiverRotationActivation activation) => Start(activation.Job, activation.Area);
+    bool IRotation.Start(XaiverRotationActivation activation)
+    {
+        var started = Start(activation.Job, activation.Area);
+        var effect = XaiverMedicineEffects.For(activation.Job);
+        medicineWindow.Reset(started && effect is not null && activation.ObservedPull &&
+            !activation.Resuming && activation.EncounterStartedAt >= 0, effect?.EveryOther60 == true);
+        return started;
+    }
 
     private const ulong Self = 0xE000_0000;
     private const uint SacredSightStatus = 3879;
@@ -32,7 +39,8 @@ internal sealed class HealerAutoRotation : IRotation
         // ACN has different PvE rows with these same English names. Keep only the SCH actions.
         [17869] = "Ruin", [17870] = "Ruin II", [190] = "Physick",
         [167] = "Energy Drain", [16537] = "Whispering Dawn",
-        [37015] = "Manifestation", [37016] = "Accession"
+        [37015] = "Manifestation", [37016] = "Accession",
+        [7437] = "Aetherpact", [XaiverHealerLivePolicy.DissolveUnionRow] = "Dissolve Union"
     };
     private static readonly Dictionary<uint,string> SageEukrasiaRows = new()
     {
@@ -53,12 +61,17 @@ internal sealed class HealerAutoRotation : IRotation
     private bool area;
     private readonly XaiverCasterMovement movement = new();
     private readonly XaiverPartyDispel dispel = new();
+    private readonly XaiverObservedMedicineWindow medicineWindow = new();
+    private long nextMedicineAttempt;
+    private ulong medicineObservedTarget;
+    private readonly XaiverHealingReceiptPolicy directHeals = new();
     private long nextAttempt;
     private readonly XaiverSagePreparation sagePreparation = new();
     private ulong sageActor;
     private uint sageShortGcdRow;
     private int weavesUsed, localGcdRecastMilliseconds;
     private long eosAbsentSince, lastEosAt;
+    private long lastUnionReleaseAt = -1;
     private bool localGcdPending;
     private float lastGcdElapsed;
     private ulong cardTarget;
@@ -78,6 +91,7 @@ internal sealed class HealerAutoRotation : IRotation
     {
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Healer } rules) return false;
         dispel.Reset();
+        directHeals.Reset();
         rows.Clear();
         var baseJob = rules.BaseJobRow;
         var allowed = rules.ActionNames.ToHashSet(StringComparer.Ordinal);
@@ -109,9 +123,11 @@ internal sealed class HealerAutoRotation : IRotation
             return false;
         }
         job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset(); weavesUsed = 0;
+        medicineWindow.Reset(false); nextMedicineAttempt = 0; medicineObservedTarget = 0;
         nextAttempt = 0; sagePreparation.Reset(); sageActor = 0; sageShortGcdRow = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
         CancelCardRequest();
         cardDrawPendingUntil = eosAbsentSince = lastEosAt = 0;
+        lastUnionReleaseAt = -1;
         Status = "已啟動治療優先循環（預覽）。";
         return true;
     }
@@ -137,6 +153,8 @@ internal sealed class HealerAutoRotation : IRotation
 
     public void Stop(string reason)
     {
+        medicineWindow.Reset(false);
+        directHeals.Reset();
         CancelCardRequest();
         cardDrawPendingUntil = 0;
         sagePreparation.Reset();
@@ -226,6 +244,38 @@ internal sealed class HealerAutoRotation : IRotation
         if (enemy is not { IsTargetable: true, CurrentHp: > 0, GameObjectId: not 0 }) enemy = null;
 
         var now = Environment.TickCount64;
+        var medicineEffect = XaiverMedicineEffects.For(job);
+        var medicineSeconds = 0f;
+        var manager = ActionManager.Instance();
+        if (medicineEffect is { RecastReceipt: true } receipt)
+        {
+            if (manager != null && actor.Level >= receipt.MinimumLevel && rows.TryGetValue("Psyche", out var psyche) && psyche == receipt.Action)
+            {
+                var timerActive = manager->IsRecastTimerActive(ActionType.Action, psyche);
+                medicineSeconds = medicineWindow.ObserveNativeRecast(now, timerActive,
+                    timerActive ? manager->GetRecastTime(ActionType.Action, psyche) : 0,
+                    timerActive ? manager->GetRecastTimeElapsed(ActionType.Action, psyche) : 0, receipt.Duration);
+            }
+        }
+        else if (medicineEffect is { } effect)
+        {
+            if (effect.OnTarget)
+            {
+                if (medicineObservedTarget != 0 && medicineObservedTarget != enemy?.GameObjectId) medicineWindow.Reset(false);
+                medicineObservedTarget = enemy?.GameObjectId ?? 0;
+            }
+            if (!effect.OnTarget || enemy is not null)
+            {
+                var statusList = effect.OnTarget ? enemy!.StatusList : actor.StatusList;
+                foreach (var status in statusList)
+                    if (status.SourceId == actor.EntityId && status.StatusId == effect.Status)
+                    {
+                        medicineSeconds = status.RemainingTime;
+                        break;
+                    }
+                medicineWindow.Observe(now, medicineSeconds, effect.Duration);
+            }
+        }
         if (job == 40)
         {
             if (sageActor != actor.GameObjectId || actor.CurrentHp == 0)
@@ -240,7 +290,6 @@ internal sealed class HealerAutoRotation : IRotation
         var pos = actor.Position;
         var stationary = movement.Observe(pos, now).Stationary;
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
-        var manager = ActionManager.Instance();
         if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) || !float.IsFinite(manager->AnimationLock) ||
             (manager->AnimationLock > 0 && !XaiverTeachingForecast.Active) || (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
@@ -344,6 +393,8 @@ internal sealed class HealerAutoRotation : IRotation
             if (!action.Valid && prioritizeSingle)
                 action = ChooseTriage(t, group: true);
         }
+        else if (job == 28 && weave && ChooseDissolveUnion() is { Valid: true } dissolve)
+            action = dissolve;
         else if (gcd && (job != 40 || !(sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation)) &&
             (cleanse = dispel.Find(manager, job)).Target != 0)
         {
@@ -399,6 +450,43 @@ internal sealed class HealerAutoRotation : IRotation
             if (lucid.Valid) action = lucid;
         }
 
+        // Healing, cleansing, urgent incoming damage, card/MP utility and committed
+        // Eukrasia all retain priority. The optional potion may precede only an
+        // exact native-ready burst starter or an already-observed damage window.
+        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && !Plugin.IsTraining &&
+            weave && canDamage && need.Target == 0 && Plugin.AllowsSkill(med.Action) &&
+            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
+            XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig) &&
+            XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remain, true, false))
+        {
+            var exactStarter = action.Valid && action.Row == med.Action && action.Name is
+                "Presence of Mind" or "Chain Stratagem" or "Divination" or "Psyche";
+            var optionalDamage = !action.Valid || exactStarter || action.Name is "Energy Drain" or "Baneful Impaction" or "Oracle" or "Lord of Crowns";
+            var partyHealth = new List<(uint Hp, uint MaxHp)> { (actor.CurrentHp, actor.MaxHp) };
+            for (var i = 0; i < Math.Min(Plugin.PartyList.Length, 8); i++)
+                if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter ally && (ally.StatusFlags & StatusFlags.Hostile) == 0)
+                {
+                    if (ally.GameObjectId != actor.GameObjectId) partyHealth.Add((ally.CurrentHp, ally.MaxHp));
+                }
+                else partyHealth.Add((0, 0));
+            var safety = XaiverHealerLivePolicy.MayUseMedicine(canDamage, need.Target != 0,
+                Plugin.HealerMedicineDamageSoon(pos), !optionalDamage || cardTarget != 0 || targetlessCard ||
+                    dispel.Find(manager, job).Target != 0,
+                job == 40 && (sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation ||
+                    Plugin.JobGauges.Get<SGEGauge>().Eukrasia), partyHealth);
+            var mode = medicineConfig.MedicineStartFor(job);
+            var prepare = safety && medicineWindow.MayPrepareHealerWindow(now, mode, exactStarter, true);
+            // Psyche itself is the damage hit: never count its later virtual receipt as a reason to pot after it.
+            var activeWindow = safety && job != 40 && medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
+                mode, true, true, true);
+            if ((prepare || activeWindow) && TryObservedMedicine(manager, actor.GameObjectId, now))
+            {
+                if (prepare) medicineWindow.AcceptedPreparation(); else medicineWindow.Accepted();
+                weavesUsed++;
+                return;
+            }
+        }
+
         if (!action.Valid || !Plugin.AllowsSkill(action.Row) || Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)) return;
         if (action.Row == XaiverDispelPolicy.Esuna && !dispel.Confirm(manager, cleanse, action.Row, action.Target)) return;
         if (!manager->UseAction(ActionType.Action, action.Row, action.Target))
@@ -408,9 +496,13 @@ internal sealed class HealerAutoRotation : IRotation
         }
         XaiverLiveDiagnostics.SubmissionResult(true, action.Row);
         if (action.Row == XaiverDispelPolicy.Esuna) dispel.Accepted(cleanse, now);
+        if (!Plugin.IsTeachingProbe && weave && action.Target == need.Target &&
+            XaiverHealingReceiptPolicy.IsGuardedDirectHeal(job, action.Name))
+            directHeals.Accepted(action.Target, need.TargetHpPercent, now);
         var offGcd = weave || targetlessCard || action.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (action.Name == "Summon Eos") lastEosAt = now;
+        if (action.Row == XaiverHealerLivePolicy.DissolveUnionRow && !Plugin.IsTeachingProbe) lastUnionReleaseAt = now;
         if (job == 40)
         {
             if (action.Name == "Eukrasia")
@@ -474,13 +566,49 @@ internal sealed class HealerAutoRotation : IRotation
                     Center("Medica"), single)
                 : single;
         }
+        Spell ChooseDissolveUnion()
+        {
+            if (Plugin.SavedJobOptionConfiguration?.AutoDissolveScholarUnion != true ||
+                actor.Level < 70 || !Plugin.Condition[ConditionFlag.InCombat] ||
+                Plugin.IsTraining || lastUnionReleaseAt >= 0 && now - lastUnionReleaseAt < 1500 ||
+                !Plugin.AllowsSkill(7437, XaiverHealerLivePolicy.DissolveUnionRow)) return default;
+            var fairy = Plugin.BuddyList.PetBuddy?.GameObject as IBattleNpc;
+            var ownFairy = fairy is { CurrentHp: > 0 } && fairy.OwnerId == actor.EntityId &&
+                fairy.SubKind == (byte)BattleNpcSubKind.Pet ? fairy.EntityId : 0;
+            var observed = new List<XaiverFeyUnionRecipient>(8);
+            Add(actor);
+            for (var i = 0; i < Math.Min(Plugin.PartyList.Length, 8); i++)
+                if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter ally && ally.GameObjectId != actor.GameObjectId &&
+                    (ally.StatusFlags & StatusFlags.Hostile) == 0)
+                    Add(ally);
+            if (!XaiverHealerLivePolicy.MayDissolveOwnFeyUnion(actor.EntityId, ownFairy, false, observed) ||
+                !XaiverHealerLivePolicy.MayDissolveOwnFeyUnion(actor.EntityId, ownFairy,
+                    Plugin.ScholarTankbusterSoon(actor.Position), observed)) return default;
+            // Verify native replacement on the actual Aetherpact button. The
+            // sheet's Dissolve Union row is job 0/category 29, not a general spell.
+            if (!rows.TryGetValue("Aetherpact", out var unionRow) || unionRow != 7437 ||
+                manager->GetAdjustedActionId(unionRow) != XaiverHealerLivePolicy.DissolveUnionRow)
+                return default;
+            return Ready("Dissolve Union", actor.GameObjectId);
+
+            void Add(IPlayerCharacter ally)
+            {
+                foreach (var status in ally.StatusList)
+                    if (status.StatusId == XaiverHealerLivePolicy.FeyUnionRecipientStatus)
+                        observed.Add(new(ally.GameObjectId, status.SourceId, status.RemainingTime,
+                            ally.CurrentHp, ally.MaxHp, ally.IsDead));
+            }
+        }
+
         Spell ChooseScholar(ulong t, bool group)
         {
             var flow = Plugin.JobGauges.Get<SCHGauge>().Aetherflow;
             if (!gcd)
                 return First(group && flow > 0 ? Center("Indomitability") : default,
                     group ? Center("Whispering Dawn") : default,
-                    flow > 0 ? Ready("Lustrate",t) : Center("Aetherflow"));
+                    flow > 0
+                        ? directHeals.Awaiting(t, need.TargetHpPercent, now, observe: !Plugin.IsTeachingProbe) ? default : Ready("Lustrate",t)
+                        : Center("Aetherflow"));
             // Seraphism already applied by the player may transform either healing lane.
             // Only exact Scholar rows and native readiness authorize these follow-ups.
             var single = First(Ready("Adloquium",t,"Manifestation"), Ready("Physick",t));
@@ -659,8 +787,11 @@ internal sealed class HealerAutoRotation : IRotation
             var sage = Plugin.JobGauges.Get<SGEGauge>();
             if (!gcd) return First(group && sage.Addersgall > 0 ? Center("Ixochole") : default,
                 group ? Center("Physis", "Physis II") : default,
-                sage.Addersgall > 0 && hp <= 45 && CanApplyTaurochole(t) ? Ready("Taurochole",t) : default,
-                sage.Addersgall > 0 ? Ready("Druochole",t) : Center("Rhizomata"));
+                sage.Addersgall > 0 && hp <= 45 && !directHeals.Awaiting(t, hp, now, observe: !Plugin.IsTeachingProbe) && CanApplyTaurochole(t)
+                    ? Ready("Taurochole",t) : default,
+                sage.Addersgall > 0
+                    ? directHeals.Awaiting(t, hp, now, observe: !Plugin.IsTeachingProbe) ? default : Ready("Druochole",t)
+                    : Center("Rhizomata"));
             // A manually armed Eukrasia state is not consumed by this preview.
             if (sage.Eukrasia)
             {
@@ -673,6 +804,33 @@ internal sealed class HealerAutoRotation : IRotation
             if (sagePreparation.AwaitingConfirmation) return default;
             return group ? First(Center("Prognosis"), Ready("Diagnosis",t)) : Ready("Diagnosis",t);
         }
+    }
+
+    private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now)
+    {
+        if (target == 0 || now < nextMedicineAttempt) return false;
+        nextMedicineAttempt = now + 1500;
+        var inventory = InventoryManager.Instance();
+        if (inventory == null) return false;
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(job))
+        {
+            var item = XaiverBurstMedicineChoice.AvailableItemAction(row,
+                inventory->GetInventoryItemCount(row, true) > 0,
+                inventory->GetInventoryItemCount(row, false) > 0);
+            if (item is not { } id) continue;
+            if (manager->IsRecastTimerActive(ActionType.Item, id) ||
+                manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
+            const string label = "意力爆發藥";
+            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
+                return false;
+            nextMedicineAttempt = now + 5000;
+            nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+            Plugin.Trace.Accepted(row, label, now, isItem: true);
+            Status = $"已送出：{label}。";
+            return true;
+        }
+        return false;
     }
 
     private unsafe Spell Resolve(ActionManager* m, ulong target, string key, string[] upgrades, bool stationary, bool charged = false)

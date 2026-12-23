@@ -125,6 +125,19 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverDragoonPolicy.CanLeap(false, true, 4, 0, 2, false, 0, "Dragonfire Dive"))
             throw new Exception("Dragoon dives should be enabled by default but still respect manual disables, melee range, and individual locks.");
 
+        if (!XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, true, 7, 9, false, false) ||
+            !XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, true, 5, 0, true, false) ||
+            !XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, false, null, 2, false, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, true, 7.01f, 12, false, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, true, 6, 2, false, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, true, float.NaN, 5, true, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, true, 0, 5, true, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(false, true, true, true, 4, 0, true, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(true, false, true, true, 4, 0, true, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, false, true, 4, 0, true, false) ||
+            XaiverNinjaTenChiJin.ShouldYieldToStrike(true, true, true, true, 4, 0, true, true))
+            throw new Exception("TCJ yields only to a close, reliable and actually preparable single-target strike window.");
+
         if (!XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(2.9f, 2.5f) ||
             XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(2.91f, 2.5f) ||
             XaiverNinjaTenChiJin.FinishExpiresBeforeNextWeave(0, 2.5f) ||

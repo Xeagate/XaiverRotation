@@ -29,6 +29,8 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         if (started && activation.Job == 34)
             samuraiOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt;
+        medicineWindow.Reset(started && XaiverMedicineEffects.For(activation.Job) is not null &&
+            activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
         return started;
     }
 
@@ -80,6 +82,9 @@ internal sealed class MeleeAutoRotation : IRotation
     private uint job;
     private string gcdStarter = "";
     private bool area;
+    private readonly XaiverObservedMedicineWindow medicineWindow = new();
+    private long nextMedicineAttempt;
+    private ulong medicineObservedTarget;
     private long nextAttempt;
     private int weavesUsed;
     private float lastRemaining;
@@ -200,6 +205,9 @@ internal sealed class MeleeAutoRotation : IRotation
         gcdStarter = rules.StarterAction;
         area = areaMode;
         nextAttempt = 0;
+        medicineWindow.Reset(false);
+        nextMedicineAttempt = 0;
+        medicineObservedTarget = 0;
         weavesUsed = 0;
         lastRemaining = 0;
         lastWeaponskill = null;
@@ -245,6 +253,7 @@ internal sealed class MeleeAutoRotation : IRotation
 
     public void Stop(string reason)
     {
+        medicineWindow.Reset(false);
         Status = reason;
         mudra = XaiverMudraProgress.Inactive;
         mudraTarget = 0;
@@ -300,6 +309,25 @@ internal sealed class MeleeAutoRotation : IRotation
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
+        var medicineEffect = XaiverMedicineEffects.For(job);
+        var medicineSeconds = 0f;
+        if (medicineEffect is { } effect)
+        {
+            if (effect.OnTarget)
+            {
+                if (medicineObservedTarget != 0 && medicineObservedTarget != target.GameObjectId)
+                    medicineWindow.Reset(false);
+                medicineObservedTarget = target.GameObjectId;
+            }
+            var statusList = effect.OnTarget ? target.StatusList : actor.StatusList;
+            foreach (var status in statusList)
+                if (status.SourceId == actor.EntityId && status.StatusId == effect.Status)
+                {
+                    medicineSeconds = status.RemainingTime;
+                    break;
+                }
+            medicineWindow.Observe(now, medicineSeconds, effect.Duration);
+        }
         float ReadDistance() => Vector2.Distance(new(actor.Position.X, actor.Position.Z),
             new(target.Position.X, target.Position.Z)) - Math.Max(0, target.HitboxRadius);
         var scopedPositionDistance = job is 20 or 34 ? ReadDistance() : (float?)null;
@@ -633,6 +661,24 @@ internal sealed class MeleeAutoRotation : IRotation
                 return;
             }
             if (Plugin.IsTraining) return;
+        }
+
+        // Leave emergency interruption/utility and special short cycles intact.
+        // Only an ordinary legal first weave against a live nearby target can consume a medicine.
+        var medicineTransformed = reaperInShroud || ninjaNinjutsuWindow ||
+            (job == 30 && (area || KeepTargetForMudra || Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)) ||
+            (job == 41 && (observedViperStage != 0 || Plugin.JobGauges.Get<VPRGauge>().AnguineTribute > 0 || Remaining(3670) > 0));
+        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && near && !medicineTransformed &&
+            !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
+            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
+            medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),
+                XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig),
+                XaiverMedicineEffects.LegalMeleeWeave(job, weave, shortGcd, baseCycle, remaining, weavesUsed, medicineTransformed), true) &&
+            TryObservedMedicine(m, actor.GameObjectId, now))
+        {
+            medicineWindow.Accepted();
+            weavesUsed++;
+            return;
         }
 
         XaiverEnemyArc? observation = null;
@@ -1206,7 +1252,14 @@ internal sealed class MeleeAutoRotation : IRotation
                 var tcjAlign = canAlignStrike || trick.IsValid && shadowForTarget;
                 var allowTcjFallback = XaiverNinjaTenChiJin.AllowUnalignedAfterOpeningDelay(
                     opener, openingElapsed, trickLeft, setupSuiton || shadowForTarget || waitingForStrikeEffect);
-                var startTcj = weave && !holdTcjForKassatsu && (!setupSuiton || tcjOpeningPriority) && ninja120 &&
+                var yieldTcjForStrike = XaiverNinjaTenChiJin.ShouldYieldToStrike(!area, near,
+                    trick.IsValid && (shadowForTarget || canAlignStrike), trickRecastActive, trickLeft,
+                    shadowForTarget ? shadowWalker : 0,
+                    canAlignStrike && !awaitingSuitonStatus &&
+                    (charges > 0 && (setupSuiton || allowInitialSetup && suitonBurstTarget == 0 &&
+                        !kassatsuActive && !kassatsuPending) || freeShadowSetup && !awaitingKassatsuConsumption),
+                    waitingForStrikeEffect);
+                var startTcj = weave && !yieldTcjForStrike && !holdTcjForKassatsu && (!setupSuiton || tcjOpeningPriority) && ninja120 &&
                     XaiverNinjaBurstPolicy.PreferBurstOverMudraCap(mudraPressure, ninjaBurst,
                         shadowForTarget, trickRecastActive ? trickLeft : 0) &&
                     !(waitingForStrikeEffect && ninjaBurst <= 0) &&
@@ -2534,6 +2587,33 @@ internal sealed class MeleeAutoRotation : IRotation
         return action.IsValid && (XaiverTeachingForecast.Ready(m, action.Id, target) ||
             XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0)
             ? action with { Target = target } : default;
+    }
+
+    private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now)
+    {
+        if (target == 0 || now < nextMedicineAttempt) return false;
+        nextMedicineAttempt = now + 1500;
+        var inventory = InventoryManager.Instance();
+        if (inventory == null) return false;
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(job))
+        {
+            var item = XaiverBurstMedicineChoice.AvailableItemAction(row,
+                inventory->GetInventoryItemCount(row, true) > 0,
+                inventory->GetInventoryItemCount(row, false) > 0);
+            if (item is not { } id) continue;
+            if (manager->IsRecastTimerActive(ActionType.Item, id) ||
+                manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
+            var label = XaiverBurstMedicineChoice.JobStat(job) == XaiverPotionStat.Dexterity ? "靈巧爆發藥" : "力量爆發藥";
+            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
+                return false;
+            nextMedicineAttempt = now + 5000;
+            nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+            Plugin.Trace.Accepted(row, label, now, isItem: true);
+            Status = $"已送出：{label}。";
+            return true;
+        }
+        return false;
     }
 
     private unsafe bool Submit(ActionManager* m, ActionChoice action, long delay)

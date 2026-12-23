@@ -51,6 +51,28 @@ public static class XaiverNinjaTenChiJin
         openerEnabled && elapsedMilliseconds is >= 18_000 and <= 28_000 &&
         !strikeSetupPossible && (strikeRecast is null || strikeRecast > 8);
 
+    // Starting the entire, immobile TCJ sequence too near a real Kunai/Trick
+    // recast can miss the strike window. Only reserve when the single-target
+    // target and the setup are still usable. No encounter-clock guesses.
+    public static bool ShouldYieldToStrike(bool singleTarget, bool near, bool strikeEnabled,
+        bool strikeCooldownActive, float? strikeCooldown, float shadowRemaining,
+        bool canPrepareShadow, bool strikeEffectPending)
+    {
+        if (!singleTarget || !near || !strikeEnabled || strikeEffectPending ||
+            !float.IsFinite(shadowRemaining) || shadowRemaining < 0)
+            return false;
+        var cooldown = 0f;
+        if (strikeCooldownActive)
+        {
+            if (strikeCooldown is not float seconds || !float.IsFinite(seconds) || seconds <= 0 || seconds > 7)
+                return false;
+            cooldown = seconds;
+        }
+        // Reserve a real, surviving effect or an actually available paid/free
+        // mudra route. Don't hold TCJ based on a disabled route or empty gauge.
+        return shadowRemaining > cooldown + .7f || canPrepareShadow;
+    }
+
     public static bool CanStart(int level, bool mudraActive, bool kassatsu, bool area, bool canAlign,
         float targetDistance, float burstSeconds, float? strikeRecast) =>
         level >= 70 && !mudraActive && !kassatsu && float.IsFinite(targetDistance) &&

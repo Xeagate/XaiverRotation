@@ -152,7 +152,18 @@ internal sealed class CasterAutoRotation : IRotation
         var (stationary, movementAge) = movement.Observe(position, now);
         var medicineEffect = XaiverMedicineEffects.For(job);
         var medicineSeconds = 0f;
-        if (medicineEffect is { } effect)
+        var m = ActionManager.Instance();
+        if (medicineEffect is { RecastReceipt: true } receipt)
+        {
+            if (m != null && actor.Level >= receipt.MinimumLevel && rows.TryGetValue("Amplifier", out var amplifier) && amplifier == receipt.Action)
+            {
+                var timerActive = m->IsRecastTimerActive(ActionType.Action, amplifier);
+                medicineSeconds = medicineWindow.ObserveNativeRecast(now, timerActive,
+                    timerActive ? m->GetRecastTime(ActionType.Action, amplifier) : 0,
+                    timerActive ? m->GetRecastTimeElapsed(ActionType.Action, amplifier) : 0, receipt.Duration);
+            }
+        }
+        else if (medicineEffect is { } effect)
         {
             foreach (var status in actor.StatusList)
                 if (status.SourceId == actor.EntityId && status.StatusId == effect.Status)
@@ -164,7 +175,6 @@ internal sealed class CasterAutoRotation : IRotation
         }
 
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
-        var m = ActionManager.Instance();
         if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
@@ -256,7 +266,11 @@ internal sealed class CasterAutoRotation : IRotation
         var choice = default(Spell);
         // Item dispatch is a separate opt-in and must fit a complete legal weave.
         // Never submit from teaching, downtime, a disabled burst, an unknown pull or an expired effect.
-        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && !downtime && !Plugin.IsTraining &&
+        // Black Mage has two Ley Lines charges: a circle alone cannot number 120s windows.
+        // Count the uncharged Amplifier receipt and require an actual damage context as well.
+        var blackMedicineContext = job != 25 || Plugin.JobGauges.Get<BLMGauge>().InAstralFire &&
+            (Own(738) || actor.StatusList.Any(s => XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, s.StatusId, s.RemainingTime) >= 10));
+        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && blackMedicineContext && !downtime && !Plugin.IsTraining &&
             Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
             medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),

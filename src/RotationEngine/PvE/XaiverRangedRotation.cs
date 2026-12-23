@@ -24,7 +24,8 @@ public sealed record XaiverBardMaintenance(
     bool ClearHawksEye = false, bool SpendUnpooledCharges = false, bool HawkSpenderAfterRecast = false,
     bool HoldFinaleForBattleVoice = false, bool PoolApexForBattleVoice = false,
     bool RefreshDotsInBattleVoice = false, bool PrioritizeSongTransition = false,
-    bool LastPitchWeaveBeforeSongEnds = false);
+    bool LastPitchWeaveBeforeSongEnds = false,
+    bool SyncedBarrageActive = false, bool SyncedApexWithoutBlast = false);
 
 public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,

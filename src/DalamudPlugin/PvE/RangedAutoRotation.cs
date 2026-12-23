@@ -1,4 +1,5 @@
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using System;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -16,6 +17,8 @@ internal sealed class RangedAutoRotation : IRotation
         var started = Start(activation.Job);
         dancerEncounterAt = started && activation.Job == 38 && !activation.Resuming
             ? activation.EncounterStartedAt : -1;
+        medicineWindow.Reset(started && XaiverMedicineEffects.For(activation.Job) is not null &&
+            activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
         return started;
     }
 
@@ -34,6 +37,7 @@ internal sealed class RangedAutoRotation : IRotation
 
     private readonly RangedLivePreview policy = new();
     private long nextAttempt;
+    private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextBardMedicineAttempt;
     private int weavesUsed;
     private float lastRemaining;
@@ -49,6 +53,8 @@ internal sealed class RangedAutoRotation : IRotation
             return false;
         }
         policy.Dispel.Reset();
+        medicineWindow.Reset(false);
+        nextBardMedicineAttempt = 0;
         nextAttempt = 0;
         weavesUsed = 0;
         lastRemaining = 0;
@@ -57,12 +63,27 @@ internal sealed class RangedAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) => Status = reason;
+    public void Stop(string reason) { medicineWindow.Reset(false); Status = reason; }
 
     private unsafe void Update(bool area, IPlayerCharacter player, IBattleNpc target)
     {
         area = area && XaiverOffensiveAoeGuard.AreaRoute(player.ClassJob.RowId, player.Level);
         var now = Environment.TickCount64;
+        var job = player.ClassJob.RowId;
+        var medicineEffect = XaiverMedicineEffects.For(job);
+        var medicineSeconds = 0f;
+        if (medicineEffect is { } effect)
+        {
+            foreach (var status in player.StatusList)
+                if (status.SourceId == player.EntityId && status.StatusId == effect.Status)
+                {
+                    medicineSeconds = status.RemainingTime;
+                    break;
+                }
+            medicineWindow.Observe(now, medicineSeconds, effect.Duration);
+        }
+        // Preserve the manual channel before any damage, utility or item dispatch.
+        if (job == 38 && RangedLivePreview.HasActiveDancerImprovisation(player)) return;
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
@@ -101,12 +122,17 @@ internal sealed class RangedAutoRotation : IRotation
                 // Never try a vanished/rejected Paean twice in this dispatch cycle.
                 if (support.Row == XaiverDispelPolicy.Paean) return;
             }
-            if (player.ClassJob.RowId == 23 && Plugin.BardQuickOptions.Has(XaiverBardQuickOption.BurstMedicine) &&
-                !Plugin.IsTraining && BardMedicineWindow(player) &&
-                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
-                    policy.ShortGcd || acceptedShortDanceCycle, policy.GcdRemaining, true, false) &&
-                TryBardMedicine(m, player.GameObjectId, now))
+            if (medicineEffect is { } med && player.Level >= med.MinimumLevel && !Plugin.IsTraining &&
+                Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
+                (job != 38 || !Plugin.JobGauges.Get<DNCGauge>().IsDancing) &&
+                Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
+                medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),
+                    XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig),
+                    XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
+                        policy.ShortGcd || acceptedShortDanceCycle, policy.GcdRemaining, true, false), true) &&
+                TryBardMedicine(m, player.GameObjectId, now, job))
             {
+                medicineWindow.Accepted();
                 weavesUsed++;
                 return;
             }
@@ -114,24 +140,14 @@ internal sealed class RangedAutoRotation : IRotation
         }
     }
 
-    private static bool BardMedicineWindow(IPlayerCharacter player)
-    {
-        foreach (var status in player.StatusList)
-            if (status.SourceId == player.EntityId && float.IsFinite(status.RemainingTime) &&
-                (status.StatusId == 125 && status.RemainingTime is >= 15 and <= 20.5f ||
-                 status.StatusId is 141 or 2722 && status.RemainingTime is >= 10 and <= 20.5f))
-                return true;
-        return false;
-    }
-
-    private unsafe bool TryBardMedicine(ActionManager* manager, ulong target, long now)
+    private unsafe bool TryBardMedicine(ActionManager* manager, ulong target, long now, uint job)
     {
         if (target == 0 || now < nextBardMedicineAttempt) return false;
         nextBardMedicineAttempt = now + 1500;
         const ulong self = 0xE000_0000;
         var inventory = InventoryManager.Instance();
         if (inventory == null) return false;
-        foreach (var row in XaiverMachinistMedicine.AvailableRows(23))
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(job))
         {
             var item = XaiverBurstMedicineChoice.AvailableItemAction(row,
                 inventory->GetInventoryItemCount(row, true) > 0,
