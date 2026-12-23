@@ -22,7 +22,8 @@ class RotationFollowupWiring(unittest.TestCase):
         ranged = (ROOT / "PvE/RangedLivePreview.cs").read_text()
         self.assertNotIn("HawksEyeActive:", ranged)
         self.assertNotIn("voiceExpected", ranged)
-        self.assertIn('timing: new(devilmentExpected', ranged)
+        self.assertIn('var timing = new XaiverDancerTiming(devilmentExpected', ranged)
+        self.assertIn('timing: timing', ranged)
         healer = (ROOT / "PvE/HealerAutoRotation.cs").read_text()
         self.assertLess(healer.index("if (need.Target != 0)"),
                         healer.index("XaiverMpRecovery.MayUseLucid("))

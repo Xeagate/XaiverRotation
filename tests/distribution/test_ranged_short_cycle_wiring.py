@@ -13,6 +13,34 @@ class RangedShortCycleWiring(unittest.TestCase):
         self.assertLess(submit.index("manager->UseAction("), submit.index("acceptedShortDanceCycle ="))
         self.assertIn("XaiverRangedAutoPolicy.IsDancerShortDanceCycle(action.Row)", submit)
 
+    def test_dancer_medicine_preparation_uses_exact_current_native_choice(self):
+        src = Path(__file__).parents[2] / "src/DalamudPlugin/PvE"
+        preview = (src / "RangedLivePreview.cs").read_text()
+        driver = (src / "RangedAutoRotation.cs").read_text()
+        candidate = preview.split("// Separate read-only selection", 1)[1].split("void Add(", 1)[0]
+        for required in ("!gcd && weave", "!XaiverTeachingForecast.Active",
+                         "ExactTechnicalPreparationReady", "TargetInDanceFinishRange",
+                         "preparationReady", "EvaluateDancer(true, true, area, true, false",
+                         "competingBoundary", "MayPrepareDancerTechnicalMedicine", "DancerMedicineGcd = technical"):
+            self.assertIn(required, candidate)
+        self.assertNotIn("ActionReadyWithin", candidate)
+        self.assertIn("DancerMedicineGcd = null;", preview)
+        submit = driver.split("var exactDancerStep =", 1)[1].split("var activeWindow =", 1)[0]
+        for required in ("policy.DancerMedicineGcd", "ExactTechnicalPreparationReady",
+                         "HasActiveDancerImprovisation", "acceptedShortDanceCycle",
+                         "weavesUsed", "exactRemaining", "MayPrepareSelectedWindow"):
+            self.assertIn(required, submit)
+        native = preview.split("internal static unsafe bool ExactTechnicalPreparationReady", 1)[1].split("private static unsafe bool ActionReadyWithin", 1)[0]
+        for required in ("row != 15998", "Plugin.AllowsSkill(row)", "DanceSequenceEnabled(true)",
+                         "GetAdjustedActionId", "GetActionStatus(ActionType.Action, row, target, false)",
+                         "GetRecastGroup", "GetAdditionalRecastGroup", "own->IsActive", "shared->IsActive",
+                         "additional != sharedGcdGroup", "primary == sharedGcdGroup",
+                         "ReadDancerTechnicalPreparationWindow", "shared->Total, shared->Elapsed"):
+            self.assertIn(required, native)
+        self.assertIn("if (policy.GcdAction is { } gcd && Submit(m, gcd)) return;", driver)
+        self.assertIn("medicineWindow.AcceptedPreparation()", driver)
+        self.assertNotIn("UseAction", candidate)
+
 
 if __name__ == "__main__":
     unittest.main()

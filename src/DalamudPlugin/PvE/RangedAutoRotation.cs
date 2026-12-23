@@ -131,9 +131,16 @@ internal sealed class RangedAutoRotation : IRotation
                     policy.ShortGcd || acceptedShortDanceCycle, policy.GcdRemaining, true, false))
             {
                 // BRD: only the actually selected ready Battle Voice ability is a preparation receipt.
-                // DNC: do not insert an item into the dance or guess the future Technical Step GCD.
+                // DNC: a distinct current-state selection, never an approaching/cooling step.
+                // Actual native readiness and the ordinary weave budget are checked again here.
+                var exactDancerStep = job == 38 && policy.DancerMedicineGcd is { Row: 15998 } step &&
+                    RangedLivePreview.ExactTechnicalPreparationReady(m, step.Row, step.Target, out var exactRemaining) &&
+                    XaiverRangedAutoPolicy.MayPrepareDancerTechnicalMedicine(XaiverDancerAction.TechnicalStep,
+                        step.Row, true, Plugin.JobGauges.Get<DNCGauge>().IsDancing,
+                        RangedLivePreview.HasActiveDancerImprovisation(player), policy.GcdWindow,
+                        policy.ShortGcd || acceptedShortDanceCycle, weavesUsed, exactRemaining, false);
                 var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job),
-                    job == 23 && policy.OffGcdAction is { Row: 118 }, true);
+                    job == 23 && policy.OffGcdAction is { Row: 118 } || exactDancerStep, true);
                 var activeWindow = medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
                     medicineConfig.MedicineStartFor(job), true, true, true);
                 if ((prepare || activeWindow) && TryBardMedicine(m, player.GameObjectId, now, job))

@@ -24,6 +24,32 @@ public static class XaiverRangedAutoPolicy
     public static bool IsDancerShortDanceCycle(uint acceptedActionRow) => acceptedActionRow is
         15997 or 15998 or 15999 or 16000 or 16001 or 16002 or 16003 or 16004 or 16192 or 16196 or 33218;
 
+    // Reads the same native group snapshot consumed by the live bridge. The
+    // official Step has its own cooldown plus the shared ordinary GCD.
+    public static float? ReadDancerTechnicalPreparationWindow(uint row, bool nonRecastReady,
+        int primaryGroup, int additionalGroup, bool? primaryActive, bool? sharedActive,
+        float total, float elapsed)
+    {
+        const int sharedGcdGroup = 57;
+        if (row != 15998 || !nonRecastReady || primaryGroup < 0 || primaryGroup == sharedGcdGroup ||
+            additionalGroup != sharedGcdGroup || primaryActive != false || sharedActive != true ||
+            !float.IsFinite(total) || total is < 2.05f or > 2.5f ||
+            !float.IsFinite(elapsed) || elapsed < 0 || elapsed > total)
+            return null;
+        return total - elapsed;
+    }
+
+    // A preparation receipt comes from the current planner's exact native-ready
+    // Technical Step choice, never from an approaching cooldown or an ongoing dance.
+    // The ordinary GCD must keep the whole existing item-weave budget.
+    public static bool MayPrepareDancerTechnicalMedicine(XaiverDancerAction selected,
+        uint nativeRow, bool nativeReady, bool dancing, bool improvising, bool gcdWindow,
+        bool shortCycle, int weavesUsed, float remaining, bool competingBoundary) =>
+        selected == XaiverDancerAction.TechnicalStep && nativeRow == 15998 &&
+        nativeReady && !dancing && !improvising && !gcdWindow && !competingBoundary &&
+        remaining <= 2.5f &&
+        XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortCycle, remaining, true, false);
+
     // Four stacks in Army's Paeon can leave only a safe single weave even when a
     // normally geared 2.50s set is still just above the generic 2.05s threshold.
     public static bool IsBardFullPaeonCycle(string song, double remaining, int repertoire) =>

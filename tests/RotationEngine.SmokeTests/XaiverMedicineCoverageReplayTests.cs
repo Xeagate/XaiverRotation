@@ -61,6 +61,8 @@ internal static class XaiverMedicineCoverageReplayTests
         if (cases != 168 || full != 480 || misses != 24)
             throw new Exception($"Unexpected modeled count {cases}/{full}/{misses}.");
 
+        CheckDancerTechnicalPreparation();
+
         // Source-authored MCH sample: verify timestamps as written, not as a player recording.
         var path = FindRepoFile("docs/examples/timeline/xaiver-mch-level100-auto-opener.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
@@ -92,6 +94,90 @@ internal static class XaiverMedicineCoverageReplayTests
         var boundary = XaiverMedicineCoverageAudit.Evaluate(0, 30_000, 2100, 2000, [new("expiration", 30_000)]);
         if (boundary.CoveredAll != false || boundary.NoGcdClip != false) throw new Exception("Expiry and animation clipping boundary failed.");
         Console.WriteLine($"PASS: {cases} per-job modeled timing scenarios (first three, both starts, two cooldown assumptions, actual event drift) / {full} modeled covered windows / {misses} explicit DNC post-Finish misses; authored MCH sequence and unknown receipt boundaries.");
+    }
+
+    private static void CheckDancerTechnicalPreparation()
+    {
+        var ready = new HashSet<XaiverDancerAction>
+        {
+            XaiverDancerAction.TechnicalStep, XaiverDancerAction.StandardStep, XaiverDancerAction.SingleCombo
+        };
+        XaiverDancerAction Select(XaiverDancerTiming timing, IReadOnlySet<XaiverDancerAction> nativeReady) =>
+            XaiverRangedRotation.EvaluateDancer(true, true, false, true, false, false,
+                0, 0, false, XaiverDancerAction.None, nativeReady, allowTechnicalStep: true, timing: timing).Gcd;
+        var selected = Select(new(), ready);
+        bool Prepare(XaiverDancerAction action = XaiverDancerAction.TechnicalStep,
+            uint row = 15998, bool native = true, bool dance = false, bool improv = false,
+            bool gcd = false, bool shortCycle = false, int weaves = 0, float remaining = 2.4f,
+            bool boundary = false) =>
+            XaiverRangedAutoPolicy.MayPrepareDancerTechnicalMedicine(action, row, native, dance, improv,
+                gcd, shortCycle, weaves, remaining, boundary);
+        if (!Prepare(selected) ||
+            Prepare(Select(new(StandardFinishMissingBeforeBurst:true), ready)) ||
+            Prepare(Select(new(TechnicalStepApproaching: true), new HashSet<XaiverDancerAction>
+                { XaiverDancerAction.SingleCombo })) ||
+            Prepare(native: false) || Prepare(dance: true) || Prepare(improv: true) ||
+            Prepare(gcd: true) || Prepare(shortCycle: true) || Prepare(weaves: 1) ||
+            Prepare(remaining: 1.849f) || Prepare(remaining: 2.501f) || Prepare(remaining: float.NaN) ||
+            Prepare(row: 16196) || Prepare(boundary: true))
+            throw new Exception("DNC preparation must use exactly selected native-ready Step in a complete ordinary weave.");
+
+        float? Native(uint row = 15998, bool readyOutsideRecast = true, int primary = 19,
+            int additional = 57, bool? primaryActive = false, bool? sharedActive = true,
+            float total = 2.5f, float elapsed = .1f) =>
+            XaiverRangedAutoPolicy.ReadDancerTechnicalPreparationWindow(row, readyOutsideRecast,
+                primary, additional, primaryActive, sharedActive, total, elapsed);
+        if (Native() is not float liveRemaining || !Prepare(selected, remaining: liveRemaining) ||
+            Native(row: 16196) is not null || Native(readyOutsideRecast: false) is not null ||
+            Native(primaryActive: true) is not null || Native(primaryActive: null) is not null ||
+            Native(sharedActive: false) is not null || Native(sharedActive: null) is not null ||
+            Native(primary: 57) is not null || Native(additional: -1) is not null ||
+            Native(total: 1.5f) is not null || Native(elapsed: float.NaN) is not null ||
+            Native(elapsed: .7f) is not float lateRemaining || Prepare(selected, remaining: lateRemaining))
+            throw new Exception("DNC's exact native bridge must require an independently ready Step with an actual ordinary shared weave.");
+
+        foreach (var mode in new[] { XaiverMedicineStart.Opening, XaiverMedicineStart.SecondBurst })
+        foreach (var cooldown in new[] { 270_000, 300_000 })
+        {
+            var window = new XaiverObservedMedicineWindow();
+            window.Reset(true);
+            var accepted = new List<int>();
+            long last = -1_000_000;
+            for (long t = 0; t <= 1_000_000; t += 100)
+            {
+                // Synthetic 2.4s ordinary GCD; conservatively budget a 7.5s
+                // dance from Step start to Finish. Delay is illustrative, not a real trace.
+                long first = 10000, period = 120000;
+                var nearest = t < first ? first : first + ((t-first)/period)*period;
+                var finish = nearest + 9900;
+                var remainingBuff = t >= finish && t < finish+20000 ? (finish+20000-t)/1000f : 0;
+                window.Observe(t, remainingBuff, 20);
+                if (t - last < cooldown || t != nearest || accepted.Count == 3) continue;
+                if (!window.MayPrepareSelectedWindow(t, mode, Prepare(selected), true)) continue;
+                var ordinal = window.BurstOrdinal + 1;
+                window.AcceptedPreparation();
+                last = t;
+                accepted.Add(ordinal);
+                var full = XaiverMedicineCoverageAudit.Evaluate(t+1000, 30000,
+                    t+1600, t+2400, [new("Technical Finish", finish), new("last modeled hit",finish+19000)]);
+                if (full.CoveredAll != true || full.NoGcdClip != true)
+                    throw new Exception("DNC's modeled pre-Step item should cover the Finish and tail without clipping in this fixture.");
+            }
+            var expected = mode == XaiverMedicineStart.Opening ? new[]{1,4,7} : new[]{2,5,8};
+            if (!accepted.SequenceEqual(expected))
+                throw new Exception($"DNC prepared window ordinal mismatch: {string.Join(',', accepted)}");
+        }
+        // A delayed finish (e.g. untargetable enemy) may exceed the item duration.
+        // No coverage claim is made without actual damage timestamps.
+        var delayed = XaiverMedicineCoverageAudit.Evaluate(1000, 30000, 1600, 2400,
+            [new("delayed Technical Finish", 20000), new("late hit",39000)]);
+        if (delayed.CoveredAll != false)
+            throw new Exception("DNC preparation cannot guarantee coverage after delayed steps/target loss.");
+        var unknown = XaiverMedicineCoverageAudit.Evaluate(1000, 30000, null, null,
+            [new("unobserved Technical Finish", null)]);
+        if (unknown.CoveredAll is not null || unknown.NoGcdClip is not null)
+            throw new Exception("Missing native finish and animation receipts cannot certify DNC coverage.");
+        Console.WriteLine("PASS: DNC exact Technical Step selection, pre-dance weave gates, first three modeled preparations in both modes, and delayed/unknown Finish boundaries.");
     }
 
     private static string FindRepoFile(string path)

@@ -533,7 +533,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (floatingOverlay && !describeOnly && XaiverBurstMedicineChoice.JobProfiles.Contains(row) &&
             !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
             Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,
-                "本職業尚未驗證自動用藥時機，不會自動用藥。"));
+                XaiverBurstMedicineChoice.AutomaticTimingBlockReason(row)));
 
         void Add(string label, Action action) => buttons.Add((label, action));
         void Describe<T>(T flag, string label, Func<Configuration, T> readSaved, bool invert = false) where T : struct, Enum =>

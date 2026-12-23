@@ -37,6 +37,7 @@ internal sealed class RangedLivePreview
         XaiverDispelCandidate Cleanse = default);
     internal Candidate? GcdAction { get; set; }
     internal Candidate? OffGcdAction { get; set; }
+    internal Candidate? DancerMedicineGcd { get; private set; }
     internal bool GcdWindow { get; private set; }
     internal float GcdRemaining { get; private set; }
     internal bool ShortGcd { get; private set; }
@@ -452,7 +453,7 @@ internal sealed class RangedLivePreview
         // Technical Step can be used without already being in burst. Resource spending follows
         // the player's observed Technical Finish (1822) or Devilment (1825), not a ready dance.
         var burst = technicalActive || devilmentActive;
-        var procSeconds = gcd ? new Dictionary<XaiverDancerAction, double>
+        var procSeconds = gcd || weave ? new Dictionary<XaiverDancerAction, double>
         {
             [XaiverDancerAction.SingleProc] = SelectedProcSeconds(XaiverDancerAction.SingleProc),
             [XaiverDancerAction.AreaProc] = SelectedProcSeconds(XaiverDancerAction.AreaProc),
@@ -465,7 +466,7 @@ internal sealed class RangedLivePreview
         var expiringCombo = XaiverDancerAction.None;
         // A ready starter under the same intent is not a combo finisher. Compare the
         // exact native finisher to the observed timer and the next ordinary GCD.
-        if (gcd && previous != 0 && actions.TryGetValue("Cascade", out var cascadeRow))
+        if ((gcd || weave) && previous != 0 && actions.TryGetValue("Cascade", out var cascadeRow))
         {
             var gcdMs = ActionManager.GetAdjustedRecastTime(ActionType.Action, cascadeRow);
             if (gcdMs is > 0 and <= 4000 && float.IsFinite(manager->Combo.Timer) &&
@@ -477,18 +478,45 @@ internal sealed class RangedLivePreview
                     expiringCombo = XaiverDancerAction.SingleCombo;
             }
         }
+        var ready = new HashSet<XaiverDancerAction>(labels.Keys);
+        var timing = new XaiverDancerTiming(devilmentExpected, overwritesFlourish, procSeconds, technicalApproaching,
+            StandardFinishMissingBeforeBurst: automatic && !technicalActive && ActiveProcSeconds(1821) == 0,
+            DevilmentUnavailableAtLevel: Plugin.ObjectTable.LocalPlayer is { Level: < 62 },
+            ThreefoldFanDanceActive: ActiveProcSeconds(1820) > 0 &&
+                Plugin.ObjectTable.LocalPlayer is { Level: >= 66 } &&
+                actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree),
+            ExpiringCombo: expiringCombo);
         var plan = XaiverRangedRotation.EvaluateDancer(true, true, area, gcd, weave, burst,
-            gauge.Esprit, gauge.Feathers, false, XaiverDancerAction.None,
-            new HashSet<XaiverDancerAction>(labels.Keys), allowTechnicalStep: automatic,
-            timing: new(devilmentExpected, overwritesFlourish, procSeconds, technicalApproaching,
-                StandardFinishMissingBeforeBurst: automatic && !technicalActive && ActiveProcSeconds(1821) == 0,
-                DevilmentUnavailableAtLevel: Plugin.ObjectTable.LocalPlayer is { Level: < 62 },
-                ThreefoldFanDanceActive: ActiveProcSeconds(1820) > 0 &&
-                    Plugin.ObjectTable.LocalPlayer is { Level: >= 66 } &&
-                    actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree),
-                ExpiringCombo: expiringCombo),
-            quick: quick, opening: opening);
+            gauge.Esprit, gauge.Feathers, false, XaiverDancerAction.None, ready,
+            allowTechnicalStep: automatic, timing: timing, quick: quick, opening: opening);
         SetActions(labels.GetValueOrDefault(plan.Gcd), labels.GetValueOrDefault(plan.OffGcd));
+
+        // Separate read-only selection while the ordinary GCD is still running:
+        // reuse the exact currently native-ready candidates, not future recasts.
+        // A boundary where a proc may become urgent or Standard may expire makes
+        // this preparation uncertain. In that case leave the post-Finish fallback.
+        if (automatic && !gcd && weave && !XaiverTeachingForecast.Active &&
+            actions.TryGetValue("Technical Step", out var technicalRow) &&
+            XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance) &&
+            ExactTechnicalPreparationReady(manager, technicalRow, NoExplicitTarget, out var exactRemaining))
+        {
+            // The independent Technical recast is already ready. Only the
+            // currently observed shared GCD blocks it; do not add this candidate
+            // to the normal GCD set or send a Step during that shared lock.
+            var technical = new Candidate(technicalRow, NoExplicitTarget, "Technical Step", false);
+            var preparationReady = new HashSet<XaiverDancerAction>(ready) { XaiverDancerAction.TechnicalStep };
+            var selected = XaiverRangedRotation.EvaluateDancer(true, true, area, true, false, burst,
+                gauge.Esprit, gauge.Feathers, false, XaiverDancerAction.None, preparationReady,
+                allowTechnicalStep: automatic, timing: timing, quick: quick, opening: opening).Gcd;
+            var competingBoundary = (!Has(XaiverDancerQuickOption.NoStandard) &&
+                !Has(XaiverDancerQuickOption.ForceTechnical) && !Has(XaiverDancerQuickOption.PreferTechnical) &&
+                ActiveProcSeconds(1821) <= remaining) ||
+                new uint[] { 2693, 2694, 3017, 3018, 2698, 2700, 3867, 3868, 3869 }
+                    .Any(id => ActiveProcSeconds(id) is var seconds && seconds > 0 && seconds <= remaining + 3);
+            if (XaiverRangedAutoPolicy.MayPrepareDancerTechnicalMedicine(selected, technical.Row, true,
+                gauge.IsDancing, false, gcd, shortGcd, 0, exactRemaining, competingBoundary))
+                DancerMedicineGcd = technical;
+        }
 
         void Add(XaiverDancerAction kind, ulong onTarget, params string[] names)
         {
@@ -636,6 +664,34 @@ internal sealed class RangedLivePreview
              manager->GetActionStatus(ActionType.Action, row, target, false) == 0));
     }
 
+    internal static unsafe bool ExactTechnicalPreparationReady(ActionManager* manager, uint row, ulong target,
+        out float remaining)
+    {
+        remaining = 0;
+        if (row != 15998 || target != NoExplicitTarget || !Plugin.AllowsSkill(row) ||
+            !XaiverOffensiveAoeGuard.CandidateAllowed(row) ||
+            !XaiverSkillPanel.DanceSequenceEnabled(true) || manager->GetAdjustedActionId(row) != row ||
+            manager->ActionQueued || !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0 ||
+            manager->GetActionStatus(ActionType.Action, row, target, false) != 0)
+            return false;
+        // The pinned game's Technical Step has independent primary and global
+        // additional cooldown groups. Read both from the client. Ignore only the
+        // currently running global GCD, never the independent 120s recast.
+        const int sharedGcdGroup = 57;
+        var primary = manager->GetRecastGroup((int)ActionType.Action, row);
+        var additional = manager->GetAdditionalRecastGroup(ActionType.Action, row);
+        if (primary < 0 || primary == sharedGcdGroup || additional != sharedGcdGroup)
+            return false;
+        var own = manager->GetRecastGroupDetail(primary);
+        var shared = manager->GetRecastGroupDetail(sharedGcdGroup);
+        if (own == null || shared == null ||
+            XaiverRangedAutoPolicy.ReadDancerTechnicalPreparationWindow(row, true, primary, additional,
+                own->IsActive, shared->IsActive, shared->Total, shared->Elapsed) is not float measured)
+            return false;
+        remaining = measured;
+        return true;
+    }
+
     private static unsafe bool ActionReadyWithin(ActionManager* manager, Dictionary<string, uint> actions,
         string name, ulong target, float window)
     {
@@ -729,6 +785,7 @@ internal sealed class RangedLivePreview
     {
         GcdAction = null;
         OffGcdAction = null;
+        DancerMedicineGcd = null;
         GcdWindow = false;
         GcdRemaining = 0;
         ShortGcd = true;

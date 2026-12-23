@@ -34,6 +34,13 @@ public static class XaiverBurstMedicineChoice
 
     public static bool HasAutomaticTiming(uint job) => job is 23 or 31 || XaiverMedicineEffects.For(job) is not null;
 
+    public static string AutomaticTimingBlockReason(uint job) => job switch
+    {
+        XaiverLimitedJobs.BlueMageRow => "青魔導士：需核對實際裝備的青魔法、擬態與月之笛窗口；不得推算固定兩分鐘或自行開啟月之笛。尚未驗證，不會自動用藥。",
+        XaiverLimitedJobs.BeastmasterRow => "馴獸師：需核對召喚獸、雙方 TP、連段與實際終結技能；不存在已驗證的共通兩分鐘時機。尚未驗證，不會自動用藥。",
+        _ => "本職業尚未驗證自動用藥時機，不會自動用藥。",
+    };
+
     // Native item submission uses +1,000,000 for HQ; a bag with only HQ is valid.
     public static uint? AvailableItemAction(uint row, bool hq, bool nq) =>
         row is 0 or >= 1_000_000 ? null : hq ? row + 1_000_000u : nq ? row : null;

@@ -52,6 +52,6 @@ class AllJobMedicineOverlayTests(unittest.TestCase):
         preview = preview.split("void Add(string label, Action action)", 1)[0]
         self.assertIn("!XaiverBurstMedicineChoice.HasAutomaticTiming(row)", preview)
         self.assertIn('"BurstMedicinePreview", "爆發藥", false, false,', preview)
-        self.assertIn("尚未驗證自動用藥時機，不會自動用藥", preview)
+        self.assertIn("XaiverBurstMedicineChoice.AutomaticTimingBlockReason(row)", preview)
         self.assertNotIn("timelineOptions", preview)
         self.assertIn('!pvp && XaiverBurstMedicineChoice.JobProfiles.Contains(row) && label == "爆發藥"', overlay)

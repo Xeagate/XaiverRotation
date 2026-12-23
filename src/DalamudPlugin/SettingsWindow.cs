@@ -218,7 +218,7 @@ internal sealed class SettingsWindow
         if (currentJob == 0)
             ImGui.TextWrapped("目前職業：未登入或無法取得。");
         else if (!XaiverBurstMedicineChoice.HasAutomaticTiming(currentJob))
-            ImGui.TextWrapped("目前職業：未接自動用藥時機，不會自動用藥。");
+            ImGui.TextWrapped("目前職業：" + XaiverBurstMedicineChoice.AutomaticTimingBlockReason(currentJob));
         else
         {
             var enabled = XaiverMachinistMedicine.IsOverlayEnabled(currentJob, configuration);
@@ -276,7 +276,7 @@ internal sealed class SettingsWindow
                 }
             }
             ImGui.TextWrapped(!XaiverBurstMedicineChoice.HasAutomaticTiming(previewJob)
-                ? "執行狀態：未接自動用藥時機，不會自動用藥。"
+                ? "執行狀態：" + XaiverBurstMedicineChoice.AutomaticTimingBlockReason(previewJob)
                 : XaiverMachinistMedicine.IsOverlayEnabled(previewJob, configuration)
                     ? "執行狀態：已接既有爆發時機，懸浮窗已勾選；仍須有指定藥品且符合使用條件。"
                     : "執行狀態：已接既有爆發時機，但懸浮窗未勾選。");

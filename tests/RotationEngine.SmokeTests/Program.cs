@@ -30,6 +30,7 @@ XaiverManualMacroQueueTests.Run();
 XaiverJobOptionsTests.Run();
 XaiverObservedMedicineWindowTests.Run();
 XaiverMedicineCoverageReplayTests.Run();
+XaiverMedicineEvidenceReviewTests.Run();
 {
     var selected = new Dictionary<XaiverPotionStat, uint>
     {
