@@ -75,6 +75,7 @@ public sealed class Configuration : IPluginConfiguration
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     // Separate explicit consent per healer, never granted by a timeline or mode switch.
+    public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();
     public HashSet<uint> AutoEsunaJobs { get; set; } = new();
     public bool AutoDissolveScholarUnion { get; set; }
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;

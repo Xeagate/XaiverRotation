@@ -76,6 +76,8 @@ internal sealed class TankAutoRotation : IRotation
     private bool area;
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextMedicineAttempt;
+    private long nextDefenseAttempt;
+    private readonly XaiverTankDefenseReceipt defenseReceipt = new();
     private long nextAttempt;
     private int weavesUsed;
     private float lastGcdElapsed;
@@ -113,6 +115,8 @@ internal sealed class TankAutoRotation : IRotation
         nextAttempt = 0;
         medicineWindow.Reset(false);
         nextMedicineAttempt = 0;
+        nextDefenseAttempt = 0;
+        defenseReceipt.Reset();
         weavesUsed = 0;
         lastGcdElapsed = 0;
         paladinMovement.Reset();
@@ -120,7 +124,7 @@ internal sealed class TankAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { medicineWindow.Reset(false); Status = reason; }
+    public void Stop(string reason) { defenseReceipt.Reset(); medicineWindow.Reset(false); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target)
     {
@@ -215,6 +219,26 @@ internal sealed class TankAutoRotation : IRotation
                 status.SourceId == actor.EntityId && status.RemainingTime > 0 && status.StatusId is
                     GunbreakerReadyToRipStatus or GunbreakerReadyToTearStatus or GunbreakerReadyToGougeStatus or
                     GunbreakerReadyToBlastStatus or GunbreakerReadyToRazeStatus));
+        if (now >= nextDefenseAttempt && XaiverTankDefensePolicy.Legal(
+                Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true,
+                Plugin.Condition[ConditionFlag.InCombat], Plugin.IsTraining || Plugin.IsTeachingProbe,
+                Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active,
+                weave, continuationPending) && XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt) is { } defense &&
+            Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true))
+        {
+            // Await the native buff/debuff, never stack a second mitigation during the same short cast.
+            if (defense.Event is { } accepted)
+            {
+                defenseReceipt.Accepted(accepted);
+                // A raw cast and BMR may describe the same raidwide. Avoid
+                // accepting a second mitigation from overlapping sources.
+                if (accepted.Recipient == 0 && Plugin.TankDefenseRaidwideIn(actor.Position) is >= .6f and <= 5)
+                    defenseReceipt.Accepted(new(0,0,0,0,true));
+            }
+            nextDefenseAttempt = now + 5000;
+            weavesUsed++;
+            return;
+        }
         if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && near && !continuationPending &&
             !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&

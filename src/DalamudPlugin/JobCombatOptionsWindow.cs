@@ -509,6 +509,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.Pool, "存資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
         }
 
+        if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
+
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
             positionalGroupStart = buttons.Count;
@@ -770,6 +772,17 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (DrawButton($"combat-{option}", label, XaiverJobCombatOptions.QuickToggleEnabled(row, shown, option),
                 enabledForJob && !pvp && !controlled, enabledForJob || option == XaiverJobCombatOption.HoldBurst ? description : "目前職業不支援這個選項。", controlled))
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
+    }
+
+    private void DrawTankDefense()
+    {
+        var enabled = configuration.AutoTankDefenseJobs?.Contains(row) == true;
+        if (!DrawButton("tank-defense", "自動坦克減傷", enabled, !pvp,
+                "預設關閉。依已知讀條、確定受擊對象、可信團傷或三隻以上小怪承傷與低血量，於安全插技使用減傷；已啟動的時間軸優先，不會使用無敵。")) return;
+        configuration.AutoTankDefenseJobs ??= new();
+        if (enabled) configuration.AutoTankDefenseJobs.Remove(row);
+        else configuration.AutoTankDefenseJobs.Add(row);
+        configuration.Save();
     }
 
     private void DrawEsuna()

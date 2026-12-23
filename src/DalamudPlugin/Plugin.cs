@@ -194,6 +194,8 @@ public sealed class Plugin : IDalamudPlugin
         var hints = activeBossModPosition?.ReadEncounterHints(position);
         return hints?.Raidwide is >= 0 and <= 5 || hints?.Tankbuster is >= 0 and <= 5;
     }
+    internal static float? TankDefenseRaidwideIn(System.Numerics.Vector3 position) =>
+        activeBossModPosition?.ReadProactiveRaidwide();
     internal static bool ScholarTankbusterSoon(System.Numerics.Vector3 position) =>
         activeBossModPosition?.ReadEncounterHints(position).Tankbuster is >= 0 and <= 5;
     internal static bool HasGlassAccentOverride => skillConfiguration?.AppearanceAccent is > 0 and <= 0xFFFFFF;

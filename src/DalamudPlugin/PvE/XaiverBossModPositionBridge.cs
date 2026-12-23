@@ -236,6 +236,41 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         catch { return 0; }
     }
 
+    // Separate opt-in read path for proactive *party-wide* mitigation. It does
+    // not establish who a tankbuster hits and does not change prior hint users.
+    private ICallGateSubscriber<bool>? proactiveActiveModule;
+    private ICallGateSubscriber<float>? proactiveTimelineRaidwide, proactiveGeneralDamage;
+    private ICallGateSubscriber<int>? proactiveDamageType;
+
+    internal float? ReadProactiveRaidwide()
+    {
+        if (!Installed) return null;
+        try
+        {
+            proactiveActiveModule ??= plugin.GetIpcSubscriber<bool>("BossMod.HasActiveModule");
+            if (Read(proactiveActiveModule) != true) return null;
+            proactiveTimelineRaidwide ??= plugin.GetIpcSubscriber<float>("BossMod.Timeline.NextRaidwideIn");
+            proactiveGeneralDamage ??= plugin.GetIpcSubscriber<float>("BossMod.Hints.NextDamageIn");
+            proactiveDamageType ??= plugin.GetIpcSubscriber<int>("BossMod.Hints.NextDamageType");
+            var timeline = Read(proactiveTimelineRaidwide);
+            var typed = Read(raidwide);
+            var before = Read(proactiveDamageType);
+            var general = Read(proactiveGeneralDamage);
+            var after = Read(proactiveDamageType);
+            // If the module disappears mid-sample, none of the data is trusted.
+            if (Read(proactiveActiveModule) != true || !Installed) return null;
+            return XaiverEncounterTiming.Nearest(XaiverEncounterTiming.Damage.Raidwide,
+                timeline, typed, before, general, after)?.Seconds;
+        }
+        catch { return null; }
+
+        static T? Read<T>(ICallGateSubscriber<T>? endpoint) where T : struct
+        {
+            try { return endpoint?.HasFunction == true ? endpoint.InvokeFunc() : null; }
+            catch { return null; }
+        }
+    }
+
     internal readonly record struct EncounterHints(float? Raidwide, float? Tankbuster, bool? CurrentPositionSafe);
 
     internal EncounterHints ReadEncounterHints(Vector3? position)

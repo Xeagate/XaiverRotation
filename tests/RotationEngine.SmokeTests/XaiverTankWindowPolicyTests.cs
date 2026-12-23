@@ -7,6 +7,7 @@ internal static class XaiverTankWindowPolicyTests
 {
     internal static void Run()
     {
+        CheckTankDefense();
         if (!SavePaladinFollowup(2, 8, 7, 2.5f) || SavePaladinFollowup(3, 8, 7, 2.5f) ||
             SavePaladinFollowup(0, 8, 7, 2.5f) || SavePaladinFollowup(2, 2, 7, 2.5f) ||
             SavePaladinFollowup(2, 8, 2.7f, 2.5f) || SavePaladinFollowup(2, 8, float.NaN, 2.5f))
@@ -44,5 +45,72 @@ internal static class XaiverTankWindowPolicyTests
             ProtectReignBeforeFang(100, 0, 7, 0, 3, 5, 2.5f) || ProtectReignBeforeFang(100, 0, 7, 0, 3, 0, float.NaN))
             throw new Exception("GNB: no new chain at the cost of Reign; respect competing deadlines.");
         Console.WriteLine("PASS: PLD follow-up, WAR Maim fallback, DRK blood headroom, GNB Reign vs Fang.");
+    }
+    private static void CheckTankDefense()
+    {
+        var policy = XaiverTankDefenseKind.SelfBuster;
+        if (!XaiverTankDefensePolicy.Legal(true,true,false,false,true,false) ||
+            XaiverTankDefensePolicy.Legal(false,true,false,false,true,false) ||
+            XaiverTankDefensePolicy.Legal(true,true,true,false,true,false) ||
+            XaiverTankDefensePolicy.Legal(true,true,false,true,true,false) ||
+            XaiverTankDefensePolicy.Legal(true,true,false,false,false,false) ||
+            XaiverTankDefensePolicy.Legal(true,true,false,false,true,true))
+            throw new Exception("Tank defense must only act in opted-in native weave outside timeline/training.");
+        if (!XaiverTankDefensePolicy.Tankbuster(584, 100,100,19) ||
+            XaiverTankDefensePolicy.Tankbuster(584, 100,101,19) ||
+            XaiverTankDefensePolicy.Tankbuster(584, 100,100,24) ||
+            XaiverTankDefensePolicy.Tankbuster(584, 0,0,19) ||
+            XaiverTankDefensePolicy.Tankbuster(24522,100,100,19))
+            throw new Exception("Known AID cannot infer a recipient; conflicts and non-tanks rejected.");
+        if (!XaiverTankDefensePolicy.RaidwideCast(458,true,false,false,false,0,30) ||
+            XaiverTankDefensePolicy.RaidwideCast(458,false,false,false,false,0,30) ||
+            XaiverTankDefensePolicy.RaidwideCast(458,true,false,false,true,0,30) ||
+            XaiverTankDefensePolicy.RaidwideCast(458,true,false,false,false,0,29) ||
+            XaiverTankDefensePolicy.RaidwideCast(24522,true,false,false,false,0,100))
+            throw new Exception("Area AID alone cannot authorize raidwide; require room-scale geometry.");
+        if (!XaiverTankDefensePolicy.CastImminent(2,4) ||
+            XaiverTankDefensePolicy.CastImminent(0,10) ||
+            XaiverTankDefensePolicy.CastImminent(4,4) ||
+            XaiverTankDefensePolicy.CastImminent(float.NaN,4) ||
+            !XaiverTankDefensePolicy.TrashPressure(3,7000,10000) ||
+            XaiverTankDefensePolicy.TrashPressure(2,6000,10000) ||
+            XaiverTankDefensePolicy.TrashPressure(3,7001,10000))
+            throw new Exception("Ordinary dungeon pressure and cast bounds.");
+        foreach(var (job, shortRow, longRow, allyRow, groupRow) in new (uint,uint,uint,uint,uint)[]{
+            (19,25746,36920,7382,3540),(21,25751,36923,16464,7388),
+            (32,7393,36927,7393,16471),(37,25758,36935,25758,16160)})
+        {
+            var self = XaiverTankDefensePolicy.Actions(job,100,policy);
+            var ally = XaiverTankDefensePolicy.Actions(job,100,XaiverTankDefenseKind.AllyBuster);
+            var group = XaiverTankDefensePolicy.Actions(job,100,XaiverTankDefenseKind.Raidwide);
+            if (self[0].Row != shortRow || self[^1].Row != longRow ||
+                ally[0].Row != allyRow || !ally[0].Recipient || group[0].Row != groupRow ||
+                self.Concat(ally).Concat(group).Any(a => a.Row is 30 or 43 or 3638 or 16152))
+                throw new Exception($"Incorrect tank defense route for {job}.");
+        }
+        if (XaiverTankDefensePolicy.Resources(XaiverTankDefensePolicy.Actions(19,100,policy)[0],100,10000,49) ||
+            XaiverTankDefensePolicy.Resources(XaiverTankDefensePolicy.Actions(32,100,policy)[0],100,2999,0) ||
+            !XaiverTankDefensePolicy.Resources(XaiverTankDefensePolicy.Actions(32,100,policy)[0],100,3000,0) ||
+            XaiverTankDefensePolicy.Actions(19,50,policy)[0].Row != 3542 ||
+            XaiverTankDefensePolicy.Actions(21,60,policy)[0].Row != 3551 ||
+            XaiverTankDefensePolicy.Actions(37,70,policy)[0].Row != 16161 ||
+            !XaiverTankDefensePolicy.Protected([1178u]) || !XaiverTankDefensePolicy.Protected([1836u]) ||
+            !XaiverTankDefensePolicy.Protected([3255u]) || !XaiverTankDefensePolicy.GroupProtected([1826u]) ||
+            XaiverTankDefensePolicy.GroupProtected([71u]))
+            throw new Exception("Resources, synced mitigation and existing protected statuses.");
+        var receipts = new XaiverTankDefenseReceipt();
+        var cast = new XaiverTankDefenseEvent(11,584,100,15000);
+        receipts.Accepted(cast);
+        if (receipts.Allows(cast with { CastEndsAt = 15100 }) ||
+            !receipts.Allows(cast with { CastEndsAt = 21000 }) ||
+            !receipts.Allows(cast with { Recipient = 101 }))
+            throw new Exception("One accepted mitigation per cast receipt.");
+        var bmr = new XaiverTankDefenseEvent(0,0,0,0,true);
+        receipts.Accepted(bmr);
+        receipts.ObserveBossMod(3);
+        if (receipts.Allows(bmr)) throw new Exception("Stuck BMR timer must not consume again.");
+        receipts.ObserveBossMod(6);
+        if (!receipts.Allows(bmr)) throw new Exception("New BMR window releases receipt.");
+        Console.WriteLine("PASS: four tanks, known AID recipient and geometry fail-closed, ordinary-pull pressure, resources and opt-in weave protection.");
     }
 }

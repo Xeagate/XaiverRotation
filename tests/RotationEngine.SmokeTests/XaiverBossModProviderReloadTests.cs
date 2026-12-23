@@ -57,7 +57,11 @@ internal static class XaiverBossModProviderReloadTests
                     BlockFault ? throw new InvalidOperationException("provider disconnected") :
                     actor == 123 && action == 222 && target == 321 ? BlockAnswer : 0),
                 ["BossMod.Hints.IsPositionSafe"] = new Gate<Vector3, bool>(position => position != UnsafePosition),
-                ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => -1),
+                ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => ForecastTypedRaidwide),
+                ["BossMod.HasActiveModule"] = new Gate<bool>(() => ForecastActive),
+                ["BossMod.Timeline.NextRaidwideIn"] = new Gate<float>(() => ForecastTimelineRaidwide),
+                ["BossMod.Hints.NextDamageIn"] = new Gate<float>(() => ForecastGeneralDamage),
+                ["BossMod.Hints.NextDamageType"] = new Gate<int>(() => ForecastDamageTypes.Count > 0 ? ForecastDamageTypes.Dequeue() : 0),
                 ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
                 ["BossMod.AI.NaviTargetPos"] = new Gate<Vector3?>(() => Destination)
             };
@@ -72,6 +76,11 @@ internal static class XaiverBossModProviderReloadTests
             ((Gate<string>)gates["BossMod.AI.GetMovementMode"]).HasFunction = mode;
             ((Gate<bool>)gates["BossMod.AI.IsMovementModeOverridden"]).HasFunction = overridden;
         }
+        internal bool ForecastActive { get; set; }
+        internal float ForecastTypedRaidwide { get; set; } = -1;
+        internal float ForecastTimelineRaidwide { get; set; } = -1;
+        internal float ForecastGeneralDamage { get; set; } = -1;
+        internal Queue<int> ForecastDamageTypes { get; } = [];
         internal bool BlockFault { get; set; }
         internal int BlockAnswer { get; set; }
         internal void EnableActionBlock() =>
@@ -197,7 +206,37 @@ internal static class XaiverBossModProviderReloadTests
         CheckMovementLease(Require);
         CheckOwnedFull(Require);
         CheckEffectiveMode(Require);
+        CheckProactiveRaidwide(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
+    }
+
+    private static void CheckProactiveRaidwide(Action<bool, string> require)
+    {
+        var provider = new Provider();
+        using var bridge = new XaiverBossModPositionBridge(provider);
+        provider.ForecastTypedRaidwide = 4;
+        provider.ForecastTimelineRaidwide = 3;
+        require(bridge.ReadProactiveRaidwide() == null, "Inactive BMR module is not a mitigation source.");
+        provider.ForecastActive = true;
+        require(bridge.ReadProactiveRaidwide() == 3, "Earliest verified timeline/typed raidwide is selected.");
+        provider.ForecastGeneralDamage = 2;
+        provider.ForecastDamageTypes.Enqueue(2);
+        provider.ForecastDamageTypes.Enqueue(2);
+        require(bridge.ReadProactiveRaidwide() == 2, "Consistent exact raidwide general event may win.");
+        provider.ForecastDamageTypes.Enqueue(2);
+        provider.ForecastDamageTypes.Enqueue(1);
+        require(bridge.ReadProactiveRaidwide() == 3, "Changed type cannot become a raidwide.");
+        provider.ForecastTypedRaidwide = float.NaN;
+        provider.ForecastTimelineRaidwide = 0;
+        provider.ForecastDamageTypes.Enqueue(1);
+        provider.ForecastDamageTypes.Enqueue(1);
+        require(bridge.ReadProactiveRaidwide() == null, "Tankbuster/general/zero/invalid evidence cannot be raidwide.");
+        provider.ForecastDamageTypes.Enqueue(3);
+        provider.ForecastDamageTypes.Enqueue(3);
+        require(bridge.ReadProactiveRaidwide() == null, "Shared damage is not automatically a raidwide.");
+        provider.Loaded = false;
+        require(bridge.ReadProactiveRaidwide() == null, "Provider unload invalidates proactive prediction.");
+        Console.WriteLine("PASS: proactive mitigation reads active BMR raidwide with exact type and timer, never generic tankbuster/shared.");
     }
 
     private static void CheckEffectiveMode(Action<bool, string> require)
