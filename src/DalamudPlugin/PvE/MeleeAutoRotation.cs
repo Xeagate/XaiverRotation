@@ -1039,6 +1039,16 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? Leap("Stardiver", XaiverMeleeQuickOption.Stardiver) : default;
                     var dragonfire = dragoon120 && !powerSurgeNext && !holdEvenSetup
                         ? Leap("Dragonfire Dive", XaiverMeleeQuickOption.Dragonfire) : default;
+                    // Respect the existing opt-in alignment and short native cooldown window.
+                    // Never hold Jump for a core action that its existing policy would also hold.
+                    var jumpAligned = DragoonOption(XaiverMeleeQuickOption.Align120) && !powerSurgeNext &&
+                        dragoon120 && !inDragoonBurst;
+                    var mayJump = XaiverDragoonPolicy.MayUseJump(Enabled("Mirage Dive"), diveSeconds,
+                        jumpAligned, remaining,
+                        dragoon60 && !holdEvenSetup && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(litanyLeft)
+                            ? CooldownLeft("Lance Charge") : null,
+                        litanyLeft,
+                        dragoon60 && !holdEvenSetup ? CooldownLeft("Geirskogul") : null);
                     action = First(
                         UrgentProc(starcross, rise, nastrond, mirage),
                         focusNext ? focusSpend : default,
@@ -1051,7 +1061,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoon60 && !powerSurgeNext && !holdEvenSetup ? Target("Geirskogul") : default,
                         stardiver, dragonfire, nastrond, starcross, rise,
                         focusSpend, mirage,
-                        DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump") : default);
+                        mayJump && DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump") : default);
                 }
                 break;
 

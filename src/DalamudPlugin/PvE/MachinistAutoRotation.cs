@@ -1083,9 +1083,10 @@ internal sealed class MachinistAutoRotation : IRotation
         if (inventory == null) return false;
         foreach (var row in XaiverMachinistMedicine.AvailableRows(31))
         {
-            bool hq = inventory->GetInventoryItemCount(row, true) > 0;
-            if (!hq && inventory->GetInventoryItemCount(row, false) <= 0) continue;
-            var id = row + (hq ? 1_000_000u : 0u);
+            var item = XaiverBurstMedicineChoice.AvailableItemAction(row,
+                inventory->GetInventoryItemCount(row, true) > 0,
+                inventory->GetInventoryItemCount(row, false) > 0);
+            if (item is not { } id) continue;
             if (manager->IsRecastTimerActive(ActionType.Item, id) ||
                 manager->GetActionStatus(ActionType.Item, id, NoExplicitTarget) != 0)
                 return false;

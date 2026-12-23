@@ -139,6 +139,14 @@ internal static class XaiverJobCombatOptionsTests
               XaiverJobCombatOptions.ProtectionFor(25).Row == 0, "Incorrect job-specific protection");
         Check(XaiverJobCombatOptions.CanInterrupt(true, true) && !XaiverJobCombatOptions.CanInterrupt(true, false) &&
               !XaiverJobCombatOptions.CanInterrupt(false, true), "Both native cast flags are required");
+        Check(XaiverJobCombatOptions.HasInterruptSubmissionWindow(.5f, 1f) &&
+              XaiverJobCombatOptions.HasInterruptSubmissionWindow(0f, .4f) &&
+              !XaiverJobCombatOptions.HasInterruptSubmissionWindow(.61f, 1f) &&
+              !XaiverJobCombatOptions.HasInterruptSubmissionWindow(float.NaN, 3f) &&
+              !XaiverJobCombatOptions.HasInterruptSubmissionWindow(1f, float.PositiveInfinity) &&
+              !XaiverJobCombatOptions.HasInterruptSubmissionWindow(-1f, 3f) &&
+              !XaiverJobCombatOptions.HasInterruptSubmissionWindow(4f, 3f),
+            "Automatic interrupts require a valid native cast and adequate submission margin.");
         Check(XaiverJobCombatOptions.NeedsSelfProtection(350, 1000) && !XaiverJobCombatOptions.NeedsSelfProtection(351, 1000) &&
               !XaiverJobCombatOptions.NeedsSelfProtection(0, 1000) && !XaiverJobCombatOptions.NeedsSelfProtection(1, 0), "HP threshold must be conservative");
     }

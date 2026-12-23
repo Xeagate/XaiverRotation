@@ -63,6 +63,21 @@ public static class XaiverDragoonPolicy
         sameTarget && recastMilliseconds is >= 1800 and <= 3500 &&
         sinceAcceptedMilliseconds >= 0 && sinceAcceptedMilliseconds < recastMilliseconds + 100;
 
+    // A still-live, enabled Mirage Dive must be consumed before Jump may
+    // recreate its proc, even when Mirage Dive is temporarily not native-ready.
+    // Optional short alignment uses only native cooldowns that are actually
+    // allowed by the current setup; no guessed combat-clock or party forecast.
+    public static bool MayUseJump(bool mirageEnabled, float diveSeconds, bool alignCore,
+        float gcdRemaining, float? lanceCharge, float? battleLitany, float? geirskogul)
+    {
+        if (mirageEnabled && (!float.IsFinite(diveSeconds) || diveSeconds > 0)) return false;
+        if (!alignCore) return true;
+        var horizon = float.IsFinite(gcdRemaining) && gcdRemaining > 0
+            ? Math.Min(3f, gcdRemaining + .6f) : 1.2f;
+        bool Imminent(float? seconds) => seconds is float cd && float.IsFinite(cd) && cd > 0 && cd <= horizon;
+        return !Imminent(lanceCharge) && !Imminent(battleLitany) && !Imminent(geirskogul);
+    }
+
     public static bool MayWeaveMovementTrueNorth(float remaining) =>
         float.IsFinite(remaining) && remaining is > 0 and <= 1.2f;
 

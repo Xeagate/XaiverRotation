@@ -516,6 +516,18 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 "啟用時將 BossMod 的移動模式設為只走身位。走不到且真北可用時才補真北；右鍵開啟 AI 控制窗。");
         }
 
+        if (floatingOverlay && !describeOnly && XaiverMedicineEffects.For(row) is not null)
+            Add("爆發藥", () =>
+            {
+                var enabled = XaiverMachinistMedicine.IsOverlayEnabled(row, configuration);
+                if (!DrawButton("ObservedMedicine", "爆發藥", enabled, !pvp,
+                    "依本人實際兩分鐘爆發增益與插技空間使用指定藥品；右鍵可選首次或第二次爆發。")) return;
+                configuration.ObservedMedicineJobs ??= new();
+                if (enabled) configuration.ObservedMedicineJobs.Remove(row);
+                else configuration.ObservedMedicineJobs.Add(row);
+                configuration.Save();
+            });
+
         if (floatingOverlay && !describeOnly && XaiverBurstMedicineChoice.JobProfiles.Contains(row) &&
             !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
             Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,

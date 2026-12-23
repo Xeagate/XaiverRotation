@@ -102,6 +102,17 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverDragoonPolicy.MayUseRangedProc("Stardiver", 1, 10, true) ||
             XaiverDragoonPolicy.MayUseRangedProc("Dragonfire Dive", 1, 10, true))
             throw new Exception("DRG may consume observed ranged procs, never auto-gap close or acquire an unengaged enemy.");
+        if (XaiverDragoonPolicy.MayUseJump(true, .1f, false, 2, null, null, null) ||
+            XaiverDragoonPolicy.MayUseJump(true, float.NaN, false, 2, null, null, null) ||
+            !XaiverDragoonPolicy.MayUseJump(false, .1f, false, 2, null, null, null) ||
+            !XaiverDragoonPolicy.MayUseJump(true, 0, false, 1, .5f, .5f, .5f) ||
+            XaiverDragoonPolicy.MayUseJump(true, 0, true, 1, 1.5f, null, null) ||
+            !XaiverDragoonPolicy.MayUseJump(true, 0, true, 1, 1.8f, null, null) ||
+            XaiverDragoonPolicy.MayUseJump(true, 0, true, 2.5f, null, 2.9f, null) ||
+            !XaiverDragoonPolicy.MayUseJump(true, 0, true, 2.5f, null, 3.1f, null) ||
+            XaiverDragoonPolicy.MayUseJump(true, 0, true, 0, null, null, 1.1f) ||
+            !XaiverDragoonPolicy.MayUseJump(true, 0, true, 0, null, null, 1.3f))
+            throw new Exception("DRG Jump preserves an observed Mirage Dive and optionally aligns only within a bounded native cooldown window.");
         var dragoonDefaults = XaiverMeleeQuickPolicy.Default(22);
         if (!dragoonDefaults.Has(XaiverMeleeQuickOption.Dragonfire) ||
             !dragoonDefaults.Has(XaiverMeleeQuickOption.Stardiver) ||

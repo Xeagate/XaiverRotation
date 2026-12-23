@@ -47,5 +47,6 @@ class AiMovementMenuTests(unittest.TestCase):
         self.assertIn('providerAlreadyNavigating || mode != "Full" || !SetScoped("MovementMode", "PositionalOnly")', bridge)
         self.assertIn('XaiverAiMovementControl.ShouldRestore(current, writtenMovementMode, originalMovementMode)', bridge)
         self.assertIn('Read("MovementMode") != originalMovementMode', bridge)
-        self.assertIn("if (startedByXaiver && Installed && !Plugin.TrySetBossModNativeMovement(false))", bridge)
+        self.assertIn("if (installed is null) return false;", bridge)
+        self.assertIn("if (startedByXaiver && installed == true && !Plugin.TrySetBossModNativeMovement(false))", bridge)
         self.assertIn('if (Read("MovementMode") != "PositionalOnly")', bridge)

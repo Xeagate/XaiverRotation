@@ -23,7 +23,7 @@ internal static class XaiverMachinistMedicine
         {
             31 => (config.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0,
             23 => (config.BardQuickOptions & XaiverBardQuickOption.BurstMedicine) != 0,
-            _ => false,
+            _ => XaiverMedicineEffects.For(job) is not null && config.ObservedMedicineJobs?.Contains(job) == true,
         };
 
     internal static Dictionary<XaiverPotionStat, List<(uint Row, string Name)>> Options()

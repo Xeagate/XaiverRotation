@@ -8,7 +8,7 @@ PLUGIN = Path(__file__).resolve().parents[2] / "src/DalamudPlugin"
 
 class TrainingMode(unittest.TestCase):
     def test_all_native_outbound_submission_paths_have_a_training_stop(self):
-        expected = {"LimitedJobCombatPilot.cs": 1, "CombatAutoRotation.cs": 1, "CasterAutoRotation.cs": 2, "HealerAutoRotation.cs": 1, "TankAutoRotation.cs": 1,
+        expected = {"LimitedJobCombatPilot.cs": 1, "CombatAutoRotation.cs": 1, "CasterAutoRotation.cs": 3, "HealerAutoRotation.cs": 1, "TankAutoRotation.cs": 1,
                     "MeleeAutoRotation.cs": 1, "MonkPreparation.cs": 1, "ReaperPreparation.cs": 1, "RangedAutoRotation.cs": 2, "MachinistAutoRotation.cs": 2, "XaiverTimelineExecutor.cs": 1}
         observed = {}
         for path in [*PLUGIN.glob("*.cs"), *PLUGIN.glob("PvE/*.cs"), *PLUGIN.glob("PvP/*.cs")]:
@@ -24,6 +24,15 @@ class TrainingMode(unittest.TestCase):
                     guard = source.rfind("Plugin.TrainingBlocksSubmission(", prior, item.start())
                     self.assertTrue(0 <= guard < item.start() < guard + 780, path.name)
                     self.assertIn("Plugin.Trace.Accepted(", source[item.end():following])
+            elif path.name == "CasterAutoRotation.cs":
+                # Ground and ordinary spell dispatch share one guard; item dispatch has its own.
+                spell_guard = source.index("Plugin.TrainingBlocksSubmission(")
+                self.assertTrue(all(spell_guard < item.start() < spell_guard + 780 for item in native[:2]))
+                self.assertIn("Plugin.Trace.Accepted(", source[native[1].end():native[2].start()])
+                medicine_guard = source.rfind("Plugin.TrainingBlocksSubmission(", native[1].end(), native[2].start())
+                self.assertTrue(native[1].end() < medicine_guard < native[2].start() < medicine_guard + 780)
+                self.assertIn("Plugin.Trace.Accepted(", source[native[2].end():])
+                self.assertIn("!Plugin.IsTraining", source.split("TryObservedMedicine(m,", 1)[0].rsplit("if (medicineEffect", 1)[1])
             else:
                 guard = source.index("Plugin.TrainingBlocksSubmission(")
                 self.assertTrue(all(guard < item.start() < guard + 780 for item in native), path.name)

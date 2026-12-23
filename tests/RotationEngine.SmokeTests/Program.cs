@@ -28,6 +28,7 @@ if (args is ["--audit-108", var auditRound] && int.TryParse(auditRound, out var 
 XaiverOfflineAudit108.Run();
 XaiverManualMacroQueueTests.Run();
 XaiverJobOptionsTests.Run();
+XaiverObservedMedicineWindowTests.Run();
 {
     var selected = new Dictionary<XaiverPotionStat, uint>
     {
@@ -54,9 +55,9 @@ XaiverJobOptionsTests.Run();
         throw new Exception("Burst medicines must resolve one explicit, enabled, job-appropriate item only.");
     foreach (var job in Enumerable.Range(0, 100).Select(id => (uint)id))
     {
-        var automatic = job is 23 or 31;
+        var automatic = job is 23 or 31 or 27 or 35 or 42;
         if (XaiverBurstMedicineChoice.HasAutomaticTiming(job) != automatic ||
-            XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, true, Item) != (automatic ? 49235u : (uint?)null) ||
+            XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, true, Item) != (job is 23 or 31 ? 49235u : (uint?)null) ||
             XaiverBurstMedicineChoice.ResolveAutomatic(job, selected, false, Item) is not null)
             throw new Exception($"Unexpected burst-medicine timing availability for job {job}.");
     }
@@ -69,7 +70,7 @@ XaiverJobOptionsTests.Run();
     };
     string? AllSlots(uint row) => row is >= 1 and <= 4
         ? $"Grade 1 Tincture of {(XaiverPotionStat)(row - 1)}" : null;
-    foreach (var job in new uint[] { 19, 30, 35, 24, 36, 43 })
+    foreach (var job in new uint[] { 19, 30, 25, 24, 36, 43 })
     {
         if (XaiverBurstMedicineChoice.Resolve(job, slots, true, AllSlots) is null ||
             XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, true, AllSlots) is not null)
@@ -90,10 +91,20 @@ XaiverJobOptionsTests.Run();
             if (XaiverBurstMedicineChoice.JobStat(job) != stat ||
                 XaiverBurstMedicineChoice.Resolve(job, slots, true, AllSlots) != slots[stat])
                 throw new Exception($"Incorrect burst-medicine preview for profile {job}.");
+    foreach (var job in new uint[] { 27, 35, 42 })
+        if (XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, true, AllSlots) != 3 ||
+            XaiverBurstMedicineChoice.ResolveAutomatic(job, slots, false, AllSlots) is not null)
+            throw new Exception("Observed caster timing must select only enabled intelligence medicine.");
+    if (XaiverBurstMedicineChoice.AvailableItemAction(49235, true, false) != 1049235 ||
+        XaiverBurstMedicineChoice.AvailableItemAction(49235, true, true) != 1049235 ||
+        XaiverBurstMedicineChoice.AvailableItemAction(49235, false, true) != 49235 ||
+        XaiverBurstMedicineChoice.AvailableItemAction(49235, false, false) is not null ||
+        XaiverBurstMedicineChoice.AvailableItemAction(1049235, true, true) is not null)
+        throw new Exception("Incorrect medicine quality selection or missing-HQ-only handling.");
     slots[XaiverPotionStat.Dexterity] = 1;
     if (XaiverBurstMedicineChoice.ResolveAutomatic(31, slots, true, AllSlots) is not null)
         throw new Exception("An incorrect Dexterity item must not fall back to a different slot.");
-    Console.WriteLine("PASS: burst-medicine slot resolution, explicit BRD/MCH timing gate, and no wrong-stat fallback.");
+    Console.WriteLine("PASS: burst-medicine slot resolution, explicit native timing gate, and no wrong-stat fallback.");
 }
 XaiverOffensiveAoeTests.Run();
 XaiverNativeSubmissionStatusTests.Run();

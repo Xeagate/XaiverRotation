@@ -11,6 +11,7 @@ class ScopedOptionsWiringTests(unittest.TestCase):
     def test_utility_selection_uses_native_cast_and_ready_flags(self):
         helper = self.read("PvE/XaiverJobUtilityWeave.cs")
         self.assertIn("enemy.IsCasting, enemy.IsCastInterruptible", helper)
+        self.assertIn("HasInterruptSubmissionWindow(enemy.CurrentCastTime, enemy.TotalCastTime)", helper)
         self.assertIn("NeedsSelfProtection(actor.CurrentHp, actor.MaxHp)", helper)
         self.assertIn("GetActionStatus", helper)
         self.assertNotIn("->UseAction(", helper)

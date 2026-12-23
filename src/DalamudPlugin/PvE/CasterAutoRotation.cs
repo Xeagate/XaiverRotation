@@ -24,6 +24,8 @@ internal sealed class CasterAutoRotation : IRotation
         pictoPullStartedAt = started && activation.Job == 42 && !activation.Resuming && activation.ObservedPull
             ? activation.EncounterStartedAt : -1;
         redOpenerSetupUsed = false;
+        medicineWindow.Reset(started && XaiverMedicineEffects.For(activation.Job) is not null &&
+            activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
         return started;
     }
 
@@ -58,6 +60,8 @@ internal sealed class CasterAutoRotation : IRotation
     private ulong redBlockedComboTarget;
     private long redBlockedComboUntil;
     private readonly XaiverCasterMovement movement = new();
+    private readonly XaiverObservedMedicineWindow medicineWindow = new();
+    private long nextMedicineAttempt;
     private long nextAttempt, emboldenReadySince, garudaHoldStartedAt;
     private long petAbsentSince, lastCarbuncleAt, searingReadySince;
     private int weavesUsed, localGcdRecastMilliseconds;
@@ -129,6 +133,8 @@ internal sealed class CasterAutoRotation : IRotation
         }
         job = selectedJob; gcdStarter = rules.StarterAction; area = areaMode; movement.Reset();
         nextAttempt = 0; emboldenReadySince = 0; garudaHoldStartedAt = 0; petAbsentSince = 0; lastCarbuncleAt = 0; searingReadySince = 0; weavesUsed = 0; lastGcdElapsed = 0; localGcdRecastMilliseconds = 0; localGcdPending = false;
+        medicineWindow.Reset(false);
+        nextMedicineAttempt = 0;
         blackManafontSubmittedAt = -1;
         pictoPullStartedAt = -1;
         if (selectedJob == 42) pictoSwiftcastPendingUntil = 0;
@@ -136,7 +142,7 @@ internal sealed class CasterAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) => Status = reason;
+    public void Stop(string reason) { medicineWindow.Reset(false); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
@@ -144,6 +150,18 @@ internal sealed class CasterAutoRotation : IRotation
         var now = Environment.TickCount64;
         var position = actor.Position;
         var (stationary, movementAge) = movement.Observe(position, now);
+        var medicineEffect = XaiverMedicineEffects.For(job);
+        var medicineSeconds = 0f;
+        if (medicineEffect is { } effect)
+        {
+            foreach (var status in actor.StatusList)
+                if (status.SourceId == actor.EntityId && status.StatusId == effect.Status)
+                {
+                    medicineSeconds = status.RemainingTime;
+                    break;
+                }
+            medicineWindow.Observe(now, medicineSeconds, effect.Duration);
+        }
 
         if (now < nextAttempt && !Plugin.IsTeachingProbe) return;
         var m = ActionManager.Instance();
@@ -236,6 +254,20 @@ internal sealed class CasterAutoRotation : IRotation
         var mp = (int)actor.CurrentMp;
         if (mp is < 0 or > 10000) return;
         var choice = default(Spell);
+        // Item dispatch is a separate opt-in and must fit a complete legal weave.
+        // Never submit from teaching, downtime, a disabled burst, an unknown pull or an expired effect.
+        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && !downtime && !Plugin.IsTraining &&
+            Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
+            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
+            medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),
+                XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig),
+                weave && XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remaining, true, false), true) &&
+            TryObservedMedicine(m, actor.GameObjectId, now))
+        {
+            medicineWindow.Accepted();
+            weavesUsed++;
+            return;
+        }
 
         switch (job)
         {
@@ -903,6 +935,33 @@ internal sealed class CasterAutoRotation : IRotation
         }
         Plugin.Trace.Accepted(choice.Row, choice.Name, now);
         Status = $"已送出：{UiZhTw.Label(choice.Name)}";
+    }
+
+    private unsafe bool TryObservedMedicine(ActionManager* manager, ulong actor, long now)
+    {
+        if (actor == 0 || now < nextMedicineAttempt) return false;
+        nextMedicineAttempt = now + 1500;
+        var inventory = InventoryManager.Instance();
+        if (inventory == null) return false;
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(job))
+        {
+            var item = XaiverBurstMedicineChoice.AvailableItemAction(row,
+                inventory->GetInventoryItemCount(row, true) > 0,
+                inventory->GetInventoryItemCount(row, false) > 0);
+            if (item is not { } id) continue;
+            if (manager->IsRecastTimerActive(ActionType.Item, id) ||
+                manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
+            const string label = "智力爆發藥";
+            if (Plugin.TrainingBlocksSubmission(row, label, actor)) return false;
+            if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
+                return false;
+            nextMedicineAttempt = now + 5000;
+            nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+            Plugin.Trace.Accepted(row, label, now, isItem: true);
+            Status = $"已送出：{label}。";
+            return true;
+        }
+        return false;
     }
 
     private unsafe float? TimeToNextMuseCharge(ActionManager* m, uint level, string museRoot, string muse)

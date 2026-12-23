@@ -83,7 +83,9 @@ class DragoonLiveWiringTests(unittest.TestCase):
         self.assertIn('DragoonOption(XaiverMeleeQuickOption.Align120) && litanyLeft is > 0 and <= 6', self.block)
         self.assertIn('DragoonOption(XaiverMeleeQuickOption.Opener) && powerSurge <= 0', self.block)
         self.assertIn('DragoonOption(XaiverMeleeQuickOption.Piercing)', self.block)
-        self.assertIn('DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump")', self.block)
+        self.assertIn('mayJump && DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump")', self.block)
+        self.assertIn('MayUseJump(Enabled("Mirage Dive"), diveSeconds,', self.block)
+        self.assertIn('var jumpAligned = DragoonOption(XaiverMeleeQuickOption.Align120)', self.block)
         self.assertIn('TrueNorthFor(nextDragoonGcd)', self.block)
 
     def test_positional_handoff_does_not_restart_wait_or_force_late_ability(self):

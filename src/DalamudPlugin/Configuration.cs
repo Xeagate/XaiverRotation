@@ -68,6 +68,10 @@ public sealed class Configuration : IPluginConfiguration
         set => paladinRangedOptions = XaiverPaladinRangedPolicy.Normalize(value);
     }
     public Dictionary<XaiverPotionStat, uint> BurstMedicineChoices { get; set; } = new();
+    // Separate opt-in: timelines cannot silently enable these item-consuming job modes.
+    public HashSet<uint> ObservedMedicineJobs { get; set; } = new();
+    public Dictionary<uint, XaiverMedicineStart> ObservedMedicineStarts { get; set; } = new();
+    internal XaiverMedicineStart MedicineStartFor(uint job) => ObservedMedicineStarts?.GetValueOrDefault(job) ?? XaiverMedicineStart.Opening;
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     // Separate explicit consent per healer, never granted by a timeline or mode switch.

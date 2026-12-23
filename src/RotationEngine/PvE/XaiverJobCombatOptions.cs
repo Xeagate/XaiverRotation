@@ -91,6 +91,12 @@ public static class XaiverJobCombatOptions
 
     public static bool CanInterrupt(bool casting, bool interruptible) => casting && interruptible;
 
+    // Native elapsed/total cast times are not the padded AE snapshot. Leave a
+    // conservative 400 ms unpadded margin before attempting an automatic interrupt.
+    public static bool HasInterruptSubmissionWindow(float elapsed, float total) =>
+        float.IsFinite(elapsed) && float.IsFinite(total) && elapsed >= 0 && total > 0 &&
+        elapsed <= total && total - elapsed >= .4f;
+
     public static bool MaySweepCast(bool casting, bool interruptible, bool knownNonBoss, bool protectedFromStun, float remaining) =>
         CanInterrupt(casting, interruptible) && knownNonBoss && !protectedFromStun &&
         float.IsFinite(remaining) && remaining >= .30f;

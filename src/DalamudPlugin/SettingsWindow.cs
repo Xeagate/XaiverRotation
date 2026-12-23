@@ -213,7 +213,7 @@ internal sealed class SettingsWindow
         ImGui.Separator();
         ImGui.TextUnformatted("爆發藥");
         ImGui.TextWrapped("各主屬性可指定一瓶。只有戰技懸浮窗勾選爆發藥，且到達職業既有的爆發時機，才使用選定的藥；未選或缺貨不會改喝別瓶。");
-        ImGui.TextWrapped("目前自動時機只支援吟遊詩人與機工士。其他職業可先儲存對應屬性藥品，但不會自動用藥。");
+        ImGui.TextWrapped("既有自動時機：吟遊詩人、機工士。召喚士、赤魔導士、繪靈法師新增本人實際爆發辨識及兩種首次用藥時機；其他職業暫不自動用藥。");
         var currentJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         if (currentJob == 0)
             ImGui.TextWrapped("目前職業：未登入或無法取得。");
@@ -257,6 +257,24 @@ internal sealed class SettingsWindow
             };
             ImGui.TextUnformatted($"{JobName(previewJob)}／主屬性：{label}");
             ImGui.TextWrapped(XaiverMachinistMedicine.Describe(previewJob));
+            if (XaiverMedicineEffects.For(previewJob) is not null)
+            {
+                var mode = configuration.MedicineStartFor(previewJob);
+                if (ImGui.BeginCombo("首次用藥##ObservedMedicineStart", mode == XaiverMedicineStart.SecondBurst ? "第二次實際爆發" : "第一次實際爆發"))
+                {
+                    try
+                    {
+                        foreach (var option in Enum.GetValues<XaiverMedicineStart>())
+                            if (ImGui.Selectable(option == XaiverMedicineStart.Opening ? "第一次實際爆發" : "第二次實際爆發", mode == option))
+                            {
+                                configuration.ObservedMedicineStarts ??= new();
+                                configuration.ObservedMedicineStarts[previewJob] = option;
+                                configuration.Save();
+                            }
+                    }
+                    finally { ImGui.EndCombo(); }
+                }
+            }
             ImGui.TextWrapped(!XaiverBurstMedicineChoice.HasAutomaticTiming(previewJob)
                 ? "執行狀態：未接自動用藥時機，不會自動用藥。"
                 : XaiverMachinistMedicine.IsOverlayEnabled(previewJob, configuration)

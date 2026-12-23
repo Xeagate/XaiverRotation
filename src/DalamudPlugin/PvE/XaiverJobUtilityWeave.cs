@@ -20,6 +20,7 @@ internal static class XaiverJobUtilityWeave
         if (actor.IsCasting || Plugin.ClientState.IsPvP || enemy.GameObjectId == 0 || enemy.CastActionId == 0 ||
             (Plugin.CombatOptionsFor(job) & XaiverJobCombatOption.AllowInterrupt) == 0 ||
             !XaiverJobCombatOptions.CanInterrupt(enemy.IsCasting, enemy.IsCastInterruptible) ||
+            !XaiverJobCombatOptions.HasInterruptSubmissionWindow(enemy.CurrentCastTime, enemy.TotalCastTime) ||
             !XaiverPveTarget.IsAttackable(enemy))
             return null;
 

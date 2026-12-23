@@ -310,13 +310,14 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(activate.index("TryGuardActions()"), activate.index("TryGiveXaiverPriority()"))
         self.assertLess(activate.index("TryGiveXaiverPriority()"), activate.index("Plugin.TrySetBossModNativeMovement(true)"))
         self.assertIn("startedByXaiver = !preexistingNavigation", activate)
-        self.assertRegex(activate, r"if \(movementPrepared\)\s*\{\s*if \(Installed\) return true;\s*ForgetUnloadedProvider\(\);")
+        self.assertRegex(activate, r"if \(movementPrepared\)\s*\{\s*var installed = ReadInstalled\(\);\s*if \(installed == true\) return true;\s*if \(installed == false\) ForgetUnloadedProvider\(\);")
         self.assertIn("if (manualMovementHold) return false;", activate)
         self.assertIn('SetScoped("ForbidActions", "True")', bridge)
         self.assertIn('SetScoped("FollowRSRDesiredPositional", "False")', bridge)
         stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
         self.assertLess(stop.index("Plugin.TrySetBossModNativeMovement(false)"), stop.index("RestoreStartupFields()"))
-        self.assertIn("startedByXaiver && Installed", stop)
+        self.assertIn("startedByXaiver && installed == true", stop)
+        self.assertLess(stop.index("if (installed is null) return false;"), stop.index("startedByXaiver = movementPrepared = false;"))
         self.assertIn("優先XR｜等待目標", bridge)
         self.assertIn("!IsTraining", plugin.split("private static bool MayActivateBossModMovement", 1)[1].split("internal static bool BossModPositionRequested", 1)[0])
 

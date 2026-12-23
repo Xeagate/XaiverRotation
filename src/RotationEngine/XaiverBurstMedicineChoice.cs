@@ -32,7 +32,11 @@ public static class XaiverBurstMedicineChoice
 
     public static IReadOnlyList<uint> JobProfiles => Profiles;
 
-    public static bool HasAutomaticTiming(uint job) => job is 23 or 31;
+    public static bool HasAutomaticTiming(uint job) => job is 23 or 31 || XaiverMedicineEffects.For(job) is not null;
+
+    // Native item submission uses +1,000,000 for HQ; a bag with only HQ is valid.
+    public static uint? AvailableItemAction(uint row, bool hq, bool nq) =>
+        row is 0 or >= 1_000_000 ? null : hq ? row + 1_000_000u : nq ? row : null;
 
     public static uint? ResolveAutomatic(uint job, IReadOnlyDictionary<XaiverPotionStat, uint>? selections,
         bool enabled, Func<uint, string?> itemName) =>

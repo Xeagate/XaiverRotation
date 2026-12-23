@@ -75,6 +75,7 @@ internal static class XaiverBossModProviderReloadTests
         internal int FullStopCalls { get; private set; }
         internal int PersistentModeWrites { get; private set; }
         internal bool Loaded { get; set; } = true;
+        internal bool PluginListFault { get; set; }
         internal bool Navigating { get; set; }
         internal bool DropGoalWrite { get; set; }
         internal Vector3? UnsafePosition { get; set; }
@@ -92,8 +93,9 @@ internal static class XaiverBossModProviderReloadTests
         }
         internal void SetTransientAvailable(bool available) =>
             ((Gate<List<string>, List<string>>)gates["BossMod.Configuration.SetTransient"]).HasFunction = available;
-        public IEnumerable<ReplayPlugin> InstalledPlugins =>
-            [new(Loaded, "BossModReborn", "BossMod Reborn"), new(true, "RotationSolverReborn", "Rotation Solver Reborn")];
+        public IEnumerable<ReplayPlugin> InstalledPlugins => PluginListFault
+            ? throw new InvalidOperationException("plugin list temporarily unavailable")
+            : [new(Loaded, "BossModReborn", "BossMod Reborn"), new(true, "RotationSolverReborn", "Rotation Solver Reborn")];
         public ICallGateSubscriber<R> GetIpcSubscriber<R>(string key) => (ICallGateSubscriber<R>)gates[key];
         public ICallGateSubscriber<T, R> GetIpcSubscriber<T, R>(string key) => (ICallGateSubscriber<T, R>)gates[key];
         public ICallGateSubscriber<T, U, R> GetIpcSubscriber<T, U, R>(string key) => (ICallGateSubscriber<T, U, R>)gates[key];
@@ -109,6 +111,10 @@ internal static class XaiverBossModProviderReloadTests
 
         var provider = new Provider();
         using var bridge = new XaiverBossModPositionBridge(provider);
+        provider.PluginListFault = true;
+        Require(!bridge.Installed && !bridge.EnsureAutoMovement(0),
+            "Plugin list failure cannot authorize new movement.");
+        provider.PluginListFault = false;
         provider.BlockAnswer = 3;
         Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "missing endpoint preserves existing actions");
         provider.EnableActionBlock();
@@ -119,11 +125,19 @@ internal static class XaiverBossModProviderReloadTests
         provider.BlockFault = true;
         Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "IPC failure must not freeze submission");
         provider.BlockFault = false;
-        Require(bridge.EnsureAutoMovement(1000), "First instance should start with the movement-only guard.");
+        Require(bridge.EnsureAutoMovement(1000), $"First instance should start with the movement-only guard. {bridge.Status} installed={bridge.Installed}");
         bridge.Offer("Rear", 541, default, 1000);
         Require(bridge.CanHandleMovement && provider.Fields["DesiredPositional"] == "Rear" &&
             provider.Fields["ForbidActions"] == "True" && provider.Fields["FollowRSRDesiredPositional"] == "False",
             "First provider should accept the exact goal with the action guard and XR priority enabled.");
+
+        provider.PluginListFault = true;
+        Require(!bridge.EnsureAutoMovement(1100) && !bridge.CanHandleMovement &&
+            provider.Fields["DesiredPositional"] == "Rear" && Plugin.MovementCommands.SequenceEqual([true]),
+            "Unknown plugin list must pause ownership use without forgetting the active provider.");
+        provider.PluginListFault = false;
+        Require(bridge.EnsureAutoMovement(1110) && Plugin.MovementCommands.SequenceEqual([true]),
+            "List recovery must recheck immediately without restarting the provider.");
 
         provider.SetTransientAvailable(false);
         bridge.Offer("Flank", 541, default, 1150);
@@ -204,6 +218,11 @@ internal static class XaiverBossModProviderReloadTests
             "A native token acknowledges Full without changing positional flags or holding skills.");
         require(bridge.UpdateFullMovement(20, true, 20_700) && provider.FullRefreshCalls == 1,
             "Frame polling does not repeatedly call a live heartbeat.");
+        var activeClaim = provider.FullClaim;
+        provider.PluginListFault = true;
+        require(!bridge.StopFullMovement() && provider.FullClaim == activeClaim && provider.FullStopCalls == 0,
+            "Unknown plugin list cannot prove that a previously owned full token disappeared.");
+        provider.PluginListFault = false;
         require(!bridge.UpdateFullMovement(20, false, 20_900) && provider.FullClaim == Guid.Empty &&
             provider.FullStopCalls == 1, "Leaving a safe context releases exactly this claim.");
         require(bridge.UpdateFullMovement(20, true, 21_000), "A new eligible combat window can renew the opted-in session.");

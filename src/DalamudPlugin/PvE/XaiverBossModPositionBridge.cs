@@ -182,7 +182,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         {
             // Provider unload drops the native lease. With a temporary IPC gap,
             // retain the token to retry cleanup; the provider also expires it.
-            if (Installed)
+            var installed = ReadInstalled();
+            if (installed is null) return false;
+            if (installed == true)
             {
                 if (fullStop?.HasFunction != true) return false;
                 var outcome = fullStop.InvokeFunc(fullClaim);
@@ -205,7 +207,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal string Status { get; private set; } = "等待戰鬥與需要走位的技能";
     internal bool CanHandleMovement { get; private set; }
-    internal bool Installed => plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn");
+    // Do not confuse a temporarily inaccessible plugin list with proof of unload.
+    // Unlike a cached absence, the next provider query samples the list again.
+    private bool? ReadInstalled()
+    {
+        try { return plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn"); }
+        catch { return null; }
+    }
+
+    internal bool Installed => ReadInstalled() == true;
 
     private readonly ICallGateSubscriber<ulong, uint, ulong, int> externalActionBlock =
         pi.GetIpcSubscriber<ulong, uint, ulong, int>("BossMod.Hints.GetExternalActionBlockReason");
@@ -307,8 +317,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (fullClaim != Guid.Empty && !StopFullMovement()) return false;
         if (movementPrepared)
         {
-            if (Installed) return true;
-            ForgetUnloadedProvider();
+            var installed = ReadInstalled();
+            if (installed == true) return true;
+            if (installed == false) ForgetUnloadedProvider();
+            CanHandleMovement = false;
             return false;
         }
         if (now < nextActivationPoll) return false;
@@ -429,7 +441,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         var released = Release();
         CanHandleMovement = false;
-        if (startedByXaiver && Installed && !Plugin.TrySetBossModNativeMovement(false)) return false;
+        var installed = ReadInstalled();
+        if (installed is null) return false;
+        if (startedByXaiver && installed == true && !Plugin.TrySetBossModNativeMovement(false)) return false;
         startedByXaiver = movementPrepared = false;
         if (released) RestoreStartupFields();
         return released && writtenMovementMode is null;
@@ -449,7 +463,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         manualMovementHold = false;
         nextActivationPoll = 0;
-        if (!Installed) ForgetUnloadedProvider();
+        if (ReadInstalled() == false) ForgetUnloadedProvider();
         if (!movementPrepared) return EnsureAutoMovement(now);
 
         // The provider reports a destination, not whether AI is enabled. A manual
@@ -492,7 +506,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         if (!Available())
         {
-            if (!Installed) ForgetUnloadedProvider();
+            if (ReadInstalled() == false) ForgetUnloadedProvider();
             return "未載入支援身位介面的 BossModReborn";
         }
         if (Read("MovementMode") != "PositionalOnly") return "BossMod AI 須設為只走身位";
@@ -766,7 +780,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (owned is null) return true;
         try
         {
-            if (!Installed)
+            var installed = ReadInstalled();
+            if (installed is null) return false;
+            if (installed == false)
             {
                 // The provider was unloaded: its temporary overrides died with that instance.
                 ForgetUnloadedProvider();
