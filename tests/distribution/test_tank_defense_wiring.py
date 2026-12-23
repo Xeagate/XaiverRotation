@@ -18,7 +18,7 @@ class TankDefenseWiring(unittest.TestCase):
 
     def test_native_defense_never_guesses_buster_target(self):
         source = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
-        for required in ("enemy.CastTargetObjectId", "XaiverTankDefensePolicy.Tankbuster",
+        for required in ("enemy.CastTargetObjectId", "XaiverTankDefensePolicy.SelfTankbuster",
                          "XaiverTankDefensePolicy.RaidwideCast", "enemy.TargetObjectId == actor.GameObjectId",
                          "Plugin.DutyState.ContentFinderCondition", "XaiverPveTarget.IsAttackable",
                          "Protected(ActiveStatuses", "GroupProtected(ActiveStatuses",
@@ -27,3 +27,11 @@ class TankDefenseWiring(unittest.TestCase):
             self.assertIn(required, source)
         self.assertNotIn("UseAction(", source)
         self.assertNotIn("TankbusterSoon", source)
+
+    def test_native_mitigation_never_targets_party_member(self):
+        source = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
+        self.assertIn("enemy.CastTargetObjectId, actor.GameObjectId, job", source)
+        self.assertIn("action.ExplicitSelf ? actor.GameObjectId : Self", source)
+        self.assertNotIn("AllyBuster", source)
+        self.assertNotIn("party.FirstOrDefault", source)
+        self.assertNotIn("recipient.GameObjectId", source)

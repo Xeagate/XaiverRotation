@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
-public enum XaiverTankDefenseKind { None, SelfBuster, AllyBuster, Raidwide, Trash }
-public readonly record struct XaiverTankDefenseAction(uint Row, uint Parent, uint Level, string Name, bool Recipient = false, int Mp = 0, int Oath = 0);
+public enum XaiverTankDefenseKind { None, SelfBuster, Raidwide, Trash }
+public readonly record struct XaiverTankDefenseAction(uint Row, uint Parent, uint Level, string Name, bool ExplicitSelf = false, int Mp = 0, int Oath = 0);
 
 // Accepted mitigation receipt, not a damage receipt. Same cast uses its
 // source/action/recipient and estimated end; BMR hints remain locked until
@@ -36,9 +36,9 @@ public static class XaiverTankDefensePolicy
     public static bool CastImminent(float current, float total, float latest = 3.5f) =>
         float.IsFinite(current) && float.IsFinite(total) && current >= 0 && total > current &&
         total-current >= .6f && total-current <= latest && latest is >= .6f and <= 5f;
-    public static bool Tankbuster(uint aid, ulong castTarget, ulong recipient, uint recipientJob) =>
+    public static bool SelfTankbuster(uint aid, ulong castTarget, ulong self, uint selfJob) =>
         XaiverDefensiveActionIds.IsTankbuster(aid) && !XaiverDefensiveActionIds.IsAmbiguous(aid) &&
-        castTarget != 0 && castTarget != 0xE000_0000 && castTarget == recipient && Supported(recipientJob);
+        castTarget != 0 && castTarget != 0xE000_0000 && castTarget == self && Supported(selfJob);
     public static bool RaidwideCast(uint aid, bool centered, bool playerAction, bool pvp,
         bool ground, int range, int radius) =>
         XaiverDefensiveActionIds.IsRaidwideCandidate(aid) && !XaiverDefensiveActionIds.IsAmbiguous(aid) &&
@@ -75,15 +75,6 @@ public static class XaiverTankDefensePolicy
         if (!Supported(job)) return [];
         if (kind is XaiverTankDefenseKind.SelfBuster or XaiverTankDefenseKind.Trash)
             return [shortSelf, new(7531,7531,8,"Rampart"), longSelf];
-        if (kind == XaiverTankDefenseKind.AllyBuster)
-            return job switch
-            {
-                19 => [new(7382,7382,62,"Intervention",true,Oath:50)],
-                21 => [new(16464,16464,76,"Nascent Flash",true)],
-                32 => [shortSelf,new(25754,25754,82,"Oblation",true)],
-                37 => [shortSelf],
-                _ => []
-            };
         if (kind == XaiverTankDefenseKind.Raidwide)
             return job switch
             {

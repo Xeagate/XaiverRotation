@@ -56,11 +56,11 @@ internal static class XaiverTankWindowPolicyTests
             XaiverTankDefensePolicy.Legal(true,true,false,false,false,false) ||
             XaiverTankDefensePolicy.Legal(true,true,false,false,true,true))
             throw new Exception("Tank defense must only act in opted-in native weave outside timeline/training.");
-        if (!XaiverTankDefensePolicy.Tankbuster(584, 100,100,19) ||
-            XaiverTankDefensePolicy.Tankbuster(584, 100,101,19) ||
-            XaiverTankDefensePolicy.Tankbuster(584, 100,100,24) ||
-            XaiverTankDefensePolicy.Tankbuster(584, 0,0,19) ||
-            XaiverTankDefensePolicy.Tankbuster(24522,100,100,19))
+        if (!XaiverTankDefensePolicy.SelfTankbuster(584, 100,100,19) ||
+            XaiverTankDefensePolicy.SelfTankbuster(584, 100,101,19) ||
+            XaiverTankDefensePolicy.SelfTankbuster(584, 100,100,24) ||
+            XaiverTankDefensePolicy.SelfTankbuster(584, 0,0,19) ||
+            XaiverTankDefensePolicy.SelfTankbuster(24522,100,100,19))
             throw new Exception("Known AID cannot infer a recipient; conflicts and non-tanks rejected.");
         if (!XaiverTankDefensePolicy.RaidwideCast(458,true,false,false,false,0,30) ||
             XaiverTankDefensePolicy.RaidwideCast(458,false,false,false,false,0,30) ||
@@ -76,16 +76,15 @@ internal static class XaiverTankWindowPolicyTests
             XaiverTankDefensePolicy.TrashPressure(2,6000,10000) ||
             XaiverTankDefensePolicy.TrashPressure(3,7001,10000))
             throw new Exception("Ordinary dungeon pressure and cast bounds.");
-        foreach(var (job, shortRow, longRow, allyRow, groupRow) in new (uint,uint,uint,uint,uint)[]{
-            (19,25746,36920,7382,3540),(21,25751,36923,16464,7388),
-            (32,7393,36927,7393,16471),(37,25758,36935,25758,16160)})
+        foreach(var (job, shortRow, longRow, groupRow) in new (uint,uint,uint,uint)[]{
+            (19,25746,36920,3540),(21,25751,36923,7388),
+            (32,7393,36927,16471),(37,25758,36935,16160)})
         {
             var self = XaiverTankDefensePolicy.Actions(job,100,policy);
-            var ally = XaiverTankDefensePolicy.Actions(job,100,XaiverTankDefenseKind.AllyBuster);
             var group = XaiverTankDefensePolicy.Actions(job,100,XaiverTankDefenseKind.Raidwide);
             if (self[0].Row != shortRow || self[^1].Row != longRow ||
-                ally[0].Row != allyRow || !ally[0].Recipient || group[0].Row != groupRow ||
-                self.Concat(ally).Concat(group).Any(a => a.Row is 30 or 43 or 3638 or 16152))
+                self[0].ExplicitSelf != (job is 32 or 37) || group[0].Row != groupRow ||
+                self.Concat(group).Any(a => a.Row is 30 or 43 or 3638 or 16152 or 7382 or 16464 or 25754))
                 throw new Exception($"Incorrect tank defense route for {job}.");
         }
         if (XaiverTankDefensePolicy.Resources(XaiverTankDefensePolicy.Actions(19,100,policy)[0],100,10000,49) ||

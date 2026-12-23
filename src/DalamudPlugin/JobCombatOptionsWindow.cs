@@ -778,7 +778,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var enabled = configuration.AutoTankDefenseJobs?.Contains(row) == true;
         if (!DrawButton("tank-defense", "自動坦克減傷", enabled, !pvp,
-                "預設關閉。依已知讀條、確定受擊對象、可信團傷或三隻以上小怪承傷與低血量，於安全插技使用減傷；已啟動的時間軸優先，不會使用無敵。")) return;
+                "預設關閉。依已知讀條、確定本人受擊、可信團傷或三隻以上小怪承傷與低血量，於安全插技使用減傷；已啟動的時間軸優先，不會使用無敵或替隊友施放單體減傷。")) return;
         configuration.AutoTankDefenseJobs ??= new();
         if (enabled) configuration.AutoTankDefenseJobs.Remove(row);
         else configuration.AutoTankDefenseJobs.Add(row);

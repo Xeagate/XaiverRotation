@@ -31,7 +31,6 @@ internal static class XaiverTankDefenseWeave
                 party.All(p => p.GameObjectId != member.GameObjectId) && Within(actor, member, 30))
                 party.Add(member);
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
-        IPlayerCharacter? buster = null;
         XaiverTankDefenseEvent? busterEvent = null, raidEvent = null;
         IBattleNpc? raidCaster = null;
         float earliest = float.MaxValue, raidEarliest = float.MaxValue;
@@ -47,13 +46,12 @@ internal static class XaiverTankDefenseWeave
                 !XaiverTankDefensePolicy.CastImminent(enemy.CurrentCastTime, enemy.TotalCastTime, 5)) continue;
             var remaining = enemy.TotalCastTime - enemy.CurrentCastTime;
             if (remaining <= 3.5f && remaining < earliest &&
-                party.FirstOrDefault(p => XaiverTankDefensePolicy.Tankbuster(enemy.CastActionId,
-                    enemy.CastTargetObjectId, p.GameObjectId, p.ClassJob.RowId)) is { } recipient)
+                XaiverTankDefensePolicy.SelfTankbuster(enemy.CastActionId,
+                    enemy.CastTargetObjectId, actor.GameObjectId, job))
             {
                 var observed = new XaiverTankDefenseEvent(enemy.GameObjectId, enemy.CastActionId,
-                    recipient.GameObjectId, now+(long)(remaining*1000));
+                    actor.GameObjectId, now+(long)(remaining*1000));
                 if (!receipt.Allows(observed)) continue;
-                buster = recipient;
                 busterEvent = observed;
                 earliest = remaining;
             }
@@ -74,11 +72,9 @@ internal static class XaiverTankDefenseWeave
                 raidEarliest = remaining;
             }
         }
-        if (buster is not null && !XaiverTankDefensePolicy.Protected(ActiveStatuses(buster,earliest)))
-        {
-            var kind = buster.GameObjectId == actor.GameObjectId ? XaiverTankDefenseKind.SelfBuster : XaiverTankDefenseKind.AllyBuster;
-            if (TryKind(kind, buster) is { } move) return new(move,busterEvent);
-        }
+        if (busterEvent is not null && !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)) &&
+            TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
+            return new(mitigation,busterEvent);
         var bmrRaidwide = Plugin.TankDefenseRaidwideIn(actor.Position);
         receipt.ObserveBossMod(bmrRaidwide);
         var bmrEvent = new XaiverTankDefenseEvent(0,0,0,0,true);
@@ -90,27 +86,27 @@ internal static class XaiverTankDefenseWeave
         {
             // Shake It Off consumes some personal mitigation. Don't strip it.
             if ((job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
-                TryKind(XaiverTankDefenseKind.Raidwide, actor) is { } move)
+                TryKind(XaiverTankDefenseKind.Raidwide) is { } move)
                 return new(move, raidEvent ?? bmrEvent);
             // Reprisal has a local radius: only a known casting enemy, never
             // a bare timing hint or an unrelated selected target.
             if (raidCaster is not null && Within(actor, raidCaster, 5) &&
                 !ActiveStatuses(raidCaster,raidLead).Contains(1193u) &&
-                Ready(new(7535,7535,22,"Reprisal"), actor) is { } reprisal) return new(reprisal,raidEvent);
+                Ready(new(7535,7535,22,"Reprisal")) is { } reprisal) return new(reprisal,raidEvent);
         }
         if (XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) &&
             !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor)))
-            return TryKind(XaiverTankDefenseKind.Trash, actor) is { } trash ? new(trash,null) : null;
+            return TryKind(XaiverTankDefenseKind.Trash) is { } trash ? new(trash,null) : null;
         return null;
 
-        XaiverJobUtilityWeave.Candidate? TryKind(XaiverTankDefenseKind kind, IPlayerCharacter recipient)
+        XaiverJobUtilityWeave.Candidate? TryKind(XaiverTankDefenseKind kind)
         {
             foreach (var action in XaiverTankDefensePolicy.Actions(job, actor.Level, kind))
-                if (Ready(action, recipient) is { } result) return result;
+                if (Ready(action) is { } result) return result;
             return null;
         }
 
-        XaiverJobUtilityWeave.Candidate? Ready(XaiverTankDefenseAction action, IPlayerCharacter recipient)
+        XaiverJobUtilityWeave.Candidate? Ready(XaiverTankDefenseAction action)
         {
             var oath = job == 19 ? Plugin.JobGauges.Get<PLDGauge>().OathGauge : 0;
             if (!XaiverTankDefensePolicy.Resources(action, actor.Level, (int)actor.CurrentMp, oath) ||
@@ -123,11 +119,10 @@ internal static class XaiverTankDefenseWeave
             var link = data.UnlockLink.RowId;
             if (link != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(link)))
                 return null;
-            var target = action.Recipient ? recipient.GameObjectId : Self;
-            if (!action.Recipient && recipient.GameObjectId != actor.GameObjectId ||
-                action.Recipient && (!Within(actor, recipient, 25) || target == 0) ||
-                (action.Row != 25754 && manager->IsRecastTimerActive(ActionType.Action, action.Row)) ||
-                (action.Row == 25754 && manager->GetCurrentCharges(action.Row) == 0) ||
+            // Never target another player: TBN/Heart explicitly target the local actor;
+            // all other automatic personal/group mitigation uses the native self sentinel.
+            var target = action.ExplicitSelf ? actor.GameObjectId : Self;
+            if (target == 0 || manager->IsRecastTimerActive(ActionType.Action, action.Row) ||
                 manager->GetActionStatus(ActionType.Action, action.Row, target) != 0)
                 return null;
             return new(action.Row, action.Name, target);
