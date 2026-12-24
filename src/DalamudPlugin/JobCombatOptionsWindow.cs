@@ -512,6 +512,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.Pool, "存資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
         }
 
+        if (XaiverTankStancePolicy.For(row) is not null) Add("自動坦姿", DrawTankStance);
         if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
@@ -827,6 +828,17 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (!DrawButton("drk-reserve-mp", "預留3000MP", shown, !pvp && !autoDefense, help, lockedOn: autoDefense && !pvp)) return;
         configuration.DarkKnightReserveMp = !configuration.DarkKnightReserveMp;
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
+    }
+
+    private void DrawTankStance()
+    {
+        var enabled = XaiverTankStancePolicy.Enabled(row, configuration.AutoTankStanceJobs);
+        if (!DrawButton("tank-stance", "自動坦姿", enabled, !pvp,
+                "各坦克職業獨立設定，預設關閉。啟動循環後，確認自身未開坦姿、已學會且遊戲允許時才開啟；不會幫你關坦姿、不判斷主坦／副坦，也不替隊友施放。")) return;
+        configuration.AutoTankStanceJobs ??= new();
+        if (enabled) configuration.AutoTankStanceJobs.Remove(row);
+        else configuration.AutoTankStanceJobs.Add(row);
         configuration.Save();
     }
 

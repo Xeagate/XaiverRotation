@@ -561,6 +561,7 @@ internal sealed class CombatAutoRotation
         var inCombat = Plugin.Condition[ConditionFlag.InCombat];
         initialTarget.ObserveSelected(Plugin.TargetManager.Target?.GameObjectId ?? 0);
         var alive = actor.CurrentHp > 0 && !Plugin.Condition[ConditionFlag.Unconscious];
+        if (alive) tank.ObserveStance(actor);
         var encounteredEnemy = suspendedEnemy != 0 ? suspendedEnemy :
             session.Target != 0 ? session.Target : timelineEnemy;
         var allyFighting = (!alive || recovery.IsSuspended) &&
@@ -606,6 +607,15 @@ internal sealed class CombatAutoRotation
             waitingForTarget = false;
             status = "模式已選擇；等待進入戰鬥。";
             if (alive && PreserveManualChannel(actor, now)) return;
+            if (alive && !timelineOwnsActions && XaiverTankStancePolicy.For(armed.Job) is not null)
+            {
+                using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
+                if (tank.TryPrepareStance(actor, now))
+                {
+                    status = "已送出自身坦姿；等待進入戰鬥。";
+                    return; // Do not submit a separate selected-pull action in the same frame.
+                }
+            }
             if (alive && armed.Job == XaiverMonkFormShift.JobRow && !timelineOwnsActions &&
                 !Plugin.TimelineExecutor.Active && !Plugin.IsTraining &&
                 Plugin.MeleeQuickOptions(armed.Job).Has(XaiverMeleeQuickOption.FormShift))

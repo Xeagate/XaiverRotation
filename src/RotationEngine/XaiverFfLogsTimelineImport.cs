@@ -13,6 +13,7 @@ public static class XaiverFfLogsTimelineImport
     public readonly record struct Actor(int Id, string Name, string JobCode = "");
     public readonly record struct Cast(long ReportTimeMs, int SourceId, uint ActionId, string Name);
     public readonly record struct Row(long OffsetMs, uint ActionId, string Name);
+    public readonly record struct SkillChoice(uint ActionId, string Name, int Count);
     public readonly record struct Mechanic(long ReportTimeMs, uint ActionId, string Name);
     public sealed record Report(IReadOnlyList<Fight> Fights, IReadOnlyList<Actor> Actors, IReadOnlyList<Cast> Casts, int Skipped, bool IsMappedExport = false, IReadOnlyList<Mechanic>? Mechanics = null);
     public sealed record Preview(XaiverTimelineDraft Draft, IReadOnlyList<Row> Rows, int AnchorCount = 0, int PhaseCount = 0);
@@ -153,6 +154,15 @@ public static class XaiverFfLogsTimelineImport
     {
         var seen = report.Casts.Where(x => InFight(x, fight)).Select(x => x.SourceId).ToHashSet();
         return report.Actors.Where(x => seen.Contains(x.Id)).ToArray();
+    }
+
+    public static IReadOnlyList<SkillChoice> SkillsFor(Report report, int fightId, int sourceId)
+    {
+        var fight = report.Fights.FirstOrDefault(x => x.Id == fightId);
+        if (fight.Id <= 0 || sourceId <= 0) return [];
+        return report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight))
+            .GroupBy(c => c.ActionId).Select(g => new SkillChoice(g.Key, g.First().Name, g.Count()))
+            .OrderByDescending(s => s.Count).ThenBy(s => s.ActionId).ToArray();
     }
 
     public static Preview CreatePreview(Report report, int fightId, int sourceId, IReadOnlySet<uint>? actionFilter = null, Func<uint, string, string>? localName = null)

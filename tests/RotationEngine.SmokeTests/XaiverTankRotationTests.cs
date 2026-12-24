@@ -6,6 +6,46 @@ internal static class XaiverTankRotationTests
 {
     public static void Run()
     {
+        // Four independent explicit preferences; native ON row and actual stance status.
+        var selectedStances = new HashSet<uint>();
+        (uint Job, uint Action, uint Status, uint Release)[] stances =
+        [
+            (19, 28, 79, 32065), (21, 48, 91, 32066),
+            (32, 3629, 743, 32067), (37, 16142, 1833, 32068)
+        ];
+        foreach (var (job, action, status, release) in stances)
+        {
+            if (XaiverTankStancePolicy.For(job) is not { } stance || stance.Action != action || stance.Status != status ||
+                XaiverTankStancePolicy.Enabled(job, null) || XaiverTankStancePolicy.Enabled(job, selectedStances))
+                throw new Exception("Tank stance row identity and per-job default-off preferences must be exact.");
+            selectedStances.Add(job);
+            if (!XaiverTankStancePolicy.Enabled(job, selectedStances) ||
+                XaiverTankStancePolicy.CanActivate(job, 9, true, false, action, true, false) ||
+                XaiverTankStancePolicy.CanActivate(job, 10, false, false, action, true, false) ||
+                XaiverTankStancePolicy.CanActivate(job, 10, true, true, action, true, false) ||
+                XaiverTankStancePolicy.CanActivate(job, 10, true, false, release, true, false) ||
+                XaiverTankStancePolicy.CanActivate(job, 10, true, false, action, false, false) ||
+                XaiverTankStancePolicy.CanActivate(job, 10, true, false, action, true, true) ||
+                !XaiverTankStancePolicy.CanActivate(job, 10, true, false, action, true, false))
+                throw new Exception("Only learned, enabled, native-ready, absent stance ON action may activate.");
+        }
+        if (XaiverTankStancePolicy.For(20) is not null || XaiverTankStancePolicy.Enabled(20, new HashSet<uint>{20}) ||
+            XaiverTankStancePolicy.CanActivate(20, 100, true, false, 28, true, false))
+            throw new Exception("Non-tanks must never get stance activation.");
+        var stanceReceipt = new XaiverTankStanceReceipt();
+        stanceReceipt.Observe(123, 19, false);
+        stanceReceipt.Accepted(123, 19);
+        stanceReceipt.Observe(123, 19, false); // Stale status after reentry: never repeat accepted toggle.
+        stanceReceipt.Observe(123, 21, false);
+        if (!stanceReceipt.Pending(123, 19) || stanceReceipt.Pending(123, 21))
+            throw new Exception("Receipt must survive reentry and isolate jobs.");
+        stanceReceipt.Observe(123, 19, true);
+        if (stanceReceipt.Pending(123, 19)) throw new Exception("Native stance status should settle receipt.");
+        stanceReceipt.Observe(123, 19, false);
+        stanceReceipt.Accepted(123, 19);
+        stanceReceipt.Observe(456, 19, false);
+        if (stanceReceipt.Pending(456, 19)) throw new Exception("Do not reuse old actor receipt.");
+
         Dictionary<uint, bool> align = new() { [19] = false, [21] = true, [37] = true, [34] = true };
         if (!XaiverTankBurstPreparation.SixtySecondAlignment(19, null) ||
             XaiverTankBurstPreparation.SixtySecondAlignment(19, align) ||

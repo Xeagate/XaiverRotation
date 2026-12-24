@@ -78,6 +78,9 @@ internal sealed class TankAutoRotation : IRotation
     private long nextMedicineAttempt;
     private long nextDefenseAttempt;
     private readonly XaiverTankDefenseReceipt defenseReceipt = new();
+    // Deliberately not reset by Start/Stop: pending activation must survive same-actor reentry.
+    private readonly XaiverTankStanceReceipt stanceReceipt = new();
+    private long nextStancePoll;
     private long nextAttempt;
     private int weavesUsed;
     private float lastGcdElapsed;
@@ -242,6 +245,11 @@ internal sealed class TankAutoRotation : IRotation
             return;
         }
         if (mitigationOnly) return;
+        if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true))
+        {
+            weavesUsed++;
+            return;
+        }
         if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && near && !continuationPending &&
             !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
@@ -815,6 +823,58 @@ internal sealed class TankAutoRotation : IRotation
             }
         }
         if (weave && choices.TryGetValue(plan.OffGcd, out var off) && Submit(m, off, weave: true)) weavesUsed++;
+    }
+
+    private static bool HasTankStance(IPlayerCharacter actor, XaiverTankStance stance) =>
+        // Permanent statuses may expose zero remaining time. Presence alone vetoes a toggle.
+        actor.StatusList.Any(status => status.StatusId == stance.Status);
+
+    internal void ObserveStance(IPlayerCharacter actor)
+    {
+        if (XaiverTankStancePolicy.For(actor.ClassJob.RowId) is { } stance)
+            stanceReceipt.Observe(actor.GameObjectId, actor.ClassJob.RowId, HasTankStance(actor, stance));
+    }
+
+    internal unsafe bool TryPrepareStance(IPlayerCharacter actor, long now, bool weave = false)
+    {
+        var row = actor.ClassJob.RowId;
+        if (XaiverTankStancePolicy.For(row) is not { } stance ||
+            !Plugin.RotationEnabledFor(row) ||
+            !XaiverTankStancePolicy.Enabled(row, Plugin.SavedJobOptionConfiguration?.AutoTankStanceJobs) ||
+            Plugin.IsTraining || Plugin.IsTeachingProbe || Plugin.ClientState.IsPvP ||
+            Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active ||
+            actor.CurrentHp == 0 || actor.IsCasting || now < nextStancePoll ||
+            (!weave && Plugin.Condition[ConditionFlag.InCombat]))
+            return false;
+        nextStancePoll = now + 200;
+        var hasStance = HasTankStance(actor, stance);
+        stanceReceipt.Observe(actor.GameObjectId, row, hasStance);
+        if (hasStance || stanceReceipt.Pending(actor.GameObjectId, row) || actor.Level < stance.MinimumLevel)
+            return false;
+        var actions = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+        if (!actions.TryGetRow(stance.Action, out var action) || !action.CanTargetSelf || action.CanTargetHostile ||
+            action.TargetArea || XaiverLocalActionRows.Key(action) != stance.Key || action.ClassJobLevel > actor.Level)
+            return false;
+        var unlock = action.UnlockLink.RowId;
+        var ui = UIState.Instance();
+        if (unlock != 0 && (ui == null || !ui->IsUnlockLinkUnlockedOrQuestCompleted(unlock)))
+            return false;
+        var statuses = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Status>();
+        if (!statuses.TryGetRow(stance.Status, out _)) return false;
+        var manager = ActionManager.Instance();
+        if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
+            !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0)
+            return false;
+        var adjusted = manager->GetAdjustedActionId(stance.Action);
+        // Native adjusted row MUST be the ON action. No release or unknown morph is ever submitted.
+        var nativeReady = adjusted == stance.Action && !manager->IsRecastTimerActive(ActionType.Action, stance.Action) &&
+            manager->GetActionStatus(ActionType.Action, stance.Action, Self) == 0;
+        if (!XaiverTankStancePolicy.CanActivate(row, actor.Level, true, hasStance, adjusted, nativeReady,
+                stanceReceipt.Pending(actor.GameObjectId, row)) ||
+            !Submit(manager, new(stance.Action, Self, stance.Key), weave: weave))
+            return false;
+        stanceReceipt.Accepted(actor.GameObjectId, row);
+        return true;
     }
 
     private static int CountEngagedSplash(IPlayerCharacter actor, IBattleNpc anchor, Vector3 center, float radius, int limit = 3)

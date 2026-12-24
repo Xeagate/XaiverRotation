@@ -22,6 +22,21 @@ internal static class XaiverFfLogsPublicClientTests
             localized.Draft.Root["Anchors"]!.AsArray().Any(x => x?["Name"]?.GetValue<string>() == "技能89") != true ||
             localized.Draft.Validate().ExecutesOpener)
             throw new Exception("full fight phase metadata or localized draft lost");
+        var choices = XaiverFfLogsTimelineImport.SkillsFor(report, 1, 2);
+        if (choices is not [{ ActionId: 88, Count: 2 }] ||
+            XaiverFfLogsTimelineImport.SkillsFor(report, 99, 2).Count != 0 ||
+            XaiverFfLogsTimelineImport.SkillsFor(report, 1, 999).Count != 0)
+            throw new Exception("FF Logs skill list crossed actor/fight boundary");
+        var extended = report with { Casts = report.Casts.Concat([new XaiverFfLogsTimelineImport.Cast(2100, 2, 90, "Other")]).ToArray() };
+        var selected = XaiverFfLogsTimelineImport.CreatePreview(extended, 1, 2, new HashSet<uint>{90});
+        if (selected.Rows is not [{ ActionId: 90 }] || selected.PhaseCount != 5 || selected.AnchorCount != 1)
+            throw new Exception("skill filter lost phase or enemy anchors");
+        try
+        {
+            XaiverFfLogsTimelineImport.CreatePreview(extended, 1, 2, new HashSet<uint>());
+            throw new Exception("empty filter must not import all");
+        }
+        catch (FormatException) { }
         using var quotaHandler = new FakeApi(quota: true);
         using var quotaHttp = new HttpClient(quotaHandler);
         var quota = XaiverFfLogsPublicClient.TestAsync("test", "test-secret", quotaHttp).GetAwaiter().GetResult();

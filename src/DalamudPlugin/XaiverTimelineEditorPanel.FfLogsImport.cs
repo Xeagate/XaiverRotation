@@ -14,7 +14,9 @@ namespace Xaiver.Dalamud;
 internal sealed partial class XaiverTimelineEditorPanel
 {
     private string ffLogsJson = "";
-    private string ffLogsLink = "", ffLogsActionFilter = "";
+    private string ffLogsLink = "";
+    private readonly HashSet<uint> ffLogsSelectedSkills = [];
+    private IReadOnlyList<XaiverFfLogsTimelineImport.SkillChoice> ffLogsSkillChoices = [];
     private Task<XaiverFfLogsTimelineImport.Report>? ffLogsFetch;
     private string? ffLogsError;
     private XaiverFfLogsTimelineImport.Report? ffLogsReport;
@@ -98,8 +100,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                         ffLogsFightId = item.Id;
                         ffLogsActors = XaiverFfLogsTimelineImport.ActorsFor(report, item);
                         ffLogsSourceId = 0;
-                        ffLogsPreview = null;
-                        ffLogsError = null;
+                        ResetFfLogsSelection();
+                        ffLogsSkillChoices = [];
                     }
             }
             finally { ImGui.EndCombo(); }
@@ -114,39 +116,63 @@ internal sealed partial class XaiverTimelineEditorPanel
                     if (ImGui.Selectable($"{FfLogsActorLabel(item)}##FfLogsActor{item.Id}", item.Id == ffLogsSourceId))
                     {
                         ffLogsSourceId = item.Id;
-                        ffLogsPreview = null;
-                        ffLogsError = null;
+                        ResetFfLogsSelection();
+                        ffLogsSkillChoices = XaiverFfLogsTimelineImport.SkillsFor(report, fight.Id, item.Id);
                     }
             }
             finally { ImGui.EndCombo(); }
         }
-        if (actor.Id == 0) return;
-        if (ImGui.InputText("技能 ID（留空匯入所選施放者整場）", ref ffLogsActionFilter, 256))
+        // Combo changes take effect next frame; never preview a stale actor's selection.
+        if (fight.Id != ffLogsFightId || actor.Id == 0 || actor.Id != ffLogsSourceId) return;
+        if (ffLogsSkillChoices.Count == 0)
+            ffLogsSkillChoices = XaiverFfLogsTimelineImport.SkillsFor(report, fight.Id, actor.Id);
+        if (ffLogsSkillChoices.Count == 0) { ImGui.TextDisabled("這位施放者沒有可匯入技能。"); return; }
+        ImGui.TextUnformatted($"勾選要匯入的技能（已選 {ffLogsSelectedSkills.Count}／{ffLogsSkillChoices.Count} 種）");
+        if (ImGui.Button("全選技能"))
         {
-            ffLogsPreview = null;
-            ffLogsError = null;
+            ffLogsSelectedSkills.UnionWith(ffLogsSkillChoices.Select(s => s.ActionId));
+            InvalidateFfLogsSkillPreview();
         }
-        if (ImGui.Button("預覽技能與時間"))
+        ImGui.SameLine();
+        if (ImGui.Button("清除選取")) ResetFfLogsSelection();
+        if (ImGui.BeginTable("XaiverFfLogsSkillChoices", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 180)))
         {
-            ffLogsPreview = null;
-            ffLogsError = null;
             try
             {
-                HashSet<uint>? filter = null;
-                if (!string.IsNullOrWhiteSpace(ffLogsActionFilter))
+                ImGui.TableSetupScrollFreeze(0, 1);
+                ImGui.TableSetupColumn("技能名稱");
+                ImGui.TableSetupColumn("施放次數", ImGuiTableColumnFlags.WidthFixed, 95);
+                ImGui.TableHeadersRow();
+                foreach (var skill in ffLogsSkillChoices)
                 {
-                    filter = [];
-                    foreach (var part in ffLogsActionFilter.Split([',', '，', '、'], StringSplitOptions.TrimEntries))
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    bool selected = ffLogsSelectedSkills.Contains(skill.ActionId);
+                    if (ImGui.Checkbox($"{FfLogsLocalActionName(skill.ActionId, skill.Name)}##FfLogsSkill{skill.ActionId}", ref selected))
                     {
-                        if (!uint.TryParse(part, out var id) || id == 0)
-                            throw new FormatException("技能 ID 必須是正整數，以逗號分隔。");
-                        filter.Add(id);
+                        if (selected) ffLogsSelectedSkills.Add(skill.ActionId); else ffLogsSelectedSkills.Remove(skill.ActionId);
+                        InvalidateFfLogsSkillPreview();
                     }
+                    ImGui.TableNextColumn(); ImGui.TextUnformatted($"{skill.Count}");
                 }
-                ffLogsPreview = XaiverFfLogsTimelineImport.CreatePreview(report, fight.Id, actor.Id, filter, FfLogsLocalActionName);
             }
-            catch (FormatException ex) { ffLogsError = ex.Message; }
+            finally { ImGui.EndTable(); }
         }
+        ImGui.BeginDisabled(ffLogsSelectedSkills.Count == 0);
+        try
+        {
+            if (ImGui.Button("預覽所選技能與時間") && ffLogsSelectedSkills.Count != 0)
+            {
+                InvalidateFfLogsSkillPreview();
+                try
+                {
+                    ffLogsPreview = XaiverFfLogsTimelineImport.CreatePreview(report, fight.Id, actor.Id,
+                        new HashSet<uint>(ffLogsSelectedSkills), FfLogsLocalActionName);
+                }
+                catch (FormatException ex) { ffLogsError = ex.Message; }
+            }
+        }
+        finally { ImGui.EndDisabled(); }
         if (ffLogsPreview is not { } preview) return;
         ImGui.TextWrapped(preview.PhaseCount > 0 ? $"已取得 {preview.PhaseCount} 個實際階段起點，轉換後可看全場階段。" : "戰報未提供明確階段起點；保留完整施放紀錄，不猜測 P1–P5。");
         ImGui.TextWrapped(preview.AnchorCount > 0
@@ -219,12 +245,24 @@ internal sealed partial class XaiverTimelineEditorPanel
         catch (FormatException ex) { ffLogsError = ex.Message; }
     }
 
+    private void InvalidateFfLogsSkillPreview()
+    {
+        ffLogsPreview = null;
+        ffLogsPendingReplace = null;
+        ffLogsError = null;
+    }
+
+    private void ResetFfLogsSelection()
+    {
+        ffLogsSelectedSkills.Clear();
+        InvalidateFfLogsSkillPreview();
+    }
+
     private void ClearFfLogsPreview()
     {
         ffLogsReport = null;
-        ffLogsPendingReplace = null;
-        ffLogsPreview = null;
-        ffLogsError = null;
+        ResetFfLogsSelection();
+        ffLogsSkillChoices = [];
         ffLogsFightId = ffLogsSourceId = 0;
         ffLogsActors = [];
     }

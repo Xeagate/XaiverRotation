@@ -78,6 +78,8 @@ public sealed class Configuration : IPluginConfiguration
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     // Separate explicit consent per healer, never granted by a timeline or mode switch.
     public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();
+    // Explicit per-tank opt-in; never infer MT/ST from party members or targeting mode.
+    public HashSet<uint> AutoTankStanceJobs { get; set; } = new();
     // Keep the established manual TBN reserve when loading older profiles. Automatic tank defense always retains it.
     public bool DarkKnightReserveMp { get; set; } = true;
     public HashSet<uint> AutoEsunaJobs { get; set; } = new();

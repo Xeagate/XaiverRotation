@@ -22,6 +22,17 @@ class FfLogsTimelineWiring(unittest.TestCase):
         for side_effect in ("TimelineExecutor", ".Arm(", ".Start(", ".Load(", ".Submit(", "HttpClient", "ProcessCommand"):
             self.assertNotIn(side_effect, importer)
 
+    def test_skill_picker_requires_explicit_selection(self):
+        importer = (ROOT / "src/DalamudPlugin/XaiverTimelineEditorPanel.FfLogsImport.cs").read_text()
+        self.assertIn("private readonly HashSet<uint> ffLogsSelectedSkills = [];", importer)
+        self.assertIn("SkillsFor(report, fight.Id, item.Id)", importer)
+        self.assertIn("ImGui.BeginDisabled(ffLogsSelectedSkills.Count == 0)", importer)
+        self.assertIn("new HashSet<uint>(ffLogsSelectedSkills)", importer)
+        self.assertIn("if (fight.Id != ffLogsFightId || actor.Id == 0 || actor.Id != ffLogsSourceId) return;", importer)
+        self.assertIn("ffLogsSelectedSkills.Clear();", importer)
+        self.assertIn("ffLogsPendingReplace = null;", importer)
+        self.assertNotIn("留空匯入", importer)
+
     def test_api_settings_are_masked_and_verified_before_persisting(self):
         plugin = ROOT / "src/DalamudPlugin"
         importer = (plugin / "XaiverTimelineEditorPanel.FfLogsImport.cs").read_text()
