@@ -120,7 +120,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private XaiverReaperMovementObservation reaperMovement;
     private XaiverMudraProgress mudra;
     private XaiverMudraRoute mudraRoute;
-    private long mudraStart;
+    private long mudraStart, mudraRetryAfter;
     private ulong mudraTarget;
     private ulong suitonBurstTarget;
     private long suitonBurstUntil;
@@ -241,6 +241,7 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperVoidWaitStack = 0;
         reaperMovement = default;
         mudra = XaiverMudraProgress.Inactive;
+        mudraRetryAfter = 0;
         mudraTarget = 0;
         ClearSuitonBurst();
         ClearTenChiJin();
@@ -256,6 +257,7 @@ internal sealed class MeleeAutoRotation : IRotation
         medicineWindow.Reset(false);
         Status = reason;
         mudra = XaiverMudraProgress.Inactive;
+        mudraRetryAfter = 0;
         mudraTarget = 0;
         ClearSuitonBurst();
         ClearTenChiJin();
@@ -490,6 +492,32 @@ internal sealed class MeleeAutoRotation : IRotation
         if (job == 30 && mudra != XaiverMudraProgress.Inactive)
         {
             BlockNinjaPosition();
+            var mudraAge = now - mudraStart;
+            if (rows.TryGetValue("Ninjutsu", out var recoveryRoot))
+            {
+                var nativeStage = m->GetAdjustedActionId(recoveryRoot);
+                if (mudraTarget == enemy && XaiverNinjaBurstPolicy.MayReleaseUnstartedMudra(
+                    mudra, nativeStage, Remaining(496) > 0, mudraAge))
+                {
+                    mudraRetryAfter = now + XaiverNinjaBurstPolicy.MudraRecoveryBackoffMilliseconds;
+                    RecoverNinjaMudra("首次結印未確認，恢復普通循環並短暫延後重新結印。");
+                    return;
+                }
+                if (XaiverNinjaBurstPolicy.MayClearOwnedRabbit(mudra, mudraTarget == enemy, nativeStage, mudraAge) &&
+                    rows.TryGetValue("Rabbit Medium", out var rabbit) && rabbit == XaiverNinjaBurstPolicy.RabbitMediumAction &&
+                    Enabled("Ninjutsu") && Enabled("Rabbit Medium") && Plugin.AllowsSkill(recoveryRoot, rabbit) &&
+                    m->GetActionStatus(ActionType.Action, rabbit, Self) == 0 &&
+                    Submit(m, new(rabbit, Self, "Rabbit Medium"), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds))
+                {
+                    // Only this already-owned failed route; don't generate new mudra inputs to force a Rabbit.
+                    lastWeaponskill = "Rabbit Medium";
+                    lastWeaponskillId = rabbit;
+                    lastWeaponskillAt = now;
+                    mudraRetryAfter = now + XaiverNinjaBurstPolicy.MudraRecoveryBackoffMilliseconds;
+                    RecoverNinjaMudra("已解除失敗結印，恢復普通循環。");
+                    return;
+                }
+            }
             if (distance > XaiverNinjaTenChiJin.MaxTargetDistance && mudraTarget == enemy && now - mudraStart <= 4500)
                 return;
             if (mudraTarget != enemy)
@@ -1307,7 +1335,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         mudraPressure, shadowWalker) ||
                         openingOverlap && canAlignStrike && shadowForTarget && !trickRecastActive;
                     var holdPlainMudraForKassatsu = kassatsuPending || awaitingKassatsuConsumption;
-                    if (!action.IsValid && (!holdMudraForStrike || powered) && !holdPlainMudraForKassatsu &&
+                    if (!action.IsValid && now >= mudraRetryAfter && (!holdMudraForStrike || powered) && !holdPlainMudraForKassatsu &&
                         (!kassatsuActive || powered) &&
                         CanBeginRoute(route) && jutsu.IsValid && input.IsValid &&
                         XaiverNinjaBurstPolicy.CanSpendMudra(charges, canAlignStrike && !ninjaSpend, setupSuiton, powered, ninjaBurst, mudraPressure) &&

@@ -84,6 +84,22 @@ internal static class XaiverNinjaTenChiJinTests
             Drain(95) != 45)
             throw new Exception("Typical opener and 120s examples must drain to zero when possible, with sub-50 remainder unchanged.");
 
+        foreach (var stage in new[] { XaiverMudraProgress.AwaitingFirst, XaiverMudraProgress.AwaitingSingle })
+        {
+            if (XaiverNinjaBurstPolicy.MayReleaseUnstartedMudra(stage, 2260, false, 999) ||
+                !XaiverNinjaBurstPolicy.MayReleaseUnstartedMudra(stage, 2260, false, 1000) ||
+                XaiverNinjaBurstPolicy.MayReleaseUnstartedMudra(stage, 2260, true, 1000) ||
+                XaiverNinjaBurstPolicy.MayReleaseUnstartedMudra(stage, 2265, false, 1000))
+                throw new Exception("Release only a verified neutral, unconfirmed first input after a bounded wait.");
+        }
+        if (XaiverNinjaBurstPolicy.MayReleaseUnstartedMudra(XaiverMudraProgress.AwaitingSecond, 2260, false, 1000) ||
+            !XaiverNinjaBurstPolicy.MayClearOwnedRabbit(XaiverMudraProgress.AwaitingSecond, true, 2272, 1000) ||
+            XaiverNinjaBurstPolicy.MayClearOwnedRabbit(XaiverMudraProgress.Inactive, true, 2272, 1000) ||
+            XaiverNinjaBurstPolicy.MayClearOwnedRabbit(XaiverMudraProgress.AwaitingSecond, false, 2272, 1000) ||
+            XaiverNinjaBurstPolicy.MayClearOwnedRabbit(XaiverMudraProgress.AwaitingSecond, true, 2267, 1000) ||
+            XaiverNinjaBurstPolicy.MayClearOwnedRabbit(XaiverMudraProgress.AwaitingSecond, true, 2272, 4501))
+            throw new Exception("Never clear a manual, different-target, unknown, or expired mudra route.");
+
         // A preferred future burst/mudra setup that has not started cannot block a legal ranged GCD.
         foreach (float distance in new[] { 4.01f, 10f, 20f })
         {

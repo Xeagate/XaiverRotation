@@ -78,6 +78,18 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn('var startTcj = weave', ninja)
         self.assertIn('&& ninja120 &&', ninja)
 
+    def test_native_first_input_and_rabbit_recovery_are_owned_bounded(self):
+        owned = SOURCE.split("if (job == 30 && mudra != XaiverMudraProgress.Inactive)", 1)[1].split("var firstName", 1)[0]
+        self.assertIn('mudraTarget == enemy && XaiverNinjaBurstPolicy.MayReleaseUnstartedMudra(', owned)
+        self.assertIn('mudra, nativeStage, Remaining(496) > 0, mudraAge', owned)
+        self.assertIn('XaiverNinjaBurstPolicy.MayClearOwnedRabbit(mudra, mudraTarget == enemy, nativeStage, mudraAge)', owned)
+        self.assertIn('rabbit == XaiverNinjaBurstPolicy.RabbitMediumAction', owned)
+        self.assertIn('Plugin.AllowsSkill(recoveryRoot, rabbit)', owned)
+        self.assertIn('m->GetActionStatus(ActionType.Action, rabbit, Self) == 0', owned)
+        self.assertIn('Submit(m, new(rabbit, Self, "Rabbit Medium")', owned)
+        self.assertIn('now >= mudraRetryAfter && (!holdMudraForStrike || powered)', SOURCE)
+        self.assertIn('mudraRetryAfter = now + XaiverNinjaBurstPolicy.MudraRecoveryBackoffMilliseconds', owned)
+
     def test_opening_windows_and_effect_confirmation_are_independent(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
         self.assertIn("ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt", SOURCE)

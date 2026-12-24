@@ -10,6 +10,23 @@ public static class XaiverNinjaBurstPolicy
     private const float NinjutsuQueueMarginSeconds = .05f;
     public const uint RearTrickAction = 2258;
     public const uint NinjutsuAction = 2260;
+    public const uint RabbitMediumAction = 2272;
+    public const long UnstartedMudraTimeoutMilliseconds = 1000;
+    public const long MudraRecoveryBackoffMilliseconds = 2500;
+
+    // A locally dispatched first input that never changed the verified native slot
+    // must not occupy the rotation for its whole old 4.5-second sequence timeout.
+    // The live caller has already waited for any pending action receipt/animation lock.
+    public static bool MayReleaseUnstartedMudra(XaiverMudraProgress progress, uint adjustedNinjutsu,
+        bool nativeMudraActive, long age) =>
+        progress is XaiverMudraProgress.AwaitingFirst or XaiverMudraProgress.AwaitingSingle &&
+        adjustedNinjutsu == NinjutsuAction && !nativeMudraActive && age >= UnstartedMudraTimeoutMilliseconds;
+
+    // Rabbit is an actual native failure form, not a guessed continuation. Only clear a
+    // sequence owned by this rotation; never take over a manual sequence or a changed target.
+    public static bool MayClearOwnedRabbit(XaiverMudraProgress progress, bool sameTarget,
+        uint adjustedNinjutsu, long age) => progress != XaiverMudraProgress.Inactive && sameTarget &&
+        adjustedNinjutsu == RabbitMediumAction && age is >= 0 and <= 4500;
 
     public static bool HasNativeSequenceMorph(uint ninjutsu, uint ten, uint chi, uint jin) =>
         ninjutsu is 2265 or 2266 or 2267 or 2268 or 2269 or 2270 or 2271 or 2272 or 16491 or 16492 ||
