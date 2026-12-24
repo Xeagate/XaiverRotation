@@ -187,7 +187,7 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverBardSongDurations BardSongDurations =>
         TimelinePlayback.SongOverride ?? skillConfiguration?.BardSongDurations ?? XaiverBardSongDurations.Default;
 
-    internal static bool UsesNativeGlass => skillConfiguration?.UseNativeGlass == true;
+    internal static bool UsesNativeGlass => true;
     internal static Configuration? SavedJobOptionConfiguration => skillConfiguration;
     internal static bool HealerMedicineDamageSoon(System.Numerics.Vector3 position)
     {

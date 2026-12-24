@@ -31,7 +31,7 @@ internal static class AppearanceCatalog
         new("Crimson Sovereign", "深絳紅面板、玫瑰金細邊與柔光。"),
         new("Lunar Frost", "月白冰藍銀；晝出保留原始明亮色碼。"),
         new("Amber Eclipse", "曜石黑暖色玻璃與琥珀金。"),
-        new("Aurora Terminal", "深青霧面與左側兩段冰青導光細線。"),
+        new("Aurora Terminal", "冷鋼灰藍霧面與兩段冰青導光細線，區別海洋藍綠。"),
         new("Carbon Pulse", "中性碳黑、消光灰雙層框與短萊姆刻線。"),
         new("Quantum Violet", "深靛面板、冷紫內框及上下錯開的短線。"),
         new("Titanium Orbit", "霧面鈦白、暖灰框及工業橙飾線。"),
@@ -46,7 +46,7 @@ internal static class AppearanceCatalog
     // Base, raised panel, hover, accent and border are composed separately for each theme.
     private static readonly (string Family, Palette Dark, Palette Light)[] Palettes =
     [
-        ("Neutral", new(0x181A1C, 0x292D30, 0x3D4449, 0xBAC8CC, 0x747C81),
+        ("Neutral", new(0x242527, 0x3B3E42, 0x51565C, 0xD3D8DB, 0x9CA3AA),
             new(0xF0F1F2, 0xFFFFFF, 0xD8DDE1, 0x354D59, 0x71808A)),
         (Amethyst, new(0x21112A, 0x352046, 0x502B64, 0xDDA5FB, 0xD4AB62),
             new(0xF4E6F6, 0xFEF5FD, 0xE4C6EB, 0x6C2B91, 0x8E602D)),
@@ -75,8 +75,8 @@ internal static class AppearanceCatalog
             new(0xE5EBF4, 0xF5F8FC, 0x8DA5BE, 0x789DC9, 0x24374D, 0x60758F, 0x102238)),
         ("Amber Eclipse", new(0x1C1915, 0x302820, 0xB49865, 0xE7B35C, 0xFFF2D9, 0xBDAE95, 0x30200D),
             new(0xEDDDC4, 0xF9EFDB, 0x947336, 0xE5B36A, 0x352619, 0x665034, 0x30200D)),
-        ("Aurora Terminal", new(0x09262D, 0x153D44, 0x498F96, 0x65DCD8, 0xE0FAFA, 0x92B9BF, 0x092A30),
-            new(0xC8E5E4, 0xE0F4F1, 0x407E82, 0x74CFCE, 0x153D44, 0x426A70, 0x092A30)),
+        ("Aurora Terminal", new(0x0B111A, 0x202A35, 0x54C5E4, 0x4FDDFF, 0xEAF7FC, 0xA9BED1, 0x071A24),
+            new(0xD5E6F1, 0xF1F6FC, 0x398FA9, 0x3FC4F1, 0x152638, 0x37556C, 0x071A24)),
         ("Carbon Pulse", new(0x171A1C, 0x292E30, 0x626E65, 0xB7D96A, 0xEDF1E8, 0xA5AFA5, 0x202B12),
             new(0xD7DCD2, 0xE9ECE4, 0x667366, 0xA6BF66, 0x292E30, 0x48564B, 0x202B12)),
         ("Quantum Violet", new(0x1B1634, 0x302849, 0x766BA9, 0xB2A0FF, 0xF0EBFF, 0xB0A8CE, 0x231A43),
@@ -109,7 +109,8 @@ internal static class AppearanceCatalog
         var ink = light ? XaiverColor.FromHex(0x182132) : XaiverColor.FromHex(0xF5F0F7);
         return new(family + (light ? " Light" : ""), light, background, XaiverColor.FromHex(p.Panel),
             XaiverColor.FromHex(p.Hover), ink, XaiverColor.Lerp(ink, background, .17f), accent.WithAlpha(.26f),
-            XaiverColor.FromHex(p.Edge).WithAlpha(.88f), accent, ContrastInk(accent));
+            XaiverColor.FromHex(p.Edge).WithAlpha(family == Amethyst ? .88f : 1f), accent, ContrastInk(accent))
+            { IsMetallic = family != Amethyst };
     }
 
     private static XaiverColor ContrastInk(XaiverColor bg) =>

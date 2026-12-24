@@ -12,8 +12,11 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         settings = self.read("SettingsWindow.cs")
         plugin = self.read("Plugin.cs")
         for key in ("UiTextScale", "UiControlScale", "UiSpacingScale", "UiCompactLayout"):
-            self.assertIn(f"configuration.{key}", settings)
+            self.assertNotIn(f"configuration.{key}", settings)
             self.assertIn(f"Configuration.{key}", plugin)
+        self.assertNotIn("介面尺寸", settings)
+        self.assertNotIn("液態玻璃風格（半透明）", settings)
+        self.assertIn("UsesNativeGlass => true;", plugin)
         self.assertIn("pendingUiFont is { Available: true } ready", plugin)
         self.assertIn("NotoSansCjkRegular", plugin)
         self.assertIn("ImGui.PopStyleVar(5)", plugin)

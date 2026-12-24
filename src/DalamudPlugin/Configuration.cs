@@ -54,8 +54,8 @@ public sealed class Configuration : IPluginConfiguration
 
     public string Appearance { get; set; } = "Neutral";
     public int AppearanceVariant { get; set; }
-    public bool UseGlassBackground { get; set; }
-    public bool UseNativeGlass { get; set; }
+    public bool UseGlassBackground { get; set; } = true;
+    public bool UseNativeGlass { get; set; } = true;
     public int AppearanceDensity { get; set; } = XaiverSurfaceStyle.DefaultDensityPercent;
     public bool AppearanceDensityCustomized { get; set; }
     internal int DensityFor(XaiverLook look) =>

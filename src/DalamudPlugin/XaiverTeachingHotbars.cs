@@ -137,7 +137,7 @@ internal static class XaiverTeachingHotbars
                         max = min + new Vector2(node->Width * scale, node->Height * scale);
                     }
                 }
-                DrawMarkup(draw, min, max, thickness, layers, halo);
+                DrawMarkup(draw, min, max, thickness, layers, halo, effect, now);
                 if (traceSlot)
                     XaiverTeachingFrameTrace.Slot(bar.Name, (int)map, slotIndex, slot.CommandId,
                         slot.ApparentActionId, (uint)cell.ActionId, adjusted, painted: true);
@@ -151,52 +151,142 @@ internal static class XaiverTeachingHotbars
         var now = Environment.TickCount64;
         var draw = ImGui.GetWindowDrawList();
         var origin = ImGui.GetCursorScreenPos();
-        var min = origin + new Vector2(8f);
-        var max = min + new Vector2(40f);
+        var min = origin + new Vector2(13f);
+        var max = min + new Vector2(58f);
         draw.AddRectFilled(min, max, 0xff312b2b, 4f);
         draw.AddRect(min, max, 0xff716561, 4f);
         var caption = "技";
-        draw.AddText(min + (new Vector2(40f) - ImGui.CalcTextSize(caption)) * .5f, 0xffefe6e1, caption);
+        draw.AddText(min + (new Vector2(58f) - ImGui.CalcTextSize(caption)) * .5f, 0xffefe6e1, caption);
         DrawMarkup(draw, min, max, thickness,
             XaiverHotbarTeachingPolicy.Layers(abgr, outline, effects, effect, now),
-            XaiverHotbarTeachingPolicy.OuterEffect(abgr, effects, effect, now, 2350 + Math.Max(0L, now) % 2350));
-        ImGui.Dummy(new Vector2(56f));
+            XaiverHotbarTeachingPolicy.OuterEffect(abgr, effects, effect, now, 2350 + Math.Max(0L, now) % 2350), effect, now);
+        ImGui.Dummy(new Vector2(84f));
     }
 
     private static void DrawMarkup(ImDrawListPtr draw, Vector2 min, Vector2 max, float thickness,
-        XaiverHotbarTeachingPolicy.HighlightLayers layers, XaiverHotbarTeachingPolicy.BreathHalo? halo)
+        XaiverHotbarTeachingPolicy.HighlightLayers layers, XaiverHotbarTeachingPolicy.BreathHalo? halo,
+        XaiverTeachingEffect effect, long now)
     {
         if (halo is { } outer && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out _))
-            DrawBreathHalo(draw, min, max, outer);
+            DrawBreathHalo(draw, min, max, outer, effect);
         if (layers.Outline != 0 && XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var outlineFrame, thickness))
             draw.AddRect(outlineFrame.Min, outlineFrame.Max, layers.Outline, outlineFrame.Radius, ImDrawFlags.None, outlineFrame.Width);
-        if (layers.Effects.Tint == 0 || !XaiverHotbarTeachingPolicy.TryFitBorder(min, max, out var effectFrame)) return;
+        if (layers.Effects.Tint == 0 || !XaiverHotbarTeachingPolicy.TryFitEffectBorder(min, max, effect, out var effectFrame)) return;
 
-        // Effect geometry is its own inset layer, so the outline width and toggle do not control it.
         var glass = layers.Effects;
-        var inset = new Vector2(MathF.Max(1.25f, effectFrame.Width * .55f));
-        var edgeMin = effectFrame.Min + inset;
-        var edgeMax = effectFrame.Max - inset;
-        if (edgeMax.X <= edgeMin.X + 3 || edgeMax.Y <= edgeMin.Y + 3) return;
-        var radius = MathF.Max(0, effectFrame.Radius - inset.X);
-        var effectWidth = MathF.Min(2.0f, effectFrame.Width);
-        draw.AddRect(edgeMin, edgeMax, glass.Tint, radius, ImDrawFlags.None, effectWidth);
-        var rimWidth = MathF.Min(1.05f, effectWidth * .55f);
-        var rimInset = new Vector2(effectWidth);
-        if (edgeMax.X - edgeMin.X > 2 * effectWidth + 2 && edgeMax.Y - edgeMin.Y > 2 * effectWidth + 2)
-            draw.AddRect(edgeMin + rimInset, edgeMax - rimInset, glass.InnerRim,
-                MathF.Max(0, radius - rimInset.X), ImDrawFlags.None, rimWidth);
-        var start = edgeMin + new Vector2(radius + rimWidth, 0);
-        var end = new Vector2(edgeMin.X + (edgeMax.X - edgeMin.X) * .63f, start.Y);
-        if (end.X > start.X + 1)
-            draw.AddLine(start, end, glass.Sheen, rimWidth);
+        var edgeMin = effectFrame.Min;
+        var edgeMax = effectFrame.Max;
+        var radius = effectFrame.Radius;
+        var width = effectFrame.Width;
+        // A persistent contrast keyline makes all five styles pop on busy icons; no center fill.
+        draw.AddRect(edgeMin, edgeMax, XaiverHotbarTeachingPolicy.ContrastKeyline(glass.Tint),
+            radius, ImDrawFlags.None, effectFrame.KeylineWidth);
+        if (XaiverHotbarTeachingPolicy.NormalizeEffect(effect) == XaiverTeachingEffect.Spectrum)
+        {
+            DrawSpectrum(draw, edgeMin, edgeMax, width, glass, now);
+            return;
+        }
+        draw.AddRect(edgeMin, edgeMax, glass.Tint, radius, ImDrawFlags.None, width);
+
+        var rimInset = new Vector2(width * .94f);
+        var rimWidth = MathF.Min(1.6f, width * .48f);
+        void InnerRim(uint color)
+        {
+            if (edgeMax.X - edgeMin.X > 2 * rimInset.X + 2 && edgeMax.Y - edgeMin.Y > 2 * rimInset.Y + 2)
+                draw.AddRect(edgeMin + rimInset, edgeMax - rimInset, color,
+                    MathF.Max(0, radius - rimInset.X), ImDrawFlags.None, rimWidth);
+        }
+
+        switch (XaiverHotbarTeachingPolicy.NormalizeEffect(effect))
+        {
+            case XaiverTeachingEffect.Glass:
+            {
+                // Glass is a double rim with reflected light along the top and left edges.
+                InnerRim(glass.InnerRim);
+                var inset = MathF.Max(radius, width);
+                var start = edgeMin + new Vector2(inset);
+                var end = new Vector2(edgeMin.X + (edgeMax.X - edgeMin.X) * .68f, start.Y);
+                if (end.X > start.X + 1) draw.AddLine(start, end, glass.Sheen, rimWidth);
+                var leftEnd = new Vector2(start.X, edgeMin.Y + (edgeMax.Y - edgeMin.Y) * .46f);
+                if (leftEnd.Y > start.Y + 1) draw.AddLine(start, leftEnd, glass.Sheen, rimWidth);
+                break;
+            }
+            case XaiverTeachingEffect.Neon:
+                // Thick, stable luminous tube with four bright corner caps and bloom.
+                InnerRim(glass.InnerRim);
+                DrawCorners(draw, edgeMin, edgeMax, glass.Sheen, width, ornate: false);
+                break;
+            case XaiverTeachingEffect.Breath:
+                // Leave a steady, narrower double ring while the exterior gently breathes.
+                InnerRim(glass.InnerRim);
+                break;
+            case XaiverTeachingEffect.Gold:
+                // Metallic amber plus angular, double-length corner brackets.
+                DrawCorners(draw, edgeMin, edgeMax, glass.Sheen, width, ornate: true);
+                break;
+        }
+    }
+
+    private static void DrawCorners(ImDrawListPtr draw, Vector2 min, Vector2 max, uint color, float width, bool ornate)
+    {
+        var edge = MathF.Min(max.X - min.X, max.Y - min.Y);
+        if (edge < 16) return; // Keep microscopic scaled hotbar frames legible, never fill the centre.
+        var length = MathF.Min(edge * (ornate ? .29f : .19f), width * (ornate ? 3.2f : 2f));
+        var inset = new Vector2(width * .6f);
+        var stroke = MathF.Max(1, width * .59f);
+        for (var x = -1; x <= 1; x += 2)
+        for (var y = -1; y <= 1; y += 2)
+        {
+            var corner = new Vector2(x < 0 ? min.X : max.X, y < 0 ? min.Y : max.Y) -
+                new Vector2(x * inset.X, y * inset.Y);
+            var horizontal = new Vector2(-x * length, 0);
+            var vertical = new Vector2(0, -y * length);
+            draw.AddLine(corner, corner + horizontal, color, stroke);
+            draw.AddLine(corner, corner + vertical, color, stroke);
+            if (ornate)
+                draw.AddLine(corner + horizontal * .39f, corner + vertical * .39f, color, stroke);
+        }
+    }
+
+    private static void DrawSpectrum(ImDrawListPtr draw, Vector2 min, Vector2 max, float width,
+        XaiverHotbarTeachingPolicy.GlassPalette palette, long now)
+    {
+        // Four simultaneous edge hues plus one slow, uninterrupted traveling glint.
+        // No brightness strobe: the same 6.5s color cycle drives the moving line.
+        Span<Vector2> corners = stackalloc Vector2[4]
+        {
+            min, new(max.X, min.Y), max, new(min.X, max.Y)
+        };
+        for (var side = 0; side < 4; side++)
+            draw.AddLine(corners[side], corners[(side + 1) & 3],
+                XaiverHotbarTeachingPolicy.SpectrumEdge(palette.Tint, now, side), width);
+        var progress = XaiverHotbarTeachingPolicy.SpectrumCycle(now) * 4;
+        var currentSide = Math.Min(3, (int)progress);
+        var fraction = progress - currentSide;
+        const float segment = .23f;
+        Travel(currentSide, fraction, Math.Min(1f, fraction + segment));
+        if (fraction + segment > 1f) Travel((currentSide + 1) & 3, 0, fraction + segment - 1f);
+
+        void Travel(int side, float from, float to)
+        {
+            // Span cannot be captured by a local function: derive endpoints from a non-captured switch.
+            var a = Corner(side);
+            var b = Corner((side + 1) & 3);
+            draw.AddLine(Vector2.Lerp(a, b, from), Vector2.Lerp(a, b, to), palette.Sheen,
+                MathF.Max(1f, width * .66f));
+        }
+        Vector2 Corner(int side) => side switch
+        {
+            0 => min, 1 => new(max.X, min.Y), 2 => max, _ => new(min.X, max.Y),
+        };
     }
 
     private static void DrawBreathHalo(ImDrawListPtr draw, Vector2 min, Vector2 max,
-        XaiverHotbarTeachingPolicy.BreathHalo halo)
+        XaiverHotbarTeachingPolicy.BreathHalo halo, XaiverTeachingEffect effect)
     {
         var edge = MathF.Min(max.X - min.X, max.Y - min.Y);
-        var spacing = Math.Clamp(edge / 34f, .55f, 1.6f) * halo.Spread;
+        var spacing = XaiverHotbarTeachingPolicy.HaloSpacing(edge, halo.Spread, effect);
+        if (spacing <= 0) return;
         var radius = edge / 10f;
         // Draw outwards only: the skill icon, its cooldown text, and the inner ring do not pulse.
         DrawRing(3f, halo.Outer);

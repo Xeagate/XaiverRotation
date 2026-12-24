@@ -148,7 +148,25 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("DrawEffectPreview(configuration.TeachingHighlightColor", ui)
         self.assertIn("configuration.TeachingHighlightThickness, outline, effects", ui)
         self.assertIn("高亮特效目前關閉", ui)
-        self.assertIn("DrawMarkup(draw, min, max, thickness, layers, halo)", hotbars)
+        self.assertIn("DrawMarkup(draw, min, max, thickness, layers, halo, effect, now)", hotbars)
         preview = hotbars.split("internal static void DrawEffectPreview(", 1)[1].split("private static void DrawMarkup", 1)[0]
         self.assertIn("DrawMarkup(draw, min, max, thickness", preview)
         self.assertNotIn("PulseActionBarSlot", preview)
+
+    def test_five_effects_have_unique_readable_shapes_and_bounded_animation(self):
+        draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        policy = (ROOT.parent / "RotationEngine/XaiverHotbarTeachingPolicy.cs").read_text()
+        self.assertIn("if (!highlight) continue;", draw)
+        self.assertLess(draw.index("if (!highlight) continue;"), draw.index("DrawMarkup(draw, min, max, thickness, layers, halo, effect, now)"))
+        markup = draw.split("private static void DrawMarkup", 1)[1].split("private static void DrawCorners", 1)[0]
+        for mode in ("Glass", "Neon", "Breath", "Spectrum", "Gold"):
+            self.assertIn(f"XaiverTeachingEffect.{mode}", markup)
+        for token in ("ContrastKeyline(glass.Tint)", "TryFitEffectBorder(min, max, effect", "DrawSpectrum(",
+                      "ornate: false", "ornate: true", "leftEnd", "InnerRim"):
+            self.assertIn(token, markup)
+        self.assertIn("HaloSpacing(edge, halo.Spread, effect)", draw)
+        self.assertIn("SpectrumCycleMilliseconds = 6500", policy)
+        self.assertIn("beatMilliseconds = 2350", policy)
+        self.assertIn("SpectrumEdge(palette.Tint, now, side)", draw)
+        self.assertIn("SpectrumCycle(now) * 4", draw)
+        self.assertNotIn("AddRectFilled", markup)

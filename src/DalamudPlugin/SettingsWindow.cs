@@ -350,33 +350,8 @@ internal sealed class SettingsWindow
 
     internal void DrawDisplay()
     {
-        ImGui.TextUnformatted("介面尺寸");
-        ImGui.TextWrapped($"介面字型優先使用 Windows 已安裝的{XaiverWindowsUiFont.DisplayName}；找不到字型或缺字時以 Noto Sans CJK TC 補足。");
-        DrawScale("文字大小", () => configuration.UiTextScale, v => configuration.UiTextScale = v, applyOnRelease: true);
-        DrawScale("控制項內距", () => configuration.UiControlScale, v => configuration.UiControlScale = v);
-        DrawScale("視窗與項目間距", () => configuration.UiSpacingScale, v => configuration.UiSpacingScale = v);
-        Toggle("緊湊排版", configuration.UiCompactLayout, v => configuration.UiCompactLayout = v);
-        ImGui.TextWrapped("只影響 Xaiver 介面。文字大小在放開滑桿後套用；懸浮窗仍可獨立拖曳縮放。");
-        if (ImGui.SmallButton("還原介面尺寸"))
-        {
-            configuration.UiTextScale = XaiverPresentationOptions.DefaultScale;
-            configuration.UiControlScale = XaiverPresentationOptions.DefaultScale;
-            configuration.UiSpacingScale = XaiverPresentationOptions.DefaultScale;
-            configuration.UiCompactLayout = false;
-            scaleDrafts.Clear();
-            configuration.Save();
-        }
-        ImGui.Separator();
-        var native = configuration.UseNativeGlass;
-        if (ImGui.Checkbox("液態玻璃風格（半透明）", ref native))
-        {
-            configuration.UseNativeGlass = native;
-            ApplyTheme();
-        }
-        ImGui.TextWrapped(SelectedLook.IsMetallic
-            ? "金屬主題自帶輕霧半透明背景，文字與按鈕不會一起變淡。場景太亮時可提高底色濃度。"
-            : "Xaiver 自繪半透明面板與柔光邊框。不擷取畫面；遇到太亮的場景可提高底色濃度。");
-        if (SelectedLook.IsMetallic || native || configuration.UseGlassBackground || configuration.FloatingControlVisible)
+        ImGui.TextUnformatted("主題底色");
+        ImGui.TextWrapped("液態玻璃為預設外觀；文字與按鈕維持清楚。場景太亮時可提高底色濃度。");
         {
             var density = Math.Clamp(configuration.DensityFor(SelectedLook), 0, 100);
             ImGui.SetNextItemWidth(-1);
@@ -430,19 +405,13 @@ internal sealed class SettingsWindow
         }
         ImGui.Spacing();
 
-        var useGlass = configuration.UseGlassBackground;
-        if (!native && ImGui.Checkbox("使用半透明背景", ref useGlass))
-        {
-            configuration.UseGlassBackground = useGlass;
-            configuration.Save();
-        }
         if (ImGui.Button("恢復預設外觀"))
         {
             configuration.Appearance = "Neutral";
             configuration.AppearanceVariant = AppearanceCatalog.Night;
             configuration.AppearanceAccent = 0;
-            configuration.UseGlassBackground = false;
-            configuration.UseNativeGlass = false;
+            configuration.UseGlassBackground = true;
+            configuration.UseNativeGlass = true;
             configuration.AppearanceDensity = XaiverSurfaceStyle.DefaultDensityPercent;
             configuration.AppearanceDensityCustomized = false;
             configuration.FloatingControlDensity = XaiverFloatingGlass.DefaultDensityPercent;
@@ -499,8 +468,8 @@ internal sealed class SettingsWindow
         var gap = ImGui.GetStyle().ItemSpacing.X;
         var quickSize = MathF.Min(availableWidth, MathF.Max(28f, ImGui.GetFrameHeight()));
         var quickColumns = Math.Clamp((int)((availableWidth + gap) / (quickSize + gap)),
-            1, AppearanceCatalog.PrimaryThemeCount);
-        for (var i = 0; i < AppearanceCatalog.PrimaryThemeCount; i++)
+            1, AppearanceCatalog.Themes.Count);
+        for (var i = 0; i < AppearanceCatalog.Themes.Count; i++)
         {
             if (i % quickColumns != 0) ImGui.SameLine();
             var option = AppearanceCatalog.Themes[i];
@@ -534,7 +503,7 @@ internal sealed class SettingsWindow
         var cardHeight = MathF.Max(48, ImGui.GetFrameHeight() + 18);
         for (var i = 0; i < AppearanceCatalog.Themes.Count; i++)
         {
-            if (i % columns != 0 && i != AppearanceCatalog.PrimaryThemeCount) ImGui.SameLine();
+            if (i % columns != 0) ImGui.SameLine();
             var option = AppearanceCatalog.Themes[i];
             var selected = option == theme;
             var label = UiZhTw.LookFamilyName(option.Family);

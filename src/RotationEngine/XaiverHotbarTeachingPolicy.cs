@@ -143,12 +143,12 @@ public static class XaiverHotbarTeachingPolicy
         // Start bright, settle rather than strobe, then gently breathe.
         var start = MathF.Max(0, 1f - age / settleMilliseconds);
         var wave = .5f - .5f * MathF.Cos(MathF.Tau * (age % (long)beatMilliseconds) / beatMilliseconds);
-        var level = MathF.Min(1f, .26f + .52f * wave + .69f * start * start);
+        var level = MathF.Min(1f, .44f + .42f * wave + .52f * start * start);
         var color = SafeColor(abgr);
         var strength = (color >> 24) * level;
-        return new(WithAlpha(Lighten(color, 30), (uint)(strength * .61f)),
-            WithAlpha(Lighten(color, 20), (uint)(strength * .31f)),
-            WithAlpha(color, (uint)(strength * .13f)), .78f + .22f * level);
+        return new(WithAlpha(Lighten(color, 30), (uint)(strength * .88f)),
+            WithAlpha(Lighten(color, 20), (uint)(strength * .48f)),
+            WithAlpha(color, (uint)(strength * .22f)), .62f + .60f * level);
     }
 
     public static BreathHalo? OuterEffect(uint abgr, bool enabled, XaiverTeachingEffect effect, long now, long elapsed)
@@ -156,18 +156,29 @@ public static class XaiverHotbarTeachingPolicy
         if (!enabled) return null;
         var mode = NormalizeEffect(effect);
         if (mode == XaiverTeachingEffect.Breath) return OuterBreath(abgr, elapsed);
-        if (mode == XaiverTeachingEffect.Glass) return null;
         var tint = EffectColors(abgr, true, mode, now).Tint;
         var alpha = SafeColor(abgr) >> 24;
         return mode switch
         {
-            XaiverTeachingEffect.Neon => new BreathHalo(WithAlpha(Lighten(tint, 48), alpha * 72 / 100),
-                WithAlpha(tint, alpha * 37 / 100), WithAlpha(tint, alpha * 16 / 100), 1.02f),
-            XaiverTeachingEffect.Spectrum => new BreathHalo(WithAlpha(Lighten(tint, 30), alpha * 62 / 100),
-                WithAlpha(tint, alpha * 28 / 100), WithAlpha(tint, alpha * 13 / 100), .95f),
-            _ => new BreathHalo(WithAlpha(Lighten(tint, 50), alpha * 63 / 100),
-                WithAlpha(tint, alpha * 22 / 100), WithAlpha(tint, alpha * 8 / 100), .79f),
+            XaiverTeachingEffect.Glass => new BreathHalo(WithAlpha(Lighten(tint, 30), alpha * 46 / 100),
+                WithAlpha(tint, alpha * 22 / 100), WithAlpha(tint, alpha * 10 / 100), .53f),
+            XaiverTeachingEffect.Neon => new BreathHalo(WithAlpha(Lighten(tint, 48), alpha * 94 / 100),
+                WithAlpha(tint, alpha * 52 / 100), WithAlpha(tint, alpha * 23 / 100), 1.02f),
+            XaiverTeachingEffect.Spectrum => new BreathHalo(WithAlpha(Lighten(tint, 30), alpha * 88 / 100),
+                WithAlpha(tint, alpha * 45 / 100), WithAlpha(tint, alpha * 18 / 100), .95f),
+            _ => new BreathHalo(WithAlpha(Lighten(tint, 50), alpha * 85 / 100),
+                WithAlpha(tint, alpha * 35 / 100), WithAlpha(tint, alpha * 12 / 100), .79f),
         };
+    }
+
+    public static float HaloSpacing(float iconEdge, float spread, XaiverTeachingEffect effect)
+    {
+        if (!float.IsFinite(iconEdge) || !float.IsFinite(spread) || iconEdge < 8 || iconEdge > 240) return 0;
+        // Breath uses a visibly larger, proportionate diffuse glow. At a 75px icon
+        // three concentric rings plus half their stroke extend roughly 9–12px.
+        return NormalizeEffect(effect) == XaiverTeachingEffect.Breath
+            ? Math.Clamp(iconEdge / 25f, .55f, 3.5f) * Math.Clamp(spread, .6f, 1.3f)
+            : Math.Clamp(iconEdge / 34f, .55f, 1.6f) * Math.Clamp(spread, .5f, 1.3f);
     }
 
     public readonly record struct GlassPalette(uint Tint, uint InnerRim, uint Sheen);
@@ -181,9 +192,9 @@ public static class XaiverHotbarTeachingPolicy
     {
         var color = SafeColor(abgr);
         var alpha = color >> 24;
-        return new(WithAlpha(color, alpha * 54 / 100),
-            WithAlpha(Lighten(color, 24), alpha * 43 / 100),
-            WithAlpha(Lighten(color, 62), alpha * 78 / 100));
+        return new(WithAlpha(color, alpha * 87 / 100),
+            WithAlpha(Lighten(color, 24), alpha * 68 / 100),
+            WithAlpha(Lighten(color, 62), alpha * 98 / 100));
     }
 
     public static XaiverTeachingEffect NormalizeEffect(XaiverTeachingEffect effect) => effect switch
@@ -201,21 +212,63 @@ public static class XaiverHotbarTeachingPolicy
         switch (NormalizeEffect(effect))
         {
             case XaiverTeachingEffect.Neon:
-                return new(WithAlpha(color, alpha * 82 / 100), WithAlpha(Lighten(color, 50), alpha * 80 / 100),
+                return new(WithAlpha(color, alpha * 96 / 100), WithAlpha(Lighten(color, 50), alpha * 88 / 100),
                     WithAlpha(Lighten(color, 82), alpha));
             case XaiverTeachingEffect.Breath:
                 return GlassColors(color); // The steady inner edge complements the separate outer halo.
             case XaiverTeachingEffect.Spectrum:
-                var phase = MathF.Tau * (now % 6500) / 6500f;
-                uint Channel(float shift) => (uint)(160 + 95 * MathF.Sin(phase + shift));
-                var spectrum = Channel(0) | (Channel(MathF.Tau / 3) << 8) | (Channel(2 * MathF.Tau / 3) << 16);
-                return GlassColors(WithAlpha(spectrum, alpha));
+                return GlassColors(SpectrumEdge(color, now, 0));
             case XaiverTeachingEffect.Gold:
-                return new(WithAlpha(0x0039bcff, alpha * 73 / 100), WithAlpha(0x008ee2ff, alpha * 51 / 100),
-                    WithAlpha(0x00d6f8ff, alpha * 92 / 100));
+                return new(WithAlpha(0x0039bcff, alpha * 94 / 100), WithAlpha(0x008ee2ff, alpha * 79 / 100),
+                    WithAlpha(0x00d6f8ff, alpha * 98 / 100));
             default:
                 return GlassColors(color);
         }
+    }
+
+    // The effect has its own fitted geometry; a user's basic-outline setting never hides it.
+    public readonly record struct EffectBorder(Vector2 Min, Vector2 Max, float Radius, float Width, float KeylineWidth);
+
+    public static bool TryFitEffectBorder(Vector2 min, Vector2 max, XaiverTeachingEffect effect, out EffectBorder frame)
+    {
+        frame = default;
+        if (!TryFitBorder(min, max, out _)) return false;
+        var edge = MathF.Min(max.X - min.X, max.Y - min.Y);
+        var (ratio, maximum) = NormalizeEffect(effect) switch
+        {
+            XaiverTeachingEffect.Glass => (.085f, 4.6f),
+            XaiverTeachingEffect.Neon => (.115f, 6.2f),
+            XaiverTeachingEffect.Breath => (.075f, 4.5f),
+            XaiverTeachingEffect.Spectrum => (.095f, 5.0f),
+            _ => (.090f, 4.8f),
+        };
+        var width = Math.Clamp(edge * ratio, .8f, maximum);
+        var keyline = MathF.Min(width + 1.2f, edge * .24f);
+        var inset = new Vector2(keyline * .5f);
+        frame = new(min + inset, max - inset, MathF.Max(0, edge / 10 - inset.X), width, keyline);
+        return true;
+    }
+
+    // A dark (for bright tints) or light (for dark tints) steady stroke separates
+    // the colored line from light/dark icons without tinting the icon interior.
+    public static uint ContrastKeyline(uint tint)
+    {
+        var brightness = .2126f * (tint & 0xFF) + .7152f * ((tint >> 8) & 0xFF) +
+            .0722f * ((tint >> 16) & 0xFF);
+        return WithAlpha(brightness > 127 ? 0x00110b08u : 0x00f9f5f0u, (tint >> 24) * 91 / 100);
+    }
+
+    public const int SpectrumCycleMilliseconds = 6500;
+    public static float SpectrumCycle(long now) =>
+        ((now % SpectrumCycleMilliseconds + SpectrumCycleMilliseconds) % SpectrumCycleMilliseconds) /
+            (float)SpectrumCycleMilliseconds;
+
+    public static uint SpectrumEdge(uint abgr, long now, int side)
+    {
+        var phase = MathF.Tau * (SpectrumCycle(now) + (side & 3) * .25f);
+        uint Channel(float shift) => (uint)(160 + 95 * MathF.Sin(phase + shift));
+        var color = Channel(0) | (Channel(MathF.Tau / 3) << 8) | (Channel(2 * MathF.Tau / 3) << 16);
+        return WithAlpha(color, SafeColor(abgr) >> 24);
     }
 
     private static uint WithAlpha(uint color, uint alpha) => (color & 0x00ffffffu) | (alpha << 24);

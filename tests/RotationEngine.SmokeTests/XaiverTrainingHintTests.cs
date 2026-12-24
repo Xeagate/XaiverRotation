@@ -113,14 +113,41 @@ internal static class XaiverTrainingHintTests
             if (XaiverHotbarTeachingPolicy.OuterEffect(tint, false, effect, 1000, 2350) is not null)
                 throw new Exception("Selecting a visual mode must not enable an otherwise disabled outer effect.");
             var active = XaiverHotbarTeachingPolicy.OuterEffect(tint, true, effect, 1000, 2350);
-            if (effect == XaiverTeachingEffect.Glass ? active is not null : active is null || active.Value.Near >> 24 == 0)
-                throw new Exception("The steady glass border and the exterior effects must be distinct.");
+            if (active is null || active.Value.Near >> 24 == 0)
+                throw new Exception("Every effect must be readable, with a distinct exterior glow independent of the basic outline.");
+            if (!XaiverHotbarTeachingPolicy.TryFitEffectBorder(frameMin, frameMax, effect, out var effectBorder) ||
+                effectBorder.Width > effectBorder.KeylineWidth ||
+                Vector2.Distance(effectBorder.Min - new Vector2(effectBorder.KeylineWidth / 2), frameMin) > .001f ||
+                Vector2.Distance(effectBorder.Max + new Vector2(effectBorder.KeylineWidth / 2), frameMax) > .001f ||
+                !XaiverHotbarTeachingPolicy.TryFitEffectBorder(frameMin, frameMin + new Vector2(8), effect, out var tinyEffect) ||
+                tinyEffect.Width >= effectBorder.Width)
+                throw new Exception("Each mode's contrasting frame must fit the hotbar frame independently, even at tiny UI scales.");
         }
         if (XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Breath, 1000, 2350) ==
             XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Breath, 1000, 3525) ||
             XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Spectrum, 1000, 2350) ==
             XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Spectrum, 2200, 2350))
             throw new Exception("Breathing changes opacity and Spectrum changes exterior color on the shared preview path.");
+
+        if (!XaiverHotbarTeachingPolicy.TryFitEffectBorder(Vector2.Zero, new Vector2(75), XaiverTeachingEffect.Neon, out var realNeon) ||
+            !XaiverHotbarTeachingPolicy.TryFitEffectBorder(Vector2.Zero, new Vector2(75), XaiverTeachingEffect.Breath, out var realBreath) ||
+            realNeon.Width < realBreath.Width + 1)
+            throw new Exception("The thick neon core and thinner breath core must remain distinct at real-scale icons.");
+        var breathTroughSpacing = XaiverHotbarTeachingPolicy.HaloSpacing(75, trough.Spread, XaiverTeachingEffect.Breath);
+        var breathPeakSpacing = XaiverHotbarTeachingPolicy.HaloSpacing(75, peak.Spread, XaiverTeachingEffect.Breath);
+        if (breathTroughSpacing * 3.5f < 8 || breathPeakSpacing * 3.5f > 12.5f ||
+            breathPeakSpacing <= breathTroughSpacing * 1.2f ||
+            XaiverHotbarTeachingPolicy.HaloSpacing(75, peak.Spread, XaiverTeachingEffect.Glass) >= breathTroughSpacing ||
+            XaiverHotbarTeachingPolicy.HaloSpacing(float.NaN, 1, XaiverTeachingEffect.Breath) != 0)
+            throw new Exception("Breath should visibly expand/contract at real HUD scales without a fast flash or covering the icon.");
+        if (XaiverHotbarTeachingPolicy.SpectrumCycle(0) != 0 ||
+            XaiverHotbarTeachingPolicy.SpectrumCycle(6500) != 0 ||
+            XaiverHotbarTeachingPolicy.SpectrumCycle(3250) != .5f ||
+            XaiverHotbarTeachingPolicy.SpectrumEdge(tint, 1000, 0) == XaiverHotbarTeachingPolicy.SpectrumEdge(tint, 1000, 1) ||
+            XaiverHotbarTeachingPolicy.SpectrumEdge(tint, 1000, 0) >> 24 != tint >> 24 ||
+            (XaiverHotbarTeachingPolicy.ContrastKeyline(0xff000000) & 0xffffff) ==
+            (XaiverHotbarTeachingPolicy.ContrastKeyline(0xffffffff) & 0xffffff))
+            throw new Exception("Spectrum must have simultaneous distinct side hues and a continuous 6.5s cycle, with contrasting keylines.");
 
         foreach (var outline in new[] { false, true })
         foreach (var effects in new[] { false, true })

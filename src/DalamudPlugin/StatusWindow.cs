@@ -773,7 +773,7 @@ internal sealed partial class StatusWindow : Window
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextUnformatted("即時預覽｜不需進戰或選敵");
-        ImGui.TextWrapped(effects ? $"正在預覽：{TeachingEffectLabels[effect]}" :
+        ImGui.TextWrapped(effects ? $"正在預覽：{TeachingEffectLabels[effect]}\n各模式使用不同邊框與光暈；柔和呼吸會緩慢擴張收縮。" :
             "高亮特效目前關閉；請開啟「高亮特效」才會顯示所選模式。基本高亮框可獨立開關。");
         ImGui.EndGroup();
 

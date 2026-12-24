@@ -29,7 +29,7 @@ class FiveThemes(unittest.TestCase):
     def test_quick_theme_swatches_reuse_the_full_theme_selection(self):
         ui = (PLUGIN / "SettingsWindow.cs").read_text()
         quick = ui.split('var quickSize', 1)[1].split('var minimum', 1)[0]
-        for token in ('AppearanceCatalog.PrimaryThemeCount', '##QuickTheme-', 'Select(option)',
+        for token in ('AppearanceCatalog.Themes.Count', '##QuickTheme-', 'Select(option)',
                       'quickColumns', 'ImGui.IsItemFocused()', 'palette.Accent'):
             self.assertIn(token, quick)
         self.assertNotIn('AccentColor', quick)
