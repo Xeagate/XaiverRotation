@@ -196,6 +196,16 @@ internal sealed class XaiverTimelineExecutor
                 sequence.Accepted();
                 return false;
             }
+            if (action.BeforeFirstGcd && ActionManager.Instance() != null)
+            {
+                var nativeGcd = ActionManager.Instance()->GetRecastGroupDetail(57);
+                if (nativeGcd != null && nativeGcd->IsActive && sequence.SkipIssuedZeroGcd())
+                {
+                    RecordStep(playback.Journal, sequence.StepIndex - 1, action, XaiverTimelineJournalState.Cancelled,
+                        at, "已觀察到 GCD 運作，0GCD 不再補放。");
+                    return sequence.IsActive && fighting;
+                }
+            }
             if (Submit(player, target, action, fighting, countdown))
             {
                 RecordStep(playback.Journal, sequence.StepIndex, action, XaiverTimelineJournalState.Accepted,
@@ -473,6 +483,16 @@ internal sealed class XaiverTimelineExecutor
             if (step.Self && step.Kind != XaiverOpenerActionKind.Ability)
                 return Block(XaiverTimelineJournalState.InvalidCondition, "倒數自身動作必須為能力");
         }
+        else if (step.BeforeFirstGcd)
+        {
+            // The optional zero slot is distinct from normal oGCD weaves.
+            // Require actual combat, a known inactive native GCD, and all
+            // ordinary target, status, cooldown, queue and animation gates.
+            var gcd = manager->GetRecastGroupDetail(57);
+            if (!Plugin.Condition[ConditionFlag.InCombat] || gcd == null || gcd->IsActive || step.Kind != XaiverOpenerActionKind.Ability || step.Slot != 0 ||
+                sequence.ConfirmedWeaves != 0)
+                return Block(XaiverTimelineJournalState.WeaveWindow, "0GCD 需要尚未開始的原生 GCD。");
+        }
         else if (step.Kind == XaiverOpenerActionKind.Ability)
         {
             var gcd = manager->GetRecastGroupDetail(57); // Native global recast group, zero-based.
@@ -534,7 +554,7 @@ internal sealed class XaiverTimelineExecutor
     {
         internal string Describe()
         {
-            var position = Step.At < 0 ? $"倒數剩 {-Step.At / 1000d:0.###} 秒" : $"第 {Step.Slot} 個 GCD";
+            var position = Step.At < 0 ? $"倒數剩 {-Step.At / 1000d:0.###} 秒" : Step.BeforeFirstGcd ? "0GCD 爆發" : $"第 {Step.Slot} 個 GCD";
             var field = Step.Kind == XaiverOpenerActionKind.Item ? "itemId" : "actionId";
             var how = Issue switch
             {

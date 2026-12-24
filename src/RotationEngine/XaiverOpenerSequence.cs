@@ -129,6 +129,16 @@ public sealed class XaiverOpenerSequence
         nextAttempt = Math.Max(nextAttempt, now + NativeRejectBackoffMs);
     }
 
+    // A native GCD observed before the zero slot is definitive: never retry
+    // the pre-GCD ability after the first GCD has already begun.
+    public bool SkipIssuedZeroGcd()
+    {
+        if (!IsActive || issuedIndex != index || !actions[index].BeforeFirstGcd) return false;
+        issuedIndex = -1;
+        index++;
+        return true;
+    }
+
     public void Accepted()
     {
         if (!IsActive || issuedIndex != index) return;

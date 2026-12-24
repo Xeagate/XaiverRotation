@@ -23,7 +23,7 @@ public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, Xaiv
 public readonly record struct XaiverCountdownNote(long RemainingMs, string Label);
 public enum XaiverOpenerActionKind { Gcd, Ability, Item }
 public readonly record struct XaiverOpenerAction(
-    long At, long ExpiresAt, uint Row, string Label, XaiverOpenerActionKind Kind, bool Self, bool HighQuality = false, int Slot = 0);
+    long At, long ExpiresAt, uint Row, string Label, XaiverOpenerActionKind Kind, bool Self, bool HighQuality = false, int Slot = 0, bool BeforeFirstGcd = false);
 public readonly record struct XaiverTimelineCast(uint ActionId, long At, ulong Source = 0,
     uint NpcNameId = 0, bool Selected = true);
 
@@ -707,12 +707,14 @@ public sealed class XaiverTimelinePlan
             if (execute && (UInt(Field(Field(top, "Meta"), "JobId")) == 0 ||
                 opener.ValueKind != JsonValueKind.Array || opener.GetArrayLength() == 0))
                 throw new FormatException("自動起手必須指定 Meta.JobId 並至少安排一格 GCD。");
-            ReadCountdown(Field(top, "countdown"), execute);
+            var countdown = Field(top, "countdown");
+            ReadCountdown(countdown, execute);
             var children = new List<Node>();
+            var zeroGcdLead = ReadZeroGcd(Field(top, "zeroGcd"), countdown, opener, duration, children, execute);
             // A notes-only editor draft can explicitly have no opener slots.
             if (opener.ValueKind != JsonValueKind.Undefined &&
                 (opener.ValueKind != JsonValueKind.Array || opener.GetArrayLength() > 0))
-                ReadOpener(opener, duration, children, execute);
+                ReadOpener(opener, duration, children, execute, zeroGcdLead);
             var events = Field(top, "events");
             if (events.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Array))
                 throw new FormatException("events 必須是 JSON 陣列。");
@@ -772,11 +774,35 @@ public sealed class XaiverTimelinePlan
             }
         }
 
-        private void ReadOpener(JsonElement source, long duration, List<Node> children, bool execute)
+        private long ReadZeroGcd(JsonElement source, JsonElement countdown, JsonElement opener, long duration,
+            List<Node> children, bool execute)
+        {
+            if (source.ValueKind == JsonValueKind.Undefined) return 0;
+            if (source.ValueKind != JsonValueKind.Object)
+                throw new FormatException("0GCD 必須是獨立設定物件。");
+            if (!OptionalBoolean(source, "enabled")) return 0;
+            Count();
+            if (opener.ValueKind != JsonValueKind.Array || opener.GetArrayLength() == 0)
+                throw new FormatException("啟用 0GCD 時必須至少安排第一個 GCD。");
+            if (Array(countdown).Any(row => OptionalBoolean(row, "precast")))
+                throw new FormatException("0GCD 不能搭配倒數預讀 GCD；兩者會衝突。");
+            var lead = Milliseconds(Field(source, "leadSeconds"), 1000);
+            if (lead is < 800 or > 1500 || lead >= duration)
+                throw new FormatException("0GCD 預留時間必須為 0.8–1.5 秒。");
+            var label = RequiredName(Field(source, "name"), "0GCD 爆發能力技");
+            var self = OptionalBoolean(source, "self");
+            AddManualCue(children, 0, $"0GCD｜{label}");
+            if (execute)
+                OpenerActions.Add(new(0, lead, ReadActionRow(source, "0GCD 爆發能力技"), label,
+                    XaiverOpenerActionKind.Ability, self, Slot: 0, BeforeFirstGcd: true));
+            return lead;
+        }
+
+        private void ReadOpener(JsonElement source, long duration, List<Node> children, bool execute, long initialOffset)
         {
             if (source.ValueKind != JsonValueKind.Array || source.GetArrayLength() == 0)
                 throw new FormatException("opener 必須是至少一格的 GCD 陣列。");
-            long start = 0;
+            long start = initialOffset;
             var slotNumber = 0;
             foreach (var slot in source.EnumerateArray())
             {

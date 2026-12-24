@@ -1228,6 +1228,32 @@ internal sealed partial class XaiverTimelineEditorPanel
                 });
             ImGui.TreePop();
         }
+        var zero = doc["zeroGcd"] as JsonObject;
+        var zeroEnabled = zero is not null && XaiverTimelineDraft.Flag(zero, "enabled");
+        if (ImGui.Checkbox("0GCD 爆發（進戰後、第一個 GCD 前）", ref zeroEnabled))
+        {
+            if (zero is null)
+                doc["zeroGcd"] = zero = new JsonObject { ["name"] = "未指定爆發能力技", ["leadSeconds"] = .9, ["self"] = true };
+            zero["enabled"] = zeroEnabled;
+            Changed();
+        }
+        if (zeroEnabled && zero is not null)
+        {
+            ImGui.PushID("XaiverZeroGcd");
+            try
+            {
+                if (fixedJob == 0)
+                {
+                    EditText(zero, "name", "爆發能力技名稱");
+                    Id(zero, "actionId", "爆發能力技 ID", true, true);
+                }
+                else DrawOpenerSkill(zero, fixedJob, XaiverOpenerSkillSlot.Weave, "爆發能力技");
+                Number(zero, "leadSeconds", "第一個 GCD 前預留秒數（0.8–1.5）", .9);
+                Boolean(zero, "self", "爆發能力技對自身");
+                ImGui.TextDisabled("只安排一個能力技；實際進戰才可使用，已開 GCD 或逾時就略過。不與倒數預讀共用。");
+            }
+            finally { ImGui.PopID(); }
+        }
         if (Rows(doc, "opener", true) is { } opener && ImGui.TreeNodeEx("起手 GCD／插技",
                 fixedJob == 0 ? ImGuiTreeNodeFlags.None : ImGuiTreeNodeFlags.DefaultOpen))
         {

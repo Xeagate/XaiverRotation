@@ -34,7 +34,9 @@ public static class XaiverOpenerValidation
             XaiverOpenerActionKind.Ability => facts.Category == 4,
             _ => false
         };
-        if (!kindMatches) return XaiverOpenerIssue.WrongKind;
+        if (!kindMatches || action.BeforeFirstGcd && (action.Kind != XaiverOpenerActionKind.Ability ||
+            action.Slot != 0 || action.At != 0 || action.ExpiresAt is < 800 or > 1500))
+            return XaiverOpenerIssue.WrongKind;
         if (action.Self ? !facts.CanSelf : !facts.CanHostile) return XaiverOpenerIssue.WrongTarget;
         return XaiverOpenerIssue.None;
     }
