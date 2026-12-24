@@ -7,6 +7,18 @@ internal static class XaiverFloatingLayoutTests
 {
     public static void Run()
     {
+        var density = XaiverFloatingGlass.Density(XaiverFloatingGlass.DefaultDensityPercent);
+        var panel = XaiverFloatingGlass.Panel(density);
+        var idle = XaiverFloatingGlass.Control(density, .65f);
+        var selected = XaiverFloatingGlass.Selection(density);
+        if (Math.Abs(panel - .18f) > .001f ||
+            XaiverFloatingGlass.CompositeAlpha(panel, idle) >= .50f ||
+            selected < .73f || selected <= idle ||
+            XaiverFloatingGlass.Panel(XaiverFloatingGlass.Density(-20)) != 0 ||
+            XaiverFloatingGlass.Panel(XaiverFloatingGlass.Density(200)) != 1 ||
+            XaiverFloatingGlass.Panel(float.NaN) != panel)
+            throw new Exception("The small HUD default must preserve visible scenery without reducing selected controls or global UI opacity.");
+
         var modes = new XaiverFloatingControlState();
         foreach (var expected in new[] { XaiverFloatingMode.Auto, XaiverFloatingMode.Manual, XaiverFloatingMode.Off, XaiverFloatingMode.Auto })
         {

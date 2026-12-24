@@ -29,10 +29,18 @@ class TimelineEditControls(unittest.TestCase):
 
     def test_timeline_operator_layout(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
-        wide = editor.split('BeginTable("XaiverTimelineRegionColumns"', 1)[1].split("finally", 1)[0]
-        for layout in (wide, editor.split("if (available < 820)", 1)[1].split("var height", 1)[0]):
-            self.assertLess(layout.index('Region("區間刻度與行為組"'), layout.index('Region("行為組屬性"'))
-            self.assertLess(layout.index('Region("行為組屬性"'), layout.index('Region("節點屬性"'))
+        wide = editor.split('BeginTable("XaiverTimelineRegionColumnsV4", 4', 1)[1].split("finally", 1)[0]
+        labels = ("錨點／區間／技能", "時間軸刻度", "行為組屬性", "節點屬性")
+        positions = [wide.index(f'Region("{label}"') for label in labels]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("ImGuiTableFlags.ScrollX", wide)
+        self.assertIn("ImGuiTableColumnFlags.WidthFixed", wide)
+        region = editor.split("private void Region(", 1)[1].split("private void DrawRuler", 1)[0]
+        self.assertIn("TabSurface(normal, look.IsLight)", region)
+        self.assertIn("ImGuiCol.ChildBg, surface", region)
+        self.assertIn("ImGuiCol.Text, ink", region)
+        self.assertIn("ImGuiStyleVar.ChildBorderSize, 1.5f", region)
+        self.assertIn("ImGui.PopStyleColor(13)", region)
         territory = editor.split("private void DrawTerritoryChoices", 1)[1].split("private static string JobDisplayName", 1)[0]
         self.assertIn("XaiverUltimateTimelines.Encounters.Select", territory)
         self.assertNotIn("GetExcelSheet", territory)

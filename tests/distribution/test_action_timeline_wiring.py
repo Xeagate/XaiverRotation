@@ -93,9 +93,9 @@ class ActionTimelineWiringTests(unittest.TestCase):
     def test_timeline_workspace_has_native_tabs_and_no_implicit_playback(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
-        for label in ("基本設定", "時間軸編輯器", "自訂起手", "除錯資訊", "固定時間文字匯入", "進階 JSON"):
+        for label in ("基本設定", "區間編輯器", "自訂起手", "FF Logs 戰鬥紀錄", "進階 JSON"):
             self.assertIn(f'"{label}"', editor)
-        self.assertIn('BeginTable("XaiverTimelineRegionColumns", 3', editor)
+        self.assertIn('BeginTable("XaiverTimelineRegionColumnsV4", 4', editor)
         self.assertIn("DrawRuler(anchors);", editor)
         self.assertIn("XaiverStaticTimelineImport.Parse(staticImport)", editor)
         self.assertIn("recentPlans.Count > 8", timeline)
@@ -190,18 +190,22 @@ class ActionTimelineWiringTests(unittest.TestCase):
         tabs = ui.split("string[] Tabs = [", 1)[1].split("];", 1)[0]
         self.assertEqual(tabs.count("EditorTab"), 1)
         self.assertNotIn("區間編輯器", tabs)
-        self.assertIn('const string EditorTab = "時間軸編輯器"', ui)
+        self.assertIn('const string EditorTab = "區間編輯器"', ui)
         self.assertIn("if (tab == EditorTab) DrawTimelineWorkspace(anchors, entries);", ui)
         self.assertIn("selectedTab = EditorTab;", library)
         self.assertNotIn("DrawAnchorWorkspace", ui)
-        view = ui.split("private void DrawTimelineWorkspace", 1)[1].split("private static void Region", 1)[0]
+        view = ui.split("private void DrawTimelineWorkspace", 1)[1].split("private void Region", 1)[0]
         self.assertIn('"絕對錨點校準"', tabs)
         calibration = ui.split('if (tab == "絕對錨點校準")', 1)[1].split('if (tab == EditorTab)', 1)[0]
         self.assertIn("DrawAnchorProperties(anchors, entries)", calibration)
         self.assertIn("selectedTab = EditorTab", calibration)
         self.assertNotIn("DrawAnchorProperties(anchors, entries)", view)
         self.assertNotIn("DrawRuler(anchors)", view)
-        self.assertNotIn("DrawAnchorList(", view)
+        self.assertIn("DrawAnchorList(anchors, filterTechnical: true, entries: entries);", view)
+        self.assertIn("DrawPhaseOverview(anchors);", view)
+        self.assertNotIn("固定時間文字匯入", tabs)
+        self.assertNotIn("除錯資訊", tabs)
+        self.assertIn("DrawValidationWarnings();", ui)
         self.assertIn("DrawRuler(anchors)", calibration)
         self.assertIn("Reset(XaiverTimelineOverview.MachinistReplay())", ui)
         for call in ("DrawUltimateBossTrack(phase)",

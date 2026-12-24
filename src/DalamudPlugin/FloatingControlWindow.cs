@@ -18,7 +18,7 @@ internal sealed class FloatingControlWindow : Window
     private uint Ink => Palette(0xFFF6EDF2, appearance.Look.Label, 1f);
     private uint MutedInk => Palette(0xFFE6C8DA,
         XaiverColor.Lerp(appearance.Look.SecondaryInk, appearance.Look.Label, .28f), 1f);
-    private float SurfaceDensity => float.IsFinite(appearance.Density) ? Math.Clamp(appearance.Density, 0, 1) : .65f;
+    private float SurfaceDensity => XaiverFloatingGlass.Density(configuration.FloatingControlDensity);
     private bool Metallic => configuration.FloatingFollowTheme && appearance.Look.IsMetallic;
     private bool Ornate => !configuration.FloatingFollowTheme ||
         AppearanceCatalog.FamilyOf(appearance.Look.Name) == AppearanceCatalog.Amethyst;
@@ -117,10 +117,8 @@ internal sealed class FloatingControlWindow : Window
         var panelMin = start + new Vector2(2 * scale);
         var panelMax = end - new Vector2(2 * scale);
         var panelTint = Palette(0xFF130D14u, appearance.Look.Background, 1f);
-        // Retain a legible base at low density rather than letting bright scenes wash out the ink.
-        draw.AddRectFilled(panelMin, panelMax, WithOpacity(panelTint, Metallic ? appearance.PanelOpacity() : .72f + .24f * SurfaceDensity), radius);
-
-        if (Metallic) XaiverWindowSurface.DrawMatteWash(draw, panelMin, panelMax, radius, XaiverSurfaceStyle.MatteTint(appearance.Look));
+        // The small panel uses an independent alpha; no capture, opaque wash, or global UI fade.
+        draw.AddRectFilled(panelMin, panelMax, WithOpacity(panelTint, XaiverFloatingGlass.Panel(SurfaceDensity)), radius);
         var outerInset = new Vector2(3 * scale);
         var innerInset = new Vector2(7 * scale);
         var outerMin = start + outerInset;
@@ -362,6 +360,7 @@ internal sealed class FloatingControlWindow : Window
                 Tooltip(i == 0 ? "設定（右鍵可鎖定位置）" : i == 1 ? "縮小" : "關閉懸浮窗");
             }
             var ink = Ink;
+            DrawGlyphBacking(center, scale, ink);
             if (i == 0)
             {
                 DrawGear(center, scale, ink);
@@ -420,6 +419,7 @@ internal sealed class FloatingControlWindow : Window
         var draw = ImGui.GetWindowDrawList();
         var color = active ? Lavender : allowed ? MutedInk : WithOpacity(MutedInk, .45f);
         var line = Math.Max(1f, 1.6f * scale);
+        DrawGlyphBacking(center, scale, color);
         draw.AddCircle(center, 6.3f * scale, color, 24, line);
         for (var i = 0; i < 4; i++)
         {
@@ -524,7 +524,10 @@ internal sealed class FloatingControlWindow : Window
             var center = (min + max) * .5f;
             var color = highlight ? SelectedRailInk(mode == XaiverFloatingMode.Off) : MutedInk;
             if (!expanded)
+            {
+                if (!highlight) DrawGlyphBacking(center, scale, color);
                 DrawCompactMode(mode, center, scale, color);
+            }
             else
             {
                 var labelScale = FitLabel(Modes[i], cellWidth - 8 * scale, 1.04f);
@@ -639,7 +642,8 @@ internal sealed class FloatingControlWindow : Window
                     : highlight ? look.Accent : look.TertiaryBackground;
                 var rim = neutral ? XaiverColor.FromHex(look.IsLight ? 0x848484u : 0x6D6D6Du)
                     : highlight || focused ? look.Separator : look.Separator.WithAlpha(.45f);
-                draw.AddRectFilled(pillMin, pillMax, fillToken.WithAlpha(1f).ToAbgr(), radius);
+                draw.AddRectFilled(pillMin, pillMax, fillToken.WithAlpha(highlight
+                    ? XaiverFloatingGlass.Selection(SurfaceDensity) : XaiverFloatingGlass.Hover(SurfaceDensity)).ToAbgr(), radius);
                 Outline(pillMin, pillMax, rim.ToAbgr(), radius);
                 return;
             }
@@ -648,9 +652,9 @@ internal sealed class FloatingControlWindow : Window
                 ? Palette(0xDB864C73u, highlightBackground, .86f)
                 : Palette(0x99413244, appearance.Look.Fill, .58f);
             if (highlight)
-                DrawControlFill(pillMin, pillMax, height * .5f, fill, scale);
+                DrawControlFill(pillMin, pillMax, height * .5f, fill, scale, selected: true);
             else
-                draw.AddRectFilled(pillMin, pillMax, fill, height * .5f);
+                draw.AddRectFilled(pillMin, pillMax, WithOpacity(fill, XaiverFloatingGlass.Hover(SurfaceDensity)), height * .5f);
             if (highlight)
             {
                 Outline(pillMin - new Vector2(scale), pillMax + new Vector2(scale), Palette(0x887F3CF0, appearance.Look.Accent, .43f), height * .5f, 3 * scale);
@@ -682,12 +686,12 @@ internal sealed class FloatingControlWindow : Window
     }
 
     // A thin highlight defines the material without a backdrop capture or extra render pass.
-    private void DrawControlFill(Vector2 min, Vector2 max, float radius, uint fill, float scale)
+    private void DrawControlFill(Vector2 min, Vector2 max, float radius, uint fill, float scale, bool selected = false)
     {
         if (max.X <= min.X || max.Y <= min.Y) return;
         var draw = ImGui.GetWindowDrawList();
         var alpha = (fill >> 24) / 255f;
-        var opacity = Math.Clamp(.20f + alpha * .53f + .20f * SurfaceDensity, .53f, .94f);
+        var opacity = selected ? XaiverFloatingGlass.Selection(SurfaceDensity) : XaiverFloatingGlass.Control(SurfaceDensity, alpha);
         draw.AddRectFilled(min, max, WithOpacity(fill, opacity), radius);
         var halfWidth = (max.X - min.X) * .5f;
         var inset = MathF.Min(radius * .8f + scale, halfWidth * .85f);
@@ -751,6 +755,7 @@ internal sealed class FloatingControlWindow : Window
     {
         var draw = ImGui.GetWindowDrawList();
         var ink = locked ? Lavender : Gold;
+        DrawGlyphBacking(center, scale, ink);
         var shackle = center + new Vector2(locked ? 0 : 3 * scale, -3 * scale);
         Outline(shackle - new Vector2(4 * scale, 5 * scale), shackle + new Vector2(4 * scale, 4 * scale),
             ink, 4 * scale, 1.3f * scale);
@@ -767,15 +772,38 @@ internal sealed class FloatingControlWindow : Window
     private static void DrawLeft(string text, Vector2 centerLeft, uint color, float fontScale)
     {
         var fontPixels = ImGui.GetFontSize() * fontScale;
-        ImGui.GetWindowDrawList().AddText(ImGui.GetFont(), fontPixels,
-            centerLeft - new Vector2(0, fontPixels * .5f), color, text.AsSpan());
+        DrawOutlinedText(text, centerLeft - new Vector2(0, fontPixels * .5f), color, fontPixels);
     }
 
     private static void DrawCentered(string text, Vector2 center, uint color, float fontScale = 1)
     {
         var measured = ImGui.CalcTextSize(text) * fontScale;
-        ImGui.GetWindowDrawList().AddText(ImGui.GetFont(), ImGui.GetFontSize() * fontScale,
-            center - measured * .5f, color, text.AsSpan());
+        DrawOutlinedText(text, center - measured * .5f, color, ImGui.GetFontSize() * fontScale);
+    }
+
+    private static uint ContrastBacking(uint ink, float opacity)
+    {
+        var brightness = .2126f * (ink & 0xFF) + .7152f * ((ink >> 8) & 0xFF) +
+            .0722f * ((ink >> 16) & 0xFF);
+        return WithOpacity(brightness > 127 ? 0xFF08080Au : 0xFFF8F8FAu, opacity);
+    }
+
+    // Preserve readability on bright and dark game scenes without obscuring the full panel.
+    private static void DrawGlyphBacking(Vector2 center, float scale, uint ink) =>
+        ImGui.GetWindowDrawList().AddCircleFilled(center, 10f * scale,
+            ContrastBacking(ink, XaiverFloatingGlass.GlyphBackingOpacity), 24);
+
+    private static void DrawOutlinedText(string text, Vector2 position, uint color, float pixels)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var font = ImGui.GetFont();
+        var edge = ContrastBacking(color, .92f);
+        var step = Math.Max(1f, pixels * .055f);
+        draw.AddText(font, pixels, position - new Vector2(step, 0), edge, text.AsSpan());
+        draw.AddText(font, pixels, position + new Vector2(step, 0), edge, text.AsSpan());
+        draw.AddText(font, pixels, position - new Vector2(0, step), edge, text.AsSpan());
+        draw.AddText(font, pixels, position + new Vector2(0, step), edge, text.AsSpan());
+        draw.AddText(font, pixels, position, color, text.AsSpan());
     }
 
     private static void Outline(Vector2 min, Vector2 max, uint color, float radius, float thickness = 1)

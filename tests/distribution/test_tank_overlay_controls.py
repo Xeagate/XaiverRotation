@@ -48,7 +48,7 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn("SkillRows: ids", skills)  # Existing timeline keys are still registered.
         self.assertIn("if (row != DarkKnight || !floatingOverlay)", skills)
         self.assertIn("Add(label, () => DrawSkills(label, description, ids));", skills)
-        self.assertIn("if (row != DarkKnight || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection", OVERLAY)
+        self.assertIn("if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection", OVERLAY)
         configs = (PLUGIN / "Configuration.cs").read_text(encoding="utf-8")
         self.assertIn("public bool DarkKnightReserveMp { get; set; } = true;", configs)
         reserve = OVERLAY.split("private void DrawDarkKnightReserve()", 1)[1].split("private void DrawTankDefense()", 1)[0]

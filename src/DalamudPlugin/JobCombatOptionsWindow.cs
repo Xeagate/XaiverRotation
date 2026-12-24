@@ -273,7 +273,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", XaiverJobCombatOptions.UsesLegSweep(row)
             ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
             : "對目前正在讀條且可打斷的敵人使用職業打斷技能。");
-        if (row != DarkKnight || !floatingOverlay)
+        // Tanks do not learn Second Wind. Keep the option catalog for other jobs and general settings.
+        if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)
             AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         // Every supported PvE job gets one switch; the existing saved preference is per job.
         if (XaiverRoleLab.Find(row).Row != 0)

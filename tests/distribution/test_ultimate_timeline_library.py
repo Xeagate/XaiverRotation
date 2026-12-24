@@ -89,11 +89,14 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         self.assertNotIn('UseAction(', picker)
 
 
-    def test_phase_boss_lane_is_above_the_editing_regions(self):
+    def test_phase_boss_lane_is_in_the_left_editing_region(self):
         plugin = ROOT / 'src' / 'DalamudPlugin'
         editor = (plugin / 'XaiverTimelineEditorPanel.cs').read_text()
         lane = (plugin / 'XaiverTimelineEditorPanel.Ultimates.cs').read_text()
-        self.assertLess(editor.index('DrawUltimateBossTrack(phase)'), editor.index('DrawRegionRuler(anchors, entries)', editor.index('DrawUltimateBossTrack(phase)')))
+        left = editor.split("private void DrawRegionAnchorWorkspace", 1)[1].split("private void Region(", 1)[0]
+        self.assertIn("DrawUltimateBossTrack(phase)", left)
+        self.assertIn("DrawAnchorList(anchors, filterTechnical: true, entries: entries)", left)
+        self.assertIn('Region("錨點／區間／技能", height, () => DrawRegionAnchorWorkspace(anchors, entries))', editor)
         self.assertIn('XaiverUltimateTimelines.BossTrack(draft, phase)', lane)
         for token in ('全場秒數', 'Phase 內', '原始秒數', '副本技能／機制', 'entryIndex = row.EntryIndex'):
             self.assertIn(token, lane)

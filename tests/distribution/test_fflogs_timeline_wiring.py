@@ -8,7 +8,9 @@ ROOT = Path(__file__).parents[2]
 class FfLogsTimelineWiring(unittest.TestCase):
     def test_editor_only_applies_preview_after_explicit_confirmation(self):
         panel = (ROOT / "src/DalamudPlugin/XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
-        self.assertIn('if (tab == "FF Logs 戰鬥紀錄") { DrawFfLogsImport(dialogs); return; }', panel)
+        self.assertIn('if (tab == "FF Logs 戰鬥紀錄")', panel)
+        self.assertIn('DrawFfLogsImport(dialogs);', panel)
+        self.assertIn('ImGui.CollapsingHeader("固定時間文字匯入")', panel)
         importer = (ROOT / "src/DalamudPlugin/XaiverTimelineEditorPanel.FfLogsImport.cs").read_text(encoding="utf-8")
         self.assertLess(importer.index("XaiverFfLogsTimelineImport.CreatePreview"), importer.index('ImGui.Button("確認取代")'))
         self.assertLess(importer.index('ImGui.Button("確認取代")'), importer.index("Reset(preview.Draft)"))

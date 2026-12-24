@@ -396,6 +396,12 @@ internal sealed class SettingsWindow
             configuration.Save();
         }
         ImGui.TextWrapped("只控制「自動／手動／關閉」小懸浮窗。未勾選時保留黑金紫晶；戰技懸浮窗依介面主題顯示，關閉的按鈕仍為灰色。");
+        var floatingDensity = Math.Clamp(configuration.FloatingControlDensity, 0, 100);
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderInt("##FloatingControlDensity", ref floatingDensity, 0, 100, "小懸浮窗底色濃度：%d%%"))
+            configuration.FloatingControlDensity = floatingDensity;
+        if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();
+        ImGui.TextWrapped("預設 18%，場景可透過面板看見；目前選中的模式、圖示與文字保留對比。只改小懸浮窗，不影響主介面或戰技懸浮窗。");
         ImGui.Separator();
         ImGui.TextUnformatted("主題外觀");
         if (ImGui.BeginTable("XaiverThemeModes", 2, ImGuiTableFlags.SizingStretchSame))
@@ -438,6 +444,7 @@ internal sealed class SettingsWindow
             configuration.UseNativeGlass = false;
             configuration.AppearanceDensity = XaiverSurfaceStyle.DefaultDensityPercent;
             configuration.AppearanceDensityCustomized = false;
+            configuration.FloatingControlDensity = XaiverFloatingGlass.DefaultDensityPercent;
             ApplyTheme();
         }
         ImGui.Separator();

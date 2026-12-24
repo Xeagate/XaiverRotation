@@ -280,6 +280,7 @@ public sealed class Configuration : IPluginConfiguration
     }
 
     public bool FloatingFollowTheme { get; set; }
+    public int FloatingControlDensity { get; set; } = XaiverFloatingGlass.DefaultDensityPercent;
     public bool FloatingControlVisible { get; set; } = true;
     public bool JobCombatOptionsVisible { get; set; } = true;
     public bool FloatingControlCollapsed { get; set; }
