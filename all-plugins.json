@@ -29,10 +29,10 @@
   },
   {
     "Author": "The Combat Reborn Team",
-    "Name": "Xaiver BossMod",
+    "Name": "Xaiver BossMod Reborn 小夜版",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3601",
-    "Description": "Xaiver BossMod（BossMod Reborn 繁體中文獨立版），保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
+    "AssemblyVersion": "7.5.8.3602",
+    "Description": "Xaiver BossMod Reborn 小夜版（BossMod Reborn 繁體中文獨立版），保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
     "Tags": [
@@ -59,10 +59,10 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3601/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3601/XaiverBossModReborn.zip",
-    "LastUpdate": 1798088073,
-    "Changelog": "7.5.8.3601（上游 7.5.8.36／繁中修訂 01）：顯示名稱 Xaiver BossMod；補副本設定與主題色翻譯，依官方繁中資料表顯示副本名稱；字型準備穩定並保留逾時回退。1,684 詞條、1,602 已翻譯，82 專名／代碼／資料回退；Windows API15 與 216 項離線測試通過。既有獨立設定/IPC 不變。原版不可同時安裝，兩來源可保留；真機字型與資料列仍待驗證。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3602/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3602/XaiverBossModReborn.zip",
+    "LastUpdate": 1798089124,
+    "Changelog": "7.5.8.3602（上游 7.5.8.36／繁中修訂 02）：依使用者需求將顯示名稱、首頁及視窗標題統一為 Xaiver BossMod Reborn 小夜版。上一版語系、字型、功能、獨立識別、IPC、設定路徑及原作者授權均保留。Windows API15 及 216 項離線測試通過；原版與本版不可同時安裝。"
   },
   {
     "Author": "Xaiver",
