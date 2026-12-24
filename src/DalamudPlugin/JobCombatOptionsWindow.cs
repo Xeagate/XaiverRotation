@@ -284,6 +284,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Add("60爆發", DrawTankAlignment60);
             timelineOptions.Add(new("tank-align-60", "60爆發", ReadSaved: cfg => cfg.TankAlign60For(row)));
         }
+        // The first six buttons in every tank's three-column floating window
+        // are identical in order; job-specific choices begin on the third row.
+        if (floatingOverlay) AddTankDefenseControls();
         if (row == Paladin)
         {
             AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
@@ -514,8 +517,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.Pool, "存資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
         }
 
-        if (XaiverTankStancePolicy.For(row) is not null) Add("自動坦姿", DrawTankStance);
-        if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
+        if (!floatingOverlay) AddTankDefenseControls();
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
@@ -542,6 +544,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
             Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,
                 XaiverBurstMedicineChoice.AutomaticTimingBlockReason(row)));
+
+        void AddTankDefenseControls()
+        {
+            if (XaiverTankStancePolicy.For(row) is not null) Add("自動坦姿", DrawTankStance);
+            if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
+        }
 
         void Add(string label, Action action) => buttons.Add((label, action));
         void Describe<T>(T flag, string label, Func<Configuration, T> readSaved, bool invert = false) where T : struct, Enum =>
@@ -996,7 +1004,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) OpenBurstMedicineSettings?.Invoke();
-                ExplainOption($"{description} {XaiverMachinistMedicine.Describe(row)} 右鍵開啟爆發藥設定。");
+                ExplainOption($"{description} {XaiverMachinistMedicine.Describe(row)} 右鍵開啟／關閉爆發藥設定。");
             }
             else ExplainOption(description);
         }

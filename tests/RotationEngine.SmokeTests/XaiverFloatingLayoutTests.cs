@@ -60,7 +60,7 @@ internal static class XaiverFloatingLayoutTests
         var (wider, wideCommand) = open.ExpandedHeader(480, labelWidth);
         var (largestBrand, largestCommand) = open.ExpandedHeader(700, labelWidth);
         var (minimumBrand, minimumCommand) = open.ExpandedHeader(open.Minimum.X - 20, labelWidth);
-        var (longBrand, longCommand) = open.ExpandedHeader(300, 145f);
+        var (longBrand, longCommand) = open.ExpandedHeader(open.Minimum.X - 20, 145f);
         var (scaledBrand, scaledCommand) = scaled.ExpandedHeader(450, 1.5f * labelWidth);
         var compactAvailable = compact.Minimum.X - 20;
         var compactRail = compact.AvailableCompactRailWidth(compactAvailable);
@@ -75,6 +75,8 @@ internal static class XaiverFloatingLayoutTests
             MathF.Abs(brand + 3 * command + open.Gap - 300) > .01f ||
             MathF.Abs(scaledBrand - brand * 1.5f) > .01f ||
             MathF.Abs(scaledCommand - command * 1.5f) > .01f ||
+            open.ExpandedTextOffset - open.ExpandedArtworkSide < 16 ||
+            open.ExpandedTextEndPadding < 8 ||
             open.ExpandedArtworkSide <= 28 || open.ExpandedArtworkSide + 2 * open.ExpandedCommandInset > open.HeaderHeight ||
             open.RailHeight is < 32 or > 36 ||
             compactRail < 170 || compactOccupied != compactAvailable ||

@@ -43,6 +43,7 @@ internal sealed partial class StatusWindow : Window
     private SolverSection solverSection;
     private bool focusSolverTab;
     private bool focusBurstMedicineTab;
+    private bool burstMedicineTabVisible;
     private readonly RangedLivePreview rangedPreview = new();
     private uint labJob;
     private bool roleCombat = true, roleTarget = true, roleArea, roleBurst = true;
@@ -105,6 +106,7 @@ internal sealed partial class StatusWindow : Window
 
     public override void Draw()
     {
+        burstMedicineTabVisible = false;
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(9, 7) *
@@ -681,9 +683,19 @@ internal sealed partial class StatusWindow : Window
 
     internal void OpenBurstMedicineSettings()
     {
+        // The same right-click closes this settings pane; it never changes
+        // the per-job medicine enablement or closes a different active page.
+        if (IsOpen && page == JobWorkspacePage && (burstMedicineTabVisible || focusBurstMedicineTab))
+        {
+            focusBurstMedicineTab = false;
+            burstMedicineTabVisible = false;
+            IsOpen = false;
+            return;
+        }
         OpenJobs();
         focusSolverTab = false;
         focusBurstMedicineTab = true;
+        BringToFront();
     }
 
     private void DrawJobWorkspace()
@@ -732,7 +744,8 @@ internal sealed partial class StatusWindow : Window
 
     private void DrawBurstMedicineTab()
     {
-        if (DrawJobTab("爆發藥", () => DrawBurstMedicineSettings?.Invoke(), focusBurstMedicineTab))
+        burstMedicineTabVisible = DrawJobTab("爆發藥", () => DrawBurstMedicineSettings?.Invoke(), focusBurstMedicineTab);
+        if (burstMedicineTabVisible)
             focusBurstMedicineTab = false;
     }
 
@@ -773,7 +786,7 @@ internal sealed partial class StatusWindow : Window
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextUnformatted("即時預覽｜不需進戰或選敵");
-        ImGui.TextWrapped(effects ? $"正在預覽：{TeachingEffectLabels[effect]}\n各模式使用不同邊框與光暈；柔和呼吸會緩慢擴張收縮。" :
+        ImGui.TextWrapped(effects ? $"正在預覽：{TeachingEffectLabels[effect]}\n玻璃為固定光邊；其餘為角框追光、呼吸光暈、彩色流光或金屬反射。" :
             "高亮特效目前關閉；請開啟「高亮特效」才會顯示所選模式。基本高亮框可獨立開關。");
         ImGui.EndGroup();
 

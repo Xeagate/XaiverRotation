@@ -111,7 +111,7 @@ var metalSpecs = new (string Key, string Name, string Old, int Mode, uint Base, 
 {
     ("Abyssal Sapphire", "深海藍曜", "GHOST PROTOCOL", AppearanceCatalog.Night, 0x101C30, 0x1C2D46, 0x829FBE, 0x70B8FF, 0xE8F3FF, 0x9AADC5, 0x102239),
     ("Emerald Sanctuary", "翡翠幻境", "WASTELAND", AppearanceCatalog.Night, 0x10241F, 0x1B352D, 0xA5AD79, 0x65D6AA, 0xE7F5ED, 0x9CB9AB, 0x10291F),
-    ("Crimson Sovereign", "緋紅王座", "NEON SHADOW", AppearanceCatalog.Night, 0x27131D, 0x3C202C, 0xC29583, 0xE37791, 0xFFEAF0, 0xC3A3AE, 0x35121E),
+    ("Crimson Sovereign", "緋紅王座", "NEON SHADOW", AppearanceCatalog.Night, 0x301018, 0x491B29, 0xD98597, 0xEF8EAA, 0xFFEAF0, 0xC3A3AE, 0x35121E),
     ("Lunar Frost", "月白霜銀", "SILVER TERMINAL", AppearanceCatalog.Day, 0xE5EBF4, 0xF5F8FC, 0x8DA5BE, 0x789DC9, 0x24374D, 0x60758F, 0x102238),
     ("Amber Eclipse", "琥珀星燼", "NIGHT CITY", AppearanceCatalog.Night, 0x1C1915, 0x302820, 0xB49865, 0xE7B35C, 0xFFF2D9, 0xBDAE95, 0x30200D),
     ("Aurora Terminal", "極光終端", "Aurora Terminal", AppearanceCatalog.Night, 0x0B111A, 0x202A35, 0x54C5E4, 0x4FDDFF, 0xEAF7FC, 0xA9BED1, 0x071A24),
@@ -461,3 +461,44 @@ foreach (var (viewport, em, scale) in new (Vector2, float, float)[]
         throw new InvalidOperationException($"Default timeline window fit failed for {viewport} at {scale}.");
 }
 Console.WriteLine("PASS: timeline editor default four-column fit and viewport bounds.");
+
+// Audit each family against every other family in both modes, including the
+// trademark Amethyst skin and intentionally pinned overall swatch colors.
+foreach (var mode in new[] { AppearanceCatalog.Day, AppearanceCatalog.Night })
+foreach (var accent in new uint[] { 0, 0xBEA6F4, 0xFFFFFF, 0x000001, 0xF4BA11, 0x174FB2, 0xF0B5C6, 0x9ED5A9 })
+{
+    var presets = AppearanceCatalog.Themes.Select(t => AppearanceCatalog.ResolveDisplay(t.Family, mode, accent)).ToArray();
+    double closest = double.MaxValue;
+    string pair = "";
+    for (var i = 0; i < presets.Length; i++)
+    for (var j = i + 1; j < presets.Length; j++)
+    {
+        var a = presets[i]; var b = presets[j];
+        var difference = ColorGap(a.Background, b.Background) + ColorGap(a.SecondaryBackground, b.SecondaryBackground)
+            + ColorGap(a.TertiaryBackground, b.TertiaryBackground) + ColorGap(a.Separator, b.Separator);
+        if (difference < closest) { closest = difference; pair = $"{a.Name} / {b.Name}"; }
+        if (difference < (accent == 0 ? .34 : .17))
+            throw new InvalidOperationException($"Themes lose distinction (mode {mode}, accent {accent:X6}): {pair}, {difference:F3}");
+    }
+    Console.WriteLine($"AUDIT: mode={mode}, pinned={accent:X6}: closest={pair}, delta={closest:F3}");
+}
+
+var titleContrastMin = double.MaxValue;
+var titleContrastCase = "";
+foreach (var preset in appearances)
+foreach (var accent in new uint[] { 0, 0xBEA6F4, 0xFFFFFF, 0x000001, 0xF4BA11, 0x174FB2, 0xF0B5C6, 0x9ED5A9 })
+foreach (var density in new[] { 0f, .4f, .65f, 1f })
+{
+    var themed = AppearanceCatalog.ResolveDisplay(preset.Name, 0, accent);
+    foreach (var surface in new[] { themed.Background, themed.SecondaryBackground })
+    foreach (var scene in new[] { XaiverColor.Black, XaiverColor.White })
+    {
+        var color = XaiverSurfaceStyle.Composite(surface, scene, XaiverSurfaceStyle.ControlOpacity(density, themed.IsLight));
+        var contrast = XaiverColor.ContrastRatio(themed.Label, color);
+        if (contrast >= titleContrastMin) continue;
+        titleContrastMin = contrast;
+        titleContrastCase = $"{preset.Name} accent={accent:X6} density={density:F2}";
+    }
+}
+if (titleContrastMin < 4.5) throw new InvalidOperationException($"Title contrast below target: {titleContrastCase} ({titleContrastMin:F2})");
+Console.WriteLine($"AUDIT: title contrast lowest {titleContrastMin:F2} for {titleContrastCase}");

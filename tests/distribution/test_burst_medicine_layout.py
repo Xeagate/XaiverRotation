@@ -24,6 +24,10 @@ class BurstMedicineLayoutTests(unittest.TestCase):
         opener = status.split("internal void OpenBurstMedicineSettings()", 1)[1].split("private void", 1)[0]
         self.assertIn("OpenJobs();", opener)
         self.assertIn("focusBurstMedicineTab = true;", opener)
+        self.assertIn("IsOpen && page == JobWorkspacePage && (burstMedicineTabVisible || focusBurstMedicineTab)", opener)
+        self.assertIn("IsOpen = false;", opener)
+        self.assertIn('burstMedicineTabVisible = DrawJobTab("爆發藥"', status)
+        self.assertIn("右鍵開啟／關閉爆發藥設定。", source("JobCombatOptionsWindow.cs"))
         self.assertIn("statusWindow.DrawBurstMedicineSettings = settingsWindow.DrawBurstMedicineSettings;", plugin)
         self.assertIn("SetOpenBurstMedicineSettings(statusWindow.OpenBurstMedicineSettings)", plugin)
         self.assertNotIn("SetOpenBurstMedicineSettings(settingsWindow.", plugin)

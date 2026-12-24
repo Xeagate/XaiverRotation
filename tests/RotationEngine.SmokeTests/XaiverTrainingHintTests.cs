@@ -149,6 +149,37 @@ internal static class XaiverTrainingHintTests
             (XaiverHotbarTeachingPolicy.ContrastKeyline(0xffffffff) & 0xffffff))
             throw new Exception("Spectrum must have simultaneous distinct side hues and a continuous 6.5s cycle, with contrasting keylines.");
 
+        // Glass alone remains static; four other styles have independently identifiable motion.
+        const int neonPeriod = XaiverHotbarTeachingPolicy.NeonCycleMilliseconds;
+        const int goldPeriod = XaiverHotbarTeachingPolicy.GoldCycleMilliseconds;
+        if (neonPeriod != 3600 || goldPeriod != 5600 ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(0, 0) != 1 ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(0, 2) > .41f ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(neonPeriod / 4, 1) != 1 ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(neonPeriod / 2, 2) != 1 ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(neonPeriod * 3 / 4, 3) != 1 ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(neonPeriod, 0) != 1 ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(-neonPeriod, 0) != 1 ||
+            XaiverHotbarTeachingPolicy.NeonCornerLevel(0, 0) - XaiverHotbarTeachingPolicy.NeonCornerLevel(16, 0) > .02f)
+            throw new Exception("Neon has continuous local clockwise corner movement, not a whole-frame flash.");
+        if (XaiverHotbarTeachingPolicy.GoldSweepPosition(0) != 0 ||
+            Math.Abs(XaiverHotbarTeachingPolicy.GoldSweepPosition(goldPeriod / 4) - .5f) > .001f ||
+            XaiverHotbarTeachingPolicy.GoldSweepPosition(goldPeriod / 2) != 1 ||
+            Math.Abs(XaiverHotbarTeachingPolicy.GoldSweepPosition(goldPeriod * 3 / 4) - .5f) > .001f ||
+            XaiverHotbarTeachingPolicy.GoldSweepPosition(goldPeriod) != 0 ||
+            XaiverHotbarTeachingPolicy.GoldSweepPosition(goldPeriod / 2) -
+                XaiverHotbarTeachingPolicy.GoldSweepPosition(goldPeriod / 2 - 16) > .002f ||
+            XaiverHotbarTeachingPolicy.GoldCornerLevel(0, false, false) <= XaiverHotbarTeachingPolicy.GoldCornerLevel(0, true, false) ||
+            XaiverHotbarTeachingPolicy.GoldCornerLevel(0, true, true) <= XaiverHotbarTeachingPolicy.GoldCornerLevel(0, false, true))
+            throw new Exception("Gold uses opposing reflections with smooth turnarounds; corners follow their reflected glint.");
+        if (XaiverHotbarTeachingPolicy.ScaleEffectAlpha(0x80112244, .5f) != 0x40112244 ||
+            XaiverHotbarTeachingPolicy.ScaleEffectAlpha(0x80112244, 1.5f) != 0x80112244 ||
+            XaiverHotbarTeachingPolicy.Layers(tint, true, true, XaiverTeachingEffect.Glass, 0) !=
+            XaiverHotbarTeachingPolicy.Layers(tint, true, true, XaiverTeachingEffect.Glass, 2200) ||
+            XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Glass, 0, 0) !=
+            XaiverHotbarTeachingPolicy.OuterEffect(tint, true, XaiverTeachingEffect.Glass, 2200, 2200))
+            throw new Exception("Local pulse scaling preserves RGB and selected opacity; glass is a stable alternative.");
+
         foreach (var outline in new[] { false, true })
         foreach (var effects in new[] { false, true })
         {

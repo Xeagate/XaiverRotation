@@ -212,39 +212,76 @@ internal static class XaiverTeachingHotbars
                 break;
             }
             case XaiverTeachingEffect.Neon:
-                // Thick, stable luminous tube with four bright corner caps and bloom.
+                // The tube stays lit; its four caps chase in a continuous clockwise wave.
                 InnerRim(glass.InnerRim);
-                DrawCorners(draw, edgeMin, edgeMax, glass.Sheen, width, ornate: false);
+                DrawCorners(draw, edgeMin, edgeMax, glass.Sheen, width, ornate: false, now: now);
                 break;
             case XaiverTeachingEffect.Breath:
                 // Leave a steady, narrower double ring while the exterior gently breathes.
                 InnerRim(glass.InnerRim);
                 break;
             case XaiverTeachingEffect.Gold:
-                // Metallic amber plus angular, double-length corner brackets.
-                DrawCorners(draw, edgeMin, edgeMax, glass.Sheen, width, ornate: true);
+                // Mirrored specular glints sweep and reverse, lighting the angular brackets.
+                DrawGoldSweep(draw, edgeMin, edgeMax, glass, width, now);
+                DrawCorners(draw, edgeMin, edgeMax, glass.Sheen, width, ornate: true, now: now);
                 break;
         }
     }
 
-    private static void DrawCorners(ImDrawListPtr draw, Vector2 min, Vector2 max, uint color, float width, bool ornate)
+    private static void DrawCorners(ImDrawListPtr draw, Vector2 min, Vector2 max, uint color, float width, bool ornate, long now)
     {
         var edge = MathF.Min(max.X - min.X, max.Y - min.Y);
         if (edge < 16) return; // Keep microscopic scaled hotbar frames legible, never fill the centre.
-        var length = MathF.Min(edge * (ornate ? .29f : .19f), width * (ornate ? 3.2f : 2f));
+        var baseLength = MathF.Min(edge * (ornate ? .29f : .19f), width * (ornate ? 3.2f : 2f));
         var inset = new Vector2(width * .6f);
-        var stroke = MathF.Max(1, width * .59f);
         for (var x = -1; x <= 1; x += 2)
         for (var y = -1; y <= 1; y += 2)
         {
+            var clockwise = y < 0 ? x < 0 ? 0 : 1 : x > 0 ? 2 : 3;
+            var level = ornate ? XaiverHotbarTeachingPolicy.GoldCornerLevel(now, x > 0, y > 0) :
+                XaiverHotbarTeachingPolicy.NeonCornerLevel(now, clockwise);
+            // The base outline is unchanged. Only local caps stretch and brighten.
+            var length = baseLength * (ornate ? .80f + .24f * level : .55f + .65f * level);
+            var stroke = MathF.Max(1, width * .59f);
+            var tint = XaiverHotbarTeachingPolicy.ScaleEffectAlpha(color, level);
             var corner = new Vector2(x < 0 ? min.X : max.X, y < 0 ? min.Y : max.Y) -
                 new Vector2(x * inset.X, y * inset.Y);
             var horizontal = new Vector2(-x * length, 0);
             var vertical = new Vector2(0, -y * length);
-            draw.AddLine(corner, corner + horizontal, color, stroke);
-            draw.AddLine(corner, corner + vertical, color, stroke);
+            draw.AddLine(corner, corner + horizontal, tint, stroke);
+            draw.AddLine(corner, corner + vertical, tint, stroke);
             if (ornate)
-                draw.AddLine(corner + horizontal * .39f, corner + vertical * .39f, color, stroke);
+                draw.AddLine(corner + horizontal * .39f, corner + vertical * .39f, tint, stroke);
+        }
+    }
+
+    private static void DrawGoldSweep(ImDrawListPtr draw, Vector2 min, Vector2 max,
+        XaiverHotbarTeachingPolicy.GlassPalette palette, float width, long now)
+    {
+        var edge = MathF.Min(max.X - min.X, max.Y - min.Y);
+        if (edge < 16) return;
+        var inset = width * 1.1f;
+        var left = min.X + inset;
+        var right = max.X - inset;
+        if (right - left <= 4) return;
+        var phase = XaiverHotbarTeachingPolicy.GoldSweepPosition(now);
+        // Two mirrored specular reflections move in opposite directions and ease at each edge.
+        // The steady metal frame carries readability even at the dimmest point of the glint.
+        Glint(min.Y + width * .60f, phase);
+        Glint(max.Y - width * .60f, 1f - phase);
+
+        void Glint(float y, float progress)
+        {
+            var middle = left + (right - left) * progress;
+            var half = (right - left) * .14f;
+            var glow = XaiverHotbarTeachingPolicy.ScaleEffectAlpha(palette.InnerRim, .62f);
+            var core = palette.Sheen;
+            var a = Math.Max(left, middle - half);
+            var b = Math.Min(right, middle + half);
+            var aCore = Math.Max(left, middle - half * .43f);
+            var bCore = Math.Min(right, middle + half * .43f);
+            draw.AddLine(new(a, y), new(b, y), glow, MathF.Max(1, width * .67f));
+            draw.AddLine(new(aCore, y), new(bCore, y), core, MathF.Max(1, width * .36f));
         }
     }
 

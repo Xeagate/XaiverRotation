@@ -258,6 +258,34 @@ public static class XaiverHotbarTeachingPolicy
         return WithAlpha(brightness > 127 ? 0x00110b08u : 0x00f9f5f0u, (tint >> 24) * 91 / 100);
     }
 
+    // Four independent animations. Glass is intentionally the sole still style.
+    // Each Neon corner receives one continuous wave per 3.6 seconds; there is no full-frame flash.
+    public const int NeonCycleMilliseconds = 3600;
+    public static float NeonCornerLevel(long now, int corner)
+    {
+        var wave = .5f + .5f * MathF.Cos(MathF.Tau * (Cycle(now, NeonCycleMilliseconds) - (corner & 3) * .25f));
+        return .40f + .60f * wave * wave;
+    }
+
+    // Gold uses opposing horizontal glints, easing to a stop and reversing at both ends.
+    // This is intentionally different from Spectrum's continuous perimeter travel.
+    public const int GoldCycleMilliseconds = 5600;
+    public static float GoldSweepPosition(long now) =>
+        .5f - .5f * MathF.Cos(MathF.Tau * Cycle(now, GoldCycleMilliseconds));
+
+    public static float GoldCornerLevel(long now, bool right, bool bottom)
+    {
+        var position = GoldSweepPosition(now);
+        if (bottom) position = 1 - position;
+        return .62f + .38f * (right ? position : 1 - position);
+    }
+
+    public static uint ScaleEffectAlpha(uint color, float level) =>
+        WithAlpha(color, (uint)((color >> 24) * (float.IsFinite(level) ? Math.Clamp(level, 0, 1) : 1)));
+
+    private static float Cycle(long now, int period) =>
+        ((now % period + period) % period) / (float)period;
+
     public const int SpectrumCycleMilliseconds = 6500;
     public static float SpectrumCycle(long now) =>
         ((now % SpectrumCycleMilliseconds + SpectrumCycleMilliseconds) % SpectrumCycleMilliseconds) /

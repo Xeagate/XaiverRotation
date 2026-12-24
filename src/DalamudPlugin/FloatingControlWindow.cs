@@ -268,7 +268,7 @@ internal sealed class FloatingControlWindow : Window
         // Budget for the widest status so the gear group doesn't move when its value changes.
         var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);
         var titleWidth = ImGui.CalcTextSize(Title).X;
-        var labelWidth = Math.Max(titleWidth * preferredTitle,
+        var labelWidth = Math.Max(titleWidth * preferredTitle + 16 * layout.Scale,
             Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・單體…").X) * preferredStatus);
         var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);
         var start = ImGui.GetCursorScreenPos();

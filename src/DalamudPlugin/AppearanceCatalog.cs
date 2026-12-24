@@ -46,15 +46,15 @@ internal static class AppearanceCatalog
     // Base, raised panel, hover, accent and border are composed separately for each theme.
     private static readonly (string Family, Palette Dark, Palette Light)[] Palettes =
     [
-        ("Neutral", new(0x242527, 0x3B3E42, 0x51565C, 0xD3D8DB, 0x9CA3AA),
+        ("Neutral", new(0x292A2C, 0x434447, 0x56585C, 0xD3D8DB, 0xB9B9BC),
             new(0xF0F1F2, 0xFFFFFF, 0xD8DDE1, 0x354D59, 0x71808A)),
         (Amethyst, new(0x21112A, 0x352046, 0x502B64, 0xDDA5FB, 0xD4AB62),
             new(0xF4E6F6, 0xFEF5FD, 0xE4C6EB, 0x6C2B91, 0x8E602D)),
         ("Aurora", new(0x082731, 0x0D3A45, 0x145665, 0x66E8D6, 0x438EA0),
             new(0xD9F5F1, 0xEDFFFB, 0xB6E5DC, 0x005E59, 0x478B86)),
         ("Eorzea", new(0x302114, 0x432E1E, 0x5C3B24, 0xF2B882, 0xB47749),
-            new(0xF8E9CA, 0xFFF4DB, 0xECD0A6, 0x884522, 0x9A6B46)),
-        ("High contrast", new(0x090E28, 0x111A3B, 0x203062, 0xFFF36A, 0x8797DA),
+            new(0xF6E0B5, 0xFFEFCA, 0xE6BD87, 0x884522, 0xAC603C)),
+        ("High contrast", new(0x090D19, 0x151B2D, 0x25293E, 0xFFF36A, 0xE5C84A),
             new(0xF4F5FF, 0xFFFFFF, 0xCED6FF, 0x173FB5, 0x24468F)),
     ];
 
@@ -69,16 +69,16 @@ internal static class AppearanceCatalog
             new(0xCCDFF2, 0xE0EDFA, 0x587FA7, 0x79B5ED, 0x142940, 0x365875, 0x102239)),
         ("Emerald Sanctuary", new(0x10241F, 0x1B352D, 0xA5AD79, 0x65D6AA, 0xE7F5ED, 0x9CB9AB, 0x10291F),
             new(0xCDE4D6, 0xE2F3E8, 0x75834C, 0x7BCDAF, 0x152F26, 0x385D4B, 0x10291F)),
-        ("Crimson Sovereign", new(0x27131D, 0x3C202C, 0xC29583, 0xE37791, 0xFFEAF0, 0xC3A3AE, 0x35121E),
+        ("Crimson Sovereign", new(0x301018, 0x491B29, 0xD98597, 0xEF8EAA, 0xFFEAF0, 0xC3A3AE, 0x35121E),
             new(0xEBCFD6, 0xF7E3E8, 0xA2736C, 0xE88FA4, 0x451C2B, 0x694452, 0x35121E)),
         ("Lunar Frost", new(0x202936, 0x303D50, 0xA0B5CC, 0x9DBDE2, 0xE8F1FE, 0xBAC8DC, 0x102238),
             new(0xE5EBF4, 0xF5F8FC, 0x8DA5BE, 0x789DC9, 0x24374D, 0x60758F, 0x102238)),
         ("Amber Eclipse", new(0x1C1915, 0x302820, 0xB49865, 0xE7B35C, 0xFFF2D9, 0xBDAE95, 0x30200D),
             new(0xEDDDC4, 0xF9EFDB, 0x947336, 0xE5B36A, 0x352619, 0x665034, 0x30200D)),
         ("Aurora Terminal", new(0x0B111A, 0x202A35, 0x54C5E4, 0x4FDDFF, 0xEAF7FC, 0xA9BED1, 0x071A24),
-            new(0xD5E6F1, 0xF1F6FC, 0x398FA9, 0x3FC4F1, 0x152638, 0x37556C, 0x071A24)),
+            new(0xE5E8ED, 0xF1F6FC, 0x216A82, 0x3FC4F1, 0x152638, 0x37556C, 0x071A24)),
         ("Carbon Pulse", new(0x171A1C, 0x292E30, 0x626E65, 0xB7D96A, 0xEDF1E8, 0xA5AFA5, 0x202B12),
-            new(0xD7DCD2, 0xE9ECE4, 0x667366, 0xA6BF66, 0x292E30, 0x48564B, 0x202B12)),
+            new(0xBFC4C8, 0xD5DADD, 0x52616C, 0xA6BF66, 0x292E30, 0x48564B, 0x202B12)),
         ("Quantum Violet", new(0x1B1634, 0x302849, 0x766BA9, 0xB2A0FF, 0xF0EBFF, 0xB0A8CE, 0x231A43),
             new(0xDDD5F0, 0xF1ECF9, 0x7465A0, 0xB5A3F2, 0x302849, 0x564B72, 0x231A43)),
         // Orange + white is below 4.5:1. Keep the specified fill and use an eligible dark selected ink.
@@ -153,10 +153,10 @@ internal static class AppearanceCatalog
                 lower + (upper - lower) * (value - min) / spread;
             return new(Channel(chosen.R), Channel(chosen.G), Channel(chosen.B));
         }
-        var background = XaiverColor.Lerp(look.Background, look.IsLight ? Tone(.75f, .97f) : Tone(.06f, .31f), .55f);
-        var panel = XaiverColor.Lerp(look.SecondaryBackground, look.IsLight ? Tone(.80f, .99f) : Tone(.10f, .35f), .55f);
-        var hover = XaiverColor.Lerp(look.TertiaryBackground, look.IsLight ? Tone(.67f, .93f) : Tone(.15f, .43f), .50f);
-        var edge = XaiverColor.Lerp(look.Separator, look.IsLight ? Tone(.30f, .55f) : Tone(.28f, .65f), .46f)
+        var background = XaiverColor.Lerp(look.Background, look.IsLight ? Tone(.75f, .97f) : Tone(.06f, .31f), .50f);
+        var panel = XaiverColor.Lerp(look.SecondaryBackground, look.IsLight ? Tone(.80f, .99f) : Tone(.10f, .35f), .50f);
+        var hover = XaiverColor.Lerp(look.TertiaryBackground, look.IsLight ? Tone(.67f, .93f) : Tone(.15f, .43f), .45f);
+        var edge = XaiverColor.Lerp(look.Separator, look.IsLight ? Tone(.30f, .55f) : Tone(.28f, .65f), .40f)
             .WithAlpha(look.Separator.A);
         return look with { Background = background, SecondaryBackground = panel, TertiaryBackground = hover,
             Separator = edge, Accent = chosen, Fill = chosen.WithAlpha(look.IsMetallic ? .26f : .25f), OnAccent = ContrastInk(chosen) };

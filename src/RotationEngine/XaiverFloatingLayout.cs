@@ -18,7 +18,7 @@ public readonly record struct XaiverFloatingLayout(
         var header = Math.Max(Math.Clamp(headerHeight, 32, 36), touchHeight) * scale;
         var segments = Math.Max(Math.Clamp(segmentHeight, 32, 36), touchHeight) * scale;
         var edge = 3 * scale;
-        var minWidth = (collapsed ? 282 : 278) * scale + 2 * paddingX;
+        var minWidth = (collapsed ? 282 : 306) * scale + 2 * paddingX;
         if (collapsed)
             header = segments = Math.Max(header, segments);
         var showArea = !collapsed && mode == XaiverFloatingMode.Manual;
@@ -27,7 +27,7 @@ public readonly record struct XaiverFloatingLayout(
         var min = new Vector2(minWidth, minHeight);
         // Old saved/imGui.ini heights are clamped into a tight resizable band.
         var max = new Vector2(Math.Max(720 * scale, minWidth), minHeight + (collapsed ? 0 : 14 * scale));
-        var initial = new Vector2(Math.Max(minWidth, (collapsed ? 316 : 320) * scale), minHeight);
+        var initial = new Vector2(Math.Max(minWidth, (collapsed ? 316 : 334) * scale), minHeight);
         return new(scale, gap, header, segments, edge, 44 * scale, showArea, min, max, initial);
     }
 
@@ -49,8 +49,8 @@ public readonly record struct XaiverFloatingLayout(
 
     public float ExpandedCommandInset => 2 * Scale;
     public float ExpandedArtworkSide => Math.Min(32 * Scale, HeaderHeight - 2 * ExpandedCommandInset);
-    public float ExpandedTextOffset => ExpandedArtworkSide + 6 * Scale;
-    public float ExpandedTextEndPadding => 6 * Scale;
+    public float ExpandedTextOffset => ExpandedArtworkSide + 16 * Scale;
+    public float ExpandedTextEndPadding => 8 * Scale;
 
     public float ModeRailInset => 3 * Scale;
 

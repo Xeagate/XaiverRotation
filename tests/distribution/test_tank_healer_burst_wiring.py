@@ -40,6 +40,18 @@ class TankHealerBurstWiringTests(unittest.TestCase):
         self.assertIn('MayUseBloodfest(actor.Level, gauge, bloodfest)', source)
         self.assertIn('? Ready("Bloodfest", singleTarget) : default;', source)
 
+    def test_dark_knight_carve_shared_recast_before_new_ground_and_shadowbringer(self):
+        source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
+        block = source.split("case XaiverTankJob.DarkKnight:", 1)[1].split("case XaiverTankJob.Gunbreaker:", 1)[0]
+        order = block.split("TryOffGcd(m, livingShadow,", 1)[1].split(")) return;", 1)[0]
+        self.assertLess(order.index("saltFollowup"), order.index("carve"))
+        self.assertLess(order.index("delirium"), order.index("carve"))
+        self.assertLess(order.index("drain"), order.index("carve"))
+        self.assertLess(order.index("carve"), order.index("salt, shadow"))
+        self.assertIn("HoldForSixtySecondBurst(align60", block)
+        self.assertIn("carve = drain = default;", block)
+        self.assertIn('var carve = near ? Ready("Carve and Spit", singleTarget) : default;', block)
+
     def test_paladin_tracks_observed_buff_and_preserves_disabled_fallback(self):
         source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
         self.assertIn('fightOrFlight != 0 && Plugin.AllowsSkill(fightOrFlight)', source)

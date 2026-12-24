@@ -780,27 +780,24 @@ internal sealed partial class XaiverTimelineEditorPanel
                     else
                     {
                         var major = tickMs % 1000 == 0;
-                        var marker = major ? "──" : "·";
+                        var marker = major ? "─" : "·";
                         var look = TabAppearance.Look;
-                        if (major)
-                        {
-                            var p = ImGui.GetCursorScreenPos();
-                            var normal = ImGui.ColorConvertU32ToFloat4(look.SecondaryBackground.ToAbgr());
-                            var accent = ImGui.ColorConvertU32ToFloat4(look.Accent.ToAbgr());
-                            var band = TabSurface(Vector4.Lerp(normal, accent, .32f), look.IsLight);
-                            ImGui.GetWindowDrawList().AddRectFilled(p,
-                                p + new Vector2(ImGui.GetContentRegionAvail().X, rowHeight),
-                                ImGui.ColorConvertFloat4ToU32(band), 2);
-                        }
+                        var surface = TabSurface(ImGui.ColorConvertU32ToFloat4(look.SecondaryBackground.ToAbgr()), look.IsLight);
+                        var ink = look.IsLight ? new Vector4(0, 0, 0, 1) : Vector4.One;
+                        var tickInk = major ? ink : Vector4.Lerp(ink, surface, .18f);
+                        // Contrast the text and tick, not the entire row; only selected
+                        // action rows should look like an active selection.
+                        ImGui.PushStyleColor(ImGuiCol.Text, tickInk);
                         ImGui.Selectable($"{marker} +{DisplayOffset(tickMs / 1000d)} 秒###XaiverTick{tickMs}", false,
                             ImGuiSelectableFlags.None, new Vector2(0, rowHeight));
+                        ImGui.PopStyleColor();
                         if (canAdd && ImGui.IsItemClicked(ImGuiMouseButton.Right))
                             Attempt(() => AddEntry(entries, anchorId, offsetSeconds: from + tickMs / 1000d));
                         if (regionLines && ImGui.IsItemVisible())
                         {
                             var min = ImGui.GetItemRectMin();
                             var max = ImGui.GetItemRectMax();
-                            var color = ImGui.GetColorU32(ImGuiCol.Separator);
+                            var color = ImGui.ColorConvertFloat4ToU32(Vector4.Lerp(ink, surface, major ? .58f : .82f));
                             ImGui.GetWindowDrawList().AddLine(new Vector2(min.X, max.Y), max, color);
                         }
                     }
@@ -1012,16 +1009,14 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (!visible) return;
             // The first two regions need strong, distinct solid title bands.
             // Keep normal text readable for both day and night themes.
-            if (title is "錨點／區間／技能" or "時間軸刻度" or "全場階段" or "全場錨點與已安排技能")
+            if (title is "錨點／區間／技能" or "全場階段" or "全場錨點與已安排技能")
             {
-                var ruler = title == "時間軸刻度";
                 var heading = title switch
                 {
                     "錨點／區間／技能" => $"01  {title}",
-                    "時間軸刻度" => $"02  {title}",
                     _ => title
                 };
-                var band = TabSurface(Vector4.Lerp(normal, accent, ruler ? .78f : .42f), look.IsLight);
+                var band = TabSurface(Vector4.Lerp(normal, accent, .42f), look.IsLight);
                 var start = ImGui.GetCursorScreenPos();
                 var end = start + new Vector2(ImGui.GetContentRegionAvail().X, em * 1.75f);
                 var list = ImGui.GetWindowDrawList();

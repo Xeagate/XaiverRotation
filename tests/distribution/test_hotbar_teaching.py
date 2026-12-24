@@ -170,3 +170,22 @@ class HotbarTeaching(unittest.TestCase):
         self.assertIn("SpectrumEdge(palette.Tint, now, side)", draw)
         self.assertIn("SpectrumCycle(now) * 4", draw)
         self.assertNotIn("AddRectFilled", markup)
+
+    def test_neon_and_gold_animate_independently_while_glass_remains_static(self):
+        draw = (ROOT / "XaiverTeachingHotbars.cs").read_text()
+        policy = (ROOT.parent / "RotationEngine/XaiverHotbarTeachingPolicy.cs").read_text()
+        markup = draw.split("private static void DrawMarkup", 1)[1].split("private static void DrawCorners", 1)[0]
+        self.assertIn("ornate: false, now: now", markup)
+        self.assertIn("ornate: true, now: now", markup)
+        self.assertIn("DrawGoldSweep(draw, edgeMin, edgeMax, glass, width, now)", markup)
+        self.assertIn("NeonCornerLevel(now, clockwise)", draw)
+        self.assertIn("GoldCornerLevel(now, x > 0, y > 0)", draw)
+        self.assertIn("ScaleEffectAlpha(color, level)", draw)
+        self.assertIn("GoldSweepPosition(now)", draw)
+        self.assertIn("Glint(min.Y + width * .60f, phase)", draw)
+        self.assertIn("Glint(max.Y - width * .60f, 1f - phase)", draw)
+        self.assertIn("NeonCycleMilliseconds = 3600", policy)
+        self.assertIn("GoldCycleMilliseconds = 5600", policy)
+        self.assertIn("SpectrumCycleMilliseconds = 6500", policy)
+        self.assertIn("beatMilliseconds = 2350", policy)
+        self.assertNotIn("AddRectFilled", markup)

@@ -77,6 +77,15 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn('EnabledCooldown("Delirium")', TANK)
         self.assertIn('actor.Level >= 62 && !holdGunbreakerDamage ? Ready("Bow Shock", Self)', TANK)
 
+    def test_tank_overlay_second_row_is_common_before_specific_actions(self):
+        section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1]
+        self.assertLess(section.index('Add("60爆發", DrawTankAlignment60)'), section.index("if (floatingOverlay) AddTankDefenseControls();"))
+        self.assertLess(section.index("if (floatingOverlay) AddTankDefenseControls();"), section.index("if (row == Paladin)"))
+        common = section.split("void AddTankDefenseControls()", 1)[1].split("void Add(", 1)[0]
+        self.assertLess(common.index('Add("自動坦姿"'), common.index('Add("自動坦克減傷"'))
+        self.assertEqual(section.count('Add("自動坦姿"'), 1)
+        self.assertEqual(section.count('Add("自動坦克減傷"'), 1)
+
     def test_paladin_range_options_gate_only_fallback(self):
         helper = TANK.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
         self.assertRegex(helper, r'HasFlag\(XaiverPaladinRangedOptions.HolySpirit\)\s*\? Ready\("Holy Spirit"')

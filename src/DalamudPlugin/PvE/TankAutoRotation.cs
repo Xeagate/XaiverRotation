@@ -649,9 +649,13 @@ internal sealed class TankAutoRotation : IRotation
                     ? RankedReady("Blood Weapon", "Delirium", 68, Self) : default;
                 var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
                 if (weave && TryPrepareTankBurst(livingShadow)) return;
+                // Start the shared 60s Carve/Drain recast earlier, rather than
+                // letting both Shadowbringer charges and the new ground field push it back.
+                // Preserve Living Shadow, active ground follow-up, Delirium, and the
+                // existing 60s alignment/actual weave gate.
                 if (weave && TryOffGcd(m, livingShadow,
-                    saltFollowup, delirium, salt,
-                    shadow, drain, carve, maySpendMp ? spendMp : default)) return;
+                    saltFollowup, delirium, drain, carve,
+                    salt, shadow, maySpendMp ? spendMp : default)) return;
                 break;
 
             case XaiverTankJob.Gunbreaker:
