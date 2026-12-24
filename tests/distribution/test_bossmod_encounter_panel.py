@@ -61,10 +61,11 @@ class BossModEncounterPanelTests(unittest.TestCase):
         for endpoint in ("NextDamageType", "NextDamageIn", "NextRaidwideDamageIn", "NextTankbusterDamageIn"):
             self.assertIn(f'"BossMod.Hints.{endpoint}"', panel)
         sample = panel.split("private void Sample(", 1)[1].split("private void DrawNativeCasts", 1)[0]
-        self.assertLess(sample.index("if (active != true) return;"), sample.index("Call(nextDamageType)"))
+        self.assertLess(sample.index("if (active != true || sampleProvider is null)"), sample.index("Call(nextDamageType)"))
         self.assertLess(sample.index("Call(nextDamageType)"), sample.index("Call(nextDamage)"))
         self.assertLess(sample.index("Call(nextDamage)"), sample.rindex("Call(nextDamageType)"))
         self.assertIn("Merge(0, XaiverEncounterTiming.Damage.Raidwide, raidwideHint)", sample)
         self.assertIn("Merge(1, XaiverEncounterTiming.Damage.Tankbuster, tankbusterHint)", sample)
         self.assertLess(panel.index('("全隊傷害", Timer('), panel.index('("坦克重擊", Timer('))
         self.assertIn("XaiverEncounterTiming.Nearest(", sample)
+        self.assertIn("XaiverBossModRoute.Resolve(providerInterface) != sampleProvider", sample)

@@ -133,6 +133,72 @@ internal static class XaiverBossModProviderReloadTests
         public ICallGateSubscriber<T, U, V, R> GetIpcSubscriber<T, U, V, R>(string key) => (ICallGateSubscriber<T, U, V, R>)gates[key];
     }
 
+    private sealed class DualProvider : IDalamudPluginInterface
+    {
+        internal Provider Original { get; } = new();
+        internal Provider Fork { get; } = new();
+        internal bool OriginalLoaded = true, ForkLoaded, Unknown;
+        internal string Identity = XaiverBossModRoute.Fork;
+        internal DualProvider() { Original.EnableFullContract(); Fork.EnableFullContract(); }
+        public IEnumerable<ReplayPlugin> InstalledPlugins => Unknown ? throw new InvalidOperationException() :
+            [new(OriginalLoaded, XaiverBossModRoute.Original, "Original"), new(ForkLoaded, XaiverBossModRoute.Fork, "Fork")];
+        private Provider For(string key) => key.StartsWith(XaiverBossModRoute.Fork + ".") ? Fork : Original;
+        private string Old(string key) => key.StartsWith(XaiverBossModRoute.Fork + ".") ? "BossMod" + key[XaiverBossModRoute.Fork.Length..] : key;
+        public ICallGateSubscriber<R> GetIpcSubscriber<R>(string key) =>
+            key == XaiverBossModRoute.Fork + ".Provider.Identity" ? (ICallGateSubscriber<R>)(object)new Gate<string>(()=>Identity) :
+            For(key).GetIpcSubscriber<R>(Old(key));
+        public ICallGateSubscriber<T,R> GetIpcSubscriber<T,R>(string key) => For(key).GetIpcSubscriber<T,R>(Old(key));
+        public ICallGateSubscriber<T,U,R> GetIpcSubscriber<T,U,R>(string key) => For(key).GetIpcSubscriber<T,U,R>(Old(key));
+        public ICallGateSubscriber<T,U,V,R> GetIpcSubscriber<T,U,V,R>(string key) => For(key).GetIpcSubscriber<T,U,V,R>(Old(key));
+    }
+
+    private static void CheckDualProviders(Action<bool,string> require)
+    {
+        var both = new DualProvider();
+        both.Original.ForecastActive = both.Fork.ForecastActive = true;
+        both.Original.ForecastTypedRaidwide = 4; both.Fork.ForecastTypedRaidwide = 8;
+        using var bridge = new XaiverBossModPositionBridge(both);
+        require(bridge.ProviderId == XaiverBossModRoute.Original && bridge.ReadProactiveRaidwide() == 4, "exact original read");
+        require(XaiverBossModRoute.Command(XaiverBossModRoute.Fork, true) == "/xbmrai" &&
+            XaiverBossModRoute.Command(XaiverBossModRoute.Original, false) == "/bmr", "exact command namespace");
+        var observed = XaiverBossModRoute.Original;
+        var read = new XaiverBossModReadGate<float>(both, "BossMod.Hints.NextRaidwideDamageIn", () => observed);
+        require(read.HasFunction && read.InvokeFunc() == 4, "read-only route pinned to original");
+        require(bridge.UpdateFullMovement(20, true, 1000) && both.Original.FullClaim != Guid.Empty &&
+            both.Fork.FullClaim == Guid.Empty, "claim only original");
+        var claim = both.Original.FullClaim;
+        both.ForkLoaded = true;
+        require(!read.HasFunction, "read-only gate unavailable during overlap");
+        require(!bridge.Installed && !bridge.ProviderAbsentConfirmed && bridge.ReadProactiveRaidwide() == null && !bridge.UpdateFullMovement(20, true, 1250) &&
+            both.Original.FullStopCalls == 1 && both.Original.FullClaim == Guid.Empty && both.Fork.FullStartCalls == 0,
+            "overlap must release exact original and never route new IPC");
+        both.OriginalLoaded = false;
+        require(!read.HasFunction, "pinned sample cannot silently switch source");
+        observed = XaiverBossModRoute.Fork;
+        require(read.HasFunction && read.InvokeFunc() == 8, "explicit next sample reads fork");
+        require(bridge.ProviderId == XaiverBossModRoute.Fork && bridge.ReadProactiveRaidwide() == 8 &&
+            !bridge.UpdateFullMovement(20, true, 1500) && both.Fork.FullStartCalls == 0, "switch requires explicit rearm");
+        bridge.AllowExplicitRestart();
+        require(bridge.UpdateFullMovement(20, true, 1750) && both.Fork.FullClaim != Guid.Empty &&
+            both.Fork.FullClaim != claim && both.Original.FullClaim == Guid.Empty, "fresh fork lease");
+        require(bridge.TryWritePanelField("FollowSlot", "2") && both.Fork.Fields["FollowSlot"] == "2" &&
+            both.Original.Fields["FollowSlot"] == "0", "write only fork");
+        both.Identity = "unexpected";
+        require(!bridge.Installed && bridge.ReadProactiveRaidwide() is null &&
+            !bridge.TryWritePanelField("FollowSlot", "3") && both.Fork.Fields["FollowSlot"] == "2" &&
+            both.Fork.FullClaim != Guid.Empty, "identity ambiguity must not use lease endpoint");
+        both.Identity = XaiverBossModRoute.Fork;
+        both.OriginalLoaded = true;
+        require(!bridge.Installed && both.Fork.FullStopCalls == 1 && both.Original.FullStopCalls == 1,
+            "release exact fork on overlap");
+        both.ForkLoaded = false; both.Unknown = true;
+        require(!bridge.Installed && !bridge.ProviderAbsentConfirmed && !bridge.TryWritePanelField("FollowSlot", "4"), "unknown plugin inventory");
+        both.Unknown = false;
+        require(bridge.ProviderId == XaiverBossModRoute.Original && !bridge.UpdateFullMovement(20, true, 2000),
+            "no transfer to original");
+        Console.WriteLine("PASS: original/fork BMR identities, reads, writes, overlap cleanup, unknown inventory and fresh claims");
+    }
+
     public static void Run()
     {
         static void Require(bool condition, string message)
@@ -140,6 +206,7 @@ internal static class XaiverBossModProviderReloadTests
             if (!condition) throw new InvalidOperationException(message);
         }
 
+        CheckDualProviders(Require);
         var stockProvider = new Provider();
         stockProvider.EnableStock();
         using (var stockBridge = new XaiverBossModPositionBridge(stockProvider))

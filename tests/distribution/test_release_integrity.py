@@ -45,7 +45,7 @@ class ReleaseIntegrity(unittest.TestCase):
         dist.mkdir()
         (dist / "repo.json").write_text(
             '[{"InternalName":"XaiverRotation","AssemblyVersion":"0.1.173.0"}]')
-        manifest = {"Author": "Xaiver", "InternalName": "XaiverRotation", "Name": "XaiverRotation", "DalamudApiLevel": 15,
+        manifest = {"Author": "Xaiver", "InternalName": "XaiverRotation", "Name": "Xaiver Rotation", "DalamudApiLevel": 15,
                     "AssemblyVersion": "0.1.174.0", "Description": "Fixture",
                     "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.174.0/icon.png"}
         target = {

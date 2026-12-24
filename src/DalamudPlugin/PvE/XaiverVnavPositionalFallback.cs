@@ -9,7 +9,7 @@ using XaiverRotation.Engine;
 namespace Xaiver.Dalamud;
 
 /// <summary>Opt-in short ground routes around a training dummy. No direct input or changes to other plugins' presets.</summary>
-internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
+internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi, string providerId)
 {
     private readonly ICallGateSubscriber<bool> ready = pi.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady");
     private readonly ICallGateSubscriber<bool> running = pi.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning");
@@ -20,8 +20,8 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
     private readonly ICallGateSubscriber<List<Vector3>, bool, object> move =
         pi.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo");
     private readonly ICallGateSubscriber<object> stop = pi.GetIpcSubscriber<object>("vnavmesh.Path.Stop");
-    private readonly ICallGateSubscriber<bool> manual = pi.GetIpcSubscriber<bool>("BossMod.Movement.IsMoveRequested");
-    private readonly ICallGateSubscriber<int> special = pi.GetIpcSubscriber<int>("BossMod.Hints.SpecialModeType");
+    private readonly ICallGateSubscriber<bool> manual = pi.GetIpcSubscriber<bool>(XaiverBossModRoute.Name(providerId, "BossMod.Movement.IsMoveRequested"));
+    private readonly ICallGateSubscriber<int> special = pi.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.SpecialModeType"));
     private Task<List<Vector3>>? pending;
     private List<Vector3>? issued;
     private XaiverPositionalRouteProgress? progress;
@@ -36,7 +36,7 @@ internal sealed class XaiverVnavPositionalFallback(IDalamudPluginInterface pi)
     {
         try
         {
-            if (!ready.HasFunction || !running.HasFunction || !waypoints.HasFunction || !find.HasFunction ||
+            if (XaiverBossModRoute.Resolve(pi) != providerId || !ready.HasFunction || !running.HasFunction || !waypoints.HasFunction || !find.HasFunction ||
                 !move.HasAction || !stop.HasAction || !manual.HasFunction || !special.HasFunction || !ready.InvokeFunc())
             {
                 Clear();

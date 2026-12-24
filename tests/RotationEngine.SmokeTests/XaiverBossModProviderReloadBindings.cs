@@ -90,7 +90,7 @@ namespace Xaiver.Dalamud
     // Only IPC descriptors and command receipts are observed; no native sessions or movement.
     internal sealed class XaiverVnavPositionalFallback
     {
-        internal XaiverVnavPositionalFallback(global::Dalamud.Plugin.IDalamudPluginInterface _) { }
+        internal XaiverVnavPositionalFallback(global::Dalamud.Plugin.IDalamudPluginInterface _, string providerId) { }
         internal bool Active => false;
         internal string? Status => null;
         internal void Clear() { }
@@ -113,7 +113,7 @@ namespace Xaiver.Dalamud
     internal static partial class Plugin
     {
         internal static List<bool> MovementCommands { get; } = [];
-        internal static bool TrySetBossModNativeMovement(bool enabled)
+        internal static bool TrySetBossModNativeMovement(bool enabled, string providerId)
         {
             MovementCommands.Add(enabled);
             return true;

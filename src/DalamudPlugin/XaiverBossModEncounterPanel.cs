@@ -17,19 +17,19 @@ namespace Xaiver.Dalamud;
 /// <summary>Reads published BossModReborn encounter telemetry. Never modifies navigation or combat.</summary>
 internal sealed partial class XaiverBossModEncounterPanel
 {
-    private readonly ICallGateSubscriber<string?> moduleType;
-    private readonly ICallGateSubscriber<int> nextDamageType;
-    private readonly ICallGateSubscriber<float> nextDamage, raidwideHint, tankbusterHint;
-    private readonly ICallGateSubscriber<int> specialMode;
-    private readonly ICallGateSubscriber<float> specialModeIn;
+    private readonly XaiverBossModReadGate<string?> moduleType;
+    private readonly XaiverBossModReadGate<int> nextDamageType;
+    private readonly XaiverBossModReadGate<float> nextDamage, raidwideHint, tankbusterHint;
+    private readonly XaiverBossModReadGate<int> specialMode;
+    private readonly XaiverBossModReadGate<float> specialModeIn;
     private readonly XaiverDmuBossModMonitor dmu = new();
-    private readonly ICallGateSubscriber<bool> activeModule, movementHold, mechanicCancel, aiCancel;
-    private readonly ICallGateSubscriber<float> maxCastTime;
-    private readonly ICallGateSubscriber<int> forbiddenDirections;
-    private readonly ICallGateSubscriber<ulong> cleansePlayers;
+    private readonly XaiverBossModReadGate<bool> activeModule, movementHold, mechanicCancel, aiCancel;
+    private readonly XaiverBossModReadGate<float> maxCastTime;
+    private readonly XaiverBossModReadGate<int> forbiddenDirections;
+    private readonly XaiverBossModReadGate<ulong> cleansePlayers;
     private (bool? Movement, bool? Mechanic, bool? Ai, float? CastLimit, int? Directions, ulong? Cleanse) hintState;
-    private readonly ICallGateSubscriber<string?> moduleName;
-    private readonly (string Label, ICallGateSubscriber<float> Endpoint)[] sources;
+    private readonly XaiverBossModReadGate<string?> moduleName;
+    private readonly (string Label, XaiverBossModReadGate<float> Endpoint)[] sources;
     private readonly (string Label, float Seconds)[] samples;
     private readonly List<(string Label, float Seconds)> visible = new();
     private const int VisibleCastLimit = 8;
@@ -38,27 +38,30 @@ internal sealed partial class XaiverBossModEncounterPanel
     private readonly XaiverEncounterObservation observation;
     private bool? active;
     private string? name;
+    private readonly IDalamudPluginInterface providerInterface;
+    private string? sampleProvider;
     private uint territory;
     private long observedAt = -1;
 
     internal XaiverBossModEncounterPanel(IDalamudPluginInterface pi, XaiverEncounterObservation observation)
     {
         this.observation = observation;
-        nextDamageType = pi.GetIpcSubscriber<int>("BossMod.Hints.NextDamageType");
-        nextDamage = pi.GetIpcSubscriber<float>("BossMod.Hints.NextDamageIn");
-        raidwideHint = pi.GetIpcSubscriber<float>("BossMod.Hints.NextRaidwideDamageIn");
-        tankbusterHint = pi.GetIpcSubscriber<float>("BossMod.Hints.NextTankbusterDamageIn");
-        moduleType = pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleType");
-        specialMode = pi.GetIpcSubscriber<int>("BossMod.Hints.SpecialModeType");
-        specialModeIn = pi.GetIpcSubscriber<float>("BossMod.Hints.SpecialModeIn");
-        activeModule = pi.GetIpcSubscriber<bool>("BossMod.HasActiveModule");
-        moduleName = pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleName");
-        movementHold = pi.GetIpcSubscriber<bool>("BossMod.Movement.IsMoving");
-        mechanicCancel = pi.GetIpcSubscriber<bool>("BossMod.Hints.ForceCancelCastMechanic");
-        aiCancel = pi.GetIpcSubscriber<bool>("BossMod.Hints.ForceCancelCastMechanicAI");
-        maxCastTime = pi.GetIpcSubscriber<float>("BossMod.Hints.MaxCastTime");
-        forbiddenDirections = pi.GetIpcSubscriber<int>("BossMod.Hints.ForbiddenDirectionsCount");
-        cleansePlayers = pi.GetIpcSubscriber<ulong>("BossMod.Hints.ShouldCleansePlayers");
+        providerInterface = pi;
+        nextDamageType = new XaiverBossModReadGate<int>(pi, "BossMod.Hints.NextDamageType", () => sampleProvider);
+        nextDamage = new XaiverBossModReadGate<float>(pi, "BossMod.Hints.NextDamageIn", () => sampleProvider);
+        raidwideHint = new XaiverBossModReadGate<float>(pi, "BossMod.Hints.NextRaidwideDamageIn", () => sampleProvider);
+        tankbusterHint = new XaiverBossModReadGate<float>(pi, "BossMod.Hints.NextTankbusterDamageIn", () => sampleProvider);
+        moduleType = new XaiverBossModReadGate<string?>(pi, "BossMod.ActiveModuleType", () => sampleProvider);
+        specialMode = new XaiverBossModReadGate<int>(pi, "BossMod.Hints.SpecialModeType", () => sampleProvider);
+        specialModeIn = new XaiverBossModReadGate<float>(pi, "BossMod.Hints.SpecialModeIn", () => sampleProvider);
+        activeModule = new XaiverBossModReadGate<bool>(pi, "BossMod.HasActiveModule", () => sampleProvider);
+        moduleName = new XaiverBossModReadGate<string?>(pi, "BossMod.ActiveModuleName", () => sampleProvider);
+        movementHold = new XaiverBossModReadGate<bool>(pi, "BossMod.Movement.IsMoving", () => sampleProvider);
+        mechanicCancel = new XaiverBossModReadGate<bool>(pi, "BossMod.Hints.ForceCancelCastMechanic", () => sampleProvider);
+        aiCancel = new XaiverBossModReadGate<bool>(pi, "BossMod.Hints.ForceCancelCastMechanicAI", () => sampleProvider);
+        maxCastTime = new XaiverBossModReadGate<float>(pi, "BossMod.Hints.MaxCastTime", () => sampleProvider);
+        forbiddenDirections = new XaiverBossModReadGate<int>(pi, "BossMod.Hints.ForbiddenDirectionsCount", () => sampleProvider);
+        cleansePlayers = new XaiverBossModReadGate<ulong>(pi, "BossMod.Hints.ShouldCleansePlayers", () => sampleProvider);
         sources =
         [
             ("全隊傷害", Timer("NextRaidwideIn")),
@@ -71,7 +74,7 @@ internal sealed partial class XaiverBossModEncounterPanel
         ];
         samples = new (string, float)[sources.Length];
 
-        ICallGateSubscriber<float> Timer(string key) => pi.GetIpcSubscriber<float>($"BossMod.Timeline.{key}");
+        XaiverBossModReadGate<float> Timer(string key) => new XaiverBossModReadGate<float>(pi, $"BossMod.Timeline.{key}", () => sampleProvider);
     }
 
     internal void Reset()
@@ -86,6 +89,12 @@ internal sealed partial class XaiverBossModEncounterPanel
 
     private void Sample(uint currentTerritory, long now)
     {
+        var selected = XaiverBossModRoute.Resolve(providerInterface);
+        if (sampleProvider != selected)
+        {
+            sampleProvider = selected;
+            Reset();
+        }
         if (territory != currentTerritory)
         {
             territory = currentTerritory;
@@ -98,7 +107,7 @@ internal sealed partial class XaiverBossModEncounterPanel
         for (var i = 0; i < sources.Length; i++)
             samples[i] = (sources[i].Label, active == true ? Call(sources[i].Endpoint) ?? float.NaN : float.NaN);
         hintState = default;
-        if (active != true) return;
+        if (active != true || sampleProvider is null) { active = null; return; }
         var state = (Call(movementHold), Call(mechanicCancel), Call(aiCancel),
             XaiverBmrControlPolicy.CastLimit(Call(maxCastTime)),
             XaiverBmrControlPolicy.HintCount(Call(forbiddenDirections)), Call(cleansePlayers));
@@ -112,8 +121,13 @@ internal sealed partial class XaiverBossModEncounterPanel
         var after = Call(nextDamageType);
         Merge(0, XaiverEncounterTiming.Damage.Raidwide, raidwideHint);
         Merge(1, XaiverEncounterTiming.Damage.Tankbuster, tankbusterHint);
+        if (XaiverBossModRoute.Resolve(providerInterface) != sampleProvider)
+        {
+            Reset();
+            Array.Fill(samples, ("", float.NaN));
+        }
 
-        void Merge(int index, XaiverEncounterTiming.Damage kind, ICallGateSubscriber<float> hint)
+        void Merge(int index, XaiverEncounterTiming.Damage kind, XaiverBossModReadGate<float> hint)
         {
             var forecast = XaiverEncounterTiming.Nearest(kind, samples[index].Seconds, Call(hint),
                 before, seconds, after);
@@ -198,7 +212,7 @@ internal sealed partial class XaiverBossModEncounterPanel
                 config.StandaloneGazePreview = gaze;
                 config.Save();
             }
-            ImGui.TextDisabled(providerInstalled ? "BMR 已載入，獨立轉身不接管。" : "只在自動模式、指定首領的凝視讀條時生效。");
+            ImGui.TextDisabled(!XaiverBossModRoute.AbsentConfirmed(providerInterface) ? "BMR 已載入或來源未確認，獨立轉身不接管。" : "只在自動模式、指定首領的凝視讀條時生效。");
         }
 
         ImGui.Separator();
@@ -328,6 +342,7 @@ internal sealed partial class XaiverBossModEncounterPanel
         var mode = Call(specialMode);
         var countdown = Call(specialModeIn);
         var after = Call(specialMode);
+        if (XaiverBossModRoute.Resolve(providerInterface) != sampleProvider) { dmu.Reset(); return; }
         var witness = new XaiverDmuBossModMonitor.Witness(player.EntityId, slot, actor, kefka, neo, local.Source, mode ?? 0);
         var line = dmu.Observe(new(now, zone, duty, module, witness, matches, kefkaCount, neoCount,
             local.Count, local.Remaining, countdown, after));
@@ -412,14 +427,14 @@ internal sealed partial class XaiverBossModEncounterPanel
         }
     }
 
-    private static T? Call<T>(ICallGateSubscriber<T> ipc) where T : struct
+    private static T? Call<T>(XaiverBossModReadGate<T> ipc) where T : struct
     {
         if (!ipc.HasFunction) return null;
         try { return ipc.InvokeFunc(); }
         catch { return null; }
     }
 
-    private static string? ReadName(ICallGateSubscriber<string?> ipc)
+    private static string? ReadName(XaiverBossModReadGate<string?> ipc)
     {
         if (!ipc.HasFunction) return null;
         try { return ipc.InvokeFunc(); }

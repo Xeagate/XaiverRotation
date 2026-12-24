@@ -20,4 +20,5 @@ class BossModNativeDisplay(unittest.TestCase):
         self.assertIn("internal static bool TryOpenBossModNativeSettings()", plugin)
         self.assertIn("activeBossModAiWindow?.OpenMovement();", plugin)
         self.assertIn("statusWindow.ToggleBossModAi = bossModAiWindow.ToggleDisplay;", plugin)
-        self.assertIn('CommandManager.ProcessCommand("/bmr")', plugin)
+        self.assertIn("XaiverBossModRoute.Command(id, false)", plugin)
+        self.assertIn("CommandManager.ProcessCommand(command)", plugin)

@@ -273,8 +273,11 @@ public sealed class Plugin : IDalamudPlugin
     {
         try
         {
-            return activeBossModPosition?.Installed == true && CommandManager.Commands.ContainsKey("/bmr") &&
-                CommandManager.ProcessCommand("/bmr");
+            var id = activeBossModPosition?.ProviderId;
+            if (id is null) return false;
+            var command = XaiverBossModRoute.Command(id, false);
+            return CommandManager.Commands.ContainsKey(command) && activeBossModPosition?.ProviderId == id &&
+                CommandManager.ProcessCommand(command);
         }
         catch { return false; }
     }
@@ -296,24 +299,31 @@ public sealed class Plugin : IDalamudPlugin
             else if (command == "on") activeBossModPosition.StartFromPanel(System.Environment.TickCount64);
             return false; // original BMR's UI owns its own AI toggle
         }
-        if (!CommandManager.Commands.ContainsKey("/bmrai")) return false;
+        var id = activeBossModPosition.ProviderId;
+        if (id is null) return false;
+        var route = XaiverBossModRoute.Command(id, true);
+        if (!CommandManager.Commands.ContainsKey(route)) return false;
         if (command == "on" && ObjectTable.LocalPlayer is { } player &&
             MeleeQuickOptions(player.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition) &&
             activeBossModPosition is { } bridge)
         {
             return MayActivateBossModMovement(player) && bridge.StartFromPanel(System.Environment.TickCount64);
         }
-        var sent = CommandManager.ProcessCommand($"/bmrai {command}");
+        if (activeBossModPosition.ProviderId != id) return false;
+        var sent = CommandManager.ProcessCommand($"{route} {command}");
         if (sent && command == "off") activeBossModPosition?.OnManualMovementStopped();
         return sent;
     }
 
-    internal static bool TrySetBossModNativeMovement(bool enabled)
+    internal static bool TrySetBossModNativeMovement(bool enabled, string providerId)
     {
         try
         {
-            if (!CommandManager.Commands.ContainsKey("/bmrai")) return false;
-            return CommandManager.ProcessCommand(enabled ? "/bmrai on" : "/bmrai off");
+            if (XaiverBossModRoute.Loaded(PluginInterface, providerId) != true ||
+                enabled && XaiverBossModRoute.Resolve(PluginInterface) != providerId) return false;
+            var route = XaiverBossModRoute.Command(providerId, true);
+            if (!CommandManager.Commands.ContainsKey(route)) return false;
+            return CommandManager.ProcessCommand($"{route} {(enabled ? "on" : "off")}");
         }
         catch { return false; }
     }
@@ -1135,7 +1145,7 @@ public sealed class Plugin : IDalamudPlugin
         TrainingHint.BeginFrame();
         NextAction.BeginFrame();
         if (Configuration.StandaloneGazePreview && autoRotation.SelectedMode == XaiverFloatingMode.Auto &&
-            !IsTraining && !TimelineExecutor.Active && !bossModPosition.Installed &&
+            !IsTraining && !TimelineExecutor.Active && bossModPosition.ProviderAbsentConfirmed &&
             !PluginInterface.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "RotationSolverReborn") &&
             standaloneGaze.Tick(now))
             return; // no new Xaiver timeline or rotation submissions during this active native cast window

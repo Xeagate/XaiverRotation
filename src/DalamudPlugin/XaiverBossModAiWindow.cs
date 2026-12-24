@@ -172,21 +172,24 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private void DrawNativeWindowButton(string label, NativeWindow window, bool installed)
     {
         // Fixed UI routes only. The replay route deliberately has no recording arguments.
+        var provider = bossMod.ProviderId;
+        var main = provider is null ? "" : XaiverBossModRoute.Command(provider, false);
+        var ai = provider is null ? "" : XaiverBossModRoute.Command(provider, true);
         var route = window switch
         {
-            NativeWindow.Settings => ("/bmr", "/bmr"),
-            NativeWindow.Rotation => ("/bmr", "/bmr ar ui"),
-            NativeWindow.Ai => ("/bmrai", "/bmrai ui"),
-            NativeWindow.Replay => ("/bmr", "/bmr r"),
+            NativeWindow.Settings => (main, main),
+            NativeWindow.Rotation => (main, main + " ar ui"),
+            NativeWindow.Ai => (ai, ai + " ui"),
+            NativeWindow.Replay => (main, main + " r"),
             _ => throw new ArgumentOutOfRangeException(nameof(window)),
         };
-        var available = installed && Plugin.CommandManager.Commands.ContainsKey(route.Item1);
+        var available = installed && provider is not null && Plugin.CommandManager.Commands.ContainsKey(route.Item1);
         ImGui.BeginDisabled(!available);
         try
         {
             if (!ImGui.Button(label) || !available) return;
             var sent = false;
-            try { sent = Plugin.CommandManager.ProcessCommand(route.Item2); }
+            try { if (bossMod.ProviderId == provider) sent = Plugin.CommandManager.ProcessCommand(route.Item2); }
             catch { /* BMR may unload after the availability check. */ }
             windowsNotice = sent ? "已送出切換視窗的指令。" : "未能送出視窗指令。請確認 BossMod Reborn 仍在載入。";
         }

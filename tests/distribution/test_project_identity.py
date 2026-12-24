@@ -11,7 +11,7 @@ class ProjectIdentityTests(unittest.TestCase):
         self.assertEqual([p.name for p in plugin.glob("*.csproj")], ["XaiverRotation.Dalamud.csproj"])
         project = (plugin / "XaiverRotation.Dalamud.csproj").read_text()
         self.assertIn("<AssemblyName>XaiverRotation</AssemblyName>", project)
-        self.assertIn("<Name>XaiverRotation</Name>", project)
+        self.assertIn("<Name>Xaiver Rotation</Name>", project)
         self.assertIn("<Author>Xaiver</Author>", project)
         self.assertIn("Copyright (c) 2026 Xeagate", (ROOT / "LICENSE").read_text())
         for name in ("ci.yml", "build-dalamud-test.yml"):

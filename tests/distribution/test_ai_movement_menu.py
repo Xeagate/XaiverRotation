@@ -50,5 +50,5 @@ class AiMovementMenuTests(unittest.TestCase):
         self.assertIn("if (installed is null) return false;", bridge)
         self.assertIn("if (startedByXaiver && installed == true)", bridge)
         self.assertIn("if (!native.Known) return false;", bridge)
-        self.assertIn("if (!native.External && !Plugin.TrySetBossModNativeMovement(false)) return false;", bridge)
+        self.assertIn("if (!native.External && !Plugin.TrySetBossModNativeMovement(false, providerId)) return false;", bridge)
         self.assertIn('if (Read("MovementMode") != "PositionalOnly" || !EffectivePositionalOnly())', bridge)

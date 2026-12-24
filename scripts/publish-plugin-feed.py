@@ -146,8 +146,8 @@ def verify_package(archive, *, icon=None, license_path=None, notices_path=None, 
     if (not isinstance(manifest, dict) or manifest.get("InternalName") != "XaiverRotation"
         or type(manifest.get("DalamudApiLevel")) is not int or manifest["DalamudApiLevel"] != 15):
         raise ValueError("Only XaiverRotation API 15 packages belong on this feed")
-    if manifest.get("Name") != "XaiverRotation":
-        raise ValueError("The XaiverRotation plugin display name must match its internal name")
+    if manifest.get("Name") != "Xaiver Rotation":
+        raise ValueError("The Xaiver Rotation plugin display name must use its brand spelling")
 
     if manifest.get("Author") != "Xaiver":
         raise ValueError("The plugin author must match the Xaiver project identity")

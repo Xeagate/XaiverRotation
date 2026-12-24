@@ -12,19 +12,19 @@ using XaiverRotation.Engine;
 namespace Xaiver.Dalamud;
 
 /// <summary>Offers one temporary positional preference; BossModReborn owns all actual movement.</summary>
-internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : IDisposable
+internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, string providerId) : IDisposable
 {
     private const string SelfFollowRequired = "請將 BossMod 跟隨對象設為自己，並停用跟隨者焦點";
     private readonly IDalamudPluginInterface plugin = pi;
-    private readonly XaiverVnavPositionalFallback fallback = new(pi);
+    private readonly XaiverVnavPositionalFallback fallback = new(pi, providerId);
     private readonly ICallGateSubscriber<List<string>, bool, List<string>> configuration =
-        pi.GetIpcSubscriber<List<string>, bool, List<string>>("BossMod.Configuration");
+        pi.GetIpcSubscriber<List<string>, bool, List<string>>(XaiverBossModRoute.Name(providerId, "BossMod.Configuration"));
     private readonly ICallGateSubscriber<List<string>, List<string>> transient =
-        pi.GetIpcSubscriber<List<string>, List<string>>("BossMod.Configuration.SetTransient");
-    private readonly ICallGateSubscriber<string> aiPreset = pi.GetIpcSubscriber<string>("BossMod.AI.GetPreset");
-    private readonly ICallGateSubscriber<string, object> setPreset = pi.GetIpcSubscriber<string, object>("BossMod.AI.SetPreset");
+        pi.GetIpcSubscriber<List<string>, List<string>>(XaiverBossModRoute.Name(providerId, "BossMod.Configuration.SetTransient"));
+    private readonly ICallGateSubscriber<string> aiPreset = pi.GetIpcSubscriber<string>(XaiverBossModRoute.Name(providerId, "BossMod.AI.GetPreset"));
+    private readonly ICallGateSubscriber<string, object> setPreset = pi.GetIpcSubscriber<string, object>(XaiverBossModRoute.Name(providerId, "BossMod.AI.SetPreset"));
     private readonly ICallGateSubscriber<string, string?> presetLookup =
-        pi.GetIpcSubscriber<string, string?>("BossMod.Presets.Get");
+        pi.GetIpcSubscriber<string, string?>(XaiverBossModRoute.Name(providerId, "BossMod.Presets.Get"));
     private static readonly HashSet<string> EditablePanelFields = new(StringComparer.Ordinal)
     {
         "MovementMode", "FollowSlot", "DesiredPositional", "ForbidMovement",
@@ -50,6 +50,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal bool TryWriteDisplayOption(string field, bool state)
     {
+        if (!CanIssue) { CanHandleMovement = false; return false; }
         if (StockProvider || ReadDisplayOption(field) is null) return false;
         try
         {
@@ -59,14 +60,14 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         catch { return false; }
     }
 
-    private readonly ICallGateSubscriber<string> effectiveMode = pi.GetIpcSubscriber<string>("BossMod.AI.GetMovementMode");
-    private readonly ICallGateSubscriber<bool> modeOverridden = pi.GetIpcSubscriber<bool>("BossMod.AI.IsMovementModeOverridden");
+    private readonly ICallGateSubscriber<string> effectiveMode = pi.GetIpcSubscriber<string>(XaiverBossModRoute.Name(providerId, "BossMod.AI.GetMovementMode"));
+    private readonly ICallGateSubscriber<bool> modeOverridden = pi.GetIpcSubscriber<bool>(XaiverBossModRoute.Name(providerId, "BossMod.AI.IsMovementModeOverridden"));
     private bool modernModeObserved;
 
-    private readonly ICallGateSubscriber<string, string?> stockGet = pi.GetIpcSubscriber<string, string?>("BossMod.Config.Get");
-    private readonly ICallGateSubscriber<string, string, string, bool> stockSet = pi.GetIpcSubscriber<string, string, string, bool>("BossMod.Config.SetTemporary");
-    private readonly ICallGateSubscriber<string, int> stockClear = pi.GetIpcSubscriber<string, int>("BossMod.Config.ClearTemporary");
-    private readonly ICallGateSubscriber<int> stockRecommendation = pi.GetIpcSubscriber<int>("BossMod.Hints.RecommendedPositional");
+    private readonly ICallGateSubscriber<string, string?> stockGet = pi.GetIpcSubscriber<string, string?>(XaiverBossModRoute.Name(providerId, "BossMod.Config.Get"));
+    private readonly ICallGateSubscriber<string, string, string, bool> stockSet = pi.GetIpcSubscriber<string, string, string, bool>(XaiverBossModRoute.Name(providerId, "BossMod.Config.SetTemporary"));
+    private readonly ICallGateSubscriber<string, int> stockClear = pi.GetIpcSubscriber<string, int>(XaiverBossModRoute.Name(providerId, "BossMod.Config.ClearTemporary"));
+    private readonly ICallGateSubscriber<int> stockRecommendation = pi.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.RecommendedPositional"));
     private readonly XaiverStockBmrPosition stockPosition = new();
     private bool stockObserved, enhancedObserved;
     private ulong rejectedStockTarget;
@@ -90,7 +91,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 stockObserved = true;
             // If a modern enhanced provider loses its markers transiently, do not issue
             // legacy commands or downgrade to stock ownership until an actual unload.
-            return stockObserved && !enhancedNow;
+            return providerId == XaiverBossModRoute.Original && stockObserved && !enhancedNow;
         }
     }
 
@@ -153,7 +154,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 // An existing native navigation destination could belong to another subsystem.
                 if (navigation.InvokeFunc() || destination.InvokeFunc() is not null) return;
                 if (!stockPosition.Acquire(goal, target, now, () => StockRead("DesiredPositional"),
-                    (owner, value) => stockSet.InvokeFunc(owner, "ai.DesiredPositional", value), owner => stockClear.InvokeFunc(owner)))
+                    (owner, value) => CanIssue && stockSet.InvokeFunc(owner, "ai.DesiredPositional", value), owner => stockClear.InvokeFunc(owner)))
                 {
                     rejectedStockTarget = target; rejectedStockGoal = goal;
                     return;
@@ -198,15 +199,15 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         }
     }
 
-    private readonly ICallGateSubscriber<bool> navigation = pi.GetIpcSubscriber<bool>("BossMod.AI.IsNavigating");
+    private readonly ICallGateSubscriber<bool> navigation = pi.GetIpcSubscriber<bool>(XaiverBossModRoute.Name(providerId, "BossMod.AI.IsNavigating"));
     private readonly ICallGateSubscriber<Vector3, bool> isSafe =
-        pi.GetIpcSubscriber<Vector3, bool>("BossMod.Hints.IsPositionSafe");
+        pi.GetIpcSubscriber<Vector3, bool>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.IsPositionSafe"));
     private readonly ICallGateSubscriber<float> raidwide =
-        pi.GetIpcSubscriber<float>("BossMod.Hints.NextRaidwideDamageIn");
+        pi.GetIpcSubscriber<float>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.NextRaidwideDamageIn"));
     private readonly ICallGateSubscriber<float> tankbuster =
-        pi.GetIpcSubscriber<float>("BossMod.Hints.NextTankbusterDamageIn");
+        pi.GetIpcSubscriber<float>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.NextTankbusterDamageIn"));
     private readonly ICallGateSubscriber<Vector3?> destination =
-        pi.GetIpcSubscriber<Vector3?>("BossMod.AI.NaviTargetPos");
+        pi.GetIpcSubscriber<Vector3?>(XaiverBossModRoute.Name(providerId, "BossMod.AI.NaviTargetPos"));
     private string? owned;
     private ulong ownedTarget;
     private long goalAt, cycle, waitAt;
@@ -232,10 +233,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (!Installed) return false;
             try
             {
-                fullVersion ??= plugin.GetIpcSubscriber<int>("BossMod.AI.ExternalMovement.Version");
-                fullStart ??= plugin.GetIpcSubscriber<Guid, bool>("BossMod.AI.ExternalMovement.TryStart");
-                fullRefresh ??= plugin.GetIpcSubscriber<Guid, bool>("BossMod.AI.ExternalMovement.Refresh");
-                fullStop ??= plugin.GetIpcSubscriber<Guid, int>("BossMod.AI.ExternalMovement.Stop");
+                fullVersion ??= plugin.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.AI.ExternalMovement.Version"));
+                fullStart ??= plugin.GetIpcSubscriber<Guid, bool>(XaiverBossModRoute.Name(providerId, "BossMod.AI.ExternalMovement.TryStart"));
+                fullRefresh ??= plugin.GetIpcSubscriber<Guid, bool>(XaiverBossModRoute.Name(providerId, "BossMod.AI.ExternalMovement.Refresh"));
+                fullStop ??= plugin.GetIpcSubscriber<Guid, int>(XaiverBossModRoute.Name(providerId, "BossMod.AI.ExternalMovement.Stop"));
                 return fullVersion.HasFunction && fullStart.HasFunction && fullRefresh.HasFunction &&
                     fullStop.HasFunction && fullVersion.InvokeFunc() == 1;
             }
@@ -245,6 +246,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal bool UpdateFullMovement(uint job, bool allowed, long now)
     {
+        if (!CanIssue) { CanHandleMovement = false; return false; }
         CanHandleMovement = false; // Full never writes or waits on XR positional goals.
         if (!ReleaseStock()) return false;
         if (StockProvider) { Status = "原版 BMR｜不支援 Xaiver 完整移動租約"; return false; }
@@ -352,14 +354,14 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // Unlike a cached absence, the next provider query samples the list again.
     private bool? ReadInstalled()
     {
-        try { return plugin.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "BossModReborn"); }
-        catch { return null; }
+        return XaiverBossModRoute.Loaded(plugin, providerId);
     }
 
     internal bool Installed => ReadInstalled() == true;
+    private bool CanIssue => XaiverBossModRoute.Resolve(plugin) == providerId;
 
     private readonly ICallGateSubscriber<ulong, uint, ulong, int> externalActionBlock =
-        pi.GetIpcSubscriber<ulong, uint, ulong, int>("BossMod.Hints.GetExternalActionBlockReason");
+        pi.GetIpcSubscriber<ulong, uint, ulong, int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.GetExternalActionBlockReason"));
 
     internal int ReadExternalActionBlock(ulong actor, uint adjustedAction, ulong target)
     {
@@ -384,11 +386,11 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (!Installed) return null;
         try
         {
-            proactiveActiveModule ??= plugin.GetIpcSubscriber<bool>("BossMod.HasActiveModule");
+            proactiveActiveModule ??= plugin.GetIpcSubscriber<bool>(XaiverBossModRoute.Name(providerId, "BossMod.HasActiveModule"));
             if (Read(proactiveActiveModule) != true) return null;
-            proactiveTimelineRaidwide ??= plugin.GetIpcSubscriber<float>("BossMod.Timeline.NextRaidwideIn");
-            proactiveGeneralDamage ??= plugin.GetIpcSubscriber<float>("BossMod.Hints.NextDamageIn");
-            proactiveDamageType ??= plugin.GetIpcSubscriber<int>("BossMod.Hints.NextDamageType");
+            proactiveTimelineRaidwide ??= plugin.GetIpcSubscriber<float>(XaiverBossModRoute.Name(providerId, "BossMod.Timeline.NextRaidwideIn"));
+            proactiveGeneralDamage ??= plugin.GetIpcSubscriber<float>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.NextDamageIn"));
+            proactiveDamageType ??= plugin.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.NextDamageType"));
             var timeline = Read(proactiveTimelineRaidwide);
             var typed = Read(raidwide);
             var before = Read(proactiveDamageType);
@@ -408,9 +410,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         }
     }
 
-    internal readonly record struct EncounterHints(float? Raidwide, float? Tankbuster, bool? CurrentPositionSafe);
-
-    internal EncounterHints ReadEncounterHints(Vector3? position)
+    internal XaiverBossModPositionBridge.EncounterHints ReadEncounterHints(Vector3? position)
     {
         if (!Installed) return default;
         return new(ReadTimer(raidwide), ReadTimer(tankbuster), ReadSafety(position));
@@ -459,6 +459,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // separate transient channel and never changes these settings on its own.
     internal bool TryWritePanelField(string field, string value)
     {
+        if (!CanIssue) { CanHandleMovement = false; return false; }
         if (StockProvider || !Installed || !configuration.HasFunction || !EditablePanelFields.Contains(field)) return false;
         try
         {
@@ -474,6 +475,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal bool TrySetPanelPreset(string name)
     {
+        if (!CanIssue) { CanHandleMovement = false; return false; }
         if (StockProvider || !Installed || !setPreset.HasAction || !aiPreset.HasFunction) return false;
         try
         {
@@ -489,7 +491,9 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // BossMod's public command starts its own pathfinder. Never inject movement directly.
     internal bool EnsureAutoMovement(long now)
     {
+        if (!CanIssue) { CanHandleMovement = false; return false; }
         if (StockProvider) { CanHandleMovement = false; return false; }
+        if (providerId == XaiverBossModRoute.Fork && !FullMovementAvailable) return false;
         if (!ReleaseStock()) return false;
         if (manualMovementHold) return false;
         if (fullClaim != Guid.Empty && !StopFullMovement()) return false;
@@ -534,7 +538,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
                 blocked = "無法確認僅移動、不施放技能；未啟用自動移動";
             else if (!TryGiveXaiverPriority())
                 blocked = "無法暫停其他插件的身位來源";
-            else if (!preexistingNavigation && !Plugin.TrySetBossModNativeMovement(true))
+            else if (!preexistingNavigation && !Plugin.TrySetBossModNativeMovement(true, providerId))
                 blocked = "BossMod 未接受啟用自動移動的指令";
             else
             {
@@ -664,7 +668,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             if (!native.Known) return false;
             // An external override may own the current route. Its mode must not
             // be disabled using our older, untyped startup receipt.
-            if (!native.External && !Plugin.TrySetBossModNativeMovement(false)) return false;
+            if (!native.External && !Plugin.TrySetBossModNativeMovement(false, providerId)) return false;
         }
         startedByXaiver = movementPrepared = false;
         if (released) RestoreStartupFields();
@@ -688,6 +692,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal bool StartFromPanel(long now)
     {
+        if (!CanIssue) { CanHandleMovement = false; return false; }
+        if (providerId == XaiverBossModRoute.Fork && !FullMovementAvailable) return false;
         if (StockProvider)
         {
             manualMovementHold = false;
@@ -716,7 +722,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
             {
                 return true;
             }
-            else if (Plugin.TrySetBossModNativeMovement(true))
+            else if (Plugin.TrySetBossModNativeMovement(true, providerId))
             {
                 startedByXaiver = true;
                 nextPoll = nextIdlePoll = 0;
@@ -776,7 +782,10 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal void Offer(string? goal, ulong target, Vector3 actorPosition, long now, string idle = "等待戰鬥與需要走位的技能")
     {
+        if (!CanIssue) { CanHandleMovement = false; return; }
         if (StockProvider) { OfferStock(goal, target, actorPosition, now); return; }
+        if (providerId == XaiverBossModRoute.Fork && !FullMovementAvailable)
+        { Release(); CanHandleMovement = false; return; }
         if (!ReleaseStock()) { CanHandleMovement = false; return; }
         if (goal is null)
         {
@@ -975,6 +984,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     private bool Set(string value)
     {
+        if (value != XaiverBossModPositionalPolicy.Neutral && !CanIssue) return false;
         var messages = transient.InvokeFunc(["AIConfig", "DesiredPositional", value]);
         return messages is { Count: 0 };
     }
@@ -1073,11 +1083,202 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         nextPoll = nextActivationPoll = 0;
     }
 
-    public void Dispose()
+    internal string ProviderId => providerId;
+    internal bool TryReleaseForSwitch()
     {
-        if (StockProvider) { ReleaseStock(); return; }
-        ReleaseStock();
-        StopFullMovement();
-        StopOwnedMovement();
+        fallback.Clear();
+        CanHandleMovement = false;
+        if (StockProvider) return ReleaseStock();
+        return ReleaseStock() & StopFullMovement() & StopOwnedMovement();
+    }
+
+    public void Dispose() => TryReleaseForSwitch();
+}
+
+
+/// <summary>One exact loaded provider; identity must be proved for the namespaced fork.</summary>
+internal static class XaiverBossModRoute
+{
+    internal const string Original = "BossModReborn";
+    internal const string Fork = "XaiverBossModReborn";
+    internal static string Name(string id, string old) => id switch
+    {
+        Original when old.StartsWith("BossMod.", StringComparison.Ordinal) => old,
+        Fork when old.StartsWith("BossMod.", StringComparison.Ordinal) => Fork + old["BossMod".Length..],
+        _ => throw new ArgumentOutOfRangeException(nameof(id)),
+    };
+    internal static string Command(string id, bool ai) => id switch
+    {
+        Original => ai ? "/bmrai" : "/bmr",
+        Fork => ai ? "/xbmrai" : "/xbmr",
+        _ => throw new ArgumentOutOfRangeException(nameof(id)),
+    };
+
+    internal static bool? Loaded(IDalamudPluginInterface pi, string id)
+    {
+        try
+        {
+            var count = pi.InstalledPlugins.Count(p => p.IsLoaded && p.InternalName == id);
+            if (count == 0) return false;
+            if (count != 1) return null;
+            if (id == Original) return true;
+            if (id != Fork) return null;
+            var identity = pi.GetIpcSubscriber<string>(Fork + ".Provider.Identity");
+            return identity.HasFunction && identity.InvokeFunc() == Fork ? true : null;
+        }
+        catch { return null; }
+    }
+
+    internal static bool AbsentConfirmed(IDalamudPluginInterface pi)
+    {
+        try { return !pi.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName is Original or Fork); }
+        catch { return false; }
+    }
+    internal static string? Resolve(IDalamudPluginInterface pi)
+    {
+        try
+        {
+            var candidates = pi.InstalledPlugins.Where(p => p.IsLoaded && p.InternalName is Original or Fork)
+                .Select(p => p.InternalName).ToArray();
+            if (candidates.Length != 1 || Loaded(pi, candidates[0]) != true) return null;
+            var confirmed = pi.InstalledPlugins.Where(p => p.IsLoaded && p.InternalName is Original or Fork)
+                .Select(p => p.InternalName).ToArray();
+            return confirmed.Length == 1 && confirmed[0] == candidates[0] ? candidates[0] : null;
+        }
+        catch { return null; }
+    }
+}
+
+/// <summary>Switch provider only after cleanup of the exact previous namespace. Never carry a claim across IDs.</summary>
+internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : IDisposable
+{
+    private XaiverBossModProviderSession? session;
+    private string? lastProvider;
+    private bool requireRearm, manualHold, forkIdentityInterrupted;
+    internal readonly record struct EncounterHints(float? Raidwide, float? Tankbuster, bool? CurrentPositionSafe);
+
+    private XaiverBossModProviderSession? Current()
+    {
+        var selected = XaiverBossModRoute.Resolve(pi);
+        if (session is not null && (selected != session.ProviderId || forkIdentityInterrupted))
+        {
+            // Unknown/overlap cannot authorize new commands. Clean only an exact known existing
+            // provider (or confirm it has unloaded). Retain receipts on an identity/IPC gap.
+            var previous = session.ProviderId;
+            var loaded = XaiverBossModRoute.Loaded(pi, previous);
+            if (loaded is null)
+            {
+                if (previous == XaiverBossModRoute.Fork) { forkIdentityInterrupted = true; requireRearm = true; }
+                return null;
+            }
+            if (!session.TryReleaseForSwitch()) return null;
+            session = null;
+            forkIdentityInterrupted = false;
+            if (loaded == true || selected is not null && selected != previous) requireRearm = true;
+        }
+        if (selected is null) return null;
+        if (session is null)
+        {
+            if (lastProvider is not null && lastProvider != selected) requireRearm = true;
+            try
+            {
+                session = new(pi, selected);
+                lastProvider = selected;
+            }
+            catch { return null; }
+        }
+        return session;
+    }
+
+    internal string? ProviderId => Current()?.ProviderId;
+    internal bool Installed => Current() is not null;
+    internal bool ProviderAbsentConfirmed => XaiverBossModRoute.AbsentConfirmed(pi);
+    internal bool StockProvider => Current()?.StockProvider == true;
+    internal bool FullMovementAvailable => Current()?.FullMovementAvailable == true;
+    internal bool CanHandleMovement => !requireRearm && !manualHold && Current()?.CanHandleMovement == true && !requireRearm;
+    internal string Status => Current() is not { } s ? "BMR 未載入、識別未驗證或兩套同時載入；不接管" :
+        requireRearm ? "BMR 來源已切換，請重新選擇 AI 身位" : s.Status;
+    internal bool? ReadDisplayOption(string field)
+    {
+        if (Current() is not { } s) return null;
+        var result = s.ReadDisplayOption(field);
+        return XaiverBossModRoute.Resolve(pi) == s.ProviderId ? result : null;
+    }
+    internal bool TryWriteDisplayOption(string field, bool value) => Current()?.TryWriteDisplayOption(field, value) == true;
+    internal bool TryWritePanelField(string field, string value) => Current()?.TryWritePanelField(field, value) == true;
+    internal bool TrySetPanelPreset(string name) => Current()?.TrySetPanelPreset(name) == true;
+    internal int ReadExternalActionBlock(ulong actor, uint action, ulong target)
+    {
+        if (Current() is not { } s) return 0;
+        var result = s.ReadExternalActionBlock(actor, action, target);
+        return XaiverBossModRoute.Resolve(pi) == s.ProviderId ? result : 0;
+    }
+    internal float? ReadProactiveRaidwide()
+    {
+        if (Current() is not { } s) return null;
+        var result = s.ReadProactiveRaidwide();
+        return XaiverBossModRoute.Resolve(pi) == s.ProviderId ? result : null;
+    }
+    internal EncounterHints ReadEncounterHints(Vector3? position)
+    {
+        if (Current() is not { } s) return default;
+        var result = s.ReadEncounterHints(position);
+        return XaiverBossModRoute.Resolve(pi) == s.ProviderId ? result : default;
+    }
+    internal bool ReadPanel(string[] keys, Dictionary<string, string> values, out string? preset, out Vector3? goal)
+    {
+        if (Current() is { } s && s.ReadPanel(keys, values, out preset, out goal) &&
+            XaiverBossModRoute.Resolve(pi) == s.ProviderId) return true;
+        values.Clear(); preset = null; goal = null; return false;
+    }
+    internal bool EnsureAutoMovement(long now) => Current() is { } s && !requireRearm && !manualHold && s.EnsureAutoMovement(now);
+    internal bool UpdateFullMovement(uint job, bool allowed, long now) => Current() is { } s && !requireRearm && !manualHold && s.UpdateFullMovement(job, allowed, now);
+    internal bool StopFullMovement() { var s = Current(); return s?.StopFullMovement() ?? session is null; }
+    internal bool StopFullFromPanel() { manualHold = true; return Current()?.StopFullFromPanel() ?? session is null; }
+    internal void OnManualMovementStopped() { manualHold = true; Current()?.OnManualMovementStopped(); }
+    internal void AllowExplicitRestart()
+    {
+        if (Current() is not { } s) return;
+        requireRearm = manualHold = false;
+        s.AllowExplicitRestart();
+    }
+    internal bool StartFromPanel(long now)
+    {
+        if (Current() is not { } s) return false;
+        requireRearm = manualHold = false;
+        return s.StartFromPanel(now);
+    }
+    internal void Offer(string? goal, ulong target, Vector3 actorPosition, long now, string idle = "等待戰鬥與需要走位的技能")
+    {
+        if (Current() is not { } s || requireRearm || manualHold) return;
+        s.Offer(goal, target, actorPosition, now, idle);
+    }
+    internal bool WaitForAction(ulong target, XaiverPositionalNeed needed, bool unresolved, long previousGcdAt, long now) =>
+        Current() is { } s && !requireRearm && !manualHold && s.WaitForAction(target, needed, unresolved, previousGcdAt, now);
+    internal XaiverPositionalNeed ActiveDirection(ulong target) => Current() is { } s && !requireRearm && !manualHold ? s.ActiveDirection(target) : XaiverPositionalNeed.None;
+    internal void Disable() => Current()?.Disable();
+    public void Dispose() { session?.TryReleaseForSwitch(); session = null; }
+}
+
+/// <summary>Read-only IPC wrapper. A caller may pin a provider across multi-field sampling.</summary>
+internal sealed class XaiverBossModReadGate<T>(IDalamudPluginInterface pi, string name, Func<string?> provider)
+{
+    private ICallGateSubscriber<T>? original, fork;
+    private ICallGateSubscriber<T>? Gate(string? id)
+    {
+        if (id is null || XaiverBossModRoute.Resolve(pi) != id) return null;
+        return id == XaiverBossModRoute.Fork
+            ? fork ??= pi.GetIpcSubscriber<T>(XaiverBossModRoute.Name(id, name))
+            : original ??= pi.GetIpcSubscriber<T>(name);
+    }
+    internal bool HasFunction { get { try { return Gate(provider())?.HasFunction == true; } catch { return false; } } }
+    internal T InvokeFunc()
+    {
+        var id = provider();
+        var gate = Gate(id);
+        if (gate?.HasFunction != true) throw new InvalidOperationException("BMR provider unavailable");
+        var value = gate.InvokeFunc();
+        if (XaiverBossModRoute.Resolve(pi) != id) throw new InvalidOperationException("BMR provider changed");
+        return value;
     }
 }

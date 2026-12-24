@@ -29,7 +29,7 @@ class LocalActionIdentity(unittest.TestCase):
     def test_feed_keeps_the_same_plugin_identity(self):
         project = (ROOT / "src/DalamudPlugin/XaiverRotation.Dalamud.csproj").read_text()
         self.assertIn("<AssemblyName>XaiverRotation</AssemblyName>", project)
-        self.assertIn("<Name>XaiverRotation</Name>", project)
+        self.assertIn("<Name>Xaiver Rotation</Name>", project)
 
     def test_known_transformations_and_dance_rows_are_present(self):
         pins = (ROOT / "src/RotationEngine/PvE/XaiverPveActionIdentity.cs").read_text()

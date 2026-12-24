@@ -16,13 +16,14 @@ class BmrFunctionWindowsTests(unittest.TestCase):
 
     def test_native_routes_are_ui_only_and_explicit(self):
         dispatch = SRC.split("private void DrawNativeWindowButton", 1)[1].split("private void DrawNativeDisplay", 1)[0]
-        self.assertEqual(re.findall(r'NativeWindow\.\w+ => \("([^"]+)", "([^"]+)"\)', dispatch), [
-            ("/bmr", "/bmr"),
-            ("/bmr", "/bmr ar ui"),
-            ("/bmrai", "/bmrai ui"),
-            ("/bmr", "/bmr r"),
-        ])
-        self.assertIn("installed && Plugin.CommandManager.Commands.ContainsKey(route.Item1)", dispatch)
+        for line in ('NativeWindow.Settings => (main, main)', 'NativeWindow.Rotation => (main, main + " ar ui")',
+                     'NativeWindow.Ai => (ai, ai + " ui")', 'NativeWindow.Replay => (main, main + " r")'):
+            self.assertIn(line, dispatch)
+        self.assertEqual(dispatch.count("NativeWindow."), 4)
+        self.assertIn("XaiverBossModRoute.Command(provider, false)", dispatch)
+        self.assertIn("XaiverBossModRoute.Command(provider, true)", dispatch)
+        self.assertIn("installed && provider is not null && Plugin.CommandManager.Commands.ContainsKey(route.Item1)", dispatch)
+        self.assertIn("bossMod.ProviderId == provider", dispatch)
         self.assertIn("if (!ImGui.Button(label) || !available) return;", dispatch)
         self.assertIn("ProcessCommand(route.Item2)", dispatch)
         self.assertNotIn("SendBossModAiCommand", dispatch)
