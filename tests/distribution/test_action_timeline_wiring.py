@@ -52,7 +52,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         project = (PLUGIN / "XaiverRotation.Dalamud.csproj").read_text(encoding="utf-8")
         plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
         self.assertIn('editor.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None)', timeline)
-        self.assertIn('editor.BeginReadableEditorTab("進階診斷", ImGuiTabItemFlags.None)', timeline)
+        self.assertIn('editor.BeginReadableEditorTab("診斷", ImGuiTabItemFlags.None)', timeline)
         overview = timeline.split("private void DrawPlan()", 1)[1].split("private void DrawEditing()", 1)[0]
         editing = timeline.split("private void DrawEditing()", 1)[1].split("private void DrawDiagnostics()", 1)[0]
         self.assertIn("DrawRecentPlans();", editing)
@@ -69,7 +69,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         editing_tab = timeline.index('editor.BeginReadableEditorTab("時間軸編輯", ImGuiTabItemFlags.None)')
         editor_tab = timeline.index('editor.BeginReadableEditorTab("Xaiver 時間軸編輯器"')
         self.assertLess(editing_tab, editor_tab)
-        self.assertLess(timeline.index('editor.BeginReadableEditorTab("進階診斷"'), editor_tab)
+        self.assertLess(timeline.index('editor.BeginReadableEditorTab("診斷"'), editor_tab)
         self.assertIn("ImGuiTabItemFlags.Trailing | ImGuiTabItemFlags.NoReorder", timeline[editing_tab:editor_tab])
         self.assertIn(': base("Xaiver時間軸###XaiverCombatTimeline")', timeline)
         self.assertNotIn("XaiverPtlEditor.Open", timeline)

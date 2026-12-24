@@ -193,6 +193,18 @@ internal sealed class CasterAutoRotation : IRotation
             return;
         }
         var enemy = target.GameObjectId;
+        var blackFlareBridge = false;
+        if (job == 25 && !area && !downtime && actor.Level >= 100)
+        {
+            var gauge = Plugin.JobGauges.Get<BLMGauge>();
+            blackFlareBridge = gauge.InAstralFire && XaiverCasterLivePolicy.CanBridgeBlackFlareStar(
+                (int)actor.CurrentMp, gauge.UmbralHearts, gauge.AstralSoulStacks);
+        }
+        // Match the existing single-target low-MP Flare Star branch. Keep
+        // every other Flare and every other action under the normal AoE guard.
+        using var singleFlareAoe = blackFlareBridge
+            ? XaiverOffensiveAoeGuard.Begin(actor, target, blackMageFlareBridge: true)
+            : (XaiverOffensiveAoeGuard.Scope?)null;
         var singleRoot = job == 27 ? XaiverCasterLivePolicy.SummonerSingleRoot(actor.Level) : null;
         var referenceName = job == 35 ? XaiverCasterLivePolicy.RedJoltRoot(actor.Level) : singleRoot;
         var gcdReference = referenceName is not null && rows.TryGetValue(referenceName, out var learnedGcd)

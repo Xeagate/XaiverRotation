@@ -52,6 +52,45 @@ internal static class XaiverOffensiveAoeTests
             Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, null, enemies.AsSpan(0, 2),
                 gunbreakerRotation: true), "Bow Shock is the only skill with the Gunbreaker exception.");
 
+        // Salted Earth is its own damage cooldown, not an AoE alternative to a single-target spell.
+        for (var count = 0; count <= 3; count++)
+        {
+            Expect(XaiverOffensiveAoePolicy.Allows(3639, Vector2.Zero, null, enemies.AsSpan(0,count)) == (count == 3),
+                "Salted Earth outside a scoped DRK rotation retains the normal guard");
+            Expect(XaiverOffensiveAoePolicy.Allows(3639, Vector2.Zero, null, enemies.AsSpan(0,count),
+                darkKnightRotation: true) == (count > 0), "DRK Salted Earth permits an engaged single target");
+        }
+        Expect(XaiverOffensiveAoePolicy.Allows(3639, Vector2.Zero, null, [new(1,new(7,0),2)], darkKnightRotation:true),
+            "Salted Earth reaches a boss hitbox");
+        Expect(!XaiverOffensiveAoePolicy.Allows(3639, Vector2.Zero, null, [new(1,new(7.01f,0),2)], darkKnightRotation:true),
+            "Salted Earth must be inside actual radius");
+        Expect(!XaiverOffensiveAoePolicy.Allows(3639, Vector2.Zero, null, [new(0,new(1,0))], darkKnightRotation:true),
+            "No unverified target");
+        foreach (uint row in new uint[] {3621,16468,16466,16469,7391,36931,3641,25756})
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero,aim,enemies.AsSpan(0,2),darkKnightRotation:true),
+                "Only Salted Earth gets the exemption; unrelated alternate or unknown-center actions retain guard.");
+
+        for (var count = 0; count <= 3; count++)
+        {
+            Expect(XaiverOffensiveAoePolicy.Allows(2890, Vector2.Zero, aim,enemies.AsSpan(0,count),
+                machinistRotation:true)==(count>0), "Ricochet is a separate charge pool");
+            Expect(XaiverOffensiveAoePolicy.Allows(7444, Vector2.Zero, null,enemies.AsSpan(0,count),
+                astrologianRotation:true)==(count>0), "Lord is the independently drawn damage card");
+            Expect(XaiverOffensiveAoePolicy.Allows(162, Vector2.Zero, aim,enemies.AsSpan(0,count),
+                blackMageFlareBridge:true)==(count>0), "Confirmed low-MP Flare Star bridge allows single enemy");
+        }
+        foreach(var row in new uint[]{2890,7444,162})
+            Expect(!XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero,aim,enemies.AsSpan(0,2)),
+                "Unscoped timeline/default continues using three targets");
+        Expect(!XaiverOffensiveAoePolicy.Allows(2890, Vector2.Zero, null,enemies,machinistRotation:true),
+            "Ricochet still requires a target anchor");
+        Expect(!XaiverOffensiveAoePolicy.Allows(7444, Vector2.Zero, null,[new(1,new(21.01f,0),1)],astrologianRotation:true),
+            "Lord still needs an enemy in radius");
+        Expect(!XaiverOffensiveAoePolicy.Allows(16499, Vector2.Zero,aim,enemies.AsSpan(0,2),machinistRotation:true) &&
+            !XaiverOffensiveAoePolicy.Allows(3615, Vector2.Zero,aim,enemies.AsSpan(0,2),astrologianRotation:true) &&
+            !XaiverOffensiveAoePolicy.Allows(147, Vector2.Zero,aim,enemies.AsSpan(0,2),blackMageFlareBridge:true),
+            "No blanket exemption for any of the three jobs.");
+
         XaiverAoeEnemy[] duplicates = [enemies[0], enemies[1], enemies[0]];
         Expect(!XaiverOffensiveAoePolicy.Allows(41, Vector2.Zero, aim, duplicates), "distinct IDs");
         XaiverAoeEnemy[] outsideLine = [enemies[0], enemies[1], new(4, new(3, 2.01f))];

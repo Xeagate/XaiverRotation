@@ -41,6 +41,24 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertEqual(OVERLAY.count('Add("單體／群體", DrawArea);'), 1)
         self.assertIn('area ? "群體" : "單體"', OVERLAY)
 
+    def test_dark_knight_overlay_shows_strategies_without_removing_skill_settings(self):
+        branch = job_controls("DarkKnight")
+        self.assertIn('Add("預留3000MP", DrawDarkKnightReserve);', branch)
+        skills = OVERLAY.split("void AddSkills(string label", 1)[1].split("private void DrawGunbreakerStop", 1)[0]
+        self.assertIn("SkillRows: ids", skills)  # Existing timeline keys are still registered.
+        self.assertIn("if (row != DarkKnight || !floatingOverlay)", skills)
+        self.assertIn("Add(label, () => DrawSkills(label, description, ids));", skills)
+        self.assertIn("if (row != DarkKnight || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection", OVERLAY)
+        configs = (PLUGIN / "Configuration.cs").read_text(encoding="utf-8")
+        self.assertIn("public bool DarkKnightReserveMp { get; set; } = true;", configs)
+        reserve = OVERLAY.split("private void DrawDarkKnightReserve()", 1)[1].split("private void DrawTankDefense()", 1)[0]
+        self.assertIn("configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true", reserve)
+        self.assertIn("ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense)", reserve)
+        self.assertIn("!pvp && !autoDefense", reserve)
+        self.assertIn("lockedOn: autoDefense && !pvp", reserve)
+        self.assertIn("configuration.DarkKnightReserveMp = !configuration.DarkKnightReserveMp", reserve)
+        self.assertIn("configuration.Save()", reserve)
+
     def test_paladin_overlay_exact_three_column_order_and_per_tank_toggle(self):
         section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1].split("else if (row == Warrior)", 1)[0]
         labels = re.findall(r'Add(?:Option|Skills|Paladin)?\((?:[^,\n"]+, )?"([^"\n]+)"', section)

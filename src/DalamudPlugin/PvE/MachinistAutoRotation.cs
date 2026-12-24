@@ -238,6 +238,7 @@ internal sealed class MachinistAutoRotation : IRotation
     {
         if (!IsRunning)
             return;
+        using var damageChargeAoe = XaiverOffensiveAoeGuard.Begin(player, target, machinistRotation: true);
         if (target.GameObjectId != targetId)
         {
             targetId = target.GameObjectId;

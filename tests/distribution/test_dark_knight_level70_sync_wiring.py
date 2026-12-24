@@ -26,4 +26,6 @@ class DarkKnightLevel70Sync(unittest.TestCase):
         self.assertIn('var spendMp = area && flood.IsValid ? flood : edge.IsValid ? edge', self.drk)
         self.assertIn('TheBlackestNightAction = 7393', self.source)
         self.assertIn('ReadQuestUnlock(TheBlackestNightAction)', self.drk)
-        self.assertIn('MitigationReserve(actor.Level, defensiveQuest)', self.drk)
+        self.assertIn('MitigationReserve(actor.Level, defensiveQuest,', self.drk)
+        self.assertIn('reserveOptions?.DarkKnightReserveMp ?? true', self.drk)
+        self.assertIn('reserveOptions?.AutoTankDefenseJobs?.Contains(jobRow) == true', self.drk)

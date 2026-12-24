@@ -242,6 +242,8 @@ internal sealed class HealerAutoRotation : IRotation
         if (!Plugin.Condition[ConditionFlag.InCombat] ||
             !rows.TryGetValue(gcdStarter, out var row)) return;
         if (enemy is not { IsTargetable: true, CurrentHp: > 0, GameObjectId: not 0 }) enemy = null;
+        using var crownAoe = job == 33 ? XaiverOffensiveAoeGuard.Begin(actor, enemy, astrologianRotation: true)
+            : (XaiverOffensiveAoeGuard.Scope?)null;
 
         var now = Environment.TickCount64;
         var medicineEffect = XaiverMedicineEffects.For(job);

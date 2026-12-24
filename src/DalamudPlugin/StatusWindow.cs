@@ -133,17 +133,9 @@ internal sealed partial class StatusWindow : Window
                         if (MatchesPage(i)) { Navigate(i); break; }
                 }
                 ImGui.Separator();
-                // Keep the original order and IDs. Search deliberately includes
-                // every page, and navigation never hides the active page.
-                var advanced = configuration.WorkspaceAdvancedMode;
-                if (ImGui.Checkbox("顯示進階功能", ref advanced))
-                {
-                    configuration.WorkspaceAdvancedMode = advanced;
-                    configuration.Save();
-                }
+                // Restore the original full menu; search only filters labels.
                 foreach (var i in SidebarOrder)
-                    if (MatchesPage(i) && (advanced || !string.IsNullOrWhiteSpace(filter) || i == page ||
-                        i is OverviewPage or JobWorkspacePage or ActionsPage or ShortcutsPage or PluginOptionsPage))
+                    if (MatchesPage(i))
                         Nav(i, NavLabel(i));
                 if (!string.IsNullOrWhiteSpace(filter) && !SidebarOrder.Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");

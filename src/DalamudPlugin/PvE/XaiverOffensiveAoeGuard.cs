@@ -13,11 +13,14 @@ internal static class XaiverOffensiveAoeGuard
 {
     [ThreadStatic] private static Frame? current;
 
-    internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation = false, bool gunbreakerRotation = false)
+    internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation = false, bool gunbreakerRotation = false, bool darkKnightRotation = false,
+        bool machinistRotation = false, bool astrologianRotation = false, bool blackMageFlareBridge = false)
     {
         var previous = current;
         current = new Frame(actor, target, paladinRotation && actor.ClassJob.RowId == 19,
-            gunbreakerRotation && actor.ClassJob.RowId == 37);
+            gunbreakerRotation && actor.ClassJob.RowId == 37, darkKnightRotation && actor.ClassJob.RowId == 32,
+            machinistRotation && actor.ClassJob.RowId == 31, astrologianRotation && actor.ClassJob.RowId == 33,
+            blackMageFlareBridge && actor.ClassJob.RowId == 25);
         return new Scope(previous);
     }
 
@@ -44,7 +47,8 @@ internal static class XaiverOffensiveAoeGuard
         _ => 0,
     });
 
-    internal sealed class Frame(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation, bool gunbreakerRotation)
+    internal sealed class Frame(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation, bool gunbreakerRotation, bool darkKnightRotation,
+        bool machinistRotation, bool astrologianRotation, bool blackMageFlareBridge)
     {
         internal IBattleNpc? Target => target;
         private List<XaiverAoeEnemy>? enemies;
@@ -64,7 +68,8 @@ internal static class XaiverOffensiveAoeGuard
                             enemies.Add(new XaiverAoeEnemy(enemy.GameObjectId, ToPlane(enemy.Position), enemy.HitboxRadius));
             }
             return XaiverOffensiveAoePolicy.Allows(row, ToPlane(actor.Position),
-                aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(enemies), paladinRotation, gunbreakerRotation);
+                aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(enemies), paladinRotation, gunbreakerRotation, darkKnightRotation,
+                machinistRotation, astrologianRotation, blackMageFlareBridge);
         }
     }
 

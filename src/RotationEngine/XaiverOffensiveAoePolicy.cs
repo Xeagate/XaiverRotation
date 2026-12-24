@@ -12,6 +12,10 @@ public static class XaiverOffensiveAoePolicy
     public const int MinimumTargets = 3;
     private const uint CircleOfScorn = 23;
     private const uint BowShock = 16159;
+    private const uint SaltedEarth = 3639;
+    private const uint Ricochet = 2890;
+    private const uint LordOfCrowns = 7444;
+    private const uint Flare = 162;
 
     // PvE Action sheet geometry. Unknown centers (e.g. existing ground effects) fail closed.
     // Use centers with a conservative 90-degree cone; do not guess how native hitbox edges clip.
@@ -37,7 +41,7 @@ public static class XaiverOffensiveAoePolicy
         7391 => new(XaiverAoeShape.SelfCircle, 5), // Quietus
         36931 => new(XaiverAoeShape.SelfCircle, 5), // Impalement
         3641 => new(XaiverAoeShape.TargetCircle, 5), // Abyssal Drain (alternative to Carve and Spit)
-        3639 => new(XaiverAoeShape.SelfCircle, 5, 0), // Salted Earth
+        SaltedEarth => new(XaiverAoeShape.SelfCircle, 5, 0), // Salted Earth
         25756 => new(XaiverAoeShape.Unverified, 5, 0), // Salt and Darkness
         // GNB
         16141 => new(XaiverAoeShape.SelfCircle, 5, 0), // Demon Slice
@@ -188,7 +192,8 @@ public static class XaiverOffensiveAoePolicy
         level >= 26 && allows(7483) && (level < 35 || allows(7484));
 
     public static bool Allows(uint row, Vector2 actor, Vector2? aim, ReadOnlySpan<XaiverAoeEnemy> enemies,
-        bool paladinRotation = false, bool gunbreakerRotation = false)
+        bool paladinRotation = false, bool gunbreakerRotation = false, bool darkKnightRotation = false,
+        bool machinistRotation = false, bool astrologianRotation = false, bool blackMageFlareBridge = false)
     {
         var footprint = Footprint(row);
         if (footprint is null) return true;
@@ -196,14 +201,18 @@ public static class XaiverOffensiveAoePolicy
         // These independent damage weaves are also intended as single-target actions.
         // Dedicated AoE weapon skills, Fated Brand and timeline actions keep the normal rule.
         var bowWeave = gunbreakerRotation && row == BowShock;
-        var minimum = (paladinRotation && row == CircleOfScorn) || bowWeave ? 1 : MinimumTargets;
+        var saltWeave = darkKnightRotation && row == SaltedEarth;
+        var lordWeave = astrologianRotation && row == LordOfCrowns;
+        var independentTargeted = machinistRotation && row == Ricochet || blackMageFlareBridge && row == Flare;
+        var minimum = (paladinRotation && row == CircleOfScorn) || bowWeave || saltWeave || lordWeave || independentTargeted
+            ? 1 : MinimumTargets;
         Span<ulong> ids = stackalloc ulong[MinimumTargets];
         var found = 0;
         foreach (var enemy in enemies)
         {
             var shape = footprint.Value;
-            // Bow Shock is centered on the player and can hit the edge of a large boss.
-            if (bowWeave && float.IsFinite(enemy.HitboxRadius) && enemy.HitboxRadius is > 0 and <= 100)
+            // Both independent area weaves are centered on the player and can reach a large boss hitbox.
+            if ((bowWeave || saltWeave || lordWeave) && float.IsFinite(enemy.HitboxRadius) && enemy.HitboxRadius is > 0 and <= 100)
                 shape = shape with { Reach = shape.Reach + enemy.HitboxRadius };
             if (enemy.Id == 0 || ids[..found].Contains(enemy.Id) || !Hits(shape, actor, aim, enemy.Center))
                 continue;

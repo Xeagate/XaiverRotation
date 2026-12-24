@@ -215,6 +215,18 @@ internal static class XaiverTankRotationTests
             !XaiverDarkKnightPolicy.MaySpendMp(6000, learnedTbn, false, false, 0, float.PositiveInfinity, 0) ||
             !XaiverDarkKnightPolicy.MaySpendMp(0, uncertainTbn, true, true, 20, float.PositiveInfinity, 0))
             throw new Exception("Synced DRK level 70 must spend legal Edge with confirmed unlearned TBN and protect learned/unknown defenses.");
+        // The strategy preference is opt-out only. Turning on automatic personal mitigation
+        // protects its MP reserve even when the saved manual preference is off.
+        var manualOff = XaiverDarkKnightPolicy.MitigationReserve(100, true, manualReserve: false);
+        var autoOn = XaiverDarkKnightPolicy.MitigationReserve(100, true, manualReserve: false, autoTankDefense: true);
+        if (manualOff != 0 || autoOn != 3000 ||
+            XaiverDarkKnightPolicy.MitigationReserve(69, true, false, true) != 0 ||
+            XaiverDarkKnightPolicy.MitigationReserve(70, false, false, true) != 0 ||
+            XaiverDarkKnightPolicy.MitigationReserve(70, null, false, true) != 3000 ||
+            !XaiverDarkKnightPolicy.MaySpendMp(3000, manualOff, false, true, 0, 5, 0) ||
+            XaiverDarkKnightPolicy.MaySpendMp(3000, autoOn, false, true, 0, 5, 0) ||
+            !XaiverDarkKnightPolicy.MaySpendMp(0, autoOn, true, true, 0, 5, 0))
+            throw new Exception("DRK manual reserve opt-out must never disable automatic defense reserve or charge Dark Arts MP.");
         if (XaiverDarkKnightPolicy.MaySpendShadowbringer(1, 2, false, 15) ||
             !XaiverDarkKnightPolicy.MaySpendShadowbringer(2, 2, false, 15) ||
             !XaiverDarkKnightPolicy.MaySpendShadowbringer(1, 2, true, 15) ||

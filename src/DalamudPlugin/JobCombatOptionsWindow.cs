@@ -273,7 +273,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", XaiverJobCombatOptions.UsesLegSweep(row)
             ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
             : "對目前正在讀條且可打斷的敵人使用職業打斷技能。");
-        AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
+        if (row != DarkKnight || !floatingOverlay)
+            AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
         // Every supported PvE job gets one switch; the existing saved preference is per job.
         if (XaiverRoleLab.Find(row).Row != 0)
             Add("單體／群體", DrawArea);
@@ -300,6 +301,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
         else if (row == DarkKnight)
         {
+            Add("預留3000MP", DrawDarkKnightReserve);
             AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
             AddSkills("血濺", "允許血濺及其已就緒的單體變招。", 7392);
             AddSkills("吸血深淵", "允許在既有群體及插技條件下使用吸血深淵。", 3641);
@@ -612,7 +614,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             timelineOptions.Add(new(XaiverTimelineJobControls.SkillKey(ids[0]), label, SkillRows: ids,
                 ReadSaved: cfg => Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(cfg.DisabledSkillsByJob, row, id))));
-            Add(label, () => DrawSkills(label, description, ids));
+            // DRK's floating window is strategy-only. Preserve existing grouped skill controls
+            // in job settings and existing timeline keys; never reset saved skill permissions.
+            if (row != DarkKnight || !floatingOverlay)
+                Add(label, () => DrawSkills(label, description, ids));
         }
     }
 
@@ -814,6 +819,17 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             options = XaiverJobCombatOptions.ToggleQuickOption(row, options, option);
     }
 
+    private void DrawDarkKnightReserve()
+    {
+        var autoDefense = configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true;
+        var shown = XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense);
+        const string help = "預設開啟。已學會至黑之夜（70 級）或任務狀態不明時，保留 3000 MP 供自己手動減傷；免費暗技不扣 MP。開啟自動坦克減傷時，為避免耗盡防禦資源，此預留強制保留。關閉自動減傷後恢復你的設定。";
+        if (!DrawButton("drk-reserve-mp", "預留3000MP", shown, !pvp && !autoDefense, help, lockedOn: autoDefense && !pvp)) return;
+        configuration.DarkKnightReserveMp = !configuration.DarkKnightReserveMp;
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
+    }
+
     private void DrawTankDefense()
     {
         var enabled = configuration.AutoTankDefenseJobs?.Contains(row) == true;
@@ -891,7 +907,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     internal Action? OpenBurstMedicineSettings { get; set; }
 
     private bool DrawButton(string id, string label, bool enabled, bool clickable, string description,
-        bool timelineControlled = false)
+        bool timelineControlled = false, bool lockedOn = false)
     {
         if (timelineControlled)
             description += " 目前由本場時間軸套用；停止後還原。";
@@ -909,6 +925,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             finally { ImGui.EndDisabled(); }
         }
         var lit = enabled && (clickable || timelineControlled);
+        // A protected reserve remains visibly ON even while it cannot be toggled.
+        lit |= enabled && lockedOn;
         var look = appearance!.Look;
         // An off button always stays achromatic, even when the selected theme is tinted.
         var offFill = XaiverColor.FromHex(look.IsLight ? 0xC8C8C8u : 0x353535u);

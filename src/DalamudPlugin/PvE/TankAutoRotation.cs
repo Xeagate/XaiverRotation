@@ -133,7 +133,9 @@ internal sealed class TankAutoRotation : IRotation
             ? XaiverOffensiveAoeGuard.Begin(actor, target, paladinRotation: true)
             : job == XaiverTankJob.Gunbreaker
                 ? XaiverOffensiveAoeGuard.Begin(actor, target, gunbreakerRotation: true)
-                : (XaiverOffensiveAoeGuard.Scope?)null;
+                : job == XaiverTankJob.DarkKnight
+                    ? XaiverOffensiveAoeGuard.Begin(actor, target, darkKnightRotation: true)
+                    : (XaiverOffensiveAoeGuard.Scope?)null;
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         var jobRow = actor.ClassJob.RowId;
@@ -609,7 +611,10 @@ internal sealed class TankAutoRotation : IRotation
                 // Unknown quest data keeps the normal manual mitigation reserve.
                 var defensiveQuest = weave && actor.Level >= 70 && mp is >= 3000 and < 6000 && !darkArts
                     ? ReadQuestUnlock(TheBlackestNightAction) : null;
-                var reserve = XaiverDarkKnightPolicy.MitigationReserve(actor.Level, defensiveQuest);
+                var reserveOptions = Plugin.SavedJobOptionConfiguration;
+                var reserve = XaiverDarkKnightPolicy.MitigationReserve(actor.Level, defensiveQuest,
+                    reserveOptions?.DarkKnightReserveMp ?? true,
+                    reserveOptions?.AutoTankDefenseJobs?.Contains(jobRow) == true);
                 var nextMp = (bloodWeapon || free ? 600 : 0) +
                     (nextFiller is "Syphon Strike" or "Stalwart Soul" ? 600 : 0) + (carve.IsValid || drain.IsValid ? 600 : 0);
                 var edge = actor.Level >= 40 ? RankedReady("Edge of Darkness", "Edge of Shadow", 74, singleTarget) : default;

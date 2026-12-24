@@ -15,8 +15,8 @@ public sealed class Configuration : IPluginConfiguration
 {
     public int Version { get; set; } // Absent in very old saves, so those still migrate.
     public string? LastReadUpdateVersion { get; set; }
-    public bool WorkspaceAdvancedMode { get; set; } // Default: common pages only; search still sees everything.
-    public bool TimelineAdvancedMode { get; set; } // Default: passive quick view; existing advanced tools remain intact.
+    public bool WorkspaceAdvancedMode { get; set; } // Legacy serialized setting; navigation always shows all pages.
+    public bool TimelineAdvancedMode { get; set; } // Legacy serialized setting; timeline uses the original tabs.
     public bool ActAutoConnectOnStartup { get; set; } // Absent in older saves: opt-in only.
 
     public uint[]? StatusReferenceIds { get; set; } // Optional reference only; validated on read.
@@ -78,6 +78,8 @@ public sealed class Configuration : IPluginConfiguration
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     // Separate explicit consent per healer, never granted by a timeline or mode switch.
     public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();
+    // Keep the established manual TBN reserve when loading older profiles. Automatic tank defense always retains it.
+    public bool DarkKnightReserveMp { get; set; } = true;
     public HashSet<uint> AutoEsunaJobs { get; set; } = new();
     public bool AutoDissolveScholarUnion { get; set; }
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;
