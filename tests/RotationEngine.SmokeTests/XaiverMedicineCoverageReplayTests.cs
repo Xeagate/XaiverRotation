@@ -35,7 +35,8 @@ internal static class XaiverMedicineCoverageReplayTests
                 else policy.Observe(t, left, duration);
                 if (t - last < cooldown) continue;
                 // All but DNC have an exact ready, selected starter candidate in an ordinary weave in this fixture.
-                // DNC's Technical Finish is a GCD after dance steps; post-effect only is deliberately checked as a miss.
+                // Legacy DNC's Technical Finish is a damage GCD after dance steps; this
+                // hypothetical post-effect dispatch is checked as a miss, not allowed live timing.
                 var ready = job != 38 && actual.Contains(t + 3000L);
                 var prepare = job == 31 ? policy.MayPreparePairedWindow(t, mode, ready, true) :
                     policy.MayPrepareSelectedWindow(t, mode, ready, true);
@@ -62,6 +63,7 @@ internal static class XaiverMedicineCoverageReplayTests
             throw new Exception($"Unexpected modeled count {cases}/{full}/{misses}.");
 
         CheckDancerTechnicalPreparation();
+        CheckDamageStarterFallback();
 
         // Source-authored MCH sample: verify timestamps as written, not as a player recording.
         var path = FindRepoFile("docs/examples/timeline/xaiver-mch-level100-auto-opener.json");
@@ -178,6 +180,59 @@ internal static class XaiverMedicineCoverageReplayTests
         if (unknown.CoveredAll is not null || unknown.NoGcdClip is not null)
             throw new Exception("Missing native finish and animation receipts cannot certify DNC coverage.");
         Console.WriteLine("PASS: DNC exact Technical Step selection, pre-dance weave gates, first three modeled preparations in both modes, and delayed/unknown Finish boundaries.");
+    }
+
+    private static void CheckDamageStarterFallback()
+    {
+        var damageStarters = new uint[] { 30, 38, 40 };
+        var jobs = XaiverBurstMedicineChoice.JobProfiles.Where(XaiverBurstMedicineChoice.HasAutomaticTiming).ToArray();
+        foreach (var job in jobs)
+        {
+            var mayPost = XaiverMedicineEffects.MayUseAfterObservedStarter(job);
+            if (mayPost != (XaiverMedicineEffects.For(job) is not null && !damageStarters.Contains(job)))
+                throw new Exception($"Post-starter fallback mismatch for job {job}.");
+        }
+        if (XaiverMedicineEffects.MayUseAfterObservedStarter(0) ||
+            XaiverMedicineEffects.MayUseAfterObservedStarter(36) ||
+            XaiverMedicineEffects.MayUseAfterObservedStarter(43))
+            throw new Exception("Unknown and limited jobs must not gain post-starter permission.");
+
+        // In each of the two requested initial modes, a missed legal preparation
+        // is never repaired by an item consumed after the damaging starter.
+        // A future real, native-ready 120s window can still prepare.
+        foreach (var job in damageStarters)
+        foreach (var mode in Enum.GetValues<XaiverMedicineStart>())
+        {
+            var effect = XaiverMedicineEffects.For(job)!.Value;
+            var tracker = new XaiverObservedMedicineWindow();
+            tracker.Reset(true, effect.EveryOther60);
+            var stride = effect.EveryOther60 ? 60_000L : 120_000L;
+            var requested = mode == XaiverMedicineStart.Opening ? 1 : 2;
+            var rawRequested = effect.EveryOther60 ? 2 * requested - 1 : requested;
+            var nextRaw = rawRequested + (effect.EveryOther60 ? 2 : 1);
+            var accepted = new List<int>();
+            for (long t = 0; t <= 10_000 + (nextRaw - 1) * stride; t += 1000)
+            {
+                var start = t < 10_000 ? 0 : 10_000 + ((t - 10_000) / stride) * stride;
+                var raw = start == 0 ? 0 : (int)((start - 10_000) / stride + 1);
+                var left = start == 0 || t - start >= effect.Duration * 1000 ? 0 : effect.Duration - (t - start) / 1000f;
+                tracker.Observe(t, left, effect.Duration);
+                // Model a legal, native-selected first weave only on the following
+                // target 120s cycle. Before then, the generic receipt would permit
+                // a late action but the known damage starter gate prohibits it.
+                var nativeNext = t == 10_000 + (nextRaw - 1) * stride - 1_000;
+                var prepare = tracker.MayPrepareSelectedWindow(t, mode, nativeNext, true);
+                var post = XaiverMedicineEffects.MayUseAfterObservedStarter(job) &&
+                    tracker.MayAttempt(t, left, effect.Duration, mode, true, true, true);
+                if (post) throw new Exception($"Damage starter {job} permitted a post-hit item in raw window {raw}.");
+                if (!prepare) continue;
+                accepted.Add(effect.EveryOther60 ? (tracker.Ordinal + 2) / 2 : tracker.Ordinal + 1);
+                tracker.AcceptedPreparation();
+            }
+            if (!accepted.SequenceEqual(new[] { requested + 1 }))
+                throw new Exception($"Damage starter {job} missed-window recovery was not the following true 120s selection.");
+        }
+        Console.WriteLine("PASS: three direct-damage starters cannot spend after their first hit; both initial modes skip an unsafe window and permit next exact 120s preparation.");
     }
 
     private static string FindRepoFile(string path)

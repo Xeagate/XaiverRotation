@@ -314,7 +314,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
         else if (row == Warrior)
         {
-            if (!floatingOverlay) AddSkills("飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
+            if (!floatingOverlay) AddSkills("遠離飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
             AddSkills("動亂", "允許循環使用單體插技動亂，不影響群體技群山隆起。", 7387);
             AddSkills("盡毀", "允許使用已由手動蠻荒崩裂取得的盡毀；不會代用位移技。", 36925);
             AddSkills("裂石飛環", "允許循環使用裂石飛環，不停用低等級的原初之魂或獨立的狂魂。", 3549);
@@ -325,7 +325,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             Add("預留3000MP", DrawDarkKnightReserve);
             Add("傾瀉資源", DrawDarkKnightDump);
-            if (!floatingOverlay) AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
+            if (!floatingOverlay) AddSkills("遠離傷殘", "允許傷殘作為遠距離備援。", 3624);
             AddSkills("血濺", "允許血濺及其已就緒的單體變招。", 7392);
             AddSkills("吸血深淵", "允許在既有群體及插技條件下使用吸血深淵。", 3641);
             AddSkills("寂滅", "允許寂滅及其已就緒的群體變招；不會略過目標數限制。", 7391);
@@ -452,7 +452,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
         else if (row == Viper)
         {
-            AddViper(XaiverViperQuickOption.NoSnap, "飛蛇之牙", "允許離開近戰範圍時使用飛蛇之牙。", invert: true);
+            AddViper(XaiverViperQuickOption.NoSnap, "遠離飛蛇之牙", "允許離開近戰範圍時使用飛蛇之牙。", invert: true);
             AddViper(XaiverViperQuickOption.NoFury, "飛蛇之尾", "允許消耗蛇尾資源使用飛蛇之尾。", invert: true);
             AddViper(XaiverViperQuickOption.Opener, "啟用起手", "只在本場戰鬥開場短時間提高起手優先度。");
             AddViper(XaiverViperQuickOption.SpendResources, "傾瀉資源", "提高就緒資源的消耗優先度，保留已開始的技能序列。");
@@ -474,7 +474,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSamurai(XaiverSamuraiQuickOption.BufferCombo, "強制墊刀", "連段即將到期且不會覆蓋已有的閃時，先完成該段；不打斷回返或瀕臨到期的奧義。");
             AddSkills("照破", "允許使用照破。", 16487);
             AddSkills("震天", "允許必殺劍・震天。自動施放前至少 35 劍氣，扣除 25 點後保留至少 10 點；仍優先預留殘心。", 7490);
-            AddSkills("燕飛", "允許離開近戰距離時使用燕飛，仍保護待回返技能。", 7486);
+            AddSkills("遠離燕飛", "允許離開近戰距離時使用燕飛，仍保護待回返技能。", 7486);
             AddSamurai(XaiverSamuraiQuickOption.AoeQuickIaijutsu, "AOE疾閃", "群體模式時，若奧義不會到期且已確認兩閃，優先使用對應的群體居合。");
         }
 
@@ -485,15 +485,15 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             if (!floatingOverlay)
                 AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "開戰初始可優先為第一個爆發窗口準備水遁；不更改自訂時間軸。");
             AddMelee(XaiverMeleeQuickOption.NoOvercap, "忍術防溢出", "在已確認忍術充能將滿時提高消耗優先度。");
-            AddMelee(XaiverMeleeQuickOption.Ranged, "離遠飛刀", "近戰距離外允許飛刀補空檔，保留忍術與目標安全檢查。");
+            AddMelee(XaiverMeleeQuickOption.Ranged, "遠離飛刀", "近戰距離外允許飛刀補空檔，保留忍術與目標安全檢查。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提早消耗忍術與忍氣，不等待爆發才消耗。");
             AddMelee(XaiverMeleeQuickOption.Align120, "鎌鼬對齊120", "短暫保留殘影鎌鼬以對齊已知冷卻，不讓即將到期的觸發逾時。");
         }
         else if (row == Reaper)
         {
-            AddMelee(XaiverMeleeQuickOption.Hook, "勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
+            AddMelee(XaiverMeleeQuickOption.Hook, "遠離勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
             AddMelee(XaiverMeleeQuickOption.SoulsowReset, "自動播魂種", "在戰鬥外，自己身上沒有「播魂種」效果時補上。不開怪、不使用收穫月、不重新啟動循環。");
-            AddMelee(XaiverMeleeQuickOption.HarvestMoon, "收穫月", "允許使用已儲存的收穫月作為遠距填充。");
+            AddMelee(XaiverMeleeQuickOption.HarvestMoon, "遠離收穫月", "允許使用已儲存的收穫月作為遠距填充。");
             AddMelee(XaiverMeleeQuickOption.SoulSlice, "靈魂切片", "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
             AddMelee(XaiverMeleeQuickOption.Ranged, "遠離施法", "遠離目標時，站定且可安全施法才允許讀條勾刃。");
             AddMelee(XaiverMeleeQuickOption.Enshroud, "附體", "允許進入夜遊魂衣；不取消已開始的附體技能。");
@@ -512,7 +512,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             if (!floatingOverlay)
                 AddMelee(XaiverMeleeQuickOption.Opener, "起手準備", "允許先準備連段增益再啟動開場爆發。");
             AddMelee(XaiverMeleeQuickOption.Stardiver, "墜星衝", "允許在近戰距離內使用已就緒的墜星衝。");
-            AddMelee(XaiverMeleeQuickOption.Piercing, "貫穿尖", "允許在近戰距離外以貫穿尖填補空檔。");
+            AddMelee(XaiverMeleeQuickOption.Piercing, "遠離貫穿尖", "允許在近戰距離外以貫穿尖填補空檔。");
             AddMelee(XaiverMeleeQuickOption.NoDash, "禁用位移", "禁止循環主動發出帶位移的跳躍動作。");
             AddMelee(XaiverMeleeQuickOption.HighJump, "高跳", "允許跳躍／高跳技能家族及相應後續。");
             AddMelee(XaiverMeleeQuickOption.Align120, "對齊爆發", "戰鬥連禱即將就緒時，短暫等待再開可對齊的爆發技能。");
@@ -520,7 +520,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         else if (row == Monk)
         {
             AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
-            AddMelee(XaiverMeleeQuickOption.NoMeditation, "離敵補鬥氣", "戰鬥中離開攻擊範圍且沒有可用遠距攻擊時，使用陰陽鬥氣。滿五層或回到近身就停止。", invert: true);
+            AddMelee(XaiverMeleeQuickOption.NoMeditation, "自動補鬥氣", "循環啟用而脫戰時自動補至五層；戰鬥中離敵且沒有可用遠距攻擊才補。尊重倒數、技能開關與原生冷卻。", invert: true);
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
             AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
             AddMelee(XaiverMeleeQuickOption.DelayReply, "延後絕空拳", "近身時保留至接近到期；離遠時仍可維持出手。");
@@ -544,7 +544,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Add("真北", DrawAutomaticPositional);
             AddPosition();
             AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",
-                "啟用時將 BossMod 的移動模式設為只走身位。走不到且真北可用時才補真北；右鍵開啟 AI 控制窗。");
+                "啟用時使用已選的 BossMod 移動模式。只走身位時，走不到且真北可用才補真北。");
         }
 
         if (floatingOverlay && !describeOnly && !XaiverTankDefensePolicy.Supported(row) &&
@@ -568,10 +568,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                     Add("遠離聖靈", DrawPaladinRangedSwitch);
                     break;
                 case Warrior:
-                    AddSkills("飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
+                    AddSkills("遠離飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
                     break;
                 case DarkKnight:
-                    AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
+                    AddSkills("遠離傷殘", "允許傷殘作為遠距離備援。", 3624);
                     break;
                 case Gunbreaker:
                     AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
@@ -765,32 +765,22 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var status = selected == XaiverAiMovementMode.Full && !Plugin.SupportsFullBossModMovement
             ? "無法使用" : MovementLabel(selected);
         var caption = $"{label}：{status}";
-        var help = description + " 點選展開模式。重新啟動後不會自動開啟。";
+        var help = description + " 左鍵啟用／關閉，右鍵設定模式及 AI 控制窗。重新啟動後不會自動開啟。";
         var popup = $"ai-movement-menu##JobCombat{row}";
-        bool open;
-        if (asCheckboxes)
+        var enabled = selected != XaiverAiMovementMode.Off;
+        if (DrawButton("ai-movement", caption, enabled, !locked, help, locked && !pvp,
+                rightClick: () => ImGui.OpenPopup(popup)) && !locked)
         {
-            ImGui.TableNextColumn();
-            ImGui.BeginDisabled(locked);
-            try
-            {
-                open = ImGui.Button($"{caption}##JobCombatAiMovement");
-                ExplainOption(help);
-            }
-            finally { ImGui.EndDisabled(); }
+            Plugin.ApplyBossModMovementSelection(row, enabled
+                ? XaiverAiMovementMode.Off : configuration.SavedAiMovementPreference(row));
         }
-        else
-            open = DrawButton("ai-movement", caption, selected != XaiverAiMovementMode.Off, !locked, help, locked && !pvp);
 
-        if (!pvp && ImGui.IsItemClicked(ImGuiMouseButton.Right)) Plugin.OpenBossModAiWindow();
-        if (open && !locked) ImGui.OpenPopup(popup);
         if (!ImGui.BeginPopup(popup)) return;
         try
         {
             ImGui.BeginDisabled(locked);
             try
             {
-                Choice(XaiverAiMovementMode.Off);
                 Choice(XaiverAiMovementMode.PositionalOnly);
                 var supported = Plugin.SupportsFullBossModMovement;
                 ImGui.BeginDisabled(!supported);
@@ -802,8 +792,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                         : "目前的 BossModReborn 未提供可驗證的完整移動接管介面。此模式不會啟用。");
                 }
                 finally { ImGui.EndDisabled(); }
-                if (selected == XaiverAiMovementMode.Off)
-                    ImGui.TextDisabled($"偏好：{MovementLabel(configuration.SavedAiMovementPreference(row))}");
+                if (ImGui.Selectable("AI 控制窗") && !locked) Plugin.OpenBossModAiWindow();
             }
             finally { ImGui.EndDisabled(); }
         }
@@ -811,8 +800,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
         void Choice(XaiverAiMovementMode mode, string? display = null)
         {
-            if (ImGui.Selectable(display ?? MovementLabel(mode), selected == mode) && !locked)
+            if (!ImGui.Selectable(display ?? MovementLabel(mode), configuration.SavedAiMovementPreference(row) == mode) || locked)
+                return;
+            if (enabled)
                 Plugin.ApplyBossModMovementSelection(row, mode);
+            else
+                configuration.SetAiMovementPreferenceWhileOff(row, mode, Plugin.SupportsFullBossModMovement);
         }
     }
 

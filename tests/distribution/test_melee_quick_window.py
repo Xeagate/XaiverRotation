@@ -29,6 +29,11 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertNotIn('"關閉"', before + after)
         self.assertIn('_ => "關閉"', menu_labels)
 
+    def test_ranged_filler_labels_use_consistent_prefix(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        for label in ("遠離飛蛇之牙", "遠離燕飛", "遠離飛刀", "遠離勾刃", "遠離收穫月", "遠離貫穿尖"):
+            self.assertIn(f'"{label}"', ui)
+
     def test_existing_melee_60_is_positive_and_first_cell_of_second_row(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         build = ui.split("private void BuildButtons", 1)[1].split("// Every supported PvE job", 1)[0]
@@ -89,7 +94,7 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn('XaiverMeleeQuickOption.FormShift, "自動演武"', ui)
         waiting = runner.split("== XaiverRotationPhase.WaitingForCombat", 1)[1].split("var dragonLine", 1)[0]
         for gate in ("!timelineOwnsActions", "!Plugin.TimelineExecutor.Active", "!Plugin.IsTraining",
-                     "XaiverMeleeQuickOption.FormShift", "monkPreparation.TryFormShift"):
+                     "XaiverMeleeQuickOption.FormShift", "monkPreparation.TryPrepare"):
             self.assertIn(gate, waiting)
         self.assertIn("UseAction(ActionType.Action, row, Self)", prep)
         self.assertIn("!Plugin.AllowsSkill(row, automaticBurst: false)", prep)

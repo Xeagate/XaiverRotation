@@ -39,6 +39,11 @@ class RangedShortCycleWiring(unittest.TestCase):
             self.assertIn(required, native)
         self.assertIn("if (policy.GcdAction is { } gcd && Submit(m, gcd)) return;", driver)
         self.assertIn("medicineWindow.AcceptedPreparation()", driver)
+        self.assertIn("XaiverMedicineEffects.MayUseAfterObservedStarter(job) &&", driver)
+        melee = (src / "MeleeAutoRotation.cs").read_text()
+        self.assertIn("if (medicineEffect is { } med && XaiverMedicineEffects.MayUseAfterObservedStarter(job)", melee)
+        healer = (src / "HealerAutoRotation.cs").read_text()
+        self.assertIn("safety && job != 40 && medicineWindow.MayAttempt", healer)
         self.assertNotIn("UseAction", candidate)
 
 

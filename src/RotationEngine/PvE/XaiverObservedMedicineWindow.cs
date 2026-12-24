@@ -32,6 +32,13 @@ public static class XaiverMedicineEffects
         _ => null,
     };
 
+    // These burst starters are themselves a damage hit. Their own effect or
+    // cooldown receipt can only arrive after that hit, so the generic post-effect
+    // fallback cannot cover the complete burst. Preserve exact pre-starter preparation
+    // and skip this window when it cannot be safely prepared.
+    public static bool MayUseAfterObservedStarter(uint job) =>
+        For(job) is not null && job is not (30 or 38 or 40); // Dokumori, Technical Finish, Psyche
+
     // MNK has a faster ordinary GCD. It may only use this exception when its
     // actual measured ordinary cycle and remaining time both fit a full item lock.
     // Special transformations/committed follow-ups never share this exception.

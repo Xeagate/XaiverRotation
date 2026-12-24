@@ -13,7 +13,9 @@ class AiMovementMenuTests(unittest.TestCase):
         menu = window.split("private void DrawAiMovement", 1)[1].split("private static string MovementLabel", 1)[0]
         self.assertIn('DrawButton("ai-movement", caption', menu)
         self.assertIn("ImGui.OpenPopup(popup)", menu)
-        self.assertIn("Choice(XaiverAiMovementMode.Off)", menu)
+        self.assertIn("rightClick: () => ImGui.OpenPopup(popup)", menu)
+        self.assertIn("? XaiverAiMovementMode.Off : configuration.SavedAiMovementPreference(row)", menu)
+        self.assertIn("configuration.SetAiMovementPreferenceWhileOff(row, mode", menu)
         self.assertIn("Choice(XaiverAiMovementMode.PositionalOnly)", menu)
         self.assertIn("ImGui.BeginDisabled(!supported)", menu)
         self.assertIn("Choice(XaiverAiMovementMode.Full", menu)

@@ -12,6 +12,14 @@ internal static class XaiverMeleeLivePolicyTests
             savedMovement.Select(XaiverAiMovementMode.Full, fullSupported: false) ||
             savedMovement.Effective(true, true) != XaiverAiMovementMode.Off)
             throw new Exception("Saved, unsupported or unconfirmed Full must not arm movement.");
+        var rightClick = new XaiverAiMovementControl();
+        if (!rightClick.SetPreferenceWhileOff(XaiverAiMovementMode.Full, fullSupported: true) ||
+            rightClick.Active != XaiverAiMovementMode.Off ||
+            rightClick.Preferred != XaiverAiMovementMode.Full ||
+            rightClick.SetPreferenceWhileOff(XaiverAiMovementMode.Full, fullSupported: false) ||
+            !rightClick.Select(rightClick.Preferred, fullSupported: true) ||
+            rightClick.SetPreferenceWhileOff(XaiverAiMovementMode.PositionalOnly, fullSupported: true))
+            throw new Exception("Right click preference must not arm or change an active movement session.");
         var movement = new XaiverAiMovementControl();
         if (movement.Preferred != XaiverAiMovementMode.PositionalOnly ||
             !movement.Select(XaiverAiMovementMode.PositionalOnly, fullSupported: false) ||

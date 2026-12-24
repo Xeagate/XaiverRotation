@@ -114,6 +114,18 @@ internal static class XaiverMeleeQuickPolicyTests
             XaiverMeleeActionRows.NativeException(20, XaiverMonkMeditation.Forbidden, 21, "Forbidden Meditation", true) is not null)
             throw new Exception("Monk can only charge a verified self action in a genuinely empty PvE weaponskill window, below five stacks.");
 
+        foreach (int chakra in Enumerable.Range(0, 5))
+            if (!XaiverMonkMeditation.CanPrepare(true, 20, false, 100, chakra, null))
+                throw new Exception("An enabled out-of-combat Monk must be able to fill missing Chakra without a hostile.");
+        if (XaiverMonkMeditation.CanPrepare(true, 20, false, 100, 5, null) ||
+            XaiverMonkMeditation.CanPrepare(true, 20, true, 100, 0, null) ||
+            XaiverMonkMeditation.CanPrepare(false, 20, false, 100, 0, null) ||
+            XaiverMonkMeditation.CanPrepare(true, 22, false, 100, 0, null) ||
+            XaiverMonkMeditation.CanPrepare(true, 20, false, 14, 0, null) ||
+            XaiverMonkMeditation.CanPrepare(true, 20, false, 100, 0, 3000) ||
+            !XaiverMonkMeditation.CanPrepare(true, 20, false, 100, 0, 3001))
+            throw new Exception("Out-of-combat preparation must respect the cap, job, level, opt-out and countdown.");
+
         var soulsow = new XaiverReaperSoulsowReset();
         bool Prepare(long now, bool buff = false, int level = 82, bool combat = false, bool alive = true,
             ulong actor = 7, uint territory = 99) => soulsow.CanPrepare(actor, territory, level, alive, combat, buff, now);

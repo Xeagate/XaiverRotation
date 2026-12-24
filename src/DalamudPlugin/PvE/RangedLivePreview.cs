@@ -495,7 +495,8 @@ internal sealed class RangedLivePreview
         // Separate read-only selection while the ordinary GCD is still running:
         // reuse the exact currently native-ready candidates, not future recasts.
         // A boundary where a proc may become urgent or Standard may expire makes
-        // this preparation uncertain. In that case leave the post-Finish fallback.
+        // this preparation uncertain. In that case skip automatic medicine for
+        // this burst: Technical Finish itself is already damage.
         if (automatic && !gcd && weave && !XaiverTeachingForecast.Active &&
             actions.TryGetValue("Technical Step", out var technicalRow) &&
             XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance) &&

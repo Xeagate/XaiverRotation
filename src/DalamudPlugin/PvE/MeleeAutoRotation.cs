@@ -86,6 +86,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private long nextMedicineAttempt;
     private ulong medicineObservedTarget;
     private long nextAttempt;
+    private readonly XaiverActionRejectionBackoff rejectedActions = new();
     private int weavesUsed;
     private float lastRemaining;
     private string? lastWeaponskill;
@@ -205,6 +206,7 @@ internal sealed class MeleeAutoRotation : IRotation
         gcdStarter = rules.StarterAction;
         area = areaMode;
         nextAttempt = 0;
+        rejectedActions.Reset();
         medicineWindow.Reset(false);
         nextMedicineAttempt = 0;
         medicineObservedTarget = 0;
@@ -254,6 +256,7 @@ internal sealed class MeleeAutoRotation : IRotation
 
     public void Stop(string reason)
     {
+        rejectedActions.Reset();
         medicineWindow.Reset(false);
         Status = reason;
         mudra = XaiverMudraProgress.Inactive;
@@ -696,7 +699,8 @@ internal sealed class MeleeAutoRotation : IRotation
         var medicineTransformed = reaperInShroud || ninjaNinjutsuWindow ||
             (job == 30 && (area || KeepTargetForMudra || Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)) ||
             (job == 41 && (observedViperStage != 0 || Plugin.JobGauges.Get<VPRGauge>().AnguineTribute > 0 || Remaining(3670) > 0));
-        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && near && !medicineTransformed &&
+        if (medicineEffect is { } med && XaiverMedicineEffects.MayUseAfterObservedStarter(job) &&
+            actor.Level >= med.MinimumLevel && near && !medicineTransformed &&
             !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
             medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),
@@ -2630,7 +2634,10 @@ internal sealed class MeleeAutoRotation : IRotation
     private unsafe ActionChoice Ready(ActionManager* m, ulong target, string name, string[] upgrades)
     {
         var action = Resolve(m, name, upgrades);
-        return action.IsValid && XaiverNativeHostileRange.Allows(action.Id, target) && (XaiverTeachingForecast.Ready(m, action.Id, target) ||
+        return action.IsValid && XaiverNativeHostileRange.Allows(action.Id, target) &&
+            (Plugin.IsTeachingProbe || !rejectedActions.IsBlocked(action.Id, target, Environment.TickCount64) ||
+                !XaiverNativeHostileRange.IsAbility(action.Id)) &&
+            (XaiverTeachingForecast.Ready(m, action.Id, target) ||
             XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0)
             ? action with { Target = target } : default;
     }
@@ -2666,10 +2673,12 @@ internal sealed class MeleeAutoRotation : IRotation
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
+            (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64)) ||
             Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
         if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
         {
-            nextAttempt = Environment.TickCount64 + XaiverNativeHostileRange.RejectionRetryMilliseconds;
+            // Keep polling at the normal cadence; only this actually rejected native row/target may wait.
+            if (!Plugin.IsTeachingProbe) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
             return false;
         }
         nextAttempt = Environment.TickCount64 + delay;

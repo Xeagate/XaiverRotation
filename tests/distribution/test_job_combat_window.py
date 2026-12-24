@@ -58,7 +58,7 @@ class JobCombatWindow(unittest.TestCase):
         samurai = window.split("else if (row == Samurai)", 1)[1]
         for label in ("立即回返", "閃影紅蓮", "延後照破", "延遲回返", "彼岸花",
                       "明鏡止水", "傾瀉資源", "殘心", "AI身位", "奧義斬浪", "強制墊刀",
-                      "照破", "震天", "燕飛", "AOE疾閃"):
+                      "照破", "震天", "遠離燕飛", "AOE疾閃"):
             self.assertIn(f'"{label}"', samurai)
         self.assertEqual(window.count('Add("單體／群體", DrawArea);'), 1)
         self.assertNotIn('DrawArea', samurai.split("void Add(string label", 1)[0])

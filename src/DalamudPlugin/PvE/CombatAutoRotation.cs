@@ -630,12 +630,22 @@ internal sealed class CombatAutoRotation
                 }
             }
             if (alive && armed.Job == XaiverMonkFormShift.JobRow && !timelineOwnsActions &&
-                !Plugin.TimelineExecutor.Active && !Plugin.IsTraining &&
-                Plugin.MeleeQuickOptions(armed.Job).Has(XaiverMeleeQuickOption.FormShift))
+                !Plugin.TimelineExecutor.Active && !Plugin.TimelineExecutor.RetryPending && !Plugin.IsTraining)
             {
                 using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
-                if (monkPreparation.TryFormShift(actor, now))
-                    status = "已送出演武；等待進入戰鬥。";
+                var quick = Plugin.MeleeQuickOptions(armed.Job);
+                var prep = monkPreparation.TryPrepare(actor, now,
+                    quick.Has(XaiverMeleeQuickOption.FormShift), !quick.Has(XaiverMeleeQuickOption.NoMeditation));
+                if (prep != MonkPreparation.Result.None)
+                {
+                    status = prep switch
+                    {
+                        MonkPreparation.Result.Meditation => "已送出陰陽鬥氣；等待進入戰鬥。",
+                        MonkPreparation.Result.FormShift => "已送出演武；等待進入戰鬥。",
+                        _ => "武僧備戰技能暫未接受；等待原生狀態。",
+                    };
+                    return; // Do not submit a selected-pull action in the same frame.
+                }
             }
             if (alive && armed.Job == 31 && !Plugin.IsTraining)
             {

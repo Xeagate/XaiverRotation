@@ -82,6 +82,7 @@ internal sealed class TankAutoRotation : IRotation
     private readonly XaiverTankStanceReceipt stanceReceipt = new();
     private long nextStancePoll;
     private long nextAttempt;
+    private readonly XaiverActionRejectionBackoff rejectedActions = new();
     private int weavesUsed;
     private float lastGcdElapsed;
     private readonly XaiverCasterMovement paladinMovement = new();
@@ -116,6 +117,7 @@ internal sealed class TankAutoRotation : IRotation
         }
         area = areaMode;
         nextAttempt = 0;
+        rejectedActions.Reset();
         medicineWindow.Reset(false);
         nextMedicineAttempt = 0;
         nextDefenseAttempt = 0;
@@ -127,7 +129,7 @@ internal sealed class TankAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { defenseReceipt.Reset(); medicineWindow.Reset(false); Status = reason; }
+    public void Stop(string reason) { defenseReceipt.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool mitigationOnly = false)
     {
@@ -948,7 +950,9 @@ internal sealed class TankAutoRotation : IRotation
     private unsafe ResolvedAction GetReady(ActionManager* manager, ulong target, string name, bool charged, string[] upgrades)
     {
         var action = Resolve(manager, name, upgrades);
-        if (!action.IsValid || !XaiverNativeHostileRange.Allows(action.Id, target))
+        if (!action.IsValid || !XaiverNativeHostileRange.Allows(action.Id, target) ||
+            (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, target, Environment.TickCount64) &&
+                XaiverNativeHostileRange.IsAbility(action.Id)))
             return default;
         if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
         var nativeReady = manager->GetActionStatus(ActionType.Action, action.Id, target) == 0;
@@ -1000,10 +1004,12 @@ internal sealed class TankAutoRotation : IRotation
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
+            (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64)) ||
             Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
         {
-            nextAttempt = Environment.TickCount64 + XaiverNativeHostileRange.RejectionRetryMilliseconds;
+            // Keep polling at the normal cadence; only this actually rejected native row/target may wait.
+            if (!Plugin.IsTeachingProbe) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
             return false;
         }
         onAccepted?.Invoke(); // Receipt before subsequent trace/display work.

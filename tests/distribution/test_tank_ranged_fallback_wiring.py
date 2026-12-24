@@ -25,4 +25,6 @@ class TankRangedFallbackWiringTests(unittest.TestCase):
         self.assertIn('beyondApproachBuffer && !Plugin.IsTraining && !Plugin.IsTeachingProbe', planner)
         self.assertIn('!paladinRanged || !beyondApproachBuffer', ranged)
         self.assertIn('XaiverNativeHostileRange.Allows(action.Id, action.Target)', SOURCE)
-        self.assertIn('XaiverNativeHostileRange.RejectionRetryMilliseconds', SOURCE)
+        self.assertIn('rejectedActions.Record(action.Id, action.Target, Environment.TickCount64)', SOURCE)
+        self.assertIn('rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64)', SOURCE)
+        self.assertNotIn('nextAttempt = Environment.TickCount64 + XaiverNativeHostileRange.RejectionRetryMilliseconds', SOURCE)

@@ -157,6 +157,18 @@ public sealed class Configuration : IPluginConfiguration
         return true;
     }
 
+    internal bool SetAiMovementPreferenceWhileOff(uint job, XaiverAiMovementMode mode, bool fullSupported)
+    {
+        if (XaiverRoleLab.Find(job).Role != "Melee") return false;
+        var control = AiMovementControlFor(job);
+        if (!control.SetPreferenceWhileOff(mode, fullSupported)) return false;
+        aiMovementSession[job] = control;
+        AiMovementPreferencesByJob ??= new();
+        AiMovementPreferencesByJob[job] = control.Preferred;
+        Save();
+        return true;
+    }
+
     public bool MachinistAreaMode { get; set; }
     public bool RangedAreaMode { get; set; }
     public bool MeleeAreaMode { get; set; }

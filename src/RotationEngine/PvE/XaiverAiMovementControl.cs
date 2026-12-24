@@ -27,6 +27,15 @@ public struct XaiverAiMovementControl
         return true;
     }
 
+    public bool SetPreferenceWhileOff(XaiverAiMovementMode mode, bool fullSupported)
+    {
+        if (Active != XaiverAiMovementMode.Off ||
+            mode is not (XaiverAiMovementMode.PositionalOnly or XaiverAiMovementMode.Full) ||
+            mode == XaiverAiMovementMode.Full && !fullSupported) return false;
+        preferred = mode;
+        return true;
+    }
+
     public static XaiverAiMovementMode NormalizePreferred(XaiverAiMovementMode mode) =>
         mode == XaiverAiMovementMode.Full ? mode : XaiverAiMovementMode.PositionalOnly;
 

@@ -10,6 +10,23 @@ internal static class XaiverRotationFollowupTests
         {
             if (!pass) throw new Exception(failure);
         }
+        var rejected = new XaiverActionRejectionBackoff();
+        rejected.Record(100, 0x1000, 1000);
+        Check(rejected.IsBlocked(100, 0x1000, 1000) && rejected.IsBlocked(100, 0x1000, 1499) &&
+            !rejected.IsBlocked(101, 0x1000, 1001) && !rejected.IsBlocked(100, 0x1001, 1001),
+            "A single native rejection froze another action or target.");
+        rejected.Record(200, 0xE0000000, 1001);
+        Check(rejected.IsBlocked(200, 0xE0000000, 1002) && !rejected.IsBlocked(201, 0xE0000000, 1002) &&
+            !rejected.IsBlocked(100, 0x1000, 1500) && rejected.IsBlocked(200, 0xE0000000, 1500),
+            "Independent native retry deadlines interfered.");
+        rejected.Reset();
+        Check(!rejected.IsBlocked(200, 0xE0000000, 1500), "Job/session reset retained a stale rejection.");
+        rejected.Record(0, 0xE0000000, 1500);
+        rejected.Record(100, 0, 1500);
+        Check(!rejected.IsBlocked(0, 0xE0000000, 1501) && !rejected.IsBlocked(100, 0, 1501),
+            "Invalid action/target created a rejection gate.");
+        rejected.Record(100, 0x1000, 1000);
+        Check(!rejected.IsBlocked(100, 0x1000, 999), "Clock reset retained a stale rejection.");
         foreach (var (job, range) in new (uint, float)[] { (20, 20), (22, 20), (30, 20), (34, 20), (39, 25), (41, 20) })
         {
             foreach (var nearDistance in new[] { -0.1f, 2.97f, 3f })

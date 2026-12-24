@@ -141,7 +141,8 @@ internal sealed class RangedAutoRotation : IRotation
                         policy.ShortGcd || acceptedShortDanceCycle, weavesUsed, exactRemaining, false);
                 var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job),
                     job == 23 && policy.OffGcdAction is { Row: 118 } || exactDancerStep, true);
-                var activeWindow = medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
+                var activeWindow = XaiverMedicineEffects.MayUseAfterObservedStarter(job) &&
+                    medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
                     medicineConfig.MedicineStartFor(job), true, true, true);
                 if ((prepare || activeWindow) && TryBardMedicine(m, player.GameObjectId, now, job))
                 {

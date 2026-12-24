@@ -97,7 +97,7 @@ class TankOverlayControlsTests(unittest.TestCase):
         third = section.split("void AddTankThirdRow()", 1)[1].split("void AddObservedMedicine()", 1)[0]
         self.assertLess(third.index("switch (row)"), third.index('Add("自動雪仇", DrawAutoReprisal)'))
         self.assertLess(third.index('Add("自動雪仇", DrawAutoReprisal)'), third.index("AddObservedMedicine();"))
-        for label, skill in [("飛斧", 46), ("傷殘", 3624), ("遠離閃雷彈", 16143)]:
+        for label, skill in [("遠離飛斧", 46), ("遠離傷殘", 3624), ("遠離閃雷彈", 16143)]:
             self.assertRegex(third, fr'AddSkills\("{label}", "[^"]+", {skill}\)')
         self.assertIn('Add("遠離聖靈", DrawPaladinRangedSwitch);', third)
         self.assertLess(third.index("switch (row)"), third.index("AddObservedMedicine();"))
