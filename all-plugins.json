@@ -31,7 +31,7 @@
     "Author": "The Combat Reborn Team",
     "Name": "Xaiver BossMod Reborn 小夜版",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3605",
+    "AssemblyVersion": "7.5.8.3607",
     "Description": "Xaiver BossMod Reborn 小夜版（BossMod Reborn 繁體中文獨立版），保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -54,15 +54,15 @@
       "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/master/Data/image2.png",
       "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/master/Data/image3.png"
     ],
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/BossmodReborn/plugin-dist/packages/7.5.8.3605/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/BossmodReborn/plugin-dist/packages/7.5.8.3607/icon.png",
     "Punchline": "繁體中文副本機制與 Xaiver 相容介面",
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3605/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3605/XaiverBossModReborn.zip",
-    "LastUpdate": 1798090874,
-    "Changelog": "7.5.8.3605（上游 7.5.8.36／繁中修訂 05）：僅更新小夜版圖示，插件庫、首頁與 ZIP 同一核准 PNG8 256×256。保留 3604 繁中副本、首頁卡片、設定與獨立識別；Windows API15 零警告錯誤、238 項離線測試通過。原版與本版不可同時安裝。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3607/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3607/XaiverBossModReborn.zip",
+    "LastUpdate": 1798092348,
+    "Changelog": "7.5.8.3607（上游 7.5.8.36／繁中修訂 07）：Xaiver B.M.R 短字樣圖示，冰晶銀紫・特別版深淺色主題；新設定預設特別版，已有主題選擇保留。繁中文字型與功能維持前版。Windows API15 零警告錯誤、245 項離線測試、432 組色彩對比、6 組設定遷移驗證通過。實機畫面仍待驗證；原版與本版不可同時安裝。"
   },
   {
     "Author": "Xaiver",
