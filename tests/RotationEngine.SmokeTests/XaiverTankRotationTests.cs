@@ -87,6 +87,13 @@ internal static class XaiverTankRotationTests
             XaiverPaladinRangedPolicy.Toggle(none, shield) != shield)
             throw new Exception("Paladin ranged backup must preserve exclusive choices and stable old-save defaults.");
 
+        if (XaiverPaladinRangedPolicy.FloatingClick(holy, holy, false) != (none, holy) ||
+            XaiverPaladinRangedPolicy.FloatingClick(none, holy, true) != (none, shield) ||
+            XaiverPaladinRangedPolicy.FloatingClick(none, shield, false) != (shield, shield) ||
+            XaiverPaladinRangedPolicy.FloatingClick(shield, shield, true) != (holy, holy) ||
+            XaiverPaladinRangedPolicy.FloatingClick(shield, holy, false) != (none, shield) ||
+            XaiverPaladinRangedPolicy.FloatingClick(none, none, false) != (holy, holy))
+            throw new Exception("Paladin floating left toggles active, right switches selection without enabling off.");
         if (!XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(2.6f, 2.5f) ||
             XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(3.1f, 2.5f) ||
             XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(0, 2.5f) ||

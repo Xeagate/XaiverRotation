@@ -99,6 +99,12 @@ namespace Xaiver.Dalamud
             throw new InvalidOperationException("Fallback should not run in this fixture.");
     }
 
+    internal static class XaiverMeleeFacing
+    {
+        internal static XaiverRotation.Engine.XaiverEnemyArc Read(Plugin.ReplayActor actor, IBattleNpc target)
+            => XaiverRotation.Engine.XaiverEnemyArc.Unknown;
+    }
+
     internal static class XaiverPveTarget
     {
         internal static bool IsAttackable(IBattleNpc npc) => false;
@@ -122,6 +128,7 @@ namespace Xaiver.Dalamud
             global::Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter
         {
             public ReplayStatus[] StatusList { get; set; } = [];
+            public float HitboxRadius => 0.5f;
         }
         internal sealed class ReplayObjectTable : List<object> { public ReplayActor? LocalPlayer { get; set; } }
         internal static bool Transitioning, ViewingCutscene;

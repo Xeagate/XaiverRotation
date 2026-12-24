@@ -99,7 +99,10 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn("configuration.SetAutoReprisalFor(row, !enabled);", OVERLAY)
         switch = section.split("private void DrawPaladinRangedSwitch()", 1)[1].split("private void DrawAutoReprisal()", 1)[0]
         self.assertIn("Overridden(XaiverPaladinRangedOptions.ShieldLob) || Overridden(XaiverPaladinRangedOptions.HolySpirit)", switch)
-        self.assertIn("? XaiverPaladinRangedOptions.HolySpirit : XaiverPaladinRangedOptions.ShieldLob", switch)
+        self.assertIn("ApplyFloatingRangedClick(true)", switch)
+        self.assertIn("ApplyFloatingRangedClick(false)", switch)
+        self.assertIn("configuration.PaladinRangedSelection = next.Selected", switch)
+        self.assertIn("clickable && rightClick != null && ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right)", OVERLAY)
 
     def test_paladin_range_options_gate_only_fallback(self):
         helper = TANK.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]

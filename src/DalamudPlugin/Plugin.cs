@@ -290,6 +290,12 @@ public sealed class Plugin : IDalamudPlugin
             activeBossModPosition.AllowExplicitRestart(); // Framework verifies the combat gates before starting.
             return true;
         }
+        if (activeBossModPosition.StockProvider)
+        {
+            if (command == "off") activeBossModPosition.OnManualMovementStopped();
+            else if (command == "on") activeBossModPosition.StartFromPanel(System.Environment.TickCount64);
+            return false; // original BMR's UI owns its own AI toggle
+        }
         if (!CommandManager.Commands.ContainsKey("/bmrai")) return false;
         if (command == "on" && ObjectTable.LocalPlayer is { } player &&
             MeleeQuickOptions(player.ClassJob.RowId).Has(XaiverMeleeQuickOption.BossModPosition) &&

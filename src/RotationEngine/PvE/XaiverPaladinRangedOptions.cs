@@ -18,6 +18,25 @@ public static class XaiverPaladinRangedPolicy
         value.HasFlag(XaiverPaladinRangedOptions.ShieldLob) ? XaiverPaladinRangedOptions.ShieldLob :
         XaiverPaladinRangedOptions.None;
 
+    public static XaiverPaladinRangedOptions Selection(XaiverPaladinRangedOptions current, XaiverPaladinRangedOptions remembered) =>
+        Normalize(current) is var active && active != XaiverPaladinRangedOptions.None ? active :
+        Normalize(remembered) is var saved && saved != XaiverPaladinRangedOptions.None ? saved :
+        XaiverPaladinRangedOptions.Defaults;
+
+    public static (XaiverPaladinRangedOptions Active, XaiverPaladinRangedOptions Selected) FloatingClick(
+        XaiverPaladinRangedOptions current, XaiverPaladinRangedOptions remembered, bool rightClick)
+    {
+        var selected = Selection(current, remembered);
+        bool enabled = Normalize(current) != XaiverPaladinRangedOptions.None;
+        if (rightClick)
+        {
+            selected = selected == XaiverPaladinRangedOptions.ShieldLob
+                ? XaiverPaladinRangedOptions.HolySpirit : XaiverPaladinRangedOptions.ShieldLob;
+            return (enabled ? selected : XaiverPaladinRangedOptions.None, selected);
+        }
+        return (enabled ? XaiverPaladinRangedOptions.None : selected, selected);
+    }
+
     public static XaiverPaladinRangedOptions Toggle(XaiverPaladinRangedOptions current, XaiverPaladinRangedOptions choice) =>
         choice is XaiverPaladinRangedOptions.HolySpirit or XaiverPaladinRangedOptions.ShieldLob
             ? Normalize(current) == choice ? XaiverPaladinRangedOptions.None : choice

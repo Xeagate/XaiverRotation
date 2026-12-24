@@ -63,9 +63,23 @@ internal static class XaiverBossModProviderReloadTests
                 ["BossMod.Hints.NextDamageIn"] = new Gate<float>(() => ForecastGeneralDamage),
                 ["BossMod.Hints.NextDamageType"] = new Gate<int>(() => ForecastDamageTypes.Count > 0 ? ForecastDamageTypes.Dequeue() : 0),
                 ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
+                ["BossMod.Config.Get"] = new Gate<string, string?>(path => Fields.GetValueOrDefault(path[3..])) { HasFunction = false },
+                ["BossMod.Config.SetTemporary"] = new Gate<string, string, string, bool>((_,_,_)=>false) { HasFunction = false },
+                ["BossMod.Config.ClearTemporary"] = new Gate<string, int>(_=>0) { HasFunction = false },
+                ["BossMod.Hints.RecommendedPositional"] = new Gate<int>(()=>0) { HasFunction = false },
                 ["BossMod.AI.NaviTargetPos"] = new Gate<Vector3?>(() => Destination)
             };
             ResetConfiguration();
+        }
+
+        internal void EnableStock()
+        {
+            ((Gate<string, string?>)gates["BossMod.Config.Get"]).HasFunction = true;
+            ((Gate<string, string, string, bool>)gates["BossMod.Config.SetTemporary"]).HasFunction = true;
+            ((Gate<string, int>)gates["BossMod.Config.ClearTemporary"]).HasFunction = true;
+            ((Gate<int>)gates["BossMod.Hints.RecommendedPositional"]).HasFunction = true;
+            SetModernModeAvailable(true, true);
+            Fields["AllowActions"] = "false";
         }
 
         internal void EnableFullContract() =>
@@ -124,6 +138,19 @@ internal static class XaiverBossModProviderReloadTests
         static void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidOperationException(message);
+        }
+
+        var stockProvider = new Provider();
+        stockProvider.EnableStock();
+        using (var stockBridge = new XaiverBossModPositionBridge(stockProvider))
+        {
+            var commandCount = Plugin.MovementCommands.Count;
+            Require(stockBridge.StockProvider && !stockBridge.EnsureAutoMovement(1000) &&
+                !stockBridge.StartFromPanel(1001) && !stockBridge.TryWritePanelField("MovementMode", "Full"),
+                "stock provider must not auto-start or write persistent mode");
+            stockBridge.Disable();
+            Require(Plugin.MovementCommands.Count == commandCount, "stock provider must not issue native movement commands");
+            Require(!stockBridge.CanHandleMovement, "stock provider must not promise path ownership");
         }
 
         var provider = new Provider();

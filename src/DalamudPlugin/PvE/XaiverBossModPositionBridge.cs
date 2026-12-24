@@ -50,7 +50,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal bool TryWriteDisplayOption(string field, bool state)
     {
-        if (ReadDisplayOption(field) is null) return false;
+        if (StockProvider || ReadDisplayOption(field) is null) return false;
         try
         {
             return configuration.InvokeFunc(["BossModuleConfig", field, state.ToString()], true) is { Count: 0 } &&
@@ -62,6 +62,141 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     private readonly ICallGateSubscriber<string> effectiveMode = pi.GetIpcSubscriber<string>("BossMod.AI.GetMovementMode");
     private readonly ICallGateSubscriber<bool> modeOverridden = pi.GetIpcSubscriber<bool>("BossMod.AI.IsMovementModeOverridden");
     private bool modernModeObserved;
+
+    private readonly ICallGateSubscriber<string, string?> stockGet = pi.GetIpcSubscriber<string, string?>("BossMod.Config.Get");
+    private readonly ICallGateSubscriber<string, string, string, bool> stockSet = pi.GetIpcSubscriber<string, string, string, bool>("BossMod.Config.SetTemporary");
+    private readonly ICallGateSubscriber<string, int> stockClear = pi.GetIpcSubscriber<string, int>("BossMod.Config.ClearTemporary");
+    private readonly ICallGateSubscriber<int> stockRecommendation = pi.GetIpcSubscriber<int>("BossMod.Hints.RecommendedPositional");
+    private readonly XaiverStockBmrPosition stockPosition = new();
+    private bool stockObserved, enhancedObserved;
+    private ulong rejectedStockTarget;
+    private string? rejectedStockGoal;
+
+    // Never fall through to a legacy writer during a temporarily missing stock endpoint.
+    internal bool StockProvider
+    {
+        get
+        {
+            if (ReadInstalled() == false)
+            {
+                stockObserved = enhancedObserved = false;
+                stockPosition.ForgetProvider();
+                rejectedStockTarget = 0; rejectedStockGoal = null;
+                return false;
+            }
+            var enhancedNow = externalActionBlock.HasFunction || FullMovementAvailable;
+            if (enhancedNow) enhancedObserved = true;
+            if (stockGet.HasFunction || stockSet.HasFunction || stockClear.HasFunction)
+                stockObserved = true;
+            // If a modern enhanced provider loses its markers transiently, do not issue
+            // legacy commands or downgrade to stock ownership until an actual unload.
+            return stockObserved && !enhancedNow;
+        }
+    }
+
+    private bool ReleaseStock()
+    {
+        if (ReadInstalled() == false) { stockPosition.ForgetProvider(); return true; }
+        return stockPosition.Release(owner => stockClear.InvokeFunc(owner));
+    }
+
+    private string? StockRead(string field) => stockGet.InvokeFunc("ai." + field);
+    private bool StockReady(string? goal)
+    {
+        if (enhancedObserved || !Installed || !stockGet.HasFunction || !stockSet.HasFunction || !stockClear.HasFunction ||
+            !effectiveMode.HasFunction || !modeOverridden.HasFunction || !aiPreset.HasFunction ||
+            !stockRecommendation.HasFunction || !navigation.HasFunction || !destination.HasFunction || !isSafe.HasFunction)
+            return false;
+        var rsrLoaded = plugin.InstalledPlugins.Any(p => p.IsLoaded &&
+            (p.InternalName is "RotationSolver" or "RotationSolverReborn" ||
+             string.Equals(p.Name, "Rotation Solver Reborn", StringComparison.OrdinalIgnoreCase)));
+        return XaiverStockBmrPosition.Configured(StockRead, effectiveMode.InvokeFunc(),
+            modeOverridden.InvokeFunc(), aiPreset.InvokeFunc(), stockRecommendation.InvokeFunc(), goal, rsrLoaded);
+    }
+
+    private void OfferStock(string? goal, ulong target, Vector3 actorPosition, long now)
+    {
+        // Native AI has no active-state/ownership receipt. Never delay the rotation or use vnav.
+        CanHandleMovement = false;
+        fallback.Clear();
+        Status = "原版 BMR｜請在原版手動啟用 AI（僅身位）；不等待步行";
+        try
+        {
+            if (stockPosition.Pending && (goal != stockPosition.Goal || target != stockPosition.Target))
+                if (!ReleaseStock()) { Status = "原版 BMR｜等待清除自有暫存身位"; return; }
+            if (goal is null)
+            {
+                rejectedStockTarget = 0; rejectedStockGoal = null;
+                ReleaseStock();
+                return;
+            }
+            if (manualMovementHold || !StockReady(goal) || !isSafe.InvokeFunc(actorPosition))
+            {
+                ReleaseStock();
+                Status = "原版 BMR｜未確認僅身位、無技能及安全位置；保留真北";
+                return;
+            }
+            if (Plugin.TargetManager.Target is not IBattleNpc npc || npc.GameObjectId != target ||
+                Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor ||
+                !XaiverPveTarget.IsAttackable(npc) ||
+                XaiverMeleeFacing.Read(actor, npc) is XaiverEnemyArc.Unknown or XaiverEnemyArc.Any ||
+                !XaiverBossModPositionalPolicy.HasUsableGeometry(actorPosition, npc.Position, npc.Rotation) ||
+                Vector2.Distance(new(actorPosition.X, actorPosition.Z), new(npc.Position.X, npc.Position.Z)) >
+                    npc.HitboxRadius + actor.HitboxRadius + 3f)
+            {
+                ReleaseStock();
+                return;
+            }
+            if (rejectedStockTarget == target && rejectedStockGoal == goal) return;
+            if (!stockPosition.Pending)
+            {
+                // An existing native navigation destination could belong to another subsystem.
+                if (navigation.InvokeFunc() || destination.InvokeFunc() is not null) return;
+                if (!stockPosition.Acquire(goal, target, now, () => StockRead("DesiredPositional"),
+                    (owner, value) => stockSet.InvokeFunc(owner, "ai.DesiredPositional", value), owner => stockClear.InvokeFunc(owner)))
+                {
+                    rejectedStockTarget = target; rejectedStockGoal = goal;
+                    return;
+                }
+                return;
+            }
+            // No new write after acquiring. An external change is never corrected by XR.
+            if (StockRead("DesiredPositional") != goal || !StockReady(goal))
+            {
+                ReleaseStock();
+                rejectedStockTarget = target; rejectedStockGoal = goal;
+                return;
+            }
+            var route = destination.InvokeFunc();
+            if (navigation.InvokeFunc() && route is { } next)
+            {
+                // Original BMR exports a destination, not an owned path: verify side and safety.
+                var offset = new Vector2(next.X - npc.Position.X, next.Z - npc.Position.Z);
+                var side = XaiverPositional.Classify(offset, npc.Rotation, true, false);
+                if (!isSafe.InvokeFunc(next) || side != (goal == "Rear" ? XaiverEnemyArc.Rear : XaiverEnemyArc.Flank))
+                {
+                    ReleaseStock();
+                    rejectedStockTarget = target; rejectedStockGoal = goal;
+                    Status = "原版 BMR｜路徑未確認；保留真北";
+                    return;
+                }
+                Status = "原版 BMR｜已觀察到安全身位目的地，未取得移動所有權";
+                return;
+            }
+            if (now - stockPosition.RequestedAt >= 650)
+            {
+                ReleaseStock();
+                rejectedStockTarget = target; rejectedStockGoal = goal;
+                Status = "原版 BMR｜未觀察到路徑，已清除暫存身位；保留真北";
+            }
+        }
+        catch
+        {
+            ReleaseStock();
+            rejectedStockTarget = target; rejectedStockGoal = goal;
+            Status = "原版 BMR｜介面未確認；保留真北";
+        }
+    }
 
     private readonly ICallGateSubscriber<bool> navigation = pi.GetIpcSubscriber<bool>("BossMod.AI.IsNavigating");
     private readonly ICallGateSubscriber<Vector3, bool> isSafe =
@@ -111,6 +246,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     internal bool UpdateFullMovement(uint job, bool allowed, long now)
     {
         CanHandleMovement = false; // Full never writes or waits on XR positional goals.
+        if (!ReleaseStock()) return false;
+        if (StockProvider) { Status = "原版 BMR｜不支援 Xaiver 完整移動租約"; return false; }
         if (!allowed || manualMovementHold || fullRearmRequired)
         {
             var stopped = StopFullMovement();
@@ -322,7 +459,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // separate transient channel and never changes these settings on its own.
     internal bool TryWritePanelField(string field, string value)
     {
-        if (!Installed || !configuration.HasFunction || !EditablePanelFields.Contains(field)) return false;
+        if (StockProvider || !Installed || !configuration.HasFunction || !EditablePanelFields.Contains(field)) return false;
         try
         {
             if (field == "DesiredPositional") Release();
@@ -337,7 +474,7 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal bool TrySetPanelPreset(string name)
     {
-        if (!Installed || !setPreset.HasAction || !aiPreset.HasFunction) return false;
+        if (StockProvider || !Installed || !setPreset.HasAction || !aiPreset.HasFunction) return false;
         try
         {
             if (name.Length > 0 && (!presetLookup.HasFunction || presetLookup.InvokeFunc(name) is null))
@@ -352,6 +489,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // BossMod's public command starts its own pathfinder. Never inject movement directly.
     internal bool EnsureAutoMovement(long now)
     {
+        if (StockProvider) { CanHandleMovement = false; return false; }
+        if (!ReleaseStock()) return false;
         if (manualMovementHold) return false;
         if (fullClaim != Guid.Empty && !StopFullMovement()) return false;
         if (movementPrepared)
@@ -541,10 +680,20 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         return StopOwnedMovement();
     }
 
-    internal void OnManualMovementStopped() => PauseOwnedMovement(stop: false);
+    internal void OnManualMovementStopped()
+    {
+        if (StockProvider) { manualMovementHold = true; ReleaseStock(); CanHandleMovement = false; return; }
+        PauseOwnedMovement(stop: false);
+    }
 
     internal bool StartFromPanel(long now)
     {
+        if (StockProvider)
+        {
+            manualMovementHold = false;
+            Status = "原版 BMR｜須在原版介面手動啟用 AI";
+            return false;
+        }
         manualMovementHold = false;
         nextActivationPoll = 0;
         if (ReadInstalled() == false) ForgetUnloadedProvider();
@@ -627,6 +776,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     internal void Offer(string? goal, ulong target, Vector3 actorPosition, long now, string idle = "等待戰鬥與需要走位的技能")
     {
+        if (StockProvider) { OfferStock(goal, target, actorPosition, now); return; }
+        if (!ReleaseStock()) { CanHandleMovement = false; return; }
         if (goal is null)
         {
             var endedOwnedRequest = owned is not null;
@@ -810,6 +961,14 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     private string? Read(string field)
     {
+        if (StockProvider)
+        {
+            var actual = field switch { "ForbidActions" => "AllowActions", "ManualTarget" => "ManualTarget2", "DisableObstacleMaps" => "UseObstacleMaps", _ => field };
+            var raw = StockRead(actual);
+            if (bool.TryParse(raw, out var b))
+                return (field is "ForbidActions" or "DisableObstacleMaps" ? !b : b).ToString();
+            return raw;
+        }
         var values = configuration.InvokeFunc(["AIConfig", field], false);
         return values is { Count: 1 } ? values[0] : null;
     }
@@ -901,7 +1060,13 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     // explicit Start may lift the player's manual movement hold.
     internal void Disable()
     {
-        var stopped = StopFullMovement() & StopOwnedMovement();
+        if (StockProvider)
+        {
+            CanHandleMovement = false;
+            Status = ReleaseStock() ? "原版 BMR｜Xaiver 身位未啟用" : "原版 BMR｜等待清除自有暫存身位";
+            return;
+        }
+        var stopped = ReleaseStock() & StopFullMovement() & StopOwnedMovement();
         activationNotice = null;
         Status = stopped ? "未啟用" : "等待 BossMod 停止自動移動";
         CanHandleMovement = false;
@@ -910,6 +1075,8 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
 
     public void Dispose()
     {
+        if (StockProvider) { ReleaseStock(); return; }
+        ReleaseStock();
         StopFullMovement();
         StopOwnedMovement();
     }

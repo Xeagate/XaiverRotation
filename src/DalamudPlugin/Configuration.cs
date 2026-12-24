@@ -67,8 +67,14 @@ public sealed class Configuration : IPluginConfiguration
     public XaiverPaladinRangedOptions PaladinRangedOptions
     {
         get => paladinRangedOptions;
-        set => paladinRangedOptions = XaiverPaladinRangedPolicy.Normalize(value);
+        set
+        {
+            paladinRangedOptions = XaiverPaladinRangedPolicy.Normalize(value);
+            if (paladinRangedOptions != XaiverPaladinRangedOptions.None)
+                PaladinRangedSelection = paladinRangedOptions;
+        }
     }
+    public XaiverPaladinRangedOptions PaladinRangedSelection { get; set; } = XaiverPaladinRangedOptions.Defaults;
     public Dictionary<XaiverPotionStat, uint> BurstMedicineChoices { get; set; } = new();
     // Separate opt-in: timelines cannot silently enable these item-consuming job modes.
     public HashSet<uint> ObservedMedicineJobs { get; set; } = new();

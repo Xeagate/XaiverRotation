@@ -895,19 +895,22 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawPaladinRangedSwitch()
     {
         var shown = Plugin.PaladinRangedOptions;
-        var label = shown switch
-        {
-            XaiverPaladinRangedOptions.ShieldLob => "遠離投盾",
-            XaiverPaladinRangedOptions.HolySpirit => "遠離聖靈",
-            _ => "遠離關閉",
-        };
+        var selected = XaiverPaladinRangedPolicy.Selection(shown, configuration.PaladinRangedSelection);
+        var label = selected == XaiverPaladinRangedOptions.ShieldLob ? "遠離投盾" : "遠離聖靈";
         var controlled = Overridden(XaiverPaladinRangedOptions.ShieldLob) || Overridden(XaiverPaladinRangedOptions.HolySpirit);
-        if (!DrawButton("pld-ranged-mode", label, shown != XaiverPaladinRangedOptions.None,
-            !pvp && !controlled, "點一下切換遠離投盾／遠離聖靈；僅控制遠距離備援，不影響正常循環或主動開怪。", controlled)) return;
-        configuration.PaladinRangedOptions = shown == XaiverPaladinRangedOptions.ShieldLob
-            ? XaiverPaladinRangedOptions.HolySpirit : XaiverPaladinRangedOptions.ShieldLob;
-        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
-        configuration.Save();
+        if (DrawButton("pld-ranged-mode", label, shown != XaiverPaladinRangedOptions.None,
+            !pvp && !controlled, "左鍵開啟／關閉目前遠程技能；右鍵切換遠離投盾／遠離聖靈。僅控制遠距離備援，不影響正常循環或主動開怪。", controlled,
+            rightClick: () => ApplyFloatingRangedClick(true)))
+            ApplyFloatingRangedClick(false);
+
+        void ApplyFloatingRangedClick(bool rightClick)
+        {
+            var next = XaiverPaladinRangedPolicy.FloatingClick(configuration.PaladinRangedOptions, configuration.PaladinRangedSelection, rightClick);
+            configuration.PaladinRangedOptions = next.Active;
+            configuration.PaladinRangedSelection = next.Selected;
+            if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+            configuration.Save();
+        }
     }
 
     private void DrawAutoReprisal()
@@ -1006,7 +1009,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     internal Action? OpenBurstMedicineSettings { get; set; }
 
     private bool DrawButton(string id, string label, bool enabled, bool clickable, string description,
-        bool timelineControlled = false, bool lockedOn = false)
+        bool timelineControlled = false, bool lockedOn = false, Action? rightClick = null)
     {
         if (timelineControlled)
             description += " 目前由本場時間軸套用；停止後還原。";
@@ -1062,6 +1065,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
         void ExplainButton()
         {
+            if (clickable && rightClick != null && ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+                rightClick();
             if (!pvp && XaiverBurstMedicineChoice.JobProfiles.Contains(row) && label == "爆發藥" &&
                 ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
