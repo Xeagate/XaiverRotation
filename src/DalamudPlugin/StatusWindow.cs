@@ -573,8 +573,12 @@ internal sealed partial class StatusWindow : Window
             ImGui.TextWrapped(autoDefense
                 ? "本人自動減傷：已開啟。循環運作且現有安全條件成立時，嘗試本人死刑、日常承傷與團傷減傷。"
                 : "本人自動減傷：關閉。可在本職戰技懸浮窗啟用。");
-            if (autoDefense && !autoRotation.IsEnabled)
-                ImGui.TextDisabled("攻擊循環目前關閉；自動減傷等待循環啟動。");
+            var autoReprisal = configuration.AutoReprisalFor(liveJob.Row);
+            ImGui.TextWrapped(autoReprisal
+                ? "自動雪仇：已開啟。已確認範圍團傷讀條且施放者在範圍內時才嘗試。"
+                : "自動雪仇：關閉。");
+            if ((autoDefense || autoReprisal) && !autoRotation.IsEnabled)
+                ImGui.TextDisabled("攻擊循環目前關閉；自動減傷與自動雪仇等待循環啟動。");
             ImGui.TextWrapped("不代替隊友施放單體減傷；不自動挑釁。移動由 BossMod Reborn 獨立控制。");
         }
         if (liveJob.Row is 23 or 38)

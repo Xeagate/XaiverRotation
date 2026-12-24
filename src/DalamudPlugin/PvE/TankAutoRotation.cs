@@ -225,7 +225,8 @@ internal sealed class TankAutoRotation : IRotation
                     GunbreakerReadyToRipStatus or GunbreakerReadyToTearStatus or GunbreakerReadyToGougeStatus or
                     GunbreakerReadyToBlastStatus or GunbreakerReadyToRazeStatus));
         if (now >= nextDefenseAttempt && XaiverTankDefensePolicy.Legal(
-                Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true,
+                (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true ||
+                 Plugin.SavedJobOptionConfiguration?.AutoReprisalFor(jobRow) == true),
                 Plugin.Condition[ConditionFlag.InCombat], Plugin.IsTraining || Plugin.IsTeachingProbe,
                 Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active,
                 weave, continuationPending) && XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt) is { } defense &&

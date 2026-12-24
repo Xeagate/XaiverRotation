@@ -35,3 +35,27 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertNotIn("AllyBuster", source)
         self.assertNotIn("party.FirstOrDefault", source)
         self.assertNotIn("recipient.GameObjectId", source)
+
+    def test_independent_reprisal_uses_only_exact_caster_and_shared_receipt(self):
+        source = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
+        tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
+        config = (ROOT / "Configuration.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        self.assertIn("AutoReprisalJobs { get; set; } = new();", config)
+        migration = config.split("internal void MigrateReprisalSettings()", 1)[1].split("public ", 1)[0]
+        self.assertIn("if (ReprisalSettingsMigrated) return;", migration)
+        self.assertIn("MigrateReprisalJobs(AutoTankDefenseJobs, AutoReprisalJobs)", migration)
+        self.assertIn("ReprisalSettingsMigrated = true;", migration)
+        self.assertIn("Configuration.MigrateReprisalSettings();", plugin)
+        self.assertIn("AutoReprisalFor(jobRow) == true", tank)
+        self.assertIn("defenseReceipt.Accepted(accepted)", tank)
+        self.assertIn("if (defenseEnabled && busterEvent is not null", source)
+        self.assertIn("if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure", source)
+        reprisal = source.split("if (raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal",1)[1].split("// Shake It Off",1)[0]
+        self.assertIn("reprisalEnabled", reprisal)
+        self.assertIn("raidEvent is not null, Within(actor, raidCaster, 5)", reprisal)
+        self.assertIn("Contains(1193u)", reprisal)
+        self.assertIn('Ready(new(7535,7535,22,"Reprisal"))', reprisal)
+        self.assertIn("return new(reprisal,raidEvent)", reprisal)
+        self.assertIn("if (defenseEnabled && (job != 21",source)
+        self.assertLess(source.index("return new(reprisal,raidEvent)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide)"))

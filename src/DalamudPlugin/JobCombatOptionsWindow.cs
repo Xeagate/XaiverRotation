@@ -284,19 +284,23 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Add("60爆發", DrawTankAlignment60);
             timelineOptions.Add(new("tank-align-60", "60爆發", ReadSaved: cfg => cfg.TankAlign60For(row)));
         }
-        // The first six buttons in every tank's three-column floating window
-        // are identical in order; job-specific choices begin on the third row.
-        if (floatingOverlay) AddTankDefenseControls();
+        // The first nine buttons in every tank's three-column floating window
+        // follow the same layout; job-specific choices begin on the fourth row.
+        if (floatingOverlay)
+        {
+            AddTankDefenseControls();
+            if (XaiverTankDefensePolicy.Supported(row)) AddTankThirdRow();
+        }
         if (row == Paladin)
         {
             AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
             AddSkills("絕對統治", "允許安魂祈禱／絕對統治；停用時也不會自動送出由這一技能家族接續的榮耀之劍。", 7383, 36921);
-            AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "投盾作為遠距離備援，啟用時關閉「遠離聖靈」。仍須是已交戰且在範圍內的目標。");
-            AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "聖靈作為遠距離備援，啟用時關閉「遠離投盾」。不影響正常循環的聖靈；需詠唱時須站定。");
+            if (!floatingOverlay) AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "投盾作為遠距離備援，啟用時關閉「遠離聖靈」。仍須是已交戰且在範圍內的目標。");
+            if (!floatingOverlay) AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "聖靈作為遠距離備援，啟用時關閉「遠離投盾」。不影響正常循環的聖靈；需詠唱時須站定。");
         }
         else if (row == Warrior)
         {
-            AddSkills("飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
+            if (!floatingOverlay) AddSkills("飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
             AddSkills("動亂", "允許循環使用單體插技動亂，不影響群體技群山隆起。", 7387);
             AddSkills("盡毀", "允許使用已由手動蠻荒崩裂取得的盡毀；不會代用位移技。", 36925);
             AddSkills("裂石飛環", "允許循環使用裂石飛環，不停用低等級的原初之魂或獨立的狂魂。", 3549);
@@ -307,7 +311,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             Add("預留3000MP", DrawDarkKnightReserve);
             Add("傾瀉資源", DrawDarkKnightDump);
-            AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
+            if (!floatingOverlay) AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
             AddSkills("血濺", "允許血濺及其已就緒的單體變招。", 7392);
             AddSkills("吸血深淵", "允許在既有群體及插技條件下使用吸血深淵。", 3641);
             AddSkills("寂滅", "允許寂滅及其已就緒的群體變招；不會略過目標數限制。", 7391);
@@ -332,7 +336,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 "無情即將可用時，短暫保留血壤等進爆發；無情開啟後即解除等待。");
             AddGunbreaker(XaiverGunbreakerQuickOption.SpendCartridges, "傾瀉資源",
                 "離下次無情超過五秒時，可以提早使用彈藥；不影響倍攻留彈。");
-            AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
+            if (!floatingOverlay) AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
         }
         else if (XaiverDispelPolicy.Healer(row))
         {
@@ -517,7 +521,11 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.Pool, "存資源", "義結金蘭即將就緒且不會溢出時短暫保留鬥氣。");
         }
 
-        if (!floatingOverlay) AddTankDefenseControls();
+        if (!floatingOverlay)
+        {
+            AddTankDefenseControls();
+            if (XaiverTankDefensePolicy.Supported(row)) Add("自動雪仇", DrawAutoReprisal);
+        }
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
@@ -528,7 +536,41 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 "啟用時將 BossMod 的移動模式設為只走身位。走不到且真北可用時才補真北；右鍵開啟 AI 控制窗。");
         }
 
-        if (floatingOverlay && !describeOnly && row is not (23 or 31) && XaiverMedicineEffects.For(row) is not null)
+        if (floatingOverlay && !describeOnly && !XaiverTankDefensePolicy.Supported(row) &&
+            row is not (23 or 31) && XaiverMedicineEffects.For(row) is not null)
+            AddObservedMedicine();
+
+        if (floatingOverlay && !describeOnly && XaiverBurstMedicineChoice.JobProfiles.Contains(row) &&
+            !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
+            Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,
+                XaiverBurstMedicineChoice.AutomaticTimingBlockReason(row)));
+
+        void Add(string label, Action action) => buttons.Add((label, action));
+
+        void AddTankThirdRow()
+        {
+            Add("自動雪仇", DrawAutoReprisal);
+            switch (row)
+            {
+                case Paladin:
+                    Describe(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", cfg => cfg.PaladinRangedOptions);
+                    Describe(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", cfg => cfg.PaladinRangedOptions);
+                    Add("遠離聖靈", DrawPaladinRangedSwitch);
+                    break;
+                case Warrior:
+                    AddSkills("飛斧", "允許離開近戰範圍時以飛斧填補空檔，不會自動開怪。", 46);
+                    break;
+                case DarkKnight:
+                    AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
+                    break;
+                case Gunbreaker:
+                    AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
+                    break;
+            }
+            if (!describeOnly && XaiverMedicineEffects.For(row) is not null) AddObservedMedicine();
+        }
+
+        void AddObservedMedicine() =>
             Add("爆發藥", () =>
             {
                 var enabled = XaiverMachinistMedicine.IsOverlayEnabled(row, configuration);
@@ -540,18 +582,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 configuration.Save();
             });
 
-        if (floatingOverlay && !describeOnly && XaiverBurstMedicineChoice.JobProfiles.Contains(row) &&
-            !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
-            Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,
-                XaiverBurstMedicineChoice.AutomaticTimingBlockReason(row)));
-
         void AddTankDefenseControls()
         {
             if (XaiverTankStancePolicy.For(row) is not null) Add("自動坦姿", DrawTankStance);
             if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
         }
 
-        void Add(string label, Action action) => buttons.Add((label, action));
         void Describe<T>(T flag, string label, Func<Configuration, T> readSaved, bool invert = false) where T : struct, Enum =>
             timelineOptions.Add(new(XaiverTimelineJobControls.FlagKey(flag), label, invert,
                 ReadSaved: cfg => readSaved(cfg).HasFlag(flag) != invert));
@@ -854,6 +890,32 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.DarkKnightReserveMp = reserve;
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
+    }
+
+    private void DrawPaladinRangedSwitch()
+    {
+        var shown = Plugin.PaladinRangedOptions;
+        var label = shown switch
+        {
+            XaiverPaladinRangedOptions.ShieldLob => "遠離投盾",
+            XaiverPaladinRangedOptions.HolySpirit => "遠離聖靈",
+            _ => "遠離關閉",
+        };
+        var controlled = Overridden(XaiverPaladinRangedOptions.ShieldLob) || Overridden(XaiverPaladinRangedOptions.HolySpirit);
+        if (!DrawButton("pld-ranged-mode", label, shown != XaiverPaladinRangedOptions.None,
+            !pvp && !controlled, "點一下切換遠離投盾／遠離聖靈；僅控制遠距離備援，不影響正常循環或主動開怪。", controlled)) return;
+        configuration.PaladinRangedOptions = shown == XaiverPaladinRangedOptions.ShieldLob
+            ? XaiverPaladinRangedOptions.HolySpirit : XaiverPaladinRangedOptions.ShieldLob;
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
+    }
+
+    private void DrawAutoReprisal()
+    {
+        var enabled = configuration.AutoReprisalFor(row);
+        if (!DrawButton("tank-reprisal", "自動雪仇", enabled, !pvp,
+            "循環已啟用時，辨識可信的全隊傷害讀條，僅在確認施放者於雪仇範圍且沒有重複狀態時插入；不對一般地板圈或未確認讀條使用。")) return;
+        configuration.SetAutoReprisalFor(row, !enabled);
     }
 
     private void DrawTankStance()

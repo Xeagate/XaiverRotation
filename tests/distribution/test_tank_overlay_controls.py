@@ -79,12 +79,27 @@ class TankOverlayControlsTests(unittest.TestCase):
 
     def test_tank_overlay_second_row_is_common_before_specific_actions(self):
         section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1]
-        self.assertLess(section.index('Add("60爆發", DrawTankAlignment60)'), section.index("if (floatingOverlay) AddTankDefenseControls();"))
-        self.assertLess(section.index("if (floatingOverlay) AddTankDefenseControls();"), section.index("if (row == Paladin)"))
-        common = section.split("void AddTankDefenseControls()", 1)[1].split("void Add(", 1)[0]
+        self.assertLess(section.index('Add("60爆發", DrawTankAlignment60)'), section.index("AddTankDefenseControls();"))
+        self.assertLess(section.index("AddTankDefenseControls();"), section.index("if (row == Paladin)"))
+        common = section.split("void AddTankDefenseControls()", 1)[1].split("void Describe", 1)[0]
         self.assertLess(common.index('Add("自動坦姿"'), common.index('Add("自動坦克減傷"'))
         self.assertEqual(section.count('Add("自動坦姿"'), 1)
         self.assertEqual(section.count('Add("自動坦克減傷"'), 1)
+
+    def test_tank_overlay_third_row_reuses_native_flags_and_medicine(self):
+        section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1]
+        self.assertLess(section.index("AddTankDefenseControls();"), section.index("AddTankThirdRow();"))
+        self.assertLess(section.index("AddTankThirdRow();"), section.index("if (row == Paladin)"))
+        third = section.split("void AddTankThirdRow()", 1)[1].split("void AddObservedMedicine()", 1)[0]
+        self.assertLess(third.index('Add("自動雪仇", DrawAutoReprisal)'), third.index("switch (row)"))
+        for label, skill in [("飛斧", 46), ("傷殘", 3624), ("遠離閃雷彈", 16143)]:
+            self.assertRegex(third, fr'AddSkills\("{label}", "[^"]+", {skill}\)')
+        self.assertIn('Add("遠離聖靈", DrawPaladinRangedSwitch);', third)
+        self.assertLess(third.index("switch (row)"), third.index("AddObservedMedicine();"))
+        self.assertIn("configuration.SetAutoReprisalFor(row, !enabled);", OVERLAY)
+        switch = section.split("private void DrawPaladinRangedSwitch()", 1)[1].split("private void DrawAutoReprisal()", 1)[0]
+        self.assertIn("Overridden(XaiverPaladinRangedOptions.ShieldLob) || Overridden(XaiverPaladinRangedOptions.HolySpirit)", switch)
+        self.assertIn("? XaiverPaladinRangedOptions.HolySpirit : XaiverPaladinRangedOptions.ShieldLob", switch)
 
     def test_paladin_range_options_gate_only_fallback(self):
         helper = TANK.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]

@@ -31,6 +31,9 @@ internal static class XaiverTankDefenseWeave
                 party.All(p => p.GameObjectId != member.GameObjectId) && Within(actor, member, 30))
                 party.Add(member);
         var settings = Plugin.SavedJobOptionConfiguration;
+        var defenseEnabled = settings?.AutoTankDefenseJobs?.Contains(job) == true;
+        var reprisalEnabled = settings?.AutoReprisalFor(job) == true;
+        if (!defenseEnabled && !reprisalEnabled) return null;
         var raidwideLeadSeconds = XaiverBmrControlPolicy.RaidwideLead(settings?.BmrRaidwideLeadSeconds);
         var busterLeadSeconds = XaiverBmrControlPolicy.SelfBusterLead(settings?.NativeSelfBusterLeadSeconds);
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
@@ -48,7 +51,7 @@ internal static class XaiverTankDefenseWeave
                 !sheet.TryGetRow(enemy.CastActionId, out var cast) || cast.IsPlayerAction || cast.IsPvP ||
                 !XaiverTankDefensePolicy.CastImminent(enemy.CurrentCastTime, enemy.TotalCastTime, 5)) continue;
             var remaining = enemy.TotalCastTime - enemy.CurrentCastTime;
-            if (remaining <= busterLeadSeconds && remaining < earliest &&
+            if (defenseEnabled && remaining <= busterLeadSeconds && remaining < earliest &&
                 XaiverTankDefensePolicy.SelfTankbuster(enemy.CastActionId,
                     enemy.CastTargetObjectId, actor.GameObjectId, job))
             {
@@ -75,7 +78,7 @@ internal static class XaiverTankDefenseWeave
                 raidEarliest = remaining;
             }
         }
-        if (busterEvent is not null && !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)) &&
+        if (defenseEnabled && busterEvent is not null && !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)) &&
             TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
             return new(mitigation,busterEvent);
         var bmrRaidwide = Plugin.TankDefenseRaidwideIn(actor.Position);
@@ -87,17 +90,18 @@ internal static class XaiverTankDefenseWeave
             (raidCaster == null || !ActiveStatuses(raidCaster,raidLead).Contains(1193u)) &&
             ((raidCaster != null && (bmrRaidwide is not (>= .6f and <= 5) || receipt.Allows(bmrEvent))) || XaiverBmrControlPolicy.InWindow(bmrRaidwide, raidwideLeadSeconds) && receipt.Allows(bmrEvent)))
         {
+            // Independent opt-in. Confirm the exact caster and its range; never
+            // use a BMR-only timing hint or an unrelated selected enemy for Reprisal.
+            if (raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal(reprisalEnabled,
+                raidEvent is not null, Within(actor, raidCaster, 5), ActiveStatuses(raidCaster,raidLead).Contains(1193u)) &&
+                Ready(new(7535,7535,22,"Reprisal")) is { } reprisal)
+                return new(reprisal,raidEvent);
             // Shake It Off consumes some personal mitigation. Don't strip it.
-            if ((job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
+            if (defenseEnabled && (job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
                 TryKind(XaiverTankDefenseKind.Raidwide) is { } move)
                 return new(move, raidEvent ?? bmrEvent);
-            // Reprisal has a local radius: only a known casting enemy, never
-            // a bare timing hint or an unrelated selected target.
-            if (raidCaster is not null && Within(actor, raidCaster, 5) &&
-                !ActiveStatuses(raidCaster,raidLead).Contains(1193u) &&
-                Ready(new(7535,7535,22,"Reprisal")) is { } reprisal) return new(reprisal,raidEvent);
         }
-        if (XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) &&
+        if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) &&
             !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor)))
             return TryKind(XaiverTankDefenseKind.Trash) is { } trash ? new(trash,null) : null;
         return null;

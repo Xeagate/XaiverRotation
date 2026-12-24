@@ -31,6 +31,10 @@ public sealed class XaiverTankDefenseReceipt
 public static class XaiverTankDefensePolicy
 {
     public static bool Supported(uint job) => job is 19 or 21 or 32 or 37;
+    public static HashSet<uint> MigrateReprisalJobs(IEnumerable<uint>? oldDefense, IEnumerable<uint>? explicitReprisal)
+        => (oldDefense ?? []).Concat(explicitReprisal ?? []).Where(Supported).ToHashSet();
+    public static bool MayUseReprisal(bool enabled, bool confirmedCast, bool inRange, bool protectedCaster)
+        => enabled && confirmedCast && inRange && !protectedCaster;
     public static bool Legal(bool enabled, bool fighting, bool training, bool timeline, bool weave, bool continuation) =>
         enabled && fighting && !training && !timeline && weave && !continuation;
     public static bool CastImminent(float current, float total, float latest = 3.5f) =>

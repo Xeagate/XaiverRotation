@@ -8,6 +8,16 @@ internal static class XaiverTankWindowPolicyTests
     internal static void Run()
     {
         CheckTankDefense();
+        var copied = XaiverTankDefensePolicy.MigrateReprisalJobs([19u,24u,37u], [21u,42u]);
+        if (!copied.SetEquals([19u,21u,37u]) ||
+            XaiverTankDefensePolicy.MigrateReprisalJobs(null, null).Count != 0 ||
+            !XaiverTankDefensePolicy.MayUseReprisal(true,true,true,false) ||
+            XaiverTankDefensePolicy.MayUseReprisal(false,true,true,false) ||
+            XaiverTankDefensePolicy.MayUseReprisal(true,false,true,false) ||
+            XaiverTankDefensePolicy.MayUseReprisal(true,true,false,false) ||
+            XaiverTankDefensePolicy.MayUseReprisal(true,true,true,true))
+            throw new Exception("Independent Reprisal migration, explicit opt-in and exact native caster safety.");
+        Console.WriteLine("PASS: independent Reprisal prior opt-in migration and confirmed-caster-only gate.");
         if (XaiverBmrControlPolicy.RaidwideLead(null) != 5 ||
             XaiverBmrControlPolicy.SelfBusterLead(float.NaN) != 3.5f ||
             XaiverBmrControlPolicy.RaidwideLead(50) != 5 ||

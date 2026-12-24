@@ -550,6 +550,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         Configuration.MigrateBardSongDefaults();
         Configuration.MergeLegacy120Switches();
+        Configuration.MigrateReprisalSettings();
         skillConfiguration = Configuration;
         bossModPosition = new XaiverBossModPositionBridge(PluginInterface);
         activeBossModPosition = bossModPosition;

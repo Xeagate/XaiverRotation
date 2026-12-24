@@ -80,6 +80,23 @@ public sealed class Configuration : IPluginConfiguration
     public float? BmrRaidwideLeadSeconds { get; set; }
     public float? NativeSelfBusterLeadSeconds { get; set; }
     public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();
+    public HashSet<uint> AutoReprisalJobs { get; set; } = new();
+    public bool ReprisalSettingsMigrated { get; set; }
+    internal bool AutoReprisalFor(uint job) =>
+        XaiverTankDefensePolicy.Supported(job) && AutoReprisalJobs?.Contains(job) == true;
+    internal void SetAutoReprisalFor(uint job, bool enabled)
+    {
+        if (!XaiverTankDefensePolicy.Supported(job)) return;
+        AutoReprisalJobs ??= new();
+        if (enabled ? AutoReprisalJobs.Add(job) : AutoReprisalJobs.Remove(job)) Save();
+    }
+    internal void MigrateReprisalSettings()
+    {
+        if (ReprisalSettingsMigrated) return;
+        AutoReprisalJobs = XaiverTankDefensePolicy.MigrateReprisalJobs(AutoTankDefenseJobs, AutoReprisalJobs);
+        ReprisalSettingsMigrated = true;
+        Save();
+    }
     // Explicit per-tank opt-in; never infer MT/ST from party members or targeting mode.
     public HashSet<uint> AutoTankStanceJobs { get; set; } = new();
     // Keep the established manual TBN reserve when loading older profiles. Automatic tank defense always retains it.
