@@ -13,6 +13,8 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
 {
     // Observed cast origin in elapsed fight time. Not part of import/export.
     internal long? CastOnset { get; init; }
+    // Internal provenance; independent root/raid bindings never belong to PTL phases.
+    internal int SegmentIndex { get; init; } = -1;
     public XaiverUcobSheltronTicket? SheltronTicket { get; init; }
     public long? ScopedMornCastAt { get; init; }
     public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
@@ -459,7 +461,8 @@ public sealed class XaiverTimelinePlan
         Action<XaiverTimelineJournalEntry>? observe = null) => Evaluate(elapsed, casts, observe, null);
 
     internal IReadOnlyList<XaiverTimelineCue> Evaluate(long elapsed, IReadOnlyList<XaiverTimelineCast> casts,
-        Action<XaiverTimelineJournalEntry>? observe, IDictionary<int, XaiverTimelineCast?>? resolvedAnchors)
+        Action<XaiverTimelineJournalEntry>? observe, IDictionary<int, XaiverTimelineCast?>? resolvedAnchors,
+        Action<int>? confirmedPhase = null)
     {
         var output = new List<XaiverTimelineCue>();
         if (elapsed < 0 || elapsed > MaxTime) return output;
@@ -508,9 +511,20 @@ public sealed class XaiverTimelinePlan
             observe?.Invoke(new($"anchor:{index}", segment.Label, segment.Nominal, anchor,
                 segment.Anchor is null ? XaiverTimelineJournalState.Nominal : XaiverTimelineJournalState.Synced,
                 segment.Anchor is { } triggered ? SourceDetail(triggered, observed) : "", observed?.ActionId ?? 0));
+            // Explicit phase boundaries take effect only after a real observed
+            // cast from a known source matched the existing sync rule. Nominal
+            // anchors, missed windows and independent root cues do not retire a phase.
+            if (segment.Phase && observed is { ActionId: not 0, Source: not 0 })
+            {
+                output.RemoveAll(cue => cue.SegmentIndex >= 0 && cue.SegmentIndex < index);
+                confirmedPhase?.Invoke(index);
+            }
+            var firstCue = output.Count;
             foreach (var entry in segment.Entries)
                 Walk(entry.Tree, anchor + entry.Offset, elapsed, casts, output, observe,
                     entry.Offset == 0 && observed is { ActionId: not 0 } cast ? cast.At : null);
+            for (var i = firstCue; i < output.Count; i++)
+                output[i] = output[i] with { SegmentIndex = index };
             previous = anchor;
         }
         return output.Where(x => x.At >= 0).OrderBy(x => x.At).ThenByDescending(x => x.SkillMode).ThenBy(x => int.Parse(x.Key, CultureInfo.InvariantCulture)).ToArray();
@@ -595,7 +609,7 @@ public sealed class XaiverTimelinePlan
     private sealed record Node(string Kind, long Delay, Trigger? Trigger, Node[] Children, XaiverTimelineCue[] Cues,
         string? JournalKey = null, string Label = "");
     private sealed record SyncWindow(long Before, long After);
-    private sealed record Segment(long Nominal, Trigger? Anchor, Entry[] Entries, SyncWindow? Window, string Label);
+    private sealed record Segment(long Nominal, Trigger? Anchor, Entry[] Entries, SyncWindow? Window, string Label, bool Phase);
     private sealed record Entry(long Offset, Node Tree);
     private static Node Empty(string kind = "serial") => new(kind, 0, null, [], []);
 
@@ -931,7 +945,7 @@ public sealed class XaiverTimelinePlan
                 {
                     Warn($"不支援錨點 {syncType} 或強制／自訂跳時；從該錨點起不播放。"); break;
                 }
-                segments.Add(new(a.At, sync, entries.TryGetValue(a.Key, out var list) ? list.OrderBy(x => x.Offset).ToArray() : [], window, a.Name));
+                segments.Add(new(a.At, sync, entries.TryGetValue(a.Key, out var list) ? list.OrderBy(x => x.Offset).ToArray() : [], window, a.Name, a.Phase));
             }
             return segments.ToArray();
         }

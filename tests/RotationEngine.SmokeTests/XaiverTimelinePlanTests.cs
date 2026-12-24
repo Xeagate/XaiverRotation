@@ -180,6 +180,52 @@ internal static class XaiverTimelinePlanTests
             ptl.Evaluate(15499, [new(601, 13000)]).Count != 1 ||
             ptl.Evaluate(15500, [new(601, 13000)]).Last().ActionId != 101)
             throw new Exception("PTL offsets must exclude the end anchor and rebase to actual selected-enemy casts.");
+        var earlyPhase = XaiverTimelinePlan.Parse("""
+          {"Anchors":[{"Guid":"a","Time":0,"Sync":{"Type":"InCombat"}},
+            {"Guid":"b","Time":10,"IsPhaseAnchor":true,"Sync":{"Type":"CastStart","ActionId":601,"NpcNameId":700,"WindowBefore":3,"WindowAfter":3}},
+            {"Guid":"end","Time":20}],"Entries":[
+            {"StartAnchorGuid":"a","Offset":7.5,"EntryGroup":{"Type":"action","Action":{"Type":"queueaction","JobId":23,"ActionId":97}}},
+            {"StartAnchorGuid":"a","Offset":9,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"舊階段"}}},
+            {"StartAnchorGuid":"b","Offset":0.5,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"新階段"}}}]}
+          """);
+        if (earlyPhase.Evaluate(9000,[new(601,8000,42,700,false)]).Any(x => x.Label == "舊階段") ||
+            !earlyPhase.Evaluate(9000,[new(601,8000,42,700,false)]).Any(x => x.Label == "新階段" && x.At == 8500))
+            throw new Exception("An observed early phase boundary must drop old-phase cues, not merely rebase the next phase.");
+        if (!earlyPhase.Evaluate(9000,[new(601,8000,42,701,false)]).Any(x => x.Label == "舊階段"))
+            throw new Exception("An unrelated cast must not end the old phase.");
+        var phasePlayback = new XaiverTimelinePlayback();
+        phasePlayback.Load(earlyPhase);
+        if (!phasePlayback.Arm(modeContext,false,useLiveSkills:true)) throw new Exception("Phase fixture could not arm.");
+        phasePlayback.Observe(modeContext,true,1000);
+        phasePlayback.Observe(modeContext,true,8500);
+        phasePlayback.Process();
+        if (phasePlayback.NextLiveSkill()?.ActionId != 97) throw new Exception("Old phase should still queue before evidence of transition.");
+        phasePlayback.Observe(modeContext,true,9000);
+        phasePlayback.RecordCast(601,9000,42,700,false);
+        phasePlayback.Process();
+        if (phasePlayback.NextLiveSkill() != null || !phasePlayback.Journal.Snapshot().Any(x=>x.Row==97 && x.State==XaiverTimelineJournalState.Cancelled))
+            throw new Exception("Confirmed transition must cancel only pending earlier-phase skills.");
+        phasePlayback.Observe(modeContext,true,10000);
+        phasePlayback.Process();
+        if (phasePlayback.LatestCue?.Label != "新階段") throw new Exception("New phase cue should rebase to the observed transition.");
+        phasePlayback.Stop();
+        if (!earlyPhase.Evaluate(9000,[new(601,8000,0,700,true)]).Any(x => x.Label == "舊階段"))
+            throw new Exception("Unverified source must not retire the previous phase.");
+        if (!phasePlayback.Arm(modeContext,false,useLiveSkills:true)) throw new Exception("Second phase fixture could not arm.");
+        phasePlayback.Observe(modeContext,true,20000);
+        phasePlayback.Observe(modeContext,true,27500);
+        phasePlayback.Process();
+        var acceptedPhaseCue = phasePlayback.NextLiveSkill() ?? throw new Exception("Missing initial phase cue.");
+        phasePlayback.FinishLiveSkill(acceptedPhaseCue,true,"accepted before transition");
+        phasePlayback.Observe(modeContext,true,28000);
+        phasePlayback.RecordCast(601,28000,42,700,false);
+        phasePlayback.Process();
+        if (phasePlayback.NextLiveSkill() != null ||
+            !phasePlayback.Journal.Snapshot().Any(x=>x.Row==97 && x.State==XaiverTimelineJournalState.Accepted) ||
+            phasePlayback.Journal.Snapshot().Any(x=>x.Row==97 && x.State==XaiverTimelineJournalState.Cancelled))
+            throw new Exception("Previously accepted actions must not be cancelled or replayed after phase transition.");
+        phasePlayback.Stop();
+
         var castTrack = XaiverTimelinePlan.Parse("""
             {"Anchors":[
                 {"Guid":"a","Time":1,"Sync":{"Type":"CastStart","ActionId":601}},

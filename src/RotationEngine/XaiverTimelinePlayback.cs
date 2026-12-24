@@ -349,7 +349,29 @@ public sealed class XaiverTimelinePlayback
     public void Process()
     {
         if (!InProgress || Plan is null || Plan.IsObservedRaidPreview) return;
-        foreach (var item in Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors))
+        var phase = -1;
+        var cues = Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors, index => phase = index);
+        if (phase >= 0)
+        {
+            // Retire only unsent work from earlier PTL segments. Accepted
+            // actions have already left this queue; independent raid tickets
+            // and ordinary root nodes have no segment provenance.
+            bool Retired(XaiverTimelineCue cue) => cue.SegmentIndex >= 0 && cue.SegmentIndex < phase;
+            for (var i = pendingSkills.Count - 1; i >= 0; --i)
+            {
+                var cue = pendingSkills[i];
+                if (!Retired(cue)) continue;
+                RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "已確認轉場，舊階段未送出技能不補放。");
+                pendingSkills.RemoveAt(i);
+            }
+            if (recent.Any(Retired))
+            {
+                var remaining = recent.Where(cue => !Retired(cue)).ToArray();
+                recent.Clear();
+                foreach (var cue in remaining) recent.Enqueue(cue);
+            }
+        }
+        foreach (var item in cues)
         {
             var cue = item;
             if (!fired.Add(cue.Key) || (cue.Job != 0 && cue.Job != armed.Job)) continue;
