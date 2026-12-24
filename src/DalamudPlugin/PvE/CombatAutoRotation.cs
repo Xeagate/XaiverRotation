@@ -56,6 +56,7 @@ internal sealed class CombatAutoRotation
         selectedPull.ObserveContext(actor, territory, inCombat);
 
     private string status = "關閉";
+    private bool preservingManualChannel;
 
     internal void SelectJobAttack(uint job, XaiverFloatingMode requested, bool areaMode)
     {
@@ -75,6 +76,8 @@ internal sealed class CombatAutoRotation
         {
             if (PostCombatStopSeconds is { } seconds)
                 return $"已離戰，將於 {seconds} 秒後關閉循環。";
+            if (IsEnabled && preservingManualChannel && !Plugin.IsTraining)
+                return "手動引導進行中，暫停自動技能。";
             if (waitingForTarget)
                 return supportSession ? $"沒有可攻擊目標，僅處理隊伍治療與自身 MP。{healer.Status}"
                     : AutomaticTargeting && !Plugin.IsTraining ? "等待已交戰且在範圍內的敵人；你也可以自己選敵。"
@@ -527,8 +530,20 @@ internal sealed class CombatAutoRotation
         status = "已送出第一擊；進戰後交給原循環。";
     }
 
+    private bool PreserveManualChannel(IPlayerCharacter actor, long now)
+    {
+        if (Plugin.IsTraining || !XaiverManualChannel.Active(actor)) return false;
+        preservingManualChannel = true;
+        if (activeRotation == machinist) machinist.ObserveQueenReceiptWithoutTarget(now);
+        Plugin.ClearActionHints();
+        XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate,
+            XaiverDecisionReason.ClientBusy, "手動引導進行中，暫停自動技能。");
+        return true;
+    }
+
     public void Update(bool timelineOwnsActions = false)
     {
+        preservingManualChannel = false;
         if (!IsEnabled)
             return;
         var blocked = ReadArmContext(out var actor, requireAlive: false);
@@ -589,6 +604,7 @@ internal sealed class CombatAutoRotation
             if (IsRunning) ResetSession("模式已選擇；等待進入戰鬥。");
             waitingForTarget = false;
             status = "模式已選擇；等待進入戰鬥。";
+            if (alive && PreserveManualChannel(actor, now)) return;
             if (alive && armed.Job == XaiverMonkFormShift.JobRow && !timelineOwnsActions &&
                 !Plugin.TimelineExecutor.Active && !Plugin.IsTraining &&
                 Plugin.MeleeQuickOptions(armed.Job).Has(XaiverMeleeQuickOption.FormShift))
@@ -638,6 +654,8 @@ internal sealed class CombatAutoRotation
                 timelineEnemy = timelineTarget.GameObjectId;
             return;
         }
+
+        if (alive && PreserveManualChannel(actor, now)) return;
 
         var selected = XaiverTargetSelector.Select(actor, XaiverTargetPriority.Manual, session.Target);
         var liveAuto = AutomaticTargeting && !Plugin.IsTraining;

@@ -129,7 +129,10 @@ class MachinistQueenWindow(unittest.TestCase):
         self.assertNotIn("SubmitAction", observe)
         self.assertNotIn("ActionManager", observe)
         self.assertNotIn("medicineWindow", observe)
-        self.assertEqual(outer.count("machinist.ObserveQueenReceiptWithoutTarget(now);"), 2)
+        self.assertEqual(outer.count("machinist.ObserveQueenReceiptWithoutTarget(now);"), 3)
+        channel = outer.split("private bool PreserveManualChannel", 1)[1].split("public void Update", 1)[0]
+        self.assertIn("if (activeRotation == machinist) machinist.ObserveQueenReceiptWithoutTarget(now);", channel)
+        self.assertNotIn("UseAction", channel)
         self.assertIn("pendingQueenReceipt = default;", mch.split("var observedSpend =", 1)[1].split("if (queenPendingUntil", 1)[0])
         self.assertLess(mch.index("var acceptedBattery = gauge.Battery;"),
                         mch.index('if (!SubmitAction(manager, row, level >= 80 ? "Automaton Queen"'))

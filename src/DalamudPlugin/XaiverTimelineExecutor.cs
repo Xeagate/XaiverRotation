@@ -430,6 +430,8 @@ internal sealed class XaiverTimelineExecutor
     private unsafe bool Submit(IPlayerCharacter player, IBattleNpc? enemy, XaiverOpenerAction step,
         bool fighting, long? countdown)
     {
+        if (XaiverManualChannel.Active(player))
+            return Block(XaiverTimelineJournalState.ClientBusy, "手動引導進行中，等待引導結束");
         var manager = ActionManager.Instance();
         if (manager == null || manager->ActionQueued || player.IsCasting ||
             Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent])

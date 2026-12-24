@@ -27,6 +27,7 @@ if (args is ["--audit-108", var auditRound] && int.TryParse(auditRound, out var 
 }
 XaiverOfflineAudit108.Run();
 XaiverManualMacroQueueTests.Run();
+XaiverManualChannelTests.Run();
 XaiverJobOptionsTests.Run();
 XaiverObservedMedicineWindowTests.Run();
 XaiverMedicineCoverageReplayTests.Run();
