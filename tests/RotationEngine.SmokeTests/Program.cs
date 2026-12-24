@@ -29,6 +29,7 @@ XaiverOfflineAudit108.Run();
 XaiverManualMacroQueueTests.Run();
 XaiverManualChannelTests.Run();
 XaiverDancerSaberThresholdTests.Run();
+XaiverTimelineQuickModeTests.Run();
 XaiverJobOptionsTests.Run();
 XaiverObservedMedicineWindowTests.Run();
 XaiverMedicineCoverageReplayTests.Run();

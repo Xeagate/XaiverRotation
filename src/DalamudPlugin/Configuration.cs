@@ -15,6 +15,7 @@ public sealed class Configuration : IPluginConfiguration
 {
     public int Version { get; set; } // Absent in very old saves, so those still migrate.
     public string? LastReadUpdateVersion { get; set; }
+    public bool TimelineAdvancedMode { get; set; } // Default: passive quick view; existing advanced tools remain intact.
     public bool ActAutoConnectOnStartup { get; set; } // Absent in older saves: opt-in only.
 
     public uint[]? StatusReferenceIds { get; set; } // Optional reference only; validated on read.
