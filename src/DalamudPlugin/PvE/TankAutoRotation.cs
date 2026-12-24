@@ -126,7 +126,7 @@ internal sealed class TankAutoRotation : IRotation
 
     public void Stop(string reason) { defenseReceipt.Reset(); medicineWindow.Reset(false); Status = reason; }
 
-    public unsafe void Update(IPlayerCharacter actor, IBattleNpc target)
+    public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool mitigationOnly = false)
     {
         // Use the same scoped footprint rule for candidates and native submission. Timeline is not in this scope.
         using var paladinAoe = job == XaiverTankJob.Paladin
@@ -185,7 +185,7 @@ internal sealed class TankAutoRotation : IRotation
         var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
         var canUseShortRangedAnchor = (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
             XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0);
-        if (!near && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
+        if (!mitigationOnly && !near && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
         {
             Status = "目標不在近戰範圍，請靠近後再試。";
             return;
@@ -203,7 +203,7 @@ internal sealed class TankAutoRotation : IRotation
         if (!gcd && !weave)
             return;
 
-        if (weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
+        if (!mitigationOnly && weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
             if (Submit(m, new(utility.Row, utility.Target, utility.Name), weave: true))
             {
@@ -241,6 +241,7 @@ internal sealed class TankAutoRotation : IRotation
             weavesUsed++;
             return;
         }
+        if (mitigationOnly) return;
         if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && near && !continuationPending &&
             !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&

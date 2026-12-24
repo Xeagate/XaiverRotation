@@ -14,6 +14,14 @@ internal static class XaiverFfLogsPublicClientTests
             XaiverFfLogsTimelineImport.CreatePreview(report, 1, 2) is not { AnchorCount: 1, Rows: { Count: 2 } } ||
             report.Mechanics is not [{ ReportTimeMs: 1725, ActionId: 89 }])
             throw new Exception("FF Logs paginated import lost a cast, fight or actor");
+        if (report.Actors.Single(x => x.Id == 2).JobCode != "DRK" || report.Actors.Single(x => x.Id == 3).JobCode != "")
+            throw new Exception("actor job metadata wrong");
+        var localized = XaiverFfLogsTimelineImport.CreatePreview(report, 1, 2, localName: (id, _) => $"技能{id}");
+        if (localized.PhaseCount != 5 || localized.Rows.Any(x => x.Name != "技能88") ||
+            localized.Draft.Root["Anchors"]!.AsArray().Count(x => x?["xaiverFfLogsPhaseId"] is not null) != 5 ||
+            localized.Draft.Root["Anchors"]!.AsArray().Any(x => x?["Name"]?.GetValue<string>() == "技能89") != true ||
+            localized.Draft.Validate().ExecutesOpener)
+            throw new Exception("full fight phase metadata or localized draft lost");
         using var quotaHandler = new FakeApi(quota: true);
         using var quotaHttp = new HttpClient(quotaHandler);
         var quota = XaiverFfLogsPublicClient.TestAsync("test", "test-secret", quotaHttp).GetAwaiter().GetResult();
@@ -46,12 +54,14 @@ internal static class XaiverFfLogsPublicClientTests
                 if (body["variables"]?["code"]?.GetValue<string>() != "ZX91DgqnkdVahvW7") throw new Exception("wrong code");
                 string result = Calls switch
                 {
-                    2 => """{"fights":[{"id":1,"name":"Test","startTime":1000,"endTime":6000}],"masterData":{"actors":[{"id":2,"name":"Actor"},{"id":3,"name":"Boss"}],"abilities":[{"gameID":88,"name":"Skill"}]}}""",
+                    2 => """{"fights":[{"id":1,"name":"Test","startTime":1000,"endTime":6000,"phaseTransitions":[{"id":1,"startTime":1000},{"id":2,"startTime":1500},{"id":3,"startTime":2000},{"id":4,"startTime":3000},{"id":5,"startTime":4000}]}],"masterData":{"actors":[{"id":2,"name":"Actor","type":"Player","subType":"DarkKnight"},{"id":3,"name":"Boss","type":"NPC","subType":"Boss"}],"abilities":[{"gameID":88,"name":"Skill"}]}}""",
                     3 => """{"events":{"data":[{"type":"cast","timestamp":1100,"sourceID":2,"abilityGameID":88}],"nextPageTimestamp":2000}}""",
                     4 => """{"events":{"data":[{"type":"cast","timestamp":2000,"sourceID":2,"abilityGameID":88}],"nextPageTimestamp":null}}""",
                     5 => """{"events":{"data":[{"type":"begincast","timestamp":1725,"sourceID":3,"abilityGameID":89},{"type":"cast","timestamp":3000,"sourceID":3,"abilityGameID":88}],"nextPageTimestamp":null}}""",
                     _ => throw new Exception("unexpected API request")
                 };
+                if (Calls == 2 && (!body["query"]!.GetValue<string>().Contains("actors { id name type subType }") || !body["query"]!.GetValue<string>().Contains("phaseTransitions { id startTime }")))
+                    throw new Exception("actor or phase metadata query missing");
                 if (Calls == 4 && body["variables"]?["start"]?.GetValue<double>() != 2000)
                     throw new Exception("pagination lost cursor");
                 if (Calls == 5 && !body["query"]!.GetValue<string>().Contains("hostilityType:Enemies"))

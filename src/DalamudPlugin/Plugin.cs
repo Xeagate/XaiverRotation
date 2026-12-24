@@ -375,6 +375,7 @@ public sealed class Plugin : IDalamudPlugin
             return true;
         }
         if (!IsTraining && OwnNativeStatusBlocksSubmission(effective)) return true;
+        if (!IsTraining && VerifiedEncounterStatusBlocksSubmission(effective, target)) return true;
         if (!IsTraining && BmrMechanicBlocksSubmission(effective, target)) return true;
         if (skillConfiguration?.TeachingHotbarEnabled == true)
             TeachingSuggestion.Observe(row, label, now);
@@ -384,6 +385,40 @@ public sealed class Plugin : IDalamudPlugin
         XaiverLiveDiagnostics.Training(row);
         return true;
     }
+    private static unsafe bool VerifiedEncounterStatusBlocksSubmission(uint effective, ulong target)
+    {
+        if (effective == 0 || XaiverNativeSubmissionStatus.IsSpecialFallback(effective) ||
+            !ClientState.IsLoggedIn || ClientState.IsPvP || Transitioning || ViewingCutscene ||
+            Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
+            return false;
+        var actions = DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>();
+        if (!actions.TryGetRow(effective, out var action) || action.IsPvP ||
+            action.ActionCategory.RowId is not (2 or 3 or 4)) return false;
+        if (action.CanTargetHostile &&
+            ObjectTable.SearchById(target) is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc enemy &&
+            XaiverPveTarget.HasConfirmedInvulnerability(enemy))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective, detail: "敵方已確認無敵狀態");
+            return true;
+        }
+        if (!Condition[ConditionFlag.InCombat] || DutyState.ContentFinderCondition.RowId == 0) return false;
+        var statuses = DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Status>();
+        foreach (var status in actor.StatusList)
+        {
+            if (!XaiverVerifiedStatusGate.FullStopId(status.StatusId) &&
+                !XaiverVerifiedStatusGate.TimedStopId(status.StatusId)) continue;
+            if (!statuses.TryGetRow(status.StatusId, out var row)) continue;
+            var cast = ActionManager.GetAdjustedCastTime(ActionType.Action, effective, applyProcs: true);
+            if (!XaiverVerifiedStatusGate.StopBlocks(status.StatusId, status.RemainingTime,
+                    verifiedRow: true, permanent: row.IsPermanent, localActor: true, inDuty: true,
+                    action.ActionCategory.RowId, cast)) continue;
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective,
+                detail: $"本人停手狀態 {status.StatusId}，暫緩新出招");
+            return true;
+        }
+        return false;
+    }
+
     private static bool BmrMechanicBlocksSubmission(uint effective, ulong target)
     {
         if (effective == 0 || XaiverNativeSubmissionStatus.IsSpecialFallback(effective) ||

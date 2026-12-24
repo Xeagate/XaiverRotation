@@ -38,7 +38,7 @@ public static class XaiverFfLogsPublicClient
         var (code, fight) = ParseLink(link);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = await GetToken(http, clientId, secret, timeout.Token);
-        var metadata = await Query("query($code:String!) { reportData { report(code:$code) { fights { id name startTime endTime } masterData { actors { id name } abilities { gameID name } } } } }", new JsonObject { ["code"] = code });
+        var metadata = await Query("query($code:String!) { reportData { report(code:$code) { fights { id name startTime endTime phaseTransitions { id startTime } } masterData { actors { id name type subType } abilities { gameID name } } } } }", new JsonObject { ["code"] = code });
         var selected = metadata["fights"]?.AsArray().OfType<JsonObject>().FirstOrDefault(f => f["id"]?.GetValue<int>() == fight)
             ?? throw new FormatException("找不到指定場次，或戰報無公開讀取權限。");
         var start = selected["startTime"]!.GetValue<double>();

@@ -825,8 +825,30 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.Separator();
     }
 
+    private void DrawPhaseOverview(JsonArray anchors)
+    {
+        var phases = Enumerable.Range(0, anchors.Count).Where(i => At(anchors, i) is { } a &&
+            (XaiverTimelineDraft.Flag(a, "IsPhaseAnchor") || a["xaiverFfLogsPhaseId"] is not null)).ToArray();
+        if (phases.Length == 0) return;
+        ImGui.TextUnformatted($"全場階段（{phases.Length}）｜點選階段即可定位");
+        // All observed phases are visible together; selection only changes the editing region.
+        foreach (var i in phases)
+        {
+            var anchor = At(anchors, i);
+            var at = XaiverTimelineDraft.Seconds(anchor, "Time");
+            var label = Text(anchor, "Name");
+            if (ImGui.Selectable($"{label}　{at:0.###} 秒###XaiverOverviewPhase{i}", anchorIndex == i))
+            {
+                anchorIndex = i;
+                focusedBossCue = null;
+                resetRegionScroll = true;
+            }
+        }
+    }
+
     private void DrawTimelineWorkspace(JsonArray anchors, JsonArray entries)
     {
+        DrawPhaseOverview(anchors);
         ImGui.TextUnformatted($"目前區間：{Text(At(anchors, anchorIndex), "Name")}");
         ImGui.TextWrapped("區間行為｜同時開始的行為組互不阻塞；組內用「依序」串接條件、等待與動作。");
         if (draft.IsFullUltimateReference && At(anchors, anchorIndex) is { } phase &&

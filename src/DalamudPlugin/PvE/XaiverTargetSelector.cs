@@ -18,7 +18,7 @@ internal static class XaiverTargetSelector
         if (priority == XaiverTargetPriority.Manual)
             return Plugin.TargetManager.Target is IBattleNpc current &&
                    (previousTarget == 0 || current.GameObjectId == previousTarget || IsFighting(current)) &&
-                   XaiverPveTarget.IsAttackable(current) ? current : null;
+                   XaiverPveTarget.CanDamage(current) ? current : null;
         if (!Enum.IsDefined(priority))
             return null;
 
@@ -48,7 +48,7 @@ internal static class XaiverTargetSelector
             if (toHitbox > maximumRange || rangeBand > bestRangeBand ||
                 !XaiverTargetRanking.AllowsAutoCandidate(true, true, toHitbox) ||
                 !XaiverTargetRanking.Prefers(priority, sample, comparisonSample, previousTarget) ||
-                !XaiverPveTarget.IsAttackable(enemy))
+                !XaiverPveTarget.CanDamage(enemy))
                 continue;
             best = enemy;
             bestSample = sample;
@@ -64,7 +64,7 @@ internal static class XaiverTargetSelector
 
     internal static bool CanContinueAuto(IPlayerCharacter actor, IBattleNpc enemy)
     {
-        if (!IsFighting(enemy) || !XaiverPveTarget.IsAttackable(enemy)) return false;
+        if (!IsFighting(enemy) || !XaiverPveTarget.CanDamage(enemy)) return false;
         var separation = Vector3.Distance(actor.Position, enemy.Position);
         var maximumRange = MaximumRange(actor);
         if (!float.IsFinite(separation) || !float.IsFinite(enemy.HitboxRadius) ||

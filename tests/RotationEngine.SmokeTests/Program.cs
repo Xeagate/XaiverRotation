@@ -118,6 +118,7 @@ XaiverDefensiveActionIdsTests.Run();
 }
 XaiverOffensiveAoeTests.Run();
 XaiverNativeSubmissionStatusTests.Run();
+XaiverVerifiedStatusGateTests.Run();
 XaiverLimitedJobsTests.Run();
 XaiverLimitedJobPilotTests.Run();
 XaiverLimitedJobResourceTests.Run();

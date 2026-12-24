@@ -387,7 +387,8 @@ internal sealed class CombatAutoRotation
     private IBattleNpc? SelectedDistantMonkTarget(IPlayerCharacter actor)
     {
         if (armed.Job != 20 || Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) ||
-            Plugin.TargetManager.Target is not IBattleNpc target || !XaiverPveTarget.IsAttackable(target))
+            Plugin.TargetManager.Target is not IBattleNpc target || !XaiverPveTarget.IsAttackable(target) ||
+            XaiverPveTarget.HasConfirmedInvulnerability(target))
             return null;
         var offset = actor.Position - target.Position;
         var distance = new System.Numerics.Vector2(offset.X, offset.Z).Length() - Math.Max(0, target.HitboxRadius);
@@ -695,11 +696,16 @@ internal sealed class CombatAutoRotation
             nextAutoSelection = 0;
         }
 
+        // A manually observed invulnerable hostile may still cast raidwide/tankbuster.
+        // Keep it out of the offensive selector and run only the existing tank defense path.
+        var mitigationAnchor = selected is null && PickRotation(armed.Job) == tank &&
+            Plugin.TargetManager.Target is IBattleNpc observed && XaiverPveTarget.IsAttackable(observed) &&
+            XaiverPveTarget.HasConfirmedInvulnerability(observed) ? observed : null;
         if (!IsRunning)
         {
             if (now < nextInitialTargetCheck) return;
             nextInitialTargetCheck = now + 250;
-            var first = selected ?? SelectedDistantMonkTarget(actor);
+            var first = selected ?? SelectedDistantMonkTarget(actor) ?? mitigationAnchor;
             if (first == null && PickRotation(armed.Job)?.AllowsTargetless != true)
             {
                 waitingForTarget = true;
@@ -726,6 +732,8 @@ internal sealed class CombatAutoRotation
             using var aoe = XaiverOffensiveAoeGuard.Begin(actor, null);
             if (activeRotation == melee && SelectedDistantMonkTarget(actor) is { } distantMonkTarget)
                 melee.Update(actor, distantMonkTarget); // No retarget if the only activity is charging Chakra.
+            else if (mitigationAnchor is not null && activeRotation == tank)
+                tank.Update(actor, mitigationAnchor, mitigationOnly: true);
             else if (supportSession) activeRotation?.Update(actor, null);
             else if (session.Job == 42 && activeRotation == caster &&
                 Plugin.PictomancerQuickOptions.Has(XaiverPictomancerQuickOption.PaintDuringDowntime) &&

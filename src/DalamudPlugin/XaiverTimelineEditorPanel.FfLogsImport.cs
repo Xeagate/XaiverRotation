@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ImGuiFileDialog;
 using XaiverRotation.Engine;
+using GameAction = Lumina.Excel.Sheets.Action;
 
 namespace Xaiver.Dalamud;
 
@@ -18,6 +19,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string? ffLogsError;
     private XaiverFfLogsTimelineImport.Report? ffLogsReport;
     private XaiverFfLogsTimelineImport.Preview? ffLogsPreview;
+    private XaiverFfLogsTimelineImport.Preview? ffLogsPendingReplace;
     private int ffLogsFightId;
     private int ffLogsSourceId;
     private IReadOnlyList<XaiverFfLogsTimelineImport.Actor> ffLogsActors = [];
@@ -104,12 +106,12 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         if (fight.Id == 0) return;
         var actor = ffLogsActors.FirstOrDefault(x => x.Id == ffLogsSourceId);
-        if (ImGui.BeginCombo("施放者##FfLogsActor", actor.Id != 0 ? $"#{actor.Id} {actor.Name}" : "選擇施放者"))
+        if (ImGui.BeginCombo("施放者##FfLogsActor", actor.Id != 0 ? FfLogsActorLabel(actor) : "選擇施放者"))
         {
             try
             {
                 foreach (var item in ffLogsActors)
-                    if (ImGui.Selectable($"#{item.Id} {item.Name}##FfLogsActor{item.Id}", item.Id == ffLogsSourceId))
+                    if (ImGui.Selectable($"{FfLogsActorLabel(item)}##FfLogsActor{item.Id}", item.Id == ffLogsSourceId))
                     {
                         ffLogsSourceId = item.Id;
                         ffLogsPreview = null;
@@ -141,11 +143,12 @@ internal sealed partial class XaiverTimelineEditorPanel
                         filter.Add(id);
                     }
                 }
-                ffLogsPreview = XaiverFfLogsTimelineImport.CreatePreview(report, fight.Id, actor.Id, filter);
+                ffLogsPreview = XaiverFfLogsTimelineImport.CreatePreview(report, fight.Id, actor.Id, filter, FfLogsLocalActionName);
             }
             catch (FormatException ex) { ffLogsError = ex.Message; }
         }
         if (ffLogsPreview is not { } preview) return;
+        ImGui.TextWrapped(preview.PhaseCount > 0 ? $"已取得 {preview.PhaseCount} 個實際階段起點，轉換後可看全場階段。" : "戰報未提供明確階段起點；保留完整施放紀錄，不猜測 P1–P5。");
         ImGui.TextWrapped(preview.AnchorCount > 0
             ? $"匯入 {preview.AnchorCount} 個敵方讀條錨點（戰報時間，非實戰同步訊號）。"
             : "紀錄沒有可辨識的敵方讀條；保留開戰與結束錨點。");
@@ -157,7 +160,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 ImGui.TableSetupScrollFreeze(0, 1);
                 ImGui.TableSetupColumn("開戰起算");
                 ImGui.TableSetupColumn("技能 ID");
-                ImGui.TableSetupColumn("紀錄名稱");
+                ImGui.TableSetupColumn("技能名稱（繁中）");
                 ImGui.TableHeadersRow();
                 foreach (var row in preview.Rows)
                 {
@@ -169,23 +172,34 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             finally { ImGui.EndTable(); }
         }
-        if (!jsonEdited && ImGui.Button("轉成可編輯時間軸…")) ImGui.OpenPopup("確認取代編輯器草稿##FfLogs");
-        if (!ImGui.BeginPopupModal("確認取代編輯器草稿##FfLogs", ImGuiWindowFlags.AlwaysAutoResize)) return;
-        try
+        if (!jsonEdited && ImGui.Button("轉成可編輯時間軸…")) ffLogsPendingReplace = preview;
+        if (jsonEdited || !ReferenceEquals(ffLogsPendingReplace, preview)) return;
+        // Confirm inside the existing themed panel, never open a modal/window.
+        ImGui.TextWrapped("這會開啟新的未存草稿。原檔不會覆寫，已載入的時間軸不會變更或啟動；可用復原回到原草稿。");
+        if (ImGui.Button("確認取代"))
         {
-            ImGui.TextWrapped("這會開啟新的未存草稿。原檔不會覆寫，已載入的時間軸不會變更或啟動；可用復原回到原草稿。");
-            if (ImGui.Button("確認取代"))
-            {
-                Reset(preview.Draft);
-                selectedTab = EditorTab;
-                ClearFfLogsPreview();
-                ffLogsJson = "";
-                ImGui.CloseCurrentPopup();
-            }
-            ImGui.SameLine();
-            if (ImGui.Button("取消")) ImGui.CloseCurrentPopup();
+            Reset(preview.Draft);
+            selectedTab = EditorTab;
+            ClearFfLogsPreview();
+            ffLogsJson = "";
         }
-        finally { ImGui.EndPopup(); }
+        ImGui.SameLine();
+        if (ImGui.Button("取消##FfLogsReplace")) ffLogsPendingReplace = null;
+    }
+
+    private static string FfLogsActorLabel(XaiverFfLogsTimelineImport.Actor actor) =>
+        $"#{actor.Id} {actor.Name}｜{(actor.JobCode.Length == 0 ? "職業未提供" : UiZhTw.Label(actor.JobCode) + " " + actor.JobCode)}";
+
+    private static string FfLogsLocalActionName(uint id, string original)
+    {
+        // Only the current client's exact action ID may provide its canonical localized name.
+        if (Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(id, out var row) && !row.IsPvP)
+        {
+            var name = XaiverLocalActionRows.DisplayName(row);
+            if (name.Any(c => c is >= '\u3400' and <= '\u9FFF')) return name;
+        }
+        // The raw source remains in the report; do not fabricate a translation.
+        return $"技能 #{id}（未辨識繁中名稱）";
     }
 
     private void ReadFfLogsInput(string text)
@@ -208,6 +222,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void ClearFfLogsPreview()
     {
         ffLogsReport = null;
+        ffLogsPendingReplace = null;
         ffLogsPreview = null;
         ffLogsError = null;
         ffLogsFightId = ffLogsSourceId = 0;

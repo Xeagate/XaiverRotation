@@ -8,13 +8,14 @@ public static class XaiverFfLogsTimelineImport
 {
     internal const string DraftSourceKind = "fflogs-full-fight";
 
-    public readonly record struct Fight(int Id, long StartMs, long EndMs, string Name);
-    public readonly record struct Actor(int Id, string Name);
+    public readonly record struct Fight(int Id, long StartMs, long EndMs, string Name, IReadOnlyList<PhaseTransition>? Phases = null);
+    public readonly record struct PhaseTransition(int Id, long ReportTimeMs);
+    public readonly record struct Actor(int Id, string Name, string JobCode = "");
     public readonly record struct Cast(long ReportTimeMs, int SourceId, uint ActionId, string Name);
     public readonly record struct Row(long OffsetMs, uint ActionId, string Name);
     public readonly record struct Mechanic(long ReportTimeMs, uint ActionId, string Name);
     public sealed record Report(IReadOnlyList<Fight> Fights, IReadOnlyList<Actor> Actors, IReadOnlyList<Cast> Casts, int Skipped, bool IsMappedExport = false, IReadOnlyList<Mechanic>? Mechanics = null);
-    public sealed record Preview(XaiverTimelineDraft Draft, IReadOnlyList<Row> Rows, int AnchorCount = 0);
+    public sealed record Preview(XaiverTimelineDraft Draft, IReadOnlyList<Row> Rows, int AnchorCount = 0, int PhaseCount = 0);
 
     public static Report Read(string text)
     {
@@ -51,12 +52,14 @@ public static class XaiverFfLogsTimelineImport
                     !Milliseconds(Field(f, "endTime"), out var end) || end <= start || end - start >= 3_600_000)
                     continue;
                 if (!fightIds.Add(id)) throw new FormatException("戰鬥 ID 重複，無法判定正確的起點。");
-                fights.Add(new(id, start, end, Label(Field(f, "name"), $"戰鬥 #{id}")));
+                fights.Add(new(id, start, end, Label(Field(f, "name"), $"戰鬥 #{id}"), ReadPhases(Field(f, "phaseTransitions"), start, end)));
             }
             if (fights.Count == 0) throw new FormatException("找不到有效的戰鬥 ID、開始與結束毫秒。");
 
             var master = Field(report, "masterData");
             var actors = Names(Field(master, "actors"), "id", "name");
+            var actorJobs = ActorJobs(Field(master, "actors"));
+            foreach (var (id, job) in ActorJobs(Field(report, "friendlies"))) actorJobs.TryAdd(id, job);
             foreach (var type in new string[] { "friendlies", "enemies" })
                 foreach (var (id, label) in Names(Field(report, type), "id", "name"))
                     actors.TryAdd(id, label);
@@ -93,7 +96,7 @@ public static class XaiverFfLogsTimelineImport
                 actors.TryAdd(actor, $"來源 #{actor}");
             }
             if (casts.Count == 0) throw new FormatException("找不到可匯入的完成施放事件（cast）。");
-            return new(fights, actors.OrderBy(x => x.Key).Select(x => new Actor(x.Key, x.Value)).ToArray(),
+            return new(fights, actors.OrderBy(x => x.Key).Select(x => new Actor(x.Key, x.Value, actorJobs.GetValueOrDefault(x.Key, ""))).ToArray(),
                 casts.OrderBy(x => x.ReportTimeMs).ToArray(), skipped, Mechanics: mechanics);
         }
         catch (JsonException ex) { throw new FormatException("FF Logs JSON 格式不正確，或資料巢狀太深。", ex); }
@@ -152,12 +155,12 @@ public static class XaiverFfLogsTimelineImport
         return report.Actors.Where(x => seen.Contains(x.Id)).ToArray();
     }
 
-    public static Preview CreatePreview(Report report, int fightId, int sourceId, IReadOnlySet<uint>? actionFilter = null)
+    public static Preview CreatePreview(Report report, int fightId, int sourceId, IReadOnlySet<uint>? actionFilter = null, Func<uint, string, string>? localName = null)
     {
         var fight = report.Fights.FirstOrDefault(x => x.Id == fightId);
         if (fight.Id <= 0 || sourceId <= 0) throw new FormatException("請選擇一場戰鬥與一個施放來源。");
         var rows = report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight) && (actionFilter is null || actionFilter.Contains(c.ActionId)))
-            .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, c.Name)).ToArray();
+            .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, localName?.Invoke(c.ActionId, c.Name) ?? c.Name)).ToArray();
         if (rows.Length == 0) throw new FormatException("此來源在所選戰鬥期間沒有完成的施放事件。");
 
         var draft = XaiverTimelineDraft.NewPtl();
@@ -170,12 +173,28 @@ public static class XaiverFfLogsTimelineImport
         var indexed = new List<(long Ms, string Guid)> { (0, XaiverTimelineDraft.Text((JsonObject)anchors[0]!, "Guid")) };
         var mechanics = (report.Mechanics ?? []).Where(m => m.ReportTimeMs > fight.StartMs && m.ReportTimeMs < fight.EndMs)
             .GroupBy(m => m.ReportTimeMs).OrderBy(group => group.Key).Take(299).ToArray();
-        if (mechanics.Length > 298) throw new FormatException("讀條錨點超過 298 筆，未匯入不完整時間軸。");
-        foreach (var group in mechanics)
+        var phases = fight.Phases ?? [];
+        var phaseByTime = phases.ToDictionary(x => x.ReportTimeMs, x => x.Id);
+        var mechanicsByTime = mechanics.ToDictionary(x => x.Key);
+        var boundaries = mechanicsByTime.Keys.Concat(phaseByTime.Keys.Where(t => t > fight.StartMs))
+            .Distinct().OrderBy(t => t).ToArray();
+        if (boundaries.Length > 298) throw new FormatException("讀條與階段錨點超過 298 筆，未匯入不完整時間軸。");
+        if (phaseByTime.TryGetValue(fight.StartMs, out var firstPhase))
         {
-            var at = group.Key - fight.StartMs;
-            var label = string.Join("／", group.Select(m => m.Name).Distinct(StringComparer.Ordinal));
+            var opening = (JsonObject)anchors[0]!;
+            opening["Name"] = $"P{firstPhase}｜開戰";
+            opening["xaiverFfLogsPhaseId"] = firstPhase;
+        }
+        foreach (var time in boundaries)
+        {
+            var at = time - fight.StartMs;
+            var label = mechanicsByTime.TryGetValue(time, out var group)
+                ? string.Join("／", group.Select(m => localName?.Invoke(m.ActionId, m.Name) ?? m.Name).Distinct(StringComparer.Ordinal)) : "";
+            var isPhase = phaseByTime.TryGetValue(time, out var phaseId);
+            if (isPhase) label = label.Length == 0 ? $"P{phaseId}｜階段開始" : $"P{phaseId}｜{label}";
             var anchor = XaiverTimelineDraft.NewAnchor(label[..Math.Min(label.Length, 100)], at / 1000d, "None");
+            // Report timestamps are advisory. Do not turn them into live phase triggers.
+            if (isPhase) anchor["xaiverFfLogsPhaseId"] = phaseId;
             anchors.Insert(anchors.Count - 1, anchor);
             indexed.Add((at, XaiverTimelineDraft.Text(anchor, "Guid")));
         }
@@ -199,7 +218,7 @@ public static class XaiverFfLogsTimelineImport
         var validated = draft.Validate();
         if (validated.ExecutesOpener || validated.CueCount != rows.Length)
             throw new FormatException("匯入草稿未能保留所有技能提示；目前草稿未變更。");
-        return new(draft, rows, mechanics.Length);
+        return new(draft, rows, mechanics.Length, phases.Count);
     }
 
     private static bool InFight(Cast cast, Fight fight) => cast.ReportTimeMs >= fight.StartMs && cast.ReportTimeMs < fight.EndMs;
@@ -224,6 +243,54 @@ public static class XaiverFfLogsTimelineImport
     private static string Label(JsonElement value, string fallback) =>
         value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } text &&
         !text.Any(char.IsControl) ? text[..Math.Min(text.Length, 100)] : fallback;
+    private static IReadOnlyList<PhaseTransition> ReadPhases(JsonElement values, long start, long end)
+    {
+        if (values.ValueKind != JsonValueKind.Array) return [];
+        var phases = new List<PhaseTransition>();
+        var times = new HashSet<long>();
+        foreach (var row in values.EnumerateArray())
+        {
+            if (!PositiveId(Field(row, "id"), out var id) ||
+                !Milliseconds(Field(row, "startTime"), out var at) || at < start || at >= end ||
+                !times.Add(at)) continue;
+            phases.Add(new(id, at));
+        }
+        if (phases.Count > 299) throw new FormatException("階段資料過多，未匯入不完整時間軸。");
+        return phases.OrderBy(p => p.ReportTimeMs).ToArray();
+    }
+
+    private static Dictionary<int, string> ActorJobs(JsonElement values)
+    {
+        var jobs = new Dictionary<int, string>();
+        if (values.ValueKind == JsonValueKind.Array)
+            foreach (var row in values.EnumerateArray())
+            {
+                if (!PositiveId(Field(row, "id"), out var id)) continue;
+                var type = Label(Field(row, "type"), "");
+                if (type.Equals("NPC", StringComparison.OrdinalIgnoreCase) ||
+                    type.Equals("Pet", StringComparison.OrdinalIgnoreCase)) continue;
+                var key = Label(Field(row, "subType"), type);
+                var normalized = new string(key.Where(char.IsLetter).ToArray()).ToUpperInvariant();
+                var code = normalized switch
+                {
+                    "PALADIN" or "PLD" => "PLD", "WARRIOR" or "WAR" => "WAR",
+                    "DARKKNIGHT" or "DRK" => "DRK", "GUNBREAKER" or "GNB" => "GNB",
+                    "WHITEMAGE" or "WHM" => "WHM", "SCHOLAR" or "SCH" => "SCH",
+                    "ASTROLOGIAN" or "AST" => "AST", "SAGE" or "SGE" => "SGE",
+                    "MONK" or "MNK" => "MNK", "DRAGOON" or "DRG" => "DRG",
+                    "NINJA" or "NIN" => "NIN", "SAMURAI" or "SAM" => "SAM",
+                    "REAPER" or "RPR" => "RPR", "VIPER" or "VPR" => "VPR",
+                    "BARD" or "BRD" => "BRD", "MACHINIST" or "MCH" => "MCH",
+                    "DANCER" or "DNC" => "DNC", "BLACKMAGE" or "BLM" => "BLM",
+                    "SUMMONER" or "SMN" => "SMN", "REDMAGE" or "RDM" => "RDM",
+                    "PICTOMANCER" or "PCT" => "PCT", "BLUEMAGE" or "BLU" => "BLU",
+                    "BEASTMASTER" or "BST" => "BST", _ => ""
+                };
+                if (code.Length != 0) jobs.TryAdd(id, code);
+            }
+        return jobs;
+    }
+
     private static Dictionary<int, string> Names(JsonElement values, string idKey, string nameKey)
     {
         var names = new Dictionary<int, string>();

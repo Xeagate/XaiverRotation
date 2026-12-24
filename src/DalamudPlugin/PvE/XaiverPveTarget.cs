@@ -39,6 +39,24 @@ internal static class XaiverPveTarget
 
     internal static bool IsAttackable(IBattleNpc enemy) => IsEnemy(enemy, true);
 
+    // Do not remove this NPC from cast/mitigation/encounter observations.
+    internal static bool CanDamage(IBattleNpc enemy) => IsAttackable(enemy) && !HasConfirmedInvulnerability(enemy);
+
+    internal static bool HasConfirmedInvulnerability(IBattleNpc enemy)
+    {
+        if (!IsEnemy(enemy, false)) return false;
+        foreach (var status in enemy.StatusList)
+        {
+            if (!XaiverVerifiedStatusGate.InvulnerabilityId(status.StatusId)) continue;
+            var sheet = Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Status>();
+            if (sheet.TryGetRow(status.StatusId, out var row) &&
+                XaiverVerifiedStatusGate.InvulnerabilityBlocks(status.StatusId, status.RemainingTime,
+                    verifiedRow: true, permanent: row.IsPermanent, hostileNpc: true))
+                return true;
+        }
+        return false;
+    }
+
     // Teaching can inspect a selected enemy before the pull; attack paths still require combat.
     internal static bool IsTeachingTarget(IBattleNpc enemy) => IsEnemy(enemy, false);
 
