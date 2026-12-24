@@ -852,8 +852,9 @@ internal sealed class TankAutoRotation : IRotation
             (!standalone && !Plugin.RotationEnabledFor(row)) ||
             !XaiverTankStancePolicy.Enabled(row, Plugin.SavedJobOptionConfiguration?.AutoTankStanceJobs) ||
             Plugin.IsTraining || Plugin.IsTeachingProbe || Plugin.ClientState.IsPvP ||
-            Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active ||
-            Plugin.TimelineExecutor.RetryPending || !Plugin.ClientState.IsLoggedIn ||
+            // A loaded/armed timeline is not a live sender. The frame owner, retry and
+            // native queue/lock gates still prevent simultaneous skill submissions.
+            Plugin.TimelineExecutor.Active || Plugin.TimelineExecutor.RetryPending || !Plugin.ClientState.IsLoggedIn ||
             Plugin.Transitioning || Plugin.ViewingCutscene || Plugin.Condition[ConditionFlag.Unconscious] ||
             actor.CurrentHp == 0 || actor.IsCasting || XaiverManualChannel.Active(actor) || now < nextStancePoll ||
             (!weave && !standalone && Plugin.Condition[ConditionFlag.InCombat]))

@@ -33,7 +33,7 @@ class TankStanceTests(unittest.TestCase):
         self.assertIn('if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true))', tank)
         self.assertIn('if (mitigationOnly) return;', tank)
         for gate in ('(!standalone && !Plugin.RotationEnabledFor(row))', 'Plugin.IsTraining', 'Plugin.IsTeachingProbe',
-            'Plugin.ClientState.IsPvP', 'Plugin.TimelinePlayback.IsArmed', 'Plugin.TimelineExecutor.Active',
+            'Plugin.ClientState.IsPvP', 'Plugin.TimelineExecutor.Active', 'Plugin.TimelineExecutor.RetryPending',
             'action.CanTargetSelf', 'action.CanTargetHostile', 'XaiverLocalActionRows.Key(action)',
             'ui->IsUnlockLinkUnlockedOrQuestCompleted(unlock)',
             'manager->ActionQueued', 'Plugin.WaitingForActionConfirmation', 'manager->AnimationLock != 0',
@@ -43,6 +43,8 @@ class TankStanceTests(unittest.TestCase):
             self.assertIn(gate, prep)
         self.assertNotIn('stanceReceipt.Reset', tank)
         self.assertNotIn('32065', prep)
+        self.assertNotIn('Plugin.TimelinePlayback.IsArmed', prep)
+        self.assertNotIn('Plugin.TimelinePlayback.IsAutoFollowEnabled', prep)
         active = tank.split('private static bool HasTankStance', 1)[1].split('internal void ObserveStance',1)[0]
         self.assertIn('status.StatusId == stance.Status', active)
         self.assertNotIn('RemainingTime', active)
@@ -51,7 +53,10 @@ class TankStanceTests(unittest.TestCase):
         plugin = (PLUGIN / "Plugin.cs").read_text()
         host = (PLUGIN / "PvE/CombatAutoRotation.cs").read_text()
         tank = (PLUGIN / "PvE/TankAutoRotation.cs").read_text()
-        standalone_tick = plugin.split('if (!autoRotation.IsEnabled)\n        {', 1)[1].split('if (TimelinePlayback.IsUcobPldStAutoMitigation', 1)[0]
+        standalone_tick = plugin.split('if (!autoRotation.IsEnabled)\n        {', 1)[1].split('if (!pvp && !dutyDone && !Transitioning', 1)[0]
+        self.assertLess(standalone_tick.index('if (TimelineExecutor.TryLiveSkill(TimelinePlayback, now))'),
+                        standalone_tick.index('autoRotation.TryStandaloneStance(actor, now)'))
+        self.assertIn('return; // A live mitigation has submitted', standalone_tick)
         self.assertIn('!pvp && !dutyDone && !wiped && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn', standalone_tick)
         self.assertIn('!isLocalPlayerDead', standalone_tick)
         self.assertIn('!IsTraining', standalone_tick)
@@ -61,6 +66,8 @@ class TankStanceTests(unittest.TestCase):
         independent = host.split('internal bool TryStandaloneStance',1)[1].split('public void Update',1)[0]
         self.assertIn('XaiverTankStancePolicy.MayRunStandalone(IsEnabled', independent)
         self.assertIn('Plugin.TimelineExecutor.RetryPending', independent)
+        self.assertNotIn('Plugin.TimelinePlayback.IsArmed', independent)
+        self.assertNotIn('Plugin.TimelinePlayback.IsAutoFollowEnabled', independent)
         self.assertIn('tank.TryPrepareStance(actor, now, standalone: true)', independent)
         for prohibited in ('Start(', 'Stop(', 'TargetManager', 'SetArea', 'session ='):
             self.assertNotIn(prohibited, independent)

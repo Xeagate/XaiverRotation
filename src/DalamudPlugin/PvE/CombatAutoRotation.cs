@@ -547,8 +547,8 @@ internal sealed class CombatAutoRotation
     // Independent opt-in while attack rotation is OFF. No target, session, mode or opener changes.
     internal bool TryStandaloneStance(IPlayerCharacter actor, long now)
     {
+        // Loading or arming a raid timeline is only preparation, not ownership of the sender.
         if (actor.CurrentHp == 0 || !XaiverTankStancePolicy.MayRunStandalone(IsEnabled,
-                Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled ||
                 Plugin.TimelineExecutor.Active || Plugin.TimelineExecutor.RetryPending))
             return false;
         tank.ObserveStance(actor); // Same accepted receipt as normal rotation, including after toggling OFF.

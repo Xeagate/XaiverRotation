@@ -1072,6 +1072,24 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (!autoRotation.IsEnabled)
         {
+            if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOpen && !IsTraining)
+            {
+                // Separately authorized defense only; never turn on the rotation,
+                // choose a target, reopen a window, or invoke the offensive sender.
+                try
+                {
+                    if (TimelineExecutor.TryLiveSkill(TimelinePlayback, now))
+                        return; // A live mitigation has submitted; stance must wait for the next frame.
+                }
+                catch (System.Exception ex)
+                {
+                    TimelinePlayback.Stop("騎士 ST 減傷送出異常，已停止。");
+                    Log.Error(ex, "Scoped timeline mitigation stopped.");
+                    return;
+                }
+            }
+            else
+                TimelinePlayback.CancelLiveSkills("循環已關閉，清除未送出的技能。");
             if (!pvp && !dutyDone && !wiped && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
                 !isLocalPlayerDead && actor is { CurrentHp: > 0 } &&
                 !IsTraining && XaiverTankStancePolicy.For(actor.ClassJob.RowId) is not null)
@@ -1094,20 +1112,6 @@ public sealed class Plugin : IDalamudPlugin
                     return; // Do not add a second sender after a possible native submission.
                 }
             }
-            if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOpen && !IsTraining)
-            {
-                // Separately authorized defense only; never turn on the rotation,
-                // choose a target, reopen a window, or invoke the offensive sender.
-                try { TimelineExecutor.TryLiveSkill(TimelinePlayback, now); }
-                catch (System.Exception ex)
-                {
-                    TimelinePlayback.Stop("騎士 ST 減傷送出異常，已停止。");
-                    Log.Error(ex, "Scoped timeline mitigation stopped.");
-                    return;
-                }
-            }
-            else
-                TimelinePlayback.CancelLiveSkills("循環已關閉，清除未送出的技能。");
             if (!pvp && !dutyDone && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
                 !Condition[ConditionFlag.Unconscious] && actor is { CurrentHp: > 0 } &&
                 TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc target &&
