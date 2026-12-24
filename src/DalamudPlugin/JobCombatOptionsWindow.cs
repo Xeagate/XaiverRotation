@@ -836,7 +836,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var enabled = XaiverTankStancePolicy.Enabled(row, configuration.AutoTankStanceJobs);
         if (!DrawButton("tank-stance", "自動坦姿", enabled, !pvp,
-                "各坦克職業獨立設定，預設關閉。啟動循環後，確認自身未開坦姿、已學會且遊戲允許時才開啟；不會幫你關坦姿、不判斷主坦／副坦，也不替隊友施放。")) return;
+                "各坦克職業獨立設定，預設關閉。循環開啟或關閉都可用；確認自身未開坦姿、已學會且遊戲允許時才開啟。不會幫你關坦姿、不判斷主坦／副坦，也不替隊友施放。")) return;
         configuration.AutoTankStanceJobs ??= new();
         if (enabled) configuration.AutoTankStanceJobs.Remove(row);
         else configuration.AutoTankStanceJobs.Add(row);

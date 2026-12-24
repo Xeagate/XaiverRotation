@@ -895,6 +895,8 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
+    private bool standaloneStanceErrorLogged;
+
     private void UpdateRuntime(long now)
     {
         ManualPositionalHint.Clear();
@@ -1045,6 +1047,28 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (!autoRotation.IsEnabled)
         {
+            if (!pvp && !dutyDone && !wiped && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
+                !isLocalPlayerDead && actor is { CurrentHp: > 0 } &&
+                !IsTraining && XaiverTankStancePolicy.For(actor.ClassJob.RowId) is not null)
+            {
+                try
+                {
+                    autoRotation.ObserveTankStance(actor);
+                    if (XaiverTankStancePolicy.Enabled(actor.ClassJob.RowId, Configuration.AutoTankStanceJobs))
+                    {
+                        using var decision = XaiverLiveDiagnostics.Begin(actor.ClassJob.RowId, actor);
+                        if (autoRotation.TryStandaloneStance(actor, now))
+                            return; // A separate self-only action may have submitted this frame.
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    if (!standaloneStanceErrorLogged)
+                        Log.Warning(ex, "Xaiver standalone tank stance could not verify its native action.");
+                    standaloneStanceErrorLogged = true;
+                    return; // Do not add a second sender after a possible native submission.
+                }
+            }
             if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOpen && !IsTraining)
             {
                 // Separately authorized defense only; never turn on the rotation,

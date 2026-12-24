@@ -542,6 +542,19 @@ internal sealed class CombatAutoRotation
         return true;
     }
 
+    internal void ObserveTankStance(IPlayerCharacter actor) => tank.ObserveStance(actor);
+
+    // Independent opt-in while attack rotation is OFF. No target, session, mode or opener changes.
+    internal bool TryStandaloneStance(IPlayerCharacter actor, long now)
+    {
+        if (actor.CurrentHp == 0 || !XaiverTankStancePolicy.MayRunStandalone(IsEnabled,
+                Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled ||
+                Plugin.TimelineExecutor.Active || Plugin.TimelineExecutor.RetryPending))
+            return false;
+        tank.ObserveStance(actor); // Same accepted receipt as normal rotation, including after toggling OFF.
+        return tank.TryPrepareStance(actor, now, standalone: true);
+    }
+
     public void Update(bool timelineOwnsActions = false)
     {
         preservingManualChannel = false;

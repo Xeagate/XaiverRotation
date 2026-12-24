@@ -835,16 +835,18 @@ internal sealed class TankAutoRotation : IRotation
             stanceReceipt.Observe(actor.GameObjectId, actor.ClassJob.RowId, HasTankStance(actor, stance));
     }
 
-    internal unsafe bool TryPrepareStance(IPlayerCharacter actor, long now, bool weave = false)
+    internal unsafe bool TryPrepareStance(IPlayerCharacter actor, long now, bool weave = false, bool standalone = false)
     {
         var row = actor.ClassJob.RowId;
         if (XaiverTankStancePolicy.For(row) is not { } stance ||
-            !Plugin.RotationEnabledFor(row) ||
+            (!standalone && !Plugin.RotationEnabledFor(row)) ||
             !XaiverTankStancePolicy.Enabled(row, Plugin.SavedJobOptionConfiguration?.AutoTankStanceJobs) ||
             Plugin.IsTraining || Plugin.IsTeachingProbe || Plugin.ClientState.IsPvP ||
             Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active ||
-            actor.CurrentHp == 0 || actor.IsCasting || now < nextStancePoll ||
-            (!weave && Plugin.Condition[ConditionFlag.InCombat]))
+            Plugin.TimelineExecutor.RetryPending || !Plugin.ClientState.IsLoggedIn ||
+            Plugin.Transitioning || Plugin.ViewingCutscene || Plugin.Condition[ConditionFlag.Unconscious] ||
+            actor.CurrentHp == 0 || actor.IsCasting || XaiverManualChannel.Active(actor) || now < nextStancePoll ||
+            (!weave && !standalone && Plugin.Condition[ConditionFlag.InCombat]))
             return false;
         nextStancePoll = now + 200;
         var hasStance = HasTankStance(actor, stance);
@@ -865,15 +867,24 @@ internal sealed class TankAutoRotation : IRotation
         if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
             !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0)
             return false;
+        if (standalone)
+        {
+            var clock = XaiverTankStancePolicy.StandaloneGcdRow(row);
+            var expectedStarter = XaiverRotationEngine.FindPve(row)?.StarterAction;
+            if (clock == 0 || expectedStarter == null || !actions.TryGetRow(clock, out var clockAction) ||
+                XaiverLocalActionRows.Key(clockAction) != expectedStarter ||
+                manager->IsRecastTimerActive(ActionType.Action, clock))
+                return false; // Do not clip a manually used GCD while the rotation is off.
+        }
         var adjusted = manager->GetAdjustedActionId(stance.Action);
         // Native adjusted row MUST be the ON action. No release or unknown morph is ever submitted.
         var nativeReady = adjusted == stance.Action && !manager->IsRecastTimerActive(ActionType.Action, stance.Action) &&
             manager->GetActionStatus(ActionType.Action, stance.Action, Self) == 0;
         if (!XaiverTankStancePolicy.CanActivate(row, actor.Level, true, hasStance, adjusted, nativeReady,
                 stanceReceipt.Pending(actor.GameObjectId, row)) ||
-            !Submit(manager, new(stance.Action, Self, stance.Key), weave: weave))
+            !Submit(manager, new(stance.Action, Self, stance.Key), weave: weave,
+                onAccepted: () => stanceReceipt.Accepted(actor.GameObjectId, row)))
             return false;
-        stanceReceipt.Accepted(actor.GameObjectId, row);
         return true;
     }
 
@@ -974,11 +985,12 @@ internal sealed class TankAutoRotation : IRotation
         return false;
     }
 
-    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false)
+    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null)
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) || Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target) ||
             !XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
             return false;
+        onAccepted?.Invoke(); // Receipt before subsequent trace/display work.
         nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (!weave) weavesUsed = 0;
         Plugin.Trace.Accepted(action.Id, action.Name, Environment.TickCount64);

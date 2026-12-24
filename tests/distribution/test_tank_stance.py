@@ -32,7 +32,7 @@ class TankStanceTests(unittest.TestCase):
         self.assertIn('tank.TryPrepareStance(actor, now)', peaceful)
         self.assertIn('if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true))', tank)
         self.assertIn('if (mitigationOnly) return;', tank)
-        for gate in ('!Plugin.RotationEnabledFor(row)', 'Plugin.IsTraining', 'Plugin.IsTeachingProbe',
+        for gate in ('(!standalone && !Plugin.RotationEnabledFor(row))', 'Plugin.IsTraining', 'Plugin.IsTeachingProbe',
             'Plugin.ClientState.IsPvP', 'Plugin.TimelinePlayback.IsArmed', 'Plugin.TimelineExecutor.Active',
             'action.CanTargetSelf', 'action.CanTargetHostile', 'XaiverLocalActionRows.Key(action)',
             'ui->IsUnlockLinkUnlockedOrQuestCompleted(unlock)',
@@ -46,3 +46,32 @@ class TankStanceTests(unittest.TestCase):
         active = tank.split('private static bool HasTankStance', 1)[1].split('internal void ObserveStance',1)[0]
         self.assertIn('status.StatusId == stance.Status', active)
         self.assertNotIn('RemainingTime', active)
+
+    def test_rotation_off_tick_is_separate_self_only_and_never_clips_manual_gcd(self):
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        host = (PLUGIN / "PvE/CombatAutoRotation.cs").read_text()
+        tank = (PLUGIN / "PvE/TankAutoRotation.cs").read_text()
+        standalone_tick = plugin.split('if (!autoRotation.IsEnabled)\n        {', 1)[1].split('if (TimelinePlayback.IsUcobPldStAutoMitigation', 1)[0]
+        self.assertIn('!pvp && !dutyDone && !wiped && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn', standalone_tick)
+        self.assertIn('!isLocalPlayerDead', standalone_tick)
+        self.assertIn('!IsTraining', standalone_tick)
+        self.assertIn('XaiverTankStancePolicy.Enabled(actor.ClassJob.RowId, Configuration.AutoTankStanceJobs)', standalone_tick)
+        self.assertIn('autoRotation.TryStandaloneStance(actor, now)', standalone_tick)
+        self.assertIn('return; // A separate self-only action may have submitted this frame.', standalone_tick)
+        independent = host.split('internal bool TryStandaloneStance',1)[1].split('public void Update',1)[0]
+        self.assertIn('XaiverTankStancePolicy.MayRunStandalone(IsEnabled', independent)
+        self.assertIn('Plugin.TimelineExecutor.RetryPending', independent)
+        self.assertIn('tank.TryPrepareStance(actor, now, standalone: true)', independent)
+        for prohibited in ('Start(', 'Stop(', 'TargetManager', 'SetArea', 'session ='):
+            self.assertNotIn(prohibited, independent)
+        prep = tank.split('internal unsafe bool TryPrepareStance',1)[1].split('private static int CountEngagedSplash',1)[0]
+        self.assertIn('(!standalone && !Plugin.RotationEnabledFor(row))', prep)
+        self.assertIn('(!weave && !standalone && Plugin.Condition[ConditionFlag.InCombat])', prep)
+        self.assertIn('XaiverTankStancePolicy.StandaloneGcdRow(row)', prep)
+        self.assertIn('XaiverLocalActionRows.Key(clockAction) != expectedStarter', prep)
+        self.assertIn('manager->IsRecastTimerActive(ActionType.Action, clock)', prep)
+        self.assertIn('onAccepted: () => stanceReceipt.Accepted(actor.GameObjectId, row)', prep)
+        submit = tank.split('private unsafe bool Submit(',1)[1]
+        self.assertLess(submit.index('Plugin.TrainingBlocksSubmission'), submit.index('manager->UseAction'))
+        self.assertLess(submit.index('manager->UseAction'), submit.index('onAccepted?.Invoke()'))
+        self.assertLess(submit.index('onAccepted?.Invoke()'), submit.index('Plugin.Trace.Accepted'))

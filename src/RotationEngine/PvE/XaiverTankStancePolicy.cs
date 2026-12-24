@@ -15,6 +15,15 @@ public static class XaiverTankStancePolicy
         _ => null,
     };
 
+    // Level-one native weaponskill rows read the GCD clock only, never submitted.
+    public static uint StandaloneGcdRow(uint job) => job switch
+    {
+        19 => 9, 21 => 31, 32 => 3617, 37 => 16137, _ => 0,
+    };
+
+    public static bool MayRunStandalone(bool rotationEnabled, bool timelineOwnsActions) =>
+        !rotationEnabled && !timelineOwnsActions;
+
     public static bool Enabled(uint job, IReadOnlySet<uint>? selected) =>
         For(job) is not null && selected?.Contains(job) == true;
 

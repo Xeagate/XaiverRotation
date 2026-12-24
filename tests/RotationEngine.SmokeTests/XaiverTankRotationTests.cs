@@ -32,6 +32,15 @@ internal static class XaiverTankRotationTests
         if (XaiverTankStancePolicy.For(20) is not null || XaiverTankStancePolicy.Enabled(20, new HashSet<uint>{20}) ||
             XaiverTankStancePolicy.CanActivate(20, 100, true, false, 28, true, false))
             throw new Exception("Non-tanks must never get stance activation.");
+        if (XaiverTankStancePolicy.StandaloneGcdRow(19) != 9 ||
+            XaiverTankStancePolicy.StandaloneGcdRow(21) != 31 ||
+            XaiverTankStancePolicy.StandaloneGcdRow(32) != 3617 ||
+            XaiverTankStancePolicy.StandaloneGcdRow(37) != 16137 ||
+            XaiverTankStancePolicy.StandaloneGcdRow(20) != 0 ||
+            !XaiverTankStancePolicy.MayRunStandalone(false, false) ||
+            XaiverTankStancePolicy.MayRunStandalone(true, false) ||
+            XaiverTankStancePolicy.MayRunStandalone(false, true))
+            throw new Exception("Standalone stance must have an independent rotation-off path and verified native GCD row.");
         var stanceReceipt = new XaiverTankStanceReceipt();
         stanceReceipt.Observe(123, 19, false);
         stanceReceipt.Accepted(123, 19);
