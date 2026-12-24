@@ -8,9 +8,13 @@ namespace Xaiver.Dalamud;
 /// <summary>Passive rim art. Coordinates are in design pixels; the first stroke carries the accent.</summary>
 internal static class XaiverFloatingCrest
 {
-    // Keep the original Amethyst/legacy wing and crystal renderer separate.
+    // All theme-follow styles share the same bounded crest renderer.
     private static readonly Dictionary<string, Vector2[][]> Paths = new(StringComparer.Ordinal)
     {
+        [AppearanceCatalog.Amethyst] = [ // slim jewel and wings, in the shared 6px rim
+            [new(-5, 0), new(0, -3), new(5, 0), new(0, 3), new(-5, 0)],
+            [new(-26, 0), new(-15, 0), new(-10, -2), new(-6, 0)],
+            [new(6, 0), new(10, -2), new(15, 0), new(26, 0)]],
         ["Abyssal Sapphire"] = [ // double swell
             [new(-24, 0), new(-14, 0), new(-7, -3), new(0, 0), new(7, 3), new(14, 0), new(24, 0)],
             [new(-16, 3), new(-9, 1), new(-4, 3)], [new(4, -3), new(9, -1), new(16, -3)]],

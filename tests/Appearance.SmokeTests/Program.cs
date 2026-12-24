@@ -77,7 +77,7 @@ Console.WriteLine("PASS: every family switch including legacy mode, independent 
 var amethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Night, 0);
 var lightAmethyst = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Day, 0);
 var tinted = AppearanceCatalog.ResolveDisplay(AppearanceCatalog.Amethyst, AppearanceCatalog.Night, 0xBEA6F4);
-if (amethyst.IsLight || !lightAmethyst.IsLight ||
+if (!amethyst.IsMetallic || !lightAmethyst.IsMetallic || amethyst.IsLight || !lightAmethyst.IsLight ||
     AppearanceCatalog.ThemeFor(lightAmethyst.Name).Family != AppearanceCatalog.Amethyst ||
     tinted.Name != amethyst.Name || tinted.Background == amethyst.Background ||
     XaiverColor.ContrastRatio(amethyst.Label, amethyst.Background) < 4.5f ||
@@ -150,12 +150,12 @@ foreach (var light in new[] { false, true })
             ColorGap(looks[i].Separator, looks[j].Separator) + ColorGap(looks[i].TertiaryBackground, looks[j].TertiaryBackground) < .27)
             throw new InvalidOperationException($"Metal palettes must differ independently of accent: {looks[i].Name}, {looks[j].Name}");
 }
-foreach (var family in new[] { "Neutral", "Aurora", "Eorzea", "High contrast" })
+foreach (var family in AppearanceCatalog.Themes.Select(t => t.Family))
 foreach (var mode in new[] { AppearanceCatalog.Day, AppearanceCatalog.Night })
 {
     var look = AppearanceCatalog.ResolveDisplay(family, mode, 0);
     if (!look.IsMetallic || look.RadiusMedium != AppearanceCatalog.ResolveDisplay("Abyssal Sapphire", mode, 0).RadiusMedium)
-        throw new InvalidOperationException($"{look.Name}: all four classic themes must use modern glass chrome.");
+        throw new InvalidOperationException($"{look.Name}: all fourteen themes must use modern glass chrome.");
 }
 foreach (var mode in new[] { AppearanceCatalog.Day, AppearanceCatalog.Night })
 {
@@ -278,11 +278,6 @@ var crestShapes = new HashSet<string>();
 foreach (var crestFamily in groupedFamilies)
 {
     var paths = XaiverFloatingCrest.For(crestFamily).ToArray();
-    if (crestFamily == AppearanceCatalog.Amethyst)
-    {
-        if (paths.Length != 0) throw new InvalidOperationException("Do not overlay the classic crystal.");
-        continue;
-    }
     if (paths.Length == 0 || !crestShapes.Add(string.Join("|", paths.Select(path => string.Join(";", path)))))
         throw new InvalidOperationException($"Missing or duplicate crest: {crestFamily}");
     if (paths.Any(path => path.Length < 2 || path.Any(p => MathF.Abs(p.X) > 30 || MathF.Abs(p.Y) > 3)))

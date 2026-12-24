@@ -80,7 +80,8 @@ class FloatingGoldControls(unittest.TestCase):
 
     def test_own_gold_chrome_does_not_depend_on_button_arrangement(self):
         src = (Path(__file__).parents[2] / "src/DalamudPlugin/FloatingControlWindow.cs").read_text()
-        self.assertIn("AppearanceCatalog.FamilyOf(appearance.Look.Name) == AppearanceCatalog.Amethyst", src)
+        self.assertIn("private bool Ornate => !configuration.FloatingFollowTheme;", src)
+        self.assertNotIn("AppearanceCatalog.FamilyOf(appearance.Look.Name) == AppearanceCatalog.Amethyst", src)
         self.assertIn("Outline(innerMin, innerMax, SoftGold", src)
         self.assertEqual(src.count("private void Ornament("), 1)
         self.assertEqual(src.count("Ornament(new Vector2(middle,"), 2)

@@ -20,8 +20,7 @@ internal sealed class FloatingControlWindow : Window
         XaiverColor.Lerp(appearance.Look.SecondaryInk, appearance.Look.Label, .28f), 1f);
     private float SurfaceDensity => XaiverFloatingGlass.Density(configuration.FloatingControlDensity);
     private bool Metallic => configuration.FloatingFollowTheme && appearance.Look.IsMetallic;
-    private bool Ornate => !configuration.FloatingFollowTheme ||
-        AppearanceCatalog.FamilyOf(appearance.Look.Name) == AppearanceCatalog.Amethyst;
+    private bool Ornate => !configuration.FloatingFollowTheme;
 
     private uint Palette(uint legacy, XaiverColor color, float alpha) =>
         AppearanceCatalog.FloatingColor(configuration.FloatingFollowTheme, legacy, color, alpha);

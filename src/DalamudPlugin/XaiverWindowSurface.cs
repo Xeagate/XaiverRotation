@@ -102,7 +102,7 @@ internal static class XaiverWindowSurface
         var fillOpacity = Plugin.UsesNativeGlass || look.IsMetallic
             ? appearance.PanelOpacity() : Math.Max(.9f, appearance.PanelOpacity());
         fillOpacity = Math.Max(fillOpacity, Math.Clamp(minimumOpacity, 0f, 1f));
-        var metalRim = look.IsMetallic || AppearanceCatalog.FamilyOf(look.Name) == AppearanceCatalog.Amethyst;
+        var metalRim = look.IsMetallic;
         var end = start + size;
         var radius = Math.Clamp(ImGui.GetStyle().WindowRounding, 0, MathF.Min(size.X, size.Y) * .5f);
         var draw = ImGui.GetWindowDrawList();

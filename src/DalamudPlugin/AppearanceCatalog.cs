@@ -109,8 +109,8 @@ internal static class AppearanceCatalog
         var ink = light ? XaiverColor.FromHex(0x182132) : XaiverColor.FromHex(0xF5F0F7);
         return new(family + (light ? " Light" : ""), light, background, XaiverColor.FromHex(p.Panel),
             XaiverColor.FromHex(p.Hover), ink, XaiverColor.Lerp(ink, background, .17f), accent.WithAlpha(.26f),
-            XaiverColor.FromHex(p.Edge).WithAlpha(family == Amethyst ? .88f : 1f), accent, ContrastInk(accent))
-            { IsMetallic = family != Amethyst };
+            XaiverColor.FromHex(p.Edge), accent, ContrastInk(accent))
+            { IsMetallic = true };
     }
 
     private static XaiverColor ContrastInk(XaiverColor bg) =>
