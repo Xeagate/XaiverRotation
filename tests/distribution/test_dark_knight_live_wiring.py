@@ -24,7 +24,7 @@ class DarkKnightLiveWiringTests(unittest.TestCase):
         self.assertIn('near && !saltReady ? Ready("Salted Earth", Self)', self.block)
 
     def test_ranged_fallback_and_burst_use_native_evidence(self):
-        self.assertIn("!near && !paladinRanged && !darkKnightRanged", self.source)
+        self.assertIn("!near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged", self.source)
         self.assertIn('single = Ready("Unmend", singleTarget);', self.block)
         self.assertIn("dark.ShadowTimeRemaining > 0", self.block)
         self.assertIn("ReadyChargeCount(m, shadow)", self.block)

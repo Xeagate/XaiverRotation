@@ -170,6 +170,7 @@ public static class XaiverFfLogsTimelineImport
         var fight = report.Fights.FirstOrDefault(x => x.Id == fightId);
         if (fight.Id <= 0 || sourceId <= 0) throw new FormatException("請選擇一場戰鬥與一個施放來源。");
         var rows = report.Casts.Where(c => c.SourceId == sourceId && InFight(c, fight) && (actionFilter is null || actionFilter.Contains(c.ActionId)))
+            .OrderBy(c => c.ReportTimeMs)
             .Select(c => new Row(c.ReportTimeMs - fight.StartMs, c.ActionId, localName?.Invoke(c.ActionId, c.Name) ?? c.Name)).ToArray();
         if (rows.Length == 0) throw new FormatException("此來源在所選戰鬥期間沒有完成的施放事件。");
 
@@ -208,10 +209,11 @@ public static class XaiverFfLogsTimelineImport
             anchors.Insert(anchors.Count - 1, anchor);
             indexed.Add((at, XaiverTimelineDraft.Text(anchor, "Guid")));
         }
-        var index = 0;
         foreach (var row in rows)
         {
-            while (index + 1 < indexed.Count && indexed[index + 1].Ms <= row.OffsetMs) index++;
+            // Resolve each cast independently against its actual report timestamp.
+            var index = indexed.FindLastIndex(a => a.Ms <= row.OffsetMs);
+            if (index < 0) throw new FormatException("技能時間早於戰鬥開始。");
             var node = XaiverTimelineDraft.NewNode("action");
             node["Name"] = row.Name;
             node["Actions"] = new JsonArray(new JsonObject { ["Type"] = "enqueueskill", ["ActionId"] = row.ActionId });
@@ -229,6 +231,30 @@ public static class XaiverFfLogsTimelineImport
         if (validated.ExecutesOpener || validated.CueCount != rows.Length)
             throw new FormatException("匯入草稿未能保留所有技能提示；目前草稿未變更。");
         return new(draft, rows, mechanics.Length, phases.Count);
+    }
+
+    /// <summary>Explicitly convert selected own-player casts; previews are always advisory.</summary>
+    public static (XaiverTimelineDraft Draft, int Count) CreateExecutableDraft(Preview preview, uint job, uint territory, Func<uint, bool> allowed)
+    {
+        if (XaiverRoleLab.Find(job).Row == 0 || territory == 0) throw new FormatException("需要明確的職業和副本。");
+        var draft = XaiverTimelineDraft.Open(preview.Draft.Root.ToJsonString());
+        var meta = (JsonObject)draft.Root["Meta"]!;
+        meta["JobId"] = job;
+        meta["TerritoryId"] = territory;
+        var count = 0;
+        foreach (var entry in ((JsonArray)draft.Root["Entries"]!).OfType<JsonObject>())
+        {
+            if (entry["EntryGroup"]?["Actions"] is not JsonArray actions || actions.Count != 1 ||
+                actions[0] is not JsonObject action || XaiverTimelineDraft.Text(action, "Type") != "enqueueskill" ||
+                action["ActionId"] is not JsonValue value || !value.TryGetValue<uint>(out var id) || !allowed(id)) continue;
+            action["Type"] = "queueaction";
+            action["JobId"] = job;
+            count++;
+        }
+        var validated = draft.Validate();
+        if (validated.CueCount != preview.Rows.Count || validated.Preview.Count(c => c.LiveSkill) != count || validated.ExecutesOpener)
+            throw new FormatException("可執行時間軸未完整保留原紀錄，未變更草稿。");
+        return (draft, count);
     }
 
     private static bool InFight(Cast cast, Fight fight) => cast.ReportTimeMs >= fight.StartMs && cast.ReportTimeMs < fight.EndMs;

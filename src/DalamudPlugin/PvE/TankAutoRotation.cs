@@ -183,12 +183,15 @@ internal sealed class TankAutoRotation : IRotation
         // A manually selected anchor must be close for self-centred attacks.
         var separation = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z));
         var toHitbox = Math.Max(0, separation - Math.Max(0, target.HitboxRadius));
-        var near = float.IsFinite(toHitbox) && toHitbox <= 5;
+        var near = XaiverMeleeUptime.TankNear(toHitbox, area);
+        var beyondApproachBuffer = XaiverMeleeUptime.BeyondApproachBuffer(toHitbox);
         var paladinRanged = job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25;
         var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
-        var canUseShortRangedAnchor = (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
+        var canUseShortRangedAnchor = beyondApproachBuffer && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
             XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0);
-        if (!mitigationOnly && !near && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
+        // Keep utility/defensive processing alive inside the approach band, even when no attack can land.
+        var withinApproachBuffer = float.IsFinite(toHitbox) && !beyondApproachBuffer;
+        if (!mitigationOnly && !near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
         {
             Status = "目標不在近戰範圍，請靠近後再試。";
             return;
@@ -311,7 +314,7 @@ internal sealed class TankAutoRotation : IRotation
         }
         bool TryPaladinRangedFiller()
         {
-            if (job != XaiverTankJob.Paladin || !paladinRanged) return false;
+            if (job != XaiverTankJob.Paladin || !paladinRanged || !beyondApproachBuffer) return false;
             var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
             var rangedOptions = Plugin.PaladinRangedOptions;
             var holy = rangedOptions.HasFlag(XaiverPaladinRangedOptions.HolySpirit)
@@ -579,7 +582,8 @@ internal sealed class TankAutoRotation : IRotation
                     near ? Ready(first, singleTarget) : default;
                 if (!single.IsValid && near)
                     single = Ready(first, singleTarget);
-                if (!single.IsValid && darkKnightRanged)
+                if (!single.IsValid && darkKnightRanged && beyondApproachBuffer &&
+                    XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0))
                     single = Ready("Unmend", singleTarget);
                 group = near ? (Prior("Unleash") && Known("Stalwart Soul")
                     ? Ready("Stalwart Soul", Self) : Ready("Unleash", Self)) : default;
@@ -823,7 +827,8 @@ internal sealed class TankAutoRotation : IRotation
             {
                 // The 5-yalm area band includes space outside 3-yalm weaponskill range.
                 // Keep the chosen teaching hint, and never replace a valid in-range melee GCD.
-                if (toHitbox > 3 && !Plugin.IsTraining && !Plugin.IsTeachingProbe && TryPaladinRangedFiller()) return;
+                if (beyondApproachBuffer && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+                    (TryPaladinRangedFiller() || Submit(m, RangedAnchor()))) return;
                 Status = "遊戲未接受技能，請檢查目標距離與目前狀態。";
             }
         }
@@ -942,7 +947,7 @@ internal sealed class TankAutoRotation : IRotation
     private unsafe ResolvedAction GetReady(ActionManager* manager, ulong target, string name, bool charged, string[] upgrades)
     {
         var action = Resolve(manager, name, upgrades);
-        if (!action.IsValid)
+        if (!action.IsValid || !XaiverNativeHostileRange.Allows(action.Id, target))
             return default;
         if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
         var nativeReady = manager->GetActionStatus(ActionType.Action, action.Id, target) == 0;
@@ -992,9 +997,14 @@ internal sealed class TankAutoRotation : IRotation
 
     private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null)
     {
-        if (!action.IsValid || !Plugin.AllowsSkill(action.Id) || Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target) ||
-            !XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
+        if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
+            !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
+            Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
+        if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
+        {
+            nextAttempt = Environment.TickCount64 + XaiverNativeHostileRange.RejectionRetryMilliseconds;
             return false;
+        }
         onAccepted?.Invoke(); // Receipt before subsequent trace/display work.
         nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (!weave) weavesUsed = 0;

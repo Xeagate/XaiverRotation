@@ -549,7 +549,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
         void AddTankThirdRow()
         {
-            Add("自動雪仇", DrawAutoReprisal);
             switch (row)
             {
                 case Paladin:
@@ -567,6 +566,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                     AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
                     break;
             }
+            Add("自動雪仇", DrawAutoReprisal);
             if (!describeOnly && XaiverMedicineEffects.For(row) is not null) AddObservedMedicine();
         }
 

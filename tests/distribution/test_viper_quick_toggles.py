@@ -10,7 +10,7 @@ class ViperQuickToggles(unittest.TestCase):
         block = SOURCE.split("case 41: // Viper:", 1)[1].split("if (gcd && !action.IsValid && near)", 1)[0]
         for flag in ("NoSnap", "NoFury", "Opener", "SpendResources", "NoReawaken", "NoIre", "NoVice"):
             self.assertIn(f"XaiverViperQuickOption.{flag}", block)
-        self.assertIn('useViperSnap ? Target("Writhing Snap")', block)
+        self.assertIn('useViperSnap && XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Writhing Snap")', block)
         self.assertIn('useViperFury && viper.RattlingCoilStacks > 0', block)
         self.assertIn("!action.IsValid && inVice && !areaViceBlocked) action = ViperViceFollowup()", block)
         self.assertIn("if (viper.AnguineTribute > 0)", block)

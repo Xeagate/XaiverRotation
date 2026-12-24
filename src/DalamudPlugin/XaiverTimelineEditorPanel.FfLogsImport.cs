@@ -22,6 +22,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private XaiverFfLogsTimelineImport.Report? ffLogsReport;
     private XaiverFfLogsTimelineImport.Preview? ffLogsPreview;
     private XaiverFfLogsTimelineImport.Preview? ffLogsPendingReplace;
+    private bool ffLogsConfirmDuty;
     private int ffLogsFightId;
     private int ffLogsSourceId;
     private IReadOnlyList<XaiverFfLogsTimelineImport.Actor> ffLogsActors = [];
@@ -57,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             catch (Exception) { ffLogsError = "無法取得 FF Logs 戰報，請確認授權或網路連線。"; }
         }
         if (ffLogsFetch is not null) { ImGui.TextDisabled("正在讀取戰報…"); return; }
-        ImGui.TextDisabled("首次點「設定FFLogs API」填寫憑證；儲存於 Windows 認證管理員，Secret 預設遮蔽。僅讀取技能提示。");
+        ImGui.TextDisabled("首次點「設定FFLogs API」填寫憑證；儲存於 Windows 認證管理員，Secret 預設遮蔽。預覽只顯示提示；確認同職業戰報與目前副本後，所選合法技能可套用至本人施放。");
         if (ImGui.CollapsingHeader("離線匯入備用"))
         {
             if (ImGui.InputTextMultiline("##XaiverFfLogsJson", ref ffLogsJson, XaiverTimelinePlan.MaxJsonChars + 1,
@@ -222,16 +223,40 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
             finally { ImGui.EndTable(); }
         }
-        if (!jsonEdited && ImGui.Button("轉成可編輯時間軸…")) ffLogsPendingReplace = preview;
+        if (!jsonEdited && ImGui.Button("轉成可編輯時間軸…"))
+        {
+            ffLogsPendingReplace = preview;
+            ffLogsConfirmDuty = false;
+        }
         if (jsonEdited || !ReferenceEquals(ffLogsPendingReplace, preview)) return;
         // Confirm inside the existing themed panel, never open a modal/window.
         ImGui.TextWrapped("這會開啟新的未存草稿。原檔不會覆寫，已載入的時間軸不會變更或啟動；可用復原回到原草稿。");
+        var player = Plugin.ObjectTable.LocalPlayer;
+        var context = XaiverTimelineObservation.Context();
+        var sameJob = player is not null && context.IsValid &&
+            string.Equals(actor.JobCode, XaiverRoleLab.Find(context.Job).Code, StringComparison.OrdinalIgnoreCase);
+        bool Allowed(uint id) => Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(id, out var row) &&
+            XaiverTimelineExecutor.CanBindLiveRaidAction(row, context.Job);
+        if (sameJob)
+        {
+            ImGui.Checkbox("確認此同職業戰報對應目前副本，所選合法技能套用至本人施放", ref ffLogsConfirmDuty);
+            var eligible = preview.Rows.Count(row => Allowed(row.ActionId));
+            ImGui.TextWrapped($"可轉為排程施放 {eligible} 筆；其餘維持提示。預覽與草稿不會送招。");
+        }
+        else ImGui.TextWrapped("所選施放者與本人職業不符或目前環境無法確認；所有技能維持提示。");
         if (ImGui.Button("確認取代"))
         {
-            Reset(preview.Draft);
-            selectedTab = EditorTab;
-            ClearFfLogsPreview();
-            ffLogsJson = "";
+            try
+            {
+                var converted = sameJob && ffLogsConfirmDuty
+                    ? XaiverFfLogsTimelineImport.CreateExecutableDraft(preview, context.Job, context.Territory, Allowed).Draft
+                    : preview.Draft;
+                Reset(converted);
+                selectedTab = EditorTab;
+                ClearFfLogsPreview();
+                ffLogsJson = "";
+            }
+            catch (FormatException ex) { ffLogsError = ex.Message; }
         }
         ImGui.SameLine();
         if (ImGui.Button("取消##FfLogsReplace")) ffLogsPendingReplace = null;
@@ -279,6 +304,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void InvalidateFfLogsSkillPreview()
     {
+        ffLogsConfirmDuty = false;
         ffLogsPreview = null;
         ffLogsPendingReplace = null;
         ffLogsError = null;

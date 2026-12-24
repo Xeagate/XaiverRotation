@@ -56,6 +56,21 @@ public sealed class XaiverTimelineDraft
                 if (child is not null) CheckKeys(child);
     }
 
+    /// <summary>Resolve actual fight timestamps without moving or duplicating saved entries.</summary>
+    public static IReadOnlyList<(int Index, double Time)> AbsoluteEntries(JsonArray anchors, JsonArray entries)
+    {
+        var rows = new List<(int Index, double Time)>();
+        var times = anchors.OfType<JsonObject>()
+            .Where(a => double.IsFinite(Seconds(a, "Time")))
+            .GroupBy(a => Text(a, "Guid"), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => Seconds(g.First(), "Time"), StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < entries.Count; index++)
+            if (entries[index] is JsonObject entry && times.TryGetValue(Text(entry, "StartAnchorGuid"), out var at) &&
+                double.IsFinite(Seconds(entry, "Offset")))
+                rows.Add((index, at + Seconds(entry, "Offset")));
+        return rows;
+    }
+
     public static XaiverTimelineDraft NewPtl()
     {
         var first = NewAnchor("進入戰鬥", 0, "InCombat");

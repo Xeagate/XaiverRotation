@@ -586,7 +586,7 @@ internal sealed class ActionTimelineWindow : Window
                     finally { ImGui.EndDisabled(); }
                     if (clicked)
                     {
-                        ApplyEditedPlan(plan, source, id);
+                        ApplyEditedPlan(plan, source, id, autoArm: true);
                         break;
                     }
                     ImGui.SameLine();
@@ -696,7 +696,7 @@ internal sealed class ActionTimelineWindow : Window
         exportStatus = "";
         try
         {
-            if (ApplyEditedPlan(XaiverTimelinePlan.Parse(json), json, origin: origin)) return true;
+            if (ApplyEditedPlan(XaiverTimelinePlan.Parse(json), json, origin: origin, autoArm: true)) return true;
             importStatus = "請先停止舊時間軸的執行或預備，再載入。";
         }
         catch (FormatException ex) { importStatus = ex.Message; }
@@ -706,17 +706,26 @@ internal sealed class ActionTimelineWindow : Window
     private bool ApplyEditorDraft(XaiverTimelinePlan plan, string source) =>
         (playback.IsAutoFollowEnabled || Plugin.Condition[ConditionFlag.InCombat]) ? false :
         plan.IsObservedRaidPreview && plan.UcobPldStMitigationVersion != 4 && !plan.RaidBindings.Any(b => b.Cue.LiveSkill) ? ApplyEditedPlan(plan, source) :
-            ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin);
+            ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin, autoArm: true);
 
-    private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null)
+    private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null, bool autoArm = false)
     {
-        // Editing or validating is inert. A validated draft may replace only an inactive
-        // plan and loading it never arms the opener or starts the combat rotation.
+        // Only explicit load/apply may arm; editing, preview and validation remain inert.
         if (playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending || Plugin.TimelineExecutor.Active)
             return false;
         if ((plan.UcobPldStMitigationVersion == 4 || playback.Plan?.UcobPldStMitigationVersion == 4) &&
             (playback.IsAutoFollowEnabled || Plugin.Condition[ConditionFlag.InCombat])) return false;
         LoadParsedPlan(plan, source, editedRecent, origin);
+        if (autoArm && plan.HasLiveSkillNodes && !plan.ReferenceOnly && !plan.IsObservedRaidPreview && !plan.ExecutesOpener)
+        {
+            var context = XaiverTimelineObservation.Context();
+            if (!rotation.IsEnabled || Plugin.IsTraining)
+                importStatus = "已載入；請先啟用循環並離開純教學模式，才能預備實際施放。";
+            else if (plan.Job == 0 || plan.Territory == 0 || !plan.Matches(context.Job, context.Territory))
+                importStatus = "已載入；職業與副本必須明確相符才能自動預備。";
+            else if (playback.Arm(context, Plugin.Condition[ConditionFlag.InCombat], useLiveSkills: true))
+                importStatus = "已載入並預備下一場戰鬥。";
+        }
         return true;
     }
 

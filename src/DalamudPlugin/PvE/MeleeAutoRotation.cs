@@ -412,7 +412,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
         }
         if (!near && job != 30 && !dragoonOuterLine && !monkMeditatesAtRange &&
-            !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, true, engaged)) return;
+            !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, true, engaged)) return;
 
         // Mudra and Ten Chi Jin explicitly supersede ordinary positional weaponskills.
         // Cancel a prior BossMod goal before the stationary TCJ sequence sees a movement frame.
@@ -772,7 +772,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (!near)
                 {
                     if (!gcd) return;
-                    if (XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
+                    if (XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, gcd, engaged))
                     {
                         var farFire = MonkFireReply();
                         var farWind = MonkWindReply();
@@ -1467,13 +1467,13 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     if (!Plugin.IsTeachingProbe) samuraiOpening.Abort();
                     if (pendingRepeat || meikyoActive ||
-                        !XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
+                        !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, gcd, engaged))
                         return;
                     // Before Mangetsu unlocks, Fuga is a complete low-level group route.
                     var outerFuga = XaiverSamuraiQuickPolicy.CanUseOuterFuga(actor.Level, area, distance)
                         ? WithCurrentFootprint(Target("Fuga")) : default;
                     // At range we cannot dump Kenki on melee spenders. Overflow must not idle the GCD.
-                    action = First(outerFuga, Target("Enpi"));
+                    action = First(outerFuga, XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Enpi") : default);
                     break;
                 }
                 var fugetsu = Remaining(1298);
@@ -2210,7 +2210,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (engaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice && !areaViceBlocked, reawakened,
                             viper.AnguineTribute, viperStage))
                             action = First(useViperFury && viper.RattlingCoilStacks > 0 ? Target("Uncoiled Fury") : default,
-                                useViperSnap ? Target("Writhing Snap") : default);
+                                useViperSnap && XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Writhing Snap") : default);
                         break;
                     }
                     if (viper.AnguineTribute > 0)
@@ -2600,7 +2600,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private unsafe ActionChoice Ready(ActionManager* m, ulong target, string name, string[] upgrades)
     {
         var action = Resolve(m, name, upgrades);
-        return action.IsValid && (XaiverTeachingForecast.Ready(m, action.Id, target) ||
+        return action.IsValid && XaiverNativeHostileRange.Allows(action.Id, target) && (XaiverTeachingForecast.Ready(m, action.Id, target) ||
             XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0)
             ? action with { Target = target } : default;
     }
@@ -2634,8 +2634,14 @@ internal sealed class MeleeAutoRotation : IRotation
 
     private unsafe bool Submit(ActionManager* m, ActionChoice action, long delay)
     {
-        if (!action.IsValid || !Plugin.AllowsSkill(action.Id) || Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target) ||
-            !XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, action.Id, action.Target), action.Id)) return false;
+        if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
+            !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
+            Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
+        if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
+        {
+            nextAttempt = Environment.TickCount64 + XaiverNativeHostileRange.RejectionRetryMilliseconds;
+            return false;
+        }
         nextAttempt = Environment.TickCount64 + delay;
         Plugin.Trace.Accepted(action.Id, action.Name, Environment.TickCount64);
         Status = $"已送出：{UiZhTw.Label(action.Name)}";

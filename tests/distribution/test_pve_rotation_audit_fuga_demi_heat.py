@@ -12,7 +12,7 @@ class RangeAndResourceChecks(unittest.TestCase):
         self.assertIn("CanUseOuterFuga", gate)
         self.assertLess(gate.index("if (pendingRepeat || meikyoActive"), gate.index("CanUseOuterFuga"))
         self.assertIn("CanUseOuterFuga(actor.Level, area, distance)", gate)
-        self.assertIn('First(outerFuga, Target("Enpi"))', gate)
+        self.assertIn('First(outerFuga, XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Enpi") : default)', gate)
 
     def test_demi_group_selection_uses_exact_spell_not_generic_outburst_radius(self):
         caster = (SRC / "CasterAutoRotation.cs").read_text()

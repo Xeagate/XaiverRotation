@@ -50,6 +50,34 @@ internal static class XaiverFfLogsPublicClientTests
             throw new Exception("empty filter must not import all");
         }
         catch (FormatException) { }
+        // Explicit conversion preserves timestamps, phases and advisory source; unsafe IDs remain hints.
+        var subset = XaiverFfLogsTimelineImport.CreatePreview(extended, 1, 2, new HashSet<uint> { 88, 90 });
+        var (executable, converted) = XaiverFfLogsTimelineImport.CreateExecutableDraft(subset, 32, 733, id => id == 88);
+        var plan = executable.Validate();
+        if (converted != 2 || plan.Job != 32 || plan.Territory != 733 || !plan.HasLiveSkillNodes ||
+            plan.Preview.Count(c => c.LiveSkill) != 2 || plan.Preview.Any(c => c.ActionId == 90 && c.LiveSkill) ||
+            subset.Draft.Validate().HasLiveSkillNodes || plan.CueCount != subset.Rows.Count)
+            throw new Exception("explicit conversion changed selection or advisory source");
+        var samePhase = extended with { Casts = extended.Casts.Concat([
+            new XaiverFfLogsTimelineImport.Cast(1825, 2, 90, "Later anchor"),
+            new XaiverFfLogsTimelineImport.Cast(1600, 2, 90, "Earlier anchor")]).ToArray() };
+        var phaseDraft = XaiverFfLogsTimelineImport.CreatePreview(samePhase, 1, 2, new HashSet<uint> { 90 }).Draft;
+        var phaseEntries = phaseDraft.Root["Entries"]!.AsArray();
+        var phaseAbsolute = XaiverTimelineDraft.AbsoluteEntries(phaseDraft.Root["Anchors"]!.AsArray(), phaseEntries)
+            .Where(x => x.Time >= .5 && x.Time < 1).ToArray();
+        if (phaseAbsolute.Length != 2 || Math.Abs(phaseAbsolute[0].Time - .6) > .0001 || Math.Abs(phaseAbsolute[1].Time - .825) > .0001 ||
+            phaseEntries[phaseAbsolute[0].Index]!["StartAnchorGuid"]!.ToString() == phaseEntries[phaseAbsolute[1].Index]!["StartAnchorGuid"]!.ToString())
+            throw new Exception("phase view must aggregate distinct anchors at actual times");
+        var anchors = executable.Root["Anchors"]!.AsArray();
+        var entries = executable.Root["Entries"]!.AsArray();
+        var absolute = XaiverTimelineDraft.AbsoluteEntries(anchors, entries);
+        if (absolute.Count != 3 || !absolute.Select(x => x.Time).SequenceEqual(subset.Rows.Select(r => r.OffsetMs / 1000d)))
+            throw new Exception("phase display lost timestamp or duplicate cast");
+        var playback = new XaiverTimelinePlayback();
+        playback.Load(plan);
+        if (playback.IsArmed || playback.Arm(new XaiverTimelineContext(1, 32, 999), false, useLiveSkills: true) ||
+            !playback.Arm(new XaiverTimelineContext(1, 32, 733), false, useLiveSkills: true))
+            throw new Exception("explicit arm must require exact matching duty");
         using var quotaHandler = new FakeApi(quota: true);
         using var quotaHttp = new HttpClient(quotaHandler);
         var quota = XaiverFfLogsPublicClient.TestAsync("test", "test-secret", quotaHttp).GetAwaiter().GetResult();

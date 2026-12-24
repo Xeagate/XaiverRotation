@@ -55,7 +55,8 @@ class TimelineEditControls(unittest.TestCase):
         self.assertIn("ImGui.SetNextWindowPos(viewport.WorkPos + (viewport.WorkSize - fit * scale) * .5f", window)
         self.assertIn("ImGuiTableFlags.NoSavedSettings", editor)
         self.assertIn('=> $"01  {title}"', editor)
-        self.assertNotIn('=> $"02  {title}"', editor)
+        for number in ('02', '03', '04'):
+            self.assertIn(f'=> $"{number}  {{title}}"', editor)
         self.assertIn("major = tickMs % 1000 == 0", editor)
         ticks = editor.split("var major = tickMs % 1000 == 0", 1)[1].split("if (last < ruler.RowCount)", 1)[0]
         self.assertIn("major ? ink : Vector4.Lerp(ink, surface, .18f)", ticks)

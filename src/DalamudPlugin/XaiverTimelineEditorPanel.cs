@@ -57,6 +57,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] RegionPrecisions = ["1 位", "2 位", "3 位"];
     private int regionStep = 2, regionPrecision = 1;
     private bool regionLines = true, showTechnical, resetRegionScroll = true;
+    private string? overviewPhaseGuid;
     private string anchorNote = "", displayedRegion = "";
     private bool scrollAnchorListToSelection;
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
@@ -504,9 +505,6 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawAnchorList(JsonArray anchors, bool filterTechnical = false, JsonArray? entries = null)
     {
-        var entryNames = entries?.OfType<JsonObject>().Where(e => XaiverTimelineDraft.Enabled(e))
-            .GroupBy(e => Text(e, "StartAnchorGuid"), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Select(e => XaiverUltimateTimelines.DisplayEntryName(draft, e)).ToArray(), StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < Math.Min(anchors.Count, 300); i++)
         {
             var item = At(anchors, i);
@@ -520,10 +518,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             var band = Text(item, "DisplayBand");
             if (band is "60 秒爆發" or "120 秒爆發" or "不可輸出") label = $"[{band}] {label}";
             var stamp = double.IsFinite(time) ? $"{time:0.###} 秒" : "未設定";
-            if (entryNames is not null && entryNames.TryGetValue(Text(item, "Guid"), out var names) && names.Length > 0)
-                label += " · " + string.Join("、", names.Take(2)) + (names.Length > 2 ? $" 等 {names.Length} 項" : "");
             if (ImGui.Selectable($"{stamp}　{label}###XaiverAnchor{i}", anchorIndex == i))
-            { anchorIndex = i; focusedBossCue = null; resetRegionScroll = true; }
+            { anchorIndex = i; overviewPhaseGuid = null; focusedBossCue = null; resetRegionScroll = true; }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{stamp}　{label}");
             if (entries is not null && scrollAnchorListToSelection && anchorIndex == i)
             { ImGui.SetScrollHereY(.15f); scrollAnchorListToSelection = false; }
@@ -703,18 +699,25 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawRegionRuler(JsonArray anchors, JsonArray entries)
     {
-        var current = At(anchors, anchorIndex);
+        var phaseIndex = overviewPhaseGuid is null ? -1 :
+            Enumerable.Range(0, anchors.Count).FirstOrDefault(i =>
+                XaiverTimelineDraft.SameGuid(Text(At(anchors, i), "Guid"), overviewPhaseGuid), -1);
+        var rulerIndex = phaseIndex >= 0 ? phaseIndex : anchorIndex;
+        var current = At(anchors, rulerIndex);
         if (current is null) { ImGui.TextDisabled("請選取錨點。"); return; }
         var id = Text(current, "Guid");
         if (XaiverTimelineDraft.Flag(current, "IsTechnicalAnchor") || XaiverTimelineDraft.Flag(current, "IsCommentAnchor"))
         { ImGui.TextDisabled("技術或備註錨點不建立可播放區間。"); return; }
-        var next = anchors.Skip(anchorIndex + 1).OfType<JsonObject>().FirstOrDefault(a =>
-            !XaiverTimelineDraft.Flag(a, "IsTechnicalAnchor") && !XaiverTimelineDraft.Flag(a, "IsCommentAnchor"));
+        var phaseView = overviewPhaseGuid == id && current["xaiverFfLogsPhaseId"] is not null;
+        var next = phaseView
+            ? anchors.Skip(rulerIndex + 1).OfType<JsonObject>().FirstOrDefault(a => a["xaiverFfLogsPhaseId"] is not null) ?? anchors.OfType<JsonObject>().Last()
+            : anchors.Skip(rulerIndex + 1).OfType<JsonObject>().FirstOrDefault(a =>
+                !XaiverTimelineDraft.Flag(a, "IsTechnicalAnchor") && !XaiverTimelineDraft.Flag(a, "IsCommentAnchor"));
         var start = XaiverTimelineDraft.Seconds(current, "Time");
         var end = XaiverTimelineDraft.Seconds(next, "Time");
         var from = 0d;
         var until = end - start;
-        if (focusedBossCue is { } cue && entries.IndexOf(cue) >= 0 && InRegion(cue, anchors))
+        if (!phaseView && focusedBossCue is { } cue && entries.IndexOf(cue) >= 0 && InRegion(cue, anchors))
         {
             var offset = XaiverTimelineDraft.Seconds(cue, "Offset");
             if (offset >= 0 && offset < until)
@@ -729,21 +732,21 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
         }
         ImGui.TextUnformatted(double.IsFinite(until) && until > from ? $"區間 0 → {until - from:0.###} 秒" : "無後續區間");
-        var canAdd = CanBindEntry(anchors, current) && entries.Count < draft.EntryLimit;
+        var canAdd = !phaseView && CanBindEntry(anchors, current) && entries.Count < draft.EntryLimit;
         ImGui.BeginDisabled(!canAdd);
         if (ImGui.Button("新增行為組")) Attempt(() => AddEntry(entries, id, offsetSeconds: from));
         ImGui.EndDisabled();
-        DrawRelativeMarks(entries, anchors, start + from, start + until, canAdd, from, until);
+        DrawRelativeMarks(entries, anchors, start + from, start + until, canAdd, from, until, phaseView);
     }
 
     private string DisplayOffset(double offset) => offset.ToString($"0.{new string('0', regionPrecision + 1)}",
         CultureInfo.InvariantCulture);
 
-    private void DrawRelativeMarks(JsonArray entries, JsonArray anchors, double start, double end, bool canAdd, double from, double until)
+    private void DrawRelativeMarks(JsonArray entries, JsonArray anchors, double start, double end, bool canAdd, double from, double until, bool phaseView = false)
     {
         var span = XaiverTimelineRuler.SpanMs(start, end);
-        var anchorId = Text(At(anchors, anchorIndex), "Guid");
-        var regionKey = $"{anchorId}:{from:R}:{until:R}";
+        var anchorId = phaseView ? overviewPhaseGuid! : Text(At(anchors, anchorIndex), "Guid");
+        var regionKey = $"{anchorId}:{from:R}:{until:R}:{phaseView}";
         if (displayedRegion != regionKey || resetRegionScroll)
         {
             ImGui.SetScrollY(0);
@@ -751,12 +754,16 @@ internal sealed partial class XaiverTimelineEditorPanel
             resetRegionScroll = false;
         }
         var focused = focusedBossCue is { } cue && entries.IndexOf(cue) >= 0 && InRegion(cue, anchors);
-        var groups = entries.Select((node, index) => (Node: node as JsonObject, Index: index))
-            .Where(x => x.Node is not null && InRegion(x.Node, anchors)).Take(draft.EntryLimit)
-            .Select(x => (x.Index, Offset: XaiverTimelineDraft.Seconds(x.Node, "Offset")))
-            .Where(x => !focused || (x.Offset >= from && x.Offset < until))
-            .Select(x => (x.Index, Offset: XaiverTimelineRuler.ExactOffsetMs(x.Offset - from)))
-            .ToArray();
+        var absolute = XaiverTimelineDraft.AbsoluteEntries(anchors, entries);
+        var groups = phaseView
+            ? absolute.Where(x => x.Time >= start && x.Time < end)
+                .Select(x => (x.Index, Offset: XaiverTimelineRuler.ExactOffsetMs(x.Time - start))).ToArray()
+            : entries.Select((node, index) => (Node: node as JsonObject, Index: index))
+                .Where(x => x.Node is not null && InRegion(x.Node, anchors)).Take(draft.EntryLimit)
+                .Select(x => (x.Index, Offset: XaiverTimelineDraft.Seconds(x.Node, "Offset")))
+                .Where(x => !focused || (x.Offset >= from && x.Offset < until))
+                .Select(x => (x.Index, Offset: XaiverTimelineRuler.ExactOffsetMs(x.Offset - from))).ToArray();
+        var phaseOffsets = phaseView ? groups.ToDictionary(x => x.Index, x => x.Offset / 1000d) : null;
         if (span < 1)
         {
             ImGui.TextDisabled("請展開「錨點屬性」，確認起始與下一個錨點的秒數。");
@@ -776,7 +783,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 for (var i = first; i < last; i++)
                 {
                     var (tickMs, entry) = ruler.At(i);
-                    if (entry is { } id) DrawEntryMark(entries, id, rowHeight, from);
+                    if (entry is { } id) DrawEntryMark(entries, id, rowHeight, from, phaseOffsets is not null ? phaseOffsets[id] : null, phaseView ? anchors : null);
                     else
                     {
                         var major = tickMs % 1000 == 0;
@@ -815,23 +822,26 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
     }
 
-    private void DrawEntryMark(JsonArray entries, int index, float height, double from)
+    private void DrawEntryMark(JsonArray entries, int index, float height, double from, double? displayOffset = null, JsonArray? phaseAnchors = null)
     {
         var node = At(entries, index);
         var offset = XaiverTimelineDraft.Seconds(node, "Offset");
-        var label = double.IsFinite(offset) ? $"{DisplayOffset(offset - from)} 秒" : "未設定偏移";
+        var label = double.IsFinite(offset) ? $"{DisplayOffset(displayOffset ?? offset - from)} 秒" : "未設定偏移";
         var piece = node?["xaiverUltimateCue"] as JsonObject;
         var actionGroup = node?["EntryGroup"] as JsonObject;
         var skillNames = (actionGroup?["Actions"] as JsonArray)?.OfType<JsonObject>()
             .Where(action => XaiverTimelineDraft.Enabled(action) &&
-                Text(action, "Type").ToLowerInvariant() is ("enqueueskill" or "forceskill" or "queueskill"))
+                Text(action, "Type").ToLowerInvariant() is ("enqueueskill" or "forceskill" or "queueskill" or "queueaction" or "forceaction" or "skillhint"))
             .Select(action => Text(action, "Name")).Where(name => name.Length != 0).Take(2).ToArray();
         var scheduled = skillNames is { Length: > 0 } ? $"　[{string.Join("、", skillNames)}]" : "";
         var prefix = Text(piece, "sourceLabel").Length != 0 ? "分支・" : "";
         var row = $"{label}　{prefix}{XaiverUltimateTimelines.DisplayEntryName(draft, node)}{scheduled}";
         if (ImGui.Selectable($"{row}###XaiverEntry{index}", entryIndex == index,
             ImGuiSelectableFlags.None, new Vector2(0, height)))
+        {
             entryIndex = index;
+            if (phaseAnchors is not null) SelectScheduledEntry(phaseAnchors, entries, index, keepPhase: true);
+        }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(row);
     }
 
@@ -901,9 +911,10 @@ internal sealed partial class XaiverTimelineEditorPanel
             var anchor = At(anchors, i);
             var at = XaiverTimelineDraft.Seconds(anchor, "Time");
             var label = Text(anchor, "Name");
-            if (ImGui.Selectable($"{label}　{at:0.###} 秒###XaiverOverviewPhase{i}", anchorIndex == i))
+            if (ImGui.Selectable($"{label}　{at:0.###} 秒###XaiverOverviewPhase{i}", overviewPhaseGuid is not null ? overviewPhaseGuid == Text(anchor, "Guid") : anchorIndex == i))
             {
                 anchorIndex = i;
+                overviewPhaseGuid = anchor?["xaiverFfLogsPhaseId"] is not null ? Text(anchor, "Guid") : null;
                 focusedBossCue = null;
                 resetRegionScroll = true;
                 scrollAnchorListToSelection = true;
@@ -949,8 +960,42 @@ internal sealed partial class XaiverTimelineEditorPanel
         var phaseHeight = Math.Clamp(total * .34f, em * 6, em * 16);
         Region("全場階段", phaseHeight, () => DrawPhaseWorkspace(anchors));
         ImGui.Dummy(new Vector2(0, em * .35f));
-        Region("全場錨點與已安排技能", Math.Max(em * 7, total - phaseHeight - em * 1.5f),
-            () => DrawAnchorList(anchors, filterTechnical: true, entries: entries));
+        var anchorHeight = Math.Max(em * 7, (total - phaseHeight - em * 2) * .5f);
+        Region("全場錨點", anchorHeight, () => DrawAnchorList(anchors, filterTechnical: true, entries: entries));
+        ImGui.Dummy(new Vector2(0, em * .35f));
+        Region("已安排技能", Math.Max(em * 7, total - phaseHeight - anchorHeight - em * 2),
+            () => DrawScheduledEntries(anchors, entries));
+    }
+
+    private void SelectScheduledEntry(JsonArray anchors, JsonArray entries, int index, bool keepPhase = false)
+    {
+        var guid = Text(At(entries, index), "StartAnchorGuid");
+        var owner = Enumerable.Range(0, anchors.Count).FirstOrDefault(i => XaiverTimelineDraft.SameGuid(Text(At(anchors, i), "Guid"), guid), -1);
+        if (owner < 0) return;
+        anchorIndex = owner;
+        entryIndex = index;
+        if (!keepPhase)
+        {
+            overviewPhaseGuid = null;
+            resetRegionScroll = true;
+        }
+        focusedBossCue = null;
+        scrollAnchorListToSelection = true;
+    }
+
+    private void DrawScheduledEntries(JsonArray anchors, JsonArray entries)
+    {
+        var rows = XaiverTimelineDraft.AbsoluteEntries(anchors, entries)
+            .Where(x => At(entries, x.Index)?["xaiverUltimateCue"] is null)
+            .OrderBy(x => x.Time).ToArray();
+        ImGui.TextUnformatted($"共 {rows.Length} 筆");
+        foreach (var row in rows)
+        {
+            var entry = At(entries, row.Index);
+            var name = XaiverUltimateTimelines.DisplayEntryName(draft, entry);
+            if (ImGui.Selectable($"{row.Time:0.###} 秒　{name}###XaiverScheduled{row.Index}", entryIndex == row.Index))
+                SelectScheduledEntry(anchors, entries, row.Index);
+        }
     }
 
     private void DrawPhaseWorkspace(JsonArray anchors)
@@ -1009,11 +1054,14 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (!visible) return;
             // The first two regions need strong, distinct solid title bands.
             // Keep normal text readable for both day and night themes.
-            if (title is "錨點／區間／技能" or "全場階段" or "全場錨點與已安排技能")
+            if (title is "錨點／區間／技能" or "時間軸刻度" or "行為組屬性" or "節點屬性" or "全場階段" or "全場錨點" or "已安排技能")
             {
                 var heading = title switch
                 {
                     "錨點／區間／技能" => $"01  {title}",
+                    "時間軸刻度" => $"02  {title}",
+                    "行為組屬性" => $"03  {title}",
+                    "節點屬性" => $"04  {title}",
                     _ => title
                 };
                 var band = TabSurface(Vector4.Lerp(normal, accent, .42f), look.IsLight);
@@ -1664,7 +1712,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         jobRowIndex = 0;
         defenseSelection = 0;
-        draft = next; anchorIndex = entryIndex = 0; focusedBossCue = null; status = "";
+        draft = next; overviewPhaseGuid = null; anchorIndex = entryIndex = 0; focusedBossCue = null; status = "";
         resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
         jsonEdited = false;
         if (!keepJson)

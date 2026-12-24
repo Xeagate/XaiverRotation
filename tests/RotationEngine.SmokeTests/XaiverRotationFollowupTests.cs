@@ -17,8 +17,11 @@ internal static class XaiverRotationFollowupTests
                     !XaiverMeleeUptime.MayUseRangedFiller(job, nearDistance, false, true, true),
                     "Ranged filler displaced a reachable melee GCD.");
             Check(!XaiverMeleeUptime.InMeleeReach(3.001f) &&
-                XaiverMeleeUptime.MayUseRangedFiller(job, 3.001f, false, true, true),
-                "Crossing three yalms did not enable a legal ranged fallback.");
+                !XaiverMeleeUptime.MayUseRangedFiller(job, 3.001f, false, true, true) &&
+                !XaiverMeleeUptime.MayUseRangedFiller(job, 4f, false, true, true) &&
+                XaiverMeleeUptime.MayUseRangedFiller(job, 4.001f, false, true, true) &&
+                XaiverMeleeUptime.MayUseRangedOpportunity(job, 3.001f, false, true, true),
+                "Ordinary ranged fallbacks ignored the approach buffer or suppressed a legal ranged proc.");
             Check(XaiverMeleeUptime.MayUseRangedFiller(job, range, false, true, true), "Appropriate engaged ranged fallback lost.");
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, range + .01f, false, true, true), "Ranged fallback ignored range.");
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, 0, true, true, true), "Ranged filler displaced melee.");
@@ -26,6 +29,13 @@ internal static class XaiverRotationFollowupTests
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, 10, false, true, false), "Ranged fallback attempted to pull.");
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, float.NaN, false, true, true), "Invalid distance allowed.");
         }
+        Check(XaiverMeleeUptime.TankNear(3, false) &&
+            !XaiverMeleeUptime.TankNear(3.001f, false) &&
+            XaiverMeleeUptime.TankNear(5, true) &&
+            !XaiverMeleeUptime.TankNear(5.001f, true) &&
+            !XaiverMeleeUptime.BeyondApproachBuffer(4) &&
+            XaiverMeleeUptime.BeyondApproachBuffer(4.001f),
+            "Tank near/area or one-yalm approach boundary changed.");
         Check(XaiverMeleeUptime.MayUseRangedFiller(20, 20, false, true, true) &&
             XaiverMeleeUptime.MayUseRangedFiller(41, 20, false, true, true) &&
             !XaiverMeleeUptime.MayUseRangedFiller(41, 20.01f, false, true, true) &&

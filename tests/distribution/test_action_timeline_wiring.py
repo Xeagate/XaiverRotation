@@ -80,12 +80,15 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("XaiverLocalActionRows.DisplayName(row)", editor)
         self.assertIn("draft.FreshNodeIds", editor)
 
-    def test_validated_apply_keeps_live_rotation_inert(self):
+    def test_explicit_executable_apply_arms_without_starting_rotation(self):
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         apply = timeline.split("private bool ApplyEditedPlan(", 1)[1].split("private void UnloadPlan()", 1)[0]
         self.assertIn("playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending", apply)
         self.assertIn("playback.Load(parsed);", apply)
-        self.assertNotIn("Arm(", apply)
+        self.assertIn("autoArm && plan.HasLiveSkillNodes && !plan.ReferenceOnly && !plan.IsObservedRaidPreview && !plan.ExecutesOpener", apply)
+        self.assertIn("playback.Arm(context, Plugin.Condition[ConditionFlag.InCombat], useLiveSkills: true)", apply)
+        self.assertIn("!rotation.IsEnabled || Plugin.IsTraining", apply)
+        self.assertIn("plan.Job == 0 || plan.Territory == 0", apply)
         self.assertNotIn("rotation.Start(", apply)
         self.assertNotIn("UseAction(", apply)
 
@@ -99,7 +102,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("DrawRuler(anchors);", editor)
         self.assertIn("XaiverStaticTimelineImport.Parse(staticImport)", editor)
         self.assertIn("recentPlans.Count > 8", timeline)
-        self.assertIn("ApplyEditedPlan(plan, source, id);", timeline)
+        self.assertIn("ApplyEditedPlan(plan, source, id, autoArm: true);", timeline)
         for forbidden in ("UseAction(", ".Arm(", "Process.Start("):
             self.assertNotIn(forbidden, editor)
 
@@ -150,7 +153,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("recentPlans.RemoveAt(index);", delete)
         for forbidden in ("File.Delete", "UnloadPlan(", "playback.", "TimelineExecutor"):
             self.assertNotIn(forbidden, delete)
-        self.assertIn("ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin)", timeline)
+        self.assertIn("ApplyEditedPlan(plan, source, editor.RecentDraftId, editor.DraftFileOrigin, autoArm: true)", timeline)
         self.assertIn("row.Id == recentId ||", timeline)
         self.assertIn("origin ??= previous.Origin;", timeline)
         self.assertIn("recentId: editHistory.CurrentRecentId", editor)
@@ -204,7 +207,9 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("DrawAnchorList(anchors, filterTechnical: true, entries: entries)", view)
         self.assertIn("DrawPhaseOverview(anchors);", view)
         self.assertIn('Region("全場階段", phaseHeight', view)
-        self.assertIn('Region("全場錨點與已安排技能"', view)
+        self.assertIn('Region("全場錨點"', view)
+        self.assertIn('Region("已安排技能"', view)
+        self.assertIn("DrawScheduledEntries(anchors, entries)", view)
         self.assertIn("ImGui.SetScrollHereY(.15f);", ui)
         self.assertNotIn("自訂起手", tabs)
         self.assertNotIn("固定時間文字匯入", tabs)

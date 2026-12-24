@@ -22,4 +22,7 @@ class TankRangedFallbackWiringTests(unittest.TestCase):
         self.assertLess(ranged.index('Ready("Holy Spirit"'), ranged.index('Ready("Shield Lob"'))
         self.assertIn('if (TryPaladinRangedFiller() || Submit(m, RangedAnchor()))', planner)
         self.assertIn('else if (!Submit(m, action))', planner)
-        self.assertIn('toHitbox > 3 && !Plugin.IsTraining && !Plugin.IsTeachingProbe && TryPaladinRangedFiller()', planner)
+        self.assertIn('beyondApproachBuffer && !Plugin.IsTraining && !Plugin.IsTeachingProbe', planner)
+        self.assertIn('!paladinRanged || !beyondApproachBuffer', ranged)
+        self.assertIn('XaiverNativeHostileRange.Allows(action.Id, action.Target)', SOURCE)
+        self.assertIn('XaiverNativeHostileRange.RejectionRetryMilliseconds', SOURCE)

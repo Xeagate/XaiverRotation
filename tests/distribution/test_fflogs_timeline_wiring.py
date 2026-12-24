@@ -13,16 +13,31 @@ class FfLogsTimelineWiring(unittest.TestCase):
         self.assertIn('ImGui.CollapsingHeader("固定時間文字匯入")', panel)
         importer = (ROOT / "src/DalamudPlugin/XaiverTimelineEditorPanel.FfLogsImport.cs").read_text(encoding="utf-8")
         self.assertLess(importer.index("XaiverFfLogsTimelineImport.CreatePreview"), importer.index('ImGui.Button("確認取代")'))
-        self.assertLess(importer.index('ImGui.Button("確認取代")'), importer.index("Reset(preview.Draft)"))
+        self.assertLess(importer.index('ImGui.Button("確認取代")'), importer.index("Reset(converted)"))
         self.assertIn('selectedTab = EditorTab', importer)
         self.assertNotIn("ImGui.BeginPopupModal", importer)
         self.assertIn("ReferenceEquals(ffLogsPendingReplace, preview)", importer)
         self.assertIn("FfLogsActorLabel(actor)", importer)
         self.assertIn("FfLogsLocalActionName", importer)
+        self.assertIn("sameJob && ffLogsConfirmDuty", importer)
+        self.assertIn("XaiverTimelineExecutor.CanBindLiveRaidAction", importer)
+        self.assertNotIn("string.Equals(actor.Name, player.Name.ToString()", importer)
+        self.assertIn("actor.JobCode, XaiverRoleLab.Find(context.Job).Code", importer)
+        self.assertIn("所選合法技能套用至本人施放", importer)
         self.assertIn("DrawPhaseOverview(anchors);", panel)
         self.assertIn('dialogs.OpenFileDialog("選擇 FF Logs 或 PR 戰鬥紀錄"', importer)
-        for side_effect in ("TimelineExecutor", ".Arm(", ".Start(", ".Load(", ".Submit(", "HttpClient", "ProcessCommand"):
+        for side_effect in (".Arm(", ".Start(", ".Load(", ".Submit(", "HttpClient", "ProcessCommand"):
             self.assertNotIn(side_effect, importer)
+
+    def test_all_phase_view_uses_true_anchor_time_not_just_first_segment(self):
+        editor = (ROOT / "src/DalamudPlugin/XaiverTimelineEditorPanel.cs").read_text()
+        source = (ROOT / "src/RotationEngine/XaiverFfLogsTimelineImport.cs").read_text()
+        self.assertIn("indexed.FindLastIndex(a => a.Ms <= row.OffsetMs)", source)
+        self.assertIn("XaiverTimelineDraft.AbsoluteEntries(anchors, entries)", editor)
+        self.assertIn("absolute.Where(x => x.Time >= start && x.Time < end)", editor)
+        self.assertIn("keepPhase: true", editor)
+        self.assertIn('Region("全場錨點"', editor)
+        self.assertIn('Region("已安排技能"', editor)
 
     def test_skill_picker_requires_explicit_selection(self):
         importer = (ROOT / "src/DalamudPlugin/XaiverTimelineEditorPanel.FfLogsImport.cs").read_text()
