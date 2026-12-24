@@ -699,19 +699,6 @@ internal sealed class MeleeAutoRotation : IRotation
         var medicineTransformed = reaperInShroud || ninjaNinjutsuWindow ||
             (job == 30 && (area || KeepTargetForMudra || Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)) ||
             (job == 41 && (observedViperStage != 0 || Plugin.JobGauges.Get<VPRGauge>().AnguineTribute > 0 || Remaining(3670) > 0));
-        if (medicineEffect is { } med && XaiverMedicineEffects.MayUseAfterObservedStarter(job) &&
-            actor.Level >= med.MinimumLevel && near && !medicineTransformed &&
-            !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
-            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
-            medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(job),
-                XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig),
-                XaiverMedicineEffects.LegalMeleeWeave(job, weave, shortGcd, baseCycle, remaining, weavesUsed, medicineTransformed), true) &&
-            TryObservedMedicine(m, actor.GameObjectId, now))
-        {
-            medicineWindow.Accepted();
-            weavesUsed++;
-            return;
-        }
 
         XaiverEnemyArc? observation = null;
         XaiverEnemyArc EnemyArc()
@@ -2347,7 +2334,7 @@ internal sealed class MeleeAutoRotation : IRotation
             action.IsValid && action.Id == prepMed.Action && nativeWeave && actionFitsWeave &&
             !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(prepMed.Action) &&
             Plugin.GetBurstMedicineConfiguration() is { } prepConfig &&
-            XaiverMachinistMedicine.IsOverlayEnabled(job, prepConfig) &&
+            XaiverMachinistMedicine.IsAutomaticEnabled(job, prepConfig) &&
             medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(job), true,
                 XaiverMedicineEffects.LegalMeleeWeave(job, weave, shortGcd, baseCycle, remaining, weavesUsed, medicineTransformed)) &&
             TryObservedMedicine(m, actor.GameObjectId, now))

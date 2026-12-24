@@ -12,12 +12,14 @@ internal static class XaiverJobCombatOptionsTests
         var toggleOff = XaiverJobCombatOptions.ToggleQuickOption(34, utilities, XaiverJobCombatOption.HoldBurst);
         Check(toggleOff == all &&
             XaiverJobCombatOptions.ToggleQuickOption(34, toggleOff, XaiverJobCombatOption.HoldBurst) == utilities &&
-            XaiverJobCombatOptions.ToggleQuickOption(19, utilities, XaiverJobCombatOption.HoldBurst) == utilities,
+            XaiverJobCombatOptions.ToggleQuickOption(19, utilities, XaiverJobCombatOption.HoldBurst) == all &&
+            XaiverJobCombatOptions.ToggleQuickOption(36, utilities, XaiverJobCombatOption.HoldBurst) == utilities,
             "One-button burst toggle changes only the supported current job's burst flag; toggling twice restores it.");
         Check(XaiverJobCombatOptions.SetBurstEnabled(34, utilities, false) == all &&
             XaiverJobCombatOptions.SetBurstEnabled(23, all, true) == utilities &&
             XaiverJobCombatOptions.SetBurstEnabled(34, all, false) == all &&
-            XaiverJobCombatOptions.SetBurstEnabled(19, utilities, false) == utilities,
+            XaiverJobCombatOptions.SetBurstEnabled(19, utilities, false) == all &&
+            XaiverJobCombatOptions.SetBurstEnabled(36, utilities, false) == utilities,
             "Explicit 120s burst macros must be idempotent, preserve other options, and ignore unsupported jobs.");
         var expectedBurstRows = new Dictionary<uint, uint[]>
         {
@@ -33,7 +35,7 @@ internal static class XaiverJobCombatOptionsTests
         {
             var supports = XaiverJobCombatOptions.Supported(job.Row);
             var actions = expectedBurstRows[job.Row];
-            var expected = actions.Length > 0 ? XaiverJobCombatOption.HoldBurst : XaiverJobCombatOption.None;
+            var expected = XaiverJobCombatOption.HoldBurst;
             Check(XaiverJobCombatOptions.BurstActionRows(job.Row).SequenceEqual(actions), $"Incorrect burst actions for {job.Code}");
             if (job.Role is "Tank" or "Physical ranged" or "Melee") expected |= XaiverJobCombatOption.AllowInterrupt;
             if (job.Role is "Melee" or "Physical ranged") expected |= XaiverJobCombatOption.AllowSelfProtection;
@@ -44,7 +46,7 @@ internal static class XaiverJobCombatOptionsTests
             var tooltip = XaiverJobBurstTooltip.Describe(job.Row, 100, name => name);
             if (actions.Length == 0)
                 Check(tooltip.Contains("60 秒", StringComparison.Ordinal) &&
-                    !tooltip.Contains("亮：", StringComparison.Ordinal), $"No-burst job {job.Code} must explain its grey switch");
+                    tooltip.Contains("120 秒配對用藥", StringComparison.Ordinal), $"No independent 120 starter job {job.Code} must explain its paired medicine switch");
             else
             {
                 Check(tooltip.Contains("暗：不自動開上述技能", StringComparison.Ordinal),

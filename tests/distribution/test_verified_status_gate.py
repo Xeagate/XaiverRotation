@@ -29,4 +29,4 @@ class VerifiedStatusGate(unittest.TestCase):
         tank = (PLUGIN / "PvE/TankAutoRotation.cs").read_text()
         self.assertIn("tank.Update(actor, mitigationAnchor, mitigationOnly: true)", driver)
         self.assertLess(tank.index("XaiverTankDefenseWeave.Find("), tank.index("if (mitigationOnly) return;"))
-        self.assertLess(tank.index("if (mitigationOnly) return;"), tank.index("if (medicineEffect is { } med && actor.Level"))
+        self.assertLess(tank.index("if (mitigationOnly) return;"), tank.index("bool TryPrepareTankBurst("))

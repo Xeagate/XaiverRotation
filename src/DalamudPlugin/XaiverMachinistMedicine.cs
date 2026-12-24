@@ -12,12 +12,20 @@ internal static class XaiverMachinistMedicine
     {
         var config = Plugin.GetBurstMedicineConfiguration();
         if (config is null) yield break;
-        var enabled = IsOverlayEnabled(job, config);
+        var enabled = IsAutomaticEnabled(job, config);
         var sheet = Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English);
         var selected = XaiverBurstMedicineChoice.ResolveAutomatic(job, config.BurstMedicineChoices, enabled,
             row => sheet.TryGetRow(row, out var item) ? item.Name.ToString() : null);
         if (selected is { } row) yield return row;
     }
+
+    // Check the actual effective 120 option, then check the independent saved
+    // medicine toggle as well as any effective quick-option disable.
+    internal static bool IsAutomaticEnabled(uint job, Configuration config) =>
+        XaiverBurstMedicineChoice.AllowsAutomatic(job, config.CombatOptionsFor(job), IsOverlayEnabled(job, config)) &&
+        XaiverBurstMedicineChoice.AllowsAutomatic(job, Plugin.CombatOptionsFor(job), true) &&
+        (job != 31 || (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0) &&
+        (job != 23 || (Plugin.BardQuickOptions & XaiverBardQuickOption.BurstMedicine) != 0);
 
     internal static bool IsOverlayEnabled(uint job, Configuration config) => job switch
         {

@@ -538,6 +538,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly XaiverTeachingPreview positionalPreview = new(PositionalGcdSuggestion, positionOnly: true);
     private readonly ReaperPreparation reaperPreparation = new();
     private readonly XaiverManualMacroQueue manualMacroQueue = new();
+    private readonly XaiverBmrAnimationLockDelegation bmrAnimationLock;
     private bool manualMacroQueueUnavailable;
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
     private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
@@ -569,6 +570,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.MigrateReprisalSettings();
         skillConfiguration = Configuration;
         bossModPosition = new XaiverBossModPositionBridge(PluginInterface);
+        bmrAnimationLock = new XaiverBmrAnimationLockDelegation(PluginInterface);
         activeBossModPosition = bossModPosition;
         systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 1));
         requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
@@ -595,6 +597,7 @@ public sealed class Plugin : IDalamudPlugin
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
         statusWindow.DrawBurstMedicineSettings = settingsWindow.DrawBurstMedicineSettings;
+        statusWindow.FollowCurrentBurstMedicineJob = settingsWindow.FollowCurrentBurstMedicineJob;
         jobCombatOptionsWindow.SetOpenBurstMedicineSettings(statusWindow.OpenBurstMedicineSettings);
         jobCombatOptionsWindow.IsOpen = Configuration.JobCombatOptionsVisible;
         statusWindow.ToggleJobCombatOptions = () => SetJobCombatOptionsVisible(!jobCombatOptionsWindow.IsOpen);
@@ -653,8 +656,11 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information("XaiverRotation API 15 loaded.");
     }
 
-    private void DrawManualMacroQueue() =>
+    private void DrawManualMacroQueue()
+    {
         XaiverManualMacroQueuePanel.Draw(Configuration.ManualMacroQueue, manualMacroQueueUnavailable, SetManualMacroQueue);
+        bmrAnimationLock.Draw();
+    }
 
     private void SetManualMacroQueue(bool enabled)
     {
@@ -669,6 +675,7 @@ public sealed class Plugin : IDalamudPlugin
         actionTimeline.StopActLive();
         manualMacroQueue.Dispose();
         Framework.Update -= OnFrameworkUpdate;
+        bmrAnimationLock.Dispose();
         if (ReferenceEquals(activeBossModPosition, bossModPosition)) activeBossModPosition = null;
         if (ReferenceEquals(activeBossModAiWindow, bossModAiWindow)) activeBossModAiWindow = null;
         bossModPosition.Dispose();
@@ -906,6 +913,9 @@ public sealed class Plugin : IDalamudPlugin
     {
         var now = System.Environment.TickCount64;
         bossModObservationAllowed = false;
+        bmrAnimationLock.Tick(now, ClientState.IsLoggedIn && !ClientState.IsPvP && !Transitioning &&
+            !ViewingCutscene && !IsTraining && !Condition[ConditionFlag.Unconscious] &&
+            ObjectTable.LocalPlayer is { CurrentHp: > 0 });
         if (Configuration.TeachingHotbarEnabled) TeachingSuggestion.BeginFrame();
         try
         {
@@ -921,6 +931,7 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     private bool standaloneStanceErrorLogged;
+    private bool standaloneMonkPreparationErrorLogged;
 
     private void UpdateRuntime(long now)
     {
@@ -1110,6 +1121,24 @@ public sealed class Plugin : IDalamudPlugin
                         Log.Warning(ex, "Xaiver standalone tank stance could not verify its native action.");
                     standaloneStanceErrorLogged = true;
                     return; // Do not add a second sender after a possible native submission.
+                }
+            }
+            if (!pvp && !dutyDone && !wiped && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
+                !isLocalPlayerDead && actor is { CurrentHp: > 0 } && !IsTraining &&
+                actor.ClassJob.RowId == XaiverMonkFormShift.JobRow && RotationEnabledFor(actor.ClassJob.RowId))
+            {
+                try
+                {
+                    using var decision = XaiverLiveDiagnostics.Begin(actor.ClassJob.RowId, actor);
+                    if (autoRotation.TryStandaloneMonkPreparation(actor, now))
+                        return; // Self-only preparation owns this frame, not an offensive rotation.
+                }
+                catch (System.Exception ex)
+                {
+                    if (!standaloneMonkPreparationErrorLogged)
+                        Log.Warning(ex, "Xaiver standalone Monk preparation failed native verification.");
+                    standaloneMonkPreparationErrorLogged = true;
+                    return;
                 }
             }
             if (!pvp && !dutyDone && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&

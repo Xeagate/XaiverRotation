@@ -918,23 +918,21 @@ internal sealed class CasterAutoRotation : IRotation
         }
 
         // If the actual priority decision selected the native-ready burst starter, use the
-        // earlier legal potion slot. Otherwise only a confirmed active effect permits use.
-        // Never replace a required Lucid recovery or an unavailable/held starter.
+        // earlier legal potion slot. A confirmed active effect alone cannot prove
+        // complete coverage. Never replace required Lucid recovery or an unavailable/held starter.
         if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && blackMedicineContext &&
             !downtime && !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] &&
             Plugin.AllowsSkill(med.Action) && choice.Row != XaiverMpRecovery.LucidRow &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
-            XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig) && weave &&
+            XaiverMachinistMedicine.IsAutomaticEnabled(job, medicineConfig) && weave &&
             XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remaining, true, false))
         {
             var exactStarter = choice.Valid && choice.Row == med.Action &&
                 choice.Name is "Searing Light" or "Embolden" or "Starry Muse" or "Amplifier";
             var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job), exactStarter, true);
-            var activeWindow = medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
-                medicineConfig.MedicineStartFor(job), true, true, true);
-            if ((prepare || activeWindow) && TryObservedMedicine(m, actor.GameObjectId, now))
+            if (prepare && TryObservedMedicine(m, actor.GameObjectId, now))
             {
-                if (prepare) medicineWindow.AcceptedPreparation(); else medicineWindow.Accepted();
+                medicineWindow.AcceptedPreparation();
                 weavesUsed++;
                 return;
             }

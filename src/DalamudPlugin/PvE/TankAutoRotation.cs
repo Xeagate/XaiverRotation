@@ -21,7 +21,8 @@ internal sealed class TankAutoRotation : IRotation
         var started = Start(activation.Job, activation.Area);
         var effect = XaiverMedicineEffects.For(activation.Job);
         medicineWindow.Reset(started && effect is not null && activation.ObservedPull &&
-            !activation.Resuming && activation.EncounterStartedAt >= 0, effect?.EveryOther60 == true);
+            !activation.Resuming && activation.EncounterStartedAt >= 0, effect?.EveryOther60 == true,
+            activation.EncounterStartedAt);
         return started;
     }
 
@@ -256,19 +257,6 @@ internal sealed class TankAutoRotation : IRotation
             weavesUsed++;
             return;
         }
-        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && near && !continuationPending &&
-            !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
-            Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
-            medicineWindow.MayAttempt(now, medicineSeconds, med.Duration, medicineConfig.MedicineStartFor(jobRow),
-                XaiverMachinistMedicine.IsOverlayEnabled(jobRow, medicineConfig),
-                weave && XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
-                    XaiverWeaveBudget.IsShortCycle(cycle), remaining, true, false), true) &&
-            TryObservedMedicine(m, actor.GameObjectId, now, jobRow))
-        {
-            medicineWindow.Accepted();
-            weavesUsed++;
-            return;
-        }
 
         var source = actor.EntityId;
         var mp = (int)actor.CurrentMp;
@@ -365,7 +353,7 @@ internal sealed class TankAutoRotation : IRotation
                 !selected.IsValid || selected.Id != prepMed.Action || !weave || Plugin.IsTraining ||
                 !Plugin.Condition[ConditionFlag.InCombat] || !Plugin.AllowsSkill(prepMed.Action) ||
                 Plugin.GetBurstMedicineConfiguration() is not { } prepConfig ||
-                !XaiverMachinistMedicine.IsOverlayEnabled(jobRow, prepConfig) ||
+                !XaiverMachinistMedicine.IsAutomaticEnabled(jobRow, prepConfig) ||
                 !medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(jobRow), true,
                     XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
                         XaiverWeaveBudget.IsShortCycle(cycle), remaining, true, false)) ||

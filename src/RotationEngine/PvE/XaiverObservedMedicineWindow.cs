@@ -32,12 +32,10 @@ public static class XaiverMedicineEffects
         _ => null,
     };
 
-    // These burst starters are themselves a damage hit. Their own effect or
-    // cooldown receipt can only arrive after that hit, so the generic post-effect
-    // fallback cannot cover the complete burst. Preserve exact pre-starter preparation
-    // and skip this window when it cannot be safely prepared.
-    public static bool MayUseAfterObservedStarter(uint job) =>
-        For(job) is not null && job is not (30 or 38 or 40); // Dokumori, Technical Finish, Psyche
+    // A received buff/debuff or cooldown receipt alone cannot prove that the
+    // first relevant damage has not already occurred. No job authorizes a late
+    // potion from that signal: retain it for ordinal observation only.
+    public static bool MayUseAfterObservedStarter(uint job) => false;
 
     // MNK has a faster ordinary GCD. It may only use this exception when its
     // actual measured ordinary cycle and remaining time both fit a full item lock.
@@ -55,7 +53,10 @@ public sealed class XaiverObservedMedicineWindow
 {
     private const long MaximumObservationGapMs = 10_000;
     private const long MinimumDistinctWindowMs = 60_000;
-    private long lastObservation = -1, onset = -1;
+    // A 60s starter first appearing well into a fresh pull is ambiguous:
+    // residual cooldown may mean the 60s mini-window, not the initial 120 pair.
+    private const long MaxInitialPairedLeadMs = 30_000;
+    private long lastObservation = -1, onset = -1, encounterStartedAt = -1;
     private int ordinal, acceptedOrdinal;
     private bool known, active, seenInactive, everyOther60;
     private bool recastInitialized, recastPreviouslyActive;
@@ -64,9 +65,10 @@ public sealed class XaiverObservedMedicineWindow
     public int Ordinal => known ? ordinal : 0;
     public int BurstOrdinal => known ? (everyOther60 ? (ordinal + 1) / 2 : ordinal) : 0;
 
-    public void Reset(bool freshPull, bool useEveryOther60 = false)
+    public void Reset(bool freshPull, bool useEveryOther60 = false, long observedEncounterStartedAt = -1)
     {
         everyOther60 = useEveryOther60;
+        encounterStartedAt = observedEncounterStartedAt;
         recastInitialized = recastPreviouslyActive = false;
         lastNativeElapsed = 0;
         known = freshPull;
@@ -102,6 +104,12 @@ public sealed class XaiverObservedMedicineWindow
         }
         active = true;
         var observedOnset = Math.Max(0, now - (long)(Math.Max(0f, duration - remaining) * 1000));
+        if (everyOther60 && ordinal == 0 && encounterStartedAt >= 0 &&
+            (observedOnset < encounterStartedAt || observedOnset - encounterStartedAt > MaxInitialPairedLeadMs))
+        {
+            known = active = false;
+            return;
+        }
         // A short snapshot disappearance is not a new 120-second burst.
         if (onset >= 0 && observedOnset - onset < (everyOther60 ? 30_000 : MinimumDistinctWindowMs)) return;
         // A skipped/long-held 60-second cycle can change parity against a party's 120s window.
@@ -157,7 +165,9 @@ public sealed class XaiverObservedMedicineWindow
 
     public bool MayPrepareSelectedWindow(long now, XaiverMedicineStart mode, bool exactNativeReady, bool legalWeave)
         => known && seenInactive && !active && lastObservation == now &&
-           (!everyOther60 || ((ordinal + 1) & 1) == 1 && (onset < 0 || now - onset <= 90_000)) &&
+           (!everyOther60 || ((ordinal + 1) & 1) == 1 && (onset < 0 || now - onset <= 90_000) &&
+               (ordinal != 0 || encounterStartedAt < 0 ||
+                   now >= encounterStartedAt && now - encounterStartedAt <= MaxInitialPairedLeadMs)) &&
            acceptedOrdinal != ordinal + 1 && (mode == XaiverMedicineStart.Opening ||
                mode == XaiverMedicineStart.SecondBurst && ordinal >= (everyOther60 ? 2 : 1)) && exactNativeReady && legalWeave;
 

@@ -72,6 +72,23 @@ internal static class XaiverObservedMedicineWindowTests
         edge.Reset(true, useEveryOther60: true); edge.Observe(0, 0, 20); edge.Observe(1000, 20, 20);
         for (long t = 2000; t <= 111_000; t += 1000) edge.Observe(t, t < 21_000 ? 20 - (t - 1000) / 1000f : t == 111_000 ? 20 : 0, 20);
         if (edge.Ordinal != 0) throw new Exception("Long-held 60-second cycle incorrectly guessed pair parity.");
+        // A fresh pull does not establish 60s parity if the first native starter
+        // is delayed to what could already be the mini-burst. Use the pull origin
+        // only to reject ambiguity, never to schedule a synthetic burst.
+        edge.Reset(true, useEveryOther60: true, observedEncounterStartedAt: 100_000);
+        for (long t = 100_000; t <= 131_000; t += 1000)
+            edge.Observe(t, 0, 20);
+        if (edge.MayPrepareSelectedWindow(131_000, XaiverMedicineStart.Opening, true, true))
+            throw new Exception("Late first 60s selection must not establish pair parity.");
+        edge.Observe(132_000, 20, 20);
+        if (edge.Ordinal != 0) throw new Exception("Ambiguous first paired effect accepted.");
+        edge.Reset(true, useEveryOther60: true, observedEncounterStartedAt: 200_000);
+        edge.Observe(200_000, 0, 20);
+        edge.Observe(201_000, 0, 20);
+        if (!edge.MayPrepareSelectedWindow(201_000, XaiverMedicineStart.Opening, true, true))
+            throw new Exception("Fresh opening paired starter rejected.");
+        edge.Observe(202_000, 20, 20);
+        if (edge.BurstOrdinal != 1) throw new Exception("Valid first paired effect lost.");
         // A 120s uncharged cooldown receipt is observable; Ley Lines charge use alone is not.
         foreach (var mode in new[] { XaiverMedicineStart.Opening, XaiverMedicineStart.SecondBurst })
         {

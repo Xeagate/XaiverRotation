@@ -56,6 +56,7 @@ internal sealed partial class StatusWindow : Window
     internal System.Action? OpenUpdateNotes { get; set; }
     internal System.Action? DrawAppearanceSettings { get; set; }
     internal System.Action? DrawBurstMedicineSettings { get; set; }
+    internal System.Action? FollowCurrentBurstMedicineJob { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
     internal Action? DrawManualMacroQueue { get; set; }
@@ -189,10 +190,18 @@ internal sealed partial class StatusWindow : Window
             if (artSize <= 0) return;
             var origin = ImGui.GetCursorPos();
             ImGui.SetCursorPos(origin + (available - new Vector2(artSize)) * .5f);
+            var artMin = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton("##XaiverBrandHome", new Vector2(artSize)))
+            {
+                filter = "";
+                Navigate(OverviewPage);
+            }
+            var artMax = artMin + new Vector2(artSize);
             if (Plugin.Textures.GetFromManifestResource(typeof(Plugin).Assembly, Plugin.BrandArtworkResource).TryGetWrap(out var icon, out _))
-                ImGui.Image(icon.Handle, new Vector2(artSize));
+                ImGui.GetWindowDrawList().AddImage(icon.Handle, artMin, artMax, Vector2.Zero, Vector2.One, 0xFFFFFFFFu);
             else
-                ImGui.Dummy(new Vector2(artSize));
+                ImGui.GetWindowDrawList().AddText(artMin + new Vector2(5), 0xFFFFFFFFu, "Xaiver");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("回到主頁");
         }
         finally
         {
@@ -697,6 +706,7 @@ internal sealed partial class StatusWindow : Window
             return;
         }
         OpenJobs();
+        FollowCurrentBurstMedicineJob?.Invoke();
         focusSolverTab = false;
         focusBurstMedicineTab = true;
         BringToFront();

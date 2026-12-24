@@ -63,7 +63,7 @@ class TankStanceTests(unittest.TestCase):
         self.assertIn('XaiverTankStancePolicy.Enabled(actor.ClassJob.RowId, Configuration.AutoTankStanceJobs)', standalone_tick)
         self.assertIn('autoRotation.TryStandaloneStance(actor, now)', standalone_tick)
         self.assertIn('return; // A separate self-only action may have submitted this frame.', standalone_tick)
-        independent = host.split('internal bool TryStandaloneStance',1)[1].split('public void Update',1)[0]
+        independent = host.split('internal bool TryStandaloneStance',1)[1].split('internal bool TryStandaloneMonkPreparation',1)[0]
         self.assertIn('XaiverTankStancePolicy.MayRunStandalone(IsEnabled', independent)
         self.assertIn('Plugin.TimelineExecutor.RetryPending', independent)
         self.assertNotIn('Plugin.TimelinePlayback.IsArmed', independent)

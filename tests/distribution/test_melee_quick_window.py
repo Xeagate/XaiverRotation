@@ -29,6 +29,15 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertNotIn('"關閉"', before + after)
         self.assertIn('_ => "關閉"', menu_labels)
 
+    def test_floating_melee_row_two_moves_existing_controls(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        row = ui.split("void ArrangeMeleeSecondRow()", 1)[1].split("void Add(string label", 1)[0]
+        self.assertIn('var cycle60 = Take("60爆發");', row)
+        self.assertIn('var ranged = Take(rangedLabel);', row)
+        self.assertIn('var area = Take("單體／群體");', row)
+        self.assertIn("buttons.InsertRange(3, new[] { cycle60, ranged, area });", row)
+        self.assertIn("buttons.RemoveAt(index)", row)
+
     def test_ranged_filler_labels_use_consistent_prefix(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         for label in ("遠離飛蛇之牙", "遠離燕飛", "遠離飛刀", "遠離勾刃", "遠離收穫月", "遠離貫穿尖"):

@@ -555,6 +555,22 @@ internal sealed class CombatAutoRotation
         return tank.TryPrepareStance(actor, now, standalone: true);
     }
 
+    // Self-only opt-in preparation is available even while offensive rotation is OFF.
+    internal bool TryStandaloneMonkPreparation(IPlayerCharacter actor, long now)
+    {
+        if (IsEnabled || actor.CurrentHp == 0 || actor.ClassJob.RowId != XaiverMonkFormShift.JobRow ||
+            Plugin.Condition[ConditionFlag.InCombat] || Plugin.TimelineExecutor.Active ||
+            Plugin.TimelineExecutor.RetryPending || Plugin.IsTraining)
+            return false;
+        var quick = Plugin.MeleeQuickOptions(actor.ClassJob.RowId);
+        return monkPreparation.TryPrepare(actor, now,
+            quick.Has(XaiverMeleeQuickOption.FormShift) && HasMonkFormShiftTarget(),
+            !quick.Has(XaiverMeleeQuickOption.NoMeditation)) != MonkPreparation.Result.None;
+    }
+
+    private static bool HasMonkFormShiftTarget() =>
+        Plugin.TargetManager.Target is IBattleNpc target && XaiverPveTarget.IsAttackable(target);
+
     public void Update(bool timelineOwnsActions = false)
     {
         preservingManualChannel = false;
@@ -635,7 +651,8 @@ internal sealed class CombatAutoRotation
                 using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
                 var quick = Plugin.MeleeQuickOptions(armed.Job);
                 var prep = monkPreparation.TryPrepare(actor, now,
-                    quick.Has(XaiverMeleeQuickOption.FormShift), !quick.Has(XaiverMeleeQuickOption.NoMeditation));
+                    quick.Has(XaiverMeleeQuickOption.FormShift) && HasMonkFormShiftTarget(),
+                    !quick.Has(XaiverMeleeQuickOption.NoMeditation));
                 if (prep != MonkPreparation.Result.None)
                 {
                     status = prep switch

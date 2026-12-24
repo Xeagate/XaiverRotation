@@ -30,6 +30,18 @@ class MonkMeditationTests(unittest.TestCase):
         self.assertIn('manager->UseAction(ActionType.Action, row, Self)', prep)
         self.assertNotIn("TargetManager", prep)
 
+    def test_standalone_monk_uses_same_self_only_sender(self):
+        driver = (ROOT / "PvE/CombatAutoRotation.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        standalone = driver.split("internal bool TryStandaloneMonkPreparation", 1)[1].split("public void Update", 1)[0]
+        self.assertIn("if (IsEnabled", standalone)
+        self.assertIn("Plugin.TimelineExecutor.Active", standalone)
+        self.assertIn("Plugin.TimelineExecutor.RetryPending", standalone)
+        self.assertIn("quick.Has(XaiverMeleeQuickOption.FormShift) && HasMonkFormShiftTarget()", standalone)
+        self.assertIn("!quick.Has(XaiverMeleeQuickOption.NoMeditation)", standalone)
+        self.assertIn("Plugin.TargetManager.Target is IBattleNpc target && XaiverPveTarget.IsAttackable(target)", standalone)
+        self.assertIn("if (autoRotation.TryStandaloneMonkPreparation(actor, now))", plugin)
+
     def test_auto_can_charge_on_selected_distant_hostile_without_retargeting(self):
         driver = (ROOT / "PvE/CombatAutoRotation.cs").read_text()
         fallback = driver.split("private IBattleNpc? SelectedDistantMonkTarget", 1)[1].split("public void Update", 1)[0]

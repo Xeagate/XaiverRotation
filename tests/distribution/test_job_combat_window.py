@@ -184,6 +184,10 @@ class JobCombatWindow(unittest.TestCase):
         footer = menu.split("void DrawSidebarFooter()", 1)[1].split("void OpenShortcuts()", 1)[0]
         row = menu.split("void Nav(int index, string label)", 1)[1].split("void DrawOverview()", 1)[0]
         self.assertIn("BrandArtworkResource", card)
+        self.assertIn('ImGui.InvisibleButton("##XaiverBrandHome"', card)
+        self.assertIn('filter = "";', card)
+        self.assertIn("Navigate(OverviewPage);", card)
+        self.assertIn('ImGui.SetTooltip("回到主頁")', card)
         self.assertNotIn('TextUnformatted("XaiverRotation")', card)
         self.assertIn("MathF.Min(available.X, available.Y)", card)
         self.assertIn("new Vector2(artSize)", card)

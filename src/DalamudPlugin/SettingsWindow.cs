@@ -208,13 +208,15 @@ internal sealed class SettingsWindow
         ImGui.TextWrapped("快捷列巨集：/xaiver manual、/xaiver auto、/xaiver stop。");
     }
 
+    internal void FollowCurrentBurstMedicineJob() => burstMedicinePreviewJob = 0;
+
     internal void DrawBurstMedicineSettings()
     {
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.TextUnformatted("爆發藥");
-        ImGui.TextWrapped("各主屬性可指定一瓶。只有戰技懸浮窗勾選爆發藥，且到達職業既有的爆發時機，才使用選定的藥；未選或缺貨不會改喝別瓶。");
-        ImGui.TextWrapped("機工士保留野火配對前插技、依實際野火計次（群體與目標更換後暫不自動）。詩人、舞者、武士、武僧、忍者、龍騎士、鐮刀使、毒蛇劍士、黑魔法師、召喚師、赤魔導士、繪靈法師依本人實際爆發增益或核心技能效果與兩種首次用藥模式。坦克：暗黑騎士依實際分身；騎士、戰士、絕槍戰士依本人每隔一次實際60秒爆發，若節奏不再明確就停用，並非保證團輔同步。補師優先治療、驅散與已知傷害；賢者按實際 Psyche 配對。青魔、馴獸師暫不自動用藥。");
+        ImGui.TextWrapped("各主屬性可指定一瓶。120爆發與爆發藥都要開啟，且已選中原生可用的下一個實際爆發啟動技、完整插技時間足夠，才使用指定藥品。錯過合法前置就跳過該輪，不事後補藥；未選或缺貨不會改喝別瓶。");
+        ImGui.TextWrapped("機工士保留野火配對前插技、依實際野火計次（群體與目標更換後暫不自動）。詩人、舞者、武士、武僧、忍者、龍騎士、鐮刀使、毒蛇劍士、黑魔法師、召喚師、赤魔導士、繪靈法師依本人實際爆發增益或核心技能效果與兩種首次用藥模式。坦克：暗黑騎士依實際分身；騎士、戰士、絕槍戰士依本人每隔一次實際60秒爆發，若節奏不再明確就停用。這三坦與賢者的120爆發切換只控制120配對用藥，不影響60秒循環。尚未驗證實機完整傷害覆蓋。補師優先治療、驅散與已知傷害；賢者按實際 Psyche 配對。青魔、馴獸師暫不自動用藥。");
         var currentJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         if (currentJob == 0)
             ImGui.TextWrapped("目前職業：未登入或無法取得。");
@@ -279,7 +281,7 @@ internal sealed class SettingsWindow
             ImGui.TextWrapped(!XaiverBurstMedicineChoice.HasAutomaticTiming(previewJob)
                 ? "執行狀態：" + XaiverBurstMedicineChoice.AutomaticTimingBlockReason(previewJob)
                 : XaiverMachinistMedicine.IsOverlayEnabled(previewJob, configuration)
-                    ? "執行狀態：已接既有爆發時機，懸浮窗已勾選；仍須有指定藥品且符合使用條件。"
+                    ? "執行狀態：爆發藥已勾選；120爆發也須啟用，並符合原生前置、指定藥品及安全插技條件。"
                     : "執行狀態：已接既有爆發時機，但懸浮窗未勾選。");
         }
         string JobName(uint row) => row switch

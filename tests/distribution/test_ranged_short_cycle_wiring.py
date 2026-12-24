@@ -25,7 +25,7 @@ class RangedShortCycleWiring(unittest.TestCase):
             self.assertIn(required, candidate)
         self.assertNotIn("ActionReadyWithin", candidate)
         self.assertIn("DancerMedicineGcd = null;", preview)
-        submit = driver.split("var exactDancerStep =", 1)[1].split("var activeWindow =", 1)[0]
+        submit = driver.split("var exactDancerStep =", 1)[1].split("if (prepare && TryBardMedicine", 1)[0]
         for required in ("policy.DancerMedicineGcd", "ExactTechnicalPreparationReady",
                          "HasActiveDancerImprovisation", "acceptedShortDanceCycle",
                          "weavesUsed", "exactRemaining", "MayPrepareSelectedWindow"):
@@ -39,11 +39,17 @@ class RangedShortCycleWiring(unittest.TestCase):
             self.assertIn(required, native)
         self.assertIn("if (policy.GcdAction is { } gcd && Submit(m, gcd)) return;", driver)
         self.assertIn("medicineWindow.AcceptedPreparation()", driver)
-        self.assertIn("XaiverMedicineEffects.MayUseAfterObservedStarter(job) &&", driver)
-        melee = (src / "MeleeAutoRotation.cs").read_text()
-        self.assertIn("if (medicineEffect is { } med && XaiverMedicineEffects.MayUseAfterObservedStarter(job)", melee)
-        healer = (src / "HealerAutoRotation.cs").read_text()
-        self.assertIn("safety && job != 40 && medicineWindow.MayAttempt", healer)
+        self.assertIn("if (prepare && TryBardMedicine", driver)
+        for role in ("Tank", "Healer", "Caster", "Melee", "Ranged", "Machinist"):
+            live = (src / f"{role}AutoRotation.cs").read_text()
+            self.assertNotIn("medicineWindow.MayAttempt(", live)
+            self.assertIn("XaiverMachinistMedicine.IsAutomaticEnabled(", live)
+            self.assertIn("medicineWindow.AcceptedPreparation()", live)
+            self.assertIn("XaiverMachinistMedicine.AvailableRows(", live)
+        source = (src.parent / "XaiverMachinistMedicine.cs").read_text()
+        self.assertIn("var enabled = IsAutomaticEnabled(job, config);", source)
+        self.assertIn("AllowsAutomatic(job, config.CombatOptionsFor(job), IsOverlayEnabled(job, config))", source)
+        self.assertIn("AllowsAutomatic(job, Plugin.CombatOptionsFor(job), true)", source)
         self.assertNotIn("UseAction", candidate)
 
 

@@ -1044,6 +1044,7 @@ internal sealed class MachinistAutoRotation : IRotation
             !UseAreaTools && Plugin.Condition[ConditionFlag.InCombat] &&
             (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0 &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
+            XaiverMachinistMedicine.IsAutomaticEnabled(31, medicineConfig) &&
             medicineWindow.MayPreparePairedWindow(now, medicineConfig.MedicineStartFor(31), pairedMedicineReady,
                 XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortCycle, remaining,
                     pairedMedicineReady, false)) &&

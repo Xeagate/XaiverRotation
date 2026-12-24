@@ -20,7 +20,8 @@ internal sealed class HealerAutoRotation : IRotation
         var started = Start(activation.Job, activation.Area);
         var effect = XaiverMedicineEffects.For(activation.Job);
         medicineWindow.Reset(started && effect is not null && activation.ObservedPull &&
-            !activation.Resuming && activation.EncounterStartedAt >= 0, effect?.EveryOther60 == true);
+            !activation.Resuming && activation.EncounterStartedAt >= 0, effect?.EveryOther60 == true,
+            activation.EncounterStartedAt);
         return started;
     }
 
@@ -454,11 +455,11 @@ internal sealed class HealerAutoRotation : IRotation
 
         // Healing, cleansing, urgent incoming damage, card/MP utility and committed
         // Eukrasia all retain priority. The optional potion may precede only an
-        // exact native-ready burst starter or an already-observed damage window.
+        // exact native-ready burst starter before its damage window begins.
         if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && !Plugin.IsTraining &&
-            weave && canDamage && need.Target == 0 && Plugin.AllowsSkill(med.Action) &&
+            Plugin.Condition[ConditionFlag.InCombat] && weave && canDamage && need.Target == 0 && Plugin.AllowsSkill(med.Action) &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
-            XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig) &&
+            XaiverMachinistMedicine.IsAutomaticEnabled(job, medicineConfig) &&
             XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remain, true, false))
         {
             var exactStarter = action.Valid && action.Row == med.Action && action.Name is
@@ -478,12 +479,9 @@ internal sealed class HealerAutoRotation : IRotation
                     Plugin.JobGauges.Get<SGEGauge>().Eukrasia), partyHealth);
             var mode = medicineConfig.MedicineStartFor(job);
             var prepare = safety && medicineWindow.MayPrepareHealerWindow(now, mode, exactStarter, true);
-            // Psyche itself is the damage hit: never count its later virtual receipt as a reason to pot after it.
-            var activeWindow = safety && job != 40 && medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
-                mode, true, true, true);
-            if ((prepare || activeWindow) && TryObservedMedicine(manager, actor.GameObjectId, now))
+            if (prepare && TryObservedMedicine(manager, actor.GameObjectId, now))
             {
-                if (prepare) medicineWindow.AcceptedPreparation(); else medicineWindow.Accepted();
+                medicineWindow.AcceptedPreparation();
                 weavesUsed++;
                 return;
             }

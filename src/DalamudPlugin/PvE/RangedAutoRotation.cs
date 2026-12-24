@@ -126,7 +126,7 @@ internal sealed class RangedAutoRotation : IRotation
                 Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
                 (job != 38 || !Plugin.JobGauges.Get<DNCGauge>().IsDancing) &&
                 Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
-                XaiverMachinistMedicine.IsOverlayEnabled(job, medicineConfig) &&
+                XaiverMachinistMedicine.IsAutomaticEnabled(job, medicineConfig) &&
                 XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
                     policy.ShortGcd || acceptedShortDanceCycle, policy.GcdRemaining, true, false))
             {
@@ -141,12 +141,9 @@ internal sealed class RangedAutoRotation : IRotation
                         policy.ShortGcd || acceptedShortDanceCycle, weavesUsed, exactRemaining, false);
                 var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job),
                     job == 23 && policy.OffGcdAction is { Row: 118 } || exactDancerStep, true);
-                var activeWindow = XaiverMedicineEffects.MayUseAfterObservedStarter(job) &&
-                    medicineWindow.MayAttempt(now, medicineSeconds, med.Duration,
-                    medicineConfig.MedicineStartFor(job), true, true, true);
-                if ((prepare || activeWindow) && TryBardMedicine(m, player.GameObjectId, now, job))
+                if (prepare && TryBardMedicine(m, player.GameObjectId, now, job))
                 {
-                    if (prepare) medicineWindow.AcceptedPreparation(); else medicineWindow.Accepted();
+                    medicineWindow.AcceptedPreparation();
                     weavesUsed++;
                     return;
                 }

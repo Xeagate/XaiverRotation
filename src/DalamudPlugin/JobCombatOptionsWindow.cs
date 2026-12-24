@@ -367,7 +367,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("全金屬爆發", "單獨允許或停用全金屬爆發變招，不會停用槍管加熱。", 36982);
             AddPreference(XaiverMachinistQuickOption.AutoMitigation, "自動減傷", "自身血量不高於 50% 且有安全插技時使用策動；不覆蓋策動、行吟或防守之桑巴。");
             AddPreference(XaiverMachinistQuickOption.WildfirePriority, "野火優先", "保留插技窗口給野火，不先送出可延後的機器人或充能傷害技；不略過防溢出與爆發搭配。");
-            AddPreference(XaiverMachinistQuickOption.BurstMedicine, "爆發藥", "野火與超荷實際配對且插技足夠時用藥；右鍵可選首次或第二次爆發。");
+            AddPreference(XaiverMachinistQuickOption.BurstMedicine, "爆發藥", "120爆發同時啟用、野火與超荷實際配對且前插技足夠時用藥；右鍵可選首次或第二次爆發。");
             AddPreference(XaiverMachinistQuickOption.SaveResources, "存資源", "已知爆發在 24 秒內時，無溢出風險才多保留熱量及電量；與傾瀉資源互斥。");
             AddPreference(XaiverMachinistQuickOption.SpendResources, "傾瀉資源", "離下次爆發較遠時優先消耗電量及接近滿額的熱量。");
             AddSkills("野火", "允許循環使用野火；仍受 120 爆發和技能條件限制。", 2878);
@@ -386,7 +386,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddBard(XaiverBardQuickOption.ClearHawksEye, "清空鷹眼", "提高已就緒鷹眼變招的優先度，不犧牲即將到期的效果。");
             AddBard(XaiverBardQuickOption.PoolHeartbreak, "存碎心箭", "安全時保留碎心箭充能；接近上限仍先消耗。");
             AddBard(XaiverBardQuickOption.HoldPersonalBurst, "爆發", "允許猛者強擊、紛亂箭等個人爆發。", invert: true);
-            AddBard(XaiverBardQuickOption.BurstMedicine, "爆發藥", "本人戰鬥之聲已生效且插技窗口充足才使用靈巧爆發藥；右鍵可選首次或第二次爆發。");
+            AddBard(XaiverBardQuickOption.BurstMedicine, "爆發藥", "120爆發開啟且原生戰鬥之聲已被選中、完整合法前插技足夠才用藥；右鍵可選首次或第二次爆發。");
             AddSkills("DOT", "允許詩人的持續傷害技能及伶牙利齒。", 100, 113, 7406, 7407, 3560);
         }
         else if (row == Dancer)
@@ -519,8 +519,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
         else if (row == Monk)
         {
-            AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
-            AddMelee(XaiverMeleeQuickOption.NoMeditation, "自動補鬥氣", "循環啟用而脫戰時自動補至五層；戰鬥中離敵且沒有可用遠距攻擊才補。尊重倒數、技能開關與原生冷卻。", invert: true);
+            AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "脫戰選到有效敵方目標且未持有無形身形時，可對自己使用演武；主循環關閉也可備戰，不開怪。");
+            AddMelee(XaiverMeleeQuickOption.NoMeditation, "自動補鬥氣", "脫戰時自動補至五層，主循環關閉也可備戰；戰鬥中離敵且沒有可用遠距攻擊才補。尊重倒數、技能開關與原生冷卻。", invert: true);
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
             AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
             AddMelee(XaiverMeleeQuickOption.DelayReply, "延後絕空拳", "近身時保留至接近到期；離遠時仍可維持出手。");
@@ -540,6 +540,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
+            if (floatingOverlay && !describeOnly)
+                ArrangeMeleeSecondRow();
             positionalGroupStart = buttons.Count;
             Add("真北", DrawAutomaticPositional);
             AddPosition();
@@ -555,6 +557,33 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
             Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,
                 XaiverBurstMedicineChoice.AutomaticTimingBlockReason(row)));
+
+        void ArrangeMeleeSecondRow()
+        {
+            // Move the existing actions; never duplicate a setting or invent an unavailable skill.
+            var rangedLabel = row switch
+            {
+                Dragoon => "遠離貫穿尖",
+                Ninja => "遠離飛刀",
+                Samurai => "遠離燕飛",
+                Reaper => "遠離勾刃",
+                Viper => "遠離飛蛇之牙",
+                _ => "",
+            };
+            var cycle60 = Take("60爆發");
+            var ranged = Take(rangedLabel);
+            var area = Take("單體／群體");
+            buttons.InsertRange(3, new[] { cycle60, ranged, area });
+
+            (string Label, Action Render) Take(string label)
+            {
+                var index = label.Length == 0 ? -1 : buttons.FindIndex(x => x.Label == label);
+                if (index < 0) return ("", () => ImGui.TableNextColumn());
+                var item = buttons[index];
+                buttons.RemoveAt(index);
+                return item;
+            }
+        }
 
         void Add(string label, Action action) => buttons.Add((label, action));
 
@@ -586,7 +615,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             {
                 var enabled = XaiverMachinistMedicine.IsOverlayEnabled(row, configuration);
                 if (!DrawButton("ObservedMedicine", "爆發藥", enabled, !pvp,
-                    "依本人實際兩分鐘爆發增益與插技空間使用指定藥品；右鍵可選首次或第二次爆發。")) return;
+                    "120爆發同時啟用、原生爆發啟動技已選中且完整合法前插技足夠才用藥；右鍵可選首次或第二次爆發。")) return;
                 configuration.ObservedMedicineJobs ??= new();
                 if (enabled) configuration.ObservedMedicineJobs.Remove(row);
                 else configuration.ObservedMedicineJobs.Add(row);

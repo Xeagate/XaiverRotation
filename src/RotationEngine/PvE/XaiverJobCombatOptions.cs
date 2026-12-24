@@ -15,7 +15,7 @@ public readonly record struct XaiverJobUtilityAction(uint Row, string Key, uint 
 public static class XaiverJobCombatOptions
 {
     // Base/upgrade action rows which initiate each job's two-minute PvE package.
-    // PLD, WAR, GNB and SGE have no independent two-minute offensive starter.
+    // PLD, WAR, GNB and SGE retain their 60s actions; their 120 control gates paired medicine.
     private static readonly IReadOnlyDictionary<uint, uint[]> BurstRows = new Dictionary<uint, uint[]>
     {
         [32] = [16472], // Living Shadow
@@ -63,7 +63,7 @@ public static class XaiverJobCombatOptions
     };
 
     public static XaiverJobCombatOption Supported(uint job) =>
-        (BurstRows.ContainsKey(job) ? XaiverJobCombatOption.HoldBurst : XaiverJobCombatOption.None) |
+        (XaiverBurstMedicineChoice.HasAutomaticTiming(job) ? XaiverJobCombatOption.HoldBurst : XaiverJobCombatOption.None) |
         (InterruptFor(job).Row != 0 ? XaiverJobCombatOption.AllowInterrupt : XaiverJobCombatOption.None) |
         (ProtectionFor(job).Row != 0 ? XaiverJobCombatOption.AllowSelfProtection : XaiverJobCombatOption.None);
 

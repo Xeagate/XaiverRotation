@@ -34,6 +34,12 @@ public static class XaiverBurstMedicineChoice
 
     public static bool HasAutomaticTiming(uint job) => job is 23 or 31 || XaiverMedicineEffects.For(job) is not null;
 
+    // Both independent controls must be ON for every general job, including
+    // 60-second paired jobs which have no separate 120s offensive skill.
+    public static bool AllowsAutomatic(uint job, XaiverJobCombatOption combatOptions, bool medicineEnabled) =>
+        HasAutomaticTiming(job) && medicineEnabled &&
+        XaiverJobCombatOptions.QuickToggleEnabled(job, combatOptions, XaiverJobCombatOption.HoldBurst);
+
     public static string AutomaticTimingBlockReason(uint job) => job switch
     {
         XaiverLimitedJobs.BlueMageRow => "青魔導士：需核對實際裝備的青魔法、擬態與月之笛窗口；不得推算固定兩分鐘或自行開啟月之笛。尚未驗證，不會自動用藥。",

@@ -40,6 +40,46 @@ internal static class XaiverStockBmrTests
         value="Any"; Check(lease.Acquire("Rear", 1, 1, ()=>value, Set, Clear),"reacquire");
         lease.ForgetProvider(); Check(!lease.Pending,"confirmed unload");
         Console.WriteLine("PASS: stock BMR owner-scoped configuration, fail-closed recommendation, cleanup and no overwrite");
+        CheckAnimationLockLease();
+
+    }
+
+    private static void CheckAnimationLockLease()
+    {
+        var owner = new XaiverBmrAnimationLockLease();
+        var other = new XaiverBmrAnimationLockLease();
+        bool? effective = true;
+        var sets = 0; var clears = 0;
+        bool Set(string who) { Check(who == owner.Owner, "animation lock exact set owner"); sets++; effective = true; return true; }
+        int Clear(string who) { Check(who == owner.Owner, "animation lock exact clear owner"); clears++; effective = false; return 1; }
+        Check(owner.Owner != other.Owner && !owner.Pending && !owner.Active, "session default off and separate owner");
+        Check(!owner.Acquire(() => effective, Set, Clear) && sets == 0 && clears == 0, "external enabled is read-only");
+        effective = null;
+        Check(!owner.Acquire(() => effective, Set, Clear) && sets == 0 && clears == 0, "unknown effective is read-only");
+        effective = false;
+        Check(owner.Acquire(() => effective, Set, Clear) && owner.Active && owner.Pending && sets == 1, "own temporary receipt");
+        Check(!owner.Acquire(() => effective, Set, Clear) && sets == 1, "no repeated enable");
+        Check(!owner.Release(_ => throw new Exception()) && owner.Pending && !owner.Active, "cleanup pending if provider unavailable");
+        Check(!owner.Acquire(() => false, Set, Clear), "no reacquire while cleanup pending");
+        Check(owner.Release(Clear) && !owner.Pending && !owner.Active && clears == 1, "exact clear retry");
+        effective = false;
+        Check(!owner.Acquire(() => effective, _ => { effective = true; throw new Exception(); }, _ => -1)
+            && owner.Pending && !owner.Active, "uncertain setter receipt must retain pending cleanup");
+        Check(!owner.Release(_ => -1) && owner.Pending, "failed cleanup retains own token");
+        Check(owner.Release(Clear) && !owner.Pending && clears == 2, "uncertain setter eventual owner cleanup");
+        effective = false;
+        Check(owner.Acquire(() => effective, Set, Clear), "explicit reacquire after clean release");
+        owner.ForgetProvider();
+        Check(!owner.Active && !owner.Pending, "confirmed provider unload removes temporary receipt");
+        Check(XaiverBmrAnimationLockLease.ValidDelay("20", out var min) && min == 20 &&
+            XaiverBmrAnimationLockLease.ValidDelay("50", out var max) && max == 50 &&
+            !XaiverBmrAnimationLockLease.ValidDelay("19", out _) &&
+            !XaiverBmrAnimationLockLease.ValidDelay("0", out _) &&
+            !XaiverBmrAnimationLockLease.ValidDelay("NaN", out _), "retain upstream configured delay boundary");
+        Check(XaiverBmrAnimationLockLease.IsCompetingName("No Clippy") &&
+            XaiverBmrAnimationLockLease.IsCompetingName("XivAlexander") &&
+            !XaiverBmrAnimationLockLease.IsCompetingName("BossModReborn"), "known conflict inventory only");
+        Console.WriteLine("PASS: stock BMR animation-lock opt-in, external true untouched, exact receipt/cleanup, valid delay and conflict names");
     }
 
     private static void Check(bool pass, string reason)
