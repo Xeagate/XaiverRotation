@@ -64,6 +64,17 @@ internal static class XaiverMeleeQuickPolicyTests
             throw new Exception("Preserve manual sizing unless the user changes jobs.");
 
         var settings = new Dictionary<uint, XaiverMeleeQuickOption>();
+        foreach (uint job in new uint[] { 20, 22, 30 })
+        {
+            var original = XaiverMeleeQuickPolicy.Default(job);
+            if (original.Has(No60)) throw new Exception("60 burst is on by default for the three existing independent melee switches.");
+            var disabled = XaiverMeleeQuickPolicy.Toggle(original, No60);
+            if (!disabled.Has(No60) || XaiverMeleeQuickPolicy.Toggle(disabled, No60) != original)
+                throw new Exception("Positive presentation must retain the existing saved No60 bit and all other options.");
+            var saved = new Dictionary<uint, XaiverMeleeQuickOption> { [job] = disabled };
+            if (!XaiverMeleeQuickPolicy.Selected(job, saved).Has(No60))
+                throw new Exception("Existing manually disabled 60 burst must remain disabled.");
+        }
         var ninjaDefaults = XaiverMeleeQuickPolicy.Selected(30, settings);
         if (!ninjaDefaults.Has(Bunshin) || !ninjaDefaults.Has(NoOvercap) || ninjaDefaults.Has(No120) ||
             XaiverMeleeQuickPolicy.Selected(22, settings).Has(NoDash) ||

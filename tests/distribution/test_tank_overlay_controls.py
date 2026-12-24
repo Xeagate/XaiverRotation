@@ -65,6 +65,10 @@ class TankOverlayControlsTests(unittest.TestCase):
 
     def test_paladin_overlay_exact_three_column_order_and_per_tank_toggle(self):
         section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1].split("else if (row == Warrior)", 1)[0]
+        # The new positive melee-only branch cannot contribute a tank button.
+        melee = section.split("if (row is Monk or Dragoon or Ninja)", 1)[1].split("// Every supported PvE job", 1)[0]
+        self.assertIn('DrawMeleeOption(XaiverMeleeQuickOption.No60', melee)
+        section = section.replace("if (row is Monk or Dragoon or Ninja)" + melee, "")
         labels = re.findall(r'Add(?:Option|Skills|Paladin)?\((?:[^,\n"]+, )?"([^"\n]+)"', section)
         self.assertEqual(["120爆發", "打斷", "內丹", "單體／群體", "60爆發", "戰逃反應", "絕對統治",
                           "遠離投盾", "遠離聖靈"], labels)

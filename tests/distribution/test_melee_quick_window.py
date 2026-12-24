@@ -29,6 +29,18 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertNotIn('"關閉"', before + after)
         self.assertIn('_ => "關閉"', menu_labels)
 
+    def test_existing_melee_60_is_positive_and_first_cell_of_second_row(self):
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
+        build = ui.split("private void BuildButtons", 1)[1].split("// Every supported PvE job", 1)[0]
+        self.assertIn("if (row is Monk or Dragoon or Ninja)", build)
+        self.assertLess(build.index('"120爆發"'), build.index('"打斷"'))
+        self.assertLess(build.index('"打斷"'), build.index('"內丹"'))
+        self.assertLess(build.index('"內丹"'), build.index('Add("60爆發"'))
+        self.assertIn('Add("60爆發", () => DrawMeleeOption(XaiverMeleeQuickOption.No60, "60爆發", help60, invert: true))', build)
+        self.assertIn('Describe(XaiverMeleeQuickOption.No60, "不打60", cfg => cfg.MeleeQuickOptionsFor(row));', build)
+        self.assertNotIn('AddMelee(XaiverMeleeQuickOption.No60, "不打60"', ui)
+        self.assertEqual(ui.count('DrawMeleeOption(XaiverMeleeQuickOption.No60,'), 1)
+
     def test_machinist_switches_use_shared_settings_and_live_routes(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         adapter = (ROOT / "PvE/MachinistAutoRotation.cs").read_text(encoding="utf-8")
@@ -122,7 +134,7 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn("UiZhTw.Label(action.Skill)", hint)
         monk = ui.split("else if (row == Monk)", 1)[1].split("void Add(string label", 1)[0]
         self.assertNotIn('DrawArea', monk)
-        self.assertLess(monk.index("XaiverMeleeQuickOption.No60"), monk.index("XaiverMeleeQuickOption.FormShift"))
+        self.assertNotIn("XaiverMeleeQuickOption.No60", monk)
         self.assertLess(monk.index("XaiverMeleeQuickOption.FormShift"), monk.index("XaiverMeleeQuickOption.NoBalance"))
         self.assertIn("DisplayPositionalFallback.Read(row, runtime.SelectedEncounterTarget", hint)
         self.assertIn("PositionalHint.HasVerifiedDecision(job, targetId, now)", plugin)

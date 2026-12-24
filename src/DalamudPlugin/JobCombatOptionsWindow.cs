@@ -276,6 +276,20 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         // Tanks do not learn Second Wind. Keep the option catalog for other jobs and general settings.
         if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)
             AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹", $"只在自身生命值不高於 {XaiverJobCombatOptions.LowHpPercent}% 且可安全插技時使用內丹。");
+        // The existing No60 strategy is displayed positively in the first cell of row two.
+        // Retain the historical negative timeline descriptor so already-authored timeline
+        // nodes keep their meaning, and retain the per-job stored No60 bit unchanged.
+        if (row is Monk or Dragoon or Ninja)
+        {
+            var help60 = row switch
+            {
+                Monk => "允許主動開紅蓮極意；仍受既有爆發與插技限制。",
+                Dragoon => "允許主動開猛槍與格外的 60 秒爆發窗口。",
+                _ => "允許主動開生殺予奪和攻其不備／百雷銃的 60 秒窗口。",
+            };
+            Describe(XaiverMeleeQuickOption.No60, "不打60", cfg => cfg.MeleeQuickOptionsFor(row));
+            Add("60爆發", () => DrawMeleeOption(XaiverMeleeQuickOption.No60, "60爆發", help60, invert: true));
+        }
         // Every supported PvE job gets one switch; the existing saved preference is per job.
         if (XaiverRoleLab.Find(row).Row != 0)
             Add("單體／群體", DrawArea);
@@ -466,7 +480,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
         else if (row == Ninja)
         {
-            AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開生殺予奪和攻其不備／百雷銃相關的 60 秒窗口。");
             AddMelee(XaiverMeleeQuickOption.Bunshin, "分身之術", "允許循環使用分身之術。");
             AddMelee(XaiverMeleeQuickOption.Suiton, "水遁", "允許循環以水遁或對應群體忍術準備爆發。");
             if (!floatingOverlay)
@@ -491,7 +504,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
         else if (row == Dragoon)
         {
-            AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開猛槍與格外的 60 秒爆發窗口。");
             AddMelee(XaiverMeleeQuickOption.DualDot, "雙目標櫻花", "附近恰有兩個交戰目標時優先補目前目標的櫻花連段；不會自行換目標。");
             AddMelee(XaiverMeleeQuickOption.Drakesbane, "天龍點睛", "允許在已確認的連段末尾使用天龍點睛。");
             AddMelee(XaiverMeleeQuickOption.Straight, "只打直刺連", "優先採用直刺連；與只打櫻花連互斥。");
@@ -507,7 +519,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
         else if (row == Monk)
         {
-            AddMelee(XaiverMeleeQuickOption.No60, "不打60", "暫不主動開紅蓮極意。");
             AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "循環已啟用時，在戰鬥外且未持有無形身形時對自己使用演武；不開怪。");
             AddMelee(XaiverMeleeQuickOption.NoMeditation, "離敵補鬥氣", "戰鬥中離開攻擊範圍且沒有可用遠距攻擊時，使用陰陽鬥氣。滿五層或回到近身就停止。", invert: true);
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
