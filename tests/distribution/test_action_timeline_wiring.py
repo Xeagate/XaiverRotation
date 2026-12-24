@@ -93,7 +93,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
     def test_timeline_workspace_has_native_tabs_and_no_implicit_playback(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text(encoding="utf-8")
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
-        for label in ("基本設定", "區間編輯器", "自訂起手", "FF Logs 戰鬥紀錄", "進階 JSON"):
+        for label in ("基本設定", "區間編輯器", "FF Logs 戰鬥紀錄", "進階 JSON"):
             self.assertIn(f'"{label}"', editor)
         self.assertIn('BeginTable("XaiverTimelineRegionColumnsV4", 4', editor)
         self.assertIn("DrawRuler(anchors);", editor)
@@ -201,8 +201,12 @@ class ActionTimelineWiringTests(unittest.TestCase):
         self.assertIn("selectedTab = EditorTab", calibration)
         self.assertNotIn("DrawAnchorProperties(anchors, entries)", view)
         self.assertNotIn("DrawRuler(anchors)", view)
-        self.assertIn("DrawAnchorList(anchors, filterTechnical: true, entries: entries);", view)
+        self.assertIn("DrawAnchorList(anchors, filterTechnical: true, entries: entries)", view)
         self.assertIn("DrawPhaseOverview(anchors);", view)
+        self.assertIn('Region("全場階段", phaseHeight', view)
+        self.assertIn('Region("全場錨點與已安排技能"', view)
+        self.assertIn("ImGui.SetScrollHereY(.15f);", ui)
+        self.assertNotIn("自訂起手", tabs)
         self.assertNotIn("固定時間文字匯入", tabs)
         self.assertNotIn("除錯資訊", tabs)
         self.assertIn("DrawValidationWarnings();", ui)

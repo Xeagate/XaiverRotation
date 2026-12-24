@@ -23,7 +23,11 @@ internal sealed partial class XaiverBossModEncounterPanel
     private readonly ICallGateSubscriber<int> specialMode;
     private readonly ICallGateSubscriber<float> specialModeIn;
     private readonly XaiverDmuBossModMonitor dmu = new();
-    private readonly ICallGateSubscriber<bool> activeModule;
+    private readonly ICallGateSubscriber<bool> activeModule, movementHold, mechanicCancel, aiCancel;
+    private readonly ICallGateSubscriber<float> maxCastTime;
+    private readonly ICallGateSubscriber<int> forbiddenDirections;
+    private readonly ICallGateSubscriber<ulong> cleansePlayers;
+    private (bool? Movement, bool? Mechanic, bool? Ai, float? CastLimit, int? Directions, ulong? Cleanse) hintState;
     private readonly ICallGateSubscriber<string?> moduleName;
     private readonly (string Label, ICallGateSubscriber<float> Endpoint)[] sources;
     private readonly (string Label, float Seconds)[] samples;
@@ -49,6 +53,12 @@ internal sealed partial class XaiverBossModEncounterPanel
         specialModeIn = pi.GetIpcSubscriber<float>("BossMod.Hints.SpecialModeIn");
         activeModule = pi.GetIpcSubscriber<bool>("BossMod.HasActiveModule");
         moduleName = pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleName");
+        movementHold = pi.GetIpcSubscriber<bool>("BossMod.Movement.IsMoving");
+        mechanicCancel = pi.GetIpcSubscriber<bool>("BossMod.Hints.ForceCancelCastMechanic");
+        aiCancel = pi.GetIpcSubscriber<bool>("BossMod.Hints.ForceCancelCastMechanicAI");
+        maxCastTime = pi.GetIpcSubscriber<float>("BossMod.Hints.MaxCastTime");
+        forbiddenDirections = pi.GetIpcSubscriber<int>("BossMod.Hints.ForbiddenDirectionsCount");
+        cleansePlayers = pi.GetIpcSubscriber<ulong>("BossMod.Hints.ShouldCleansePlayers");
         sources =
         [
             ("全隊傷害", Timer("NextRaidwideIn")),
@@ -71,6 +81,7 @@ internal sealed partial class XaiverBossModEncounterPanel
         active = null;
         name = null;
         visible.Clear();
+        hintState = default;
     }
 
     private void Sample(uint currentTerritory, long now)
@@ -86,7 +97,15 @@ internal sealed partial class XaiverBossModEncounterPanel
         name = active == true ? ReadName(moduleName) : null;
         for (var i = 0; i < sources.Length; i++)
             samples[i] = (sources[i].Label, active == true ? Call(sources[i].Endpoint) ?? float.NaN : float.NaN);
+        hintState = default;
         if (active != true) return;
+        var state = (Call(movementHold), Call(mechanicCancel), Call(aiCancel),
+            XaiverBmrControlPolicy.CastLimit(Call(maxCastTime)),
+            XaiverBmrControlPolicy.HintCount(Call(forbiddenDirections)), Call(cleansePlayers));
+        // If the provider disappears or changes module during sampling, discard the summary.
+        if (Call(activeModule) == true &&
+            string.Equals(name, ReadName(moduleName), StringComparison.Ordinal))
+            hintState = state;
 
         var before = Call(nextDamageType);
         var seconds = Call(nextDamage);
@@ -203,6 +222,7 @@ internal sealed partial class XaiverBossModEncounterPanel
         }
 
         ImGui.TextWrapped(string.IsNullOrWhiteSpace(name) ? "副本模組運作中" : $"目前模組：{name}");
+        DrawHintSummary();
         DrawDmuComparison(now, local);
         visible.Clear();
         foreach (var (label, seconds) in samples)
@@ -213,6 +233,21 @@ internal sealed partial class XaiverBossModEncounterPanel
         foreach (var (label, seconds) in visible)
             ImGui.TextUnformatted($"{label}　{seconds:F1} 秒");
         ImGui.TextWrapped("預測只供參考，不會指揮移動、施放技能或更改已載入的 Xaiver時間軸。");
+    }
+
+    private void DrawHintSummary()
+    {
+        ImGui.TextUnformatted("BMR 即時機制提示（唯讀）");
+        static string State(bool? value) => value switch
+        {
+            true => "是", false => "否", _ => "未知／未支援"
+        };
+        ImGui.TextWrapped($"移動／暫緩讀條：{State(hintState.Movement)}");
+        ImGui.TextWrapped($"機制要求中斷讀條：{State(hintState.Mechanic)}；AI 要求中斷：{State(hintState.Ai)}");
+        ImGui.TextWrapped($"讀條上限：{(hintState.CastLimit is { } limit ? $"{limit:F1} 秒" : "無有效上限／未知")}");
+        ImGui.TextWrapped($"面向限制：{(hintState.Directions is { } directions ? directions.ToString() : "未知／未支援")}");
+        ImGui.TextWrapped($"隊伍驅散提示：{State(hintState.Cleanse is { } mask ? mask != 0 : null)}");
+        ImGui.TextDisabled("提示不代表本人必須受傷，不會新增自動停手、斷條、位移或驅散行為。");
     }
 
     private static LocalBomb DrawLocalBomb()

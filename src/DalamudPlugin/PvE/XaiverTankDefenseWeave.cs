@@ -30,6 +30,9 @@ internal static class XaiverTankDefenseWeave
             if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter { CurrentHp: > 0, GameObjectId: not 0 } member &&
                 party.All(p => p.GameObjectId != member.GameObjectId) && Within(actor, member, 30))
                 party.Add(member);
+        var settings = Plugin.SavedJobOptionConfiguration;
+        var raidwideLeadSeconds = XaiverBmrControlPolicy.RaidwideLead(settings?.BmrRaidwideLeadSeconds);
+        var busterLeadSeconds = XaiverBmrControlPolicy.SelfBusterLead(settings?.NativeSelfBusterLeadSeconds);
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
         XaiverTankDefenseEvent? busterEvent = null, raidEvent = null;
         IBattleNpc? raidCaster = null;
@@ -45,7 +48,7 @@ internal static class XaiverTankDefenseWeave
                 !sheet.TryGetRow(enemy.CastActionId, out var cast) || cast.IsPlayerAction || cast.IsPvP ||
                 !XaiverTankDefensePolicy.CastImminent(enemy.CurrentCastTime, enemy.TotalCastTime, 5)) continue;
             var remaining = enemy.TotalCastTime - enemy.CurrentCastTime;
-            if (remaining <= 3.5f && remaining < earliest &&
+            if (remaining <= busterLeadSeconds && remaining < earliest &&
                 XaiverTankDefensePolicy.SelfTankbuster(enemy.CastActionId,
                     enemy.CastTargetObjectId, actor.GameObjectId, job))
             {
@@ -57,7 +60,7 @@ internal static class XaiverTankDefenseWeave
             }
             // Area classification alone is not a raidwide. Require an untargeted/self-centred
             // non-ground cast with room-scale radius, or a separately observed BMR raidwide.
-            else if (remaining < raidEarliest && Within(actor, enemy, 30) &&
+            else if (remaining <= raidwideLeadSeconds && remaining < raidEarliest && Within(actor, enemy, 30) &&
                 party.All(p => Within(p, enemy, cast.EffectRange)) &&
                 XaiverTankDefensePolicy.RaidwideCast(enemy.CastActionId,
                     enemy.CastTargetObjectId == 0 || enemy.CastTargetObjectId == Self ||
@@ -82,7 +85,7 @@ internal static class XaiverTankDefenseWeave
         if (party.Count >= 2 &&
             !party.Any(p => XaiverTankDefensePolicy.GroupProtected(ActiveStatuses(p,raidLead))) &&
             (raidCaster == null || !ActiveStatuses(raidCaster,raidLead).Contains(1193u)) &&
-            ((raidCaster != null && (bmrRaidwide is not (>= .6f and <= 5) || receipt.Allows(bmrEvent))) || bmrRaidwide is >= .6f and <= 5 && receipt.Allows(bmrEvent)))
+            ((raidCaster != null && (bmrRaidwide is not (>= .6f and <= 5) || receipt.Allows(bmrEvent))) || XaiverBmrControlPolicy.InWindow(bmrRaidwide, raidwideLeadSeconds) && receipt.Allows(bmrEvent)))
         {
             // Shake It Off consumes some personal mitigation. Don't strip it.
             if ((job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&

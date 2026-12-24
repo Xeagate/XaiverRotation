@@ -8,6 +8,20 @@ internal static class XaiverTankWindowPolicyTests
     internal static void Run()
     {
         CheckTankDefense();
+        if (XaiverBmrControlPolicy.RaidwideLead(null) != 5 ||
+            XaiverBmrControlPolicy.SelfBusterLead(float.NaN) != 3.5f ||
+            XaiverBmrControlPolicy.RaidwideLead(50) != 5 ||
+            XaiverBmrControlPolicy.SelfBusterLead(-1) != .6f ||
+            !XaiverBmrControlPolicy.InWindow(2.5f, 3) ||
+            XaiverBmrControlPolicy.InWindow(3.1f, 3) ||
+            XaiverBmrControlPolicy.InWindow(.59f, 5) ||
+            XaiverBmrControlPolicy.InWindow(null, 5) ||
+            XaiverBmrControlPolicy.InWindow(float.MaxValue, 5) ||
+            XaiverBmrControlPolicy.CastLimit(0) != 0 ||
+            XaiverBmrControlPolicy.CastLimit(float.MaxValue) != null ||
+            XaiverBmrControlPolicy.HintCount(-1) != null)
+            throw new Exception("BMR UI lead normalization, actual local window bounds and unknown telemetry.");
+        Console.WriteLine("PASS: BMR lead controls preserve existing defaults and bound actual candidate; unknown hints remain unknown.");
         if (!SavePaladinFollowup(2, 8, 7, 2.5f) || SavePaladinFollowup(3, 8, 7, 2.5f) ||
             SavePaladinFollowup(0, 8, 7, 2.5f) || SavePaladinFollowup(2, 2, 7, 2.5f) ||
             SavePaladinFollowup(2, 8, 2.7f, 2.5f) || SavePaladinFollowup(2, 8, float.NaN, 2.5f))

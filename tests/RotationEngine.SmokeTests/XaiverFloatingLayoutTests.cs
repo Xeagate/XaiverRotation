@@ -11,9 +11,10 @@ internal static class XaiverFloatingLayoutTests
         var panel = XaiverFloatingGlass.Panel(density);
         var idle = XaiverFloatingGlass.Control(density, .65f);
         var selected = XaiverFloatingGlass.Selection(density);
-        if (Math.Abs(panel - .18f) > .001f ||
-            XaiverFloatingGlass.CompositeAlpha(panel, idle) >= .50f ||
+        if (Math.Abs(panel - .50f) > .001f ||
+            XaiverFloatingGlass.CompositeAlpha(panel, idle) is < .60f or > .80f ||
             selected < .73f || selected <= idle ||
+            XaiverFloatingGlass.MigratePreviousDefault(18) != 50 || XaiverFloatingGlass.MigratePreviousDefault(25) != 25 ||
             XaiverFloatingGlass.Panel(XaiverFloatingGlass.Density(-20)) != 0 ||
             XaiverFloatingGlass.Panel(XaiverFloatingGlass.Density(200)) != 1 ||
             XaiverFloatingGlass.Panel(float.NaN) != panel)

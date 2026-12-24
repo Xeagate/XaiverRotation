@@ -535,6 +535,13 @@ public sealed class Plugin : IDalamudPlugin
         TimelinePlayback.ResetForNewSession();
         var savedConfiguration = PluginInterface.GetPluginConfig() as Configuration;
         Configuration = savedConfiguration ?? new Configuration();
+        // The 18% shipped default was too faint; migrate it once, preserving other chosen values.
+        if (!Configuration.FloatingControlDensityV363Migrated)
+        {
+            Configuration.FloatingControlDensity = XaiverFloatingGlass.MigratePreviousDefault(Configuration.FloatingControlDensity);
+            Configuration.FloatingControlDensityV363Migrated = true;
+            Configuration.Save();
+        }
         // Retire any saved built-in grant when moving to file-only mitigation.
         if (Configuration.SavedUcobStConsent != default)
         {
@@ -587,8 +594,9 @@ public sealed class Plugin : IDalamudPlugin
         controlWindow.ToggleHud = () => actionHud.Toggle();
         controlWindow.OpenShortcuts = statusWindow.OpenShortcuts;
         settingsWindow.OpenJobs = statusWindow.OpenJobs;
-        settingsWindow.ChangeHudVisible = visible => actionHud.IsOpen = visible;
+        settingsWindow.ChangeHudVisible = visible => { if (visible) actionHud.Locate(); else actionHud.IsOpen = false; };
         settingsWindow.HudVisible = () => actionHud.IsOpen;
+        settingsWindow.LocateHud = actionHud.Locate;
         settingsWindow.ChangeControlVisible = visible => controlWindow.IsOpen = visible;
         settingsWindow.ControlVisible = () => controlWindow.IsOpen;
         windowSystem.AddWindow(bossModAiWindow);

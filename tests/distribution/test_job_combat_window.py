@@ -155,6 +155,9 @@ class JobCombatWindow(unittest.TestCase):
                 self.assertIn("settingsWindow.SetFloating = SetFloating;", plugin)
             elif handler == "ChangeJobCombatOptionsVisible":
                 self.assertIn("settingsWindow.ChangeJobCombatOptionsVisible = SetJobCombatOptionsVisible;", plugin)
+            elif handler == "ChangeHudVisible":
+                self.assertIn("settingsWindow.ChangeHudVisible = visible => { if (visible) actionHud.Locate(); else actionHud.IsOpen = false; };", plugin)
+                self.assertIn("settingsWindow.LocateHud = actionHud.Locate;", plugin)
             else:
                 self.assertIn(f'settingsWindow.{handler} = visible => {window}.IsOpen = visible;', plugin)
 

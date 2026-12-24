@@ -17,7 +17,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private string prOpenerText = "";
     private string? prOpenerError;
     private float prAssumedGcdSeconds = 2.5f;
-    private XaiverPrOpenerText.Result? prOpenerPreview;
+    private XaiverPrOpenerText.Result? prOpenerPreview, prOpenerPending;
 
     private void DrawPrOpenerImport()
     {
@@ -48,21 +48,16 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (preview.VerificationCount > 0)
             ImGui.TextWrapped($"有 {preview.VerificationCount} 筆來源驗證標記，僅保留為資料；不會沿用來源驗證器。");
         DrawImportedSequence(preview.Draft);
-        if (ImGui.Button("轉成 Xaiver 起手草稿…")) ImGui.OpenPopup("確認取代編輯器草稿##PrOpener");
-        if (!ImGui.BeginPopupModal("確認取代編輯器草稿##PrOpener", ImGuiWindowFlags.AlwaysAutoResize)) return;
-        try
+        if (ImGui.Button("轉成 Xaiver 起手草稿…")) prOpenerPending = preview;
+        if (!ReferenceEquals(prOpenerPending, preview)) return;
+        ImGui.TextWrapped("這會取代編輯器目前的草稿，不會卸載或啟動已載入的時間軸。");
+        if (ImGui.Button("確認取代"))
         {
-            ImGui.TextWrapped("這會取代編輯器目前的草稿，不會卸載或啟動已載入的時間軸。");
-            if (ImGui.Button("確認取代"))
-            {
-                Reset(preview.Draft);
-                InvalidatePrOpener();
-                ImGui.CloseCurrentPopup();
-            }
-            ImGui.SameLine();
-            if (ImGui.Button("取消")) ImGui.CloseCurrentPopup();
+            Reset(preview.Draft);
+            InvalidatePrOpener();
         }
-        finally { ImGui.EndPopup(); }
+        ImGui.SameLine();
+        if (ImGui.Button("取消##PrOpener")) prOpenerPending = null;
     }
 
     private static void DrawImportedSequence(XaiverTimelineDraft preview)
@@ -122,5 +117,5 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
     }
 
-    private void InvalidatePrOpener() { prOpenerPreview = null; prOpenerError = null; }
+    private void InvalidatePrOpener() { prOpenerPreview = null; prOpenerPending = null; prOpenerError = null; }
 }

@@ -77,6 +77,8 @@ public sealed class Configuration : IPluginConfiguration
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }
     public XaiverSamuraiQuickOption SamuraiQuickOptions { get; set; }
     // Separate explicit consent per healer, never granted by a timeline or mode switch.
+    public float? BmrRaidwideLeadSeconds { get; set; }
+    public float? NativeSelfBusterLeadSeconds { get; set; }
     public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();
     // Explicit per-tank opt-in; never infer MT/ST from party members or targeting mode.
     public HashSet<uint> AutoTankStanceJobs { get; set; } = new();
@@ -281,6 +283,7 @@ public sealed class Configuration : IPluginConfiguration
 
     public bool FloatingFollowTheme { get; set; }
     public int FloatingControlDensity { get; set; } = XaiverFloatingGlass.DefaultDensityPercent;
+    public bool FloatingControlDensityV363Migrated { get; set; }
     public bool FloatingControlVisible { get; set; } = true;
     public bool JobCombatOptionsVisible { get; set; } = true;
     public bool FloatingControlCollapsed { get; set; }

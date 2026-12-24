@@ -135,28 +135,52 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         ImGui.SameLine();
         if (ImGui.Button("清除選取")) ResetFfLogsSelection();
-        if (ImGui.BeginTable("XaiverFfLogsSkillChoices", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(0, 180)))
+        // Group by functional category; collapse each group by default instead of a single long list.
+        var grouped = ffLogsSkillChoices.GroupBy(s => FfLogsSkillCategory(s.ActionId)).OrderBy(g => g.Key);
+        foreach (var group in grouped)
         {
+            var category = XaiverFfLogsSkillCategories.Label(group.Key);
+            var rows = group.ToArray();
+            var picked = rows.Count(s => ffLogsSelectedSkills.Contains(s.ActionId));
+            if (!ImGui.CollapsingHeader($"{category}（{picked}／{rows.Length} 種）###FfLogsSkillGroup{group.Key}")) continue;
+            ImGui.PushID((int)group.Key);
             try
             {
-                ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("技能名稱");
-                ImGui.TableSetupColumn("施放次數", ImGuiTableColumnFlags.WidthFixed, 95);
-                ImGui.TableHeadersRow();
-                foreach (var skill in ffLogsSkillChoices)
+                if (ImGui.Button("全選本類"))
                 {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    bool selected = ffLogsSelectedSkills.Contains(skill.ActionId);
-                    if (ImGui.Checkbox($"{FfLogsLocalActionName(skill.ActionId, skill.Name)}##FfLogsSkill{skill.ActionId}", ref selected))
-                    {
-                        if (selected) ffLogsSelectedSkills.Add(skill.ActionId); else ffLogsSelectedSkills.Remove(skill.ActionId);
-                        InvalidateFfLogsSkillPreview();
-                    }
-                    ImGui.TableNextColumn(); ImGui.TextUnformatted($"{skill.Count}");
+                    ffLogsSelectedSkills.UnionWith(rows.Select(s => s.ActionId));
+                    InvalidateFfLogsSkillPreview();
                 }
+                ImGui.SameLine();
+                if (ImGui.Button("清除本類"))
+                {
+                    ffLogsSelectedSkills.ExceptWith(rows.Select(s => s.ActionId));
+                    InvalidateFfLogsSkillPreview();
+                }
+                if (!ImGui.BeginTable("XaiverFfLogsSkillChoices", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY,
+                    new Vector2(0, Math.Clamp(rows.Length * ImGui.GetFrameHeightWithSpacing() + 32, 80, 210)))) continue;
+                try
+                {
+                    ImGui.TableSetupScrollFreeze(0, 1);
+                    ImGui.TableSetupColumn("技能名稱");
+                    ImGui.TableSetupColumn("施放次數", ImGuiTableColumnFlags.WidthFixed, 95);
+                    ImGui.TableHeadersRow();
+                    foreach (var skill in rows)
+                    {
+                        ImGui.TableNextRow();
+                        ImGui.TableNextColumn();
+                        bool selected = ffLogsSelectedSkills.Contains(skill.ActionId);
+                        if (ImGui.Checkbox($"{FfLogsLocalActionName(skill.ActionId, skill.Name)}##FfLogsSkill{skill.ActionId}", ref selected))
+                        {
+                            if (selected) ffLogsSelectedSkills.Add(skill.ActionId); else ffLogsSelectedSkills.Remove(skill.ActionId);
+                            InvalidateFfLogsSkillPreview();
+                        }
+                        ImGui.TableNextColumn(); ImGui.TextUnformatted($"{skill.Count}");
+                    }
+                }
+                finally { ImGui.EndTable(); }
             }
-            finally { ImGui.EndTable(); }
+            finally { ImGui.PopID(); }
         }
         ImGui.BeginDisabled(ffLogsSelectedSkills.Count == 0);
         try
@@ -215,6 +239,14 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private static string FfLogsActorLabel(XaiverFfLogsTimelineImport.Actor actor) =>
         $"#{actor.Id} {actor.Name}｜{(actor.JobCode.Length == 0 ? "職業未提供" : UiZhTw.Label(actor.JobCode) + " " + actor.JobCode)}";
+
+    private static XaiverFfLogsSkillCategory FfLogsSkillCategory(uint id)
+    {
+        if (!Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(id, out var row) || row.IsPvP)
+            return XaiverFfLogsSkillCategory.Other;
+        return XaiverFfLogsSkillCategories.Classify(id, row.IsPlayerAction || row.IsRoleAction ||
+            XaiverLocalActionRows.Key(row) is not null, row.CanTargetHostile);
+    }
 
     private static string FfLogsLocalActionName(uint id, string original)
     {

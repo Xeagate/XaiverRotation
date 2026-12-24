@@ -10,6 +10,8 @@ internal sealed class ActionHudWindow : Window
     private readonly XaiverAppearance appearance;
     private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
+    private bool locatePending;
+    private long previewUntil;
     public ActionHudWindow(XaiverAppearance appearance, Configuration configuration, CombatAutoRotation rotation) : base("Xaiver 技能 HUD###XaiverActionHud")
     {
         this.appearance = appearance;
@@ -20,7 +22,25 @@ internal sealed class ActionHudWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
+    internal void Locate()
+    {
+        IsOpen = true;
+        locatePending = true;
+        previewUntil = System.Environment.TickCount64 + 8000;
+    }
+
+    public override void PreDraw()
+    {
+        if (!locatePending) return;
+        var viewport = ImGui.GetMainViewport();
+        var pos = viewport.WorkPos + new Vector2(viewport.WorkSize.X * .28f, viewport.WorkSize.Y * .40f);
+        ImGui.SetNextWindowPos(pos, ImGuiCond.Always);
+        ImGui.SetNextWindowFocus();
+        locatePending = false;
+    }
+
     public override bool DrawConditions() =>
+        System.Environment.TickCount64 < previewUntil ||
         !configuration.HudCombatOnly ||
         (Plugin.ClientState.IsLoggedIn && Plugin.Condition[ConditionFlag.InCombat]);
 
@@ -28,6 +48,7 @@ internal sealed class ActionHudWindow : Window
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f);
+        if (System.Environment.TickCount64 < previewUntil) ImGui.TextUnformatted("技能 HUD｜定位預覽（不啟動循環）");
         ControlWidgets.GcdBar();
         if (configuration.HudShowNextAction)
         {

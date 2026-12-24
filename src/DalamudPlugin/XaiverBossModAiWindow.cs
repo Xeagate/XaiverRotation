@@ -107,6 +107,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
                 if (requestedPane == Pane.Encounter) requestedPane = Pane.None;
                 try
                 {
+                    DrawMitigationLeadControls();
                     encounterPanel.Draw(bossMod.Installed);
                     encounterLists.Draw();
                 }
@@ -120,6 +121,31 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
             }
         }
         finally { ImGui.EndTabBar(); }
+    }
+
+    private void DrawMitigationLeadControls()
+    {
+        ImGui.TextUnformatted("Xaiver 自動減傷提前量");
+        ImGui.TextWrapped("只影響已逐職開啟的坦克自動減傷，不會啟用循環、BMR 移動或變更原生設定。本人死刑仍須確認敵方 AID 與受擊者。");
+        var raid = XaiverBmrControlPolicy.RaidwideLead(configuration.BmrRaidwideLeadSeconds);
+        var buster = XaiverBmrControlPolicy.SelfBusterLead(configuration.NativeSelfBusterLeadSeconds);
+        ImGui.BeginDisabled(Plugin.ClientState.IsPvP || Plugin.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);
+        try
+        {
+            if (ImGui.SliderFloat("全隊傷害提前（秒）", ref raid, .6f, 5f, "%.1f"))
+            {
+                configuration.BmrRaidwideLeadSeconds = XaiverBmrControlPolicy.RaidwideLead(raid);
+                configuration.Save();
+            }
+            if (ImGui.SliderFloat("本人死刑提前（秒）", ref buster, .6f, 3.5f, "%.1f"))
+            {
+                configuration.NativeSelfBusterLeadSeconds = XaiverBmrControlPolicy.SelfBusterLead(buster);
+                configuration.Save();
+            }
+        }
+        finally { ImGui.EndDisabled(); }
+        ImGui.TextDisabled("預設 5 / 3.5 秒。保留最小 0.6 秒、合法插技、技能就緒、效果/事件去重及既有時間軸限制。");
+        ImGui.Separator();
     }
 
     private void DrawWindowsDirectory()

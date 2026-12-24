@@ -7,6 +7,19 @@ internal static class XaiverFfLogsPublicClientTests
 {
     public static void Run()
     {
+        foreach (uint row in new uint[] {30, 43, 3638, 16152})
+            if (XaiverFfLogsSkillCategories.Classify(row, true, false) != XaiverFfLogsSkillCategory.Invulnerability ||
+                XaiverFfLogsSkillCategories.Classify(row, false, false) != XaiverFfLogsSkillCategory.Other)
+                throw new Exception("Invulnerability classification must be exact and PvE player-only");
+        foreach (uint row in new uint[] {7531, 7393, 7535, 7549, 7560, 25751, 24298, 37034})
+            if (XaiverFfLogsSkillCategories.Classify(row, true, row == 7535) != XaiverFfLogsSkillCategory.Mitigation)
+                throw new Exception("Mitigation must not be grouped as invulnerability or normal attack");
+        if (XaiverFfLogsSkillCategories.Classify(20, true, false) != XaiverFfLogsSkillCategory.Burst ||
+            XaiverFfLogsSkillCategories.Classify(140, true, false) != XaiverFfLogsSkillCategory.Healing ||
+            XaiverFfLogsSkillCategories.Classify(7533, true, true) != XaiverFfLogsSkillCategory.Utility ||
+            XaiverFfLogsSkillCategories.Classify(999999, true, true) != XaiverFfLogsSkillCategory.Hostile ||
+            XaiverFfLogsSkillCategories.Classify(999999, false, true) != XaiverFfLogsSkillCategory.Other)
+            throw new Exception("Functional skill categories must have conservative fallback");
         using var handler = new FakeApi();
         using var http = new HttpClient(handler);
         var report = XaiverFfLogsPublicClient.ReadAsync("https://www.fflogs.com/reports/ZX91DgqnkdVahvW7#fight=1", "test", "test-secret", http).GetAwaiter().GetResult();

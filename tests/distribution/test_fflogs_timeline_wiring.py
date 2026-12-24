@@ -34,6 +34,10 @@ class FfLogsTimelineWiring(unittest.TestCase):
         self.assertIn("ffLogsSelectedSkills.Clear();", importer)
         self.assertIn("ffLogsPendingReplace = null;", importer)
         self.assertNotIn("留空匯入", importer)
+        self.assertIn("GroupBy(s => FfLogsSkillCategory(s.ActionId))", importer)
+        self.assertIn("全選本類", importer)
+        self.assertIn("清除本類", importer)
+        self.assertIn("CollapsingHeader", importer)
 
     def test_api_settings_are_masked_and_verified_before_persisting(self):
         plugin = ROOT / "src/DalamudPlugin"

@@ -3,7 +3,8 @@ namespace XaiverRotation.Engine;
 /// <summary>Independent small control window alpha. Other surfaces retain their own density.</summary>
 public static class XaiverFloatingGlass
 {
-    public const int DefaultDensityPercent = 18;
+    public const int DefaultDensityPercent = 50;
+    public static int MigratePreviousDefault(int percent) => percent == 18 ? DefaultDensityPercent : percent;
     public static float Density(int percent) => Math.Clamp(percent, 0, 100) / 100f;
     private static float Unit(float density) => float.IsFinite(density) ? Math.Clamp(density, 0, 1) : Density(DefaultDensityPercent);
 

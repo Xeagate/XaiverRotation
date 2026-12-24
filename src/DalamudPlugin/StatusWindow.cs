@@ -566,7 +566,15 @@ internal sealed partial class StatusWindow : Window
 
         ImGui.TextUnformatted($"{UiZhTw.Label(liveJob.Code)}自動循環");
         if (liveJob.Role == "Tank")
-            ImGui.TextWrapped("坦克輸出循環預覽；不代為挑釁、開減傷或移動。");
+        {
+            var autoDefense = configuration.AutoTankDefenseJobs?.Contains(liveJob.Row) == true;
+            ImGui.TextWrapped(autoDefense
+                ? "本人自動減傷：已開啟。循環運作且現有安全條件成立時，嘗試本人死刑、日常承傷與團傷減傷。"
+                : "本人自動減傷：關閉。可在本職戰技懸浮窗啟用。");
+            if (autoDefense && !autoRotation.IsEnabled)
+                ImGui.TextDisabled("攻擊循環目前關閉；自動減傷等待循環啟動。");
+            ImGui.TextWrapped("不代替隊友施放單體減傷；不自動挑釁。移動由 BossMod Reborn 獨立控制。");
+        }
         if (liveJob.Row is 23 or 38)
             ImGui.TextWrapped("遠敏輸出循環預覽；不指定舞伴、不移動、不切換目標。");
         if (liveJob.Role == "Melee")

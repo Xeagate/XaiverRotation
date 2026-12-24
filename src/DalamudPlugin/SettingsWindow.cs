@@ -46,6 +46,7 @@ internal sealed class SettingsWindow
     internal Func<bool>? JobCombatOptionsVisible { get; set; }
     internal Action<bool>? ChangeHudVisible { get; set; }
     internal Func<bool>? HudVisible { get; set; }
+    internal Action? LocateHud { get; set; }
     internal Action<bool>? ChangeControlVisible { get; set; }
     internal Func<bool>? ControlVisible { get; set; }
     internal Action<bool>? ChangeTrainingMode { get; set; }
@@ -401,7 +402,7 @@ internal sealed class SettingsWindow
         if (ImGui.SliderInt("##FloatingControlDensity", ref floatingDensity, 0, 100, "小懸浮窗底色濃度：%d%%"))
             configuration.FloatingControlDensity = floatingDensity;
         if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();
-        ImGui.TextWrapped("預設 18%，場景可透過面板看見；目前選中的模式、圖示與文字保留對比。只改小懸浮窗，不影響主介面或戰技懸浮窗。");
+        ImGui.TextWrapped("預設 50%，場景仍能透過面板看見；目前選中的模式、圖示與文字保留對比。只改小懸浮窗，不影響主介面或戰技懸浮窗。");
         ImGui.Separator();
         ImGui.TextUnformatted("主題外觀");
         if (ImGui.BeginTable("XaiverThemeModes", 2, ImGuiTableFlags.SizingStretchSame))
@@ -678,6 +679,9 @@ internal sealed class SettingsWindow
         ImGui.TextDisabled("兩個懸浮窗預設開啟；切換職業時沿用設定。");
         var showHud = HudVisible?.Invoke() == true;
         if (ImGui.Checkbox("顯示技能 HUD", ref showHud)) ChangeHudVisible?.Invoke(showHud);
+        ImGui.SameLine();
+        if (ImGui.Button("定位／預覽技能 HUD")) LocateHud?.Invoke();
+        ImGui.TextDisabled("顯示公共冷卻、下一招與近期技能；無候選時仍顯示等待狀態。定位預覽不啟動循環。");
         ImGui.Separator();
         ImGui.TextUnformatted("視窗與技能提示");
         Toggle("技能 HUD 顯示下一招與預計目標", configuration.HudShowNextAction, v => configuration.HudShowNextAction = v);

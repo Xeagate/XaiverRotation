@@ -10,7 +10,10 @@ class CurrentJobOpener(unittest.TestCase):
         self.assertIn("Plugin.ObjectTable.LocalPlayer", draw)
         self.assertIn("jobOpeners.Draw(job.Row)", draw)
         self.assertNotIn("MachinistTitle", draw)
-        self.assertNotIn("ApplyEditorDraft", draw)
+        self.assertIn("editor.DrawImportedOpenerWorkspace(dialogs, loadedSource, ApplyEditorDraft)", draw)
+        self.assertIn('BeginReadableEditorTab("自訂起手"', window)
+        self.assertIn("editor.ConsumeOpenerRequest()", window)
+        self.assertNotIn("rotation.Start(", draw)
 
     def test_both_entrances_share_one_workspace_and_offer_draft_controls(self):
         src = Path(__file__).parents[2] / "src/DalamudPlugin"

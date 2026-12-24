@@ -49,6 +49,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
     private const string EditorTab = "區間編輯器";
     private string selectedTab = EditorTab;
+    private bool requestOuterOpener;
+    internal bool ConsumeOpenerRequest() { var requested = requestOuterOpener; requestOuterOpener = false; return requested; }
     private float rulerZoom = 1f;
     private static readonly string[] RegionSteps = ["0.1 秒", "0.25 秒", "0.5 秒", "1 秒", "2 秒", "5 秒", "10 秒"];
     private static readonly int[] StepMilliseconds = [100, 250, 500, 1000, 2000, 5000, 10000];
@@ -56,9 +58,10 @@ internal sealed partial class XaiverTimelineEditorPanel
     private int regionStep = 2, regionPrecision = 1;
     private bool regionLines = true, showTechnical, resetRegionScroll = true;
     private string anchorNote = "", displayedRegion = "";
+    private bool scrollAnchorListToSelection;
     private JsonObject? selectedNode, selectedNodeGroup, focusedBossCue;
     private string staticImport = "", staticImportStatus = "";
-    private static readonly string[] Tabs = ["基本設定", "絕對錨點校準", EditorTab, "自訂起手", "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON"];
+    private static readonly string[] Tabs = ["基本設定", "絕對錨點校準", EditorTab, "FF Logs 戰鬥紀錄", ActLiveTab, "進階 JSON"];
     private string json = "", status = "", validationStatus = "";
     private XaiverTimelinePlan? validated;
     private bool validationPending = true, historyInitialized;
@@ -359,7 +362,6 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
         }
-        if (tab == EditorTab && ImGui.CollapsingHeader("預設時間軸", ImGuiTreeNodeFlags.DefaultOpen)) DrawUltimateLibrary();
         if (tab == EditorTab && XaiverUcobDefenseEditor.Handles(draft)) { DrawUcobDefenseEditor(); return; }
 
         if (tab == ActLiveTab) { DrawActLive(); return; }
@@ -370,15 +372,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             DrawFfLogsImport(dialogs);
             return;
         }
-        if (tab == "自訂起手")
-        {
-            DrawPrOpenerImport();
-            if (draft.Format == XaiverTimelineDraftFormat.Opener) DrawOpener();
-            else ImGui.TextWrapped("自訂起手是獨立的 Xaiver 資料格式。請用上方「新增草稿 → 倒數／GCD 起手」或開啟已有的起手 JSON。");
-            return;
-        }
         if (tab == "基本設定")
         {
+            if (ImGui.CollapsingHeader("預設時間軸", ImGuiTreeNodeFlags.DefaultOpen)) DrawUltimateLibrary();
             ImGui.TextWrapped("草稿編輯與驗證不會啟動循環；載入後須到「時間軸規劃」預備。");
             ImGui.TextUnformatted($"格式：{(draft.Format == XaiverTimelineDraftFormat.Ptl ? "相容 PTL" : draft.Format == XaiverTimelineDraftFormat.Opener ? "Xaiver 起手" : "傳統觸發軸")}");
             if (draft.Format == XaiverTimelineDraftFormat.Ptl && Object(draft.Root, "Meta") is { } meta)
@@ -420,6 +416,63 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (ImGui.Button("用 JSON 更新草稿")) Attempt(() => Reset(XaiverTimelineDraft.Open(json), keepJson: true));
         ImGui.SameLine();
         if (ImGui.Button("捨棄 JSON 修改")) { json = draft.ToJson(); jsonEdited = false; status = ""; }
+    }
+
+    // Existing file/text draft editing is surfaced only in the outer 自訂起手 page.
+    // Job-profile drafts remain owned by the shared job opener workspace.
+    internal bool DrawImportedOpenerWorkspace(FileDialogManager dialogs, string? loadedSource, Func<XaiverTimelinePlan,string,bool> apply)
+    {
+        bool openerDraft = draft.Format == XaiverTimelineDraftFormat.Opener;
+        if (!ImGui.CollapsingHeader("起手檔案與文字匯入", openerDraft ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None))
+            return false;
+        if (!ImGui.IsAnyItemActive()) editHistory.EndGroup();
+        if (!historyInitialized)
+        {
+            editHistory.Record(openedDraftSnapshot = draft.ToJson());
+            historyInitialized = true;
+        }
+        if (jsonEdited)
+        {
+            ImGui.TextDisabled("請先到時間軸編輯器的進階 JSON 更新或捨棄目前修改。");
+            return false;
+        }
+        if (validationPending && Environment.TickCount64 >= validateAfter) Check();
+        ImGui.PushID("XaiverImportedOpener");
+        try
+        {
+            if (openerDraft)
+            {
+                DrawEditorCommands(dialogs, loadedSource, apply);
+                DrawPrOpenerImport();
+                if (draft.Format == XaiverTimelineDraftFormat.Opener) DrawOpener();
+            }
+            else
+            {
+                ImGui.TextWrapped("匯入文字或開啟既有起手檔案，明確取代草稿才會轉換，原檔不變。");
+                if (ImGui.Button("開啟起手草稿檔"))
+                    dialogs.OpenFileDialog("選擇起手草稿", ".json", (accepted, path) =>
+                    {
+                        if (!accepted) return;
+                        Attempt(() =>
+                        {
+                            var (next, origin) = XaiverTimelineEditorData.ReadDraftFile(path);
+                            if (next.Format != XaiverTimelineDraftFormat.Opener) throw new FormatException("這份檔案不是起手草稿。");
+                            Reset(next, fileOrigin: origin);
+                        });
+                    });
+                ImGui.SameLine();
+                if (ImGui.Button("從剪貼簿開啟起手草稿")) Attempt(() =>
+                {
+                    var next = XaiverTimelineDraft.Open(ImGui.GetClipboardText());
+                    if (next.Format != XaiverTimelineDraftFormat.Opener) throw new FormatException("剪貼簿不是起手草稿。");
+                    Reset(next);
+                });
+                DrawPrOpenerImport();
+                if (status.Length > 0) ActionTimelineWindow.DrawCueText(status);
+            }
+        }
+        finally { ImGui.PopID(); }
+        return draft.Format == XaiverTimelineDraftFormat.Opener;
     }
 
     private void DrawStaticImport()
@@ -472,6 +525,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (ImGui.Selectable($"{stamp}　{label}###XaiverAnchor{i}", anchorIndex == i))
             { anchorIndex = i; focusedBossCue = null; resetRegionScroll = true; }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{stamp}　{label}");
+            if (entries is not null && scrollAnchorListToSelection && anchorIndex == i)
+            { ImGui.SetScrollHereY(.15f); scrollAnchorListToSelection = false; }
         }
         if (ImGui.Button("新增錨點") && anchors.Count < 300)
             Attempt(() =>
@@ -827,8 +882,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         var phases = Enumerable.Range(0, anchors.Count).Where(i => At(anchors, i) is { } a &&
             (XaiverTimelineDraft.Flag(a, "IsPhaseAnchor") || a["xaiverFfLogsPhaseId"] is not null)).ToArray();
-        if (phases.Length == 0) return;
-        ImGui.TextUnformatted($"全場階段（{phases.Length}）｜點選階段即可定位");
+        if (phases.Length == 0) { ImGui.TextDisabled("這份時間軸沒有明確的階段錨點。"); return; }
+        ImGui.TextUnformatted($"共 {phases.Length} 個階段｜點選可定位");
         // All observed phases are visible together; selection only changes the editing region.
         foreach (var i in phases)
         {
@@ -840,6 +895,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 anchorIndex = i;
                 focusedBossCue = null;
                 resetRegionScroll = true;
+                scrollAnchorListToSelection = true;
             }
         }
     }
@@ -876,6 +932,18 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawRegionAnchorWorkspace(JsonArray anchors, JsonArray entries)
     {
+        // Distinct independent scroll areas: phase selection never merges with the full anchor list.
+        var em = ImGui.GetFontSize();
+        var total = Math.Max(em * 14, ImGui.GetContentRegionAvail().Y);
+        var phaseHeight = Math.Clamp(total * .34f, em * 6, em * 16);
+        Region("全場階段", phaseHeight, () => DrawPhaseWorkspace(anchors));
+        ImGui.Dummy(new Vector2(0, em * .35f));
+        Region("全場錨點與已安排技能", Math.Max(em * 7, total - phaseHeight - em * 1.5f),
+            () => DrawAnchorList(anchors, filterTechnical: true, entries: entries));
+    }
+
+    private void DrawPhaseWorkspace(JsonArray anchors)
+    {
         DrawPhaseOverview(anchors);
         if (draft.IsFullUltimateReference && At(anchors, anchorIndex) is { } phase &&
             XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor") && ImGui.CollapsingHeader("本階段技能與觀察測試"))
@@ -896,8 +964,6 @@ internal sealed partial class XaiverTimelineEditorPanel
                 return;
             }
         }
-        ImGui.TextUnformatted("全場錨點與已安排技能");
-        DrawAnchorList(anchors, filterTechnical: true, entries: entries);
     }
 
     private void Region(string title, float height, Action draw)
@@ -1586,7 +1652,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
-        else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) ? EditorTab : draft.Format == XaiverTimelineDraftFormat.Opener ? "自訂起手" :
+        else if (switchTab && draft.Format == XaiverTimelineDraftFormat.Opener) { requestOuterOpener = true; selectedTab = EditorTab; }
+        else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) ? EditorTab :
             draft.Format == XaiverTimelineDraftFormat.Legacy && (draft.Root["Root"] is JsonObject || draft.Root["xaiverRaidBindings"] is JsonArray)
                 ? "職業技能" : draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
     }

@@ -72,6 +72,8 @@ internal sealed class ActionTimelineWindow : Window
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f, minimumOpacity: .95f);
         dialogs.Draw();
+        var selectOpener = editor.ConsumeOpenerRequest();
+        if (selectOpener) selectInlineEditor = false;
         if (!ImGui.BeginTabBar("XaiverTimelineTabsOuterEditorRight")) return;
         try
         {
@@ -83,7 +85,7 @@ internal sealed class ActionTimelineWindow : Window
             {
                 try { DrawEditing(); } finally { ImGui.EndTabItem(); }
             }
-            if (editor.BeginReadableEditorTab("起手", ImGuiTabItemFlags.None))
+            if (editor.BeginReadableEditorTab("自訂起手", selectOpener ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
             {
                 try { DrawOpener(); } finally { ImGui.EndTabItem(); }
             }
@@ -766,21 +768,11 @@ internal sealed class ActionTimelineWindow : Window
 
     private void DrawOpener()
     {
+        if (editor.DrawImportedOpenerWorkspace(dialogs, loadedSource, ApplyEditorDraft)) return;
         var player = Plugin.ObjectTable.LocalPlayer;
-        if (!Plugin.ClientState.IsLoggedIn || player is null)
-        {
-            ImGui.TextDisabled("登入並切換至戰鬥職業後，即可編輯該職業的起手。");
-            return;
-        }
-
-        var job = XaiverRoleLab.Find(player.ClassJob.RowId);
-        if (job.Row == 0)
-        {
-            ImGui.TextDisabled("目前職業不支援起手編輯。");
-            return;
-        }
-
-        jobOpeners.Draw(job.Row);
+        if (Plugin.ClientState.IsLoggedIn && player is not null && XaiverRoleLab.Find(player.ClassJob.RowId) is { Row: > 0 } job)
+            jobOpeners.Draw(job.Row);
+        else ImGui.TextDisabled("登入並切換至支援的戰鬥職業後，即可編輯該職業的起手方案。");
     }
 
     private void DrawExecutionJournal()
