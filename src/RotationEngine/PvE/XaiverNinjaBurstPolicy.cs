@@ -153,6 +153,14 @@ public static class XaiverNinjaBurstPolicy
     public static bool KeepsImminentStrike(bool holdStrike, bool chargePressure, float shadowWalkerSeconds) =>
         holdStrike && (!chargePressure || !float.IsFinite(shadowWalkerSeconds) || shadowWalkerSeconds <= 5f);
 
+    // Burst preparation is a preference, not an action already accepted by the client.
+    // Once the preferred GCD failed admission, an opted-in legal ranged GCD must
+    // remain available. Never interrupt actual native sequences or pending receipts.
+    public static bool CanUseRangedFallback(bool enabled, bool nativeSequence, bool awaitingReceipt,
+        float distance, bool near, bool gcdReady, bool targetEngaged) =>
+        enabled && !nativeSequence && !awaitingReceipt &&
+        XaiverMeleeUptime.MayUseRangedFiller(30, distance, near, gcdReady, targetEngaged);
+
     public static bool CanSpendMudra(int charges, bool canAlignStrike, bool preparesStrike,
         bool kassatsu, float burstRemaining, bool chargePressure = false) =>
         kassatsu || charges > 0 && (preparesStrike || !canAlignStrike || burstRemaining > 1.5f || charges >= 2 || chargePressure);

@@ -380,8 +380,8 @@ internal sealed class MeleeAutoRotation : IRotation
         }
         bool Known(string name) => rows.ContainsKey(name) &&
             (!unlockLevels.TryGetValue(name, out var unlock) || unlock <= actor.Level);
-        bool Enabled(string name) => Known(name) && rows.TryGetValue(name, out var enabledId) &&
-            Plugin.AllowsSkill(enabledId);
+        bool Enabled(string name, bool automaticBurst = true) => Known(name) && rows.TryGetValue(name, out var enabledId) &&
+            Plugin.AllowsSkill(enabledId, automaticBurst: automaticBurst);
         float? CooldownLeft(string name)
         {
             if (!Enabled(name) || !rows.TryGetValue(name, out var id) || !m->IsRecastTimerActive(ActionType.Action, id))
@@ -434,7 +434,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 tcjPendingUntil = 0;
                 if (tcjTarget != enemy || distance > XaiverNinjaTenChiJin.MaxTargetDistance ||
-                    !Enabled("Ten Chi Jin")) return;
+                    !Enabled("Ten Chi Jin", automaticBurst: false)) return;
 
                 var row = XaiverNinjaTenChiJin.Next(m->GetAdjustedActionId(XaiverNinjaTenChiJin.Ten),
                     m->GetAdjustedActionId(XaiverNinjaTenChiJin.Chi),
@@ -1332,10 +1332,12 @@ internal sealed class MeleeAutoRotation : IRotation
                             : Prev("Gust Slash") && Known("Aeolian Edge")
                                 ? NinjaComboFinisher(preview: false)
                                 : Prev("Spinning Edge") && Known("Gust Slash") ? Target("Gust Slash") : Target(firstName);
-                    else if (!action.IsValid && !setupSuiton && !holdPlainMudraForKassatsu &&
-                        !holdMudraForStrike && !kassatsuActive && !manualMudra &&
-                        NinjaOption(XaiverMeleeQuickOption.Ranged) &&
-                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
+                    // No sequence was accepted above. Holding a prospective strike or
+                    // Kassatsu route must not idle a ready, explicitly enabled ranged GCD.
+                    // Actual active Mudra/TCJ already returned; receipt and native range checks stay intact.
+                    else if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(
+                        NinjaOption(XaiverMeleeQuickOption.Ranged), manualMudra, holdPlainMudraForKassatsu,
+                        distance, near, gcd, engaged))
                         action = Target("Throwing Dagger");
                 }
                 else

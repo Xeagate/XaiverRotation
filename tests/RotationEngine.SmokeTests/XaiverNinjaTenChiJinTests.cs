@@ -84,6 +84,22 @@ internal static class XaiverNinjaTenChiJinTests
             Drain(95) != 45)
             throw new Exception("Typical opener and 120s examples must drain to zero when possible, with sub-50 remainder unchanged.");
 
+        // A preferred future burst/mudra setup that has not started cannot block a legal ranged GCD.
+        foreach (float distance in new[] { 4.01f, 10f, 20f })
+        {
+            if (!XaiverNinjaBurstPolicy.CanUseRangedFallback(true, false, false, distance, false, true, true))
+                throw new Exception("Ninja's opted-in idle ranged fallback must continue while waiting for a future burst.");
+            if (XaiverNinjaBurstPolicy.CanUseRangedFallback(false, false, false, distance, false, true, true) ||
+                XaiverNinjaBurstPolicy.CanUseRangedFallback(true, true, false, distance, false, true, true) ||
+                XaiverNinjaBurstPolicy.CanUseRangedFallback(true, false, true, distance, false, true, true) ||
+                XaiverNinjaBurstPolicy.CanUseRangedFallback(true, false, false, distance, false, false, true) ||
+                XaiverNinjaBurstPolicy.CanUseRangedFallback(true, false, false, distance, false, true, false))
+                throw new Exception("Ninja fallback must not bypass opt-in, active sequence, pending receipt, GCD, or engagement.");
+        }
+        foreach (float distance in new[] { 0f, 3f, 4f, 20.01f, float.NaN })
+            if (XaiverNinjaBurstPolicy.CanUseRangedFallback(true, false, false, distance, distance <= 3, true, true))
+                throw new Exception("Ninja fallback must respect the original approach buffer and native maximum range.");
+
         if (XaiverNinjaBurstPolicy.CanSpendMudra(1, true, false, false, 0) ||
             !XaiverNinjaBurstPolicy.CanSpendMudra(2, true, false, false, 0) ||
             !XaiverNinjaBurstPolicy.CanSpendMudra(1, true, true, false, 0) ||

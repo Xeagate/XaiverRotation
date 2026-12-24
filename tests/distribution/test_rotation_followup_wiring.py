@@ -8,7 +8,8 @@ class RotationFollowupWiring(unittest.TestCase):
     def test_fallbacks_are_not_movement_or_prepull(self):
         melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text()
         self.assertIn("(target.StatusFlags & StatusFlags.InCombat) != 0", melee)
-        self.assertIn('!holdMudraForStrike && !kassatsuActive && !manualMudra', melee)
+        self.assertIn('XaiverNinjaBurstPolicy.CanUseRangedFallback(', melee)
+        self.assertIn('NinjaOption(XaiverMeleeQuickOption.Ranged), manualMudra, holdPlainMudraForKassatsu', melee)
         self.assertIn('action = Target("Throwing Dagger");', melee)
         self.assertIn('Morph("Soulsow", "Harvest Moon")', melee)
         self.assertNotIn('Target("Soulsow")', melee)

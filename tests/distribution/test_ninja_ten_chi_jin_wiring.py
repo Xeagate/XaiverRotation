@@ -64,6 +64,20 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         self.assertIn("!kassatsuActive && !kassatsuPending && trickRecastActive", ninja)
         self.assertRegex(SOURCE, r"if \(tcjPendingUntil > now\)\s*\{\s*BlockNinjaPosition\(\);\s*return;")
 
+    def test_idle_preferences_must_not_block_legal_filler_or_confirmed_tcj(self):
+        ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
+        fallback = ninja.split('else if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(', 1)[1].split('action = Target("Throwing Dagger");', 1)[0]
+        self.assertIn('manualMudra, holdPlainMudraForKassatsu', fallback)
+        self.assertIn('distance, near, gcd, engaged', fallback)
+        for stale_preference in ('setupSuiton', 'holdMudraForStrike', 'kassatsuActive'):
+            self.assertNotIn(stale_preference, fallback)
+        active = SOURCE.split('if (Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)', 1)[1].split('if (tcjPendingUntil > now)', 1)[0]
+        self.assertIn('!Enabled("Ten Chi Jin", automaticBurst: false)', active)
+        self.assertIn('!TenChiJinVariantAllowed(row)', active)
+        self.assertIn('m->GetActionStatus(ActionType.Action, row, on) == 0', active)
+        self.assertIn('var startTcj = weave', ninja)
+        self.assertIn('&& ninja120 &&', ninja)
+
     def test_opening_windows_and_effect_confirmation_are_independent(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
         self.assertIn("ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt", SOURCE)
