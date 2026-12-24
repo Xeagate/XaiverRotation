@@ -31,7 +31,8 @@ public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,
     IReadOnlyDictionary<XaiverDancerAction, double>? ProcSeconds = null, bool TechnicalStepApproaching = false,
     bool StandardFinishMissingBeforeBurst = false, bool DevilmentUnavailableAtLevel = false,
-    bool ThreefoldFanDanceActive = false, XaiverDancerAction ExpiringCombo = XaiverDancerAction.None);
+    bool ThreefoldFanDanceActive = false, XaiverDancerAction ExpiringCombo = XaiverDancerAction.None,
+    int SaberDanceThreshold = 0);
 
 public sealed record XaiverRangedPlan<TAction>(TAction Gcd, TAction OffGcd) where TAction : struct, Enum;
 

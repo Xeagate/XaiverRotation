@@ -485,7 +485,8 @@ internal sealed class RangedLivePreview
             ThreefoldFanDanceActive: ActiveProcSeconds(1820) > 0 &&
                 Plugin.ObjectTable.LocalPlayer is { Level: >= 66 } &&
                 actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree),
-            ExpiringCombo: expiringCombo);
+            ExpiringCombo: expiringCombo,
+            SaberDanceThreshold: Plugin.SavedJobOptionConfiguration?.DancerSaberDanceThreshold ?? 0);
         var plan = XaiverRangedRotation.EvaluateDancer(true, true, area, gcd, weave, burst,
             gauge.Esprit, gauge.Feathers, false, XaiverDancerAction.None, ready,
             allowTechnicalStep: automatic, timing: timing, quick: quick, opening: opening);

@@ -69,7 +69,7 @@ public static partial class XaiverRangedRotation
                 gcd = XaiverDancerAction.FinishingMove;
             else if (forceStandard && ready.Contains(XaiverDancerAction.StandardStep))
                 gcd = XaiverDancerAction.StandardStep;
-            else if (esprit >= (burstWindow || spendResources ? 50 : 80) && ready.Contains(XaiverDancerAction.SaberDance))
+            else if (esprit >= XaiverDancerSaberPolicy.Threshold(timing?.SaberDanceThreshold ?? 0, burstWindow, spendResources) && ready.Contains(XaiverDancerAction.SaberDance))
                 gcd = XaiverDancerAction.SaberDance;
             else if (ready.Contains(XaiverDancerAction.StarfallDance))
                 gcd = XaiverDancerAction.StarfallDance;

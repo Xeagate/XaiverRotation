@@ -80,6 +80,12 @@ public sealed class Configuration : IPluginConfiguration
     public bool AutoDissolveScholarUnion { get; set; }
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;
     public XaiverDancerQuickOption DancerQuickOptions { get; set; }
+    private int dancerSaberDanceThreshold;
+    public int DancerSaberDanceThreshold
+    {
+        get => dancerSaberDanceThreshold;
+        set => dancerSaberDanceThreshold = XaiverDancerSaberPolicy.Normalize(value);
+    }
     public XaiverSummonerQuickOption SummonerQuickOptions { get; set; } = XaiverSummonerQuickOption.NoCrimsonGapCloser;
     public XaiverPictomancerQuickOption PictomancerQuickOptions { get; set; }
     public XaiverRedMageQuickOption RedMageQuickOptions { get; set; }

@@ -372,6 +372,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddDancer(XaiverDancerQuickOption.PreferTechnical, "先打大舞", "大舞就緒時優先，不先刷新小舞。");
             AddDancer(XaiverDancerQuickOption.MultiTarget, "啟用多目標", "僅在附近有足夠的已交戰目標時選擇群體技能，不切換目標。");
             AddDancer(XaiverDancerQuickOption.Opener, "啟用起手", "只在開戰初段優先準備舞步，復活不重打起手。");
+            Add("劍舞門檻", DrawDancerSaberThreshold);
             AddDancer(XaiverDancerQuickOption.SpendResources, "傾瀉資源", "更積極使用羽毛和幻扇量譜，仍保護舞步與插技。");
             AddDancer(XaiverDancerQuickOption.ForceTechnical, "強制大舞", "條件符合時優先大舞，不跳過冷卻、距離或 120 爆發總開關。");
             AddDancer(XaiverDancerQuickOption.ForceStandard, "強制小舞", "條件符合時提高小舞優先度。");
@@ -653,6 +654,45 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
+    }
+
+    private void DrawDancerSaberThreshold()
+    {
+        var selected = configuration.DancerSaberDanceThreshold;
+        var choice = selected == 0 ? "自動" : selected.ToString();
+        var caption = $"劍舞：{choice}";
+        const string help = "選擇非爆發期劍舞的伶俐門檻。自動保留原本 80；50–90 可選。爆發、傾瀉資源與既有舞步／變招優先順序不變。";
+        const string popup = "dancer-saber-threshold##JobCombat";
+        bool open;
+        if (asCheckboxes)
+        {
+            ImGui.TableNextColumn();
+            ImGui.BeginDisabled(pvp);
+            try { open = ImGui.Button($"{caption}##DancerSaberThreshold"); ExplainOption(help); }
+            finally { ImGui.EndDisabled(); }
+        }
+        else open = DrawButton("dancer-saber-threshold", caption, selected != 0, !pvp, help);
+        if (open && !pvp) ImGui.OpenPopup(popup);
+        if (!ImGui.BeginPopup(popup)) return;
+        try
+        {
+            ImGui.BeginDisabled(pvp);
+            try
+            {
+                Choice(0);
+                for (var value = 50; value <= 90; value += 5) Choice(value);
+            }
+            finally { ImGui.EndDisabled(); }
+        }
+        finally { ImGui.EndPopup(); }
+
+        void Choice(int value)
+        {
+            if (!ImGui.Selectable(value == 0 ? "自動（80）" : value.ToString(), selected == value) || pvp) return;
+            configuration.DancerSaberDanceThreshold = value;
+            if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+            configuration.Save();
+        }
     }
 
     private void DrawAiMovement(string label, string description)
