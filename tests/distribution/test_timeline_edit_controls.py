@@ -29,7 +29,7 @@ class TimelineEditControls(unittest.TestCase):
 
     def test_timeline_operator_layout(self):
         editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
-        wide = editor.split('BeginTable("XaiverTimelineRegionColumnsV4", 4', 1)[1].split("finally", 1)[0]
+        wide = editor.split('BeginTable("XaiverTimelineRegionColumnsV5", 4', 1)[1].split("finally", 1)[0]
         labels = ("錨點／區間／技能", "時間軸刻度", "行為組屬性", "節點屬性")
         positions = [wide.index(f'Region("{label}"') for label in labels]
         self.assertEqual(positions, sorted(positions))
@@ -45,6 +45,19 @@ class TimelineEditControls(unittest.TestCase):
         self.assertIn("XaiverUltimateTimelines.Encounters.Select", territory)
         self.assertNotIn("GetExcelSheet", territory)
         self.assertIn('?? $"自訂 #{current}"', editor)
+
+    def test_timeline_default_window_fit_and_first_two_regions(self):
+        window = (PLUGIN / "ActionTimelineWindow.cs").read_text()
+        editor = (PLUGIN / "XaiverTimelineEditorPanel.cs").read_text()
+        self.assertIn("OnOpen() => fitOnOpen = true", window)
+        self.assertIn("XaiverTimelineWindowFit.Measure(viewport.WorkSize, em, scale)", window)
+        self.assertIn("Size = fitOnOpen ? fit : null", window)
+        self.assertIn("ImGui.SetNextWindowPos(viewport.WorkPos + (viewport.WorkSize - fit * scale) * .5f", window)
+        self.assertIn("ImGuiTableFlags.NoSavedSettings", editor)
+        self.assertIn('=> $"01  {title}"', editor)
+        self.assertIn('=> $"02  {title}"', editor)
+        self.assertIn("major = tickMs % 1000 == 0", editor)
+        self.assertIn("if (ImGui.IsItemHovered()) ImGui.SetTooltip(row)", editor)
 
     def test_local_delete_popup_still_requires_confirmation(self):
         action = (PLUGIN / "ActionTimelineWindow.cs").read_text()

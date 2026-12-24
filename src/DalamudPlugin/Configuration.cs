@@ -83,7 +83,7 @@ public sealed class Configuration : IPluginConfiguration
     // Explicit per-tank opt-in; never infer MT/ST from party members or targeting mode.
     public HashSet<uint> AutoTankStanceJobs { get; set; } = new();
     // Keep the established manual TBN reserve when loading older profiles. Automatic tank defense always retains it.
-    public bool DarkKnightReserveMp { get; set; } = true;
+    public bool DarkKnightReserveMp { get; set; } = false;
     public HashSet<uint> AutoEsunaJobs { get; set; } = new();
     public bool AutoDissolveScholarUnion { get; set; }
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;

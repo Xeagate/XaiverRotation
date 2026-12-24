@@ -95,7 +95,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         timeline = (PLUGIN / "ActionTimelineWindow.cs").read_text(encoding="utf-8")
         for label in ("基本設定", "區間編輯器", "FF Logs 戰鬥紀錄", "進階 JSON"):
             self.assertIn(f'"{label}"', editor)
-        self.assertIn('BeginTable("XaiverTimelineRegionColumnsV4", 4', editor)
+        self.assertIn('BeginTable("XaiverTimelineRegionColumnsV5", 4', editor)
         self.assertIn("DrawRuler(anchors);", editor)
         self.assertIn("XaiverStaticTimelineImport.Parse(staticImport)", editor)
         self.assertIn("recentPlans.Count > 8", timeline)

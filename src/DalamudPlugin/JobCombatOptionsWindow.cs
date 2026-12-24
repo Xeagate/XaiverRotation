@@ -281,8 +281,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Add("單體／群體", DrawArea);
         if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
         {
-            Add("60對齊", DrawTankAlignment60);
-            timelineOptions.Add(new("tank-align-60", "60對齊", ReadSaved: cfg => cfg.TankAlign60For(row)));
+            Add("60爆發", DrawTankAlignment60);
+            timelineOptions.Add(new("tank-align-60", "60爆發", ReadSaved: cfg => cfg.TankAlign60For(row)));
         }
         if (row == Paladin)
         {
@@ -303,6 +303,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         else if (row == DarkKnight)
         {
             Add("預留3000MP", DrawDarkKnightReserve);
+            Add("傾瀉資源", DrawDarkKnightDump);
             AddSkills("傷殘", "允許傷殘作為遠距離備援。", 3624);
             AddSkills("血濺", "允許血濺及其已就緒的單體變招。", 7392);
             AddSkills("吸血深淵", "允許在既有群體及插技條件下使用吸血深淵。", 3641);
@@ -616,9 +617,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             timelineOptions.Add(new(XaiverTimelineJobControls.SkillKey(ids[0]), label, SkillRows: ids,
                 ReadSaved: cfg => Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(cfg.DisabledSkillsByJob, row, id))));
-            // DRK's floating window is strategy-only. Preserve existing grouped skill controls
-            // in job settings and existing timeline keys; never reset saved skill permissions.
-            if (row != DarkKnight || !floatingOverlay)
+            // DRK's floating window stays strategy-oriented, with the requested Unmend
+            // fallback exception. Preserve the existing saved skill permission and timeline key.
+            if (row != DarkKnight || !floatingOverlay || ids[0] == 3624)
                 Add(label, () => DrawSkills(label, description, ids));
         }
     }
@@ -640,7 +641,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             ? "讓安魂祈禱／絕對統治對齊戰逃反應。關閉時，各自就緒即可使用。"
             : "60 秒爆發即將就緒時，最多等 3 秒，把可對齊的傷害插技放進爆發。";
         var controlled = XaiverTimelineJobControls.HasOverride(row, "tank-align-60");
-        if (!DrawButton($"tank60-{row}", "60對齊", shown, !pvp && !controlled, help, controlled)) return;
+        if (!DrawButton($"tank60-{row}", "60爆發", shown, !pvp && !controlled, help, controlled)) return;
         configuration.SetTankAlign60For(row, !enabled);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
     }
@@ -825,9 +826,24 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var autoDefense = configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true;
         var shown = XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense);
-        const string help = "預設開啟。已學會至黑之夜（70 級）或任務狀態不明時，保留 3000 MP 供自己手動減傷；免費暗技不扣 MP。開啟自動坦克減傷時，為避免耗盡防禦資源，此預留強制保留。關閉自動減傷後恢復你的設定。";
+        const string help = "預設關閉。已學會至黑之夜（70 級）或任務狀態不明時，保留 3000 MP 供自己手動減傷；免費暗技不扣 MP。開啟自動坦克減傷時，為避免耗盡防禦資源，此預留強制保留。關閉自動減傷後恢復你的設定。";
         if (!DrawButton("drk-reserve-mp", "預留3000MP", shown, !pvp && !autoDefense, help, lockedOn: autoDefense && !pvp)) return;
-        configuration.DarkKnightReserveMp = !configuration.DarkKnightReserveMp;
+        SelectDarkKnightReserve(true);
+    }
+
+    private void DrawDarkKnightDump()
+    {
+        var autoDefense = configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true;
+        var shown = !XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense);
+        const string help = "預設開啟，與預留3000MP互斥。選擇後不額外保留3000MP，仍依爆發、暗技、魔力及安全插技條件使用資源；自動坦克減傷開啟時仍強制保留至黑之夜的資源，不會自動關閉減傷。";
+        if (!DrawButton("drk-dump-resources", "傾瀉資源", shown, !pvp && !autoDefense, help)) return;
+        SelectDarkKnightReserve(false);
+    }
+
+    private void SelectDarkKnightReserve(bool reserve)
+    {
+        if (configuration.DarkKnightReserveMp == reserve) return;
+        configuration.DarkKnightReserveMp = reserve;
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }

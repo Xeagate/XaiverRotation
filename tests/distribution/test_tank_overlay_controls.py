@@ -46,26 +46,30 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn('Add("預留3000MP", DrawDarkKnightReserve);', branch)
         skills = OVERLAY.split("void AddSkills(string label", 1)[1].split("private void DrawGunbreakerStop", 1)[0]
         self.assertIn("SkillRows: ids", skills)  # Existing timeline keys are still registered.
-        self.assertIn("if (row != DarkKnight || !floatingOverlay)", skills)
+        self.assertIn("if (row != DarkKnight || !floatingOverlay || ids[0] == 3624)", skills)
         self.assertIn("Add(label, () => DrawSkills(label, description, ids));", skills)
         self.assertIn("if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection", OVERLAY)
         configs = (PLUGIN / "Configuration.cs").read_text(encoding="utf-8")
-        self.assertIn("public bool DarkKnightReserveMp { get; set; } = true;", configs)
+        self.assertIn("public bool DarkKnightReserveMp { get; set; } = false;", configs)
         reserve = OVERLAY.split("private void DrawDarkKnightReserve()", 1)[1].split("private void DrawTankDefense()", 1)[0]
         self.assertIn("configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true", reserve)
         self.assertIn("ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense)", reserve)
         self.assertIn("!pvp && !autoDefense", reserve)
         self.assertIn("lockedOn: autoDefense && !pvp", reserve)
-        self.assertIn("configuration.DarkKnightReserveMp = !configuration.DarkKnightReserveMp", reserve)
+        self.assertIn('Add("傾瀉資源", DrawDarkKnightDump);', branch)
+        self.assertIn("SelectDarkKnightReserve(true)", reserve)
+        self.assertIn("SelectDarkKnightReserve(false)", reserve)
+        self.assertIn("var shown = !XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense)", reserve)
+        self.assertIn("configuration.DarkKnightReserveMp = reserve", reserve)
         self.assertIn("configuration.Save()", reserve)
 
     def test_paladin_overlay_exact_three_column_order_and_per_tank_toggle(self):
         section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1].split("else if (row == Warrior)", 1)[0]
         labels = re.findall(r'Add(?:Option|Skills|Paladin)?\((?:[^,\n"]+, )?"([^"\n]+)"', section)
-        self.assertEqual(["120爆發", "打斷", "內丹", "單體／群體", "60對齊", "戰逃反應", "絕對統治",
+        self.assertEqual(["120爆發", "打斷", "內丹", "單體／群體", "60爆發", "戰逃反應", "絕對統治",
                           "遠離投盾", "遠離聖靈"], labels)
         self.assertIn("SupportsSixtySecondAlignment(row)", section)
-        self.assertIn('DrawButton($"tank60-{row}", "60對齊", shown, !pvp && !controlled, help, controlled)', OVERLAY)
+        self.assertIn('DrawButton($"tank60-{row}", "60爆發", shown, !pvp && !controlled, help, controlled)', OVERLAY)
         self.assertIn('var shown = Plugin.TankAlign60For(row);', OVERLAY)
         self.assertIn("var align60 = Plugin.TankAlign60For(actor.ClassJob.RowId);", TANK)
         self.assertIn("var alignMagicBurst = align60 &&", TANK)

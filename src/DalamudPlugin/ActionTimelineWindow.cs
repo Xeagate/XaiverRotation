@@ -9,6 +9,7 @@ using System.Numerics;
 using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.ImGuiFileDialog;
 using XaiverRotation.Engine;
 using GameAction = Lumina.Excel.Sheets.Action;
@@ -44,6 +45,7 @@ internal sealed class ActionTimelineWindow : Window
     private string raidSkillSearch = "";
     private readonly Dictionary<string, bool> raidOptionDraft = new(StringComparer.Ordinal);
     private bool selectInlineEditor;
+    private bool fitOnOpen = true;
 
     internal ActionTimelineWindow(XaiverAppearance appearance,
         XaiverTimelinePlayback playback, CombatAutoRotation rotation, Configuration configuration, XaiverJobOpenerWorkspace jobOpeners)
@@ -57,13 +59,36 @@ internal sealed class ActionTimelineWindow : Window
         editor.InitializeActLive(configuration);
         this.jobOpeners = jobOpeners;
         Flags |= ImGuiWindowFlags.NoBackground;
-        Size = new Vector2(1160, 670);
+        Size = new Vector2(1560, 870);
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(560, 400), MaximumSize = new Vector2(2400, 1600) };
-        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeCondition = ImGuiCond.Always;
     }
 
     internal void TickActLive(long now, uint entity, uint territory) => editor.TickActLive(now, entity, territory);
     internal void StopActLive() => editor.StopActLive();
+
+    public override void OnOpen() => fitOnOpen = true;
+
+    public override void PreDraw()
+    {
+        var viewport = ImGui.GetMainViewport();
+        var scale = MathF.Max(.01f, ImGuiHelpers.GlobalScale);
+        var em = ImGui.GetFontSize();
+        // Minimum comfortable content width of 81 em plus four column paddings,
+        // outer margins, and the scrollbar. Refit on open, never on each frame.
+        var fit = XaiverTimelineWindowFit.Measure(viewport.WorkSize, em, scale);
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = Vector2.Min(new Vector2(560, 400), fit),
+            MaximumSize = Vector2.Max(fit, (viewport.WorkSize - new Vector2(24)) / scale),
+        };
+        Size = fitOnOpen ? fit : null;
+        if (fitOnOpen)
+        {
+            ImGui.SetNextWindowPos(viewport.WorkPos + (viewport.WorkSize - fit * scale) * .5f, ImGuiCond.Always);
+            fitOnOpen = false;
+        }
+    }
 
     public override void OnClose() => editor.OnActLiveWindowClosed();
 

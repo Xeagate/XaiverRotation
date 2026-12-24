@@ -779,7 +779,19 @@ internal sealed partial class XaiverTimelineEditorPanel
                     if (entry is { } id) DrawEntryMark(entries, id, rowHeight, from);
                     else
                     {
-                        var marker = tickMs % 1000 == 0 ? "─" : "·";
+                        var major = tickMs % 1000 == 0;
+                        var marker = major ? "──" : "·";
+                        var look = TabAppearance.Look;
+                        if (major)
+                        {
+                            var p = ImGui.GetCursorScreenPos();
+                            var normal = ImGui.ColorConvertU32ToFloat4(look.SecondaryBackground.ToAbgr());
+                            var accent = ImGui.ColorConvertU32ToFloat4(look.Accent.ToAbgr());
+                            var band = TabSurface(Vector4.Lerp(normal, accent, .32f), look.IsLight);
+                            ImGui.GetWindowDrawList().AddRectFilled(p,
+                                p + new Vector2(ImGui.GetContentRegionAvail().X, rowHeight),
+                                ImGui.ColorConvertFloat4ToU32(band), 2);
+                        }
                         ImGui.Selectable($"{marker} +{DisplayOffset(tickMs / 1000d)} 秒###XaiverTick{tickMs}", false,
                             ImGuiSelectableFlags.None, new Vector2(0, rowHeight));
                         if (canAdd && ImGui.IsItemClicked(ImGuiMouseButton.Right))
@@ -819,9 +831,11 @@ internal sealed partial class XaiverTimelineEditorPanel
             .Select(action => Text(action, "Name")).Where(name => name.Length != 0).Take(2).ToArray();
         var scheduled = skillNames is { Length: > 0 } ? $"　[{string.Join("、", skillNames)}]" : "";
         var prefix = Text(piece, "sourceLabel").Length != 0 ? "分支・" : "";
-        if (ImGui.Selectable($"{label}　{prefix}{XaiverUltimateTimelines.DisplayEntryName(draft, node)}{scheduled}###XaiverEntry{index}", entryIndex == index,
+        var row = $"{label}　{prefix}{XaiverUltimateTimelines.DisplayEntryName(draft, node)}{scheduled}";
+        if (ImGui.Selectable($"{row}###XaiverEntry{index}", entryIndex == index,
             ImGuiSelectableFlags.None, new Vector2(0, height)))
             entryIndex = index;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(row);
     }
 
     private void DrawRegionNodes(JsonArray anchors, JsonArray entries)
@@ -911,14 +925,14 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(em * .28f, em * .3f));
         try
         {
-            if (!ImGui.BeginTable("XaiverTimelineRegionColumnsV4", 4, ImGuiTableFlags.Resizable |
+            if (!ImGui.BeginTable("XaiverTimelineRegionColumnsV5", 4, ImGuiTableFlags.NoSavedSettings |
                 ImGuiTableFlags.ScrollX | ImGuiTableFlags.SizingFixedFit, new Vector2(0, height + 12))) return;
             try
             {
-                ImGui.TableSetupColumn("錨點／區間／技能", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 17, available * .21f));
-                ImGui.TableSetupColumn("時間軸刻度", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 15, available * .20f));
-                ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 22, available * .29f));
-                ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 22, available * .30f));
+                ImGui.TableSetupColumn("錨點／區間／技能", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 19, available * .235f));
+                ImGui.TableSetupColumn("時間軸刻度", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 18, available * .222f));
+                ImGui.TableSetupColumn("行為組屬性", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 22, available * .271f));
+                ImGui.TableSetupColumn("節點屬性", ImGuiTableColumnFlags.WidthFixed, Math.Max(em * 22, available * .272f));
                 ImGui.TableNextRow();
                 if (ImGui.TableNextColumn()) Region("錨點／區間／技能", height, () => DrawRegionAnchorWorkspace(anchors, entries));
                 if (ImGui.TableNextColumn()) Region("時間軸刻度", height, () => DrawRegionRuler(anchors, entries));
@@ -996,7 +1010,27 @@ internal sealed partial class XaiverTimelineEditorPanel
         try
         {
             if (!visible) return;
-            ImGui.TextUnformatted(title);
+            // The first two regions need strong, distinct solid title bands.
+            // Keep normal text readable for both day and night themes.
+            if (title is "錨點／區間／技能" or "時間軸刻度" or "全場階段" or "全場錨點與已安排技能")
+            {
+                var ruler = title == "時間軸刻度";
+                var heading = title switch
+                {
+                    "錨點／區間／技能" => $"01  {title}",
+                    "時間軸刻度" => $"02  {title}",
+                    _ => title
+                };
+                var band = TabSurface(Vector4.Lerp(normal, accent, ruler ? .78f : .42f), look.IsLight);
+                var start = ImGui.GetCursorScreenPos();
+                var end = start + new Vector2(ImGui.GetContentRegionAvail().X, em * 1.75f);
+                var list = ImGui.GetWindowDrawList();
+                list.AddRectFilled(start, end, ImGui.ColorConvertFloat4ToU32(band), 4);
+                list.AddRectFilled(start, new Vector2(start.X + 3, end.Y), ImGui.ColorConvertFloat4ToU32(border), 2);
+                list.AddText(start + new Vector2(em * .48f, em * .32f), ImGui.ColorConvertFloat4ToU32(ink), heading);
+                ImGui.Dummy(new Vector2(0, em * 1.75f));
+            }
+            else ImGui.TextUnformatted(title);
             ImGui.Separator();
             ImGui.Dummy(new Vector2(0, em * .25f));
             draw();

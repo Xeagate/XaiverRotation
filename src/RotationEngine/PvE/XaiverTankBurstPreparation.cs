@@ -6,7 +6,7 @@ public static class XaiverTankBurstPreparation
 
     public static bool SixtySecondAlignment(uint job, IReadOnlyDictionary<uint, bool>? saved) =>
         SupportsSixtySecondAlignment(job) &&
-        (saved is not null && saved.TryGetValue(job, out var enabled) ? enabled : job == 19);
+        (saved is not null && saved.TryGetValue(job, out var enabled) ? enabled : true);
 
     public static bool HoldForSixtySecondBurst(bool align, bool burstActive, float cooldown) =>
         align && !burstActive && float.IsFinite(cooldown) && cooldown is > 0 and <= 3;

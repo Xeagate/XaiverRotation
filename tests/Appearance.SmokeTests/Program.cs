@@ -443,3 +443,21 @@ static void CheckFloatingRunLight()
         }
     }
 }
+
+
+// The default editor fits four visible columns at ordinary desktop sizes,
+// clamps to the actual viewport on smaller displays, including scaled UI.
+foreach (var (viewport, em, scale) in new (Vector2, float, float)[]
+{
+    (new(1920, 1080), 18, 1), (new(2560, 1440), 22, 1.25f),
+    (new(1280, 720), 18, 1), (new(800, 600), 22, 1.5f)
+})
+{
+    var logical = XaiverTimelineWindowFit.Measure(viewport, em, scale);
+    var pixels = logical * scale;
+    if (pixels.X > viewport.X - 24 || pixels.Y > viewport.Y - 24 ||
+        pixels.X <= 0 || pixels.Y <= 0 ||
+        (viewport.X >= 1920 && pixels.X < 81 * em + 108 * scale))
+        throw new InvalidOperationException($"Default timeline window fit failed for {viewport} at {scale}.");
+}
+Console.WriteLine("PASS: timeline editor default four-column fit and viewport bounds.");

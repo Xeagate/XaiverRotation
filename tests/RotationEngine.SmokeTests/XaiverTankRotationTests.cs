@@ -56,14 +56,14 @@ internal static class XaiverTankRotationTests
         if (stanceReceipt.Pending(456, 19)) throw new Exception("Do not reuse old actor receipt.");
 
         Dictionary<uint, bool> align = new() { [19] = false, [21] = true, [37] = true, [34] = true };
-        if (!XaiverTankBurstPreparation.SixtySecondAlignment(19, null) ||
+        if (new uint[] { 19, 21, 32, 37 }.Any(job => !XaiverTankBurstPreparation.SixtySecondAlignment(job, null)) ||
             XaiverTankBurstPreparation.SixtySecondAlignment(19, align) ||
             !XaiverTankBurstPreparation.SixtySecondAlignment(21, align) ||
             !XaiverTankBurstPreparation.SixtySecondAlignment(37, align) ||
             !XaiverTankBurstPreparation.SupportsSixtySecondAlignment(32) ||
-            XaiverTankBurstPreparation.SixtySecondAlignment(32, align) ||
+            !XaiverTankBurstPreparation.SixtySecondAlignment(32, align) ||
             XaiverTankBurstPreparation.SixtySecondAlignment(34, align))
-            throw new Exception("60s alignment is stored per tank, keeping existing Paladin behavior on migrated saves.");
+            throw new Exception("60s burst defaults on for all four tanks, preserving explicit per-job overrides.");
         if (!XaiverTankBurstPreparation.HoldForSixtySecondBurst(true, false, 2.9f) ||
             XaiverTankBurstPreparation.HoldForSixtySecondBurst(false, false, 2.9f) ||
             XaiverTankBurstPreparation.HoldForSixtySecondBurst(true, true, 2.9f) ||
