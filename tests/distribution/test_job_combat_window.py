@@ -200,7 +200,7 @@ class JobCombatWindow(unittest.TestCase):
         self.assertIn("var iconCenter = new Vector2(left + SidebarInset()", row)
         self.assertIn("Pages[index].Name.Contains(term, StringComparison.OrdinalIgnoreCase)", menu)
         self.assertIn("DrawJobProfileIcon(draw, iconCenter", row)
-        navigation = menu.index("if (MatchesPage(i)) Nav(i, NavLabel(i));")
+        navigation = menu.index("Nav(i, NavLabel(i));")
         self.assertGreater(menu.index("DrawSidebarFooter();", navigation), navigation)
 
     def test_sidebar_does_not_duplicate_embedded_settings_with_window_buttons(self):

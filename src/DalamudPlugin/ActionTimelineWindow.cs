@@ -143,6 +143,19 @@ internal sealed class ActionTimelineWindow : Window
         ImGui.BeginDisabled(busy || Plugin.Condition[ConditionFlag.InCombat]);
         try
         {
+            var currentObservation = XaiverTimelineQuickMode.ObservationSource(context.Territory);
+            ImGui.BeginDisabled(!context.IsValid || currentObservation is null);
+            try
+            {
+                if (ImGui.Button("依目前副本載入觀察") && context.IsValid && currentObservation is not null)
+                {
+                    var index = Array.IndexOf(encounters.Select(e => e.Territory).ToArray(), context.Territory);
+                    if (index >= 0) quickEncounter = index;
+                    LoadQuickPlan(currentObservation);
+                }
+            }
+            finally { ImGui.EndDisabled(); }
+            if (currentObservation is null) ImGui.TextDisabled("目前副本未提供內建實戰觀察，可選擇其他副本或匯入。");
             ImGui.Combo("1. 選擇副本", ref quickEncounter, names, names.Length);
             var encounter = encounters[Math.Clamp(quickEncounter, 0, encounters.Count - 1)];
             var observation = XaiverTimelineQuickMode.ObservationSource(encounter.Territory);
@@ -159,7 +172,7 @@ internal sealed class ActionTimelineWindow : Window
             if (observation is null) ImGui.TextDisabled("此副本目前僅有離線參考，不會假裝可實戰同步。");
             if (ImGui.Button("匯入自己的 JSON／PTL")) OpenTimelineFile(simple: true);
             ImGui.SameLine();
-            if (ImGui.Button("貼上 JSON")) LoadPlan(ImGui.GetClipboardText());
+            if (ImGui.Button("貼上 JSON")) LoadQuickPlan(ImGui.GetClipboardText());
         }
         finally { ImGui.EndDisabled(); }
 
@@ -170,6 +183,15 @@ internal sealed class ActionTimelineWindow : Window
         else
         {
             DrawCueText($"{XaiverTimelineOverview.State(playback, Plugin.TimelineExecutor.RetryPending, referenceStart != 0)} ｜ {plan.Title}");
+            if (!plan.ReferenceOnly)
+            {
+                var planJob = plan.Job == 0 ? "不限" : XaiverRoleLab.Find(plan.Job).Code ?? plan.Job.ToString();
+                var planTerritory = plan.Territory == 0 ? "不限" :
+                    encounters.FirstOrDefault(e => e.Territory == plan.Territory)?.Name ?? plan.Territory.ToString();
+                ImGui.TextUnformatted($"適用職業：{planJob}　｜　副本：{planTerritory}");
+                if (!context.IsValid || !plan.Matches(context.Job, context.Territory))
+                    ImGui.TextWrapped("目前角色／副本與這份規劃不符，請先切換或載入相符規劃；不會自動預備。");
+            }
             if (!XaiverTimelineQuickMode.IsPassive(plan))
                 ImGui.TextWrapped("這份時間軸含起手、技能或進階控制。請開啟進階模式檢查與明確預備；簡易模式不會啟用它。");
             else
@@ -193,7 +215,7 @@ internal sealed class ActionTimelineWindow : Window
         if (importStatus.Length != 0) DrawCueText(importStatus);
     }
 
-    private void LoadQuickPlan(string source)
+    private void LoadQuickPlan(string source, XaiverTimelineFileOrigin? origin = null)
     {
         if (playback.IsArmed || playback.IsAutoFollowEnabled || playback.InProgress ||
             Plugin.TimelineExecutor.Active || Plugin.TimelineExecutor.RetryPending ||
@@ -202,7 +224,7 @@ internal sealed class ActionTimelineWindow : Window
         {
             var plan = XaiverTimelinePlan.Parse(source);
             if (!XaiverTimelineQuickMode.IsPassive(plan)) { importStatus = "簡易模式只允許觀察。"; return; }
-            if (!ApplyEditedPlan(plan, source)) importStatus = "請先停止原時間軸。";
+            if (!ApplyEditedPlan(plan, source, origin: origin)) importStatus = "請先停止原時間軸。";
         }
         catch (FormatException ex) { importStatus = ex.Message; }
     }
@@ -219,7 +241,8 @@ internal sealed class ActionTimelineWindow : Window
             try
             {
                 var (source, origin) = XaiverTimelineEditorData.ReadTimelineFile(path);
-                LoadPlan(source, origin);
+                if (simple) LoadQuickPlan(source, origin);
+                else LoadPlan(source, origin);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
             { importStatus = "無法讀取檔案，請確認檔案可開啟且使用 UTF-8。"; }
@@ -412,6 +435,9 @@ internal sealed class ActionTimelineWindow : Window
         }
         else if (!plan.CanArm)
             ImGui.TextDisabled("此時間軸只有倒數手動清單，沒有可預備的播放內容。");
+        else if (simple && (XaiverTimelineObservation.Context() is var current &&
+            (!current.IsValid || !plan.Matches(current.Job, current.Territory) || Plugin.Condition[ConditionFlag.InCombat])))
+            ImGui.TextDisabled("目前無法預備：確認角色、職業及副本相符，並先脫戰。");
         else if (ImGui.Button(simple ? "預備下一場（只提示）" : plan.ExecutesOpener ? "預備下一場自動起手" : "預備下一場戰鬥"))
         {
             bool allowHudForThisPull = !simple && useHudSettings;

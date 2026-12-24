@@ -1375,16 +1375,6 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private static JsonObject? At(JsonArray array, int index) => index >= 0 && index < array.Count ? array[index] as JsonObject : null;
 
-    private static void Pick(JsonArray array, ref int index, string label, string name)
-    {
-        if (index >= array.Count) index = Math.Max(0, array.Count - 1);
-        var current = At(array, index);
-        if (!ImGui.BeginCombo(label, current is null ? "未選擇" : Text(current, name))) return;
-        for (var i = 0; i < array.Count; i++)
-            if (ImGui.Selectable($"{i + 1}｜{Text(At(array, i), name)}##{i}", index == i)) index = i;
-        ImGui.EndCombo();
-    }
-
     private JsonArray? Rows(JsonObject row, string key, bool create)
     {
         if (create && !row.ContainsKey(key) && ImGui.SmallButton($"新增{FieldLabel(key)}##field-{key}Title"))

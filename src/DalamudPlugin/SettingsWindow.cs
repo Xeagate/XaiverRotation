@@ -49,7 +49,7 @@ internal sealed class SettingsWindow
     internal Action<bool>? ChangeControlVisible { get; set; }
     internal Func<bool>? ControlVisible { get; set; }
     internal Action<bool>? ChangeTrainingMode { get; set; }
-    internal Action? DrawManualMacroQueue { get; set; }
+    internal Action? OpenQueue { get; set; }
     internal XaiverLook SelectedLook { get; private set; }
 
     internal void DrawPluginOptions()
@@ -171,7 +171,7 @@ internal sealed class SettingsWindow
         ImGui.TextUnformatted("Xaiver 內建循環");
         ImGui.TextWrapped("預設使用 XaiverRotation 自行實作的內建循環，不含第三方 ACR 原始碼或程式。");
         ImGui.Separator();
-        DrawManualMacroQueue?.Invoke();
+        if (ImGui.Button("開啟技能佇列／手動技能巨集")) OpenQueue?.Invoke();
         if (ImGui.Button("開啟職業選項")) OpenJobs?.Invoke();
     }
 

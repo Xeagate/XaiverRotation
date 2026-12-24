@@ -544,7 +544,7 @@ public sealed class Plugin : IDalamudPlugin
         settingsWindow.SetFloating = SetFloating;
         settingsWindow.FloatingVisible = () => floatingControl.IsOpen;
         settingsWindow.ChangeTrainingMode = SetTrainingMode;
-        settingsWindow.DrawManualMacroQueue = DrawManualMacroQueue;
+        settingsWindow.OpenQueue = statusWindow.OpenQueue;
         statusWindow.DrawManualMacroQueue = DrawManualMacroQueue;
         statusWindow.DrawPluginOptions = settingsWindow.DrawPluginOptions;
         statusWindow.DrawAppearanceSettings = settingsWindow.DrawDisplay;
