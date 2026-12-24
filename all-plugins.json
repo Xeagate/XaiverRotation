@@ -1,0 +1,93 @@
+[
+  {
+    "Author": "Xaiver",
+    "Name": "Xaiver Rotation",
+    "InternalName": "XaiverRotation",
+    "AssemblyVersion": "0.1.370.0",
+    "Description": "提供 21 個戰鬥職業的 PvE 自動循環預覽、繁中戰鬥控制、職業循環求解器與 PvP 職業參考。 預覽版：國際服遊戲內驗收尚未完成。",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Xeagate/XaiverRotation",
+    "Tags": [
+      "rotation",
+      "timeline",
+      "offline",
+      "preview"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.370.0/icon.png",
+    "Punchline": "Dalamud API 15 的繁體中文戰鬥控制與職業實驗室。",
+    "AcceptsFeedback": true,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.370.0/XaiverRotation.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.370.0/XaiverRotation.zip",
+    "LastUpdate": 1798086081
+  },
+  {
+    "Author": "The Combat Reborn Team",
+    "Name": "小夜｜BossMod Reborn 繁體中文版",
+    "InternalName": "XaiverBossModReborn",
+    "AssemblyVersion": "7.5.8.36",
+    "Description": "BossMod Reborn 繁體中文獨立版，保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
+    "Tags": [
+      "combat",
+      "boss",
+      "dodge",
+      "mechanics",
+      "pve",
+      "raids",
+      "trials"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "ImageUrls": [
+      "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/master/Data/image1.png",
+      "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/master/Data/image2.png",
+      "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/master/Data/image3.png"
+    ],
+    "IconUrl": "https://raw.githubusercontent.com/FFXIV-CombatReborn/RebornAssets/main/IconAssets/BMR_Icon.png",
+    "Punchline": "繁體中文副本機制與 Xaiver 相容介面",
+    "AcceptsFeedback": false,
+    "IsTestingExclusive": false,
+    "IsHide": false,
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.36/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.36/XaiverBossModReborn.zip",
+    "LastUpdate": 1798086672,
+    "Changelog": "7.5.8.36：同步官方上游模組修正與語系更新，繁中版獨立識別、設定複製遷移，保留 Xaiver 介面。正式發布，Windows API15 離線測試通過；請先備份舊設定、解除安裝原版，不可同時安裝兩版。實機仍待驗收。"
+  },
+  {
+    "Author": "Xaiver",
+    "Name": "Xaiver Draw",
+    "InternalName": "XaiverDraw",
+    "AssemblyVersion": "0.1.4.0",
+    "Description": "新版首頁、戰鬥紀錄、機制資料庫、即時地圖角色清單，以及七絕15條可核實的讀條範圍（3條僅初始讀條，預設關閉）；實機待驗。",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Xeagate/XaiverDraw",
+    "Tags": [
+      "overlay",
+      "visualization"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.4.0/icon.png",
+    "Punchline": "繁中自訂戰鬥讀條輪廓預覽",
+    "AcceptsFeedback": true,
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.4.0/XaiverDraw.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.4.0/XaiverDraw.zip",
+    "LastUpdate": 1798086986,
+    "IsHide": false,
+    "IsTestingExclusive": false
+  }
+]
