@@ -917,6 +917,14 @@ internal sealed class CasterAutoRotation : IRotation
             if (lucid.Valid) choice = lucid;
         }
 
+        if (!downtime && weave && !shortGcd && choice.Row != XaiverMpRecovery.LucidRow &&
+            XaiverPartyMitigationWeave.TryUse(m, actor, weave, now))
+        {
+            weavesUsed++;
+            nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+            return;
+        }
+
         // If the actual priority decision selected the native-ready burst starter, use the
         // earlier legal potion slot. A confirmed active effect alone cannot prove
         // complete coverage. Never replace required Lucid recovery or an unavailable/held starter.

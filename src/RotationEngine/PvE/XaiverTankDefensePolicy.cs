@@ -12,27 +12,88 @@ public sealed class XaiverTankDefenseReceipt
 {
     private readonly Queue<XaiverTankDefenseEvent> accepted = new();
     private bool bossModPending;
-    public void Reset() { accepted.Clear(); bossModPending = false; }
+    private bool busterPending;
+    private XaiverTankDefenseEvent? observedBuster;
+
+    public void Reset()
+    {
+        accepted.Clear(); bossModPending = busterPending = false; observedBuster = null;
+    }
     public void ObserveBossMod(float? remaining)
     {
         if (remaining is null || remaining is > 5) bossModPending = false;
     }
-    public bool Allows(XaiverTankDefenseEvent e) =>
-        e.BossModOnly ? !bossModPending :
-        !accepted.Any(previous => previous.Source == e.Source && previous.Action == e.Action &&
+
+    public void ObserveBossModBuster(XaiverTankDefenseEvent? buster)
+    {
+        if (buster is not { BossModOnly: true, Recipient: not 0 } sample)
+        {
+            observedBuster = null;
+            busterPending = false;
+            return;
+        }
+        if (observedBuster?.Recipient != sample.Recipient)
+            busterPending = false;
+        observedBuster = sample;
+        // Also handles a confirmed raw cast which was accepted before BMR
+        // made its matching prediction available on a subsequent frame.
+        if (accepted.Any(previous => SameBuster(previous, sample)))
+            busterPending = true;
+    }
+
+    // Native AIDs and sources distinguish two known casts; a BMR-only event has
+    // no AID/caster, so only co-recipient and overlapping activation can link it.
+    public static bool SameBuster(XaiverTankDefenseEvent first, XaiverTankDefenseEvent second) =>
+        first.Recipient != 0 && first.Recipient == second.Recipient &&
+        (first.BossModOnly || second.BossModOnly ||
+            (first.Source == second.Source && first.Action == second.Action)) &&
+        Math.Abs(first.CastEndsAt-second.CastEndsAt) <= 1500;
+
+    public bool Allows(XaiverTankDefenseEvent e)
+    {
+        if (e.BossModOnly && e.Recipient == 0) return !bossModPending;
+        // A continuously visible BMR buster remains one event even if its
+        // countdown is stuck. The latch only gates BMR: a stale provider cannot
+        // suppress a distinct, independently verified native cast. Matching
+        // raw casts still de-duplicate against the accepted activation receipt.
+        if (e.BossModOnly && e.Recipient != 0 && busterPending)
+            return false;
+        return !accepted.Any(previous => e.Recipient != 0 ? SameBuster(previous, e) :
+            !previous.BossModOnly && previous.Source == e.Source && previous.Action == e.Action &&
             previous.Recipient == e.Recipient && Math.Abs(previous.CastEndsAt-e.CastEndsAt) <= 1500);
+    }
+
     public void Accepted(XaiverTankDefenseEvent e)
     {
-        if(e.BossModOnly) bossModPending = true;
-        else { if (accepted.Count >= 8) accepted.Dequeue(); accepted.Enqueue(e); }
+        if (e.BossModOnly && e.Recipient == 0) { bossModPending = true; return; }
+        if (e.Recipient != 0 && (e.BossModOnly || observedBuster is { } sample && SameBuster(sample, e)))
+            busterPending = true;
+        if (accepted.Count >= 8) accepted.Dequeue();
+        accepted.Enqueue(e);
     }
 }
 
 public static class XaiverTankDefensePolicy
 {
     public static bool Supported(uint job) => job is 19 or 21 or 32 or 37;
+    // Source-pinned Action.csv 5d45773d35a859bf2ea25c20616554cb508bc5ae:
+    // level-sync Sentinel/Vengeance use their base-class categories, not the
+    // unsynced job-only category. Match only exact rows approved in this policy.
+    public static uint ExpectedActionCategory(uint job, uint action) => (job, action) switch
+    {
+        (19, 17) => 38,
+        (21, 44) => 44,
+        (19, 3542 or 25746 or 36920 or 3540) => 20,
+        (21, 3551 or 25751 or 36923 or 7388) => 22,
+        (32, 7393 or 3636 or 36927 or 16471) => 98,
+        (37, 16161 or 25758 or 16148 or 36935 or 16160) => 149,
+        (_, 7531 or 7535) when Supported(job) => 113,
+        _ => 0
+    };
     public static HashSet<uint> MigrateReprisalJobs(IEnumerable<uint>? oldDefense, IEnumerable<uint>? explicitReprisal)
         => (oldDefense ?? []).Concat(explicitReprisal ?? []).Where(Supported).ToHashSet();
+    public static HashSet<uint> MigrateRaidwideJobs(IEnumerable<uint>? oldDefense, IEnumerable<uint>? explicitGroup)
+        => (oldDefense ?? []).Concat(explicitGroup ?? []).Where(Supported).ToHashSet();
     public static bool MayUseReprisal(bool enabled, bool confirmedCast, bool inRange, bool protectedCaster)
         => enabled && confirmedCast && inRange && !protectedCaster;
     public static bool Legal(bool enabled, bool fighting, bool training, bool timeline, bool weave, bool continuation) =>

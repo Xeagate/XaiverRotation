@@ -37,6 +37,32 @@ public static class XaiverEncounterTiming
         return winner;
     }
 
+    // BMR's published PartyState.PlayerSlot = 0; WorldStateGameSync.Party assigns
+    // that slot from the live local PlayerState. Never substitute host party-list
+    // ordering or assume a role/MT/ST slot. Both general samples must be the same
+    // first prediction (type, recipient mask and activation), corroborated by the
+    // typed buster timer. If another mechanic is first, skip rather than pair its
+    // recipient mask with a later tankbuster.
+    public readonly record struct DamageSample(int? Type, float? Seconds, ulong? Recipients, float? TypedSeconds);
+    public static float? ConfirmLocalTankbuster(DamageSample first, DamageSample second)
+    {
+        const ulong localPlayer = 1UL; // Source-pinned BMR PartyState.PlayerSlot
+        if (first.Type != (int)Damage.Tankbuster || second.Type != first.Type ||
+            first.Recipients is not ulong recipients || (recipients & localPlayer) == 0 ||
+            second.Recipients != recipients ||
+            first.Seconds is not (> 0 and <= MaximumPredictionSeconds) ||
+            second.Seconds is not (> 0 and <= MaximumPredictionSeconds) ||
+            first.TypedSeconds is not (> 0 and <= MaximumPredictionSeconds) ||
+            second.TypedSeconds is not (> 0 and <= MaximumPredictionSeconds))
+            return null;
+        const float tolerance = .05f;
+        if (Math.Abs(first.Seconds.Value - second.Seconds.Value) > tolerance ||
+            Math.Abs(first.Seconds.Value - first.TypedSeconds.Value) > tolerance ||
+            Math.Abs(second.Seconds.Value - second.TypedSeconds.Value) > tolerance)
+            return null;
+        return second.Seconds;
+    }
+
     public static float? ReadTargetCast(float elapsed, float total)
     {
         if (!float.IsFinite(elapsed) || !float.IsFinite(total) ||

@@ -629,6 +629,13 @@ internal sealed class MachinistAutoRotation : IRotation
                 if (Plugin.IsTraining) return;
             }
             if (legalWeave && !actualOverheatShot && !gauge.IsOverheated &&
+                XaiverPartyMitigationWeave.TryUse(manager, player, legalWeave, now))
+            {
+                weavesUsed++;
+                nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+                return;
+            }
+            if (legalWeave && !actualOverheatShot && !gauge.IsOverheated &&
                 (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.AutoMitigation) != 0 &&
                 XaiverMachinistLivePolicy.MayUseTactician(level, player.CurrentHp, player.MaxHp,
                     player.StatusList.Any(status => (status.StatusId is 1951 or 1934 or 1826) && status.RemainingTime > 0)) &&

@@ -60,9 +60,11 @@ internal static class XaiverBossModProviderReloadTests
                 ["BossMod.Hints.NextRaidwideDamageIn"] = new Gate<float>(() => ForecastTypedRaidwide),
                 ["BossMod.HasActiveModule"] = new Gate<bool>(() => ForecastActive),
                 ["BossMod.Timeline.NextRaidwideIn"] = new Gate<float>(() => ForecastTimelineRaidwide),
-                ["BossMod.Hints.NextDamageIn"] = new Gate<float>(() => ForecastGeneralDamage),
+                ["BossMod.Hints.NextDamageIn"] = new Gate<float>(() => ForecastGeneralSamples.Count > 0 ? ForecastGeneralSamples.Dequeue() : ForecastGeneralDamage),
                 ["BossMod.Hints.NextDamageType"] = new Gate<int>(() => ForecastDamageTypes.Count > 0 ? ForecastDamageTypes.Dequeue() : 0),
-                ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => -1),
+                ["BossMod.Hints.NextTankbusterDamageIn"] = new Gate<float>(() => ForecastTypedBuster),
+                ["BossMod.Hints.PredictedDamagePlayers"] = new Gate<ulong>(() =>
+                    ForecastRecipientSamples.Count > 0 ? ForecastRecipientSamples.Dequeue() : ForecastRecipients),
                 ["BossMod.Config.Get"] = new Gate<string, string?>(path => Fields.GetValueOrDefault(path[3..])) { HasFunction = false },
                 ["BossMod.Config.SetTemporary"] = new Gate<string, string, string, bool>((_,_,_)=>false) { HasFunction = false },
                 ["BossMod.Config.ClearTemporary"] = new Gate<string, int>(_=>0) { HasFunction = false },
@@ -95,6 +97,12 @@ internal static class XaiverBossModProviderReloadTests
         internal float ForecastTimelineRaidwide { get; set; } = -1;
         internal float ForecastGeneralDamage { get; set; } = -1;
         internal Queue<int> ForecastDamageTypes { get; } = [];
+        internal float ForecastTypedBuster { get; set; } = -1;
+        internal ulong ForecastRecipients { get; set; }
+        internal Queue<float> ForecastGeneralSamples { get; } = [];
+        internal Queue<ulong> ForecastRecipientSamples { get; } = [];
+        internal void SetRecipientEndpoint(bool available) =>
+            ((Gate<ulong>)gates["BossMod.Hints.PredictedDamagePlayers"]).HasFunction = available;
         internal bool BlockFault { get; set; }
         internal int BlockAnswer { get; set; }
         internal void EnableActionBlock() =>
@@ -301,6 +309,7 @@ internal static class XaiverBossModProviderReloadTests
         CheckOwnedFull(Require);
         CheckEffectiveMode(Require);
         CheckProactiveRaidwide(Require);
+        CheckProactiveLocalTankbuster(Require);
         Console.WriteLine("PASS: actual BossMod bridge re-activates after a confirmed unload without treating an IPC gap as one.");
     }
 
@@ -331,6 +340,70 @@ internal static class XaiverBossModProviderReloadTests
         provider.Loaded = false;
         require(bridge.ReadProactiveRaidwide() == null, "Provider unload invalidates proactive prediction.");
         Console.WriteLine("PASS: proactive mitigation reads active BMR raidwide with exact type and timer, never generic tankbuster/shared.");
+    }
+
+    private static void CheckProactiveLocalTankbuster(Action<bool, string> require)
+    {
+        var providers = new DualProvider();
+        using var bridge = new XaiverBossModPositionBridge(providers);
+        var provider = providers.Original;
+        provider.ForecastGeneralDamage = 2.5f;
+        provider.ForecastTypedBuster = 2.5f;
+        provider.ForecastRecipients = 1;
+        require(bridge.ReadProactiveLocalTankbuster() is null, "No active module means no self buster.");
+        provider.ForecastActive = true;
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() == 2.5f, "Paired BMR buster explicitly includes local party slot 0.");
+        provider.ForecastRecipients = 2;
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Co-tank only does not authorize self mitigation.");
+        provider.ForecastRecipients = 0;
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Empty/unknown mask does not authorize mitigation.");
+        provider.ForecastRecipients = 3;
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() == 2.5f, "Two-target buster includes local actor, not an inferred MT/ST role.");
+        Sample(2, 2);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Earlier raidwide mask cannot combine with later typed buster.");
+        Sample(1, 2);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Changing damage type invalidates the pair.");
+        Sample(1, 1);
+        provider.ForecastRecipientSamples.Enqueue(1);
+        provider.ForecastRecipientSamples.Enqueue(3);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Changing recipient mask invalidates the pair.");
+        Sample(1, 1);
+        provider.ForecastGeneralSamples.Enqueue(2.5f);
+        provider.ForecastGeneralSamples.Enqueue(2.1f);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Changing activation invalidates the pair.");
+        provider.ForecastTypedBuster = 4;
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Typed timing mismatch invalidates the pair.");
+        provider.ForecastTypedBuster = float.MaxValue;
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Unknown typed timer is not a self hit.");
+        provider.ForecastTypedBuster = 2.5f;
+        provider.SetRecipientEndpoint(false);
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() is null, "A missing mask endpoint must fail closed.");
+        providers.ForkLoaded = true;
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Dual loaded providers must fail closed.");
+        providers.OriginalLoaded = false;
+        provider = providers.Fork;
+        provider.ForecastActive = true;
+        provider.ForecastGeneralDamage = 2;
+        provider.ForecastTypedBuster = 2;
+        provider.ForecastRecipients = 1;
+        Sample(1, 1);
+        require(bridge.ReadProactiveLocalTankbuster() == 2, "Namespaced verified fork provides the identical paired contract.");
+        providers.Identity = "wrong-provider";
+        require(bridge.ReadProactiveLocalTankbuster() is null, "Wrong namespaced identity cannot provide a self buster.");
+        Console.WriteLine("PASS: live BMR bridge only accepts stable, same-event local-recipient tankbuster predictions from one verified loaded provider.");
+
+        void Sample(int first, int second)
+        {
+            provider.ForecastDamageTypes.Enqueue(first);
+            provider.ForecastDamageTypes.Enqueue(second);
+        }
     }
 
     private static void CheckEffectiveMode(Action<bool, string> require)

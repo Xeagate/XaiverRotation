@@ -86,6 +86,29 @@ public sealed class Configuration : IPluginConfiguration
     public float? BmrRaidwideLeadSeconds { get; set; }
     public float? NativeSelfBusterLeadSeconds { get; set; }
     public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();
+    // Independent opt-in, never inferred from ordinary mitigation or rotation mode.
+    public HashSet<uint> AutoEmergencyInvulnerabilityJobs { get; set; } = new();
+    // Group mitigation is a separate per-job opt-in; old profiles are copied once
+    // because the previous self-defense switch also authorized group mitigation.
+    public HashSet<uint> AutoTankRaidwideJobs { get; set; } = new();
+    public bool TankRaidwideSettingsMigrated { get; set; }
+    internal bool AutoTankRaidwideFor(uint job) =>
+        XaiverTankDefensePolicy.Supported(job) && AutoTankRaidwideJobs?.Contains(job) == true;
+    internal void SetAutoTankRaidwideFor(uint job, bool enabled)
+    {
+        if (!XaiverTankDefensePolicy.Supported(job)) return;
+        AutoTankRaidwideJobs ??= new();
+        if (enabled ? AutoTankRaidwideJobs.Add(job) : AutoTankRaidwideJobs.Remove(job)) Save();
+    }
+    internal void MigrateTankRaidwideSettings()
+    {
+        if (TankRaidwideSettingsMigrated) return;
+        AutoTankRaidwideJobs = XaiverTankDefensePolicy.MigrateRaidwideJobs(AutoTankDefenseJobs, AutoTankRaidwideJobs);
+        TankRaidwideSettingsMigrated = true;
+        Save();
+    }
+    // Independent non-tank party mitigation preferences. Missing in older profiles: opt-in only.
+    public HashSet<uint> AutoNonTankPartyMitigationJobs { get; set; } = new();
     public HashSet<uint> AutoReprisalJobs { get; set; } = new();
     public bool ReprisalSettingsMigrated { get; set; }
     internal bool AutoReprisalFor(uint job) =>

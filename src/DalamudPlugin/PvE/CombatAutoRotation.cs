@@ -316,6 +316,7 @@ internal sealed class CombatAutoRotation
 
     internal void OnDutyWipe()
     {
+        XaiverPartyMitigationWeave.Reset();
         selectedPull = default;
         Plugin.Trace.Clear();
         if (IsEnabled) Stop("已偵測到團滅，上一場循環已重設。請重新啟動。");
@@ -533,7 +534,8 @@ internal sealed class CombatAutoRotation
 
     private bool PreserveManualChannel(IPlayerCharacter actor, long now)
     {
-        if (Plugin.IsTraining || !XaiverManualChannel.Active(actor)) return false;
+        if (Plugin.IsTraining || !XaiverManualChannel.Active(actor) ||
+            XaiverPartyMitigationWeave.MayReleaseOwnCollective(actor,now)) return false;
         preservingManualChannel = true;
         if (activeRotation == machinist) machinist.ObserveQueenReceiptWithoutTarget(now);
         Plugin.ClearActionHints();

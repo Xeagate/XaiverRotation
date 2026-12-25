@@ -303,7 +303,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (floatingOverlay)
         {
             AddTankDefenseControls();
-            if (XaiverTankDefensePolicy.Supported(row)) AddTankThirdRow();
+            if (XaiverTankDefensePolicy.Supported(row)) { AddTankThirdRow(); AddEmergencyInvulnerabilityControl(); }
         }
         if (row == Paladin)
         {
@@ -535,8 +535,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (!floatingOverlay)
         {
             AddTankDefenseControls();
-            if (XaiverTankDefensePolicy.Supported(row)) Add("自動雪仇", DrawAutoReprisal);
+            if (XaiverTankDefensePolicy.Supported(row)) { Add("自動雪仇", DrawAutoReprisal); AddEmergencyInvulnerabilityControl(); }
         }
+
+        if (XaiverPartyMitigationPolicy.Supported(row)) Add("自動團減", DrawNonTankPartyMitigation);
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
@@ -608,6 +610,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             }
             Add("自動雪仇", DrawAutoReprisal);
             if (!describeOnly && XaiverMedicineEffects.For(row) is not null) AddObservedMedicine();
+            Add("自動團減", DrawTankRaidwide);
         }
 
         void AddObservedMedicine() =>
@@ -622,10 +625,14 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 configuration.Save();
             });
 
+        void AddEmergencyInvulnerabilityControl() => Add("自動無敵", DrawEmergencyInvulnerability);
+
         void AddTankDefenseControls()
         {
             if (XaiverTankStancePolicy.For(row) is not null) Add("自動坦姿", DrawTankStance);
             if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
+            if (!floatingOverlay && XaiverTankDefensePolicy.Supported(row))
+                Add("自動團減", DrawTankRaidwide);
         }
 
         void Describe<T>(T flag, string label, Func<Configuration, T> readSaved, bool invert = false) where T : struct, Enum =>
@@ -965,15 +972,45 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.Save();
     }
 
+    private void DrawEmergencyInvulnerability()
+    {
+        var enabled = XaiverEmergencyInvulnerabilityPolicy.Enabled(row, configuration.AutoEmergencyInvulnerabilityJobs);
+        if (!DrawButton("tank-emergency-invulnerability", "自動無敵", enabled, !pvp,
+            "每個坦克獨立開關，預設關閉。啟用時自身 HP 不高於 15% 即在遊戲允許時優先使用無敵；不受循環、時間軸、爆發、普通減傷或目標限制。練習及 PvP 不送技。會消耗預排無敵的冷卻。")) return;
+        configuration.AutoEmergencyInvulnerabilityJobs ??= new();
+        if (enabled) configuration.AutoEmergencyInvulnerabilityJobs.Remove(row);
+        else configuration.AutoEmergencyInvulnerabilityJobs.Add(row);
+        configuration.Save();
+    }
+
+    private void DrawNonTankPartyMitigation()
+    {
+        var enabled = XaiverPartyMitigationPolicy.Enabled(row, configuration.AutoNonTankPartyMitigationJobs);
+        if (!DrawButton("non-tank-party-defense", "自動團減", enabled, !pvp,
+                "各職業獨立，預設關閉。已知全體傷害或 BMR 團傷預判且有安全插技才使用；敵方減傷只對確認讀條的施術者。尊重信賴的同類狀態、等級、資源、距離、時間軸與既有手動操作；不受單體／群體輸出模式影響。")) return;
+        configuration.AutoNonTankPartyMitigationJobs ??= new();
+        if (enabled) configuration.AutoNonTankPartyMitigationJobs.Remove(row);
+        else configuration.AutoNonTankPartyMitigationJobs.Add(row);
+        configuration.Save();
+    }
+
     private void DrawTankDefense()
     {
         var enabled = configuration.AutoTankDefenseJobs?.Contains(row) == true;
         if (!DrawButton("tank-defense", "自動坦克減傷", enabled, !pvp,
-                "預設關閉。依已知讀條、確定本人受擊、可信團傷或三隻以上小怪承傷與低血量，於安全插技使用減傷；已啟動的時間軸優先，不會使用無敵或替隊友施放單體減傷。")) return;
+                "預設關閉。依已知讀條或 BMR 配對預測確認自身死刑，或三隻以上小怪承傷與低血量，於安全插技使用自身減傷；團減、無敵、雪仇各自獨立，已啟動的時間軸優先。")) return;
         configuration.AutoTankDefenseJobs ??= new();
         if (enabled) configuration.AutoTankDefenseJobs.Remove(row);
         else configuration.AutoTankDefenseJobs.Add(row);
         configuration.Save();
+    }
+
+    private void DrawTankRaidwide()
+    {
+        var enabled = configuration.AutoTankRaidwideFor(row);
+        if (!DrawButton("tank-raidwide", "自動團減", enabled, !pvp,
+                "各坦克職業獨立開關。已知團傷或可信 BMR 團傷即將命中時，於安全插技自動使用本職團減；已有減傷不重覆，時間軸優先，不會影響自己的死刑減傷、雪仇或無敵。")) return;
+        configuration.SetAutoTankRaidwideFor(row, !enabled);
     }
 
     private void DrawEsuna()

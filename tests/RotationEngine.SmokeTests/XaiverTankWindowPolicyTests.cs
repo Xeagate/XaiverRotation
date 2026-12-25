@@ -8,6 +8,29 @@ internal static class XaiverTankWindowPolicyTests
     internal static void Run()
     {
         CheckTankDefense();
+        var invuln = new (uint Job, uint Action, uint Level, uint ClassJobCategory)[] { (19, 30, 50, 20), (21, 43, 42, 44), (32, 3638, 50, 98), (37, 16152, 50, 149) };
+        foreach (var (job, action, level, category) in invuln)
+        {
+            if (XaiverEmergencyInvulnerabilityPolicy.For(job)?.Row != action ||
+                XaiverEmergencyInvulnerabilityPolicy.For(job)?.JobCategory != category ||
+                !XaiverEmergencyInvulnerabilityPolicy.Enabled(job, new HashSet<uint>{job}) ||
+                XaiverEmergencyInvulnerabilityPolicy.Enabled(job, null) ||
+                XaiverEmergencyInvulnerabilityPolicy.Enabled(job, new HashSet<uint>{24}) ||
+                !XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level, 1500, 10000, true, true) ||
+                !XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level, 1, 10000, true, true) ||
+                XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level, 1501, 10000, true, true) ||
+                XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level, 0, 10000, true, true) ||
+                XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level, 10, 0, true, true) ||
+                XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level, 1500, 10000, false, true) ||
+                XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level, 1500, 10000, true, false) ||
+                XaiverEmergencyInvulnerabilityPolicy.ShouldTry(job, level - 1, 1500, 10000, true, true))
+                throw new Exception("Independent tank emergency invulnerability threshold/level/opt-in/native readiness.");
+        }
+        if (XaiverEmergencyInvulnerabilityPolicy.For(24) is not null ||
+            XaiverEmergencyInvulnerabilityPolicy.ShouldTry(24,100,1,10000,true,true))
+            throw new Exception("Non-tanks must not submit emergency invulnerability.");
+        Console.WriteLine("PASS: 4 independent tank emergency invulnerability options; 15% inclusive, level and native readiness.");
+        XaiverPartyMitigationPolicyTests.Run();
         var copied = XaiverTankDefensePolicy.MigrateReprisalJobs([19u,24u,37u], [21u,42u]);
         if (!copied.SetEquals([19u,21u,37u]) ||
             XaiverTankDefensePolicy.MigrateReprisalJobs(null, null).Count != 0 ||
@@ -18,6 +41,13 @@ internal static class XaiverTankWindowPolicyTests
             XaiverTankDefensePolicy.MayUseReprisal(true,true,true,true))
             throw new Exception("Independent Reprisal migration, explicit opt-in and exact native caster safety.");
         Console.WriteLine("PASS: independent Reprisal prior opt-in migration and confirmed-caster-only gate.");
+        var migratedGroup = XaiverTankDefensePolicy.MigrateRaidwideJobs([19u, 24u, 37u], [21u, 25u]);
+        if (!migratedGroup.SetEquals([19u,21u,37u]) ||
+            XaiverTankDefensePolicy.MigrateRaidwideJobs(null, null).Count != 0 ||
+            !XaiverTankDefensePolicy.Legal(true,true,false,false,true,false) ||
+            XaiverTankDefensePolicy.Legal(false,true,false,false,true,false))
+            throw new Exception("Separate tank raidwide opt-in preserves only previously opted-in supported tanks.");
+        Console.WriteLine("PASS: separate tank group-mitigation migration retains supported prior opt-ins and existing native timeline gate.");
         if (XaiverBmrControlPolicy.RaidwideLead(null) != 5 ||
             XaiverBmrControlPolicy.SelfBusterLead(float.NaN) != 3.5f ||
             XaiverBmrControlPolicy.RaidwideLead(50) != 5 ||
@@ -134,6 +164,85 @@ internal static class XaiverTankWindowPolicyTests
         if (receipts.Allows(bmr)) throw new Exception("Stuck BMR timer must not consume again.");
         receipts.ObserveBossMod(6);
         if (!receipts.Allows(bmr)) throw new Exception("New BMR window releases receipt.");
+        CheckVerifiedDefenseCategories();
+        CheckBmrBusterReceipt();
         Console.WriteLine("PASS: four tanks, known AID recipient and geometry fail-closed, ordinary-pull pressure, resources and opt-in weave protection.");
+    }
+
+    private static void CheckVerifiedDefenseCategories()
+    {
+        // The Action sheet verifies the base-class categories of synced
+        // Sentinel/Vengeance, and the exact role category of Rampart/Reprisal.
+        (uint Job, uint Row, uint Category)[] pinned =
+        [
+            (19, 17, 38), (19, 3542, 20), (19, 25746, 20), (19, 36920, 20), (19, 3540, 20),
+            (21, 44, 44), (21, 3551, 22), (21, 25751, 22), (21, 36923, 22), (21, 7388, 22),
+            (32, 7393, 98), (32, 3636, 98), (32, 36927, 98), (32, 16471, 98),
+            (37, 16161, 149), (37, 25758, 149), (37, 16148, 149), (37, 36935, 149), (37, 16160, 149)
+        ];
+        foreach (var (job, row, category) in pinned)
+        {
+            if (XaiverTankDefensePolicy.ExpectedActionCategory(job, row) != category ||
+                XaiverTankDefensePolicy.ExpectedActionCategory(job == 19 ? 21u : 19u, row) != 0)
+                throw new Exception($"Synced native tank mitigation category mismatch {job}/{row}.");
+        }
+        // UCoB synchronizes to level 70: these exact long mitigation rows
+        // must pass the runtime category gate rather than be silently rejected.
+        var pldSync = XaiverTankDefensePolicy.Actions(19, 70, XaiverTankDefenseKind.SelfBuster)[^1];
+        var warSync = XaiverTankDefensePolicy.Actions(21, 70, XaiverTankDefenseKind.SelfBuster)[^1];
+        if (pldSync.Row != 17 || pldSync.Parent != 17 || pldSync.Level != 38 ||
+            XaiverTankDefensePolicy.ExpectedActionCategory(19, pldSync.Row) != 38 ||
+            warSync.Row != 44 || warSync.Parent != 44 || warSync.Level != 38 ||
+            XaiverTankDefensePolicy.ExpectedActionCategory(21, warSync.Row) != 44)
+            throw new Exception("Level-70 UCoB Paladin/Warrior long mitigation must retain exact synchronized native categories.");
+        foreach (var job in new uint[] { 19, 21, 32, 37 })
+        {
+            if (XaiverTankDefensePolicy.ExpectedActionCategory(job, 7531) != 113 ||
+                XaiverTankDefensePolicy.ExpectedActionCategory(job, 7535) != 113 ||
+                XaiverTankDefensePolicy.ExpectedActionCategory(job, 30) != 0)
+                throw new Exception($"Defense whitelist role rows incorrect for {job}.");
+        }
+        if (XaiverTankDefensePolicy.ExpectedActionCategory(24, 7531) != 0)
+            throw new Exception("Non-tank cannot acquire a tank role row through the category gate.");
+        Console.WriteLine("PASS: exact action-sheet categories (including synced Sentinel/Vengeance), role rows and wrong-job exclusions.");
+    }
+
+    private static void CheckBmrBusterReceipt()
+    {
+        var receipt = new XaiverTankDefenseReceipt();
+        var raw = new XaiverTankDefenseEvent(11, 584, 100, 15000);
+        var forecast = new XaiverTankDefenseEvent(0, 0, 100, 15400, true);
+        var raid = new XaiverTankDefenseEvent(0, 0, 0, 0, true);
+        receipt.ObserveBossModBuster(forecast);
+        if (!receipt.Allows(raw) || !receipt.Allows(forecast))
+            throw new Exception("New matching raw/BMR pair must permit one accepted submission.");
+        receipt.Accepted(raw);
+        if (receipt.Allows(forecast) || !receipt.Allows(raid) ||
+            receipt.Allows(raw with { CastEndsAt = 15100 }))
+            throw new Exception("Raw-first receipt must consume overlapping BMR buster, not raidwide.");
+        receipt.ObserveBossModBuster(null);
+        if (receipt.Allows(forecast))
+            throw new Exception("A transient disappearance must not erase the timed accepted receipt.");
+        var later = forecast with { CastEndsAt = 22000 };
+        receipt.ObserveBossModBuster(later);
+        if (!receipt.Allows(later)) throw new Exception("Later independently observed buster must permit mitigation.");
+        receipt.Accepted(later);
+        if (receipt.Allows(raw with { CastEndsAt = 22100 }) ||
+            !receipt.Allows(raw with { Recipient = 101, CastEndsAt = 22100 }))
+            throw new Exception("BMR-first receipt must suppress matching native self cast, not a different recipient.");
+        receipt.ObserveBossModBuster(later with { CastEndsAt = 24000 });
+        if (receipt.Allows(later with { CastEndsAt = 24000 }))
+            throw new Exception("A stuck BMR countdown must never consume consecutive skills.");
+        if (!receipt.Allows(raw with { CastEndsAt = 24000 }))
+            throw new Exception("A stuck or obsolete BMR forecast cannot suppress a distinct, confirmed native cast.");
+        receipt.Accepted(raid);
+        receipt.ObserveBossModBuster(null);
+        if (receipt.Allows(raid) || !receipt.Allows(later with { CastEndsAt = 30000 }))
+            throw new Exception("BMR raidwide receipt and self-buster reset are independent.");
+        receipt.Reset();
+        receipt.Accepted(raw);
+        receipt.ObserveBossModBuster(forecast);
+        if (receipt.Allows(forecast)) throw new Exception("BMR appearing after accepted raw cast must not consume again.");
+        Console.WriteLine("PASS: native-first and BMR-first self-buster receipts merge, survive transient gaps, and remain separate from raidwide.");
     }
 }

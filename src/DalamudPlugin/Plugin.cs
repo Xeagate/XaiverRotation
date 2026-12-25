@@ -196,6 +196,8 @@ public sealed class Plugin : IDalamudPlugin
     }
     internal static float? TankDefenseRaidwideIn(System.Numerics.Vector3 position) =>
         activeBossModPosition?.ReadProactiveRaidwide();
+    internal static float? ConfirmedLocalTankbusterIn() =>
+        activeBossModPosition?.ReadProactiveLocalTankbuster();
     internal static bool ScholarTankbusterSoon(System.Numerics.Vector3 position) =>
         activeBossModPosition?.ReadEncounterHints(position).Tankbuster is >= 0 and <= 5;
     internal static bool HasGlassAccentOverride => skillConfiguration?.AppearanceAccent is > 0 and <= 0xFFFFFF;
@@ -568,6 +570,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.MigrateBardSongDefaults();
         Configuration.MergeLegacy120Switches();
         Configuration.MigrateReprisalSettings();
+        Configuration.MigrateTankRaidwideSettings();
         skillConfiguration = Configuration;
         bossModPosition = new XaiverBossModPositionBridge(PluginInterface);
         bmrAnimationLock = new XaiverBmrAnimationLockDelegation(PluginInterface);
@@ -930,6 +933,8 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
+    private readonly XaiverEmergencyInvulnerability emergencyInvulnerability = new();
+    private bool emergencyInvulnerabilityErrorLogged;
     private bool standaloneStanceErrorLogged;
     private bool standaloneMonkPreparationErrorLogged;
 
@@ -1064,6 +1069,24 @@ public sealed class Plugin : IDalamudPlugin
         var scopedPanelOpen = actionTimeline.IsOpen;
         if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOpen))
             TimelinePlayback.Stop("練習中或時間軸面板已關閉：這場已停止減傷。");
+        // Explicit emergency opt-in owns the first legal action, independently of rotation and timeline.
+        if (!pvp && !dutyDone && !wiped && !isLocalPlayerDead && actor is { CurrentHp: > 0 } &&
+            XaiverEmergencyInvulnerabilityPolicy.Enabled(actor.ClassJob.RowId, Configuration.AutoEmergencyInvulnerabilityJobs) &&
+            XaiverEmergencyInvulnerabilityPolicy.AtThreshold(actor.CurrentHp, actor.MaxHp))
+        {
+            try
+            {
+                using var decision = XaiverLiveDiagnostics.Begin(actor.ClassJob.RowId, actor);
+                if (emergencyInvulnerability.TryUse(actor, now, Configuration)) return;
+            }
+            catch (System.Exception ex)
+            {
+                if (!emergencyInvulnerabilityErrorLogged)
+                    Log.Warning(ex, "Xaiver emergency invulnerability failed native verification.");
+                emergencyInvulnerabilityErrorLogged = true;
+                return; // Do not run another sender if submission may already have occurred.
+            }
+        }
         if (limitedJobPilot.IsArmed)
         {
             if (autoRotation.IsEnabled || TimelinePlayback.IsArmed || TimelineExecutor.Active ||

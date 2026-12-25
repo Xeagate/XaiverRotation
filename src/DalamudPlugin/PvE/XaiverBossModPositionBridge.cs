@@ -380,6 +380,7 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
     private ICallGateSubscriber<bool>? proactiveActiveModule;
     private ICallGateSubscriber<float>? proactiveTimelineRaidwide, proactiveGeneralDamage;
     private ICallGateSubscriber<int>? proactiveDamageType;
+    private ICallGateSubscriber<ulong>? proactiveDamagePlayers;
 
     internal float? ReadProactiveRaidwide()
     {
@@ -400,6 +401,34 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
             if (Read(proactiveActiveModule) != true || !Installed) return null;
             return XaiverEncounterTiming.Nearest(XaiverEncounterTiming.Damage.Raidwide,
                 timeline, typed, before, general, after)?.Seconds;
+        }
+        catch { return null; }
+
+        static T? Read<T>(ICallGateSubscriber<T>? endpoint) where T : struct
+        {
+            try { return endpoint?.HasFunction == true ? endpoint.InvokeFunc() : null; }
+            catch { return null; }
+        }
+    }
+
+    // Only the paired first prediction has both timing and the player mask in
+    // the public BMR contract. Never turn timeline/typed-only timers into a self hit.
+    internal float? ReadProactiveLocalTankbuster()
+    {
+        if (!Installed) return null;
+        try
+        {
+            proactiveActiveModule ??= plugin.GetIpcSubscriber<bool>(XaiverBossModRoute.Name(providerId, "BossMod.HasActiveModule"));
+            if (Read(proactiveActiveModule) != true) return null;
+            proactiveGeneralDamage ??= plugin.GetIpcSubscriber<float>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.NextDamageIn"));
+            proactiveDamageType ??= plugin.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.NextDamageType"));
+            proactiveDamagePlayers ??= plugin.GetIpcSubscriber<ulong>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.PredictedDamagePlayers"));
+            XaiverEncounterTiming.DamageSample Sample() =>
+                new(Read(proactiveDamageType), Read(proactiveGeneralDamage), Read(proactiveDamagePlayers), Read(tankbuster));
+            var first = Sample();
+            var second = Sample();
+            if (Read(proactiveActiveModule) != true || !Installed) return null;
+            return XaiverEncounterTiming.ConfirmLocalTankbuster(first, second);
         }
         catch { return null; }
 
@@ -1217,6 +1246,12 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
     {
         if (Current() is not { } s) return null;
         var result = s.ReadProactiveRaidwide();
+        return XaiverBossModRoute.Resolve(pi) == s.ProviderId ? result : null;
+    }
+    internal float? ReadProactiveLocalTankbuster()
+    {
+        if (Current() is not { } s) return null;
+        var result = s.ReadProactiveLocalTankbuster();
         return XaiverBossModRoute.Resolve(pi) == s.ProviderId ? result : null;
     }
     internal EncounterHints ReadEncounterHints(Vector3? position)

@@ -57,5 +57,46 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("Contains(1193u)", reprisal)
         self.assertIn('Ready(new(7535,7535,22,"Reprisal"))', reprisal)
         self.assertIn("return new(reprisal,raidEvent)", reprisal)
-        self.assertIn("if (defenseEnabled && (job != 21",source)
+        self.assertIn("if (groupEnabled && (job != 21",source)
         self.assertLess(source.index("return new(reprisal,raidEvent)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide)"))
+
+
+    def test_tank_group_mitigation_is_independent_and_old_opt_in_migrates_once(self):
+        weave = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
+        tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
+        config = (ROOT / "Configuration.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        overlay = (ROOT / "JobCombatOptionsWindow.cs").read_text()
+        self.assertIn("AutoTankRaidwideJobs { get; set; } = new();", config)
+        migration = config.split("internal void MigrateTankRaidwideSettings()", 1)[1].split("public ", 1)[0]
+        self.assertIn("if (TankRaidwideSettingsMigrated) return;", migration)
+        self.assertIn("MigrateRaidwideJobs(AutoTankDefenseJobs, AutoTankRaidwideJobs)", migration)
+        self.assertIn("TankRaidwideSettingsMigrated = true;", migration)
+        self.assertIn("Save();", migration)
+        self.assertIn("Configuration.MigrateTankRaidwideSettings();", plugin)
+        self.assertIn("AutoTankRaidwideFor(jobRow) == true", tank)
+        self.assertIn("var groupEnabled = settings?.AutoTankRaidwideFor(job) == true", weave)
+        self.assertIn("if (!defenseEnabled && !groupEnabled && !reprisalEnabled) return null;", weave)
+        self.assertIn("if (defenseEnabled && busterEvent is not null", weave)
+        self.assertIn("if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure", weave)
+        self.assertIn("if (groupEnabled && (job != 21", weave)
+        self.assertIn('Add("自動團減", DrawTankRaidwide);', overlay)
+        self.assertIn("configuration.SetAutoTankRaidwideFor(row, !enabled);", overlay)
+
+
+    def test_second_source_requires_bound_local_recipient_and_same_event_receipt(self):
+        weave = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
+        bridge = (ROOT / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        plugin = (ROOT / "Plugin.cs").read_text()
+        self.assertIn("Plugin.ObjectTable.LocalPlayer?.GameObjectId == actor.GameObjectId", weave)
+        self.assertIn("? Plugin.ConfirmedLocalTankbusterIn() : null", weave)
+        self.assertIn("receipt.ObserveBossModBuster(bmrBusterEvent)", weave)
+        self.assertIn("receipt.Allows(forecast)", weave)
+        self.assertIn("!XaiverTankDefenseReceipt.SameBuster(busterEvent.Value, forecast)", weave)
+        self.assertIn("activeBossModPosition?.ReadProactiveLocalTankbuster()", plugin)
+        paired = bridge.split("internal float? ReadProactiveLocalTankbuster()", 1)[1].split("internal XaiverBossModPositionBridge.EncounterHints",1)[0]
+        for token in ("BossMod.Hints.NextDamageIn", "BossMod.Hints.NextDamageType", "BossMod.Hints.PredictedDamagePlayers", "Read(tankbuster)", "var first = Sample()", "var second = Sample()", "ConfirmLocalTankbuster(first, second)"):
+            self.assertIn(token, paired)
+        self.assertNotIn("Timeline.NextTankbusterIn", paired)
+        self.assertIn("ExpectedActionCategory(job, action.Row)", weave)
+        self.assertIn("data.ClassJobCategory.RowId != expectedCategory", weave)

@@ -453,6 +453,16 @@ internal sealed class HealerAutoRotation : IRotation
             if (lucid.Valid) action = lucid;
         }
 
+        if (weave && !shortGcd && need.Target == 0 && !targetlessCard && action.Row != XaiverMpRecovery.LucidRow &&
+            (job != 40 || !(sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation ||
+                Plugin.JobGauges.Get<SGEGauge>().Eukrasia)) &&
+            XaiverPartyMitigationWeave.TryUse(manager, actor, weave, now, stationary))
+        {
+            weavesUsed++;
+            nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+            return;
+        }
+
         // Healing, cleansing, urgent incoming damage, card/MP utility and committed
         // Eukrasia all retain priority. The optional potion may precede only an
         // exact native-ready burst starter before its damage window begins.

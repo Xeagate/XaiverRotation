@@ -694,6 +694,14 @@ internal sealed class MeleeAutoRotation : IRotation
             if (Plugin.IsTraining) return;
         }
 
+        if (weave && !shortGcd && !reaperInShroud && !ninjaNinjutsuWindow && observedViperStage == 0 &&
+            XaiverPartyMitigationWeave.TryUse(m, actor, weave, now))
+        {
+            weavesUsed++;
+            nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+            return;
+        }
+
         // Leave emergency interruption/utility and special short cycles intact.
         // Only an ordinary legal first weave against a live nearby target can consume a medicine.
         var medicineTransformed = reaperInShroud || ninjaNinjutsuWindow ||

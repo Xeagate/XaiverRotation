@@ -81,6 +81,19 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn('EnabledCooldown("Delirium")', TANK)
         self.assertIn('actor.Level >= 62 && !holdGunbreakerDamage ? Ready("Bow Shock", Self)', TANK)
 
+    def test_emergency_invulnerability_is_per_tank_and_separate_from_normal_defense(self):
+        section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1]
+        self.assertIn('if (XaiverTankDefensePolicy.Supported(row)) { AddTankThirdRow(); AddEmergencyInvulnerabilityControl(); }', section)
+        self.assertIn('void AddEmergencyInvulnerabilityControl() => Add("自動無敵", DrawEmergencyInvulnerability);', section)
+        control = OVERLAY.split("private void DrawEmergencyInvulnerability()", 1)[1].split("private void DrawTankDefense()", 1)[0]
+        self.assertIn('configuration.AutoEmergencyInvulnerabilityJobs.Remove(row)', control)
+        self.assertIn('configuration.AutoEmergencyInvulnerabilityJobs.Add(row)', control)
+        self.assertNotIn('AutoTankDefenseJobs', control)
+        runtime = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
+        section = runtime.split('var scopedPanelOpen = actionTimeline.IsOpen;', 1)[1]
+        self.assertLess(section.index('emergencyInvulnerability.TryUse('), section.index('TimelineExecutor.TryLiveSkill('))
+        self.assertLess(section.index('emergencyInvulnerability.TryUse('), section.index('if (!autoRotation.IsEnabled)'))
+
     def test_tank_overlay_second_row_is_common_before_specific_actions(self):
         section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1]
         self.assertLess(section.index('Add("60爆發", DrawTankAlignment60)'), section.index("AddTankDefenseControls();"))

@@ -32,12 +32,20 @@ internal static class XaiverTankDefenseWeave
                 party.Add(member);
         var settings = Plugin.SavedJobOptionConfiguration;
         var defenseEnabled = settings?.AutoTankDefenseJobs?.Contains(job) == true;
+        var groupEnabled = settings?.AutoTankRaidwideFor(job) == true;
         var reprisalEnabled = settings?.AutoReprisalFor(job) == true;
-        if (!defenseEnabled && !reprisalEnabled) return null;
+        if (!defenseEnabled && !groupEnabled && !reprisalEnabled) return null;
         var raidwideLeadSeconds = XaiverBmrControlPolicy.RaidwideLead(settings?.BmrRaidwideLeadSeconds);
         var busterLeadSeconds = XaiverBmrControlPolicy.SelfBusterLead(settings?.NativeSelfBusterLeadSeconds);
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
         XaiverTankDefenseEvent? busterEvent = null, raidEvent = null;
+        // The BMR mask is only for its verified local-player slot; bind it to
+        // the currently logged-in actor, never the selected enemy or co-tank.
+        var bmrBuster = defenseEnabled && Plugin.ObjectTable.LocalPlayer?.GameObjectId == actor.GameObjectId
+            ? Plugin.ConfirmedLocalTankbusterIn() : null;
+        XaiverTankDefenseEvent? bmrBusterEvent = bmrBuster is >= .6f and <= 5
+            ? new(0, 0, actor.GameObjectId, now + (long)(bmrBuster.Value * 1000), true) : null;
+        receipt.ObserveBossModBuster(bmrBusterEvent);
         IBattleNpc? raidCaster = null;
         float earliest = float.MaxValue, raidEarliest = float.MaxValue;
         int attackers = 0;
@@ -63,7 +71,7 @@ internal static class XaiverTankDefenseWeave
             }
             // Area classification alone is not a raidwide. Require an untargeted/self-centred
             // non-ground cast with room-scale radius, or a separately observed BMR raidwide.
-            else if (remaining <= raidwideLeadSeconds && remaining < raidEarliest && Within(actor, enemy, 30) &&
+            else if ((groupEnabled || reprisalEnabled) && remaining <= raidwideLeadSeconds && remaining < raidEarliest && Within(actor, enemy, 30) &&
                 party.All(p => Within(p, enemy, cast.EffectRange)) &&
                 XaiverTankDefensePolicy.RaidwideCast(enemy.CastActionId,
                     enemy.CastTargetObjectId == 0 || enemy.CastTargetObjectId == Self ||
@@ -78,10 +86,19 @@ internal static class XaiverTankDefenseWeave
                 raidEarliest = remaining;
             }
         }
+        // Prefer a matching native cast. Only an earlier independent BMR self
+        // prediction can replace it (e.g. a tether or non-cast mechanic).
+        if (bmrBusterEvent is { } forecast && XaiverBmrControlPolicy.InWindow(bmrBuster, busterLeadSeconds) &&
+            receipt.Allows(forecast) && (busterEvent is null ||
+                !XaiverTankDefenseReceipt.SameBuster(busterEvent.Value, forecast) && bmrBuster!.Value < earliest))
+        {
+            busterEvent = forecast;
+            earliest = bmrBuster!.Value;
+        }
         if (defenseEnabled && busterEvent is not null && !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)) &&
             TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
             return new(mitigation,busterEvent);
-        var bmrRaidwide = Plugin.TankDefenseRaidwideIn(actor.Position);
+        var bmrRaidwide = groupEnabled || reprisalEnabled ? Plugin.TankDefenseRaidwideIn(actor.Position) : null;
         receipt.ObserveBossMod(bmrRaidwide);
         var bmrEvent = new XaiverTankDefenseEvent(0,0,0,0,true);
         var raidLead = raidCaster is not null ? raidEarliest : bmrRaidwide ?? 0;
@@ -97,7 +114,7 @@ internal static class XaiverTankDefenseWeave
                 Ready(new(7535,7535,22,"Reprisal")) is { } reprisal)
                 return new(reprisal,raidEvent);
             // Shake It Off consumes some personal mitigation. Don't strip it.
-            if (defenseEnabled && (job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
+            if (groupEnabled && (job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
                 TryKind(XaiverTankDefenseKind.Raidwide) is { } move)
                 return new(move, raidEvent ?? bmrEvent);
         }
@@ -116,12 +133,14 @@ internal static class XaiverTankDefenseWeave
         XaiverJobUtilityWeave.Candidate? Ready(XaiverTankDefenseAction action)
         {
             var oath = job == 19 ? Plugin.JobGauges.Get<PLDGauge>().OathGauge : 0;
-            if (!XaiverTankDefensePolicy.Resources(action, actor.Level, (int)actor.CurrentMp, oath) ||
+            var expectedCategory = XaiverTankDefensePolicy.ExpectedActionCategory(job, action.Row);
+            if (expectedCategory == 0 ||
+                !XaiverTankDefensePolicy.Resources(action, actor.Level, (int)actor.CurrentMp, oath) ||
                 !Plugin.AllowsSkill(action.Parent, action.Row) || manager->GetAdjustedActionId(action.Parent) != action.Row ||
                 !sheet.TryGetRow(action.Row, out var data) || data.IsPvP || !data.IsPlayerAction ||
-                XaiverLocalActionRows.Key(data) != action.Name ||
-                (action.Row is 7531 or 7535 ? !data.IsRoleAction : data.ClassJobCategory.RowId !=
-                    (job switch {19u => 20u,21u => 22u,32u => 98u,_ => 149u})))
+                !data.CanTargetSelf || data.CanTargetHostile || data.TargetArea ||
+                data.ClassJobLevel != action.Level || XaiverLocalActionRows.Key(data) != action.Name ||
+                data.ClassJobCategory.RowId != expectedCategory || data.IsRoleAction != (action.Row is 7531 or 7535))
                 return null;
             var link = data.UnlockLink.RowId;
             if (link != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(link)))

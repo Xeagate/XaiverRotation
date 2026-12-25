@@ -126,7 +126,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private void DrawMitigationLeadControls()
     {
         ImGui.TextUnformatted("Xaiver 自動減傷提前量");
-        ImGui.TextWrapped("只影響已逐職開啟的坦克自動減傷，不會啟用循環、BMR 移動或變更原生設定。本人死刑仍須確認敵方 AID 與受擊者。");
+        ImGui.TextWrapped("只影響已逐職開啟的坦克自動減傷，不會啟用循環、BMR 移動或變更原生設定。本人死刑須由已知敵方讀條或 BMR 同一筆受擊預測確認命中本人，單純倒數不會觸發。");
         var raid = XaiverBmrControlPolicy.RaidwideLead(configuration.BmrRaidwideLeadSeconds);
         var buster = XaiverBmrControlPolicy.SelfBusterLead(configuration.NativeSelfBusterLeadSeconds);
         ImGui.BeginDisabled(Plugin.ClientState.IsPvP || Plugin.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);

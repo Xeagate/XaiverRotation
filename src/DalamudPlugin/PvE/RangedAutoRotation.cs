@@ -112,6 +112,14 @@ internal sealed class RangedAutoRotation : IRotation
                 }
                 if (Plugin.IsTraining) return;
             }
+            if (!policy.ShortGcd && !acceptedShortDanceCycle &&
+                (job != 38 || !Plugin.JobGauges.Get<DNCGauge>().IsDancing) &&
+                XaiverPartyMitigationWeave.TryUse(m, player, true, now))
+            {
+                weavesUsed++;
+                nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;
+                return;
+            }
             if (policy.OffGcdAction is { Row: 3561 or 7408 } support)
             {
                 if (Submit(m, support, weave: true))
