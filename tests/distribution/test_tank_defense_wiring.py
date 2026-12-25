@@ -9,12 +9,38 @@ class TankDefenseWiring(unittest.TestCase):
         gate = tank.split("now >= nextDefenseAttempt",1)[1].split("if (medicineEffect is",1)[0]
         for required in ("AutoTankDefenseJobs", "Plugin.IsTraining", "Plugin.IsTeachingProbe",
                          "TimelinePlayback.IsArmed", "TimelinePlayback.IsAutoFollowEnabled",
-                         "TimelineExecutor.Active", "weave, continuationPending",
+                         "TimelineExecutor.Active", "DefenseWindow(weave, gcd, mitigationOnly && target is null), false",
                          "XaiverTankDefenseWeave.Find", "Submit(m, new(defense.Move.Row",
                          "nextDefenseAttempt = now + 5000"):
             self.assertIn(required, gate)
         self.assertIn("public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();",
                       (ROOT / "Configuration.cs").read_text())
+
+    def test_targetless_tanks_use_only_bmr_defenses_and_keep_native_gates(self):
+        driver = (ROOT / "PvE/CombatAutoRotation.cs").read_text()
+        tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
+        weave = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
+        self.assertIn("tank.Update(actor, null, mitigationOnly: true)", driver)
+        self.assertIn("!TankTargetlessEnabled(armed.Job)", driver)
+        self.assertIn("executor == tank && TankTargetlessEnabled(candidate.Job)", driver)
+        self.assertIn("if (target is null) mitigationOnly = true;", tank)
+        self.assertIn("if (mitigationOnly) return;", tank)
+        self.assertIn("if (target is null) return;", tank)
+        self.assertIn("trustedBmrOnly: target is null", tank)
+        self.assertIn("if (!trustedBmrOnly) foreach (var obj in Plugin.ObjectTable)", weave)
+        self.assertIn("raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal", weave)
+        self.assertIn("Plugin.WaitingForActionConfirmation(m, now)", tank)
+        self.assertIn("m->AnimationLock > 0", tank)
+        self.assertIn("Plugin.IsTraining || Plugin.IsTeachingProbe", tank)
+        self.assertIn("Plugin.TimelineExecutor.Active", tank)
+
+    def test_continuation_preemption_only_for_urgent_verified_local_buster(self):
+        source = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
+        self.assertIn("!continuationPending || XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(", source)
+        self.assertIn("busterEvent.Value, actor.GameObjectId, now, earliest", source)
+        self.assertLess(source.index("if (continuationPending) return null;"), source.index("var bmrRaidwide ="))
+        self.assertLess(source.index("return new(mitigation,busterEvent);"), source.index("if (continuationPending) return null;"))
+
 
     def test_native_defense_never_guesses_buster_target(self):
         source = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()

@@ -82,11 +82,11 @@ public static class XaiverTankDefensePolicy
     public static uint ExpectedActionCategory(uint job, uint action) => (job, action) switch
     {
         (19, 17) => 38,
-        (21, 44) => 44,
-        (19, 3542 or 25746 or 36920 or 3540) => 20,
+        (21, 40 or 44) => 44,
+        (19, 22 or 3542 or 25746 or 36920 or 3540) => 20,
         (21, 3551 or 25751 or 36923 or 7388) => 22,
-        (32, 7393 or 3636 or 36927 or 16471) => 98,
-        (37, 16161 or 25758 or 16148 or 36935 or 16160) => 149,
+        (32, 7393 or 3634 or 3636 or 36927 or 16471) => 98,
+        (37, 16161 or 25758 or 16148 or 36935 or 16160 or 16140) => 149,
         (_, 7531 or 7535) when Supported(job) => 113,
         _ => 0
     };
@@ -98,6 +98,17 @@ public static class XaiverTankDefensePolicy
         => enabled && confirmedCast && inRange && !protectedCaster;
     public static bool Legal(bool enabled, bool fighting, bool training, bool timeline, bool weave, bool continuation) =>
         enabled && fighting && !training && !timeline && weave && !continuation;
+    public static bool DefenseWindow(bool safeWeave, bool gcdReady, bool targetlessMitigation) =>
+        safeWeave || (targetlessMitigation && gcdReady);
+    // A committed GNB combo normally wins its weave. An already verified
+    // local tankbuster may preempt only when the remaining time matches its
+    // event and the next weaponskill would likely close the defense window.
+    public static bool UrgentSelfBusterMayPreemptContinuation(XaiverTankDefenseEvent e, ulong self,
+        long now, float remaining) => self != 0 && self != 0xE000_0000 && e.Recipient == self &&
+        (e.BossModOnly ? e.Source == 0 && e.Action == 0 : e.Source != 0 && e.Action != 0) &&
+        float.IsFinite(remaining) && remaining is >= .6f and <= 1.5f && now >= 0 &&
+        e.CastEndsAt > now && e.CastEndsAt - now is >= 599 and <= 1500 &&
+        MathF.Abs((e.CastEndsAt - now) / 1000f - remaining) <= .01f;
     public static bool CastImminent(float current, float total, float latest = 3.5f) =>
         float.IsFinite(current) && float.IsFinite(total) && current >= 0 && total > current &&
         total-current >= .6f && total-current <= latest && latest is >= .6f and <= 5f;
@@ -111,7 +122,7 @@ public static class XaiverTankDefensePolicy
     public static bool TrashPressure(int enemies, uint hp, uint maxHp) =>
         enemies >= 3 && maxHp > 0 && hp > 0 && hp <= maxHp && (ulong)hp*100 <= (ulong)maxHp*70;
     public static bool Protected(IEnumerable<uint> statuses) => statuses.Any(id => id is
-        71 or 74 or 82 or 87 or 88 or 89 or 409 or 728 or 735 or 746 or 747 or 810 or 811 or 1174 or 1178 or
+        71 or 74 or 77 or 82 or 87 or 88 or 89 or 409 or 728 or 735 or 746 or 747 or 810 or 811 or 1174 or 1178 or
         1832 or 1834 or 1836 or 1840 or 1857 or 1858 or 2674 or 2675 or 2678 or 2679 or 2680 or
         2682 or 2683 or 2684 or 3255 or 3829 or 3832 or 3835 or 3838);
     public static bool GroupProtected(IEnumerable<uint> statuses) => statuses.Any(id => id is
@@ -139,7 +150,15 @@ public static class XaiverTankDefensePolicy
         };
         if (!Supported(job)) return [];
         if (kind is XaiverTankDefenseKind.SelfBuster or XaiverTankDefenseKind.Trash)
-            return [shortSelf, new(7531,7531,8,"Rampart"), longSelf];
+            return job switch
+            {
+                19 when level >= 52 => [shortSelf, new(7531,7531,8,"Rampart"), new(22,22,52,"Bulwark"), longSelf],
+                32 when level >= 45 => [shortSelf, new(3634,3634,45,"Dark Mind"), new(7531,7531,8,"Rampart"), longSelf],
+                // Thrill is eHP, not a percentage reduction; fallback after ordinary mitigations.
+                21 when level >= 30 => [shortSelf, new(7531,7531,8,"Rampart"), longSelf, new(40,40,30,"Thrill of Battle")],
+                37 when level >= 6 => [shortSelf, new(7531,7531,8,"Rampart"), longSelf, new(16140,16140,6,"Camouflage")],
+                _ => [shortSelf, new(7531,7531,8,"Rampart"), longSelf]
+            };
         if (kind == XaiverTankDefenseKind.Raidwide)
             return job switch
             {

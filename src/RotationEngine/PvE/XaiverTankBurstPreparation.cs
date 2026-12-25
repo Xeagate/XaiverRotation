@@ -17,6 +17,29 @@ public static class XaiverTankBurstPreparation
            !nascentChaos && (charges == maxCharges && !innerRelease ||
                             berserk || innerRelease && surgingTempest);
 
+    // At 66 the sync trait advances Infuriate by 5s per Fell Cleave/Decimate.
+    // The charged recast group's remaining time is time to cap, not next charge.
+    // Only accept native charge counts; a missing/invalid timer cannot create a charge.
+    public static bool SyncedWarriorInfuriateChargeAtRisk(int level, int gauge, int charges, int maximum,
+        float total, float elapsed, float gcdSeconds, bool innerRelease, bool hasTempest)
+    {
+        if (level is < 66 or > 70 || gauge is < 0 or > 50 || maximum != 2 || charges != 1 ||
+            innerRelease || !hasTempest || !float.IsFinite(total) || !float.IsFinite(elapsed) ||
+            total <= 0 || elapsed < 0 || elapsed > total ||
+            !float.IsFinite(gcdSeconds) || gcdSeconds is < .5f or > 5f) return false;
+        return total - elapsed <= 3 * gcdSeconds + .35f;
+    }
+
+    // At level 70 a paid spender can wait until a refresh lane runs. Protect
+    // already-active free stacks, and never ask a combo to overflow the gauge.
+    public static bool PreferSyncedWarriorTempestRefresh(int level, float tempestSeconds,
+        float gcdSeconds, bool refreshRouteReady, bool freeSpender, int gauge, int nextGaugeGain)
+        => level == 70 && refreshRouteReady && !freeSpender && gauge is >= 50 and <= 100 &&
+           nextGaugeGain is >= 0 and <= 20 && gauge + nextGaugeGain <= 100 &&
+           float.IsFinite(tempestSeconds) && tempestSeconds >= 0 &&
+           float.IsFinite(gcdSeconds) && gcdSeconds is >= .5f and <= 5 &&
+           tempestSeconds <= 3 * gcdSeconds + .35f;
+
     // Bloodfest raises the cap for 30 seconds and adds one full BASE gauge without overwriting it.
     public static int NormalCartridgeCapacity(int level) => level >= 88 ? 3 : level >= 30 ? 2 : 0;
 

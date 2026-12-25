@@ -19,10 +19,18 @@ class WarriorLevel70SyncTests(unittest.TestCase):
 
     def test_native_free_spender_is_not_blocked_by_absent_tempest(self):
         self.assertIn("free = actor.Level >= 70 && Own(1177);", WAR)
-        self.assertIn("if (free || canBeginWarriorBurst || gauge >= 90)", WAR)
+        self.assertIn("if ((free || canBeginWarriorBurst || gauge >= 90) && !refreshBeforePaidSpender)", WAR)
         self.assertIn("MayActivateWarriorBurst(canEstablishTempest, tempest)", WAR)
         self.assertIn("MaySpendInfuriate(gauge, charges, max,", WAR)
         self.assertIn("XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level)", SOURCE)
+
+    def test_sync_charge_and_tempest_priority_use_real_native_data(self):
+        self.assertIn("SyncedWarriorInfuriateChargeAtRisk", WAR)
+        self.assertIn("(int)m->GetCurrentCharges(infuriate.Id)", WAR)
+        self.assertIn("GetRecastTimeElapsed(ActionType.Action, infuriate.Id)", WAR)
+        self.assertIn("PreferSyncedWarriorTempestRefresh", WAR)
+        self.assertIn("refreshCombo.IsValid", WAR)
+        self.assertIn("|| capSoon", WAR)
 
     def test_tempest_plan_only_depends_on_unlocked_combo_finishers(self):
         for skill in ("Storm's Eye", "Mythril Tempest"):

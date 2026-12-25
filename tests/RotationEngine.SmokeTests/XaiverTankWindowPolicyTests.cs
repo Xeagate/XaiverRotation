@@ -110,6 +110,18 @@ internal static class XaiverTankWindowPolicyTests
             XaiverTankDefensePolicy.Legal(true,true,false,false,false,false) ||
             XaiverTankDefensePolicy.Legal(true,true,false,false,true,true))
             throw new Exception("Tank defense must only act in opted-in native weave outside timeline/training.");
+        var urgent = new XaiverTankDefenseEvent(11,584,100,11500);
+        var bmrUrgent = new XaiverTankDefenseEvent(0,0,100,10600,true);
+        if (!XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent,100,10000,1.5f) ||
+            !XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(bmrUrgent,100,10000,.6f) ||
+            XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent,101,10000,1.5f) ||
+            XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent with { Recipient = 0 },100,10000,1.5f) ||
+            XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent with { Action = 0 },100,10000,1.5f) ||
+            XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent with { CastEndsAt = 11501 },100,10000,1.501f) ||
+            XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent with { CastEndsAt = 10599 },100,10000,.599f) ||
+            XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent,100,10000,.8f) ||
+            XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(urgent,100,10000,float.NaN))
+            throw new Exception("Only the same verified imminent self tankbuster can preempt a committed GNB weave.");
         if (!XaiverTankDefensePolicy.SelfTankbuster(584, 100,100,19) ||
             XaiverTankDefensePolicy.SelfTankbuster(584, 100,101,19) ||
             XaiverTankDefensePolicy.SelfTankbuster(584, 100,100,24) ||
@@ -136,7 +148,7 @@ internal static class XaiverTankWindowPolicyTests
         {
             var self = XaiverTankDefensePolicy.Actions(job,100,policy);
             var group = XaiverTankDefensePolicy.Actions(job,100,XaiverTankDefenseKind.Raidwide);
-            if (self[0].Row != shortRow || self[^1].Row != longRow ||
+            if (self[0].Row != shortRow || self[job is 19 or 32 ? 3 : 2].Row != longRow ||
                 self[0].ExplicitSelf != (job is 32 or 37) || group[0].Row != groupRow ||
                 self.Concat(group).Any(a => a.Row is 30 or 43 or 3638 or 16152 or 7382 or 16464 or 25754))
                 throw new Exception($"Incorrect tank defense route for {job}.");
@@ -151,6 +163,16 @@ internal static class XaiverTankWindowPolicyTests
             !XaiverTankDefensePolicy.Protected([3255u]) || !XaiverTankDefensePolicy.GroupProtected([1826u]) ||
             XaiverTankDefensePolicy.GroupProtected([71u]))
             throw new Exception("Resources, synced mitigation and existing protected statuses.");
+        var syncedDrk = XaiverTankDefensePolicy.Actions(32,70,XaiverTankDefenseKind.SelfBuster);
+        if (!syncedDrk.Select(a => a.Row).SequenceEqual(new uint[] {7393,3634,7531,3636}) ||
+            XaiverTankDefensePolicy.ExpectedActionCategory(32,3634) != 98 ||
+            XaiverTankDefensePolicy.ExpectedActionCategory(19,3634) != 0 ||
+            !XaiverTankDefensePolicy.Protected([746u]) ||
+            XaiverTankDefensePolicy.Resources(syncedDrk[1],44,10000,0) ||
+            !XaiverTankDefensePolicy.Resources(syncedDrk[1],45,0,0) ||
+            XaiverTankDefensePolicy.Actions(32,44,XaiverTankDefenseKind.SelfBuster).Any(a => a.Row == 3634) ||
+            XaiverTankDefensePolicy.Actions(32,70,XaiverTankDefenseKind.Raidwide).Any(a => a.Row == 3634))
+            throw new Exception("Dark Mind is a verified personal fallback after TBN, not party mitigation.");
         var receipts = new XaiverTankDefenseReceipt();
         var cast = new XaiverTankDefenseEvent(11,584,100,15000);
         receipts.Accepted(cast);
@@ -175,10 +197,10 @@ internal static class XaiverTankWindowPolicyTests
         // Sentinel/Vengeance, and the exact role category of Rampart/Reprisal.
         (uint Job, uint Row, uint Category)[] pinned =
         [
-            (19, 17, 38), (19, 3542, 20), (19, 25746, 20), (19, 36920, 20), (19, 3540, 20),
-            (21, 44, 44), (21, 3551, 22), (21, 25751, 22), (21, 36923, 22), (21, 7388, 22),
-            (32, 7393, 98), (32, 3636, 98), (32, 36927, 98), (32, 16471, 98),
-            (37, 16161, 149), (37, 25758, 149), (37, 16148, 149), (37, 36935, 149), (37, 16160, 149)
+            (19, 17, 38), (19, 22, 20), (19, 3542, 20), (19, 25746, 20), (19, 36920, 20), (19, 3540, 20),
+            (21, 40, 44), (21, 44, 44), (21, 3551, 22), (21, 25751, 22), (21, 36923, 22), (21, 7388, 22),
+            (32, 7393, 98), (32, 3634, 98), (32, 3636, 98), (32, 36927, 98), (32, 16471, 98),
+            (37, 16161, 149), (37, 25758, 149), (37, 16148, 149), (37, 36935, 149), (37, 16160, 149), (37, 16140, 149)
         ];
         foreach (var (job, row, category) in pinned)
         {
@@ -188,13 +210,43 @@ internal static class XaiverTankWindowPolicyTests
         }
         // UCoB synchronizes to level 70: these exact long mitigation rows
         // must pass the runtime category gate rather than be silently rejected.
-        var pldSync = XaiverTankDefensePolicy.Actions(19, 70, XaiverTankDefenseKind.SelfBuster)[^1];
-        var warSync = XaiverTankDefensePolicy.Actions(21, 70, XaiverTankDefenseKind.SelfBuster)[^1];
+        var pldDefenses = XaiverTankDefensePolicy.Actions(19, 70, XaiverTankDefenseKind.SelfBuster);
+        var pldSync = pldDefenses[^1];
+        if (!pldDefenses.Any(a => a is { Row: 22, Parent: 22, Level: 52, Name: "Bulwark" }) ||
+            XaiverTankDefensePolicy.Actions(19, 51, XaiverTankDefenseKind.SelfBuster).Any(a => a.Row == 22) ||
+            XaiverTankDefensePolicy.Actions(21, 70, XaiverTankDefenseKind.SelfBuster).Any(a => a.Row == 22) ||
+            !XaiverTankDefensePolicy.Protected([77u]))
+            throw new Exception("Synced Paladin Bulwark must be considered and not duplicated.");
+        if (!XaiverTankDefensePolicy.DefenseWindow(false, true, true) ||
+            XaiverTankDefensePolicy.DefenseWindow(false, true, false) ||
+            XaiverTankDefensePolicy.DefenseWindow(false, false, true) ||
+            !XaiverTankDefensePolicy.DefenseWindow(true, false, false))
+            throw new Exception("Only a genuinely targetless mitigation session can defend during an idle ready GCD.");
+        var warActions = XaiverTankDefensePolicy.Actions(21, 70, XaiverTankDefenseKind.SelfBuster);
+        var warSync = warActions[2];
+        if (!warActions.Select(a => a.Row).SequenceEqual(new uint[] { 3551, 7531, 44, 40 }) ||
+            warActions[3].Level != 30 || XaiverTankDefensePolicy.ExpectedActionCategory(21, 40) != 44 ||
+            !XaiverTankDefensePolicy.Protected([87u]) ||
+            XaiverTankDefensePolicy.Resources(warActions[3],29,10000,0))
+            throw new Exception("Synced WAR Thrill is a last-resort eHP skill, not an early priority.");
         if (pldSync.Row != 17 || pldSync.Parent != 17 || pldSync.Level != 38 ||
             XaiverTankDefensePolicy.ExpectedActionCategory(19, pldSync.Row) != 38 ||
             warSync.Row != 44 || warSync.Parent != 44 || warSync.Level != 38 ||
             XaiverTankDefensePolicy.ExpectedActionCategory(21, warSync.Row) != 44)
             throw new Exception("Level-70 UCoB Paladin/Warrior long mitigation must retain exact synchronized native categories.");
+        // Camouflage is a level-six personal mitigation, not a raidwide.
+        foreach (var kind in new[] { XaiverTankDefenseKind.SelfBuster, XaiverTankDefenseKind.Trash })
+        {
+            var candidates = XaiverTankDefensePolicy.Actions(37, 70, kind);
+            var camouflage = candidates[^1];
+            if (candidates.Length != 4 || camouflage.Row != 16140 || camouflage.Parent != 16140 ||
+                camouflage.Level != 6 || camouflage.Name != "Camouflage" ||
+                XaiverTankDefensePolicy.Resources(camouflage, 5, 0, 0) ||
+                !XaiverTankDefensePolicy.Resources(camouflage, 6, 0, 0) ||
+                !XaiverTankDefensePolicy.Protected([1832u]) ||
+                XaiverTankDefensePolicy.Actions(37, 70, XaiverTankDefenseKind.Raidwide).Any(a => a.Row == 16140))
+                throw new Exception("Gunbreaker's Camouflage must be a native-verified personal fallback at its exact unlock, never a raidwide.");
+        }
         foreach (var job in new uint[] { 19, 21, 32, 37 })
         {
             if (XaiverTankDefensePolicy.ExpectedActionCategory(job, 7531) != 113 ||

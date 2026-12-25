@@ -10,6 +10,11 @@ public static class XaiverDarkKnightPolicy
         free || blood >= 50 && (inBurst || shadowCooldown is not (>= 0 and <= 12) ||
             blood + Math.Clamp(nextBloodGain, 0, 30) > 100);
 
+    // Sync 68–79: Delirium provides three free spenders and three +10 Blood Weapon
+    // hits. A real paid spender can create room before Delirium grants its free stacks.
+    public static bool DelaySyncedDeliriumForBloodRoom(int level, int blood, bool legalPaidSpender) =>
+        level is >= 68 and < 80 && blood is > 70 and <= 100 && legalPaidSpender;
+
     public static bool ReserveEnabled(bool manualReserve, bool autoTankDefense) => manualReserve || autoTankDefense;
 
     public static int MitigationReserve(int level, bool? defensiveQuestUnlocked = null,

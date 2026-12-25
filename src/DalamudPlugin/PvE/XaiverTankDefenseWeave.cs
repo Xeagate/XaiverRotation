@@ -18,7 +18,7 @@ internal static class XaiverTankDefenseWeave
 {
     private const ulong Self = 0xE000_0000;
     internal readonly record struct Defense(XaiverJobUtilityWeave.Candidate Move, XaiverTankDefenseEvent? Event);
-    internal static unsafe Defense? Find(ActionManager* manager, IPlayerCharacter actor, long now, XaiverTankDefenseReceipt receipt)
+    internal static unsafe Defense? Find(ActionManager* manager, IPlayerCharacter actor, long now, XaiverTankDefenseReceipt receipt, bool trustedBmrOnly = false, bool continuationPending = false)
     {
         var job = actor.ClassJob.RowId;
         if (!XaiverTankDefensePolicy.Supported(job) || actor.IsCasting || Plugin.ClientState.IsPvP ||
@@ -49,7 +49,9 @@ internal static class XaiverTankDefenseWeave
         IBattleNpc? raidCaster = null;
         float earliest = float.MaxValue, raidEarliest = float.MaxValue;
         int attackers = 0;
-        foreach (var obj in Plugin.ObjectTable)
+        // Without an offensive target only trusted BMR forecasts may authorize defense.
+        // No native caster is guessed and Reprisal cannot use a BMR-only hint.
+        if (!trustedBmrOnly) foreach (var obj in Plugin.ObjectTable)
         {
             if (obj is not IBattleNpc enemy || !XaiverPveTarget.IsAttackable(enemy) ||
                 (enemy.StatusFlags & StatusFlags.InCombat) == 0)
@@ -95,9 +97,14 @@ internal static class XaiverTankDefenseWeave
             busterEvent = forecast;
             earliest = bmrBuster!.Value;
         }
-        if (defenseEnabled && busterEvent is not null && !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)) &&
+        if (defenseEnabled && busterEvent is not null &&
+            (!continuationPending || XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(
+                busterEvent.Value, actor.GameObjectId, now, earliest)) &&
+            !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)) &&
             TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
             return new(mitigation,busterEvent);
+        // Keep ordinary and uncertain defense out of the committed follow-up weave.
+        if (continuationPending) return null;
         var bmrRaidwide = groupEnabled || reprisalEnabled ? Plugin.TankDefenseRaidwideIn(actor.Position) : null;
         receipt.ObserveBossMod(bmrRaidwide);
         var bmrEvent = new XaiverTankDefenseEvent(0,0,0,0,true);

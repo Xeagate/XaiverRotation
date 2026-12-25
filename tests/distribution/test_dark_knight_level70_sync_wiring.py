@@ -29,3 +29,11 @@ class DarkKnightLevel70Sync(unittest.TestCase):
         self.assertIn('MitigationReserve(actor.Level, defensiveQuest,', self.drk)
         self.assertIn('reserveOptions?.DarkKnightReserveMp ?? true', self.drk)
         self.assertIn('reserveOptions?.AutoTankDefenseJobs?.Contains(jobRow) == true', self.drk)
+
+    def test_delirium_headroom_uses_actual_next_spender(self):
+        self.assertIn('if (weave && delirium.IsValid && actor.Level is >= 68 and < 80 && gauge > 70)', self.drk)
+        self.assertIn('!rejectedActions.IsBlocked(action.Id, on, now)', self.drk)
+        self.assertIn('XaiverOffensiveAoeGuard.CandidateAllowed(action.Id)', self.drk)
+        self.assertIn('m->GetActionStatus(ActionType.Action, action.Id, on, false) == 0', self.drk)
+        self.assertIn('CanPayBlood("Bloodspiller", singleTarget) || area && CanPayBlood("Quietus", Self)', self.drk)
+        self.assertIn('delirium = default;', self.drk)

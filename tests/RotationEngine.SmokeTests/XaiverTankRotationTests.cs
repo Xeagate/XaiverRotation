@@ -104,6 +104,26 @@ internal static class XaiverTankRotationTests
             XaiverTankBurstPreparation.MaySpendInfuriate(50, 2, 2, true, false, false, true) ||
             XaiverTankBurstPreparation.MaySpendInfuriate(20, 1, 2, false, false, false, true))
             throw new Exception("Infuriate burst charge or gauge guard regressed.");
+        if (!XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(70, 50, 1, 2, 120, 113, 2.5f, false, true) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(70, 51, 1, 2, 120, 113, 2.5f, false, true) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(70, 20, 0, 2, 120, 113, 2.5f, false, true) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(70, 20, 1, 2, 120, 110, 2.5f, false, true) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(70, 20, 1, 2, 120, float.NaN, 2.5f, false, true) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(70, 20, 1, 2, 120, 113, 2.5f, true, true) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(70, 20, 1, 2, 120, 113, 2.5f, false, false) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(65, 20, 1, 2, 120, 113, 2.5f, false, true) ||
+            XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(72, 20, 1, 2, 120, 113, 2.5f, false, true))
+            throw new Exception("Synced WAR charge protection must predict real cap without overflowing gauge or using later-level procs.");
+        if (!XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, 3, 2.5f, true, false, 50, 10) ||
+            !XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, 0, 2.5f, true, false, 90, 10) ||
+            !XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, 0, 2.5f, true, false, 100, 0) ||
+            XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, 3, 2.5f, true, true, 50, 10) ||
+            XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, 3, 2.5f, true, false, 100, 10) ||
+            XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, 3, 2.5f, false, false, 50, 10) ||
+            XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, 8, 2.5f, true, false, 50, 10) ||
+            XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(70, float.NaN, 2.5f, true, false, 50, 10) ||
+            XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(71, 3, 2.5f, true, false, 50, 10))
+            throw new Exception("Level-70 WAR should refresh Tempest before a paid spender but preserve free stacks and avoid gauge overcap.");
         if (XaiverTankBurstPreparation.NormalCartridgeCapacity(29) != 0 ||
             XaiverTankBurstPreparation.LiveCartridgeCapacity(76, 2, true) != 4 ||
             XaiverTankBurstPreparation.LiveCartridgeCapacity(88, 3, true) != 6 ||
@@ -254,6 +274,13 @@ internal static class XaiverTankRotationTests
             !XaiverDarkKnightPolicy.MaySpendBlood(90, false, false, 4, 20) ||
             !XaiverDarkKnightPolicy.MaySpendBlood(50, false, true, 4, 0))
             throw new Exception("Free Delirium starts at zero Blood, while paid spend is reserved only when safe.");
+        if (XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(70, 70, true) ||
+            !XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(70, 80, true) ||
+            !XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(70, 100, true) ||
+            XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(70, 100, false) ||
+            XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(67, 100, true) ||
+            XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(80, 100, true))
+            throw new Exception("Synced Delirium should only defer for one legal paid spender to protect three Blood Weapon gains.");
         if (XaiverDarkKnightPolicy.MitigationReserve(69) != 0 || XaiverDarkKnightPolicy.MitigationReserve(70) != 3000 ||
             !XaiverDarkKnightPolicy.MaySpendMp(3000, 0, false, false, 0, 5, 0) ||
             XaiverDarkKnightPolicy.MaySpendMp(3000, 3000, false, true, 0, 5, 0) ||

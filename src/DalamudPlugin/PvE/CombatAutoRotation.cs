@@ -64,7 +64,7 @@ internal sealed class CombatAutoRotation
             automatic => Start(areaMode, automatic), () => Stop());
     }
 
-    public bool IsRunning => session.IsValid || supportSession;
+    public bool IsRunning => session.IsValid || supportSession || (activeRotation == tank && session.Actor != 0);
     public bool AreaMode => area;
     internal bool? PendingAreaMode => pendingAreaMode;
     internal XaiverMachinistOpener MachinistOpenerStep => machinist.OpenerStep;
@@ -232,6 +232,11 @@ internal sealed class CombatAutoRotation
         Plugin.ClearActionHints();
     }
 
+    private static bool TankTargetlessEnabled(uint job) =>
+        XaiverTankDefensePolicy.Supported(job) && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+        (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(job) == true ||
+         Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(job) == true);
+
     private bool ActivateSession(XaiverAutoRun candidate, IBattleNpc? current)
     {
         var executor = PickRotation(candidate.Job);
@@ -241,8 +246,9 @@ internal sealed class CombatAutoRotation
             XaiverLiveDiagnostics.Record(candidate.Job, XaiverDecisionStage.Activation, XaiverDecisionReason.SkillData, status);
             return false;
         }
-        // Target-less sessions exist only for healer triage, and never run an attack executor.
-        if (current is null ? !executor.AllowsTargetless || candidate.Target != 0 || candidate.Actor == 0 || candidate.Territory == 0
+        // A targetless tank session can only use explicitly enabled, BMR-confirmed defenses.
+        // Healers retain their existing targetless triage; neither runs offense without a target.
+        if (current is null ? (!executor.AllowsTargetless && !(executor == tank && TankTargetlessEnabled(candidate.Job))) || candidate.Target != 0 || candidate.Actor == 0 || candidate.Territory == 0
             : !candidate.IsValid || candidate.Target != current.GameObjectId)
         {
             status = "目前戰鬥角色或目標資料不完整。";
@@ -758,7 +764,7 @@ internal sealed class CombatAutoRotation
             if (now < nextInitialTargetCheck) return;
             nextInitialTargetCheck = now + 250;
             var first = selected ?? SelectedDistantMonkTarget(actor) ?? mitigationAnchor;
-            if (first == null && PickRotation(armed.Job)?.AllowsTargetless != true)
+            if (first == null && PickRotation(armed.Job)?.AllowsTargetless != true && !TankTargetlessEnabled(armed.Job))
             {
                 waitingForTarget = true;
                 XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.TargetUnavailable);
@@ -786,6 +792,8 @@ internal sealed class CombatAutoRotation
                 melee.Update(actor, distantMonkTarget); // No retarget if the only activity is charging Chakra.
             else if (mitigationAnchor is not null && activeRotation == tank)
                 tank.Update(actor, mitigationAnchor, mitigationOnly: true);
+            else if (activeRotation == tank && TankTargetlessEnabled(armed.Job))
+                tank.Update(actor, null, mitigationOnly: true);
             else if (supportSession) activeRotation?.Update(actor, null);
             else if (session.Job == 42 && activeRotation == caster &&
                 Plugin.PictomancerQuickOptions.Has(XaiverPictomancerQuickOption.PaintDuringDowntime) &&

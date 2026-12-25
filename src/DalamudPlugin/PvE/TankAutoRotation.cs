@@ -132,8 +132,9 @@ internal sealed class TankAutoRotation : IRotation
 
     public void Stop(string reason) { defenseReceipt.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
 
-    public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool mitigationOnly = false)
+    public unsafe void Update(IPlayerCharacter actor, IBattleNpc? target, bool mitigationOnly = false)
     {
+        if (target is null) mitigationOnly = true;
         // Use the same scoped footprint rule for candidates and native submission. Timeline is not in this scope.
         using var paladinAoe = job == XaiverTankJob.Paladin
             ? XaiverOffensiveAoeGuard.Begin(actor, target, paladinRotation: true)
@@ -184,13 +185,13 @@ internal sealed class TankAutoRotation : IRotation
             return;
         }
         // A manually selected anchor must be close for self-centred attacks.
-        var separation = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z));
-        var toHitbox = Math.Max(0, separation - Math.Max(0, target.HitboxRadius));
+        var separation = target is null ? float.PositiveInfinity : Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z));
+        var toHitbox = target is null ? float.PositiveInfinity : Math.Max(0, separation - Math.Max(0, target.HitboxRadius));
         var near = XaiverMeleeUptime.TankNear(toHitbox, area);
         var beyondApproachBuffer = XaiverMeleeUptime.BeyondApproachBuffer(toHitbox);
         var paladinRanged = job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25;
         var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
-        var canUseShortRangedAnchor = beyondApproachBuffer && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
+        var canUseShortRangedAnchor = target is not null && beyondApproachBuffer && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
             XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0);
         // Keep utility/defensive processing alive inside the approach band, even when no attack can land.
         var withinApproachBuffer = float.IsFinite(toHitbox) && !beyondApproachBuffer;
@@ -212,7 +213,7 @@ internal sealed class TankAutoRotation : IRotation
         if (!gcd && !weave)
             return;
 
-        if (!mitigationOnly && weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
+        if (!mitigationOnly && target is not null && weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
             if (Submit(m, new(utility.Row, utility.Target, utility.Name), weave: true))
             {
@@ -222,8 +223,8 @@ internal sealed class TankAutoRotation : IRotation
             if (Plugin.IsTraining) return;
         }
 
-        var singleTarget = target.GameObjectId;
-        // Continuation and a committed Gunbreaker combo retain their legal weave.
+        var singleTarget = target?.GameObjectId ?? 0;
+        // Continuation and a committed Gunbreaker combo retain their legal weave, except an urgent verified self-buster.
         // Utility/mitigation already had first priority; no use during teaching or out of combat.
         var continuationPending = job == XaiverTankJob.Gunbreaker &&
             (Plugin.JobGauges.Get<GNBGauge>().AmmoComboStep != 0 || actor.StatusList.Any(status =>
@@ -236,7 +237,8 @@ internal sealed class TankAutoRotation : IRotation
                  Plugin.SavedJobOptionConfiguration?.AutoReprisalFor(jobRow) == true),
                 Plugin.Condition[ConditionFlag.InCombat], Plugin.IsTraining || Plugin.IsTeachingProbe,
                 Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active,
-                weave, continuationPending) && XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt) is { } defense &&
+                XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly && target is null), false) &&
+            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null, continuationPending: continuationPending) is { } defense &&
             Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true))
         {
             // Await the native buff/debuff, never stack a second mitigation during the same short cast.
@@ -253,6 +255,7 @@ internal sealed class TankAutoRotation : IRotation
             return;
         }
         if (mitigationOnly) return;
+        if (target is null) return;
         if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true))
         {
             weavesUsed++;
@@ -495,8 +498,17 @@ internal sealed class TankAutoRotation : IRotation
                         tempest <= 12 && eyeAvailable, single.IsValid))
                     single = Ready("Storm's Path", singleTarget);
                 group = Prior("Overpower") && mythrilAvailable ? Ready("Mythril Tempest", Self) : Ready("Overpower", Self);
+                var warriorGcdSeconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
+                var refreshCombo = area ? group : single;
+                // Lv70 Mythril Tempest grants Tempest but no gauge until its Lv74 trait.
+                var refreshRouteReady = refreshCombo.IsValid && (area
+                    ? groupTempestRoute : singleTempestRoute) &&
+                    refreshCombo.Name is "Heavy Swing" or "Maim" or "Storm's Eye" or "Overpower" or "Mythril Tempest";
+                var refreshGaugeGain = refreshCombo.Name is "Maim" or "Storm's Eye" ? 10 : 0;
+                var refreshBeforePaidSpender = gcd && XaiverTankBurstPreparation.PreferSyncedWarriorTempestRefresh(
+                    actor.Level, tempest, warriorGcdSeconds, refreshRouteReady, free, gauge, refreshGaugeGain);
                 // Do not strand three observed Inner Release stacks when Tempest expired or wasn't applied.
-                if (free || canBeginWarriorBurst || gauge >= 90)
+                if ((free || canBeginWarriorBurst || gauge >= 90) && !refreshBeforePaidSpender)
                 {
                     string[] singleRanks = actor.Level >= 80 ? ["Fell Cleave", "Inner Chaos"] :
                         actor.Level >= 54 ? ["Fell Cleave"] : [];
@@ -512,8 +524,13 @@ internal sealed class TankAutoRotation : IRotation
                 {
                     var max = ActionManager.GetMaxCharges(infuriate.Id, actor.Level);
                     var charges = ReadyChargeCount(m, infuriate);
-                    if (XaiverTankBurstPreparation.MaySpendInfuriate(gauge, charges, max,
-                        actor.Level >= 72 && Own(1897), free, Own(86), tempest > 0) && TryOffGcd(m, infuriate)) return;
+                    var capSoon = XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(
+                        actor.Level, gauge, (int)m->GetCurrentCharges(infuriate.Id), max,
+                        m->GetRecastTime(ActionType.Action, infuriate.Id),
+                        m->GetRecastTimeElapsed(ActionType.Action, infuriate.Id), warriorGcdSeconds, free, tempest > 0);
+                    if ((XaiverTankBurstPreparation.MaySpendInfuriate(gauge, charges, max,
+                        actor.Level >= 72 && Own(1897), free, Own(86), tempest > 0) || capSoon) &&
+                        TryOffGcd(m, infuriate)) return;
                 }
                 // Primal Rend is a movement action and remains manual. Only accept its verified non-movement follow-up.
                 if (gcd && Own(WarriorRuinationReadyStatus) && actor.Level >= 100 &&
@@ -643,6 +660,22 @@ internal sealed class TankAutoRotation : IRotation
                 var salt = near && !saltReady ? Ready("Salted Earth", Self) : default;
                 var delirium = near && !bloodWeapon && !lowDelirium && !enhancedDelirium
                     ? RankedReady("Blood Weapon", "Delirium", 68, Self) : default;
+                if (weave && delirium.IsValid && actor.Level is >= 68 and < 80 && gauge > 70)
+                {
+                    // The shared GCD clock is still running. Verify a real next paid spender
+                    // with recast excluded; never delay for a disabled, rejected or out-of-range row.
+                    bool CanPayBlood(string name, ulong on)
+                    {
+                        var action = Resolve(m, name, []);
+                        return action.IsValid && XaiverNativeHostileRange.Allows(action.Id, on) &&
+                            !rejectedActions.IsBlocked(action.Id, on, now) &&
+                            XaiverOffensiveAoeGuard.CandidateAllowed(action.Id) &&
+                            m->GetActionStatus(ActionType.Action, action.Id, on, false) == 0;
+                    }
+                    if (XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(actor.Level, gauge,
+                        CanPayBlood("Bloodspiller", singleTarget) || area && CanPayBlood("Quietus", Self)))
+                        delirium = default;
+                }
                 var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
                 if (weave && TryPrepareTankBurst(livingShadow)) return;
                 // Start the shared 60s Carve/Drain recast earlier, rather than
