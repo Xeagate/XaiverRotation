@@ -6,8 +6,8 @@
     <RootNamespace>Xaiver.Dalamud</RootNamespace>
     <Author>Xaiver</Author>
     <Name>Xaiver Rotation</Name>
-    <Punchline>Dalamud API 15 的繁體中文戰鬥控制與職業實驗室。</Punchline>
-    <Description>提供 21 個戰鬥職業的 PvE 自動循環預覽、繁中戰鬥控制、職業循環求解器與 PvP 職業參考。</Description>
+    <Punchline>繁體中文職業循環、戰鬥控制與時間軸</Punchline>
+    <Description>支援 21 個一般戰鬥職業的 PvE 技能循環、職業專屬設定、戰鬥懸浮窗、自動減傷及時間軸；提供離線循環演練與 PvP 職業參考。</Description>
     <RepoUrl>https://github.com/Xeagate/XaiverRotation</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/$(Version).0/icon.png</IconUrl>
     <Tags>rotation;timeline;offline;preview</Tags>

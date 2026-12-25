@@ -1,8 +1,22 @@
-# XaiverRotation
+# Xaiver Rotation
 
-XaiverRotation is a standalone Final Fantasy XIV plugin for **Dalamud API 15**. It covers **all 21 standard combat jobs** with built-in PvE rotation logic, per-job presets, and individual action toggles. The in-game interface remains in Traditional Chinese. The rotation engine does not run in PvP. The Job Rotation Solver groups offline PvE and PvP practice with the read-only PvP job reference. The PvE and PvP rulesets remain separate. Neither runs actions in the game. Limited jobs are not supported.
+**繁體中文職業循環、戰鬥控制與時間軸**
 
-**Verification status:** The release record and CI show what was built and tested for each version. Rotation behavior, encounter transitions, and appearance still require in-game verification on the Global client.
+Xaiver Rotation 是適用於 Final Fantasy XIV 的獨立 Dalamud API 15 插件，提供 21 個一般戰鬥職業的 PvE 技能循環與職業專屬設定，並整合戰技懸浮窗、自動減傷、時間軸規劃與離線循環演練。
+
+## 主要功能
+
+- **職業循環**：各職業的技能優先順序、資源、能力技及爆發安排；個別技能與功能可開關。
+- **戰鬥控制**：手動或自動目標模式、戰技懸浮窗、熱鍵與技能提示。
+- **防禦支援**：獨立的坦克自動無敵、各職業自動團減及死刑預判；支援與 Xaiver B.M.R 的預測資料協作。
+- **時間軸**：起手與副本時間軸規劃、編輯、提示及戰鬥紀錄。
+- **練習工具**：離線 PvE 循環演練、PvP 情境演練與唯讀職業參考。不在 PvP 自動執行技能；不支援特殊職業。
+
+**驗收狀態：** 各版本的編譯、離線測試與分發驗證以正式發布紀錄為準。國際服實機與各副本的驗收仍持續進行。
+
+## English documentation
+
+Xaiver Rotation is a standalone Final Fantasy XIV plugin for Dalamud API 15 with PvE combat rotations, per-job controls, defensive options, timeline planning and offline practice for all 21 standard combat jobs. PvP tools are offline or read-only. In-game verification is ongoing.
 
 ## Supported jobs
 

@@ -204,7 +204,7 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
     testing_fields = {"TestingAssemblyVersion", "TestingDalamudApiLevel", "DownloadLinkTesting"}
     index = [{
         **{key: value for key, value in manifest.items() if key not in testing_fields},
-        "Description": manifest["Description"] + " 預覽版：國際服遊戲內驗收尚未完成。",
+        "Description": manifest["Description"] + " 國際服實機驗收持續進行中。",
         "IsHide": False, "IsTestingExclusive": False,
         "DownloadLinkInstall": url, "DownloadLinkUpdate": url,
         "LastUpdate": int(time.time()),
