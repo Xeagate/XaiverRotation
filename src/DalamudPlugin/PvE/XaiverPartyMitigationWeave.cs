@@ -164,7 +164,8 @@ internal static class XaiverPartyMitigationWeave
             if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z) ||
                 manager->IsRecastTimerActive(ActionType.Action,action.Row) ||
                 manager->GetActionStatus(ActionType.Action,action.Row,target) != 0 ||
-                Plugin.TrainingBlocksSubmission(action.Row,action.Name,target)) continue;
+                Plugin.TrainingBlocksSubmission(action.Row,action.Name,target,
+                    verifiedHostileMitigation: hostile && caster is not null && !selected.BmrOnly)) continue;
             var groundPoint = pos;
             if (!XaiverLiveDiagnostics.SubmissionResult(ground
                 ? manager->UseActionLocation(ActionType.Action,action.Row,Self,&groundPoint)

@@ -371,7 +371,7 @@ public sealed class Plugin : IDalamudPlugin
 
     // In training every native submission boundary exits before the native call.
     // A suggestion never advances an accepted-action counter or updates the sent trace.
-    internal static unsafe bool TrainingBlocksSubmission(uint row, string label, ulong target)
+    internal static unsafe bool TrainingBlocksSubmission(uint row, string label, ulong target, bool verifiedHostileMitigation = false)
     {
         if (!XaiverOffensiveAoeGuard.SubmissionAllowed(row, target))
         {
@@ -393,7 +393,7 @@ public sealed class Plugin : IDalamudPlugin
             return true;
         }
         if (!IsTraining && OwnNativeStatusBlocksSubmission(effective)) return true;
-        if (!IsTraining && VerifiedEncounterStatusBlocksSubmission(effective, target)) return true;
+        if (!IsTraining && VerifiedEncounterStatusBlocksSubmission(effective, target, verifiedHostileMitigation)) return true;
         if (!IsTraining && BmrMechanicBlocksSubmission(effective, target)) return true;
         if (skillConfiguration?.TeachingHotbarEnabled == true)
             TeachingSuggestion.Observe(row, label, now);
@@ -403,7 +403,7 @@ public sealed class Plugin : IDalamudPlugin
         XaiverLiveDiagnostics.Training(row);
         return true;
     }
-    private static unsafe bool VerifiedEncounterStatusBlocksSubmission(uint effective, ulong target)
+    private static unsafe bool VerifiedEncounterStatusBlocksSubmission(uint effective, ulong target, bool verifiedHostileMitigation)
     {
         if (effective == 0 || XaiverNativeSubmissionStatus.IsSpecialFallback(effective) ||
             !ClientState.IsLoggedIn || ClientState.IsPvP || Transitioning || ViewingCutscene ||
@@ -414,7 +414,8 @@ public sealed class Plugin : IDalamudPlugin
             action.ActionCategory.RowId is not (2 or 3 or 4)) return false;
         if (action.CanTargetHostile &&
             ObjectTable.SearchById(target) is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc enemy &&
-            XaiverPveTarget.HasConfirmedInvulnerability(enemy))
+            XaiverVerifiedStatusGate.TargetImmunityBlocksSubmission(effective, actor.ClassJob.RowId, actor.Level,
+                action.ActionCategory.RowId, XaiverPveTarget.HasConfirmedInvulnerability(enemy), verifiedHostileMitigation))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective, detail: "敵方已確認無敵狀態");
             return true;

@@ -23,6 +23,21 @@ public static class XaiverVerifiedStatusGate
         hostileNpc && verifiedRow && InvulnerabilityId(id) && float.IsFinite(remaining) &&
         (remaining > 0 || permanent);
 
+    // Explicit, verified mitigation only. Do not infer damage-free intent from a
+    // hostile-target flag, the skill label, or an arbitrary caller-provided ID.
+    // The party mitigation caller has already matched an actual raidwide caster,
+    // exact native row, legal weave, unlock, cooldown and range; all other callers
+    // keep the normal damage veto even for these three rows.
+    public static bool TargetImmunityBlocksSubmission(uint row, uint job, uint level, uint category,
+        bool confirmedImmunity, bool verifiedHostileMitigation)
+    {
+        if (!confirmedImmunity) return false;
+        if (!verifiedHostileMitigation || category != 4) return true;
+        return !XaiverPartyMitigationPolicy.Actions(job).Any(action =>
+            action.Row == row && action.Target == XaiverPartyMitigationTarget.Hostile && level >= action.Level &&
+            action.Row is 7549 or 7560 or 2887);
+    }
+
     public static bool StopBlocks(uint id, float remaining, bool verifiedRow, bool permanent,
         bool localActor, bool inDuty, uint category, int castMilliseconds)
     {
