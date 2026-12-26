@@ -190,10 +190,17 @@ internal sealed class RangedLivePreview
             XaiverBardChargePolicy.ShouldSpendBeforeCap(charges, maxCharges,
                 ReadSharedChargeTimeUntilFull(manager, chargedRow));
         var ready = new HashSet<XaiverBardAction>(labels.Keys);
+        // Native cooldown reads matter only for the default catch-up from an
+        // active Paeon. Manual song overrides never consult this forecast.
+        var sampleCatchup = automatic && gauge.Song.ToString() == "ArmysPaeon" && level >= 52 &&
+            options.Has(XaiverBardQuickOption.AlignMinuet) && Plugin.TimelinePlayback.SongOverride is null &&
+            Plugin.BardSongOrder == 0 && Plugin.BardSongDurations.Normalize() == XaiverBardSongDurations.Default;
         var nextSong = automatic
             ? XaiverRangedAutoPolicy.SongTransition(gauge.Song.ToString(), gauge.LastSong.ToString(), seconds, ready,
                 Plugin.BardSongDurations, allowDefaultCatchup: options.Has(XaiverBardQuickOption.AlignMinuet) &&
                     Plugin.TimelinePlayback.SongOverride is null, orderIndex: Plugin.BardSongOrder,
+                paeonRecastRemaining: sampleCatchup ? ReadVerifiedSongRecast(manager, actions, "Army's Paeon", 116) : null,
+                balladRecastRemaining: sampleCatchup ? ReadVerifiedSongRecast(manager, actions, "Mage's Ballad", 114) : null,
                 effectiveLevel: level)
             : XaiverBardAction.None;
         // HP is an explicit preview heuristic, not an estimate of encounter lifetime.
@@ -736,6 +743,21 @@ internal sealed class RangedLivePreview
             detail->Elapsed > detail->Total)
             return null;
         return detail->Total - detail->Elapsed;
+    }
+
+    private static unsafe double? ReadVerifiedSongRecast(ActionManager* manager, Dictionary<string, uint> actions,
+        string name, uint expectedRow)
+    {
+        if (!actions.TryGetValue(name, out var row) || row != expectedRow || !Plugin.AllowsSkill(row) ||
+            manager->GetAdjustedActionId(row) != row)
+            return null;
+        if (!manager->IsRecastTimerActive(ActionType.Action, row))
+            return manager->GetActionStatus(ActionType.Action, row, NoExplicitTarget) == 0 ? 0 : null;
+        var total = manager->GetRecastTime(ActionType.Action, row);
+        var elapsed = manager->GetRecastTimeElapsed(ActionType.Action, row);
+        return float.IsFinite(total) && total is >= 119.5f and <= 120.5f &&
+            float.IsFinite(elapsed) && elapsed >= 0 && elapsed < total && total - elapsed <= 120
+            ? total - elapsed : null;
     }
 
     private static unsafe bool CoolingReadyWithin(ActionManager* manager, Dictionary<string, uint> actions,

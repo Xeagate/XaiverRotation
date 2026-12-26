@@ -76,7 +76,8 @@ public static class XaiverRangedAutoPolicy
     // the current song when a cooldown, skill setting, or level sync rules out that transition.
     public static XaiverBardAction SongTransition(string currentSong, string lastSong, double remaining,
         IReadOnlySet<XaiverBardAction> ready, XaiverBardSongDurations? planned = null, bool allowDefaultCatchup = false,
-        int orderIndex = 0, uint effectiveLevel = 100)
+        int orderIndex = 0, uint effectiveLevel = 100,
+        double? paeonRecastRemaining = null, double? balladRecastRemaining = null)
     {
         if (!double.IsFinite(remaining) || remaining is < 0 or > XaiverBardSongDurations.MaxSeconds)
             return XaiverBardAction.None;
@@ -86,8 +87,10 @@ public static class XaiverRangedAutoPolicy
         // The native 120s Minuet recast is the anchor. Allow Paeon to absorb up to
         // eight seconds of late weaves on the first two songs, but only in the default
         // plan and only once Minuet actually enters the ready set below.
-        var paeonCutoff = allowDefaultCatchup && NormalizeSongOrder(orderIndex) == 0 && duration == XaiverBardSongDurations.Default
-            ? duration.ArmysPaeon - 8 : duration.ArmysPaeon;
+        var canCatchUp = allowDefaultCatchup && effectiveLevel >= 52 && NormalizeSongOrder(orderIndex) == 0 &&
+            duration == XaiverBardSongDurations.Default &&
+            CanCoverNextPaeon(paeonRecastRemaining, balladRecastRemaining, duration);
+        var paeonCutoff = canCatchUp ? duration.ArmysPaeon - 8 : duration.ArmysPaeon;
         var cutoff = currentSong switch
         {
             "WanderersMinuet" => duration.WanderersMinuet,
@@ -109,6 +112,21 @@ public static class XaiverRangedAutoPolicy
         var fallback = order[(current + 2) % order.Length];
         return fallback != order[current] && IsSongLearned(fallback, effectiveLevel) && ready.Contains(fallback)
             ? fallback : XaiverBardAction.None;
+    }
+
+    // Early Paeon cuts must not create a later silent period. Ballad may need to
+    // wait for its own recast after the planned Minuet cut, but never beyond 45s.
+    // The next Ballad can cover at most its real 45s lifetime. Missing/invalid
+    // native samples do not authorize an early cut; the normal 34s plan remains.
+    public static bool CanCoverNextPaeon(double? paeon, double? ballad, XaiverBardSongDurations plan)
+    {
+        if (paeon is not double p || ballad is not double b ||
+            !double.IsFinite(p) || !double.IsFinite(b) || p <= 0 || p > 120 || b < 0 || b > 120)
+            return false;
+        var nextBallad = Math.Max(plan.WanderersMinuet, b);
+        const double weaveMargin = 0.5;
+        return nextBallad <= XaiverBardSongDurations.MaxSeconds - weaveMargin &&
+            p <= nextBallad + XaiverBardSongDurations.MaxSeconds - weaveMargin;
     }
 
     public static bool IsSongLearned(XaiverBardAction song, uint effectiveLevel) => song switch

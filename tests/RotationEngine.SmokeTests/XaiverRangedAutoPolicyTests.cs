@@ -116,7 +116,8 @@ internal static class XaiverRangedAutoPolicyTests
             {
                 if (clock == phaseDeadline) readySongs.Add(XaiverBardAction.WanderersMinuet);
                 var swap = XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed",
-                    45 - (clock - paeonStart), readySongs, defaultPlan, allowDefaultCatchup: true);
+                    45 - (clock - paeonStart), readySongs, defaultPlan, allowDefaultCatchup: true,
+                    paeonRecastRemaining: 120 - (clock - paeonStart), balladRecastRemaining: 120 - (clock - (paeonStart - 44)));
                 if (swap == XaiverBardAction.WanderersMinuet) break;
                 clock++;
             }
@@ -157,11 +158,52 @@ internal static class XaiverRangedAutoPolicyTests
             XaiverRangedAutoPolicy.IsBardMidcycleApexWindow("ArmysPaeon", 20, 100, false))
             throw new Exception("Mid-cycle Apex needs the actual Ballad window, Blast access and no imminent party burst.");
         if (XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 17,
-                all, defaultPlan, allowDefaultCatchup: true) != XaiverBardAction.WanderersMinuet)
-            throw new InvalidOperationException("Default Paeon should absorb up to eight seconds of observed Minuet drift.");
+                all, defaultPlan, allowDefaultCatchup: true, paeonRecastRemaining: 92, balladRecastRemaining: 49) != XaiverBardAction.None)
+            throw new InvalidOperationException("Default Paeon must not cut when the next songs cannot cover its cooldown.");
+        if (XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 13,
+                all, defaultPlan, allowDefaultCatchup: true, paeonRecastRemaining: 88, balladRecastRemaining: 44) != XaiverBardAction.WanderersMinuet ||
+            XaiverRangedAutoPolicy.SongTransition("ArmysPaeon", "ArmysPaeonLastPlayed", 13,
+                all, defaultPlan, allowDefaultCatchup: true) != XaiverBardAction.None ||
+            XaiverRangedAutoPolicy.CanCoverNextPaeon(double.NaN, 44, defaultPlan) ||
+            XaiverRangedAutoPolicy.CanCoverNextPaeon(88, 46, defaultPlan) ||
+            XaiverRangedAutoPolicy.CanCoverNextPaeon(88, 44.51, defaultPlan) ||
+            !XaiverRangedAutoPolicy.CanCoverNextPaeon(89, 44.5, defaultPlan) ||
+            XaiverRangedAutoPolicy.CanCoverNextPaeon(88, 43, defaultPlan) ||
+            XaiverRangedAutoPolicy.CanCoverNextPaeon(88, null, defaultPlan))
+            throw new Exception("Early recovery needs verified cooldowns, sufficient coverage and a conservative weave margin.");
+        TestLatePaeonContinuity(all);
         var fallback = new HashSet<XaiverBardAction> { XaiverBardAction.ArmysPaeon };
         if (XaiverRangedAutoPolicy.SongTransition("WanderersMinuet", "WanderersMinuetLastPlayed", 1, fallback) != XaiverBardAction.None ||
             XaiverRangedAutoPolicy.SongTransition("None", "WanderersMinuetLastPlayed", 0, fallback) != XaiverBardAction.ArmysPaeon)
             throw new Exception("Bard opportunistically changed a live song or lost the expired-song fallback.");
+    }
+
+    private static void TestLatePaeonContinuity(HashSet<XaiverBardAction> all)
+    {
+        var plan = XaiverBardSongDurations.Default;
+        foreach (var level in new uint[] {52, 70, 100})
+        foreach (int start in new[] {86, 88, 90, 94, 100})
+        foreach (int balladStart in new[] {43, 45})
+        {
+            var last = new Dictionary<XaiverBardAction, int> {
+                [XaiverBardAction.WanderersMinuet] = 0,
+                [XaiverBardAction.MagesBallad] = balladStart,
+                [XaiverBardAction.ArmysPaeon] = start
+            };
+            var active = XaiverBardAction.ArmysPaeon;
+            int activeAt = start, silent = 0;
+            for (int t = start; t < start + 240; t++)
+            {
+                var remaining = Math.Max(0, 45 - (t - activeAt));
+                var ready = all.Where(a => t - last[a] >= 120).ToHashSet();
+                var next = XaiverRangedAutoPolicy.SongTransition(remaining > 0 ? active.ToString() : "None",
+                    active.ToString() + "LastPlayed", remaining, ready, plan, true, 0, level,
+                    Math.Max(0, 120 - (t - last[XaiverBardAction.ArmysPaeon])),
+                    Math.Max(0, 120 - (t - last[XaiverBardAction.MagesBallad])));
+                if (next != XaiverBardAction.None) { active = next; activeAt = t; last[next] = t; }
+                else if (remaining == 0) silent++;
+            }
+            if (silent != 0) throw new Exception($"Late Paeon coverage: level={level}, start={start}, ballad={balladStart}, silent={silent}");
+        }
     }
 }
