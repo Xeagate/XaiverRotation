@@ -32,6 +32,20 @@ internal static class XaiverHealerLivePolicyTests
             XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, false, true, false, 0))
             throw new Exception("Requested AST focus card can run without an enemy but must not displace triage or another action.");
 
+        // The lowest observed HP is the first candidate, not the only possible recipient.
+        // A native rejection of that recipient must not prevent another injured ally
+        // from receiving an otherwise legal heal. Group count remains from the same snapshot.
+        var ranked = XaiverHealerLivePolicy.RankInjured(
+        [
+            new(10, 20, 100, 28), new(30, 55, 100, 10), new(20, 55, 100, 15),
+            new(30, 5, 100, 10), new(40, 70, 100, 1), new(50, 1, 100, 29),
+            new(60, 0, 100, 1), new(70, 110, 100, 1), new(80, 9, 100, float.NaN),
+        ]);
+        if (ranked.Count != 3 || ranked[0] != new XaiverHealingNeed(10, true, 20) ||
+            ranked[1] != new XaiverHealingNeed(20, true, 55) ||
+            ranked[2] != new XaiverHealingNeed(30, true, 55) ||
+            XaiverHealerLivePolicy.RankInjured([new(1, 70, 100, 1)]).Count != 0)
+            throw new Exception("Alternate triage must retain HP priority, target identity, range, and group coverage.");
         var result = XaiverHealerLivePolicy.Observe(
         [
             new(1, 49, 100, 10), new(2, 20, 100, 28), new(3, 55, 100, 15),

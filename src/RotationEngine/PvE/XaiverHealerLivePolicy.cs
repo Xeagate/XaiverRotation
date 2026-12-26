@@ -117,9 +117,16 @@ public static class XaiverHealerLivePolicy
 
     public static XaiverHealingNeed Observe(IEnumerable<XaiverHealerAlly> allies)
     {
+        var ranked = RankInjured(allies);
+        return ranked.Count > 0 ? ranked[0] : new(0, false);
+    }
+
+    // Keep the same injury and group thresholds. Retain alternate recipients so
+    // the live adapter can check actual native readiness for each target.
+    public static IReadOnlyList<XaiverHealingNeed> RankInjured(IEnumerable<XaiverHealerAlly> allies)
+    {
         var seen = new HashSet<ulong>();
-        var priority = 100.0;
-        ulong target = 0;
+        var injured = new List<(ulong Id, double HpPercent)>();
         var groupCount = 0;
         foreach (var ally in allies)
         {
@@ -128,13 +135,12 @@ public static class XaiverHealerLivePolicy
                 !seen.Add(ally.Id))
                 continue;
             var hp = 100.0 * ally.Hp / ally.MaxHp;
-            if (hp < 70 && ally.Distance <= 15) groupCount++;
-            if (hp < 70 && (hp < priority || (hp == priority && ally.Id < target)))
-            {
-                priority = hp;
-                target = ally.Id;
-            }
+            if (hp >= 70) continue;
+            if (ally.Distance <= 15) groupCount++;
+            injured.Add((ally.Id, hp));
         }
-        return new(target, groupCount >= 2, priority);
+        var group = groupCount >= 2;
+        return injured.OrderBy(x => x.HpPercent).ThenBy(x => x.Id)
+            .Select(x => new XaiverHealingNeed(x.Id, group, x.HpPercent)).ToArray();
     }
 }

@@ -196,7 +196,7 @@ internal sealed class HealerAutoRotation : IRotation
         return false;
     }
 
-    private static XaiverHealingNeed GetNeed(IPlayerCharacter actor)
+    private static IReadOnlyList<XaiverHealingNeed> GetNeeds(IPlayerCharacter actor)
     {
         var samples = new List<XaiverHealerAlly>(8);
         Add(actor);
@@ -206,7 +206,7 @@ internal sealed class HealerAutoRotation : IRotation
                 (ally.StatusFlags & StatusFlags.Hostile) == 0)
                 Add(ally);
         }
-        return XaiverHealerLivePolicy.Observe(samples);
+        return XaiverHealerLivePolicy.RankInjured(samples);
 
         void Add(IPlayerCharacter player)
         {
@@ -330,7 +330,8 @@ internal sealed class HealerAutoRotation : IRotation
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remain, shortGcd, XaiverTeachingForecast.WeaveLock(manager->AnimationLock));
         if (!gcd && !weave) return;
 
-        var need = GetNeed(actor);
+        var needs = GetNeeds(actor);
+        var need = needs.Count > 0 ? needs[0] : new XaiverHealingNeed(0, false);
         var to = enemy?.GameObjectId ?? 0;
         var distance = enemy is { } hostile
             ? Vector2.Distance(new(pos.X,pos.Z), new(hostile.Position.X,hostile.Position.Z)) -
@@ -395,6 +396,21 @@ internal sealed class HealerAutoRotation : IRotation
             action = ChooseTriage(t, need.Group && !prioritizeSingle);
             if (!action.Valid && prioritizeSingle)
                 action = ChooseTriage(t, group: true);
+            // A target-specific native failure or a pending direct-heal receipt
+            // can leave the primary recipient without a legal action this poll.
+            // Preserve the original group attempt, then try only single-target
+            // candidates for other injured allies. Never retry a sent heal.
+            if (!action.Valid)
+            {
+                var original = need;
+                foreach (var alternate in needs.Skip(1))
+                {
+                    need = alternate;
+                    action = ChooseTriage(need.Target, group: false);
+                    if (action.Valid) break;
+                    need = original;
+                }
+            }
         }
         else if (job == 28 && weave && ChooseDissolveUnion() is { Valid: true } dissolve)
             action = dissolve;
