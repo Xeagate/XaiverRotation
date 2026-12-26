@@ -870,6 +870,12 @@ internal sealed class MeleeAutoRotation : IRotation
                             return default;
                         }
                     }
+                    // Before Enhanced Perfect Balance is learned, spend the observed
+                    // free-form buff on the normal Opo Fury route (or its AoE equivalent).
+                    // Native readiness still decides; a disabled/unavailable Opo must not
+                    // freeze the ordinary form fallback or invent Beast Chakra.
+                    if (!planned.IsValid && perfectBalance && XaiverMonkLivePolicy.IsStandaloneBalanceLevel(actor.Level))
+                        planned = Opo();
                     if (!planned.IsValid)
                         planned = First(fireReply, windReply,
                             Remaining(2513) > 0 ? Opo() :
@@ -889,9 +895,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     bool afterOpo = lastWeaponskill is "Bootshine" or "Leaping Opo" or "Dragon Kick" or
                         "Arm of the Destroyer" or "Shadow of the Destroyer";
-                    var balance = afterOpo && !perfectBalance && useBlitz &&
-                        !MonkOption(XaiverMeleeQuickOption.NoBalance) && Enabled("Masterful Blitz") &&
-                        monk.BeastChakra1 == BeastChakra.None ? Around("Perfect Balance") : default;
+                    var balance = XaiverMonkLivePolicy.MayStartBalance(actor.Level, afterOpo, perfectBalance,
+                        MonkOption(XaiverMeleeQuickOption.NoBalance), Enabled("Perfect Balance"),
+                        useBlitz, Enabled("Masterful Blitz"), monk.BeastChakra1 == BeastChakra.None)
+                        ? Around("Perfect Balance") : default;
                     bool prepareBalance = !no60 && CooldownLeft("Riddle of Fire") is > 0 and <= 6f;
                     var toBrotherhood = no120 ? null : CooldownLeft("Brotherhood");
                     var align120 = MonkOption(XaiverMeleeQuickOption.Align120);

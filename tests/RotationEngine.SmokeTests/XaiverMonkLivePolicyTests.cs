@@ -8,6 +8,25 @@ internal static class XaiverMonkLivePolicyTests
     {
         const XaiverMonkBeastForm opo = XaiverMonkBeastForm.Opo, raptor = XaiverMonkBeastForm.Raptor,
             coeurl = XaiverMonkBeastForm.Coeurl, none = XaiverMonkBeastForm.None;
+        Check(XaiverMonkLivePolicy.IsStandaloneBalanceLevel(50) &&
+              XaiverMonkLivePolicy.IsStandaloneBalanceLevel(59) &&
+              !XaiverMonkLivePolicy.IsStandaloneBalanceLevel(49) &&
+              !XaiverMonkLivePolicy.IsStandaloneBalanceLevel(60),
+            "Perfect Balance is learned at 50, Enhanced Perfect Balance and Masterful Blitz at 60.");
+        Check(XaiverMonkLivePolicy.MayStartBalance(50, true, false, false, true, false, false, true) &&
+              XaiverMonkLivePolicy.MayStartBalance(59, true, false, false, true, true, false, true),
+            "Synced 50-59 Perfect Balance must not depend on Masterful Blitz.");
+        Check(!XaiverMonkLivePolicy.MayStartBalance(49, true, false, false, true, true, true, true) &&
+              !XaiverMonkLivePolicy.MayStartBalance(50, false, false, false, true, false, false, true) &&
+              !XaiverMonkLivePolicy.MayStartBalance(50, true, true, false, true, false, false, true) &&
+              !XaiverMonkLivePolicy.MayStartBalance(50, true, false, true, true, false, false, true) &&
+              !XaiverMonkLivePolicy.MayStartBalance(50, true, false, false, false, false, false, true) &&
+              !XaiverMonkLivePolicy.MayStartBalance(50, true, false, false, true, false, false, false),
+            "Low-level balance still requires post-Opo, unlock, switch, no active buff and empty native Beast Chakra.");
+        Check(!XaiverMonkLivePolicy.MayStartBalance(60, true, false, false, true, false, true, true) &&
+              !XaiverMonkLivePolicy.MayStartBalance(60, true, false, false, true, true, false, true) &&
+              XaiverMonkLivePolicy.MayStartBalance(60, true, false, false, true, true, true, true),
+            "At 60+, the existing Blitz and action enable gates are unchanged.");
         Check(XaiverMonkLivePolicy.BalanceCandidates(false, none, none) == (opo | raptor | coeurl),
             "Lunar can start with any available valid form.");
         Check(XaiverMonkLivePolicy.BalanceCandidates(false, raptor, raptor) == raptor,

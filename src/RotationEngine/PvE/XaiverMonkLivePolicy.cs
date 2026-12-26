@@ -9,6 +9,16 @@ public static class XaiverMonkLivePolicy
     private const XaiverMonkBeastForm AllForms = XaiverMonkBeastForm.Opo |
         XaiverMonkBeastForm.Raptor | XaiverMonkBeastForm.Coeurl;
 
+    // At 50-59 Perfect Balance grants free-form attacks but the level 60
+    // Enhanced Perfect Balance trait and Masterful Blitz are not yet available.
+    // Do not make this earlier ability depend on that later weaponskill.
+    public static bool IsStandaloneBalanceLevel(int level) => level is >= 50 and < 60;
+
+    public static bool MayStartBalance(int level, bool afterOpo, bool balanceActive,
+        bool balanceDisabled, bool balanceEnabled, bool useBlitz, bool blitzEnabled, bool beastChakraEmpty) =>
+        level >= 50 && afterOpo && !balanceActive && !balanceDisabled && balanceEnabled &&
+        beastChakraEmpty && (IsStandaloneBalanceLevel(level) || useBlitz && blitzEnabled);
+
     // Two observed distinct forms can still finish the stronger Solar Blitz. Do not
     // overwrite an explicit route choice or open Solar again when Lunar is missing.
     public static bool ChooseSolarBalance(bool forceSolar, bool forceLunar, bool solarOpen, bool lunarOpen,

@@ -26,6 +26,14 @@ class MonkLiveWiringTests(unittest.TestCase):
         self.assertIn("if (!planned.IsValid) planned = First(fireReply, windReply);", balance)
         self.assertNotIn("First(Opo(), Raptor(), Coeurl())", balance)
 
+    def test_synced_perfect_balance_uses_native_ready_path_without_blitz(self):
+        self.assertIn("XaiverMonkLivePolicy.MayStartBalance(actor.Level, afterOpo, perfectBalance,", self.monk)
+        self.assertIn('MonkOption(XaiverMeleeQuickOption.NoBalance), Enabled("Perfect Balance"),', self.monk)
+        self.assertIn('useBlitz, Enabled("Masterful Blitz"), monk.BeastChakra1 == BeastChakra.None)', self.monk)
+        self.assertIn('? Around("Perfect Balance") : default;', self.monk)
+        self.assertIn("perfectBalance && XaiverMonkLivePolicy.IsStandaloneBalanceLevel(actor.Level)", self.monk)
+        self.assertIn("planned = Opo();", self.monk)
+
     def test_verified_monk_preview_and_safe_ready_weaves(self):
         forecast = self.src.split("private unsafe void ForecastPosition", 1)[1]
         self.assertIn("XaiverMonkLivePolicy.CanVerifyCoeurlHandoff", forecast)
