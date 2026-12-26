@@ -5,6 +5,17 @@ internal static class XaiverRangedAutoPolicyTests
 {
     internal static void Run()
     {
+        // Level 62-69 and a positively observed missing/unlearned Technical Step must
+        // not hold an otherwise native-ready Devilment. Unknown quest state does not
+        // invent an unlock failure, and regular aligned 70+ stays unchanged.
+        if (!XaiverRangedAutoPolicy.DancerTechnicalUnavailable(69, true, true, true, true) ||
+            !XaiverRangedAutoPolicy.DancerTechnicalUnavailable(70, false, true, true, true) ||
+            !XaiverRangedAutoPolicy.DancerTechnicalUnavailable(70, true, false, false, null) ||
+            !XaiverRangedAutoPolicy.DancerTechnicalUnavailable(70, true, true, false, true) ||
+            !XaiverRangedAutoPolicy.DancerTechnicalUnavailable(70, true, true, true, false) ||
+            XaiverRangedAutoPolicy.DancerTechnicalUnavailable(70, true, true, true, true) ||
+            XaiverRangedAutoPolicy.DancerTechnicalUnavailable(100, true, true, true, null))
+            throw new Exception("Dancer standalone Devilment must depend on verified Technical eligibility, not a transient cooldown or unknown quest state.");
         if (!XaiverRangedAutoPolicy.IsDancerImprovisationChannel(1827, 100, 100, 1) ||
             XaiverRangedAutoPolicy.IsDancerImprovisationChannel(2695, 100, 100, 1) ||
             XaiverRangedAutoPolicy.IsDancerImprovisationChannel(2697, 100, 100, 1) ||

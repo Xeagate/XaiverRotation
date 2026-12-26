@@ -7,6 +7,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using XaiverRotation.Engine;
 using GameAction = Lumina.Excel.Sheets.Action;
 
@@ -416,16 +417,21 @@ internal sealed class RangedLivePreview
         {
             // Do not wait for Devilment if its skill is disabled, unavailable at this level, or
             // plausibly out of sync. Expect only a ready or imminently ready weave after Technical.
-            if (Plugin.ObjectTable.LocalPlayer is { } local && (local.Level < 70 || technicalActive ||
-                !XaiverSkillPanel.DanceSequenceEnabled(true) ||
-                (actions.TryGetValue("Technical Step", out var step) && !Plugin.AllowsSkill(step))))
+            var local = Plugin.ObjectTable.LocalPlayer;
+            var technicalKnown = actions.TryGetValue("Technical Step", out var step) && step == 15998;
+            var technicalEnabled = technicalKnown && Plugin.AllowsSkill(step);
+            var technicalQuestUnlocked = technicalKnown ? ReadDancerTechnicalQuestUnlock(step) : null;
+            var technicalUnavailable = local != null && XaiverRangedAutoPolicy.DancerTechnicalUnavailable(
+                local.Level, XaiverSkillPanel.DanceSequenceEnabled(true), technicalKnown,
+                technicalEnabled, technicalQuestUnlocked);
+            if (local != null && (technicalActive || technicalUnavailable))
                 Add(XaiverDancerAction.Devilment, NoExplicitTarget, "Devilment");
             devilmentExpected = technicalActive && !devilmentActive &&
                 (labels.ContainsKey(XaiverDancerAction.Devilment) || CoolingReadyWithin(manager, actions, "Devilment", 2.5f));
             overwritesFlourish = ActiveProcSeconds(3017, 3018, 1820, 2699, 3868) > 0;
             // Briefly hold a new Standard dance or Flourish when Technical can actually start
             // soon. Missing/disabled/level-synced actions and unusable range must not create a hold.
-            technicalApproaching = !technicalActive && Plugin.ObjectTable.LocalPlayer is { Level: >= 70 } &&
+            technicalApproaching = !technicalActive && !technicalUnavailable && local is { Level: >= 70 } &&
                 XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance) && XaiverSkillPanel.DanceSequenceEnabled(true) &&
                 ActionReadyWithin(manager, actions, "Technical Step", NoExplicitTarget, 4);
             if (!Has(XaiverDancerQuickOption.NoFlourish))
@@ -692,6 +698,20 @@ internal sealed class RangedLivePreview
             return false;
         remaining = measured;
         return true;
+    }
+
+    // Only a positively verified quest-lock is treated as unavailable. A missing
+    // UI snapshot is not permission to desynchronize a learned Technical Step.
+    private static unsafe bool? ReadDancerTechnicalQuestUnlock(uint row)
+    {
+        var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+        if (row != 15998 || !sheet.TryGetRow(row, out var action) || action.IsPvP ||
+            action.ClassJobCategory.RowId != DancerCategory || XaiverLocalActionRows.Key(action) != "Technical Step")
+            return null;
+        var link = action.UnlockLink.RowId;
+        if (link == 0) return true;
+        var ui = UIState.Instance();
+        return ui == null ? null : ui->IsUnlockLinkUnlockedOrQuestCompleted(link);
     }
 
     private static unsafe bool ActionReadyWithin(ActionManager* manager, Dictionary<string, uint> actions,

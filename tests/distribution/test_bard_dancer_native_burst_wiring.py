@@ -24,6 +24,14 @@ class BardDancerNativeBurstWiring(unittest.TestCase):
         self.assertIn('manager->GetActionStatus(ActionType.Action, proc, target) != 0', self.source)
         self.assertIn('!Plugin.AllowsSkill(parent, proc)', self.source)
 
+    def test_dancer_standalone_devilment_uses_verified_technical_unlock(self):
+        self.assertIn('XaiverRangedAutoPolicy.DancerTechnicalUnavailable(', self.source)
+        self.assertIn('step == 15998', self.source)
+        self.assertIn('ReadDancerTechnicalQuestUnlock(step)', self.source)
+        self.assertIn('ui->IsUnlockLinkUnlockedOrQuestCompleted(link)', self.source)
+        self.assertIn('technicalActive || technicalUnavailable', self.source)
+        self.assertIn('!technicalActive && !technicalUnavailable && local is { Level: >= 70 }', self.source)
+
     def test_dancer_observes_real_transform_and_own_proc(self):
         self.assertIn('XaiverDancerAction.Tillana => "Technical Step"', self.source)
         self.assertIn('XaiverDancerAction.FinishingMove => "Standard Step"', self.source)

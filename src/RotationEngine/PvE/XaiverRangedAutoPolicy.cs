@@ -5,6 +5,14 @@ public static class XaiverRangedAutoPolicy
     public static bool IsDancerImprovisationChannel(uint status, uint source, uint self, float remaining) =>
         status == 1827 && self != 0 && source == self && float.IsFinite(remaining) && remaining > 0;
 
+    // A native-ready Devilment need not wait for a Technical Step that the player
+    // cannot learn/use at this synced level or has explicitly disabled. Unknown
+    // quest state is not a reason to break a valid two-minute alignment.
+    public static bool DancerTechnicalUnavailable(uint effectiveLevel, bool sequenceEnabled,
+        bool verifiedTechnicalRow, bool technicalEnabled, bool? questUnlocked) =>
+        effectiveLevel < 70 || !sequenceEnabled || !verifiedTechnicalRow ||
+        !technicalEnabled || questUnlocked == false;
+
     public static bool MayFinishDance(string adjustedFinish, int stepCount) => adjustedFinish switch
     {
         "Standard Finish" or "Double Standard Finish" => stepCount == 2,
