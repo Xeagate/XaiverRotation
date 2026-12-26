@@ -9,7 +9,8 @@ class TankDefenseWiring(unittest.TestCase):
         gate = tank.split("now >= nextDefenseAttempt",1)[1].split("if (medicineEffect is",1)[0]
         for required in ("AutoTankDefenseJobs", "Plugin.IsTraining", "Plugin.IsTeachingProbe",
                          "TimelinePlayback.IsArmed", "TimelinePlayback.IsAutoFollowEnabled",
-                         "TimelineExecutor.Active", "DefenseWindow(weave, gcd, mitigationOnly && target is null), false",
+                         "TimelineExecutor.Active", "DefenseWindow(weave, gcd, mitigationOnly, target is not null,",
+                         "mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)",
                          "XaiverTankDefenseWeave.Find", "Submit(m, new(defense.Move.Row",
                          "nextDefenseAttempt = now + 5000"):
             self.assertIn(required, gate)
@@ -21,6 +22,9 @@ class TankDefenseWiring(unittest.TestCase):
         tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
         weave = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
         self.assertIn("tank.Update(actor, null, mitigationOnly: true)", driver)
+        self.assertIn("tank.Update(actor, mitigationAnchor, mitigationOnly: true)", driver)
+        self.assertIn("XaiverPveTarget.HasConfirmedInvulnerability(observed)", driver)
+        self.assertIn("mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)", tank)
         self.assertIn("!TankTargetlessEnabled(armed.Job)", driver)
         self.assertIn("executor == tank && TankTargetlessEnabled(candidate.Job)", driver)
         self.assertIn("if (target is null) mitigationOnly = true;", tank)

@@ -98,8 +98,11 @@ public static class XaiverTankDefensePolicy
         => enabled && confirmedCast && inRange && !protectedCaster;
     public static bool Legal(bool enabled, bool fighting, bool training, bool timeline, bool weave, bool continuation) =>
         enabled && fighting && !training && !timeline && weave && !continuation;
-    public static bool DefenseWindow(bool safeWeave, bool gcdReady, bool targetlessMitigation) =>
-        safeWeave || (targetlessMitigation && gcdReady);
+    // The driver may carry a confirmed invulnerable caster as a mitigation-only anchor.
+    // A ready GCD is idle in that branch just as it is with no offensive target.
+    public static bool DefenseWindow(bool safeWeave, bool gcdReady, bool mitigationOnly,
+        bool hasAnchor, bool confirmedAnchorImmunity) =>
+        safeWeave || (mitigationOnly && gcdReady && (!hasAnchor || confirmedAnchorImmunity));
     // A committed GNB combo normally wins its weave. An already verified
     // local tankbuster may preempt only when the remaining time matches its
     // event and the next weaponskill would likely close the defense window.

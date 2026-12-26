@@ -217,11 +217,18 @@ internal static class XaiverTankWindowPolicyTests
             XaiverTankDefensePolicy.Actions(21, 70, XaiverTankDefenseKind.SelfBuster).Any(a => a.Row == 22) ||
             !XaiverTankDefensePolicy.Protected([77u]))
             throw new Exception("Synced Paladin Bulwark must be considered and not duplicated.");
-        if (!XaiverTankDefensePolicy.DefenseWindow(false, true, true) ||
-            XaiverTankDefensePolicy.DefenseWindow(false, true, false) ||
-            XaiverTankDefensePolicy.DefenseWindow(false, false, true) ||
-            !XaiverTankDefensePolicy.DefenseWindow(true, false, false))
-            throw new Exception("Only a genuinely targetless mitigation session can defend during an idle ready GCD.");
+        // Explicit mitigation-only idle GCD: no offensive target, or a still-confirmed immune anchor.
+        // When the anchor becomes damageable or its immunity is uncertain, normal weave-only rules return.
+        foreach (var (weave, gcd, mitigationOnly, hasAnchor, immune, expected) in new[]
+        {
+            (false,true,true,false,false,true), (false,true,true,true,true,true),
+            (false,true,true,true,false,false), (false,true,false,true,true,false),
+            (false,true,false,false,false,false), (false,false,true,true,true,false),
+            (false,false,true,false,false,false), (true,false,false,true,false,true),
+            (true,false,true,true,true,true), (true,false,true,false,false,true)
+        })
+            if (XaiverTankDefensePolicy.DefenseWindow(weave,gcd,mitigationOnly,hasAnchor,immune) != expected)
+                throw new Exception("Idle mitigation-only GCD: confirmed immune anchor or no target; otherwise safe weave only.");
         var warActions = XaiverTankDefensePolicy.Actions(21, 70, XaiverTankDefenseKind.SelfBuster);
         var warSync = warActions[2];
         if (!warActions.Select(a => a.Row).SequenceEqual(new uint[] { 3551, 7531, 44, 40 }) ||

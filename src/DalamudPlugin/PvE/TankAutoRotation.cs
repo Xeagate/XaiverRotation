@@ -237,7 +237,8 @@ internal sealed class TankAutoRotation : IRotation
                  Plugin.SavedJobOptionConfiguration?.AutoReprisalFor(jobRow) == true),
                 Plugin.Condition[ConditionFlag.InCombat], Plugin.IsTraining || Plugin.IsTeachingProbe,
                 Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active,
-                XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly && target is null), false) &&
+                XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly, target is not null,
+                    mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)), false) &&
             XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null, continuationPending: continuationPending) is { } defense &&
             Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true))
         {
