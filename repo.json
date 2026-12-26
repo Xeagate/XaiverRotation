@@ -3,7 +3,7 @@
     "Author": "Xaiver",
     "Name": "Xaiver Rotation",
     "InternalName": "XaiverRotation",
-    "AssemblyVersion": "0.1.378.0",
+    "AssemblyVersion": "0.1.379.0",
     "Description": "支援 21 個一般戰鬥職業的 PvE 技能循環、職業專屬設定、戰鬥懸浮窗、自動減傷及時間軸；提供離線循環演練與 PvP 職業參考。 國際服實機驗收持續進行中。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/XaiverRotation",
@@ -18,13 +18,13 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.378.0/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.379.0/icon.png",
     "Punchline": "繁體中文職業循環、戰鬥控制與時間軸",
     "AcceptsFeedback": true,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.378.0/XaiverRotation.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.378.0/XaiverRotation.zip",
-    "LastUpdate": 1798250614
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.379.0/XaiverRotation.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.379.0/XaiverRotation.zip",
+    "LastUpdate": 1798257764
   }
 ]
