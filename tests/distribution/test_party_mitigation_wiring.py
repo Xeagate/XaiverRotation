@@ -21,6 +21,16 @@ class PartyMitigation(unittest.TestCase):
         self.assertIn("!stationary || GroundAtFeet(pos) is not { } floor",src)
         self.assertIn("BGCollisionModule.RaycastMaterialFilter",src)
         self.assertIn("XaiverPartyMitigationPolicy.VerifiedGround",src)
+    def test_healer_idle_window_preserves_triage_card_lucid_and_sage_preparation(self):
+        src=(P/"PvE/HealerAutoRotation.cs").read_text()
+        self.assertIn("bool IRotation.AllowsTargetless => true",src)
+        self.assertIn("var mitigationGcdPending = localGcdPending",src)
+        self.assertIn("manager->IsRecastTimerActive(ActionType.Action, sageShortGcdRow)",src)
+        self.assertLess(src.index("var mitigationGcdPending = localGcdPending"),src.index("if (gcd || localGcdPending"))
+        gate=src.split("var partyMitigationWindow =",1)[1].split("weavesUsed++",1)[0]
+        for required in ("PartyMitigationWindow(weave, shortGcd, gcd", "enemy is null, action.Valid, need.Target != 0, cardTarget != 0, mitigationGcdPending", "need.Target == 0", "!targetlessCard", "action.Row != XaiverMpRecovery.LucidRow", "sagePreparation.OwnsPreparation", "sagePreparation.AwaitingConfirmation", "Plugin.JobGauges.Get<SGEGauge>().Eukrasia", "XaiverPartyMitigationWeave.TryUse(manager, actor, partyMitigationWindow, now, stationary)"):
+            self.assertIn(required,gate)
+
     def test_consent_and_mch_old_option_preserved(self):
         ui=(P/"JobCombatOptionsWindow.cs").read_text()
         cfg=(P/"Configuration.cs").read_text()

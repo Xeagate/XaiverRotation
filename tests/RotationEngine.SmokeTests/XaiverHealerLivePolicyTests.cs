@@ -24,6 +24,23 @@ internal static class XaiverHealerLivePolicyTests
             XaiverHealerLivePolicy.TryObserveSageShortNativeGcd(40, .2f, out _))
             throw new Exception("Sage must use the exact accepted short spell's native recast without reading permanent cooldowns.");
 
+        // Targetless idle support may mitigate; never take a ready attack/heal,
+        // requested card, or pending native GCD. Existing short-weave rules remain.
+        foreach (var (weave, shortGcd, gcd, noEnemy, action, triage, card, pending, expected) in new[]
+        {
+            (false,true,true,true,false,false,false,false,true),
+            (false,true,true,false,false,false,false,false,false),
+            (false,true,true,true,true,false,false,false,false),
+            (false,true,true,true,false,true,false,false,false),
+            (false,true,true,true,false,false,true,false,false),
+            (false,true,true,true,false,false,false,true,false),
+            (false,false,false,true,false,false,false,false,false),
+            (true,true,false,true,false,false,false,false,false),
+            (true,false,false,false,true,false,false,false,true),
+            (true,false,false,true,false,false,false,false,true)
+        })
+            if (XaiverHealerLivePolicy.PartyMitigationWindow(weave,shortGcd,gcd,noEnemy,action,triage,card,pending) != expected)
+                throw new Exception("Party mitigation must use normal weave or genuinely idle targetless support GCD.");
         if (!XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, false, true, false, 1) ||
             !XaiverHealerLivePolicy.MayPlayTargetlessCard(false, false, false, false, true, 1) ||
             XaiverHealerLivePolicy.MayPlayTargetlessCard(false, true, false, true, false, 1) ||

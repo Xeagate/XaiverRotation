@@ -319,6 +319,8 @@ internal sealed class HealerAutoRotation : IRotation
             }
         }
         var remain = XaiverTeachingForecast.WeaveRemaining(recast - elapsed, manager->AnimationLock);
+        var mitigationGcdPending = localGcdPending || (job == 40 && sageShortGcdRow != 0 &&
+            manager->IsRecastTimerActive(ActionType.Action, sageShortGcdRow));
         if (gcd || localGcdPending || elapsed + 0.15f < lastGcdElapsed)
         {
             weavesUsed = 0;
@@ -469,10 +471,12 @@ internal sealed class HealerAutoRotation : IRotation
             if (lucid.Valid) action = lucid;
         }
 
-        if (weave && !shortGcd && need.Target == 0 && !targetlessCard && action.Row != XaiverMpRecovery.LucidRow &&
+        var partyMitigationWindow = XaiverHealerLivePolicy.PartyMitigationWindow(weave, shortGcd, gcd,
+            enemy is null, action.Valid, need.Target != 0, cardTarget != 0, mitigationGcdPending);
+        if (partyMitigationWindow && need.Target == 0 && !targetlessCard && action.Row != XaiverMpRecovery.LucidRow &&
             (job != 40 || !(sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation ||
                 Plugin.JobGauges.Get<SGEGauge>().Eukrasia)) &&
-            XaiverPartyMitigationWeave.TryUse(manager, actor, weave, now, stationary))
+            XaiverPartyMitigationWeave.TryUse(manager, actor, partyMitigationWindow, now, stationary))
         {
             weavesUsed++;
             nextAttempt = now + XaiverWeaveBudget.RetryMilliseconds;

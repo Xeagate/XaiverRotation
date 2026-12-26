@@ -29,6 +29,13 @@ public static class XaiverHealerLivePolicy
         return observed;
     }
 
+    // Regular mitigation uses an ordinary safe weave. In a targetless support
+    // session the ready GCD is genuinely idle only after triage and other actions
+    // are resolved, with no pending cast/GCD or requested card.
+    public static bool PartyMitigationWindow(bool weave, bool shortGcd, bool gcdReady,
+        bool noEnemy, bool hasAction, bool triage, bool cardPending, bool pendingGcd) =>
+        (weave && !shortGcd) || (gcdReady && noEnemy && !hasAction && !triage && !cardPending && !pendingGcd);
+
     public static bool MayRefillScholarDuringDowntime(bool hasEnemy, bool triage, bool weave, int flow) =>
         !hasEnemy && !triage && weave && flow == 0;
 
