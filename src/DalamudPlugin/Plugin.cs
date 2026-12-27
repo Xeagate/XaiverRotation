@@ -952,6 +952,8 @@ public sealed class Plugin : IDalamudPlugin
         catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
+        try { XaiverMitigationObservation.Observe(now, wiped || dutyDone); }
+        catch (System.Exception) { XaiverMitigationObservation.Reset(); }
         // Invalidate ACT evidence on the same framework tick that consumes a duty reset.
         var actLocalEntity = !wiped && !dutyDone && ClientState.IsLoggedIn && !Transitioning &&
             !Condition[ConditionFlag.Unconscious] && actor is { CurrentHp: > 0 } ? actor.EntityId : 0u;

@@ -519,6 +519,7 @@ public sealed class XaiverTimelinePlan
         if (root is not null) Walk(root, 0, elapsed, casts, output, observe);
         long correction = 0;
         long previous = -1;
+        bool previousConfirmed = false;
         for (var index = 0; index < segments.Length; index++)
         {
             var segment = segments[index];
@@ -528,10 +529,16 @@ public sealed class XaiverTimelinePlan
             {
                 if (resolvedAnchors is not null && resolvedAnchors.TryGetValue(index, out observed))
                 {
-                    if (!observed.HasValue) continue;
+                    if (!observed.HasValue) { previousConfirmed = false; continue; }
                 }
                 else
                 {
+                    if (segment.FollowActualCast && !previousConfirmed)
+                    {
+                        observe?.Invoke(new($"anchor:{index}", segment.Label, segment.Nominal, null,
+                            XaiverTimelineJournalState.WaitingForAnchor, "前一個實際錨點尚未確認；不猜測後續輪次。"));
+                        break;
+                    }
                     var lower = previous + 1;
                     var upper = elapsed;
                     if (segment.Window is { } window)
@@ -539,7 +546,9 @@ public sealed class XaiverTimelinePlan
                         lower = Math.Max(lower, anchor - window.Before);
                         upper = Math.Min(upper, anchor + window.After);
                     }
-                    observed = Observed(condition, lower, upper, casts);
+                    observed = segment.FollowActualCast
+                        ? ObservedStrict(condition, lower, upper, casts, segment.Occurrence)
+                        : Observed(condition, lower, upper, casts);
                 }
                 if (!observed.HasValue)
                 {
@@ -551,6 +560,7 @@ public sealed class XaiverTimelinePlan
                         (waiting ? "尚未觀察到符合條件的同步事件；" : "同步窗結束，略過此段；") + SourceDetail(condition, null)));
                     if (waiting) break;
                     if (resolvedAnchors is not null) resolvedAnchors[index] = null;
+                    previousConfirmed = false;
                     continue;
                 }
                 if (resolvedAnchors is not null) resolvedAnchors[index] = observed;
@@ -564,7 +574,7 @@ public sealed class XaiverTimelinePlan
             // Explicit phase boundaries take effect only after a real observed
             // cast from a known source matched the existing sync rule. Nominal
             // anchors, missed windows and independent root cues do not retire a phase.
-            if (segment.Phase && observed is { ActionId: not 0, Source: not 0 })
+            if ((segment.Phase || segment.FollowActualCast) && observed is { ActionId: not 0, Source: not 0 })
             {
                 output.RemoveAll(cue => cue.SegmentIndex >= 0 && cue.SegmentIndex < index);
                 confirmedPhase?.Invoke(index);
@@ -576,6 +586,8 @@ public sealed class XaiverTimelinePlan
             for (var i = firstCue; i < output.Count; i++)
                 output[i] = output[i] with { SegmentIndex = index };
             previous = anchor;
+            previousConfirmed = segment.Anchor is { InCombat: true } && observed.HasValue ||
+                observed is { ActionId: not 0, Source: not 0 };
         }
         return output.Where(x => x.At >= 0).OrderBy(x => x.At).ThenByDescending(x => x.SkillMode).ThenBy(x => int.Parse(x.Key, CultureInfo.InvariantCulture)).ToArray();
     }
@@ -645,6 +657,22 @@ public sealed class XaiverTimelinePlan
         return match;
     }
 
+    // Opt-in real-event ordering: a name-ID alone is not a source identity.
+    // Repeated matches must be observed from the same real actor within the current
+    // interval; never infer a skipped cast from elapsed FF Logs reference seconds.
+    private static XaiverTimelineCast? ObservedStrict(Trigger trigger, long from, long elapsed,
+        IReadOnlyList<XaiverTimelineCast> casts, int occurrence)
+    {
+        if (trigger.InCombat || trigger.NpcNameId == 0 || occurrence is < 1 or > 12) return null;
+        var matches = casts.Where(c => c.Source != 0 && c.NpcNameId == trigger.NpcNameId &&
+            c.At >= from && c.At <= elapsed && trigger.Actions.Contains(c.ActionId))
+            .OrderBy(c => c.At).ToArray();
+        if (matches.Length < occurrence || matches.Select(c => c.Source).Distinct().Count() != 1)
+            return null;
+        var unique = matches.DistinctBy(c => (c.Source, c.ActionId, c.At)).ToArray();
+        return unique.Length >= occurrence ? unique[occurrence - 1] : null;
+    }
+
     private static string SourceDetail(Trigger trigger, XaiverTimelineCast? observed)
     {
         if (trigger.InCombat) return "";
@@ -659,7 +687,7 @@ public sealed class XaiverTimelinePlan
     private sealed record Node(string Kind, long Delay, Trigger? Trigger, Node[] Children, XaiverTimelineCue[] Cues,
         string? JournalKey = null, string Label = "");
     private sealed record SyncWindow(long Before, long After);
-    private sealed record Segment(long Nominal, Trigger? Anchor, Entry[] Entries, SyncWindow? Window, string Label, bool Phase);
+    private sealed record Segment(long Nominal, Trigger? Anchor, Entry[] Entries, SyncWindow? Window, string Label, bool Phase, bool FollowActualCast = false, int Occurrence = 1);
     private sealed record Entry(long Offset, Node Tree);
     private static Node Empty(string kind = "serial") => new(kind, 0, null, [], []);
 
@@ -1006,8 +1034,24 @@ public sealed class XaiverTimelinePlan
                 var parameters = Field(a.Sync, "Params");
                 var before = Field(a.Sync, "WindowBefore");
                 var after = Field(a.Sync, "WindowAfter");
+                var follow = a.Enabled && OptionalBoolean(a.Sync, "FollowActualCast");
+                if (a.Enabled && string.Equals(syncType, "CastStart", StringComparison.OrdinalIgnoreCase) &&
+                    OptionalBoolean(a.Sync, "xaiverFfLogsPrepared") &&
+                    sync is not { InCombat: false, NpcNameId: not 0, Actions.Length: 1 })
+                    throw new FormatException($"{a.Name}：FF Logs 讀條草稿須先核對明確 NPC 名稱 ID 及單一技能 ID，才能使用。");
+                int occurrence = 1;
+                var occurrenceField = Field(a.Sync, "CastOccurrence");
+                if (follow)
+                {
+                    if (sync is not { InCombat: false, NpcNameId: not 0, Actions.Length: 1 } ||
+                        segments.Count == 0 || segments[^1].Anchor is null)
+                        throw new FormatException($"{a.Name}：實際讀條校準須有明確 NPC 名稱 ID、單一技能 ID、CastStart 及前一個實際同步錨點。");
+                    if (occurrenceField.ValueKind != JsonValueKind.Undefined &&
+                        (occurrenceField.ValueKind != JsonValueKind.Number || !occurrenceField.TryGetInt32(out occurrence) || occurrence is < 1 or > 12))
+                        throw new FormatException($"{a.Name}：讀條輪次須為 1–12 的整數。");
+                }
                 SyncWindow? window = null;
-                if (sync is { InCombat: false } &&
+                if (!follow && sync is { InCombat: false } &&
                     (parameters.ValueKind == JsonValueKind.Object || before.ValueKind != JsonValueKind.Undefined ||
                         after.ValueKind != JsonValueKind.Undefined))
                 {
@@ -1021,7 +1065,7 @@ public sealed class XaiverTimelinePlan
                 {
                     Warn($"不支援錨點 {syncType} 或強制／自訂跳時；從該錨點起不播放。"); break;
                 }
-                segments.Add(new(a.At, sync, entries.TryGetValue(a.Key, out var list) ? list.OrderBy(x => x.Offset).ToArray() : [], window, a.Name, a.Phase));
+                segments.Add(new(a.At, sync, entries.TryGetValue(a.Key, out var list) ? list.OrderBy(x => x.Offset).ToArray() : [], window, a.Name, a.Phase, follow, occurrence));
             }
             return segments.ToArray();
         }

@@ -592,15 +592,43 @@ internal sealed partial class XaiverTimelineEditorPanel
             {
                 Choice(sync, "Type", "同步規則", SyncTypes);
                 var syncType = Text(sync, "Type").ToLowerInvariant();
+                var reportIds=XaiverTimelineDraft.ReportMechanicIds(anchor);
+                if(reportIds.Length>0)
+                {
+                    ImGui.TextWrapped($"FF Logs 王讀條 ID（參考）：{string.Join(" / ", reportIds)}");
+                    if(syncType is "" or "none")
+                        foreach(var aid in reportIds.Take(8))
+                            if(ImGui.SmallButton($"建立讀條同步：{aid}"))
+                                Attempt(() => { XaiverTimelineDraft.PrepareReportCastAnchor(anchor,aid); Changed(); });
+                    ImGui.TextDisabled("戰報僅提供技能 ID；請另外核對本場王 NPC 名稱 ID、輪次及實際校準。");
+                }
                 if (syncType == "caststart")
                 {
                     CastFields(sync);
-                    Number(sync, "WindowBefore", "同步窗前（秒）", 0);
-                    Number(sync, "WindowAfter", "同步窗後（秒）", 0);
+                    Boolean(sync, "FollowActualCast", "實際讀條校準（不受戰報秒數限制）");
+                    if (XaiverTimelineDraft.Flag(sync, "FollowActualCast"))
+                    {
+                        var occurrence = int.TryParse(Text(sync, "CastOccurrence"), out var number) ? Math.Clamp(number, 1, 12) : 1;
+                        if (ImGui.SliderInt("前一錨點後第幾次符合的讀條", ref occurrence, 1, 12))
+                        { sync["CastOccurrence"] = occurrence; Changed(); }
+                        ImGui.TextWrapped("必須選明確 NPC 名稱 ID、單一技能 ID，且上一錨點也須實際同步。等待王的真實讀條，再校準本段；未觀測到不補放。下一個已確認的實際讀條會清除上一段未送出的安排。");
+                    }
+                    else
+                    {
+                        Number(sync, "WindowBefore", "同步窗前（秒）", 0);
+                        Number(sync, "WindowAfter", "同步窗後（秒）", 0);
+                    }
                 }
                 else if (syncType is not ("" or "none" or "incombat"))
                     ImGui.TextDisabled("此規則可保留為相容資料，但不會播放該段。參數請在進階 JSON 編輯。");
             }
+            if (ImGui.Button("複製共用王讀條錨點草稿"))
+                Attempt(() =>
+                {
+                    ImGui.SetClipboardText(draft.SharedAnchorDraft().ToJson());
+                    status = "已複製共用錨點草稿；原時間軸不變。由「載入 → 從剪貼簿開啟草稿」選職業並配置技能。";
+                });
+            ImGui.TextDisabled("只保留王讀條、錨點時間與副本，清除原職業送招。");
             if (ImGui.Button("移除此錨點"))
             {
                 if (entries.OfType<JsonObject>().Any(e => XaiverTimelineDraft.SameGuid(Text(e, "StartAnchorGuid"), id)))

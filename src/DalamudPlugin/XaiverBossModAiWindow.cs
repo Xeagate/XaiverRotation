@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
@@ -108,6 +109,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
                 try
                 {
                     DrawMitigationLeadControls();
+                    DrawMitigationJournal();
                     encounterPanel.Draw(bossMod.Installed);
                     encounterLists.Draw();
                 }
@@ -123,10 +125,31 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         finally { ImGui.EndTabBar(); }
     }
 
+    private static void DrawMitigationJournal()
+    {
+        if (!ImGui.CollapsingHeader("本場敵方技能與減傷判斷紀錄")) return;
+        ImGui.TextWrapped("各副本、各職業共用的唯讀讀條與實際自動減傷提交紀錄。未分類不會自行當作團傷；只看到讀條不代表已觸發。同副本、同職業保留最近一場直到下次進戰。");
+        var rows=XaiverMitigationObservation.Journal.Snapshot();
+        if(rows.Length==0){ImGui.TextDisabled("本場尚未觀察到敵方讀條或減傷判斷。");return;}
+        foreach(var row in rows.Take(20))
+        {
+            var state=row.State switch
+            {
+                XaiverMitigationJournal.Decision.Accepted=>"已提交",
+                XaiverMitigationJournal.Decision.Rejected=>"提交未接受",
+                XaiverMitigationJournal.Decision.Skipped=>"略過",
+                XaiverMitigationJournal.Decision.Selected=>"已確認候選",
+                _=>"僅觀察"
+            };
+            ImGui.TextWrapped($"{row.Kind}｜{(row.Aid==0?"BMR 預測":$"敵方技能 ID {row.Aid}")}｜{state}{(row.Skill!=0?$"／己方技能 {row.Skill}":"")}：{row.Detail}");
+        }
+        ImGui.Separator();
+    }
+
     private void DrawMitigationLeadControls()
     {
         ImGui.TextUnformatted("Xaiver 自動減傷提前量");
-        ImGui.TextWrapped("只影響已逐職開啟的坦克自動減傷，不會啟用循環、BMR 移動或變更原生設定。本人死刑須由已知敵方讀條或 BMR 同一筆受擊預測確認命中本人，單純倒數不會觸發。");
+        ImGui.TextWrapped("只影響已逐職開啟的本人／團傷自動減傷，不會啟用循環、BMR 移動或變更原生設定。本人死刑須由已知敵方讀條或 BMR 同一筆受擊預測確認命中本人，單純倒數不會觸發。");
         var raid = XaiverBmrControlPolicy.RaidwideLead(configuration.BmrRaidwideLeadSeconds);
         var buster = XaiverBmrControlPolicy.SelfBusterLead(configuration.NativeSelfBusterLeadSeconds);
         ImGui.BeginDisabled(Plugin.ClientState.IsPvP || Plugin.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]);

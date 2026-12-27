@@ -226,6 +226,64 @@ internal static class XaiverTimelinePlanTests
             throw new Exception("Previously accepted actions must not be cancelled or replayed after phase transition.");
         phasePlayback.Stop();
 
+        const string dynamicJson = """
+          {"Version":1,"Meta":{"Name":"Shared cast anchors","JobId":23,"TerritoryId":55},"Anchors":[
+            {"Guid":"a","Time":0,"Sync":{"Type":"InCombat"}},
+            {"Guid":"b","Time":10,"Sync":{"Type":"CastStart","ActionId":601,"NpcNameId":700,"FollowActualCast":true}},
+            {"Guid":"c","Time":20,"Sync":{"Type":"CastStart","ActionId":601,"NpcNameId":700,"FollowActualCast":true,"CastOccurrence":2}},
+            {"Guid":"end","Time":60,"IsEndAnchor":true}],"Entries":[
+            {"StartAnchorGuid":"a","Offset":7.5,"EntryGroup":{"Type":"action","Action":{"Type":"queueaction","JobId":23,"ActionId":97}}},
+            {"StartAnchorGuid":"b","Offset":0.5,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"B"}}},
+            {"StartAnchorGuid":"c","Offset":0.5,"EntryGroup":{"Type":"action","Action":{"Type":"ShowHint","Text":"C"}}}]}
+          """;
+        var dynamicPlan = XaiverTimelinePlan.Parse(dynamicJson);
+        if (!dynamicPlan.Evaluate(3500,[new(601,3000,42,700,false)]).Any(x=>x.Label=="B" && x.At==3500) ||
+            dynamicPlan.Evaluate(9000,[new(601,3000,42,700,false)]).Any(x=>x.ActionId==97) ||
+            !dynamicPlan.Evaluate(25500,[new(601,25000,42,700,false)]).Any(x=>x.Label=="B" && x.At==25500) ||
+            dynamicPlan.Evaluate(45500,[new(601,25000,42,700,false),new(601,45000,42,700,false)]).Any(x=>x.Label=="C") ||
+            !dynamicPlan.Evaluate(45500,[new(601,25000,42,700,false),new(601,30000,42,700,false),new(601,45000,42,700,false)]).Any(x=>x.Label=="C" && x.At==45500))
+            throw new Exception("Actual casts must drive early and late transition intervals and never reuse an earlier cast.");
+        if (dynamicPlan.Evaluate(45000,[new(601,25000,0,700,false),new(601,30000,42,701,false)]).Any(x=>x.Label is "B" or "C"))
+            throw new Exception("Unknown and wrong-NPC sources must not confirm strict anchors.");
+        if (dynamicPlan.Evaluate(45500,[new(601,25000,42,700,false),new(601,30000,42,700,false),new(601,45000,43,700,false)]).Any(x=>x.Label=="C"))
+            throw new Exception("Ambiguous source for a repeated cast cannot be used as confirmation.");
+        foreach(var invalidStrict in new[]{
+            dynamicJson.Replace("\"NpcNameId\":700,\"FollowActualCast\":true","\"FollowActualCast\":true"),
+            dynamicJson.Replace("\"ActionId\":601,\"NpcNameId\":700","\"Regex\":\"601|602\",\"NpcNameId\":700"),
+            dynamicJson.Replace("\"CastOccurrence\":2","\"CastOccurrence\":\"two\"")})
+        {
+            try { XaiverTimelinePlan.Parse(invalidStrict); throw new Exception("Invalid strict anchor was accepted."); }
+            catch (FormatException) {}
+        }
+        var sharedOriginal = XaiverTimelineDraft.Open(dynamicJson);
+        var savedOriginal = sharedOriginal.ToJson();
+        var shared = sharedOriginal.SharedAnchorDraft();
+        if (sharedOriginal.ToJson()!=savedOriginal ||
+            !JsonNode.DeepEquals(shared.Root["Anchors"], sharedOriginal.Root["Anchors"]) ||
+            XaiverTimelineDraft.Text(shared.Root["Meta"] as JsonObject,"JobId")!="0" ||
+            XaiverTimelineDraft.Text(shared.Root["Meta"] as JsonObject,"TerritoryId")!="55" ||
+            shared.Validate().Preview.Any(x=>x.ActionId!=0))
+            throw new Exception("Creating shared boss anchors cannot mutate the original or transfer job skills.");
+        var multiJobDynamic = XaiverTimelinePlan.Parse(dynamicJson.Replace("\"JobId\":23,\"TerritoryId\":55","\"JobId\":0,\"TerritoryId\":55").Replace(
+            "{\"Type\":\"ShowHint\",\"Text\":\"B\"}","{\"Type\":\"queueaction\",\"JobId\":31,\"ActionId\":2864}"));
+        var multiJobPlayback = new XaiverTimelinePlayback();
+        multiJobPlayback.Load(multiJobDynamic);
+        multiJobPlayback.Arm(modeContext,false,useLiveSkills:true);
+        multiJobPlayback.Observe(modeContext,true,1000);
+        multiJobPlayback.Observe(modeContext,true,4500);
+        multiJobPlayback.RecordCast(601,4000,42,700,false);
+        multiJobPlayback.Process();
+        if (multiJobPlayback.NextLiveSkill()!=null) throw new Exception("Shared anchors cannot execute another job's skill.");
+        multiJobPlayback.Stop();
+        var dynamicMch = new XaiverTimelineContext(1,31,55);
+        multiJobPlayback.Arm(dynamicMch,false,useLiveSkills:true);
+        multiJobPlayback.Observe(dynamicMch,true,10000);
+        multiJobPlayback.Observe(dynamicMch,true,13500);
+        multiJobPlayback.RecordCast(601,13000,42,700,false);
+        multiJobPlayback.Process();
+        if (multiJobPlayback.NextLiveSkill()?.ActionId!=2864) throw new Exception("The same boss anchor must support the selected job's own action.");
+        multiJobPlayback.Stop();
+
         var castTrack = XaiverTimelinePlan.Parse("""
             {"Anchors":[
                 {"Guid":"a","Time":1,"Sync":{"Type":"CastStart","ActionId":601}},

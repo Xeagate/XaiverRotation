@@ -35,6 +35,28 @@ internal static class XaiverFfLogsPublicClientTests
             localized.Draft.Root["Anchors"]!.AsArray().Any(x => x?["Name"]?.GetValue<string>() == "技能89") != true ||
             localized.Draft.Validate().ExecutesOpener)
             throw new Exception("full fight phase metadata or localized draft lost");
+        var reportAnchor=localized.Draft.Root["Anchors"]!.AsArray().OfType<JsonObject>()
+            .Single(x=>XaiverTimelineDraft.ReportMechanicIds(x).Length>0);
+        if (!XaiverTimelineDraft.ReportMechanicIds(reportAnchor).SequenceEqual(new uint[]{89}) ||
+            XaiverTimelineDraft.Text(reportAnchor["Sync"] as JsonObject,"Type")!="None")
+            throw new Exception("FFLogs boss AID must remain advisory until explicitly configured.");
+        var prepared=(JsonObject)reportAnchor.DeepClone();
+        XaiverTimelineDraft.PrepareReportCastAnchor(prepared,89);
+        if (XaiverTimelineDraft.Text(prepared["Sync"] as JsonObject,"ActionId")!="89" ||
+            XaiverTimelineDraft.Flag(prepared["Sync"]!.AsObject(),"FollowActualCast") ||
+            prepared["Sync"]?["NpcNameId"]!=null)
+            throw new Exception("Report ID conversion cannot invent a verified NPC or turn on strict mode.");
+        // The prepared report anchor must not fall back to the currently selected actor.
+        reportAnchor["Sync"] = prepared["Sync"]!.DeepClone();
+        try
+        {
+            localized.Draft.Validate();
+            throw new Exception("Prepared report anchor accepted without explicit NPC identity.");
+        }
+        catch (FormatException ex) when (ex.Message.Contains("FF Logs 讀條草稿")) { }
+        reportAnchor["Sync"]!["NpcNameId"] = 52;
+        localized.Draft.Validate();
+        reportAnchor["Sync"] = new JsonObject { ["Type"] = "None" };
         var choices = XaiverFfLogsTimelineImport.SkillsFor(report, 1, 2);
         if (choices is not [{ ActionId: 88, Count: 2 }] ||
             XaiverFfLogsTimelineImport.SkillsFor(report, 99, 2).Count != 0 ||

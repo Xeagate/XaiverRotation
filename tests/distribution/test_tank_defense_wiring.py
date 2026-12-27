@@ -41,9 +41,9 @@ class TankDefenseWiring(unittest.TestCase):
     def test_continuation_preemption_only_for_urgent_verified_local_buster(self):
         source = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
         self.assertIn("!continuationPending || XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(", source)
-        self.assertIn("busterEvent.Value, actor.GameObjectId, now, earliest", source)
+        self.assertIn("buster, actor.GameObjectId, now, earliest", source)
         self.assertLess(source.index("if (continuationPending) return null;"), source.index("var bmrRaidwide ="))
-        self.assertLess(source.index("return new(mitigation,busterEvent);"), source.index("if (continuationPending) return null;"))
+        self.assertLess(source.index("return new(mitigation,buster);"), source.index("if (continuationPending) return null;"))
 
 
     def test_native_defense_never_guesses_buster_target(self):
@@ -79,7 +79,7 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("Configuration.MigrateReprisalSettings();", plugin)
         self.assertIn("AutoReprisalFor(jobRow) == true", tank)
         self.assertIn("defenseReceipt.Accepted(accepted)", tank)
-        self.assertIn("if (defenseEnabled && busterEvent is not null", source)
+        self.assertIn("if (defenseEnabled && busterEvent is { } buster", source)
         self.assertIn("if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure", source)
         reprisal = source.split("if (raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal",1)[1].split("// Shake It Off",1)[0]
         self.assertIn("reprisalEnabled", reprisal)
@@ -107,7 +107,7 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("AutoTankRaidwideFor(jobRow) == true", tank)
         self.assertIn("var groupEnabled = settings?.AutoTankRaidwideFor(job) == true", weave)
         self.assertIn("if (!defenseEnabled && !groupEnabled && !reprisalEnabled) return null;", weave)
-        self.assertIn("if (defenseEnabled && busterEvent is not null", weave)
+        self.assertIn("if (defenseEnabled && busterEvent is { } buster", weave)
         self.assertIn("if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure", weave)
         self.assertIn("if (groupEnabled && (job != 21", weave)
         self.assertIn('Add("自動團減", DrawTankRaidwide);', overlay)

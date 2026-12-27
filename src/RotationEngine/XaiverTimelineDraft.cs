@@ -87,6 +87,49 @@ public sealed class XaiverTimelineDraft
         return doc;
     }
 
+    /// <summary>Report enemy skill ID is advisory until the user provides an actual NPC identity.</summary>
+    public static uint[] ReportMechanicIds(JsonObject anchor) =>
+        (anchor["xaiverFfLogsMechanicActionIds"] as JsonArray ?? [])
+        .OfType<JsonValue>().Select(x=>x.TryGetValue<uint>(out var id)?id:0).Where(id=>id!=0).Distinct().ToArray();
+    public static void PrepareReportCastAnchor(JsonObject anchor, uint selected)
+    {
+        if (!ReportMechanicIds(anchor).Contains(selected) || selected==0)
+            throw new FormatException("此錨點沒有已匯入的敵方讀條技能 ID。");
+        if (anchor["Sync"] is JsonObject current &&
+            !string.IsNullOrWhiteSpace(Text(current,"Type")) && !Text(current,"Type").Equals("None",StringComparison.OrdinalIgnoreCase))
+            throw new FormatException("已設定同步規則，請保留原設定或手動編輯。");
+        // No automatic switch to a guessed timing scope. A new draft must be
+        // validated, the user picks NPC NameId and the strict mode independently.
+        anchor["Sync"]=new JsonObject{["Type"]="CastStart",["ActionId"]=selected,["WindowBefore"]=0,["WindowAfter"]=0,["xaiverFfLogsPrepared"]=true};
+    }
+
+    /// <summary>Copy the existing PTL boss anchor layout without granting the
+    /// original job's execution authority to a different job. The source is unchanged.</summary>
+    public XaiverTimelineDraft SharedAnchorDraft()
+    {
+        if (Format != XaiverTimelineDraftFormat.Ptl || Root["Anchors"] is not JsonArray anchors)
+            throw new FormatException("只有既有錨點／行為組格式可以複製共用王讀條。專用減傷檔保留原職業限制。");
+        var territory = Root["Meta"] is JsonObject meta ? Text(meta, "TerritoryId") : "0";
+        uint.TryParse(territory, out var area);
+        var first = anchors.OfType<JsonObject>().FirstOrDefault(a => !Flag(a, "IsTechnicalAnchor") &&
+            !Flag(a, "IsCommentAnchor") && !Flag(a, "IsEndAnchor"));
+        if (first is null) throw new FormatException("沒有可共用的功能錨點。");
+        var result = new XaiverTimelineDraft(new JsonObject
+        {
+            ["Version"] = 1,
+            ["Meta"] = new JsonObject
+            { ["Name"] = "共用王讀條錨點｜待配置職業技能", ["JobId"] = 0, ["TerritoryId"] = area },
+            ["Anchors"] = anchors.DeepClone(),
+            ["Entries"] = new JsonArray()
+        });
+        var hint = NewNode("action");
+        ((JsonObject)((JsonArray)hint["Actions"]!)[0]!)["Message"] =
+            "共用王讀條錨點已保留；請依目前職業配置技能。";
+        result.AddEntry(Text(first, "Guid"), "共用錨點說明", hint);
+        result.Validate();
+        return result;
+    }
+
     public static XaiverTimelineDraft NewOpener() => new(new JsonObject
     {
         ["schemaVersion"] = 1,

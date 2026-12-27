@@ -116,6 +116,7 @@ internal static class XaiverPartyMitigationWeave
             caster = null;
         }
         if (candidate is not { } selected || !receipt.Allows(selected)) return false;
+        XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Selected,"團傷預判已通過事件核對，正在檢查職業團減。");
         var seconds = selected.BmrOnly ? bmrLead : nativeLead;
         foreach (var action in XaiverPartyMitigationPolicy.Actions(job))
         {
@@ -171,15 +172,21 @@ internal static class XaiverPartyMitigationWeave
                 ? manager->UseActionLocation(ActionType.Action,action.Row,Self,&groundPoint)
                 : manager->UseAction(ActionType.Action,action.Row,target),action.Row))
             {
+                XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Rejected,
+                    "原生技能未接受提交。",action.Row);
                 nextAttempt = now + 100;
                 return false;// rejection does not consume a weave or stall ordinary rotation
             }
             receipt.Accepted(selected,sameBmr);
+            XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Accepted,
+                "原生技能提交成功，不代表傷害已命中。",action.Row);
             if (action.Row == 3613) (ownCollectiveActor, ownCollectiveUntil) = (actor.GameObjectId, now+19000);
             nextAttempt = now + 100;
             Plugin.Trace.Accepted(action.Row,action.Name,now);
             return true; // adapter consumes the one weave
         }
+        XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,
+            "未選到合法團減；逐職開關、等級、技能冷卻、資源、覆蓋或目標條件可能未滿。");
         return false;
     }
 

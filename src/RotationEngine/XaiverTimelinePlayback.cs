@@ -369,7 +369,7 @@ public sealed class XaiverTimelinePlayback
             {
                 var cue = pendingSkills[i];
                 if (!Retired(cue)) continue;
-                RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "已確認轉場，舊階段未送出技能不補放。");
+                RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "已確認王讀條錨點或轉場，舊區間未送出技能不補放。");
                 pendingSkills.RemoveAt(i);
             }
             if (recent.Any(Retired))

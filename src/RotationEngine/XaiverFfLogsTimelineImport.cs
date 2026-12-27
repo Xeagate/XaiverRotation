@@ -206,6 +206,9 @@ public static class XaiverFfLogsTimelineImport
             var anchor = XaiverTimelineDraft.NewAnchor(label[..Math.Min(label.Length, 100)], at / 1000d, "None");
             // Report timestamps are advisory. Do not turn them into live phase triggers.
             if (isPhase) anchor["xaiverFfLogsPhaseId"] = phaseId;
+            if (group is not null)
+                anchor["xaiverFfLogsMechanicActionIds"] = new JsonArray(group.Select(m=>m.ActionId).Distinct()
+                    .Select(id=>(JsonNode?)JsonValue.Create(id)).ToArray());
             anchors.Insert(anchors.Count - 1, anchor);
             indexed.Add((at, XaiverTimelineDraft.Text(anchor, "Guid")));
         }

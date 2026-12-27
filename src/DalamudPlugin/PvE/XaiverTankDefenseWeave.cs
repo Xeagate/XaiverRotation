@@ -102,18 +102,30 @@ internal static class XaiverTankDefenseWeave
             busterEvent = forecast;
             earliest = bmrBuster!.Value;
         }
-        if (defenseEnabled && busterEvent is not null &&
-            (!continuationPending || XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(
-                busterEvent.Value, actor.GameObjectId, now, earliest)) &&
-            !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)) &&
-            TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
-            return new(mitigation,busterEvent);
+        if (defenseEnabled && busterEvent is { } buster)
+        {
+            XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Selected,"本人死刑已確認，正在核對合法防禦技。");
+            var canPreempt=!continuationPending || XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(
+                buster, actor.GameObjectId, now, earliest);
+            if (!canPreempt)
+                XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"保留絕槍接續技插技窗，未達緊急死刑條件。");
+            else if (XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)))
+                XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"本人已有足夠時間覆蓋的防禦狀態。");
+            else if (TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
+                return new(mitigation,buster);
+            else
+                XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,
+                    "沒有符合等級、技能開關、冷卻、資源與原生施放條件的防禦技。");
+        }
         // Keep ordinary and uncertain defense out of the committed follow-up weave.
         if (continuationPending) return null;
         var bmrRaidwide = groupEnabled || reprisalEnabled ? Plugin.TankDefenseRaidwideIn(actor.Position) : null;
         receipt.ObserveBossMod(bmrRaidwide);
         var bmrEvent = new XaiverTankDefenseEvent(0,0,0,0,true);
         var raidLead = raidCaster is not null ? raidEarliest : bmrRaidwide ?? 0;
+        var selectedRaid=raidEvent ?? (XaiverBmrControlPolicy.InWindow(bmrRaidwide,raidwideLeadSeconds)?bmrEvent:(XaiverTankDefenseEvent?)null);
+        if (selectedRaid is { } raid)
+            XaiverMitigationObservation.Tank(actor,raid,now,XaiverMitigationJournal.Decision.Selected,"團傷候選已進入減傷提前窗口，核對隊伍與技能。");
         if (party.Count >= 2 &&
             !party.Any(p => XaiverTankDefensePolicy.GroupProtected(ActiveStatuses(p,raidLead))) &&
             (raidCaster == null || !ActiveStatuses(raidCaster,raidLead).Contains(1193u)) &&
@@ -130,6 +142,9 @@ internal static class XaiverTankDefenseWeave
                 TryKind(XaiverTankDefenseKind.Raidwide) is { } move)
                 return new(move, raidEvent ?? bmrEvent);
         }
+        if (selectedRaid is { } skippedRaid)
+            XaiverMitigationObservation.Tank(actor,skippedRaid,now,XaiverMitigationJournal.Decision.Skipped,
+                "團傷候選沒有合法團減；隊伍覆蓋、既有保護、去重、技能冷卻或設定可能未滿。");
         if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) &&
             !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor)))
             return TryKind(XaiverTankDefenseKind.Trash) is { } trash ? new(trash,null) : null;

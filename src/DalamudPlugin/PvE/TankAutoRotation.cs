@@ -239,13 +239,16 @@ internal sealed class TankAutoRotation : IRotation
                 Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active,
                 XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly, target is not null,
                     mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)), false) &&
-            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null, continuationPending: continuationPending) is { } defense &&
-            Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true))
+            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null, continuationPending: continuationPending) is { } defense)
         {
+            if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true))
+            {
             // Await the native buff/debuff, never stack a second mitigation during the same short cast.
             if (defense.Event is { } accepted)
             {
                 defenseReceipt.Accepted(accepted);
+                XaiverMitigationObservation.Tank(actor,accepted,now,XaiverMitigationJournal.Decision.Accepted,
+                    "原生技能提交成功，不代表傷害已命中。",defense.Move.Row);
                 // A raw cast and BMR may describe the same raidwide. Avoid
                 // accepting a second mitigation from overlapping sources.
                 if (accepted.Recipient == 0 && Plugin.TankDefenseRaidwideIn(actor.Position) is >= .6f and <= 5)
@@ -254,6 +257,10 @@ internal sealed class TankAutoRotation : IRotation
             nextDefenseAttempt = now + 5000;
             weavesUsed++;
             return;
+            }
+            if (defense.Event is { } rejected)
+                XaiverMitigationObservation.Tank(actor,rejected,now,XaiverMitigationJournal.Decision.Rejected,
+                    "原生技能未接受提交。",defense.Move.Row);
         }
         if (mitigationOnly) return;
         if (target is null) return;
