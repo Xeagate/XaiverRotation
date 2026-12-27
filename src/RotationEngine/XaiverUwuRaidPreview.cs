@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 public readonly record struct XaiverUwuActor(ulong Id, uint BaseId, bool Targetable, bool Dead, uint Hp,
-    uint Cast = 0, long CastOnset = -1, bool SuppressHint = false, long NativeCastLength = 0);
+    uint Cast = 0, long CastOnset = -1, bool SuppressHint = false, long NativeCastLength = 0, ulong NativeCastTarget = 0);
 public readonly record struct XaiverUwuSignal(string Label, uint Action = 0, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Read-only observer for a positively identified same-pull UWU actor and cast subset.</summary>

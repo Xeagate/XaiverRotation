@@ -237,7 +237,7 @@ internal sealed class TankAutoRotation : IRotation
         var timelineOwnsDefense = Plugin.TimelinePlayback.IsArmed ||
             Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active;
         var gigaflare = timelineOwnsDefense && !Plugin.TimelineExecutor.Active
-            ? Plugin.TimelinePlayback.GigaflareLease(actor.GameObjectId,jobRow,now) : null;
+            ? Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,jobRow,now) : null;
         if (now >= nextDefenseAttempt && XaiverTankDefensePolicy.Legal(
                 (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true ||
                  Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(jobRow) == true ||
@@ -251,7 +251,7 @@ internal sealed class TankAutoRotation : IRotation
             // Complete the lease immediately when native submission succeeds.
             // Do not mark a failed send, and never hand ownership to BMR.
             if (gigaflare is { } pending &&
-                (Plugin.TimelinePlayback.GigaflareLease(actor.GameObjectId,jobRow,now) != pending ||
+                (Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,jobRow,now) != pending ||
                  XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null,
                      continuationPending: continuationPending, gigaflare: pending) != defense))
                 return;

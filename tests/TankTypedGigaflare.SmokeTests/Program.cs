@@ -136,5 +136,35 @@ unsafe
         Prepare(job,2);Prepare(job,enable:false);Prepare(job,consent:false);
         System.Runtime.InteropServices.NativeMemory.Free(manager);
     }
+
+    foreach(var (job,row) in new (uint,uint)[] {(19,3540),(21,7388),(32,16471),(37,16160)})
+    foreach(int round in new[]{1,2})
+    {
+        var player=Party(job);Plugin.ClientState.TerritoryType=777;
+        var (pb,_,tick,leaseOpt)=XaiverUwuTypedReplay.Build(9,job,12,round);
+        Plugin.TimelinePlayback=pb;
+        var lease=leaseOpt??throw new Exception("UWU tank missing lease");
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();
+        boss.BaseId=XaiverUwuRaidPreview.Ultima;boss.CastActionId=11143;boss.TotalCastTime=4;
+        boss.CurrentCastTime=1.2f;boss.CastTargetObjectId=12;
+        Plugin.DataManager.Rows[11143]=new GameAction{RowId=11143,Name="Tank Purge",EffectRange=40,Range=0,Cast100ms=40,
+            CastType=5,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));
+        var receipt=new XaiverTankDefenseReceipt();
+        XaiverTankDefenseWeave.Defense? FindUwu()=>XaiverTankDefenseWeave.Find(manager,player,tick,receipt,gigaflare:lease);
+        boss.IsTargetable=false;Check(FindUwu()==null,"UWU not targetable");boss.IsTargetable=true;
+        boss.CastTargetObjectId=99;Check(FindUwu()==null,"UWU wrong target");boss.CastTargetObjectId=12;
+        boss.CastActionId=9942;Check(FindUwu()==null,"UWU wrong encounter AID");boss.CastActionId=11143;
+        var castRow=Plugin.DataManager.Rows[11143];castRow.EffectRange=80;Plugin.DataManager.Rows[11143]=castRow;
+        Check(FindUwu()==null,"UWU exact damage radius");castRow.EffectRange=40;Plugin.DataManager.Rows[11143]=castRow;
+        player.Level=1;Check(FindUwu()==null,"UWU below unlock");player.Level=70;
+        var picked=FindUwu()??throw new Exception("UWU tank legal selection");
+        Check(picked.Move.Row==row && picked.Event?.Action==11143,"UWU tank exact row/event");
+        Check(manager->UseAction(ActionType.Action,picked.Move.Row,picked.Move.Target),"UWU mock submission");
+        XaiverTankDefenseWeave.CompleteTypedAcceptance(lease,tick,receipt,picked.Event);
+        Check(FindUwu()==null&&!receipt.Allows(picked.Event!.Value)&&pb.PartyRaidwideLease(9,job,tick)==null&&Plugin.BmrReads==0,"UWU tank same lease retired");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
+    }
+    Console.WriteLine("PASS UWU true event through linked four tank selectors and native acceptance callback, both rounds.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

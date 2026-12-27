@@ -22,13 +22,13 @@ class TankDefenseWiring(unittest.TestCase):
         weave = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
         gate = tank.split("var timelineOwnsDefense",1)[1].split("if (mitigationOnly) return;",1)[0]
         self.assertIn("timelineOwnsDefense && gigaflare is null", gate)
-        self.assertIn("GigaflareLease(actor.GameObjectId,jobRow,now) != pending", gate)
+        self.assertIn("PartyRaidwideLease(actor.GameObjectId,jobRow,now) != pending", gate)
         self.assertIn("onAccepted: gigaflare is", gate)
         self.assertIn("CompleteTypedAcceptance(acceptedLease,now,defenseReceipt,defense.Event)", gate)
         self.assertIn("gigaflare is null && accepted.Recipient == 0", gate)
         typed = weave.split("if (gigaflare is { } lease)",1)[1].split("var busterLeadSeconds",1)[0]
-        for required in ("GigaflareLease(actor.GameObjectId,job,now) != lease", "continuationPending",
-                         "sameBoss.Length != 1", "caster.CastActionId != 9942", "memberIds.Contains(actor.GameObjectId)",
+        for required in ("PartyRaidwideLease(actor.GameObjectId,job,now) != lease", "continuationPending",
+                         "sameBoss.Length != 1", "caster.CastActionId != spec.Action", "memberIds.Contains(actor.GameObjectId)",
                          "lease.SampledAt", "lease.StartedAt", "lease.EndsAt", "party.All",
                          "receipt.Allows(eventKey)", "Ready(action, true)"):
             self.assertIn(required,typed)

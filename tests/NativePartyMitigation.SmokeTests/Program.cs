@@ -237,3 +237,37 @@ foreach(var mode in new[]{"disabled","no consent","wrong ordinal","no observatio
     Check(!receipt.AllowsNative(e)&&receipt.AllowsNative(e with{Impact=16000}),"native same event denied; next event independent");
 }
 Console.WriteLine($"PASS linked native party mitigation selector through actual PTL parser/observer/lease and stub submission: 17 jobs, {asserts} assertions.");
+
+
+// UWU reuses exactly the linked original selector, not a separate fake.
+foreach(var job in jobs)
+foreach(int round in new[]{1,2})
+{
+    var actions=XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<=70).ToArray();
+    foreach(uint testRow in actions.Select(a=>a.Row).DefaultIfEmpty(0u))
+    {
+        var (p,b)=Start(job,observe:false);
+        Plugin.ClientState.TerritoryType=777;
+        var (pb,_,tick,lease)=XaiverUwuTypedReplay.Build(Self,job,Boss,round);
+        Plugin.TimelinePlayback=pb;
+        b.BaseId=XaiverUwuRaidPreview.Ultima;b.CastActionId=11143;b.TotalCastTime=4;
+        b.CurrentCastTime=1.2f;b.CastTargetObjectId=Boss;
+        Plugin.DataManager.ActionSheet.Rows[11143]=new GameAction {RowId=11143,Range=0,EffectRange=40,Cast100ms=40,
+            CastType=5,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+        if(testRow==0){Check(!lease.HasValue&&!Send(p,tick)&&ActionManager.Sends.Count==0,"UWU WHM hint only");continue;}
+        Isolate(job,testRow);
+        var action=actions.Single(a=>a.Row==testRow);
+        Check(lease.HasValue,"UWU selector lease");
+        b.IsTargetable=false;Check(!Send(p,tick),"UWU actual cast not targetable");b.IsTargetable=true;
+        b.CastTargetObjectId=99;Check(!Send(p,tick),"UWU wrong actual target");b.CastTargetObjectId=Boss;
+        b.CastActionId=9942;Check(!Send(p,tick),"UWU cannot use UCoB AID");b.CastActionId=11143;
+        var row=Plugin.DataManager.ActionSheet.Rows[11143];row.EffectRange=80;Plugin.DataManager.ActionSheet.Rows[11143]=row;
+        Check(!Send(p,tick),"UWU exact 40y bound not 80y");row.EffectRange=40;Plugin.DataManager.ActionSheet.Rows[11143]=row;
+        p.Level=(byte)(action.Level-1);Check(!Send(p,tick),"UWU below unlock");p.Level=(byte)action.Level;
+        Check(Send(p,tick),"UWU native acceptance "+job+"/"+testRow+" round "+round);
+        Check(ActionManager.Sends.Single().Item1==testRow,"UWU exact action");
+        Check(pb.PartyRaidwideLease(Self,job,tick)==null&&!Send(p,tick+100)&&ActionManager.Sends.Count==1&&Plugin.BmrCalls==0,
+            "UWU same event dedup no BMR");
+    }
+}
+Console.WriteLine("PASS: UWU two rounds, 17 non-tank jobs, each Lv70 candidate, exact native caster, shape and accepted receipt.");

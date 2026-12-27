@@ -73,16 +73,16 @@ public sealed class XaiverTimelineDraft
 
     /// <summary>Explicit editor action choice. Inert until the row is
     /// separately enabled and the player grants live consent for a pull.</summary>
-    public static void ConfigurePartyMitigation(JsonObject action, int ordinal = 1)
+    public static void ConfigurePartyMitigation(JsonObject action, int ordinal = 1, uint territory = 733)
     {
-        if (ordinal is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(ordinal));
+        if (XaiverPartyRaidwideSpec.For(territory) is not { } spec || ordinal < 1 || ordinal > spec.MaxOrdinal) throw new ArgumentOutOfRangeException(nameof(ordinal));
         action.Clear();
         action["Type"] = "partyMitigationByJob";
         action["Enabled"] = false;
         action["Policy"] = "ExistingJobMitigation";
         action["Event"] = new JsonObject {
-            ["Version"]=1, ["TerritoryId"]=733, ["Phase"]=3, ["BossBaseId"]=8168,
-            ["ActionId"]=9942, ["Ordinal"]=ordinal, ["Recipient"]="Party", ["ExpectedCastMs"]=6000
+            ["Version"]=1, ["TerritoryId"]=territory, ["Phase"]=spec.Phase, ["BossBaseId"]=spec.BossOid,
+            ["ActionId"]=spec.Action, ["Ordinal"]=ordinal, ["Recipient"]="Party", ["ExpectedCastMs"]=spec.CastMs
         };
     }
 

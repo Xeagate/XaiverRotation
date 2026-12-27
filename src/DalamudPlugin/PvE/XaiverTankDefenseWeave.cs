@@ -22,7 +22,7 @@ internal static class XaiverTankDefenseWeave
     {
         var job = actor.ClassJob.RowId;
         // Never let a typed scope call the ordinary selector without a lease.
-        if (Plugin.TimelinePlayback.Plan?.HasNativeUcobEventIntents == true && Plugin.TimelinePlayback.IsArmed &&
+        if (Plugin.TimelinePlayback.Plan?.HasNativePartyRaidwideIntents == true && Plugin.TimelinePlayback.IsArmed &&
             gigaflare is null) return null;
         if (!XaiverTankDefensePolicy.Supported(job) || actor.IsCasting || Plugin.ClientState.IsPvP ||
             Plugin.DutyState.ContentFinderCondition.RowId == 0 || !Plugin.Condition[ConditionFlag.InCombat] ||
@@ -49,22 +49,23 @@ internal static class XaiverTankDefenseWeave
         {
             // The typed route is a single event owner. Do not evaluate ordinary
             // native/buster/trash or BMR predictions during this call.
-            if (manager == null || manager->ActionQueued ||
+            if (XaiverPartyRaidwideSpec.For(lease.Territory) is not { } spec ||
+                !spec.Matches(lease.Territory,lease.BossOid,lease.Action,lease.Ordinal,lease.EndsAt-lease.StartedAt) ||
+                manager == null || manager->ActionQueued ||
                 Plugin.WaitingForActionConfirmation(manager,now) || !float.IsFinite(manager->AnimationLock) ||
                 manager->AnimationLock != 0 || continuationPending || !groupEnabled && !reprisalEnabled ||
                 !Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled ||
                 Plugin.TimelineExecutor.Active || Plugin.TimelineExecutor.RetryPending ||
                 Plugin.IsTraining || Plugin.IsTeachingProbe || !Plugin.ClientState.IsLoggedIn ||
-                Plugin.ClientState.TerritoryType != XaiverUcobRaidPreview.Territory ||
+                Plugin.ClientState.TerritoryType != lease.Territory ||
                 Plugin.Transitioning || Plugin.ViewingCutscene || Plugin.Condition[ConditionFlag.Unconscious] ||
                 Plugin.ObjectTable.LocalPlayer is not { } local || local.GameObjectId != actor.GameObjectId ||
                 local.EntityId != actor.EntityId || local.ClassJob.RowId != job ||
                 actor.IsDead || actor.Level is 0 or > 70 || actor.MaxHp < actor.CurrentHp ||
-                lease.Boss == 0 || lease.BossOid != XaiverUcobRaidPreview.Bahamut || lease.Ordinal is < 1 or > 4 ||
+                lease.Boss == 0 || lease.Pull==0 ||
                 lease.Actor != actor.GameObjectId || lease.Job != job || now - lease.SampledAt is < 0 or > 250 ||
                 lease.StartedAt < 0 || lease.EndsAt <= lease.StartedAt ||
-                lease.EndsAt - lease.StartedAt is < 5850 or > 6150 ||
-                Plugin.TimelinePlayback.GigaflareLease(actor.GameObjectId,job,now) != lease ||
+                Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,job,now) != lease ||
                 Plugin.PartyList.IsAlliance || Plugin.PartyList.Length != 8 || party.Count != 8)
                 return null;
             // No dead, missing, duplicate, hostile, or unobserved party participant.
@@ -82,21 +83,21 @@ internal static class XaiverTankDefenseWeave
             var sameBoss = Plugin.ObjectTable.OfType<IBattleNpc>().Where(npc => npc.BaseId == lease.BossOid).Take(2).ToArray();
             if (sameBoss.Length != 1 || sameBoss[0] is not { } caster || caster.GameObjectId != lease.Boss || caster.IsDead ||
                 !XaiverPveTarget.IsAttackable(caster) || (caster.StatusFlags & StatusFlags.InCombat) == 0 ||
-                !caster.IsCasting || caster.IsCastInterruptible || caster.CastActionId != 9942 ||
+                !caster.IsCasting || caster.IsCastInterruptible || caster.CastActionId != spec.Action ||
                 caster.CastActionType != (byte)ActionType.Action ||
                 (caster.CastTargetObjectId != 0 && caster.CastTargetObjectId != Self && caster.CastTargetObjectId != caster.GameObjectId) ||
                 !XaiverTankDefensePolicy.CastImminent(caster.CurrentCastTime, caster.TotalCastTime, raidwideLeadSeconds) ||
-                caster.TotalCastTime is < 5.85f or > 6.15f ||
+                Math.Abs(caster.TotalCastTime*1000-spec.CastMs)>150 ||
                 Math.Abs(now - (long)(caster.CurrentCastTime * 1000) - lease.StartedAt) > 150 ||
                 Math.Abs(now + (long)((caster.TotalCastTime - caster.CurrentCastTime) * 1000) - lease.EndsAt) > 150)
                 return null;
-            if (!sheet.TryGetRow(9942, out var typedCast) || typedCast.IsPlayerAction || typedCast.IsPvP ||
-                typedCast.TargetArea || typedCast.Range != 0 || typedCast.EffectRange != 80 ||
-                typedCast.Cast100ms != 60 || typedCast.CastType != 5 || typedCast.AttackType.RowId != 5 ||
+            if (!sheet.TryGetRow(spec.Action, out var typedCast) || typedCast.RowId!=spec.Action || typedCast.IsPlayerAction || typedCast.IsPvP ||
+                typedCast.TargetArea || typedCast.Range != 0 || typedCast.EffectRange != spec.Radius ||
+                typedCast.Cast100ms != spec.CastMs/100 || typedCast.CastType != 5 || typedCast.AttackType.RowId != 5 ||
                 typedCast.ActionCategory.RowId != 3 || !typedCast.CanTargetSelf || typedCast.CanTargetHostile ||
                 !party.All(p => Within(p, caster, typedCast.EffectRange)))
                 return null;
-            var eventKey = new XaiverTankDefenseEvent(lease.Boss,9942,0,lease.EndsAt);
+            var eventKey = new XaiverTankDefenseEvent(lease.Boss,spec.Action,0,lease.EndsAt);
             var lead = caster.TotalCastTime - caster.CurrentCastTime;
             if (!receipt.Allows(eventKey) || party.Any(p => XaiverTankDefensePolicy.GroupProtected(ActiveStatuses(p,lead))) ||
                 ActiveStatuses(caster,lead).Contains(1193u))
@@ -104,7 +105,7 @@ internal static class XaiverTankDefenseWeave
             // Reuse the same native selector, allowing only the exact self-centred
             // tank party action or self-centred Reprisal from the actual cast.
             XaiverMitigationObservation.Tank(actor,eventKey,now,XaiverMitigationJournal.Decision.Selected,
-                "已核對十億火光原生讀條、輪次與八名成員；正在確認團減。");
+                $"已核對{spec.Label}原生讀條、輪次與八名成員；正在確認團減。");
             if (reprisalEnabled && actor.Level >= 22 && Within(actor,caster,5) &&
                 Ready(new(7535,7535,22,"Reprisal"), true) is { } reprisal)
                 return new(reprisal,eventKey);
@@ -113,7 +114,7 @@ internal static class XaiverTankDefenseWeave
                     if (Ready(action, true) is { } group)
                         return new(group,eventKey);
             XaiverMitigationObservation.Tank(actor,eventKey,now,XaiverMitigationJournal.Decision.Skipped,
-                "十億火光未送出：團減開關、覆蓋、技能、資源或原生冷卻條件未通過。");
+                $"{spec.Label}未送出：團減開關、覆蓋、技能、資源或原生冷卻條件未通過。");
             return null;
         }
         var busterLeadSeconds = XaiverBmrControlPolicy.SelfBusterLead(settings?.NativeSelfBusterLeadSeconds);
@@ -266,11 +267,11 @@ internal static class XaiverTankDefenseWeave
     internal static void CompleteTypedAcceptance(XaiverUcobGigaflareLease lease, long tick,
         XaiverTankDefenseReceipt receipt, XaiverTankDefenseEvent? accepted)
     {
-        if (accepted is not { BossModOnly: false, Action: 9942, Recipient: 0 } e ||
+        if (accepted is not { BossModOnly: false, Recipient: 0 } e || e.Action!=lease.Action ||
             e.Source != lease.Boss || e.CastEndsAt != lease.EndsAt)
             return;
-        receipt.AcceptedTypedGigaflare(e);
-        Plugin.TimelinePlayback.CompleteGigaflareLease(lease,tick);
+        receipt.AcceptedTypedRaidwide(e);
+        Plugin.TimelinePlayback.CompletePartyRaidwideLease(lease,tick);
     }
 
     private static IEnumerable<uint> ActiveStatuses(IBattleChara actor, float through = 0) =>

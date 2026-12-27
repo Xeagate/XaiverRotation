@@ -734,7 +734,7 @@ internal sealed class ActionTimelineWindow : Window
         if ((plan.UcobPldStMitigationVersion == 4 || playback.Plan?.UcobPldStMitigationVersion == 4) &&
             (playback.IsAutoFollowEnabled || Plugin.Condition[ConditionFlag.InCombat])) return false;
         LoadParsedPlan(plan, source, editedRecent, origin);
-        if (autoArm && plan.HasLiveSkillNodes && !plan.HasNativeUcobEventIntents && !plan.ReferenceOnly && !plan.IsObservedRaidPreview && !plan.ExecutesOpener)
+        if (autoArm && plan.HasLiveSkillNodes && !plan.HasNativePartyRaidwideIntents && !plan.ReferenceOnly && !plan.IsObservedRaidPreview && !plan.ExecutesOpener)
         {
             var context = XaiverTimelineObservation.Context();
             if (!rotation.IsEnabled || Plugin.IsTraining)

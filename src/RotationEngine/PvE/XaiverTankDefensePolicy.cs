@@ -24,8 +24,10 @@ public sealed class XaiverTankDefenseReceipt
     // if the user stops the timeline mid-cast. The exact observed end (+150ms)
     // is a conservative quarantine, never a correlation to BMR's countdown.
     public void AcceptedTypedGigaflare(XaiverTankDefenseEvent e)
+    { if(e.Action==9942) AcceptedTypedRaidwide(e); }
+    public void AcceptedTypedRaidwide(XaiverTankDefenseEvent e)
     {
-        if (e is not { BossModOnly: false, Action: 9942, Source: not 0, Recipient: 0 } || e.CastEndsAt < 0)
+        if (e is not { BossModOnly: false, Action: 9942 or 11143, Source: not 0, Recipient: 0 } || e.CastEndsAt < 0)
             return;
         Accepted(e);
         typedGigaflareEnd = e.CastEndsAt;

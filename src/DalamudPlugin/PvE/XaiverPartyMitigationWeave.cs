@@ -68,8 +68,8 @@ internal static class XaiverPartyMitigationWeave
         // timeline reservation. It is not general automation during playback.
         var gigaflare = Plugin.TimelinePlayback.IsArmed &&
             !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active && !Plugin.TimelineExecutor.RetryPending &&
-            territory == XaiverUcobRaidPreview.Territory && actor.Level is > 0 and <= 70
-            ? Plugin.TimelinePlayback.GigaflareLease(actor.GameObjectId, job, now) : null;
+            XaiverPartyRaidwideSpec.For(territory).HasValue && actor.Level is > 0 and <= 70
+            ? Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId, job, now) : null;
         if (gigaflare is { } identity && (identity.Actor != actor.GameObjectId || identity.Job != job))
             return false;
         if (!XaiverPartyMitigationPolicy.Legal(job, config?.AutoNonTankPartyMitigationJobs,
@@ -118,7 +118,7 @@ internal static class XaiverPartyMitigationWeave
             caster = ReadGigaflareCaster(scoped, now, lead, party);
             if (caster is null) return false;
             nativeLead = caster.TotalCastTime - caster.CurrentCastTime;
-            candidate = new(scoped.Boss, 9942, scoped.EndsAt, false);
+            candidate = new(scoped.Boss, scoped.Action, scoped.EndsAt, false);
             if (!receipt.AllowsNative(candidate.Value)) return false;
         }
         else foreach (var obj in Plugin.ObjectTable)
@@ -212,7 +212,7 @@ internal static class XaiverPartyMitigationWeave
             {
                 // All mutable identities and coverage are freshly read again at
                 // this dispatch boundary, including exact ground/pet proof.
-                if (Plugin.TimelinePlayback.GigaflareLease(actor.GameObjectId, job, now) != lease ||
+                if (Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId, job, now) != lease ||
                     ReadGigaflareParty(actor) is not { } refreshedParty ||
                     ReadGigaflareCaster(lease, now, lead, refreshedParty) is not { } refreshedCaster ||
                     actor.CurrentHp == 0 || actor.IsDead || actor.IsCasting ||
@@ -275,7 +275,7 @@ internal static class XaiverPartyMitigationWeave
                 // Preserve exact native ownership even if the user unloads
                 // the plan between this accepted submission and impact.
                 acceptedGigaflare = acceptedLease;
-                Plugin.TimelinePlayback.CompleteGigaflareLease(acceptedLease, now);
+                Plugin.TimelinePlayback.CompletePartyRaidwideLease(acceptedLease, now);
             }
             XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Accepted,
                 "原生技能提交成功，不代表傷害已命中。",action.Row);
@@ -326,7 +326,7 @@ internal static class XaiverPartyMitigationWeave
     {
         if (acceptedGigaflare is not { } lease) return false;
         if (lease.Actor != actor.GameObjectId || lease.Job != actor.ClassJob.RowId ||
-            Plugin.ClientState.TerritoryType != XaiverUcobRaidPreview.Territory ||
+            Plugin.ClientState.TerritoryType != lease.Territory ||
             !Plugin.Condition[ConditionFlag.InCombat] || actor.CurrentHp == 0 || actor.IsDead ||
             !Plugin.ClientState.IsLoggedIn || Plugin.Transitioning || Plugin.ViewingCutscene ||
             now < lease.SampledAt || now > lease.EndsAt + 150 ||
@@ -343,9 +343,9 @@ internal static class XaiverPartyMitigationWeave
 
     private static IBattleNpc? MatchingGigaflareCaster(XaiverUcobGigaflareLease lease,long now)
     {
-        if (lease.BossOid != XaiverUcobRaidPreview.Bahamut || !XaiverUcobDrkMitigation.HasKnownTarget(lease.Boss) ||
-            lease.Ordinal is < 1 or > 4 || lease.Pull == 0 ||
-            lease.EndsAt - lease.StartedAt is < 5850 or > 6150)
+        if (XaiverPartyRaidwideSpec.For(lease.Territory) is not { } spec ||
+            !spec.Matches(lease.Territory,lease.BossOid,lease.Action,lease.Ordinal,lease.EndsAt-lease.StartedAt) ||
+            Plugin.ClientState.TerritoryType!=lease.Territory || !XaiverUcobDrkMitigation.HasKnownTarget(lease.Boss) || lease.Pull==0)
             return null;
         IBattleNpc? caster = null;
         foreach (var obj in Plugin.ObjectTable)
@@ -356,11 +356,11 @@ internal static class XaiverPartyMitigationWeave
         }
         if (caster is null || caster.IsDead || !XaiverPveTarget.IsAttackable(caster) ||
             (caster.StatusFlags & StatusFlags.InCombat) == 0 || !caster.IsCasting || caster.IsCastInterruptible ||
-            caster.CastActionType != (byte)ActionType.Action || caster.CastActionId != 9942 ||
+            caster.CastActionType != (byte)ActionType.Action || caster.CastActionId != spec.Action ||
             (caster.CastTargetObjectId != 0 && caster.CastTargetObjectId != Self && caster.CastTargetObjectId != lease.Boss) ||
             !float.IsFinite(caster.CurrentCastTime) || !float.IsFinite(caster.TotalCastTime) ||
             caster.CurrentCastTime < 0 || caster.CurrentCastTime >= caster.TotalCastTime ||
-            caster.TotalCastTime is < 5.85f or > 6.15f)
+            Math.Abs(caster.TotalCastTime*1000-spec.CastMs)>150)
             return null;
         var start = now - (long)(caster.CurrentCastTime * 1000);
         var end = start + (long)(caster.TotalCastTime * 1000);
@@ -370,13 +370,14 @@ internal static class XaiverPartyMitigationWeave
     private static IBattleNpc? ReadGigaflareCaster(XaiverUcobGigaflareLease lease, long now, float lead,
         IReadOnlyList<IPlayerCharacter> party)
     {
-        if (now - lease.SampledAt is < 0 or > 250 || MatchingGigaflareCaster(lease,now) is not { } caster ||
+        if (XaiverPartyRaidwideSpec.For(lease.Territory) is not { } spec ||
+            now - lease.SampledAt is < 0 or > 250 || MatchingGigaflareCaster(lease,now) is not { } caster ||
             !XaiverTankDefensePolicy.CastImminent(caster.CurrentCastTime, caster.TotalCastTime, lead) ||
-            !Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(9942,out var cast) ||
-            cast.RowId != 9942 || cast.IsPlayerAction || cast.IsPvP || cast.TargetArea ||
-            cast.Cast100ms != 60 || cast.CastType != 5 || cast.AttackType.RowId != 5 ||
+            !Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(spec.Action,out var cast) ||
+            cast.RowId != spec.Action || cast.IsPlayerAction || cast.IsPvP || cast.TargetArea ||
+            cast.Cast100ms != spec.CastMs/100 || cast.CastType != 5 || cast.AttackType.RowId != 5 ||
             cast.ActionCategory.RowId != 3 || !cast.CanTargetSelf || cast.CanTargetHostile ||
-            cast.Range != 0 || cast.EffectRange != 80 ||
+            cast.Range != 0 || cast.EffectRange != spec.Radius ||
             !party.All(p => Within(p.Position,caster.Position,cast.EffectRange)))
             return null;
         return caster;

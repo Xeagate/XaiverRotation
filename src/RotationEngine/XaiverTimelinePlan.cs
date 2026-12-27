@@ -115,12 +115,15 @@ public sealed class XaiverTimelinePlan
     public bool IsTopRaidPreview { get; }
     public bool IsObservedRaidPreview => IsUcobRaidPreview || IsUwuRaidPreview || IsTeaRaidPreview || IsDsrRaidPreview || IsFruRaidPreview || IsTopRaidPreview;
     public IReadOnlyList<XaiverObservedRaidBinding> RaidBindings { get; private set; } = [];
-    public IReadOnlyList<XaiverUcobGigaflareIntent> GigaflareIntents { get; private set; } = [];
-    public bool HasNativeUcobEventIntents => GigaflareIntents.Count != 0;
-    public bool HasLiveSkillNodes => HasNativeUcobEventIntents || IsUcobDrkStMitigation || Preview.Any(c => c.LiveSkill) || RaidBindings.Any(b => b.Cue.LiveSkill);
+    public IReadOnlyList<XaiverUcobGigaflareIntent> PartyRaidwideIntents { get; private set; } = [];
+    public IReadOnlyList<XaiverUcobGigaflareIntent> GigaflareIntents => Territory==733 ? PartyRaidwideIntents : [];
+    public bool HasNativeUcobEventIntents => Territory==733 && PartyRaidwideIntents.Count!=0;
+    public bool HasNativeUwuEventIntents => Territory==777 && PartyRaidwideIntents.Count!=0;
+    public bool HasNativePartyRaidwideIntents => HasNativeUcobEventIntents || HasNativeUwuEventIntents;
+    public bool HasLiveSkillNodes => HasNativePartyRaidwideIntents || IsUcobDrkStMitigation || Preview.Any(c => c.LiveSkill) || RaidBindings.Any(b => b.Cue.LiveSkill);
     public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
         RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
-    public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener || HasNativeUcobEventIntents);
+    public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener || HasNativePartyRaidwideIntents);
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
     public bool IsUcobDrkStMitigation => UcobDrkStAssignments.Count != 0;
     public IReadOnlyList<XaiverRaidMitigationAssignment> UcobDrkStAssignments { get; private set; } = [];
@@ -241,7 +244,7 @@ public sealed class XaiverTimelinePlan
             var territory = ReadScope(meta, "TerritoryId");
             if (job == 0) job = legacyJob;
             int typedCount = CountTypedActions(top);
-            if (typedCount != 0 && (territory != 733 || legacyWeb ||
+            if (typedCount != 0 && (XaiverPartyRaidwideSpec.For(territory) is null || legacyWeb ||
                 Field(top, "Anchors").ValueKind != JsonValueKind.Array || Field(top, "Entries").ValueKind != JsonValueKind.Array ||
                 Field(top, "Root").ValueKind != JsonValueKind.Undefined ||
                 Field(top, "xaiverRaidPreview").ValueKind != JsonValueKind.Undefined ||
@@ -251,7 +254,7 @@ public sealed class XaiverTimelinePlan
                 Field(top, "xaiverUcobPldStMitigation").ValueKind != JsonValueKind.Undefined ||
                 Field(top, "schemaVersion").ValueKind != JsonValueKind.Undefined ||
                 HasPotentiallyExecutableAction(top)))
-                throw new FormatException("依職業團減只可在絕巴哈 PTL 共用草稿，且不得混用其他可執行動作或專用軸。");
+                throw new FormatException("依職業團減只可在已核對的絕巴哈／絕神兵 PTL 共用草稿，且不得混用其他可執行動作或專用軸。");
             var drkMarker = Field(top, "xaiverUcobDrkStMitigation");
             var drkRows = Field(top, "xaiverUcobDrkStAssignments");
             if (drkMarker.ValueKind != JsonValueKind.Undefined || drkRows.ValueKind != JsonValueKind.Undefined)
@@ -451,7 +454,7 @@ public sealed class XaiverTimelinePlan
             if (hasPtl)
             {
                 format = "相容 PTL";
-                segments = p.ReadSegments(anchors, entries, fullFight);
+                segments = p.ReadSegments(anchors, entries, fullFight, territory);
             }
             else if (legacyWeb)
             {
@@ -482,7 +485,7 @@ public sealed class XaiverTimelinePlan
                 if (p.ReadGigaflareIntents.Count != typedCount || plan.ReferenceOnly || plan.HasLiveSkillNodes ||
                     plan.HasJobOptionNodes || plan.ExecutesOpener || plan.Preview.Any(c => c.HudVisible.HasValue || c.SongDurations.HasValue))
                     throw new FormatException("依職業團減必須直接放在有效 PTL 行為組，不可與其他可執行動作並存。");
-                plan.GigaflareIntents = System.Array.AsReadOnly(p.ReadGigaflareIntents.Where(x => x.Enabled).Select(x => x.Intent).ToArray());
+                plan.PartyRaidwideIntents = System.Array.AsReadOnly(p.ReadGigaflareIntents.Where(x => x.Enabled).Select(x => x.Intent).ToArray());
             }
             if (plan.CueCount == 0 && plan.Countdown.Count == 0 && typedCount == 0)
                 throw new FormatException("找不到可用的提示或支援的職業節點。");
@@ -743,24 +746,25 @@ public sealed class XaiverTimelinePlan
         private bool flatHintScope;
         public List<string> Warnings { get; } = [];
         public List<(XaiverUcobGigaflareIntent Intent, bool Enabled)> ReadGigaflareIntents { get; } = [];
-        private void ReadTypedPartyMitigation(JsonElement action)
+        private void ReadTypedPartyMitigation(JsonElement action,uint territory)
         {
             var e = Field(action,"Event");
             bool ExactInt(string key, int wanted) => Field(e,key).ValueKind==JsonValueKind.Number &&
                 Field(e,key).TryGetInt32(out int i) && i==wanted;
             var ordinal = Field(e,"Ordinal");
-            if (e.ValueKind!=JsonValueKind.Object || !ExactInt("Version",1) || !ExactInt("TerritoryId",733) ||
-                !ExactInt("Phase",3) || !ExactInt("BossBaseId",8168) || !ExactInt("ActionId",9942) ||
-                !ExactInt("ExpectedCastMs",6000) || Text(Field(e,"Recipient"))!="Party" ||
-                ordinal.ValueKind!=JsonValueKind.Number || !ordinal.TryGetInt32(out int order) || order is < 1 or > 4 ||
+            if (XaiverPartyRaidwideSpec.For(territory) is not { } spec ||
+                e.ValueKind!=JsonValueKind.Object || !ExactInt("Version",1) || !ExactInt("TerritoryId",(int)territory) ||
+                !ExactInt("Phase",(int)spec.Phase) || !ExactInt("BossBaseId",(int)spec.BossOid) || !ExactInt("ActionId",(int)spec.Action) ||
+                !ExactInt("ExpectedCastMs",spec.CastMs) || Text(Field(e,"Recipient"))!="Party" ||
+                ordinal.ValueKind!=JsonValueKind.Number || !ordinal.TryGetInt32(out int order) || order < 1 || order > spec.MaxOrdinal ||
                 Text(Field(action,"Policy"))!="ExistingJobMitigation" ||
                 Field(action,"Enabled").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.False or JsonValueKind.True) ||
                 Field(action,"IsEnabled").ValueKind!=JsonValueKind.Undefined ||
                 ReadGigaflareIntents.Any(x=>x.Intent.Ordinal==order) ||
                 e.EnumerateObject().Count()!=8 ||
                 action.EnumerateObject().Any(p=>p.Name.ToLowerInvariant() is not ("type" or "enabled" or "event" or "policy")))
-                throw new FormatException("依職業團減目前只接受 P3 十億火光 9942／原生巴哈姆特／第1–4輪／6秒／團傷。");
-            ReadGigaflareIntents.Add((new(order),Field(action,"Enabled").ValueKind==JsonValueKind.True));
+                throw new FormatException("依職業團減只接受已核對的 P3 十億火光 9942 第1–4輪，或 P4 魔導火光 11143 第1–2輪；原生王、領域及讀條長度須精確符合。");
+            ReadGigaflareIntents.Add((new(order,territory),Field(action,"Enabled").ValueKind==JsonValueKind.True));
         }
 
 
@@ -1018,7 +1022,7 @@ public sealed class XaiverTimelinePlan
             return name;
         }
 
-        public Segment[] ReadSegments(JsonElement sourceAnchors, JsonElement sourceEntries, bool fullFight = false)
+        public Segment[] ReadSegments(JsonElement sourceAnchors, JsonElement sourceEntries, bool fullFight = false, uint scopedTerritory = 0)
         {
             var anchors = new List<(string Key, string Name, long At, JsonElement Sync, bool Enabled, bool Phase, bool End, uint SourcePhase)>();
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1085,12 +1089,12 @@ public sealed class XaiverTimelinePlan
                 }
                 if (group.ValueKind != JsonValueKind.Object) { Warn($"{name}：沒有支援的節點群組。"); continue; }
                 if (!entries.TryGetValue(anchors[at].Key, out var list)) entries[anchors[at].Key] = list = [];
-                if (anchors[at].SourcePhase is 0 or 3 && anchors[at].Enabled && Enabled(group) && Text(Field(group,"Type"))?.Equals("action",StringComparison.OrdinalIgnoreCase)==true &&
+                if ((anchors[at].SourcePhase == 0 || anchors[at].SourcePhase == XaiverPartyRaidwideSpec.For(scopedTerritory)?.Phase) && anchors[at].Enabled && Enabled(group) && Text(Field(group,"Type"))?.Equals("action",StringComparison.OrdinalIgnoreCase)==true &&
                     !Items(group,"Children","Child").Any() && Field(group,"Action").ValueKind==JsonValueKind.Undefined &&
                     actions.ValueKind==JsonValueKind.Array)
                     foreach (var action in actions.EnumerateArray())
                         if (Text(Field(action,"Type"))?.Equals("partyMitigationByJob",StringComparison.OrdinalIgnoreCase)==true)
-                            ReadTypedPartyMitigation(action);
+                            ReadTypedPartyMitigation(action,scopedTerritory);
                 var before = nodes;
                 try { flatHintScope = flatHint; list.Add(new(offset, ReadNode(group))); }
                 finally { flatHintScope = false; if (flatHint) nodes = before; }

@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/XaiverUwuTypedReplay.cs" Link="Shared/XaiverUwuTypedReplay.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverTimelineEditorData.cs" Link="Editor/XaiverTimelineEditorData.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverJobTimelineRows.cs" Link="Editor/XaiverJobTimelineRows.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverTimelineOverview.cs" Link="Editor/XaiverTimelineOverview.cs" />

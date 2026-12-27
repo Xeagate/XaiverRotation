@@ -185,6 +185,37 @@ foreach(var row in typedRows)row["Enabled"]=true;
 if(ucobShared.Validate().GigaflareIntents.Count!=4)throw new Exception("Typed original shared anchor draft must validate all four rows.");
 Console.WriteLine("PASS: original UCoB source 6 anchors preserved, four event rows via shared-anchor draft and default disabled.");
 
+var uwuFull=XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(e=>e.Territory==777));
+var uwuShared=uwuFull.SharedAnchorDraft();
+var p4Anchor=((JsonArray)uwuShared.Root["Anchors"]!).OfType<JsonObject>().Single(x=>XaiverTimelineDraft.Text(x,"xaiverUltimatePhase")=="4");
+var uwuTypedGroup=XaiverTimelineDraft.NewNode("action");
+for(int ordinal=1;ordinal<=2;ordinal++)
+{
+    var action=new JsonObject();XaiverTimelineDraft.ConfigurePartyMitigation(action,ordinal,777);
+    ((JsonArray)uwuTypedGroup["Actions"]!).Add(action);
+}
+uwuShared.AddEntry(XaiverTimelineDraft.Text(p4Anchor,"Guid"),"P4 坦克淨化｜團傷減傷（依職業）",uwuTypedGroup);
+if(!JsonNode.DeepEquals(uwuFull.Root["Anchors"],uwuShared.Root["Anchors"]) ||
+    !uwuFull.Validate().ReferenceOnly || uwuShared.Validate().HasNativePartyRaidwideIntents)
+    throw new Exception("Original UWU full reference preserved and typed template inert");
+var uwuDir=Directory.CreateTempSubdirectory("xaiver-uwu-typed-editor-");
+try
+{
+    var path=Path.Combine(uwuDir.FullName,"uwuTyped.json");
+    WriteNewDraftFile(path,uwuShared.ToJson());
+    var (uwuOpened,_)=ReadDraftFile(path);
+    if(!JsonNode.DeepEquals(uwuOpened.Root,uwuShared.Root))throw new Exception("UWU actual editor path roundtrip");
+    var uwuOutput=Environment.GetEnvironmentVariable("XAIVER_UWU_TYPED_TEMPLATE_OUTPUT");
+    if(!string.IsNullOrWhiteSpace(uwuOutput))
+        WriteNewDraftFile(Path.Combine(uwuOutput,"絕神兵_共用王讀條_P4前兩輪坦克淨化_依職團減_預設關閉.json"),uwuOpened.ToJson());
+    var rows=((JsonArray)uwuOpened.Root["Entries"]![1]!["EntryGroup"]!["Actions"]!).OfType<JsonObject>().Where(x=>XaiverTimelineDraft.Text(x,"Type")=="partyMitigationByJob").ToArray();
+    foreach(var row in rows)row["Enabled"]=true;
+    if(uwuOpened.Validate().PartyRaidwideIntents.Count!=2 || !uwuOpened.Validate().HasNativeUwuEventIntents)
+        throw new Exception("UWU two rows enabled");
+}
+finally{uwuDir.Delete(true);}
+Console.WriteLine("PASS: original UWU shared anchors and actual editor save/open; exactly two default-disabled Tank Purge rows.");
+
 
 var ffLegacy = XaiverFfLogsTimelineImport.Read("""
 {"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],

@@ -638,7 +638,7 @@ internal sealed class MachinistAutoRotation : IRotation
             if (legalWeave && !actualOverheatShot && !gauge.IsOverheated &&
                 // An armed typed event plan is the only mitigation owner. Do not
                 // spend the same Tactician early or substitute the legacy HP route.
-                !(Plugin.TimelinePlayback.IsArmed && Plugin.TimelinePlayback.Plan?.HasNativeUcobEventIntents == true) &&
+                !(Plugin.TimelinePlayback.IsArmed && Plugin.TimelinePlayback.Plan?.HasNativePartyRaidwideIntents == true) &&
                 !XaiverPartyMitigationWeave.HasActiveAcceptedGigaflare(player,now) &&
                 (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.AutoMitigation) != 0 &&
                 XaiverMachinistLivePolicy.MayUseTactician(level, player.CurrentHp, player.MaxHp,

@@ -1251,6 +1251,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
 
 
+    private uint ScopedMitigationTerritory() => uint.TryParse(Text(draft.Root["Meta"] as JsonObject,"TerritoryId"),out var territory)
+        && XaiverPartyRaidwideSpec.For(territory).HasValue ? territory : 733;
     private void DrawAction(JsonObject action, uint skillJob, JsonObject node)
     {
         var previousType = Text(action, "Type").ToLowerInvariant();
@@ -1259,7 +1261,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (previousType != nextType)
         {
             if (nextType == "partymitigationbyjob")
-            { XaiverTimelineDraft.ConfigurePartyMitigation(action); Changed(); }
+            { XaiverTimelineDraft.ConfigurePartyMitigation(action,territory: ScopedMitigationTerritory()); Changed(); }
             else if (previousType == "partymitigationbyjob")
             { action.Clear(); action["Type"]=nextType; Changed(); }
         }
@@ -1276,12 +1278,14 @@ internal sealed partial class XaiverTimelineEditorPanel
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
             case "partymitigationbyjob":
-                ImGui.TextWrapped("共用王讀條／依職業團減：目前僅絕巴哈 P3 十億火光 9942、原生巴哈姆特、6 秒讀條，第 1–4 次。參考秒數不觸發。");
+                ImGui.TextWrapped("共用王讀條／依職業團減：絕巴哈 P3 十億火光 9942（6秒第1–4次）；絕神兵 P4 魔導火光 11143（4秒第1–2次）。第3次不可選取，僅參考。參考秒數不觸發。");
                 ImGui.TextWrapped("只能放在 PTL 直接行為組，且同檔不可有其他實際送技能或戰技切換。預設關閉，另需本場允許送招與該職團減開關。");
                 if (action["Event"] is not JsonObject evt)
                 { ImGui.TextDisabled("缺少原生事件資料；請重新選取動作。"); break; }
-                int ordinal = int.TryParse(Text(evt,"Ordinal"),out var order) && order is >=1 and <=4 ? order-1 : 0;
-                string[] rounds = ["第 1 次","第 2 次","第 3 次","第 4 次"];
+                if (!uint.TryParse(Text(evt,"TerritoryId"),out var eventArea) || XaiverPartyRaidwideSpec.For(eventArea) is not { } spec)
+                { ImGui.TextDisabled("缺少已核對的副本事件。"); break; }
+                int ordinal = int.TryParse(Text(evt,"Ordinal"),out var order) && order>=1&&order<=spec.MaxOrdinal ? order-1 : 0;
+                string[] rounds = Enumerable.Range(1,spec.MaxOrdinal).Select(i=>$"第 {i} 次").ToArray();
                 if (ImGui.Combo("實際讀條輪次",ref ordinal,rounds,rounds.Length))
                 { evt["Ordinal"]=ordinal+1; Changed(); }
                 Boolean(action,"Enabled","啟用此輪依職業團減",false);
@@ -1382,7 +1386,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (pendingBehavior == "partyMitigationByJob")
         {
             var row = new JsonObject();
-            XaiverTimelineDraft.ConfigurePartyMitigation(row);
+            XaiverTimelineDraft.ConfigurePartyMitigation(row,territory: ScopedMitigationTerritory());
             Add(row);
             return;
         }

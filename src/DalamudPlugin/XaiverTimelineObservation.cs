@@ -63,10 +63,10 @@ internal static class XaiverTimelineObservation
             ObserveUcobRaid(playback, ucobCutscene);
             if (plan.IsUcobRaidPreview || !playback.InProgress) return;
         }
-        if (plan.IsUwuRaidPreview)
+        if (plan.IsUwuRaidPreview || plan.HasNativeUwuEventIntents)
         {
             ObserveUwuRaid(playback);
-            return;
+            if(plan.IsUwuRaidPreview || !playback.InProgress) return;
         }
         if (plan.IsTeaRaidPreview)
         {
@@ -161,7 +161,8 @@ internal static class XaiverTimelineObservation
             uwuActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead, npc.CurrentHp,
                 observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1,
                 NativeCastLength: observed && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime is > 0 and <= 60
-                    ? (long)(npc.TotalCastTime * 1000) : 0));
+                    ? (long)(npc.TotalCastTime * 1000) : 0,
+                NativeCastTarget: observed ? npc.CastTargetObjectId : 0));
         }
         playback.ObserveUwuRaid(uwuActors);
     }
