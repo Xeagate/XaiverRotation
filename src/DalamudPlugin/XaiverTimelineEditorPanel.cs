@@ -1280,7 +1280,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
                 break;
             case "partymitigationbyjob":
-                ImGui.TextWrapped("共用王讀條／依職業團減：絕巴哈 P3 十億火光 9942（6秒第1–4次）；絕神兵 P4 魔導火光 11143（4秒第1–2次；第3次僅參考）；絕歐米茄 P3 Hello, World 31573（5秒單次）。參考秒數不觸發。");
+                ImGui.TextWrapped($"共用王讀條／依職業團減：{XaiverUltimateTimelines.BuiltInPartyGuidance()}。其他事件僅供參考；參考秒數不觸發。");
                 ImGui.TextWrapped("只能放在 PTL 直接行為組，且同檔不可有其他實際送技能或戰技切換。預設關閉，另需本場允許送招與該職團減開關。");
                 if (action["Event"] is not JsonObject evt)
                 { ImGui.TextDisabled("缺少原生事件資料；請重新選取動作。"); break; }
@@ -1293,7 +1293,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 else if (ImGui.Combo("實際讀條輪次",ref ordinal,rounds,rounds.Length))
                 { evt["Ordinal"]=ordinal+1; Changed(); }
                 Boolean(action,"Enabled","啟用此輪依職業團減",false);
-                ImGui.TextDisabled("未核對可用技能、原生位置或資源時，不送技能；白魔70級只提示；90級仍依實際解鎖與原生條件。");
+                ImGui.TextDisabled($"同步 {spec.SyncLevel} 級；未核對可用技能、原生位置或資源時，不送技能。沒有合法候選的職業只提示。");
                 break;
             case "queueaction": case "forceaction":
                 ImGui.TextWrapped("預備時需允許本場送招並啟動循環。佇列等合法時機；強制只提高優先順序，不略過限制。");

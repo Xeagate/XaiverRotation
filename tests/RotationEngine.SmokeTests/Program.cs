@@ -152,6 +152,7 @@ XaiverTankWindowPolicyTests.Run();
 XaiverTankActionRowsTests.Run();
 XaiverHealerRotationTests.Run();
 XaiverCasterRotationTests.Run();
+XaiverBlackMagePolyglotTests.Run();
 XaiverMeleeRotationTests.Run();
 XaiverCommandRegistrationTests.Run();
 XaiverRoleLabTests.Run();

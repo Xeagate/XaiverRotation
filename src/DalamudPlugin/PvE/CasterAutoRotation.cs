@@ -60,6 +60,7 @@ internal sealed class CasterAutoRotation : IRotation
     private ulong redBlockedComboTarget;
     private long redBlockedComboUntil;
     private readonly XaiverCasterMovement movement = new();
+    private readonly XaiverBlackMagePolyglotGuard blackPolyglot = new();
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextMedicineAttempt;
     private long nextAttempt, emboldenReadySince, garudaHoldStartedAt;
@@ -73,6 +74,7 @@ internal sealed class CasterAutoRotation : IRotation
     {
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Caster } rules) return false;
         redBlockedCombo = null;
+        blackPolyglot.Reset();
         rows.Clear();
         unlockLinks.Clear();
         pinnedMorphRows.Clear();
@@ -142,12 +144,13 @@ internal sealed class CasterAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { medicineWindow.Reset(false); Status = reason; }
+    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
+        if(job==25&&!Plugin.Condition[ConditionFlag.InCombat])blackPolyglot.Reset();
         var position = actor.Position;
         var (stationary, movementAge) = movement.Observe(position, now);
         var medicineEffect = XaiverMedicineEffects.For(job);
@@ -948,6 +951,7 @@ internal sealed class CasterAutoRotation : IRotation
 
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;
+        if(!BlackPolyglotPreflight(m,choice,now))return;
         if (XaiverCasterLivePolicy.IsSelfGroundBuff(job, choice.Row, choice.Name))
         {
             // Both PvE actions are zero-range ground effects; submit to the current player's feet, without a reticle.
@@ -956,6 +960,7 @@ internal sealed class CasterAutoRotation : IRotation
         }
         else if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, choice.Row, choice.Target), choice.Row))
         {
+            if(!Plugin.IsTeachingProbe)blackPolyglot.Rejected(job,choice.Row,choice.Target,now);
             if (job == 27) Status = $"召喚士：遊戲未接受 {UiZhTw.Label(choice.Name)}。";
             return;
         }
@@ -1019,6 +1024,29 @@ internal sealed class CasterAutoRotation : IRotation
             m->GetRecastTimeElapsed(ActionType.Action, row));
     }
 
+    private unsafe bool BlackPolyglotPreflight(ActionManager* m,Spell choice,long now)
+    {
+        if(!XaiverBlackMagePolyglotGuard.Scoped(job,choice.Row))return true;
+        // Both GCDs are exact, not native morph roots. Re-read immediately
+        // before dispatch; a changed/zero row must never reach UseAction.
+        var actual=m->GetAdjustedActionId(choice.Row);
+        if(actual!=choice.Row)
+        {
+            if(!Plugin.IsTeachingProbe)blackPolyglot.LateMismatch(job,choice.Row,choice.Target,now);
+            return false;
+        }
+        if(!blackPolyglot.CanSelect(job,choice.Row,actual,choice.Target,now,Plugin.IsTeachingProbe))return false;
+        if(!Plugin.IsTeachingProbe && XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action,choice.Row,choice.Target),choice.Row)!=0)return false;
+        // Status polling is another native boundary: freeze identity only
+        // after that query as well, immediately before UseAction.
+        if(m->GetAdjustedActionId(choice.Row)!=choice.Row)
+        {
+            if(!Plugin.IsTeachingProbe)blackPolyglot.LateMismatch(job,choice.Row,choice.Target,now);
+            return false;
+        }
+        return true;
+    }
+
     private bool RowMatches(string name, uint row) =>
         rows.TryGetValue(name, out var canonical) &&
         (row == canonical || pinnedMorphRows.TryGetValue(name, out var pinned) && pinned.Contains(row));
@@ -1028,6 +1056,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (!rows.TryGetValue(baseName, out var row)) return default;
         var adjusted = m->GetAdjustedActionId(row);
         if (!Plugin.AllowsSkill(row, adjusted)) return default;
+        if(!blackPolyglot.CanSelect(job,row,adjusted,target,Environment.TickCount64,Plugin.IsTeachingProbe))return default;
         var name = RowMatches(baseName, adjusted) ? baseName : upgrades.FirstOrDefault(x => RowMatches(x, adjusted));
         // Measure the exact native row with proc adjustments, not its nominal sheet cast time.
         if (name is null || !XaiverCasterLivePolicy.CanBeginCast(

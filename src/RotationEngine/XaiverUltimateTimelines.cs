@@ -140,6 +140,14 @@ public static partial class XaiverUltimateTimelines
         _ => [],
     };
 
+    public static string BuiltInPartyGuidance() => string.Join("；",Encounters.Select(e=>(Encounter:e,Spec:XaiverPartyRaidwideSpec.For(e.Territory)))
+        .Where(x=>x.Spec.HasValue).Select(x=>
+        {
+            var s=x.Spec!.Value;
+            return $"{x.Encounter.Name} P{s.Phase} {s.Label} {s.Action}（{s.CastMs/1000}秒、{s.SyncLevel}級、"+
+                (s.MaxOrdinal==1?"第1次":$"第1–{s.MaxOrdinal}次")+"）";
+        }));
+
     /// <summary>One editable PTL per duty. The ruler is a reference layout, never a live pull clock.</summary>
     public static XaiverTimelineDraft CreateFullDraft(XaiverUltimateEncounter encounter) => CreateFullDraftCore(encounter,true,true);
 
