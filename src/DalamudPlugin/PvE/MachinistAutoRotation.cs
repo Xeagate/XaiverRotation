@@ -71,6 +71,7 @@ internal sealed class MachinistAutoRotation : IRotation
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextMedicineAttempt;
     private long hyperchargePendingUntil;
+    private readonly XaiverActionRejectionBackoff lowHeatBackoff = new();
     private XaiverMachinistDoubleBurst doubleBurst;
     private long chainSawPendingUntil;
     private long excavatorPendingUntil;
@@ -148,6 +149,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 Plugin.Log.Warning($"Machinist will skip unverified action rows: {string.Join(", ", missing)}.");
 
             targetId = target.GameObjectId;
+            lowHeatBackoff.Reset();
             nextAttempt = 0;
             medicineWindow.Reset(false);
             nextMedicineAttempt = 0;
@@ -206,6 +208,7 @@ internal sealed class MachinistAutoRotation : IRotation
     public void Stop(string reason = "關閉")
     {
         targetId = 0;
+        lowHeatBackoff.Reset();
         pendingQueenReceipt = default;
         medicineWindow.Reset(false);
         openerStep = XaiverMachinistOpener.Done;
@@ -1123,6 +1126,11 @@ internal sealed class MachinistAutoRotation : IRotation
             return true;
         if (canHypercharge && TryStartHypercharge(manager, now))
             return true;
+        if (level is >= 30 and < 35 && !shortCycle && !preparingOpeningTools && !reassembled &&
+            now >= reassemblePendingUntil &&
+            !freeHypercharge && !fullMetalReady && !gauge.IsOverheated &&
+            TryStartLowLevelHypercharge(manager, playerId, level, now))
+            return true;
         damageChargeAllowed = true;
         return false;
     }
@@ -1168,6 +1176,23 @@ internal sealed class MachinistAutoRotation : IRotation
     private unsafe bool TryStartHypercharge(ActionManager* manager, long now)
     {
         if (!TryUse(manager, "Hypercharge", "Hypercharge", NoExplicitTarget)) return false;
+        hyperchargePendingUntil = now + StatusConfirmationMilliseconds;
+        return true;
+    }
+
+    private unsafe bool TryStartLowLevelHypercharge(ActionManager* manager, ulong playerId, int level, long now)
+    {
+        const uint row = XaiverMachinistLowHeatNative.Row;
+        if (lowHeatBackoff.IsBlocked(row,targetId,now)) return false;
+        bool Gate() => XaiverMachinistLowHeatNative.CanStart(manager,skills,playerId,targetId,level,AreaMode,
+            weavesUsed,now,hyperchargePendingUntil,seconds=>IsToolReady(manager,"Hot Shot","Air Anchor",
+                requiredRow: XaiverMachinistLowHeatPolicy.Hot,secondsUntilGcd:seconds));
+        if (!Gate()) return false;
+        if (!Gate() || !SubmitAction(manager,row,"Hypercharge",NoExplicitTarget))
+        {
+            lowHeatBackoff.Record(row,targetId,now);
+            return false;
+        }
         hyperchargePendingUntil = now + StatusConfirmationMilliseconds;
         return true;
     }
