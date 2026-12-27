@@ -189,5 +189,28 @@ unsafe
         System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
     }
     Console.WriteLine("PASS TOP 4 tank linked selectors and acceptance callback Lv90.");
+    foreach(var (job,row) in new (uint,uint)[] {(19,3540),(21,7388),(32,16471),(37,16160)})
+    {
+        var player=Party(job);Plugin.ClientState.TerritoryType=1238;player.Level=100;
+        var (pb,_,tick,leaseOpt)=XaiverFruTypedReplay.Build(9,job,12);Plugin.TimelinePlayback=pb;
+        var lease=leaseOpt??throw new Exception("FRU tank lease");
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();boss.BaseId=XaiverFruRaidPreview.Fatebreaker;boss.CastActionId=40170;boss.TotalCastTime=5;boss.CurrentCastTime=1.6f;boss.CastTargetObjectId=12;
+        Plugin.DataManager.Rows[40170]=new GameAction{RowId=40170,Name="Burnished Glory",EffectRange=40,Range=0,Cast100ms=50,CastType=2,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));var receipt=new XaiverTankDefenseReceipt();
+        XaiverTankDefenseWeave.Defense? FindTop()=>XaiverTankDefenseWeave.Find(manager,player,tick,receipt,gigaflare:lease);
+        player.Level=101;Check(FindTop()==null,"FRU over sync");player.Level=100;
+        boss.IsTargetable=false;Check(FindTop()==null,"FRU source unselectable");boss.IsTargetable=true;
+        var castRow=Plugin.DataManager.Rows[40170];castRow.CastType=5;Plugin.DataManager.Rows[40170]=castRow;Check(FindTop()==null,"FRU wrong shape");castRow.CastType=2;castRow.ActionCategory=new(4);Plugin.DataManager.Rows[40170]=castRow;Check(FindTop()==null,"FRU wrong category");castRow.ActionCategory=new(3);Plugin.DataManager.Rows[40170]=castRow;
+        castRow.AttackType=new(1);Plugin.DataManager.Rows[40170]=castRow;Check(FindTop()==null,"FRU wrong magical type");castRow.AttackType=new(5);Plugin.DataManager.Rows[40170]=castRow;
+        Plugin.SavedJobOptionConfiguration!.Reprisal.Add(job);Check(FindTop()?.Move.Row==7535,"FRU Reprisal exact caster");
+        boss.Position=new(0,0,6);Check(FindTop()?.Move.Row==row,"FRU Reprisal range fallback");boss.Position=new(0,0,4);
+        Plugin.SavedJobOptionConfiguration.Reprisal.Clear();
+        var pick=FindTop()??throw new Exception("FRU tank select");Check(pick.Move.Row==row&&pick.Event?.Action==40170,"FRU tank exact row");
+        Check(manager->UseAction(ActionType.Action,pick.Move.Row,pick.Move.Target),"FRU tank fake accepted");
+        XaiverTankDefenseWeave.CompleteTypedAcceptance(lease,tick,receipt,pick.Event);
+        Check(pb.PartyRaidwideLease(9,job,tick)==null&&Plugin.BmrReads==0,"FRU accepted once");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
+    }
+    Console.WriteLine("PASS FRU 4 tank linked selectors and acceptance callback Lv100.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

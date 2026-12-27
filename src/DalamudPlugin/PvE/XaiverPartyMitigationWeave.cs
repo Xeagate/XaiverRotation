@@ -176,7 +176,7 @@ internal static class XaiverPartyMitigationWeave
                 !XaiverPartyMitigationPolicy.ExactRow(action,job,actor.Level,data.RowId,data.ClassJobCategory.RowId,
                     data.ClassJob.RowId,(uint)data.ClassJobLevel,data.IsRoleAction,data.IsPvP,data.IsPlayerAction,
                     data.ActionCategory.RowId,data.TargetArea,data.CanTargetHostile,data.CanTargetSelf,data.Cast100ms) ||
-                gigaflare is not null && !ScopedActionGeometry(data))
+                gigaflare is not null && (!ScopedActionGeometry(data,gigaflare.Value.Territory) || !ScopedMorphState(actor,action.Row,gigaflare.Value.Territory)))
             { blocked.Add(Reason.SkillRule);continue; }
             var unlock = data.UnlockLink.RowId;
             if (unlock != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(unlock))) { blocked.Add(Reason.SkillRule);continue; }
@@ -232,6 +232,7 @@ internal static class XaiverPartyMitigationWeave
                     manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
                     !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0 ||
                     !Plugin.AllowsSkill(action.Parent,action.Row) || manager->GetAdjustedActionId(action.Parent) != action.Row ||
+                    !ScopedMorphState(actor,action.Row,lease.Territory) ||
                     manager->IsRecastTimerActive(ActionType.Action,action.Row) ||
                     manager->GetActionStatus(ActionType.Action,action.Row,target) != 0 ||
                     (unlock != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(unlock))) ||
@@ -304,7 +305,15 @@ internal static class XaiverPartyMitigationWeave
 
     // Exact Action.csv source commit 5d45773d35a859bf2ea25c20616554cb508bc5ae
     // Verified scoped recipes; ordinary selector geometry is unchanged.
-    private static bool ScopedActionGeometry(GameAction data) =>
+    private static bool ScopedMorphState(IPlayerCharacter actor,uint action,uint territory)
+    {
+        if(territory!=1238)return true; // no change to the three old scopes
+        uint status=action switch {37031=>3895,34686=>3686,_=>0};
+        return status==0||actor.StatusList.Any(s=>s.StatusId==status&&s.SourceId==actor.EntityId&&
+            float.IsFinite(s.RemainingTime)&&s.RemainingTime>.6f);
+    }
+
+    private static bool ScopedActionGeometry(GameAction data,uint territory) =>
         (data.RowId, (int)data.CastType, (int)data.Range, (int)data.EffectRange) switch
         {
             (7549,1,10,0) or (7560,1,25,0) or (2887,1,-1,0) => true,
@@ -312,6 +321,7 @@ internal static class XaiverPartyMitigationWeave
             (188,7,30,15) or (16538,1,0,0) => true,
             // 90-sync TOP only through the existing level and row checks.
             (16536,1,0,0) or (25857 or 34686 or 25868 or 24310,2,0,30) => true,
+            (37031,2,0,30) => territory==1238, // Lv100 FRU only, native Sun Sign morph
             _ => false,
         };
 

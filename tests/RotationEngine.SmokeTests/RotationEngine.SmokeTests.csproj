@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="../Shared/XaiverUwuTypedReplay.cs" Link="Shared/XaiverUwuTypedReplay.cs" />
     <Compile Include="../Shared/XaiverTopTypedReplay.cs" Link="Shared/XaiverTopTypedReplay.cs" />
+    <Compile Include="../Shared/XaiverFruTypedReplay.cs" Link="Shared/XaiverFruTypedReplay.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverTimelineEditorData.cs" Link="Editor/XaiverTimelineEditorData.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverJobTimelineRows.cs" Link="Editor/XaiverJobTimelineRows.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverTimelineOverview.cs" Link="Editor/XaiverTimelineOverview.cs" />

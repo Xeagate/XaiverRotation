@@ -47,7 +47,7 @@ internal static class XaiverTimelineObservation
         ucobCutscene &= Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
             ((Plugin.ClientState.TerritoryType == XaiverUcobRaidPreview.Territory && playback.Plan?.IsUcobRaidPreview == true) ||
              (Plugin.ClientState.TerritoryType == XaiverTeaRaidPreview.Territory && playback.Plan?.IsTeaRaidPreview == true) ||
-             (Plugin.ClientState.TerritoryType == XaiverFruRaidObserver.Territory && playback.Plan?.IsFruRaidPreview == true) ||
+             (Plugin.ClientState.TerritoryType == XaiverFruRaidObserver.Territory && (playback.Plan?.IsFruRaidPreview == true || playback.Plan?.HasNativeFruEventIntents == true)) ||
              (Plugin.ClientState.TerritoryType == XaiverDsrRaidPreview.Territory && playback.Plan?.IsDsrRaidPreview == true));
         if (playback.IsArmed || playback.IsAutoFollowEnabled)
             playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead, ucobCutscene);
@@ -78,7 +78,7 @@ internal static class XaiverTimelineObservation
             ObserveDsrRaid(playback, ucobCutscene);
             return;
         }
-        if (plan.IsFruRaidPreview)
+        if (plan.IsFruRaidPreview || plan.HasNativeFruEventIntents)
         {
             ObserveFruRaid(playback, ucobCutscene);
             return;
@@ -214,8 +214,13 @@ internal static class XaiverTimelineObservation
                 continue;
             var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
             var observed = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            var typedLength=observed && npc.CastActionType==(byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action &&
+                !npc.IsCastInterruptible && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime>castTime && npc.TotalCastTime<=60
+                ? (long)(npc.TotalCastTime*1000) : 0L;
             fruActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead,
-                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
+                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1,
+                Hp:npc.CurrentHp,NativeCastLength:typedLength,NativeCastTarget:npc.CastTargetObjectId,
+                NativeSampleValid:!npc.IsCasting||observed&&typedLength>0));
         }
         playback.ObserveFruRaid(fruActors, cutscene);
     }

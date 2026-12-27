@@ -32,6 +32,7 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverUcobGigaflareReference gigaflareReference = new();
     private readonly XaiverUwuTankPurgeReference uwuPurgeReference = new();
     private readonly XaiverTopHelloWorldReference topHelloReference = new();
+    private readonly XaiverFruBurnishedGloryReference fruGloryReference = new();
     private int lastGigaflareReference;
     private ulong gigaflarePull;
     private XaiverUcobGigaflareLease? gigaflareCurrent;
@@ -213,6 +214,7 @@ public sealed class XaiverTimelinePlayback
         gigaflareReference.Reset();
         uwuPurgeReference.Reset();
         topHelloReference.Reset();
+        fruGloryReference.Reset();
         lastGigaflareReference = 0;
         gigaflareCurrent = null;
         gigaflareAccepted.Clear();
@@ -303,6 +305,8 @@ public sealed class XaiverTimelinePlayback
         { uwuPurgeReference.Invalidate(); gigaflareCurrent = null; }
         if (Plan?.HasNativeTopEventIntents==true && (!inCombat||ucobCutscene||playerDead) && started>=0)
         { topHelloReference.Invalidate(); gigaflareCurrent=null; }
+        if (Plan?.HasNativeFruEventIntents==true && (!inCombat||ucobCutscene||playerDead) && started>=0)
+        { fruGloryReference.Invalidate(); gigaflareCurrent=null; }
         if (playerDead)
         {
             ClearPendingSkills("角色倒下，清除未送出的技能。");
@@ -319,7 +323,7 @@ public sealed class XaiverTimelinePlayback
             if (!observedBindingInCombat) InvalidateObservedBossBindings();
         }
         if (Plan?.IsTeaRaidPreview == true && inCombat) teaLastCombat = tick;
-        if (Plan?.IsFruRaidPreview == true && inCombat) fruLastCombat = tick;
+        if ((Plan?.IsFruRaidPreview == true || Plan?.HasNativeFruEventIntents == true) && inCombat) fruLastCombat = tick;
         if (Plan?.IsDsrRaidPreview == true && inCombat) dsrLastCombat = tick;
         if ((Plan?.IsUwuRaidPreview == true || Plan?.HasNativeUwuEventIntents == true) && inCombat) uwuLastCombat = tick;
         var holdUwu = (Plan?.IsUwuRaidPreview == true || Plan?.HasNativeUwuEventIntents == true) && uwuRaid.MayHoldIntermission && uwuLastCombat >= 0 &&
@@ -746,7 +750,7 @@ public sealed class XaiverTimelinePlayback
                 started+evidence.EndsAt,now,armed.Actor,armed.Job,gigaflarePull,evidence.Territory);
         if(evidence.Ordinal<=lastGigaflareReference)return;
         lastGigaflareReference=evidence.Ordinal;
-        var key=evidence.Territory switch {733=>$"gigaflare-reference:{evidence.Ordinal}",777=>$"tankpurge-reference:{evidence.Ordinal}",_=>$"helloworld-reference:{evidence.Ordinal}"};
+        var key=evidence.Territory switch {733=>$"gigaflare-reference:{evidence.Ordinal}",777=>$"tankpurge-reference:{evidence.Ordinal}",1122=>$"helloworld-reference:{evidence.Ordinal}",_=>$"burnishedglory-reference:{evidence.Ordinal}"};
         var label=$"P{spec.Phase} {spec.Label}（{spec.Action}）第 {evidence.Ordinal} 次｜職業團減參考";
         var message=choices.Count==0?$"{spec.SyncLevel} 級無現有團減候選；只提示。":
             $"{spec.SyncLevel} 級團減資料："+string.Join("／",choices.Select(a=>$"{a.Name}({a.Row})"))+
@@ -762,7 +766,7 @@ public sealed class XaiverTimelinePlayback
            !drkNativeCombat || armed.Actor!=actor||armed.Job!=job || gigaflareCurrent is not { } lease ||
            XaiverPartyRaidwideSpec.For(armed.Territory) is not { } spec ||
            !spec.Matches(lease.Territory,lease.BossOid,lease.Action,lease.Ordinal,lease.EndsAt-lease.StartedAt) ||
-           (armed.Territory switch {733=>ucobRaid.Phase!=3,777=>uwuRaid.Phase!=4,1122=>topRaid.Stage!=XaiverTopStage.HelloWorldPhase,_=>true}) ||
+           (armed.Territory switch {733=>ucobRaid.Phase!=3,777=>uwuRaid.Phase!=4,1122=>topRaid.Stage!=XaiverTopStage.HelloWorldPhase,1238=>fruRaid.Phase!=FruReadOnlyPhase.P1,_=>true}) ||
            lease.Pull!=gigaflarePull || lease.Actor!=actor || lease.Job!=job ||
            gigaflareAccepted.Contains(lease.Ordinal) || tick<lease.SampledAt || tick-lease.SampledAt>250 ||
            lease.EndsAt-tick is <600 or >5000 ||
@@ -779,7 +783,7 @@ public sealed class XaiverTimelinePlayback
         if(PartyRaidwideLease(lease.Actor,lease.Job,tick)!=lease || !gigaflareAccepted.Add(lease.Ordinal) ||
             XaiverPartyRaidwideSpec.For(lease.Territory) is not { } spec)return false;
         gigaflareCurrent=null;
-        Journal.Record(new(lease.Territory switch {733=>$"gigaflare-accepted:{lease.Ordinal}",777=>$"tankpurge-accepted:{lease.Ordinal}",_=>$"helloworld-accepted:{lease.Ordinal}"},
+        Journal.Record(new(lease.Territory switch {733=>$"gigaflare-accepted:{lease.Ordinal}",777=>$"tankpurge-accepted:{lease.Ordinal}",1122=>$"helloworld-accepted:{lease.Ordinal}",_=>$"burnishedglory-accepted:{lease.Ordinal}"},
             $"P{spec.Phase} {spec.Label}第 {lease.Ordinal} 次",lease.StartedAt-started,Elapsed,
             XaiverTimelineJournalState.Accepted,"原生團減全部門檻核對後接受提交；不等於已命中。",spec.Action));
         return true;
@@ -920,7 +924,7 @@ public sealed class XaiverTimelinePlayback
 
     public void ObserveFruRaid(IReadOnlyList<XaiverFruActor> actors, bool cutscene)
     {
-        if (!InProgress || Plan?.IsFruRaidPreview != true) return;
+        if (!InProgress || Plan is not { } plan || (!plan.IsFruRaidPreview && !plan.HasNativeFruEventIntents)) return;
         if (cutscene) recent.Clear();
         if (fruLastCombat < 0 || now - fruLastCombat > 120_000)
         {
@@ -930,6 +934,13 @@ public sealed class XaiverTimelinePlayback
         var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
         var signals = fruRaid.Observe(Elapsed, observed, playerDead || cutscene);
+        if(plan.HasNativeFruEventIntents)
+        {
+            gigaflareCurrent=null;
+            if(fruGloryReference.Observe(fruRaid,Elapsed,actors,drkNativeCombat,playerDead||cutscene) is { } evidence)
+                OfferScopedPartyRaidwide(evidence);
+            return;
+        }
         if (HasObservedBossBindings) RefreshSuppliedBossBindings(fruRaid.CurrentAttackableBoss, cutscene);
         foreach (var signal in signals)
         {

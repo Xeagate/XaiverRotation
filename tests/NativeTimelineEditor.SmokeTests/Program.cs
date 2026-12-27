@@ -245,7 +245,7 @@ Console.WriteLine("PASS TOP actual original editor save/open, 7 original anchors
 var builtinDir=Directory.CreateTempSubdirectory("xaiver-builtin-editor-");
 try
 {
-    foreach (uint territory in new uint[]{733,777,1122})
+    foreach (uint territory in new uint[]{733,777,1122,1238})
     {
         var draft=XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(e=>e.Territory==territory));
         var originals=draft.ToJson();
@@ -258,7 +258,7 @@ try
     }
 }
 finally{builtinDir.Delete(true);}
-Console.WriteLine("PASS: original built-in entry point explicit single row, apply without save, actual save/reopen all three.");
+Console.WriteLine("PASS: original built-in entry point explicit single row, apply without save, actual save/reopen all four.");
 
 var ffLegacy = XaiverFfLogsTimelineImport.Read("""
 {"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],

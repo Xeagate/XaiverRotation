@@ -291,6 +291,29 @@ foreach(var action in XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<
 }
 Console.WriteLine("PASS TOP Lv90 all 17 non-tank selectors, every legal candidate, exact cast shape/category, target, unlock, one native acceptance.");
 
+foreach(var job in jobs)
+foreach(var action in XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<=100))
+{
+    var (p,b)=Start(job,observe:false);Plugin.ClientState.TerritoryType=1238;
+    var (pb,_,tick,lease)=XaiverFruTypedReplay.Build(Self,job,Boss);
+    Plugin.TimelinePlayback=pb;
+    b.BaseId=XaiverFruRaidPreview.Fatebreaker;b.CastActionId=40170;b.TotalCastTime=5;b.CurrentCastTime=1.6f;b.CastTargetObjectId=Boss;
+    Plugin.DataManager.ActionSheet.Rows[40170]=new GameAction{RowId=40170,Range=0,EffectRange=40,Cast100ms=50,CastType=2,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+    Isolate(job,action.Row);Check(lease.HasValue,"FRU P1 lease");
+    if(action.Row==34686){p.Level=100;Check(!Send(p,tick),"FRU P1 Grassa no own Coat");p.StatusList.Add(new(3686,10,p.EntityId));}
+    if(action.Row==37031){p.Level=100;Check(!Send(p,tick),"FRU Sun Sign no Suntouched");p.StatusList.Add(new(3895,10,999));Check(!Send(p,tick),"FRU foreign Suntouched");p.StatusList.Clear();p.StatusList.Add(new(3895,10,p.EntityId));ActionManager.Morphs[action.Parent]=action.Parent;Check(!Send(p,tick),"FRU Sun Sign wrong morph");ActionManager.Morphs[action.Parent]=action.Row;}
+    p.Level=101;Check(!Send(p,tick),"FRU P1 over sync");p.Level=(byte)(action.Level-1);Check(!Send(p,tick),"FRU P1 unlock lower bound");p.Level=100;
+    var row=Plugin.DataManager.ActionSheet.Rows[40170];row.CastType=5;Plugin.DataManager.ActionSheet.Rows[40170]=row;Check(!Send(p,tick),"FRU P1 old shape rejected");row.CastType=2;row.ActionCategory=new(4);Plugin.DataManager.ActionSheet.Rows[40170]=row;Check(!Send(p,tick),"FRU P1 old category rejected");row.ActionCategory=new(3);Plugin.DataManager.ActionSheet.Rows[40170]=row;
+    row.AttackType=new(1);Plugin.DataManager.ActionSheet.Rows[40170]=row;Check(!Send(p,tick),"FRU wrong damage type");row.AttackType=new(5);Plugin.DataManager.ActionSheet.Rows[40170]=row;
+    b.IsTargetable=false;Check(!Send(p,tick),"FRU P1 unselectable");b.IsTargetable=true;
+    b.CastTargetObjectId=99;Check(!Send(p,tick),"FRU P1 wrong target");b.CastTargetObjectId=Boss;
+    if(action.Target==XaiverPartyMitigationTarget.Hostile){b.StatusList.Add(new(action.EquivalentStatuses[0],8,99));Check(!Send(p,tick),"FRU hostile covered");b.StatusList.Clear();}
+    else {p.StatusList.Add(new(action.EquivalentStatuses[0],8,99));Check(!Send(p,tick),"FRU party covered");p.StatusList.RemoveAt(p.StatusList.Count-1);}
+    Check(Send(p,tick),"FRU P1 real candidate "+job+"/"+action.Row);
+    Check(ActionManager.Sends.Single().Item1==action.Row&&pb.PartyRaidwideLease(Self,job,tick)==null&&!Send(p,tick+100)&&Plugin.BmrCalls==0,"FRU P1 exact native accepted once");
+}
+Console.WriteLine("PASS FRU P1 Lv100 all 17 non-tank selectors, every legal candidate, exact cast shape/category, target, unlock, one native acceptance.");
+
 {
     var (p,b)=Start(20,observe:false);
     Plugin.TimelinePlayback=new();Plugin.BmrEta=null;

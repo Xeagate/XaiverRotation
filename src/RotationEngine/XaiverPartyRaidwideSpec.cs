@@ -13,6 +13,8 @@ public readonly record struct XaiverPartyRaidwideSpec(uint Territory, uint Phase
         777 => new(777,4,XaiverUwuRaidPreview.Ultima,11143,4000,40,2,"魔導火光"),
         // BMR .3900 TOPStates L250/257: unique P3 return, one 5s raidwide.
         1122 => new(1122,3,XaiverTopRaidPreview.OmegaP3,31573,5000,100,1,"Hello, World",90,2,4),
+        // BMR .3900 FRUStates P1BurnishedGlory; first exact return only.
+        1238 => new(1238,1,XaiverFruRaidPreview.Fatebreaker,40170,5000,40,1,"光焰圓光",100,2,3),
         _ => null,
     };
     public bool Matches(uint territory,uint boss,uint action,int ordinal,long castMs) =>

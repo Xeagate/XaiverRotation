@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 public readonly record struct XaiverFruActor(ulong Instance, uint Oid, bool Targetable, bool Dead,
-    uint CastAction = 0, long CastOnset = -1, bool SuppressHint = false);
+    uint CastAction = 0, long CastOnset = -1, bool SuppressHint = false, uint Hp = 100, long NativeCastLength = 0, ulong NativeCastTarget = 0, bool NativeSampleValid = true);
 
 /// <summary>Converts read-only native battle NPC samples into bounded FRU observations.</summary>
 public sealed class XaiverFruRaidObserver

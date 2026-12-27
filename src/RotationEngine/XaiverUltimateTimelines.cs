@@ -134,6 +134,7 @@ public static partial class XaiverUltimateTimelines
         733 => [321,336,355,371],
         777 => [172,234], // third original cue at 275 remains reference-only
         1122 => [106],
+        1238 => [41], // first P1 Burnished Glory; second line51 and enrage remain reference-only
         _ => [],
     };
 

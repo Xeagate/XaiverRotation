@@ -27,7 +27,7 @@ public sealed class XaiverTankDefenseReceipt
     { if(e.Action==9942) AcceptedTypedRaidwide(e); }
     public void AcceptedTypedRaidwide(XaiverTankDefenseEvent e)
     {
-        if (e is not { BossModOnly: false, Action: 9942 or 11143 or 31573, Source: not 0, Recipient: 0 } || e.CastEndsAt < 0)
+        if (e is not { BossModOnly: false, Action: 9942 or 11143 or 31573 or 40170, Source: not 0, Recipient: 0 } || e.CastEndsAt < 0)
             return;
         Accepted(e);
         typedGigaflareEnd = e.CastEndsAt;
