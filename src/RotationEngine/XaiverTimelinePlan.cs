@@ -17,6 +17,7 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
     internal int SegmentIndex { get; init; } = -1;
     public XaiverUcobSheltronTicket? SheltronTicket { get; init; }
     public long? ScopedMornCastAt { get; init; }
+    public XaiverRaidMitigationTicket? DrkMitigationTicket { get; init; }
     public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
 }
 public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue, bool RequireObservedBoss = false);
@@ -113,11 +114,13 @@ public sealed class XaiverTimelinePlan
     public bool IsTopRaidPreview { get; }
     public bool IsObservedRaidPreview => IsUcobRaidPreview || IsUwuRaidPreview || IsTeaRaidPreview || IsDsrRaidPreview || IsFruRaidPreview || IsTopRaidPreview;
     public IReadOnlyList<XaiverObservedRaidBinding> RaidBindings { get; private set; } = [];
-    public bool HasLiveSkillNodes => Preview.Any(c => c.LiveSkill) || RaidBindings.Any(b => b.Cue.LiveSkill);
+    public bool HasLiveSkillNodes => IsUcobDrkStMitigation || Preview.Any(c => c.LiveSkill) || RaidBindings.Any(b => b.Cue.LiveSkill);
     public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
         RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener);
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
+    public bool IsUcobDrkStMitigation => UcobDrkStAssignments.Count != 0;
+    public IReadOnlyList<XaiverRaidMitigationAssignment> UcobDrkStAssignments { get; private set; } = [];
     public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
     public int UcobPldStMitigationVersion { get; private set; }
     public IReadOnlyList<XaiverUcobDefenseAssignment> UcobPldStDefenses { get; private set; } = [];
@@ -234,6 +237,46 @@ public sealed class XaiverTimelinePlan
                 throw new FormatException("職業 ID 的 JobId 與舊版 Job 欄位互相矛盾。");
             var territory = ReadScope(meta, "TerritoryId");
             if (job == 0) job = legacyJob;
+            var drkMarker = Field(top, "xaiverUcobDrkStMitigation");
+            var drkRows = Field(top, "xaiverUcobDrkStAssignments");
+            if (drkMarker.ValueKind != JsonValueKind.Undefined || drkRows.ValueKind != JsonValueKind.Undefined)
+            {
+                if (drkMarker.ValueKind != JsonValueKind.Number || !drkMarker.TryGetInt32(out int drkVersion) ||
+                    drkVersion != 1 || Text(Field(top, "xaiverRaidPreview")) != XaiverUcobRaidPreview.Kind ||
+                    job != XaiverUcobDrkMitigation.Job || territory != XaiverUcobDrkMitigation.Territory ||
+                    drkRows.ValueKind != JsonValueKind.Array || drkRows.GetArrayLength() is < 1 or > 40 ||
+                    Field(top, "xaiverRaidBindings").ValueKind != JsonValueKind.Undefined ||
+                    Field(top, "xaiverUcobPldStMitigation").ValueKind != JsonValueKind.Undefined)
+                    throw new FormatException("黑騎 ST 原生減傷僅限絕巴哈觀察軸 v1，不混用其他技能綁定。");
+                var rows = new List<XaiverRaidMitigationAssignment>();
+                var keys = new HashSet<(int, uint, int)>();
+                foreach (var row in drkRows.EnumerateArray())
+                {
+                    if (row.ValueKind != JsonValueKind.Object ||
+                        Field(row, "Phase").ValueKind != JsonValueKind.Number || Field(row, "Ordinal").ValueKind != JsonValueKind.Number ||
+                        !Field(row, "Phase").TryGetInt32(out int phase) || !Field(row, "Ordinal").TryGetInt32(out int ordinal))
+                        throw new FormatException("須指定階段、王技能及正整數輪次。");
+                    var recipient = Text(Field(row, "Recipient")) switch
+                    {
+                        "Self" => XaiverRaidMitigationRecipient.Self,
+                        "Party" => XaiverRaidMitigationRecipient.Party,
+                        _ => throw new FormatException("受擊類型只接受 Self 或 Party。")
+                    };
+                    var a = new XaiverRaidMitigationAssignment(phase, UInt(Field(row, "Cast")),
+                        ordinal, UInt(Field(row, "ActionId")), recipient);
+                    if (!XaiverUcobDrkMitigation.Allowed(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal)))
+                        throw new FormatException("不支援的王技能、受擊類型、減傷或重複輪次。");
+                    rows.Add(a);
+                }
+                var preview = rows.Select((r, i) => new XaiverTimelineCue($"drk-plan:{i}", XaiverUcobDrkMitigation.Describe(r),
+                    0, r.Action, null, XaiverTimelineSkillMode.Hint, job)).ToArray();
+                return new XaiverTimelinePlan(title, "真實讀條｜原生減傷候選", job, territory, null, [],
+                    ["以實際王技能、輪次、受擊對象確認。固定時間只作參考；未勾選技能時只提示。",
+                     "行屍走肉只限 P4 第二次凶鳥尖喙打本人；P1→P2 及其他無敵分工仍手動。",
+                     "不切目標、不使用未驗證的盟友黑夜。"], [], [], false,
+                    ucobRaidPreview: true, referencePreview: preview)
+                    { UcobDrkStAssignments = rows.AsReadOnly() };
+            }
             var mitigationMarker = Field(top, "xaiverUcobPldStMitigation");
             var mitigation = mitigationMarker.ValueKind != JsonValueKind.Undefined;
             var raidKind = Text(Field(top, "xaiverRaidPreview"));

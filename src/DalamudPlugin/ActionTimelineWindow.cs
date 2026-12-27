@@ -230,7 +230,7 @@ internal sealed class ActionTimelineWindow : Window
         DrawRecentDeleteDialog();
         if (importStatus.Length != 0) DrawCueText(importStatus);
         if (playback.Plan is not { } plan) return;
-        if (plan.IsObservedRaidPreview && !playback.IsArmed)
+        if (plan.IsObservedRaidPreview && !plan.IsUcobDrkStMitigation && !playback.IsArmed)
             DrawRaidApplication(plan);
         if (plan.Countdown.Count > 0 && ImGui.TreeNode(plan.ExecutesOpener ? "倒數起手動作" : "倒數手動清單（不自動播放）"))
         {
@@ -305,6 +305,16 @@ internal sealed class ActionTimelineWindow : Window
                 importStatus = "";
             else
                 importStatus = "請先脫戰，並確認時間軸指定的職業及副本與目前相同。";
+        }
+        if (!simple && plan.IsUcobDrkStMitigation)
+        {
+            ImGui.TextWrapped("本軸以實際王讀條、階段及受擊對象同步，不以開戰後固定秒數強制放招。需 LV70、絕巴哈暗黑騎士；勾選允許技能才會送出。");
+            if (ImGui.TreeNode("王技能 → 受擊對象 → 減傷分工"))
+            {
+                foreach (var row in plan.UcobDrkStAssignments)
+                    DrawCueText(XaiverUcobDrkMitigation.Describe(row));
+                ImGui.TreePop();
+            }
         }
         if (!simple && plan.IsUcobPldStMitigation && !playback.IsArmed && !playback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.RetryPending)
         {
@@ -845,7 +855,7 @@ internal sealed class ActionTimelineWindow : Window
         {
             ImGui.TableSetupScrollFreeze(0, 1);
             ImGui.TableSetupColumn("項目");
-            ImGui.TableSetupColumn("預定");
+            ImGui.TableSetupColumn(playback.Plan?.IsUcobDrkStMitigation == true ? "事件／窗口" : "預定");
             ImGui.TableSetupColumn("觀察／判定");
             ImGui.TableSetupColumn("結果");
             ImGui.TableHeadersRow();

@@ -276,7 +276,11 @@ internal sealed class XaiverTimelineExecutor
             return false;
         nextLiveSkillAttempt = now + 100;
         var manager = ActionManager.Instance();
-        if (manager == null || Plugin.WaitingForActionConfirmation(manager, now)) return false;
+        if (manager == null || Plugin.WaitingForActionConfirmation(manager, now))
+        {
+            playback.DisplayDrkMitigationWait(cue, XaiverTimelineJournalState.ClientBusy, "等待前一個原生技能確認。");
+            return false;
+        }
         var actions = Plugin.DataManager.GetExcelSheet<GameAction>();
         if (!actions.TryGetRow(cue.ActionId, out var action))
         {
@@ -293,7 +297,7 @@ internal sealed class XaiverTimelineExecutor
         if (cue.Job == 38 && action.IsRoleAction &&
             RangedLivePreview.HasActiveDancerImprovisation(player))
             return false;
-        var step = new XaiverOpenerAction(cue.At, cue.At + 3000, cue.ActionId, cue.Label,
+        var step = new XaiverOpenerAction(cue.At, cue.DrkMitigationTicket is { } timed ? timed.EndsAt - 600 : cue.At + 3000, cue.ActionId, cue.Label,
             ability ? XaiverOpenerActionKind.Ability : XaiverOpenerActionKind.Gcd,
             action.CanTargetSelf && !action.CanTargetHostile);
         bool scopedSheltron = cue.SheltronTicket.HasValue;
@@ -340,7 +344,10 @@ internal sealed class XaiverTimelineExecutor
             var gcd = manager->GetRecastGroupDetail(57);
             if (gcd == null || !gcd->IsActive || !float.IsFinite(gcd->Elapsed) || !float.IsFinite(gcd->Total) ||
                 gcd->Elapsed < 0 || gcd->Elapsed >= gcd->Total)
+            {
+                playback.DisplayDrkMitigationWait(cue, XaiverTimelineJournalState.WeaveWindow, "尚無合法的原生 GCD 插技窗口。");
                 return false;
+            }
             var estimatedStart = now - (long)(gcd->Elapsed * 1000);
             var recentTrace = Plugin.Trace.NewestFirst();
             var hasAcceptedGcd = recentTrace.Any(x => x.Tick >= estimatedStart - 300 && !x.IsItem &&
@@ -349,11 +356,17 @@ internal sealed class XaiverTimelineExecutor
             // manual GCD; not a reason to skip the queue, lock, readiness, or
             // minimum remaining recast checks. Use only its early weave window.
             if (!hasAcceptedGcd && (!playback.IsUcobPldStAutoMitigation || gcd->Elapsed is < 0.55f or > 0.85f))
+            {
+                playback.DisplayDrkMitigationWait(cue, XaiverTimelineJournalState.WeaveWindow, "等待本場已確認的 GCD。");
                 return false;
+            }
             var alreadyWoven = recentTrace.Count(x => x.Tick >= estimatedStart &&
                 (x.IsItem || actions.TryGetRow(x.Row, out var prior) && prior.ActionCategory.RowId == 4));
             if (!XaiverWeaveBudget.CanWeave(alreadyWoven, gcd->Total - gcd->Elapsed, XaiverWeaveBudget.IsShortCycle(gcd->Total)))
+            {
+                playback.DisplayDrkMitigationWait(cue, XaiverTimelineJournalState.WeaveWindow, "插技預算或剩餘 GCD 不足。");
                 return false;
+            }
         }
 
         if (cue.ScopedMornCastAt is { } mornCastAt)
@@ -389,9 +402,99 @@ internal sealed class XaiverTimelineExecutor
                 return false;
             }
         }
+        if (cue.DrkMitigationTicket is { } drk)
+        {
+            var decision = CheckDrkMitigationNative(playback, cue, drk, player, manager, action);
+            if (decision == XaiverRaidMitigationDecision.Waiting)
+            {
+                playback.DisplayDrkMitigationDecision(cue, decision);
+                return false;
+            }
+            if (decision != XaiverRaidMitigationDecision.Ready)
+            {
+                playback.FinishDrkMitigation(cue, decision);
+                return false;
+            }
+        }
         if (!Submit(player, enemy, step, fighting: true, countdown: null)) return false;
         playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
         return true;
+    }
+
+    private static unsafe XaiverRaidMitigationDecision CheckDrkMitigationNative(XaiverTimelinePlayback playback,
+        XaiverTimelineCue cue, XaiverRaidMitigationTicket ticket, IPlayerCharacter player,
+        ActionManager* manager, GameAction action)
+    {
+        if (!XaiverUcobDrkMitigation.Scope(player.ClassJob.RowId, Plugin.ClientState.TerritoryType, player.Level) ||
+            Plugin.Transitioning || Plugin.ViewingCutscene || !action.IsPlayerAction || action.IsPvP ||
+            action.ActionCategory.RowId != 4 || !action.CanTargetSelf || action.CanTargetHostile ||
+            action.TargetArea || action.ClassJobLevel > player.Level ||
+            manager->GetAdjustedActionId(cue.ActionId) != cue.ActionId)
+            return XaiverRaidMitigationDecision.InvalidCast;
+        var expectedCategory = cue.ActionId == XaiverUcobDrkMitigation.LivingDead
+            ? XaiverEmergencyInvulnerabilityPolicy.For(XaiverUcobDrkMitigation.Job)?.JobCategory ?? 0
+            : XaiverTankDefensePolicy.ExpectedActionCategory(XaiverUcobDrkMitigation.Job, cue.ActionId);
+        if (expectedCategory == 0 || action.ClassJobCategory.RowId != expectedCategory ||
+            action.IsRoleAction != (cue.ActionId is XaiverUcobDrkMitigation.Rampart or XaiverUcobDrkMitigation.Reprisal))
+            return XaiverRaidMitigationDecision.InvalidCast;
+        var caster = Plugin.ObjectTable.SearchById(ticket.Boss) as IBattleNpc;
+        if (caster is null || !XaiverPveTarget.IsAttackable(caster) || !caster.IsCasting ||
+            caster.CastActionType != (byte)ActionType.Action || caster.IsCastInterruptible ||
+            caster.CastActionId != ticket.Assignment.Cast)
+            return XaiverRaidMitigationDecision.WrongBossOrPhase;
+        var length = caster.TotalCastTime;
+        var elapsed = caster.CurrentCastTime;
+        if (!float.IsFinite(length) || !float.IsFinite(elapsed) || length <= 0 ||
+            elapsed < 0 || elapsed >= length)
+            return XaiverRaidMitigationDecision.InvalidCast;
+        var now = Environment.TickCount64;
+        var start = now - (long)(elapsed * 1000);
+        float remaining = length - elapsed;
+        var sample = new XaiverRaidMitigationSample(caster.GameObjectId, caster.BaseId,
+            playback.ObservedUcobPhase, caster.CastActionId, caster.CastTargetObjectId, start,
+            start + (long)(length * 1000), AliveAndTargetable: true);
+        var active = player.StatusList.Where(s => float.IsFinite(s.RemainingTime) && s.RemainingTime > remaining)
+            .Select(s => s.StatusId);
+        bool covered = cue.ActionId == XaiverUcobDrkMitigation.LivingDead ?
+            active.Any(s => s is 810 or 811 or 3255) :
+            ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.Self && XaiverTankDefensePolicy.Protected(active);
+        bool ready = !manager->IsRecastTimerActive(ActionType.Action, cue.ActionId) &&
+            manager->GetActionStatus(ActionType.Action, cue.ActionId, player.GameObjectId) == 0;
+        if (ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.Party)
+        {
+            if (cue.ActionId == XaiverUcobDrkMitigation.Reprisal)
+            {
+                var distance = System.Numerics.Vector3.Distance(player.Position, caster.Position);
+                if (!float.IsFinite(distance) || distance > 5f) ready = false;
+                covered = caster.StatusList.Any(s => s.StatusId == 1193 && s.RemainingTime > remaining);
+                foreach (var obj in Plugin.ObjectTable)
+                    if (obj is IBattleNpc npc && npc.GameObjectId != caster.GameObjectId && XaiverPveTarget.IsAttackable(npc))
+                    {
+                        var other = System.Numerics.Vector3.Distance(player.Position, npc.Position);
+                        if (!float.IsFinite(other) || !float.IsFinite(npc.HitboxRadius) ||
+                            other <= 5f + npc.HitboxRadius) ready = false;
+                    }
+            }
+            else
+            {
+                int members = 1;
+                covered = XaiverTankDefensePolicy.GroupProtected(active);
+                for (int i = 0; i < Math.Min(8, Plugin.PartyList.Length); ++i)
+                {
+                    if (Plugin.PartyList[i]?.GameObject is not IPlayerCharacter p) { ready = false; continue; }
+                    if (p.GameObjectId == player.GameObjectId || p.CurrentHp == 0) continue;
+                    ++members;
+                    var distance = System.Numerics.Vector3.Distance(player.Position, p.Position);
+                    if (!float.IsFinite(distance) || distance > 30) ready = false;
+                    if (XaiverTankDefensePolicy.GroupProtected(p.StatusList.Where(s =>
+                        float.IsFinite(s.RemainingTime) && s.RemainingTime > remaining).Select(s => s.StatusId)))
+                        covered = true;
+                }
+                if (members < 2) ready = false;
+            }
+        }
+        return playback.CheckDrkMitigationSubmission(cue, sample, player.GameObjectId, now, player.Level,
+            covered, ready, player.CurrentMp);
     }
 
     private static bool CanApplyScopedReprisal(XaiverUcobSheltronTicket ticket, IBattleNpc? caster,

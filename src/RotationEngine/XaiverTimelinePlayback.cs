@@ -28,6 +28,8 @@ public sealed class XaiverTimelinePlayback
     private long started = -1;
     private long now;
     private readonly XaiverUcobRaidPreview ucobRaid = new();
+    private readonly XaiverUcobMitigationOccurrences drkOccurrences = new();
+    private bool drkNativeCombat;
     private long ucobLastCombat = -1;
     private int ucobCueId;
     private ulong bindingPull, bindingAttackWindow = 1, bindingPersonalEpoch = 1;
@@ -197,6 +199,8 @@ public sealed class XaiverTimelinePlayback
         recent.Clear();
         deathWindows.Clear();
         ucobRaid.Reset();
+        drkOccurrences.Reset();
+        drkNativeCombat = false;
         uwuRaid.Reset();
         uwuLastCombat = -1;
         uwuCueId = 0;
@@ -285,6 +289,7 @@ public sealed class XaiverTimelinePlayback
             Status = "角色倒下：暫停個人提示，保留本場時間。";
         }
         if (Plan?.IsUcobRaidPreview == true && inCombat) ucobLastCombat = tick;
+        drkNativeCombat = inCombat && !ucobCutscene;
         if (HasObservedBossBindings)
         {
             observedBindingInCombat = inCombat && !ucobCutscene;
@@ -461,6 +466,88 @@ public sealed class XaiverTimelinePlayback
             needsOath: cue.ActionId == XaiverUcobSheltron.Action);
     }
 
+    private void ObserveDrkMitigation(IReadOnlyList<XaiverUcobActor> actors, bool cutscene)
+    {
+        if (Plan?.IsUcobDrkStMitigation != true) return;
+        drkOccurrences.Observe(ucobRaid.Phase, Elapsed, actors, ucobRaid.MatchesMitigationCaster, cutscene);
+        for (int i = pendingSkills.Count - 1; i >= 0; --i)
+        {
+            var cue = pendingSkills[i];
+            if (cue.DrkMitigationTicket is not { } t) continue;
+            if (!drkNativeCombat || !drkOccurrences.IsCurrent(t, Elapsed) ||
+                !actors.Any(a => a.Instance == t.Boss && a.Oid == t.BossOid && a.Cast == t.Assignment.Cast &&
+                    a.Targetable && !a.Dead && XaiverUcobDrkMitigation.Within(a.CastOnset, t.StartedAt) &&
+                    (t.Assignment.Recipient == XaiverRaidMitigationRecipient.Party || a.NativeCastTarget == armed.Actor)))
+                FinishDrkMitigation(cue, XaiverRaidMitigationDecision.Stale);
+        }
+        if (!drkNativeCombat || playerDead || cutscene) return;
+        foreach (var row in Plan.UcobDrkStAssignments)
+        {
+            var key = $"ucob-drk:{row.Phase}:{row.Cast}:{row.Ordinal}";
+            var label = XaiverUcobDrkMitigation.Describe(row);
+            if (drkOccurrences.FreshDecision(row, armed.Actor, Elapsed) is { } reason &&
+                reason != XaiverRaidMitigationDecision.Ready && fired.Add(key))
+            {
+                Journal.Record(new(key, label, Elapsed, Elapsed, XaiverTimelineJournalState.InvalidCondition,
+                    XaiverUcobDrkMitigation.Explain(reason), row.Action));
+                continue;
+            }
+            if (drkOccurrences.Ticket(row, armed.Actor, Elapsed) is not { } ticket || !fired.Add(key)) continue;
+            var cue = new XaiverTimelineCue(key, label, Elapsed, row.Action, null,
+                allowLiveSkills ? XaiverTimelineSkillMode.Queue : XaiverTimelineSkillMode.Hint,
+                armed.Job, LiveSkill: allowLiveSkills) { DrkMitigationTicket = ticket };
+            Journal.Record(new(key, label, ticket.StartedAt, Elapsed, XaiverTimelineJournalState.Synced,
+                allowLiveSkills ? "已確認原生王讀條與輪次；等待技能窗口。" : "只提示；未允許自動技能。", row.Action));
+            if (recent.Count == 32) recent.Dequeue();
+            recent.Enqueue(cue);
+            if (allowLiveSkills && !pendingSkills.Any(c => c.DrkMitigationTicket is { } p &&
+                p.Assignment.Recipient == row.Recipient && Math.Abs(p.EndsAt - ticket.EndsAt) <= 1000))
+                ApplyCueActions(ref cue);
+        }
+    }
+
+    public XaiverRaidMitigationDecision CheckDrkMitigationSubmission(XaiverTimelineCue cue,
+        XaiverRaidMitigationSample absoluteSample, ulong local, long tick, uint level,
+        bool alreadyCovered, bool available, uint mp)
+    {
+        if (Plan?.IsUcobDrkStMitigation != true || !allowLiveSkills || !drkNativeCombat || !InProgress ||
+            playerDead || local != armed.Actor || cue.Job != armed.Job ||
+            cue.DrkMitigationTicket is not { } ticket || cue.ActionId != ticket.Assignment.Action ||
+            !pendingSkills.Contains(cue))
+            return XaiverRaidMitigationDecision.InvalidCast;
+        var s = absoluteSample with { StartedAt = absoluteSample.StartedAt - started,
+            EndsAt = absoluteSample.EndsAt - started };
+        return XaiverUcobDrkMitigation.Check(ticket, s, local, tick - started, armed.Job, armed.Territory, level,
+            ucobRaid.MatchesMitigationCaster(s.BossOid, s.Boss, s.Cast), drkOccurrences.IsCurrent(ticket, tick - started),
+            alreadyCovered, available, mp);
+    }
+    public int ObservedUcobPhase => ucobRaid.Phase;
+    public bool ReservesDrkMitigation(bool personal, long tick) => Plan?.IsUcobDrkStMitigation == true &&
+        allowLiveSkills && drkNativeCombat && InProgress && !playerDead &&
+        pendingSkills.Any(c => c.DrkMitigationTicket is { } t &&
+            (t.Assignment.Recipient == XaiverRaidMitigationRecipient.Self) == personal &&
+            drkOccurrences.IsCurrent(t, tick - started) && t.EndsAt - (tick - started) >= 600);
+    public void DisplayDrkMitigationDecision(XaiverTimelineCue cue, XaiverRaidMitigationDecision decision)
+    {
+        if (cue.DrkMitigationTicket.HasValue && pendingSkills.Contains(cue))
+            RecordLiveSkill(cue, decision == XaiverRaidMitigationDecision.Unavailable ?
+                XaiverTimelineJournalState.Unavailable : XaiverTimelineJournalState.WaitingForTime,
+                XaiverUcobDrkMitigation.Explain(decision));
+    }
+
+    public void DisplayDrkMitigationWait(XaiverTimelineCue cue, XaiverTimelineJournalState state, string reason)
+    {
+        if (cue.DrkMitigationTicket.HasValue && pendingSkills.Contains(cue))
+            RecordLiveSkill(cue, state, reason);
+    }
+
+    public void FinishDrkMitigation(XaiverTimelineCue cue, XaiverRaidMitigationDecision decision)
+    {
+        if (!cue.DrkMitigationTicket.HasValue || !pendingSkills.Remove(cue)) return;
+        RecordLiveSkill(cue, decision == XaiverRaidMitigationDecision.Stale ? XaiverTimelineJournalState.Expired :
+            decision == XaiverRaidMitigationDecision.Unavailable ? XaiverTimelineJournalState.Unavailable : XaiverTimelineJournalState.InvalidCondition, XaiverUcobDrkMitigation.Explain(decision));
+    }
+
     public void ObserveUcobRaid(IReadOnlyList<XaiverUcobActor> actors, bool downForCount, bool cutscene)
     {
         if (!InProgress || Plan?.IsUcobRaidPreview != true) return;
@@ -475,6 +562,7 @@ public sealed class XaiverTimelinePlayback
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
         var phaseBefore = ucobRaid.Phase;
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
+        ObserveDrkMitigation(observations, cutscene);
         if (IsUcobPldStAutoMitigation && Plan.UcobPldStMitigationVersion == 4 && ucobRaid.Phase is >= 1 and <= 4)
         {
             var phase = (uint)ucobRaid.Phase;
@@ -588,7 +676,9 @@ public sealed class XaiverTimelinePlayback
                 TriggerObservedBindings(signal.Action, key, signal.Source);
         }
         Status = playerDead || cutscene ? "絕巴哈實戰觀察：保留階段，暫停個人提示。" : ucobRaid.Phase == 0 ? "絕巴哈實戰觀察：等待雙塔尼亞可選取。" :
-            $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
+            Plan.IsUcobDrkStMitigation
+            ? $"黑騎 ST P{ucobRaid.Phase}｜{(drkOccurrences.Verified ? "原生讀條輪次已確認" : "輪次未確認，暫停安排")}｜{(allowLiveSkills ? "允許技能" : "只提示")}"
+            : $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
     }
 
     public void ObserveUwuRaid(IReadOnlyList<XaiverUwuActor> actors)
@@ -862,7 +952,7 @@ public sealed class XaiverTimelinePlayback
         for (var i = pendingSkills.Count - 1; i >= 0; i--)
         {
             var cue = pendingSkills[i];
-            if (Elapsed - cue.At <= LiveSkillLifetimeMs) continue;
+            if (cue.DrkMitigationTicket is { } drk ? drk.EndsAt - Elapsed >= 600 : Elapsed - cue.At <= LiveSkillLifetimeMs) continue;
             RecordLiveSkill(cue, XaiverTimelineJournalState.Expired, "技能佇列已過期，未補放。");
             pendingSkills.RemoveAt(i);
         }

@@ -34,6 +34,11 @@ internal static class XaiverTankDefenseWeave
         var defenseEnabled = settings?.AutoTankDefenseJobs?.Contains(job) == true;
         var groupEnabled = settings?.AutoTankRaidwideFor(job) == true;
         var reprisalEnabled = settings?.AutoReprisalFor(job) == true;
+        if (job == XaiverUcobDrkMitigation.Job)
+        {
+            if (Plugin.TimelinePlayback.ReservesDrkMitigation(personal: true, tick: now)) defenseEnabled = false;
+            if (Plugin.TimelinePlayback.ReservesDrkMitigation(personal: false, tick: now)) groupEnabled = reprisalEnabled = false;
+        }
         if (!defenseEnabled && !groupEnabled && !reprisalEnabled) return null;
         var raidwideLeadSeconds = XaiverBmrControlPolicy.RaidwideLead(settings?.BmrRaidwideLeadSeconds);
         var busterLeadSeconds = XaiverBmrControlPolicy.SelfBusterLead(settings?.NativeSelfBusterLeadSeconds);

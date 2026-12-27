@@ -136,6 +136,10 @@ public sealed class XaiverUcobRaidPreview
         _ => false,
     });
 
+    public bool MatchesMitigationCaster(uint oid, ulong actor, uint cast) =>
+        MatchesTankbusterCaster(oid, actor, cast) || actor != 0 && oid == Bahamut && actor == bahamut &&
+        (Phase == 3 && cast == 9942 || Phase == 5 && cast == 9964);
+
     private static bool IsLive(XaiverUcobActor? actor) => actor is { Targetable: true, Dead: false };
     internal ulong GoldenBossInstance => Phase == 5 ? bahamut : 0;
     internal static bool IsGolden(uint action) => action is 9962 or 9964 or 9965 or 9967;
