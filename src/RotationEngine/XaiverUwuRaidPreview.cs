@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 public readonly record struct XaiverUwuActor(ulong Id, uint BaseId, bool Targetable, bool Dead, uint Hp,
-    uint Cast = 0, long CastOnset = -1, bool SuppressHint = false);
+    uint Cast = 0, long CastOnset = -1, bool SuppressHint = false, long NativeCastLength = 0);
 public readonly record struct XaiverUwuSignal(string Label, uint Action = 0, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Read-only observer for a positively identified same-pull UWU actor and cast subset.</summary>
@@ -11,14 +11,15 @@ public sealed class XaiverUwuRaidPreview
     public const string Kind = "uwu-raid-observe-v1";
     public const uint Garuda = 0x2212, Ifrit = 0x221A, Titan = 0x2217, Ultima = 0x221E;
     private ulong garuda, ifrit, titan, ultima;
-    private bool titanEnded, ultimaTargetable, suppression, boom;
+    private bool garudaEnded, ifritEnded, titanEnded, ultimaTargetable, suppression, boom;
     private readonly Dictionary<(ulong Actor, uint Cast), long> last = new();
 
     private readonly XaiverRaidNativeBossWindow executionBoss = new();
     public XaiverRaidAttackableBoss? CurrentAttackableBoss => executionBoss.Current;
     public static uint ExecutablePhaseForCast(uint action) => action == 11143 ? 4u : 0u;
     public int Phase { get; private set; }
-    public bool MayHoldIntermission => Phase == 3 && titanEnded || Phase == 4 && !ultimaTargetable;
+    public bool MayHoldIntermission => Phase == 1 && garudaEnded || Phase == 2 && ifritEnded ||
+        Phase == 3 && titanEnded || Phase == 4 && !ultimaTargetable;
     public static bool ObservesActor(uint id) => id is Garuda or Ifrit or Titan or Ultima;
 
     public void Reset()
@@ -26,7 +27,7 @@ public sealed class XaiverUwuRaidPreview
         Phase = 0;
         executionBoss.Reset();
         garuda = ifrit = titan = ultima = 0;
-        titanEnded = ultimaTargetable = suppression = boom = false;
+        garudaEnded = ifritEnded = titanEnded = ultimaTargetable = suppression = boom = false;
         last.Clear();
     }
 
@@ -40,34 +41,38 @@ public sealed class XaiverUwuRaidPreview
         {
             if (!quiet && !suppress) cues.Add(new(name, action));
         }
-        if (Phase == 0)
+        // BMR .3900 UWUStates defines HP <= 1 and untargetable as the
+        // primal exit evidence; Garuda and Ifrit also disappear temporarily
+        // within their own phases. Absence or ordinary downtime is not exit.
+        bool Ended(ulong instance, uint oid) => instance != 0 &&
+            actors.Count(a => a.Id == instance && a.BaseId == oid) == 1 &&
+            actors.Any(a => a.Id == instance && a.BaseId == oid && (a.Dead || a.Hp <= 1 && !a.Targetable));
+        XaiverUwuActor? Unique(uint oid, Func<XaiverUwuActor, bool> condition)
         {
-            var a = actors.FirstOrDefault(a => a.BaseId == Garuda && Selectable(a));
-            if (a.Id != 0) { Phase = 1; garuda = a.Id; Cue("P1｜迦樓羅可選取"); }
+            var valid = actors.Where(a => a.BaseId == oid && condition(a)).Take(2).ToArray();
+            return valid.Length == 1 ? valid[0] : null;
         }
-        if (Phase == 1 && !actors.Any(a => a.Id == garuda && Selectable(a)))
+        if (Phase == 0 && Unique(Garuda, Selectable) is { } g)
+        { Phase = 1; garuda = g.Id; Cue("P1｜迦樓羅可選取"); }
+        if (Phase == 1 && !garudaEnded && Ended(garuda, Garuda))
+        { garudaEnded = true; Cue("P1 → P2｜已觀察原迦樓羅退場"); }
+        // Ifrit OID 0x221A has four actors in the source. Require exactly
+        // one living selectable candidate rather than whichever is enumerated first.
+        if (Phase == 1 && garudaEnded && Unique(Ifrit, Selectable) is { } i &&
+            i.Cast is 11102 or 11097 && Fresh(i))
+        { Phase = 2; ifrit = i.Id; Cue("P2｜伊弗利特可選取", suppress: i.SuppressHint); }
+        if (Phase == 2 && !ifritEnded && Ended(ifrit, Ifrit))
+        { ifritEnded = true; Cue("P2 → P3｜已觀察原伊弗利特退場"); }
+        // The first Geocrush can begin before Titan is targetable: this only identifies the phase.
+        if (Phase == 2 && ifritEnded && Unique(Titan, Valid) is { } t &&
+            t.Cast is 11517 or 11110 && Fresh(t))
+        { Phase = 3; titan = t.Id; Cue("P3｜觀察到泰坦讀條", suppress: t.SuppressHint); }
+        if (Phase == 3 && Ended(titan, Titan)) titanEnded = true;
+        if (Phase == 3 && titanEnded && Unique(Ultima, Valid) is { } u && u.Cast == 11147 && Fresh(u))
         {
-            var a = actors.FirstOrDefault(a => a.BaseId == Ifrit && Selectable(a) &&
-                a.Cast is 11102 or 11097 && Fresh(a));
-            if (a.Id != 0) { Phase = 2; ifrit = a.Id; Cue("P2｜伊弗利特可選取", suppress: a.SuppressHint); }
-        }
-        if (Phase == 2 && !actors.Any(a => a.Id == ifrit && Selectable(a)))
-        {
-            // The first Geocrush can begin before Titan is targetable: this only identifies the phase.
-            var a = actors.FirstOrDefault(a => a.BaseId == Titan && Valid(a) && a.Cast is 11517 or 11110 && Fresh(a));
-            if (a.Id != 0) { Phase = 3; titan = a.Id; Cue("P3｜觀察到泰坦讀條", suppress: a.SuppressHint); }
-        }
-        if (Phase == 3 && actors.Any(a => a.Id == titan && a.BaseId == Titan && (a.Dead || a.Hp <= 1 && !a.Targetable)))
-            titanEnded = true;
-        if (Phase == 3 && titanEnded)
-        {
-            var a = actors.FirstOrDefault(a => a.BaseId == Ultima && Valid(a) && a.Cast == 11147 && Fresh(a));
-            if (a.Id != 0)
-            {
-                Phase = 4;
-                ultima = a.Id;
-                Cue("P4｜觀察到究極武器開始讀條", suppress: a.SuppressHint);
-            }
+            Phase = 4;
+            ultima = u.Id;
+            Cue("P4｜觀察到究極武器開始讀條", suppress: u.SuppressHint);
         }
         if (Phase == 4 && !ultimaTargetable && actors.Any(a => a.Id == ultima && a.BaseId == Ultima && Selectable(a)))
         {
@@ -105,8 +110,9 @@ public sealed class XaiverUwuRaidPreview
             if (a.Cast == 11597) suppression = true;
             if (a.Cast == 11144) boom = true;
             if (!quiet && !a.SuppressHint)
-                cues.Add(new(label, a.Cast, executionBoss.Bind(ExecutablePhaseForCast(a.Cast),
-                    a.Id, a.BaseId, a.Cast, a.CastOnset)));
+                cues.Add(new(label, a.Cast, a.Cast == 11143 && a.NativeCastLength is >= 3850 and <= 4150
+                    ? executionBoss.Bind(ExecutablePhaseForCast(a.Cast), a.Id, a.BaseId, a.Cast, a.CastOnset)
+                    : null));
         }
         return cues;
     }

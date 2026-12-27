@@ -17,6 +17,7 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
     internal int SegmentIndex { get; init; } = -1;
     public XaiverUcobSheltronTicket? SheltronTicket { get; init; }
     public long? ScopedMornCastAt { get; init; }
+    public long? ScopedUwuPurgeCastAt { get; init; }
     public XaiverRaidMitigationTicket? DrkMitigationTicket { get; init; }
     public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
 }

@@ -512,8 +512,8 @@ internal static class XaiverUltimateTimelinesTests
         watch.Observe(100, [a(1, XaiverUwuRaidPreview.Garuda, 11091, 100)], false);
         if (watch.Observe(150, [a(1, XaiverUwuRaidPreview.Garuda, 11091, 102)], false).Count != 0)
             throw new Exception("Read polling must not replay the same cast.");
-        watch.Observe(200, [a(2, XaiverUwuRaidPreview.Ifrit, 11102, 200)], false);
-        watch.Observe(300, [a(3, XaiverUwuRaidPreview.Titan, 11517, 300, false)], false);
+        watch.Observe(200, [new(1, XaiverUwuRaidPreview.Garuda, false, false, 1), a(2, XaiverUwuRaidPreview.Ifrit, 11102, 200)], false);
+        watch.Observe(300, [new(2, XaiverUwuRaidPreview.Ifrit, false, false, 1), a(3, XaiverUwuRaidPreview.Titan, 11517, 300, false)], false);
         if (watch.Phase != 3 || watch.MayHoldIntermission ||
             watch.Observe(400, [a(4, XaiverUwuRaidPreview.Ultima, 11147, 400, false)], false).Count != 0)
             throw new Exception("A cast or FFLogs phase cannot by itself establish Titan departure.");
@@ -626,7 +626,7 @@ internal static class XaiverUltimateTimelinesTests
             const uint garuda = XaiverUwuRaidPreview.Garuda, ifrit = XaiverUwuRaidPreview.Ifrit,
                 titan = XaiverUwuRaidPreview.Titan, ultima = XaiverUwuRaidPreview.Ultima;
             static XaiverUwuActor A(ulong instance, uint oid, long start, uint cast = 0, bool selectable = true, uint hp = 100)
-                => new(instance, oid, selectable, false, hp, cast, start);
+                => new(instance, oid, selectable, false, hp, cast, start, NativeCastLength: cast == 11143 ? 4000 : 0);
             void Frame(long tick, XaiverUwuActor[] actors, bool dead = false)
             {
                 pb.Observe(ctx, true, 10_000 + tick, dead);
@@ -634,8 +634,8 @@ internal static class XaiverUltimateTimelinesTests
                 pb.Process();
             }
             Frame(0, [A(11, garuda, 0)]);
-            Frame(500, [A(12, ifrit, 500, 11102)]);
-            Frame(900, [A(13, titan, 900, 11517, false)]);
+            Frame(500, [A(11, garuda, 500, selectable:false, hp:1), A(12, ifrit, 500, 11102)]);
+            Frame(900, [A(12, ifrit, 900, selectable:false, hp:1), A(13, titan, 900, 11517, false)]);
             Frame(1500, [A(13, titan, 1500, selectable: false, hp: 1)]);
             Frame(2100, [A(14, ultima, 2100, 11147, false)]);
             Check(pb.Journal.Snapshot().Any(x => x.Row == 11147) && !pb.NextLiveSkill().HasValue,

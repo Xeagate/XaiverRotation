@@ -14,3 +14,10 @@
 | 最終三神 | 13:05.256 大氣爆發 11093；13:26.474 地獄火焰 11102；13:45.680 大地之怒 11152 | 觀察本場亂擊及乙太波動後，僅辨識實際讀條；不由單場紀錄預測三神順序、死亡或真正狂暴 |
 
 入口：在絕神兵完整參考軸按「載入絕神兵 P1–P4 實戰觀察測試」，於區域 777 脫戰預備。完整參考表仍可另存及編輯，唯讀觀察版不覆寫檔案，也不提交玩家技能。回放使用合成演員觀察試驗順序、短暫脫戰守門、單人死亡不補舊提示和團滅重置。尚無衛月實機逐階段記錄，瞬發效果、狀態解除、後半站位、真正狂暴、完整可選取時間均不可宣稱已驗證。
+
+## 來源查核與候選轉場修正（.391）
+
+- [BMR .3900 UWUEnums](https://github.com/Xeagate/BossmodReborn/blob/3d0f3531f9f89eb1348ccedd02668675c9efa63c/BossMod/Modules/Stormblood/Ultimate/UWU/UWUEnums.cs) blob `9fc8f4265a3719c9adb10592735cde20aab1f2eb`、[UWUStates](https://github.com/Xeagate/BossmodReborn/blob/3d0f3531f9f89eb1348ccedd02668675c9efa63c/BossMod/Modules/Stormblood/Ultimate/UWU/UWUStates.cs) blob `b2868bbb3f2a3f1ff569bf00a448003770e7934a`、[UWU module](https://github.com/Xeagate/BossmodReborn/blob/3d0f3531f9f89eb1348ccedd02668675c9efa63c/BossMod/Modules/Stormblood/Ultimate/UWU/UWU.cs) blob `c6500c3d5105a24c8a9ca0f0fbb66ec7c7d96d52`。原王短暫消失仍可能回來；伊弗利特 OID 0x221A 有四個演員，不能取第一個物件當主王。先觀察已鎖定原王死亡、或 HP≤1 且不可選取，再確認唯一下一王原生讀條，不能用缺席或固定秒數推測。合法退場後的短暫離戰僅保留觀察模式（90秒上限）。
+- 唯一現有受保護可執行錨點仍為 P4 11143 魔導火光：實際同一可攻擊究極武器、原生約4秒 (3.85–4.15) 正確 AID，且送出前核對仍在同一讀條（150ms 容差），中斷、變更、過期不補。其他選定原生讀條只提供提示／資料，這次不增加自動施放權限。
+- `examples/uwu-anchor-audit/uwu-reference-audit.json` 可直接在原時間軸編輯器載入，完整保留原內建 221 筆、127 個具體來源列標示 AID 及證據狀態；`source-aid-map.json` 列 38 個已核對 AID、BMR OID、讀條長度、受擊用途、原 PTL 來源行與分段參考輪次、FFLogs 見證。來源輪次**只是原始片段的列順序**，不當實際戰鬥輪次；終幕分支不假定固定走法。完整參考版保持唯讀規劃（不可預備，無自動技能）。原 UI可切換職業；全21職共用觀察並不表示21職都已配置自動技能。
+- BMR OID 不是 `NpcNameId`。繁中 BNpcName 中迦樓羅、伊弗利特、泰坦有多個名稱列，現有通用 PTL 實際讀條校準採 NameId，沒有遊戲中 NameId 與 OID 對照的紀錄時不可直接填入 BMR OID。待現場資料確認，沿用原編輯器校準，不另建編輯器。

@@ -1,0 +1,2012 @@
+{
+  "Scope": {
+    "TerritoryId": 777,
+    "JobId": 0,
+    "LevelSync": 70,
+    "ReferenceOnly": true,
+    "Note": "ReferenceOccurrenceWithinPhase 只計上游各來源區塊的列順序，不是本場王實際輪次；StartsUsing 與其 Ability 不重複計數。分支不假定固定順序。"
+  },
+  "Sources": {
+    "bmrCommit": "3d0f3531f9f89eb1348ccedd02668675c9efa63c",
+    "enumBlob": "9fc8f4265a3719c9adb10592735cde20aab1f2eb",
+    "statesBlob": "b2868bbb3f2a3f1ff569bf00a448003770e7934a",
+    "moduleBlob": "c6500c3d5105a24c8a9ca0f0fbb66ec7c7d96d52",
+    "cactbotCommit": "82629dcfad4850e46f23bb352986f97c2aa1dd30",
+    "fflogsReport": "XLKYfgPMyC24adVh fight34",
+    "npcNameCsvBlob": "f3dde726a268b4b4d423ada742e84b728bbb219b",
+    "actionCsvBlob": "51ade7f6e9875351d34a17e6abbbd973acce79e3"
+  },
+  "Rows": [
+    {
+      "Aid": 11091,
+      "NpcBaseId": 8722,
+      "NpcBaseHex": "0x2212",
+      "Source": "迦樓羅",
+      "Name": "螺旋氣流",
+      "CastLengthMs": 2500,
+      "UseOrRecipient": "正面扇形／方向，非本人死刑目標",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        18,
+        19,
+        23,
+        42,
+        47,
+        51
+      ],
+      "FFLogsWitness": [
+        "00:07.640 P1"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 18,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 6.3,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 19,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 8.8,
+          "SourceLabel": "Slipstream",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 23,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 24.2,
+          "SourceLabel": "Slipstream",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 42,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 121.8,
+          "SourceLabel": "Slipstream",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 47,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 142.2,
+          "SourceLabel": "Slipstream",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 51,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 163.4,
+          "SourceLabel": "Slipstream",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 5,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11093,
+      "NpcBaseId": 8722,
+      "NpcBaseHex": "0x2212",
+      "Source": "迦樓羅",
+      "Name": "大氣爆發",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "全體傷害；P1及終幕分支，勿固定狂暴亂序",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        35,
+        54,
+        291
+      ],
+      "FFLogsWitness": [
+        "01:16.420 P1",
+        "13:05.256 終幕"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 35,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 76.8,
+          "SourceLabel": "Aerial Blast",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 54,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 181.5,
+          "SourceLabel": "Aerial Blast",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 291,
+          "SourcePhase": "終幕迦樓羅分支",
+          "SourceReferenceSeconds": 1314.1,
+          "SourceLabel": "Aerial Blast",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11092,
+      "NpcBaseId": 8722,
+      "NpcBaseHex": "0x2212",
+      "Source": "迦樓羅",
+      "Name": "寒風之嘯",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "全體傷害",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        29,
+        205
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 29,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 42.2,
+          "SourceLabel": "Mistral Shriek",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 205,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1089.3,
+          "SourceLabel": "Mistral Shriek",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11080,
+      "NpcBaseId": 8722,
+      "NpcBaseHex": "0x2212",
+      "Source": "迦樓羅",
+      "Name": "烈風刃",
+      "CastLengthMs": 2000,
+      "UseOrRecipient": "點名圓形 AOE",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        30,
+        31
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 30,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 51.5,
+          "SourceLabel": "Friction 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 31,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 57.6,
+          "SourceLabel": "Friction 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11086,
+      "NpcBaseId": 8722,
+      "NpcBaseHex": "0x2212",
+      "Source": "迦樓羅",
+      "Name": "邪輪旋風",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "周身 AOE",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        39,
+        48,
+        183,
+        288
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 39,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 100.2,
+          "SourceLabel": "Wicked Wheel",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 48,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 150.6,
+          "SourceLabel": "Wicked Wheel",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 183,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1038.2,
+          "SourceLabel": "Wicked Wheel",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 288,
+          "SourcePhase": "終幕迦樓羅分支",
+          "SourceReferenceSeconds": 1307.2,
+          "SourceLabel": "Wicked Wheel",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11088,
+      "NpcBaseId": 8722,
+      "NpcBaseHex": "0x2212",
+      "Source": "迦樓羅",
+      "Name": "下行突風",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "瞬發正面扇形劈擊",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        24,
+        45,
+        50
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 24,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 27.6,
+          "SourceLabel": "Downburst",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 45,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 125.1,
+          "SourceLabel": "Downburst",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 50,
+          "SourcePhase": "P1 迦樓羅",
+          "SourceReferenceSeconds": 155.4,
+          "SourceLabel": "Downburst",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11102,
+      "NpcBaseId": 8730,
+      "NpcBaseHex": "0x221A",
+      "Source": "伊弗利特",
+      "Name": "地獄火焰",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "全體傷害；同 OID 有四演員，先確認主體",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        62,
+        76,
+        77,
+        302
+      ],
+      "FFLogsWitness": [
+        "02:24.383 P2",
+        "13:26.474 終幕"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 62,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 310.1,
+          "SourceLabel": "Hellfire",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 76,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 369.9,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 77,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 372.9,
+          "SourceLabel": "Hellfire",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 302,
+          "SourcePhase": "終幕伊弗利特分支",
+          "SourceReferenceSeconds": 1415.2,
+          "SourceLabel": "Hellfire",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11097,
+      "NpcBaseId": 8730,
+      "NpcBaseHex": "0x221A",
+      "Source": "伊弗利特",
+      "Name": "噴發",
+      "CastLengthMs": 2500,
+      "UseOrRecipient": "本體視覺讀條；11098 才是 Helper 地面圈",
+      "Status": "native-hint",
+      "PtlSourceLines": [],
+      "FFLogsWitness": [
+        "03:02.659 P2"
+      ],
+      "PtlOccurrences": [],
+      "Note": "BMR明確列舉；原PTL不具名或排除視覺事項，不另外臆定時間。"
+    },
+    {
+      "Aid": 11098,
+      "NpcBaseId": 9020,
+      "NpcBaseHex": "0x233C",
+      "Source": "Helper",
+      "Name": "噴發（Helper）",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "地面圓形 AOE，非主王讀條",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        70,
+        71,
+        72,
+        73,
+        79,
+        80,
+        81,
+        82,
+        96,
+        97,
+        98,
+        99,
+        191,
+        192,
+        193,
+        195,
+        257,
+        258,
+        260,
+        263,
+        300
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 70,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 348.8,
+          "SourceLabel": "Eruption 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 71,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 350.8,
+          "SourceLabel": "Eruption 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 72,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 352.8,
+          "SourceLabel": "Eruption 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 73,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 354.8,
+          "SourceLabel": "Eruption 4",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 79,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 387.3,
+          "SourceLabel": "Eruption 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 5,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 80,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 389.3,
+          "SourceLabel": "Eruption 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 6,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 81,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 391.3,
+          "SourceLabel": "Eruption 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 7,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 82,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 393.3,
+          "SourceLabel": "Eruption 4",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 8,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 96,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 447.0,
+          "SourceLabel": "Eruption 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 9,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 97,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 449.0,
+          "SourceLabel": "Eruption 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 10,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 98,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 451.0,
+          "SourceLabel": "Eruption 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 11,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 99,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 453.0,
+          "SourceLabel": "Eruption 4",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 12,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 191,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1059.8,
+          "SourceLabel": "Eruption 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 192,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1061.8,
+          "SourceLabel": "Eruption 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 193,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1063.8,
+          "SourceLabel": "Eruption 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 195,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1065.8,
+          "SourceLabel": "Eruption 4",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 257,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1206.7,
+          "SourceLabel": "Eruption 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 258,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1208.7,
+          "SourceLabel": "Eruption 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 260,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1210.7,
+          "SourceLabel": "Eruption 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 263,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1212.6,
+          "SourceLabel": "Eruption 4",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 300,
+          "SourcePhase": "終幕伊弗利特分支",
+          "SourceReferenceSeconds": 1407.2,
+          "SourceLabel": "Eruption",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11103,
+      "NpcBaseId": 8730,
+      "NpcBaseHex": "0x221A",
+      "Source": "伊弗利特",
+      "Name": "深紅旋風",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "衝刺長方形 AOE；本體或分身，不能當固定主體",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        58,
+        59,
+        83,
+        87,
+        88,
+        89,
+        90,
+        182,
+        227,
+        299
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 58,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 300.0,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 59,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 303.0,
+          "SourceLabel": "Crimson Cyclone",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 83,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 394.3,
+          "SourceLabel": "Crimson Cyclone",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 87,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 421.1,
+          "SourceLabel": "Crimson Cyclone 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 88,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 422.5,
+          "SourceLabel": "Crimson Cyclone 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 89,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 424.0,
+          "SourceLabel": "Crimson Cyclone 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 5,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 90,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 425.4,
+          "SourceLabel": "Crimson Cyclone 4",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 6,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 182,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1038.2,
+          "SourceLabel": "Crimson Cyclone",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 227,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1127.7,
+          "SourceLabel": "Crimson Cyclone",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 299,
+          "SourcePhase": "終幕伊弗利特分支",
+          "SourceReferenceSeconds": 1407.2,
+          "SourceLabel": "Crimson Cyclone",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11099,
+      "NpcBaseId": 8730,
+      "NpcBaseHex": "0x221A",
+      "Source": "伊弗利特",
+      "Name": "灼熱咆哮",
+      "CastLengthMs": 2000,
+      "UseOrRecipient": "單一玩家狀態施加，非全團傷害",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        69,
+        78,
+        84,
+        224
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 69,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 342.7,
+          "SourceLabel": "Inferno Howl",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 78,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 381.2,
+          "SourceLabel": "Inferno Howl 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 84,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 399.2,
+          "SourceLabel": "Inferno Howl 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 224,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1119.5,
+          "SourceLabel": "Inferno Howl",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11094,
+      "NpcBaseId": 8730,
+      "NpcBaseHex": "0x221A",
+      "Source": "伊弗利特",
+      "Name": "焚燬",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "三連正面坦克死刑；無原生讀條，不從時間軸假設受擊者",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        64,
+        65,
+        66,
+        92,
+        93,
+        94
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 64,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 321.2,
+          "SourceLabel": "Incinerate 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 65,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 324.3,
+          "SourceLabel": "Incinerate 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 66,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 328.4,
+          "SourceLabel": "Incinerate 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 92,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 433.6,
+          "SourceLabel": "Incinerate 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 93,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 436.7,
+          "SourceLabel": "Incinerate 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 5,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 94,
+          "SourcePhase": "P2 伊弗利特",
+          "SourceReferenceSeconds": 440.8,
+          "SourceLabel": "Incinerate 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 6,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11517,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "大地撞擊（首次）",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "全體距離衰減；泰坦可不可選",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        105,
+        106
+      ],
+      "FFLogsWitness": [
+        "04:31.026 P3"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 105,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 600.0,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 106,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 603.0,
+          "SourceLabel": "Geocrush",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11110,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "大地撞擊（後續）",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "全體距離衰減；不是第一跳的同一 AID",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        114,
+        129
+      ],
+      "FFLogsWitness": [
+        "05:01.076 P3"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 114,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 632.8,
+          "SourceLabel": "Geocrush",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 129,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 686.3,
+          "SourceLabel": "Geocrush",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11152,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "大地之怒",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "全體傷害；P3或終幕，後者現有觀察才顯示",
+      "Status": "source-only / final-native-hint",
+      "PtlSourceLines": [
+        108,
+        154,
+        311
+      ],
+      "FFLogsWitness": [
+        "13:45.680 終幕"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 108,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 608.3,
+          "SourceLabel": "Earthen Fury",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 154,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 779.8,
+          "SourceLabel": "Earthen Fury Enrage",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 311,
+          "SourcePhase": "終幕泰坦分支",
+          "SourceReferenceSeconds": 1514.2,
+          "SourceLabel": "Earthen Fury",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11111,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "大激震",
+      "CastLengthMs": 4000,
+      "UseOrRecipient": "全體擊退，不是本人死刑",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        118
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 118,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 641.1,
+          "SourceLabel": "Upheaval",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11108,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "大地重壓（本體）",
+      "CastLengthMs": 2500,
+      "UseOrRecipient": "視覺讀條；11109 Helper 地面圈",
+      "Status": "source-only",
+      "PtlSourceLines": [],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [],
+      "Note": "BMR明確列舉；原PTL不具名或排除視覺事項，不另外臆定時間。"
+    },
+    {
+      "Aid": 11109,
+      "NpcBaseId": 9020,
+      "NpcBaseHex": "0x233C",
+      "Source": "Helper",
+      "Name": "大地重壓（Helper）",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "地面圓形 AOE",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        111,
+        112,
+        124,
+        125,
+        140,
+        142,
+        145,
+        149,
+        150,
+        151,
+        216,
+        218,
+        223,
+        307,
+        308,
+        310
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 111,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 624.5,
+          "SourceLabel": "Weight of the Land 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 112,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 627.5,
+          "SourceLabel": "Weight of the Land 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 124,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 670.0,
+          "SourceLabel": "Weight of the Land 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 125,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 673.0,
+          "SourceLabel": "Weight of the Land 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 140,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 726.6,
+          "SourceLabel": "Weight of the Land 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 5,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 142,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 729.6,
+          "SourceLabel": "Weight of the Land 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 6,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 145,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 732.7,
+          "SourceLabel": "Weight of the Land 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 7,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 149,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 749.1,
+          "SourceLabel": "Weight of the Land 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 8,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 150,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 752.1,
+          "SourceLabel": "Weight of the Land 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 9,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 151,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 755.1,
+          "SourceLabel": "Weight of the Land 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 10,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 216,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1113.4,
+          "SourceLabel": "Weight of the Land 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 218,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1116.4,
+          "SourceLabel": "Weight of the Land 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 223,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1119.5,
+          "SourceLabel": "Weight of the Land 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 307,
+          "SourcePhase": "終幕泰坦分支",
+          "SourceReferenceSeconds": 1505.1,
+          "SourceLabel": "Weight of the Land 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 308,
+          "SourcePhase": "終幕泰坦分支",
+          "SourceReferenceSeconds": 1508.1,
+          "SourceLabel": "Weight of the Land 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 310,
+          "SourcePhase": "終幕泰坦分支",
+          "SourceReferenceSeconds": 1511.1,
+          "SourceLabel": "Weight of the Land 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11119,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "地裂",
+      "CastLengthMs": 2200,
+      "UseOrRecipient": "直線 AOE，非至少本人受擊",
+      "Status": "source-only",
+      "PtlSourceLines": [],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [],
+      "Note": "BMR明確列舉；原PTL不具名或排除視覺事項，不另外臆定時間。"
+    },
+    {
+      "Aid": 11121,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "地裂（覺醒）",
+      "CastLengthMs": 2200,
+      "UseOrRecipient": "本體直線 AOE；分身/Helper 使用不同 AID",
+      "Status": "source-only",
+      "PtlSourceLines": [],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [],
+      "Note": "BMR明確列舉；原PTL不具名或排除視覺事項，不另外臆定時間。"
+    },
+    {
+      "Aid": 11106,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "岩石破壞者",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "正面坦克劈擊，無讀條",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        109,
+        135,
+        147
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 109,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 616.4,
+          "SourceLabel": "Rock Buster",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 135,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 715.6,
+          "SourceLabel": "Rock Buster",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 147,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 740.0,
+          "SourceLabel": "Rock Buster",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11107,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "山崩",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "正面坦克劈擊，無讀條",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        110,
+        136,
+        148
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 110,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 619.5,
+          "SourceLabel": "Mountain Buster",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 136,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 719.6,
+          "SourceLabel": "Mountain Buster",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 148,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 744.0,
+          "SourceLabel": "Mountain Buster",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11288,
+      "NpcBaseId": 8727,
+      "NpcBaseHex": "0x2217",
+      "Source": "泰坦",
+      "Name": "激震",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "多段團傷，瞬發",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        123,
+        134,
+        152,
+        202
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 123,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 654.2,
+          "SourceLabel": "Tumult x8",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 134,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 708.0,
+          "SourceLabel": "Tumult x6",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 152,
+          "SourcePhase": "P3 泰坦",
+          "SourceReferenceSeconds": 756.8,
+          "SourceLabel": "Tumult x8",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 202,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1079.3,
+          "SourceLabel": "Tumult x7",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11509,
+      "NpcBaseId": 9020,
+      "NpcBaseHex": "0x233C",
+      "Source": "Helper",
+      "Name": "誘導爆炸",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "過場瞬發距離傷害，FFLogs Cast row 不等於讀條",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        158
+      ],
+      "FFLogsWitness": [
+        "07:13.350 過場（表列 Cast，來源實際無讀條）"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 158,
+          "SourcePhase": "過場",
+          "SourceReferenceSeconds": 800.0,
+          "SourceLabel": "Freefire",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11123,
+      "NpcBaseId": 8732,
+      "NpcBaseHex": "0x221C",
+      "Source": "拉哈布雷亞",
+      "Name": "毒霧",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "瞬發全體 HP降至1 / Doom/Stun；不是王可攻擊錨點",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        162
+      ],
+      "FFLogsWitness": [
+        "07:31.323 過場（表列 Cast，來源實際無讀條）"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 162,
+          "SourcePhase": "過場",
+          "SourceReferenceSeconds": 815.2,
+          "SourceLabel": "Blight",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11124,
+      "NpcBaseId": 8732,
+      "NpcBaseHex": "0x221C",
+      "Source": "拉哈布雷亞",
+      "Name": "超闇波",
+      "CastLengthMs": 17000,
+      "UseOrRecipient": "未阻止會滅團，戰報可取消；不是最終王的大招",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        163,
+        164
+      ],
+      "FFLogsWitness": [
+        "07:40.449 過場（已取消）"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 163,
+          "SourcePhase": "過場",
+          "SourceReferenceSeconds": 824.2,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 164,
+          "SourcePhase": "過場",
+          "SourceReferenceSeconds": 841.2,
+          "SourceLabel": "Dark IV",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11147,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "最終究極",
+      "CastLengthMs": 5000,
+      "UseOrRecipient": "全體；開場需坦LB3，與後段重複同名；可不可選需另核",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        165,
+        166,
+        170,
+        277
+      ],
+      "FFLogsWitness": [
+        "08:05.895 P4 首次",
+        "12:15.594 P4 後段"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 165,
+          "SourcePhase": "過場",
+          "SourceReferenceSeconds": 845.4,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 166,
+          "SourcePhase": "過場",
+          "SourceReferenceSeconds": 850.4,
+          "SourceLabel": "Ultima",
+          "Kind": "same-event-forcejump-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 170,
+          "SourcePhase": "P4 起始",
+          "SourceReferenceSeconds": 960.3,
+          "SourceLabel": "Ultima",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 277,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1244.5,
+          "SourceLabel": "Ultima",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11143,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "魔導火光",
+      "CastLengthMs": 4000,
+      "UseOrRecipient": "全體；唯一現有受保護技能錨點，必須實際同一可攻擊王",
+      "Status": "native-protected",
+      "PtlSourceLines": [
+        171,
+        172,
+        234,
+        275
+      ],
+      "FFLogsWitness": [
+        "08:49.649 P4（已知一筆來源時間）"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 171,
+          "SourcePhase": "P4 起始",
+          "SourceReferenceSeconds": 1000.0,
+          "SourceLabel": "--targetable--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 172,
+          "SourcePhase": "P4 起始",
+          "SourceReferenceSeconds": 1004.0,
+          "SourceLabel": "Tank Purge",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 234,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1138.8,
+          "SourceLabel": "Tank Purge",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 275,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1233.2,
+          "SourceLabel": "Tank Purge",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11131,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "誘導射線",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "實際另一坦周圍4y死刑；需真實受擊者，先人工提示",
+      "Status": "source-only",
+      "PtlSourceLines": [
+        174,
+        208,
+        239,
+        246
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 174,
+          "SourcePhase": "P4 起始",
+          "SourceReferenceSeconds": 1012.4,
+          "SourceLabel": "Homing Lasers",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 208,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1094.5,
+          "SourceLabel": "Homing Lasers",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 239,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1154.2,
+          "SourceLabel": "Homing Lasers",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 246,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1179.2,
+          "SourceLabel": "Homing Lasers",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11129,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "吸附式乙太炸彈",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "MT 狀態施加，非讀條",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        173,
+        203
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 173,
+          "SourcePhase": "P4 起始",
+          "SourceReferenceSeconds": 1006.3,
+          "SourceLabel": "--apply viscous--",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 203,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1082.3,
+          "SourceLabel": "--apply viscous--",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11130,
+      "NpcBaseId": 9020,
+      "NpcBaseHex": "0x233C",
+      "Source": "Helper",
+      "Name": "引爆吸附式炸彈",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "玩家狀態結算分攤圈（原 PTL 有不同 actor/來源字樣）",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        175,
+        207,
+        289,
+        301,
+        309
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 175,
+          "SourcePhase": "P4 起始",
+          "SourceReferenceSeconds": 1017.4,
+          "SourceLabel": "Viscous Aetheroplasm",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 207,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1093.4,
+          "SourceLabel": "Viscous Aetheroplasm",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 289,
+          "SourcePhase": "終幕迦樓羅分支",
+          "SourceReferenceSeconds": 1308.4,
+          "SourceLabel": "Viscous Aetheroplasm",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 301,
+          "SourcePhase": "終幕伊弗利特分支",
+          "SourceReferenceSeconds": 1408.5,
+          "SourceLabel": "Viscous Aetheroplasm",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 309,
+          "SourcePhase": "終幕泰坦分支",
+          "SourceReferenceSeconds": 1508.8,
+          "SourceLabel": "Viscous Aetheroplasm",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11126,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "追擊之究極幻想",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "視覺分段讀條，之後王消失；不等於可打",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        178,
+        179
+      ],
+      "FFLogsWitness": [
+        "09:09.385 P4"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 178,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1020.5,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 179,
+          "SourcePhase": "P4 追擊",
+          "SourceReferenceSeconds": 1023.5,
+          "SourceLabel": "Ultimate Predation",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11596,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "爆擊之究極幻想",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "視覺分段讀條，之後王有消失回場；非直接傷害",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        212,
+        213
+      ],
+      "FFLogsWitness": [
+        "10:27.787 P4"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 212,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1098.8,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 213,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1101.8,
+          "SourceLabel": "Ultimate Annihilation",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11597,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "亂擊之究極幻想",
+      "CastLengthMs": 3000,
+      "UseOrRecipient": "視覺分段讀條，非確定可打窗口；不能提前推測回場",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        253,
+        254
+      ],
+      "FFLogsWitness": [
+        "11:25.752 P4"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 253,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1192.0,
+          "SourceLabel": "--sync--",
+          "Kind": "readbar-sync-reference",
+          "ReferenceOccurrenceWithinPhase": null,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 254,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1195.0,
+          "SourceLabel": "Ultimate Suppression",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11128,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "擴散雷射",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "瞬發正面坦克死刑",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        242
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 242,
+          "SourcePhase": "P4 爆擊",
+          "SourceReferenceSeconds": 1167.5,
+          "SourceLabel": "Diffractive Laser",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11144,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "乙太波動",
+      "CastLengthMs": 4000,
+      "UseOrRecipient": "全體擊退；亂擊後觀察開啟終幕條件",
+      "Status": "native-hint",
+      "PtlSourceLines": [
+        278
+      ],
+      "FFLogsWitness": [
+        "12:25.820 P4"
+      ],
+      "PtlOccurrences": [
+        {
+          "Line": 278,
+          "SourcePhase": "P4 亂擊",
+          "SourceReferenceSeconds": 1254.7,
+          "SourceLabel": "Aetheric Boom",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11154,
+      "NpcBaseId": 9020,
+      "NpcBaseHex": "0x233C",
+      "Source": "Helper",
+      "Name": "EnrageSelectVictim（原始繁中無名稱）",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "點名瞬發，玩家實際受擊與順序不猜",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        320,
+        321,
+        322,
+        323,
+        324,
+        325,
+        326,
+        328
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 320,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1625.0,
+          "SourceLabel": "Citadel Siege 1",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 321,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1628.0,
+          "SourceLabel": "Citadel Siege 2",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 2,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 322,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1631.0,
+          "SourceLabel": "Citadel Siege 3",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 3,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 323,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1634.0,
+          "SourceLabel": "Citadel Siege 4",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 4,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 324,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1637.0,
+          "SourceLabel": "Citadel Siege 5",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 5,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 325,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1640.0,
+          "SourceLabel": "Citadel Siege 6",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 6,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 326,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1643.0,
+          "SourceLabel": "Citadel Siege 7",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 7,
+          "LiveOrdinalConfirmed": false
+        },
+        {
+          "Line": 328,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1649.0,
+          "SourceLabel": "Citadel Siege 8",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 8,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    },
+    {
+      "Aid": 11155,
+      "NpcBaseId": 8734,
+      "NpcBaseHex": "0x221E",
+      "Source": "究極武器",
+      "Name": "黑蛇究極",
+      "CastLengthMs": 0,
+      "UseOrRecipient": "瞬發狂暴最終範圍，非可自動推測讀條",
+      "Status": "no-cast",
+      "PtlSourceLines": [
+        329
+      ],
+      "FFLogsWitness": [],
+      "PtlOccurrences": [
+        {
+          "Line": 329,
+          "SourcePhase": "狂暴",
+          "SourceReferenceSeconds": 1651.0,
+          "SourceLabel": "Sabik Enrage",
+          "Kind": "effect-reference",
+          "ReferenceOccurrenceWithinPhase": 1,
+          "LiveOrdinalConfirmed": false
+        }
+      ]
+    }
+  ]
+}

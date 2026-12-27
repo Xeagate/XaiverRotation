@@ -382,6 +382,20 @@ internal sealed class XaiverTimelineExecutor
                 return false;
             }
         }
+        if (cue.ScopedUwuPurgeCastAt is { } purgeCastAt)
+        {
+            var checkedAt = Environment.TickCount64;
+            if (enemy is null || !XaiverPveTarget.IsAttackable(enemy) || !enemy.IsCasting ||
+                enemy.CastActionType != (byte)ActionType.Action || enemy.CastActionId != 11143 ||
+                !float.IsFinite(enemy.TotalCastTime) || enemy.TotalCastTime is < 3.85f or > 4.15f ||
+                !float.IsFinite(enemy.CurrentCastTime) || enemy.CurrentCastTime < 0 ||
+                enemy.TotalCastTime - enemy.CurrentCastTime < .35f ||
+                Math.Abs(checkedAt - (long)(enemy.CurrentCastTime * 1000) - purgeCastAt) > 150)
+            {
+                playback.FinishLiveSkill(cue, false, "魔導火光原生讀條已中斷、變更或過期，不補放。");
+                return false;
+            }
+        }
         if (cue.SheltronTicket is { } sheltron)
         {
             // Re-read the actual cast at the native submission boundary. Not the

@@ -154,9 +154,12 @@ internal static class XaiverTimelineObservation
             if ((npc.StatusFlags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
                 continue;
             var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
-            var observed = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            var observed = npc.IsCasting && npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action &&
+                float.IsFinite(castTime) && castTime is >= 0 and <= 60;
             uwuActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead, npc.CurrentHp,
-                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
+                observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1,
+                NativeCastLength: observed && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime is > 0 and <= 60
+                    ? (long)(npc.TotalCastTime * 1000) : 0));
         }
         playback.ObserveUwuRaid(uwuActors);
     }

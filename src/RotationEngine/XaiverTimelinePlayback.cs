@@ -716,6 +716,19 @@ public sealed class XaiverTimelinePlayback
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
         var signals = uwuRaid.Observe(Elapsed, observed, playerDead);
         if (HasObservedBossBindings) RefreshSuppliedBossBindings(uwuRaid.CurrentAttackableBoss, cutscene: false);
+        // The already-supported protected Tank Purge is tied to the actual
+        // still-active cast, not merely the attackable phase window. A stopped
+        // or changed cast cannot leave a valid queued action behind.
+        for (int i = pendingSkills.Count - 1; i >= 0; --i)
+        {
+            var cue = pendingSkills[i];
+            if (cue.ScopedUwuPurgeCastAt is not { } onset || cue.ObservedBossTicket is not { } ticket) continue;
+            if (observed.Count(a => a.Id == ticket.BossInstance && a.BaseId == ticket.BossBaseId &&
+                    a.Targetable && !a.Dead && a.Hp > 1 && a.Cast == 11143 && a.CastOnset >= 0 &&
+                    a.NativeCastLength is >= 3850 and <= 4150 &&
+                    XaiverUcobDrkMitigation.Within(started + a.CastOnset, onset)) == 1) continue;
+            FinishLiveSkill(cue, false, "魔導火光原生讀條已中斷或變更，不補放。");
+        }
         foreach (var signal in signals)
         {
             var key = $"uwu-live:{++uwuCueId}";
@@ -933,7 +946,8 @@ public sealed class XaiverTimelinePlayback
                 if (XaiverRaidBindingExecutionPolicy.TryCreate(observation, trigger, cue.Job, cue.ActionId) is not { } ticket)
                     continue;
                 cue = cue with { ObservedBossTicket = ticket,
-                    ScopedMornCastAt = IsUcobPldStAutoMitigation && trigger == XaiverTimelinePlan.UcobPldStMornAfah ? started + onset : null };
+                    ScopedMornCastAt = IsUcobPldStAutoMitigation && trigger == XaiverTimelinePlan.UcobPldStMornAfah ? started + onset : null,
+                    ScopedUwuPurgeCastAt = Plan.IsUwuRaidPreview && trigger == 11143 ? started + onset : null };
             }
             ApplyCueActions(ref cue);
         }
