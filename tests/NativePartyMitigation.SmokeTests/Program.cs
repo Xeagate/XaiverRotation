@@ -313,6 +313,70 @@ foreach(var action in XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<
     Check(ActionManager.Sends.Single().Item1==action.Row&&pb.PartyRaidwideLease(Self,job,tick)==null&&!Send(p,tick+100)&&Plugin.BmrCalls==0,"FRU P1 exact native accepted once");
 }
 Console.WriteLine("PASS FRU P1 Lv100 all 17 non-tank selectors, every legal candidate, exact cast shape/category, target, unlock, one native acceptance.");
+// Exercise actual linked framework Update, not just synthetic observer events.
+// Arm before combat, sample two full-HP idle noncombat native snapshots, then
+// actual combat edge and the first distinct NPC Action cast.
+(XaiverTimelinePlayback pb,long tick) TeaNative(Player p,Enemy b,bool prep=true,bool valid=true,bool stale=false,string invalid="")
+{
+    var pb=new XaiverTimelinePlayback();pb.Load(XaiverTeaTypedReplay.BuiltIn());Plugin.TimelinePlayback=pb;Plugin.ClientState.TerritoryType=887;
+    b.BaseId=XaiverTeaRaidPreview.LivingLiquid;b.IsCasting=false;b.CastActionId=0;b.StatusFlags=StatusFlags.Hostile;
+    b.CurrentHp=b.MaxHp=1000;b.TotalCastTime=4;b.CurrentCastTime=0;
+    Plugin.Condition.Combat=false;
+    XaiverTimelineObservation.Update(pb,Base-300,false);
+    Check(pb.Arm(new(Self,p.ClassJob.RowId,887),false,useLiveSkills:true),"TEA actual framework prep arm");
+    if(prep)
+    {
+        long at=stale?Base-1000:Base-200;
+        XaiverTimelineObservation.Update(pb,at,false);
+        if(!valid)b.CurrentHp=900;
+        if(invalid=="foreign")b.StatusFlags=StatusFlags.None;
+        if(invalid=="alreadycombat")b.StatusFlags=StatusFlags.Hostile|StatusFlags.InCombat;
+        XaiverTimelineObservation.Update(pb,at+100,false);
+    }
+    Plugin.Condition.Combat=true;b.StatusFlags=StatusFlags.Hostile|StatusFlags.InCombat;b.CurrentHp=990;
+    XaiverTimelineObservation.Update(pb,Base,false);
+    for(int i=1;i<=10;i++)
+    {
+        if(i==3&&invalid=="gap"){Plugin.ObjectTable.Remove(b);XaiverTimelineObservation.Update(pb,Base+i*100,false);Plugin.ObjectTable.Add(b);}
+        else if(i==3&&invalid=="transition"){Plugin.Transitioning=true;XaiverTimelineObservation.Update(pb,Base+i*100,false);Plugin.Transitioning=false;}
+        else XaiverTimelineObservation.Update(pb,Base+i*100,false);
+    }
+    b.IsCasting=true;b.CastActionId=18470;b.CastTargetObjectId=Boss;
+    b.CastActionType=(byte)ActionType.Action;b.TotalCastTime=4;
+    for(int i=0;i<=12;i++)
+    {b.CurrentCastTime=i/10f;XaiverTimelineObservation.Update(pb,Base+1100+i*100,false);}
+    return(pb,Base+2300);
+}
+foreach(var job in jobs)
+foreach(var action in XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<=80))
+{
+    var (p,b)=Start(job,observe:false);p.Level=80;
+    var (pb,tick)=TeaNative(p,b);
+    Plugin.DataManager.ActionSheet.Rows[18470]=new GameAction{RowId=18470,Range=0,EffectRange=80,Cast100ms=40,CastType=5,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+    Isolate(job,action.Row);Check(pb.PartyRaidwideLease(Self,job,tick).HasValue,"TEA genuine linked framework pre-pull/edge lease");
+    p.Level=81;Check(!Send(p,tick),"TEA sync level80");p.Level=action.Level-1;Check(!Send(p,tick),"TEA native unlock lower bound");p.Level=80;
+    var row=Plugin.DataManager.ActionSheet.Rows[18470];row.CastType=2;Plugin.DataManager.ActionSheet.Rows[18470]=row;Check(!Send(p,tick),"TEA exact cast geometry");
+    row.CastType=5;row.AttackType=new(1);Plugin.DataManager.ActionSheet.Rows[18470]=row;Check(!Send(p,tick),"TEA exact magic type");row.AttackType=new(5);Plugin.DataManager.ActionSheet.Rows[18470]=row;
+    b.IsTargetable=false;Check(!Send(p,tick),"TEA unselectable");b.IsTargetable=true;b.CastTargetObjectId=99;Check(!Send(p,tick),"TEA wrong native target");b.CastTargetObjectId=Boss;
+    if(action.Target==XaiverPartyMitigationTarget.Hostile){b.StatusList.Add(new(action.EquivalentStatuses[0],8,99));Check(!Send(p,tick),"TEA hostile covered");b.StatusList.Clear();}
+    else {p.StatusList.Add(new(action.EquivalentStatuses[0],8,99));Check(!Send(p,tick),"TEA party covered");p.StatusList.RemoveAt(p.StatusList.Count-1);}
+    Check(Send(p,tick),"TEA actual framework first raidwide candidate "+job+"/"+action.Row);
+    Check(ActionManager.Sends.Single().Item1==action.Row&&pb.PartyRaidwideLease(Self,job,tick)==null&&!Send(p,tick+100)&&Plugin.BmrCalls==0,"TEA exact native accepted once");
+}
+foreach(var (prep,valid,stale) in new[]{(false,true,false),(true,false,false),(true,true,true)})
+{
+    var (p,b)=Start(24,observe:false);p.Level=80;
+    var (pb,tick)=TeaNative(p,b,prep,valid,stale);
+    Check(!pb.PartyRaidwideLease(Self,24,tick).HasValue&&!Send(p,tick)&&Plugin.BmrCalls==0,"TEA actual linked failed pre-pull witness");
+}
+foreach(var invalid in new[]{"foreign","alreadycombat","gap","transition"})
+{
+    var (p,b)=Start(24,observe:false);p.Level=80;
+    var (pb,tick)=TeaNative(p,b,invalid:invalid);
+    Check(!pb.PartyRaidwideLease(Self,24,tick).HasValue&&!Send(p,tick)&&Plugin.BmrCalls==0,"TEA actual linked rejected "+invalid);
+}
+Console.WriteLine("PASS TEA Lv80 actual linked framework Update through existing parser/observer/lease, 17 non-tank all legal candidates; bad pre-pull/no edge refused.");
+
 
 {
     var (p,b)=Start(20,observe:false);

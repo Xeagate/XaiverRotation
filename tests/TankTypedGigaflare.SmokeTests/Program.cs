@@ -212,5 +212,28 @@ unsafe
         System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
     }
     Console.WriteLine("PASS FRU 4 tank linked selectors and acceptance callback Lv100.");
+    foreach(var (job,row) in new (uint,uint)[] {(19,3540),(21,7388),(32,16471),(37,16160)})
+    {
+        var player=Party(job);Plugin.ClientState.TerritoryType=887;player.Level=80;
+        var (pb,_,tick,leaseOpt)=XaiverTeaTypedReplay.Build(9,job,12);Plugin.TimelinePlayback=pb;
+        var lease=leaseOpt??throw new Exception("TEA tank lease");
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();boss.BaseId=XaiverTeaRaidPreview.LivingLiquid;boss.CastActionId=18470;boss.TotalCastTime=4;boss.CurrentCastTime=.9f;boss.CastTargetObjectId=12;
+        Plugin.DataManager.Rows[18470]=new GameAction{RowId=18470,Name="Cascade",EffectRange=80,Range=0,Cast100ms=40,CastType=5,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));var receipt=new XaiverTankDefenseReceipt();
+        XaiverTankDefenseWeave.Defense? FindTop()=>XaiverTankDefenseWeave.Find(manager,player,tick,receipt,gigaflare:lease);
+        player.Level=81;Check(FindTop()==null,"TEA over sync");player.Level=80;
+        boss.IsTargetable=false;Check(FindTop()==null,"TEA source unselectable");boss.IsTargetable=true;
+        var castRow=Plugin.DataManager.Rows[18470];castRow.CastType=2;Plugin.DataManager.Rows[18470]=castRow;Check(FindTop()==null,"TEA wrong shape");castRow.CastType=5;castRow.ActionCategory=new(4);Plugin.DataManager.Rows[18470]=castRow;Check(FindTop()==null,"TEA wrong category");castRow.ActionCategory=new(3);Plugin.DataManager.Rows[18470]=castRow;
+        castRow.AttackType=new(1);Plugin.DataManager.Rows[18470]=castRow;Check(FindTop()==null,"TEA wrong magical type");castRow.AttackType=new(5);Plugin.DataManager.Rows[18470]=castRow;
+        Plugin.SavedJobOptionConfiguration!.Reprisal.Add(job);Check(FindTop()?.Move.Row==7535,"TEA Reprisal exact caster");
+        boss.Position=new(0,0,6);Check(FindTop()?.Move.Row==row,"TEA Reprisal range fallback");boss.Position=new(0,0,4);
+        Plugin.SavedJobOptionConfiguration.Reprisal.Clear();
+        var pick=FindTop()??throw new Exception("TEA tank select");Check(pick.Move.Row==row&&pick.Event?.Action==18470,"TEA tank exact row");
+        Check(manager->UseAction(ActionType.Action,pick.Move.Row,pick.Move.Target),"TEA tank fake accepted");
+        XaiverTankDefenseWeave.CompleteTypedAcceptance(lease,tick,receipt,pick.Event);
+        Check(pb.PartyRaidwideLease(9,job,tick)==null&&Plugin.BmrReads==0,"TEA accepted once");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
+    }
+    Console.WriteLine("PASS TEA 4 tank linked selectors and acceptance callback Lv80.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

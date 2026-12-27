@@ -15,6 +15,8 @@ public readonly record struct XaiverPartyRaidwideSpec(uint Territory, uint Phase
         1122 => new(1122,3,XaiverTopRaidPreview.OmegaP3,31573,5000,100,1,"Hello, World",90,2,4),
         // BMR .3900 FRUStates P1BurnishedGlory; first exact return only.
         1238 => new(1238,1,XaiverFruRaidPreview.Fatebreaker,40170,5000,40,1,"光焰圓光",100,2,3),
+        // BMR .3900 TEAStates P1Cascade; only unique armed opening cast.
+        887 => new(887,1,XaiverTeaRaidPreview.LivingLiquid,18470,4000,80,1,"傾瀉",80,5,3),
         _ => null,
     };
     public bool Matches(uint territory,uint boss,uint action,int ordinal,long castMs) =>

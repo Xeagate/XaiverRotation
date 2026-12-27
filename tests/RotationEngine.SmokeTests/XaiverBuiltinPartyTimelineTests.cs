@@ -7,7 +7,7 @@ internal static class XaiverBuiltinPartyTimelineTests
     {
         void Check(bool x,string msg){if(!x)throw new Exception(msg);}
         uint[] jobs=[19,20,21,22,23,24,25,27,28,30,31,32,33,34,35,37,38,39,40,41,42];
-        var scopes=new (uint Territory,int[] Lines,int Cues,int Anchors)[]{(733,[321,336,355,371],262,6),(777,[172,234],221,5),(1122,[106],207,7),(1238,[41],184,6)};
+        var scopes=new (uint Territory,int[] Lines,int Cues,int Anchors)[]{(733,[321,336,355,371],262,6),(777,[172,234],221,5),(1122,[106],207,7),(1238,[41],184,6),(887,[12],207,5)};
         JsonObject[] TypedRows(XaiverTimelineDraft d)=>((JsonArray)d.Root["Entries"]!).OfType<JsonObject>().Where(e=>
             ((JsonArray)e["EntryGroup"]!["Actions"]!).OfType<JsonObject>().Any(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob")).ToArray();
         JsonObject[] Actions(XaiverTimelineDraft d)=>TypedRows(d).Select(e=>((JsonArray)e["EntryGroup"]!["Actions"]!).OfType<JsonObject>().Single(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob")).ToArray();
@@ -63,6 +63,14 @@ internal static class XaiverBuiltinPartyTimelineTests
                         Check(l.HasValue&&pb.NextLiveSkill()==null&&pb.CompletePartyRaidwideLease(l.Value,tick)&&!pb.CompletePartyRaidwideLease(l.Value,tick),"FRU built-in actual parser/first round/phase/dedup");
                     }
                 }
+                if(scope.Territory==887)
+                {
+                    for(int delay=5;delay<=30;delay+=25)
+                    {
+                        var (pb,_,tick,l)=XaiverTeaTypedReplay.Build(9,job,12,delay:delay,providedPlan:plan);
+                        Check(l.HasValue&&pb.NextLiveSkill()==null&&pb.CompletePartyRaidwideLease(l.Value,tick)&&!pb.CompletePartyRaidwideLease(l.Value,tick),"TEA built-in pre-pull native first raidwide/one lease");
+                    }
+                }
                 if(scope.Territory==733)
                 {
                     var pb=new XaiverTimelinePlayback();pb.Load(plan);var ctx=new XaiverTimelineContext(9,job,733);
@@ -94,7 +102,7 @@ internal static class XaiverBuiltinPartyTimelineTests
             Reject((x,_,_)=>x.Root["xaiverUltimateSource"]!["commit"]="tampered");
             Reject((x,_,_)=>x.Root["xaiverUltimateSource"]!["runtimeSync"]=true);
             Reject((_,e,_)=>e["xaiverUltimateCue"]!["sourceSeconds"]=9999);
-            Reject((x,e,_)=>e["StartAnchorGuid"]=x.Root["Anchors"]![scope.Territory==1238?1:0]!["Guid"]!.DeepClone());
+            Reject((x,e,_)=>e["StartAnchorGuid"]=x.Root["Anchors"]![scope.Territory is 1238 or 887?1:0]!["Guid"]!.DeepClone());
             Reject((_,e,_)=>e["xaiverUltimateCue"]!["line"]=99);
             Reject((_,_,a)=>a["Event"]!["Ordinal"]=99);
             Reject((_,e,_)=>e["Enabled"]=false);
@@ -107,6 +115,14 @@ internal static class XaiverBuiltinPartyTimelineTests
         var wiped=XaiverFruTypedReplay.Build(9,19,12,scenario:"wipe");
         var fresh=XaiverFruTypedReplay.Build(9,19,13,providedPlayback:wiped.Playback);
         Check(fresh.Lease is { Boss:13 } && fresh.Playback.CompletePartyRaidwideLease(fresh.Lease.Value,fresh.Tick),"FRU explicit new pull different boss and no retired lease replay");
-        Console.WriteLine("PASS built-in original 8 rows, all 21 jobs and all 8 verified native ordinal routes, no nominal queue, source tamper/legacy/cross-dungeon/dedup.");
+        foreach(var scenario in new[]{"noprep","oneprep","stale","combatpre","notfull","precast","preclone","premissing","nocombatflag","actor","latecast","gap","missing","clone","hand","phase","bossdead","hidden","invalidsample","othercast","duration","target","cancel","later","wipe","death"})
+            Check(!XaiverTeaTypedReplay.Build(9,19,12,scenario:scenario).Lease.HasValue,"TEA reject "+scenario);
+        Check(!XaiverTeaTypedReplay.Build(9,19,12,consent:false).Lease.HasValue,"TEA explicit consent");
+        var teaLate=new XaiverTimelinePlayback();teaLate.Load(XaiverTeaTypedReplay.BuiltIn());
+        Check(!teaLate.Arm(new(9,19,887),true,useLiveSkills:true),"TEA cannot arm in combat");
+        var teaWiped=XaiverTeaTypedReplay.Build(9,19,12,scenario:"wipe");
+        var teaFresh=XaiverTeaTypedReplay.Build(9,19,13,providedPlayback:teaWiped.Playback);
+        Check(teaFresh.Lease is { Boss:13 }&&teaFresh.Playback.CompletePartyRaidwideLease(teaFresh.Lease.Value,teaFresh.Tick),"TEA new explicit pull");
+        Console.WriteLine("PASS built-in original 9 rows, all 21 jobs and all 9 verified native ordinal routes, no nominal queue, source tamper/legacy/cross-dungeon/dedup.");
     }
 }

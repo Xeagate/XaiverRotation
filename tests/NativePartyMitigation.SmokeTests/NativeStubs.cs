@@ -22,7 +22,7 @@ namespace Dalamud.Game.ClientState.Objects.Types {
     public record Status(uint StatusId,float RemainingTime,uint SourceId=0);
     public interface IGameObject { ulong GameObjectId {get;} uint EntityId {get;} Vector3 Position {get;} }
     public interface IBattleChara : IGameObject {
-        bool IsDead {get;} uint CurrentHp {get;} bool IsCasting {get;}
+        bool IsDead {get;} uint CurrentHp {get;} uint MaxHp {get;} bool IsCasting {get;}
         StatusFlags StatusFlags {get;} List<Status> StatusList {get;}
     }
     public interface IPlayerCharacter : IBattleChara { uint Level {get;} RowRef ClassJob {get;} }
@@ -33,7 +33,7 @@ namespace Dalamud.Game.ClientState.Objects.Types {
     }
     public class Character : IBattleChara {
         public ulong GameObjectId {get;set;} public uint EntityId {get;set;} public Vector3 Position {get;set;}
-        public bool IsDead {get;set;} public uint CurrentHp {get;set;}=1000; public bool IsCasting {get;set;}
+        public bool IsDead {get;set;} public uint CurrentHp {get;set;}=1000; public uint MaxHp {get;set;}=1000; public bool IsCasting {get;set;}
         public StatusFlags StatusFlags {get;set;} public List<Status> StatusList {get;}=[];
     }
     public sealed class Player : Character,IPlayerCharacter {
@@ -115,6 +115,7 @@ namespace Xaiver.Dalamud {
         internal static Executor TimelineExecutor = new();
         internal static Party PartyList = new();
         internal static Objects ObjectTable = new();
+        internal static Targets TargetManager = new();
         internal static Data DataManager = new();
         internal static Gauges JobGauges = new();
         internal static Buddy BuddyList = new();
@@ -132,6 +133,7 @@ namespace Xaiver.Dalamud {
         internal sealed class Executor { public bool Active; public bool RetryPending {get;set;} }
         internal sealed class Member { public uint EntityId; public IGameObject? GameObject; }
         internal sealed class Party : List<Member?> { public int Length=>Count; public bool IsAlliance; }
+        internal sealed class Targets { public IGameObject? Target {get;set;} }
         internal sealed class Objects : List<IGameObject> { public IPlayerCharacter? LocalPlayer; }
         internal sealed class Config { public HashSet<uint> AutoNonTankPartyMitigationJobs=[],AutoTankDefenseJobs=[]; public bool AutoTankRaidwideFor(uint job)=>false;public bool AutoReprisalFor(uint job)=>false; public float? BmrRaidwideLeadSeconds=5; }
         internal sealed class Data { public Sheet<GameAction> ActionSheet=new(); public Sheet<T> GetExcelSheet<T>() where T:struct => (Sheet<T>)(object)ActionSheet; }

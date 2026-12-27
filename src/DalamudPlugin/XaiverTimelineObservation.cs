@@ -12,7 +12,7 @@ internal static class XaiverTimelineObservation
 {
     private static Dictionary<ulong, CastSample> last = new();
     private static Dictionary<ulong, CastSample> current = new();
-    private static long nextPoll;
+    private static long nextPoll, nextTeaPrepullPoll;
     private static readonly List<XaiverUcobActor> ucobActors = new(3);
     private static readonly List<XaiverUwuActor> uwuActors = new(8);
     private static readonly List<XaiverTeaActor> teaActors = new(6);
@@ -46,13 +46,24 @@ internal static class XaiverTimelineObservation
     {
         ucobCutscene &= Plugin.ClientState.IsLoggedIn && !Plugin.ClientState.IsPvP &&
             ((Plugin.ClientState.TerritoryType == XaiverUcobRaidPreview.Territory && playback.Plan?.IsUcobRaidPreview == true) ||
-             (Plugin.ClientState.TerritoryType == XaiverTeaRaidPreview.Territory && playback.Plan?.IsTeaRaidPreview == true) ||
+             (Plugin.ClientState.TerritoryType == XaiverTeaRaidPreview.Territory && (playback.Plan?.IsTeaRaidPreview == true || playback.Plan?.HasNativeTeaEventIntents == true)) ||
              (Plugin.ClientState.TerritoryType == XaiverFruRaidObserver.Territory && (playback.Plan?.IsFruRaidPreview == true || playback.Plan?.HasNativeFruEventIntents == true)) ||
              (Plugin.ClientState.TerritoryType == XaiverDsrRaidPreview.Territory && playback.Plan?.IsDsrRaidPreview == true));
         if (playback.IsArmed || playback.IsAutoFollowEnabled)
             playback.Observe(Context(requireAlive: false), Plugin.Condition[ConditionFlag.InCombat], now, isPlayerDead, ucobCutscene);
         if (!playback.InProgress || playback.Plan is not { } plan)
         {
+            if(playback.IsArmed && playback.Plan?.HasNativeTeaEventIntents==true)
+            {
+                var unsafeState=Plugin.Condition[ConditionFlag.InCombat]||ucobCutscene||isPlayerDead||Plugin.Transitioning||Plugin.ViewingCutscene;
+                if(unsafeState||now>=nextTeaPrepullPoll)
+                {
+                    nextTeaPrepullPoll=now+80;
+                    if(!unsafeState)ReadTeaActors(0);
+                    playback.ObserveTeaPrepull(unsafeState?Array.Empty<XaiverTeaActor>():teaActors,now,unsafeState);
+                }
+            }
+            else nextTeaPrepullPoll=0;
             ResetCastSamples();
             return;
         }
@@ -68,9 +79,9 @@ internal static class XaiverTimelineObservation
             ObserveUwuRaid(playback);
             if(plan.IsUwuRaidPreview || !playback.InProgress) return;
         }
-        if (plan.IsTeaRaidPreview)
+        if (plan.IsTeaRaidPreview || plan.HasNativeTeaEventIntents)
         {
-            ObserveTeaRaid(playback, ucobCutscene);
+            ObserveTeaRaid(playback, ucobCutscene || plan.HasNativeTeaEventIntents&&(Plugin.Transitioning||Plugin.ViewingCutscene));
             return;
         }
         if (plan.IsDsrRaidPreview)
@@ -169,6 +180,14 @@ internal static class XaiverTimelineObservation
 
     private static void ObserveTeaRaid(XaiverTimelinePlayback playback, bool cutscene)
     {
+        ReadTeaActors(playback.Elapsed);
+        playback.ObserveTeaRaid(teaActors, cutscene);
+    }
+
+    // Same object-table sampler for both normal preview and the explicit TEA
+    // pre-pull witness; the latter has no runtime elapsed clock yet.
+    private static void ReadTeaActors(long elapsed)
+    {
         teaActors.Clear();
         foreach (var obj in Plugin.ObjectTable)
         {
@@ -179,10 +198,14 @@ internal static class XaiverTimelineObservation
                 continue;
             var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
             var observed = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            var typedLength=observed && npc.CastActionType==(byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action &&
+                !npc.IsCastInterruptible && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime>castTime && npc.TotalCastTime<=60
+                ? (long)(npc.TotalCastTime*1000) : 0L;
             teaActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead, npc.CurrentHp, npc.MaxHp,
-                npc.IsCasting, observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1));
+                npc.IsCasting, observed ? npc.CastActionId : 0, observed ? elapsed - (long)(castTime * 1000) : -1,
+                NativeCombat:(flags&StatusFlags.InCombat)!=0,NativeCastLength:typedLength,NativeCastTarget:npc.CastTargetObjectId,
+                NativeSampleValid:(flags&StatusFlags.Hostile)!=0&&(!npc.IsCasting||observed&&typedLength>0)));
         }
-        playback.ObserveTeaRaid(teaActors, cutscene);
     }
 
     private static void ObserveDsrRaid(XaiverTimelinePlayback playback, bool cutscene)

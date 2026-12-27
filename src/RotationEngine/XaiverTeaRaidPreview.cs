@@ -2,7 +2,7 @@ namespace XaiverRotation.Engine;
 
 /// <summary>A named observation snapshot from the object table. Absence is never a death or HP observation.</summary>
 public readonly record struct XaiverTeaActor(ulong Instance, uint Oid, bool Targetable, bool Dead,
-    uint Hp, uint MaxHp, bool IsCasting, uint Cast, long CastOnset, bool SuppressHint = false);
+    uint Hp, uint MaxHp, bool IsCasting, uint Cast, long CastOnset, bool SuppressHint = false, bool NativeCombat = false, long NativeCastLength = 0, ulong NativeCastTarget = 0, bool NativeSampleValid = true);
 public readonly record struct XaiverTeaSignal(string Label, uint Action = 0, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Bounded TEA observer. BMR 30dea8fa pins actor/transition evidence. AIDs and Traditional Chinese
