@@ -11,6 +11,7 @@ public enum XaiverRedMageQuickOption : ushort
     NoAcceleration = 16,
     SpendResources = 32,
     Corps = 64,
+    Engagement = 128,
 }
 
 public static class XaiverRedMageQuickPolicy

@@ -429,6 +429,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddRedMage(XaiverRedMageQuickOption.Opener, "啟用起手", "只在開戰初段優先使用可行的瞬發準備，不改動時間軸。");
             AddRedMage(XaiverRedMageQuickOption.NoAcceleration, "促進", "允許使用促進。", invert: true);
             AddRedMage(XaiverRedMageQuickOption.SpendResources, "傾瀉資源", "資源足夠時提高魔法劍連段的優先度。");
+            AddRedMage(XaiverRedMageQuickOption.Engagement, "交劍（保留一次移轉）", "預設關閉。兩技共用充能皆確認有兩次、三米內合法插技才使用交劍；保留一次移轉，不自動位移。");
             AddRedMage(XaiverRedMageQuickOption.Corps, "短兵相接", "允許原生突進；仍受冷卻、距離及安全插技限制。");
         }
         else if (row == Pictomancer)

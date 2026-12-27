@@ -14,6 +14,7 @@ jobs:
       - run: dotnet run --project tests/NativeTimelineEditor.SmokeTests
       - run: dotnet run --project tests/NativePartyMitigation.SmokeTests
       - run: dotnet run --project tests/TankTypedGigaflare.SmokeTests
+      - run: dotnet run --project tests/NativeRdmEngagement.SmokeTests
       - run: dotnet run --project docs/examples/RotationAndOpener
       - run: dotnet run --project tests/Appearance.SmokeTests
       - run: python3 -m unittest discover -s tests/distribution

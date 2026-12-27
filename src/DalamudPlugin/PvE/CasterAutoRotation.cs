@@ -61,6 +61,7 @@ internal sealed class CasterAutoRotation : IRotation
     private long redBlockedComboUntil;
     private readonly XaiverCasterMovement movement = new();
     private readonly XaiverBlackMagePolyglotGuard blackPolyglot = new();
+    private readonly XaiverActionRejectionBackoff redEngagementBackoff = new();
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextMedicineAttempt;
     private long nextAttempt, emboldenReadySince, garudaHoldStartedAt;
@@ -75,6 +76,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Caster } rules) return false;
         redBlockedCombo = null;
         blackPolyglot.Reset();
+        redEngagementBackoff.Reset();
         rows.Clear();
         unlockLinks.Clear();
         pinnedMorphRows.Clear();
@@ -144,13 +146,14 @@ internal sealed class CasterAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); Status = reason; }
+    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); redEngagementBackoff.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         if(job==25&&!Plugin.Condition[ConditionFlag.InCombat])blackPolyglot.Reset();
+        if(job==35&&!Plugin.Condition[ConditionFlag.InCombat])redEngagementBackoff.Reset();
         var position = actor.Position;
         var (stationary, movementAge) = movement.Observe(position, now);
         var medicineEffect = XaiverMedicineEffects.For(job);
@@ -780,6 +783,9 @@ internal sealed class CasterAutoRotation : IRotation
                         XaiverCasterLivePolicy.ShouldSpendPrefulgence(prefulgenceTime, insideEmbolden) ? prefulgence : default,
                         Own(3876) ? To("Vice of Thorns") : default, openingInstant, corps, swift, acceleration,
                         flecheEnabled ? To("Fleche") : default, flecheEnabled ? To("Contre Sixte") : default);
+                    if (!choice.Valid && !downtime && !redEngagementBackoff.IsBlocked(XaiverRedMageEngagementPolicy.Row, enemy, now) &&
+                        XaiverRedMageEngagement.CanUse(m, actor, enemy, weave, gcdReference, weavesUsed, localGcdRecastMilliseconds))
+                        choice = Ready(m, enemy, "Engagement", stationary, [], charged: true);
                 }
                 break;
 
@@ -952,6 +958,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;
         if(!BlackPolyglotPreflight(m,choice,now))return;
+        if (!RedEngagementPreflight(m,actor,choice,weave && !downtime,gcdReference,now)) return;
         if (XaiverCasterLivePolicy.IsSelfGroundBuff(job, choice.Row, choice.Name))
         {
             // Both PvE actions are zero-range ground effects; submit to the current player's feet, without a reticle.
@@ -961,6 +968,8 @@ internal sealed class CasterAutoRotation : IRotation
         else if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, choice.Row, choice.Target), choice.Row))
         {
             if(!Plugin.IsTeachingProbe)blackPolyglot.Rejected(job,choice.Row,choice.Target,now);
+            if (job == 35 && choice.Row == XaiverRedMageEngagementPolicy.Row)
+                redEngagementBackoff.Record(choice.Row, choice.Target, now);
             if (job == 27) Status = $"召喚士：遊戲未接受 {UiZhTw.Label(choice.Name)}。";
             return;
         }
@@ -1022,6 +1031,14 @@ internal sealed class CasterAutoRotation : IRotation
         // Use the ActionManager's adjusted recast total so level-synced charge traits are reflected.
         return XaiverCasterLivePolicy.ReadNextMuseCharge(maxCharges, m->GetRecastTime(ActionType.Action, row),
             m->GetRecastTimeElapsed(ActionType.Action, row));
+    }
+
+    private unsafe bool RedEngagementPreflight(ActionManager* m,IPlayerCharacter actor,Spell choice,bool weave,uint gcdReference,long now)
+    {
+        if (job != 35 || choice.Row != XaiverRedMageEngagementPolicy.Row) return true;
+        if (XaiverRedMageEngagement.CanUse(m, actor, choice.Target, weave, gcdReference, weavesUsed, localGcdRecastMilliseconds)) return true;
+        redEngagementBackoff.Record(choice.Row, choice.Target, now);
+        return false;
     }
 
     private unsafe bool BlackPolyglotPreflight(ActionManager* m,Spell choice,long now)
