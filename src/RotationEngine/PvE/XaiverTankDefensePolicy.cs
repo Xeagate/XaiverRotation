@@ -14,11 +14,25 @@ public sealed class XaiverTankDefenseReceipt
     private bool bossModPending;
     private bool busterPending;
     private XaiverTankDefenseEvent? observedBuster;
+    private long typedGigaflareEnd = -1;
 
     public void Reset()
     {
-        accepted.Clear(); bossModPending = busterPending = false; observedBuster = null;
+        accepted.Clear(); bossModPending = busterPending = false; observedBuster = null; typedGigaflareEnd = -1;
     }
+    // An accepted native typed cast must not become an unbound BMR forecast again
+    // if the user stops the timeline mid-cast. The exact observed end (+150ms)
+    // is a conservative quarantine, never a correlation to BMR's countdown.
+    public void AcceptedTypedGigaflare(XaiverTankDefenseEvent e)
+    {
+        if (e is not { BossModOnly: false, Action: 9942, Source: not 0, Recipient: 0 } || e.CastEndsAt < 0)
+            return;
+        Accepted(e);
+        typedGigaflareEnd = e.CastEndsAt;
+    }
+    public bool SuppressUnboundBmrAfterTypedGigaflare(long now) =>
+        now >= 0 && typedGigaflareEnd >= 0 && now - typedGigaflareEnd <= 150;
+
     public void ObserveBossMod(float? remaining)
     {
         if (remaining is null || remaining is > 5) bossModPending = false;

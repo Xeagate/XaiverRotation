@@ -141,6 +141,51 @@ foreach (var entry in ((JsonArray)complexDraft.Root["Entries"]!).OfType<JsonObje
     entry["EntryGroup"]!["Actions"]![0]!["Type"] = "showhint";
 Throws<FormatException>(() => complexDraft.Validate());
 Console.WriteLine("PASS: whole selected-actor fight, 1,800 timed cues saved and reopened; oversized and complex drafts rejected.");
+var typedDir=Directory.CreateTempSubdirectory("xaiver-typed-editor-");
+try
+{
+    var typed=XaiverTimelineDraft.NewPtl();
+    typed.Root["Meta"]!["TerritoryId"]=733;
+    var action=new JsonObject();
+    XaiverTimelineDraft.ConfigurePartyMitigation(action,3);
+    ((JsonArray)typed.Root["Entries"]![0]!["EntryGroup"]!["Actions"]!).Add(action);
+    if(typed.Validate().HasNativeUcobEventIntents)throw new Exception("Typed editor default must not grant consent.");
+    action["Enabled"]=true;
+    var typedPath=Path.Combine(typedDir.FullName,"typed.json");
+    WriteNewDraftFile(typedPath,typed.ToJson());
+    var (openedTyped,_)=ReadDraftFile(typedPath);
+    if(openedTyped.Validate().GigaflareIntents.Single().Ordinal!=3 ||
+        !JsonNode.DeepEquals(openedTyped.Root,typed.Root))
+        throw new Exception("Actual editor file path roundtrip typed event");
+}
+finally{typedDir.Delete(true);}
+Console.WriteLine("PASS: original editor file save/open with default-off typed Gigaflare action.");
+var ucobFull=XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(e=>e.Territory==733));
+var ucobShared=ucobFull.SharedAnchorDraft();
+var p3Anchor=((JsonArray)ucobShared.Root["Anchors"]!).OfType<JsonObject>().Single(x=>XaiverTimelineDraft.Text(x,"xaiverUltimatePhase")=="3");
+var ucobTypedGroup= XaiverTimelineDraft.NewNode("action");
+for(int ordinal=1;ordinal<=4;ordinal++)
+{
+    var action=new JsonObject();
+    XaiverTimelineDraft.ConfigurePartyMitigation(action,ordinal);
+    ((JsonArray)ucobTypedGroup["Actions"]!).Add(action);
+}
+ucobShared.AddEntry(XaiverTimelineDraft.Text(p3Anchor,"Guid"),"P3 十億火光｜團傷減傷（依職業）",ucobTypedGroup);
+if(!JsonNode.DeepEquals(ucobFull.Root["Anchors"],ucobShared.Root["Anchors"]) ||
+    !ucobFull.Validate().ReferenceOnly || ucobShared.Validate().HasNativeUcobEventIntents)
+    throw new Exception("Original complete reference and exact shared anchors unchanged, typed template inert.");
+var templateDir=Environment.GetEnvironmentVariable("XAIVER_TYPED_TEMPLATE_OUTPUT");
+if(!string.IsNullOrWhiteSpace(templateDir))
+{
+    WriteNewDraftFile(Path.Combine(templateDir,"絕巴哈_共用王讀條_P3十億火光_依職團減_預設關閉.json"),ucobShared.ToJson());
+}
+var typedRows=((JsonArray)ucobShared.Root["Entries"]![1]!["EntryGroup"]!["Actions"]!).OfType<JsonObject>()
+    .Where(x=>XaiverTimelineDraft.Text(x,"Type")=="partyMitigationByJob").ToArray();
+foreach(var row in typedRows)row["Enabled"]=true;
+if(ucobShared.Validate().GigaflareIntents.Count!=4)throw new Exception("Typed original shared anchor draft must validate all four rows.");
+Console.WriteLine("PASS: original UCoB source 6 anchors preserved, four event rows via shared-anchor draft and default disabled.");
+
+
 var ffLegacy = XaiverFfLogsTimelineImport.Read("""
 {"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],
 "events":[{"type":"cast","timestamp":1040,"sourceID":2,"ability":{"guid":251,"name":"技能"}}]}

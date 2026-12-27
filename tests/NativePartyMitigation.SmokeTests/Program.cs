@@ -1,0 +1,239 @@
+using System.Numerics;
+using System.Text.Json;
+using Xaiver.Dalamud;
+using XaiverRotation.Engine;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
+using GameAction = Lumina.Excel.Sheets.Action;
+using Lumina.Excel.Sheets;
+
+const long Base = 100000;
+const long Onset = 300;
+const long Tick = Base+Onset+3000;
+const ulong Boss = 100;
+const ulong Self = 1;
+const ulong SelfTarget=0xE0000000;
+const uint P3 = XaiverUcobRaidPreview.Bahamut;
+int asserts=0;
+void Check(bool cond,string why) { asserts++; if(!cond) throw new Exception(why); }
+string Source(bool enabled=true,int ordinal=1) => JsonSerializer.Serialize(new {
+    Meta=new {JobId=0,TerritoryId=733},
+    Anchors=new object[] {new {Guid="pull",Time=0,Sync=new {Type="InCombat"}}, new {Guid="end",Time=1000}},
+    Entries=new [] {new {StartAnchorGuid="pull",Offset=0,EntryGroup=new {Type="action",Actions=new object[] {
+        new {Type="showhint",Text="test"},
+        new {Type="partyMitigationByJob",Enabled=enabled,Policy="ExistingJobMitigation",Event=new {
+            Version=1,TerritoryId=733,Phase=3,BossBaseId=8168,ActionId=9942,Ordinal=ordinal,Recipient="Party",ExpectedCastMs=6000}}
+    }}}}
+});
+GameAction Row(XaiverPartyMitigationAction a,uint job) {
+    var geometry=a.Row switch {
+        7549=>(1,10,0),7560=>(1,25,0),2887=>(1,-1,0),188=>(7,30,15),16538=>(1,0,0),_=>(2,0,30)};
+    return new() {
+    CastType=geometry.Item1,Range=geometry.Item2,EffectRange=geometry.Item3,
+    RowId=a.Row, ClassJobCategory=new(a.JobCategory),ClassJob=new(job),ActionCategory=new(4),UnlockLink=new(1),
+    ClassJobLevel=(int)a.Level, Cast100ms=0,IsPlayerAction=true,IsRoleAction=a.Role,
+    TargetArea=a.Target==XaiverPartyMitigationTarget.GroundAtSelf,
+    CanTargetHostile=a.Target==XaiverPartyMitigationTarget.Hostile,
+    CanTargetSelf=a.Target!=XaiverPartyMitigationTarget.Hostile,
+    };
+}
+(Player actor,Enemy boss) Start(uint job,bool enabled=true,bool consent=true,int ordinal=1,bool observe=true)
+{
+    XaiverPartyMitigationWeave.Reset();ActionManager.Reset();
+    Plugin.TimelinePlayback=new();Plugin.SavedJobOptionConfiguration=new();
+    Plugin.SavedJobOptionConfiguration.AutoNonTankPartyMitigationJobs.Add(job);
+    Plugin.ClientState=new();Plugin.Condition=new();Plugin.DutyState=new();Plugin.TimelineExecutor=new();
+    Plugin.PartyList=new();Plugin.ObjectTable=new();Plugin.DataManager=new();Plugin.JobGauges=new();Plugin.BuddyList=new();
+    Plugin.IsTraining=Plugin.IsTeachingProbe=Plugin.Transitioning=Plugin.ViewingCutscene=Plugin.Pending=Plugin.SkillBlocked=false;
+    Plugin.BmrCalls=0;Plugin.BmrEta=1;XaiverManualChannel.ActiveNow=false;XaiverNativeHostileRange.InRange=true;
+    UIState.Unlocked=true;BGCollisionModule.Valid=true;
+    var actor=new Player {GameObjectId=Self,EntityId=1,ClassJob=new(job),StatusFlags=StatusFlags.PartyMember};
+    Plugin.ObjectTable.LocalPlayer=actor;
+    for(uint i=1;i<=8;i++)
+    {
+        var p=i==1?actor:new Player {GameObjectId=i,EntityId=i,ClassJob=new(19),StatusFlags=StatusFlags.PartyMember,Position=new Vector3(i,0,0)};
+        Plugin.PartyList.Add(new Plugin.Member {EntityId=p.EntityId,GameObject=p});Plugin.ObjectTable.Add(p);
+    }
+    var boss=new Enemy {GameObjectId=Boss,EntityId=(uint)Boss,IsCasting=true,CastTargetObjectId=Boss,StatusFlags=StatusFlags.Hostile|StatusFlags.InCombat};
+    Plugin.ObjectTable.Add(boss);
+    Plugin.BuddyList.PetBuddy=new Plugin.Pet {GameObject=new Enemy {GameObjectId=333,EntityId=333,BaseId=1,OwnerId=actor.EntityId,SubKind=(byte)BattleNpcSubKind.Pet}};
+    Plugin.DataManager.ActionSheet.Rows[9942]=new GameAction {RowId=9942,Range=0,EffectRange=80,Cast100ms=60,CastType=5,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+    foreach(var a in XaiverPartyMitigationPolicy.Actions(job)) {
+        Plugin.DataManager.ActionSheet.Rows[a.Row]=Row(a,job);
+        ActionManager.Morphs[a.Parent]=a.Row;
+    }
+    var pb=Plugin.TimelinePlayback;
+    var plan=XaiverTimelinePlan.Parse(Source(enabled,ordinal));pb.Load(plan);
+    var ctx=new XaiverTimelineContext(Self,job,733);
+    Check(pb.Arm(ctx,false,useLiveSkills:consent),"arm");
+    if(observe)
+    {
+        void Frame(long t,XaiverUcobActor a){pb.Observe(ctx,true,Base+t);pb.ObserveUcobRaid([a],false,false);pb.Process();}
+        Frame(0,new(200,XaiverUcobRaidPreview.Twintania,true,false,0,-1));
+        Frame(100,new(201,XaiverUcobRaidPreview.Nael,true,false,0,-1));
+        Frame(200,new(Boss,P3,true,false,0,-1));
+        for(long t=Onset;t<=Onset+3000;t+=100)Frame(t,new(Boss,P3,true,false,9942,Onset,NativeCastTarget:Boss,NativeCastLength:6000));
+    }
+    return (actor,boss);
+}
+unsafe bool Send(Player actor,long tick=Tick,bool weave=true,bool stationary=true,bool queued=false,float animation=0)
+{
+    var manager=new ActionManager {ActionQueued=queued,AnimationLock=animation};
+    return XaiverPartyMitigationWeave.TryUse(&manager,actor,weave,tick,stationary);
+}
+void Isolate(uint job,uint row) {
+    foreach(var a in XaiverPartyMitigationPolicy.Actions(job)) if(a.Row!=row) ActionManager.Unavailable.Add(a.Row);
+}
+uint[] jobs=[20,22,30,34,39,41,23,31,38,25,27,35,42,24,28,33,40];
+// Every synced candidate crosses actual parser, phase observer, lease, linked
+// selector, target and fake native manager acceptance. Even fallback candidates
+// are tested independently, not merely listed from a metadata table.
+foreach(var job in jobs)
+{
+    var actions=XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<=70).ToArray();
+    if(actions.Length==0)
+    {
+        var (p,b)=Start(job);Check(!Send(p) && ActionManager.Sends.Count==0 && Plugin.BmrCalls==0,"WHM hint only");continue;
+    }
+    foreach(var a in actions)
+    {
+        var (p,b)=Start(job);Isolate(job,a.Row);
+        Check(Plugin.TimelinePlayback.GigaflareLease(Self,job,Tick) is not null,$"{job}/{a.Row} lease");
+        Check(Send(p),$"{job}/{a.Row} accepted");
+        Check(ActionManager.Sends.Single()==(a.Row,a.Target==XaiverPartyMitigationTarget.Hostile?Boss:SelfTarget,
+            a.Target==XaiverPartyMitigationTarget.GroundAtSelf),$"{job}/{a.Row} exact actual target/location");
+        Check(Plugin.BmrCalls==0,$"{job}/{a.Row} no BMR consultation");
+        Check(Plugin.TimelinePlayback.GigaflareLease(Self,job,Tick) is null,$"{job}/{a.Row} consumed lease");
+        Check(!Send(p,Tick+100)&&ActionManager.Sends.Count==1,$"{job}/{a.Row} single acceptance");
+        if(a.Row==3613) Check(XaiverPartyMitigationWeave.MayReleaseOwnCollective(p,Tick),"accepted Collective only");
+        var (low,_)=Start(job);Isolate(job,a.Row);low.Level=a.Level-1;
+        Check(!Send(low)&&ActionManager.Sends.Count==0,$"{job}/{a.Row} below level");
+        var (exact,_b)=Start(job);Isolate(job,a.Row);exact.Level=a.Level;
+        Check(Send(exact),$"{job}/{a.Row} at level");
+        var (badrow,_c)=Start(job);Isolate(job,a.Row);
+        var d=Plugin.DataManager.ActionSheet.Rows[a.Row];d.ClassJobCategory=new(a.JobCategory+1);
+        Plugin.DataManager.ActionSheet.Rows[a.Row]=d;
+        Check(!Send(badrow)&&ActionManager.Sends.Count==0,$"{job}/{a.Row} wrong action category");
+        var (badgeom,_d)=Start(job);Isolate(job,a.Row);
+        d=Plugin.DataManager.ActionSheet.Rows[a.Row];d.EffectRange++;
+        Plugin.DataManager.ActionSheet.Rows[a.Row]=d;
+        Check(!Send(badgeom)&&ActionManager.Sends.Count==0,$"{job}/{a.Row} wrong native geometry");
+    }
+}
+void Deny(string label,uint job,System.Action<Player,Enemy> change,bool weave=true,bool stationary=true,long tick=Tick,bool queued=false,float animation=0,uint row=0)
+{
+    var (p,b)=Start(job);
+    if(row!=0)Isolate(job,row);
+    change(p,b);
+    Check(!Send(p,tick,weave,stationary,queued,animation)&&ActionManager.Sends.Count==0&&Plugin.BmrCalls==0,label);
+}
+Deny("scope territory",20,(p,b)=>Plugin.ClientState.TerritoryType=777);
+Deny("level beyond sync",20,(p,b)=>p.Level=71);
+Deny("switch disabled",20,(p,b)=>Plugin.SavedJobOptionConfiguration.AutoNonTankPartyMitigationJobs.Clear());
+Deny("training",20,(p,b)=>Plugin.IsTraining=true);
+Deny("teaching",20,(p,b)=>Plugin.IsTeachingProbe=true);
+Deny("channel",20,(p,b)=>XaiverManualChannel.ActiveNow=true);
+Deny("executor active",20,(p,b)=>Plugin.TimelineExecutor.Active=true);
+Deny("manual weave denied",20,(p,b)=>{},weave:false);
+Deny("manager queue",20,(p,b)=>{},queued:true);
+Deny("animation lock",20,(p,b)=>{},animation:.1f);
+Deny("pending action",20,(p,b)=>Plugin.Pending=true);
+Deny("unconscious",20,(p,b)=>Plugin.Condition.Unconscious=true);
+Deny("dead actor",20,(p,b)=>p.IsDead=true);
+Deny("pvp",20,(p,b)=>Plugin.ClientState.IsPvP=true);
+Deny("caster gone",20,(p,b)=>Plugin.ObjectTable.Remove(b));
+Deny("caster changed",20,(p,b)=>b.GameObjectId=999);
+Deny("duplicate caster OID",20,(p,b)=>Plugin.ObjectTable.Add(new Enemy {GameObjectId=999,BaseId=P3}));
+Deny("wrong OID",20,(p,b)=>b.BaseId=100);
+Deny("target unexpected",20,(p,b)=>b.CastTargetObjectId=Self);
+Deny("wrong AID",20,(p,b)=>b.CastActionId=9941);
+Deny("wrong cast type",20,(p,b)=>b.CastActionType=0);
+Deny("cancelled cast",20,(p,b)=>b.IsCasting=false);
+Deny("wrong targetability",20,(p,b)=>b.IsTargetable=false);
+Deny("wrong native onset",20,(p,b)=>b.CurrentCastTime=3.3f);
+Deny("wrong native length",20,(p,b)=>b.TotalCastTime=6.3f);
+Deny("interruptible",20,(p,b)=>b.IsCastInterruptible=true);
+Deny("stale lease",20,(p,b)=>{},tick:Tick+251);
+Deny("bad cast row shape",20,(p,b)=> {var r=Plugin.DataManager.ActionSheet.Rows[9942];r.Range=25;Plugin.DataManager.ActionSheet.Rows[9942]=r;});
+Deny("bad cast row radius",20,(p,b)=> {var r=Plugin.DataManager.ActionSheet.Rows[9942];r.EffectRange=79;Plugin.DataManager.ActionSheet.Rows[9942]=r;});
+Deny("bad cast row cast type",20,(p,b)=> {var r=Plugin.DataManager.ActionSheet.Rows[9942];r.CastType=2;Plugin.DataManager.ActionSheet.Rows[9942]=r;});
+Deny("bad cast row damage type",20,(p,b)=> {var r=Plugin.DataManager.ActionSheet.Rows[9942];r.AttackType=new(4);Plugin.DataManager.ActionSheet.Rows[9942]=r;});
+Deny("bad cast row action category",20,(p,b)=> {var r=Plugin.DataManager.ActionSheet.Rows[9942];r.ActionCategory=new(4);Plugin.DataManager.ActionSheet.Rows[9942]=r;});
+Deny("bad cast row sheet duration",20,(p,b)=> {var r=Plugin.DataManager.ActionSheet.Rows[9942];r.Cast100ms=59;Plugin.DataManager.ActionSheet.Rows[9942]=r;});
+Deny("missing cast row",20,(p,b)=>Plugin.DataManager.ActionSheet.Rows.Remove(9942));
+Deny("missing party",20,(p,b)=>Plugin.PartyList.RemoveAt(7));
+Deny("alliance",20,(p,b)=>Plugin.PartyList.IsAlliance=true);
+Deny("duplicate party",20,(p,b)=>Plugin.PartyList[7]=Plugin.PartyList[6]);
+Deny("bad member id",20,(p,b)=>Plugin.PartyList[7]!.EntityId=99);
+Deny("no recipient",20,(p,b)=>Plugin.PartyList[7]!.GameObject=null);
+Deny("party member dead",20,(p,b)=>((Player)Plugin.PartyList[7]!.GameObject!).IsDead=true);
+Deny("party member out of impact",20,(p,b)=>((Player)Plugin.PartyList[7]!.GameObject!).Position=new(100,0,0));
+Deny("party mitigation coverage radius",23,(p,b)=>((Player)Plugin.PartyList[7]!.GameObject!).Position=new(31,0,0));
+Deny("already equivalent",23,(p,b)=>((Player)Plugin.PartyList[7]!.GameObject!).StatusList.Add(new(1951,7)));
+Deny("hostile existing debuff",20,(p,b)=>b.StatusList.Add(new(1195,7)));
+Deny("hostile native range",20,(p,b)=>XaiverNativeHostileRange.InRange=false);
+Deny("skill unavailable",20,(p,b)=>Plugin.SkillBlocked=true);
+Deny("native recast",20,(p,b)=>ActionManager.Cooldown.Add(7549));
+Deny("native status",20,(p,b)=>ActionManager.Unavailable.Add(7549));
+Deny("unlock quest denied",20,(p,b)=>UIState.Unlocked=false);
+Deny("native morph mismatch",20,(p,b)=>ActionManager.Morphs[7549]=1);
+Deny("sch ground stationary",28,(p,b)=>{},stationary:false,row:188);
+Deny("sch ground no floor",28,(p,b)=>BGCollisionModule.Valid=false,row:188);
+Deny("sch ground no resource",28,(p,b)=>Plugin.JobGauges.Sch.Aetherflow=0,row:188);
+Deny("sch no pet",28,(p,b)=>Plugin.BuddyList.PetBuddy=null,row:16538);
+Deny("sch wrong pet owner",28,(p,b)=>((Enemy)Plugin.BuddyList.PetBuddy!.GameObject!).OwnerId=999,row:16538);
+Deny("sch pet radius",28,(p,b)=>((Enemy)Plugin.BuddyList.PetBuddy!.GameObject!).Position=new(30,0,0),row:16538);
+Deny("sage no resource",40,(p,b)=>Plugin.JobGauges.Sge.Addersgall=0);
+Deny("sage Eukrasia",40,(p,b)=>Plugin.JobGauges.Sge.Eukrasia=true);
+Deny("caster cancelled between selection and dispatch",20,(p,b)=>ActionManager.OnStatus=()=>b.IsCasting=false);
+Deny("party coverage changed between selection and dispatch",23,(p,b)=>ActionManager.OnStatus=()=>((Player)Plugin.PartyList[7]!.GameObject!).Position=new(31,0,0));
+Deny("equivalent party coverage applied after selection",23,(p,b)=>ActionManager.OnStatus=()=>((Player)Plugin.PartyList[7]!.GameObject!).StatusList.Add(new(1951,7)));
+Deny("ground lost between selection and dispatch",28,(p,b)=>ActionManager.OnStatus=()=>BGCollisionModule.Valid=false,row:188);
+Deny("pet identity changed between selection and dispatch",28,(p,b)=>{ActionManager.StatusHookRow=16538;ActionManager.OnStatus=()=>((Enemy)Plugin.BuddyList.PetBuddy!.GameObject!).GameObjectId=999;},row:16538);
+Deny("sage resource lost between selection and dispatch",40,(p,b)=>ActionManager.OnStatus=()=>Plugin.JobGauges.Sge.Addersgall=0);
+foreach(var mode in new[]{"disabled","no consent","wrong ordinal","no observation"})
+{
+    var (p,b)=Start(20,enabled:mode!="disabled",consent:mode!="no consent",ordinal:mode=="wrong ordinal"?2:1,observe:mode!="no observation");
+    Check(!Send(p)&&ActionManager.Sends.Count==0&&Plugin.BmrCalls==0,mode);
+}
+{
+    // A rejected native action leaves the event for the same typed owner;
+    // it cannot fall back to BMR or spend another mitigation in that frame.
+    var (p,b)=Start(31);ActionManager.Accept=false;
+    Check(!Send(p)&&ActionManager.Sends.Single().Row==16889&&Plugin.BmrCalls==0,"native rejection");
+    Check(Plugin.TimelinePlayback.GigaflareLease(Self,31,Tick) is not null,"rejection not consumed");
+    ActionManager.Accept=true;b.CurrentCastTime+=.1f;
+    Check(Send(p,Tick+100)&&ActionManager.Sends.Count==2&&ActionManager.Sends[1].Row==16889,"same owner retry only");
+    Check(!Send(p,Tick+200)&&ActionManager.Sends.Count==2,"accepted once");
+}
+{
+    // Unload after acceptance cannot make the same live 9942 available to a
+    // BMR-only/legacy HP route. Another proven native cast is independent.
+    var (p,b)=Start(31);
+    Check(Send(p),"typed event accepted before unload");
+    Plugin.TimelinePlayback.Unload();b.CurrentCastTime+=.1f;
+    Check(!Send(p,Tick+100)&&ActionManager.Sends.Count==1&&Plugin.BmrCalls==0,
+        "unload while exact accepted native event is active, no unidentified BMR");
+    Check(XaiverPartyMitigationWeave.HasActiveAcceptedGigaflare(p,Tick+100),"legacy MCH suppression after unload");
+    var independent = new Enemy {GameObjectId=3333,BaseId=1,CastActionId=458,
+        CastTargetObjectId=3333,StatusFlags=StatusFlags.Hostile|StatusFlags.InCombat,IsCasting=true,CurrentCastTime=3,TotalCastTime=6};
+    Plugin.ObjectTable.Add(independent);
+    Plugin.DataManager.ActionSheet.Rows[458]=new GameAction {RowId=458,Range=0,EffectRange=80};
+    ActionManager.Cooldown.Add(16889);b.CurrentCastTime+=.1f;
+    Check(Send(p,Tick+200)&&ActionManager.Sends[1].Target==3333&&Plugin.BmrCalls==0,"unrelated native AID not suppressed after unload");
+    Plugin.ObjectTable.Remove(independent); b.IsCasting=false; ActionManager.Cooldown.Clear();
+    Check(!XaiverPartyMitigationWeave.HasActiveAcceptedGigaflare(p,Tick+6000),"event ended, no indefinite lock");
+    Check(Send(p,Tick+6000)&&Plugin.BmrCalls==1,"later ordinary BMR event eligible");
+}
+{
+    var receipt=new XaiverPartyMitigationReceipt();var e=new XaiverPartyMitigationEvent(Boss,9942,10000,false);
+    receipt.Accepted(new(0,0,10000,true),true);
+    Check(receipt.AllowsNative(e)&&!receipt.Allows(e),"BMR ETA never impersonates scoped native receipt");
+    receipt.Accepted(e,false);
+    Check(!receipt.AllowsNative(e)&&receipt.AllowsNative(e with{Impact=16000}),"native same event denied; next event independent");
+}
+Console.WriteLine($"PASS linked native party mitigation selector through actual PTL parser/observer/lease and stub submission: 17 jobs, {asserts} assertions.");

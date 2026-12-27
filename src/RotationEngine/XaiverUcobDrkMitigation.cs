@@ -259,6 +259,25 @@ public sealed class XaiverUcobMitigationOccurrences
         }
     }
 
+    // Read-only projection of native evidence. No assignment, queue, or reservation.
+    internal XaiverUcobGigaflareEvidence? Gigaflare(long now, IReadOnlyList<XaiverUcobActor> actors)
+    {
+        if (!Verified || phase != 3 || sampledAt != now ||
+            !last.TryGetValue(9942, out var seen) || seen.Ordinal is < 1 or > 4 ||
+            retired.Contains((9942u, seen.Ordinal)) || now < seen.Start || now >= seen.End)
+            return null;
+        var matching = actors.Where(a => a.Oid == seen.Oid && a.Instance != 0).Take(2).ToArray();
+        if (matching.Length != 1) return null;
+        var a = matching[0];
+        if (a.Instance != seen.Boss || !a.Targetable || a.Dead || a.SuppressHint ||
+            a.Cast != 9942 || !XaiverUcobDrkMitigation.Within(a.CastOnset, seen.Start) ||
+            !XaiverUcobDrkMitigation.Within(a.NativeCastLength, 6000) ||
+            a.NativeCastTarget != seen.Recipient ||
+            a.NativeCastTarget != 0 && a.NativeCastTarget != 0xE000_0000 && a.NativeCastTarget != a.Instance)
+            return null;
+        return new(seen.Boss, seen.Oid, seen.Ordinal, seen.Start, seen.End);
+    }
+
     public bool IsCurrent(XaiverRaidMitigationTicket ticket, long now) => Verified && now >= sampledAt &&
         now - sampledAt <= 500 && ticket.Assignment.Phase == phase &&
         last.TryGetValue(ticket.Assignment.Cast, out var seen) && seen.Ordinal == ticket.Assignment.Ordinal &&

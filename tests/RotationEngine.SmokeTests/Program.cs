@@ -240,6 +240,8 @@ XaiverTimelineAutoHintTests.Run();
 XaiverUcobPldStAutoMitigationTests.Run();
 XaiverUcobSheltronTests.Run();
 XaiverUcobDrkMitigationTests.Run();
+XaiverUcobGigaflareReferenceTests.Run();
+XaiverUcobGigaflareTypedTests.Run();
 XaiverUcobGoldenSoloTests.Run();
 XaiverUcobSharedBusterTests.Run();
 XaiverUcobP3DowntimeTests.Run();

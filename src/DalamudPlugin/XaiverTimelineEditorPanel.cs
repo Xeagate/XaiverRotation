@@ -18,7 +18,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
         "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
     private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
-    private static readonly string[] ActionTypes = ["showhint", "skillhint", "joboptions", "queueskill", "forceskill", "queueaction", "forceaction"];
+    private static readonly string[] ActionTypes = ["showhint", "skillhint", "joboptions", "queueskill", "forceskill", "queueaction", "forceaction", "partyMitigationByJob"];
     private static readonly string[] Templates = ["減傷提示", "爆發藥提示", "GCD 雙插提示", "短 GCD 單插提示"];
     private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
     private int anchorIndex, entryIndex;
@@ -1253,8 +1253,17 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawAction(JsonObject action, uint skillJob, JsonObject node)
     {
+        var previousType = Text(action, "Type").ToLowerInvariant();
         Choice(action, "Type", "節點動作", ActionTypes);
-        switch (Text(action, "Type").ToLowerInvariant())
+        var nextType = Text(action,"Type").ToLowerInvariant();
+        if (previousType != nextType)
+        {
+            if (nextType == "partymitigationbyjob")
+            { XaiverTimelineDraft.ConfigurePartyMitigation(action); Changed(); }
+            else if (previousType == "partymitigationbyjob")
+            { action.Clear(); action["Type"]=nextType; Changed(); }
+        }
+        switch (nextType)
         {
             case "showhint": case "hint":
                 var (hint, key) = ResolveHintText(action);
@@ -1265,6 +1274,18 @@ internal sealed partial class XaiverTimelineEditorPanel
                     ? "演練中，同一時間優先提示此技能；不會略過冷卻或自動施放。"
                     : "演練中，依時間軸順序提示；不會自動施放。");
                 DrawTimelineSkillAction(action, skillJob, "已安排技能");
+                break;
+            case "partymitigationbyjob":
+                ImGui.TextWrapped("共用王讀條／依職業團減：目前僅絕巴哈 P3 十億火光 9942、原生巴哈姆特、6 秒讀條，第 1–4 次。參考秒數不觸發。");
+                ImGui.TextWrapped("只能放在 PTL 直接行為組，且同檔不可有其他實際送技能或戰技切換。預設關閉，另需本場允許送招與該職團減開關。");
+                if (action["Event"] is not JsonObject evt)
+                { ImGui.TextDisabled("缺少原生事件資料；請重新選取動作。"); break; }
+                int ordinal = int.TryParse(Text(evt,"Ordinal"),out var order) && order is >=1 and <=4 ? order-1 : 0;
+                string[] rounds = ["第 1 次","第 2 次","第 3 次","第 4 次"];
+                if (ImGui.Combo("實際讀條輪次",ref ordinal,rounds,rounds.Length))
+                { evt["Ordinal"]=ordinal+1; Changed(); }
+                Boolean(action,"Enabled","啟用此輪依職業團減",false);
+                ImGui.TextDisabled("未核對可用技能、原生位置或資源時，不送技能；白魔70級只提示。");
                 break;
             case "queueaction": case "forceaction":
                 ImGui.TextWrapped("預備時需允許本場送招並啟動循環。佇列等合法時機；強制只提高優先順序，不略過限制。");
@@ -1338,6 +1359,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             {
                 if (ImGui.Selectable("新增文字提示")) pendingBehavior = "showhint";
                 if (ImGui.Selectable("新增空白動作")) pendingBehavior = "blank";
+                if (ImGui.Selectable("團傷減傷（依職業）")) pendingBehavior = "partyMitigationByJob";
                 if (ImGui.Selectable("批量設定戰技懸浮窗")) pendingBehavior = "joboptions";
                 if (ImGui.Selectable("加入技能佇列")) pendingBehavior = "queueaction";
                 if (ImGui.Selectable("加入技能組（只提示）")) pendingBehavior = "enqueueskillgroup";
@@ -1355,6 +1377,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (pendingBehavior == "showhint")
         {
             Add(new JsonObject { ["Type"] = "showhint", ["Message"] = "確認下一步。" });
+            return;
+        }
+        if (pendingBehavior == "partyMitigationByJob")
+        {
+            var row = new JsonObject();
+            XaiverTimelineDraft.ConfigurePartyMitigation(row);
+            Add(row);
             return;
         }
         if (XaiverRoleLab.Find(job).Row == 0) { ImGui.TextDisabled("請先選擇戰鬥職業。"); return; }
@@ -1690,7 +1719,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
         "skillhint" => "職業技能提示", "hudvisible" => "既有視窗開關（相容）", "joboptions" => "戰技選項（單一／批次）",
         "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
-        "queueaction" => "加入佇列", "forceaction" => "強制使用",
+        "queueaction" => "加入佇列", "forceaction" => "強制使用", "partymitigationbyjob" => "團傷減傷（依職業）",
         "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組（只提示）", "bardsongduration" => "詩人歌長",
         _ => kind,
     };

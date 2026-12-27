@@ -85,7 +85,7 @@ class ActionTimelineWiringTests(unittest.TestCase):
         apply = timeline.split("private bool ApplyEditedPlan(", 1)[1].split("private void UnloadPlan()", 1)[0]
         self.assertIn("playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending", apply)
         self.assertIn("playback.Load(parsed);", apply)
-        self.assertIn("autoArm && plan.HasLiveSkillNodes && !plan.ReferenceOnly && !plan.IsObservedRaidPreview && !plan.ExecutesOpener", apply)
+        self.assertIn("autoArm && plan.HasLiveSkillNodes && !plan.HasNativeUcobEventIntents && !plan.ReferenceOnly && !plan.IsObservedRaidPreview && !plan.ExecutesOpener", apply)
         self.assertIn("playback.Arm(context, Plugin.Condition[ConditionFlag.InCombat], useLiveSkills: true)", apply)
         self.assertIn("!rotation.IsEnabled || Plugin.IsTraining", apply)
         self.assertIn("plan.Job == 0 || plan.Territory == 0", apply)

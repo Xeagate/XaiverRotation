@@ -71,6 +71,21 @@ public sealed class XaiverTimelineDraft
         return rows;
     }
 
+    /// <summary>Explicit editor action choice. Inert until the row is
+    /// separately enabled and the player grants live consent for a pull.</summary>
+    public static void ConfigurePartyMitigation(JsonObject action, int ordinal = 1)
+    {
+        if (ordinal is < 1 or > 4) throw new ArgumentOutOfRangeException(nameof(ordinal));
+        action.Clear();
+        action["Type"] = "partyMitigationByJob";
+        action["Enabled"] = false;
+        action["Policy"] = "ExistingJobMitigation";
+        action["Event"] = new JsonObject {
+            ["Version"]=1, ["TerritoryId"]=733, ["Phase"]=3, ["BossBaseId"]=8168,
+            ["ActionId"]=9942, ["Ordinal"]=ordinal, ["Recipient"]="Party", ["ExpectedCastMs"]=6000
+        };
+    }
+
     public static XaiverTimelineDraft NewPtl()
     {
         var first = NewAnchor("進入戰鬥", 0, "InCombat");

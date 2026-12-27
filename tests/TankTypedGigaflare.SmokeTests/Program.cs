@@ -1,0 +1,140 @@
+using System.Text.Json.Nodes;
+using System.Numerics;
+using XaiverRotation.Engine;
+using Xaiver.Dalamud;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using GameAction=Lumina.Excel.Sheets.Action;
+
+unsafe
+{
+    static void Check(bool pass,string reason){if (!pass)throw new Exception(reason);}
+    const long start=100_000;
+    static XaiverUcobGigaflareLease Prepare(uint job,int ordinal=1,bool enable=true,bool consent=true)
+    {
+        var draft=XaiverTimelineDraft.NewPtl();
+        draft.Root["Meta"]!["TerritoryId"]=733;
+        var actions=(JsonArray)draft.Root["Entries"]![0]!["EntryGroup"]!["Actions"]!;
+        var action=new JsonObject();actions.Add(action);
+        XaiverTimelineDraft.ConfigurePartyMitigation(action,ordinal);
+        action["Enabled"]=enable;
+        var plan=draft.Validate();
+        var playback=new XaiverTimelinePlayback();
+        var ctx=new XaiverTimelineContext(9,job,733);
+        playback.Load(plan);
+        Check(playback.Arm(ctx,false,useLiveSkills:consent),"Arm real PTL");
+        long t=0;
+        void Frame(XaiverUcobActor actor)
+        {
+            playback.Observe(ctx,true,start+t);
+            playback.ObserveUcobRaid([actor],false,false);
+            playback.Process(); t+=100;
+        }
+        Frame(new(10,XaiverUcobRaidPreview.Twintania,true,false,0,-1));
+        Frame(new(11,XaiverUcobRaidPreview.Nael,true,false,0,-1));
+        Frame(new(12,XaiverUcobRaidPreview.Bahamut,true,false,0,-1));
+        for(var n=1;n<=ordinal;n++)
+        {
+            long onset=t;
+            int frames=n==ordinal?13:60;
+            for(int f=0;f<frames;f++)Frame(new(12,XaiverUcobRaidPreview.Bahamut,true,false,9942,onset,NativeCastTarget:12,NativeCastLength:6000));
+            if(n<ordinal)Frame(new(12,XaiverUcobRaidPreview.Bahamut,true,false,0,-1));
+        }
+        Plugin.TimelinePlayback=playback;
+        if(!enable || !consent)
+        {
+            Check(playback.GigaflareLease(9,job,start+t-100)==null,"No consent or disabled");
+            return default;
+        }
+        return playback.GigaflareLease(9,job,start+t-100)??throw new Exception("Missing real lease");
+    }
+    static Player Party(uint job)
+    {
+        var player=new Player { ClassJob=new(job) };
+        Plugin.PartyList.Clear();Plugin.ObjectTable.Clear();Plugin.ObjectTable.LocalPlayer=player;
+        Plugin.PartyList.Add(new(){GameObject=player});Plugin.ObjectTable.Add(player);
+        for(uint n=0;n<7;n++)
+        {
+            var ally=new Player {GameObjectId=100+n,Position=new(0,0,n)};
+            Plugin.PartyList.Add(new(){GameObject=ally});Plugin.ObjectTable.Add(ally);
+        }
+        Plugin.ObjectTable.Add(new Enemy());
+        Plugin.DataManager.Rows.Clear();Plugin.BmrReads=0;Plugin.Allowed=true;Plugin.Waiting=false;
+        Plugin.SavedJobOptionConfiguration=new();
+        ActionManager.Cooldown=ActionManager.Unavailable=ActionManager.Morph=ActionManager.Reject=false;
+        UIState.Unlocked=true; ActionManager.SubmissionCalls=0;
+        Plugin.DataManager.Rows.Add(9942,new GameAction{RowId=9942,Name="Gigaflare",EffectRange=80,Range=0,Cast100ms=60,CastType=5,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true});
+        foreach(var a in XaiverTankDefensePolicy.Actions(job,70,XaiverTankDefenseKind.Raidwide).Append(new(7535,7535,22,"Reprisal")))
+            Plugin.DataManager.Rows.Add(a.Row,new GameAction{RowId=a.Row,Name=a.Name,IsPlayerAction=true,CanTargetSelf=true,
+                ClassJobLevel=(int)a.Level,ClassJobCategory=new(XaiverTankDefensePolicy.ExpectedActionCategory(job,a.Row)),
+                IsRoleAction=a.Row==7535,ActionCategory=new(4), CastType=2, EffectRange=a.Row==7535?5:30,UnlockLink=new(1)});
+        return player;
+    }
+
+    foreach(var (job,row) in new (uint,uint)[] {(19,3540),(21,7388),(32,16471),(37,16160)})
+    {
+        var p=Party(job);
+        var lease=Prepare(job);
+        var tick=lease.SampledAt;
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));
+        var receipt=new XaiverTankDefenseReceipt();
+        XaiverTankDefenseWeave.Defense? Find(bool continuation=false,XaiverUcobGigaflareLease? test=null)
+        {
+            return XaiverTankDefenseWeave.Find(manager,p,tick,receipt,continuationPending:continuation,gigaflare:test??lease);
+        }
+        // Both the native selection entry and the production driver require
+        // explicit lease routing; neither may reach a BMR-only substitute.
+        Check(XaiverTankDefenseWeave.Find(manager,p,tick,receipt)==null && Plugin.BmrReads==0,
+            "typed scope no explicit lease");
+        Check(Find()?.Move.Row==row && Plugin.BmrReads==0,"exact four-job row");
+        Check(Find(true)==null,"continuation");
+        ActionManager.Cooldown=true; Check(Find()==null,"cooldown"); ActionManager.Cooldown=false;
+        ActionManager.Unavailable=true; Check(Find()==null,"native unavailable"); ActionManager.Unavailable=false;
+        ActionManager.Morph=true; Check(Find()==null,"wrong morph"); ActionManager.Morph=false;
+        UIState.Unlocked=false; Check(Find()==null,"native unlock"); UIState.Unlocked=true;
+        Plugin.Allowed=false; Check(Find()==null,"skill opt-out"); Plugin.Allowed=true;
+        Plugin.Waiting=true;Check(Find()==null,"client waiting");Plugin.Waiting=false;
+        manager->AnimationLock=.1f;Check(Find()==null,"animation lock");manager->AnimationLock=0;
+        manager->ActionQueued=true;Check(Find()==null,"manager queued");manager->ActionQueued=false;
+        Plugin.SavedJobOptionConfiguration!.Group.Clear();Check(Find()==null,"disabled group");Plugin.SavedJobOptionConfiguration.Group.Add(job);
+        p.Level=1;Check(Find()==null,"level");p.Level=70;
+        var ally=(Player)Plugin.PartyList[7].GameObject!;
+        ally.Position=new(31,0,0);Check(Find()==null,"coverage");ally.Position=Vector3.Zero;
+        ally.IsDead=true;Check(Find()==null,"dead party");ally.IsDead=false;
+        var saved=Plugin.PartyList[7];Plugin.PartyList[7]=Plugin.PartyList[0];Check(Find()==null,"duplicate party");Plugin.PartyList[7]=saved;
+        var caster=Plugin.ObjectTable.OfType<Enemy>().Single();
+        caster.CastActionType=0;Check(Find()==null,"wrong action type");caster.CastActionType=1;
+        caster.CastTargetObjectId=99;Check(Find()==null,"wrong cast target");caster.CastTargetObjectId=12;
+        caster.CurrentCastTime=.7f;Check(Find()==null,"wrong cast instance timing");caster.CurrentCastTime=1.2f;
+        Plugin.ObjectTable.Add(new Enemy{GameObjectId=13});Check(Find()==null,"duplicate boss");Plugin.ObjectTable.RemoveAt(Plugin.ObjectTable.Count-1);
+        Check(Find(test:lease with {SampledAt=lease.SampledAt-500})==null,"stale or forged lease");
+        caster.StatusList.Add(new(1193,10));Check(Find()==null,"already covered caster");caster.StatusList.Clear();
+        if(job==21){p.StatusList.Add(new(87,10));Check(Find()==null,"do not consume WAR buff");p.StatusList.Clear();}
+        Plugin.SavedJobOptionConfiguration.Reprisal.Add(job);
+        Check(Find()?.Move.Row==7535,"exact true caster Reprisal");
+        caster.Position=new(0,0,6);Check(Find()?.Move.Row==row,"Reprisal range, group still legal");caster.Position=new(0,0,4);
+        Plugin.SavedJobOptionConfiguration.Reprisal.Clear();
+        var selected=Find()??throw new Exception("selected candidate");
+        ActionManager.Reject=true;
+        if(manager->UseAction(ActionType.Action,selected.Move.Row,selected.Move.Target))
+            XaiverTankDefenseWeave.CompleteTypedAcceptance(lease,tick,receipt,selected.Event);
+        Check(Find()!=null && Plugin.TimelinePlayback.GigaflareLease(9,job,tick)!=null,"failed native submission remains same lease");
+        ActionManager.Reject=false;
+        if(manager->UseAction(ActionType.Action,selected.Move.Row,selected.Move.Target))
+            XaiverTankDefenseWeave.CompleteTypedAcceptance(lease,tick,receipt,selected.Event);
+        Check(Find()==null && Plugin.TimelinePlayback.GigaflareLease(9,job,tick)==null &&
+            !receipt.Allows(selected.Event!.Value) && Plugin.BmrReads==0 && ActionManager.SubmissionCalls==2,
+            "accepted native submit retires precise receipt and lease");
+        Check(receipt.SuppressUnboundBmrAfterTypedGigaflare(lease.EndsAt+150) &&
+            !receipt.SuppressUnboundBmrAfterTypedGigaflare(lease.EndsAt+151),"no stale BMR quarantine beyond exact end");
+        Plugin.TimelinePlayback.Stop();
+        Check(XaiverTankDefenseWeave.Find(manager,p,tick,receipt)==null && Plugin.BmrReads==0,
+            "manual timeline stop does not turn exact accepted native event into BMR-only fallback");
+        caster.IsCasting=false;
+        Check(XaiverTankDefenseWeave.Find(manager,p,lease.EndsAt+151,receipt)?.Move.Row==row && Plugin.BmrReads==1,
+            "after exact end quarantine ordinary independent forecast remains available");
+        Prepare(job,2);Prepare(job,enable:false);Prepare(job,consent:false);
+        System.Runtime.InteropServices.NativeMemory.Free(manager);
+    }
+    Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
+}

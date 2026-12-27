@@ -231,27 +231,45 @@ internal sealed class TankAutoRotation : IRotation
                 status.SourceId == actor.EntityId && status.RemainingTime > 0 && status.StatusId is
                     GunbreakerReadyToRipStatus or GunbreakerReadyToTearStatus or GunbreakerReadyToGougeStatus or
                     GunbreakerReadyToBlastStatus or GunbreakerReadyToRazeStatus));
+        // Only a current native event lease can pass the ordinary timeline
+        // exclusion. A failed typed selection never falls through to ordinary
+        // mitigation or BMR prediction.
+        var timelineOwnsDefense = Plugin.TimelinePlayback.IsArmed ||
+            Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active;
+        var gigaflare = timelineOwnsDefense && !Plugin.TimelineExecutor.Active
+            ? Plugin.TimelinePlayback.GigaflareLease(actor.GameObjectId,jobRow,now) : null;
         if (now >= nextDefenseAttempt && XaiverTankDefensePolicy.Legal(
                 (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true ||
                  Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(jobRow) == true ||
                  Plugin.SavedJobOptionConfiguration?.AutoReprisalFor(jobRow) == true),
                 Plugin.Condition[ConditionFlag.InCombat], Plugin.IsTraining || Plugin.IsTeachingProbe,
-                Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active,
+                timelineOwnsDefense && gigaflare is null,
                 XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly, target is not null,
                     mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)), false) &&
-            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null, continuationPending: continuationPending) is { } defense)
+            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null, continuationPending: continuationPending, gigaflare: gigaflare) is { } defense)
         {
-            if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true))
+            // Complete the lease immediately when native submission succeeds.
+            // Do not mark a failed send, and never hand ownership to BMR.
+            if (gigaflare is { } pending &&
+                (Plugin.TimelinePlayback.GigaflareLease(actor.GameObjectId,jobRow,now) != pending ||
+                 XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null,
+                     continuationPending: continuationPending, gigaflare: pending) != defense))
+                return;
+            if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true,
+                onAccepted: gigaflare is { } acceptedLease
+                    ? () => XaiverTankDefenseWeave.CompleteTypedAcceptance(acceptedLease,now,defenseReceipt,defense.Event)
+                    : null))
             {
             // Await the native buff/debuff, never stack a second mitigation during the same short cast.
             if (defense.Event is { } accepted)
             {
-                defenseReceipt.Accepted(accepted);
+                if (gigaflare is null) defenseReceipt.Accepted(accepted);
                 XaiverMitigationObservation.Tank(actor,accepted,now,XaiverMitigationJournal.Decision.Accepted,
                     "原生技能提交成功，不代表傷害已命中。",defense.Move.Row);
                 // A raw cast and BMR may describe the same raidwide. Avoid
                 // accepting a second mitigation from overlapping sources.
-                if (accepted.Recipient == 0 && Plugin.TankDefenseRaidwideIn(actor.Position) is >= .6f and <= 5)
+                if (gigaflare is null && accepted.Recipient == 0 &&
+                    !defenseReceipt.SuppressUnboundBmrAfterTypedGigaflare(now) && Plugin.TankDefenseRaidwideIn(actor.Position) is >= .6f and <= 5)
                     defenseReceipt.Accepted(new(0,0,0,0,true));
             }
             nextDefenseAttempt = now + 5000;

@@ -71,7 +71,7 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         self.assertIn('Reset(XaiverUltimateTimelines.CreateFullDraft(encounter))', library)
         self.assertIn('anchor["IsPhaseAnchor"] = true', source)
         self.assertIn('BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty))', editor)
-        self.assertIn('!ReferenceOnly && (CueCount > 0 || ExecutesOpener)', (engine / 'XaiverTimelinePlan.cs').read_text())
+        self.assertIn('!ReferenceOnly && (CueCount > 0 || ExecutesOpener || HasNativeUcobEventIntents)', (engine / 'XaiverTimelinePlan.cs').read_text())
 
 
     def test_ultimate_action_group_can_pick_actual_pve_skill(self):

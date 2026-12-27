@@ -6,7 +6,7 @@ ROOT = Path(__file__).parents[2] / "src/DalamudPlugin"
 class TankDefenseWiring(unittest.TestCase):
     def test_native_entry_uses_existing_weave_and_timeline_gate(self):
         tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
-        gate = tank.split("now >= nextDefenseAttempt",1)[1].split("if (medicineEffect is",1)[0]
+        gate = tank.split("var timelineOwnsDefense",1)[1].split("if (medicineEffect is",1)[0]
         for required in ("AutoTankDefenseJobs", "Plugin.IsTraining", "Plugin.IsTeachingProbe",
                          "TimelinePlayback.IsArmed", "TimelinePlayback.IsAutoFollowEnabled",
                          "TimelineExecutor.Active", "DefenseWindow(weave, gcd, mitigationOnly, target is not null,",
@@ -16,6 +16,24 @@ class TankDefenseWiring(unittest.TestCase):
             self.assertIn(required, gate)
         self.assertIn("public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();",
                       (ROOT / "Configuration.cs").read_text())
+
+    def test_typed_raidwide_only_with_current_lease_never_falls_back_to_bmr(self):
+        tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
+        weave = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
+        gate = tank.split("var timelineOwnsDefense",1)[1].split("if (mitigationOnly) return;",1)[0]
+        self.assertIn("timelineOwnsDefense && gigaflare is null", gate)
+        self.assertIn("GigaflareLease(actor.GameObjectId,jobRow,now) != pending", gate)
+        self.assertIn("onAccepted: gigaflare is", gate)
+        self.assertIn("CompleteTypedAcceptance(acceptedLease,now,defenseReceipt,defense.Event)", gate)
+        self.assertIn("gigaflare is null && accepted.Recipient == 0", gate)
+        typed = weave.split("if (gigaflare is { } lease)",1)[1].split("var busterLeadSeconds",1)[0]
+        for required in ("GigaflareLease(actor.GameObjectId,job,now) != lease", "continuationPending",
+                         "sameBoss.Length != 1", "caster.CastActionId != 9942", "memberIds.Contains(actor.GameObjectId)",
+                         "lease.SampledAt", "lease.StartedAt", "lease.EndsAt", "party.All",
+                         "receipt.Allows(eventKey)", "Ready(action, true)"):
+            self.assertIn(required,typed)
+        self.assertNotIn("TankDefenseRaidwideIn",typed)
+        self.assertNotIn("ConfirmedLocalTankbusterIn",typed)
 
     def test_targetless_tanks_use_only_bmr_defenses_and_keep_native_gates(self):
         driver = (ROOT / "PvE/CombatAutoRotation.cs").read_text()

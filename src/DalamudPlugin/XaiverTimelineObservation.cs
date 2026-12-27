@@ -58,10 +58,10 @@ internal static class XaiverTimelineObservation
         }
         if (now < nextPoll) return;
         nextPoll = now + 80;
-        if (plan.IsUcobRaidPreview)
+        if (plan.IsUcobRaidPreview || plan.HasNativeUcobEventIntents)
         {
             ObserveUcobRaid(playback, ucobCutscene);
-            return;
+            if (plan.IsUcobRaidPreview || !playback.InProgress) return;
         }
         if (plan.IsUwuRaidPreview)
         {
@@ -125,7 +125,9 @@ internal static class XaiverTimelineObservation
             if ((flags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
                 continue;
             var castTime = npc.IsCasting ? npc.CurrentCastTime : -1;
-            var observable = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            var observable = npc.IsCasting && float.IsFinite(castTime) && castTime is >= 0 and <= 60 &&
+                (playback.Plan?.HasNativeUcobEventIntents != true ||
+                 npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action);
             ucobActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable, npc.IsDead,
                 observable ? npc.CastActionId : 0, observable ? playback.Elapsed - (long)(castTime * 1000) : -1,
                 NativeCastTarget: observable && npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action

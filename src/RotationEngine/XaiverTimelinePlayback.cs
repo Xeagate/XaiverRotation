@@ -29,6 +29,12 @@ public sealed class XaiverTimelinePlayback
     private long now;
     private readonly XaiverUcobRaidPreview ucobRaid = new();
     private readonly XaiverUcobMitigationOccurrences drkOccurrences = new();
+    private readonly XaiverUcobGigaflareReference gigaflareReference = new();
+    private int lastGigaflareReference;
+    private ulong gigaflarePull;
+    private XaiverUcobGigaflareLease? gigaflareCurrent;
+    private readonly HashSet<int> gigaflareAccepted = [];
+
     private bool drkNativeCombat;
     private XaiverRaidMitigationTicket? drkSoloReadyTicket;
     private long drkSoloReadyAt = -1;
@@ -202,6 +208,10 @@ public sealed class XaiverTimelinePlayback
         deathWindows.Clear();
         ucobRaid.Reset();
         drkOccurrences.Reset();
+        gigaflareReference.Reset();
+        lastGigaflareReference = 0;
+        gigaflareCurrent = null;
+        gigaflareAccepted.Clear();
         drkNativeCombat = false;
         drkSoloReadyTicket = null; drkSoloReadyAt = -1;
         uwuRaid.Reset();
@@ -283,6 +293,8 @@ public sealed class XaiverTimelinePlayback
                 deathWindows[^1] = (deathWindows[^1].Start, tick);
         }
         playerDead = isPlayerDead;
+        if (Plan?.HasNativeUcobEventIntents == true && (!inCombat || ucobCutscene || playerDead) && started >= 0)
+        { gigaflareReference.Invalidate(); gigaflareCurrent = null; }
         if (playerDead)
         {
             ClearPendingSkills("角色倒下，清除未送出的技能。");
@@ -291,7 +303,7 @@ public sealed class XaiverTimelinePlayback
             if (started < 0) return;
             Status = "角色倒下：暫停個人提示，保留本場時間。";
         }
-        if (Plan?.IsUcobRaidPreview == true && inCombat) ucobLastCombat = tick;
+        if (Plan is { } nativePlan && (nativePlan.IsUcobRaidPreview || nativePlan.HasNativeUcobEventIntents) && inCombat) ucobLastCombat = tick;
         drkNativeCombat = inCombat && !ucobCutscene;
         if (HasObservedBossBindings)
         {
@@ -325,6 +337,7 @@ public sealed class XaiverTimelinePlayback
         {
             started = tick;
             if (HasObservedBossBindings) bindingPull++;
+            if (Plan?.HasNativeUcobEventIntents == true) gigaflarePull++;
             Status = "播放中：按時間和實際讀條觸發。";
         }
         if (!playerDead) Status = "播放中：按時間和實際讀條觸發。";
@@ -572,7 +585,7 @@ public sealed class XaiverTimelinePlayback
 
     public void ObserveUcobRaid(IReadOnlyList<XaiverUcobActor> actors, bool downForCount, bool cutscene)
     {
-        if (!InProgress || Plan?.IsUcobRaidPreview != true) return;
+        if (!InProgress || Plan is not { } activePlan || (!activePlan.IsUcobRaidPreview && !activePlan.HasNativeUcobEventIntents)) return;
         if (cutscene) recent.Clear();
         // Read the transition even if it suppresses this player's hints.
         if (ucobLastCombat < 0 || now - ucobLastCombat > 90_000)
@@ -585,6 +598,33 @@ public sealed class XaiverTimelinePlayback
         var phaseBefore = ucobRaid.Phase;
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
         ObserveDrkMitigation(observations, cutscene);
+        gigaflareCurrent = null;
+        // Only a plan without any other execution owner may obtain this lease.
+        if (!Plan.IsUcobDrkStMitigation && !Plan.IsUcobPldStMitigation && Plan.RaidBindings.Count == 0 &&
+            gigaflareReference.Observe(ucobRaid, Elapsed, observations, drkNativeCombat,
+                cutscene || playerDead) is { } evidence)
+        {
+            bool configured = Plan.GigaflareIntents.Any(x => x.Ordinal == evidence.Ordinal);
+            if (configured && allowLiveSkills && XaiverUcobGigaflareReference.Actions(armed.Job,70).Count != 0 && !gigaflareAccepted.Contains(evidence.Ordinal))
+                gigaflareCurrent = new(evidence.Boss,evidence.BossOid,evidence.Ordinal,
+                    started + evidence.StartedAt, started + evidence.EndsAt, now, armed.Actor,armed.Job,gigaflarePull);
+            if (evidence.Ordinal > lastGigaflareReference)
+            {
+                lastGigaflareReference = evidence.Ordinal;
+                var key = $"gigaflare-reference:{evidence.Ordinal}";
+                var choices = XaiverUcobGigaflareReference.Actions(armed.Job, 70);
+                var label = $"P3 十億火光（9942）第 {evidence.Ordinal} 次｜職業團減參考";
+                var message = choices.Count == 0 ? "70 級無現有團減候選；只提示。" :
+                    "70 級團減資料：" + string.Join("／", choices.Select(a => $"{a.Name}({a.Row})")) +
+                    (configured && allowLiveSkills ? "；依原技能條件核對，未送出。" : "；只提示，不自動送出。");
+                Journal.Record(new(key,label,evidence.StartedAt,Elapsed,XaiverTimelineJournalState.Synced,message,evidence.Action));
+                if (recent.Count == 32) recent.Dequeue();
+                recent.Enqueue(new(key,label + "｜" + message,Elapsed,0,null));
+            }
+        }
+        // The PTL retains its own existing hint/anchor evaluator. Native event
+        // intents never derive from its nominal offset or enqueue an action ID.
+        if (Plan.HasNativeUcobEventIntents) return;
         if (IsUcobPldStAutoMitigation && Plan.UcobPldStMitigationVersion == 4 && ucobRaid.Phase is >= 1 and <= 4)
         {
             var phase = (uint)ucobRaid.Phase;
@@ -702,6 +742,28 @@ public sealed class XaiverTimelinePlayback
             Plan.IsUcobDrkStMitigation
             ? $"黑騎 ST P{ucobRaid.Phase}｜{(drkOccurrences.Verified ? "原生讀條輪次已確認" : "輪次未確認，暫停安排")}｜{(allowLiveSkills ? "允許技能" : "只提示")}"
             : $"絕巴哈實戰觀察 P{ucobRaid.Phase}｜僅觀察已接線的讀條與可選取；完整清單供參考。";
+    }
+
+    public XaiverUcobGigaflareLease? GigaflareLease(ulong actor, uint job, long tick)
+    {
+        if (Plan?.HasNativeUcobEventIntents != true || !allowLiveSkills || !InProgress || playerDead ||
+            !drkNativeCombat || armed.Actor != actor || armed.Job != job || armed.Territory != 733 ||
+            ucobRaid.Phase != 3 || gigaflareCurrent is not { } lease || lease.Pull != gigaflarePull ||
+            lease.Actor != actor || lease.Job != job || gigaflareAccepted.Contains(lease.Ordinal) ||
+            tick < lease.SampledAt || tick - lease.SampledAt > 250 ||
+            lease.EndsAt - tick is < 600 or > 5000 ||
+            !Plan.GigaflareIntents.Any(i=>i.Ordinal==lease.Ordinal))
+            return null;
+        return lease;
+    }
+
+    public bool CompleteGigaflareLease(XaiverUcobGigaflareLease lease, long tick)
+    {
+        if (GigaflareLease(lease.Actor,lease.Job,tick)!=lease || !gigaflareAccepted.Add(lease.Ordinal)) return false;
+        gigaflareCurrent = null;
+        Journal.Record(new($"gigaflare-accepted:{lease.Ordinal}", $"P3 十億火光第 {lease.Ordinal} 次",
+            lease.StartedAt-started,Elapsed,XaiverTimelineJournalState.Accepted,"原生團減全部門檻核對後接受提交；不等於已命中。",9942));
+        return true;
     }
 
     public void ObserveUwuRaid(IReadOnlyList<XaiverUwuActor> actors)
@@ -1007,6 +1069,7 @@ public sealed class XaiverTimelinePlayback
     public void CancelLiveSkills(string reason)
     {
         allowLiveSkills = false;
+        gigaflareCurrent = null;
         ClearPendingSkills(reason);
     }
 

@@ -89,6 +89,11 @@ public sealed class XaiverPartyMitigationReceipt
     public bool Allows(XaiverPartyMitigationEvent e) => (!e.BmrOnly || !bmrPending) &&
         !accepted.Any(x => (x.BmrOnly || e.BmrOnly || (x.Caster == e.Caster && x.Action == e.Action)) &&
             Math.Abs(x.Impact - e.Impact) <= 1500);
+    // The scoped native event already has an immutable lease. Never let a
+    // nearby BMR-only ETA impersonate its actor/cast or consume its receipt.
+    public bool AllowsNative(XaiverPartyMitigationEvent e) => !e.BmrOnly && e.Caster != 0 && e.Action != 0 &&
+        !accepted.Any(x => !x.BmrOnly && x.Caster == e.Caster && x.Action == e.Action &&
+            Math.Abs(x.Impact - e.Impact) <= 1500);
     public void Accepted(XaiverPartyMitigationEvent e, bool sameBmr)
     {
         if (e.BmrOnly || sameBmr) bmrPending = true;
