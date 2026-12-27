@@ -4,6 +4,40 @@ using System.Text.Json.Nodes;
 using XaiverRotation.Engine;
 using static Xaiver.Dalamud.XaiverTimelineEditorData;
 
+// The actual linked plugin Configuration is deserialized in both property orders.
+{
+    var legacyOn = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>("""{"HudCombatOnly":true}""")!;
+    var legacyOff = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>("""{"HudCombatOnly":false}""")!;
+    var fresh = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>("{}")!;
+    if (legacyOn.HudVisibility != XaiverOverlayVisibilityMode.CombatOnly ||
+        legacyOff.HudVisibility != XaiverOverlayVisibilityMode.Always ||
+        fresh.HudVisibility != XaiverOverlayVisibilityMode.Always)
+        throw new Exception("Legacy HUD visibility must preserve previous behavior.");
+    foreach (var json in new[]{
+        """{"HudCombatOnly":true,"HudVisibility":2}""",
+        """{"HudVisibility":2,"HudCombatOnly":true}"""})
+    {
+        var c = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>(json)!;
+        if (c.HudVisibility != XaiverOverlayVisibilityMode.DutyOnly)
+            throw new Exception("Explicit mode must win independent of JSON order.");
+    }
+    var migrated = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>(JsonSerializer.Serialize(legacyOn))!;
+    if (migrated.HudVisibility != XaiverOverlayVisibilityMode.CombatOnly)
+        throw new Exception("Legacy HUD mode must survive saving/reopening.");
+    var settings = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>(
+        """{"ControlVisibility":1,"FloatingVisibility":2,"JobCombatVisibility":3,"HudVisibility":0,"HudCombatOnly":true,"FloatingControlVisible":false,"JobCombatOptionsVisible":true,"FloatingControlLocked":true,"FloatingControlCollapsed":true,"ControlLocked":true,"HudLocked":true,"HudClickThrough":true,"FloatingExpandedWidth":350}""")!;
+    var restored = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>(JsonSerializer.Serialize(settings))!;
+    if (restored.ControlVisibility != XaiverOverlayVisibilityMode.CombatOnly ||
+        restored.FloatingVisibility != XaiverOverlayVisibilityMode.DutyOnly ||
+        restored.JobCombatVisibility != XaiverOverlayVisibilityMode.CombatOrDuty ||
+        restored.HudVisibility != XaiverOverlayVisibilityMode.Always ||
+        restored.FloatingControlVisible || !restored.JobCombatOptionsVisible || !restored.FloatingControlLocked ||
+        !restored.FloatingControlCollapsed || !restored.ControlLocked || !restored.HudLocked ||
+        !restored.HudClickThrough || restored.FloatingExpandedWidth != 350)
+        throw new Exception("Independent modes must save and restore existing manual controls and layout.");
+    Console.WriteLine("PASS: actual plugin config legacy and explicit overlay mode JSON migration, independent settings and manual state round-trip.");
+}
+
 if (OperatingSystem.IsWindows())
 {
     var target = $"XaiverRotation/FFLogs/Test/{Guid.NewGuid():N}";

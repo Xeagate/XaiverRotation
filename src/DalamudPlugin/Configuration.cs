@@ -362,7 +362,18 @@ public sealed class Configuration : IPluginConfiguration
     public bool RetryOpenerAfterWipe { get; set; } = true;
     public int AutoTargetRefreshMilliseconds { get; set; } = XaiverSystemOptions.DefaultTargetRefresh;
     public bool ShowStatusOnServerBar { get; set; }
+    // Legacy bool remains readable for old configurations. An explicit new mode wins
+    // regardless of JSON property order; the effective mode is persisted on the next save.
     public bool HudCombatOnly { get; set; }
+    private XaiverOverlayVisibilityMode? hudVisibility;
+    public XaiverOverlayVisibilityMode HudVisibility
+    {
+        get => XaiverOverlayVisibility.ResolveHud(hudVisibility, HudCombatOnly);
+        set => hudVisibility = XaiverOverlayVisibility.Normalize(value);
+    }
+    public XaiverOverlayVisibilityMode ControlVisibility { get; set; }
+    public XaiverOverlayVisibilityMode FloatingVisibility { get; set; }
+    public XaiverOverlayVisibilityMode JobCombatVisibility { get; set; }
     public bool HudLocked { get; set; }
     public bool HudClickThrough { get; set; }
     public bool ControlLocked { get; set; }

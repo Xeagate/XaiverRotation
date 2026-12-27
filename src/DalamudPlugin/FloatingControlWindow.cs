@@ -67,6 +67,8 @@ internal sealed class FloatingControlWindow : Window
         preparedCollapsed = collapsed;
     }
 
+    public override bool DrawConditions() => XaiverOverlayVisibilityCondition.Allows(configuration.FloatingVisibility, IsOpen);
+
     public override void Draw()
     {
         if (preparedLayout is not { } layout) return;

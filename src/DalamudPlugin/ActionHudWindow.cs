@@ -1,6 +1,5 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Windowing;
 
 namespace Xaiver.Dalamud;
@@ -40,9 +39,8 @@ internal sealed class ActionHudWindow : Window
     }
 
     public override bool DrawConditions() =>
-        System.Environment.TickCount64 < previewUntil ||
-        !configuration.HudCombatOnly ||
-        (Plugin.ClientState.IsLoggedIn && Plugin.Condition[ConditionFlag.InCombat]);
+        XaiverOverlayVisibilityCondition.Allows(configuration.HudVisibility, IsOpen,
+            preview: System.Environment.TickCount64 < previewUntil);
 
     public override void Draw()
     {

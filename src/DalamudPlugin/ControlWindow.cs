@@ -31,6 +31,8 @@ internal sealed class ControlWindow : Window
         Flags |= ImGuiWindowFlags.NoBackground;
     }
 
+    public override bool DrawConditions() => XaiverOverlayVisibilityCondition.Allows(configuration.ControlVisibility, IsOpen);
+
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)

@@ -24,7 +24,7 @@ class SystemOptionsWiringTests(unittest.TestCase):
         self.assertIn("ImGuiWindowFlags.NoInputs, Configuration.HudClickThrough", plugin)
         self.assertIn("Configuration.ControlLocked", plugin)
         self.assertIn("Configuration.HudLocked", plugin)
-        self.assertIn("!configuration.HudCombatOnly", self.read("ActionHudWindow.cs"))
+        self.assertIn("XaiverOverlayVisibilityCondition.Allows(configuration.HudVisibility,", self.read("ActionHudWindow.cs"))
         self.assertIn("Plugin.GcdBarHeight", self.read("ControlWidgets.cs"))
         self.assertIn("nextAutoSelection = now + Plugin.AutoTargetRefresh", self.read("PvE/CombatAutoRotation.cs"))
         self.assertIn("systemStatus.Dispose()", plugin)

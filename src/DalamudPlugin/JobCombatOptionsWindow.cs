@@ -77,6 +77,8 @@ internal sealed class JobCombatOptionsWindow : Window
         pushedFont = null;
     }
 
+    public override bool DrawConditions() => XaiverOverlayVisibilityCondition.Allows(configuration.JobCombatVisibility, IsOpen);
+
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)

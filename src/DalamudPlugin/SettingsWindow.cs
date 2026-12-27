@@ -637,6 +637,33 @@ internal sealed class SettingsWindow
         }
     }
 
+    private void DrawOverlayVisibility(string label, XaiverOverlayVisibilityMode mode,
+        Action<XaiverOverlayVisibilityMode> set)
+    {
+        mode = XaiverOverlayVisibility.Normalize(mode);
+        string Label(XaiverOverlayVisibilityMode value) => value switch
+        {
+            XaiverOverlayVisibilityMode.CombatOnly => "僅戰鬥中顯示",
+            XaiverOverlayVisibilityMode.DutyOnly => "僅副本內顯示",
+            XaiverOverlayVisibilityMode.CombatOrDuty => "戰鬥中或副本內顯示",
+            _ => "始終顯示",
+        };
+        if (!ImGui.BeginCombo(label, Label(mode))) return;
+        try
+        {
+            foreach (var value in Enum.GetValues<XaiverOverlayVisibilityMode>())
+            {
+                if (ImGui.Selectable(Label(value), value == mode) && value != mode)
+                {
+                    set(value);
+                    configuration.Save();
+                }
+                if (value == mode) ImGui.SetItemDefaultFocus();
+            }
+        }
+        finally { ImGui.EndCombo(); }
+    }
+
     private void DrawQuickPanelSettings()
     {
         ImGui.TextUnformatted("視窗開關");
@@ -654,9 +681,16 @@ internal sealed class SettingsWindow
         if (ImGui.Button("定位／預覽技能 HUD")) LocateHud?.Invoke();
         ImGui.TextDisabled("顯示公共冷卻、下一招與近期技能；無候選時仍顯示等待狀態。定位預覽不啟動循環。");
         ImGui.Separator();
+        ImGui.TextUnformatted("浮層顯示條件");
+        ImGui.TextWrapped("各視窗獨立設定，全職業共用。自動隱藏只影響畫面，不會關閉視窗、停止循環或重設時間軸；手動關閉的行為不變。");
+        DrawOverlayVisibility("小型控制##ControlVisibility", configuration.ControlVisibility, v => configuration.ControlVisibility = v);
+        DrawOverlayVisibility("懸浮窗##FloatingVisibility", configuration.FloatingVisibility, v => configuration.FloatingVisibility = v);
+        DrawOverlayVisibility("戰技懸浮窗##JobCombatVisibility", configuration.JobCombatVisibility, v => configuration.JobCombatVisibility = v);
+        DrawOverlayVisibility("技能 HUD##HudVisibility", configuration.HudVisibility, v => configuration.HudVisibility = v);
+        ImGui.TextDisabled("僅副本內：包含副本準備及團滅後，技能 HUD 定位預覽可暫時顯示。");
+        ImGui.Separator();
         ImGui.TextUnformatted("視窗與技能提示");
         Toggle("技能 HUD 顯示下一招與預計目標", configuration.HudShowNextAction, v => configuration.HudShowNextAction = v);
-        Toggle("技能 HUD 僅在戰鬥中顯示", configuration.HudCombatOnly, v => configuration.HudCombatOnly = v);
         Toggle("鎖定技能 HUD 位置與尺寸", configuration.HudLocked, v => configuration.HudLocked = v);
         Toggle("技能 HUD 滑鼠穿透", configuration.HudClickThrough, v => configuration.HudClickThrough = v);
         Toggle("鎖定小型控制位置與尺寸", configuration.ControlLocked, v => configuration.ControlLocked = v);
