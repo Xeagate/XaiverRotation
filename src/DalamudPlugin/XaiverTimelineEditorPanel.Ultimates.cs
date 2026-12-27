@@ -47,7 +47,17 @@ internal sealed partial class XaiverTimelineEditorPanel
                 status = selected is not null ? "正在編輯完整時間軸。可切換 Phase，修改會留在這份草稿。" :
                     "已回到目前草稿；所選 Phase 錨點已改動，請在左側清單確認。";
             });
-        ImGui.TextDisabled("完整時間軸供參考與編輯，不以實戰時鐘播放。");
+        ImGui.SameLine();
+        if(ImGui.Button("開啟內建原時間軸"))
+            Attempt(()=>
+            {
+                if(dirty&&draft.ToJson()!=openedDraftSnapshot){status="目前有未儲存的修改。請先另存新檔；不覆蓋現有檔案。";return;}
+                Reset(XaiverUltimateTimelines.CreateFullDraft(encounter));
+                if(XaiverUltimateTimelines.EditablePhaseAnchorIndex(draft,encounter,ultimatePhase) is { } index)anchorIndex=index;
+                focusedBossCue=null;resetRegionScroll=true;selectedTab=EditorTab;
+                status="已開啟本版內建原時間軸；已核對團減列預設關閉，原使用者檔未改。";
+            });
+        ImGui.TextDisabled("原參考秒數不作實戰觸發；已核對的依職業團減可在原事件行單獨開啟。");
     }
     private void DrawUltimateBossTrack(JsonObject phase)
     {
@@ -113,7 +123,9 @@ internal sealed partial class XaiverTimelineEditorPanel
                     };
                     var prefix = row.Enabled ? "" : "（停用）";
                     var tags = BossTagLabel(row.Tags);
-                    if (ImGui.Selectable($"{prefix}{tags}[{kind}] {row.Name}###BossTrackRow{row.EntryIndex}", ReferenceEquals(focusedBossCue, At(entries, row.EntryIndex))))
+                    var typed=(At(entries,row.EntryIndex)?["EntryGroup"]?["Actions"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob");
+                    var typedLabel=typed is null?"":XaiverTimelineDraft.Flag(typed,"Enabled")?"【依職團減：開】":"【依職團減：關】";
+                    if (ImGui.Selectable($"{prefix}{tags}{typedLabel}[{kind}] {row.Name}###BossTrackRow{row.EntryIndex}", ReferenceEquals(focusedBossCue, At(entries, row.EntryIndex))))
                     {
                         entryIndex = row.EntryIndex;
                         focusedBossCue = At(entries, row.EntryIndex);

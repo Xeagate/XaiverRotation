@@ -3,12 +3,12 @@ using XaiverRotation.Engine;
 internal static class XaiverTopTypedReplay
 {
     public static (XaiverTimelinePlayback Playback,XaiverTimelineContext Context,long Tick,XaiverUcobGigaflareLease? Lease)
-        Build(ulong actor,uint job,ulong boss,int delay=10,bool consent=true,string scenario="",bool enabled=true)
+        Build(ulong actor,uint job,ulong boss,int delay=10,bool consent=true,string scenario="",bool enabled=true,XaiverTimelinePlan? providedPlan=null)
     {
         var draft=XaiverTimelineDraft.NewPtl();draft.Root["Meta"]!["TerritoryId"]=1122;
         var row=new JsonObject();XaiverTimelineDraft.ConfigurePartyMitigation(row,1,1122);row["Enabled"]=enabled;
         ((JsonArray)draft.Root["Entries"]![0]!["EntryGroup"]!["Actions"]!).Add(row);
-        var ctx=new XaiverTimelineContext(actor,job,1122);var pb=new XaiverTimelinePlayback();pb.Load(draft.Validate());
+        var ctx=new XaiverTimelineContext(actor,job,1122);var pb=new XaiverTimelinePlayback();pb.Load(providedPlan??draft.Validate());
         if(!pb.Arm(ctx,false,useLiveSkills:consent))throw new Exception("TOP arm");
         long t=0;const long epoch=100000;const uint O=XaiverTopRaidPreview.OmegaP3;
         XaiverTopActor A(bool targetable=true,uint aid=0,long onset=-1,long length=0,ulong? target=null,ulong? id=null,uint oid=O,bool dead=false,uint hp=100)

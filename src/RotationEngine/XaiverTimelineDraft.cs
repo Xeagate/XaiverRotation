@@ -17,6 +17,17 @@ public sealed class XaiverTimelineDraft
     public JsonObject Root { get; }
     public bool IsFullUltimateReference => Text(Root["xaiverUltimateSource"] as JsonObject, "kind") ==
         XaiverUltimateTimelines.FullReferenceKind;
+    /// <summary>Only a built-in source with an explicitly enabled typed row can
+    /// request the existing Apply button without a separate import/save roundtrip.
+    /// The actual parser validates all source provenance before any application.</summary>
+    public bool HasEnabledBuiltInPartyMitigation => IsFullUltimateReference &&
+        Root["Meta"] is JsonObject meta && uint.TryParse(Text(meta,"TerritoryId"),out var territory) &&
+        XaiverUltimateTimelines.BuiltInPartyCueLines(territory).Count!=0 &&
+        Root["Entries"] is JsonArray entries && entries.OfType<JsonObject>().Any(entry=>
+            entry["EntryGroup"] is JsonObject group && group["Actions"] is JsonArray actions &&
+            actions.OfType<JsonObject>().Any(action=>Text(action,"Type").Equals("partyMitigationByJob",StringComparison.OrdinalIgnoreCase)&&Flag(action,"Enabled")));
+    public bool CanApplyWithoutSave(bool hasFileOrigin,bool dirty) =>
+        !IsFullUltimateReference || HasEnabledBuiltInPartyMitigation || hasFileOrigin&&!dirty;
     public int EntryLimit => IsFullUltimateReference ? 440 :
         Text(Root["xaiverFfLogsSource"] as JsonObject, "kind") == XaiverFfLogsTimelineImport.DraftSourceKind
             ? Math.Max(300, (Root["Entries"] as JsonArray)?.Count + 1 ?? 300) : 300;

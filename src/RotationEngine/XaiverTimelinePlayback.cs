@@ -377,7 +377,7 @@ public sealed class XaiverTimelinePlayback
 
     public void Process()
     {
-        if (!InProgress || Plan is null || Plan.IsObservedRaidPreview) return;
+        if (!InProgress || Plan is null || Plan.IsObservedRaidPreview || Plan.IsBuiltInPartyMitigation) return;
         var phase = -1;
         var cues = Plan.Evaluate(Elapsed, casts, Journal.Record, resolvedAnchors, index => phase = index);
         if (phase >= 0)

@@ -3,7 +3,7 @@ using XaiverRotation.Engine;
 internal static class XaiverUwuTypedReplay
 {
     public static (XaiverTimelinePlayback Playback,XaiverTimelineContext Context,long Tick,XaiverUcobGigaflareLease? Lease)
-        Build(ulong actor,uint job,ulong boss,int round=1,bool consent=true,string scenario="",int downtime=10)
+        Build(ulong actor,uint job,ulong boss,int round=1,bool consent=true,string scenario="",int downtime=10,XaiverTimelinePlan? providedPlan=null)
     {
         var draft=XaiverTimelineDraft.NewPtl();draft.Root["Meta"]!["TerritoryId"]=777;
         var group=(JsonArray)draft.Root["Entries"]![0]!["EntryGroup"]!["Actions"]!;
@@ -12,7 +12,7 @@ internal static class XaiverUwuTypedReplay
             var action=new JsonObject();XaiverTimelineDraft.ConfigurePartyMitigation(action,n,777);
             action["Enabled"]=true;group.Add(action);
         }
-        var pb=new XaiverTimelinePlayback();pb.Load(draft.Validate());var ctx=new XaiverTimelineContext(actor,job,777);
+        var pb=new XaiverTimelinePlayback();pb.Load(providedPlan??draft.Validate());var ctx=new XaiverTimelineContext(actor,job,777);
         if(!pb.Arm(ctx,false,useLiveSkills:consent))throw new Exception("UWU manual arm");
         long t=0;const long epoch=100000;
         const uint G=XaiverUwuRaidPreview.Garuda,I=XaiverUwuRaidPreview.Ifrit,T=XaiverUwuRaidPreview.Titan,U=XaiverUwuRaidPreview.Ultima;

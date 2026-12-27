@@ -103,11 +103,13 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         DrawDocumentToolbar(dialogs, loadedSource);
         if (draft.IsFullUltimateReference)
-            ImGui.TextWrapped("完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘。另存新檔後可載入離線演練，不會覆寫原始資料。");
+            ImGui.TextWrapped(draft.HasEnabledBuiltInPartyMitigation
+                ? "原內建絕本時間軸：已開啟的依職業團減只跟實際王讀條，其他原參考事件不按固定秒數播放。可以直接驗證並套用；不會覆寫使用者檔案。"
+                : "完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘；內建已核對的團減列預設關閉，開啟後可直接套用。");
         DrawEditHistory();
         ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);
-        ImGui.BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty));
+        ImGui.BeginDisabled(!draft.CanApplyWithoutSave(DraftFileOrigin is not null,dirty));
         if (ImGui.Button("驗證並套用") && Check() && validated is { } plan)
             status = apply(plan, draft.ToJson()) ? (plan.IsUcobDrkStMitigation
                 ? "已套用原生事件草稿，尚未啟用。請到時間軸規劃確認減傷並預備。"
@@ -124,8 +126,8 @@ internal sealed partial class XaiverTimelineEditorPanel
             ActionTimelineWindow.DrawCueText(validationStatus);
         DrawValidationWarnings();
         if (jsonEdited) ImGui.TextDisabled("先將 JSON 更新到草稿，才能驗證、套用或儲存。");
-        else if (draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty))
-            ImGui.TextWrapped("預設時間軸尚未另存或有未儲存的修改。請先點「另存新檔」，再驗證並套用；原始時間軸不會被覆寫。");
+        else if (!draft.CanApplyWithoutSave(DraftFileOrigin is not null,dirty))
+            ImGui.TextWrapped("純參考軸仍可另存並離線演練。若此為支援的原內建時間軸，逐列啟用團傷減傷後即可直接驗證並套用；原始時間軸不會被覆寫。");
     }
 
     private void DrawRaidObservation(Func<XaiverTimelinePlan,string,bool> apply)
@@ -1286,7 +1288,9 @@ internal sealed partial class XaiverTimelineEditorPanel
                 { ImGui.TextDisabled("缺少已核對的副本事件。"); break; }
                 int ordinal = int.TryParse(Text(evt,"Ordinal"),out var order) && order>=1&&order<=spec.MaxOrdinal ? order-1 : 0;
                 string[] rounds = Enumerable.Range(1,spec.MaxOrdinal).Select(i=>$"第 {i} 次").ToArray();
-                if (ImGui.Combo("實際讀條輪次",ref ordinal,rounds,rounds.Length))
+                if(draft.IsFullUltimateReference)
+                    ImGui.TextDisabled($"原內建事件：第 {ordinal+1} 次實際王讀條（不依參考秒數）");
+                else if (ImGui.Combo("實際讀條輪次",ref ordinal,rounds,rounds.Length))
                 { evt["Ordinal"]=ordinal+1; Changed(); }
                 Boolean(action,"Enabled","啟用此輪依職業團減",false);
                 ImGui.TextDisabled("未核對可用技能、原生位置或資源時，不送技能；白魔70級只提示；90級仍依實際解鎖與原生條件。");

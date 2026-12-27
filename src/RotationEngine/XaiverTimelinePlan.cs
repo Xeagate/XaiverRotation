@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace XaiverRotation.Engine;
 
@@ -107,6 +108,7 @@ public sealed class XaiverTimelinePlan
     public bool ExecutesOpener => OpenerActions.Count > 0;
     public int CueCount => Preview.Count;
     public bool ReferenceOnly { get; }
+    public bool IsBuiltInPartyMitigation { get; private set; }
     public bool IsUcobRaidPreview { get; }
     public bool IsUwuRaidPreview { get; }
     public bool IsTeaRaidPreview { get; }
@@ -245,17 +247,19 @@ public sealed class XaiverTimelinePlan
             var territory = ReadScope(meta, "TerritoryId");
             if (job == 0) job = legacyJob;
             int typedCount = CountTypedActions(top);
+            bool fullReference=Text(Field(Field(top,"xaiverUltimateSource"),"kind"))==XaiverUltimateTimelines.FullReferenceKind;
+            bool builtInParty=typedCount!=0&&fullReference&&ValidateBuiltInPartyProvenance(top,territory,typedCount);
             if (typedCount != 0 && (XaiverPartyRaidwideSpec.For(territory) is null || legacyWeb ||
                 Field(top, "Anchors").ValueKind != JsonValueKind.Array || Field(top, "Entries").ValueKind != JsonValueKind.Array ||
                 Field(top, "Root").ValueKind != JsonValueKind.Undefined ||
                 Field(top, "xaiverRaidPreview").ValueKind != JsonValueKind.Undefined ||
                 Field(top, "xaiverRaidBindings").ValueKind != JsonValueKind.Undefined ||
-                Field(top, "xaiverUltimateSource").ValueKind != JsonValueKind.Undefined ||
+                (Field(top, "xaiverUltimateSource").ValueKind != JsonValueKind.Undefined && !builtInParty) ||
                 Field(top, "xaiverUcobDrkStMitigation").ValueKind != JsonValueKind.Undefined ||
                 Field(top, "xaiverUcobPldStMitigation").ValueKind != JsonValueKind.Undefined ||
                 Field(top, "schemaVersion").ValueKind != JsonValueKind.Undefined ||
                 HasPotentiallyExecutableAction(top)))
-                throw new FormatException("依職業團減只可在已核對的絕巴哈／絕神兵 PTL 共用草稿，且不得混用其他可執行動作或專用軸。");
+                throw new FormatException("依職業團減只可在已核對的絕本原時間軸／PTL 共用草稿，且不得混用其他可執行動作或專用軸。");
             var drkMarker = Field(top, "xaiverUcobDrkStMitigation");
             var drkRows = Field(top, "xaiverUcobDrkStAssignments");
             if (drkMarker.ValueKind != JsonValueKind.Undefined || drkRows.ValueKind != JsonValueKind.Undefined)
@@ -480,19 +484,73 @@ public sealed class XaiverTimelinePlan
             else throw new FormatException("不支援的 JSON：找不到 Root 觸發樹、PTL 的 Anchors／Entries 或 Xaiver 事件。");
             var plan = new XaiverTimelinePlan(title, format, job, territory, tree, segments,
                 p.Warnings, p.Countdown, p.OpenerActions,
-                Text(Field(Field(top, "xaiverUltimateSource"), "kind")) == XaiverUltimateTimelines.FullReferenceKind);
+                fullReference && (!builtInParty || !p.ReadGigaflareIntents.Any(x=>x.Enabled)));
             if (typedCount != 0)
             {
-                if (p.ReadGigaflareIntents.Count != typedCount || plan.ReferenceOnly || plan.HasLiveSkillNodes ||
+                if (p.ReadGigaflareIntents.Count != typedCount || plan.ReferenceOnly&&!builtInParty || plan.HasLiveSkillNodes ||
                     plan.HasJobOptionNodes || plan.ExecutesOpener || plan.Preview.Any(c => c.HudVisible.HasValue || c.SongDurations.HasValue))
                     throw new FormatException("依職業團減必須直接放在有效 PTL 行為組，不可與其他可執行動作並存。");
                 plan.PartyRaidwideIntents = System.Array.AsReadOnly(p.ReadGigaflareIntents.Where(x => x.Enabled).Select(x => x.Intent).ToArray());
+                plan.IsBuiltInPartyMitigation=builtInParty;
             }
             if (plan.CueCount == 0 && plan.Countdown.Count == 0 && typedCount == 0)
                 throw new FormatException("找不到可用的提示或支援的職業節點。");
             return plan;
         }
         catch (JsonException ex) { throw new FormatException("JSON 格式不正確或節點巢狀太深。", ex); }
+    }
+
+    // Validate a source-backed typed row against the original embedded PTL,
+    // including phase anchor and source-line provenance. No source clock is
+    // used to authorize runtime execution. A saved old reference without typed
+    // rows remains a normal reference rehearsal.
+    private static bool ValidateBuiltInPartyProvenance(JsonElement top,uint territory,int count)
+    {
+        var encounter=XaiverUltimateTimelines.Encounters.SingleOrDefault(e=>e.Territory==territory);
+        var expectedLines=XaiverUltimateTimelines.BuiltInPartyCueLines(territory);
+        var marker=Field(top,"xaiverUltimateSource");
+        void Fail()=>throw new FormatException("內建團減只接受原始絕本中已核對的固定事件行、輪次與 Phase 錨點；原自訂檔不變。");
+        if(encounter is null||expectedLines.Count==0||count!=expectedLines.Count ||
+            Text(Field(marker,"commit"))!=XaiverUltimateTimelines.SourceCommit ||
+            Text(Field(marker,"path"))!=encounter.SourcePath+".txt" ||
+            Field(marker,"runtimeSync").ValueKind!=JsonValueKind.False) { Fail();return false; }
+        var original=XaiverUltimateTimelines.CreateFullDraftReferenceLayout(encounter);
+        var originalAnchors=(JsonArray)original.Root["Anchors"]!;
+        var originalEntries=(JsonArray)original.Root["Entries"]!;
+        var anchors=Field(top,"Anchors");var entries=Field(top,"Entries");
+        if(anchors.ValueKind!=JsonValueKind.Array||entries.ValueKind!=JsonValueKind.Array||
+            anchors.GetArrayLength()!=originalAnchors.Count) { Fail();return false; }
+        var typedSeen=new HashSet<int>();
+        var allSourceLines=new HashSet<int>();
+        foreach(var entry in entries.EnumerateArray())
+        {
+            var rowSource=Field(entry,"xaiverUltimateCue");
+            if(Field(rowSource,"line").ValueKind==JsonValueKind.Number&&Field(rowSource,"line").TryGetInt32(out int rowLine)&&!allSourceLines.Add(rowLine)) { Fail();return false; }
+            if(CountTypedActions(entry)==0)continue;
+            var src=Field(entry,"xaiverUltimateCue");var group=Field(entry,"EntryGroup");var actions=Field(group,"Actions");
+            if(CountTypedActions(entry)!=1||src.ValueKind!=JsonValueKind.Object||actions.ValueKind!=JsonValueKind.Array||
+                Field(src,"line").ValueKind!=JsonValueKind.Number||!Field(src,"line").TryGetInt32(out int line)||
+                !expectedLines.Contains(line)||!typedSeen.Add(line)) { Fail();return false; }
+            var originalEntry=originalEntries.OfType<JsonObject>().SingleOrDefault(e=>
+                XaiverTimelineDraft.Seconds(e["xaiverUltimateCue"] as JsonObject,"line")==line);
+            if(originalEntry is null || !JsonNode.DeepEquals(JsonNode.Parse(src.GetRawText()),originalEntry["xaiverUltimateCue"]))
+            { Fail();return false; }
+            var originalAnchor=originalAnchors.OfType<JsonObject>().SingleOrDefault(a=>XaiverTimelineDraft.SameGuid(
+                XaiverTimelineDraft.Text(a,"Guid"),XaiverTimelineDraft.Text(originalEntry,"StartAnchorGuid")));
+            var entryAnchor=Text(Field(entry,"StartAnchorGuid"));
+            var currentAnchor=anchors.EnumerateArray().Where(a=>XaiverTimelineDraft.SameGuid(Text(Field(a,"Guid"))??"",entryAnchor??"")).ToArray();
+            if(originalAnchor is null||currentAnchor.Length!=1||Field(currentAnchor[0],"IsPhaseAnchor").ValueKind!=JsonValueKind.True||
+                Text(Field(currentAnchor[0],"xaiverUltimatePhase"))!=XaiverTimelineDraft.Text(originalAnchor,"xaiverUltimatePhase")||
+                Text(Field(currentAnchor[0],"xaiverSourceLine"))!=XaiverTimelineDraft.Text(originalAnchor,"xaiverSourceLine"))
+            { Fail();return false; }
+            var action=actions.EnumerateArray().Where(a=>Text(Field(a,"Type"))?.Equals("partyMitigationByJob",StringComparison.OrdinalIgnoreCase)==true).ToArray();
+            int ordinal=Enumerable.Range(0,expectedLines.Count).Single(i=>expectedLines[i]==line)+1;
+            if(action.Length!=1||Field(Field(action[0],"Event"),"Ordinal").ValueKind!=JsonValueKind.Number||
+                !Field(Field(action[0],"Event"),"Ordinal").TryGetInt32(out int n)||n!=ordinal)
+            { Fail();return false; }
+        }
+        if(typedSeen.Count!=count) { Fail();return false; }
+        return true;
     }
 
     private static int CountTypedActions(JsonElement value)
@@ -565,7 +623,7 @@ public sealed class XaiverTimelinePlan
         Action<int>? confirmedPhase = null)
     {
         var output = new List<XaiverTimelineCue>();
-        if (elapsed < 0 || elapsed > MaxTime) return output;
+        if (IsBuiltInPartyMitigation && !ReferenceOnly || elapsed < 0 || elapsed > MaxTime) return output;
         if (root is not null) Walk(root, 0, elapsed, casts, output, observe);
         long correction = 0;
         long previous = -1;
@@ -764,7 +822,7 @@ public sealed class XaiverTimelinePlan
                 ReadGigaflareIntents.Any(x=>x.Intent.Ordinal==order) ||
                 e.EnumerateObject().Count()!=8 ||
                 action.EnumerateObject().Any(p=>p.Name.ToLowerInvariant() is not ("type" or "enabled" or "event" or "policy")))
-                throw new FormatException("依職業團減只接受已核對的 P3 十億火光 9942 第1–4輪，或 P4 魔導火光 11143 第1–2輪；原生王、領域及讀條長度須精確符合。");
+                throw new FormatException("依職業團減只接受已核對的 P3 十億火光 9942 第1–4輪，、P4 魔導火光 11143 第1–2輪、或 P3 Hello, World 31573 單輪；原生王、領域及讀條長度須精確符合。");
             ReadGigaflareIntents.Add((new(order,territory),Field(action,"Enabled").ValueKind==JsonValueKind.True));
         }
 

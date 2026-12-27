@@ -127,8 +127,24 @@ public static partial class XaiverUltimateTimelines
         return null;
     }
 
+    // Exact original PTL source rows, not runtime timestamps. These rows only
+    // locate the existing editor action group; the native event observer owns execution.
+    public static IReadOnlyList<int> BuiltInPartyCueLines(uint territory) => territory switch
+    {
+        733 => [321,336,355,371],
+        777 => [172,234], // third original cue at 275 remains reference-only
+        1122 => [106],
+        _ => [],
+    };
+
     /// <summary>One editable PTL per duty. The ruler is a reference layout, never a live pull clock.</summary>
-    public static XaiverTimelineDraft CreateFullDraft(XaiverUltimateEncounter encounter)
+    public static XaiverTimelineDraft CreateFullDraft(XaiverUltimateEncounter encounter) => CreateFullDraftCore(encounter,true,true);
+
+    // Used for source integrity comparisons and legacy reference reconstruction.
+    // No validation recursion and no typed rows inserted here.
+    internal static XaiverTimelineDraft CreateFullDraftReferenceLayout(XaiverUltimateEncounter encounter) => CreateFullDraftCore(encounter,false,false);
+
+    private static XaiverTimelineDraft CreateFullDraftCore(XaiverUltimateEncounter encounter,bool includeTyped,bool validate)
     {
         var draft = XaiverTimelineDraft.NewPtl();
         var meta = draft.Root["Meta"]!.AsObject();
@@ -197,6 +213,17 @@ public static partial class XaiverUltimateTimelines
                             ["sourcePhase"] = sourcePhase.Name,
                         },
                     };
+                    if(includeTyped)
+                    {
+                        var lines=BuiltInPartyCueLines(encounter.Territory);
+                        var ordinal=Enumerable.Range(0,lines.Count).FirstOrDefault(index=>lines[index]==cue.Line,-1)+1;
+                        if(ordinal!=0)
+                        {
+                            var action=new JsonObject();
+                            XaiverTimelineDraft.ConfigurePartyMitigation(action,ordinal,encounter.Territory);
+                            ((JsonArray)entry["EntryGroup"]!["Actions"]!).Add(action);
+                        }
+                    }
                     entries.Add(entry);
                 }
                 preceding = piece.Cues[^1].SourceSeconds;
@@ -207,7 +234,7 @@ public static partial class XaiverUltimateTimelines
         var finish = XaiverTimelineDraft.NewAnchor("結束", (double)(cursor + 2), "None");
         finish["IsEndAnchor"] = true;
         anchors.Add(finish);
-        _ = draft.Validate();
+        if(validate)_ = draft.Validate();
         return draft;
     }
 

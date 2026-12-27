@@ -242,6 +242,24 @@ finally{topDir.Delete(true);}
 Console.WriteLine("PASS TOP actual original editor save/open, 7 original anchors and one default-off typed row.");
 
 
+var builtinDir=Directory.CreateTempSubdirectory("xaiver-builtin-editor-");
+try
+{
+    foreach (uint territory in new uint[]{733,777,1122})
+    {
+        var draft=XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(e=>e.Territory==territory));
+        var originals=draft.ToJson();
+        var rows=draft.Root["Entries"]!.AsArray().OfType<JsonObject>().SelectMany(e=>e["EntryGroup"]!["Actions"]!.AsArray().OfType<JsonObject>()).Where(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob").ToArray();
+        if (!draft.Validate().ReferenceOnly||draft.CanApplyWithoutSave(false,true)||rows.Length!=(territory==733?4:territory==777?2:1))throw new Exception("Built-in editor default off");
+        rows[0]["Enabled"]=true;
+        if(!draft.CanApplyWithoutSave(false,true)||draft.Validate().PartyRaidwideIntents.Count!=1)throw new Exception("Built-in editor direct runtime only opted row");
+        var path=Path.Combine(builtinDir.FullName,territory+".json");WriteNewDraftFile(path,draft.ToJson());var (opened,_)=ReadDraftFile(path);
+        if(!JsonNode.DeepEquals(opened.Root,draft.Root)||opened.Validate().PartyRaidwideIntents.Count!=1||!XaiverTimelineDraft.Open(originals).Validate().ReferenceOnly)throw new Exception("Built-in actual file save/reopen");
+    }
+}
+finally{builtinDir.Delete(true);}
+Console.WriteLine("PASS: original built-in entry point explicit single row, apply without save, actual save/reopen all three.");
+
 var ffLegacy = XaiverFfLogsTimelineImport.Read("""
 {"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],
 "events":[{"type":"cast","timestamp":1040,"sourceID":2,"ability":{"guid":251,"name":"技能"}}]}

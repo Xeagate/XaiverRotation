@@ -70,7 +70,7 @@ class UltimateTimelineLibraryTests(unittest.TestCase):
         source = (engine / 'XaiverUltimateTimelines.cs').read_text()
         self.assertIn('Reset(XaiverUltimateTimelines.CreateFullDraft(encounter))', library)
         self.assertIn('anchor["IsPhaseAnchor"] = true', source)
-        self.assertIn('BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty))', editor)
+        self.assertIn('BeginDisabled(!draft.CanApplyWithoutSave(DraftFileOrigin is not null,dirty))', editor)
         self.assertIn('!ReferenceOnly && (CueCount > 0 || ExecutesOpener || HasNativePartyRaidwideIntents)', (engine / 'XaiverTimelinePlan.cs').read_text())
 
 

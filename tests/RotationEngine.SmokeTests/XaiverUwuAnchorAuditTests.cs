@@ -102,6 +102,14 @@ internal static class XaiverUwuAnchorAuditTests
             var ai=Array.FindIndex(afterAnchors,a=>XaiverTimelineDraft.Text(a,"Guid")==XaiverTimelineDraft.Text(after,"StartAnchorGuid"));
             Check(ai==bi&&ai>=0,"Original entry assigned to identical phase index.");
             before.Remove("Guid");after.Remove("Guid");before.Remove("StartAnchorGuid");after.Remove("StartAnchorGuid");
+            // The new built-in action is the sole permitted additive difference;
+            // the archived reference file and every original action stay intact.
+            var actions=before["EntryGroup"]!["Actions"]!.AsArray();
+            foreach(var typed in actions.OfType<JsonObject>().Where(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob").ToArray())
+            {
+                Check(!XaiverTimelineDraft.Flag(typed,"Enabled")&&(before["xaiverUltimateCue"]!["line"]!.GetValue<int>() is 172 or 234),"Only two reviewed UWU default-off original rows differ.");
+                actions.Remove(typed);
+            }
             if(after.Remove("xaiverUwuAnchorAudit"))
             {
                 var label=before["Name"]!.GetValue<string>();Check(after["Name"]!.GetValue<string>().StartsWith(label+"｜AID "),"Only documented annotation added to original name.");
