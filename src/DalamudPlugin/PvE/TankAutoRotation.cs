@@ -211,7 +211,7 @@ internal sealed class TankAutoRotation : IRotation
         lastGcdElapsed = elapsed;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
-            return;
+        { XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.NoWeave,tank:true);return; }
 
         if (!mitigationOnly && target is not null && weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
@@ -238,6 +238,8 @@ internal sealed class TankAutoRotation : IRotation
             Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active;
         var gigaflare = timelineOwnsDefense && !Plugin.TimelineExecutor.Active
             ? Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,jobRow,now) : null;
+        if(timelineOwnsDefense && gigaflare is null)
+            XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.Timeline,tank:true);
         if (now >= nextDefenseAttempt && XaiverTankDefensePolicy.Legal(
                 (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true ||
                  Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(jobRow) == true ||

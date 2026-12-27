@@ -131,7 +131,8 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         ImGui.TextWrapped("各副本、各職業共用的唯讀讀條與實際自動減傷提交紀錄。未分類不會自行當作團傷；只看到讀條不代表已觸發。同副本、同職業保留最近一場直到下次進戰。");
         var rows=XaiverMitigationObservation.Journal.Snapshot();
         if(rows.Length==0){ImGui.TextDisabled("本場尚未觀察到敵方讀條或減傷判斷。");return;}
-        foreach(var row in rows.Take(20))
+        ImGui.TextDisabled($"最近 {rows.Length} 筆（最多 64 筆），同一讀條會更新而非重複累計。");
+        foreach(var row in rows)
         {
             var state=row.State switch
             {
@@ -139,9 +140,12 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
                 XaiverMitigationJournal.Decision.Rejected=>"提交未接受",
                 XaiverMitigationJournal.Decision.Skipped=>"略過",
                 XaiverMitigationJournal.Decision.Selected=>"已確認候選",
+                XaiverMitigationJournal.Decision.Deferred=>"本次條件未滿（未選招）",
                 _=>"僅觀察"
             };
-            ImGui.TextWrapped($"{row.Kind}｜{(row.Aid==0?"BMR 預測":$"敵方技能 ID {row.Aid}")}｜{state}{(row.Skill!=0?$"／己方技能 {row.Skill}":"")}：{row.Detail}");
+            var reason=XaiverMitigationJournal.DiagnosticText(row.Reason);
+            ImGui.TextWrapped($"{row.Kind}｜{XaiverMitigationJournal.ActionText(row)}｜{state}{XaiverMitigationJournal.SkillText(row)}{(reason.Length==0?"":$"｜{reason}")}：{row.Detail}");
+            ImGui.TextWrapped($"{XaiverMitigationJournal.ActorText(row)}｜{(row.Source==0?"BMR受擊":"原生讀條目標")}：{XaiverMitigationJournal.TargetText(row)}");
         }
         ImGui.Separator();
     }

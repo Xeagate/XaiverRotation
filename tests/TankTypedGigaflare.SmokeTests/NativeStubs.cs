@@ -145,6 +145,6 @@ namespace Xaiver.Dalamud
     internal static class XaiverMitigationObservation
     {
         internal static void Tank(IPlayerCharacter actor,XaiverTankDefenseEvent evt,long now,
-            XaiverMitigationJournal.Decision decision,string message) {}
+            XaiverMitigationJournal.Decision decision,string message,uint row=0,XaiverMitigationJournal.Diagnostic reason=XaiverMitigationJournal.Diagnostic.None) {}
     }
 }

@@ -34,7 +34,7 @@ GameAction Row(XaiverPartyMitigationAction a,uint job) {
         7549=>(1,10,0),7560=>(1,25,0),2887=>(1,-1,0),188=>(7,30,15),16538 or 16536=>(1,0,0),_=>(2,0,30)};
     return new() {
     CastType=geometry.Item1,Range=geometry.Item2,EffectRange=geometry.Item3,
-    RowId=a.Row, ClassJobCategory=new(a.JobCategory),ClassJob=new(job),ActionCategory=new(4),UnlockLink=new(1),
+    RowId=a.Row, Name=a.Name, ClassJobCategory=new(a.JobCategory),ClassJob=new(job),ActionCategory=new(4),UnlockLink=new(1),
     ClassJobLevel=(int)a.Level, Cast100ms=0,IsPlayerAction=true,IsRoleAction=a.Role,
     TargetArea=a.Target==XaiverPartyMitigationTarget.GroundAtSelf,
     CanTargetHostile=a.Target==XaiverPartyMitigationTarget.Hostile,
@@ -43,7 +43,7 @@ GameAction Row(XaiverPartyMitigationAction a,uint job) {
 }
 (Player actor,Enemy boss) Start(uint job,bool enabled=true,bool consent=true,int ordinal=1,bool observe=true)
 {
-    XaiverPartyMitigationWeave.Reset();ActionManager.Reset();
+    XaiverPartyMitigationWeave.Reset();XaiverMitigationObservation.Reset();ActionManager.Reset();
     Plugin.TimelinePlayback=new();Plugin.SavedJobOptionConfiguration=new();
     Plugin.SavedJobOptionConfiguration.AutoNonTankPartyMitigationJobs.Add(job);
     Plugin.ClientState=new();Plugin.Condition=new();Plugin.DutyState=new();Plugin.TimelineExecutor=new();
@@ -290,3 +290,84 @@ foreach(var action in XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<
     Check(ActionManager.Sends.Single().Item1==action.Row&&pb.PartyRaidwideLease(Self,job,tick)==null&&!Send(p,tick+100)&&Plugin.BmrCalls==0,"TOP exact native accepted once");
 }
 Console.WriteLine("PASS TOP Lv90 all 17 non-tank selectors, every legal candidate, exact cast shape/category, target, unlock, one native acceptance.");
+
+{
+    var (p,b)=Start(20,observe:false);
+    Plugin.TimelinePlayback=new();Plugin.BmrEta=null;
+    b.CastActionId=458;b.CastTargetObjectId=Boss;
+    var known=Plugin.DataManager.ActionSheet.Rows[9942];known.RowId=458;known.Name="Known raidwide fixture";Plugin.DataManager.ActionSheet.Rows[458]=known;
+    var t=100000L;XaiverMitigationObservation.Observe(t,false);
+    var observed=XaiverMitigationObservation.Journal.Snapshot().Single();
+    Check(observed.Native.BossBaseId==b.BaseId&&observed.Native.BossNameId==b.NameId&&observed.Native.BossName=="Test enemy"&&
+        observed.Native.ActionName=="Known raidwide fixture"&&observed.Native.Target==Boss&&observed.Native.TargetKind==XaiverMitigationJournal.TargetEvidence.Caster,"Actual native journal metadata");
+    Check(!Send(p,t,weave:false),"actual no-weave gate");
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single() is {State:XaiverMitigationJournal.Decision.Deferred,Reason:XaiverMitigationJournal.Diagnostic.NoWeave},"exact real no-weave gate reason");
+    ActionManager.Cooldown.Add(7549);
+    Check(!Send(p,t),"actual cooldown");
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single() is {State:XaiverMitigationJournal.Decision.Skipped,Reason:XaiverMitigationJournal.Diagnostic.CooldownOrNativeStatus},"exact cooldown reason");
+    ActionManager.Cooldown.Clear();Check(Send(p,t),"native accepted after legal");
+    var accepted=XaiverMitigationObservation.Journal.Snapshot().Single();
+    Check(accepted.State==XaiverMitigationJournal.Decision.Accepted&&accepted.Skill==7549&&accepted.Native.SkillName=="Feint"&&accepted.Native.ActionName=="Known raidwide fixture","native accepted retains metadata");
+    XaiverMitigationObservation.Observe(t+250,false);Check(XaiverMitigationObservation.Journal.Snapshot().Single().State==XaiverMitigationJournal.Decision.Accepted,"accepted cannot regress");
+}
+{
+    var (p,b)=Start(20,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=null;
+    b.CastActionId=999999;b.CastTargetObjectId=9;
+    XaiverMitigationObservation.Observe(200000,false);
+    var missing=XaiverMitigationObservation.Journal.Snapshot().Single();
+    Check(missing.Reason==XaiverMitigationJournal.Diagnostic.MissingAction&&missing.Native.ActionName==null&&missing.Native.Target==9&&missing.Native.TargetKind==XaiverMitigationJournal.TargetEvidence.Other,"valid native missing Action listed, target no player name");
+    b.CastTargetObjectId=0;XaiverMitigationObservation.Observe(200250,false);Check(XaiverMitigationObservation.Journal.Snapshot().Length==1,"poll dedup");
+    b.CastActionId=999998;Plugin.DataManager.ActionSheet.Rows[999998]=new GameAction{RowId=999998,Name="Unclassified enemy"};
+    XaiverMitigationObservation.Observe(200500,false);
+    Check(XaiverMitigationObservation.Journal.Snapshot().Any(x=>x.Reason==XaiverMitigationJournal.Diagnostic.Unclassified&&x.Native.ActionName=="Unclassified enemy"&&x.Native.TargetKind==XaiverMitigationJournal.TargetEvidence.Unknown),"unknown actual row no fabricated target");
+    b.CastActionId=999997;b.CastActionType=0;XaiverMitigationObservation.Observe(200750,false);
+    Check(XaiverMitigationObservation.Journal.Snapshot().Length==2,"invalid native action type cannot create evidence");
+    Plugin.ClientState.TerritoryType=777;XaiverMitigationObservation.Observe(201000,false);
+    Check(XaiverMitigationObservation.Journal.Snapshot().Length==0,"scope reset");
+}
+{
+    var (p,b)=Start(23,observe:false);Plugin.TimelinePlayback=new();b.IsCasting=false;Plugin.BmrEta=2;
+    XaiverMitigationObservation.Observe(300000,false);
+    Check(Send(p,300000),"BMR existing accepted path");
+    var r=XaiverMitigationObservation.Journal.Snapshot().Single();
+    Check(r.Aid==0&&r.Source==0&&r.Native.BossBaseId==0&&r.Native.TargetKind==XaiverMitigationJournal.TargetEvidence.Unknown&&r.Native.SkillName=="Troubadour","BMR unknown actor/target retained, actual skill name");
+}
+{
+    var (p,b)=Start(28,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=null;Plugin.JobGauges.Sch.Aetherflow=0;Isolate(28,188);
+    b.CastActionId=458;b.CastTargetObjectId=Boss;var known=Plugin.DataManager.ActionSheet.Rows[9942];known.RowId=458;Plugin.DataManager.ActionSheet.Rows[458]=known;
+    XaiverMitigationObservation.Observe(400000,false);Check(!Send(p,400000),"SCH low resource");
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single().Detail.Contains("資源不足"),"actual resource gate named");
+}
+Console.WriteLine("PASS actual linked general-duty observer + selector: missing native row, invalid cast, actor/target and action names, cooldown/resource/weave, accepted terminal, native vs BMR separation.");
+{
+    var (p,b)=Start(20,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=null;
+    b.CastActionId=458;b.CastTargetObjectId=Boss;var known=Plugin.DataManager.ActionSheet.Rows[9942];known.RowId=458;Plugin.DataManager.ActionSheet.Rows[458]=known;
+    XaiverMitigationObservation.Observe(500000,false);XaiverManualChannel.ActiveNow=true;
+    Check(!Send(p,500000),"manual channel");
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single().Reason==XaiverMitigationJournal.Diagnostic.ManualChannel,"actual manual channel reason");
+    XaiverManualChannel.ActiveNow=false;
+}
+{
+    var (p,b)=Start(20,observe:false);Plugin.BmrEta=null;
+    b.CastActionId=458;b.CastTargetObjectId=Boss;var known=Plugin.DataManager.ActionSheet.Rows[9942];known.RowId=458;Plugin.DataManager.ActionSheet.Rows[458]=known;
+    XaiverMitigationObservation.Observe(600000,false);
+    Check(!Send(p,600000),"timeline owns ordinary defense");
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single().Reason==XaiverMitigationJournal.Diagnostic.Timeline,"exact timeline ownership reason");
+}
+{
+    var (p,b)=Start(20,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=null;
+    b.CastActionId=584;b.CastTargetObjectId=99;Plugin.DataManager.ActionSheet.Rows[584]=new GameAction{RowId=584,Name="Tank buster fixture"};
+    XaiverMitigationObservation.Observe(700000,false);
+    var r=XaiverMitigationObservation.Journal.Snapshot().Single();
+    Check(r.Reason==XaiverMitigationJournal.Diagnostic.OtherTarget&&r.Native.Target==99&&r.Native.TargetKind==XaiverMitigationJournal.TargetEvidence.Other,"other target explicitly not local");
+    Check(!Send(p,700000,weave:false),"other target no false trigger");
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single().Reason==XaiverMitigationJournal.Diagnostic.OtherTarget,"gate cannot relabel other target");
+}
+{
+    var (p,b)=Start(20);XaiverMitigationObservation.Observe(Tick,false);
+    ActionManager.OnStatus=()=>b.IsCasting=false;
+    Check(!Send(p,Tick),"final actor revalidation rejected");
+    var r=XaiverMitigationObservation.Journal.Snapshot().Single();
+    Check(r.Reason==XaiverMitigationJournal.Diagnostic.ChangedAfterSelection&&r.State==XaiverMitigationJournal.Decision.Skipped&&ActionManager.Sends.Count==0,"same actual cast unclassified passive then selected and final revalidation, no duplicates");
+}
+Console.WriteLine("PASS actual timeline/no-weave/manual channel gate, other-target refusal and final native recheck rejection with a single diagnostic record.");

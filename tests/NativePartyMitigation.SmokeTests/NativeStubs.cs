@@ -27,7 +27,7 @@ namespace Dalamud.Game.ClientState.Objects.Types {
     }
     public interface IPlayerCharacter : IBattleChara { uint Level {get;} RowRef ClassJob {get;} }
     public interface IBattleNpc : IBattleChara {
-        uint OwnerId {get;} byte SubKind {get;} uint BaseId {get;} bool IsTargetable {get;}
+        uint OwnerId {get;} byte SubKind {get;} uint BaseId {get;} uint NameId {get;} string Name {get;} bool IsTargetable {get;}
         uint CastActionId {get;} ulong CastTargetObjectId {get;} byte CastActionType {get;}
         bool IsCastInterruptible {get;} float CurrentCastTime {get;} float TotalCastTime {get;}
     }
@@ -40,6 +40,7 @@ namespace Dalamud.Game.ClientState.Objects.Types {
         public uint Level {get;set;}=70; public RowRef ClassJob {get;set;} = new(20);
     }
     public sealed class Enemy : Character,IBattleNpc {
+        public uint NameId {get;set;}=1234; public string Name {get;set;}="Test enemy";
         public uint OwnerId {get;set;} public byte SubKind {get;set;} public uint BaseId {get;set;}=8168;
         public bool IsTargetable {get;set;}=true;
         public uint CastActionId {get;set;}=9942; public ulong CastTargetObjectId {get;set;}
@@ -49,7 +50,9 @@ namespace Dalamud.Game.ClientState.Objects.Types {
 }
 namespace Lumina.Excel.Sheets {
     public readonly record struct RowRef(uint RowId);
+    public readonly record struct NativeName(string? Value){public override string ToString()=>Value??"";public static implicit operator NativeName(string s)=>new(s);}
     public struct Action {
+        public NativeName Name;
         public uint RowId; public RowRef ClassJobCategory,ClassJob,ActionCategory,UnlockLink,AttackType;
         public int ClassJobLevel,Cast100ms,Range,EffectRange,CastType;
         public bool IsRoleAction,IsPvP,IsPlayerAction,TargetArea,CanTargetHostile,CanTargetSelf;
@@ -130,7 +133,7 @@ namespace Xaiver.Dalamud {
         internal sealed class Member { public uint EntityId; public IGameObject? GameObject; }
         internal sealed class Party : List<Member?> { public int Length=>Count; public bool IsAlliance; }
         internal sealed class Objects : List<IGameObject> { public IPlayerCharacter? LocalPlayer; }
-        internal sealed class Config { public HashSet<uint> AutoNonTankPartyMitigationJobs=[]; public float? BmrRaidwideLeadSeconds=5; }
+        internal sealed class Config { public HashSet<uint> AutoNonTankPartyMitigationJobs=[],AutoTankDefenseJobs=[]; public bool AutoTankRaidwideFor(uint job)=>false;public bool AutoReprisalFor(uint job)=>false; public float? BmrRaidwideLeadSeconds=5; }
         internal sealed class Data { public Sheet<GameAction> ActionSheet=new(); public Sheet<T> GetExcelSheet<T>() where T:struct => (Sheet<T>)(object)ActionSheet; }
         internal sealed class Sheet<T> where T:struct { public Dictionary<uint,T> Rows=[]; public bool TryGetRow(uint row,out T value)=>Rows.TryGetValue(row,out value); }
         internal sealed class Gauges {
@@ -147,7 +150,4 @@ namespace Xaiver.Dalamud {
     internal static class XaiverManualChannel { internal static bool ActiveNow; internal static bool Active(IPlayerCharacter p)=>ActiveNow; }
     internal static class XaiverNativeHostileRange { internal static bool InRange=true; internal static bool Allows(uint row,ulong actor)=>InRange; }
     internal static class XaiverLiveDiagnostics { internal static bool SubmissionResult(bool accepted,uint row)=>accepted; }
-    internal static class XaiverMitigationObservation {
-        internal static void Party(IPlayerCharacter actor,XaiverPartyMitigationEvent e,long now,XaiverMitigationJournal.Decision decision,string text,uint row=0){}
-    }
 }

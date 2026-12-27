@@ -11,6 +11,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using XaiverRotation.Engine;
 using GameAction = Lumina.Excel.Sheets.Action;
+using Reason = XaiverRotation.Engine.XaiverMitigationJournal.Diagnostic;
 
 namespace Xaiver.Dalamud;
 
@@ -45,6 +46,9 @@ internal static class XaiverTankDefenseWeave
         if (!defenseEnabled && !groupEnabled && !reprisalEnabled) return null;
         var raidwideLeadSeconds = XaiverBmrControlPolicy.RaidwideLead(settings?.BmrRaidwideLeadSeconds);
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+        var blocked=new HashSet<Reason>();
+        string Why(string fallback)=>blocked.Count==0?fallback:"本次實際未滿的候選門檻："+string.Join("／",blocked.Order().Select(XaiverMitigationJournal.DiagnosticText))+"；未送技能。";
+        Reason OneReason()=>blocked.Count==1?blocked.Single():Reason.None;
         if (gigaflare is { } lease)
         {
             // The typed route is a single event owner. Do not evaluate ordinary
@@ -114,7 +118,7 @@ internal static class XaiverTankDefenseWeave
                     if (Ready(action, true) is { } group)
                         return new(group,eventKey);
             XaiverMitigationObservation.Tank(actor,eventKey,now,XaiverMitigationJournal.Decision.Skipped,
-                $"{spec.Label}未送出：團減開關、覆蓋、技能、資源或原生冷卻條件未通過。");
+                Why($"{spec.Label}未送出：沒有符合已知門檻的團減。"),reason:OneReason());
             return null;
         }
         var busterLeadSeconds = XaiverBmrControlPolicy.SelfBusterLead(settings?.NativeSelfBusterLeadSeconds);
@@ -183,17 +187,18 @@ internal static class XaiverTankDefenseWeave
             var canPreempt=!continuationPending || XaiverTankDefensePolicy.UrgentSelfBusterMayPreemptContinuation(
                 buster, actor.GameObjectId, now, earliest);
             if (!canPreempt)
-                XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"保留絕槍接續技插技窗，未達緊急死刑條件。");
+                XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"保留絕槍接續技插技窗，未達緊急死刑條件。",reason:Reason.NoWeave);
             else if (XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)))
-                XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"本人已有足夠時間覆蓋的防禦狀態。");
+                XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"本人已有足夠時間覆蓋的防禦狀態。",reason:Reason.Coverage);
             else if (TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
                 return new(mitigation,buster);
             else
                 XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,
-                    "沒有符合等級、技能開關、冷卻、資源與原生施放條件的防禦技。");
+                    Why("沒有符合已知門檻的防禦技。"),reason:OneReason());
         }
         // Keep ordinary and uncertain defense out of the committed follow-up weave.
         if (continuationPending) return null;
+        blocked.Clear(); // A different event must not inherit self-buster diagnostics.
         var suppressUnboundRaidwide = receipt.SuppressUnboundBmrAfterTypedGigaflare(now);
         var bmrRaidwide = !suppressUnboundRaidwide && (groupEnabled || reprisalEnabled) ? Plugin.TankDefenseRaidwideIn(actor.Position) : null;
         if (!suppressUnboundRaidwide) receipt.ObserveBossMod(bmrRaidwide);
@@ -220,7 +225,7 @@ internal static class XaiverTankDefenseWeave
         }
         if (selectedRaid is { } skippedRaid)
             XaiverMitigationObservation.Tank(actor,skippedRaid,now,XaiverMitigationJournal.Decision.Skipped,
-                "團傷候選沒有合法團減；隊伍覆蓋、既有保護、去重、技能冷卻或設定可能未滿。");
+                Why("團傷候選沒有合法團減；其他門檻未確認。"),reason:OneReason());
         if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) &&
             !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor)))
             return TryKind(XaiverTankDefenseKind.Trash) is { } trash ? new(trash,null) : null;
@@ -237,27 +242,28 @@ internal static class XaiverTankDefenseWeave
         {
             var oath = job == 19 ? Plugin.JobGauges.Get<PLDGauge>().OathGauge : 0;
             var expectedCategory = XaiverTankDefensePolicy.ExpectedActionCategory(job, action.Row);
-            if (expectedCategory == 0 ||
-                !XaiverTankDefensePolicy.Resources(action, actor.Level, (int)actor.CurrentMp, oath) ||
-                !Plugin.AllowsSkill(action.Parent, action.Row) || manager->GetAdjustedActionId(action.Parent) != action.Row ||
+            if (expectedCategory == 0) { blocked.Add(Reason.SkillRule);return null; }
+            if (!XaiverTankDefensePolicy.Resources(action, actor.Level, (int)actor.CurrentMp, oath))
+            { blocked.Add(actor.Level<action.Level?Reason.SkillRule:Reason.Resource);return null; }
+            if (!Plugin.AllowsSkill(action.Parent, action.Row) || manager->GetAdjustedActionId(action.Parent) != action.Row ||
                 !sheet.TryGetRow(action.Row, out var data) || data.IsPvP || !data.IsPlayerAction ||
                 !data.CanTargetSelf || data.CanTargetHostile || data.TargetArea ||
                 data.ClassJobLevel != action.Level || XaiverLocalActionRows.Key(data) != action.Name ||
                 data.ClassJobCategory.RowId != expectedCategory || data.IsRoleAction != (action.Row is 7531 or 7535))
-                return null;
+            { blocked.Add(Reason.SkillRule);return null; }
             if (typed && (data.ActionCategory.RowId != 4 || data.Cast100ms != 0 || data.CastType != 2 || data.Range != 0 ||
                 (action.Row == 7535 ? data.EffectRange != 5 : data.EffectRange != 30 ||
                     !party.All(p => Within(actor,p,data.EffectRange)))))
-                return null;
+            { blocked.Add(Reason.Coverage);return null; }
             var link = data.UnlockLink.RowId;
             if (link != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(link)))
-                return null;
+            { blocked.Add(Reason.SkillRule);return null; }
             // Never target another player: TBN/Heart explicitly target the local actor;
             // all other automatic personal/group mitigation uses the native self sentinel.
             var target = action.ExplicitSelf ? actor.GameObjectId : Self;
             if (target == 0 || manager->IsRecastTimerActive(ActionType.Action, action.Row) ||
                 manager->GetActionStatus(ActionType.Action, action.Row, target) != 0)
-                return null;
+            { blocked.Add(Reason.CooldownOrNativeStatus);return null; }
             return new(action.Row, action.Name, target);
         }
     }

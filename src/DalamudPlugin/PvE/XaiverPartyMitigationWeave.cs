@@ -13,6 +13,7 @@ using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using FFXIVClientStructs.FFXIV.Client.System.Framework;
 using XaiverRotation.Engine;
 using GameAction = Lumina.Excel.Sheets.Action;
+using Reason = XaiverRotation.Engine.XaiverMitigationJournal.Diagnostic;
 
 namespace Xaiver.Dalamud;
 
@@ -72,24 +73,32 @@ internal static class XaiverPartyMitigationWeave
             ? Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId, job, now) : null;
         if (gigaflare is { } identity && (identity.Actor != actor.GameObjectId || identity.Job != job))
             return false;
+        bool manualChannel=false; // capture the existing check without repeating it
         if (!XaiverPartyMitigationPolicy.Legal(job, config?.AutoNonTankPartyMitigationJobs,
             Plugin.Condition[ConditionFlag.InCombat], Plugin.IsTraining || Plugin.IsTeachingProbe,
             timeline && gigaflare is null,
-            weave, XaiverManualChannel.Active(actor)) ||
+            weave, (manualChannel=XaiverManualChannel.Active(actor))) ||
             Plugin.ClientState.IsPvP || !Plugin.ClientState.IsLoggedIn || Plugin.Transitioning || Plugin.ViewingCutscene ||
             Plugin.Condition[ConditionFlag.Unconscious] || Plugin.DutyState.ContentFinderCondition.RowId == 0 ||
             actor.GameObjectId == 0 || actor.CurrentHp == 0 || actor.IsDead || actor.IsCasting ||
             gigaflare is not null && job == 40 && Plugin.JobGauges.Get<SGEGauge>().Eukrasia ||
             manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
             !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0 || now < nextAttempt)
+        {
+            if(timeline && gigaflare is null) XaiverMitigationObservation.Gate(actor,now,Reason.Timeline);
+            else if(!weave) XaiverMitigationObservation.Gate(actor,now,Reason.NoWeave);
+            else if(manualChannel) XaiverMitigationObservation.Gate(actor,now,Reason.ManualChannel);
+            else if(actor.IsCasting || manager!=null && (manager->ActionQueued || !float.IsFinite(manager->AnimationLock) || manager->AnimationLock!=0))
+                XaiverMitigationObservation.Gate(actor,now,Reason.ClientBusy);
             return false;
+        }
 
         var party = new List<IPlayerCharacter> { actor };
         if (gigaflare is not null)
         {
             // The UCoB party-specific recipe needs all eight observed, living,
             // distinct identities. Never infer absent recipient coverage.
-            if (ReadGigaflareParty(actor) is not { } exactParty) return false;
+            if (ReadGigaflareParty(actor) is not { } exactParty) { XaiverMitigationObservation.Gate(actor,now,Reason.PartyUnknown);return false; }
             party = exactParty;
         }
         else
@@ -98,12 +107,12 @@ internal static class XaiverPartyMitigationWeave
             {
                 var member = Plugin.PartyList[i];
                 if (member?.GameObject is not IPlayerCharacter ally)
-                    return false; // unknown party coverage is not a trigger.
+                { XaiverMitigationObservation.Gate(actor,now,Reason.PartyUnknown); return false; } // unknown party coverage is not a trigger.
                 if (ally.CurrentHp == 0 || ally.IsDead) continue;
                 if (ally.GameObjectId == 0 || (ally.StatusFlags & StatusFlags.Hostile) != 0) return false;
                 if (party.All(p => p.GameObjectId != ally.GameObjectId)) party.Add(ally);
             }
-            if (party.Count < 2) return false;
+            if (party.Count < 2) { XaiverMitigationObservation.Gate(actor,now,Reason.PartyUnknown); return false; }
         }
 
         var lead = XaiverBmrControlPolicy.RaidwideLead(config?.BmrRaidwideLeadSeconds);
@@ -157,20 +166,22 @@ internal static class XaiverPartyMitigationWeave
         if (candidate is not { } selected || !(gigaflare is null ? receipt.Allows(selected) : receipt.AllowsNative(selected))) return false;
         XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Selected,"團傷預判已通過事件核對，正在檢查職業團減。");
         var seconds = selected.BmrOnly ? bmrLead : nativeLead;
+        var blocked=new HashSet<Reason>();
         foreach (var action in XaiverPartyMitigationPolicy.Actions(job))
         {
-            if (!XaiverPartyMitigationPolicy.WithinLead(seconds,lead,action.Latest) || actor.Level < action.Level ||
+            if (!XaiverPartyMitigationPolicy.WithinLead(seconds,lead,action.Latest)) { blocked.Add(Reason.Timing);continue; }
+            if (actor.Level < action.Level ||
                 !Plugin.AllowsSkill(action.Parent,action.Row) || manager->GetAdjustedActionId(action.Parent) != action.Row ||
                 !sheet.TryGetRow(action.Row,out var data) ||
                 !XaiverPartyMitigationPolicy.ExactRow(action,job,actor.Level,data.RowId,data.ClassJobCategory.RowId,
                     data.ClassJob.RowId,(uint)data.ClassJobLevel,data.IsRoleAction,data.IsPvP,data.IsPlayerAction,
                     data.ActionCategory.RowId,data.TargetArea,data.CanTargetHostile,data.CanTargetSelf,data.Cast100ms) ||
                 gigaflare is not null && !ScopedActionGeometry(data))
-                continue;
+            { blocked.Add(Reason.SkillRule);continue; }
             var unlock = data.UnlockLink.RowId;
-            if (unlock != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(unlock))) continue;
+            if (unlock != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(unlock))) { blocked.Add(Reason.SkillRule);continue; }
             if (action.Resource && (job == 28 ? Plugin.JobGauges.Get<SCHGauge>().Aetherflow <= 0 :
-                Plugin.JobGauges.Get<SGEGauge>().Addersgall <= 0)) continue;
+                Plugin.JobGauges.Get<SGEGauge>().Addersgall <= 0)) { blocked.Add(Reason.Resource);continue; }
             // Do not consume a SGE committed Eukrasia setup. Healer adapter also gates triage.
             var hostile = action.Target == XaiverPartyMitigationTarget.Hostile;
             var ground = action.Target == XaiverPartyMitigationTarget.GroundAtSelf;
@@ -180,34 +191,34 @@ internal static class XaiverPartyMitigationWeave
             if (hostile)
             {
                 if (caster is null || selected.BmrOnly || !XaiverNativeHostileRange.Allows(action.Row,caster.GameObjectId) ||
-                    XaiverPartyMitigationPolicy.Covered(action,Statuses(caster),seconds)) continue;
+                    XaiverPartyMitigationPolicy.Covered(action,Statuses(caster),seconds)) { blocked.Add(Reason.Coverage);continue; }
                 target = caster.GameObjectId;
             }
             else
             {
                 if (ground)
                 {
-                    if (!stationary || GroundAtFeet(pos) is not { } floor) continue;
+                    if (!stationary || GroundAtFeet(pos) is not { } floor) { blocked.Add(Reason.Coverage);continue; }
                     pos = floor;
                 }
                 if (action.Target == XaiverPartyMitigationTarget.OwnPet)
                 {
                     var pet = Plugin.BuddyList.PetBuddy?.GameObject as IBattleNpc;
                     if (pet is not { CurrentHp: > 0 } || pet.OwnerId != actor.EntityId ||
-                        pet.SubKind != (byte)BattleNpcSubKind.Pet) continue;
-                    if (gigaflare is not null && (!XaiverUcobDrkMitigation.HasKnownTarget(pet.GameObjectId) || pet.IsDead)) continue;
+                        pet.SubKind != (byte)BattleNpcSubKind.Pet) { blocked.Add(Reason.Coverage);continue; }
+                    if (gigaflare is not null && (!XaiverUcobDrkMitigation.HasKnownTarget(pet.GameObjectId) || pet.IsDead)) { blocked.Add(Reason.Coverage);continue; }
                     ownPetIdentity = pet.GameObjectId;
                     pos = pet.Position;
                 }
                 if (!party.All(p => Within(p.Position,pos,action.Radius)) ||
-                    party.Any(p => XaiverPartyMitigationPolicy.Covered(action,Statuses(p),seconds))) continue;
+                    party.Any(p => XaiverPartyMitigationPolicy.Covered(action,Statuses(p),seconds))) { blocked.Add(Reason.Coverage);continue; }
                 // Grassa only follows a currently observed own Tempera Coat; Sun Sign only its native morph.
                 if (action.Row == 34686 && !actor.StatusList.Any(s => s.StatusId == 3686 &&
-                    s.SourceId == actor.EntityId && float.IsFinite(s.RemainingTime) && s.RemainingTime > .6f)) continue;
+                    s.SourceId == actor.EntityId && float.IsFinite(s.RemainingTime) && s.RemainingTime > .6f)) { blocked.Add(Reason.SkillRule);continue; }
             }
-            if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z) ||
-                manager->IsRecastTimerActive(ActionType.Action,action.Row) ||
-                manager->GetActionStatus(ActionType.Action,action.Row,target) != 0) continue;
+            if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z)) { blocked.Add(Reason.Coverage);continue; }
+            if (manager->IsRecastTimerActive(ActionType.Action,action.Row) ||
+                manager->GetActionStatus(ActionType.Action,action.Row,target) != 0) { blocked.Add(Reason.CooldownOrNativeStatus);continue; }
             if (gigaflare is { } lease)
             {
                 // All mutable identities and coverage are freshly read again at
@@ -227,20 +238,20 @@ internal static class XaiverPartyMitigationWeave
                     (action.Resource && (job == 28 ? Plugin.JobGauges.Get<SCHGauge>().Aetherflow <= 0 :
                         Plugin.JobGauges.Get<SGEGauge>().Addersgall <= 0)) ||
                     (job == 40 && Plugin.JobGauges.Get<SGEGauge>().Eukrasia))
-                    return false;
+                    { XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,"最終原生門檻重新核對未通過，沒有提交技能。",reason:Reason.ChangedAfterSelection);return false; }
                 var refreshedLead = refreshedCaster.TotalCastTime - refreshedCaster.CurrentCastTime;
-                if (!XaiverPartyMitigationPolicy.WithinLead(refreshedLead,lead,action.Latest)) return false;
+                if (!XaiverPartyMitigationPolicy.WithinLead(refreshedLead,lead,action.Latest)) { XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,"最終原生門檻重新核對未通過，沒有提交技能。",reason:Reason.ChangedAfterSelection);return false; }
                 if (hostile)
                 {
                     if (target != refreshedCaster.GameObjectId || !XaiverNativeHostileRange.Allows(action.Row,target) ||
-                        XaiverPartyMitigationPolicy.Covered(action,Statuses(refreshedCaster),refreshedLead)) return false;
+                        XaiverPartyMitigationPolicy.Covered(action,Statuses(refreshedCaster),refreshedLead)) { XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,"最終原生門檻重新核對未通過，沒有提交技能。",reason:Reason.ChangedAfterSelection);return false; }
                 }
                 else
                 {
                     var finalPos = actor.Position;
                     if (ground)
                     {
-                        if (!stationary || GroundAtFeet(finalPos) is not { } floor || !Within(floor,pos,.05f)) return false;
+                        if (!stationary || GroundAtFeet(finalPos) is not { } floor || !Within(floor,pos,.05f)) { XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,"最終原生門檻重新核對未通過，沒有提交技能。",reason:Reason.ChangedAfterSelection);return false; }
                         finalPos = floor;
                     }
                     if (action.Target == XaiverPartyMitigationTarget.OwnPet)
@@ -248,12 +259,12 @@ internal static class XaiverPartyMitigationWeave
                         var pet = Plugin.BuddyList.PetBuddy?.GameObject as IBattleNpc;
                         if (pet is not { CurrentHp: > 0, IsDead: false } || pet.OwnerId != actor.EntityId ||
                             pet.SubKind != (byte)BattleNpcSubKind.Pet || pet.GameObjectId != ownPetIdentity ||
-                            !XaiverUcobDrkMitigation.HasKnownTarget(ownPetIdentity)) return false;
+                            !XaiverUcobDrkMitigation.HasKnownTarget(ownPetIdentity)) { XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,"最終原生門檻重新核對未通過，沒有提交技能。",reason:Reason.ChangedAfterSelection);return false; }
                         finalPos = pet.Position;
                     }
                     if (!refreshedParty.All(p => Within(p.Position,finalPos,action.Radius)) ||
                         refreshedParty.Any(p => XaiverPartyMitigationPolicy.Covered(action,Statuses(p),refreshedLead)))
-                        return false;
+                        { XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,"最終原生門檻重新核對未通過，沒有提交技能。",reason:Reason.ChangedAfterSelection);return false; }
                     pos = finalPos;
                 }
             }
@@ -285,7 +296,9 @@ internal static class XaiverPartyMitigationWeave
             return true; // adapter consumes the one weave
         }
         XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Skipped,
-            "未選到合法團減；逐職開關、等級、技能冷卻、資源、覆蓋或目標條件可能未滿。");
+            blocked.Count==0?"未選到合法團減；其他門檻未確認。":
+                "本次實際未滿的候選門檻："+string.Join("／",blocked.Order().Select(XaiverMitigationJournal.DiagnosticText))+"；未送技能。",
+            reason:blocked.Count==1?blocked.Single():Reason.None);
         return false;
     }
 
