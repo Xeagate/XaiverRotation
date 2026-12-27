@@ -4,11 +4,12 @@ namespace XaiverRotation.Engine;
 /// timestamp is deliberately not part of the contract.</summary>
 public enum XaiverRaidMitigationRecipient { Self, Party }
 public enum XaiverRaidMitigationDecision { Waiting, Ready, WrongRecipient, UnknownRecipient, Stale,
-    WrongBossOrPhase, InvalidCast, AlreadyCovered, Unavailable, UnverifiedOrdinal }
+    WrongBossOrPhase, InvalidCast, AlreadyCovered, Unavailable, UnverifiedOrdinal, SoloUnconfirmed }
 public readonly record struct XaiverRaidMitigationAssignment(int Phase, uint Cast, int Ordinal,
     uint Action, XaiverRaidMitigationRecipient Recipient);
 public readonly record struct XaiverRaidMitigationTicket(XaiverRaidMitigationAssignment Assignment,
     ulong Boss, uint BossOid, ulong Recipient, long StartedAt, long EndsAt);
+public readonly record struct XaiverRaidPartyPosition(ulong Actor, uint Job, bool Alive, double Distance);
 public readonly record struct XaiverRaidMitigationSample(ulong Boss, uint BossOid, int Phase, uint Cast,
     ulong Recipient, long StartedAt, long EndsAt, bool AliveAndTargetable);
 
@@ -22,13 +23,30 @@ public static class XaiverUcobDrkMitigation
         Reprisal = 7535, DarkMissionary = 16471;
     private const long Tolerance = 150;
     public static bool Scope(uint job, uint territory, uint level) => job == Job && territory == Territory && level == Level;
-    public static bool IsSelfBuster(int phase, uint cast) => (phase, cast) is (1 or 4, 9897) or (2 or 4, 9910) or (3, 9941);
+    public static bool IsSelfBuster(int phase, uint cast) => (phase, cast) is (1 or 4, 9897) or (2 or 4, 9910) or (3, 9941) or (5, 9962);
+    public static bool IsGoldenSolo(XaiverRaidMitigationAssignment a) =>
+        a is { Phase: 5, Cast: 9962, Ordinal: 3, Action: LivingDead, Recipient: XaiverRaidMitigationRecipient.Self };
+    public static bool SoloVerified(ulong self, bool alliance, IReadOnlyList<XaiverRaidPartyPosition> party)
+    {
+        // UCoB P5 Akh Morn is a 4y circle around the actual cast recipient.
+        // This is a conservative present-position check, not prediction of
+        // future movement. Require the full alive 8-player, two-tank party
+        // and a small safety margin; never select a target or move anyone.
+        if (self == 0 || self == 0xE0000000 || alliance || party.Count != 8 ||
+            party.Select(p => p.Actor).Distinct().Count() != 8 ||
+            party.Any(p => p.Actor is 0 or 0xE0000000 || p.Job == 0 || !p.Alive ||
+                !double.IsFinite(p.Distance) || p.Distance < 0) ||
+            party.Count(p => XaiverTankDefensePolicy.Supported(p.Job)) != 2 ||
+            party.Count(p => p.Actor == self && p.Job == Job && p.Distance <= .05) != 1)
+            return false;
+        return party.All(p => p.Actor == self || p.Distance > 4.5);
+    }
     public static bool IsRaidHit(int phase, uint cast) => (phase, cast) is (3, 9942) or (5, 9964);
     public static uint BossOid(int phase, uint cast) => (phase, cast) switch
     {
         (1 or 4, 9897) => XaiverUcobRaidPreview.Twintania,
         (2 or 4, 9910) => XaiverUcobRaidPreview.Nael,
-        (3, 9941 or 9942) or (5, 9964) => XaiverUcobRaidPreview.Bahamut,
+        (3, 9941 or 9942) or (5, 9962 or 9964) => XaiverUcobRaidPreview.Bahamut,
         _ => 0
     };
 
@@ -36,8 +54,9 @@ public static class XaiverUcobDrkMitigation
         a.Ordinal is >= 1 and <= 12 && (a.Recipient switch
         {
             XaiverRaidMitigationRecipient.Self => IsSelfBuster(a.Phase, a.Cast) &&
-                (a.Action is Tbn or Rampart or ShadowWall ||
-                 a is { Phase: 4, Cast: 9910, Ordinal: 2, Action: LivingDead }),
+                (a.Phase == 5 ? IsGoldenSolo(a) :
+                    a.Action is Tbn or Rampart or ShadowWall ||
+                    a is { Phase: 4, Cast: 9910, Ordinal: 2, Action: LivingDead }),
             XaiverRaidMitigationRecipient.Party => IsRaidHit(a.Phase, a.Cast) && a.Action is Reprisal or DarkMissionary,
             _ => false
         });
@@ -47,7 +66,7 @@ public static class XaiverUcobDrkMitigation
         var boss = BossOid(a.Phase, a.Cast) switch
         { XaiverUcobRaidPreview.Twintania => "雙塔尼亞", XaiverUcobRaidPreview.Nael => "奈爾", _ => "巴哈姆特" };
         var cast = a.Cast switch
-        { 9897 => "死刑", 9910 => "凶鳥尖喙", 9941 => "夷為平地", 9942 => "十億火光", 9964 => "Morn Afah", _ => "未知" };
+        { 9897 => "死刑", 9910 => "凶鳥尖喙", 9941 => "夷為平地", 9942 => "十億火光", 9962 => "死亡輪迴", 9964 => "Morn Afah", _ => "未知" };
         var action = a.Action switch
         { Tbn => "至黑之夜", Rampart => "鐵壁", ShadowWall => "暗影牆", LivingDead => "行屍走肉",
           Reprisal => "雪仇", DarkMissionary => "暗黑布道", _ => "未知" };
@@ -62,7 +81,8 @@ public static class XaiverUcobDrkMitigation
 
     public static XaiverRaidMitigationDecision Check(XaiverRaidMitigationTicket ticket,
         XaiverRaidMitigationSample sample, ulong self, long now, uint job, uint territory, uint level,
-        bool confirmedBoss, bool verifiedOrdinal, bool alreadyCovered, bool actionAvailable, uint mp)
+        bool confirmedBoss, bool verifiedOrdinal, bool alreadyCovered, bool actionAvailable, uint mp,
+        bool soloConfirmed = false)
     {
         var a = ticket.Assignment;
         if (!Scope(job, territory, level) || !Allowed(a) || self == 0 || self == 0xE0000000)
@@ -93,6 +113,8 @@ public static class XaiverUcobDrkMitigation
             return XaiverRaidMitigationDecision.Waiting;
         if (!actionAvailable || a.Action == Tbn && mp < 3000)
             return XaiverRaidMitigationDecision.Unavailable;
+        if (IsGoldenSolo(a) && !soloConfirmed)
+            return XaiverRaidMitigationDecision.SoloUnconfirmed;
         return XaiverRaidMitigationDecision.Ready;
     }
 
@@ -108,6 +130,7 @@ public static class XaiverUcobDrkMitigation
         XaiverRaidMitigationDecision.AlreadyCovered => "已存在足夠減傷",
         XaiverRaidMitigationDecision.Unavailable => "冷卻、資源或原生施放條件未就緒",
         XaiverRaidMitigationDecision.UnverifiedOrdinal => "本輪讀條未完整觀察，不補放",
+        XaiverRaidMitigationDecision.SoloUnconfirmed => "死亡輪迴單吃分工尚未確認：等待八人站位與另一坦離開範圍",
         _ => "尚未確認"
     };
 }
@@ -130,7 +153,7 @@ public sealed class XaiverUcobMitigationOccurrences
     // The phase and actor binding come from the existing native raid observer;
     // they are not derived from planned times in the imported JSON.
     public void Observe(int currentPhase, long now, IReadOnlyList<XaiverUcobActor> actors,
-        Func<uint, ulong, uint, bool> bound, bool cutscene = false)
+        Func<uint, ulong, uint, bool> bound, bool cutscene = false, bool observeGoldenSolo = false)
     {
         if (currentPhase <= 0 || now < 0 || now < sampledAt) { Verified = false; return; }
         if (currentPhase != phase)
@@ -170,6 +193,10 @@ public sealed class XaiverUcobMitigationOccurrences
         foreach (var actor in actors)
         {
             uint cast = actor.Cast;
+            // Older P4/group-only observed profiles don't depend on the
+            // additional P5 shared-buster observations. Do not retire their
+            // Morn Afah assignments for an unobserved Akh Morn.
+            if (cast == 9962 && !observeGoldenSolo) continue;
             if (XaiverUcobDrkMitigation.BossOid(phase, cast) != actor.Oid ||
                 !bound(actor.Oid, actor.Instance, cast)) continue;
             if (last.TryGetValue(cast, out var previous) &&

@@ -273,11 +273,13 @@ public sealed class XaiverTimelinePlan
                         throw new FormatException("不支援的王技能、受擊類型、減傷或重複輪次。");
                     rows.Add(a);
                 }
+                if (rows.Count(a => a.Action == XaiverUcobDrkMitigation.LivingDead) > 1)
+                    throw new FormatException("P4 與 P5 的預排行屍走肉互斥；請在同一份時間軸只選其中一次。");
                 var preview = rows.Select((r, i) => new XaiverTimelineCue($"drk-plan:{i}", XaiverUcobDrkMitigation.Describe(r),
                     0, r.Action, null, XaiverTimelineSkillMode.Hint, job)).ToArray();
                 return new XaiverTimelinePlan(title, "真實讀條｜原生減傷候選", job, territory, null, [],
                     ["以實際王技能、輪次、受擊對象確認。固定時間只作參考；未勾選技能時只提示。",
-                     "行屍走肉只限 P4 第二次凶鳥尖喙打本人；P1→P2 及其他無敵分工仍手動。",
+                     "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
                      "不切目標、不使用未驗證的盟友黑夜。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
                     { UcobDrkStAssignments = rows.AsReadOnly() };

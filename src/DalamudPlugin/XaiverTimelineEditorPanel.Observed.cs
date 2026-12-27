@@ -24,8 +24,10 @@ internal sealed partial class XaiverTimelineEditorPanel
         observedFormRow = index;
         observedMechanic = XaiverObservedEventDraft.Mechanics.ToList().FindIndex(m =>
             m.Phase == row.Assignment.Phase && m.Cast == row.Assignment.Cast);
-        observedOrdinal = row.Assignment.Ordinal - 1;
-        var choices = XaiverObservedEventDraft.Actions(XaiverObservedEventDraft.Mechanics[observedMechanic], observedOrdinal + 1);
+        var mechanic = XaiverObservedEventDraft.Mechanics[observedMechanic];
+        var legal = XaiverObservedEventDraft.Ordinals(mechanic);
+        observedOrdinal = Array.IndexOf(legal, row.Assignment.Ordinal);
+        var choices = XaiverObservedEventDraft.Actions(mechanic, legal[observedOrdinal]);
         observedAction = Array.IndexOf(choices, row.Assignment.Action);
         observedHasReference = row.ReferenceSeconds.HasValue;
         observedReference = row.ReferenceSeconds ?? 0;
@@ -97,14 +99,19 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             var mechanics = XaiverObservedEventDraft.Mechanics;
             var labels = mechanics.Select(m => $"P{m.Phase}｜{m.Boss}・{m.Name} #{m.Cast}").ToArray();
-            var ordinals = Enumerable.Range(1, 12).Select(n => $"第 {n} 次").ToArray();
             if (!referenceOnly)
             {
-                var oldChoices = XaiverObservedEventDraft.Actions(mechanics[observedMechanic], observedOrdinal + 1);
+                var previousOrdinals = XaiverObservedEventDraft.Ordinals(mechanics[observedMechanic]);
+                var previousOrdinal = previousOrdinals[Math.Clamp(observedOrdinal,0,previousOrdinals.Length-1)];
+                var oldChoices = XaiverObservedEventDraft.Actions(mechanics[observedMechanic], previousOrdinal);
                 var old = oldChoices[Math.Clamp(observedAction, 0, oldChoices.Length - 1)];
                 bool changed = ImGui.Combo("階段／王技能", ref observedMechanic, labels, labels.Length);
+                var legal = XaiverObservedEventDraft.Ordinals(mechanics[observedMechanic]);
+                if (changed) observedOrdinal = Math.Max(0, Array.IndexOf(legal, previousOrdinal));
+                observedOrdinal = Math.Clamp(observedOrdinal,0,legal.Length-1);
+                var ordinals = legal.Select(n => $"第 {n} 次").ToArray();
                 changed |= ImGui.Combo("讀條輪次", ref observedOrdinal, ordinals, ordinals.Length);
-                var options = XaiverObservedEventDraft.Actions(mechanics[observedMechanic], observedOrdinal + 1);
+                var options = XaiverObservedEventDraft.Actions(mechanics[observedMechanic], legal[observedOrdinal]);
                 if (changed) observedAction = Math.Max(0, Array.IndexOf(options, old));
                 observedAction = Math.Clamp(observedAction, 0, options.Length - 1);
                 var actionLabels = options.Select(a => $"{XaiverObservedEventDraft.ActionName(a)} #{a}").ToArray();
@@ -127,9 +134,10 @@ internal sealed partial class XaiverTimelineEditorPanel
                 if (ImGui.Button(referenceOnly ? "更新參考時間" : "更新選取事件"))
                 {
                     var m = mechanics[observedMechanic];
-                    var skills = XaiverObservedEventDraft.Actions(m, observedOrdinal + 1);
+                    var ordinal = XaiverObservedEventDraft.Ordinals(m)[observedOrdinal];
+                    var skills = XaiverObservedEventDraft.Actions(m, ordinal);
                     var a = referenceOnly ? rows[observedSelection].Assignment :
-                        new XaiverRaidMitigationAssignment(m.Phase, m.Cast, observedOrdinal + 1,
+                        new XaiverRaidMitigationAssignment(m.Phase, m.Cast, ordinal,
                             skills[observedAction], m.Recipient);
                     Attempt(() =>
                     {
@@ -174,6 +182,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         finally { ImGui.EndDisabled(); }
         ImGui.TextWrapped("行屍走肉冷卻 300 秒。P4 使用後，P5 常見的約 15～16 分鐘無敵不會轉好；若團隊安排 P5，請改 P4 為一般減傷。");
-        ImGui.TextWrapped("未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。其他坦／盟友黑夜、首爪前無敵目前仍須手動安排。");
+        ImGui.TextWrapped("未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。其他坦／盟友黑夜、共享死亡輪迴、首爪前無敵目前仍須手動安排。P5 第三次單吃原生無敵需八人站位確認。");
     }
 }

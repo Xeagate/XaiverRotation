@@ -26,7 +26,7 @@ public static class XaiverObservedEventDraft
 
     public static IReadOnlyList<Mechanic> Mechanics { get; } = Array.AsReadOnly(
         (from phase in Enumerable.Range(1, 5)
-         from cast in new uint[] { 9897, 9910, 9941, 9942, 9964 }
+         from cast in new uint[] { 9897, 9910, 9941, 9942, 9962, 9964 }
          let oid = XaiverUcobDrkMitigation.BossOid(phase, cast)
          where oid != 0
          select new Mechanic(phase, cast, BossName(oid), CastName(cast),
@@ -44,7 +44,7 @@ public static class XaiverObservedEventDraft
     public static string CastName(uint cast) => cast switch
     {
         9897 => "死刑", 9910 => "凶鳥尖喙", 9941 => "夷為平地", 9942 => "十億火光",
-        9964 => "Morn Afah", _ => "未知技能"
+        9962 => "死亡輪迴", 9964 => "Morn Afah", _ => "未知技能"
     };
     public static string ActionName(uint action) => action switch
     {
@@ -68,6 +68,9 @@ public static class XaiverObservedEventDraft
             XaiverUcobDrkMitigation.LivingDead, XaiverUcobDrkMitigation.Reprisal, XaiverUcobDrkMitigation.DarkMissionary }
             .Where(action => XaiverUcobDrkMitigation.Allowed(new(mechanic.Phase, mechanic.Cast, ordinal, action, mechanic.Recipient)))
             .ToArray();
+
+    public static int[] Ordinals(Mechanic mechanic) => Enumerable.Range(1, 12)
+        .Where(n => Actions(mechanic, n).Length > 0).ToArray();
 
     public static bool ValidReference(double? seconds) => seconds is null ||
         double.IsFinite(seconds.Value) && seconds.Value is >= 0 and <= 3600;
@@ -150,6 +153,9 @@ public static class XaiverObservedEventDraft
             r.Assignment.Phase == row.Assignment.Phase && r.Assignment.Cast == row.Assignment.Cast &&
             r.Assignment.Ordinal == row.Assignment.Ordinal))
             throw new FormatException("此階段同一王技能的這次輪次已有安排。");
+        if (!remove && row.Assignment.Action == XaiverUcobDrkMitigation.LivingDead &&
+            rows.Where((_,i)=>i!=index).Any(r=>r.Assignment.Action==XaiverUcobDrkMitigation.LivingDead))
+            throw new FormatException("同份時間軸只能預排一次行屍走肉，P4 與 P5 請擇一。");
         var copy = XaiverTimelineDraft.Open(draft.ToJson());
         var array = copy.Root[DrkRows]!.AsArray();
         if (remove) array.RemoveAt(index);
@@ -167,7 +173,9 @@ public static class XaiverObservedEventDraft
             for (int i = 1; i <= 12; i++)
             {
                 var action = Actions(m, i).FirstOrDefault();
-                if (action != 0 && !rows.Any(r => r.Assignment.Phase == m.Phase &&
+                if (action != 0 && !(action == XaiverUcobDrkMitigation.LivingDead &&
+                    rows.Any(r => r.Assignment.Action == XaiverUcobDrkMitigation.LivingDead)) &&
+                    !rows.Any(r => r.Assignment.Phase == m.Phase &&
                     r.Assignment.Cast == m.Cast && r.Assignment.Ordinal == i))
                     return new Row(new(m.Phase, m.Cast, i, action, m.Recipient), null);
             }

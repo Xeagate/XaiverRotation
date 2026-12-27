@@ -21,10 +21,14 @@ internal static class XaiverObservedEventDraftTests
         Check(row.Assignment is {Phase:1,Cast:9897,Ordinal:1,Action:7393,Recipient:XaiverRaidMitigationRecipient.Self} &&
             row.ReferenceSeconds is null, "New draft uses valid independent condition with no clock.");
         var options = XaiverObservedEventDraft.Mechanics;
-        Check(options.Count == 7 && options.All(m => m.LengthMs is 4000 or 6000) &&
+        Check(options.Count == 8 && options.All(m => m.LengthMs is 4000 or 6000) &&
             XaiverObservedEventDraft.Actions(options.Single(m => m.Phase==4 && m.Cast==9910),2).Contains(3638u) &&
             !XaiverObservedEventDraft.Actions(options.Single(m => m.Phase==4 && m.Cast==9910),1).Contains(3638u),
             "Native gate drives choices; planned invuln not generalized.");
+        var golden = options.Single(m=>m.Phase==5 && m.Cast==9962);
+        Check(XaiverObservedEventDraft.Ordinals(golden).SequenceEqual([3]) &&
+            XaiverObservedEventDraft.Actions(golden,3).SequenceEqual([3638u]) &&
+            XaiverObservedEventDraft.Actions(golden,1).Length==0, "P5 solo editor exposes only third invuln.");
         var changed = XaiverObservedEventDraft.Replace(draft,0,new(row.Assignment with { Ordinal=2,Action=7531 },111.25));
         Check(draft.ToJson()==initial && XaiverObservedEventDraft.Read(changed).Single().ReferenceSeconds==111.25 &&
             changed.Validate().UcobDrkStAssignments.Single().Action==7531u,
@@ -43,6 +47,13 @@ internal static class XaiverObservedEventDraftTests
             "Add and remove round trip without rearranging.");
         Reject(()=>XaiverObservedEventDraft.Add(changed,XaiverObservedEventDraft.Read(changed)[0]));
         Reject(()=>XaiverObservedEventDraft.Remove(changed,0));
+        var p4 = new XaiverObservedEventDraft.Row(new(4,9910,2,3638,XaiverRaidMitigationRecipient.Self),null);
+        var p5 = new XaiverObservedEventDraft.Row(new(5,9962,3,3638,XaiverRaidMitigationRecipient.Self),null);
+        var p4Plan = XaiverObservedEventDraft.Add(draft,p4);
+        Reject(()=>XaiverObservedEventDraft.Add(p4Plan,p5));
+        var p5Plan = XaiverObservedEventDraft.Replace(p4Plan,1,p5);
+        Check(p5Plan.Validate().UcobDrkStAssignments.Count(r=>r.Action==3638)==1 &&
+            p5Plan.Validate().UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenSolo), "Editor switches mutually exclusive invuln.");
         Reject(()=>XaiverObservedEventDraft.Replace(draft,-1,row));
         Reject(()=>XaiverObservedEventDraft.Replace(draft,0,new(row.Assignment with {Action=3638},null)));
         Reject(()=>XaiverObservedEventDraft.Replace(draft,0,new(row.Assignment with {Recipient=XaiverRaidMitigationRecipient.Party},null)));

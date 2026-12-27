@@ -405,7 +405,7 @@ internal sealed class XaiverTimelineExecutor
         if (cue.DrkMitigationTicket is { } drk)
         {
             var decision = CheckDrkMitigationNative(playback, cue, drk, player, manager, action);
-            if (decision == XaiverRaidMitigationDecision.Waiting)
+            if (decision is XaiverRaidMitigationDecision.Waiting or XaiverRaidMitigationDecision.SoloUnconfirmed)
             {
                 playback.DisplayDrkMitigationDecision(cue, decision);
                 return false;
@@ -493,8 +493,23 @@ internal sealed class XaiverTimelineExecutor
                 if (members < 2) ready = false;
             }
         }
+        bool soloConfirmed = false;
+        if (XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment))
+        {
+            var positions = new List<XaiverRaidPartyPosition>();
+            if (!Plugin.PartyList.IsAlliance && Plugin.PartyList.Length == 8)
+                for (int i = 0; i < 8; i++)
+                {
+                    if (Plugin.PartyList[i] is not { } member ||
+                        member.GameObject is not IPlayerCharacter p || member.EntityId != p.EntityId)
+                        break;
+                    var delta = new System.Numerics.Vector2(p.Position.X-player.Position.X,p.Position.Z-player.Position.Z);
+                    positions.Add(new(p.GameObjectId,p.ClassJob.RowId,p.CurrentHp>0,delta.Length()));
+                }
+            soloConfirmed = XaiverUcobDrkMitigation.SoloVerified(player.GameObjectId, Plugin.PartyList.IsAlliance, positions);
+        }
         return playback.CheckDrkMitigationSubmission(cue, sample, player.GameObjectId, now, player.Level,
-            covered, ready, player.CurrentMp);
+            covered, ready, player.CurrentMp, soloConfirmed);
     }
 
     private static bool CanApplyScopedReprisal(XaiverUcobSheltronTicket ticket, IBattleNpc? caster,

@@ -1,0 +1,152 @@
+{
+  "Meta": {
+    "Name": "絕巴哈｜黑騎 ST・王技能同步減傷 V2（P5 第三次單吃）",
+    "JobId": 32,
+    "TerritoryId": 733
+  },
+  "xaiverRaidPreview": "ucob-observed-raid-v1",
+  "xaiverUcobDrkStMitigation": 1,
+  "xaiverUcobDrkStAssignments": [
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 3,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 2,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 2,
+      "Cast": 9910,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 3,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9942,
+      "Ordinal": 2,
+      "ActionId": 7535,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9942,
+      "Ordinal": 3,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9897,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9897,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9910,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 1,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 2,
+      "ActionId": 7535,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 3,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 4,
+      "ActionId": 7535,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 5,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 3,
+      "ActionId": 3638,
+      "Recipient": "Self",
+      "ReferenceSeconds": 903.121
+    }
+  ]
+}
