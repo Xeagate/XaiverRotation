@@ -1,0 +1,70 @@
+using System;
+using XaiverRotation.Engine;
+enum ActionType{Action}
+struct ActionManager{
+ public static int Level;public static bool Quest54,Quest58,QuestKnown=true,OldReady=true,NewUnexpectedlyReady,WrongOldMorph,OldStatusRace;public static uint Accepted;public static int OldReadyPolls,Attempts;
+ public uint GetAdjustedActionId(uint row)=>row switch{172 when WrongOldMorph=>999,25800 when WrongOldMorph=>999,172 when Quest54&&Level>=54=>3579,25800 when Quest58&&Level>=58=>3581,_=>row};
+ public uint GetActionStatus(ActionType t,uint row,ulong target,bool check=true){
+  if(row is 172 or 25800){OldReadyPolls++;if(OldStatusRace&&OldReadyPolls>=2)return 1;if(!OldReady)return 1;}
+  return row switch{172 when Level>=30&&!Quest54=>0,3579 when Level>=54&&(Quest54||NewUnexpectedlyReady)=>0,172 when Level>=30&&Level<54=>0,163 when Level<30=>0,25800 when Level>=6&&!Quest58=>0,3581 when Level>=58&&(Quest58||NewUnexpectedlyReady)=>0,_=>1};}
+ public int GetCurrentCharges(uint row)=>0;
+ public static int GetAdjustedCastTime(ActionType t,uint row,bool applyProcs=true)=>0;
+ public bool UseAction(ActionType t,uint row,ulong target){Attempts++;if(GetActionStatus(t,row,target)!=0)return false; Accepted=row;return true;}
+}
+class SMNGauge{public int SummonTimerRemaining,AttunementTimerRemaining,AttunementCount;public bool IsTitanReady,IsGarudaReady,IsIfritReady,HasAetherflowStacks;}
+class Gauges{public T Get<T>() where T:new()=>new T();}
+class Buddy{public object PetBuddy=new();}
+unsafe struct UIState { public static UIState* Instance()=>ActionManager.QuestKnown?(UIState*)1:null; public bool IsUnlockLinkUnlockedOrQuestCompleted(uint id)=>id==67638?ActionManager.Quest54:ActionManager.Quest58; }
+static class XaiverNativeHostileRange{public static bool InRange=true;public static bool Allows(uint row,ulong target)=>InRange;}
+static class Plugin{
+ public static Gauges JobGauges=new();public static Buddy BuddyList=new();public static XaiverSummonerQuickOption SummonerQuickOptions;
+ public static bool IsTeachingProbe=>false; public static uint Disabled;public static bool AllowsSkill(uint r,uint a=0)=>Disabled==0||r!=Disabled&&a!=Disabled;
+ public static bool TrainingBlocksSubmission(uint r,string n,ulong t)=>false;
+}
+static class XaiverOffensiveAoeGuard{public static bool CandidateAllowed(uint r)=>true;}
+static class XaiverTeachingForecast{public static unsafe bool Ready(ActionManager* a,uint r,ulong t)=>false;}
+static class XaiverLiveDiagnostics{public static uint Readiness(uint s,uint r)=>s;}
+class BlackGuard{public bool CanSelect(uint j,uint r,uint a,ulong t,long n,bool p)=>true;}
+class Actor{public uint Level;public ulong GameObjectId=100;public List<Status> StatusList=new();}
+class Status{public uint StatusId;public float RemainingTime;}
+unsafe class Program{
+ Dictionary<string,uint> rows=new(){{"Ruin",163},{"Ruin II",172},{"Ruin III",3579},{"Aethercharge",25800},{"Dreadwyrm Trance",3581},{"Summon Bahamut",7427},{"Outburst",16511},{"Ruin IV",7426}};
+ Dictionary<uint,uint> unlockLinks=new(){{3579,67638},{3581,67640}};Dictionary<string,HashSet<uint>> pinnedMorphRows=new(); BlackGuard blackPolyglot=new();uint job=27; long searingReadySince,garudaHoldStartedAt,petAbsentSince,lastCarbuncleAt;bool area=false; string Status="";
+ record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
+ uint Run(int level,bool quest54,bool quest58,bool noDemi,bool known=true,bool oldReady=true,bool wrongMorph=false,bool newReady=false,uint disabled=0,bool range=true,bool race=false){
+  ActionManager.Level=level;ActionManager.Quest54=quest54;ActionManager.Quest58=quest58;ActionManager.Accepted=0;ActionManager.Attempts=0;ActionManager.QuestKnown=known;ActionManager.OldReady=oldReady;ActionManager.WrongOldMorph=wrongMorph;ActionManager.NewUnexpectedlyReady=newReady;ActionManager.OldStatusRace=race;ActionManager.OldReadyPolls=0;Plugin.Disabled=disabled;XaiverNativeHostileRange.InRange=range;
+  Plugin.SummonerQuickOptions=noDemi?XaiverSummonerQuickOption.NoDemi:XaiverSummonerQuickOption.None;
+  var actor=new Actor{Level=(uint)level};bool downtime=false;
+  bool gcd=true,stationary=true;long now=10000;ulong enemy=200;float remaining=0,targetDistance=3;var choice=default(Spell);var m0=new ActionManager();ActionManager* m=&m0;
+/*ACTUAL_ROOT*/
+  bool Own(uint id)=>false;float OwnTime(uint id)=>0;float? EnabledRecast(string action)=>null;
+  bool IsAdjusted(string root, params string[] alternatives){if(!rows.TryGetValue(root,out var r))return false;return alternatives.Any(n=>RowMatches(n,m->GetAdjustedActionId(r)));}
+  Spell To(string a,params string[] f)=>Ready(m,enemy,a,stationary,f);
+  Spell First(params Spell[] xs)=>xs.FirstOrDefault(s=>s.Valid);
+  Spell Mode(Spell aoe,Spell single)=>area&&aoe.Valid?aoe:single;
+  switch(job){
+/*ACTUAL_CASE*/ }
+ if(!choice.Valid||!Plugin.AllowsSkill(choice.Row)||Plugin.TrainingBlocksSubmission(choice.Row,choice.Name,choice.Target)) return 0;
+ /*ACTUAL_FINAL*/
+ m->UseAction(ActionType.Action,choice.Row,choice.Target);
+ return ActionManager.Accepted;
+ }
+/*ACTUAL_HELPERS*/
+ static void Main(){var p=new Program();
+ foreach(var l in new[]{53,54,57,58,59,60,70})foreach(var q in new[]{false,true}){
+  bool q54=q&&l>=54,q58=q&&l>=58;
+  uint ordinary=p.Run(l,q54,q58,true),trance=p.Run(l,q54,q58,false);
+  uint eOrd=l<54||l<60&&!q54?172u:q54?3579u:0;
+  uint eTrance=l<58||l<60&&!q58?25800u:l<70&&q58?3581u:eOrd;
+  if(ordinary!=eOrd||trance!=eTrance)throw new Exception($"Lv{l} q{q}: {ordinary}/{trance}, expected {eOrd}/{eTrance}");
+ }
+ if(p.Run(58,true,false,false)!=25800)throw new Exception("partial quest");
+ if(p.Run(54,false,false,true,known:false)!=0||p.Run(54,false,false,true,oldReady:false)!=0||
+   p.Run(54,false,false,true,wrongMorph:true)!=0||p.Run(54,false,false,true,disabled:3579)!=0||
+   p.Run(54,false,false,true,disabled:172)!=0||p.Run(54,false,false,true,range:false)!=0||
+   p.Run(54,false,false,true,race:true)!=0||ActionManager.Attempts!=0)throw new Exception("unsafe Ruin fallback");
+ if(p.Run(58,true,false,false,known:false)!=3579||p.Run(58,true,false,false,disabled:3581)!=3579||
+   p.Run(58,true,false,false,disabled:25800)!=3579)throw new Exception("unsafe trance fallback");
+ Console.WriteLine("PASS full original SMN selector and exact native Ready/quest fallback/final guard; 53/54/57/58/59/60/70, partial/unknown/disabled/identity/range/readiness/race.");
+ }
+}

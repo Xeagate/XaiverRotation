@@ -212,6 +212,12 @@ internal sealed class CasterAutoRotation : IRotation
             ? XaiverOffensiveAoeGuard.Begin(actor, target, blackMageFlareBridge: true)
             : (XaiverOffensiveAoeGuard.Scope?)null;
         var singleRoot = job == 27 ? XaiverCasterLivePolicy.SummonerSingleRoot(actor.Level) : null;
+        // Level is not proof of a job-quest trait. Use the old clock and filler
+        // only when the missing quest and exact still-native old rank agree.
+        var smnQuestRuinFallback = !downtime && job == 27 && actor.Level is >= 54 and < 60 &&
+            SummonerQuestFallback(m, actor.Level, enemy, "Ruin III", 3579, 67638, "Ruin II", 172, 54);
+        if (smnQuestRuinFallback) singleRoot = "Ruin II";
+        var smnQuestTranceFallback = false;
         var referenceName = job == 35 ? XaiverCasterLivePolicy.RedJoltRoot(actor.Level) : singleRoot;
         var gcdReference = referenceName is not null && rows.TryGetValue(referenceName, out var learnedGcd)
             ? learnedGcd : rows[gcdStarter];
@@ -496,6 +502,13 @@ internal sealed class CasterAutoRotation : IRotation
                         else
                         {
                             choice = SmnSelf(trance);
+                            if (!choice.Valid && !downtime && actor.Level is >= 58 and < 60 &&
+                                trance == "Dreadwyrm Trance" && SummonerQuestFallback(m, actor.Level,
+                                    actor.GameObjectId, "Dreadwyrm Trance", 3581, 67640, "Aethercharge", 25800, 58))
+                            {
+                                choice = SmnSelf("Aethercharge");
+                                smnQuestTranceFallback = choice.Row == 25800;
+                            }
                             if (!choice.Valid && trance != "Aethercharge" && IsAdjusted("Aethercharge", trance))
                                 choice = Ready(m, actor.GameObjectId, "Aethercharge", stationary, [trance]);
                         }
@@ -955,6 +968,19 @@ internal sealed class CasterAutoRotation : IRotation
             }
         }
 
+        if (smnQuestRuinFallback && choice.Row == 172 &&
+            (!gcd || downtime || choice.Target != enemy || !SummonerQuestFallback(m, actor.Level, enemy,
+                "Ruin III", 3579, 67638, "Ruin II", 172, 54) ||
+                !XaiverNativeHostileRange.Allows(choice.Row, enemy) ||
+                !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action, choice.Row, applyProcs: true), stationary) ||
+                m->GetActionStatus(ActionType.Action, choice.Row, enemy) != 0 ||
+                m->GetAdjustedActionId(choice.Row) != choice.Row)) return;
+        if (smnQuestTranceFallback && choice.Row == 25800 &&
+            (!gcd || downtime || choice.Target != actor.GameObjectId ||
+                !SummonerQuestFallback(m, actor.Level, actor.GameObjectId,
+                    "Dreadwyrm Trance", 3581, 67640, "Aethercharge", 25800, 58) ||
+                m->GetActionStatus(ActionType.Action, choice.Row, actor.GameObjectId) != 0 ||
+                m->GetAdjustedActionId(choice.Row) != choice.Row)) return;
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;
         if(!BlackPolyglotPreflight(m,choice,now))return;
@@ -1062,6 +1088,25 @@ internal sealed class CasterAutoRotation : IRotation
             return false;
         }
         return true;
+    }
+
+    private unsafe bool SummonerQuestFallback(ActionManager* m, uint level, ulong target,
+        string newName, uint newRow, uint quest, string oldName, uint oldRow, uint minLevel)
+    {
+        if (m == null || job != 27 || target == 0 || level < minLevel || level >= 60 ||
+            (newRow, quest, oldRow, minLevel) is not ((3579, 67638, 172, 54) or (3581, 67640, 25800, 58)) ||
+            !rows.TryGetValue(newName, out var verifiedNew) || verifiedNew != newRow ||
+            !rows.TryGetValue(oldName, out var verifiedOld) || verifiedOld != oldRow ||
+            !unlockLinks.TryGetValue(newRow, out var verifiedQuest) || verifiedQuest != quest ||
+            !Plugin.AllowsSkill(newRow, oldRow) || Plugin.IsTeachingProbe)
+            return false;
+        var ui = UIState.Instance();
+        if (ui == null || ui->IsUnlockLinkUnlockedOrQuestCompleted(quest)) return false;
+        // Positive quest absence must agree with native identity and new-rank
+        // unavailability even when ignoring its recast; never downgrade due to cooldown.
+        return m->GetAdjustedActionId(oldRow) == oldRow &&
+            m->GetActionStatus(ActionType.Action, newRow, target, false) != 0 &&
+            m->GetAdjustedActionId(oldRow) == oldRow;
     }
 
     private bool RowMatches(string name, uint row) =>
