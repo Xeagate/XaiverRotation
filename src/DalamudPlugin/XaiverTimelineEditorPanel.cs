@@ -109,8 +109,9 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.BeginDisabled(jsonEdited);
         ImGui.BeginDisabled(draft.IsFullUltimateReference && (DraftFileOrigin is null || dirty));
         if (ImGui.Button("驗證並套用") && Check() && validated is { } plan)
-            status = apply(plan, draft.ToJson()) ? (plan.UcobPldStMitigationVersion == 4
-                ? "已套用，尚未啟用。請到時間軸規劃確認騎士 ST 自動減傷；跨次使用請另存新檔。"
+            status = apply(plan, draft.ToJson()) ? (plan.IsUcobDrkStMitigation
+                ? "已套用原生事件草稿，尚未啟用。請到時間軸規劃確認減傷並預備。"
+                : plan.UcobPldStMitigationVersion == 4 ? "已套用，尚未啟用。請到時間軸規劃確認騎士 ST 自動減傷；跨次使用請另存新檔。"
                 : plan.ReferenceOnly ? "已載入另存的時間軸。請在時間軸規劃選擇離線演練。" : "已套用。請在「時間軸規劃」確認後再預備。") :
                 "請先脫戰並取消自動跟隨、停止執行或預備，再套用。原時間軸未變。";
         ImGui.EndDisabled();
@@ -245,6 +246,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             if (ImGui.BeginPopup("##NewTimelineDraft"))
             {
                 if (ImGui.MenuItem("錨點／行為組")) Reset(XaiverTimelineDraft.NewPtl());
+                if (ImGui.MenuItem("原生王技能事件｜黑騎 ST")) Reset(XaiverObservedEventDraft.NewDrk());
                 if (ImGui.MenuItem("機工 P5 尾段節錄（僅提示）"))
                 {
                     Reset(XaiverTimelineOverview.MachinistReplay());
@@ -351,7 +353,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         Attempt(() =>
         {
             var next = XaiverTimelineDraft.Open(snapshot);
-            Reset(next, recordHistory: false, switchTab: next.Format != draft.Format, recentId: editHistory.CurrentRecentId, fileOrigin: editHistory.CurrentFileOrigin);
+            Reset(next, recordHistory: false, switchTab: next.Format != draft.Format || XaiverObservedEventDraft.Handles(next) != XaiverObservedEventDraft.Handles(draft), recentId: editHistory.CurrentRecentId, fileOrigin: editHistory.CurrentFileOrigin);
         });
     }
 
@@ -362,6 +364,27 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             ImGui.TextWrapped("請先到「進階 JSON」更新草稿或捨棄修改。");
             return;
+        }
+        if (XaiverObservedEventDraft.Handles(draft))
+        {
+            if (tab == EditorTab || tab == "絕對錨點校準")
+            {
+                DrawObservedEventEditor(referenceOnly: tab == "絕對錨點校準");
+                return;
+            }
+            if (tab == "基本設定")
+            {
+                ImGui.TextUnformatted("格式：原生王技能事件");
+                ImGui.TextWrapped("區域與職業固定為絕巴哈 733／暗黑騎士 32／有效等級 70。");
+                if (Object(draft.Root, "Meta") is { } meta)
+                {
+                    ImGui.BeginDisabled(UcobEditBlocked());
+                    EditText(meta, "Name", "名稱");
+                    ImGui.EndDisabled();
+                }
+                if (ImGui.Button("前往原生事件編輯")) selectedTab = EditorTab;
+                return;
+            }
         }
         if (tab == EditorTab && XaiverUcobDefenseEditor.Handles(draft)) { DrawUcobDefenseEditor(); return; }
 
@@ -1712,6 +1735,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         jobRowIndex = 0;
         defenseSelection = 0;
+        observedSelection = 0;
+        observedFormDraft = null;
         draft = next; overviewPhaseGuid = null; anchorIndex = entryIndex = 0; focusedBossCue = null; status = "";
         resetRegionScroll = true; anchorNote = ""; selectedNode = selectedNodeGroup = null;
         jsonEdited = false;
@@ -1730,7 +1755,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         RefreshDraft(snapshot);
         if (keepJson) json = snapshot;
         else if (switchTab && draft.Format == XaiverTimelineDraftFormat.Opener) { requestOuterOpener = true; selectedTab = EditorTab; }
-        else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) ? EditorTab :
+        else if (switchTab) selectedTab = XaiverUcobDefenseEditor.Handles(draft) || XaiverObservedEventDraft.Handles(draft) ? EditorTab :
             draft.Format == XaiverTimelineDraftFormat.Legacy && (draft.Root["Root"] is JsonObject || draft.Root["xaiverRaidBindings"] is JsonArray)
                 ? "職業技能" : draft.Format == XaiverTimelineDraftFormat.Legacy ? "進階 JSON" : EditorTab;
     }

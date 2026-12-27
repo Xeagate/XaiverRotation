@@ -309,6 +309,8 @@ internal sealed class ActionTimelineWindow : Window
         if (!simple && plan.IsUcobDrkStMitigation)
         {
             ImGui.TextWrapped("本軸以實際王讀條、階段及受擊對象同步，不以開戰後固定秒數強制放招。需 LV70、絕巴哈暗黑騎士；勾選允許技能才會送出。");
+            if (plan.UcobDrkStAssignments.Any(a => a.Action == XaiverUcobDrkMitigation.LivingDead))
+                ImGui.TextWrapped("本草稿安排 P4 無敵；行屍走肉冷卻 300 秒，P5 預排無敵須改由團隊分工。");
             if (ImGui.TreeNode("王技能 → 受擊對象 → 減傷分工"))
             {
                 foreach (var row in plan.UcobDrkStAssignments)

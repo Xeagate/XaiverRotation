@@ -262,6 +262,11 @@ public sealed class XaiverTimelinePlan
                         "Party" => XaiverRaidMitigationRecipient.Party,
                         _ => throw new FormatException("受擊類型只接受 Self 或 Party。")
                     };
+                    var reference = Field(row, XaiverObservedEventDraft.ReferenceField);
+                    if (reference.ValueKind != JsonValueKind.Undefined && reference.ValueKind != JsonValueKind.Null &&
+                        (reference.ValueKind != JsonValueKind.Number || !reference.TryGetDouble(out var seconds) ||
+                         !XaiverObservedEventDraft.ValidReference(seconds)))
+                        throw new FormatException("參考秒數須為 0～3600 的有限數值，只供顯示。");
                     var a = new XaiverRaidMitigationAssignment(phase, UInt(Field(row, "Cast")),
                         ordinal, UInt(Field(row, "ActionId")), recipient);
                     if (!XaiverUcobDrkMitigation.Allowed(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal)))
