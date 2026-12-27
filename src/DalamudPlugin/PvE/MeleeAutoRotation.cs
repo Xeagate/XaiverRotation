@@ -1519,7 +1519,10 @@ internal sealed class MeleeAutoRotation : IRotation
                 float? maintainedFuka = Enabled("Shifu") || (Enabled("Meikyo Shisui") && Enabled("Kasha")) ||
                     (area && Enabled("Oka")) ? fuka : null;
                 var samGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f;
-                var openingTendo = XaiverSamuraiQuickPolicy.InTendoOpener(actor.Level, area,
+                var conserve = XaiverSamuraiConserveObservation.Read(target,
+                    Enabled("Iaijutsu") && Enabled("Higanbana"),
+                    !samuraiHoldBurst && Enabled("Ikishoten"));
+                var openingTendo = conserve.AllowFixedOpener && XaiverSamuraiQuickPolicy.InTendoOpener(actor.Level, area,
                     samuraiOpenedAt, now, Enabled("Meikyo Shisui") && Enabled("Iaijutsu") &&
                     Enabled("Tendo Setsugekka") && RepeatEnabled("Tsubame-gaeshi", "Tendo Kaeshi Setsugekka"));
                 if (openingTendo && meikyoActive && !Plugin.IsTeachingProbe)
@@ -1571,10 +1574,15 @@ internal sealed class MeleeAutoRotation : IRotation
                 var higanbanaLeft = Remaining(1228, true);
                 var higanbanaPending = samuraiHiganbanaTarget == enemy && now < samuraiHiganbanaPendingUntil &&
                     higanbanaLeft <= XaiverSamuraiQuickPolicy.HiganbanaRefreshWindow(samGcd);
+                if (conserve.SkipHiganbana && !Plugin.IsTeachingProbe && !higanbanaPending &&
+                    higanbanaLeft <= XaiverSamuraiQuickPolicy.HiganbanaRefreshWindow(samGcd))
+                    XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NoCandidate, 7489,
+                        detail: "已驗證普通副本王生命值不超過 8%，不續彼岸花或專為它備雪閃；正常連段照常。");
                 var nativeComboFinisher = !area && (Prev("Jinpu") && Enabled("Gekko") ||
                                                    Prev("Shifu") && Enabled("Kasha"));
                 var comboExpiring = XaiverSamuraiQuickPolicy.BasicComboNeedsCurrentGcd(samComboLeft, samGcd, samComboInProgress);
-                var prepareHiganbanaSen = XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(pendingRepeat, area,
+                var prepareHiganbanaSen = !conserve.SkipHiganbana &&
+                    XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(pendingRepeat, area,
                     Enabled("Iaijutsu") && Enabled("Higanbana") && Enabled("Yukikaze") && !higanbanaPending,
                     samSen, higanbanaLeft, samGcd) &&
                     (maintainedFugetsu is null || maintainedFugetsu > 2 * samGcd + 2f) &&
@@ -1649,7 +1657,7 @@ internal sealed class MeleeAutoRotation : IRotation
                                 !sam.HasKa ? To("Shifu") : default, !sam.HasSetsu ? To("Yukikaze") : default,
                                 To("Jinpu"), To("Shifu"), To("Yukikaze"));
                     }
-                    if (!planned.IsValid && !higanbanaPending &&
+                    if (!planned.IsValid && !higanbanaPending && !conserve.SkipHiganbana &&
                         XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
                             snowOnly, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
                     {
@@ -1663,7 +1671,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var preferAoeIaijutsu = area && sen == 2 && samQuick.Has(XaiverSamuraiQuickOption.AoeQuickIaijutsu)
                         && (Remaining(2959) == 0 || Remaining(2959) > .25f);
                     var holdOpeningOgi = XaiverSamuraiQuickPolicy.HoldOpeningOgi(openingTendo,
-                        samuraiOpeningTendoPairs, Enabled("Iaijutsu") && Enabled("Higanbana") &&
+                        samuraiOpeningTendoPairs, !conserve.SkipHiganbana && Enabled("Iaijutsu") && Enabled("Higanbana") &&
                         !higanbanaPending && higanbanaLeft <= XaiverSamuraiQuickPolicy.HiganbanaRefreshWindow(samGcd),
                         Remaining(2959), samGcd);
                     if (!planned.IsValid && !preferAoeIaijutsu && !holdOpeningOgi) planned = startOgi;
@@ -1735,7 +1743,10 @@ internal sealed class MeleeAutoRotation : IRotation
                             ? Target("Hissatsu: Shinten") : default);
                     var kenkiBurst = canSpendKenki ? First(
                         area ? WithCurrentFootprint(Target("Hissatsu: Guren")) : default, Target("Hissatsu: Senei")) : default;
-                    var ikishotenAllowed = !no120 && Enabled("Ikishoten");
+                    var ikishotenAllowed = !no120 && Enabled("Ikishoten") && !conserve.HoldIkishoten;
+                    if (conserve.HoldIkishoten && !Plugin.IsTeachingProbe)
+                        XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, 16482,
+                            detail: "已驗證普通副本王生命值不超過 4%，保留新的意氣衝天；現有爆發與資源技能照常。");
                     var ikishotenNative = ikishotenAllowed ? Around("Ikishoten") : default;
                     var ikishoten = sam.Kenki <= 50 ? ikishotenNative : default;
                     var freeKenkiSpace = sam.Kenki > 50 ? First(kenkiFiller, kenkiBurst) : default;
