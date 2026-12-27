@@ -95,6 +95,7 @@ internal static class XaiverTankDefenseWeave
                 Math.Abs(now - (long)(caster.CurrentCastTime * 1000) - lease.StartedAt) > 150 ||
                 Math.Abs(now + (long)((caster.TotalCastTime - caster.CurrentCastTime) * 1000) - lease.EndsAt) > 150)
                 return null;
+            if (!XaiverDsrOpeningNative.StillValid(lease)) return null;
             if (!sheet.TryGetRow(spec.Action, out var typedCast) || typedCast.RowId!=spec.Action || typedCast.IsPlayerAction || typedCast.IsPvP ||
                 typedCast.TargetArea || typedCast.Range != 0 || typedCast.EffectRange != spec.Radius ||
                 typedCast.Cast100ms != spec.CastMs/100 || typedCast.CastType != spec.CastType || typedCast.AttackType.RowId != 5 ||

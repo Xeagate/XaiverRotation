@@ -17,6 +17,8 @@ public readonly record struct XaiverPartyRaidwideSpec(uint Territory, uint Phase
         1238 => new(1238,1,XaiverFruRaidPreview.Fatebreaker,40170,5000,40,1,"光焰圓光",100,2,3),
         // BMR .3900 TEAStates P1Cascade; only unique armed opening cast.
         887 => new(887,1,XaiverTeaRaidPreview.LivingLiquid,18470,4000,80,1,"傾瀉",80,5,3),
+        // BMR .3900 DSW1 MainPhase opens with Adelphel first Holiest of Holy.
+        968 => new(968,1,XaiverDsrRaidPreview.Adelphel,25300,4000,80,1,"至聖",90,2,3),
         _ => null,
     };
     public bool Matches(uint territory,uint boss,uint action,int ordinal,long castMs) =>

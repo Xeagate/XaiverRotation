@@ -124,7 +124,8 @@ public sealed class XaiverTimelinePlan
     public bool HasNativeTopEventIntents => Territory==1122 && PartyRaidwideIntents.Count!=0;
     public bool HasNativeFruEventIntents => Territory==1238 && PartyRaidwideIntents.Count!=0;
     public bool HasNativeTeaEventIntents => Territory==887 && PartyRaidwideIntents.Count!=0;
-    public bool HasNativePartyRaidwideIntents => HasNativeUcobEventIntents || HasNativeUwuEventIntents || HasNativeTopEventIntents || HasNativeFruEventIntents || HasNativeTeaEventIntents;
+    public bool HasNativeDsrEventIntents => Territory==968 && PartyRaidwideIntents.Count!=0;
+    public bool HasNativePartyRaidwideIntents => HasNativeUcobEventIntents || HasNativeUwuEventIntents || HasNativeTopEventIntents || HasNativeFruEventIntents || HasNativeTeaEventIntents || HasNativeDsrEventIntents;
     public bool HasLiveSkillNodes => HasNativePartyRaidwideIntents || IsUcobDrkStMitigation || Preview.Any(c => c.LiveSkill) || RaidBindings.Any(b => b.Cue.LiveSkill);
     public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
         RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });

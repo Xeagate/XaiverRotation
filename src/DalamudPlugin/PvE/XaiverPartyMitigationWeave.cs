@@ -387,6 +387,7 @@ internal static class XaiverPartyMitigationWeave
             caster.CurrentCastTime < 0 || caster.CurrentCastTime >= caster.TotalCastTime ||
             Math.Abs(caster.TotalCastTime*1000-spec.CastMs)>150)
             return null;
+        if (!XaiverDsrOpeningNative.StillValid(lease)) return null;
         var start = now - (long)(caster.CurrentCastTime * 1000);
         var end = start + (long)(caster.TotalCastTime * 1000);
         return Math.Abs(start - lease.StartedAt) <= 150 && Math.Abs(end - lease.EndsAt) <= 150 ? caster : null;

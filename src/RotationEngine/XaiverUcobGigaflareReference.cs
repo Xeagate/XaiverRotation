@@ -2,7 +2,7 @@ namespace XaiverRotation.Engine;
 
 /// <summary>Only verified P3 native Gigaflare, not an executable skill ticket.</summary>
 public readonly record struct XaiverUcobGigaflareEvidence(ulong Boss, uint BossOid, int Ordinal,
-    long StartedAt, long EndsAt, uint Territory = 733)
+    long StartedAt, long EndsAt, uint Territory = 733, ulong Companion=0)
 {
     public uint Action => XaiverPartyRaidwideSpec.For(Territory)?.Action ?? 0;
     public int Phase => (int)(XaiverPartyRaidwideSpec.For(Territory)?.Phase ?? 0);
@@ -11,7 +11,7 @@ public readonly record struct XaiverUcobGigaflareEvidence(ulong Boss, uint BossO
 // Historical type names retained for source compatibility with .395 tests.
 public readonly record struct XaiverUcobGigaflareIntent(int Ordinal, uint Territory = 733);
 public readonly record struct XaiverUcobGigaflareLease(ulong Boss, uint BossOid, int Ordinal,
-    long StartedAt, long EndsAt, long SampledAt, ulong Actor, uint Job, ulong Pull, uint Territory = 733)
+    long StartedAt, long EndsAt, long SampledAt, ulong Actor, uint Job, ulong Pull, uint Territory = 733, ulong Companion=0)
 {
     public uint Action => XaiverPartyRaidwideSpec.For(Territory)?.Action ?? 0;
 }

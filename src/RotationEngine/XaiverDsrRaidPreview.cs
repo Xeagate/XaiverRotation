@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 public readonly record struct XaiverDsrActor(ulong Id, uint Oid, bool Dead, uint Cast, long CastOnset,
-    bool SuppressHint = false, bool Targetable = false, bool NativeSnapshot = false);
+    bool SuppressHint = false, bool Targetable = false, bool NativeSnapshot = false, uint Hp=0,uint MaxHp=0,bool IsCasting=false,bool NativeCombat=false, long NativeCastLength=0,ulong NativeCastTarget=0,bool NativeSampleValid=false);
 public readonly record struct XaiverDsrSignal(int Phase, uint Action, string Label, XaiverRaidBossCast? ExecutableBossCast = null);
 
 /// <summary>Exact timed cast observations, not a replacement for the complete encounter state machine.</summary>

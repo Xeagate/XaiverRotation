@@ -235,5 +235,32 @@ unsafe
         System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
     }
     Console.WriteLine("PASS TEA 4 tank linked selectors and acceptance callback Lv80.");
+    foreach(var (job,row) in new (uint,uint)[] {(19,3540),(21,7388),(32,16471),(37,16160)})
+    {
+        var player=Party(job);Plugin.ClientState.TerritoryType=968;player.Level=90;
+        var (pb,_,tick,leaseOpt)=XaiverDsrTypedReplay.Build(9,job,12);Plugin.TimelinePlayback=pb;
+        var lease=leaseOpt??throw new Exception("DSR tank lease");
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();boss.BaseId=XaiverDsrRaidPreview.Adelphel;boss.CastActionId=25300;boss.TotalCastTime=4;boss.CurrentCastTime=.9f;boss.CastTargetObjectId=12;
+        var companion=new Enemy{GameObjectId=112,BaseId=XaiverDsrRaidPreview.Grinnaux,IsCasting=false,CastActionId=0};Plugin.ObjectTable.Add(companion);
+        Plugin.DataManager.Rows[25300]=new GameAction{RowId=25300,Name="Holiest of Holy",EffectRange=80,Range=0,Cast100ms=40,CastType=2,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));var receipt=new XaiverTankDefenseReceipt();
+        XaiverTankDefenseWeave.Defense? FindTop()=>XaiverTankDefenseWeave.Find(manager,player,tick,receipt,gigaflare:lease);
+        companion.IsTargetable=false;Check(FindTop()==null,"DSR companion unselectable at submit");companion.IsTargetable=true;
+        companion.GameObjectId++;Check(FindTop()==null,"DSR changed companion at submit");companion.GameObjectId--;
+        companion.IsCasting=true;Check(FindTop()==null,"DSR companion cast at submit");companion.IsCasting=false;
+        player.Level=91;Check(FindTop()==null,"DSR over sync");player.Level=90;
+        boss.IsTargetable=false;Check(FindTop()==null,"DSR source unselectable");boss.IsTargetable=true;
+        var castRow=Plugin.DataManager.Rows[25300];castRow.CastType=5;Plugin.DataManager.Rows[25300]=castRow;Check(FindTop()==null,"DSR wrong shape");castRow.CastType=2;castRow.ActionCategory=new(4);Plugin.DataManager.Rows[25300]=castRow;Check(FindTop()==null,"DSR wrong category");castRow.ActionCategory=new(3);Plugin.DataManager.Rows[25300]=castRow;
+        castRow.AttackType=new(1);Plugin.DataManager.Rows[25300]=castRow;Check(FindTop()==null,"DSR wrong magical type");castRow.AttackType=new(5);Plugin.DataManager.Rows[25300]=castRow;
+        Plugin.SavedJobOptionConfiguration!.Reprisal.Add(job);Check(FindTop()?.Move.Row==7535,"DSR Reprisal exact caster");
+        boss.Position=new(0,0,6);Check(FindTop()?.Move.Row==row,"DSR Reprisal range fallback");boss.Position=new(0,0,4);
+        Plugin.SavedJobOptionConfiguration.Reprisal.Clear();
+        var pick=FindTop()??throw new Exception("DSR tank select");Check(pick.Move.Row==row&&pick.Event?.Action==25300,"DSR tank exact row");
+        Check(manager->UseAction(ActionType.Action,pick.Move.Row,pick.Move.Target),"DSR tank fake accepted");
+        XaiverTankDefenseWeave.CompleteTypedAcceptance(lease,tick,receipt,pick.Event);
+        Check(pb.PartyRaidwideLease(9,job,tick)==null&&Plugin.BmrReads==0,"DSR accepted once");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
+    }
+    Console.WriteLine("PASS DSR 4 tank linked selectors and acceptance callback Lv90.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

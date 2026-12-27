@@ -7,7 +7,7 @@ internal static class XaiverBuiltinPartyTimelineTests
     {
         void Check(bool x,string msg){if(!x)throw new Exception(msg);}
         uint[] jobs=[19,20,21,22,23,24,25,27,28,30,31,32,33,34,35,37,38,39,40,41,42];
-        var scopes=new (uint Territory,int[] Lines,int Cues,int Anchors)[]{(733,[321,336,355,371],262,6),(777,[172,234],221,5),(1122,[106],207,7),(1238,[41],184,6),(887,[12],207,5)};
+        var scopes=new (uint Territory,int[] Lines,int Cues,int Anchors)[]{(733,[321,336,355,371],262,6),(777,[172,234],221,5),(1122,[106],207,7),(1238,[41],184,6),(887,[12],207,5),(968,[19],265,8)};
         JsonObject[] TypedRows(XaiverTimelineDraft d)=>((JsonArray)d.Root["Entries"]!).OfType<JsonObject>().Where(e=>
             ((JsonArray)e["EntryGroup"]!["Actions"]!).OfType<JsonObject>().Any(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob")).ToArray();
         JsonObject[] Actions(XaiverTimelineDraft d)=>TypedRows(d).Select(e=>((JsonArray)e["EntryGroup"]!["Actions"]!).OfType<JsonObject>().Single(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob")).ToArray();
@@ -71,6 +71,14 @@ internal static class XaiverBuiltinPartyTimelineTests
                         Check(l.HasValue&&pb.NextLiveSkill()==null&&pb.CompletePartyRaidwideLease(l.Value,tick)&&!pb.CompletePartyRaidwideLease(l.Value,tick),"TEA built-in pre-pull native first raidwide/one lease");
                     }
                 }
+                if(scope.Territory==968)
+                {
+                    for(int delay=5;delay<=30;delay+=25)
+                    {
+                        var (pb,_,tick,l)=XaiverDsrTypedReplay.Build(9,job,12,delay:delay,providedPlan:plan);
+                        Check(l.HasValue&&pb.NextLiveSkill()==null&&pb.CompletePartyRaidwideLease(l.Value,tick)&&!pb.CompletePartyRaidwideLease(l.Value,tick),"DSR built-in pre-pull native first raidwide/one lease");
+                    }
+                }
                 if(scope.Territory==733)
                 {
                     var pb=new XaiverTimelinePlayback();pb.Load(plan);var ctx=new XaiverTimelineContext(9,job,733);
@@ -102,7 +110,7 @@ internal static class XaiverBuiltinPartyTimelineTests
             Reject((x,_,_)=>x.Root["xaiverUltimateSource"]!["commit"]="tampered");
             Reject((x,_,_)=>x.Root["xaiverUltimateSource"]!["runtimeSync"]=true);
             Reject((_,e,_)=>e["xaiverUltimateCue"]!["sourceSeconds"]=9999);
-            Reject((x,e,_)=>e["StartAnchorGuid"]=x.Root["Anchors"]![scope.Territory is 1238 or 887?1:0]!["Guid"]!.DeepClone());
+            Reject((x,e,_)=>e["StartAnchorGuid"]=x.Root["Anchors"]![scope.Territory is 1238 or 887 or 968?1:0]!["Guid"]!.DeepClone());
             Reject((_,e,_)=>e["xaiverUltimateCue"]!["line"]=99);
             Reject((_,_,a)=>a["Event"]!["Ordinal"]=99);
             Reject((_,e,_)=>e["Enabled"]=false);
@@ -123,6 +131,14 @@ internal static class XaiverBuiltinPartyTimelineTests
         var teaWiped=XaiverTeaTypedReplay.Build(9,19,12,scenario:"wipe");
         var teaFresh=XaiverTeaTypedReplay.Build(9,19,13,providedPlayback:teaWiped.Playback);
         Check(teaFresh.Lease is { Boss:13 }&&teaFresh.Playback.CompletePartyRaidwideLease(teaFresh.Lease.Value,teaFresh.Tick),"TEA new explicit pull");
-        Console.WriteLine("PASS built-in original 9 rows, all 21 jobs and all 9 verified native ordinal routes, no nominal queue, source tamper/legacy/cross-dungeon/dedup.");
+        foreach(var scenario in new[]{"noprep","oneprep","stale","combatpre","notfull","precast","preclone","premissing","prehidden","charibert","nocombatflag","othernocombat","actor","latecast","gap","missing","clone","othernew","phase","bossdead","otherdead","hidden","invalidsample","othercast","grinnauxcast","duration","target","cancel","later","wipe","death"})
+            Check(!XaiverDsrTypedReplay.Build(9,19,12,scenario:scenario).Lease.HasValue,"DSR reject "+scenario);
+        Check(!XaiverDsrTypedReplay.Build(9,19,12,consent:false).Lease.HasValue,"DSR explicit consent");
+        var dsrLate=new XaiverTimelinePlayback();dsrLate.Load(XaiverDsrTypedReplay.BuiltIn());
+        Check(!dsrLate.Arm(new(9,19,968),true,useLiveSkills:true),"DSR cannot arm in combat");
+        var dsrWiped=XaiverDsrTypedReplay.Build(9,19,12,scenario:"wipe");
+        var dsrFresh=XaiverDsrTypedReplay.Build(9,19,13,providedPlayback:dsrWiped.Playback);
+        Check(dsrFresh.Lease is { Boss:13 }&&dsrFresh.Playback.CompletePartyRaidwideLease(dsrFresh.Lease.Value,dsrFresh.Tick),"DSR new explicit pull");
+        Console.WriteLine("PASS built-in original 10 rows, all 21 jobs and all 10 verified native ordinal routes, no nominal queue, source tamper/legacy/cross-dungeon/dedup.");
     }
 }

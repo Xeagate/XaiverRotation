@@ -7,6 +7,8 @@
     <Compile Include="../Shared/XaiverUwuTypedReplay.cs" Link="Shared/XaiverUwuTypedReplay.cs" />
     <Compile Include="../Shared/XaiverTopTypedReplay.cs" Link="Shared/XaiverTopTypedReplay.cs" />
     <Compile Include="../Shared/XaiverFruTypedReplay.cs" Link="Shared/XaiverFruTypedReplay.cs" />
+    <Compile Include="../../src/DalamudPlugin/PvE/XaiverDsrOpeningNative.cs" Link="XaiverDsrOpeningNative.cs" />
+    <Compile Include="../Shared/XaiverDsrTypedReplay.cs" Link="Shared/XaiverDsrTypedReplay.cs" />
     <Compile Include="../Shared/XaiverTeaTypedReplay.cs" Link="Shared/XaiverTeaTypedReplay.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverTankDefenseWeave.cs" Link="XaiverTankDefenseWeave.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />

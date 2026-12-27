@@ -34,6 +34,7 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverTopHelloWorldReference topHelloReference = new();
     private readonly XaiverFruBurnishedGloryReference fruGloryReference = new();
     private readonly XaiverTeaCascadeReference teaCascadeReference = new();
+    private readonly XaiverDsrHoliestReference dsrHoliestReference = new();
     private int lastGigaflareReference;
     private ulong gigaflarePull;
     private XaiverUcobGigaflareLease? gigaflareCurrent;
@@ -217,6 +218,7 @@ public sealed class XaiverTimelinePlayback
         topHelloReference.Reset();
         fruGloryReference.Reset();
         teaCascadeReference.Reset();
+        dsrHoliestReference.Reset();
         lastGigaflareReference = 0;
         gigaflareCurrent = null;
         gigaflareAccepted.Clear();
@@ -311,6 +313,8 @@ public sealed class XaiverTimelinePlayback
         { fruGloryReference.Invalidate(); gigaflareCurrent=null; }
         if (Plan?.HasNativeTeaEventIntents==true && (playerDead||ucobCutscene||!inCombat&&started>=0))
         { teaCascadeReference.Invalidate(); gigaflareCurrent=null; }
+        if (Plan?.HasNativeDsrEventIntents==true && (playerDead||ucobCutscene||!inCombat&&started>=0))
+        { dsrHoliestReference.Invalidate(); gigaflareCurrent=null; }
         if (playerDead)
         {
             ClearPendingSkills("角色倒下，清除未送出的技能。");
@@ -751,10 +755,10 @@ public sealed class XaiverTimelinePlayback
         var choices = XaiverUcobGigaflareReference.ActionsForScope(armed.Job,spec.SyncLevel,spec.SyncLevel);
         if(configured && allowLiveSkills && choices.Count!=0 && !gigaflareAccepted.Contains(evidence.Ordinal))
             gigaflareCurrent=new(evidence.Boss,evidence.BossOid,evidence.Ordinal,started+evidence.StartedAt,
-                started+evidence.EndsAt,now,armed.Actor,armed.Job,gigaflarePull,evidence.Territory);
+                started+evidence.EndsAt,now,armed.Actor,armed.Job,gigaflarePull,evidence.Territory,evidence.Companion);
         if(evidence.Ordinal<=lastGigaflareReference)return;
         lastGigaflareReference=evidence.Ordinal;
-        var key=evidence.Territory switch {733=>$"gigaflare-reference:{evidence.Ordinal}",777=>$"tankpurge-reference:{evidence.Ordinal}",1122=>$"helloworld-reference:{evidence.Ordinal}",1238=>$"burnishedglory-reference:{evidence.Ordinal}",_=>$"cascade-reference:{evidence.Ordinal}"};
+        var key=evidence.Territory switch {733=>$"gigaflare-reference:{evidence.Ordinal}",777=>$"tankpurge-reference:{evidence.Ordinal}",1122=>$"helloworld-reference:{evidence.Ordinal}",1238=>$"burnishedglory-reference:{evidence.Ordinal}",968=>$"holiest-reference:{evidence.Ordinal}",_=>$"cascade-reference:{evidence.Ordinal}"};
         var label=$"P{spec.Phase} {spec.Label}（{spec.Action}）第 {evidence.Ordinal} 次｜職業團減參考";
         var message=choices.Count==0?$"{spec.SyncLevel} 級無現有團減候選；只提示。":
             $"{spec.SyncLevel} 級團減資料："+string.Join("／",choices.Select(a=>$"{a.Name}({a.Row})"))+
@@ -770,7 +774,7 @@ public sealed class XaiverTimelinePlayback
            !drkNativeCombat || armed.Actor!=actor||armed.Job!=job || gigaflareCurrent is not { } lease ||
            XaiverPartyRaidwideSpec.For(armed.Territory) is not { } spec ||
            !spec.Matches(lease.Territory,lease.BossOid,lease.Action,lease.Ordinal,lease.EndsAt-lease.StartedAt) ||
-           (armed.Territory switch {733=>ucobRaid.Phase!=3,777=>uwuRaid.Phase!=4,1122=>topRaid.Stage!=XaiverTopStage.HelloWorldPhase,1238=>fruRaid.Phase!=FruReadOnlyPhase.P1,887=>teaRaid.Phase!=1,_=>true}) ||
+           (armed.Territory switch {733=>ucobRaid.Phase!=3,777=>uwuRaid.Phase!=4,1122=>topRaid.Stage!=XaiverTopStage.HelloWorldPhase,1238=>fruRaid.Phase!=FruReadOnlyPhase.P1,887=>teaRaid.Phase!=1,968=>dsrRaid.LatestObservedPhase!=1,_=>true}) ||
            lease.Pull!=gigaflarePull || lease.Actor!=actor || lease.Job!=job ||
            gigaflareAccepted.Contains(lease.Ordinal) || tick<lease.SampledAt || tick-lease.SampledAt>250 ||
            lease.EndsAt-tick is <600 or >5000 ||
@@ -787,7 +791,7 @@ public sealed class XaiverTimelinePlayback
         if(PartyRaidwideLease(lease.Actor,lease.Job,tick)!=lease || !gigaflareAccepted.Add(lease.Ordinal) ||
             XaiverPartyRaidwideSpec.For(lease.Territory) is not { } spec)return false;
         gigaflareCurrent=null;
-        Journal.Record(new(lease.Territory switch {733=>$"gigaflare-accepted:{lease.Ordinal}",777=>$"tankpurge-accepted:{lease.Ordinal}",1122=>$"helloworld-accepted:{lease.Ordinal}",1238=>$"burnishedglory-accepted:{lease.Ordinal}",_=>$"cascade-accepted:{lease.Ordinal}"},
+        Journal.Record(new(lease.Territory switch {733=>$"gigaflare-accepted:{lease.Ordinal}",777=>$"tankpurge-accepted:{lease.Ordinal}",1122=>$"helloworld-accepted:{lease.Ordinal}",1238=>$"burnishedglory-accepted:{lease.Ordinal}",968=>$"holiest-accepted:{lease.Ordinal}",_=>$"cascade-accepted:{lease.Ordinal}"},
             $"P{spec.Phase} {spec.Label}第 {lease.Ordinal} 次",lease.StartedAt-started,Elapsed,
             XaiverTimelineJournalState.Accepted,"原生團減全部門檻核對後接受提交；不等於已命中。",spec.Action));
         return true;
@@ -918,13 +922,26 @@ public sealed class XaiverTimelinePlayback
             $"絕亞歷山大實戰觀察 P{teaRaid.Phase}｜只提示已核對的讀條與可選取；完整清單供參考。";
     }
 
+    public void ObserveDsrPrepull(IReadOnlyList<XaiverDsrActor> actors,long tick,bool unsafeState)
+    {
+        if(!IsArmed||InProgress||Plan?.HasNativeDsrEventIntents!=true)return;
+        dsrHoliestReference.Prepare(actors,tick,!unsafeState&&!playerDead&&!drkNativeCombat&&now==tick);
+    }
+
     public void ObserveDsrRaid(IReadOnlyList<XaiverDsrActor> actors, bool cutscene = false)
     {
-        if (!InProgress || Plan?.IsDsrRaidPreview != true) return;
+        if (!InProgress || Plan is not {} plan || (!plan.IsDsrRaidPreview&&!plan.HasNativeDsrEventIntents)) return;
         if (cutscene) recent.Clear();
         var observed = deathWindows.Count == 0 ? actors : actors.Select(a =>
             a with { SuppressHint = a.CastOnset >= 0 && IsDuringDeathWindow(started + a.CastOnset) }).ToArray();
         var signals = dsrRaid.Observe(Elapsed, observed, playerDead || cutscene);
+        if(plan.HasNativeDsrEventIntents)
+        {
+            gigaflareCurrent=null;
+            if(dsrHoliestReference.Observe(dsrRaid,now,Elapsed,actors,drkNativeCombat,playerDead||cutscene) is {} evidence)
+                OfferScopedPartyRaidwide(evidence);
+            return;
+        }
         if (HasObservedBossBindings) RefreshSuppliedBossBindings(dsrRaid.CurrentAttackableBoss, cutscene);
         foreach (var signal in signals)
         {
