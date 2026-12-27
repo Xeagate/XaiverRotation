@@ -46,3 +46,28 @@ line of sight, 3000 MP, unlock, cooldown, legal weave window and no
 already-covered target; never changes the selected target, never targets
 a non-party player, and cannot reserve personal/group fallback. Live combat
 has not yet been verified.
+
+## V3 additive example / .390 candidate
+
+`observed-st-mitigation-p5-v3.json` retains all 20 V2 assignments, including
+third Akh Morn Living Dead, and adds conditional fourth Flatten TBN and first /
+fourth shared Akh Morn Rampart. A live native cast is mandatory; the added
+reference seconds are advisory. 582.697 is the #3 FF Logs last Flatten cast
+start; 844.063 and 986.906 are #3 Rampart action timestamps, not cast times.
+All three logs show Rampart windows around their first and fourth P5 shared
+busters (rank #1 809.675/949.827, #2 858.225/1003.842, #3 844.063/986.906).
+The source BMR states contain four Flatten, four Gigaflare and P5's five Morn
+Afah/four Akh Morn casts. V3 does not auto-assign first/fourth Gigaflare or the
+unverified first Claw. Actual shared geometry and native cooldown/coverage still
+gate Rampart. V2 remains an independent compatible alternative. Other-tank TBN
+can be separately selected with the .389 editor, but the V3 preset does not
+replace V2's self-only TBN choices or assume all teams use the same tank swaps.
+
+Source-proven synchronization fix: `UCOBStates.cs` blob 9f42d3a... at lines
+537–802 describes the six P3 trio cast/untargetable cycles. Earlier trackers
+incorrectly invalidated all later P3 native ordinals on every not-targetable
+sample. Now a complete 4s native known trio and continuous same bound boss
+observation allows its untargetable/no-cast interval. A missing actor, sample
+loss, different instance, cancelled trio or unknown hidden cast remains
+unverified. Neither a nominal FF Logs timestamp nor an absent actor can grant
+execution. The PALADIN V4 scoped defense uses the same verified interval.

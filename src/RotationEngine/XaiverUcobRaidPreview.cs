@@ -12,6 +12,10 @@ public sealed class XaiverUcobRaidPreview
     public const string Kind = "ucob-observed-raid-v1";
     public const uint Twintania = 0x1FDF, Nael = 0x1FE1, Bahamut = 0x1FE8;
     private const uint GrandOctet = 9959;
+    private readonly XaiverUcobP3Downtime downtime = new();
+    // Only a continuously observed native trio on the same bound Bahamut can
+    // preserve an ordinal through a legitimate no-target interval.
+    public bool P3VerifiedDowntime => Phase == 3 && downtime.Verified;
     private readonly Dictionary<(ulong, uint), long> seenCasts = new();
     private ulong twinOpening, naelOpening, bahamut, twinAdd, naelAdd;
     private bool grandOctet, twinDead, naelDead, transitionSeen;
@@ -29,6 +33,7 @@ public sealed class XaiverUcobRaidPreview
         grandOctet = twinDead = naelDead = transitionSeen = false;
         transitionObservedAt = lastTime = -1;
         seenCasts.Clear();
+        downtime.Reset();
     }
 
     public IReadOnlyList<XaiverUcobSignal> Observe(long elapsed, IReadOnlyList<XaiverUcobActor> actors, bool downForCount,
@@ -92,6 +97,9 @@ public sealed class XaiverUcobRaidPreview
                 Hint("P4 → P5 過場已觀察到；不代表巴哈姆特已可打");
             }
         }
+
+        if (Phase == 3) downtime.Observe(elapsed, bahamut, baha, cutscene);
+        else downtime.Reset();
 
         foreach (var actor in actors)
         {
@@ -168,4 +176,45 @@ public sealed class XaiverUcobRaidPreview
         (5, Bahamut, 9967) => "Exaflare｜地火預兆",
         _ => null,
     };
+}
+
+/// <summary>Verified source: UCOBStates.cs 3d0f3531, P3Quickmarch through
+/// P3GrandOctet each cast for 4s, then the same Bahamut becomes untargetable.
+/// The targetability interval is observed, not extrapolated from a nominal time.
+/// A gap, unknown/missing actor, aborted cast or changed instance never proves it.</summary>
+internal sealed class XaiverUcobP3Downtime
+{
+    private long sampledAt = -1, onset = -1, end = -1;
+    private ulong actor;
+    private uint cast;
+    private bool hidden;
+    public bool Verified { get; private set; }
+    public void Reset() { sampledAt = onset = end = -1; actor = 0; cast = 0; hidden = Verified = false; }
+    private void ClearTrio() { onset = end = -1; actor = 0; cast = 0; hidden = Verified = false; }
+    public void Observe(long now, ulong bound, XaiverUcobActor? sample, bool cutscene)
+    {
+        if (cutscene || now < 0 || sampledAt >= 0 && (now < sampledAt || now - sampledAt > 500) ||
+            sample is not { Dead: false } a || bound == 0 || a.Instance != bound)
+        { Reset(); sampledAt = now; return; }
+        sampledAt = now;
+        Verified = false;
+        if (hidden)
+        {
+            if (a.Instance == actor && !a.Targetable && a.Cast == 0) { Verified = true; return; }
+            ClearTrio(); // actual return ends the allowance; no carryover.
+        }
+        if (onset >= 0 && now < end - 150 &&
+            (a.Instance != actor || a.Cast != cast || !a.Targetable || !XaiverUcobDrkMitigation.Within(a.CastOnset, onset)))
+        { ClearTrio(); return; } // observed cast aborted/changed; do not reopen on that sample.
+        if (onset >= 0 && now >= end - 150)
+        {
+            if (a.Instance == actor && !a.Targetable && a.Cast == 0 && now <= end + 5000)
+            { hidden = Verified = true; return; }
+            if (now > end + 5000 || a.Cast != 0 && a.Cast != cast) ClearTrio();
+        }
+        if (a.Targetable && a.Cast is >= 9954 and <= 9959 && a.CastOnset >= 0 &&
+            now - a.CastOnset is >= 0 and <= 900 && XaiverUcobDrkMitigation.Within(a.NativeCastLength, 4000) &&
+            (onset < 0 || a.Cast != cast || !XaiverUcobDrkMitigation.Within(a.CastOnset, onset)))
+        { actor = a.Instance; cast = a.Cast; onset = a.CastOnset; end = onset + a.NativeCastLength; }
+    }
 }

@@ -196,7 +196,7 @@ public sealed class XaiverUcobMitigationOccurrences
     // The phase and actor binding come from the existing native raid observer;
     // they are not derived from planned times in the imported JSON.
     public void Observe(int currentPhase, long now, IReadOnlyList<XaiverUcobActor> actors,
-        Func<uint, ulong, uint, bool> bound, bool cutscene = false, bool observeGoldenSolo = false)
+        Func<uint, ulong, uint, bool> bound, bool cutscene = false, bool observeGoldenSolo = false, bool verifiedP3Downtime = false)
     {
         if (currentPhase <= 0 || now < 0 || now < sampledAt) { Verified = false; return; }
         if (currentPhase != phase)
@@ -225,7 +225,9 @@ public sealed class XaiverUcobMitigationOccurrences
         foreach (uint oid in expected)
         {
             var matching = actors.Where(a => a.Oid == oid && a.Instance != 0).Take(2).ToArray();
-            if (matching.Length != 1 || matching[0].Dead || !matching[0].Targetable)
+            if (matching.Length != 1 || matching[0].Dead ||
+                !matching[0].Targetable && !(phase == 3 && verifiedP3Downtime &&
+                    matching[0].Cast == 0 && bound(oid, matching[0].Instance, 9941)))
                 Verified = false;
         }
         foreach (var previous in last.Values)
@@ -248,7 +250,7 @@ public sealed class XaiverUcobMitigationOccurrences
                 if (actor.NativeCastTarget != previous.Recipient) retired.Add((cast, previous.Ordinal));
                 continue;
             }
-            if (actor.CastOnset < 0 || now - actor.CastOnset is < 0 or > 900 ||
+            if (!actor.Targetable || actor.Dead || actor.CastOnset < 0 || now - actor.CastOnset is < 0 or > 900 ||
                 !XaiverUcobDrkMitigation.Within(actor.NativeCastLength, XaiverUcobDrkMitigation.ExpectedLength(phase, cast)) ||
                 (previous is not null && (actor.Instance != previous.Boss || actor.CastOnset < previous.End - Tolerance)))
             { Verified = false; continue; }

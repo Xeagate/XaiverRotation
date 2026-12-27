@@ -473,7 +473,8 @@ public sealed class XaiverTimelinePlayback
     {
         if (Plan?.IsUcobDrkStMitigation != true) return;
         drkOccurrences.Observe(ucobRaid.Phase, Elapsed, actors, ucobRaid.MatchesMitigationCaster, cutscene,
-            observeGoldenSolo: Plan.UcobDrkStAssignments.Any(a => a.Phase == 5 && a.Cast == 9962));
+            observeGoldenSolo: Plan.UcobDrkStAssignments.Any(a => a.Phase == 5 && a.Cast == 9962),
+            verifiedP3Downtime: ucobRaid.P3VerifiedDowntime);
         for (int i = pendingSkills.Count - 1; i >= 0; --i)
         {
             var cue = pendingSkills[i];
@@ -593,7 +594,8 @@ public sealed class XaiverTimelinePlayback
             bool HasUniqueScoped(uint oid, uint spell)
             {
                 var members = observations.Where(a => a.Oid == oid && a.Instance != 0).Take(2).ToArray();
-                return members.Length == 1 && members[0] is { Dead: false, Targetable: true } sample &&
+                return members.Length == 1 && members[0] is { Dead: false } sample &&
+                    (sample.Targetable || phase == 3 && sample.Cast == 0 && ucobRaid.P3VerifiedDowntime) &&
                     ucobRaid.MatchesTankbusterCaster(oid, sample.Instance, spell);
             }
             bool verified = phase switch

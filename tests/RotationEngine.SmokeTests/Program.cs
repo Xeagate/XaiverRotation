@@ -239,6 +239,7 @@ XaiverUcobSheltronTests.Run();
 XaiverUcobDrkMitigationTests.Run();
 XaiverUcobGoldenSoloTests.Run();
 XaiverUcobSharedBusterTests.Run();
+XaiverUcobP3DowntimeTests.Run();
 XaiverObservedEventDraftTests.Run();
 XaiverUcobAuthoredDefenseTests.Run();
 XaiverJobTimelineRowsTests.Run();

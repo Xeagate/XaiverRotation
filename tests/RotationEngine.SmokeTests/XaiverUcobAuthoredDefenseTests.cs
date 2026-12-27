@@ -63,10 +63,10 @@ internal static class XaiverUcobAuthoredDefenseTests
         var pb = new XaiverTimelinePlayback();
         const long begin = 200000;
         const uint t = XaiverUcobRaidPreview.Twintania, n = XaiverUcobRaidPreview.Nael, b = XaiverUcobRaidPreview.Bahamut;
-        void Frame(long time, uint oid, ulong instance, uint cast = 0, long onset = -1, ulong target = 0)
+        void Frame(long time, uint oid, ulong instance, uint cast = 0, long onset = -1, ulong target = 0, bool targetable = true)
         {
             pb.Observe(context, true, begin + time);
-            pb.ObserveUcobRaid([new(instance, oid, true, false, cast, onset, NativeCastTarget: target,
+            pb.ObserveUcobRaid([new(instance, oid, targetable, false, cast, onset, NativeCastTarget: target,
                 NativeCastLength: cast == 0 ? 0 : 4000)], false, false);
         }
         void Samples(long from, long until, uint oid, ulong instance, uint cast = 0, long onset = -1, ulong target = 0)
@@ -110,8 +110,13 @@ internal static class XaiverUcobAuthoredDefenseTests
         Frame(12500, b, 13, 9941, 12500, 10);
         Samples(12600, 16500, b, 13, 9941, 12500, 10);
         Samples(16500, 17000, b, 13);
-        Frame(17000, b, 13, 9941, 17000, 9);
-        Expect(7535, 17000, b, 13, 9941);
+        // Quickmarch completes, then native same boss is untargetable before
+        // the second Flatten. No scripted wall-clock correction is used.
+        Samples(17000, 21000, b, 13, 9954, 17000);
+        for(long t0=21000;t0<23000;t0+=100) Frame(t0,b,13,targetable:false);
+        Samples(23000,23500,b,13);
+        Frame(23500, b, 13, 9941, 23500, 9);
+        Expect(7535, 23500, b, 13, 9941);
         pb.Stop("fixture end");
         pb.Load(restored);
         Check(!pb.IsAutoFollowEnabled && !pb.IsArmed && pb.NextLiveSkill() == null, "Applied edits must not inherit execution.");
