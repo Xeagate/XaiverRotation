@@ -2,7 +2,7 @@ namespace XaiverRotation.Engine;
 
 /// <summary>Current-pull snapshots from the object table. No lookup of selected target or synthesis of hit events.</summary>
 public readonly record struct XaiverTopActor(ulong Instance, uint Oid, bool Targetable, uint CastAction = 0, long CastOnset = -1,
-    bool Dead = false);
+    bool Dead = false, long NativeCastLength = 0, ulong NativeCastTarget = 0, uint Hp = 100);
 
 public sealed class XaiverTopLiveObservation
 {

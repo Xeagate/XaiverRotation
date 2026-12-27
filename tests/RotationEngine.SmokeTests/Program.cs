@@ -243,6 +243,7 @@ XaiverUcobDrkMitigationTests.Run();
 XaiverUcobGigaflareReferenceTests.Run();
 XaiverUcobGigaflareTypedTests.Run();
 XaiverUwuTypedRaidwideTests.Run();
+XaiverTopTypedRaidwideTests.Run();
 XaiverUcobGoldenSoloTests.Run();
 XaiverUcobSharedBusterTests.Run();
 XaiverUcobP3DowntimeTests.Run();

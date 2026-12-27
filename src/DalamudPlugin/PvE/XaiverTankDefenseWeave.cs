@@ -61,7 +61,7 @@ internal static class XaiverTankDefenseWeave
                 Plugin.Transitioning || Plugin.ViewingCutscene || Plugin.Condition[ConditionFlag.Unconscious] ||
                 Plugin.ObjectTable.LocalPlayer is not { } local || local.GameObjectId != actor.GameObjectId ||
                 local.EntityId != actor.EntityId || local.ClassJob.RowId != job ||
-                actor.IsDead || actor.Level is 0 or > 70 || actor.MaxHp < actor.CurrentHp ||
+                actor.IsDead || actor.Level==0 || actor.Level>spec.SyncLevel || actor.MaxHp < actor.CurrentHp ||
                 lease.Boss == 0 || lease.Pull==0 ||
                 lease.Actor != actor.GameObjectId || lease.Job != job || now - lease.SampledAt is < 0 or > 250 ||
                 lease.StartedAt < 0 || lease.EndsAt <= lease.StartedAt ||
@@ -93,8 +93,8 @@ internal static class XaiverTankDefenseWeave
                 return null;
             if (!sheet.TryGetRow(spec.Action, out var typedCast) || typedCast.RowId!=spec.Action || typedCast.IsPlayerAction || typedCast.IsPvP ||
                 typedCast.TargetArea || typedCast.Range != 0 || typedCast.EffectRange != spec.Radius ||
-                typedCast.Cast100ms != spec.CastMs/100 || typedCast.CastType != 5 || typedCast.AttackType.RowId != 5 ||
-                typedCast.ActionCategory.RowId != 3 || !typedCast.CanTargetSelf || typedCast.CanTargetHostile ||
+                typedCast.Cast100ms != spec.CastMs/100 || typedCast.CastType != spec.CastType || typedCast.AttackType.RowId != 5 ||
+                typedCast.ActionCategory.RowId != spec.ActionCategory || !typedCast.CanTargetSelf || typedCast.CanTargetHostile ||
                 !party.All(p => Within(p, caster, typedCast.EffectRange)))
                 return null;
             var eventKey = new XaiverTankDefenseEvent(lease.Boss,spec.Action,0,lease.EndsAt);

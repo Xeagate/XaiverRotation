@@ -31,7 +31,7 @@ string Source(bool enabled=true,int ordinal=1) => JsonSerializer.Serialize(new {
 });
 GameAction Row(XaiverPartyMitigationAction a,uint job) {
     var geometry=a.Row switch {
-        7549=>(1,10,0),7560=>(1,25,0),2887=>(1,-1,0),188=>(7,30,15),16538=>(1,0,0),_=>(2,0,30)};
+        7549=>(1,10,0),7560=>(1,25,0),2887=>(1,-1,0),188=>(7,30,15),16538 or 16536=>(1,0,0),_=>(2,0,30)};
     return new() {
     CastType=geometry.Item1,Range=geometry.Item2,EffectRange=geometry.Item3,
     RowId=a.Row, ClassJobCategory=new(a.JobCategory),ClassJob=new(job),ActionCategory=new(4),UnlockLink=new(1),
@@ -271,3 +271,22 @@ foreach(int round in new[]{1,2})
     }
 }
 Console.WriteLine("PASS: UWU two rounds, 17 non-tank jobs, each Lv70 candidate, exact native caster, shape and accepted receipt.");
+
+foreach(var job in jobs)
+foreach(var action in XaiverPartyMitigationPolicy.Actions(job).Where(a=>a.Level<=90))
+{
+    var (p,b)=Start(job,observe:false);Plugin.ClientState.TerritoryType=1122;
+    var (pb,_,tick,lease)=XaiverTopTypedReplay.Build(Self,job,Boss);
+    Plugin.TimelinePlayback=pb;
+    b.BaseId=XaiverTopRaidPreview.OmegaP3;b.CastActionId=31573;b.TotalCastTime=5;b.CurrentCastTime=1.6f;b.CastTargetObjectId=Boss;
+    Plugin.DataManager.ActionSheet.Rows[31573]=new GameAction{RowId=31573,Range=0,EffectRange=100,Cast100ms=50,CastType=2,AttackType=new(5),ActionCategory=new(4),CanTargetSelf=true};
+    Isolate(job,action.Row);Check(lease.HasValue,"TOP lease");
+    if(action.Row==34686){p.Level=90;Check(!Send(p,tick),"TOP Grassa no own Coat");p.StatusList.Add(new(3686,10,p.EntityId));}
+    p.Level=91;Check(!Send(p,tick),"TOP over sync");p.Level=(byte)(action.Level-1);Check(!Send(p,tick),"TOP unlock lower bound");p.Level=90;
+    var row=Plugin.DataManager.ActionSheet.Rows[31573];row.CastType=5;Plugin.DataManager.ActionSheet.Rows[31573]=row;Check(!Send(p,tick),"TOP old shape rejected");row.CastType=2;row.ActionCategory=new(3);Plugin.DataManager.ActionSheet.Rows[31573]=row;Check(!Send(p,tick),"TOP old category rejected");row.ActionCategory=new(4);Plugin.DataManager.ActionSheet.Rows[31573]=row;
+    b.IsTargetable=false;Check(!Send(p,tick),"TOP unselectable");b.IsTargetable=true;
+    b.CastTargetObjectId=99;Check(!Send(p,tick),"TOP wrong target");b.CastTargetObjectId=Boss;
+    Check(Send(p,tick),"TOP real candidate "+job+"/"+action.Row);
+    Check(ActionManager.Sends.Single().Item1==action.Row&&pb.PartyRaidwideLease(Self,job,tick)==null&&!Send(p,tick+100)&&Plugin.BmrCalls==0,"TOP exact native accepted once");
+}
+Console.WriteLine("PASS TOP Lv90 all 17 non-tank selectors, every legal candidate, exact cast shape/category, target, unlock, one native acceptance.");

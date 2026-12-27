@@ -83,10 +83,10 @@ internal static class XaiverTimelineObservation
             ObserveFruRaid(playback, ucobCutscene);
             return;
         }
-        if (plan.IsTopRaidPreview)
+        if (plan.IsTopRaidPreview || plan.HasNativeTopEventIntents)
         {
             ObserveTopRaid(playback);
-            return;
+            if(plan.IsTopRaidPreview || !playback.InProgress) return;
         }
         var target = Plugin.TargetManager.Target as IBattleNpc;
         var selected = target is { IsCasting: true } && plan.WatchesCast(target.NameId, target.CastActionId, selected: true) &&
@@ -231,9 +231,10 @@ internal static class XaiverTimelineObservation
                 continue;
             var castTime = npc.IsCasting && !npc.IsDead ? npc.CurrentCastTime : -1;
             var observed = float.IsFinite(castTime) && castTime is >= 0 and <= 60;
+            var native=observed && npc.CastActionType==(byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime>0;
             topActors.Add(new(npc.GameObjectId, npc.BaseId, npc.IsTargetable,
                 observed ? npc.CastActionId : 0, observed ? playback.Elapsed - (long)(castTime * 1000) : -1,
-                Dead: npc.IsDead));
+                Dead: npc.IsDead,NativeCastLength:native?(long)(npc.TotalCastTime*1000):0,NativeCastTarget:native?npc.CastTargetObjectId:0,Hp:npc.CurrentHp));
         }
         playback.ObserveTopRaid(topActors);
     }

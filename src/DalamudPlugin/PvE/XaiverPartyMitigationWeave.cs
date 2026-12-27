@@ -68,7 +68,7 @@ internal static class XaiverPartyMitigationWeave
         // timeline reservation. It is not general automation during playback.
         var gigaflare = Plugin.TimelinePlayback.IsArmed &&
             !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active && !Plugin.TimelineExecutor.RetryPending &&
-            XaiverPartyRaidwideSpec.For(territory).HasValue && actor.Level is > 0 and <= 70
+            XaiverPartyRaidwideSpec.For(territory) is { } scopedSpec && actor.Level>0 && actor.Level<=scopedSpec.SyncLevel
             ? Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId, job, now) : null;
         if (gigaflare is { } identity && (identity.Actor != actor.GameObjectId || identity.Job != job))
             return false;
@@ -290,13 +290,15 @@ internal static class XaiverPartyMitigationWeave
     }
 
     // Exact Action.csv source commit 5d45773d35a859bf2ea25c20616554cb508bc5ae
-    // for the 70-sync scoped recipe; ordinary selector geometry is unchanged.
+    // Verified scoped recipes; ordinary selector geometry is unchanged.
     private static bool ScopedActionGeometry(GameAction data) =>
         (data.RowId, (int)data.CastType, (int)data.Range, (int)data.EffectRange) switch
         {
             (7549,1,10,0) or (7560,1,25,0) or (2887,1,-1,0) => true,
             (7405 or 16889 or 16012 or 3613 or 24298,2,0,30) => true,
             (188,7,30,15) or (16538,1,0,0) => true,
+            // 90-sync TOP only through the existing level and row checks.
+            (16536,1,0,0) or (25857 or 34686 or 25868 or 24310,2,0,30) => true,
             _ => false,
         };
 
@@ -375,8 +377,8 @@ internal static class XaiverPartyMitigationWeave
             !XaiverTankDefensePolicy.CastImminent(caster.CurrentCastTime, caster.TotalCastTime, lead) ||
             !Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(spec.Action,out var cast) ||
             cast.RowId != spec.Action || cast.IsPlayerAction || cast.IsPvP || cast.TargetArea ||
-            cast.Cast100ms != spec.CastMs/100 || cast.CastType != 5 || cast.AttackType.RowId != 5 ||
-            cast.ActionCategory.RowId != 3 || !cast.CanTargetSelf || cast.CanTargetHostile ||
+            cast.Cast100ms != spec.CastMs/100 || cast.CastType != spec.CastType || cast.AttackType.RowId != 5 ||
+            cast.ActionCategory.RowId != spec.ActionCategory || !cast.CanTargetSelf || cast.CanTargetHostile ||
             cast.Range != 0 || cast.EffectRange != spec.Radius ||
             !party.All(p => Within(p.Position,caster.Position,cast.EffectRange)))
             return null;

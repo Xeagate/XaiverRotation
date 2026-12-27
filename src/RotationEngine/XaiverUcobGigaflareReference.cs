@@ -65,9 +65,10 @@ public sealed class XaiverUcobGigaflareReference
 
     // Effective encounter sync, not a claim that the character has unlocked the
     // action, that current coverage is enough, or that it is ready to submit.
-    public static IReadOnlyList<XaiverUcobGigaflareReferenceAction> Actions(uint job, uint level)
+    public static IReadOnlyList<XaiverUcobGigaflareReferenceAction> Actions(uint job, uint level) => ActionsForScope(job,level,70);
+    public static IReadOnlyList<XaiverUcobGigaflareReferenceAction> ActionsForScope(uint job,uint level,uint syncLevel)
     {
-        level = Math.Min(level, 70);
+        level = Math.Min(level, syncLevel);
         if (XaiverTankDefensePolicy.Supported(job))
             return XaiverTankDefensePolicy.Actions(job, level, XaiverTankDefenseKind.Raidwide)
                 .Where(a => a.Level <= level)

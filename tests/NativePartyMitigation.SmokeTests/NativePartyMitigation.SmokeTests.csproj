@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/XaiverUwuTypedReplay.cs" Link="Shared/XaiverUwuTypedReplay.cs" />
+    <Compile Include="../Shared/XaiverTopTypedReplay.cs" Link="Shared/XaiverTopTypedReplay.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverPartyMitigationWeave.cs" Link="Native/XaiverPartyMitigationWeave.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   </ItemGroup>

@@ -166,5 +166,28 @@ unsafe
         System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
     }
     Console.WriteLine("PASS UWU true event through linked four tank selectors and native acceptance callback, both rounds.");
+
+    foreach(var (job,row) in new (uint,uint)[] {(19,3540),(21,7388),(32,16471),(37,16160)})
+    {
+        var player=Party(job);Plugin.ClientState.TerritoryType=1122;player.Level=90;
+        var (pb,_,tick,leaseOpt)=XaiverTopTypedReplay.Build(9,job,12);Plugin.TimelinePlayback=pb;
+        var lease=leaseOpt??throw new Exception("TOP tank lease");
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();boss.BaseId=XaiverTopRaidPreview.OmegaP3;boss.CastActionId=31573;boss.TotalCastTime=5;boss.CurrentCastTime=1.6f;boss.CastTargetObjectId=12;
+        Plugin.DataManager.Rows[31573]=new GameAction{RowId=31573,Name="Hello, World",EffectRange=100,Range=0,Cast100ms=50,CastType=2,AttackType=new(5),ActionCategory=new(4),CanTargetSelf=true};
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));var receipt=new XaiverTankDefenseReceipt();
+        XaiverTankDefenseWeave.Defense? FindTop()=>XaiverTankDefenseWeave.Find(manager,player,tick,receipt,gigaflare:lease);
+        player.Level=91;Check(FindTop()==null,"TOP over sync");player.Level=90;
+        boss.IsTargetable=false;Check(FindTop()==null,"TOP source unselectable");boss.IsTargetable=true;
+        var castRow=Plugin.DataManager.Rows[31573];castRow.CastType=5;Plugin.DataManager.Rows[31573]=castRow;Check(FindTop()==null,"TOP wrong shape");castRow.CastType=2;castRow.ActionCategory=new(3);Plugin.DataManager.Rows[31573]=castRow;Check(FindTop()==null,"TOP wrong category");castRow.ActionCategory=new(4);Plugin.DataManager.Rows[31573]=castRow;
+        Plugin.SavedJobOptionConfiguration!.Reprisal.Add(job);Check(FindTop()?.Move.Row==7535,"TOP Reprisal exact caster");
+        boss.Position=new(0,0,6);Check(FindTop()?.Move.Row==row,"TOP Reprisal range fallback");boss.Position=new(0,0,4);
+        Plugin.SavedJobOptionConfiguration.Reprisal.Clear();
+        var pick=FindTop()??throw new Exception("TOP tank select");Check(pick.Move.Row==row&&pick.Event?.Action==31573,"TOP tank exact row");
+        Check(manager->UseAction(ActionType.Action,pick.Move.Row,pick.Move.Target),"TOP tank fake accepted");
+        XaiverTankDefenseWeave.CompleteTypedAcceptance(lease,tick,receipt,pick.Event);
+        Check(pb.PartyRaidwideLease(9,job,tick)==null&&Plugin.BmrReads==0,"TOP accepted once");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
+    }
+    Console.WriteLine("PASS TOP 4 tank linked selectors and acceptance callback Lv90.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

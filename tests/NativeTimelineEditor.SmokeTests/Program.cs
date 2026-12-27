@@ -216,6 +216,31 @@ try
 finally{uwuDir.Delete(true);}
 Console.WriteLine("PASS: original UWU shared anchors and actual editor save/open; exactly two default-disabled Tank Purge rows.");
 
+var topFull=XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(e=>e.Territory==1122));
+var topShared=topFull.SharedAnchorDraft();
+var topAnchor=((JsonArray)topShared.Root["Anchors"]!).OfType<JsonObject>().Single(x=>XaiverTimelineDraft.Text(x,"xaiverUltimatePhase")=="3");
+var topGroup=XaiverTimelineDraft.NewNode("action");
+var topRow=new JsonObject();XaiverTimelineDraft.ConfigurePartyMitigation(topRow,1,1122);
+((JsonArray)topGroup["Actions"]!).Add(topRow);
+topShared.AddEntry(XaiverTimelineDraft.Text(topAnchor,"Guid"),"P3 Hello, World｜團傷減傷（依職業）",topGroup);
+if(!JsonNode.DeepEquals(topFull.Root["Anchors"],topShared.Root["Anchors"]) || ((JsonArray)topFull.Root["Anchors"]!).Count!=7 ||
+    !topFull.Validate().ReferenceOnly || topShared.Validate().HasNativePartyRaidwideIntents)
+    throw new Exception("Original TOP 7 anchors preserved, typed row default off");
+var topDir=Directory.CreateTempSubdirectory("xaiver-top-typed-editor-");
+try
+{
+    var p=Path.Combine(topDir.FullName,"top.json");WriteNewDraftFile(p,topShared.ToJson());
+    var (opened,_)=ReadDraftFile(p);
+    if(!JsonNode.DeepEquals(opened.Root,topShared.Root))throw new Exception("TOP actual editor save open");
+    var output=Environment.GetEnvironmentVariable("XAIVER_TOP_TYPED_TEMPLATE_OUTPUT");
+    if(!string.IsNullOrWhiteSpace(output))WriteNewDraftFile(Path.Combine(output,"絕歐米茄_共用王讀條_P3HelloWorld_依職團減_預設關閉.json"),opened.ToJson());
+    var typed=((JsonArray)opened.Root["Entries"]![1]!["EntryGroup"]!["Actions"]!).OfType<JsonObject>().Single(x=>XaiverTimelineDraft.Text(x,"Type")=="partyMitigationByJob");
+    typed["Enabled"]=true;
+    if(opened.Validate().PartyRaidwideIntents.Count!=1||!opened.Validate().HasNativeTopEventIntents)throw new Exception("TOP typed single actual scope");
+}
+finally{topDir.Delete(true);}
+Console.WriteLine("PASS TOP actual original editor save/open, 7 original anchors and one default-off typed row.");
+
 
 var ffLegacy = XaiverFfLogsTimelineImport.Read("""
 {"fights":[{"id":1,"startTime":140,"endTime":3000}],"friendlies":[{"id":2,"name":"乙"}],
