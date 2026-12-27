@@ -2,9 +2,9 @@ namespace XaiverRotation.Engine;
 
 /// <summary>Separates the actual boss event from a proposed player action. A nominal
 /// timestamp is deliberately not part of the contract.</summary>
-public enum XaiverRaidMitigationRecipient { Self, Party }
+public enum XaiverRaidMitigationRecipient { Self, Party, SharedTank, CoTank }
 public enum XaiverRaidMitigationDecision { Waiting, Ready, WrongRecipient, UnknownRecipient, Stale,
-    WrongBossOrPhase, InvalidCast, AlreadyCovered, Unavailable, UnverifiedOrdinal, SoloUnconfirmed }
+    WrongBossOrPhase, InvalidCast, AlreadyCovered, Unavailable, UnverifiedOrdinal, SoloUnconfirmed, SharedUnconfirmed, CoTankUnconfirmed }
 public readonly record struct XaiverRaidMitigationAssignment(int Phase, uint Cast, int Ordinal,
     uint Action, XaiverRaidMitigationRecipient Recipient);
 public readonly record struct XaiverRaidMitigationTicket(XaiverRaidMitigationAssignment Assignment,
@@ -26,6 +26,37 @@ public static class XaiverUcobDrkMitigation
     public static bool IsSelfBuster(int phase, uint cast) => (phase, cast) is (1 or 4, 9897) or (2 or 4, 9910) or (3, 9941) or (5, 9962);
     public static bool IsGoldenSolo(XaiverRaidMitigationAssignment a) =>
         a is { Phase: 5, Cast: 9962, Ordinal: 3, Action: LivingDead, Recipient: XaiverRaidMitigationRecipient.Self };
+    public static bool IsGoldenShared(XaiverRaidMitigationAssignment a) =>
+        a is { Phase: 5, Cast: 9962, Ordinal: 1 or 4,
+            Recipient: XaiverRaidMitigationRecipient.SharedTank or XaiverRaidMitigationRecipient.CoTank };
+    public static bool IsPersonal(XaiverRaidMitigationAssignment a) =>
+        a.Recipient is XaiverRaidMitigationRecipient.Self or XaiverRaidMitigationRecipient.SharedTank;
+    public static bool HasKnownTarget(ulong actor) => actor is not (0 or 0xE0000000);
+    private static bool CompleteParty(ulong self, bool alliance, IReadOnlyList<XaiverRaidPartyPosition> party) =>
+        HasKnownTarget(self) && !alliance && party.Count == 8 &&
+        party.Select(p => p.Actor).Distinct().Count() == 8 &&
+        party.All(p => HasKnownTarget(p.Actor) && p.Job != 0 && p.Alive &&
+            double.IsFinite(p.Distance) && p.Distance >= 0) &&
+        party.Count(p => XaiverTankDefensePolicy.Supported(p.Job)) == 2 &&
+        party.Count(p => p.Actor == self && p.Job == Job) == 1;
+    // Positions are sampled around the ACTUAL native cast target, not ourselves
+    // or the selected enemy. Verified BMR .3900 P5AhkMorn is a 4y shared
+    // tankbuster. Keep a conservative 0.5y inside/outside margin and fail closed
+    // if there are less/more than two tanks, another player near, or identity is unknown.
+    public static bool SharedVerified(ulong self, ulong recipient, bool alliance,
+        IReadOnlyList<XaiverRaidPartyPosition> party) =>
+        CompleteParty(self, alliance, party) && HasKnownTarget(recipient) &&
+        party.Count(p => p.Actor == recipient && XaiverTankDefensePolicy.Supported(p.Job) && p.Distance <= .05) == 1 &&
+        party.Where(p => XaiverTankDefensePolicy.Supported(p.Job)).All(p => p.Distance <= 3.5) &&
+        party.Where(p => !XaiverTankDefensePolicy.Supported(p.Job)).All(p => p.Distance > 4.5);
+    // A configured CoTank TBN can only select the other living tank actually
+    // named by the native cast; the native executor further checks range/LoS,
+    // current party identity, adjusted action, available MP and native readiness.
+    public static bool CoTankVerified(ulong self, ulong recipient, bool alliance,
+        IReadOnlyList<XaiverRaidPartyPosition> party) =>
+        CompleteParty(self, alliance, party) && HasKnownTarget(recipient) && recipient != self &&
+        party.Count(p => p.Actor == recipient && XaiverTankDefensePolicy.Supported(p.Job) && p.Distance <= .05) == 1 &&
+        party.Any(p => p.Actor == self && p.Distance <= 29.5);
     public static bool SoloVerified(ulong self, bool alliance, IReadOnlyList<XaiverRaidPartyPosition> party)
     {
         // UCoB P5 Akh Morn is a 4y circle around the actual cast recipient.
@@ -58,6 +89,10 @@ public static class XaiverUcobDrkMitigation
                     a.Action is Tbn or Rampart or ShadowWall ||
                     a is { Phase: 4, Cast: 9910, Ordinal: 2, Action: LivingDead }),
             XaiverRaidMitigationRecipient.Party => IsRaidHit(a.Phase, a.Cast) && a.Action is Reprisal or DarkMissionary,
+            XaiverRaidMitigationRecipient.SharedTank => IsGoldenShared(a) &&
+                a.Action is Tbn or Rampart or ShadowWall,
+            XaiverRaidMitigationRecipient.CoTank => a.Action == Tbn && IsSelfBuster(a.Phase, a.Cast) &&
+                (a.Phase != 5 || IsGoldenShared(a)),
             _ => false
         });
 
@@ -70,7 +105,7 @@ public static class XaiverUcobDrkMitigation
         var action = a.Action switch
         { Tbn => "至黑之夜", Rampart => "鐵壁", ShadowWall => "暗影牆", LivingDead => "行屍走肉",
           Reprisal => "雪仇", DarkMissionary => "暗黑布道", _ => "未知" };
-        return $"P{a.Phase}｜{boss}・{cast}（{a.Cast}）第 {a.Ordinal} 次｜{(a.Recipient == XaiverRaidMitigationRecipient.Self ? "本人" : "團傷")} → {action}";
+        return $"P{a.Phase}｜{boss}・{cast}（{a.Cast}）第 {a.Ordinal} 次｜{XaiverObservedEventDraft.RecipientName(a.Recipient)} → {action}";
     }
 
     public static long ExpectedLength(int phase, uint cast) => IsSelfBuster(phase, cast) ? 4000 :
@@ -82,7 +117,7 @@ public static class XaiverUcobDrkMitigation
     public static XaiverRaidMitigationDecision Check(XaiverRaidMitigationTicket ticket,
         XaiverRaidMitigationSample sample, ulong self, long now, uint job, uint territory, uint level,
         bool confirmedBoss, bool verifiedOrdinal, bool alreadyCovered, bool actionAvailable, uint mp,
-        bool soloConfirmed = false)
+        bool soloConfirmed = false, bool sharedConfirmed = false, bool coTankConfirmed = false)
     {
         var a = ticket.Assignment;
         if (!Scope(job, territory, level) || !Allowed(a) || self == 0 || self == 0xE0000000)
@@ -97,24 +132,30 @@ public static class XaiverUcobDrkMitigation
             !Within(ticket.EndsAt - ticket.StartedAt, ExpectedLength(a.Phase, a.Cast)) ||
             now < sample.StartedAt || Math.Min(sample.EndsAt, ticket.EndsAt) - now < 600)
             return XaiverRaidMitigationDecision.Stale;
-        if (a.Recipient == XaiverRaidMitigationRecipient.Self)
+        if (a.Recipient != XaiverRaidMitigationRecipient.Party)
         {
-            if (sample.Recipient is 0 or 0xE0000000 || ticket.Recipient is 0 or 0xE0000000)
+            if (!HasKnownTarget(sample.Recipient) || !HasKnownTarget(ticket.Recipient))
                 return XaiverRaidMitigationDecision.UnknownRecipient;
-            if (sample.Recipient != self || ticket.Recipient != self)
+            if (sample.Recipient != ticket.Recipient ||
+                a.Recipient == XaiverRaidMitigationRecipient.Self && sample.Recipient != self ||
+                a.Recipient == XaiverRaidMitigationRecipient.CoTank && sample.Recipient == self)
                 return XaiverRaidMitigationDecision.WrongRecipient;
         }
         // For a verified room-wide cast/spread stack the boss's selected
         // character is not the set of impacted party members. The host must
         // separately validate party range and coverage.
         if (alreadyCovered) return XaiverRaidMitigationDecision.AlreadyCovered;
-        long lead = a.Recipient == XaiverRaidMitigationRecipient.Self ? 3200 : 5000;
+        long lead = a.Recipient == XaiverRaidMitigationRecipient.Party ? 5000 : 3200;
         if (Math.Max(sample.EndsAt, ticket.EndsAt) - now > lead)
             return XaiverRaidMitigationDecision.Waiting;
+        if (a.Recipient == XaiverRaidMitigationRecipient.CoTank && !coTankConfirmed)
+            return XaiverRaidMitigationDecision.CoTankUnconfirmed;
         if (!actionAvailable || a.Action == Tbn && mp < 3000)
             return XaiverRaidMitigationDecision.Unavailable;
         if (IsGoldenSolo(a) && !soloConfirmed)
             return XaiverRaidMitigationDecision.SoloUnconfirmed;
+        if (IsGoldenShared(a) && !sharedConfirmed)
+            return XaiverRaidMitigationDecision.SharedUnconfirmed;
         return XaiverRaidMitigationDecision.Ready;
     }
 
@@ -131,6 +172,8 @@ public static class XaiverUcobDrkMitigation
         XaiverRaidMitigationDecision.Unavailable => "冷卻、資源或原生施放條件未就緒",
         XaiverRaidMitigationDecision.UnverifiedOrdinal => "本輪讀條未完整觀察，不補放",
         XaiverRaidMitigationDecision.SoloUnconfirmed => "死亡輪迴單吃分工尚未確認：等待八人站位與另一坦離開範圍",
+        XaiverRaidMitigationDecision.SharedUnconfirmed => "共享死亡輪迴未確認：等待實際受擊對象、雙坦在近處及其他六人不在範圍",
+        XaiverRaidMitigationDecision.CoTankUnconfirmed => "盟友黑夜：尚未確認實際讀條指向另一坦、合法距離或隊伍身份",
         _ => "尚未確認"
     };
 }
@@ -227,10 +270,12 @@ public sealed class XaiverUcobMitigationOccurrences
             return null;
         if (!Verified) return XaiverRaidMitigationDecision.UnverifiedOrdinal;
         if (retired.Contains((assignment.Cast, assignment.Ordinal))) return XaiverRaidMitigationDecision.Stale;
-        if (assignment.Recipient == XaiverRaidMitigationRecipient.Self)
+        if (assignment.Recipient != XaiverRaidMitigationRecipient.Party)
         {
-            if (seen.Recipient is 0 or 0xE0000000) return XaiverRaidMitigationDecision.UnknownRecipient;
-            if (seen.Recipient != self) return XaiverRaidMitigationDecision.WrongRecipient;
+            if (!XaiverUcobDrkMitigation.HasKnownTarget(seen.Recipient)) return XaiverRaidMitigationDecision.UnknownRecipient;
+            if (assignment.Recipient == XaiverRaidMitigationRecipient.Self && seen.Recipient != self ||
+                assignment.Recipient == XaiverRaidMitigationRecipient.CoTank && seen.Recipient == self)
+                return XaiverRaidMitigationDecision.WrongRecipient;
         }
         return XaiverRaidMitigationDecision.Ready;
     }
@@ -240,8 +285,11 @@ public sealed class XaiverUcobMitigationOccurrences
         if (!Verified || assignment.Phase != phase || !XaiverUcobDrkMitigation.Allowed(assignment) ||
             !last.TryGetValue(assignment.Cast, out var seen) || seen.Ordinal != assignment.Ordinal ||
             now - seen.Start is < 0 or > 900 ||
-            (assignment.Recipient == XaiverRaidMitigationRecipient.Self &&
-             (self == 0 || self == 0xE0000000 || seen.Recipient != self)) ||
+            !XaiverUcobDrkMitigation.HasKnownTarget(self) ||
+            (assignment.Recipient != XaiverRaidMitigationRecipient.Party &&
+             !XaiverUcobDrkMitigation.HasKnownTarget(seen.Recipient)) ||
+            (assignment.Recipient == XaiverRaidMitigationRecipient.Self && seen.Recipient != self) ||
+            (assignment.Recipient == XaiverRaidMitigationRecipient.CoTank && seen.Recipient == self) ||
             retired.Contains((assignment.Cast, assignment.Ordinal)) ||
             !offered.Add((assignment.Cast, assignment.Ordinal)))
             return null;

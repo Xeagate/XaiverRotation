@@ -313,6 +313,10 @@ internal sealed class ActionTimelineWindow : Window
                 ImGui.TextWrapped("本草稿保留 P5 第三次死亡輪迴無敵；P4 請用一般減傷。需實際王讀條指向你、第三輪完整觀察及八人單吃站位確認。不能由插件替你挑釁或移動。");
             else if (plan.UcobDrkStAssignments.Any(a => a.Action == XaiverUcobDrkMitigation.LivingDead))
                 ImGui.TextWrapped("本草稿安排 P4 無敵；行屍走肉冷卻 300 秒，P5 預排無敵須改由團隊分工。");
+            if (plan.UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenShared))
+                ImGui.TextWrapped("共享死亡輪迴：第一、四次；以原生受擊對象為圓心，雙坦皆在內且其他六人離開，未知站位不送出。");
+            if (plan.UcobDrkStAssignments.Any(a => a.Recipient == XaiverRaidMitigationRecipient.CoTank))
+                ImGui.TextWrapped("盟友黑夜只對原生讀條實際指向的另一坦、確認全隊身份與可用距離才送出，不改目前選取目標。");
             if (ImGui.TreeNode("王技能 → 受擊對象 → 減傷分工"))
             {
                 foreach (var row in plan.UcobDrkStAssignments)

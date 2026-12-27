@@ -402,10 +402,12 @@ internal sealed class XaiverTimelineExecutor
                 return false;
             }
         }
+        XaiverRaidMitigationTicket? allyTicket = null;
         if (cue.DrkMitigationTicket is { } drk)
         {
             var decision = CheckDrkMitigationNative(playback, cue, drk, player, manager, action);
-            if (decision is XaiverRaidMitigationDecision.Waiting or XaiverRaidMitigationDecision.SoloUnconfirmed)
+            if (decision is XaiverRaidMitigationDecision.Waiting or XaiverRaidMitigationDecision.SoloUnconfirmed or
+                XaiverRaidMitigationDecision.SharedUnconfirmed or XaiverRaidMitigationDecision.CoTankUnconfirmed)
             {
                 playback.DisplayDrkMitigationDecision(cue, decision);
                 return false;
@@ -415,8 +417,10 @@ internal sealed class XaiverTimelineExecutor
                 playback.FinishDrkMitigation(cue, decision);
                 return false;
             }
+            if (drk.Assignment.Recipient == XaiverRaidMitigationRecipient.CoTank)
+                allyTicket = drk; // only the typed native cast ticket can name a friendly target
         }
-        if (!Submit(player, enemy, step, fighting: true, countdown: null)) return false;
+        if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket)) return false;
         playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
         return true;
     }
@@ -429,7 +433,9 @@ internal sealed class XaiverTimelineExecutor
             Plugin.Transitioning || Plugin.ViewingCutscene || !action.IsPlayerAction || action.IsPvP ||
             action.ActionCategory.RowId != 4 || !action.CanTargetSelf || action.CanTargetHostile ||
             action.TargetArea || action.ClassJobLevel > player.Level ||
-            manager->GetAdjustedActionId(cue.ActionId) != cue.ActionId)
+            manager->GetAdjustedActionId(cue.ActionId) != cue.ActionId ||
+            ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.CoTank &&
+                (cue.ActionId != XaiverUcobDrkMitigation.Tbn || !action.CanTargetParty))
             return XaiverRaidMitigationDecision.InvalidCast;
         var expectedCategory = cue.ActionId == XaiverUcobDrkMitigation.LivingDead
             ? XaiverEmergencyInvulnerabilityPolicy.For(XaiverUcobDrkMitigation.Job)?.JobCategory ?? 0
@@ -453,13 +459,27 @@ internal sealed class XaiverTimelineExecutor
         var sample = new XaiverRaidMitigationSample(caster.GameObjectId, caster.BaseId,
             playback.ObservedUcobPhase, caster.CastActionId, caster.CastTargetObjectId, start,
             start + (long)(length * 1000), AliveAndTargetable: true);
-        var active = player.StatusList.Where(s => float.IsFinite(s.RemainingTime) && s.RemainingTime > remaining)
-            .Select(s => s.StatusId);
+        var assignment = ticket.Assignment;
+        var party = (XaiverUcobDrkMitigation.IsGoldenSolo(assignment) ||
+            XaiverUcobDrkMitigation.IsGoldenShared(assignment) ||
+            assignment.Recipient == XaiverRaidMitigationRecipient.CoTank) ? ReadDrkParty() : [];
+        var center = party.SingleOrDefault(p => p.GameObjectId == caster.CastTargetObjectId);
+        var geometry = center is null ? [] : PositionsAround(party, center);
+        bool sharedConfirmed = XaiverUcobDrkMitigation.IsGoldenShared(assignment) &&
+            XaiverUcobDrkMitigation.SharedVerified(player.GameObjectId, caster.CastTargetObjectId,
+                Plugin.PartyList.IsAlliance, geometry);
+        bool coTankConfirmed = assignment.Recipient == XaiverRaidMitigationRecipient.CoTank &&
+            center is not null && XaiverUcobDrkMitigation.CoTankVerified(player.GameObjectId, caster.CastTargetObjectId,
+                Plugin.PartyList.IsAlliance, geometry) && DrkAllyRange(player, center);
+        var actionTarget = assignment.Recipient == XaiverRaidMitigationRecipient.CoTank ?
+            (coTankConfirmed ? center : null) : player;
+        var active = (actionTarget?.StatusList.Where(s => float.IsFinite(s.RemainingTime) && s.RemainingTime > remaining)
+            .Select(s => s.StatusId)) ?? Enumerable.Empty<uint>();
         bool covered = cue.ActionId == XaiverUcobDrkMitigation.LivingDead ?
             active.Any(s => s is 810 or 811 or 3255) :
-            ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.Self && XaiverTankDefensePolicy.Protected(active);
-        bool ready = !manager->IsRecastTimerActive(ActionType.Action, cue.ActionId) &&
-            manager->GetActionStatus(ActionType.Action, cue.ActionId, player.GameObjectId) == 0;
+            assignment.Recipient != XaiverRaidMitigationRecipient.Party && XaiverTankDefensePolicy.Protected(active);
+        bool ready = actionTarget is not null && !manager->IsRecastTimerActive(ActionType.Action, cue.ActionId) &&
+            manager->GetActionStatus(ActionType.Action, cue.ActionId, actionTarget.GameObjectId) == 0;
         if (ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.Party)
         {
             if (cue.ActionId == XaiverUcobDrkMitigation.Reprisal)
@@ -493,23 +513,76 @@ internal sealed class XaiverTimelineExecutor
                 if (members < 2) ready = false;
             }
         }
-        bool soloConfirmed = false;
-        if (XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment))
-        {
-            var positions = new List<XaiverRaidPartyPosition>();
-            if (!Plugin.PartyList.IsAlliance && Plugin.PartyList.Length == 8)
-                for (int i = 0; i < 8; i++)
-                {
-                    if (Plugin.PartyList[i] is not { } member ||
-                        member.GameObject is not IPlayerCharacter p || member.EntityId != p.EntityId)
-                        break;
-                    var delta = new System.Numerics.Vector2(p.Position.X-player.Position.X,p.Position.Z-player.Position.Z);
-                    positions.Add(new(p.GameObjectId,p.ClassJob.RowId,p.CurrentHp>0,delta.Length()));
-                }
-            soloConfirmed = XaiverUcobDrkMitigation.SoloVerified(player.GameObjectId, Plugin.PartyList.IsAlliance, positions);
-        }
+        bool soloConfirmed = XaiverUcobDrkMitigation.IsGoldenSolo(assignment) &&
+            XaiverUcobDrkMitigation.SoloVerified(player.GameObjectId, Plugin.PartyList.IsAlliance,
+                PositionsAround(party, player));
         return playback.CheckDrkMitigationSubmission(cue, sample, player.GameObjectId, now, player.Level,
-            covered, ready, player.CurrentMp, soloConfirmed);
+            covered, ready, player.CurrentMp, soloConfirmed, sharedConfirmed, coTankConfirmed);
+    }
+
+    private static List<IPlayerCharacter> ReadDrkParty()
+    {
+        var party = new List<IPlayerCharacter>();
+        if (!Plugin.PartyList.IsAlliance && Plugin.PartyList.Length == 8)
+            for (int i = 0; i < 8; i++)
+            {
+                if (Plugin.PartyList[i] is not { } member ||
+                    member.GameObject is not IPlayerCharacter p || member.EntityId != p.EntityId ||
+                    !XaiverUcobDrkMitigation.HasKnownTarget(p.GameObjectId) ||
+                    party.Any(prev => prev.GameObjectId == p.GameObjectId)) return [];
+                party.Add(p);
+            }
+        return party;
+    }
+
+    private static List<XaiverRaidPartyPosition> PositionsAround(List<IPlayerCharacter> party, IPlayerCharacter center)
+    {
+        return party.Select(p =>
+        {
+            var delta = new System.Numerics.Vector2(p.Position.X-center.Position.X,p.Position.Z-center.Position.Z);
+            return new XaiverRaidPartyPosition(p.GameObjectId,p.ClassJob.RowId,p.CurrentHp>0,delta.Length());
+        }).ToList();
+    }
+
+    private static unsafe bool DrkAllyRange(IPlayerCharacter player, IPlayerCharacter target) =>
+        target.IsTargetable && target.CurrentHp > 0 && player.Address != nint.Zero && target.Address != nint.Zero &&
+        ActionManager.GetActionInRangeOrLoS(XaiverUcobDrkMitigation.Tbn,
+            (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)player.Address,
+            (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)target.Address) == 0;
+
+    private static unsafe IPlayerCharacter? RecheckDrkAllyTarget(IPlayerCharacter player, XaiverRaidMitigationTicket ticket)
+    {
+        // Do not select an arbitrary friendly character or substitute the
+        // current target. The previously verified native cast must still
+        // point at the same other tank with legal geometry/range.
+        if (ticket.Assignment.Recipient != XaiverRaidMitigationRecipient.CoTank ||
+            ticket.Assignment.Action != XaiverUcobDrkMitigation.Tbn ||
+            !XaiverUcobDrkMitigation.Scope(player.ClassJob.RowId, Plugin.ClientState.TerritoryType, player.Level) ||
+            player.CurrentMp < 3000 || Plugin.Transitioning || Plugin.ViewingCutscene ||
+            Plugin.ObjectTable.SearchById(ticket.Boss) is not IBattleNpc caster ||
+            !XaiverPveTarget.IsAttackable(caster) || !caster.IsCasting ||
+            caster.CastActionType != (byte)ActionType.Action || caster.IsCastInterruptible ||
+            caster.BaseId != ticket.BossOid || caster.CastActionId != ticket.Assignment.Cast ||
+            caster.CastTargetObjectId != ticket.Recipient ||
+            !float.IsFinite(caster.TotalCastTime) || !float.IsFinite(caster.CurrentCastTime) ||
+            caster.TotalCastTime is < 3.85f or > 4.15f || caster.CurrentCastTime < 0 ||
+            caster.TotalCastTime - caster.CurrentCastTime < .6f)
+            return null;
+        var party = ReadDrkParty();
+        var target = party.SingleOrDefault(p => p.GameObjectId == ticket.Recipient);
+        if (target is null) return null;
+        var geometry = PositionsAround(party, target);
+        if (!XaiverUcobDrkMitigation.CoTankVerified(player.GameObjectId, ticket.Recipient,
+            Plugin.PartyList.IsAlliance, geometry) || !DrkAllyRange(player, target) ||
+            (XaiverUcobDrkMitigation.IsGoldenShared(ticket.Assignment) &&
+             !XaiverUcobDrkMitigation.SharedVerified(player.GameObjectId, ticket.Recipient, Plugin.PartyList.IsAlliance, geometry)))
+            return null;
+        // Recheck coverage on the ally at the final native dispatch boundary.
+        float remaining = caster.TotalCastTime - caster.CurrentCastTime;
+        if (XaiverTankDefensePolicy.Protected(target.StatusList.Where(s =>
+            float.IsFinite(s.RemainingTime) && s.RemainingTime > remaining).Select(s => s.StatusId)))
+            return null;
+        return target;
     }
 
     private static bool CanApplyScopedReprisal(XaiverUcobSheltronTicket ticket, IBattleNpc? caster,
@@ -556,7 +629,7 @@ internal sealed class XaiverTimelineExecutor
     }
 
     private unsafe bool Submit(IPlayerCharacter player, IBattleNpc? enemy, XaiverOpenerAction step,
-        bool fighting, long? countdown)
+        bool fighting, long? countdown, XaiverRaidMitigationTicket? allyTicket = null)
     {
         if (XaiverManualChannel.Active(player))
             return Block(XaiverTimelineJournalState.ClientBusy, "手動引導進行中，等待引導結束");
@@ -587,6 +660,13 @@ internal sealed class XaiverTimelineExecutor
             return Block(XaiverTimelineJournalState.InvalidCondition, "尚未確認所需的技能變招或狀態");
 
         var targetId = step.Self ? player.GameObjectId : enemy?.GameObjectId ?? 0;
+        if (allyTicket is { } ally)
+        {
+            if (!fighting || !step.Self || step.Row != XaiverUcobDrkMitigation.Tbn ||
+                RecheckDrkAllyTarget(player, ally) is not { } legalAlly)
+                return Block(XaiverTimelineJournalState.InvalidCondition, "盟友黑夜：原生目標或隊伍位置已失效，未送出。");
+            targetId = legalAlly.GameObjectId;
+        }
         if (targetId == 0 || (!step.Self && (enemy is null || !enemy.IsTargetable || enemy.CurrentHp == 0 ||
                 (fighting ? !XaiverPveTarget.IsAttackable(enemy) :
                     (enemy.StatusFlags & (StatusFlags.Hostile | StatusFlags.Friend | StatusFlags.PartyMember | StatusFlags.AllianceMember)) != StatusFlags.Hostile))))

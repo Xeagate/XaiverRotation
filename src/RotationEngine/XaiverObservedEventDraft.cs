@@ -29,10 +29,11 @@ public static class XaiverObservedEventDraft
          from cast in new uint[] { 9897, 9910, 9941, 9942, 9962, 9964 }
          let oid = XaiverUcobDrkMitigation.BossOid(phase, cast)
          where oid != 0
-         select new Mechanic(phase, cast, BossName(oid), CastName(cast),
-             XaiverUcobDrkMitigation.IsSelfBuster(phase, cast) ? XaiverRaidMitigationRecipient.Self :
-                 XaiverRaidMitigationRecipient.Party,
-             XaiverUcobDrkMitigation.ExpectedLength(phase, cast))).ToArray());
+         from recipient in Enum.GetValues<XaiverRaidMitigationRecipient>()
+         let m = new Mechanic(phase, cast, BossName(oid), CastName(cast), recipient,
+             XaiverUcobDrkMitigation.ExpectedLength(phase, cast))
+         where Ordinals(m).Length > 0
+         select m).ToArray());
 
     public static string BossName(uint oid) => oid switch
     {
@@ -57,11 +58,13 @@ public static class XaiverObservedEventDraft
     {
         XaiverRaidMitigationRecipient.Self => "本人",
         XaiverRaidMitigationRecipient.Party => "團傷／分攤",
+        XaiverRaidMitigationRecipient.SharedTank => "共享雙坦（本人減傷）",
+        XaiverRaidMitigationRecipient.CoTank => "實際受擊另一坦（盟友黑夜）",
         _ => "未知"
     };
 
     public static string WindowLabel(XaiverRaidMitigationRecipient recipient) =>
-        recipient == XaiverRaidMitigationRecipient.Self ? "施放窗：讀條剩 3.2～0.6 秒" : "施放窗：讀條剩 5～0.6 秒";
+        recipient == XaiverRaidMitigationRecipient.Party ? "施放窗：讀條剩 5～0.6 秒" : "施放窗：讀條剩 3.2～0.6 秒";
 
     public static uint[] Actions(Mechanic mechanic, int ordinal) =>
         new uint[] { XaiverUcobDrkMitigation.Tbn, XaiverUcobDrkMitigation.Rampart, XaiverUcobDrkMitigation.ShadowWall,

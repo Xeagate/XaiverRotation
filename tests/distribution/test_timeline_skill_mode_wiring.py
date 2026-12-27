@@ -30,7 +30,19 @@ class TimelineSkillModeWiringTests(unittest.TestCase):
         self.assertIn('if (type is "queueaction" or "forceaction")', PLAN)
         self.assertIn("useLiveSkills && rotation.IsEnabled && !Plugin.IsTraining", window)
         self.assertIn("if (!suppress && !TimelineExecutor.Active)", host)
-        self.assertIn("if (!Submit(player, enemy, step, fighting: true, countdown: null))", executor)
+        self.assertIn("if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket))", executor)
+
+    def test_observed_ally_tbn_is_not_a_global_retarget(self):
+        executor = (ROOT / "src/DalamudPlugin/XaiverTimelineExecutor.cs").read_text(encoding="utf-8")
+        self.assertIn("XaiverRaidMitigationTicket? allyTicket = null;", executor)
+        self.assertIn("if (drk.Assignment.Recipient == XaiverRaidMitigationRecipient.CoTank)", executor)
+        self.assertIn("!fighting || !step.Self || step.Row != XaiverUcobDrkMitigation.Tbn", executor)
+        self.assertIn("RecheckDrkAllyTarget(player, ally)", executor)
+        self.assertIn("caster.CastTargetObjectId != ticket.Recipient", executor)
+        self.assertIn("ActionManager.GetActionInRangeOrLoS(XaiverUcobDrkMitigation.Tbn", executor)
+        self.assertIn("targetId = legalAlly.GameObjectId;", executor)
+        self.assertNotIn("Plugin.TargetManager.Target =", executor)
+        self.assertNotIn("Plugin.TargetManager.SoftTarget =", executor)
 
     def test_timeline_options_update_the_real_combat_switches_not_window_visibility(self):
         root = ROOT / "src/DalamudPlugin"

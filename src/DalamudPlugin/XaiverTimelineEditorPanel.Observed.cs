@@ -23,7 +23,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         observedFormDraft = draft;
         observedFormRow = index;
         observedMechanic = XaiverObservedEventDraft.Mechanics.ToList().FindIndex(m =>
-            m.Phase == row.Assignment.Phase && m.Cast == row.Assignment.Cast);
+            m.Phase == row.Assignment.Phase && m.Cast == row.Assignment.Cast &&
+            m.Recipient == row.Assignment.Recipient);
         var mechanic = XaiverObservedEventDraft.Mechanics[observedMechanic];
         var legal = XaiverObservedEventDraft.Ordinals(mechanic);
         observedOrdinal = Array.IndexOf(legal, row.Assignment.Ordinal);
@@ -98,7 +99,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         try
         {
             var mechanics = XaiverObservedEventDraft.Mechanics;
-            var labels = mechanics.Select(m => $"P{m.Phase}｜{m.Boss}・{m.Name} #{m.Cast}").ToArray();
+            var labels = mechanics.Select(m => $"P{m.Phase}｜{m.Boss}・{m.Name} #{m.Cast}｜{XaiverObservedEventDraft.RecipientName(m.Recipient)}").ToArray();
             if (!referenceOnly)
             {
                 var previousOrdinals = XaiverObservedEventDraft.Ordinals(mechanics[observedMechanic]);
@@ -182,6 +183,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         finally { ImGui.EndDisabled(); }
         ImGui.TextWrapped("行屍走肉冷卻 300 秒。P4 使用後，P5 常見的約 15～16 分鐘無敵不會轉好；若團隊安排 P5，請改 P4 為一般減傷。");
-        ImGui.TextWrapped("未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。其他坦／盟友黑夜、共享死亡輪迴、首爪前無敵目前仍須手動安排。P5 第三次單吃原生無敵需八人站位確認。");
+        ImGui.TextWrapped("未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。盟友黑夜需原生讀條實際指向另一坦；共享死亡輪迴只限第一／四次且須八人雙坦站位確認。首爪前無敵沒有可靠讀條，仍手動。P5 第三次單吃原生無敵需八人站位確認。");
     }
 }

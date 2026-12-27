@@ -260,7 +260,9 @@ public sealed class XaiverTimelinePlan
                     {
                         "Self" => XaiverRaidMitigationRecipient.Self,
                         "Party" => XaiverRaidMitigationRecipient.Party,
-                        _ => throw new FormatException("受擊類型只接受 Self 或 Party。")
+                        "SharedTank" => XaiverRaidMitigationRecipient.SharedTank,
+                        "CoTank" => XaiverRaidMitigationRecipient.CoTank,
+                        _ => throw new FormatException("受擊類型只接受 Self、Party、SharedTank 或 CoTank。")
                     };
                     var reference = Field(row, XaiverObservedEventDraft.ReferenceField);
                     if (reference.ValueKind != JsonValueKind.Undefined && reference.ValueKind != JsonValueKind.Null &&
@@ -280,7 +282,7 @@ public sealed class XaiverTimelinePlan
                 return new XaiverTimelinePlan(title, "真實讀條｜原生減傷候選", job, territory, null, [],
                     ["以實際王技能、輪次、受擊對象確認。固定時間只作參考；未勾選技能時只提示。",
                      "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
-                     "不切目標、不使用未驗證的盟友黑夜。"], [], [], false,
+                     "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
                     { UcobDrkStAssignments = rows.AsReadOnly() };
             }

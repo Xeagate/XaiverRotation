@@ -473,7 +473,7 @@ public sealed class XaiverTimelinePlayback
     {
         if (Plan?.IsUcobDrkStMitigation != true) return;
         drkOccurrences.Observe(ucobRaid.Phase, Elapsed, actors, ucobRaid.MatchesMitigationCaster, cutscene,
-            observeGoldenSolo: Plan.UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenSolo));
+            observeGoldenSolo: Plan.UcobDrkStAssignments.Any(a => a.Phase == 5 && a.Cast == 9962));
         for (int i = pendingSkills.Count - 1; i >= 0; --i)
         {
             var cue = pendingSkills[i];
@@ -481,7 +481,7 @@ public sealed class XaiverTimelinePlayback
             if (!drkNativeCombat || !drkOccurrences.IsCurrent(t, Elapsed) ||
                 !actors.Any(a => a.Instance == t.Boss && a.Oid == t.BossOid && a.Cast == t.Assignment.Cast &&
                     a.Targetable && !a.Dead && XaiverUcobDrkMitigation.Within(a.CastOnset, t.StartedAt) &&
-                    (t.Assignment.Recipient == XaiverRaidMitigationRecipient.Party || a.NativeCastTarget == armed.Actor)))
+                    (t.Assignment.Recipient == XaiverRaidMitigationRecipient.Party || a.NativeCastTarget == t.Recipient)))
                 FinishDrkMitigation(cue, XaiverRaidMitigationDecision.Stale);
         }
         if (!drkNativeCombat || playerDead || cutscene) return;
@@ -512,7 +512,8 @@ public sealed class XaiverTimelinePlayback
 
     public XaiverRaidMitigationDecision CheckDrkMitigationSubmission(XaiverTimelineCue cue,
         XaiverRaidMitigationSample absoluteSample, ulong local, long tick, uint level,
-        bool alreadyCovered, bool available, uint mp, bool soloConfirmed = false)
+        bool alreadyCovered, bool available, uint mp, bool soloConfirmed = false,
+        bool sharedConfirmed = false, bool coTankConfirmed = false)
     {
         if (Plan?.IsUcobDrkStMitigation != true || !allowLiveSkills || !drkNativeCombat || !InProgress ||
             playerDead || local != armed.Actor || cue.Job != armed.Job ||
@@ -523,12 +524,15 @@ public sealed class XaiverTimelinePlayback
             EndsAt = absoluteSample.EndsAt - started };
         var decision = XaiverUcobDrkMitigation.Check(ticket, s, local, tick - started, armed.Job, armed.Territory, level,
             ucobRaid.MatchesMitigationCaster(s.BossOid, s.Boss, s.Cast), drkOccurrences.IsCurrent(ticket, tick - started),
-            alreadyCovered, available, mp, soloConfirmed);
-        if (XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment))
+            alreadyCovered, available, mp, soloConfirmed, sharedConfirmed, coTankConfirmed);
+        if (XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment) ||
+            ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.SharedTank)
         {
-            // A queued invuln whose solo geometry is unknown must not steal
-            // ordinary personal defense from someone who is actually sharing.
-            drkSoloReadyTicket = soloConfirmed && available &&
+            // Only fresh geometry and viable resource/cooldown evidence reserve
+            // normal self defense; ambiguous sharing never steals fallback.
+            bool geometry = XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment) ? soloConfirmed : sharedConfirmed;
+            drkSoloReadyTicket = geometry && available &&
+                (ticket.Assignment.Action != XaiverUcobDrkMitigation.Tbn || mp >= 3000) &&
                 (decision is XaiverRaidMitigationDecision.Ready or XaiverRaidMitigationDecision.Waiting) ? ticket : null;
             drkSoloReadyAt = drkSoloReadyTicket.HasValue ? tick : -1;
         }
@@ -538,9 +542,11 @@ public sealed class XaiverTimelinePlayback
     public bool ReservesDrkMitigation(bool personal, long tick) => Plan?.IsUcobDrkStMitigation == true &&
         allowLiveSkills && drkNativeCombat && InProgress && !playerDead &&
         pendingSkills.Any(c => c.DrkMitigationTicket is { } t &&
-            (t.Assignment.Recipient == XaiverRaidMitigationRecipient.Self) == personal &&
+            t.Assignment.Recipient != XaiverRaidMitigationRecipient.CoTank &&
+            XaiverUcobDrkMitigation.IsPersonal(t.Assignment) == personal &&
             drkOccurrences.IsCurrent(t, tick - started) && t.EndsAt - (tick - started) >= 600 &&
-            (!XaiverUcobDrkMitigation.IsGoldenSolo(t.Assignment) ||
+            (!(XaiverUcobDrkMitigation.IsGoldenSolo(t.Assignment) ||
+               t.Assignment.Recipient == XaiverRaidMitigationRecipient.SharedTank) ||
                 drkSoloReadyTicket == t && drkSoloReadyAt >= 0 && tick - drkSoloReadyAt is >= 0 and <= 250));
     public void DisplayDrkMitigationDecision(XaiverTimelineCue cue, XaiverRaidMitigationDecision decision)
     {

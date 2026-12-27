@@ -238,6 +238,7 @@ XaiverUcobPldStAutoMitigationTests.Run();
 XaiverUcobSheltronTests.Run();
 XaiverUcobDrkMitigationTests.Run();
 XaiverUcobGoldenSoloTests.Run();
+XaiverUcobSharedBusterTests.Run();
 XaiverObservedEventDraftTests.Run();
 XaiverUcobAuthoredDefenseTests.Run();
 XaiverJobTimelineRowsTests.Run();

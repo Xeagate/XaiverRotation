@@ -14,3 +14,35 @@
 另檔 `observed-st-mitigation-p5-v2.json` 保留原 V1；P4 第二次凶鳥尖喙改為本人至黑之夜，**需要玩家另外協調預留鐵壁／暗影牆等減傷，不以 TBN 單獨保證存活**。P5 第三次死亡輪迴以實際黃金巴哈 9962、4 秒讀條、受擊明確本人、連續觀察第三輪且完整八人隊伍其他成員都離開至少 4.5y 的目前站位為條件，不代替挑釁、移動或隊伍分工。其他 Akh Morn（第1/4次共享、第2次MT單吃）保持手動。P5 Morn Afah 奇數暗黑布道／偶數雪仇，參照第3名實際奇偶安排；第五個是條件式預案，仍須原生冷卻與其他減傷查驗，未保證每次可用。P4/P5 同份檔只能排一次行屍走肉。903.121 是第1名實際用技的全場參考秒數，只供顯示、不是執行錨點。
 
 - 來源：BossmodReborn UCOBEnums.cs blob c85fd69eddda3f3f61e85afa9da83e78130e3329（9962 4s/4y，9963後續擊）；P5AhkMorn.cs blob dc827ce6c0937cb3e422916fd2984f7da9008a41（共享）；UCOBStates.cs blob b9f9dcea144b7119f5c2286907e961120cab2b78（四輪3/4/5/6擊）。玩家需確認團練分工。舊 V1 不會被改寫。
+
+## .389 local candidate — optional observed-event assignments, not an automatic preset
+
+Existing V1 (P4 invulnerability) and P5 V2 (third solo Akh Morn) are unchanged.
+The editor can explicitly replace one previously unconfigured native event with
+`SharedTank` (P5 Akh Morn first/fourth only; self TBN/Rampart/Shadow Wall)
+or `CoTank` (TBN on the actual other-tank cast recipient, supported single
+tankbuster casts or first/fourth P5 Akh Morn). One assignment per phase/cast/ordinal.
+Check your group's mitigation division first. ReferenceSeconds never grants
+execution authority.
+
+Verified native source (Xaiver B.M.R 7.5.8.3900 source commit
+[3d0f3531](https://github.com/Xeagate/BossmodReborn/tree/3d0f3531f9f89eb1348ccedd02668675c9efa63c)):
+- [P5AhkMorn.cs](https://github.com/Xeagate/BossmodReborn/blob/3d0f3531f9f89eb1348ccedd02668675c9efa63c/BossMod/Modules/Stormblood/Ultimate/UCOB/P5AhkMorn.cs)
+  blob 1033e5082884dacbe786c0b4c93f6f66273715b9: CastSharedTankbuster radius 4y.
+- [UCOBEnums.cs](https://github.com/Xeagate/BossmodReborn/blob/3d0f3531f9f89eb1348ccedd02668675c9efa63c/BossMod/Modules/Stormblood/Ultimate/UCOB/UCOBEnums.cs)
+  blob c85fd69eddda3f3f61e85afa9da83e78130e3329: 9962 is 4s first cast, 9963
+  later no-cast hits; 9909 Bahamut's Claw has no cast.
+- [UCOBStates.cs](https://github.com/Xeagate/BossmodReborn/blob/3d0f3531f9f89eb1348ccedd02668675c9efa63c/BossMod/Modules/Stormblood/Ultimate/UCOB/UCOBStates.cs)
+  blob 9f42d3a60d7e47d8c36cc34192e23e9f39131f4a: Nael may only become targetable
+  in the same frame as the first Claw hit. The first Claw remains manual;
+  no speculative time-offset or retargeting is added.
+
+The 4y center is the actual native cast target, not the selected target or
+enmity position. Eight unique alive party actors and exactly two tanks must
+be observed; both tanks must be within 3.5y of the center, all others beyond
+4.5y. Positions are re-read at the execution boundary and still cannot
+predict movement after dispatch. CoTank requires actual other tank, range /
+line of sight, 3000 MP, unlock, cooldown, legal weave window and no
+already-covered target; never changes the selected target, never targets
+a non-party player, and cannot reserve personal/group fallback. Live combat
+has not yet been verified.
