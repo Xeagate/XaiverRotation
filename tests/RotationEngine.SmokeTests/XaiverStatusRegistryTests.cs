@@ -17,7 +17,11 @@ namespace Dalamud.Game.ClientState.Objects.Types
 
 namespace Dalamud.Game.ClientState.Objects.SubKinds
 {
-    internal interface IPlayerCharacter : IBattleChara { }
+    internal interface IPlayerCharacter : IBattleChara
+    {
+        nint Address => (nint)GameObjectId;
+        System.Numerics.Vector3 Position => System.Numerics.Vector3.Zero;
+    }
 }
 
 namespace Lumina.Excel.Sheets
@@ -29,6 +33,7 @@ namespace Lumina.Excel.Sheets
     }
     internal record struct Status(uint RowId, Text Name, bool CanDispel = false, bool IsPermanent = false,
         bool IsFcBuff = false, uint Icon = 0, bool LockActions = false, int StatusCategory = 2);
+    internal record struct BNpcBase(uint RowId, bool IsOmnidirectional);
     internal record struct Action(uint RowId, Text Name, bool IsPvP, bool IsPlayerAction, int Cast100ms);
 }
 
@@ -56,6 +61,11 @@ namespace Xaiver.Dalamud
                     item = this.FirstOrDefault(x => x is Lumina.Excel.Sheets.Action a && a.RowId == id)!;
                     return this.Any(x => x is Lumina.Excel.Sheets.Action a && a.RowId == id);
                 }
+                if (typeof(T) == typeof(Lumina.Excel.Sheets.BNpcBase))
+                {
+                    item = this.FirstOrDefault(x => x is Lumina.Excel.Sheets.BNpcBase n && n.RowId == id)!;
+                    return this.Any(x => x is Lumina.Excel.Sheets.BNpcBase n && n.RowId == id);
+                }
                 return this.Any(x => x is Row r && r.RowId == id);
             }
         }
@@ -63,8 +73,10 @@ namespace Xaiver.Dalamud
         {
             internal static Table<Row> Rows = [];
             internal static Table<Lumina.Excel.Sheets.Action> Actions = [];
+            internal static Table<Lumina.Excel.Sheets.BNpcBase> Npcs = [];
             internal static Table<T> GetExcelSheet<T>() => typeof(T) == typeof(Row)
-                ? (Table<T>)(object)Rows : (Table<T>)(object)Actions;
+                ? (Table<T>)(object)Rows : typeof(T) == typeof(Lumina.Excel.Sheets.BNpcBase)
+                    ? (Table<T>)(object)Npcs : (Table<T>)(object)Actions;
         }
     }
 }

@@ -66,6 +66,7 @@ namespace Dalamud.Game.ClientState.Objects.Types
     internal record struct ReplayStatus(uint StatusId, ushort Param, float RemainingTime, uint SourceId = 0);
     internal interface IBattleNpc
     {
+        nint Address => (nint)GameObjectId;
         uint NameId { get; }
         bool IsDead => false;
         uint CurrentHp => 1;
@@ -97,12 +98,6 @@ namespace Xaiver.Dalamud
         internal void Tick(uint territory, ulong actorId, ulong targetId, string goal, long age, long now,
             Vector3 actor, Vector3 target, float heading, float radius, Func<Vector3, bool> safe, long headStart) =>
             throw new InvalidOperationException("Fallback should not run in this fixture.");
-    }
-
-    internal static class XaiverMeleeFacing
-    {
-        internal static XaiverRotation.Engine.XaiverEnemyArc Read(Plugin.ReplayActor actor, IBattleNpc target)
-            => XaiverRotation.Engine.XaiverEnemyArc.Unknown;
     }
 
     internal static class XaiverPveTarget

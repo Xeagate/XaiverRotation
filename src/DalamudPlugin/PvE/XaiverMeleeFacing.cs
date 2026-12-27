@@ -17,10 +17,19 @@ internal static class XaiverMeleeFacing
             if (status.StatusId == XaiverPositional.TrueNorthStatus &&
                 float.IsFinite(status.RemainingTime) && status.RemainingTime > 0)
                 return XaiverEnemyArc.Any;
+        var uncertainDisregard = false;
         foreach (var status in target.StatusList)
-            if (status.StatusId == XaiverPositional.DirectionalDisregardStatus &&
-                float.IsFinite(status.RemainingTime) && status.RemainingTime > 0)
-                return XaiverEnemyArc.Any;
+        {
+            if (status.StatusId != XaiverPositional.DirectionalDisregardStatus) continue;
+            // Enemy 3808 may be permanent: the live status row can have exactly zero remaining.
+            // Negative is inactive; a present but non-finite sample is uncertain, not a directional target.
+            if (float.IsFinite(status.RemainingTime))
+            {
+                if (status.RemainingTime >= 0) return XaiverEnemyArc.Any;
+            }
+            else uncertainDisregard = true;
+        }
+        if (uncertainDisregard) return XaiverEnemyArc.Unknown;
 
         // Unknown/missing NPC data must not be treated as a normal directional enemy.
         try
