@@ -87,6 +87,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private ulong medicineObservedTarget;
     private long nextAttempt;
     private readonly XaiverActionRejectionBackoff rejectedActions = new();
+    private readonly XaiverActionRejectionBackoff lowDragoonSurgeBackoff = new();
+    private long lowDragoonSurgePendingUntil;
     private int weavesUsed;
     private float lastRemaining;
     private string? lastWeaponskill;
@@ -207,6 +209,8 @@ internal sealed class MeleeAutoRotation : IRotation
         area = areaMode;
         nextAttempt = 0;
         rejectedActions.Reset();
+        lowDragoonSurgeBackoff.Reset();
+        lowDragoonSurgePendingUntil = 0;
         medicineWindow.Reset(false);
         nextMedicineAttempt = 0;
         medicineObservedTarget = 0;
@@ -257,6 +261,8 @@ internal sealed class MeleeAutoRotation : IRotation
     public void Stop(string reason)
     {
         rejectedActions.Reset();
+        lowDragoonSurgeBackoff.Reset();
+        lowDragoonSurgePendingUntil = 0;
         medicineWindow.Reset(false);
         Status = reason;
         mudra = XaiverMudraProgress.Inactive;
@@ -755,6 +761,7 @@ internal sealed class MeleeAutoRotation : IRotation
         }
 
         ActionChoice action = default;
+        var selectedLowDragoonSurge = false;
         var selectedTcjArea = false;
         var ninjaNinkiAtDecision = 0;
         var reaperCommunioGrantsPerfectio = false;
@@ -1110,6 +1117,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     // follow-ups or a full stack resource, and at most the final small part of a cooldown.
                     var litanyLeft = dragoon120 ? CooldownLeft("Battle Litany") : null;
                     var holdEvenSetup = DragoonOption(XaiverMeleeQuickOption.Align120) && litanyLeft is > 0 and <= 6;
+                    // Add only the already selected native low-level Vorpal combo. The original
+                    // Disembowel/Full Thrust and all higher-level Life Surge routes remain intact.
+                    var lowSurge = default(ActionChoice);
+                    if (actor.Level is >= 6 and < 26 && now >= lowDragoonSurgePendingUntil &&
+                        nextDragoonGcd.Id == XaiverDragoonLowLifeSurgePolicy.Vorpal &&
+                        !lowDragoonSurgeBackoff.IsBlocked(XaiverDragoonLowLifeSurgePolicy.LifeSurge,enemy,now) &&
+                        XaiverDragoonLowLifeSurgeNative.CanUse(m,rows,actor.GameObjectId,enemy,actor.Level,
+                            nextDragoonGcd.Id,referenceId,area,weavesUsed,now))
+                        lowSurge = Around("Life Surge");
                     // Reserve the first fitting weave for ready dives before ordinary proc spending.
                     ActionChoice Leap(string name, XaiverMeleeQuickOption option) =>
                         XaiverDragoonPolicy.CanLeap(noDragoonLeaps, DragoonOption(option),
@@ -1138,10 +1154,13 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoon120 && !powerSurgeNext ? Around("Battle Litany") : default,
                         XaiverDragoonPolicy.MayUseLifeSurge(nextLifeSurgeWeaponskill, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)
                             ? Around("Life Surge") : default,
+                        lowSurge,
                         dragoon60 && !powerSurgeNext && !holdEvenSetup ? Target("Geirskogul") : default,
                         stardiver, dragonfire, nastrond, starcross, rise,
                         focusSpend, mirage,
                         mayJump && DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump") : default);
+                    selectedLowDragoonSurge = lowSurge.Id == XaiverDragoonLowLifeSurgePolicy.LifeSurge &&
+                        action.Id == lowSurge.Id;
                 }
                 break;
 
@@ -2369,6 +2388,14 @@ internal sealed class MeleeAutoRotation : IRotation
             weavesUsed++;
             return;
         }
+        if (selectedLowDragoonSurge &&
+            (now < lowDragoonSurgePendingUntil || !(nativeWeave && actionFitsWeave) ||
+             !XaiverDragoonLowLifeSurgeNative.CanUse(m,rows,actor.GameObjectId,enemy,actor.Level,
+                 XaiverDragoonLowLifeSurgePolicy.Vorpal,referenceId,area,weavesUsed,now)))
+        {
+            lowDragoonSurgeBackoff.Record(XaiverDragoonLowLifeSurgePolicy.LifeSurge,enemy,now);
+            return;
+        }
         var sequenceBeforeSubmission = m->LastUsedActionSequence;
         if (action.IsValid && (gcd || nativeWeave && actionFitsWeave) &&
             Submit(m, action, viperTiming
@@ -2381,6 +2408,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 monkTiming ? XaiverMonkTiming.AfterAcceptedMilliseconds :
                 weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds))
         {
+            if (selectedLowDragoonSurge) lowDragoonSurgePendingUntil = now + 1500;
             if (ninjaTiming && gcd && !nativeWeave && !Plugin.IsTeachingProbe)
                 ninjaPhantomOpening.Submitted(sequenceBeforeSubmission, m->LastUsedActionSequence);
             if (nativeWeave) weavesUsed++;
