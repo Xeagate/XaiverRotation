@@ -31,7 +31,7 @@
     "Author": "The Combat Reborn Team",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3700",
+    "AssemblyVersion": "7.5.8.3900",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -54,15 +54,15 @@
       "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/master/Data/image2.png",
       "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/master/Data/image3.png"
     ],
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/BossmodReborn/plugin-dist/packages/7.5.8.3700/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/BossmodReborn/plugin-dist/packages/7.5.8.3900/icon.png",
     "Punchline": "繁體中文副本機制與 Xaiver 相容介面",
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3700/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3700/XaiverBossModReborn.zip",
-    "LastUpdate": 1798167270,
-    "Changelog": "7.5.8.3700：同步上游 7.5.8.37 的 42 個機制檔案修正；保留繁體中文、台服副本名稱、配色字型、獨立識別、相容介面與原作者授權。Windows API15、封裝驗證通過，實機待驗。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3900/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3900/XaiverBossModReborn.zip",
+    "LastUpdate": 1798339480,
+    "Changelog": "7.5.8.3900：同步上游 7.5.8.39 的機制、介面與完整性檢查更新，保留獨立版衝突防護、繁體中文、台服副本名稱、配色字型、相容介面及原作者授權。Windows API15、245 項核心與 15 項 Draw 檢查通過；實機待驗。"
   },
   {
     "Author": "Xaiver",
