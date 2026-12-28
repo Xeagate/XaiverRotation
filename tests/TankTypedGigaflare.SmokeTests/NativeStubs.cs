@@ -40,7 +40,7 @@ namespace Lumina.Excel.Sheets
     {
         public uint RowId; public string Name; public RowRef ClassJobCategory, ActionCategory, UnlockLink, AttackType;
         public bool IsPlayerAction, IsPvP, CanTargetSelf, CanTargetHostile, TargetArea, IsRoleAction;
-        public int Range, EffectRange, Cast100ms, ClassJobLevel, CastType;
+        public int Range, EffectRange, Cast100ms, ClassJobLevel, CastType, Recast100ms;
     }
 }
 namespace FFXIVClientStructs.FFXIV.Client.Game
@@ -51,9 +51,12 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
         public bool ActionQueued; public float AnimationLock;
         public static bool Cooldown, Reject, Unavailable, Morph;
         public static int SubmissionCalls;
+        public static float RecastTotal=90, RecastElapsed=0;
         public uint GetAdjustedActionId(uint action)=>Morph?action+1:action;
         public bool IsRecastTimerActive(ActionType type,uint action)=>Cooldown;
-        public uint GetActionStatus(ActionType type,uint action,ulong target)=>Unavailable?1u:0u;
+        public uint GetActionStatus(ActionType type,uint action,ulong target,bool checkRecast=true)=>Unavailable||checkRecast&&Cooldown?1u:0u;
+        public float GetRecastTime(ActionType type,uint action)=>RecastTotal;
+        public float GetRecastTimeElapsed(ActionType type,uint action)=>RecastElapsed;
         public bool UseAction(ActionType type,uint action,ulong target){SubmissionCalls++;return !Reject;}
     }
 }

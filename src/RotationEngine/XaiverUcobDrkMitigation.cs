@@ -29,6 +29,16 @@ public static class XaiverUcobDrkMitigation
     public static bool IsGoldenShared(XaiverRaidMitigationAssignment a) =>
         a is { Phase: 5, Cast: 9962, Ordinal: 1 or 4,
             Recipient: XaiverRaidMitigationRecipient.SharedTank or XaiverRaidMitigationRecipient.CoTank };
+    // Only the existing V3 P5 stack assignments may wait for a proven
+    // transient Dark Missionary recast. The last 600ms remain unavailable;
+    // an additional 100ms allows the existing native retry cadence.
+    public static bool IsP5Missionary(XaiverRaidMitigationAssignment a) =>
+        a is { Phase:5, Cast:9964, Ordinal:1 or 3 or 5, Action:DarkMissionary, Recipient:XaiverRaidMitigationRecipient.Party };
+    public static bool MayWaitP5MissionaryCooldown(XaiverRaidMitigationAssignment a, bool recastActive,
+        float total,float elapsed,float castRemaining) =>
+        IsP5Missionary(a) && recastActive && float.IsFinite(total) && float.IsFinite(elapsed) &&
+        float.IsFinite(castRemaining) && Math.Abs(total-90f)<=.15f && elapsed>=0 && elapsed<total &&
+        castRemaining>=.7f && castRemaining<=5f && total-elapsed <= castRemaining-.7f;
     public static bool IsPersonal(XaiverRaidMitigationAssignment a) =>
         a.Recipient is XaiverRaidMitigationRecipient.Self or XaiverRaidMitigationRecipient.SharedTank;
     public static bool HasKnownTarget(ulong actor) => actor is not (0 or 0xE0000000);

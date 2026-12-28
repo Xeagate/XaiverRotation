@@ -164,3 +164,22 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertNotIn("Timeline.NextTankbusterIn", paired)
         self.assertIn("ExpectedActionCategory(job, action.Row)", weave)
         self.assertIn("data.ClassJobCategory.RowId != expectedCategory", weave)
+
+
+class P5MissionaryCooldownWiring(unittest.TestCase):
+    def test_only_existing_p5_missionary_ticket_can_wait_for_proven_cooldown(self):
+        executor=(ROOT/"XaiverTimelineExecutor.cs").read_text()
+        helper=(ROOT/"PvE/XaiverP5MissionaryCooldownNative.cs").read_text()
+        engine=(ROOT.parents[0]/"RotationEngine/XaiverUcobDrkMitigation.cs").read_text()
+        self.assertIn("Phase:5, Cast:9964, Ordinal:1 or 3 or 5, Action:DarkMissionary, Recipient:XaiverRaidMitigationRecipient.Party",engine)
+        self.assertIn("total-elapsed <= castRemaining-.7f",engine)
+        self.assertIn("decision==XaiverRaidMitigationDecision.Unavailable && !covered",executor)
+        self.assertIn("Math.Min(remaining,(ticket.EndsAt-playback.Elapsed)/1000f)",executor)
+        self.assertIn("waitCooldown=true;",executor)
+        self.assertIn("return XaiverRaidMitigationDecision.Waiting;",executor)
+        self.assertIn("wasCooldownWaiting:waitingP5MissionaryCooldown==drk",executor)
+        self.assertIn("XaiverP5MissionaryCooldownNative.Recheck(ticket,player,caster,manager,action)",executor)
+        self.assertIn("GetActionStatus(ActionType.Action,aid,actor.GameObjectId,false)==0",helper)
+        self.assertIn("caster.CastTargetObjectId!=ticket.Recipient",helper)
+        self.assertIn("Plugin.PartyList.Length!=8",helper)
+        self.assertNotIn("UseAction(",helper)

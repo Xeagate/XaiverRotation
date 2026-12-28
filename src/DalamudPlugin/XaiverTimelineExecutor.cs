@@ -135,6 +135,7 @@ internal sealed class XaiverTimelineExecutor
     internal void Reset()
     {
         sequence.Stop();
+        waitingP5MissionaryCooldown=null;
         rejectedTbnDemand = null;
         rejectedTbnAt = -1;
         pinnedEnemy = 0;
@@ -267,12 +268,15 @@ internal sealed class XaiverTimelineExecutor
     }
 
     private long nextLiveSkillAttempt;
+    private XaiverRaidMitigationTicket? waitingP5MissionaryCooldown;
     private XaiverRaidMitigationTicket? rejectedTbnDemand;
     private long rejectedTbnAt = -1;
 
     internal unsafe bool TryLiveSkill(XaiverTimelinePlayback playback, long now)
     {
-        if (playback.NextLiveSkill() is not { } cue || now < nextLiveSkillAttempt ||
+        var nextCue=playback.NextLiveSkill();
+        if (nextCue?.DrkMitigationTicket != waitingP5MissionaryCooldown) waitingP5MissionaryCooldown=null;
+        if (nextCue is not { } cue || now < nextLiveSkillAttempt ||
             Plugin.IsTraining || Plugin.ClientState.IsPvP || !Plugin.Condition[ConditionFlag.InCombat] ||
             Plugin.Condition[ConditionFlag.Unconscious] ||
             Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player ||
@@ -423,15 +427,20 @@ internal sealed class XaiverTimelineExecutor
         XaiverRaidMitigationTicket? allyTicket = null;
         if (cue.DrkMitigationTicket is { } drk)
         {
-            var decision = CheckDrkMitigationNative(playback, cue, drk, player, manager, action);
+            var decision = CheckDrkMitigationNative(playback, cue, drk, player, manager, action,
+                out var waitCooldown, wasCooldownWaiting:waitingP5MissionaryCooldown==drk);
+            if(waitCooldown)waitingP5MissionaryCooldown=drk;
             if (decision is XaiverRaidMitigationDecision.Waiting or XaiverRaidMitigationDecision.SoloUnconfirmed or
                 XaiverRaidMitigationDecision.SharedUnconfirmed or XaiverRaidMitigationDecision.CoTankUnconfirmed)
             {
-                playback.DisplayDrkMitigationDecision(cue, decision);
+                if(waitCooldown)playback.DisplayDrkMitigationWait(cue,XaiverTimelineJournalState.WaitingForTime,
+                    "暗黑布道冷卻可於本次原生讀條合法窗口內轉好，等待並重新核對；不補放、不替換。");
+                else playback.DisplayDrkMitigationDecision(cue, decision);
                 return false;
             }
             if (decision != XaiverRaidMitigationDecision.Ready)
             {
+                waitingP5MissionaryCooldown=null;
                 playback.FinishDrkMitigation(cue, decision);
                 return false;
             }
@@ -451,6 +460,7 @@ internal sealed class XaiverTimelineExecutor
             }
             return false;
         }
+        waitingP5MissionaryCooldown=null;
         playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
         return true;
     }
@@ -474,7 +484,7 @@ internal sealed class XaiverTimelineExecutor
                 continue;
             var step = new XaiverOpenerAction(cue.At,ticket.EndsAt-600,tbn,cue.Label,XaiverOpenerActionKind.Ability,true);
             if (ValidateAction(step,cue.Job) != XaiverOpenerIssue.None) continue;
-            var decision = CheckDrkMitigationNative(playback,cue,ticket,player,manager,action,reserveProbe:true);
+            var decision = CheckDrkMitigationNative(playback,cue,ticket,player,manager,action,out _,reserveProbe:true);
             if (decision is XaiverRaidMitigationDecision.Ready or XaiverRaidMitigationDecision.Waiting)
                 return true;
         }
@@ -483,8 +493,10 @@ internal sealed class XaiverTimelineExecutor
 
     private static unsafe XaiverRaidMitigationDecision CheckDrkMitigationNative(XaiverTimelinePlayback playback,
         XaiverTimelineCue cue, XaiverRaidMitigationTicket ticket, IPlayerCharacter player,
-        ActionManager* manager, GameAction action, bool reserveProbe = false)
+        ActionManager* manager, GameAction action, out bool waitCooldown, bool reserveProbe = false,
+        bool wasCooldownWaiting = false)
     {
+        waitCooldown=false;
         if (!XaiverUcobDrkMitigation.Scope(player.ClassJob.RowId, Plugin.ClientState.TerritoryType, player.Level) ||
             Plugin.Transitioning || Plugin.ViewingCutscene || !action.IsPlayerAction || action.IsPvP ||
             action.ActionCategory.RowId != 4 || !action.CanTargetSelf || action.CanTargetHostile ||
@@ -585,8 +597,27 @@ internal sealed class XaiverTimelineExecutor
         bool soloConfirmed = XaiverUcobDrkMitigation.IsGoldenSolo(assignment) &&
             XaiverUcobDrkMitigation.SoloVerified(player.GameObjectId, Plugin.PartyList.IsAlliance,
                 PositionsAround(party, player));
-        return playback.CheckDrkMitigationSubmission(cue, sample, player.GameObjectId, now, player.Level,
+        var decision = playback.CheckDrkMitigationSubmission(cue, sample, player.GameObjectId, now, player.Level,
             covered, ready, player.CurrentMp, soloConfirmed, sharedConfirmed, coTankConfirmed,reserveProbe);
+        // Do not promote any unrelated unavailable action. Only the already
+        // authorized, current P5 Missionary ticket can wait for a verified
+        // recast, and later frames must keep the same actual target/party.
+        if(!reserveProbe && XaiverUcobDrkMitigation.IsP5Missionary(ticket.Assignment))
+        {
+            if(wasCooldownWaiting && (decision is XaiverRaidMitigationDecision.Ready or XaiverRaidMitigationDecision.Waiting) &&
+                !XaiverP5MissionaryCooldownNative.Recheck(ticket,player,caster,manager,action))
+                return XaiverRaidMitigationDecision.Unavailable;
+            // The relative ticket can expire before a slightly shifted native
+            // estimate. Never use the later endpoint for a recovery promise.
+            var remainingWindow=Math.Min(remaining,(ticket.EndsAt-playback.Elapsed)/1000f);
+            if(decision==XaiverRaidMitigationDecision.Unavailable && !covered &&
+                XaiverP5MissionaryCooldownNative.MayWait(ticket,player,caster,manager,action,remainingWindow))
+            {
+                waitCooldown=true;
+                return XaiverRaidMitigationDecision.Waiting;
+            }
+        }
+        return decision;
     }
 
     private static List<IPlayerCharacter> ReadDrkParty()

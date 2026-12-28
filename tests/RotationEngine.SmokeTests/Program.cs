@@ -214,6 +214,7 @@ XaiverMonkLivePolicyTests.Run();
 XaiverPositionalTests.Run();
 XaiverSixMeleePositionalReplayTests.Run();
 XaiverBossModProviderReloadTests.Run();
+XaiverStockBmrActionHoldTests.Run();
 XaiverBmrAnimationProviderTests.Run();
 XaiverMitigationJournalTests.Run();
 XaiverStandaloneGazeTests.Run();

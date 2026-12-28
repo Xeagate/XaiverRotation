@@ -553,5 +553,91 @@ unsafe
         Plugin.DutyState.ContentFinderCondition=new(1);
     }
     Console.WriteLine("PASS: actual native ordinary UCoB identity reader for 21 jobs, roster/sync/character/transition and no sender.");
+    // Verified native recast wait on the same real P5 Morn Afah ticket.
+    var exampleRoot=new DirectoryInfo(AppContext.BaseDirectory);
+    while(exampleRoot is not null && !Directory.Exists(Path.Combine(exampleRoot.FullName,"examples/ucob-drk")))exampleRoot=exampleRoot.Parent;
+    Check(exampleRoot is not null,"exact formal V3 examples found");
+    foreach(var (filename,soloOrdinal) in new[]{("observed-st-mitigation-p5-v3-full-layout.json",3),
+        ("observed-st-mitigation-p5-v3-full-layout-second-solo.json",2)})
+    {
+        var p=Party(32);Plugin.ClientState.TerritoryType=733;Plugin.DutyState.ContentFinderCondition=new(280);
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();
+        boss.CastActionId=9964;boss.CastTargetObjectId=100;boss.TotalCastTime=6;boss.CurrentCastTime=1.1f;
+        var row=new GameAction{RowId=16471,Name="Dark Missionary",ClassJobLevel=66,ClassJobCategory=new(98),ActionCategory=new(4),
+            Cast100ms=0,Recast100ms=900,Range=0,EffectRange=30,CastType=2,IsPlayerAction=true,CanTargetSelf=true,UnlockLink=new(1)};
+        var plan=XaiverTimelinePlan.Parse(File.ReadAllText(Path.Combine(exampleRoot!.FullName,"examples/ucob-drk",filename)));
+        Check(XaiverTimelinePlayback.SupportsDrkContinuous(plan)&&plan.UcobDrkStAssignments.Count==23&&
+            plan.UcobDrkStAssignments.Single(a=>a.Action==3638).Ordinal==soloOrdinal&&
+            !XaiverUcobDrkMitigation.IsP5Missionary(plan.UcobDrkStAssignments.Single(a=>a.Action==3638)),
+            "exact shipped second/third full variant preserves sole LD and no new cooldown authority");
+        var pb=new XaiverTimelinePlayback();pb.Load(plan);Plugin.TimelinePlayback=pb;
+        var ctx=new XaiverTimelineContext(p.GameObjectId,32,733);
+        Check(pb.Arm(ctx,false,useLiveSkills:true),"P5 CD fixture consent");
+        const long baseline=1000000;long t=0;
+        XaiverUcobActor Actual(uint oid,ulong id,uint cast=0,long onset=-1,ulong target=0,long len=0)=>
+            new(id,oid,true,false,cast,onset,NativeCastTarget:target,NativeCastLength:len);
+        void Frame(bool transition,params XaiverUcobActor[] actors)
+        {pb.Observe(ctx,true,baseline+t);pb.ObserveUcobRaid(actors,transition,false);pb.Process();t+=100;}
+        void Hold(XaiverUcobActor a,int frames){for(int i=0;i<frames;i++)Frame(false,a);}
+        var twin=XaiverUcobRaidPreview.Twintania;var nael=XaiverUcobRaidPreview.Nael;var ba=XaiverUcobRaidPreview.Bahamut;
+        Hold(Actual(twin,11),10);Hold(Actual(nael,13),25);Hold(Actual(ba,boss.GameObjectId),30);
+        Frame(false,Actual(ba,boss.GameObjectId,9959,t,0,6000));
+        Frame(false,Actual(twin,41),Actual(nael,43));Frame(true,Actual(twin,41),Actual(nael,43));
+        long first=t;
+        Hold(Actual(ba,boss.GameObjectId,9964,first,100,6000),12);
+        var cue1=pb.NextLiveSkill()??throw new Exception("First Morn ticket missing");
+        XaiverRaidMitigationSample Sample(long onset,ulong recipient=100)=>new(boss.GameObjectId,ba,5,9964,recipient,
+            baseline+onset,baseline+onset+6000,true);
+        Check(pb.CheckDrkMitigationSubmission(cue1,Sample(first),p.GameObjectId,baseline+t-100,70,false,true,0)==XaiverRaidMitigationDecision.Ready,
+            "first planned Missionary ready");
+        pb.FinishLiveSkill(cue1,true,"fixture accepted first");
+        Hold(Actual(ba,boss.GameObjectId,9964,first,100,6000),48);
+        while(t<first+55000)Frame(false,Actual(ba,boss.GameObjectId));
+        long second=t;Hold(Actual(ba,boss.GameObjectId,9964,second,100,6000),12);
+        var reprisal=pb.NextLiveSkill()??throw new Exception("Planned second Morn Reprisal missing");
+        Check(reprisal.ActionId==7535 && reprisal.DrkMitigationTicket!.Value.Assignment.Ordinal==2 &&
+            !XaiverUcobDrkMitigation.IsP5Missionary(reprisal.DrkMitigationTicket.Value.Assignment),"even ordinal Reprisal never acquires cooldown wait");
+        pb.FinishLiveSkill(reprisal,false,"fixture refusal of independent Reprisal");
+        Hold(Actual(ba,boss.GameObjectId,9964,second,100,6000),48);
+        while(t<first+88500)Frame(false,Actual(ba,boss.GameObjectId));
+        long third=t;Hold(Actual(ba,boss.GameObjectId,9964,third,100,6000),12);
+        var cue=pb.NextLiveSkill()??throw new Exception("Third Morn ticket missing");
+        var ticket=cue.DrkMitigationTicket!.Value;Check(ticket.Assignment.Ordinal==3,"only exact third ticket");
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));
+        ActionManager.Cooldown=true;ActionManager.RecastTotal=90;ActionManager.RecastElapsed=88.5f;
+        Check(pb.CheckDrkMitigationSubmission(cue,Sample(third),p.GameObjectId,baseline+t-100,70,false,false,0)==XaiverRaidMitigationDecision.Unavailable,
+            "original early cooldown branch was terminal");
+        bool Wait()=>XaiverP5MissionaryCooldownNative.MayWait(ticket,p,boss,manager,row,boss.TotalCastTime-boss.CurrentCastTime);
+        Check(Wait(),"90s CD, 88.5s elapsed, verified 1.5s within same cast window");
+        Check(!XaiverUcobDrkMitigation.MayWaitP5MissionaryCooldown(ticket.Assignment with{Ordinal=2},true,90,88.5f,4.9f) &&
+            !XaiverUcobDrkMitigation.MayWaitP5MissionaryCooldown(ticket.Assignment with{Action=3638},true,90,88.5f,4.9f) &&
+            XaiverUcobDrkMitigation.MayWaitP5MissionaryCooldown(ticket.Assignment with{Ordinal=5},true,90,88.5f,4.9f),
+            "only original odd P5 Missionary rows; no second/third solo LD change");
+        Check(ActionManager.SubmissionCalls==0,"wait proof never sends");
+        ActionManager.Unavailable=true;Check(!Wait(),"non-CD native status blocks waiting");ActionManager.Unavailable=false;
+        ActionManager.RecastElapsed=80;Check(!Wait(),"CD cannot recover before deadline");ActionManager.RecastElapsed=88.5f;
+        ActionManager.RecastTotal=float.NaN;Check(!Wait(),"unknown recast");ActionManager.RecastTotal=90;
+        boss.CastTargetObjectId=101;Check(!Wait(),"wrong actual cast target");boss.CastTargetObjectId=100;
+        boss.BaseId=1;Check(!Wait(),"wrong boss after transition");boss.BaseId=ba;
+        var ally=(Player)Plugin.PartyList[7].GameObject!;ally.Position=new(0,0,31);Check(!Wait(),"coverage no longer proven");ally.Position=new(0,0,6);
+        manager->ActionQueued=true;Check(!Wait(),"occupied queue");manager->ActionQueued=false;
+        Plugin.DutyState.ContentFinderCondition=new(1);Check(!Wait(),"wrong duty");Plugin.DutyState.ContentFinderCondition=new(280);
+        UIState.Unlocked=false;Check(!Wait(),"quest not unlocked");UIState.Unlocked=true;
+        Plugin.Allowed=false;Check(!Wait(),"skill disabled");Plugin.Allowed=true;
+        boss.CurrentCastTime=5.5f;Check(!Wait(),"past safe deadline");boss.CurrentCastTime=1.1f;
+        Hold(Actual(ba,boss.GameObjectId,9964,third,100,6000),15);boss.CurrentCastTime=2.6f;
+        ActionManager.Cooldown=false;ActionManager.RecastElapsed=90;
+        Check(XaiverP5MissionaryCooldownNative.Recheck(ticket,p,boss,manager,row),"same target and geometry remain valid after 1.5s");
+        Check(pb.CheckDrkMitigationSubmission(cue,Sample(third),p.GameObjectId,baseline+t-100,70,false,true,0)==XaiverRaidMitigationDecision.Ready,
+            "same ticket may now be accepted within deadline");
+        Check(manager->GetActionStatus(ActionType.Action,row.RowId,p.GameObjectId)==0&&manager->UseAction(ActionType.Action,row.RowId,p.GameObjectId),
+            "existing native readiness and one fake accepted action");
+        pb.FinishLiveSkill(cue,true,"fixture native accepted");
+        Check(pb.NextLiveSkill()==null&&ActionManager.SubmissionCalls==1,"accepted ticket not repeated");
+        pb.OnDutyWipe(false);Check(pb.NextLiveSkill()==null,"wipe clears ticket, no stale retry");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);
+        Plugin.DutyState.ContentFinderCondition=new(1);
+    }
+    Console.WriteLine("PASS both original/native P5 second and third solo V3 full layouts: Missionary exact recast window, 88.5s spacing, same source/recipient, 1.5s later one fake accepted native action, stale/coverage/quest/wipe refusals.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

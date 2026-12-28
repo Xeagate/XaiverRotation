@@ -446,7 +446,8 @@ public sealed class Plugin : IDalamudPlugin
             ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
             return false;
 
-        var reason = bridge.ReadExternalActionBlock(actor.GameObjectId, effective, target);
+        var actorId = actor.GameObjectId;
+        var reason = bridge.ReadExternalActionBlock(actorId, effective, target);
         var detail = reason switch
         {
             1 => "BMR 凝視：暫緩新出招",
@@ -456,12 +457,31 @@ public sealed class Plugin : IDalamudPlugin
             5 => "BMR 既有技能安全條件拒絕行為",
             _ => null,
         };
+        if (detail == null && reason == 0 &&
+            DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(effective, out var data) &&
+            data.RowId == effective && data.IsPlayerAction && !data.IsPvP && data.ActionCategory.RowId is 2 or 3 or 4 &&
+            bridge.ReadStockActionHold(Scope, () => System.Environment.TickCount64))
+        {
+            // Same anonymous category as the established no-attack veto. A
+            // stock-only prediction can defer a new submission, never cancel.
+            reason = 2;
+            detail = "原版 BMR 熱病即將生效：暫緩新出招（不取消讀條）";
+        }
         if (detail == null) return false;
-        // Keep the exact existing boolean gate; only label its already-known
-        // reason for the anonymous diagnostic export. No actor/status IDs.
+        // Preserve exact provider reason and the existing anonymous export.
+        // No actor/status IDs, no action/movement/cast cancellation here.
         if (XaiverDiagnosticReasonPolicy.FromBossMod(reason) is { } diagnostic)
             XaiverLiveDiagnostics.SubmissionGate(diagnostic, effective);
         return true;
+
+        XaiverStockBmrActionHold.Scope? Scope()
+        {
+            if (IsTraining || !ClientState.IsLoggedIn || ClientState.IsPvP || Transitioning || ViewingCutscene ||
+                !Condition[ConditionFlag.InCombat] || Condition[ConditionFlag.Unconscious] ||
+                ObjectTable.LocalPlayer is not { CurrentHp: > 0 } current || current.GameObjectId != actorId)
+                return null;
+            return new(current.GameObjectId, ClientState.TerritoryType, DutyState.ContentFinderCondition.RowId);
+        }
     }
 
     private static bool OwnNativeStatusBlocksSubmission(uint effective)

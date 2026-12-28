@@ -1182,6 +1182,7 @@ internal static class XaiverBossModRoute
 internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : IDisposable
 {
     private XaiverBossModProviderSession? session;
+    private XaiverStockBmrActionHold? stockActionHold;
     private string? lastProvider;
     private bool requireRearm, manualHold, forkIdentityInterrupted;
     internal readonly record struct EncounterHints(float? Raidwide, float? Tankbuster, bool? CurrentPositionSafe);
@@ -1241,6 +1242,16 @@ internal sealed class XaiverBossModPositionBridge(IDalamudPluginInterface pi) : 
         if (Current() is not { } s) return 0;
         var result = s.ReadExternalActionBlock(actor, action, target);
         return XaiverBossModRoute.Resolve(pi) == s.ProviderId ? result : 0;
+    }
+    internal bool ReadStockActionHold(Func<XaiverStockBmrActionHold.Scope?> scope, Func<long> now)
+    {
+        try
+        {
+            if (XaiverBossModRoute.Resolve(pi) != XaiverBossModRoute.Original) return false;
+            stockActionHold ??= new(pi);
+            return stockActionHold.ShouldHold(scope, now);
+        }
+        catch { return false; }
     }
     internal float? ReadProactiveRaidwide()
     {
