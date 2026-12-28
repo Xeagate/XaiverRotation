@@ -28,10 +28,10 @@
     "LastUpdate": 1798474897
   },
   {
-    "Author": "Xaiver｜小夜維護",
+    "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3901",
+    "AssemblyVersion": "7.5.8.3902",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），原作：The Combat Reborn Team；保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -59,17 +59,17 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3901/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3901/XaiverBossModReborn.zip",
-    "LastUpdate": 1798474634,
-    "Changelog": "7.5.8.3901：僅更新獨立版維護者顯示為 Xaiver｜小夜維護；原作 The Combat Reborn Team，原作者權利與 BSD 3-Clause 授權完全保留。Windows API15、245 項核心與 15 項 Draw 檢查通過；不改機制、設定及相容介面。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3902/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3902/XaiverBossModReborn.zip",
+    "LastUpdate": 1798477019,
+    "Changelog": "7.5.8.3902：僅將獨立版維護者顯示統一為英文 Xaiver｜Maintained by Xiaoye；原作 The Combat Reborn Team、原作者權利及 BSD 3-Clause 授權完整保留。Windows API15、245 項核心與 15 項 Draw 檢查通過；機制、設定及相容介面不變。"
   },
   {
-    "Author": "Xaiver",
+    "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver Draw",
     "InternalName": "XaiverDraw",
-    "AssemblyVersion": "0.1.18.0",
-    "Description": "絕巴哈新增已生成的巴哈姆特之月 8y 地面輪廓及旋風淺青中心定位；原本本機 NPC 比對與回放微調保留。七絕61個獨立規則，另1定位標記，非完整機制、非安全位置判定。",
+    "AssemblyVersion": "0.1.19.0",
+    "Description": "繁中原創工作台、內建絕本分階段批次及個別機制選擇、共用規則獨立設定；62個已驗證視覺條目可調整RGBA及窗口內預覽。非完整機制、非實際相位或安全判定。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/XaiverDraw",
     "Tags": [
@@ -81,12 +81,12 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.18.0/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.19.0/icon.png",
     "Punchline": "繁中自訂戰鬥讀條輪廓預覽",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.18.0/XaiverDraw.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.18.0/XaiverDraw.zip",
-    "LastUpdate": 1798474572,
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.19.0/XaiverDraw.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.19.0/XaiverDraw.zip",
+    "LastUpdate": 1798476986,
     "IsHide": false,
     "IsTestingExclusive": false
   }
