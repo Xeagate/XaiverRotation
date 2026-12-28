@@ -95,7 +95,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             return;
         }
         var model=XaiverHighEndCalibrationObservation.Model;
-        ImGui.TextWrapped("本場王讀條校準（唯讀）：只核對原王開場第一個讀條，必須脫戰預備、同一王實例及連續本場觀察；不啟動時間軸或技能，不把來源秒數當觸發。");
+        ImGui.TextWrapped("本場王讀條校準（唯讀）：核對原王開場第一個讀條；有來源支持時僅延伸到下一個讀條，必須脫戰預備、同一王實例及連續本場觀察；不啟動時間軸或技能，不把來源秒數當觸發。");
         ImGui.TextWrapped($"來源 P1 第1次｜AID #{spec.Aid} OID 0x{spec.BossOid:X}｜CFC {spec.ContentFinder}｜5 秒原生讀條／{(spec.AttackType==3?"來源物理":"來源魔法")}；來源偏移 {spec.ReferenceMs/1000d:0.###}s（參考）");
         if(spec.SyncId is null) ImGui.TextDisabled("來源只有原事件列，沒有同步列；不新增同步錨點。");
         ImGui.BeginDisabled(!XaiverHighEndCalibrationObservation.CanPrepare(encounter.Territory));
@@ -113,6 +113,17 @@ internal sealed partial class XaiverTimelineEditorPanel
             {
                 ImGui.TextWrapped($"本場讀條起點：{e.Start/1000d:0.###}s（進戰取樣零點，讀條進度推回）｜與來源參考差 {((e.Start-spec.ReferenceMs)/1000d):+0.###;-0.###;0}s。");
                 ImGui.TextWrapped($"原王實例 {e.Boss}｜讀條目標 {e.Target}｜首次／最後核對樣本 {e.FirstSample/1000d:0.###}s／{e.LastSample/1000d:0.###}s。讀條消失不等於效果；未觀察原生 ActionEffect，不聲稱全隊受擊。");
+                if(model.ProjectNext(draft) is { } next)
+                {
+                    ImGui.TextWrapped($"唯讀下一讀條區間｜AID #{next.Spec.Aid}｜從已觀察首讀條加上來源的相對讀條間隔 {(next.Spec.ReferenceMs-spec.ReferenceMs)/1000d:0.###}s。");
+                    if(next.State==XaiverHighEndNativeCalibration.NextStatus.Estimated)
+                        ImGui.TextWrapped($"估計下一讀條中心 {next.EstimatedStart/1000d:0.###}s，來源參考搜尋範圍 {next.Lower/1000d:0.###}–{next.Upper/1000d:0.###}s（不是實際讀條、倒數或信賴區間）。");
+                    if(next.Actual is { } actual)
+                        ImGui.TextWrapped($"第二次獨立原生讀條 {actual.Start/1000d:0.###}s；原先估計 {next.EstimatedStart/1000d:0.###}s；本場相對估計偏差 {next.ErrorMs/1000d:+0.###;-0.###;0}s。原王實例 {actual.Boss}，無效果／傷害證據。");
+                    ImGui.TextWrapped(next.Note);
+                }
+                else if(XaiverHighEndNativeCalibration.ForNext(spec.Territory) is null)
+                    ImGui.TextDisabled("本來源沒有可核對的下一讀條同步相對間隔；需新的實際錨點，不作估計。");
             }
         }
         else ImGui.TextDisabled("尚未預備這本的唯讀觀察。");
@@ -211,7 +222,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                             ImGui.TextWrapped($"來源 {evidence.PhaseId}／{evidence.SourceClock}｜{evidence.SourceId}");
                             ImGui.TextWrapped(evidence.Description);
                             if(highEndObserved is not null)
-                                ImGui.TextWrapped(highEndObserved+"（本場進戰取樣零點；不是 ActionEffect 命中或全隊受擊證明）");
+                                ImGui.TextWrapped(highEndObserved+"（本場進戰取樣零點；估計與實際讀條均不是 ActionEffect 命中或全隊受擊證明）");
                         }
                         if (row.SourceLabel.Length != 0) ImGui.TextUnformatted($"來源分支：{row.SourceLabel}");
                         if (uwuSource is { } source)

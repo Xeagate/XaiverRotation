@@ -459,3 +459,5 @@ UcobOutputWindowSmoke.Run();
 HighEndReferenceSmoke.Run();
 
 HighEndNativeCalibrationSmoke.Run();
+
+HighEndNextWindowSmoke.Run();

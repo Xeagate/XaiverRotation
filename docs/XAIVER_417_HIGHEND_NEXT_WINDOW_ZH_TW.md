@@ -1,0 +1,18 @@
+# .417 開場下一讀條的有界唯讀校準
+
+基準雲端 .417 candidate 33c2fe9d6a4d316c6bcc2fb31c23fc9d9569460a、tree 803ec997b2fceb25200d82c31131da595ad97980。只擴增現有原編輯器唯讀觀察與 source 確證；不改原圖/行為組、實戰權限、分類、技能送出、進戰自動跟隨；不發布、不操作遊戲。
+
+## 來源時鐘實際語義
+
+* AE 1.7 固定 20c775dd [fight-schedule contract](https://github.com/AEAssistDev/AEAssist/blob/20c775dd73c4c98fb07f0ee67e647e7a7597aa19/docs/contracts/fight-schedule.md#L72-L86) 指定 phase syncPoint expectedOffsetMs、windowBefore/After 及 ability-cast omitted stage = start；[phase tracker](https://github.com/AEAssistDev/AEAssist/blob/20c775dd73c4c98fb07f0ee67e647e7a7597aa19/src/AEAssist4/Modules/CombatRoutine/Timeline/EncounterPhaseTracker.cs#L776-L815) 實際以 CastStarted／原生 IsCasting 觀察，finish 與 ActionEffect 分開；[event contract](https://github.com/AEAssistDev/AEAssist/blob/20c775dd73c4c98fb07f0ee67e647e7a7597aa19/src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineEncounterEvent.cs#L137-L165) impactOffsetMs相對事件起點，缺實測可能按讀條結束估。故不是所有 events offset 都可當同一主王讀條起點，尤其不同 helper／瞬發效果。
+* M9S pinned 原圖 SHA 7c1850512c2a1225e4073e95a4e8d2058fa9f17a3c13be3b9151e8c8041bb140，同一 P1 clock 有明確兩個 ability-cast (default start)：#45956 6142ms → #45914 16304ms，相對差 10162ms。來源 next sync 指定前後各3000ms。[PR a2caabed M9 state](https://github.com/PromeRotation/MasterPlayer/blob/a2caabed7895d911fe73189cfd238f0fac430faf/MechanicRuntime/Upstream/Modules/Dawntrail/Savage/M09SVampFatale/M09SVampFataleStates.cs#L11-L48) 第一主王 KillerVoice 5s，下一主王 HardcoreCast 在5.2s後，預期同讀條起點差10.2s。這支持來源語義，不證明本場時差固定。#45914 3s是visual，不是同offset的 #45951 helper受擊效果。現有獨立矩陣精確 XIVAPI Action45914 Cast100ms=30、Range=0、Radius=0、CastType=1、AttackType=0、Category=4、Self=true/Hostile=false、非玩家/非PvP/非地面；原王OID4ADF。只匹配這個視覺讀條，不把它分類為群傷、死刑或送技來源。P1候補轉場 46853/46854 或 19168 targetable，任一觀察即停止預估。
+* EX75 pinned 原圖 SHA cec484937f1d40832ab1335552dfc2f500c285211c1b790a7dfceb4c6ca2aaca，同一P1 clock 明確 #50049@9887 → #49975@22445，差12558ms，前後各3000ms。[PR a2caabed EX75](https://github.com/PromeRotation/MasterPlayer/blob/a2caabed7895d911fe73189cfd238f0fac430faf/MechanicRuntime/Upstream/Modules/Dawntrail/Extreme/Ex8Enuo/Ex8EnuoStates.cs#L33-L47) 第一 Meteorain，下一 NaughtGrowsSingle，5s+7.44s≈12.44s，來源相對語義一致；[原 AID](https://github.com/PromeRotation/MasterPlayer/blob/a2caabed7895d911fe73189cfd238f0fac430faf/MechanicRuntime/Upstream/Modules/Dawntrail/Extreme/Ex8Enuo/Ex8EnuoEnums.cs#L29-L32) 為4DC1主王visual。遊戲 Action49975 未在原31筆矩陣，XIVAPI公開讀取 HTTP403，故只接受 source advisory，實際候選出現時停止估計，不聲稱 native second。未繞過網站限制。P1候補轉場 49369/50013 或 19911 targetable，任一觀察停止。
+* M11S P1沒有 syncPoints，下一原 event 是 #46107/#46109 helper瞬發群傷，與主王首讀條 #46086 不是下一個同源讀條時鐘。保持首輪實際證據，不估下一讀條/效果/窗口。M10S仍原來參考；不擴大後段/其他副本。
+
+## 有界投影及原編輯器
+
+用同一 .417 原編輯器的「絕對錨點校準」，先安全脫戰明確預備、確認本場原王首讀條開始，才生成唯讀估計：actual first readbar onset + [next source cast-start offset - first source cast-start offset]。兩個 exact pinned source sync rows、第一原事件、相同 P1 phase/clock/offset/source hash 均需存在且唯一、未移動/停用；不套用別 phase／別時鐘/篡改原圖。原本圖表參考刻度不變，原下一同步行才顯示估計或獨立實際第二讀條，不移動行為組。來源尋找同步範圍±3s不是統計信賴區間或效果預測；區間上界過後不再顯示未來預估。
+
+M9 如同一已鎖定原王持續80ms native觀察、第一讀條未取消、沒有異常／其他主王讀條／分支／換王／競爭者，第二個實際 #45914 exact native shape/self/3秒及開始樣本得到核對，可獨立重校第二來源同步點，列出 actual minus estimate；即使比原參考同步窗口早或慢，仍由獨立連續來源證據判定，不用 nominal 秒數授權。若超過原搜尋窗但仍持續觀察，沒有未來估計，只等獨立實際讀條。第二讀條中斷時不保留第二校準，已核過首輪仍歷史可見；正常讀條消失同樣不能當 ActionEffect。再下一行永遠不靠這個補估。EX75 未核對 exact native row，遇到候選永遠不確認第二。M11 等新的正向 source anchor。若其他主王讀條、候補 phase/targetability、來源不同、gap/錯 scope、同 tick 衝突、死亡、切區／團滅/停止，一律停止或清除。原 PTL 仍 ReferenceOnly、CanArm=false。
+
+測試含三本首讀條前後、M9 真實第二讀條早7秒（相對估計 -3162ms）和慢16秒（+5838ms），EX75來源窗口/過期/候選但不確認，M11無 projection；source 列缺失/重複/偏移移動/phase移動/clock修改/source marker/首錨點修改、helper、原生shape、目標、多王、候補分支、取消、gap、wipe，再次出現不補，原JSON不變。未實際操作遊戲或確認網路 ActionEffect。

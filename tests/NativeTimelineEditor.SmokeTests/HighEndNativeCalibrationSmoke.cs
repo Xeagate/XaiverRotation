@@ -47,7 +47,7 @@ internal static class HighEndNativeCalibrationSmoke
                     "Actual first readbar may start early or late without reference window");
                 Check(tracker.Project(draft,evt) is not null&&(syn is null||tracker.Project(draft,syn)==tracker.Project(draft,evt)),
                     "Same readbar projects into exact original source event and sync without extra occurrence");
-                foreach(var other in details.Where(x=>x.SourceId!=evt.SourceId&&x.SourceId!=syn?.SourceId))
+                foreach(var other in details.Where(x=>x.SourceId!=evt.SourceId&&x.SourceId!=syn?.SourceId&&x.SourceId!=Model.ForNext(territory)?.SyncId))
                     Check(tracker.Project(draft,other)==null,"Other source rows remain reference only");
                 foreach(var later in draft.Root["Anchors"]!.AsArray().OfType<JsonObject>().Skip(1)
                     .Where(a=>XaiverTimelineDraft.Flag(a,"IsPhaseAnchor")))

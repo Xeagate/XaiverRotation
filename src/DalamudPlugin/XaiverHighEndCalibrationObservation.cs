@@ -42,7 +42,8 @@ internal static class XaiverHighEndCalibrationObservation
         bool combat=Plugin.Condition[ConditionFlag.InCombat];
         if(now<nextPoll&&now>=nextPoll-80)return;
         nextPoll=now+80;
-        samples.Clear();bool competitor=false;
+        samples.Clear();bool competitor=false,boundary=false;
+        var next=XaiverHighEndNativeCalibration.ForNext(spec.Territory);
         foreach(var obj in Plugin.ObjectTable)
         {
             if(obj is not IBattleNpc n||n.CurrentHp==0||n.IsDead)continue;
@@ -52,22 +53,28 @@ internal static class XaiverHighEndCalibrationObservation
             bool casting=n.IsCasting;
             bool sameOid=n.BaseId==spec.BossOid;
             var aid=casting?n.CastActionId:0;
+            if(next is { } nextSpec&&nextSpec.IsBoundary(n.BaseId,n.IsTargetable,aid))boundary=true;
             if(!sameOid&&enemy&&active)competitor=true;
             // Include a non-eligible/foreign duplicate or competing same-AID caster
             // in the evidence set; never silently pick the first valid caster.
-            if(!sameOid&&!enemy&&aid!=spec.Aid)continue;
+            if(!sameOid&&!enemy&&aid!=spec.Aid&&aid!=next?.Aid)continue;
             var progress=casting&&float.IsFinite(n.CurrentCastTime)&&n.CurrentCastTime>=0&&n.CurrentCastTime<=60
                 ? (long)Math.Round(n.CurrentCastTime*1000):-1;
             var total=casting&&float.IsFinite(n.TotalCastTime)&&n.TotalCastTime>0&&n.TotalCastTime<=60
                 ? (long)Math.Round(n.TotalCastTime*1000):0;
             bool action=casting&&n.CastActionType==(byte)ActionType.Action;
-            bool shape=action&&aid==spec.Aid&&Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(aid,out var row)&&
-                XaiverNativeDamageEvidence.MatchShape(spec.Shape,spec.Territory,n,row);
+            bool shape=false;
+            if(action&&(aid==spec.Aid||next is { NativeVisualVerified:true } visual&&aid==visual.Aid)&&
+                Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(aid,out var row))
+                shape=aid==spec.Aid?XaiverNativeDamageEvidence.MatchShape(spec.Shape,spec.Territory,n,row):
+                    next!.Value.MatchVisual(spec.Territory,n.BaseId,aid,n.TotalCastTime,row.RowId,
+                        row.IsPvP,row.IsPlayerAction,row.TargetArea,row.ActionCategory.RowId,row.Cast100ms,row.CastType,
+                        row.Range,row.EffectRange,row.AttackType.RowId,row.CanTargetSelf,row.CanTargetHostile);
             bool eligible=enemy&&n.GameObjectId!=0&&n.GameObjectId!=0xE0000000&&
                 n.EntityId!=0&&n.EntityId!=0xE0000000&&!XaiverPveTarget.HasConfirmedInvulnerability(n);
             samples.Add(new(n.GameObjectId,n.BaseId,eligible,active,casting,aid,action,shape,n.IsCastInterruptible,
                 casting?n.CastTargetObjectId:0,progress,total));
         }
-        Model.Observe(new(now,spec.Territory,spec.ContentFinder,player,true,combat,samples,competitor));
+        Model.Observe(new(now,spec.Territory,spec.ContentFinder,player,true,combat,samples,competitor,boundary));
     }
 }
