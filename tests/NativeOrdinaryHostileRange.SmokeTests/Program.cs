@@ -159,3 +159,5 @@ foreach(var target in new ulong[]{0,0xE0000000,actor.GameObjectId,friend.GameObj
     Check(XaiverNativeHostileRange.OrdinaryGcdAllows(row,target),"no new self/friendly/unknown target check");
 Check(ActionManager.Calls.Count==0,"excluded routes do not query native range");
 Console.WriteLine($"PASS: actual native range guard, {pins.Length} pinned ordinary GCD rows / {pins.Select(p=>p.Job).Distinct().Count()} jobs; 566/562 only, exact final target, legal fallback, all excluded forms unchanged.");
+
+unsafe { OptionalGcdRetry.Run(actor,enemy,other); }

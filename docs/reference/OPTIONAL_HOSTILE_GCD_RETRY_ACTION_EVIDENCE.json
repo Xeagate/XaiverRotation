@@ -1,0 +1,359 @@
+{
+  "schema": "exdschema@2:rev:e773c41a90aed788cf4c1c48469fa85618ef01fb",
+  "version": "a6763f1ad063eb10",
+  "rows": [
+    {
+      "row_id": 3549,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 54,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Fell Cleave",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 7392,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 62,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Bloodspiller",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 24380,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 60,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Soul Slice",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 31,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 1,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Heavy Swing",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 37,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 4,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Maim",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 42,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 26,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Storm's Path",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 45,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 50,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Storm's Eye",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 3617,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 1,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Hard Slash",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 3623,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 2,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Syphon Strike",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 3632,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 26,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Souleater",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 24373,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 1,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Slice",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 24374,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 5,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Waxing Slice",
+        "TargetArea": false
+      }
+    },
+    {
+      "row_id": 24375,
+      "fields": {
+        "ActionCategory": {
+          "value": 3,
+          "sheet": "ActionCategory",
+          "row_id": 3,
+          "fields": {
+            "Name": "Weaponskill"
+          }
+        },
+        "AffectsPosition": false,
+        "CanTargetAlliance": false,
+        "CanTargetAlly": false,
+        "CanTargetHostile": true,
+        "CanTargetParty": false,
+        "CanTargetSelf": false,
+        "CastType": 1,
+        "ClassJobLevel": 30,
+        "EffectRange": 0,
+        "IsPlayerAction": true,
+        "IsPvP": false,
+        "IsRoleAction": false,
+        "Name": "Infernal Slice",
+        "TargetArea": false
+      }
+    }
+  ],
+  "source": "https://v2.xivapi.com/api/sheet/Action?version=a6763f1ad063eb10",
+  "note": "Pinned public client sheet metadata, not live user evidence."
+}

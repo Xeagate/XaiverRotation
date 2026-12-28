@@ -1982,13 +1982,23 @@ internal sealed class MeleeAutoRotation : IRotation
                             Remaining(XaiverReaperPolicy.ArcaneCircle) > 0 ? perfectio : default,
                         design < (reaper.Shroud >= 50 || idealHost > 0 ? XaiverMeleeLivePolicy.ReaperDesignFloorSeconds : 6f)
                             ? refresh : default, perfectio, harvest);
+                    ActionChoice OrdinaryReaperCombo() => area && Known("Spinning Scythe")
+                        ? Prev("Spinning Scythe") && Known("Nightmare Scythe") ? Around("Nightmare Scythe") : Around("Spinning Scythe")
+                        : Prev("Waxing Slice") && Known("Infernal Slice") ? Target("Infernal Slice") :
+                          Prev("Slice") && Known("Waxing Slice") ? Target("Waxing Slice") : Target(firstName);
                     if (!action.IsValid && (near || outerArea) && reaperUseSoulBuilder && reaper.Soul <= 50)
+                    {
                         action = First(Area("Soul Scythe"), near ? Target("Soul Slice") : default);
+                        if (action.Id == 24380 && !area && near && !hasSoulFinisher && !waitingForExecutioner &&
+                            !pendingPerfectio && !pendingOcculta && !enshrouded &&
+                            !Plugin.IsTraining && !Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, now) &&
+                            OrdinaryReaperCombo() is { IsValid: true } alternative &&
+                            XaiverOptionalHostileGcdRetry.ShouldYield(m, rejectedActions, action.Id, action.Target,
+                                alternative.Id, alternative.Target, now, reaper.Soul, 10, protectedSequence: false))
+                            action = alternative;
+                    }
                     if (!action.IsValid && (near || outerArea))
-                        action = area && Known("Spinning Scythe")
-                            ? Prev("Spinning Scythe") && Known("Nightmare Scythe") ? Around("Nightmare Scythe") : Around("Spinning Scythe")
-                            : Prev("Waxing Slice") && Known("Infernal Slice") ? Target("Infernal Slice") :
-                              Prev("Slice") && Known("Waxing Slice") ? Target("Waxing Slice") : Target(firstName);
+                        action = OrdinaryReaperCombo();
                     if (!action.IsValid && !pendingPerfectio && !pendingOcculta &&
                         XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
                     {

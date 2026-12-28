@@ -238,6 +238,16 @@ internal static class XaiverBossModProviderReloadTests
         Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "missing endpoint preserves existing actions");
         provider.EnableActionBlock();
         Require(bridge.ReadExternalActionBlock(123, 222, 321) == 3, "passes exact actor, adjusted action, target to BMR");
+        // Same live adapter: each native veto is current evidence, then
+        // promptly released by the same provider. Do not recreate the bridge.
+        foreach (int currentVeto in new[] {1, 2, 3, 4, 5})
+        {
+            provider.BlockAnswer = currentVeto;
+            Require(bridge.ReadExternalActionBlock(123, 222, 321) == currentVeto, "same-session BMR veto preserved");
+            provider.BlockAnswer = 0;
+            Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "BMR veto clears on same session, no stale latch");
+        }
+        provider.BlockAnswer = 3;
         Require(bridge.ReadExternalActionBlock(124, 222, 321) == 0, "other actor does not block");
         provider.BlockAnswer = 99;
         Require(bridge.ReadExternalActionBlock(123, 222, 321) == 0, "unknown reason must not block");

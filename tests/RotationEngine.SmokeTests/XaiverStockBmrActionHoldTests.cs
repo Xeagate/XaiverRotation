@@ -52,6 +52,20 @@ internal static class XaiverStockBmrActionHoldTests
         Check(Hold(legacy)&&legacy.Calls.All(s=>s.StartsWith(L)),"legacy 0.5s only legacy reads");
         using(var bridge=new XaiverBossModPositionBridge(legacy))
             Check(bridge.ReadStockActionHold(()=>scope,()=>1000),"actual routed bridge reaches opt-in public reader");
+        var changing=new Provider(); changing.Route(L);
+        int liveMode=1; float liveTime=.5f;
+        changing.Add(L+"Hints.SpecialModeType",()=>liveMode);
+        changing.Add(L+"Hints.SpecialModeIn",()=>liveTime);
+        using(var bridge=new XaiverBossModPositionBridge(changing))
+        {
+            Check(bridge.ReadStockActionHold(()=>scope,()=>1000),"same bridge active Pyretic");
+            liveTime=-.1f;
+            Check(!bridge.ReadStockActionHold(()=>scope,()=>1020),"same bridge expires; no cached previous positive");
+            liveMode=0; liveTime=0;
+            Check(!bridge.ReadStockActionHold(()=>scope,()=>1040),"same bridge no special mode");
+            liveMode=1; liveTime=.5f;
+            Check(bridge.ReadStockActionHold(()=>scope,()=>1060),"distinct new active mechanic still holds");
+        }
         var modern=new Provider(); modern.Route(N); modern.Add(N+"ApiVersion",()=>(1,0));
         Check(Hold(modern)&&modern.Calls.All(s=>s.StartsWith(N)),"documented v2 handshake only new reads");
         modern.Add(N+"ApiVersion",()=>(9,0));

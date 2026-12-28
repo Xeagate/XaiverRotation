@@ -562,6 +562,14 @@ internal sealed class TankAutoRotation : IRotation
                     string[] areaRanks = actor.Level >= 72 ? ["Decimate", "Chaotic Cyclone"] :
                         actor.Level >= 60 ? ["Decimate"] : [];
                     if (actor.Level >= 35) Add(XaiverTankIntent.BeastSingleSpender, "Inner Beast", singleTarget, singleRanks);
+                    // A real rejection of the optional paid Fell Cleave may yield
+                    // to the already valid combo; never abandon free/proc spenders
+                    // or overcap the gauge to recover an unproven fallback.
+                    if (gcd && !area && !free && !Own(1897) && gauge >= 50 && single.IsValid &&
+                        choices.TryGetValue(XaiverTankIntent.BeastSingleSpender, out var paid) &&
+                        XaiverOptionalHostileGcdRetry.ShouldYield(m, rejectedActions, paid.Id, paid.Target,
+                            single.Id, single.Target, now, gauge, 20, protectedSequence: false))
+                        choices.Remove(XaiverTankIntent.BeastSingleSpender);
                     if (actor.Level >= 45) Add(XaiverTankIntent.BeastAreaSpender, "Steel Cyclone", Self, areaRanks);
                 }
                 string[] burstRanks = actor.Level >= 70 ? ["Inner Release"] : [];
@@ -664,7 +672,14 @@ internal sealed class TankAutoRotation : IRotation
                 }
                 if (spendBlood)
                 {
-                    if (cut.IsValid) choices[XaiverTankIntent.Bloodspiller] = cut;
+                    // Only paid, ordinary Bloodspiller may yield. A free
+                    // Delirium or enhanced chain is still owned by its original planner.
+                    if (cut.IsValid && !(gcd && !area && !free && !lowDelirium && !enhancedDelirium &&
+                        gauge >= 50 && single.IsValid &&
+                        XaiverOptionalHostileGcdRetry.ShouldYield(m, rejectedActions, cut.Id, cut.Target,
+                            single.Id, single.Target, now, gauge, Math.Max(bloodOnNext,
+                                single.Name == "Souleater" ? 30 : 10), protectedSequence: false)))
+                        choices[XaiverTankIntent.Bloodspiller] = cut;
                     if (sweep.IsValid) choices[XaiverTankIntent.Quietus] = sweep;
                 }
 

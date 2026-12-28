@@ -6,12 +6,15 @@ using Dalamud.Game.ClientState.Objects.SubKinds;
 namespace FFXIVClientStructs.FFXIV.Client.Game.Object { public struct GameObject { } }
 namespace FFXIVClientStructs.FFXIV.Client.Game
 {
+    public enum ActionType { Action }
     public unsafe struct ActionManager
     {
         public static bool Available=true;
         public static uint? Adjusted;
         public static List<(uint Row,nint Source,nint Target)> Calls=[];
         public static Func<uint,nint,uint> Result=(_,_)=>0;
+        public static Func<uint,ulong,uint> ReadyResult=(_,_)=>0;
+        public uint GetActionStatus(ActionType type,uint row,ulong target)=>ReadyResult(row,target);
         public static ActionManager* Instance()=>Available?(ActionManager*)1:null;
         public uint GetAdjustedActionId(uint row)=>Adjusted??row;
         public static uint GetActionInRangeOrLoS(uint row,NativeObject* source,NativeObject* target)
@@ -47,7 +50,7 @@ namespace Xaiver.Dalamud
       public Ref ClassJob{get;set;} public byte Level{get;set;}=100; }
     public sealed class Enemy:IBattleNpc
     { public ulong GameObjectId{get;set;}=2; public nint Address{get;set;}=200;
-      public bool IsTargetable{get;set;}=true;public uint CurrentHp{get;set;}=100;public bool Attackable=true; }
+      public bool IsTargetable{get;set;}=true;public uint CurrentHp{get;set;}=100;public bool Attackable=true;public bool Immune=false; }
     public sealed class Friend:IGameObject
     { public ulong GameObjectId{get;set;}=4;public nint Address{get;set;}=400; }
     public sealed class Objects:List<IGameObject>
@@ -70,7 +73,8 @@ namespace Xaiver.Dalamud
         public static bool IsTraining,IsTeachingProbe;
     }
     internal static class XaiverPveTarget
-    { internal static bool IsAttackable(IBattleNpc target)=>target is Enemy{Attackable:true,IsTargetable:true,CurrentHp:>0}; }
+    { internal static bool IsAttackable(IBattleNpc target)=>target is Enemy{Attackable:true,IsTargetable:true,CurrentHp:>0};
+      internal static bool CanDamage(IBattleNpc target)=>IsAttackable(target)&&target is Enemy{Immune:false}; }
     internal static class XaiverLocalActionRows
     { internal static string? Key(Lumina.Excel.Sheets.Action row)=>row.Pinned?XaiverPveActionIdentity.Key(row.RowId):null; }
     internal static class XaiverLiveDiagnostics

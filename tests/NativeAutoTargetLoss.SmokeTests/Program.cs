@@ -90,6 +90,32 @@ foreach (var job in XaiverRoleLab.Jobs)
         $"{job.Code} no missing or wrong previous receipt and no new session.");
 }
 actor.ClassJob = oldJob;
+// All 21 bound jobs: a known, selected hostile may temporarily lose its
+// eligibility; no visible replacement receipt from a self target or immunity.
+// Returning native party evidence restores normal eligibility without restart.
+foreach (var job in XaiverRoleLab.Jobs.Where(j=>XaiverRotationEngine.FindPve(j.Row)!=null))
+{
+    actor.ClassJob = new(job.Row);
+    var selection=new XaiverAutoTargetSync();
+    Plugin.TargetManager.Target=near;
+    near.TargetObjectId=ally.GameObjectId;
+    selection.ModeChanged(true,near.GameObjectId);
+    Expect(XaiverTargetSelector.CanContinueAuto(actor,near),$"{job.Code} initial eligible");
+    selection.ObserveSelected(near.GameObjectId,true);
+    near.TargetObjectId=near.GameObjectId;
+    Expect(!XaiverTargetSelector.CanContinueAuto(actor,near) &&
+        !XaiverTargetSelector.CanKeepObservedVisible(actor,near,selection.PreviouslyEligibleSelection,near.GameObjectId),
+        $"{job.Code} actual hard self target still not entitled");
+    selection.ObserveSelected(near.GameObjectId,false,XaiverTargetSelector.ObserveSelectionLoss(actor,selection.SelectionLossSubject,near.GameObjectId));
+    Expect(!selection.Pending && selection.PreviouslyEligibleSelection==near.GameObjectId,$"{job.Code} self target preserves receipt but not new pick");
+    near.TargetObjectId=ally.GameObjectId; near.Immune=true;
+    Expect(!XaiverTargetSelector.CanContinueAuto(actor,near),$"{job.Code} confirmed immunity remains blocked");
+    near.Immune=false;
+    Expect(XaiverTargetSelector.CanContinueAuto(actor,near),$"{job.Code} same target after mechanic becomes legal");
+    selection.ObserveSelected(near.GameObjectId,true);
+    Expect(!selection.Pending && selection.PreviouslyEligibleSelection==near.GameObjectId,$"{job.Code} no restart or replacement needed");
+}
+actor.ClassJob=oldJob;
 near.TargetObjectId = 0xE0000000;
 Expect(XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Native no-target sentinel is absent, not outsider.");
 near.TargetObjectId = 99;
