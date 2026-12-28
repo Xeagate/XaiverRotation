@@ -1,0 +1,1401 @@
+{
+  "id": "m10s",
+  "territory": 1323,
+  "sourceCommit": "20c775dd73c4c98fb07f0ee67e647e7a7597aa19",
+  "sourcePath": "data/packs/_official/timeline/encounters/savage/m10s.encounter.json",
+  "sourceSha256": "489e943aaaad686cfeef405dfd385ad1d7c0df174842293209720d946056918b",
+  "manifestCrlfSha256": "dc8b6ecdecfd8e701aa52e14b5e832d3ad4c99471aa34f30ca029fa13041a444",
+  "initialPhase": "p1",
+  "sourceLengthMs": 527000,
+  "phases": [
+    {
+      "id": "p1",
+      "name": "赤熱單體",
+      "sourceClock": "m10s",
+      "durationMs": 94614,
+      "events": [
+        {
+          "id": "p1_46518_1",
+          "offsetMs": 10058,
+          "actionId": 46518,
+          "castMs": 4995,
+          "impactOffsetMs": 4990,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Hot Impact"
+        },
+        {
+          "id": "p1_46523_1",
+          "offsetMs": 30866,
+          "actionId": 46523,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Flame Floater"
+        },
+        {
+          "id": "p1_46524_1",
+          "offsetMs": 34129,
+          "actionId": 46524,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Flame Floater"
+        },
+        {
+          "id": "p1_46525_1",
+          "offsetMs": 37466,
+          "actionId": 46525,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Flame Floater"
+        },
+        {
+          "id": "p1_46526_1",
+          "offsetMs": 40631,
+          "actionId": 46526,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Flame Floater"
+        },
+        {
+          "id": "p1_46529_1",
+          "offsetMs": 48833,
+          "actionId": 46529,
+          "castMs": 4997,
+          "impactOffsetMs": 4982,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Alley-oop Inferno"
+        },
+        {
+          "id": "p1_46538_1",
+          "offsetMs": 63454,
+          "actionId": 46538,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Cutback Blaze"
+        },
+        {
+          "id": "p1_46531_1",
+          "offsetMs": 69883,
+          "actionId": 46531,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Pyrotation"
+        },
+        {
+          "id": "p1_46520_1",
+          "offsetMs": 78158,
+          "actionId": 46520,
+          "castMs": 5001,
+          "impactOffsetMs": 4975,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 10058,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46518
+          }
+        },
+        {
+          "expectedOffsetMs": 23522,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46522
+          }
+        },
+        {
+          "expectedOffsetMs": 48833,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46528
+          }
+        },
+        {
+          "expectedOffsetMs": 64703,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46530
+          }
+        },
+        {
+          "expectedOffsetMs": 78158,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46520
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p2",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46539
+          }
+        },
+        {
+          "targetPhaseId": "p2",
+          "priority": 0,
+          "entryOffsetMs": 8191,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46541
+          }
+        }
+      ],
+      "windows": [
+        {
+          "offsetMs": 89487,
+          "durationMs": 1877,
+          "window": "untargetable"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "深藍單體",
+      "sourceClock": "m10s",
+      "durationMs": 94889,
+      "events": [
+        {
+          "id": "p2_46540_1",
+          "offsetMs": 14258,
+          "actionId": 46540,
+          "castMs": 6999,
+          "impactOffsetMs": 6999,
+          "kind": "Knockback",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Sick Swell"
+        },
+        {
+          "id": "p2_46519_1",
+          "offsetMs": 37601,
+          "actionId": 46519,
+          "castMs": 4898,
+          "impactOffsetMs": 4893,
+          "kind": "Knockback",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Deep Impact"
+        },
+        {
+          "id": "p2_44486_1",
+          "offsetMs": 42743,
+          "actionId": 44486,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Deep Impact"
+        },
+        {
+          "id": "p2_46521_1",
+          "offsetMs": 44838,
+          "actionId": 46521,
+          "castMs": 4995,
+          "impactOffsetMs": 4995,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p2_46500_1",
+          "offsetMs": 67587,
+          "actionId": 46500,
+          "castMs": 7399,
+          "impactOffsetMs": 7359,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Spectacular"
+        },
+        {
+          "id": "p2_46556_1",
+          "offsetMs": 76046,
+          "actionId": 46556,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Spectacular"
+        },
+        {
+          "id": "p2_47050_1",
+          "offsetMs": 79789,
+          "actionId": 47050,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Xtreme Spectacular"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46539
+          }
+        },
+        {
+          "expectedOffsetMs": 14258,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46540
+          }
+        },
+        {
+          "expectedOffsetMs": 37601,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46519
+          }
+        },
+        {
+          "expectedOffsetMs": 63357,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46553
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p3",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 47256
+          }
+        },
+        {
+          "targetPhaseId": "p3",
+          "priority": 0,
+          "entryOffsetMs": 9353,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 47258
+          }
+        }
+      ],
+      "windows": [
+        {
+          "offsetMs": 12157,
+          "durationMs": 11188,
+          "window": "untargetable"
+        },
+        {
+          "offsetMs": 68029,
+          "durationMs": 15500,
+          "window": "untargetable"
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "name": "雙體同場",
+      "sourceClock": "m10s",
+      "durationMs": 153100,
+      "events": [
+        {
+          "id": "p3_46577_1",
+          "offsetMs": 8909,
+          "actionId": 46577,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Blasting Snap"
+        },
+        {
+          "id": "p3_46582_1",
+          "offsetMs": 8910,
+          "actionId": 46582,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Re-entry Plunge"
+        },
+        {
+          "id": "p3_46578_1",
+          "offsetMs": 16260,
+          "actionId": 46578,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Plunging Snap"
+        },
+        {
+          "id": "p3_46585_1",
+          "offsetMs": 16262,
+          "actionId": 46585,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Vertical Blast"
+        },
+        {
+          "id": "p3_46586_1",
+          "offsetMs": 23615,
+          "actionId": 46586,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Vertical Plunge"
+        },
+        {
+          "id": "p3_46581_1",
+          "offsetMs": 30949,
+          "actionId": 46581,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Re-entry Blast"
+        },
+        {
+          "id": "p3_46520_1",
+          "offsetMs": 35645,
+          "actionId": 46520,
+          "castMs": 4994,
+          "impactOffsetMs": 4988,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p3_46521_1",
+          "offsetMs": 35645,
+          "actionId": 46521,
+          "castMs": 4994,
+          "impactOffsetMs": 4988,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p3_45953_1",
+          "offsetMs": 51399,
+          "actionId": 45953,
+          "castMs": 4997,
+          "impactOffsetMs": 4995,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Firesnaking"
+        },
+        {
+          "id": "p3_45954_1",
+          "offsetMs": 51399,
+          "actionId": 45954,
+          "castMs": 4997,
+          "impactOffsetMs": 4995,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Watersnaking"
+        },
+        {
+          "id": "p3_46529_1",
+          "offsetMs": 64007,
+          "actionId": 46529,
+          "castMs": 5000,
+          "impactOffsetMs": 4994,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Alley-oop Inferno"
+        },
+        {
+          "id": "p3_46464_1",
+          "offsetMs": 75460,
+          "actionId": 46464,
+          "castMs": 4996,
+          "impactOffsetMs": 4980,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Low",
+          "name": "Hot Impact"
+        },
+        {
+          "id": "p3_46529_2",
+          "offsetMs": 86600,
+          "actionId": 46529,
+          "castMs": 4992,
+          "impactOffsetMs": 4991,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Alley-oop Inferno"
+        },
+        {
+          "id": "p3_47390_1",
+          "offsetMs": 101875,
+          "actionId": 47390,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Hot Aerial"
+        },
+        {
+          "id": "p3_47391_1",
+          "offsetMs": 103968,
+          "actionId": 47391,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Hot Aerial"
+        },
+        {
+          "id": "p3_46540_1",
+          "offsetMs": 106014,
+          "actionId": 46540,
+          "castMs": 6997,
+          "impactOffsetMs": 6984,
+          "kind": "Knockback",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Sick Swell"
+        },
+        {
+          "id": "p3_47392_1",
+          "offsetMs": 106017,
+          "actionId": 47392,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Hot Aerial"
+        },
+        {
+          "id": "p3_47393_1",
+          "offsetMs": 108106,
+          "actionId": 47393,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Hot Aerial"
+        },
+        {
+          "id": "p3_46538_1",
+          "offsetMs": 119265,
+          "actionId": 46538,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Cutback Blaze"
+        },
+        {
+          "id": "p3_46519_1",
+          "offsetMs": 120229,
+          "actionId": 46519,
+          "castMs": 4863,
+          "impactOffsetMs": 4863,
+          "kind": "Knockback",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Deep Impact"
+        },
+        {
+          "id": "p3_44486_1",
+          "offsetMs": 125381,
+          "actionId": 44486,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Deep Impact"
+        },
+        {
+          "id": "p3_46520_2",
+          "offsetMs": 127492,
+          "actionId": 46520,
+          "castMs": 4995,
+          "impactOffsetMs": 4991,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p3_46521_2",
+          "offsetMs": 127522,
+          "actionId": 46521,
+          "castMs": 4995,
+          "impactOffsetMs": 4991,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p3_46564_1",
+          "offsetMs": 140937,
+          "actionId": 46564,
+          "castMs": 5980,
+          "impactOffsetMs": 5965,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Deep Aerial"
+        },
+        {
+          "id": "p3_46570_1",
+          "offsetMs": 147131,
+          "actionId": 46570,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Mechanic",
+          "damageType": "Physical",
+          "severity": "Low",
+          "name": "unknown_b5ea"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 47255
+          }
+        },
+        {
+          "expectedOffsetMs": 16706,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 47257
+          }
+        },
+        {
+          "expectedOffsetMs": 35645,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46520
+          }
+        },
+        {
+          "expectedOffsetMs": 51399,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45953
+          }
+        },
+        {
+          "expectedOffsetMs": 64007,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46528
+          }
+        },
+        {
+          "expectedOffsetMs": 75460,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46464
+          }
+        },
+        {
+          "expectedOffsetMs": 86600,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46528
+          }
+        },
+        {
+          "expectedOffsetMs": 99961,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46541
+          }
+        },
+        {
+          "expectedOffsetMs": 114111,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46537
+          }
+        },
+        {
+          "expectedOffsetMs": 127492,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46520
+          }
+        },
+        {
+          "expectedOffsetMs": 140935,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46563
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p4",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46533
+          }
+        },
+        {
+          "targetPhaseId": "p4",
+          "priority": 0,
+          "entryOffsetMs": 5977,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 44487
+          }
+        }
+      ],
+      "windows": []
+    },
+    {
+      "id": "p4",
+      "name": "深海墳場",
+      "sourceClock": "m10s",
+      "durationMs": 179256,
+      "events": [
+        {
+          "id": "p4_46545_1",
+          "offsetMs": 5175,
+          "actionId": 46545,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_46546_1",
+          "offsetMs": 5221,
+          "actionId": 46546,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_44487_1",
+          "offsetMs": 5977,
+          "actionId": 44487,
+          "castMs": 983,
+          "impactOffsetMs": 983,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Scathing Steam"
+        },
+        {
+          "id": "p4_46545_2",
+          "offsetMs": 13766,
+          "actionId": 46545,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_46546_2",
+          "offsetMs": 13797,
+          "actionId": 46546,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_44487_2",
+          "offsetMs": 14570,
+          "actionId": 44487,
+          "castMs": 984,
+          "impactOffsetMs": 979,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Scathing Steam"
+        },
+        {
+          "id": "p4_46545_3",
+          "offsetMs": 22325,
+          "actionId": 46545,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_46546_3",
+          "offsetMs": 22359,
+          "actionId": 46546,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_44487_3",
+          "offsetMs": 23130,
+          "actionId": 44487,
+          "castMs": 985,
+          "impactOffsetMs": 978,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Scathing Steam"
+        },
+        {
+          "id": "p4_46545_4",
+          "offsetMs": 30937,
+          "actionId": 46545,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_46546_4",
+          "offsetMs": 30981,
+          "actionId": 46546,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_44487_4",
+          "offsetMs": 31739,
+          "actionId": 44487,
+          "castMs": 982,
+          "impactOffsetMs": 978,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Scathing Steam"
+        },
+        {
+          "id": "p4_46545_5",
+          "offsetMs": 39538,
+          "actionId": 46545,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_46546_5",
+          "offsetMs": 39540,
+          "actionId": 46546,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_44487_5",
+          "offsetMs": 40342,
+          "actionId": 44487,
+          "castMs": 986,
+          "impactOffsetMs": 981,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Scathing Steam"
+        },
+        {
+          "id": "p4_46545_6",
+          "offsetMs": 48094,
+          "actionId": 46545,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_46546_6",
+          "offsetMs": 48138,
+          "actionId": 46546,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Xtreme Wave"
+        },
+        {
+          "id": "p4_44487_6",
+          "offsetMs": 48896,
+          "actionId": 44487,
+          "castMs": 985,
+          "impactOffsetMs": 981,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Scathing Steam"
+        },
+        {
+          "id": "p4_46520_1",
+          "offsetMs": 53401,
+          "actionId": 46520,
+          "castMs": 4996,
+          "impactOffsetMs": 4976,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p4_46521_1",
+          "offsetMs": 53442,
+          "actionId": 46521,
+          "castMs": 4996,
+          "impactOffsetMs": 4976,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p4_46529_1",
+          "offsetMs": 78450,
+          "actionId": 46529,
+          "castMs": 5000,
+          "impactOffsetMs": 4998,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Alley-oop Inferno"
+        },
+        {
+          "id": "p4_46487_1",
+          "offsetMs": 96551,
+          "actionId": 46487,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Freaky Pyrotation"
+        },
+        {
+          "id": "p4_46540_1",
+          "offsetMs": 97543,
+          "actionId": 46540,
+          "castMs": 6996,
+          "impactOffsetMs": 6962,
+          "kind": "Knockback",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Sick Swell"
+        },
+        {
+          "id": "p4_46521_2",
+          "offsetMs": 106847,
+          "actionId": 46521,
+          "castMs": 4997,
+          "impactOffsetMs": 4978,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p4_46520_2",
+          "offsetMs": 106891,
+          "actionId": 46520,
+          "castMs": 4998,
+          "impactOffsetMs": 4979,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Divers' Dare"
+        },
+        {
+          "id": "p4_46544_1",
+          "offsetMs": 107090,
+          "actionId": 46544,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Awesome Slab"
+        },
+        {
+          "id": "p4_46510_1",
+          "offsetMs": 122676,
+          "actionId": 46510,
+          "castMs": 5001,
+          "impactOffsetMs": 4986,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Xtreme Firesnaking"
+        },
+        {
+          "id": "p4_46511_1",
+          "offsetMs": 122676,
+          "actionId": 46511,
+          "castMs": 5001,
+          "impactOffsetMs": 4986,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Xtreme Watersnaking"
+        },
+        {
+          "id": "p4_46586_1",
+          "offsetMs": 145585,
+          "actionId": 46586,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "skippable": true,
+          "name": "Vertical Plunge"
+        },
+        {
+          "id": "p4_46585_1",
+          "offsetMs": 145585,
+          "actionId": 46585,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "skippable": true,
+          "name": "Vertical Blast"
+        },
+        {
+          "id": "p4_46512_1",
+          "offsetMs": 146078,
+          "actionId": 46512,
+          "castMs": 983,
+          "impactOffsetMs": 981,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        },
+        {
+          "id": "p4_46513_1",
+          "offsetMs": 146078,
+          "actionId": 46513,
+          "castMs": 983,
+          "impactOffsetMs": 981,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        },
+        {
+          "id": "p4_46577_1",
+          "offsetMs": 150656,
+          "actionId": 46577,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Blasting Snap"
+        },
+        {
+          "id": "p4_46512_2",
+          "offsetMs": 156456,
+          "actionId": 46512,
+          "castMs": 985,
+          "impactOffsetMs": 985,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        },
+        {
+          "id": "p4_46513_2",
+          "offsetMs": 156456,
+          "actionId": 46513,
+          "castMs": 985,
+          "impactOffsetMs": 985,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        },
+        {
+          "id": "p4_46581_1",
+          "offsetMs": 166161,
+          "actionId": 46581,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "skippable": true,
+          "name": "Re-entry Blast"
+        },
+        {
+          "id": "p4_46582_1",
+          "offsetMs": 166161,
+          "actionId": 46582,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "skippable": true,
+          "name": "Re-entry Plunge"
+        },
+        {
+          "id": "p4_46512_3",
+          "offsetMs": 166827,
+          "actionId": 46512,
+          "castMs": 986,
+          "impactOffsetMs": 980,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        },
+        {
+          "id": "p4_46513_3",
+          "offsetMs": 166827,
+          "actionId": 46513,
+          "castMs": 986,
+          "impactOffsetMs": 979,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        },
+        {
+          "id": "p4_46577_2",
+          "offsetMs": 176556,
+          "actionId": 46577,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "skippable": true,
+          "name": "Blasting Snap"
+        },
+        {
+          "id": "p4_46578_1",
+          "offsetMs": 176556,
+          "actionId": 46578,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "skippable": true,
+          "name": "Plunging Snap"
+        },
+        {
+          "id": "p4_46513_4",
+          "offsetMs": 177069,
+          "actionId": 46513,
+          "castMs": 982,
+          "impactOffsetMs": 981,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        },
+        {
+          "id": "p4_46512_4",
+          "offsetMs": 177090,
+          "actionId": 46512,
+          "castMs": 1000,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Bailout"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46533
+          }
+        },
+        {
+          "expectedOffsetMs": 14570,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 44487
+          }
+        },
+        {
+          "expectedOffsetMs": 25700,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46536
+          }
+        },
+        {
+          "expectedOffsetMs": 40342,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 44487
+          }
+        },
+        {
+          "expectedOffsetMs": 53401,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46520
+          }
+        },
+        {
+          "expectedOffsetMs": 66968,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46539
+          }
+        },
+        {
+          "expectedOffsetMs": 78450,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46528
+          }
+        },
+        {
+          "expectedOffsetMs": 90495,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46587
+          }
+        },
+        {
+          "expectedOffsetMs": 105796,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46587
+          }
+        },
+        {
+          "expectedOffsetMs": 122676,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46510
+          }
+        },
+        {
+          "expectedOffsetMs": 135604,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46566
+          }
+        },
+        {
+          "expectedOffsetMs": 145944,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46568
+          }
+        },
+        {
+          "expectedOffsetMs": 156294,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46568
+          }
+        }
+      ],
+      "transitions": [],
+      "windows": [
+        {
+          "offsetMs": 48879,
+          "durationMs": 1269,
+          "window": "untargetable"
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    "unconverged-p1-48639-3",
+    "unconverged-p1-48639-6",
+    "unconverged-p1-48639-7",
+    "unconverged-p2-48640-5",
+    "unconverged-p3-46582-1",
+    "unconverged-p3-46585-1",
+    "unconverged-p3-46586-1",
+    "unconverged-p3-46581-1",
+    "unconverged-p3-48639-7",
+    "unconverged-p3-48640-7",
+    "unconverged-p3-48639-9",
+    "unconverged-p3-48639-10",
+    "unconverged-p4-48639-3",
+    "unconverged-p4-48640-3",
+    "unconverged-p4-48639-4",
+    "unconverged-p4-48640-4",
+    "unconverged-p4-48639-5",
+    "unconverged-p4-48640-5",
+    "unconverged-p4-48639-6",
+    "unconverged-p4-46577-1",
+    "unconverged-p4-46585-1",
+    "unconverged-p4-46586-1",
+    "unconverged-p4-48639-8",
+    "unconverged-p4-46581-1",
+    "unconverged-p4-46582-1",
+    "unconverged-p4-48640-7"
+  ]
+}

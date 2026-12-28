@@ -1,0 +1,724 @@
+{
+  "id": "ex75",
+  "territory": 1362,
+  "sourceCommit": "20c775dd73c4c98fb07f0ee67e647e7a7597aa19",
+  "sourcePath": "data/packs/_official/timeline/encounters/extreme/ex75.encounter.json",
+  "sourceSha256": "cec484937f1d40832ab1335552dfc2f500c285211c1b790a7dfceb4c6ca2aaca",
+  "manifestCrlfSha256": "6789b7a927103779732df6a61657e7d184d105854b532b33a655f76e3743011b",
+  "initialPhase": "p1",
+  "sourceLengthMs": 507000,
+  "phases": [
+    {
+      "id": "p1",
+      "name": "恩歐開場",
+      "sourceClock": "ex75",
+      "durationMs": 169605,
+      "events": [
+        {
+          "id": "p1_50049_1",
+          "offsetMs": 9887,
+          "actionId": 50049,
+          "castMs": 5007,
+          "impactOffsetMs": 5002,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Meteorain"
+        },
+        {
+          "id": "p1_49984_1",
+          "offsetMs": 31549,
+          "actionId": 49984,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Great Return to Nothing"
+        },
+        {
+          "id": "p1_50042_1",
+          "offsetMs": 45728,
+          "actionId": 50042,
+          "castMs": 5496,
+          "impactOffsetMs": 5488,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Meltdown"
+        },
+        {
+          "id": "p1_50006_1",
+          "offsetMs": 93910,
+          "actionId": 50006,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Burst"
+        },
+        {
+          "id": "p1_50007_1",
+          "offsetMs": 94748,
+          "actionId": 50007,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Violent Burst"
+        },
+        {
+          "id": "p1_50006_2",
+          "offsetMs": 100289,
+          "actionId": 50006,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Burst"
+        },
+        {
+          "id": "p1_50007_2",
+          "offsetMs": 101075,
+          "actionId": 50007,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Violent Burst"
+        },
+        {
+          "id": "p1_50035_1",
+          "offsetMs": 123269,
+          "actionId": 50035,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Dense Emptiness"
+        },
+        {
+          "id": "p1_50044_1",
+          "offsetMs": 128524,
+          "actionId": 50044,
+          "castMs": 5985,
+          "impactOffsetMs": 5974,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Deep Freeze"
+        },
+        {
+          "id": "p1_50049_2",
+          "offsetMs": 136673,
+          "actionId": 50049,
+          "castMs": 5001,
+          "impactOffsetMs": 5001,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Meteorain"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 9887,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50049
+          }
+        },
+        {
+          "expectedOffsetMs": 22445,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49975
+          }
+        },
+        {
+          "expectedOffsetMs": 36590,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49973
+          }
+        },
+        {
+          "expectedOffsetMs": 60476,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49975
+          }
+        },
+        {
+          "expectedOffsetMs": 77898,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50002
+          }
+        },
+        {
+          "expectedOffsetMs": 108023,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49994
+          }
+        },
+        {
+          "expectedOffsetMs": 128524,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50043
+          }
+        },
+        {
+          "expectedOffsetMs": 150306,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50010
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p2",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49369
+          }
+        },
+        {
+          "targetPhaseId": "p2",
+          "priority": 0,
+          "entryOffsetMs": 8150,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50013
+          }
+        },
+        {
+          "targetPhaseId": "p2",
+          "priority": -10,
+          "entryOffsetMs": 6102,
+          "trigger": {
+            "kind": "targetable-changed",
+            "entityDataId": 19911,
+            "targetable": true
+          }
+        }
+      ],
+      "windows": [
+        {
+          "offsetMs": 155478,
+          "durationMs": 14127,
+          "window": "untargetable"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "虛無轉場與暗影",
+      "sourceClock": "ex75",
+      "durationMs": 82270,
+      "events": [
+        {
+          "id": "p2_49982_1",
+          "offsetMs": 0,
+          "actionId": 49982,
+          "castMs": 5982,
+          "impactOffsetMs": 5980,
+          "kind": "Knockback",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Looming Emptiness"
+        },
+        {
+          "id": "p2_50013_1",
+          "offsetMs": 8150,
+          "actionId": 50013,
+          "castMs": 7002,
+          "impactOffsetMs": 6990,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Empty Shadow"
+        },
+        {
+          "id": "p2_50038_1",
+          "offsetMs": 15502,
+          "actionId": 50038,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Voidal Turbulence"
+        },
+        {
+          "id": "p2_50023_1",
+          "offsetMs": 17381,
+          "actionId": 50023,
+          "castMs": 5015,
+          "impactOffsetMs": 4989,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Demon Eye"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49369
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p3",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50029
+          }
+        },
+        {
+          "targetPhaseId": "p3",
+          "priority": 0,
+          "entryOffsetMs": 20182,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49972
+          }
+        }
+      ],
+      "windows": [
+        {
+          "offsetMs": 0,
+          "durationMs": 6102,
+          "window": "untargetable"
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "name": "本體回場",
+      "sourceClock": "ex75",
+      "durationMs": 183095,
+      "events": [
+        {
+          "id": "p3_50030_1",
+          "offsetMs": 11008,
+          "actionId": 50030,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Lightless World"
+        },
+        {
+          "id": "p3_50031_1",
+          "offsetMs": 13546,
+          "actionId": 50031,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Lightless World"
+        },
+        {
+          "id": "p3_49972_1",
+          "offsetMs": 20182,
+          "actionId": 49972,
+          "castMs": 4997,
+          "impactOffsetMs": 4986,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Almagest"
+        },
+        {
+          "id": "p3_49983_1",
+          "offsetMs": 39778,
+          "actionId": 49983,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Return to Nothing"
+        },
+        {
+          "id": "p3_50046_1",
+          "offsetMs": 66467,
+          "actionId": 50046,
+          "castMs": 5982,
+          "impactOffsetMs": 5976,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Shrouded Holy"
+        },
+        {
+          "id": "p3_49984_1",
+          "offsetMs": 88730,
+          "actionId": 49984,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Great Return to Nothing"
+        },
+        {
+          "id": "p3_50048_1",
+          "offsetMs": 99527,
+          "actionId": 50048,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Dimension Zero"
+        },
+        {
+          "id": "p3_50042_1",
+          "offsetMs": 119157,
+          "actionId": 50042,
+          "castMs": 5500,
+          "impactOffsetMs": 5486,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Meltdown"
+        },
+        {
+          "id": "p3_50006_1",
+          "offsetMs": 147760,
+          "actionId": 50006,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Burst"
+        },
+        {
+          "id": "p3_50007_1",
+          "offsetMs": 148376,
+          "actionId": 50007,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Violent Burst"
+        },
+        {
+          "id": "p3_50007_2",
+          "offsetMs": 154179,
+          "actionId": 50007,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Violent Burst"
+        },
+        {
+          "id": "p3_50006_2",
+          "offsetMs": 154482,
+          "actionId": 50006,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Burst"
+        },
+        {
+          "id": "p3_49972_2",
+          "offsetMs": 165543,
+          "actionId": 49972,
+          "castMs": 5001,
+          "impactOffsetMs": 4993,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Almagest"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50029
+          }
+        },
+        {
+          "expectedOffsetMs": 20182,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49972
+          }
+        },
+        {
+          "expectedOffsetMs": 30925,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49976
+          }
+        },
+        {
+          "expectedOffsetMs": 45082,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49973
+          }
+        },
+        {
+          "expectedOffsetMs": 66467,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50045
+          }
+        },
+        {
+          "expectedOffsetMs": 79921,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49976
+          }
+        },
+        {
+          "expectedOffsetMs": 94087,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50047
+          }
+        },
+        {
+          "expectedOffsetMs": 110009,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49994
+          }
+        },
+        {
+          "expectedOffsetMs": 131352,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 50002
+          }
+        },
+        {
+          "expectedOffsetMs": 165543,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49972
+          }
+        },
+        {
+          "expectedOffsetMs": 178950,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49973
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p4",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49992
+          }
+        },
+        {
+          "targetPhaseId": "p4",
+          "priority": 0,
+          "entryOffsetMs": 1115,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48475
+          }
+        }
+      ],
+      "windows": []
+    },
+    {
+      "id": "p4",
+      "name": "追尾波動終盤",
+      "sourceClock": "ex75",
+      "durationMs": 62393,
+      "events": [
+        {
+          "id": "p4_49992_1",
+          "offsetMs": 0,
+          "actionId": 49992,
+          "castMs": 5989,
+          "impactOffsetMs": 5969,
+          "kind": "Mechanic",
+          "damageType": "Physical",
+          "severity": "Low",
+          "name": "Naught Hunts"
+        },
+        {
+          "id": "p4_49985_1",
+          "offsetMs": 21300,
+          "actionId": 49985,
+          "castMs": 7007,
+          "impactOffsetMs": 7005,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Passage of Naught"
+        },
+        {
+          "id": "p4_49985_2",
+          "offsetMs": 28293,
+          "actionId": 49985,
+          "castMs": 7000,
+          "impactOffsetMs": 0,
+          "kind": "Mechanic",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Passage of Naught"
+        },
+        {
+          "id": "p4_49992_2",
+          "offsetMs": 39567,
+          "actionId": 49992,
+          "castMs": 5991,
+          "impactOffsetMs": 5974,
+          "kind": "Mechanic",
+          "damageType": "Physical",
+          "severity": "Low",
+          "name": "Naught Hunts"
+        },
+        {
+          "id": "p4_49985_3",
+          "offsetMs": 60859,
+          "actionId": 49985,
+          "castMs": 7002,
+          "impactOffsetMs": 0,
+          "kind": "Mechanic",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Passage of Naught"
+        },
+        {
+          "id": "p4_49985_4",
+          "offsetMs": 67828,
+          "actionId": 49985,
+          "castMs": 7000,
+          "impactOffsetMs": 0,
+          "kind": "Mechanic",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Passage of Naught"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49992
+          }
+        },
+        {
+          "expectedOffsetMs": 21300,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49985
+          }
+        },
+        {
+          "expectedOffsetMs": 39567,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 49992
+          }
+        }
+      ],
+      "transitions": [],
+      "windows": []
+    }
+  ],
+  "unresolved": [
+    "unconverged-p1-49984-1",
+    "unconverged-p1-50035-1",
+    "unconverged-p2-50023-1",
+    "unconverged-p2-50751-1",
+    "unconverged-p2-50753-1",
+    "unconverged-p2-50753-2",
+    "unconverged-p2-50751-2",
+    "unconverged-p3-49983-1",
+    "unconverged-p3-49984-1",
+    "unconverged-p3-49937-5",
+    "unconverged-p3-49937-6",
+    "unconverged-p3-49937-7",
+    "unconverged-p3-49937-8",
+    "unconverged-p3-49937-9"
+  ]
+}

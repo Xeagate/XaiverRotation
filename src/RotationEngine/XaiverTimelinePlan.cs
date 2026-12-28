@@ -254,6 +254,17 @@ public sealed class XaiverTimelinePlan
             if (job == 0) job = legacyJob;
             int typedCount = CountTypedActions(top);
             bool fullReference=Text(Field(Field(top,"xaiverUltimateSource"),"kind"))==XaiverUltimateTimelines.FullReferenceKind;
+            bool highEnd=Text(Field(Field(top,"xaiverUltimateSource"),"library"))==XaiverHighEndTimelines.Library;
+            if(highEnd && (!fullReference || XaiverHighEndTimelines.Source(XaiverTimelineDraft.Open(text)) is null || typedCount!=0 || legacyWeb || HasPotentiallyExecutableAction(top) ||
+                Field(top,"Anchors").ValueKind!=JsonValueKind.Array || Field(top,"Entries").ValueKind!=JsonValueKind.Array ||
+                Field(top,"Root").ValueKind!=JsonValueKind.Undefined || Field(top,"events").ValueKind!=JsonValueKind.Undefined ||
+                Field(top,"schemaVersion").ValueKind!=JsonValueKind.Undefined ||
+                Field(top,"xaiverRaidPreview").ValueKind!=JsonValueKind.Undefined ||
+                Field(top,"xaiverRaidBindings").ValueKind!=JsonValueKind.Undefined ||
+                Field(top,"xaiverUcobDrkStMitigation").ValueKind!=JsonValueKind.Undefined ||
+                Field(top,"xaiverUcobPldStMitigation").ValueKind!=JsonValueKind.Undefined ||
+                Field(Field(top,"xaiverUltimateSource"),"runtimeSync").ValueKind!=JsonValueKind.False))
+                throw new FormatException("高難來源圖僅供參考，不得混用原生、實戰或其他可執行節點。");
             bool builtInParty=typedCount!=0&&fullReference&&ValidateBuiltInPartyProvenance(top,territory,typedCount);
             if (typedCount != 0 && (XaiverPartyRaidwideSpec.For(territory) is null || legacyWeb ||
                 Field(top, "Anchors").ValueKind != JsonValueKind.Array || Field(top, "Entries").ValueKind != JsonValueKind.Array ||

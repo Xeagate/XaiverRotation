@@ -102,7 +102,9 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void DrawEditorCommands(FileDialogManager dialogs, string? loadedSource, Func<XaiverTimelinePlan,string,bool> apply)
     {
         DrawDocumentToolbar(dialogs, loadedSource);
-        if (draft.IsFullUltimateReference)
+        if (draft.IsHighEndReference)
+            ImGui.TextWrapped("高難來源圖表｜只供編輯、查看及離線演練。沒有原生命中／讀條校準，不按固定秒數送技。");
+        else if (draft.IsFullUltimateReference)
             ImGui.TextWrapped(draft.HasEnabledBuiltInPartyMitigation
                 ? "原內建絕本時間軸：已開啟的依職業團減只跟實際王讀條，其他原參考事件不按固定秒數播放。可以直接驗證並套用；不會覆寫使用者檔案。"
                 : "完整絕本參考軸：點 Phase 可獨立編輯。合併刻度不代表實戰時鐘；內建已核對的團減列預設關閉，開啟後可直接套用。");
@@ -649,13 +651,15 @@ internal sealed partial class XaiverTimelineEditorPanel
                 else if (syncType is not ("" or "none" or "incombat"))
                     ImGui.TextDisabled("此規則可保留為相容資料，但不會播放該段。參數請在進階 JSON 編輯。");
             }
+            ImGui.BeginDisabled(draft.IsHighEndReference);
             if (ImGui.Button("複製共用王讀條錨點草稿"))
                 Attempt(() =>
                 {
                     ImGui.SetClipboardText(draft.SharedAnchorDraft().ToJson());
                     status = "已複製共用錨點草稿；原時間軸不變。由「載入 → 從剪貼簿開啟草稿」選職業並配置技能。";
                 });
-            ImGui.TextDisabled("只保留王讀條、錨點時間與副本，清除原職業送招。");
+            ImGui.EndDisabled();
+            ImGui.TextDisabled(draft.IsHighEndReference?"此來源只有參考校準，不可複製成實戰草稿。":"只保留王讀條、錨點時間與副本，清除原職業送招。");
             if (ImGui.Button("移除此錨點"))
             {
                 if (entries.OfType<JsonObject>().Any(e => XaiverTimelineDraft.SameGuid(Text(e, "StartAnchorGuid"), id)))
@@ -694,7 +698,13 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (At(entries, entryIndex) is not { } entry || !InRegion(entry, anchors))
         { ImGui.TextDisabled("請先從時間軸刻度選取行為組。"); return; }
         ImGui.PushID("entryFields");
-        if (entry["xaiverUltimateCue"] is JsonObject source)
+        if(draft.IsHighEndReference&&At(anchors,anchorIndex) is { } sourceAnchor&&
+            XaiverHighEndTimelines.Describe(draft,sourceAnchor,entry) is { } evidence)
+        {
+            ImGui.TextWrapped($"來源 {evidence.PhaseId}／{evidence.SourceClock}｜{evidence.SourceId}");
+            ImGui.TextWrapped(evidence.Description);
+        }
+        else if (entry["xaiverUltimateCue"] is JsonObject source)
         {
             var label = Text(source, "sourceLabel");
             ImGui.TextWrapped($"來源：{Text(source, "sourcePhase")}｜原始 {Text(source, "sourceSeconds")} 秒｜第 {Text(source, "line")} 行");
@@ -1083,6 +1093,15 @@ internal sealed partial class XaiverTimelineEditorPanel
             XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor") && ImGui.CollapsingHeader("本階段技能與觀察測試"))
         {
             DrawUltimateBossTrack(phase);
+            if(draft.IsHighEndReference)
+            {
+                if(ImGui.TreeNode("來源分支／轉場、窗口、未收斂紀錄"))
+                {
+                    foreach(var note in XaiverHighEndTimelines.PhaseNotes(draft,phase)) ImGui.TextWrapped(note);
+                    ImGui.TreePop();
+                }
+                return;
+            }
             ImGui.TextWrapped("實戰提示測試：先另存目前完整時間軸，確認 Phase 技能偏移。非開場 Phase 須在「絕對錨點校準」指定實際開始讀條的技能 ID；僅複製目前職業已安排的技能，不播放整套副本參考刻度。");
             var testJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
             ImGui.BeginDisabled(dirty || DraftFileOrigin is null || testJob == 0);

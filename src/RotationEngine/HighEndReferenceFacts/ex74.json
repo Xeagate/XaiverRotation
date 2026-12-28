@@ -1,0 +1,731 @@
+{
+  "id": "ex74",
+  "territory": 1308,
+  "sourceCommit": "20c775dd73c4c98fb07f0ee67e647e7a7597aa19",
+  "sourcePath": "data/packs/_official/timeline/encounters/extreme/ex74.encounter.json",
+  "sourceSha256": "54ace4ea7ee3358cb1f37f3254690556c8d462308b182b83110fa84c01bdeb82",
+  "manifestCrlfSha256": "0893b1c31fabdca8ccd1e38d9714d1762af47765622618eeec1e7184b2e2e0fc",
+  "initialPhase": "p1",
+  "sourceLengthMs": 515000,
+  "phases": [
+    {
+      "id": "p1",
+      "name": "開場列車",
+      "sourceClock": "ex74",
+      "durationMs": 67148,
+      "events": [
+        {
+          "id": "p1_45670_1",
+          "offsetMs": 14968,
+          "actionId": 45670,
+          "castMs": 5977,
+          "impactOffsetMs": 5977,
+          "kind": "Knockback",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Dead Man's Express"
+        },
+        {
+          "id": "p1_45677_1",
+          "offsetMs": 33999,
+          "actionId": 45677,
+          "castMs": 5976,
+          "impactOffsetMs": 5976,
+          "kind": "Knockback",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Dead Man's Windpipe"
+        },
+        {
+          "id": "p1_45696_1",
+          "offsetMs": 33999,
+          "actionId": 45696,
+          "castMs": 7005,
+          "impactOffsetMs": 7005,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Dead Man's Windpipe"
+        },
+        {
+          "id": "p1_45680_1",
+          "offsetMs": 47049,
+          "actionId": 45680,
+          "castMs": 5891,
+          "impactOffsetMs": 5879,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Unlimited Express"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 14968,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45670
+          }
+        },
+        {
+          "expectedOffsetMs": 33999,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45677
+          }
+        },
+        {
+          "expectedOffsetMs": 47049,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45623
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p2",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45628
+          }
+        },
+        {
+          "targetPhaseId": "p2",
+          "priority": 0,
+          "entryOffsetMs": 5214,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45681
+          }
+        }
+      ],
+      "windows": [
+        {
+          "offsetMs": 53155,
+          "durationMs": 5837,
+          "window": "untargetable"
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "炮塔交叉",
+      "sourceClock": "ex74",
+      "durationMs": 26074,
+      "events": [],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45628
+          }
+        },
+        {
+          "expectedOffsetMs": 21786,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45681
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p3",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45660
+          }
+        },
+        {
+          "targetPhaseId": "p3",
+          "priority": 0,
+          "entryOffsetMs": 5080,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45715
+          }
+        }
+      ],
+      "windows": []
+    },
+    {
+      "id": "p3",
+      "name": "雷擊與幽靈列車",
+      "sourceClock": "ex74",
+      "durationMs": 164075,
+      "events": [
+        {
+          "id": "p3_45715_1",
+          "offsetMs": 5080,
+          "actionId": 45715,
+          "castMs": 497,
+          "impactOffsetMs": 497,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Lightning Burst"
+        },
+        {
+          "id": "p3_45681_1",
+          "offsetMs": 7293,
+          "actionId": 45681,
+          "castMs": 7010,
+          "impactOffsetMs": 6998,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Electray"
+        },
+        {
+          "id": "p3_45670_1",
+          "offsetMs": 9138,
+          "actionId": 45670,
+          "castMs": 5974,
+          "impactOffsetMs": 5974,
+          "kind": "Knockback",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Dead Man's Express"
+        },
+        {
+          "id": "p3_45677_1",
+          "offsetMs": 9138,
+          "actionId": 45677,
+          "castMs": 5975,
+          "impactOffsetMs": 5975,
+          "kind": "Knockback",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Dead Man's Windpipe"
+        },
+        {
+          "id": "p3_45680_1",
+          "offsetMs": 22240,
+          "actionId": 45680,
+          "castMs": 5890,
+          "impactOffsetMs": 5888,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Unlimited Express"
+        },
+        {
+          "id": "p3_45715_2",
+          "offsetMs": 43346,
+          "actionId": 45715,
+          "castMs": 502,
+          "impactOffsetMs": 495,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Lightning Burst"
+        },
+        {
+          "id": "p3_45693_1",
+          "offsetMs": 81981,
+          "actionId": 45693,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Aetherial Ray"
+        },
+        {
+          "id": "p3_45645_1",
+          "offsetMs": 133269,
+          "actionId": 45645,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Runaway Train"
+        },
+        {
+          "id": "p3_45699_1",
+          "offsetMs": 152528,
+          "actionId": 45699,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Shockwave"
+        },
+        {
+          "id": "p3_45715_3",
+          "offsetMs": 162025,
+          "actionId": 45715,
+          "castMs": 502,
+          "impactOffsetMs": 494,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Lightning Burst"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45660
+          }
+        },
+        {
+          "expectedOffsetMs": 22240,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45623
+          }
+        },
+        {
+          "expectedOffsetMs": 38267,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45660
+          }
+        },
+        {
+          "expectedOffsetMs": 51498,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45638
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p4",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45648
+          }
+        },
+        {
+          "targetPhaseId": "p4",
+          "priority": 0,
+          "entryOffsetMs": 10116,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45709
+          }
+        }
+      ],
+      "windows": [
+        {
+          "offsetMs": 28344,
+          "durationMs": 5819,
+          "window": "untargetable"
+        },
+        {
+          "offsetMs": 60148,
+          "durationMs": 6984,
+          "window": "untargetable"
+        }
+      ]
+    },
+    {
+      "id": "p4",
+      "name": "脫軌攻勢",
+      "sourceClock": "ex74",
+      "durationMs": 93370,
+      "events": [
+        {
+          "id": "p4_45706_1",
+          "offsetMs": 7084,
+          "actionId": 45706,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Derailment Siege"
+        },
+        {
+          "id": "p4_45707_1",
+          "offsetMs": 9047,
+          "actionId": 45707,
+          "castMs": 502,
+          "impactOffsetMs": 493,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Derailment Siege"
+        },
+        {
+          "id": "p4_45714_1",
+          "offsetMs": 63127,
+          "actionId": 45714,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Hyperconductive Plasma"
+        },
+        {
+          "id": "p4_45713_1",
+          "offsetMs": 71503,
+          "actionId": 45713,
+          "castMs": 2684,
+          "impactOffsetMs": 2684,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Hail of Thunder"
+        },
+        {
+          "id": "p4_45714_2",
+          "offsetMs": 74266,
+          "actionId": 45714,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Hyperconductive Plasma"
+        },
+        {
+          "id": "p4_45714_3",
+          "offsetMs": 88286,
+          "actionId": 45714,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Hyperconductive Plasma"
+        },
+        {
+          "id": "p4_45715_1",
+          "offsetMs": 117896,
+          "actionId": 45715,
+          "castMs": 503,
+          "impactOffsetMs": 496,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "skippable": true,
+          "name": "Lightning Burst"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45648
+          }
+        },
+        {
+          "expectedOffsetMs": 10116,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45709
+          }
+        },
+        {
+          "expectedOffsetMs": 27355,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45666
+          }
+        },
+        {
+          "expectedOffsetMs": 46422,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 47527
+          }
+        },
+        {
+          "expectedOffsetMs": 85521,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45713
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p5",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45700
+          }
+        },
+        {
+          "targetPhaseId": "p5",
+          "priority": 0,
+          "entryOffsetMs": 12256,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46489
+          }
+        }
+      ],
+      "windows": []
+    },
+    {
+      "id": "p5",
+      "name": "終盤",
+      "sourceClock": "ex74",
+      "durationMs": 134251,
+      "events": [
+        {
+          "id": "p5_45706_1",
+          "offsetMs": 7086,
+          "actionId": 45706,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Derailment Siege"
+        },
+        {
+          "id": "p5_45707_1",
+          "offsetMs": 10027,
+          "actionId": 45707,
+          "castMs": 500,
+          "impactOffsetMs": 495,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Derailment Siege"
+        },
+        {
+          "id": "p5_45669_1",
+          "offsetMs": 30563,
+          "actionId": 45669,
+          "castMs": 5002,
+          "impactOffsetMs": 5002,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Plummet"
+        },
+        {
+          "id": "p5_45669_2",
+          "offsetMs": 45655,
+          "actionId": 45669,
+          "castMs": 5002,
+          "impactOffsetMs": 5000,
+          "kind": "MultiHit",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Plummet"
+        },
+        {
+          "id": "p5_45715_1",
+          "offsetMs": 56730,
+          "actionId": 45715,
+          "castMs": 503,
+          "impactOffsetMs": 496,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Lightning Burst"
+        },
+        {
+          "id": "p5_45669_3",
+          "offsetMs": 61805,
+          "actionId": 45669,
+          "castMs": 5002,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Physical",
+          "severity": "Low",
+          "name": "Plummet"
+        },
+        {
+          "id": "p5_45706_2",
+          "offsetMs": 83985,
+          "actionId": 45706,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Derailment Siege"
+        },
+        {
+          "id": "p5_45707_2",
+          "offsetMs": 87905,
+          "actionId": 45707,
+          "castMs": 502,
+          "impactOffsetMs": 496,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Derailment Siege"
+        },
+        {
+          "id": "p5_45681_1",
+          "offsetMs": 132109,
+          "actionId": 45681,
+          "castMs": 7000,
+          "impactOffsetMs": 6989,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "skippable": true,
+          "name": "Electray"
+        },
+        {
+          "id": "p5_45669_4",
+          "offsetMs": 137911,
+          "actionId": 45669,
+          "castMs": 5003,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Physical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Plummet"
+        },
+        {
+          "id": "p5_45666_1",
+          "offsetMs": 144934,
+          "actionId": 45666,
+          "castMs": 3000,
+          "impactOffsetMs": 2989,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "skippable": true,
+          "name": "Third Rail"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45700
+          }
+        },
+        {
+          "expectedOffsetMs": 10027,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45707
+          }
+        },
+        {
+          "expectedOffsetMs": 27535,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45668
+          }
+        },
+        {
+          "expectedOffsetMs": 37557,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45666
+          }
+        },
+        {
+          "expectedOffsetMs": 51647,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45660
+          }
+        },
+        {
+          "expectedOffsetMs": 61805,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45669
+          }
+        },
+        {
+          "expectedOffsetMs": 76906,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45701
+          }
+        },
+        {
+          "expectedOffsetMs": 87905,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45707
+          }
+        },
+        {
+          "expectedOffsetMs": 110850,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 45628
+          }
+        }
+      ],
+      "transitions": [],
+      "windows": []
+    }
+  ],
+  "unresolved": [
+    "unconverged-p1-45716-4",
+    "unconverged-p1-45716-6",
+    "unconverged-p2-45716-2",
+    "unconverged-p3-45716-7",
+    "unconverged-p5-45716-8",
+    "unconverged-p5-45716-9"
+  ]
+}

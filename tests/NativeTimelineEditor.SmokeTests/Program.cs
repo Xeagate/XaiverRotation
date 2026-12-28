@@ -455,3 +455,5 @@ ActConnectionPolicySmoke.Run();
 DrkNativeLayoutSmoke.Run();
 UcobChartCalibrationSmoke.Run();
 UcobOutputWindowSmoke.Run();
+
+HighEndReferenceSmoke.Run();

@@ -1,0 +1,847 @@
+{
+  "id": "m11s",
+  "territory": 1325,
+  "sourceCommit": "20c775dd73c4c98fb07f0ee67e647e7a7597aa19",
+  "sourcePath": "data/packs/_official/timeline/encounters/savage/m11s.encounter.json",
+  "sourceSha256": "aa018009c4261915d397c04429956c97a266c5f2c45d771a6bac57c9cd78d57c",
+  "manifestCrlfSha256": "ad2f9a7a14f4819340c78a340b4e1cf1d4f4a0f5ac3d5a9faa6a6bc55b81959c",
+  "initialPhase": "p1",
+  "sourceLengthMs": 622000,
+  "phases": [
+    {
+      "id": "p1",
+      "name": "兵器庫開場",
+      "sourceClock": "m11s",
+      "durationMs": 76503,
+      "events": [
+        {
+          "id": "p1_46086_1",
+          "offsetMs": 5929,
+          "actionId": 46086,
+          "castMs": 5000,
+          "impactOffsetMs": 4993,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Crown of Arcadia"
+        },
+        {
+          "id": "p1_46107_1",
+          "offsetMs": 55404,
+          "actionId": 46107,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Heavy Weight"
+        },
+        {
+          "id": "p1_46109_1",
+          "offsetMs": 55827,
+          "actionId": 46109,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Sharp Taste"
+        }
+      ],
+      "sync": [],
+      "transitions": [
+        {
+          "targetPhaseId": "p2",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46098
+          }
+        },
+        {
+          "targetPhaseId": "p2",
+          "priority": 0,
+          "entryOffsetMs": 5128,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46099
+          }
+        }
+      ],
+      "windows": []
+    },
+    {
+      "id": "p2",
+      "name": "彗星雨與兵器庫後段",
+      "sourceClock": "m11s",
+      "durationMs": 149185,
+      "events": [
+        {
+          "id": "p2_46101_1",
+          "offsetMs": 9153,
+          "actionId": 46101,
+          "castMs": 4999,
+          "impactOffsetMs": 4994,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Crushing Comet"
+        },
+        {
+          "id": "p2_46107_1",
+          "offsetMs": 24271,
+          "actionId": 46107,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Heavy Weight"
+        },
+        {
+          "id": "p2_46100_1",
+          "offsetMs": 35580,
+          "actionId": 46100,
+          "castMs": 5000,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Comet"
+        },
+        {
+          "id": "p2_46086_1",
+          "offsetMs": 41621,
+          "actionId": 46086,
+          "castMs": 4998,
+          "impactOffsetMs": 4991,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Crown of Arcadia"
+        },
+        {
+          "id": "p2_46111_1",
+          "offsetMs": 65254,
+          "actionId": 46111,
+          "castMs": 492,
+          "impactOffsetMs": 491,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Low",
+          "name": "Dance of Domination"
+        },
+        {
+          "id": "p2_46113_1",
+          "offsetMs": 66369,
+          "actionId": 46113,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "name": "Dance of Domination"
+        },
+        {
+          "id": "p2_46116_1",
+          "offsetMs": 69762,
+          "actionId": 46116,
+          "castMs": 4995,
+          "impactOffsetMs": 4993,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Eye of the Hurricane"
+        },
+        {
+          "id": "p2_47082_1",
+          "offsetMs": 69851,
+          "actionId": 47082,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Dance of Domination"
+        },
+        {
+          "id": "p2_46107_2",
+          "offsetMs": 129177,
+          "actionId": 46107,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Heavy Weight"
+        },
+        {
+          "id": "p2_46107_3",
+          "offsetMs": 139622,
+          "actionId": 46107,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "High",
+          "name": "Heavy Weight"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46098
+          }
+        },
+        {
+          "expectedOffsetMs": 10944,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46103
+          }
+        },
+        {
+          "expectedOffsetMs": 31591,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46099
+          }
+        },
+        {
+          "expectedOffsetMs": 41621,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46086
+          }
+        },
+        {
+          "expectedOffsetMs": 57143,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 47035
+          }
+        },
+        {
+          "expectedOffsetMs": 69762,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46116
+          }
+        },
+        {
+          "expectedOffsetMs": 98644,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46117
+          }
+        },
+        {
+          "expectedOffsetMs": 112080,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 47086
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p3",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46120
+          }
+        },
+        {
+          "targetPhaseId": "p3",
+          "priority": 0,
+          "entryOffsetMs": 7177,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46121
+          }
+        }
+      ],
+      "windows": []
+    },
+    {
+      "id": "p3",
+      "name": "後半",
+      "sourceClock": "m11s",
+      "durationMs": 392630,
+      "events": [
+        {
+          "id": "p3_46122_1",
+          "offsetMs": 7177,
+          "actionId": 46122,
+          "castMs": 8998,
+          "impactOffsetMs": 8961,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "One and Only"
+        },
+        {
+          "id": "p3_46124_1",
+          "offsetMs": 28560,
+          "actionId": 46124,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Great Wall of Fire"
+        },
+        {
+          "id": "p3_46138_1",
+          "offsetMs": 75926,
+          "actionId": 46138,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Fearsome Fireball"
+        },
+        {
+          "id": "p3_46138_2",
+          "offsetMs": 85912,
+          "actionId": 46138,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Fearsome Fireball"
+        },
+        {
+          "id": "p3_46134_1",
+          "offsetMs": 95095,
+          "actionId": 46134,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Foregone Fatality"
+        },
+        {
+          "id": "p3_46138_3",
+          "offsetMs": 95901,
+          "actionId": 46138,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Fearsome Fireball"
+        },
+        {
+          "id": "p3_46134_2",
+          "offsetMs": 105068,
+          "actionId": 46134,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Foregone Fatality"
+        },
+        {
+          "id": "p3_46138_4",
+          "offsetMs": 105906,
+          "actionId": 46138,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Fearsome Fireball"
+        },
+        {
+          "id": "p3_47760_1",
+          "offsetMs": 131981,
+          "actionId": 47760,
+          "castMs": 5987,
+          "impactOffsetMs": 5973,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Flatliner"
+        },
+        {
+          "id": "p3_46148_1",
+          "offsetMs": 155288,
+          "actionId": 46148,
+          "castMs": 10000,
+          "impactOffsetMs": 9979,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Explosion"
+        },
+        {
+          "id": "p3_46147_1",
+          "offsetMs": 180084,
+          "actionId": 46147,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Majestic Meteowrath"
+        },
+        {
+          "id": "p3_46148_2",
+          "offsetMs": 187332,
+          "actionId": 46148,
+          "castMs": 9999,
+          "impactOffsetMs": 9989,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Explosion"
+        },
+        {
+          "id": "p3_46147_2",
+          "offsetMs": 212215,
+          "actionId": 46147,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Majestic Meteowrath"
+        },
+        {
+          "id": "p3_46153_1",
+          "offsetMs": 222738,
+          "actionId": 46153,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Massive Meteor"
+        },
+        {
+          "id": "p3_46148_3",
+          "offsetMs": 225389,
+          "actionId": 46148,
+          "castMs": 9994,
+          "impactOffsetMs": 9994,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Explosion"
+        },
+        {
+          "id": "p3_46086_1",
+          "offsetMs": 251009,
+          "actionId": 46086,
+          "castMs": 4995,
+          "impactOffsetMs": 4993,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Crown of Arcadia"
+        },
+        {
+          "id": "p3_46124_2",
+          "offsetMs": 267410,
+          "actionId": 46124,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Great Wall of Fire"
+        },
+        {
+          "id": "p3_46086_2",
+          "offsetMs": 293636,
+          "actionId": 46086,
+          "castMs": 4994,
+          "impactOffsetMs": 4994,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Crown of Arcadia"
+        },
+        {
+          "id": "p3_46163_1",
+          "offsetMs": 312120,
+          "actionId": 46163,
+          "castMs": 5999,
+          "impactOffsetMs": 5968,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mammoth Meteor"
+        },
+        {
+          "id": "p3_46164_1",
+          "offsetMs": 318133,
+          "actionId": 46164,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Atomic Impact"
+        },
+        {
+          "id": "p3_46164_2",
+          "offsetMs": 324277,
+          "actionId": 46164,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Atomic Impact"
+        },
+        {
+          "id": "p3_46166_1",
+          "offsetMs": 329142,
+          "actionId": 46166,
+          "castMs": 4996,
+          "impactOffsetMs": 4990,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Cosmic Kiss"
+        },
+        {
+          "id": "p3_46167_1",
+          "offsetMs": 329142,
+          "actionId": 46167,
+          "castMs": 4996,
+          "impactOffsetMs": 4990,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Weighty Impact"
+        },
+        {
+          "id": "p3_46164_3",
+          "offsetMs": 330220,
+          "actionId": 46164,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Atomic Impact"
+        },
+        {
+          "id": "p3_46169_1",
+          "offsetMs": 343711,
+          "actionId": 46169,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Majestic Meteowrath"
+        },
+        {
+          "id": "p3_46086_3",
+          "offsetMs": 351350,
+          "actionId": 46086,
+          "castMs": 4996,
+          "impactOffsetMs": 4994,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Crown of Arcadia"
+        },
+        {
+          "id": "p3_46174_1",
+          "offsetMs": 371266,
+          "actionId": 46174,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Heartbreak Kick"
+        },
+        {
+          "id": "p3_46174_2",
+          "offsetMs": 390333,
+          "actionId": 46174,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "skippable": true,
+          "name": "Heartbreak Kick"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46120
+          }
+        },
+        {
+          "expectedOffsetMs": 23353,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46123
+          }
+        },
+        {
+          "expectedOffsetMs": 36904,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46130
+          }
+        },
+        {
+          "expectedOffsetMs": 48099,
+          "windowBeforeMs": 1000,
+          "windowAfterMs": 1000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46131
+          }
+        },
+        {
+          "expectedOffsetMs": 62969,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46132
+          }
+        },
+        {
+          "expectedOffsetMs": 80561,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46137
+          }
+        },
+        {
+          "expectedOffsetMs": 96707,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46136
+          }
+        },
+        {
+          "expectedOffsetMs": 106707,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46136
+          }
+        },
+        {
+          "expectedOffsetMs": 131981,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46143
+          }
+        },
+        {
+          "expectedOffsetMs": 147133,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46144
+          }
+        },
+        {
+          "expectedOffsetMs": 171282,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46150
+          }
+        },
+        {
+          "expectedOffsetMs": 187332,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46148
+          }
+        },
+        {
+          "expectedOffsetMs": 203438,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46150
+          }
+        },
+        {
+          "expectedOffsetMs": 216589,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46152
+          }
+        },
+        {
+          "expectedOffsetMs": 251009,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46086
+          }
+        },
+        {
+          "expectedOffsetMs": 262237,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46123
+          }
+        },
+        {
+          "expectedOffsetMs": 275784,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46130
+          }
+        },
+        {
+          "expectedOffsetMs": 286959,
+          "windowBeforeMs": 1000,
+          "windowAfterMs": 1000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46131
+          }
+        },
+        {
+          "expectedOffsetMs": 305983,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46162
+          }
+        },
+        {
+          "expectedOffsetMs": 318133,
+          "windowBeforeMs": 1000,
+          "windowAfterMs": 1000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46165
+          }
+        },
+        {
+          "expectedOffsetMs": 328162,
+          "windowBeforeMs": 1000,
+          "windowAfterMs": 1000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46165
+          }
+        },
+        {
+          "expectedOffsetMs": 351350,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46086
+          }
+        },
+        {
+          "expectedOffsetMs": 365127,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46173
+          }
+        },
+        {
+          "expectedOffsetMs": 384274,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46173
+          }
+        }
+      ],
+      "transitions": [],
+      "windows": []
+    }
+  ],
+  "unresolved": [
+    "unconverged-p1-46085-3",
+    "unconverged-p2-46101-1",
+    "unconverged-p2-46100-1",
+    "unconverged-p3-46085-5",
+    "unconverged-p3-46085-6",
+    "unconverged-p3-46085-7",
+    "unconverged-p3-46085-8",
+    "unconverged-p3-46085-9",
+    "unconverged-p3-46085-10",
+    "unconverged-p3-46085-11",
+    "unconverged-p3-46085-12",
+    "unconverged-p3-46124-2",
+    "unconverged-p3-46085-13",
+    "unconverged-p3-46085-14",
+    "unconverged-p3-46085-15",
+    "unconverged-p3-46085-16",
+    "unconverged-p3-46085-17",
+    "unconverged-p3-46085-18",
+    "unconverged-p3-46085-19",
+    "unconverged-p3-46085-20",
+    "unconverged-p3-46085-21",
+    "unconverged-p3-46085-22"
+  ]
+}

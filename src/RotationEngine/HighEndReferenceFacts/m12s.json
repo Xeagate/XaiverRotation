@@ -1,0 +1,1355 @@
+{
+  "id": "m12s",
+  "territory": 1327,
+  "sourceCommit": "20c775dd73c4c98fb07f0ee67e647e7a7597aa19",
+  "sourcePath": "data/packs/_official/timeline/encounters/savage/m12s.encounter.json",
+  "sourceSha256": "5522cb61f253d3c3dd8014157af117250c3bfa0b876cf30b0a0b5d9f9cdc5c8b",
+  "manifestCrlfSha256": "c28bc711aac0b88d798b8d477a74f476f3b3d687cfac5b96e28aca7edd613676",
+  "initialPhase": "p1",
+  "sourceLengthMs": 911000,
+  "phases": [
+    {
+      "id": "p1",
+      "name": "林德沃姆前半",
+      "sourceClock": "m12s",
+      "durationMs": 210151,
+      "events": [
+        {
+          "id": "p1_46295_1",
+          "offsetMs": 11028,
+          "actionId": 46295,
+          "castMs": 4999,
+          "impactOffsetMs": 4989,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "The Fixer"
+        },
+        {
+          "id": "p1_46230_1",
+          "offsetMs": 41421,
+          "actionId": 46230,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mortal Slayer"
+        },
+        {
+          "id": "p1_46230_2",
+          "offsetMs": 44440,
+          "actionId": 46230,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mortal Slayer"
+        },
+        {
+          "id": "p1_46232_1",
+          "offsetMs": 47191,
+          "actionId": 46232,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Mortal Slayer"
+        },
+        {
+          "id": "p1_46254_1",
+          "offsetMs": 88988,
+          "actionId": 46254,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Fourth-wall Fusion"
+        },
+        {
+          "id": "p1_46294_1",
+          "offsetMs": 98160,
+          "actionId": 46294,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Visceral Burst"
+        },
+        {
+          "id": "p1_47545_1",
+          "offsetMs": 98160,
+          "actionId": 47545,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Fourth-wall Fusion"
+        },
+        {
+          "id": "p1_46295_2",
+          "offsetMs": 103233,
+          "actionId": 46295,
+          "castMs": 4996,
+          "impactOffsetMs": 4994,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "The Fixer"
+        },
+        {
+          "id": "p1_46263_1",
+          "offsetMs": 150511,
+          "actionId": 46263,
+          "castMs": 2990,
+          "impactOffsetMs": 2986,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_46260_1",
+          "offsetMs": 150644,
+          "actionId": 46260,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Dramatic Lysis"
+        },
+        {
+          "id": "p1_46259_1",
+          "offsetMs": 151756,
+          "actionId": 46259,
+          "castMs": 2992,
+          "impactOffsetMs": 2985,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_46263_2",
+          "offsetMs": 155488,
+          "actionId": 46263,
+          "castMs": 2989,
+          "impactOffsetMs": 2982,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_46259_2",
+          "offsetMs": 156442,
+          "actionId": 46259,
+          "castMs": 2990,
+          "impactOffsetMs": 2983,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_46263_3",
+          "offsetMs": 160511,
+          "actionId": 46263,
+          "castMs": 2990,
+          "impactOffsetMs": 2985,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_46260_2",
+          "offsetMs": 160960,
+          "actionId": 46260,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Dramatic Lysis"
+        },
+        {
+          "id": "p1_46259_3",
+          "offsetMs": 162071,
+          "actionId": 46259,
+          "castMs": 2990,
+          "impactOffsetMs": 2984,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_46263_4",
+          "offsetMs": 165445,
+          "actionId": 46263,
+          "castMs": 2986,
+          "impactOffsetMs": 2984,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_46260_3",
+          "offsetMs": 165824,
+          "actionId": 46260,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Dramatic Lysis"
+        },
+        {
+          "id": "p1_46259_4",
+          "offsetMs": 166937,
+          "actionId": 46259,
+          "castMs": 2988,
+          "impactOffsetMs": 2987,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Roiling Mass"
+        },
+        {
+          "id": "p1_47558_1",
+          "offsetMs": 189136,
+          "actionId": 47558,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Splattershed"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 11028,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46295
+          }
+        },
+        {
+          "expectedOffsetMs": 29335,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46229
+          }
+        },
+        {
+          "expectedOffsetMs": 67772,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48829
+          }
+        },
+        {
+          "expectedOffsetMs": 78034,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46237
+          }
+        },
+        {
+          "expectedOffsetMs": 95119,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46239
+          }
+        },
+        {
+          "expectedOffsetMs": 117519,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48830
+          }
+        },
+        {
+          "expectedOffsetMs": 128724,
+          "windowBeforeMs": 1000,
+          "windowAfterMs": 1000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46262
+          }
+        },
+        {
+          "expectedOffsetMs": 141666,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46273
+          }
+        },
+        {
+          "expectedOffsetMs": 151756,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46259
+          }
+        },
+        {
+          "expectedOffsetMs": 162071,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46259
+          }
+        },
+        {
+          "expectedOffsetMs": 176516,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46274
+          }
+        },
+        {
+          "expectedOffsetMs": 203977,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48831
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p2",
+          "priority": 2,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48649
+          }
+        },
+        {
+          "targetPhaseId": "p2",
+          "priority": 0,
+          "entryOffsetMs": 6148,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46244
+          }
+        },
+        {
+          "targetPhaseId": "p3",
+          "priority": -1,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46376
+          }
+        },
+        {
+          "targetPhaseId": "p3",
+          "priority": -2,
+          "entryOffsetMs": 14569,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46296
+          }
+        }
+      ],
+      "windows": []
+    },
+    {
+      "id": "p2",
+      "name": "野性分裂",
+      "sourceClock": "m12s",
+      "durationMs": 183992,
+      "events": [
+        {
+          "id": "p2_48649_1",
+          "offsetMs": 0,
+          "actionId": 48649,
+          "castMs": 1998,
+          "impactOffsetMs": 1963,
+          "kind": "Mechanic",
+          "damageType": "Physical",
+          "severity": "Low",
+          "name": "Feral Fission"
+        },
+        {
+          "id": "p2_47395_1",
+          "offsetMs": 8019,
+          "actionId": 47395,
+          "castMs": 1800,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Metamitosis"
+        },
+        {
+          "id": "p2_46251_1",
+          "offsetMs": 19681,
+          "actionId": 46251,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Split Scourge"
+        },
+        {
+          "id": "p2_46295_1",
+          "offsetMs": 26444,
+          "actionId": 46295,
+          "castMs": 4996,
+          "impactOffsetMs": 4989,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "The Fixer"
+        },
+        {
+          "id": "p2_46237_1",
+          "offsetMs": 47817,
+          "actionId": 46237,
+          "castMs": 10594,
+          "impactOffsetMs": 10556,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Ravenous Reach"
+        },
+        {
+          "id": "p2_46252_1",
+          "offsetMs": 58571,
+          "actionId": 46252,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Cell Shedding"
+        },
+        {
+          "id": "p2_47558_1",
+          "offsetMs": 80567,
+          "actionId": 47558,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Splattershed"
+        },
+        {
+          "id": "p2_46230_1",
+          "offsetMs": 109528,
+          "actionId": 46230,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mortal Slayer"
+        },
+        {
+          "id": "p2_46232_1",
+          "offsetMs": 112436,
+          "actionId": 46232,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Mortal Slayer"
+        },
+        {
+          "id": "p2_46230_2",
+          "offsetMs": 115457,
+          "actionId": 46230,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mortal Slayer"
+        },
+        {
+          "id": "p2_44489_1",
+          "offsetMs": 133166,
+          "actionId": 44489,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Slaughtershed"
+        },
+        {
+          "id": "p2_46293_1",
+          "offsetMs": 141842,
+          "actionId": 46293,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Fourth-wall Fusion"
+        },
+        {
+          "id": "p2_44489_2",
+          "offsetMs": 162076,
+          "actionId": 44489,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Slaughtershed"
+        },
+        {
+          "id": "p2_46292_1",
+          "offsetMs": 170787,
+          "actionId": 46292,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Dramatic Lysis"
+        },
+        {
+          "id": "p2_46293_2",
+          "offsetMs": 170787,
+          "actionId": 46293,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Fourth-wall Fusion"
+        },
+        {
+          "id": "p2_47559_1",
+          "offsetMs": 176420,
+          "actionId": 47559,
+          "castMs": 799,
+          "impactOffsetMs": 799,
+          "kind": "Knockback",
+          "damageType": "Physical",
+          "severity": "Medium",
+          "skippable": true,
+          "name": "Raptor Knuckles"
+        },
+        {
+          "id": "p2_47559_2",
+          "offsetMs": 181008,
+          "actionId": 47559,
+          "castMs": 757,
+          "impactOffsetMs": 757,
+          "kind": "Raidwide",
+          "damageType": "Physical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Raptor Knuckles"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 1000,
+          "windowAfterMs": 1000,
+          "trigger": {
+            "kind": "any",
+            "children": [
+              {
+                "kind": "ability-cast",
+                "actionId": 46241
+              },
+              {
+                "kind": "ability-cast",
+                "actionId": 46243
+              }
+            ]
+          }
+        },
+        {
+          "expectedOffsetMs": 26444,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46295
+          }
+        },
+        {
+          "expectedOffsetMs": 40599,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48832
+          }
+        },
+        {
+          "expectedOffsetMs": 52536,
+          "windowBeforeMs": 1000,
+          "windowAfterMs": 1000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46238
+          }
+        },
+        {
+          "expectedOffsetMs": 68913,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46239
+          }
+        },
+        {
+          "expectedOffsetMs": 94411,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46229
+          }
+        },
+        {
+          "expectedOffsetMs": 127686,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46278
+          }
+        },
+        {
+          "expectedOffsetMs": 139802,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46239
+          }
+        },
+        {
+          "expectedOffsetMs": 168741,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46239
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "targetPhaseId": "p3",
+          "priority": 0,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46376
+          }
+        },
+        {
+          "targetPhaseId": "p3",
+          "priority": -2,
+          "entryOffsetMs": 14569,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46296
+          }
+        }
+      ],
+      "windows": [
+        {
+          "offsetMs": 0,
+          "durationMs": 12208,
+          "window": "untargetable"
+        }
+      ]
+    },
+    {
+      "id": "p3",
+      "name": "第二場後半（獨立來源時鐘）",
+      "sourceClock": "m12s-p2",
+      "durationMs": 497502,
+      "events": [
+        {
+          "id": "p3_46376_1",
+          "offsetMs": 0,
+          "actionId": 46376,
+          "castMs": 4993,
+          "impactOffsetMs": 4989,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Arcadia Aflame"
+        },
+        {
+          "id": "p3_46302_1",
+          "offsetMs": 29229,
+          "actionId": 46302,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Top-tier Slam"
+        },
+        {
+          "id": "p3_46304_1",
+          "offsetMs": 30257,
+          "actionId": 46304,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mighty Magic"
+        },
+        {
+          "id": "p3_46302_2",
+          "offsetMs": 50669,
+          "actionId": 46302,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Top-tier Slam"
+        },
+        {
+          "id": "p3_46304_2",
+          "offsetMs": 51728,
+          "actionId": 46304,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mighty Magic"
+        },
+        {
+          "id": "p3_46308_1",
+          "offsetMs": 117582,
+          "actionId": 46308,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Firefall Splash"
+        },
+        {
+          "id": "p3_46311_1",
+          "offsetMs": 119626,
+          "actionId": 46311,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mana Burst"
+        },
+        {
+          "id": "p3_46312_1",
+          "offsetMs": 125136,
+          "actionId": 46312,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Heavy Slam"
+        },
+        {
+          "id": "p3_46384_1",
+          "offsetMs": 150240,
+          "actionId": 46384,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Timeless Spite"
+        },
+        {
+          "id": "p3_48733_1",
+          "offsetMs": 154522,
+          "actionId": 48733,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Heavy Slam"
+        },
+        {
+          "id": "p3_48733_2",
+          "offsetMs": 162591,
+          "actionId": 48733,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Heavy Slam"
+        },
+        {
+          "id": "p3_46334_1",
+          "offsetMs": 190596,
+          "actionId": 46334,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Bloody Burst"
+        },
+        {
+          "id": "p3_46343_1",
+          "offsetMs": 192215,
+          "actionId": 46343,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Dramatic Lysis"
+        },
+        {
+          "id": "p3_46381_1",
+          "offsetMs": 219316,
+          "actionId": 46381,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Wailing Wave"
+        },
+        {
+          "id": "p3_46376_2",
+          "offsetMs": 221189,
+          "actionId": 46376,
+          "castMs": 4993,
+          "impactOffsetMs": 4989,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Arcadia Aflame"
+        },
+        {
+          "id": "p3_46369_1",
+          "offsetMs": 236048,
+          "actionId": 46369,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Physical",
+          "severity": "Lethal",
+          "name": "Double Sobat"
+        },
+        {
+          "id": "p3_46374_1",
+          "offsetMs": 242984,
+          "actionId": 46374,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Esoteric Finisher"
+        },
+        {
+          "id": "p3_46345_1",
+          "offsetMs": 254222,
+          "actionId": 46345,
+          "castMs": 4990,
+          "impactOffsetMs": 4985,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Idyllic Dream"
+        },
+        {
+          "id": "p3_46322_1",
+          "offsetMs": 328296,
+          "actionId": 46322,
+          "castMs": 4995,
+          "impactOffsetMs": 4993,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Lindwurm's Meteor"
+        },
+        {
+          "id": "p3_47577_1",
+          "offsetMs": 346889,
+          "actionId": 47577,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Arcadian Arcanum"
+        },
+        {
+          "id": "p3_46360_1",
+          "offsetMs": 361550,
+          "actionId": 46360,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Mana Burst"
+        },
+        {
+          "id": "p3_46361_1",
+          "offsetMs": 364822,
+          "actionId": 46361,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "Low",
+          "name": "Heavy Slam"
+        },
+        {
+          "id": "p3_46360_2",
+          "offsetMs": 371577,
+          "actionId": 46360,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Mana Burst"
+        },
+        {
+          "id": "p3_46361_2",
+          "offsetMs": 374801,
+          "actionId": 46361,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Heavy Slam"
+        },
+        {
+          "id": "p3_46326_1",
+          "offsetMs": 389194,
+          "actionId": 46326,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Medium",
+          "name": "Lindwurm's Dark II"
+        },
+        {
+          "id": "p3_46328_1",
+          "offsetMs": 399214,
+          "actionId": 46328,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Lindwurm's Glare"
+        },
+        {
+          "id": "p3_46330_1",
+          "offsetMs": 399214,
+          "actionId": 46330,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "MultiHit",
+          "damageType": "Magical",
+          "severity": "High",
+          "name": "Lindwurm's Thunder II"
+        },
+        {
+          "id": "p3_46345_2",
+          "offsetMs": 456595,
+          "actionId": 46345,
+          "castMs": 5004,
+          "impactOffsetMs": 4989,
+          "kind": "Raidwide",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Idyllic Dream"
+        },
+        {
+          "id": "p3_46374_2",
+          "offsetMs": 477357,
+          "actionId": 46374,
+          "castMs": 0,
+          "impactOffsetMs": 0,
+          "kind": "TankBuster",
+          "damageType": "Magical",
+          "severity": "Lethal",
+          "name": "Esoteric Finisher"
+        },
+        {
+          "id": "p3_46387_1",
+          "offsetMs": 499453,
+          "actionId": 46387,
+          "castMs": 5000,
+          "impactOffsetMs": 0,
+          "kind": "Mechanic",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Arcadian Hell"
+        },
+        {
+          "id": "p3_46388_1",
+          "offsetMs": 499453,
+          "actionId": 46388,
+          "castMs": 5000,
+          "impactOffsetMs": 0,
+          "kind": "Mechanic",
+          "damageType": "Magical",
+          "severity": "Low",
+          "skippable": true,
+          "name": "Arcadian Hell"
+        }
+      ],
+      "sync": [
+        {
+          "expectedOffsetMs": 0,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46376
+          }
+        },
+        {
+          "expectedOffsetMs": 14569,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46296
+          }
+        },
+        {
+          "expectedOffsetMs": 25978,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "any",
+            "children": [
+              {
+                "kind": "ability-cast",
+                "actionId": 46298
+              },
+              {
+                "kind": "ability-cast",
+                "actionId": 46299
+              }
+            ]
+          }
+        },
+        {
+          "expectedOffsetMs": 47420,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "any",
+            "children": [
+              {
+                "kind": "ability-cast",
+                "actionId": 46298
+              },
+              {
+                "kind": "ability-cast",
+                "actionId": 46299
+              }
+            ]
+          }
+        },
+        {
+          "expectedOffsetMs": 59655,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46373
+          }
+        },
+        {
+          "expectedOffsetMs": 77925,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46305
+          }
+        },
+        {
+          "expectedOffsetMs": 92072,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46296
+          }
+        },
+        {
+          "expectedOffsetMs": 111668,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46307
+          }
+        },
+        {
+          "expectedOffsetMs": 125611,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46375
+          }
+        },
+        {
+          "expectedOffsetMs": 137815,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46316
+          }
+        },
+        {
+          "expectedOffsetMs": 170381,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46341
+          }
+        },
+        {
+          "expectedOffsetMs": 203845,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46336
+          }
+        },
+        {
+          "expectedOffsetMs": 221189,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46376
+          }
+        },
+        {
+          "expectedOffsetMs": 235948,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46373
+          }
+        },
+        {
+          "expectedOffsetMs": 254222,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46345
+          }
+        },
+        {
+          "expectedOffsetMs": 276551,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48098
+          }
+        },
+        {
+          "expectedOffsetMs": 295128,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46351
+          }
+        },
+        {
+          "expectedOffsetMs": 320807,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48098
+          }
+        },
+        {
+          "expectedOffsetMs": 336451,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46323
+          }
+        },
+        {
+          "expectedOffsetMs": 349653,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48098
+          }
+        },
+        {
+          "expectedOffsetMs": 380180,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48098
+          }
+        },
+        {
+          "expectedOffsetMs": 404609,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46364
+          }
+        },
+        {
+          "expectedOffsetMs": 416249,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48098
+          }
+        },
+        {
+          "expectedOffsetMs": 431544,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 48098
+          }
+        },
+        {
+          "expectedOffsetMs": 456595,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46345
+          }
+        },
+        {
+          "expectedOffsetMs": 470362,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46373
+          }
+        },
+        {
+          "expectedOffsetMs": 485953,
+          "windowBeforeMs": 3000,
+          "windowAfterMs": 3000,
+          "trigger": {
+            "kind": "ability-cast",
+            "actionId": 46188
+          }
+        }
+      ],
+      "transitions": [],
+      "windows": []
+    }
+  ],
+  "unresolved": [
+    "unconverged-p3-46367-4",
+    "unconverged-p3-46367-5",
+    "unconverged-p3-46367-6",
+    "unconverged-p3-46367-7",
+    "unconverged-p3-46367-8",
+    "unconverged-p3-46367-9",
+    "unconverged-p3-46367-10",
+    "unconverged-p3-46367-11",
+    "unconverged-p3-46367-12",
+    "unconverged-p3-46367-13",
+    "unconverged-p3-46367-14",
+    "unconverged-p3-46367-15",
+    "unconverged-p3-46367-16",
+    "unconverged-p3-46367-17",
+    "unconverged-p3-48733-2",
+    "unconverged-p3-46367-18",
+    "unconverged-p3-46369-1",
+    "unconverged-p3-46367-19",
+    "unconverged-p3-46367-20",
+    "unconverged-p3-46367-21",
+    "unconverged-p3-46367-22",
+    "unconverged-p3-46367-23",
+    "unconverged-p3-46367-24",
+    "unconverged-p3-46367-25",
+    "unconverged-p3-46367-29",
+    "unconverged-p3-46367-30",
+    "unconverged-p3-46367-31",
+    "unconverged-p3-46367-32",
+    "unconverged-p3-46367-33",
+    "unconverged-p3-46367-34",
+    "unconverged-p3-46367-36",
+    "unconverged-p3-46367-37",
+    "unconverged-p3-46367-38",
+    "unconverged-p3-46367-40",
+    "unconverged-p3-46367-42"
+  ]
+}

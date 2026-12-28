@@ -17,6 +17,7 @@ public sealed class XaiverTimelineDraft
     public JsonObject Root { get; }
     public bool IsFullUltimateReference => Text(Root["xaiverUltimateSource"] as JsonObject, "kind") ==
         XaiverUltimateTimelines.FullReferenceKind;
+    public bool IsHighEndReference => IsFullUltimateReference && Text(Root["xaiverUltimateSource"] as JsonObject,"library")==XaiverHighEndTimelines.Library;
     /// <summary>Only a built-in source with an explicitly enabled typed row can
     /// request the existing Apply button without a separate import/save roundtrip.
     /// The actual parser validates all source provenance before any application.</summary>
@@ -133,7 +134,7 @@ public sealed class XaiverTimelineDraft
     /// original job's execution authority to a different job. The source is unchanged.</summary>
     public XaiverTimelineDraft SharedAnchorDraft()
     {
-        if (Format != XaiverTimelineDraftFormat.Ptl || Root["Anchors"] is not JsonArray anchors)
+        if (IsHighEndReference || Format != XaiverTimelineDraftFormat.Ptl || Root["Anchors"] is not JsonArray anchors)
             throw new FormatException("只有既有錨點／行為組格式可以複製共用王讀條。專用減傷檔保留原職業限制。");
         var territory = Root["Meta"] is JsonObject meta ? Text(meta, "TerritoryId") : "0";
         uint.TryParse(territory, out var area);

@@ -32,6 +32,34 @@ internal static class XaiverUwuTypedRaidwideTests
             Assert(XaiverUwuTypedReplay.Build(9,32,12,2,scenario:bad).Lease==null,"Reject "+bad);
         Assert(XaiverUwuTypedReplay.Build(9,32,12,3).Lease==null,"Third untargetable only reference");
         Assert(XaiverUwuTypedReplay.Build(9,32,12,consent:false).Lease==null,"No consent");
+        // Original editor built-in phase table, existing source audit, native
+        // ordinal journal. No draft mutation, no new execution authority.
+        var original=XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(x=>x.Territory==777));
+        var before=original.ToJson();
+        var chart=original.Root["Anchors"]!.AsArray().OfType<JsonObject>()
+            .SelectMany(a=>XaiverUltimateTimelines.BossTrack(original,a)).ToArray();
+        var mappings=chart.Where(r=>XaiverUltimateTimelines.UwuSourceEvidence(original,r).HasValue).ToArray();
+        Assert(chart.Length==221&&mappings.Length==127,"Original 221 rows / 127 existing verified source annotations");
+        var first=chart.Single(r=>r.SourceLine==172);var second=chart.Single(r=>r.SourceLine==234);
+        var third=chart.Single(r=>r.SourceLine==275);
+        Assert(XaiverUltimateTimelines.UwuSourceEvidence(original,first) is {Aid:11143,Oid:0x221E,SourceKind:"effect-reference"} &&
+            XaiverUltimateTimelines.UwuSourceEvidence(original,third).HasValue,"Historical effect rows not treated as native impact");
+        var foreign=XaiverUltimateTimelines.CreateFullDraft(XaiverUltimateTimelines.Encounters.Single(x=>x.Territory==733));
+        Assert(XaiverUltimateTimelines.UwuSourceEvidence(foreign,first)==null,"Wrong duty cannot borrow source metadata");
+        foreach(int delay in new[]{10,50})
+        {
+            var (observed,ctx,tick,lease)=XaiverUwuTypedReplay.Build(9,32,12,2,consent:false,downtime:delay);
+            var p1=XaiverUltimateTimelines.UwuObservedReadbar(original,first,observed);
+            var p2=XaiverUltimateTimelines.UwuObservedReadbar(original,second,observed);
+            Assert(p1.HasValue&&p2.HasValue&&p2.Value.PlannedAt>p1.Value.PlannedAt&&lease==null&&observed.NextLiveSkill()==null,
+                "Different phase pace, actual journal only; display does not submit without consent");
+            Assert(XaiverUltimateTimelines.UwuObservedReadbar(original,third,observed)==null,"Third reference only");
+            observed.OnDutyWipe(false);
+            Assert(XaiverUltimateTimelines.UwuObservedReadbar(original,first,observed)==null,"No old pull evidence on wipe");
+        }
+        var (badObservation,_,_,_)=XaiverUwuTypedReplay.Build(9,32,12,scenario:"gap");
+        Assert(XaiverUltimateTimelines.UwuObservedReadbar(original,first,badObservation)==null,"No gap-derived timing");
+        Assert(original.ToJson()==before,"Source and live chart rendering do not alter original draft");
         // Cross-dungeon mismatch and third ordinal rejected at original parser.
         var draft=XaiverTimelineDraft.NewPtl();draft.Root["Meta"]!["TerritoryId"]=777;
         var row=new JsonObject();XaiverTimelineDraft.ConfigurePartyMitigation(row,1,777);row["Enabled"]=true;

@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Ultimates/*.zh-TW.tsv" WithCulture="false" LogicalName="Xaiver.Ultimate.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../examples/uwu-anchor-audit/source-aid-map.json" LogicalName="Xaiver.Ultimate.UwuSourceAidMap.json" />
+    <EmbeddedResource Include="HighEndReferenceFacts/*.json" LogicalName="Xaiver.HighEnd.%(Filename).json" />
     <EmbeddedResource Include="Ultimates/*.txt" LogicalName="Xaiver.Ultimate.%(Filename).txt" />
   </ItemGroup>
 </Project>

@@ -10,7 +10,7 @@ namespace Xaiver.Dalamud;
 
 internal sealed partial class XaiverTimelineEditorPanel
 {
-    private int ultimateEncounter, ultimatePhase;
+    private int ultimateEncounter, ultimatePhase, highEndEncounter, highEndPhase;
 
     private void DrawUltimateLibrary()
     {
@@ -58,12 +58,36 @@ internal sealed partial class XaiverTimelineEditorPanel
                 status="已開啟本版內建原時間軸；已核對團減列預設關閉，原使用者檔未改。";
             });
         ImGui.TextDisabled("原參考秒數不作實戰觸發；已核對的依職業團減可在原事件行單獨開啟。");
+        if (ImGui.CollapsingHeader("零式／極本來源參考（6 本）")) DrawHighEndLibrary();
     }
+    private void DrawHighEndLibrary()
+    {
+        ImGui.TextWrapped("沿用原時間軸圖表；來源區段各自計時，合併刻度僅供閱讀。完全不能實戰預備或送技。");
+        var all=XaiverHighEndTimelines.Encounters;
+        var names=all.Select(e=>e.Title).ToArray();
+        if(ImGui.Combo("高難副本", ref highEndEncounter,names,names.Length))highEndPhase=0;
+        var encounter=all[highEndEncounter];
+        var phases=XaiverHighEndTimelines.Phases(encounter).Select(p=>$"{p.Id} {p.Name}").ToArray();
+        ImGui.Combo("來源區段",ref highEndPhase,phases,phases.Length);
+        if(ImGui.Button("開啟高難原編輯器時間軸"))
+            Attempt(()=>
+            {
+                var same=XaiverHighEndTimelines.Source(draft)==encounter;
+                if(!same&&dirty&&draft.ToJson()!=openedDraftSnapshot)
+                { status="目前有未儲存修改；先另存，再切換副本。";return; }
+                if(!same)Reset(XaiverHighEndTimelines.CreateFullDraft(encounter));
+                if(XaiverHighEndTimelines.PhaseIndex(draft,encounter,highEndPhase) is { } index)anchorIndex=index;
+                focusedBossCue=null;resetRegionScroll=true;selectedTab=EditorTab;
+                status="已開啟高難來源圖表（參考-only）；不會修改其他草稿或自動觸發。";
+            });
+        ImGui.TextWrapped(XaiverHighEndTimelines.SourceLink(encounter));
+    }
+
     private void DrawUltimateBossTrack(JsonObject phase)
     {
         var rows = XaiverUltimateTimelines.BossTrack(draft, phase);
         ImGui.TextUnformatted($"此 Phase 的副本技能／機制（{rows.Count}）");
-        ImGui.TextDisabled("選事件只編輯到下一個事件開始的區間。全場與原始秒數僅供校準。");
+        ImGui.TextDisabled(draft.IsHighEndReference?"圖表各來源區段獨立計時；參考事件、同步列都不是本場讀條／命中。":"選事件只編輯到下一個事件開始的區間。全場與原始秒數僅供校準。");
         if (draft.Root["Entries"] is not JsonArray entries) return;
         if (focusedBossCue is null || entries.IndexOf(focusedBossCue) < 0 ||
             !InRegion(focusedBossCue, (JsonArray)draft.Root["Anchors"]!))
@@ -95,9 +119,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             try
             {
                 ImGui.TableSetupScrollFreeze(0, 1);
-                ImGui.TableSetupColumn("全場秒數", ImGuiTableColumnFlags.WidthFixed, 5.7f * em);
+                ImGui.TableSetupColumn(draft.IsHighEndReference?"拼接刻度":"全場秒數", ImGuiTableColumnFlags.WidthFixed, 5.7f * em);
                 ImGui.TableSetupColumn("Phase 內", ImGuiTableColumnFlags.WidthFixed, 5.4f * em);
-                if (showOriginal) ImGui.TableSetupColumn("原始秒數", ImGuiTableColumnFlags.WidthFixed, 5.7f * em);
+                if (showOriginal) ImGui.TableSetupColumn(draft.IsHighEndReference?"來源偏移":"原始秒數", ImGuiTableColumnFlags.WidthFixed, 5.7f * em);
                 ImGui.TableSetupColumn("副本技能／機制", ImGuiTableColumnFlags.WidthStretch);
                 ImGui.TableHeadersRow();
                 foreach (var row in rows)
@@ -121,11 +145,19 @@ internal sealed partial class XaiverTimelineEditorPanel
                         XaiverUltimateBossCueKind.Dialogue => "台詞",
                         _ => "機制",
                     };
+                    var highEnd= draft.IsHighEndReference && At(entries,row.EntryIndex) is { } highEndEntry
+                        ? XaiverHighEndTimelines.Describe(draft,phase,highEndEntry):null;
+                    if(highEnd is { } highEndDetail)kind=highEndDetail.Kind;
                     var prefix = row.Enabled ? "" : "（停用）";
                     var tags = BossTagLabel(row.Tags);
                     var typed=(At(entries,row.EntryIndex)?["EntryGroup"]?["Actions"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a=>XaiverTimelineDraft.Text(a,"Type")=="partyMitigationByJob");
+                    var uwuSource = XaiverUltimateTimelines.UwuSourceEvidence(draft,row);
+                    var uwuLive = uwuSource.HasValue ?
+                        XaiverUltimateTimelines.UwuObservedReadbar(draft,row,Plugin.TimelinePlayback) : null;
+                    var evidenceLabel = uwuLive is { } witnessed ? $"【本場讀條 {witnessed.PlannedAt/1000d:0.###}s】" :
+                        uwuSource.HasValue ? "【AID "+uwuSource.Value.Aid+"・來源參考】" : "";
                     var typedLabel=typed is null?"":XaiverTimelineDraft.Flag(typed,"Enabled")?"【依職團減：開】":"【依職團減：關】";
-                    if (ImGui.Selectable($"{prefix}{tags}{typedLabel}[{kind}] {row.Name}###BossTrackRow{row.EntryIndex}", ReferenceEquals(focusedBossCue, At(entries, row.EntryIndex))))
+                    if (ImGui.Selectable($"{prefix}{tags}{typedLabel}[{kind}] {row.Name}{evidenceLabel}###BossTrackRow{row.EntryIndex}", ReferenceEquals(focusedBossCue, At(entries, row.EntryIndex))))
                     {
                         entryIndex = row.EntryIndex;
                         focusedBossCue = At(entries, row.EntryIndex);
@@ -136,8 +168,31 @@ internal sealed partial class XaiverTimelineEditorPanel
                         ImGui.BeginTooltip();
                         ImGui.TextUnformatted(tags + row.Name);
                         ImGui.TextUnformatted($"英文原名：{row.OriginalName}");
-                        ImGui.TextUnformatted($"原始 {original} 秒｜來源第 {row.SourceLine} 行");
+                        ImGui.TextUnformatted(draft.IsHighEndReference?$"來源相對偏移 {original} 秒（名義）":$"原始 {original} 秒｜來源第 {row.SourceLine} 行");
+                        if(highEnd is { } evidence)
+                        {
+                            ImGui.TextWrapped($"來源 {evidence.PhaseId}／{evidence.SourceClock}｜{evidence.SourceId}");
+                            ImGui.TextWrapped(evidence.Description);
+                        }
                         if (row.SourceLabel.Length != 0) ImGui.TextUnformatted($"來源分支：{row.SourceLabel}");
+                        if (uwuSource is { } source)
+                        {
+                            ImGui.TextUnformatted($"來源 AID {source.Aid}｜{source.Actor} OID 0x{source.Oid:X}（不是 NameId）");
+                            var sourceKind = source.SourceKind switch
+                            {
+                                "readbar-sync-reference" => "歷史讀條同步",
+                                "effect-reference" => "歷史效果",
+                                "same-event-forcejump-reference" => "歷史同事件跳轉",
+                                _ => "未分類",
+                            };
+                            ImGui.TextWrapped($"來源事件：{sourceKind}（僅參考）｜{source.SourceStatus}；來源區段輪次 {source.SourceOrdinal?.ToString() ?? "未定"}，不是本場輪次。");
+                            if (source.CastMs>0) ImGui.TextUnformatted($"已核對來源讀條長度：{source.CastMs/1000d:0.###} 秒（非本場觀察）");
+                            ImGui.TextWrapped(source.Recipient);
+                            if(source.Witness.Length != 0) ImGui.TextWrapped($"FFLogs 見證：{source.Witness}（來源時間，非本場觸發）");
+                            if(uwuLive is { } live)
+                                ImGui.TextWrapped($"本場原生讀條起點：{live.PlannedAt/1000d:0.###} 秒；核對樣本：{live.ObservedAt/1000d:0.###} 秒。這不是歷史效果列的命中時間，也不是實際送技證明。");
+                            else ImGui.TextWrapped("未有此列本場原生讀條證據；來源資料不自行同步或送技。");
+                        }
                         ImGui.EndTooltip();
                     }
                 }

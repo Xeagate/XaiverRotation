@@ -254,7 +254,7 @@ public static partial class XaiverUltimateTimelines
     /// or jump/branch rules as an executable full encounter.</summary>
     public static XaiverTimelineDraft CreatePhaseSyncTest(XaiverTimelineDraft source, int anchorIndex, uint job)
     {
-        if (!source.IsFullUltimateReference || XaiverRoleLab.Find(job).Row == 0 ||
+        if (source.IsHighEndReference || !source.IsFullUltimateReference || XaiverRoleLab.Find(job).Row == 0 ||
             source.Root["Anchors"] is not JsonArray anchors || anchorIndex < 0 || anchorIndex + 1 >= anchors.Count ||
             anchors[anchorIndex] is not JsonObject phase || !XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor") ||
             !XaiverTimelineDraft.Enabled(phase) || source.Root["Entries"] is not JsonArray oldEntries)

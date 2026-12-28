@@ -17,6 +17,7 @@ public static partial class XaiverUltimateTimelines
     /// <summary>Expose boss cues independently from player-scheduled skill nodes, including in existing saved drafts.</summary>
     public static IReadOnlyList<XaiverUltimateBossTrackRow> BossTrack(XaiverTimelineDraft draft, JsonObject phase)
     {
+        if (draft.IsHighEndReference) return XaiverHighEndTimelines.BossTrack(draft,phase);
         if (!draft.IsFullUltimateReference || !XaiverTimelineDraft.Flag(phase, "IsPhaseAnchor") ||
             draft.Root["Entries"] is not JsonArray entries) return [];
         if (SourceEncounter(draft) is not { } encounter) return [];
