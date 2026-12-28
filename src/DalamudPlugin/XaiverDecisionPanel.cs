@@ -10,6 +10,8 @@ namespace Xaiver.Dalamud;
 
 internal static class XaiverDecisionPanel
 {
+    private static long exportNoticeUntil;
+    private static bool exportSucceeded;
     internal static void Draw(CombatAutoRotation rotation)
     {
         ImGui.TextUnformatted("循環判定・即時快照");
@@ -66,6 +68,21 @@ internal static class XaiverDecisionPanel
     {
         var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         var entries = XaiverLiveDiagnostics.Recent.Snapshot(job);
+        ImGui.TextWrapped("匿名診斷僅含本職業最近最多 96 筆、120 秒內的取樣；不包含名稱、角色或敵方物件 ID、聊天、路徑及自由文字。");
+        if (ImGui.Button("複製匿名診斷 JSON"))
+        {
+            try
+            {
+                ImGui.SetClipboardText(XaiverAnonymousDiagnosticExport.Serialize(job, entries,
+                    typeof(Plugin).Assembly.GetName().Version, Environment.TickCount64, DateTimeOffset.UtcNow));
+                exportSucceeded = true;
+            }
+            catch (Exception) { exportSucceeded = false; }
+            exportNoticeUntil = Environment.TickCount64 + 5000;
+        }
+        if (Environment.TickCount64 < exportNoticeUntil)
+            ImGui.TextWrapped(exportSucceeded ? "已複製至剪貼簿，請自行檢視或分享；未保存或上傳。" : "未能複製診斷。");
+
         if (entries.Count == 0)
         {
             ImGui.TextWrapped("尚未記錄此職業的判定。請選擇模式並進入 PvE 戰鬥；未能啟動時可先看上方的環境條件。");

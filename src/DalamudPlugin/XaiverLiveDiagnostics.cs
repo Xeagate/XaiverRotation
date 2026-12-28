@@ -25,8 +25,10 @@ internal static class XaiverLiveDiagnostics
         {
             XaiverFloatingMode.Auto => "自動選敵", XaiverFloatingMode.Manual => "手動選敵", _ => "關閉",
         };
-        Record(state.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint,
-            $"{(controller ? "循環入口" : "共通入口")}：{state.Gate}；模式={mode}；練習={state.Training}；進戰={state.InCombat}{(controller ? "" : $"；控制窗={state.ControlsVisible}")}；時間軸啟用={state.TimelineActive}；本幀時間軸優先={state.TimelineOwnsActions}");
+        var detail =
+            $"{(controller ? "循環入口" : "共通入口")}：{state.Gate}；模式={mode}；練習={state.Training}；進戰={state.InCombat}{(controller ? "" : $"；控制窗={state.ControlsVisible}")}；時間軸啟用={state.TimelineActive}；本幀時間軸優先={state.TimelineOwnsActions}";
+        Recent.Record(new(state.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint,
+            0, 0, detail, Environment.TickCount64) { Checkpoint = XaiverAnonymousCheckpoint.From(state, controller) });
     }
 
 

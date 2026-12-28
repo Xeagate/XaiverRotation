@@ -8,7 +8,10 @@ public enum XaiverDecisionReason
 }
 
 public readonly record struct XaiverRotationDiagnostic(
-    uint Job, XaiverDecisionStage Stage, XaiverDecisionReason Reason, uint Row, uint NativeStatus, string Detail, long Tick);
+    uint Job, XaiverDecisionStage Stage, XaiverDecisionReason Reason, uint Row, uint NativeStatus, string Detail, long Tick)
+{
+    public XaiverAnonymousCheckpoint? Checkpoint { get; init; }
+}
 
 /// <summary>Bounded diagnostics. Does not infer that a rejected candidate stopped the rotation.</summary>
 public sealed class XaiverRotationDiagnostics(int capacity = 96)

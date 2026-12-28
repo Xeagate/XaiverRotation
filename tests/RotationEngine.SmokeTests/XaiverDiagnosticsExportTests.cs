@@ -37,6 +37,63 @@ internal static class XaiverDiagnosticsExportTests
             throw new Exception("Export changed signed time, unknown observation, row identity or acceptance semantics.");
         if (root.TryGetProperty("actorId", out _) || root.TryGetProperty("characterName", out _))
             throw new Exception("Do not export player identity.");
-        Console.WriteLine("PASS: job diagnostic isolation, submission outcomes, and timeline JSON snapshot.");
+        VerifyAnonymousExport();
+        Console.WriteLine("PASS: job diagnostic isolation, submission outcomes, timeline JSON and bounded anonymous runtime clipboard snapshot.");
+    }
+
+    private static void VerifyAnonymousExport()
+    {
+        const long now = 200_000;
+        const string sensitive = "PLAYER/ENEMY#123456 CHAT C:/PRIVATE";
+        var state = new XaiverRuntimeGateState(32, XaiverFloatingMode.Auto, false, true, true, true, false,
+            "共用選敵後無有效攻擊目標；僅可執行合法無目標技能");
+        var controller = XaiverAnonymousCheckpoint.From(state, true);
+        var unknown = XaiverAnonymousCheckpoint.From(state with { Gate = sensitive }, false);
+        var events = new XaiverRotationDiagnostic[] {
+            new(32, XaiverDecisionStage.Submission, XaiverDecisionReason.NativeRejected, 3624, 0, sensitive, now - 1),
+            new(32, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint, 0, 0, sensitive, now - 2)
+                { Checkpoint = controller },
+            new(32, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint, 0, 0, sensitive, now - 3)
+                { Checkpoint = unknown },
+            new(32, XaiverDecisionStage.Candidate, XaiverDecisionReason.NativeNotReady, 3624, 17, sensitive, now - 4),
+            new(32, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint, 0, 0, sensitive, now - 5),
+            new(33, XaiverDecisionStage.Submission, XaiverDecisionReason.Accepted, 111, 0, sensitive, now),
+            new(32, XaiverDecisionStage.Submission, XaiverDecisionReason.Accepted, 222, 0, sensitive, now + 1),
+            new(32, XaiverDecisionStage.Submission, XaiverDecisionReason.Accepted, 333, 0, sensitive, now - 120_001),
+            new(32, (XaiverDecisionStage)999, (XaiverDecisionReason)999, 444, 0, sensitive, now),
+        };
+        var captured = new DateTimeOffset(2026, 12, 28, 11, 1, 0, TimeSpan.FromHours(8));
+        var output = XaiverAnonymousDiagnosticExport.Serialize(32, events, new Version(0, 1, 414, 0), now, captured);
+        using var json = JsonDocument.Parse(output);
+        var root = json.RootElement;
+        var entries = root.GetProperty("entries");
+        if (output.Contains("PLAYER") || output.Contains("ENEMY") || output.Contains("123456") ||
+            output.Contains("CHAT") || output.Contains("PRIVATE") || output.Contains("detail", StringComparison.OrdinalIgnoreCase) ||
+            output.Contains("objectId", StringComparison.OrdinalIgnoreCase) ||
+            root.GetProperty("pluginVersion").GetString() != "0.1.414.0" ||
+            root.GetProperty("exportedAtUtc").GetDateTimeOffset() != captured.ToUniversalTime() ||
+            root.GetProperty("acceptanceMeansHit").GetBoolean() || !root.GetProperty("sampledAndDeduplicated").GetBoolean() ||
+            root.GetProperty("jobId").GetInt32() != 32 || entries.GetArrayLength() != 5 ||
+            entries[0].GetProperty("reason").GetString() != "nativeRejected" ||
+            entries[0].GetProperty("actionRow").GetInt32() != 3624 ||
+            entries[0].GetProperty("nativeStatus").ValueKind != JsonValueKind.Null ||
+            entries[1].GetProperty("checkpoint").GetProperty("source").GetString() != "controller" ||
+            entries[1].GetProperty("checkpoint").GetProperty("gate").GetString() != "noTarget" ||
+            entries[1].GetProperty("checkpoint").GetProperty("controlsVisible").ValueKind != JsonValueKind.Null ||
+            entries[2].GetProperty("checkpoint").GetProperty("gate").GetString() != "unknown" ||
+            !entries[2].GetProperty("checkpoint").GetProperty("controlsVisible").GetBoolean() ||
+            entries[3].GetProperty("nativeStatus").GetInt32() != 17 ||
+            entries[4].GetProperty("checkpoint").ValueKind != JsonValueKind.Null)
+            throw new Exception("Anonymous export must use only typed allowlisted checkpoint and decision data, with valid ages/job/version.");
+        using var capped = JsonDocument.Parse(XaiverAnonymousDiagnosticExport.Serialize(32,
+            Enumerable.Range(0, 140).Select(i => events[0] with { Tick = now - i }).Reverse().ToArray(), null, now, captured));
+        if (capped.RootElement.GetProperty("entries").GetArrayLength() != 96 ||
+            capped.RootElement.GetProperty("entries")[0].GetProperty("ageMs").GetInt32() != 0 ||
+            capped.RootElement.GetProperty("pluginVersion").ValueKind != JsonValueKind.Null)
+            throw new Exception("Anonymous export must be bounded newest-first with no invented version.");
+        using var empty = JsonDocument.Parse(XaiverAnonymousDiagnosticExport.Serialize(0, events, null, now, captured));
+        if (empty.RootElement.GetProperty("entries").GetArrayLength() != 0 ||
+            empty.RootElement.GetProperty("jobId").ValueKind != JsonValueKind.Null)
+            throw new Exception("No local job must never export other job data.");
     }
 }
