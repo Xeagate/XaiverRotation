@@ -676,6 +676,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        XaiverHighEndCalibrationObservation.Reset();
         actionTimeline.StopActLive();
         manualMacroQueue.Dispose();
         Framework.Update -= OnFrameworkUpdate;
@@ -948,6 +949,8 @@ public sealed class Plugin : IDalamudPlugin
         // Native UI events request a mode change; process it only on the normal framework path.
         var dtrModeCycle = System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 0) != 0;
         var pvp = ClientState.IsPvP;
+        try { XaiverHighEndCalibrationObservation.Observe(now, wiped || dutyDone); }
+        catch (System.Exception) { XaiverHighEndCalibrationObservation.Reset(); }
         try { encounterObservation.Observe(now, wiped || dutyDone); }
         catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);

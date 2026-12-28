@@ -83,6 +83,41 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.TextWrapped(XaiverHighEndTimelines.SourceLink(encounter));
     }
 
+    private void DrawHighEndNativeCalibration()
+    {
+        if(XaiverHighEndTimelines.Source(draft) is not { } encounter)
+        {ImGui.TextDisabled("來源身分無法核對；不顯示本場校準。");return;}
+        if(XaiverHighEndNativeCalibration.For(encounter.Territory) is not { } spec)
+        {
+            ImGui.TextWrapped(encounter.Id=="m10s"
+                ? "M10S #46520 在開場 #46518 及其他機制之後，尚未核對其前置／階段證據；保留來源參考，不當開場第一筆讀條。"
+                : "這本仍只有來源參考；未核對原生首輪。");
+            return;
+        }
+        var model=XaiverHighEndCalibrationObservation.Model;
+        ImGui.TextWrapped("本場王讀條校準（唯讀）：只核對原王開場第一個讀條，必須脫戰預備、同一王實例及連續本場觀察；不啟動時間軸或技能，不把來源秒數當觸發。");
+        ImGui.TextWrapped($"來源 P1 第1次｜AID #{spec.Aid} OID 0x{spec.BossOid:X}｜CFC {spec.ContentFinder}｜5 秒原生讀條／{(spec.AttackType==3?"來源物理":"來源魔法")}；來源偏移 {spec.ReferenceMs/1000d:0.###}s（參考）");
+        if(spec.SyncId is null) ImGui.TextDisabled("來源只有原事件列，沒有同步列；不新增同步錨點。");
+        ImGui.BeginDisabled(!XaiverHighEndCalibrationObservation.CanPrepare(encounter.Territory));
+        if(ImGui.Button("預備唯讀首輪觀察"))XaiverHighEndCalibrationObservation.Prepare(encounter.Territory);
+        ImGui.EndDisabled();
+        if(model.Selected is not null)
+        {
+            ImGui.SameLine();
+            if(ImGui.Button("停止唯讀觀察"))XaiverHighEndCalibrationObservation.Reset();
+        }
+        if(model.Selected==spec)
+        {
+            ImGui.TextWrapped(model.Note);
+            if(model.Evidence is { } e)
+            {
+                ImGui.TextWrapped($"本場讀條起點：{e.Start/1000d:0.###}s（進戰取樣零點，讀條進度推回）｜與來源參考差 {((e.Start-spec.ReferenceMs)/1000d):+0.###;-0.###;0}s。");
+                ImGui.TextWrapped($"原王實例 {e.Boss}｜讀條目標 {e.Target}｜首次／最後核對樣本 {e.FirstSample/1000d:0.###}s／{e.LastSample/1000d:0.###}s。讀條消失不等於效果；未觀察原生 ActionEffect，不聲稱全隊受擊。");
+            }
+        }
+        else ImGui.TextDisabled("尚未預備這本的唯讀觀察。");
+    }
+
     private void DrawUltimateBossTrack(JsonObject phase)
     {
         var rows = XaiverUltimateTimelines.BossTrack(draft, phase);
@@ -154,8 +189,10 @@ internal sealed partial class XaiverTimelineEditorPanel
                     var uwuSource = XaiverUltimateTimelines.UwuSourceEvidence(draft,row);
                     var uwuLive = uwuSource.HasValue ?
                         XaiverUltimateTimelines.UwuObservedReadbar(draft,row,Plugin.TimelinePlayback) : null;
-                    var evidenceLabel = uwuLive is { } witnessed ? $"【本場讀條 {witnessed.PlannedAt/1000d:0.###}s】" :
-                        uwuSource.HasValue ? "【AID "+uwuSource.Value.Aid+"・來源參考】" : "";
+                    var highEndObserved=highEnd is { } highEndWitness
+                        ? XaiverHighEndCalibrationObservation.Model.Project(draft,highEndWitness):null;
+                    var evidenceLabel = highEndObserved??(uwuLive is { } witnessed ? $"【本場讀條 {witnessed.PlannedAt/1000d:0.###}s】" :
+                        uwuSource.HasValue ? "【AID "+uwuSource.Value.Aid+"・來源參考】" : "");
                     var typedLabel=typed is null?"":XaiverTimelineDraft.Flag(typed,"Enabled")?"【依職團減：開】":"【依職團減：關】";
                     if (ImGui.Selectable($"{prefix}{tags}{typedLabel}[{kind}] {row.Name}{evidenceLabel}###BossTrackRow{row.EntryIndex}", ReferenceEquals(focusedBossCue, At(entries, row.EntryIndex))))
                     {
@@ -173,6 +210,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                         {
                             ImGui.TextWrapped($"來源 {evidence.PhaseId}／{evidence.SourceClock}｜{evidence.SourceId}");
                             ImGui.TextWrapped(evidence.Description);
+                            if(highEndObserved is not null)
+                                ImGui.TextWrapped(highEndObserved+"（本場進戰取樣零點；不是 ActionEffect 命中或全隊受擊證明）");
                         }
                         if (row.SourceLabel.Length != 0) ImGui.TextUnformatted($"來源分支：{row.SourceLabel}");
                         if (uwuSource is { } source)

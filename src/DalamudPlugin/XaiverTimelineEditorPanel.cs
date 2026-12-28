@@ -429,6 +429,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         anchorIndex = Math.Clamp(anchorIndex, 0, Math.Max(0, anchors.Count - 1));
         if (tab == "絕對錨點校準")
         {
+            if(draft.IsHighEndReference) DrawHighEndNativeCalibration();
             if (XaiverObservedEventDraft.HasReferenceLayout(draft))
             {
                 ImGui.TextWrapped("黑騎原版校準圖表保留戰報座標；原生減傷不依全場秒數或這裡的錨點觸發。");

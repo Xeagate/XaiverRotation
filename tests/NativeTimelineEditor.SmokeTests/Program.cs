@@ -457,3 +457,5 @@ UcobChartCalibrationSmoke.Run();
 UcobOutputWindowSmoke.Run();
 
 HighEndReferenceSmoke.Run();
+
+HighEndNativeCalibrationSmoke.Run();
