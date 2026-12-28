@@ -95,7 +95,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             return;
         }
         var model=XaiverHighEndCalibrationObservation.Model;
-        ImGui.TextWrapped("本場王讀條校準（唯讀）：核對原王開場第一個讀條；有來源支持時僅延伸到下一個讀條，必須脫戰預備、同一王實例及連續本場觀察；不啟動時間軸或技能，不把來源秒數當觸發。");
+        ImGui.TextWrapped("本場王讀條校準（唯讀）：核對原王開場讀條；M9S 可另記錄首段後續實際讀條、群組及轉場候選，必須脫戰預備、同一王實例及連續本場觀察；不啟動時間軸或技能，不把來源秒數當觸發。");
         ImGui.TextWrapped($"來源 P1 第1次｜AID #{spec.Aid} OID 0x{spec.BossOid:X}｜CFC {spec.ContentFinder}｜5 秒原生讀條／{(spec.AttackType==3?"來源物理":"來源魔法")}；來源偏移 {spec.ReferenceMs/1000d:0.###}s（參考）");
         if(spec.SyncId is null) ImGui.TextDisabled("來源只有原事件列，沒有同步列；不新增同步錨點。");
         ImGui.BeginDisabled(!XaiverHighEndCalibrationObservation.CanPrepare(encounter.Territory));
@@ -121,6 +121,16 @@ internal sealed partial class XaiverTimelineEditorPanel
                     if(next.Actual is { } actual)
                         ImGui.TextWrapped($"第二次獨立原生讀條 {actual.Start/1000d:0.###}s；原先估計 {next.EstimatedStart/1000d:0.###}s；本場相對估計偏差 {next.ErrorMs/1000d:+0.###;-0.###;0}s。原王實例 {actual.Boss}，無效果／傷害證據。");
                     ImGui.TextWrapped(next.Note);
+                }
+                if(spec.Territory==1321&&model.PhaseJournal.Started)
+                {
+                    var journal=model.PhaseJournal;
+                    ImGui.TextWrapped($"P1 唯讀實際讀條記錄：{journal.Note}");
+                    if(journal.Third is { } third)ImGui.TextWrapped($"原王 #45898 起點 {third.Start/1000d:0.###}s（定位讀條；非命中）。");
+                    if(journal.Cohort.Count>0)ImGui.TextWrapped($"#45941 Vampette 不同實例觀察 {journal.Cohort.Count} 筆（群組候選，不對應來源單列時鐘）。");
+                    if(journal.Fifth is { } fifth)ImGui.TextWrapped($"原王 #45875 起點 {fifth.Start/1000d:0.###}s（非全隊受擊或相位完成證據）。");
+                    foreach(var edge in journal.BoundaryCandidates)
+                        ImGui.TextWrapped($"{edge.Kind}｜AID #{edge.Aid} OID 0x{edge.Oid:X} 實例 {edge.Actor}｜本場取樣 {edge.At/1000d:0.###}s（P2 時計未知）。");
                 }
                 else if(XaiverHighEndNativeCalibration.ForNext(spec.Territory) is null)
                     ImGui.TextDisabled("本來源沒有可核對的下一讀條同步相對間隔；需新的實際錨點，不作估計。");

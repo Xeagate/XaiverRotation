@@ -23,14 +23,17 @@ internal static class HighEndNextWindowSmoke
                     rows.Single(r=>XaiverHighEndTimelines.Describe(draft,phase,entries[r.EntryIndex]!.AsObject())!.SourceId==ns.SyncId).SourceSeconds==ns.ReferenceMs/1000m,
                     "Exact pinned source second start");
                 Check(ns.ReferenceMs-s.ReferenceMs==(territory==1321?10162:12558),"Same source clock, start-to-start delta");
-                Check(ns.NativeVisualVerified==(territory==1321)&&ns.SourceHash==XaiverHighEndTimelines.SourceHash(encounter),"Pinned source clock; EX75 visual row unverified");
+                Check(ns.NativeVisualVerified&&ns.SourceHash==XaiverHighEndTimelines.SourceHash(encounter),"Pinned source clock; EX75 visual row unverified");
                 if(territory==1321)
                 {
                     Check(ns.MatchVisual(1321,0x4ADF,45914,3,45914,false,false,false,4,30,1,0,0,0,true,false),"Exact native visual row");
                     Check(!ns.MatchVisual(1321,0x4ADF,45914,3,45914,false,false,false,4,30,1,0,0,5,true,false),"Reject damage classification borrowed by visual");
                     Check(!ns.MatchVisual(1321,0x4ADF,45951,5,45951,false,false,false,4,50,2,100,6,5,false,true),"Helper effect not visual start");
                 }
-                else Check(!ns.MatchVisual(1362,0x4DC1,49975,7,49975,false,false,false,2,70,1,0,0,0,true,false),"Never claim EX75 next native row from guessed fields");
+                else {
+                    Check(ns.MatchVisual(1362,0x4DC1,49975,7,49975,false,false,false,3,70,1,0,0,0,true,false),"EX75 exact local visual row");
+                    Check(!ns.MatchVisual(1362,0x4DC1,49975,7,49975,false,false,false,2,70,1,0,0,0,true,false),"Reject stale guessed EX75 category");
+                }
             }
             else Check(territory==1325&&!details.Any(d=>d.Kind=="參考同步"),"M11S has no P1 sync, no invented projection");
             foreach(long firstDelay in new[]{500L,25_000L})
@@ -84,19 +87,18 @@ internal static class HighEndNextWindowSmoke
                         "Expired source search range no longer pretends future time");
                 F(true,A(casting:true,aid:next.Aid,length:territory==1321?3000:7000));
                 var observed=model.ProjectNext(draft)!.Value;
-                if(territory==1321)
+                if(territory is 1321 or 1362)
                 {
                     Check(observed.State==Model.NextStatus.ObservedStart&&observed.Actual?.Start==first.Start+secondDelay&&
                         observed.ErrorMs==secondDelay-(next.ReferenceMs-s.ReferenceMs),"Independent early or late actual second readbar and measured estimate error");
                     Check(model.Project(draft,details.Single(d=>d.SourceId==next.SyncId))!.Contains("本場第二讀條"),"Original next source sync now shows actual readbar only");
-                    for(long t=100;t<3000;t+=100)F(true,A(casting:true,aid:next.Aid,progress:t,length:3000));
+                    for(long t=100;t<next.VisualDurationMs;t+=100)F(true,A(casting:true,aid:next.Aid,progress:t,length:next.VisualDurationMs));
                     F(true,A());
                     Check(model.ProjectNext(draft)!.Value.State==Model.NextStatus.RetainedStart,"Second readbar disappearance not effect");
-                    F(true,A(casting:true,aid:next.Aid,length:3000));
+                    F(true,A(casting:true,aid:next.Aid,length:next.VisualDurationMs));
                     Check(model.ProjectNext(draft)!.Value.Actual?.Start==observed.Actual?.Start,"No later duplicate replaces second");
                 }
-                else Check(observed.State==Model.NextStatus.UnverifiedCandidate&&observed.Actual is null&&
-                    model.Project(draft,details.Single(d=>d.SourceId==next.SyncId))==null,"EX75 readbar candidate evidence missing game metadata; no native second");
+
                 foreach(var later in draft.Root["Anchors"]!.AsArray().OfType<JsonObject>().Skip(1).Where(a=>XaiverTimelineDraft.Flag(a,"IsPhaseAnchor")))
                     foreach(var row in XaiverUltimateTimelines.BossTrack(draft,later))
                         Check(model.Project(draft,XaiverHighEndTimelines.Describe(draft,later,entries[row.EntryIndex]!.AsObject())!)==null,"Never cross source phase/branch");
@@ -133,6 +135,6 @@ internal static class HighEndNextWindowSmoke
             }
             Check(draft.ToJson()==original&&draft.Validate().ReferenceOnly&&!draft.Validate().CanArm,"No mutation or live authority");
         }
-        Console.WriteLine("PASS: bounded same-source next-start estimate M9/EX75, independent M9 visual actual/error, EX75 reference-only candidate, M11 no forecast; branch/source/gap/cancel/duplicate/expiry never project effects or later phases.");
+        Console.WriteLine("PASS: bounded same-source next-start estimate M9/EX75, independent M9 and EX75 visual actual/error, M11 no forecast; branch/source/gap/cancel/duplicate/expiry never project effects or later phases.");
     }
 }

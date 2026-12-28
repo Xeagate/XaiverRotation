@@ -29,8 +29,11 @@ public sealed class XaiverHighEndNativeCalibration
         // outside the native damage registry and never project the helper effect.
         public bool MatchVisual(uint territory,uint boss,uint aid,float total,uint row,bool pvp,bool player,bool ground,
             uint category,int cast100ms,int castType,int range,int radius,uint attack,bool self,bool hostile)=>
-            NativeVisualVerified&&Territory==territory&&boss==0x4ADF&&aid==Aid&&row==Aid&&!pvp&&!player&&!ground&&
-            float.IsFinite(total)&&Math.Abs(total-3f)<=.15f&&category==4&&cast100ms==30&&castType==1&&range==0&&radius==0&&attack==0&&self&&!hostile;
+            NativeVisualVerified&&Territory==territory&&aid==Aid&&row==Aid&&!pvp&&!player&&!ground&&
+            float.IsFinite(total)&&Math.Abs(total-VisualDurationMs/1000f)<=.15f&&
+            (territory==1321?boss==0x4ADF&&category==4:territory==1362&&boss==0x4DC1&&category==3)&&
+            cast100ms==VisualDurationMs/100&&castType==1&&range==0&&radius==0&&attack==0&&self&&!hostile;
+        public long VisualDurationMs=>Territory==1362?7000:3000;
         public bool IsBoundary(uint oid,bool targetable,uint cast)=>oid==TransitionOid&&targetable||
             cast==TransitionCast||cast==FallbackCast;
     }
@@ -39,9 +42,8 @@ public sealed class XaiverHighEndNativeCalibration
     private static readonly NextSpec[] NextSpecs =
     [
         new(1321,45914,"sync-p1-1",16304,3000,3000,19168,46853,46854,true,"7c1850512c2a1225e4073e95a4e8d2058fa9f17a3c13be3b9151e8c8041bb140"),
-        // EX75 49975 is source-confirmed as the next primary readbar, but its game
-        // Action row could not be retrieved. Source projection only; never confirm native second.
-        new(1362,49975,"sync-p1-1",22445,3000,3000,19911,49369,50013,false,"cec484937f1d40832ab1335552dfc2f500c285211c1b790a7dfceb4c6ca2aaca"),
+        // EX75 49975 exact local Action row 70/1/0/0/0/3, self visual.
+        new(1362,49975,"sync-p1-1",22445,3000,3000,19911,49369,50013,true,"cec484937f1d40832ab1335552dfc2f500c285211c1b790a7dfceb4c6ca2aaca"),
     ];
     public static NextSpec? ForNext(uint territory)=>NextSpecs.Where(s=>s.Territory==territory).Select(s=>(NextSpec?)s).SingleOrDefault();
     public readonly record struct NextReadbar(ulong Boss,ulong Target,long Start,long End,long FirstSample,long LastSample);
@@ -50,7 +52,7 @@ public sealed class XaiverHighEndNativeCalibration
         public long? ErrorMs=>Actual is { } a?a.Start-EstimatedStart:null;
     }
     public readonly record struct Actor(ulong Instance,uint Oid,bool Eligible,bool InCombat,bool Casting,uint Aid,
-        bool NativeAction,bool ShapeValid,bool Interruptible,ulong Target,long ProgressMs,long DurationMs);
+        bool NativeAction,bool ShapeValid,bool Interruptible,ulong Target,long ProgressMs,long DurationMs,bool IdentityValid=false,bool Targetable=false);
     public readonly record struct Frame(long Tick,uint Territory,uint ContentFinder,ulong LocalActor,bool Safe,bool InCombat,
         IReadOnlyList<Actor> Actors,bool OtherActiveHostile=false,bool PhaseBoundary=false);
     public readonly record struct Readbar(Spec Spec,ulong Boss,ulong Target,long Start,long End,long FirstSample,long LastSample);
@@ -59,6 +61,7 @@ public sealed class XaiverHighEndNativeCalibration
     public Readbar? Evidence {get;private set;}
     public string Note {get;private set;}="";
     private NextWindow? next;
+    public XaiverHighEndPhaseJournal PhaseJournal {get;}=new();
     private bool priorBoundary;
     private ulong self,boss;
     private long prior=-1,pull=-1;
@@ -76,7 +79,7 @@ public sealed class XaiverHighEndNativeCalibration
     }
     public void Reset()
     {
-        Selected=null;Evidence=null;State=Status.Idle;Note="";self=boss=0;prior=pull=-1;priorActors=[];priorCombat=priorCompetitor=priorBoundary=false;next=null;
+        Selected=null;Evidence=null;State=Status.Idle;Note="";self=boss=0;prior=pull=-1;priorActors=[];priorCombat=priorCompetitor=priorBoundary=false;next=null;PhaseJournal.Reset();
     }
     private void Fail(string reason)
     {
@@ -87,15 +90,16 @@ public sealed class XaiverHighEndNativeCalibration
         if(Selected is not { } spec||State is Status.Idle or Status.Invalidated)return;
         if(f.Territory!=spec.Territory||f.ContentFinder!=spec.ContentFinder||!f.Safe||f.LocalActor!=self)
         {Reset();return;}
-        if(f.Tick<0||prior>=0&&f.Tick<prior){Fail("取樣順序異常，不補首輪。");return;}
+        if(!f.InCombat&&PhaseJournal.Started){Reset();return;}
+        if(f.Tick<0||prior>=0&&f.Tick<prior){if(PhaseJournal.Started)PhaseJournal.Stop("取樣順序異常；保留已觀察的歷史讀條。");else Fail("取樣順序異常，不補首輪。");return;}
         if(f.Tick==prior)
         {
             if(priorCombat!=f.InCombat||priorCompetitor!=f.OtherActiveHostile||priorBoundary!=f.PhaseBoundary||!priorActors.SequenceEqual(f.Actors))
-                Fail("同刻取樣衝突，不校準。");
+                {if(PhaseJournal.Started)PhaseJournal.Stop("同刻取樣衝突。");else Fail("同刻取樣衝突，不校準。");}
             return;
         }
         if(prior>=0&&f.Tick-prior>MaxGap&&State!=Status.AwaitPrepull)
-        {Fail("取樣中斷，不補首輪。");return;}
+        {if(PhaseJournal.Started)PhaseJournal.Stop("取樣中斷；保留已觀察的歷史讀條。");else Fail("取樣中斷，不補首輪。");return;}
         prior=f.Tick;priorActors=f.Actors.ToArray();priorCombat=f.InCombat;priorCompetitor=f.OtherActiveHostile;priorBoundary=f.PhaseBoundary;
         // A retained start remains historical only within this same continuously
         // observed combat. No subsequent phase/cast reuses the first ordinal.
@@ -103,6 +107,11 @@ public sealed class XaiverHighEndNativeCalibration
         {
             if(!f.InCombat){Reset();return;}
             ObserveNext(f,spec);
+            if(spec.Territory==1321&&next is {State:NextStatus.RetainedStart,Actual:{ } second})
+            {
+                if(!PhaseJournal.Started)PhaseJournal.Begin(second.Boss,second.End,pull);
+                PhaseJournal.Observe(f);
+            }
             return;
         }
         var candidates=f.Actors.Where(a=>a.Oid==spec.BossOid&&a.Instance!=0).Take(2).ToArray();
@@ -182,7 +191,13 @@ public sealed class XaiverHighEndNativeCalibration
             Evidence is not { } first)return;
         long elapsed=f.Tick-pull;
         var candidates=f.Actors.Where(a=>a.Oid==opening.BossOid&&a.Instance!=0).Take(2).ToArray();
-        if(f.PhaseBoundary||f.OtherActiveHostile||candidates.Length!=1||!candidates[0].Eligible||!candidates[0].InCombat||
+        // M9's documented Hardcore helper may be active concurrently with the
+        // primary visual readbar. Only explicitly sampled known helper instances
+        // are exempt, never an unexplained competitor or same-AID caster.
+        var others=f.Actors.Where(a=>a.Oid!=opening.BossOid&&a.InCombat).ToArray();
+        bool knownM9Helpers=opening.Territory==1321&&others.Length>0&&others.All(a=>a.Oid==0x233C&&(a.IdentityValid||a.Eligible)&&
+            (!a.Casting||a.Aid is 45951 or 45952));
+        if(f.PhaseBoundary||f.OtherActiveHostile&&!knownM9Helpers||candidates.Length!=1||!candidates[0].Eligible||!candidates[0].InCombat||
             candidates[0].Instance!=first.Boss||f.Actors.Count(a=>a.Instance==first.Boss)!=1||
             f.Actors.Any(a=>a.Instance!=first.Boss&&a.Casting&&a.Aid==n.Spec.Aid))
         {InvalidateNext("原王／來源區段證據中斷或有分支／多王，停止下一窗估計。");return;}
@@ -194,7 +209,7 @@ public sealed class XaiverHighEndNativeCalibration
         }
         bool centered=a.Target==0||a.Target==0xE0000000||a.Target==first.Boss;
         bool exact=a.Casting&&a.Aid==n.Spec.Aid&&a.NativeAction&&a.ShapeValid&&!a.Interruptible&&centered&&
-            a.DurationMs is >=2850 and <=3150&&a.ProgressMs>=0&&a.ProgressMs<=a.DurationMs;
+            Math.Abs(a.DurationMs-n.Spec.VisualDurationMs)<=150&&a.ProgressMs>=0&&a.ProgressMs<=a.DurationMs;
         if(n.State==NextStatus.ObservedStart&&n.Actual is { } read)
         {
             bool same=exact&&a.Target==read.Target&&Math.Abs(elapsed-a.ProgressMs-read.Start)<=Resample&&
@@ -257,6 +272,7 @@ public sealed class XaiverHighEndNativeCalibration
 
     public string? Project(XaiverTimelineDraft draft,XaiverHighEndTimelines.Detail detail)
     {
+        if(PhaseJournal.Project(draft,detail) is { } phaseWitness)return phaseWitness;
         if(next is { } candidate&&detail.SourceId==candidate.Spec.SyncId&&ProjectNext(draft) is { } subsequent&&detail.PhaseId=="p1"&&
             detail.SourceClock==Evidence!.Value.Spec.Encounter)
         {
