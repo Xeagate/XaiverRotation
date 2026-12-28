@@ -7,7 +7,8 @@ public enum XaiverAnonymousGate
 {
     Unknown, Wipe, ZoneTransition, Cutscene, DutyCompleted, Death, EmergencyAccepted, EmergencyUnavailable,
     ModeOff, ControlsClosed, OutOfCombatStop, Gaze, TimelineFault, TimelineOwner, Dispatch,
-    AwaitRecovery, AwaitCombat, NoTarget, SelectSkill, ScopedIntermission, AwaitIntermissionTarget, IntermissionScopeLost
+    AwaitRecovery, AwaitCombat, NoTarget, SelectSkill, ScopedIntermission, AwaitIntermissionTarget, IntermissionScopeLost,
+    UcobAddsRetired, UcobAwaitGolden, UcobOrdinaryScopeLost
 }
 
 public readonly record struct XaiverAnonymousCheckpoint(
@@ -39,6 +40,9 @@ public readonly record struct XaiverAnonymousCheckpoint(
             "已確認同場絕巴哈過場；暫停送出並保留原循環模式" => XaiverAnonymousGate.ScopedIntermission,
             "已確認過場後等待有效交戰目標；不開怪、不補放" => XaiverAnonymousGate.AwaitIntermissionTarget,
             "過場後原戰鬥授權失效" => XaiverAnonymousGate.IntermissionScopeLost,
+            "絕巴哈雙子退場已確認；暫停普通循環並保留原模式。" => XaiverAnonymousGate.UcobAddsRetired,
+            "絕巴哈雙子退場後等待黃金巴哈姆特實際讀條及有效選取；不開怪、不補放" => XaiverAnonymousGate.UcobAwaitGolden,
+            "普通循環過場後原戰鬥授權失效" => XaiverAnonymousGate.UcobOrdinaryScopeLost,
             _ => XaiverAnonymousGate.Unknown,
         }, state.Mode, state.Training, state.InCombat, controller ? null : state.ControlsVisible,
         state.TimelineActive, state.TimelineOwnsActions);
@@ -64,6 +68,13 @@ public static class XaiverAnonymousDiagnosticExport
             .OrderByDescending(e => e.Tick).Take(MaximumEntries).Select(e => new
             {
                 ageMs = now - e.Tick,
+                firstObservedAgeMs = e.FirstObservedTick is { } first && first >= 0 && first <= e.Tick && now - first <= MaximumAgeMs
+                    ? (long?)(now - first) : null,
+                observedCount = e.FirstObservedTick is { } countFirst && countFirst >= 0 &&
+                    countFirst <= e.Tick && now - countFirst <= MaximumAgeMs
+                    ? Math.Max(1, e.ObservedCount) : (int?)null,
+                stopTrigger = e.Reason == XaiverDecisionReason.RotationStopped && e.StopTrigger is { } trigger &&
+                    Enum.IsDefined(trigger) ? trigger : (XaiverRotationStopTrigger?)null,
                 stage = e.Stage,
                 reason = e.Reason,
                 actionRow = e.Row == 0 ? (uint?)null : e.Row,
@@ -97,13 +108,14 @@ public static class XaiverAnonymousDiagnosticExport
         return JsonSerializer.Serialize(new
         {
             format = "xaiver-anonymous-diagnostic",
-            schemaVersion = 1,
+            schemaVersion = 2,
             pluginVersion = version?.ToString(),
             exportedAtUtc = capturedAt.ToUniversalTime(),
             jobId = job == 0 ? (uint?)null : job,
             maximumEntries = MaximumEntries,
             maximumAgeMs = MaximumAgeMs,
             sampledAndDeduplicated = true,
+            observationCountsAreContinuousDuration = false,
             acceptanceMeansHit = false,
             entries = rows,
         }, Options);

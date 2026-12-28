@@ -39,6 +39,7 @@ internal static class XaiverDiagnosticsExportTests
             throw new Exception("Do not export player identity.");
         VerifyAnonymousExport();
         VerifyTypedStops();
+        VerifyDistinctObservationEpisodes();
         VerifyTargetRelation();
         Console.WriteLine("PASS: job diagnostic isolation, submission outcomes, timeline JSON and bounded anonymous runtime clipboard snapshot.");
     }
@@ -101,7 +102,10 @@ internal static class XaiverDiagnosticsExportTests
         var gates=new[]{
             ("已確認同場絕巴哈過場；暫停送出並保留原循環模式",XaiverAnonymousGate.ScopedIntermission),
             ("已確認過場後等待有效交戰目標；不開怪、不補放",XaiverAnonymousGate.AwaitIntermissionTarget),
-            ("過場後原戰鬥授權失效",XaiverAnonymousGate.IntermissionScopeLost)};
+            ("過場後原戰鬥授權失效",XaiverAnonymousGate.IntermissionScopeLost),
+            ("絕巴哈雙子退場已確認；暫停普通循環並保留原模式。", XaiverAnonymousGate.UcobAddsRetired),
+            ("絕巴哈雙子退場後等待黃金巴哈姆特實際讀條及有效選取；不開怪、不補放", XaiverAnonymousGate.UcobAwaitGolden),
+            ("普通循環過場後原戰鬥授權失效", XaiverAnonymousGate.UcobOrdinaryScopeLost)};
         foreach(var (gate,expected) in gates)
         {
             var state=new XaiverRuntimeGateState(32,XaiverFloatingMode.Auto,false,true,true,false,false,gate);
@@ -109,6 +113,65 @@ internal static class XaiverDiagnosticsExportTests
                 XaiverAnonymousCheckpoint.From(state with {Gate=gate+" arbitrary"},false).Gate!=XaiverAnonymousGate.Unknown)
                 throw new Exception("Only exact allowlisted intermission checkpoint labels are exported.");
         }
+    }
+
+    private static void VerifyDistinctObservationEpisodes()
+    {
+        const string privateText = "PRIVATE NAME/OBJECT 123456";
+        const string noTarget = "共用選敵後無有效攻擊目標；僅可執行合法無目標技能";
+        const string select = "已確認有效目標，進入職業技能選擇；不代表技能已送出";
+        var ring = new XaiverRotationDiagnostics(12);
+        var state = new XaiverRuntimeGateState(32, XaiverFloatingMode.Auto, false, true, true, false, false, noTarget);
+        XaiverRotationDiagnostic Gate(string value, long tick, bool controller = true) =>
+            new(32, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint, 0, 0, value, tick)
+                { Checkpoint = XaiverAnonymousCheckpoint.From(state with { Gate = value }, controller) };
+        var stop = new XaiverRotationDiagnostic(32, XaiverDecisionStage.RotationGate,
+            XaiverDecisionReason.RotationStopped, 0, 0, privateText, 1300)
+            { StopTrigger = XaiverRotationStopTrigger.ExecutorHalted };
+        ring.Record(Gate(noTarget, 1000));
+        ring.Record(Gate("交給原共通循環入口", 1001, false));
+        ring.Record(Gate(noTarget, 1100));
+        ring.Record(Gate(select, 1200));
+        ring.Record(Gate(noTarget, 1250)); // separate episode after positive selection
+        ring.Record(stop);
+        ring.Record(Gate(noTarget, 1350)); // separate after stop even if future mode restored
+        ring.Record(stop with { Tick = 1400 });
+        ring.Record(Gate(noTarget, 1500));
+        ring.Record(Gate(noTarget, 8000)); // stale sampling gap separates episodes
+        var recent = ring.Snapshot(32);
+        var targetEpisodes = recent.Where(e => e.Checkpoint?.Gate == XaiverAnonymousGate.NoTarget).ToArray();
+        if (targetEpisodes.Length != 5 || targetEpisodes.Last().FirstObservedTick != 1000 ||
+            targetEpisodes.Last().Tick != 1100 || targetEpisodes.Last().ObservedCount != 2 ||
+            targetEpisodes.Take(4).Any(e => e.ObservedCount != 1 || e.FirstObservedTick != e.Tick) ||
+            recent.Count(e => e.Reason == XaiverDecisionReason.RotationStopped) != 2)
+            throw new Exception("Checkpoint episodes must not merge across distinct state, stop, stale gap, or independent stream.");
+        using var json = JsonDocument.Parse(XaiverAnonymousDiagnosticExport.Serialize(32, recent, new Version(0,1,428,0), 8000, DateTimeOffset.UnixEpoch));
+        var entries = json.RootElement.GetProperty("entries");
+        if (json.RootElement.GetProperty("schemaVersion").GetInt32() != 2 ||
+            json.RootElement.GetProperty("observationCountsAreContinuousDuration").GetBoolean() ||
+            entries[0].GetProperty("observedCount").GetInt32() != 1 ||
+            entries[0].GetProperty("firstObservedAgeMs").GetInt32() != 0 ||
+            !entries.EnumerateArray().Any(e => e.GetProperty("stopTrigger").GetString() == "executorHalted") ||
+            json.RootElement.GetRawText().Contains(privateText) ||
+            XaiverRotationStopClassifier.FromReason("退戰等待時間已到，自動循環已關閉。") != XaiverRotationStopTrigger.OutOfCombatStop ||
+            XaiverRotationStopClassifier.FromReason(privateText) != XaiverRotationStopTrigger.Unknown)
+            throw new Exception("Anonymous export must preserve typed stop only and valid bounded sampled counts.");
+        // Even a malicious/malformed or cutoff-crossing first observation must
+        // not expose age or claim all observations occurred inside export window.
+        using var stale = JsonDocument.Parse(XaiverAnonymousDiagnosticExport.Serialize(32,
+            new[] { stop with { FirstObservedTick = 1, Tick = 200_000, ObservedCount = 9 } }, null, 200_000, DateTimeOffset.UnixEpoch));
+        if (stale.RootElement.GetProperty("entries")[0].GetProperty("firstObservedAgeMs").ValueKind != JsonValueKind.Null ||
+            stale.RootElement.GetProperty("entries")[0].GetProperty("observedCount").ValueKind != JsonValueKind.Null)
+            throw new Exception("A cutoff-crossing or invalid first sample is not part of the disclosed window.");
+        var jobSwitch = new XaiverRotationDiagnostics(12);
+        jobSwitch.Record(Gate(noTarget,1000));
+        jobSwitch.Record(Gate(noTarget,1100) with {Job = 19});
+        jobSwitch.Record(Gate(noTarget,1200));
+        if(jobSwitch.Snapshot(32).Count != 2 || jobSwitch.Snapshot(32).Any(e=>e.ObservedCount!=1))
+            throw new Exception("Job switch must break same-stream sampling episode.");
+        var cap = new XaiverRotationDiagnostics(2);
+        for (int i=0; i<100; i++) cap.Record(Gate(i%2==0?select:noTarget, 1000+i));
+        if (cap.Snapshot(32).Count != 2) throw new Exception("Distinct episodes must still obey bounded ring capacity.");
     }
 
     private static void VerifyAnonymousExport()

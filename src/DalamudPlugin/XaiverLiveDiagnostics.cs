@@ -72,8 +72,8 @@ internal static class XaiverLiveDiagnostics
 
 
     internal static void Record(uint job, XaiverDecisionStage stage, XaiverDecisionReason reason,
-        string detail = "", uint row = 0, uint nativeStatus = 0) =>
-        Recent.Record(new(job, stage, reason, row, nativeStatus, detail, Environment.TickCount64));
+        string detail = "", uint row = 0, uint nativeStatus = 0, XaiverRotationStopTrigger? stopTrigger = null) =>
+        Recent.Record(new(job, stage, reason, row, nativeStatus, detail, Environment.TickCount64) { StopTrigger = stopTrigger });
 
     internal static void Candidate(XaiverDecisionReason reason, uint row, uint nativeStatus = 0, string detail = "")
     {

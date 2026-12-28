@@ -136,7 +136,7 @@ internal sealed class CombatAutoRotation
             XaiverLiveDiagnostics.Record(attemptedJob, XaiverDecisionStage.Activation,
                 reason == "此職業未設定 PvE 預設。" ? XaiverDecisionReason.JobDisabled : XaiverDecisionReason.HostUnavailable,
                 failure);
-            Stop(failure);
+            Stop(failure, diagnosticTrigger: XaiverRotationStopTrigger.ArmContextUnavailable);
             return;
         }
 
@@ -446,7 +446,8 @@ internal sealed class CombatAutoRotation
     }
 
     public void Stop(string reason = "關閉", bool preserveConfirmedWipeCandidate = false,
-        bool preserveTimelinePlayback = false, bool preserveDrkContinuousSession = false)
+        bool preserveTimelinePlayback = false, bool preserveDrkContinuousSession = false,
+        XaiverRotationStopTrigger? diagnosticTrigger = null)
     {
         // Only a native confirmed wipe/death/intermission host call may retain
         // a paused, explicit DRK duty lease. Every actual user Stop revokes it.
@@ -455,7 +456,8 @@ internal sealed class CombatAutoRotation
         ucobObservedRotation.Reset();
         if (IsEnabled && armed.Job != 0)
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate,
-                XaiverDecisionReason.RotationStopped, reason);
+                XaiverDecisionReason.RotationStopped, reason,
+                stopTrigger: diagnosticTrigger ?? XaiverRotationStopClassifier.FromReason(reason));
         if (!preserveTimelinePlayback && Plugin.TimelinePlayback.Plan?.ExecutesOpener == true && Plugin.TimelinePlayback.IsArmed)
             Plugin.TimelinePlayback.Stop(reason);
         if (preserveConfirmedWipeCandidate) Plugin.TimelineExecutor.SuspendWipeAuthorization(AutomaticTargeting, AreaMode);
@@ -711,7 +713,8 @@ internal sealed class CombatAutoRotation
         if (blocked is not null || actor == null ||
             (actor.ClassJob.RowId, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed)
         {
-            Stop(blocked ?? "角色、職業或區域已變更，循環已關閉。");
+            Stop(blocked ?? "角色、職業或區域已變更，循環已關閉。",
+                diagnosticTrigger: blocked is null ? XaiverRotationStopTrigger.ContextChanged : XaiverRotationStopTrigger.ArmContextUnavailable);
             return;
         }
 
@@ -967,7 +970,7 @@ internal sealed class CombatAutoRotation
             var next = new XaiverAutoRun(armed.Job, armed.Actor, first?.GameObjectId ?? 0, armed.Territory);
             if (!ActivateSession(next, first))
             {
-                Stop(status);
+                Stop(status, diagnosticTrigger: XaiverRotationStopTrigger.ActivationFailed);
                 return;
             }
         }
@@ -1014,7 +1017,7 @@ internal sealed class CombatAutoRotation
             if (executor.Halted)
             {
                 XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.NoCandidate, executor.Status);
-                Stop(executor.Status);
+                Stop(executor.Status, diagnosticTrigger: XaiverRotationStopTrigger.ExecutorHalted);
             }
         }
     }

@@ -109,13 +109,19 @@ class TankOverlayControlsTests(unittest.TestCase):
         section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1]
         self.assertLess(section.index("AddTankDefenseControls();"), section.index("AddTankThirdRow();"))
         self.assertLess(section.index("AddTankThirdRow();"), section.index("if (row == Paladin)"))
+        ranged = section.split("void AddTankRangedControl()", 1)[1].split("void AddTankThirdRow()", 1)[0]
+        common = section.split("void AddTankDefenseControls()", 1)[1].split("void Describe", 1)[0]
         third = section.split("void AddTankThirdRow()", 1)[1].split("void AddObservedMedicine()", 1)[0]
-        self.assertLess(third.index("switch (row)"), third.index('Add("自動雪仇", DrawAutoReprisal)'))
-        self.assertLess(third.index('Add("自動雪仇", DrawAutoReprisal)'), third.index("AddObservedMedicine();"))
+        self.assertLess(common.index('Add("自動坦姿"'), common.index("AddTankRangedControl();"))
+        self.assertLess(common.index("AddTankRangedControl();"), common.index('Add("自動坦克減傷"'))
+        self.assertIn("if (floatingOverlay && XaiverTankDefensePolicy.Supported(row)) AddTankRangedControl();", common)
+        self.assertLess(third.index('Add("自動雪仇", DrawAutoReprisal)'), third.index('Add("自動團減", DrawTankRaidwide)'))
+        self.assertLess(third.index('Add("自動團減", DrawTankRaidwide)'), third.index("AddObservedMedicine();"))
         for label, skill in [("遠離飛斧", 46), ("遠離傷殘", 3624), ("遠離閃雷彈", 16143)]:
-            self.assertRegex(third, fr'AddSkills\("{label}", "[^"]+", {skill}\)')
-        self.assertIn('Add("遠離聖靈", DrawPaladinRangedSwitch);', third)
-        self.assertLess(third.index("switch (row)"), third.index("AddObservedMedicine();"))
+            self.assertRegex(ranged, fr'AddSkills\("{label}", "[^"]+", {skill}\)')
+        self.assertIn('Add("遠離聖靈", DrawPaladinRangedSwitch);', ranged)
+        self.assertEqual(ranged.count("AddTankRangedControl"), 0)
+        self.assertIn('if (!floatingOverlay && XaiverTankDefensePolicy.Supported(row))\n                Add("自動團減", DrawTankRaidwide);', common)
         self.assertIn("configuration.SetAutoReprisalFor(row, !enabled);", OVERLAY)
         switch = section.split("private void DrawPaladinRangedSwitch()", 1)[1].split("private void DrawAutoReprisal()", 1)[0]
         self.assertIn("Overridden(XaiverPaladinRangedOptions.ShieldLob) || Overridden(XaiverPaladinRangedOptions.HolySpirit)", switch)
@@ -123,6 +129,34 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn("ApplyFloatingRangedClick(false)", switch)
         self.assertIn("configuration.PaladinRangedSelection = next.Selected", switch)
         self.assertIn("clickable && rightClick != null && ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right)", OVERLAY)
+
+    def test_all_four_tanks_visual_grid_exact_order_and_no_overflow_shift(self):
+        section = OVERLAY.split("private void BuildButtons(bool describeOnly = false)", 1)[1]
+        self.assertIn("internal const int Columns = 3;", OVERLAY)
+        self.assertIn("buttons[i].Render();", OVERLAY)
+        self.assertIn("if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)", section)
+        self.assertIn('if (XaiverTankDefensePolicy.Supported(row)) { AddTankThirdRow(); AddEmergencyInvulnerabilityControl(); }', section)
+        self.assertIn('if (!describeOnly && XaiverMedicineEffects.For(row) is not null) AddObservedMedicine();', section)
+        self.assertIn('void AddEmergencyInvulnerabilityControl() => Add("自動無敵", DrawEmergencyInvulnerability);', section)
+        self.assertIn("SupportsSixtySecondAlignment(uint job) => job is 19 or 21 or 32 or 37;",
+                      (ROOT/"src/RotationEngine/PvE/XaiverTankBurstPreparation.cs").read_text())
+        medicine = (ROOT/"src/RotationEngine/PvE/XaiverObservedMedicineWindow.cs").read_text()
+        ranged = section.split("void AddTankRangedControl()", 1)[1].split("void AddTankThirdRow()", 1)[0]
+        for job, row, expected, first in (("Paladin",19,"遠離聖靈","戰逃反應"), ("Warrior",21,"遠離飛斧","動亂"),
+                                          ("DarkKnight",32,"遠離傷殘","預留3000MP"), ("Gunbreaker",37,"遠離閃雷彈","停手")):
+            branch = ranged.split(f"case {job}:",1)[1].split("break;",1)[0]
+            labels = re.findall(r'Add(?:Skills)?\("([^"]+)"', branch)
+            self.assertEqual(labels, [expected], job)
+            self.assertRegex(medicine, rf'\b{row}\b')
+            specific = job_controls(job)
+            self.assertIn(first, specific)
+            # Existing first specific control remains in row4/column3.
+            grid = [["120爆發","打斷","單體／群體"], ["60爆發","自動坦姿",labels[0]],
+                    ["自動坦克減傷","自動雪仇","自動團減"], ["爆發藥","自動無敵",first]]
+            self.assertEqual(grid[1][2],expected)
+            self.assertEqual(grid[2],["自動坦克減傷","自動雪仇","自動團減"])
+            self.assertEqual(len(set(sum(grid,[]))),12)
+            print(job, " / ".join(" | ".join(r) for r in grid))
 
     def test_paladin_range_options_gate_only_fallback(self):
         helper = TANK.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]

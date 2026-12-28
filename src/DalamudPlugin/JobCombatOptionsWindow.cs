@@ -300,8 +300,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Add("60爆發", DrawTankAlignment60);
             timelineOptions.Add(new("tank-align-60", "60爆發", ReadSaved: cfg => cfg.TankAlign60For(row)));
         }
-        // The first nine buttons in every tank's three-column floating window
-        // follow the same layout; job-specific choices begin on the fourth row.
+        // Three-column tank overlay: row 2 = 60 / stance / ranged;
+        // row 3 = personal mitigation / Reprisal / party mitigation.
+        // Medicine and invulnerability remain first on row 4.
         if (floatingOverlay)
         {
             AddTankDefenseControls();
@@ -594,7 +595,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
         void Add(string label, Action action) => buttons.Add((label, action));
 
-        void AddTankThirdRow()
+        void AddTankRangedControl()
         {
             switch (row)
             {
@@ -613,9 +614,13 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                     AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
                     break;
             }
+        }
+
+        void AddTankThirdRow()
+        {
             Add("自動雪仇", DrawAutoReprisal);
-            if (!describeOnly && XaiverMedicineEffects.For(row) is not null) AddObservedMedicine();
             Add("自動團減", DrawTankRaidwide);
+            if (!describeOnly && XaiverMedicineEffects.For(row) is not null) AddObservedMedicine();
         }
 
         void AddObservedMedicine() =>
@@ -635,6 +640,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         void AddTankDefenseControls()
         {
             if (XaiverTankStancePolicy.For(row) is not null) Add("自動坦姿", DrawTankStance);
+            if (floatingOverlay && XaiverTankDefensePolicy.Supported(row)) AddTankRangedControl();
             if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
             if (!floatingOverlay && XaiverTankDefensePolicy.Supported(row))
                 Add("自動團減", DrawTankRaidwide);
