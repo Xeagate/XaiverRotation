@@ -262,6 +262,11 @@ internal sealed class TankAutoRotation : IRotation
                  XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null,
                      continuationPending: continuationPending, gigaflare: pending) != defense))
                 return;
+            if (gigaflare is null && defense.Event is {BossModOnly:false} ordinaryEvent &&
+                (XaiverNativeDamageEventSpec.IsExactRange100Raidwide(ordinaryEvent.Action) ||
+                 target is null && XaiverNativeDamageEventSpec.IsNewOrdinaryAid(ordinaryEvent.Action)) &&
+                XaiverTankDefenseWeave.Find(m,actor,now,defenseReceipt,targetless:target is null,continuationPending:continuationPending)!=defense)
+                return;
             if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true,
                 onAccepted: gigaflare is { } acceptedLease
                     ? () => XaiverTankDefenseWeave.CompleteTypedAcceptance(acceptedLease,now,defenseReceipt,defense.Event)

@@ -6,7 +6,7 @@ public sealed class XaiverMitigationJournal
     public enum Decision { Observed, Selected, Skipped, Rejected, Accepted, Deferred }
     public enum TargetEvidence { Unknown, LocalPlayer, Caster, Other, Changed }
     public enum Diagnostic { None, MissingAction, Unclassified, Ambiguous, OtherTarget, NotEnabled, Unsupported, Shape, Interruptible,
-        Timeline, NoWeave, ManualChannel, ClientBusy, PartyUnknown, Resource, CooldownOrNativeStatus, SkillRule, Timing, Coverage, ChangedAfterSelection }
+        Timeline, NoWeave, ManualChannel, ClientBusy, PartyUnknown, Resource, CooldownOrNativeStatus, SkillRule, Timing, Coverage, ChangedAfterSelection, NativeSource, NativeShape }
     public readonly record struct Evidence(uint BossBaseId=0,uint BossNameId=0,string? BossName=null,
         ulong Target=0,TargetEvidence TargetKind=TargetEvidence.Unknown,string? ActionName=null,string? SkillName=null)
     {
@@ -79,6 +79,7 @@ public sealed class XaiverMitigationJournal
         Diagnostic.NoWeave=>"目前無合法插技",Diagnostic.ManualChannel=>"手動引導保留",Diagnostic.ClientBusy=>"角色／原生提交忙碌",
         Diagnostic.PartyUnknown=>"隊伍資料不全",Diagnostic.Resource=>"資源不足",Diagnostic.CooldownOrNativeStatus=>"技能冷卻或原生狀態未就緒",
         Diagnostic.SkillRule=>"技能解鎖／開關／原生變招不符",Diagnostic.Timing=>"尚未進入合法提前窗口",
+        Diagnostic.NativeSource=>"無目標來源規格未確認",Diagnostic.NativeShape=>"原生讀條資料格式不符",
         Diagnostic.Coverage=>"覆蓋／距離／目標門檻不符",Diagnostic.ChangedAfterSelection=>"最終重新核對未通過",
         _=>""
     };

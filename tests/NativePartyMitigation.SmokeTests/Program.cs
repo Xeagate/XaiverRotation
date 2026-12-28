@@ -617,3 +617,103 @@ foreach (var healer in new uint[]{24,28,33,40})
     boss.CastTargetObjectId=2;boss.IsCasting=false;Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma completed cast");
 }
 Console.WriteLine("PASS: four healers, Stigma verified native safety cues, provider overlap and rejection gates.");
+
+// The source-spec diagnostic uses the existing bounded journal and never
+// grants an action. An accepted result remains terminal despite a later probe.
+{
+    var (actor,boss)=Start(32,observe:false);
+    Plugin.ClientState.TerritoryType=986;
+    Plugin.SavedJobOptionConfiguration!.AutoTankDefenseJobs.Add(32);
+    boss.BaseId=0x3416;boss.CastActionId=25525;boss.CastTargetObjectId=actor.GameObjectId;
+    boss.TotalCastTime=5;boss.CurrentCastTime=2;
+    const long tick=987000;
+    XaiverMitigationObservation.Reset();
+    var scope=new XaiverMitigationJournal.Scope(986,32,actor.GameObjectId);
+    XaiverMitigationObservation.Journal.Begin(scope);
+    XaiverMitigationObservation.TargetlessSpecRejected(actor,boss,tick,XaiverMitigationJournal.Diagnostic.NativeShape);
+    var row=XaiverMitigationObservation.Journal.Snapshot().Single();
+    Check(row.State==XaiverMitigationJournal.Decision.Deferred&&row.Reason==XaiverMitigationJournal.Diagnostic.NativeShape,"native source rejection diagnostic");
+    XaiverMitigationObservation.TargetlessSpecRejected(actor,boss,tick+100,XaiverMitigationJournal.Diagnostic.Coverage);
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single().Reason==XaiverMitigationJournal.Diagnostic.NativeShape,"bounded probe throttle");
+    XaiverMitigationObservation.Journal.Record(scope,"本人死刑",boss.GameObjectId,25525,tick+3000,tick+110,
+        XaiverMitigationJournal.Decision.Accepted,"native accepted");
+    XaiverMitigationObservation.TargetlessSpecRejected(actor,boss,tick+300,XaiverMitigationJournal.Diagnostic.PartyUnknown);
+    Check(XaiverMitigationObservation.Journal.Snapshot().Single().State==XaiverMitigationJournal.Decision.Accepted,"accepted ledger terminal");
+    boss.CastActionId=55555;XaiverMitigationObservation.TargetlessSpecRejected(actor,boss,tick+600,XaiverMitigationJournal.Diagnostic.NativeSource);
+    Check(XaiverMitigationObservation.Journal.Snapshot().Length==1&&ActionManager.Sends.Count==0,"unknown source does not invent diagnostics or send");
+}
+Console.WriteLine("PASS: bounded native spec rejection journal, no sender and accepted terminal.");
+
+// Source-pinned exact registry additions, no runtime lookup of transient UI lists.
+foreach(var (zone,cfc,oid,aid,raid,range,radius,damage,category) in new (uint,uint,uint,uint,bool,int,int,uint,uint)[]{
+    (970,789,0x33E8,25141,false,6,0,1,3),(970,789,0x33E8,25144,true,100,40,5,3),
+    (974,787,0x3323,25182,false,3,0,3,3),(974,787,0x3323,25181,true,100,50,3,3),
+    (978,786,0x346E,25700,false,100,0,5,2),(978,786,0x346E,25701,true,0,40,5,2),
+    (973,792,0x34C7,25950,true,0,40,5,3)})
+foreach(var job in new uint[]{24,28,33,40})
+{
+    var (p,b)=Start(job,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=null;
+    p.Level=zone==970?86u:zone==974?88u:90u;Plugin.ClientState.TerritoryType=zone;Plugin.DutyState.ContentFinderCondition=new(cfc);
+    Plugin.PartyList.RemoveRange(4,4);((Player)Plugin.PartyList[2]!.GameObject!).ClassJob=new(20);
+    ((Player)Plugin.PartyList[3]!.GameObject!).ClassJob=new(25);
+    b.BaseId=oid;b.CastActionId=aid;b.CastTargetObjectId=raid?Boss:2;b.TotalCastTime=5;b.CurrentCastTime=2;b.HitboxRadius=2;
+    var row=new GameAction{RowId=aid,CastType=raid?2:1,Range=range,EffectRange=radius,Cast100ms=50,
+        CanTargetSelf=raid,CanTargetHostile=!raid,AttackType=new(damage),ActionCategory=new(category)};
+    Plugin.DataManager.ActionSheet.Rows[aid]=row;
+    var hint=XaiverNativeHealerDamageHint.Observe(p);
+    Check((raid?hint.Raidwide:hint.Tankbuster)==3,"new seven through four actual healer hint adapters");
+    Check(XaiverNativeHealerDamageHint.DamageSoon(2,2,p)&&ActionManager.Sends.Count==0,"BMR overlap is read-only");
+    Plugin.DutyState.ContentFinderCondition=new(1);Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"wrong CFC");Plugin.DutyState.ContentFinderCondition=new(cfc);
+    var wrong=row;wrong.AttackType=new(damage==5?3u:5u);Plugin.DataManager.ActionSheet.Rows[aid]=wrong;
+    Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"wrong damage metadata");Plugin.DataManager.ActionSheet.Rows[aid]=row;
+    b.CastTargetObjectId=3;Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"wrong target");
+    b.CastTargetObjectId=raid?Boss:2;
+    var dup=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];
+    Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"duplicate party");Plugin.PartyList[3]=dup;
+    if(raid)
+    {
+        var ally=(Player)dup!.GameObject!;var pos=ally.Position;ally.Position=new Vector3(radius+.01f,0,0);
+        Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"actual raid circle incomplete");ally.Position=pos;
+    }
+    else
+    {
+        var tank=(Player)Plugin.PartyList[1]!.GameObject!;var pos=tank.Position;tank.Position=new Vector3(range+2.01f,0,0);
+        Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"buster actual recipient out of range");tank.Position=pos;
+    }
+    // Delayable Pity has no new registry path.
+    Check(XaiverNativeDamageEventSpec.Find(973,25949)==null,"Pity remains excluded");
+}
+foreach(var (zone,cfc,oid,aid,radius,damage) in new (uint,uint,uint,uint,int,uint)[]{(970,789,0x33E8,25144,40,5),(974,787,0x3323,25181,50,3)})
+{
+    (Player,Enemy,GameAction) Setup()
+    {
+        var (p,b)=Start(20,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=null;p.Level=zone==970?86u:88u;
+        Plugin.ClientState.TerritoryType=zone;Plugin.DutyState.ContentFinderCondition=new(cfc);Plugin.PartyList.RemoveRange(4,4);
+        ((Player)Plugin.PartyList[1]!.GameObject!).ClassJob=new(19);
+        ((Player)Plugin.PartyList[2]!.GameObject!).ClassJob=new(24);
+        ((Player)Plugin.PartyList[3]!.GameObject!).ClassJob=new(25);
+        b.BaseId=oid;b.CastActionId=aid;b.CastTargetObjectId=Boss;b.TotalCastTime=5;b.CurrentCastTime=2;
+        var row=new GameAction{RowId=aid,Cast100ms=50,CastType=2,Range=100,EffectRange=radius,
+            CanTargetSelf=true,AttackType=new(damage),ActionCategory=new(3)};
+        Plugin.DataManager.ActionSheet.Rows[aid]=row;
+        return(p,b,row);
+    }
+    var (p,b,row)=Setup();
+    Check(!Send(p,500000,weave:false),"range100 obeys weave");
+    Plugin.TimelineExecutor.Active=true;Check(!Send(p,500000),"range100 obeys timeline");Plugin.TimelineExecutor.Active=false;
+    Plugin.SavedJobOptionConfiguration.AutoNonTankPartyMitigationJobs.Clear();Check(!Send(p,500000),"range100 obeys toggle");
+    Plugin.SavedJobOptionConfiguration.AutoNonTankPartyMitigationJobs.Add(20);
+    var wrong=row;wrong.Range=0;Plugin.DataManager.ActionSheet.Rows[aid]=wrong;Check(!Send(p,500000),"new range100 cannot pass via metadata mutation");
+    Plugin.DataManager.ActionSheet.Rows[aid]=row;b.CastActionType=0;Check(!Send(p,500000),"range100 nonAction");b.CastActionType=1;
+    Plugin.ClientState.TerritoryType=999;Check(!Send(p,500000),"range100 wrong scope");Plugin.ClientState.TerritoryType=zone;
+    b.BaseId=1;Check(!Send(p,500000),"range100 wrong boss");b.BaseId=oid;
+    var ally=(Player)Plugin.PartyList[3]!.GameObject!;var pos=ally.Position;ally.Position=new(radius+.01f,0,0);Check(!Send(p,500000),"range100 party coverage");ally.Position=pos;
+    Check(Send(p,500000),"range100 accepted through actual non-tank selector");
+    Check(!Send(p,501100)&&ActionManager.Sends.Count==1,"range100 native receipt");
+    (p,b,row)=Setup();Plugin.BmrEta=3;
+    Check(Send(p,510000)&&!Send(p,511100)&&ActionManager.Sends.Count==1,"range100 same BMR native receipt");
+    (p,b,row)=Setup();
+    ActionManager.StatusHookRow=7549;ActionManager.OnStatus=()=>b.BaseId=1;
+    Check(!Send(p,520000)&&ActionManager.Sends.Count==0,"range100 final native identity recheck after status");
+}
+Console.WriteLine("PASS seven exact native four-healer safety rows; two Range100 native non-tank sends, negative and final recheck fixtures.");

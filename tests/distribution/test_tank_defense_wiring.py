@@ -49,15 +49,20 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("if (mitigationOnly) return;", tank)
         self.assertIn("if (target is null) return;", tank)
         self.assertIn("targetless: target is null", tank)
-        self.assertIn("if (targetless && !VerifiedTargetlessStigmaCast(manager, actor, enemy, cast, party, now)) continue;", weave)
+        self.assertIn("if (targetless && !VerifiedTargetlessCast(manager, actor, enemy, cast, party, now,out var failure))", weave)
         self.assertIn("raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal", weave)
         self.assertIn("if (!targetless && enemy.TargetObjectId", weave)
-        spec=weave.split("private static unsafe bool VerifiedTargetlessStigmaCast",1)[1].split("// Reserve only",1)[0]
-        for guard in ("TerritoryType != 986", "enemy.BaseId != 0x3416", "data.RowId == 25525",
-                      "data.RowId != 25524", "CastActionType", "data.Cast100ms != 50",
-                      "WithinHitbox(actor,enemy,6)", "enemy.CastTargetObjectId == actor.GameObjectId",
-                      "Plugin.PartyList.Length != 4", "Within(ally,enemy,40)", "manager->ActionQueued"):
+        spec=weave.split("private static unsafe bool VerifiedTargetlessCast",1)[1].split("// Reserve only",1)[0]
+        for guard in ("XaiverNativeDamageEventSpec.Find(territory,enemy.CastActionId)", "enemy.BaseId!=spec.BossOid",
+                      "UniqueLivingBoss(spec.BossOid)", "CastActionType", "MatchShape(spec,territory,enemy,data)",
+                      "WithinHitbox(actor,enemy,spec.Range)", "spec.MatchesRecipient(enemy.CastTargetObjectId,enemy.GameObjectId,actor.GameObjectId)",
+                      "Plugin.PartyList.Length!=spec.PartySize", "Within(ally,enemy,spec.Radius)", "manager->ActionQueued"):
             self.assertIn(guard, spec)
+        data=(ROOT.parents[0]/"RotationEngine/PvE/XaiverNativeDamageEventSpec.cs").read_text()
+        self.assertIn("StigmaTerritory=986",data)
+        self.assertIn("StigmaArchLambda=0x3416",data)
+        self.assertIn("25525,XaiverNativeDamageKind.Tankbuster,50,1,6,0,3,4,false,true,4",data)
+        self.assertIn("25524,XaiverNativeDamageKind.Raidwide,50,2,0,40,5,4,true,false,4",data)
         self.assertIn("Plugin.WaitingForActionConfirmation(m, now)", tank)
         self.assertIn("m->AnimationLock > 0", tank)
         self.assertIn("Plugin.IsTraining || Plugin.IsTeachingProbe", tank)
@@ -74,12 +79,16 @@ class TankDefenseWiring(unittest.TestCase):
     def test_native_defense_never_guesses_buster_target(self):
         source = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
         for required in ("enemy.CastTargetObjectId", "XaiverTankDefensePolicy.SelfTankbuster",
-                         "XaiverTankDefensePolicy.RaidwideCast", "enemy.TargetObjectId == actor.GameObjectId",
+                         "XaiverNativeDamageEvidence.RaidwideCandidate", "enemy.TargetObjectId == actor.GameObjectId",
                          "Plugin.DutyState.ContentFinderCondition", "XaiverPveTarget.IsAttackable",
                          "Protected(ActiveStatuses", "GroupProtected(ActiveStatuses",
                          "GetAdjustedActionId(action.Parent)", "GetActionStatus(ActionType.Action, action.Row, target)",
                          "IsUnlockLinkUnlockedOrQuestCompleted", "Resources(action", "TankDefenseRaidwideIn"):
             self.assertIn(required, source)
+        evidence=(ROOT/"PvE/XaiverNativeDamageEvidence.cs").read_text()
+        self.assertIn("XaiverTankDefensePolicy.RaidwideCast",evidence)
+        self.assertIn("IsExactRange100Raidwide",evidence)
+        self.assertIn("ExactOrdinaryEvent(spec,actor,enemy,row)",evidence)
         self.assertNotIn("UseAction(", source)
         self.assertNotIn("TankbusterSoon", source)
 
@@ -110,10 +119,10 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("reprisalEnabled", reprisal)
         self.assertIn("raidEvent is not null, Within(actor, raidCaster, 5)", reprisal)
         self.assertIn("Contains(1193u)", reprisal)
-        self.assertIn('Ready(new(7535,7535,22,"Reprisal"), targetless && raidEvent is not null)', reprisal)
+        self.assertIn('Ready(new(7535,7535,22,"Reprisal"), raidEvent is { } nativeRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(nativeRaid.Action)))', reprisal)
         self.assertIn("return new(reprisal,raidEvent)", reprisal)
         self.assertIn("if (groupEnabled && (job != 21",source)
-        self.assertLess(source.index("return new(reprisal,raidEvent)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide, targetless && raidEvent is not null)"))
+        self.assertLess(source.index("return new(reprisal,raidEvent)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide, raidEvent is { } groupRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(groupRaid.Action)))"))
 
 
     def test_tank_group_mitigation_is_independent_and_old_opt_in_migrates_once(self):

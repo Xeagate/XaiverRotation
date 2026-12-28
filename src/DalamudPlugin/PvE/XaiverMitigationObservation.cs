@@ -14,10 +14,10 @@ namespace Xaiver.Dalamud;
 internal static class XaiverMitigationObservation
 {
     internal static readonly XaiverMitigationJournal Journal=new();
-    private static long nextScan,nextGate;
+    private static long nextScan,nextGate,nextSpecGate;
     private static bool fighting;
     private static JournalType.Scope Scope(IPlayerCharacter p) => new(Plugin.ClientState.TerritoryType,p.ClassJob.RowId,p.GameObjectId);
-    internal static void Reset(){Journal.Reset();nextScan=nextGate=0;fighting=false;}
+    internal static void Reset(){Journal.Reset();nextScan=nextGate=nextSpecGate=0;fighting=false;}
     private static bool NativeCast(IBattleNpc enemy, out float remaining)
     {
         remaining=enemy.TotalCastTime-enemy.CurrentCastTime;
@@ -63,9 +63,9 @@ internal static class XaiverMitigationObservation
         {Reset();return;}
         var scope=Scope(actor);Journal.Begin(scope);
         if(reset || !Plugin.Condition[ConditionFlag.InCombat])
-        {fighting=false;nextScan=nextGate=0;return;}
+        {fighting=false;nextScan=nextGate=nextSpecGate=0;return;}
         if(actor.CurrentHp==0 || Plugin.Condition[ConditionFlag.Unconscious])return;
-        if(!fighting){Journal.Reset();Journal.Begin(scope);fighting=true;nextGate=0;}
+        if(!fighting){Journal.Reset();Journal.Begin(scope);fighting=true;nextGate=nextSpecGate=0;}
         if(now<nextScan)return;
         nextScan=now+250;
         var sheet=Plugin.DataManager.GetExcelSheet<GameAction>();
@@ -82,7 +82,6 @@ internal static class XaiverMitigationObservation
             }
             if(cast.IsPlayerAction||cast.IsPvP)continue;
             var self=enemy.CastTargetObjectId==actor.GameObjectId;
-            var centered=enemy.CastTargetObjectId==0 || enemy.CastTargetObjectId==0xE000_0000 || enemy.CastTargetObjectId==enemy.GameObjectId;
             string kind,detail;var reason=JournalType.Diagnostic.None;
             if(XaiverDefensiveActionIds.IsAmbiguous(aid))
             {kind="不確定";detail="來源分類互相衝突；不當成減傷觸發。";reason=JournalType.Diagnostic.Ambiguous;}
@@ -96,8 +95,7 @@ internal static class XaiverMitigationObservation
             }
             else if(XaiverDefensiveActionIds.IsRaidwideCandidate(aid))
             {
-                var known=XaiverTankDefensePolicy.RaidwideCast(aid,centered,cast.IsPlayerAction,
-                    cast.IsPvP,cast.TargetArea,cast.Range,cast.EffectRange);
+                var known=XaiverNativeDamageEvidence.RaidwideCandidate(actor,enemy,cast);
                 kind=known?"團傷候選":"範圍傷害";
                 var cfg=Plugin.SavedJobOptionConfiguration;
                 var enabled=XaiverTankDefensePolicy.Supported(scope.Job)
@@ -137,6 +135,31 @@ internal static class XaiverMitigationObservation
             }
         }
         catch { /* diagnostic must not change the adapter */ }
+    }
+    // Diagnostic only: only an existing registered cast can explain a
+    // targetless native rejection. No extra BMR read and no generic AID
+    // promotion. Journal merges a current cast, preserves accepted/evaluated
+    // terminal rows, and limits all displayed observations to 64 entries.
+    internal static void TargetlessSpecRejected(IPlayerCharacter actor,IBattleNpc enemy,long now,JournalType.Diagnostic reason)
+    {
+        try
+        {
+            if(now<nextSpecGate || reason==JournalType.Diagnostic.None ||
+                XaiverNativeDamageEventSpec.Find(Plugin.ClientState.TerritoryType,enemy.CastActionId) is not { } spec ||
+                !NativeCast(enemy,out var remaining) || enemy.IsCastInterruptible)return;
+            var job=actor.ClassJob.RowId;
+            var config=Plugin.SavedJobOptionConfiguration;
+            var buster=spec.Kind==XaiverNativeDamageKind.Tankbuster;
+            if(buster ? config?.AutoTankDefenseJobs?.Contains(job)!=true :
+                config?.AutoTankRaidwideFor(job)!=true && config?.AutoReprisalFor(job)!=true)
+                reason=JournalType.Diagnostic.NotEnabled;
+            nextSpecGate=now+250;
+            var kind=buster?(enemy.CastTargetObjectId==actor.GameObjectId?"本人死刑":"其他／未知受擊死刑"):"團傷候選";
+            Journal.Record(Scope(actor),kind,enemy.GameObjectId,enemy.CastActionId,now+(long)(remaining*1000),now,
+                JournalType.Decision.Deferred,$"無目標原生規格門檻未滿：{JournalType.DiagnosticText(reason)}；未選招或提交。",
+                native:Native(actor,enemy,SkillName(enemy.CastActionId)),reason:reason);
+        }
+        catch {} // diagnostics never influence a sender
     }
     internal static void Tank(IPlayerCharacter actor,XaiverTankDefenseEvent e,long now,
         JournalType.Decision state,string detail,uint row=0,JournalType.Diagnostic reason=JournalType.Diagnostic.None)

@@ -136,9 +136,7 @@ internal static class XaiverPartyMitigationWeave
                 (enemy.StatusFlags & StatusFlags.InCombat) == 0 || !enemy.IsCasting || enemy.IsCastInterruptible ||
                 enemy.CastActionId == 0 || !sheet.TryGetRow(enemy.CastActionId, out var cast) ||
                 !XaiverTankDefensePolicy.CastImminent(enemy.CurrentCastTime, enemy.TotalCastTime, lead) ||
-                !XaiverTankDefensePolicy.RaidwideCast(enemy.CastActionId,
-                    enemy.CastTargetObjectId == 0 || enemy.CastTargetObjectId == Self || enemy.CastTargetObjectId == enemy.GameObjectId,
-                    cast.IsPlayerAction, cast.IsPvP, cast.TargetArea, cast.Range, cast.EffectRange) ||
+                !XaiverNativeDamageEvidence.RaidwideCandidate(actor,enemy,cast) ||
                 !party.All(p => Within(p.Position, enemy.Position, cast.EffectRange)))
                 continue;
             var remaining = enemy.TotalCastTime - enemy.CurrentCastTime;
@@ -269,6 +267,13 @@ internal static class XaiverPartyMitigationWeave
                     pos = finalPos;
                 }
             }
+            if (!selected.BmrOnly && XaiverNativeDamageEventSpec.IsExactRange100Raidwide(selected.Action) &&
+                (caster is null || !sheet.TryGetRow(caster.CastActionId,out var finalRow) ||
+                caster.GameObjectId!=selected.Caster || caster.CastActionId!=selected.Action ||
+                Math.Abs(now+(long)((caster.TotalCastTime-caster.CurrentCastTime)*1000)-selected.Impact)>250 ||
+                !XaiverNativeDamageEvidence.RaidwideCandidate(actor,caster,finalRow) ||
+                !XaiverPartyMitigationPolicy.WithinLead(caster.TotalCastTime-caster.CurrentCastTime,lead,action.Latest)))
+                return false;
             if (Plugin.TrainingBlocksSubmission(action.Row,action.Name,target,
                     verifiedHostileMitigation: hostile && caster is not null && !selected.BmrOnly)) continue;
             var groundPoint = pos;

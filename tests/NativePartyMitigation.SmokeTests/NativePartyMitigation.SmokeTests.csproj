@@ -14,6 +14,7 @@
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverPartyMitigationWeave.cs" Link="Native/XaiverPartyMitigationWeave.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverMitigationObservation.cs" Link="Native/XaiverMitigationObservation.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverNativeHealerDamageHint.cs" Link="Native/XaiverNativeHealerDamageHint.cs" />
+    <Compile Include="../../src/DalamudPlugin/PvE/XaiverNativeDamageEvidence.cs" Link="XaiverNativeDamageEvidence.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   </ItemGroup>
 </Project>

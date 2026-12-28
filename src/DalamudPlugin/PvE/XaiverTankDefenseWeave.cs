@@ -135,7 +135,7 @@ internal static class XaiverTankDefenseWeave
         float earliest = float.MaxValue, raidEarliest = float.MaxValue;
         int attackers = 0;
         // Without an offensive target retain BMR forecasts and allow only the exact,
-        // separately validated native Stigma casts. Never guess from a classified AID
+        // separately validated registered ordinary casts. Never guess from a classified AID
         // or enable ordinary trash defense without a selected enemy.
         foreach (var obj in Plugin.ObjectTable)
         {
@@ -146,7 +146,11 @@ internal static class XaiverTankDefenseWeave
             if (!enemy.IsCasting || enemy.IsCastInterruptible || enemy.CastActionId == 0 ||
                 !sheet.TryGetRow(enemy.CastActionId, out var cast) || cast.IsPlayerAction || cast.IsPvP ||
                 !XaiverTankDefensePolicy.CastImminent(enemy.CurrentCastTime, enemy.TotalCastTime, 5)) continue;
-            if (targetless && !VerifiedTargetlessStigmaCast(manager, actor, enemy, cast, party, now)) continue;
+            if (targetless && !VerifiedTargetlessCast(manager, actor, enemy, cast, party, now,out var failure))
+            {
+                XaiverMitigationObservation.TargetlessSpecRejected(actor,enemy,now,failure);
+                continue;
+            }
             var remaining = enemy.TotalCastTime - enemy.CurrentCastTime;
             if (defenseEnabled && remaining <= busterLeadSeconds && remaining < earliest &&
                 XaiverTankDefensePolicy.SelfTankbuster(enemy.CastActionId,
@@ -162,10 +166,8 @@ internal static class XaiverTankDefenseWeave
             // non-ground cast with room-scale radius, or a separately observed BMR raidwide.
             else if ((groupEnabled || reprisalEnabled) && remaining <= raidwideLeadSeconds && remaining < raidEarliest && Within(actor, enemy, 30) &&
                 party.All(p => Within(p, enemy, cast.EffectRange)) &&
-                XaiverTankDefensePolicy.RaidwideCast(enemy.CastActionId,
-                    enemy.CastTargetObjectId == 0 || enemy.CastTargetObjectId == Self ||
-                    enemy.CastTargetObjectId == enemy.GameObjectId, cast.IsPlayerAction,
-                    cast.IsPvP, cast.TargetArea, cast.Range, cast.EffectRange))
+                (!XaiverNativeDamageEventSpec.IsExactRange100Raidwide(enemy.CastActionId) || party.Count==4) &&
+                XaiverNativeDamageEvidence.RaidwideCandidate(actor,enemy,cast))
             {
                 var observed = new XaiverTankDefenseEvent(enemy.GameObjectId, enemy.CastActionId,
                     0, now+(long)(remaining*1000));
@@ -219,11 +221,11 @@ internal static class XaiverTankDefenseWeave
             // use a BMR-only timing hint or an unrelated selected enemy for Reprisal.
             if (raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal(reprisalEnabled,
                 raidEvent is not null, Within(actor, raidCaster, 5), ActiveStatuses(raidCaster,raidLead).Contains(1193u)) &&
-                Ready(new(7535,7535,22,"Reprisal"), targetless && raidEvent is not null) is { } reprisal)
+                Ready(new(7535,7535,22,"Reprisal"), raidEvent is { } nativeRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(nativeRaid.Action))) is { } reprisal)
                 return new(reprisal,raidEvent);
             // Shake It Off consumes some personal mitigation. Don't strip it.
             if (groupEnabled && (job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
-                TryKind(XaiverTankDefenseKind.Raidwide, targetless && raidEvent is not null) is { } move)
+                TryKind(XaiverTankDefenseKind.Raidwide, raidEvent is { } groupRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(groupRaid.Action))) is { } move)
                 return new(move, raidEvent ?? bmrEvent);
         }
         if (selectedRaid is { } skippedRaid)
@@ -271,14 +273,19 @@ internal static class XaiverTankDefenseWeave
         }
     }
 
-    // Source-pinned ordinary dungeon evidence, not a generic classified-action
-    // fallback. AE D08stigmaEncounterScript + PR D082ArchLambda, Action sheet
-    // version a6763f1ad063eb10 (25524/25525). Zero offensive target is allowed,
-    // but no new enemy selection, movement, prediction or skill sender.
-    private static unsafe bool VerifiedTargetlessStigmaCast(ActionManager* manager,
-        IPlayerCharacter actor, IBattleNpc enemy, GameAction data, List<IPlayerCharacter> party, long now)
+    // Verified source data is shared; the tank consumer still owns only its
+    // existing targetless safety and group-coverage conditions.
+    private static unsafe bool VerifiedTargetlessCast(ActionManager* manager,
+        IPlayerCharacter actor, IBattleNpc enemy, GameAction data, List<IPlayerCharacter> party, long now,out Reason failure)
     {
-        if (Plugin.ClientState.TerritoryType != 986 || !Plugin.ClientState.IsLoggedIn ||
+        failure=Reason.NativeSource;
+        var territory=Plugin.ClientState.TerritoryType;
+        if (XaiverNativeDamageEventSpec.Find(territory,enemy.CastActionId) is not { } spec ||
+            enemy.BaseId!=spec.BossOid || enemy.GameObjectId==0 || enemy.GameObjectId==Self || enemy.IsDead ||
+            !XaiverNativeDamageEvidence.UniqueLivingBoss(spec.BossOid))
+            return false;
+        failure=Reason.ClientBusy;
+        if (!Plugin.ClientState.IsLoggedIn ||
             Plugin.IsTraining || Plugin.IsTeachingProbe || Plugin.Transitioning || Plugin.ViewingCutscene ||
             Plugin.Condition[ConditionFlag.Unconscious] || Plugin.TimelinePlayback.IsArmed ||
             Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active ||
@@ -286,32 +293,37 @@ internal static class XaiverTankDefenseWeave
             Plugin.ObjectTable.LocalPlayer is not { } self || self.GameObjectId != actor.GameObjectId ||
             self.EntityId != actor.EntityId || self.ClassJob.RowId != actor.ClassJob.RowId ||
             manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager,now) ||
-            !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0 ||
-            enemy.BaseId != 0x3416 || enemy.GameObjectId == 0 || enemy.GameObjectId == Self || enemy.IsDead ||
-            enemy.CastActionType != (byte)ActionType.Action ||
-            Plugin.ObjectTable.OfType<IBattleNpc>().Count(n => n.BaseId == 0x3416 && !n.IsDead && n.CurrentHp > 0) != 1 ||
-            data.RowId != enemy.CastActionId || data.IsPvP || data.IsPlayerAction || data.TargetArea ||
-            data.ActionCategory.RowId != 4 || data.Cast100ms != 50 || Math.Abs(enemy.TotalCastTime - 5f) > .15f)
+            !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0)
             return false;
-        if (data.RowId == 25525)
-            return data.CastType == 1 && data.Range == 6 && data.EffectRange == 0 && data.AttackType.RowId == 3 &&
-                data.CanTargetHostile && !data.CanTargetSelf && enemy.CastTargetObjectId == actor.GameObjectId &&
-                actor.GameObjectId != Self && WithinHitbox(actor,enemy,6);
-        if (data.RowId != 25524 || data.CastType != 2 || data.Range != 0 || data.EffectRange != 40 ||
-            data.AttackType.RowId != 5 || !data.CanTargetSelf || data.CanTargetHostile ||
-            (enemy.CastTargetObjectId != 0 && enemy.CastTargetObjectId != Self && enemy.CastTargetObjectId != enemy.GameObjectId) ||
-            Plugin.PartyList.IsAlliance || Plugin.PartyList.Length != 4 || party.Count != 4)
-            return false;
+        failure=Reason.NativeShape;
+        if (enemy.CastActionType!=(byte)ActionType.Action ||
+            !XaiverNativeDamageEvidence.MatchShape(spec,territory,enemy,data))return false;
+        if (spec.ContentFinder!=0 && !XaiverNativeDamageEvidence.ExactOrdinaryEvent(spec,actor,enemy,data))return false;
+        failure=Reason.OtherTarget;
+        if (!spec.MatchesRecipient(enemy.CastTargetObjectId,enemy.GameObjectId,actor.GameObjectId))return false;
+        if (spec.Kind==XaiverNativeDamageKind.Tankbuster)
+        {
+            if(actor.GameObjectId==Self)return false;
+            failure=Reason.Coverage;
+            return XaiverNativeDamageEvidence.WithinHitbox(actor,enemy,spec.Range);
+        }
+        failure=Reason.PartyUnknown;
+        if (Plugin.PartyList.IsAlliance || Plugin.PartyList.Length!=spec.PartySize || party.Count!=spec.PartySize)return false;
         var ids=new HashSet<ulong>();
         var entities=new HashSet<uint>();
-        for (int i=0;i<4;i++)
+        for (int i=0;i<spec.PartySize;i++)
+        {
+            failure=Reason.PartyUnknown;
             if (Plugin.PartyList[i] is not { } member ||
                 member.GameObject is not IPlayerCharacter { IsDead:false,CurrentHp:>0,GameObjectId:not 0,EntityId:not 0 } ally ||
                 ally.GameObjectId == Self || member.EntityId != ally.EntityId || ally.ClassJob.RowId == 0 ||
                 ally.MaxHp < ally.CurrentHp || (ally.StatusFlags & StatusFlags.Hostile) != 0 ||
                 !ids.Add(ally.GameObjectId) || !entities.Add(ally.EntityId) ||
-                !party.Any(p=>p.GameObjectId == ally.GameObjectId && p.EntityId==ally.EntityId) ||
-                !Within(ally,enemy,40)) return false;
+                !party.Any(p=>p.GameObjectId == ally.GameObjectId && p.EntityId==ally.EntityId)) return false;
+            failure=Reason.Coverage;
+            if(!Within(ally,enemy,spec.Radius))return false;
+        }
+        failure=Reason.PartyUnknown;
         return ids.Contains(actor.GameObjectId);
     }
 

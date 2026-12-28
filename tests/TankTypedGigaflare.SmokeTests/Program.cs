@@ -322,6 +322,33 @@ unsafe
         XaiverTankDefenseWeave.Defense? Find(bool continuation=false)=>XaiverTankDefenseWeave.Find(manager,p,tick,receipt,targetless:true,continuationPending:continuation);
         var selected=Find();
         Check(selected?.Move.Row==selfRow&&selected?.Event is { Action:25525,BossModOnly:false,Recipient:9 },"native Wheel exact self for all jobs");
+        // Same actual native snapshot via the original two consumer entry points.
+        // The healer needs a distinct fully identified four-person party and
+        // reads a different local actor; its result remains a hint only.
+        var healer=(Player)Plugin.PartyList[1].GameObject!;
+        healer.ClassJob=new(24);
+        ((Player)Plugin.PartyList[2].GameObject!).ClassJob=new(20);
+        ((Player)Plugin.PartyList[3].GameObject!).ClassJob=new(25);
+        XaiverNativeHealerDamageHint.Timing Hint()
+        {
+            Plugin.ObjectTable.LocalPlayer=healer;
+            var answer=XaiverNativeHealerDamageHint.Observe(healer);
+            Plugin.ObjectTable.LocalPlayer=p;
+            return answer;
+        }
+        Check(Hint().Tankbuster==3,"same Wheel observed as a healer hint, not a send");
+        boss.CurrentCastTime=4;Plugin.BmrAvailable=true;
+        Check(Find()?.Event is {Action:25525,BossModOnly:false}&&Hint().Tankbuster==1,"matching native/BMR both retain native proof");
+        Plugin.BmrAvailable=false;boss.CurrentCastTime=2;
+        var oldTarget=boss.CastTargetObjectId;boss.CastTargetObjectId=healer.GameObjectId;
+        Check(Find()==null&&!Hint().DamageSoon,"both reject incorrect actual recipient");
+        boss.CastTargetObjectId=oldTarget;
+        var oldRow=Plugin.DataManager.Rows[25525];var wrong=oldRow;wrong.AttackType=new(5);Plugin.DataManager.Rows[25525]=wrong;
+        Check(Find()==null&&!Hint().DamageSoon,"both reject wrong exact sheet");Plugin.DataManager.Rows[25525]=oldRow;
+        var saved=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];
+        Check(Find()?.Event is {Action:25525}&&!Hint().DamageSoon,"consumer-specific Wheel party condition retained");
+        Plugin.PartyList[3]=saved;
+
         Plugin.ClientState.TerritoryType=733;Check(Find()==null,"wrong territory");Plugin.ClientState.TerritoryType=986;
         boss.BaseId=1;Check(Find()==null,"wrong boss");boss.BaseId=0x3416;
         boss.CastTargetObjectId=100;Check(Find()==null,"another tank");boss.CastTargetObjectId=p.GameObjectId;
@@ -345,6 +372,10 @@ unsafe
         receipt.Accepted(selected.Value.Event!.Value);Check(Find()==null,"receipt de-duplicates Wheel");
         boss.CastActionId=25524;boss.CastTargetObjectId=boss.GameObjectId;boss.Position=new(0,0,4);
         var group=Find();Check(group?.Move.Row==groupRow&&group?.Event is { Action:25524,BossModOnly:false,Recipient:0 },"Atomic Flame native group all jobs");
+        Check(Hint().Raidwide==3,"same Atomic Flame native healer hint");
+        var partyDuplicate=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];
+        Check(Find()==null&&!Hint().DamageSoon,"both reject duplicate party for raidwide");
+        Plugin.PartyList[3]=partyDuplicate;
         Plugin.SavedJobOptionConfiguration.Reprisal.Add(job);Check(Find()?.Move.Row==7535,"Reprisal exact caster");
         boss.Position=new(0,0,6);Check(Find()?.Move.Row==groupRow,"Reprisal out of range falls back");boss.Position=new(0,0,4);
         Plugin.SavedJobOptionConfiguration.Reprisal.Clear();
@@ -359,5 +390,66 @@ unsafe
         Plugin.BmrAvailable=true;Plugin.ClientState.TerritoryType=733;
     }
     Console.WriteLine("PASS Stigma targetless exact native Wheel/Atomic Flame, four tanks, BMR absent, fail-closed negatives, native acceptance receipt.");
+    // Exact seven non-delayable public metadata rows, not copied from registry.
+    foreach(var (zone,cfc,oid,aid,raid,range,radius,damage,category) in new (uint,uint,uint,uint,bool,int,int,uint,uint)[]{
+        (970,789,0x33E8,25141,false,6,0,1,3),(970,789,0x33E8,25144,true,100,40,5,3),
+        (974,787,0x3323,25182,false,3,0,3,3),(974,787,0x3323,25181,true,100,50,3,3),
+        (978,786,0x346E,25700,false,100,0,5,2),(978,786,0x346E,25701,true,0,40,5,2),
+        (973,792,0x34C7,25950,true,0,40,5,3)})
+    foreach(var (job,selfRow,groupRow) in new (uint,uint,uint)[]{(19,7531,3540),(21,7531,7388),(32,7393,16471),(37,7531,16160)})
+    {
+        var p=Party(job);p.Level=zone==970?(byte)86:zone==974?(byte)88:(byte)90;Plugin.ClientState.TerritoryType=zone;Plugin.DutyState.ContentFinderCondition=new(cfc);
+        Plugin.TimelinePlayback=new();Plugin.BmrAvailable=false;Plugin.PartyList.RemoveRange(4,4);
+        var healer=(Player)Plugin.PartyList[1].GameObject!;healer.ClassJob=new(24);
+        ((Player)Plugin.PartyList[2].GameObject!).ClassJob=new(20);
+        ((Player)Plugin.PartyList[3].GameObject!).ClassJob=new(25);
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();boss.BaseId=oid;boss.CastActionId=aid;
+        boss.CastTargetObjectId=raid?boss.GameObjectId:p.GameObjectId;boss.TotalCastTime=5;boss.CurrentCastTime=2;
+        boss.Position=new(0,0,4);boss.HitboxRadius=4;
+        var row=new GameAction{RowId=aid,Cast100ms=50,CastType=raid?2:1,Range=range,EffectRange=radius,
+            AttackType=new(damage),ActionCategory=new(category),CanTargetSelf=raid,CanTargetHostile=!raid};
+        Plugin.DataManager.Rows[aid]=row;
+        var a=XaiverTankDefensePolicy.Actions(job,90,XaiverTankDefenseKind.SelfBuster).Single(a=>a.Row==selfRow);
+        Plugin.DataManager.Rows[selfRow]=new GameAction{RowId=selfRow,Name=a.Name,IsPlayerAction=true,CanTargetSelf=true,ClassJobLevel=(int)a.Level,
+            ClassJobCategory=new(XaiverTankDefensePolicy.ExpectedActionCategory(job,selfRow)),IsRoleAction=selfRow==7531,UnlockLink=new(1)};
+        Plugin.SavedJobOptionConfiguration!.AutoTankDefenseJobs.Add(job);Plugin.SavedJobOptionConfiguration.Group.Add(job);
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));
+        var receipt=new XaiverTankDefenseReceipt();const long tick=400000;
+        XaiverTankDefenseWeave.Defense? Find(bool targetless=true)=>XaiverTankDefenseWeave.Find(manager,p,tick,receipt,targetless:targetless);
+        XaiverNativeHealerDamageHint.Timing Hint()
+        {
+            Plugin.ObjectTable.LocalPlayer=healer;var result=XaiverNativeHealerDamageHint.Observe(healer);Plugin.ObjectTable.LocalPlayer=p;return result;
+        }
+        var good=Find();Check(good?.Event is {BossModOnly:false} evt&&evt.Action==aid&&good?.Move.Row==(raid?groupRow:selfRow),"seven new exact native targetless all tanks");
+        Check((raid?Hint().Raidwide:Hint().Tankbuster)==3,"exact shared native healer hint");
+        Check(Find(false)?.Event?.Action==aid,"existing selected route still valid");
+        boss.CurrentCastTime=4;Plugin.BmrAvailable=true;
+        if(raid)Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Clear();
+        Check(Find()?.Event is {BossModOnly:false} native&&native.Action==aid,"same BMR event keeps native evidence");
+        Plugin.BmrAvailable=false;boss.CurrentCastTime=2;Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(job);
+        Plugin.DutyState.ContentFinderCondition=new(1);Check(Find()==null&&!Hint().DamageSoon,"wrong CFC");
+        if(raid&&range==100)Check(Find(false)==null,"new generic range100 wrong CFC");
+        Plugin.DutyState.ContentFinderCondition=new(cfc);
+        boss.BaseId=1;Check(Find()==null&&!Hint().DamageSoon,"wrong boss/phase");boss.BaseId=oid;
+        Plugin.ClientState.TerritoryType=986;Check(Find()==null&&!Hint().DamageSoon,"wrong territory");Plugin.ClientState.TerritoryType=zone;
+        var bad=row;bad.RowId=aid+1;Plugin.DataManager.Rows[aid]=bad;Check(Find()==null&&!Hint().DamageSoon,"row mismatch");
+        if(raid&&range==100)Check(Find(false)==null,"new generic range100 wrong row");
+        Plugin.DataManager.Rows[aid]=row;
+        var target=boss.CastTargetObjectId;boss.CastTargetObjectId=healer.GameObjectId;Check(Find()==null&&!Hint().DamageSoon,"wrong recipient");boss.CastTargetObjectId=target;
+        var dupe=new Enemy{GameObjectId=888,BaseId=oid};Plugin.ObjectTable.Add(dupe);Check(Find()==null&&!Hint().DamageSoon,"duplicate live boss");Plugin.ObjectTable.Remove(dupe);
+        var slot=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];Check(Find()==null&&!Hint().DamageSoon,"duplicate party");Plugin.PartyList[3]=slot;
+        boss.CastActionType=0;Check(Find()==null&&!Hint().DamageSoon,"non-action");boss.CastActionType=1;
+        if(raid){var ally=(Player)slot.GameObject!;var pos=ally.Position;ally.Position=new(0,0,100);Check(Find()==null&&!Hint().DamageSoon,"party outside native circle");ally.Position=pos;}
+        else{boss.Position=new(0,0,range+4.1f);Check(Find()==null&&!Hint().DamageSoon,"actual target outside range");boss.Position=new(0,0,4);}
+        Plugin.TimelineExecutor.Active=true;Check(Find()==null,"timeline owns");Plugin.TimelineExecutor.Active=false;
+        Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Clear();Plugin.SavedJobOptionConfiguration.Group.Clear();Check(Find()==null,"no opt in");
+        Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(job);Plugin.SavedJobOptionConfiguration.Group.Add(job);
+        Check(ActionManager.SubmissionCalls==0,"no hidden send in tank selector");
+        Check(manager->UseAction(ActionType.Action,good!.Value.Move.Row,good.Value.Move.Target),"fake native acceptance");
+        receipt.Accepted(good.Value.Event!.Value);Check(Find()==null&&ActionManager.SubmissionCalls==1,"same native event receipt");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);
+        Plugin.DutyState.ContentFinderCondition=new(1);Plugin.ClientState.TerritoryType=733;Plugin.BmrAvailable=true;
+    }
+    Console.WriteLine("PASS seven exact ordinary rows through actual four-tank selector and healer hint, new generic Range100 and preserved selected paths.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

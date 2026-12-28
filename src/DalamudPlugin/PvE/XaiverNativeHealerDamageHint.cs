@@ -34,10 +34,11 @@ internal static class XaiverNativeHealerDamageHint
             Plugin.ObjectTable.LocalPlayer?.GameObjectId != actor.GameObjectId) return default;
         var zone = Plugin.ClientState.TerritoryType;
         var spec = XaiverPartyRaidwideSpec.For(zone);
-        // Stigma Arch Lambda is a separately verified four-player safety hint, not a new action sender.
-        var stigma = zone == 986;
-        if (zone != 733 && spec is null && !stigma) return default;
-        if (Plugin.PartyList.IsAlliance || stigma && Plugin.PartyList.Length != 4) return default;
+        // Ordinary registered casts are separately verified four-player safety hints, not a new action sender.
+        var ordinary = XaiverNativeDamageEventSpec.HasOrdinarySpec(zone);
+        var partySize = XaiverNativeDamageEventSpec.ExactPartySizeFor(zone);
+        if (zone != 733 && spec is null && !ordinary) return default;
+        if (Plugin.PartyList.IsAlliance || ordinary && Plugin.PartyList.Length != partySize) return default;
         var party = new Dictionary<ulong, IPlayerCharacter> { [actor.GameObjectId] = actor };
         for (var i = 0; i < Math.Min(8, Plugin.PartyList.Length); i++)
         {
@@ -46,16 +47,10 @@ internal static class XaiverNativeHealerDamageHint
                 (ally.StatusFlags & StatusFlags.Hostile) != 0) return default;
             party[ally.GameObjectId] = ally;
         }
-        if (party.Count < 2 || stigma && party.Count != 4) return default;
-        if (stigma && !ExactStigmaParty(actor,party)) return default;
-        if (stigma)
-        {
-            int livingArchLambdas=0;
-            foreach (var obj in Plugin.ObjectTable)
-                if (obj is IBattleNpc { BaseId:0x3416, IsDead:false, CurrentHp:>0 })
-                    livingArchLambdas++;
-            if (livingArchLambdas!=1) return default;
-        }
+        if (party.Count < 2 || ordinary && party.Count != partySize) return default;
+        if (ordinary && !ExactOrdinaryParty(actor,party,partySize!.Value)) return default;
+        if (ordinary && (XaiverNativeDamageEventSpec.UniqueBossFor(zone) is not { } boss ||
+            !XaiverNativeDamageEvidence.UniqueLivingBoss(boss))) return default;
         float? raid = null, buster = null;
         var seen = new HashSet<ulong>();
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
@@ -70,21 +65,20 @@ internal static class XaiverNativeHealerDamageHint
                 !sheet.TryGetRow(e.CastActionId,out var cast) || cast.IsPlayerAction || cast.IsPvP ||
                 cast.TargetArea) continue;
             var seconds=e.TotalCastTime-e.CurrentCastTime;
-            if (stigma)
+            if (ordinary)
             {
-                // AE20c775d d08stigma and PR a2caabed D082ArchLambda confirm this actor and
-                // cast pair; XIVAPI Action 25524/25525 verifies exact shape and target metadata.
-                if (e.BaseId != 0x3416 || e.IsDead || e.CurrentHp==0 || cast.RowId!=e.CastActionId || actor.Level == 0 ||
-                    Math.Abs(e.TotalCastTime-5f)>.15f || cast.Cast100ms!=50 || cast.ActionCategory.RowId!=4) continue;
-                if (e.CastActionId==25525 && cast.Range==6 && cast.EffectRange==0 && cast.CastType==1 && cast.AttackType.RowId==3 &&
-                    cast.CanTargetHostile && !cast.CanTargetSelf &&
+                if (XaiverNativeDamageEventSpec.Find(zone,e.CastActionId) is not { } recipe ||
+                    e.IsDead || e.CurrentHp==0 || actor.Level==0 ||
+                    !XaiverNativeDamageEvidence.MatchShape(recipe,zone,e,cast) ||
+                    recipe.ContentFinder!=0 && !XaiverNativeDamageEvidence.ExactOrdinaryEvent(recipe,actor,e,cast))continue;
+                if (recipe.Kind==XaiverNativeDamageKind.Tankbuster &&
                     party.TryGetValue(e.CastTargetObjectId,out var recipient) &&
-                    XaiverTankDefensePolicy.Supported(recipient.ClassJob.RowId) && WithinHitbox(recipient,e,6))
+                    XaiverTankDefensePolicy.Supported(recipient.ClassJob.RowId) &&
+                    XaiverNativeDamageEvidence.WithinHitbox(recipient,e,recipe.Range))
                     buster=Earlier(buster,seconds);
-                if (e.CastActionId==25524 && cast.Range==0 && cast.EffectRange==40 && cast.CastType==2 && cast.AttackType.RowId==5 &&
-                    cast.CanTargetSelf && !cast.CanTargetHostile &&
-                    (e.CastTargetObjectId==0 || e.CastTargetObjectId==0xE000_0000 || e.CastTargetObjectId==e.GameObjectId) &&
-                    Covered(party.Values,e.Position,40))
+                if (recipe.Kind==XaiverNativeDamageKind.Raidwide &&
+                    recipe.MatchesRecipient(e.CastTargetObjectId,e.GameObjectId,0) &&
+                    Covered(party.Values,e.Position,recipe.Radius))
                     raid=Earlier(raid,seconds);
                 continue;
             }
@@ -107,12 +101,12 @@ internal static class XaiverNativeHealerDamageHint
         return new(raid,buster);
     }
 
-    private static bool ExactStigmaParty(IPlayerCharacter actor,Dictionary<ulong,IPlayerCharacter> party)
+    private static bool ExactOrdinaryParty(IPlayerCharacter actor,Dictionary<ulong,IPlayerCharacter> party,int partySize)
     {
         var ids=new HashSet<ulong>();
         var entityIds=new HashSet<uint>();
         int tanks=0;
-        for (var i=0;i<4;i++)
+        for (var i=0;i<partySize;i++)
         {
             if (Plugin.PartyList[i] is not { } slot ||
                 slot.GameObject is not IPlayerCharacter ally ||
@@ -123,15 +117,6 @@ internal static class XaiverNativeHealerDamageHint
             if(XaiverTankDefensePolicy.Supported(ally.ClassJob.RowId))tanks++;
         }
         return ids.Contains(actor.GameObjectId) && tanks==1;
-    }
-
-    // A cast may remain locked after its target moves away. Range failure is unknown,
-    // not permission to assume a safe frame; match the conservative tank evidence.
-    private static bool WithinHitbox(IGameObject a,IBattleNpc b,float range)
-    {
-        var d=Vector3.Distance(a.Position,b.Position);
-        return float.IsFinite(d) && float.IsFinite(b.HitboxRadius) &&
-            b.HitboxRadius>=0 && d-b.HitboxRadius<=range;
     }
 
     private static float Earlier(float? old,float next) => old is { } prior ? Math.Min(prior,next) : next;

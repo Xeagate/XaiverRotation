@@ -11,6 +11,8 @@
     <Compile Include="../Shared/XaiverDsrTypedReplay.cs" Link="Shared/XaiverDsrTypedReplay.cs" />
     <Compile Include="../Shared/XaiverTeaTypedReplay.cs" Link="Shared/XaiverTeaTypedReplay.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverTankDefenseWeave.cs" Link="XaiverTankDefenseWeave.cs" />
+    <Compile Include="../../src/DalamudPlugin/PvE/XaiverNativeDamageEvidence.cs" Link="XaiverNativeDamageEvidence.cs" />
+    <Compile Include="../../src/DalamudPlugin/PvE/XaiverNativeHealerDamageHint.cs" Link="XaiverNativeHealerDamageHint.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   </ItemGroup>
 </Project>
