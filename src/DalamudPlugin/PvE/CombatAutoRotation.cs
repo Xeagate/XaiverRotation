@@ -26,6 +26,7 @@ internal sealed class CombatAutoRotation
     private readonly XaiverEncounterRecovery recovery = new();
     private readonly XaiverPostCombatStop postCombatStop = new();
     private readonly XaiverDrkIntermissionRotationHold drkIntermissionRotation = new();
+    private readonly XaiverUcobObservedRotationHold ucobObservedRotation = new();
     private readonly XaiverTargetlessInterruptRecovery targetlessInterrupt = new();
     private bool resumePending;
     private long encounterStartedAt = -1;
@@ -122,6 +123,10 @@ internal sealed class CombatAutoRotation
 
     public void Start(bool areaMode, bool automatic = false, bool allowInitialSelection = true)
     {
+        // An explicit user mode request is a new authorization, never an
+        // implicit continuation of a deferred ordinary UCoB controller.
+        if(ucobObservedRotation.Pending) Stop("已手動重新選擇循環，撤銷過場保留。");
+        ucobObservedRotation.Reset();
         if (!IsEnabled) Plugin.TimelineExecutor.Forget();
         var reason = ReadArmContext(out var player);
         if (reason is not null || player == null)
@@ -338,6 +343,72 @@ internal sealed class CombatAutoRotation
             healer.RequestAstrologianCard();
     }
 
+    internal XaiverUcobRotationHoldDecision ObserveUcobOrdinaryIntermission(IPlayerCharacter? actor,
+        bool alive,bool controlsVisible,bool inCombat,bool cutscene,bool dutyDone,bool wiped,long now)
+    {
+        XaiverUcobRotationWitness? witness=null;
+        XaiverUcobRotationScope? scope=null;
+        bool authorized=false;
+        ulong verified=0;
+        try
+        {
+            var context=new XaiverTimelineContext(armed.Actor,armed.Job,armed.Territory);
+            witness=Plugin.TimelinePlayback.ReadUcobRotationWitness(context,now);
+            // No continuous extra roster/target scan after the one-time
+            // Golden handoff. P4 is the only place to prime a hold.
+            scope=witness.HasValue&&(witness.Value.Transition.Phase==4||ucobObservedRotation.Pending)
+                ? XaiverDrkContinuousNative.ReadOrdinary(controlsVisible,cutscene) : null;
+            authorized=IsEnabled&&alive&&controlsVisible&&!dutyDone&&!wiped&&
+                !Plugin.Transitioning&&!Plugin.IsTraining&&!Plugin.IsTeachingProbe&&
+                !Plugin.TimelineExecutor.Active&&!Plugin.TimelineExecutor.RetryPending&&
+                !Plugin.TimelinePlayback.HasDrkAuthorization&&pendingAreaMode is null&&
+                Plugin.SavedJobOptionConfiguration is {StopAfterCombat:false}&&
+                scope is {} current&&(current.Context.Job,current.Context.Actor,current.Context.Territory)==armed;
+            // Read-only: the user's actual selected Golden boss must pass
+            // the existing native selection rules; never acquire a target.
+            verified=authorized&&!cutscene&&inCombat&&actor is not null&&scope is {} nativeScope&&witness is {} seen
+                ? XaiverDrkContinuousNative.VerifyOrdinaryReturn(nativeScope,seen,actor,
+                    Plugin.TargetManager.Target as IBattleNpc,target=>XaiverTargetSelector.CanContinueAuto(actor,target),now)
+                : 0;
+        }
+        catch(Exception ex)
+        {
+            if(ucobObservedRotation.Pending)Plugin.Log.Debug(ex,"UCoB ordinary intermission scope read failed; revoke hold.");
+            witness=null;scope=null;authorized=false;verified=0;
+        }
+        bool wasPending=ucobObservedRotation.Pending;
+        var decision=ucobObservedRotation.Observe(scope,witness,SelectedMode,area,authorized,
+            activeRotation is not null&&session.IsValid,inCombat,cutscene,session.Target,verified,now);
+        if(decision==XaiverUcobRotationHoldDecision.Wait&&!wasPending)
+        {
+            // Discard old target, job executor and every stale pending attack.
+            // Keep mode/armed scope and original encounter start, not an opener.
+            ResetSession("絕巴哈雙子確定退場，保留原循環模式，等待黃金巴哈姆特。");
+            selectedPull=default; selectedPullStarter=0;nextSelectedPullAttempt=0;
+            suspendedEnemy=timelineEnemy=0;resumePending=false;
+            initialTarget=default;
+            postCombatStop.Reset();
+        }
+        if(decision==XaiverUcobRotationHoldDecision.Resume)
+        {
+            // No Start() and no new visible selection receipt. The existing
+            // normal updater re-reads native job readiness for the verified
+            // selected boss; it cannot replay a combat opener.
+            resumePending=true;observedPeaceBeforePull=false;
+            initialTarget=ResumeExistingSelection(AutomaticTargeting,verified);
+            status="黃金巴哈姆特回場已確認；續接當前職業循環，不重跑起手。";
+        }
+        return decision;
+    }
+
+    private static XaiverAutoTargetSync ResumeExistingSelection(bool automatic,ulong verified)
+    {
+        var sync=new XaiverAutoTargetSync();
+        sync.ModeChanged(automatic,verified,allowInitialSelection:false);
+        sync.ObserveSelected(verified,eligible:true);
+        return sync;
+    }
+
     private bool MatchesDrkIntermissionContext(XaiverDrkContinuousScope? scope) =>
         scope is { Valid:true } verified &&
         (verified.Context.Job, verified.Context.Actor, verified.Context.Territory) == armed;
@@ -381,6 +452,7 @@ internal sealed class CombatAutoRotation
         // a paused, explicit DRK duty lease. Every actual user Stop revokes it.
         if(!preserveDrkContinuousSession)Plugin.TimelinePlayback.CancelDrkContinuous(reason);
         drkIntermissionRotation.Reset();
+        ucobObservedRotation.Reset();
         if (IsEnabled && armed.Job != 0)
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate,
                 XaiverDecisionReason.RotationStopped, reason);
@@ -659,6 +731,8 @@ internal sealed class CombatAutoRotation
              XaiverTargetSelector.CanKeepObservedVisible(actor, enemy, initialTarget.PreviouslyEligibleSelection, session.Target));
         var eligibleSelection = canObserveTarget && visibleSelection is IBattleNpc visibleEnemy &&
             CanKeepVisible(visibleEnemy);
+        XaiverLiveDiagnostics.ObserveTargetRelation(actor,visibleSelection,
+            canObserveTarget ? eligibleSelection : null,now);
         var confirmedSelectionLoss = canObserveTarget && initialTarget.SelectionLossSubject != 0 &&
             !eligibleSelection
             ? XaiverTargetSelector.ObserveSelectionLoss(actor, initialTarget.SelectionLossSubject, visibleId)
@@ -794,6 +868,31 @@ internal sealed class CombatAutoRotation
         {
             if (!CanKeepVisible(selected)) selected = null;
             else initialTarget.ObserveSelected(selected.GameObjectId, eligible: true);
+        }
+        // A client-native clear during temporary untargetability is not a
+        // deliberate clear of a live target. Recover only that exact prior
+        // session enemy once after it really becomes legal again.
+        var returningReceipt = initialTarget.ReturnableNativeLoss;
+        if (liveAuto && inCombat && alive && selected is null && session.IsValid &&
+            returningReceipt == session.Target &&
+            Plugin.ObjectTable.SearchById(session.Target) is IBattleNpc returning &&
+            XaiverTargetSelector.CanRecoverNativeReturn(actor, returning,
+                returningReceipt, session.Target) &&
+            initialTarget.TryTakeVisibleSelection(inCombat, Plugin.IsTraining, timelineOwnsActions,
+                returning.GameObjectId, Plugin.TargetManager.Target?.GameObjectId ?? 0))
+        {
+            // Recheck native conditions immediately before actual write. No
+            // retry after a rejected write and no change to the generic cohort.
+            if (XaiverTargetSelector.CanRecoverNativeReturn(actor, returning,
+                returningReceipt, session.Target))
+            {
+                Plugin.TargetManager.Target = returning;
+                if (Plugin.TargetManager.Target?.GameObjectId == returning.GameObjectId)
+                {
+                    initialTarget.ObserveSelected(returning.GameObjectId, eligible: true);
+                    selected = returning;
+                }
+            }
         }
         var needsSoftTarget = XaiverAutoTargetSync.MayResolveWithoutSelection(
             AutomaticTargeting, inCombat, Plugin.IsTraining, timelineOwnsActions, selected is not null);

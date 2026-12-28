@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Numerics;
 using XaiverRotation.Engine;
 using Xaiver.Dalamud;
+using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using GameAction=Lumina.Excel.Sheets.Action;
@@ -510,5 +511,47 @@ unsafe
         Check(ActionManager.SubmissionCalls==0,"scope reader never submits");
     }
     Console.WriteLine("PASS exact native DRK continuous party identity, reorder and roster/level/duty/scope rejection; no sender.");
+    var ordinaryPlan=XaiverTimelinePlan.Parse(XaiverTimelinePlan.UcobRaidPreviewSource());
+    foreach(var job in XaiverRoleLab.Jobs.Where(j=>j.Capability==XaiverJobCapability.ManualStart))
+    {
+        var p=Party(job.Row);Plugin.ClientState.TerritoryType=733;Plugin.DutyState.ContentFinderCondition=new(280);
+        uint[] roles=XaiverTankDefensePolicy.Supported(job.Row)?[21,24,28,20,22,23,25]:[19,21,24,28,20,22,23];
+        for(int i=1;i<8;i++)((Player)Plugin.PartyList[i].GameObject!).ClassJob=new(roles[i-1]);
+        var ordinary=XaiverDrkContinuousNative.ReadOrdinary(true,false)??throw new Exception("ordinary native scope missing");
+        Check(ordinary.Valid&&ordinary.Context.Job==job.Row&&ordinary.Context.Actor==p.GameObjectId&&ordinary.Character==1234,"ordinary 21 jobs actual native scope");
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();
+        var proof=new XaiverUcobRotationWitness(ordinaryPlan,1000,new(21,22,boss.GameObjectId,5,true,true,2000));
+        ulong Return(IBattleNpc? selected,XaiverUcobRotationWitness witness) =>
+            XaiverDrkContinuousNative.VerifyOrdinaryReturn(ordinary,witness,p,selected,XaiverPveTarget.IsAttackable,2000);
+        Check(Return(boss,proof)==boss.GameObjectId,"actual selected exact native Golden boss");
+        Check(Return(null,proof)==0,"no selection no return");
+        Check(Return(new Enemy{GameObjectId=999},proof)==0,"different target");
+        Check(Return(boss,proof with{Transition=proof.Transition with{SampleAt=1400}})==0,"stale witness");
+        boss.CurrentHp=0;Check(Return(boss,proof)==0,"dead boss not eligible");boss.CurrentHp=10000;
+        var duplicateBoss=new Enemy{GameObjectId=999};Plugin.ObjectTable.Add(duplicateBoss);
+        Check(Return(boss,proof)==0,"duplicate current Golden OID");Plugin.ObjectTable.Remove(duplicateBoss);
+        Plugin.ObjectTable.Remove(boss);Plugin.ObjectTable.Add(duplicateBoss);
+        Check(Return(boss,proof)==0,"stale selected wrapper not live table identity");
+        Plugin.ObjectTable.Remove(duplicateBoss);Plugin.ObjectTable.Add(boss);
+        (Plugin.PartyList[1],Plugin.PartyList[2])=(Plugin.PartyList[2],Plugin.PartyList[1]);
+        Check(XaiverDrkContinuousNative.ReadOrdinary(true,false)==ordinary,"party order not identity change");
+        Plugin.PlayerState.ContentId=5678;Check(XaiverDrkContinuousNative.ReadOrdinary(true,false)!=ordinary,"character changed");
+        Plugin.PlayerState.ContentId=1234;Plugin.ViewingCutscene=true;
+        Check(XaiverDrkContinuousNative.ReadOrdinary(true,false)==null&&XaiverDrkContinuousNative.ReadOrdinary(true,true)==ordinary,"recognized cutscene only");
+        Plugin.ViewingCutscene=false;p.IsDead=true;Check(XaiverDrkContinuousNative.ReadOrdinary(true,false)==null,"local death");
+        p.IsDead=false;
+        var member=Plugin.PartyList[7];Plugin.PartyList[7]=Plugin.PartyList[6];
+        Check(XaiverDrkContinuousNative.ReadOrdinary(true,false)==null,"duplicate roster");
+        Plugin.PartyList[7]=member;
+        p.Level=71;Check(XaiverDrkContinuousNative.ReadOrdinary(true,false)==null,"wrong sync");p.Level=70;
+        Plugin.DutyState.ContentFinderCondition=new(1);Check(XaiverDrkContinuousNative.ReadOrdinary(true,false)==null,"wrong CFC");
+        Plugin.DutyState.ContentFinderCondition=new(280);
+        Plugin.Transitioning=true;Check(XaiverDrkContinuousNative.ReadOrdinary(true,true)==null,"actual area transition");
+        Plugin.Transitioning=false;
+        Check(XaiverDrkContinuousNative.ReadOrdinary(false,true)==null,"closed controls");
+        Check(ActionManager.SubmissionCalls==0&&Plugin.BmrReads==0,"native reader no action/IPC");
+        Plugin.DutyState.ContentFinderCondition=new(1);
+    }
+    Console.WriteLine("PASS: actual native ordinary UCoB identity reader for 21 jobs, roster/sync/character/transition and no sender.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

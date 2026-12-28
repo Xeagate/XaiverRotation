@@ -330,7 +330,7 @@ internal sealed class HealerAutoRotation : IRotation
         lastGcdElapsed = elapsed;
         var shortGcd = recast < 2.2f || localGcdRecastMilliseconds is > 0 and < 2200;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remain, shortGcd, XaiverTeachingForecast.WeaveLock(manager->AnimationLock));
-        if (!gcd && !weave) return;
+        if (!gcd && !weave) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); return; }
 
         var needs = GetNeeds(actor);
         var need = needs.Count > 0 ? needs[0] : new XaiverHealingNeed(0, false);
@@ -512,7 +512,9 @@ internal sealed class HealerAutoRotation : IRotation
             }
         }
 
-        if (!action.Valid || !Plugin.AllowsSkill(action.Row) || Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)) return;
+        if (!action.Valid || !Plugin.AllowsSkill(action.Row) ||
+            !XaiverNativeHostileRange.OrdinaryGcdAllows(action.Row,action.Target) ||
+            Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)) return;
         if (action.Row == XaiverDispelPolicy.Esuna && !dispel.Confirm(manager, cleanse, action.Row, action.Target)) return;
         if (!manager->UseAction(ActionType.Action, action.Row, action.Target))
         {
@@ -868,8 +870,8 @@ internal sealed class HealerAutoRotation : IRotation
         if (name is null || !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted),stationary))
             return default;
         if (XaiverTeachingForecast.Ready(m, adjusted, target)) return new(adjusted, target, name);
-        var nativeRejected = m->GetActionStatus(ActionType.Action, adjusted, target) != 0;
-        if (nativeRejected) XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, adjusted);
+        if (!XaiverNativeHostileRange.OrdinaryGcdAllows(adjusted,target)) return default;
+        var nativeRejected = XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, adjusted, target), adjusted) != 0;
         var observedCharges = nativeRejected && charged ? (int)m->GetCurrentCharges(adjusted) : 0;
         if (!XaiverChargeReadiness.Allows(!nativeRejected, charged, observedCharges,
             observedCharges > 0 && m->GetActionStatus(ActionType.Action, adjusted, target, false) == 0))

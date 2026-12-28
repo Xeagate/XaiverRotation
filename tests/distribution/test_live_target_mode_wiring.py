@@ -3,6 +3,25 @@ import unittest
 
 
 class LiveTargetModeWiring(unittest.TestCase):
+    def test_same_native_return_uses_only_single_current_session_receipt(self):
+        d = Path(__file__).parents[2] / "src/DalamudPlugin"
+        driver = (d / "PvE/CombatAutoRotation.cs").read_text()
+        selector = (d / "PvE/XaiverTargetSelector.cs").read_text()
+        block = driver.split("var returningReceipt = initialTarget.ReturnableNativeLoss;",1)[1].split("var needsSoftTarget",1)[0]
+        self.assertIn("liveAuto && inCombat && alive && selected is null && session.IsValid",block)
+        self.assertIn("returningReceipt == session.Target",block)
+        self.assertIn("Plugin.ObjectTable.SearchById(session.Target)",block)
+        self.assertIn("Plugin.TargetManager.Target = returning;",block)
+        self.assertLess(block.index("initialTarget.TryTakeVisibleSelection("),block.index("Plugin.TargetManager.Target = returning;"))
+        self.assertIn("Plugin.TargetManager.Target?.GameObjectId == returning.GameObjectId",block)
+        self.assertIn("initialTarget.ObserveSelected(returning.GameObjectId, eligible: true)",block)
+        method = selector.split("internal static bool CanRecoverNativeReturn",1)[1].split("private static bool EligibleHostileInRange",1)[0]
+        self.assertIn("Plugin.TargetManager.Target is null",method)
+        self.assertIn("XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId)",method)
+        self.assertIn("EligibleHostileInRange(actor, enemy)",method)
+        self.assertNotIn("CanRecoverNativeReturn", (d / "PvE/XaiverOffensiveAoeGuard.cs").read_text())
+        self.assertNotIn("CanRecoverNativeReturn", (d / "PvE/XaiverJobUtilityWeave.cs").read_text())
+
     def test_auto_syncs_the_hard_target_before_submission_and_manual_only_follows(self):
         d = Path(__file__).parents[2] / "src/DalamudPlugin"
         driver = (d / "PvE/CombatAutoRotation.cs").read_text()

@@ -13,7 +13,8 @@ class RangedProcAndDanceWiring(unittest.TestCase):
         self.assertIn('(Bard, 36974) => "Wide Volley"', self.source)
         self.assertIn('if (TryReady(manager, actions, destination, charged, names)', self.source)
         self.assertIn('IsCandidateReady(manager, adjusted, aim, charged)', self.source)
-        self.assertIn('manager->GetActionStatus(ActionType.Action, row, target) == 0', self.source)
+        self.assertIn('var nativeStatus = manager->GetActionStatus(ActionType.Action, row, target);', self.source)
+        self.assertIn('if (nativeStatus == 0 || charged && manager->GetCurrentCharges(row) > 0 &&', self.source)
         labels = (Path(__file__).parents[2] / "src/DalamudPlugin/UiZhTw.cs").read_text()
         self.assertIn('["Wide Volley"] = "廣域群射"', labels)
 

@@ -203,6 +203,7 @@ internal sealed class TankAutoRotation : IRotation
         if (!mitigationOnly && !near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
         {
             Status = "目標不在近戰範圍，請靠近後再試。";
+            XaiverLiveDiagnostics.Gate(XaiverDecisionReason.PlannerRangeGate);
             return;
         }
         bool gcd = XaiverTeachingForecast.NextGcd(m, gcdReference) || !m->IsRecastTimerActive(ActionType.Action, gcdReference);
@@ -216,7 +217,7 @@ internal sealed class TankAutoRotation : IRotation
         lastGcdElapsed = elapsed;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
-        { XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.NoWeave,tank:true);return; }
+        { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.NoWeave,tank:true);return; }
 
         if (!mitigationOnly && target is not null && weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
@@ -1043,8 +1044,7 @@ internal sealed class TankAutoRotation : IRotation
                 XaiverNativeHostileRange.IsAbility(action.Id)))
             return default;
         if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
-        var nativeReady = manager->GetActionStatus(ActionType.Action, action.Id, target) == 0;
-        if (!nativeReady) XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, action.Id);
+        var nativeReady = XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0;
         if (charged)
         {
             // Standard native readiness already validates recast. An observed partial charge is

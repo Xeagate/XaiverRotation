@@ -27,4 +27,5 @@ class BardChargePriority(unittest.TestCase):
         preview = (SRC / "DalamudPlugin/PvE/RangedLivePreview.cs").read_text()
         self.assertIn("XaiverWeaveBudget.CanWeave", runner)
         self.assertIn("RangedLivePreview.IsCandidateReady(manager, action.Row, action.Target, action.Charged)", runner)
-        self.assertIn("manager->GetActionStatus(ActionType.Action, row, target) == 0", preview)
+        self.assertIn("var nativeStatus = manager->GetActionStatus(ActionType.Action, row, target);", preview)
+        self.assertIn("if (nativeStatus == 0 || charged && manager->GetCurrentCharges(row) > 0 &&", preview)

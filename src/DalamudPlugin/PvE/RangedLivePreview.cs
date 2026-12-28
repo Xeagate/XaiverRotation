@@ -679,9 +679,12 @@ internal sealed class RangedLivePreview
         // The standard native result is authoritative even if the charge counter lags.
         // A verified partial charge can ignore only recast, never targeting or other game checks.
         if (XaiverTeachingForecast.Ready(manager, row, target)) return true;
-        return XaiverLiveDiagnostics.Ready(row, manager->GetActionStatus(ActionType.Action, row, target) == 0 ||
-            (charged && manager->GetCurrentCharges(row) > 0 &&
-             manager->GetActionStatus(ActionType.Action, row, target, false) == 0));
+        if (!XaiverNativeHostileRange.OrdinaryGcdAllows(row,target)) return false;
+        var nativeStatus = manager->GetActionStatus(ActionType.Action, row, target);
+        if (nativeStatus == 0 || charged && manager->GetCurrentCharges(row) > 0 &&
+            manager->GetActionStatus(ActionType.Action, row, target, false) == 0) return true;
+        XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, row, nativeStatus);
+        return false;
     }
 
     internal static unsafe bool ExactTechnicalPreparationReady(ActionManager* manager, uint row, ulong target,

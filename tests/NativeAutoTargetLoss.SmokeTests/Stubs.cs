@@ -4,6 +4,7 @@ using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 
+namespace FFXIVClientStructs.FFXIV.Client.Game { public enum ActionType { Action=1 } }
 namespace Dalamud.Game.ClientState.Conditions { public enum ConditionFlag { InCombat } }
 namespace Dalamud.Game.ClientState.Objects.Enums { [Flags] public enum StatusFlags { None = 0, InCombat = 1 } }
 namespace Dalamud.Game.ClientState.Objects.Types
@@ -19,6 +20,11 @@ namespace Dalamud.Game.ClientState.Objects.Types
         ulong TargetObjectId { get; }
         uint NameId { get; }
         StatusFlags StatusFlags { get; }
+        bool IsCasting { get; }
+        byte CastActionType { get; }
+        float CurrentCastTime { get; }
+        float TotalCastTime { get; }
+        ulong CastTargetObjectId { get; }
     }
 }
 namespace Dalamud.Game.ClientState.Objects.SubKinds
@@ -52,6 +58,11 @@ namespace Xaiver.Dalamud
         public StatusFlags StatusFlags { get; set; } = StatusFlags.InCombat;
         public bool IsTargetable { get; set; } = true;
         public bool Immune { get; set; }
+        public bool IsCasting { get; set; }
+        public byte CastActionType { get; set; } = 1;
+        public float CurrentCastTime { get; set; }
+        public float TotalCastTime { get; set; }
+        public ulong CastTargetObjectId { get; set; }
     }
     public sealed class Objects : List<IGameObject>
     {

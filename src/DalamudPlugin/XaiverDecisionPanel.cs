@@ -143,7 +143,7 @@ internal static class XaiverDecisionPanel
         XaiverDecisionReason.Training => "練習模式，只提示",
         XaiverDecisionReason.NativeRejected => "遊戲未接受送出",
         XaiverDecisionReason.Accepted => "已送出，不等於命中",
-        _ => "本幀未送出，未確定單一原因",
+        _ => XaiverLiveDiagnostics.ExtendedReasonLabel(reason) ?? "本幀未送出，未確定單一原因",
     };
 
     private static unsafe void DrawTiming()

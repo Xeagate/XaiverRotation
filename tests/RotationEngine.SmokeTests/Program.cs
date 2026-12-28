@@ -256,6 +256,7 @@ XaiverBuiltinPartyTimelineTests.Run();
 XaiverUcobGoldenSoloTests.Run();
 XaiverUcobSharedBusterTests.Run();
 XaiverUcobP3DowntimeTests.Run();
+XaiverUcobObservedRotationHoldTests.Run();
 XaiverObservedEventDraftTests.Run();
 XaiverUcobAuthoredDefenseTests.Run();
 XaiverJobTimelineRowsTests.Run();

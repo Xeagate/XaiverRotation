@@ -1457,8 +1457,7 @@ internal sealed class MachinistAutoRotation : IRotation
             sameGroup ? (int)manager->GetCurrentCharges(baseAction) : 0, max, recast != null,
             manager->IsRecastTimerActive(ActionType.Action, action),
             chargeInterval, recast == null ? float.NaN : recast->Elapsed);
-        var nativeReady = manager->GetActionStatus(ActionType.Action, action, targetId) == 0;
-        if (!nativeReady) XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, action);
+        var nativeReady = XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, action, targetId), action) == 0;
         if (!XaiverMachinistLivePolicy.CanUseDamageCharge(nativeReady,
             observed > 0 && manager->GetActionStatus(ActionType.Action, action, targetId, false) == 0, observed))
             return default;
@@ -1605,7 +1604,8 @@ internal sealed class MachinistAutoRotation : IRotation
         if (XaiverMachinistActionRows.WouldOverflowBattery(Plugin.JobGauges.Get<MCHGauge>().Battery,
                 action, manager->Combo.Timer, manager->Combo.Action))
             return false;
-        if (!Plugin.AllowsSkill(action) || Plugin.TrainingBlocksSubmission(action, label, target)) return false;
+        if (!Plugin.AllowsSkill(action) || !XaiverNativeHostileRange.OrdinaryGcdAllows(action,target) ||
+            Plugin.TrainingBlocksSubmission(action, label, target)) return false;
         if (!manager->UseAction(ActionType.Action, action, target))
         {
             XaiverLiveDiagnostics.SubmissionResult(false, action);
@@ -1625,6 +1625,7 @@ internal sealed class MachinistAutoRotation : IRotation
         if (action == 0)
             return 0;
         if (XaiverTeachingForecast.Ready(manager, action, target)) return action;
+        if (!XaiverNativeHostileRange.OrdinaryGcdAllows(action,target)) return 0;
         if (charged ? manager->GetCurrentCharges(action) == 0 : manager->IsRecastTimerActive(ActionType.Action, action))
             return 0;
         return manager->GetActionStatus(ActionType.Action, action, target, !charged) == 0 ? action : 0;

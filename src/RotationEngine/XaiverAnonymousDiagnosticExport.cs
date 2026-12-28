@@ -7,7 +7,7 @@ public enum XaiverAnonymousGate
 {
     Unknown, Wipe, ZoneTransition, Cutscene, DutyCompleted, Death, EmergencyAccepted, EmergencyUnavailable,
     ModeOff, ControlsClosed, OutOfCombatStop, Gaze, TimelineFault, TimelineOwner, Dispatch,
-    AwaitRecovery, AwaitCombat, NoTarget, SelectSkill
+    AwaitRecovery, AwaitCombat, NoTarget, SelectSkill, ScopedIntermission, AwaitIntermissionTarget, IntermissionScopeLost
 }
 
 public readonly record struct XaiverAnonymousCheckpoint(
@@ -36,6 +36,9 @@ public readonly record struct XaiverAnonymousCheckpoint(
             "等待進戰；未送出一般循環" => XaiverAnonymousGate.AwaitCombat,
             "共用選敵後無有效攻擊目標；僅可執行合法無目標技能" => XaiverAnonymousGate.NoTarget,
             "已確認有效目標，進入職業技能選擇；不代表技能已送出" => XaiverAnonymousGate.SelectSkill,
+            "已確認同場絕巴哈過場；暫停送出並保留原循環模式" => XaiverAnonymousGate.ScopedIntermission,
+            "已確認過場後等待有效交戰目標；不開怪、不補放" => XaiverAnonymousGate.AwaitIntermissionTarget,
+            "過場後原戰鬥授權失效" => XaiverAnonymousGate.IntermissionScopeLost,
             _ => XaiverAnonymousGate.Unknown,
         }, state.Mode, state.Training, state.InCombat, controller ? null : state.ControlsVisible,
         state.TimelineActive, state.TimelineOwnsActions);
@@ -65,6 +68,18 @@ public static class XaiverAnonymousDiagnosticExport
                 reason = e.Reason,
                 actionRow = e.Row == 0 ? (uint?)null : e.Row,
                 nativeStatus = e.NativeStatus == 0 ? (uint?)null : e.NativeStatus,
+                targetObservation = e.Reason == XaiverDecisionReason.VisibleTargetRelation && e.TargetObservation is { } t
+                    ? new
+                    {
+                        selection = Enum.IsDefined(t.Selection) ? t.Selection : XaiverVisibleSelectionKind.None,
+                        targetable = t.Targetable,
+                        alive = t.Alive,
+                        npcInCombat = t.NpcInCombat,
+                        autoEligible = t.AutoEligible,
+                        enemyTarget = Enum.IsDefined(t.EnemyTarget) ? t.EnemyTarget : XaiverObservedTargetRelation.Unobserved,
+                        castObservation = Enum.IsDefined(t.CastObservation) ? t.CastObservation : XaiverObservedCastRelation.Unobserved,
+                        castTarget = Enum.IsDefined(t.CastTarget) ? t.CastTarget : XaiverObservedTargetRelation.Unobserved,
+                    } : null,
                 checkpoint = e.Reason == XaiverDecisionReason.RuntimeCheckpoint && e.Checkpoint is { } c
                     ? new
                     {

@@ -284,7 +284,7 @@ internal sealed partial class StatusWindow
         }
     }
 
-    private static bool IsDiagnosticWait(XaiverDecisionReason reason) => reason is
+    private static bool IsDiagnosticWait(XaiverDecisionReason reason) => XaiverDiagnosticReasonPolicy.IsExplicitWait(reason) || reason is
         XaiverDecisionReason.TargetUnavailable or XaiverDecisionReason.WaitingForCombat or XaiverDecisionReason.Recovery or
         XaiverDecisionReason.ClientBusy or XaiverDecisionReason.AnimationLock or XaiverDecisionReason.Recast or
         XaiverDecisionReason.NativeNotReady or XaiverDecisionReason.BurstHeldByJob or XaiverDecisionReason.InsufficientAoeTargets;
@@ -380,6 +380,6 @@ internal sealed partial class StatusWindow
         XaiverDecisionReason.SkillDisabled => "該技能已停用",
         XaiverDecisionReason.BurstHeldByJob => "本職業爆發策略要求保留",
         XaiverDecisionReason.InsufficientAoeTargets => "有效範圍目標不足",
-        _ => "目前沒有符合條件的候選",
+        _ => XaiverLiveDiagnostics.ExtendedReasonLabel(reason) ?? "目前沒有符合條件的候選",
     };
 }

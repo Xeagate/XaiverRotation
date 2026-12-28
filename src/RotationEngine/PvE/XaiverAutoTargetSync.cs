@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 /// <summary>Distinguish a still-visible distant enemy from a confirmed native disappearance.</summary>
-public enum XaiverAutoTargetLoss { None, Range, NativeUnavailable }
+public enum XaiverAutoTargetLoss { None, Range, NativeUnavailable, NativeUntargetableAlive }
 
 /// <summary>One opt-in startup pick, then one replacement per positively observed loss of an eligible visible target.</summary>
 public struct XaiverAutoTargetSync
@@ -18,6 +18,13 @@ public struct XaiverAutoTargetSync
     public bool Pending => startupPending || pendingReplacement != 0;
     public ulong PreviouslyEligibleSelection => observedEligible;
     public ulong SelectionLossSubject => observedEligible != 0 ? observedEligible : pendingReplacement;
+    // A narrower receipt than ordinary replacement: same still-present living
+    // native object was temporarily untargetable when the selection disappeared.
+    // Death/despawn/ordinary range loss never grant this return allowance.
+    public ulong ReturnableNativeLoss => automatic && !startupPending && lastSelected == 0 &&
+        pendingLoss == XaiverAutoTargetLoss.NativeUntargetableAlive ? pendingReplacement : 0;
+    private static bool NativeLoss(XaiverAutoTargetLoss loss) =>
+        loss is XaiverAutoTargetLoss.NativeUnavailable or XaiverAutoTargetLoss.NativeUntargetableAlive;
 
     public static bool MayResolveWithoutSelection(bool automatic, bool inCombat, bool training, bool timeline,
         bool selectedEligible) =>
@@ -58,14 +65,22 @@ public struct XaiverAutoTargetSync
                 // Only a positive native unavailable receipt may survive the
                 // client clearing the same selection; a pending range-only receipt
                 // is cancelled if the player deliberately clears that live enemy.
-                var lostNative = previousLoss == XaiverAutoTargetLoss.NativeUnavailable &&
+                var lostNative = NativeLoss(previousLoss) &&
                     (observedEligible == lastSelected || pendingReplacement == lastSelected);
                 var existingNative = pendingReplacement == lastSelected &&
-                    pendingLoss == XaiverAutoTargetLoss.NativeUnavailable;
+                    NativeLoss(pendingLoss);
                 if (lastSelected != 0 && (lostNative || existingNative))
                 {
                     pendingReplacement = lastSelected;
-                    pendingLoss = XaiverAutoTargetLoss.NativeUnavailable;
+                    // Preserve a narrow temporary-untargetable receipt on a
+                    // client clear, but never upgrade evidence of death/despawn.
+                    // The narrow receipt requires the object still visibly
+                    // untargetable at the actual clear; if already live again,
+                    // a manual clear must not authorize this special return.
+                    if (previousLoss == XaiverAutoTargetLoss.NativeUntargetableAlive &&
+                        pendingLoss != XaiverAutoTargetLoss.NativeUnavailable)
+                        pendingLoss = XaiverAutoTargetLoss.NativeUntargetableAlive;
+                    else pendingLoss = XaiverAutoTargetLoss.NativeUnavailable;
                 }
                 else ClearReplacement();
                 observedEligible = 0;
@@ -74,7 +89,15 @@ public struct XaiverAutoTargetSync
             return;
         }
 
-        if (selected == 0) return;
+        if (selected == 0)
+        {
+            // If the formerly living object actually disappears or dies before
+            // returning, only ordinary replacement remains authorized.
+            if (pendingLoss == XaiverAutoTargetLoss.NativeUntargetableAlive &&
+                previousLoss == XaiverAutoTargetLoss.NativeUnavailable)
+                pendingLoss = XaiverAutoTargetLoss.NativeUnavailable;
+            return;
+        }
         if (eligible)
         {
             // Preserve a live eligible target even on entering Auto or if the
@@ -99,7 +122,9 @@ public struct XaiverAutoTargetSync
                 ClearReplacement();
                 observedEligible = selected;
             }
-            else pendingLoss = previousLoss;
+            else if (pendingLoss != XaiverAutoTargetLoss.NativeUnavailable ||
+                previousLoss != XaiverAutoTargetLoss.NativeUntargetableAlive)
+                pendingLoss = previousLoss;
         }
     }
 

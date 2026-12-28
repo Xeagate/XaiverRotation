@@ -2359,7 +2359,10 @@ internal sealed class MeleeAutoRotation : IRotation
             action = fallback;
         }
         if (gcd && !action.IsValid && !near)
+        {
             Status = "近戰目標超出距離，目前沒有符合技能設定與原生就緒狀態的遠距或群體技能。";
+            XaiverLiveDiagnostics.Gate(XaiverDecisionReason.RangedFallbackUnavailable);
+        }
         if (gcd) PreviewPosition(action);
         if (gcd && action.IsValid)
         {
@@ -2380,7 +2383,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (job == 34)
                     stillWaiting &= XaiverMonkSamuraiPositionals.WithinSamuraiGcdHandoff(enemy == samuraiLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
-                if (stillWaiting) return;
+                if (stillWaiting) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.BossModPositionWait); return; }
                 if (job is not (20 or 22 or 34) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
                         Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))
                 {

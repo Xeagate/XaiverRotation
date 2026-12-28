@@ -22,7 +22,7 @@ class BossModPositionTests(unittest.TestCase):
     def test_rotation_wait_then_native_true_north_are_separate_from_prediction(self):
         source = (SRC / "PvE/MeleeAutoRotation.cs").read_text()
         gate = source.split("if (gcd) PreviewPosition(action);", 1)[1].split("// Jump-style", 1)[0]
-        self.assertLess(gate.index("if (stillWaiting) return;"), gate.index('Around("True North")'))
+        self.assertLess(gate.index("if (stillWaiting) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.BossModPositionWait); return; }"), gate.index('Around("True North")'))
         self.assertIn("Plugin.UseTrueNorthForPositionals", gate)
         self.assertIn("north.Id == XaiverPositional.TrueNorthAction && Submit", gate)
         plugin = (SRC / "Plugin.cs").read_text()
@@ -137,7 +137,7 @@ class BossModPositionTests(unittest.TestCase):
         gate = melee.split("var stillWaiting = now >= trueNorthPendingUntil", 1)[1].split("// Jump-style attacks", 1)[0]
         self.assertIn("need, facing, lastWeaponskillAt, now", gate)
         self.assertIn("Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting", gate)
-        self.assertLess(gate.index("if (stillWaiting) return;"), gate.index("UseTrueNorthFallback"))
+        self.assertLess(gate.index("if (stillWaiting) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.BossModPositionWait); return; }"), gate.index("UseTrueNorthFallback"))
 
 
     def test_vnav_fallback_is_opt_in_dummy_only_and_never_replaces_native_safety(self):

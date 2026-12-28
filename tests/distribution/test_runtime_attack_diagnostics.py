@@ -26,3 +26,40 @@ class RuntimeAttackDiagnostics(unittest.TestCase):
         self.assertNotIn('GameObjectId', diag)
         for name in ('XaiverDecisionPanel.cs','XaiverQueuePanel.cs','StatusWindow.Diagnostics.cs'):
             self.assertIn('XaiverDecisionReason.RuntimeCheckpoint', (ROOT / name).read_text())
+
+    def test_existing_action_guards_export_precise_typed_waits_without_new_sender(self):
+        plugin = (ROOT / 'Plugin.cs').read_text()
+        native = (ROOT / 'PvE/XaiverNativeHostileRange.cs').read_text()
+        diag = (ROOT / 'XaiverLiveDiagnostics.cs').read_text()
+        bmr = plugin.split('private static bool BmrMechanicBlocksSubmission',1)[1].split('private static bool OwnNativeStatusBlocksSubmission',1)[0]
+        self.assertIn('if (detail == null) return false;', bmr)
+        self.assertIn('XaiverDiagnosticReasonPolicy.FromBossMod(reason)',bmr)
+        self.assertIn('XaiverLiveDiagnostics.SubmissionGate(diagnostic, effective)',bmr)
+        self.assertNotIn('UseAction', bmr)
+        for reason in ('EncounterTargetImmune', 'EncounterOwnStatusStop', 'NativeOwnStatusRestricted'):
+            self.assertIn('XaiverDecisionReason.'+reason,plugin)
+        original=native.split('internal static unsafe bool Allows(uint row, ulong target)',1)[1]
+        self.assertEqual(original.count('ActionManager.GetActionInRangeOrLoS('),1)
+        self.assertIn('return nativeRange == 0;',native)
+        self.assertIn('XaiverDecisionReason.NativeRangeOrSightRejected, row, (uint)nativeRange',native)
+        self.assertNotIn('UseAction',native)
+        self.assertIn('candidateSamples <= 0',diag)
+        self.assertIn('XaiverDecisionReason.NativeConfirmationPending',diag)
+        for name in ('XaiverDecisionPanel.cs','XaiverQueuePanel.cs','StatusWindow.Diagnostics.cs'):
+            self.assertIn('XaiverLiveDiagnostics.ExtendedReasonLabel(reason)',(ROOT/name).read_text())
+        for name in ('TankAutoRotation.cs','HealerAutoRotation.cs','CasterAutoRotation.cs','MachinistAutoRotation.cs','MeleeAutoRotation.cs'):
+            self.assertIn('XaiverLiveDiagnostics.Readiness(', (ROOT/'PvE'/name).read_text())
+
+    def test_target_relation_diagnostic_does_not_change_targeting(self):
+        ctrl = (ROOT / 'PvE/CombatAutoRotation.cs').read_text()
+        diag = (ROOT / 'XaiverLiveDiagnostics.cs').read_text()
+        reader = (ROOT / 'PvE/XaiverNativeTargetRelationReader.cs').read_text()
+        self.assertIn('XaiverLiveDiagnostics.ObserveTargetRelation(actor,visibleSelection,',ctrl)
+        self.assertIn('canObserveTarget ? eligibleSelection : null,now);',ctrl)
+        self.assertIn('nextRelationSample=now+300;',diag)
+        self.assertIn('now-relationRecordedAt<5000',diag)
+        self.assertIn('Relation(enemy.TargetObjectId)',reader)
+        self.assertIn('Relation(enemy.CastTargetObjectId)',reader)
+        self.assertNotIn('TargetManager',reader)
+        self.assertNotIn('UseAction',reader)
+        self.assertNotIn('GameObjectId',diag)

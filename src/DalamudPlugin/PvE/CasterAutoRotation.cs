@@ -198,6 +198,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (!float.IsFinite(targetDistance) || targetDistance > 25)
         {
             if (job == 27) Status = "召喚士：等待 25 米內的敵人。";
+            XaiverLiveDiagnostics.Gate(XaiverDecisionReason.PlannerRangeGate);
             return;
         }
         var enemy = target.GameObjectId;
@@ -237,7 +238,7 @@ internal sealed class CasterAutoRotation : IRotation
         lastGcdElapsed = elapsed;
         var shortGcd = recast < 2.2f || localGcdRecastMilliseconds is > 0 and < 2200;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, XaiverTeachingForecast.WeaveLock(m->AnimationLock));
-        if (!gcd && !weave) return;
+        if (!gcd && !weave) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); return; }
 
         float OwnTime(uint status) => actor.StatusList.FirstOrDefault(s => s.SourceId == actor.EntityId &&
             s.StatusId == status && float.IsFinite(s.RemainingTime) && s.RemainingTime > 0)?.RemainingTime ?? 0;
@@ -1014,6 +1015,7 @@ internal sealed class CasterAutoRotation : IRotation
                 m->GetActionStatus(ActionType.Action, choice.Row, actor.GameObjectId) != 0 ||
                 m->GetAdjustedActionId(choice.Row) != choice.Row)) return;
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
+            !XaiverNativeHostileRange.OrdinaryGcdAllows(choice.Row,choice.Target) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;
         if(!BlackPolyglotPreflight(m,choice,now))return;
         if (!RedEngagementPreflight(m,actor,choice,weave && !downtime,gcdReference,now)) return;
@@ -1159,6 +1161,7 @@ internal sealed class CasterAutoRotation : IRotation
             ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true), stationary))
             return default;
         if (XaiverTeachingForecast.Ready(m, adjusted, target)) return new(adjusted, target, name);
+        if (!XaiverNativeHostileRange.OrdinaryGcdAllows(adjusted,target)) return default;
         var nativeReady = XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, adjusted, target), adjusted) == 0;
         var observedCharges = !nativeReady && charged ? (int)m->GetCurrentCharges(adjusted) : 0;
         if (!XaiverChargeReadiness.Allows(nativeReady, charged, observedCharges,

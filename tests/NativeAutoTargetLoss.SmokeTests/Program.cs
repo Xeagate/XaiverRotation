@@ -9,6 +9,8 @@ static void Expect(bool value, string label)
     if (!value) throw new Exception(label);
 }
 
+NativeTargetRelationSmoke.Run();
+
 var actor = new Actor { GameObjectId = 1 };
 var ally = new Actor { GameObjectId = 2 };
 var old = new Enemy { GameObjectId = 10, Position = new(5, 0, 0) };
@@ -128,7 +130,7 @@ Expect(!sync.Pending, "Non-finite geometry cannot authorize a hard retarget.");
 near.Position = new(4, 0, 0);
 Observe();
 near.IsTargetable = false;
-if (XaiverTargetSelector.ObserveSelectionLoss(actor, near.GameObjectId, near.GameObjectId) != XaiverAutoTargetLoss.NativeUnavailable)
+if (XaiverTargetSelector.ObserveSelectionLoss(actor, near.GameObjectId, near.GameObjectId) != XaiverAutoTargetLoss.NativeUntargetableAlive)
     throw new Exception("Native untargetable state is positive loss evidence.");
 Plugin.TargetManager.Target = null;
 Observe();
@@ -157,4 +159,95 @@ candidate = XaiverTargetSelector.Select(actor, XaiverTargetPriority.LowestHp, ne
 Expect(ReferenceEquals(candidate, old), "Next legitimate engaged enemy can be selected after the defeated target.");
 Expect(sync.TryTakeVisibleSelection(true, false, false, old.GameObjectId, 0) &&
     !sync.TryTakeVisibleSelection(true, false, false, old.GameObjectId, 0), "No repeated write for single confirmed loss.");
+
+// The .426 stall is reproduced against the ordinary selector: the initial
+// exact living selection becomes untargetable, the game clears its target,
+// then the same hostile returns without a current Native TargetObjectId.
+near.CurrentHp = 100;
+near.IsTargetable = true;
+near.Immune = false;
+near.Position = new(2,0,0);
+near.StatusFlags = StatusFlags.InCombat;
+foreach(var role in XaiverRoleLab.Jobs)
+{
+    actor.ClassJob=new(role.Row);
+    Plugin.TargetManager.Target=near;
+    near.TargetObjectId=2;
+    sync.ModeChanged(true,near.GameObjectId);
+    Observe();
+    near.IsTargetable=false;
+    Plugin.TargetManager.Target=null;
+    Observe();
+    Expect(sync.ReturnableNativeLoss==near.GameObjectId, $"{role.Code}: actual living untargetable clear produces exact temporary receipt");
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"hidden target remains nonattackable");
+    near.TargetObjectId=0;
+    near.IsTargetable=true;
+    Observe();
+    Expect(sync.ReturnableNativeLoss==near.GameObjectId &&
+        !XaiverTargetSelector.CanContinueAuto(actor,near), $"{role.Code}: generic selector still refuses absent target");
+    Expect(XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),
+        $"{role.Code}: same confirmed return only");
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,0,near.GameObjectId) &&
+        !XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,old.GameObjectId) &&
+        !XaiverTargetSelector.CanRecoverNativeReturn(actor,unknownTarget,sync.ReturnableNativeLoss,near.GameObjectId),
+        "no wrong receipt/session or new target");
+    near.TargetObjectId=99;
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"positive outsider refused");
+    near.TargetObjectId=0xE0000000;
+    near.Immune=true;
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"returned immune refused");
+    near.Immune=false;
+    near.StatusFlags=StatusFlags.None;
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"out of combat target refused");
+    near.StatusFlags=StatusFlags.InCombat;
+    near.Position=new(100,0,0);
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"out of range refused");
+    near.Position=new(2,0,0);
+    Plugin.Condition.InCombat=false;
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"no new pull");
+    Plugin.Condition.InCombat=true;
+    Plugin.ClientState.IsPvP=true;
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"no PvP");
+    Plugin.ClientState.IsPvP=false;
+    actor.CurrentHp=0;
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"dead actor refused");
+    actor.CurrentHp=100;
+    Plugin.TargetManager.Target=old;
+    Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,sync.ReturnableNativeLoss,near.GameObjectId),"manual visible choice wins");
+    Plugin.TargetManager.Target=null;
+    Expect(!sync.TryTakeVisibleSelection(true,true,false,near.GameObjectId,0) &&
+        !sync.TryTakeVisibleSelection(true,false,true,near.GameObjectId,0) &&
+        sync.TryTakeVisibleSelection(true,false,false,near.GameObjectId,0) &&
+        !sync.TryTakeVisibleSelection(true,false,false,near.GameObjectId,0),"one native return write, not training/timeline");
+    Plugin.TargetManager.Target=near;
+    sync.ObserveSelected(near.GameObjectId,eligible:true);
+    Expect(XaiverTargetSelector.CanKeepObservedVisible(actor,near,sync.PreviouslyEligibleSelection,near.GameObjectId),
+        "successful readback continues the already verified session");
+    near.IsTargetable=false;Plugin.TargetManager.Target=null;Observe();
+    Expect(sync.ReturnableNativeLoss==near.GameObjectId,"a later distinct actual loss may grant another exact receipt");
+    near.IsTargetable=true;
+}
+actor.ClassJob=oldJob;
+// Ordinary manual clears, death/despawn and known live old target on clear
+// never grant the narrow return allowance. Existing general policy remains.
+void StartReturnTest()
+{
+    near.CurrentHp=100;near.IsTargetable=true;near.TargetObjectId=2;
+    Plugin.TargetManager.Target=near;sync.ModeChanged(true,near.GameObjectId);Observe();
+}
+StartReturnTest();Plugin.TargetManager.Target=null;Observe();
+Expect(sync.ReturnableNativeLoss==0,"manual clear live target is no native return receipt");
+StartReturnTest();near.IsTargetable=false;Observe();near.IsTargetable=true;Plugin.TargetManager.Target=null;Observe();
+Expect(sync.ReturnableNativeLoss==0,"prior hidden receipt cannot grant special return after already live clear");
+StartReturnTest();near.CurrentHp=0;Plugin.TargetManager.Target=null;Observe();
+Expect(sync.ReturnableNativeLoss==0,"defeat never authorizes special return");
+StartReturnTest();near.IsTargetable=false;Plugin.TargetManager.Target=null;Observe();
+Plugin.ObjectTable.Remove(near);Observe();
+Expect(sync.ReturnableNativeLoss==0,"despawn invalidates narrow living receipt");
+Plugin.ObjectTable.Add(near);
+StartReturnTest();near.IsTargetable=false;Plugin.TargetManager.Target=null;Observe();
+near.CurrentHp=0;Observe();
+Expect(sync.ReturnableNativeLoss==0,"death invalidates narrow living receipt");
+StartReturnTest();near.IsTargetable=false;Plugin.TargetManager.Target=null;Observe();
+sync.ModeChanged(false,0);Expect(sync.ReturnableNativeLoss==0,"manual mode resets return authorization");
 Console.WriteLine("PASS: actual XaiverTargetSelector + visible selection receipt for DRK pulling movement, range, death, despawn, manual clear, and safe engaged candidate ranking and same observed active-session absent-target continuity across 21 jobs.");

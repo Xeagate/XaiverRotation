@@ -417,7 +417,7 @@ public sealed class Plugin : IDalamudPlugin
             XaiverVerifiedStatusGate.TargetImmunityBlocksSubmission(effective, actor.ClassJob.RowId, actor.Level,
                 action.ActionCategory.RowId, XaiverPveTarget.HasConfirmedInvulnerability(enemy), verifiedHostileMitigation))
         {
-            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective, detail: "敵方已確認無敵狀態");
+            XaiverLiveDiagnostics.SubmissionGate(XaiverDecisionReason.EncounterTargetImmune, effective);
             return true;
         }
         if (!Condition[ConditionFlag.InCombat] || DutyState.ContentFinderCondition.RowId == 0) return false;
@@ -431,8 +431,7 @@ public sealed class Plugin : IDalamudPlugin
             if (!XaiverVerifiedStatusGate.StopBlocks(status.StatusId, status.RemainingTime,
                     verifiedRow: true, permanent: row.IsPermanent, localActor: true, inDuty: true,
                     action.ActionCategory.RowId, cast)) continue;
-            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective,
-                detail: $"本人停手狀態 {status.StatusId}，暫緩新出招");
+            XaiverLiveDiagnostics.SubmissionGate(XaiverDecisionReason.EncounterOwnStatusStop, effective);
             return true;
         }
         return false;
@@ -458,7 +457,10 @@ public sealed class Plugin : IDalamudPlugin
             _ => null,
         };
         if (detail == null) return false;
-        XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective, detail: detail);
+        // Keep the exact existing boolean gate; only label its already-known
+        // reason for the anonymous diagnostic export. No actor/status IDs.
+        if (XaiverDiagnosticReasonPolicy.FromBossMod(reason) is { } diagnostic)
+            XaiverLiveDiagnostics.SubmissionGate(diagnostic, effective);
         return true;
     }
 
@@ -484,8 +486,7 @@ public sealed class Plugin : IDalamudPlugin
             }
             if (!XaiverNativeSubmissionStatus.Blocks(category, st.StatusId, st.RemainingTime, localActor: true))
                 continue;
-            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeNotReady, effective,
-                detail: $"本人狀態 {st.StatusId} 限制本技能類別");
+            XaiverLiveDiagnostics.SubmissionGate(XaiverDecisionReason.NativeOwnStatusRestricted, effective);
             return true;
         }
         return false;
@@ -1076,6 +1077,10 @@ public sealed class Plugin : IDalamudPlugin
                     actor is { CurrentHp: > 0 } && !TimelineExecutor.Active && !TimelineExecutor.RetryPending &&
                     autoRotation.SuspendDrkIntermission(drkScope,true,RotationControlsVisible))
                     reason = "已確認同場絕巴哈過場；暫停送出並保留原循環模式";
+                else if (TimelinePlayback.MayObserveUcobCutscene &&
+                    autoRotation.ObserveUcobOrdinaryIntermission(actor,!isLocalPlayerDead,RotationControlsVisible,
+                        inCombatNow,true,dutyDone,wiped,now)==XaiverUcobRotationHoldDecision.Wait)
+                    reason="絕巴哈雙子退場已確認；暫停普通循環並保留原模式。";
                 else if (autoRotation.IsEnabled || TimelineExecutor.Active || TimelineExecutor.RetryPending)
                     autoRotation.Stop(reason, preserveTimelinePlayback: true,
                         preserveDrkContinuousSession:TimelinePlayback.DrkContinuousStage==XaiverDrkContinuousStage.Intermission);
@@ -1139,6 +1144,14 @@ public sealed class Plugin : IDalamudPlugin
             FrameGate("過場後原戰鬥授權失效");
             return;
         }
+        var ordinaryUcobRotation=autoRotation.ObserveUcobOrdinaryIntermission(actor,
+            !isLocalPlayerDead&&actor is {CurrentHp:>0},RotationControlsVisible,inCombatNow,false,dutyDone,wiped,now);
+        if(ordinaryUcobRotation==XaiverUcobRotationHoldDecision.Stop)
+        {
+            autoRotation.Stop("絕巴哈過場後原戰鬥授權或控制狀態不再成立，已安全停止。");
+            FrameGate("普通循環過場後原戰鬥授權失效");
+            return;
+        }
         bossModObservationAllowed = !dutyDone && !wiped;
         var scopedPanelOpen = actionTimeline.IsOpen;
         if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOpen))
@@ -1165,6 +1178,11 @@ public sealed class Plugin : IDalamudPlugin
                 FrameGate("緊急無敵資料異常，本幀保留原生提交安全");
                 return; // Do not run another sender if submission may already have occurred.
             }
+        }
+        if(ordinaryUcobRotation==XaiverUcobRotationHoldDecision.Wait)
+        {
+            FrameGate("絕巴哈雙子退場後等待黃金巴哈姆特實際讀條及有效選取；不開怪、不補放");
+            return;
         }
         if (drkIntermissionRotation == XaiverDrkIntermissionRotationDecision.Wait)
         {

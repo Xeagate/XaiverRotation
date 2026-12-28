@@ -23,6 +23,14 @@ public sealed class XaiverUcobRaidPreview
     private bool grandOctet, twinDead, naelDead, transitionSeen;
     private long transitionObservedAt = -1;
     private long lastTime = -1;
+    // Independent, stricter observation for ordinary rotation continuity.
+    // It cannot alter the existing preview phase, hints or mitigation.
+    private bool rotationGrandOctet, rotationP4Valid, rotationAddsDead, rotationGolden;
+    private long rotationP4Sample=-1,rotationGrandOctetEnd=-1;
+    internal XaiverUcobRotationTransition? ReadRotationTransition(long elapsed)
+        => rotationP4Valid && Phase is 4 or 5 && rotationP4Sample>=0 &&
+            elapsed>=rotationP4Sample && elapsed-rotationP4Sample<=500
+            ? new(twinAdd,naelAdd,bahamut,Phase,rotationAddsDead,rotationGolden,rotationP4Sample) : null;
     public int Phase { get; private set; }
     public bool MayObserveIntermission => Phase == 4;
 
@@ -34,6 +42,7 @@ public sealed class XaiverUcobRaidPreview
         twinOpening = naelOpening = bahamut = twinAdd = naelAdd = 0;
         grandOctet = twinDead = naelDead = transitionSeen = false;
         transitionObservedAt = lastTime = -1;
+        rotationGrandOctet=rotationP4Valid=rotationAddsDead=rotationGolden=false;rotationP4Sample=rotationGrandOctetEnd=-1;
         seenCasts.Clear();
         downtime.Reset();
         outputWindow.Reset();
@@ -45,6 +54,7 @@ public sealed class XaiverUcobRaidPreview
         if (elapsed < 0 || elapsed < lastTime)
         {
             outputWindow.RejectOutOfOrder();
+            rotationP4Valid=rotationGrandOctet=false;rotationGrandOctetEnd=-1;
             return []; // existing native phase and occurrence paths unchanged
         }
         lastTime = elapsed;
@@ -106,6 +116,31 @@ public sealed class XaiverUcobRaidPreview
             }
         }
 
+        // Exact native source: UCOBStates.cs (3d0f3531) Phase34 both
+        // adds dead, then first Golden Morn Afah. Missing actors before death
+        // and ambiguous/replaced actors never establish this new proof.
+        if(Phase==4)
+        {
+            if(previousPhase!=4) rotationP4Valid=rotationGrandOctet&&rotationGrandOctetEnd>=0&&elapsed>=rotationGrandOctetEnd-150;
+            if(actors.Count(a=>a.Oid==Twintania&&a.Instance!=0)>1 ||
+                actors.Count(a=>a.Oid==Nael&&a.Instance!=0)>1 ||
+                actors.Count(a=>a.Oid==Bahamut&&a.Instance!=0)>1 ||
+                twin is {} t4 && t4.Instance!=twinAdd ||
+                nael is {} n4 && n4.Instance!=naelAdd ||
+                baha is {} b4 && b4.Instance!=bahamut ||
+                rotationP4Sample>=0 && elapsed-rotationP4Sample>500)
+                rotationP4Valid=false;
+            // This strict witness requires both bound corpses in the SAME
+            // sample; Down for the Count alone is not an offensive permission.
+            if(rotationP4Valid && twin is {Dead:true} td4 && td4.Instance==twinAdd &&
+                nael is {Dead:true} nd4 && nd4.Instance==naelAdd)
+                rotationAddsDead=true;
+            if(!rotationAddsDead && (twin is null || nael is null) ||
+                rotationAddsDead && (twin is {Dead:false} || nael is {Dead:false}))
+                rotationP4Valid=false;
+            rotationP4Sample=elapsed;
+        }
+
         if (Phase == 3) downtime.Observe(elapsed, bahamut, baha, cutscene);
         else downtime.Reset();
 
@@ -120,7 +155,12 @@ public sealed class XaiverUcobRaidPreview
             seenCasts[stamp] = actor.CastOnset;
 
             if (Phase == 3 && actor.Oid == Bahamut && actor.Instance == bahamut && actor.Cast == GrandOctet)
+            {
                 grandOctet = true;
+                if(baha is {} nativeBaha && nativeBaha.Instance==actor.Instance && actor.Targetable &&
+                    actor.NativeActionCast&&actor.NativeCastLength is >=3850 and <=4150)
+                { rotationGrandOctet=true;rotationGrandOctetEnd=actor.CastOnset+actor.NativeCastLength; }
+            }
             // Golden-exclusive cast confirms the live phase but is not proof of the
             // prior Teraflare/Phoenix effect packets, which this observer does not read.
             if (Phase == 4 && transitionSeen && actor.CastOnset >= transitionObservedAt && !cutscene &&
@@ -137,6 +177,18 @@ public sealed class XaiverUcobRaidPreview
                 Phase == 4 && actor.Oid == Nael && actor.Instance != naelAdd)
                 continue;
             if (!actor.SuppressHint) Hint(label + "｜讀條開始", actor.Cast, actor);
+        }
+
+        if(Phase==5)
+        {
+            if(previousPhase==4)
+                rotationGolden=rotationP4Valid&&rotationAddsDead&&!cutscene &&
+                    baha is {Targetable:true,Dead:false,NativeActionCast:true,Cast:9964,NativeCastLength:>=5850 and <=6150} gold &&
+                    gold.Instance==bahamut&&gold.CastOnset>=transitionObservedAt&&elapsed-gold.CastOnset is >=0 and <=900;
+            if(!rotationGolden || cutscene || baha is not {Targetable:true,Dead:false} currentGold ||
+                currentGold.Instance!=bahamut || elapsed-rotationP4Sample>500)
+                rotationP4Valid=false;
+            rotationP4Sample=elapsed;
         }
 
         // Keep interval display strictly independent of the raid observer's

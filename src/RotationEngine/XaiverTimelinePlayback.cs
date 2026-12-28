@@ -168,6 +168,15 @@ public sealed class XaiverTimelinePlayback
     public bool IsUcobPldStAutoMitigation => IsAutoFollowEnabled && scopedMitigation;
     public bool InProgress => IsArmed && started >= 0;
     public bool MayObserveUcobCutscene => InProgress && Plan?.IsUcobRaidPreview == true && ucobRaid.MayObserveIntermission;
+    public XaiverUcobRotationWitness? ReadUcobRotationWitness(XaiverTimelineContext context,long tick)
+    {
+        if(!InProgress || armed!=context || playerDead || HasDrkAuthorization ||
+            Plan is not {IsUcobRaidPreview:true,ReferenceOnly:false,ExecutesOpener:false,HasLiveSkillNodes:false,HasJobOptionNodes:false} plan ||
+            allowLiveSkills || scopedMitigation || allowJobOptions ||
+            ucobRaid.ReadRotationTransition(Elapsed) is not {} proof) return null;
+        var witness=new XaiverUcobRotationWitness(plan,started,proof with {SampleAt=started+proof.SampleAt});
+        return witness.Fresh(tick)?witness:null;
+    }
     public bool MayObserveDsrCutscene => InProgress && Plan?.IsDsrRaidPreview == true && dsrRaid.MayHoldIntermission;
     public bool MayObserveFruCutscene => InProgress && Plan?.IsFruRaidPreview == true && fruRaid.MayHoldIntermission;
     public bool MayObserveTeaCutscene => InProgress && Plan?.IsTeaRaidPreview == true && teaRaid.MayObserveIntermission;

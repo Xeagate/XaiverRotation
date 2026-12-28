@@ -126,7 +126,7 @@ class HealerRotationAvailabilityTests(unittest.TestCase):
         self.assertIn('group && hasEnemy ? Center("Assize")', flow)
         submit = flow.index('manager->UseAction(ActionType.Action, action.Row, action.Target)')
         self.assertLess(flow.index('Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)'), submit)
-        self.assertIn('m->GetActionStatus(ActionType.Action, adjusted, target) != 0', flow)
+        self.assertIn('XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, adjusted, target), adjusted) != 0', flow)
 
     def test_accepted_sage_short_spell_owns_its_native_gcd_when_starter_is_ready(self):
         self.assertIn("IsRecastTimerActive(ActionType.Action, sageShortGcdRow)", SOURCE)

@@ -89,6 +89,18 @@ internal static class XaiverTargetSelector
             EligibleHostileInRange(actor, enemy);
     }
 
+    // No additional scanned enemy or extra AoE/interrupt target is authorized.
+    // This is only the ordinary controller's one retained native loss receipt.
+    internal static bool CanRecoverNativeReturn(IPlayerCharacter actor, IBattleNpc enemy,
+        ulong temporaryUnavailableReceipt, ulong activeSessionTarget)
+    {
+        var id = enemy.GameObjectId;
+        return id != 0 && temporaryUnavailableReceipt == id && activeSessionTarget == id &&
+            Plugin.Condition[ConditionFlag.InCombat] && !Plugin.ClientState.IsPvP && actor.CurrentHp > 0 &&
+            Plugin.TargetManager.Target is null && XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId) &&
+            EligibleHostileInRange(actor, enemy);
+    }
+
     private static bool EligibleHostileInRange(IPlayerCharacter actor, IBattleNpc enemy)
     {
         if (!IsFighting(enemy) || !XaiverPveTarget.CanDamage(enemy)) return false;
@@ -109,8 +121,10 @@ internal static class XaiverTargetSelector
         if (previous is null) return XaiverAutoTargetLoss.NativeUnavailable;
         if (previous is not IBattleNpc enemy || enemy.GameObjectId != previouslyEligible)
             return XaiverAutoTargetLoss.None;
-        if ((enemy.CurrentHp == 0 && enemy.MaxHp > 0) || !enemy.IsTargetable)
+        if (enemy.CurrentHp == 0 && enemy.MaxHp > 0)
             return XaiverAutoTargetLoss.NativeUnavailable;
+        if (!enemy.IsTargetable)
+            return enemy.CurrentHp > 0 ? XaiverAutoTargetLoss.NativeUntargetableAlive : XaiverAutoTargetLoss.NativeUnavailable;
         // Range loss justifies a replacement only while that old target is
         // still visibly selected; a deliberate clear of a live distant enemy wins.
         if (currentSelection != previouslyEligible)

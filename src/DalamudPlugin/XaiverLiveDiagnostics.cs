@@ -12,10 +12,49 @@ internal static class XaiverLiveDiagnostics
     [ThreadStatic] private static uint currentJob;
     [ThreadStatic] private static int candidateSamples;
     [ThreadStatic] private static bool observedSubmission;
+    [ThreadStatic] private static bool observedGate;
+    [ThreadStatic] private static int submitGateSamples;
     private static uint sampleJob;
     private static long nextSample;
     private static readonly XaiverRuntimeGateJournal frameJournal = new();
     private static readonly XaiverRuntimeGateJournal controllerJournal = new();
+    private static uint relationJob;
+    private static long nextRelationSample, relationRecordedAt=-1;
+    private static XaiverTargetRelationSnapshot? lastRelation;
+
+    // Sample only typed relations. Keep no actor IDs, names, cast IDs, state
+    // values, positions or target identities in logs or exported observations.
+    internal static void ObserveTargetRelation(IPlayerCharacter actor,IGameObject? visible,bool? autoEligible,long now)
+    {
+        var job=actor.ClassJob.RowId;
+        if(job==0 || now<0)return;
+        if(job==relationJob && now<nextRelationSample)return;
+        if(job!=relationJob) { lastRelation=null;relationRecordedAt=-1; }
+        relationJob=job;
+        nextRelationSample=now+300;
+        try
+        {
+            var snapshot=XaiverNativeTargetRelationReader.Read(actor,visible,autoEligible);
+            if(lastRelation==snapshot && relationRecordedAt>=0 && now-relationRecordedAt<5000)return;
+            lastRelation=snapshot;relationRecordedAt=now;
+            string RelationLabel(XaiverObservedTargetRelation value)=>value switch
+            {
+                XaiverObservedTargetRelation.Absent=>"空",
+                XaiverObservedTargetRelation.EnemySelf=>"敵方自身",
+                XaiverObservedTargetRelation.LocalPlayer=>"本人",
+                XaiverObservedTargetRelation.PartyLiving=>"存活隊友",
+                XaiverObservedTargetRelation.PartyUnavailable=>"無生命值隊友",
+                XaiverObservedTargetRelation.Other=>"其他",
+                _=>"未觀察",
+            };
+            var detail=snapshot.Selection==XaiverVisibleSelectionKind.BattleNpc
+                ? $"可選={snapshot.Targetable}；存活={snapshot.Alive}；敵方交戰={snapshot.NpcInCombat}；自動目標條件={snapshot.AutoEligible?.ToString()??"不適用"}；敵方目前目標={RelationLabel(snapshot.EnemyTarget)}；讀條={snapshot.CastObservation}；讀條目標={RelationLabel(snapshot.CastTarget)}"
+                : "目前沒有可分類的明示敵方目標";
+            Recent.Record(new(job,XaiverDecisionStage.RotationGate,XaiverDecisionReason.VisibleTargetRelation,0,0,
+                detail,now){TargetObservation=snapshot});
+        }
+        catch { /* Optional diagnostics must never change combat outcomes. */ }
+    }
 
     internal static void RuntimeGate(XaiverRuntimeGateState state, long now, bool controller = false)
     {
@@ -42,6 +81,47 @@ internal static class XaiverLiveDiagnostics
         candidateSamples--;
         Record(currentJob, XaiverDecisionStage.Candidate, reason, detail, row: row, nativeStatus: nativeStatus);
     }
+
+    // A final submission veto should not be lost behind the ordinary
+    // ten-candidate sample budget. No native send occurred; keep Candidate.
+    internal static void SubmissionGate(XaiverDecisionReason reason,uint row)
+    {
+        if (currentJob == 0 || submitGateSamples <= 0 || row == 0) return;
+        submitGateSamples--;
+        Record(currentJob, XaiverDecisionStage.Candidate, reason, row:row);
+    }
+
+    internal static void Gate(XaiverDecisionReason reason)
+    {
+        if (currentJob == 0 || submitGateSamples <= 0) return;
+        submitGateSamples--;
+        observedGate = true;
+        Record(currentJob, XaiverDecisionStage.RotationGate, reason);
+    }
+
+    internal static string? ExtendedReasonLabel(XaiverDecisionReason reason) => reason switch
+    {
+        XaiverDecisionReason.BossModGaze => "BMR 凝視；暫緩新出招",
+        XaiverDecisionReason.BossModNoAttack => "BMR 禁止攻擊",
+        XaiverDecisionReason.BossModCastWindow => "BMR 詠唱窗口不足",
+        XaiverDecisionReason.BossModTargetBlocked => "BMR 判定目標不可攻擊",
+        XaiverDecisionReason.BossModUnsafeAction => "BMR 既有技能安全條件拒絕",
+        XaiverDecisionReason.EncounterTargetImmune => "敵方已確認無敵",
+        XaiverDecisionReason.EncounterOwnStatusStop => "本人已確認停手狀態",
+        XaiverDecisionReason.NativeOwnStatusRestricted => "本人原生技能類別限制",
+        XaiverDecisionReason.NativeRangeOrSightRejected => "原生射程或視線檢查拒絕",
+        XaiverDecisionReason.NativeTargetMissing => "原生目標或資料不可用",
+        XaiverDecisionReason.NativeQueuePending => "原生技能佇列尚未完成",
+        XaiverDecisionReason.NativeCasting => "本人仍在詠唱",
+        XaiverDecisionReason.NativeConfirmationPending => "等待原生技能接受回覆",
+        XaiverDecisionReason.NativeInvalidAnimationLock => "動畫鎖讀值無效",
+        XaiverDecisionReason.NoWeaveWindow => "本幀公共冷卻中且沒有合法插技窗口",
+        XaiverDecisionReason.PlannerRangeGate => "職業距離初篩未通過",
+        XaiverDecisionReason.RangedFallbackUnavailable => "近戰範圍外未選到合法遠距備援",
+        XaiverDecisionReason.BossModPositionWait => "依既有設定等待身位窗口",
+        XaiverDecisionReason.VisibleTargetRelation => "原生目標關係（匿名）",
+        _ => null,
+    };
 
     internal static uint Readiness(uint initialNativeStatus, uint row)
     {
@@ -84,7 +164,9 @@ internal static class XaiverLiveDiagnostics
         }
         currentJob = job;
         candidateSamples = sample ? 10 : 0;
+        submitGateSamples = sample ? 4 : 0;
         observedSubmission = false;
+        observedGate = false;
         return new(job, actor, sample);
     }
 
@@ -94,7 +176,7 @@ internal static class XaiverLiveDiagnostics
         {
             try
             {
-                if (sample && !observedSubmission) ObserveIdle(job, actor);
+                if (sample && !observedSubmission && !observedGate) ObserveIdle(job, actor);
             }
             catch (Exception ex)
             {
@@ -105,6 +187,8 @@ internal static class XaiverLiveDiagnostics
             {
                 currentJob = 0;
                 candidateSamples = 0;
+                submitGateSamples = 0;
+                observedGate = false;
             }
         }
     }
@@ -115,9 +199,12 @@ internal static class XaiverLiveDiagnostics
         var reason = XaiverDecisionReason.NoCandidate;
         var detail = "";
         if (manager == null) reason = XaiverDecisionReason.HostUnavailable;
-        else if (manager->ActionQueued || actor.IsCasting) reason = XaiverDecisionReason.ClientBusy;
-        else if (float.IsFinite(manager->AnimationLock) && manager->AnimationLock > 0)
-            reason = XaiverDecisionReason.AnimationLock;
+        else if (manager->ActionQueued) reason = XaiverDecisionReason.NativeQueuePending;
+        else if (actor.IsCasting) reason = XaiverDecisionReason.NativeCasting;
+        else if (Plugin.WaitingForActionConfirmation(manager, Environment.TickCount64))
+            reason = XaiverDecisionReason.NativeConfirmationPending;
+        else if (!float.IsFinite(manager->AnimationLock)) reason = XaiverDecisionReason.NativeInvalidAnimationLock;
+        else if (manager->AnimationLock > 0) reason = XaiverDecisionReason.AnimationLock;
         else
         {
             var gcd = manager->GetRecastGroupDetail(57);

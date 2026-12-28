@@ -38,7 +38,77 @@ internal static class XaiverDiagnosticsExportTests
         if (root.TryGetProperty("actorId", out _) || root.TryGetProperty("characterName", out _))
             throw new Exception("Do not export player identity.");
         VerifyAnonymousExport();
+        VerifyTypedStops();
+        VerifyTargetRelation();
         Console.WriteLine("PASS: job diagnostic isolation, submission outcomes, timeline JSON and bounded anonymous runtime clipboard snapshot.");
+    }
+
+    private static void VerifyTargetRelation()
+    {
+        var snapshot=new XaiverTargetRelationSnapshot(XaiverVisibleSelectionKind.BattleNpc,true,true,true,false,
+            XaiverObservedTargetRelation.PartyLiving,XaiverObservedCastRelation.ActiveActionCast,XaiverObservedTargetRelation.EnemySelf);
+        const string privateText="NAME#123456 CAST#456789 C:/PRIVATE";
+        var e=new XaiverRotationDiagnostic(32,XaiverDecisionStage.RotationGate,XaiverDecisionReason.VisibleTargetRelation,
+            0,0,privateText,1000){TargetObservation=snapshot};
+        var raw=XaiverAnonymousDiagnosticExport.Serialize(32,new[]{e,e with{Tick=999,Reason=XaiverDecisionReason.NoCandidate}},null,1000,DateTimeOffset.UnixEpoch);
+        using var json=JsonDocument.Parse(raw);
+        var rows=json.RootElement.GetProperty("entries");
+        var target=rows[0].GetProperty("targetObservation");
+        if(raw.Contains("123456") || raw.Contains("456789") || raw.Contains("PRIVATE") ||
+            raw.Contains("objectId",StringComparison.OrdinalIgnoreCase) ||
+            target.GetProperty("enemyTarget").GetString()!="partyLiving" ||
+            target.GetProperty("castTarget").GetString()!="enemySelf" ||
+            target.GetProperty("castObservation").GetString()!="activeActionCast" ||
+            target.GetProperty("autoEligible").GetBoolean() ||
+            rows[1].GetProperty("targetObservation").ValueKind!=JsonValueKind.Null)
+            throw new Exception("Target relationship export is typed and only on its exact diagnostic reason.");
+    }
+
+    private static void VerifyTypedStops()
+    {
+        var ordered = new[]{
+            XaiverDecisionReason.BossModGaze,XaiverDecisionReason.BossModNoAttack,
+            XaiverDecisionReason.BossModCastWindow,XaiverDecisionReason.BossModTargetBlocked,
+            XaiverDecisionReason.BossModUnsafeAction,
+            XaiverDecisionReason.EncounterTargetImmune,XaiverDecisionReason.EncounterOwnStatusStop,
+            XaiverDecisionReason.NativeOwnStatusRestricted,XaiverDecisionReason.NativeRangeOrSightRejected,
+            XaiverDecisionReason.NativeTargetMissing,XaiverDecisionReason.NativeQueuePending,
+            XaiverDecisionReason.NativeCasting,XaiverDecisionReason.NativeConfirmationPending,
+            XaiverDecisionReason.NativeInvalidAnimationLock,XaiverDecisionReason.NoWeaveWindow,
+            XaiverDecisionReason.PlannerRangeGate,XaiverDecisionReason.RangedFallbackUnavailable,
+            XaiverDecisionReason.BossModPositionWait};
+        var labels=new[]{
+            "bossModGaze","bossModNoAttack","bossModCastWindow","bossModTargetBlocked","bossModUnsafeAction",
+            "encounterTargetImmune","encounterOwnStatusStop","nativeOwnStatusRestricted","nativeRangeOrSightRejected",
+            "nativeTargetMissing","nativeQueuePending","nativeCasting","nativeConfirmationPending",
+            "nativeInvalidAnimationLock","noWeaveWindow","plannerRangeGate","rangedFallbackUnavailable","bossModPositionWait"};
+        if (ordered.Take(5).Where((reason,i)=>XaiverDiagnosticReasonPolicy.FromBossMod(i+1)!=reason).Any() ||
+            XaiverDiagnosticReasonPolicy.FromBossMod(0)!=null || XaiverDiagnosticReasonPolicy.FromBossMod(-1)!=null ||
+            XaiverDiagnosticReasonPolicy.FromBossMod(6)!=null || XaiverDiagnosticReasonPolicy.FromBossMod(int.MaxValue)!=null ||
+            ordered.Any(reason=>!XaiverDiagnosticReasonPolicy.IsExplicitWait(reason)) ||
+            XaiverDiagnosticReasonPolicy.IsExplicitWait(XaiverDecisionReason.Accepted))
+            throw new Exception("Typed gate reason must reflect only existing BMR 1–5 or independent verified native stop codes.");
+        const long now=200_000;
+        var events=ordered.Select((reason,i)=>new XaiverRotationDiagnostic(32,XaiverDecisionStage.Candidate,reason,
+            3624,reason==XaiverDecisionReason.NativeRangeOrSightRejected?42u:0u,"PRIVATE NAME/STATUS/OBJECT 123456",now-i)).ToArray();
+        var raw=XaiverAnonymousDiagnosticExport.Serialize(32,events,null,now,DateTimeOffset.UnixEpoch);
+        using var json=JsonDocument.Parse(raw);
+        var rows=json.RootElement.GetProperty("entries").EnumerateArray().ToArray();
+        if(raw.Contains("PRIVATE")||raw.Contains("123456")||rows.Length!=labels.Length||
+            !rows.Select(x=>x.GetProperty("reason").GetString()).SequenceEqual(labels)||
+            rows[8].GetProperty("nativeStatus").GetInt32()!=42)
+            throw new Exception("Stable reason codes/native action return code survive anonymous export, not arbitrary status text or identity.");
+        var gates=new[]{
+            ("已確認同場絕巴哈過場；暫停送出並保留原循環模式",XaiverAnonymousGate.ScopedIntermission),
+            ("已確認過場後等待有效交戰目標；不開怪、不補放",XaiverAnonymousGate.AwaitIntermissionTarget),
+            ("過場後原戰鬥授權失效",XaiverAnonymousGate.IntermissionScopeLost)};
+        foreach(var (gate,expected) in gates)
+        {
+            var state=new XaiverRuntimeGateState(32,XaiverFloatingMode.Auto,false,true,true,false,false,gate);
+            if(XaiverAnonymousCheckpoint.From(state,false).Gate!=expected ||
+                XaiverAnonymousCheckpoint.From(state with {Gate=gate+" arbitrary"},false).Gate!=XaiverAnonymousGate.Unknown)
+                throw new Exception("Only exact allowlisted intermission checkpoint labels are exported.");
+        }
     }
 
     private static void VerifyAnonymousExport()

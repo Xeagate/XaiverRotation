@@ -22,7 +22,7 @@ class AstrologianCardWiring(unittest.TestCase):
         self.assertIn('ally.GameObjectId != cardTarget || !IsCardPartyMember(cardTarget)', self.healer)
         self.assertIn('Ready("Play I", cardTarget, "The Balance", "The Spear")', self.healer)
         self.assertIn('if (card.Name is "The Balance" or "The Spear")', self.healer)
-        self.assertIn('m->GetActionStatus(ActionType.Action, adjusted, target) != 0', self.healer)
+        self.assertIn('XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, adjusted, target), adjusted) != 0', self.healer)
         self.assertNotIn('Plugin.TargetManager.Target =', self.healer)
         self.assertNotIn('Plugin.TargetManager.FocusTarget =', self.healer)
 

@@ -1,0 +1,161 @@
+using Xaiver.Dalamud;
+using XaiverRotation.Engine;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using ActionRow=Lumina.Excel.Sheets.Action;
+
+static void Check(bool value,string reason) {if(!value)throw new Exception(reason);}
+var actor=new Player();
+var enemy=new Enemy();
+var other=new Enemy{GameObjectId=3,Address=300};
+var friend=new Friend();
+Plugin.ObjectTable.LocalPlayer=actor;
+Plugin.ObjectTable.AddRange(new Dalamud.Game.ClientState.Objects.Types.IGameObject[]{actor,enemy,other,friend});
+// Exact positively checked Action.csv metadata at the pinned repository blob.
+var pins=new (uint Row,uint Job,byte Level,uint Category)[]{
+    (97,23,1,3), // Heavy Shot
+    (98,23,2,3), // Straight Shot
+    (100,23,6,3), // Venomous Bite
+    (113,23,30,3), // Windbite
+    (119,24,1,2), // Stone
+    (121,24,4,2), // Aero
+    (127,24,18,2), // Stone II
+    (132,24,46,2), // Aero II
+    (141,25,2,2), // Fire
+    (142,25,1,2), // Blizzard
+    (144,25,6,2), // Thunder
+    (152,25,35,2), // Fire III
+    (153,25,45,2), // Thunder III
+    (154,25,35,2), // Blizzard III
+    (156,25,15,2), // Scathe
+    (163,27,1,2), // Ruin
+    (172,27,30,2), // Ruin II
+    (2866,31,1,3), // Split Shot
+    (2868,31,2,3), // Slug Shot
+    (2872,31,4,3), // Hot Shot
+    (2873,31,26,3), // Clean Shot
+    (3560,23,56,3), // Iron Jaws
+    (3568,24,54,2), // Stone III
+    (3576,25,58,2), // Blizzard IV
+    (3577,25,60,2), // Fire IV
+    (3579,27,54,2), // Ruin III
+    (3584,28,54,2), // Broil
+    (3596,33,1,2), // Malefic
+    (3598,33,54,2), // Malefic II
+    (3599,33,4,2), // Combust
+    (3608,33,46,2), // Combust II
+    (7406,23,64,3), // Caustic Bite
+    (7407,23,64,3), // Stormbite
+    (7409,23,70,3), // Refulgent Arrow
+    (7411,31,54,3), // Heated Split Shot
+    (7412,31,60,3), // Heated Slug Shot
+    (7413,31,64,3), // Heated Clean Shot
+    (7431,24,64,2), // Stone IV
+    (7435,28,64,2), // Broil II
+    (7442,33,64,2), // Malefic III
+    (7503,35,2,2), // Jolt
+    (7505,35,4,2), // Verthunder
+    (7507,35,10,2), // Veraero
+    (7510,35,26,2), // Verfire
+    (7511,35,30,2), // Verstone
+    (7524,35,62,2), // Jolt II
+    (15989,38,1,3), // Cascade
+    (15990,38,2,3), // Fountain
+    (15991,38,20,3), // Reverse Cascade
+    (15992,38,40,3), // Fountainfall
+    (16495,23,76,3), // Burst Shot
+    (16498,31,58,3), // Drill
+    (16500,31,76,3), // Air Anchor
+    (16532,24,72,2), // Dia
+    (16533,24,72,2), // Glare
+    (16540,28,72,2), // Biolysis
+    (16541,28,72,2), // Broil III
+    (16554,33,72,2), // Combust III
+    (16555,33,72,2), // Malefic IV
+    (17864,28,2,2), // Bio
+    (17865,28,26,2), // Bio II
+    (17869,28,1,2), // Ruin
+    (17870,28,38,2), // Ruin II
+    (24283,40,1,2), // Dosis
+    (24306,40,72,2), // Dosis II
+    (24312,40,82,2), // Dosis III
+    (25855,35,82,2), // Verthunder III
+    (25856,35,82,2), // Veraero III
+    (25859,24,82,2), // Glare III
+    (25865,28,82,2), // Broil IV
+    (25871,33,82,2), // Fall Malefic
+    (34650,42,1,2), // Fire in Red
+    (36986,25,92,2), // High Thunder
+    (37004,35,84,2), // Jolt III
+};
+ActionRow Metadata(uint row,byte level,uint category)=>new()
+{RowId=row,ClassJobLevel=level,ActionCategory=new(category),CastType=1,EffectRange=0,
+    IsPlayerAction=true,CanTargetHostile=true,Pinned=true};
+foreach(var pin in pins)
+{
+    actor.ClassJob=new(pin.Job);
+    actor.Level=100;
+    Plugin.Rows[pin.Row]=Metadata(pin.Row,pin.Level,pin.Category);
+    Check(XaiverOrdinaryHostileRangePolicy.JobFor(pin.Row)==pin.Job,"pinned exact ordinary row");
+    ActionManager.Calls.Clear();
+    ActionManager.Result=(_,_)=>0;
+    Check(XaiverNativeHostileRange.OrdinaryGcdAllows(pin.Row,enemy.GameObjectId)&&ActionManager.Calls.Count==1,"native range accepted");
+    ActionManager.Result=(_,_)=>566;
+    Check(!XaiverNativeHostileRange.OrdinaryGcdAllows(pin.Row,enemy.GameObjectId)&&XaiverLiveDiagnostics.Seen.Last().Status==566,"actual range denial");
+    ActionManager.Result=(_,_)=>562;
+    Check(!XaiverNativeHostileRange.OrdinaryGcdAllows(pin.Row,enemy.GameObjectId)&&XaiverLiveDiagnostics.Seen.Last().Status==562,"actual sight denial");
+    ActionManager.Result=(_,_)=>999;
+    Check(XaiverNativeHostileRange.OrdinaryGcdAllows(pin.Row,enemy.GameObjectId),"unknown native reason retains old policy");
+}
+// Actual helper is used by each candidate and same-target final recheck.
+// Simulate a ready ordinary higher priority action with native range denial,
+// followed by a legal alternative. This is an offline proof of selection,
+// not a claim the real client's exact range codes were observed in a raid.
+foreach(var group in pins.GroupBy(p=>p.Job))
+{
+    actor.ClassJob=new(group.Key);
+    var first=group.First().Row;
+    var second=group.Skip(1).Select(p=>p.Row).FirstOrDefault();
+    ActionManager.Result=(row,_)=>row==first?566u:0u;
+    // Both candidates' ordinary GetActionStatus are assumed 0 in this fixture.
+    var picked=group.Select(p=>p.Row).FirstOrDefault(row=>XaiverNativeHostileRange.OrdinaryGcdAllows(row,enemy.GameObjectId));
+    Check(picked==second,"native-rejected first candidate cannot mask a legal second; PCT only known Fire in Red");
+    ActionManager.Result=(row,address)=>address==other.Address?562u:0u;
+    Check(XaiverNativeHostileRange.OrdinaryGcdAllows(first,enemy.GameObjectId),"legal initial actual target");
+    Check(!XaiverNativeHostileRange.OrdinaryGcdAllows(first,other.GameObjectId)&&ActionManager.Calls.Last().Target==other.Address,
+        "final check follows exact candidate target, not hard target");
+}
+actor.ClassJob=new(23);
+var row=97u;var ordinary=Plugin.Rows[row];ActionManager.Result=(_,_)=>566;
+void Unchanged(string label,Action alter,Action restore)
+{
+    ActionManager.Calls.Clear();alter();
+    Check(XaiverNativeHostileRange.OrdinaryGcdAllows(row,enemy.GameObjectId)&&ActionManager.Calls.Count==0,label);
+    restore();
+}
+void MetadataRefusal(string label,Func<ActionRow,ActionRow> change)=>Unchanged(label,()=>Plugin.Rows[row]=change(ordinary),()=>Plugin.Rows[row]=ordinary);
+MetadataRefusal("role",x=>{x.IsRoleAction=true;return x;});
+MetadataRefusal("PvP",x=>{x.IsPvP=true;return x;});
+MetadataRefusal("movement",x=>{x.AffectsPosition=true;return x;});
+MetadataRefusal("ground",x=>{x.TargetArea=true;return x;});
+MetadataRefusal("friendly",x=>{x.CanTargetParty=true;return x;});
+MetadataRefusal("self",x=>{x.CanTargetSelf=true;return x;});
+MetadataRefusal("non-hostile",x=>{x.CanTargetHostile=false;return x;});
+MetadataRefusal("area",x=>{x.EffectRange=5;return x;});
+MetadataRefusal("special cast type",x=>{x.CastType=2;return x;});
+MetadataRefusal("unverified identity",x=>{x.Pinned=false;return x;});
+MetadataRefusal("not player action",x=>{x.IsPlayerAction=false;return x;});
+MetadataRefusal("ability",x=>{x.ActionCategory=new(4);return x;});
+MetadataRefusal("level sync",x=>{x.ClassJobLevel=101;return x;});
+Unchanged("unknown morph",()=>ActionManager.Adjusted=7411,()=>ActionManager.Adjusted=null);
+Unchanged("wrong job",()=>actor.ClassJob=new(32),()=>actor.ClassJob=new(23));
+Unchanged("training",()=>Plugin.IsTraining=true,()=>Plugin.IsTraining=false);
+Unchanged("teaching",()=>Plugin.IsTeachingProbe=true,()=>Plugin.IsTeachingProbe=false);
+Unchanged("not confirmed hostile",()=>enemy.Attackable=false,()=>enemy.Attackable=true);
+Unchanged("missing native action manager",()=>ActionManager.Available=false,()=>ActionManager.Available=true);
+ActionManager.Calls.Clear();
+foreach(var excluded in new uint[]{0,7538,25835,16527,7426,34651,24293,15997,16003,36982,25788,3617})
+    Check(XaiverNativeHostileRange.OrdinaryGcdAllows(excluded,enemy.GameObjectId),"unreviewed/special/other-job rows unchanged");
+foreach(var target in new ulong[]{0,0xE0000000,actor.GameObjectId,friend.GameObjectId,999999})
+    Check(XaiverNativeHostileRange.OrdinaryGcdAllows(row,target),"no new self/friendly/unknown target check");
+Check(ActionManager.Calls.Count==0,"excluded routes do not query native range");
+Console.WriteLine($"PASS: actual native range guard, {pins.Length} pinned ordinary GCD rows / {pins.Select(p=>p.Job).Distinct().Count()} jobs; 566/562 only, exact final target, legal fallback, all excluded forms unchanged.");

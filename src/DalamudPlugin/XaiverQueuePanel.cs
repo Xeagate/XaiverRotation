@@ -422,6 +422,6 @@ internal static class XaiverQueuePanel
         XaiverDecisionReason.NativeRejected => "遊戲拒絕",
         XaiverDecisionReason.Accepted => "遊戲已接受（非命中）",
         XaiverDecisionReason.BurstHeldByJob => "職業保留爆發",
-        _ => "未知",
+        _ => XaiverLiveDiagnostics.ExtendedReasonLabel(reason) ?? "未知",
     };
 }

@@ -10,6 +10,6 @@ class MachinistDamageChargeWiring(unittest.TestCase):
         self.assertIn('[36980] = "Checkmate"', rows)
         self.assertIn("XaiverMachinistActionRows.Matches(action.RowId", source)
         self.assertIn("sameGroup ? (int)manager->GetCurrentCharges(baseAction) : 0", source)
-        self.assertIn("GetActionStatus(ActionType.Action, action, targetId) == 0", source)
+        self.assertIn("XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, action, targetId), action) == 0", source)
         self.assertIn("observed > 0 && manager->GetActionStatus(ActionType.Action, action, targetId, false) == 0", source)
         self.assertIn("!manager->UseAction(ActionType.Action, action, target)", source)
