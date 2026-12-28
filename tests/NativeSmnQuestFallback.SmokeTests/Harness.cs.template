@@ -21,7 +21,8 @@ static class Plugin{
  public static bool IsTeachingProbe=>false; public static uint Disabled;public static bool AllowsSkill(uint r,uint a=0)=>Disabled==0||r!=Disabled&&a!=Disabled;
  public static bool TrainingBlocksSubmission(uint r,string n,ulong t)=>false;
 }
-static class XaiverOffensiveAoeGuard{public static bool CandidateAllowed(uint r)=>true;}
+// This quest-rank fixture drives a single explicit target; the separate NativeAutomaticArea suite exercises actual smart AoE routing.
+static class XaiverOffensiveAoeGuard{public static bool CandidateAllowed(uint r)=>true; public static ulong ResolveTarget(uint r,ulong preferred)=>preferred;}
 static class XaiverTeachingForecast{public static unsafe bool Ready(ActionManager* a,uint r,ulong t)=>false;}
 static class XaiverLiveDiagnostics{public static uint Readiness(uint s,uint r)=>s;}
 class BlackGuard{public bool CanSelect(uint j,uint r,uint a,ulong t,long n,bool p)=>true;}
