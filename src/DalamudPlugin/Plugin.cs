@@ -677,6 +677,7 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         XaiverHighEndCalibrationObservation.Reset();
+        XaiverPhaseEvidenceObservation.Stop(XaiverPhaseEvidenceCapture.StopReason.Scope);
         actionTimeline.StopActLive();
         manualMacroQueue.Dispose();
         Framework.Update -= OnFrameworkUpdate;
@@ -951,6 +952,8 @@ public sealed class Plugin : IDalamudPlugin
         var pvp = ClientState.IsPvP;
         try { XaiverHighEndCalibrationObservation.Observe(now, wiped || dutyDone); }
         catch (System.Exception) { XaiverHighEndCalibrationObservation.Reset(); }
+        try { XaiverPhaseEvidenceObservation.Observe(now, wiped || dutyDone); }
+        catch (System.Exception) { XaiverPhaseEvidenceObservation.Stop(XaiverPhaseEvidenceCapture.StopReason.Exception); }
         try { encounterObservation.Observe(now, wiped || dutyDone); }
         catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);

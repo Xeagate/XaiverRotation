@@ -87,6 +87,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         if(XaiverHighEndTimelines.Source(draft) is not { } encounter)
         {ImGui.TextDisabled("來源身分無法核對；不顯示本場校準。");return;}
+        DrawPhaseEvidenceCapture(encounter.Territory);
         if(XaiverHighEndNativeCalibration.For(encounter.Territory) is not { } spec)
         {
             ImGui.TextWrapped(encounter.Id=="m10s"
@@ -137,6 +138,49 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
         }
         else ImGui.TextDisabled("尚未預備這本的唯讀觀察。");
+    }
+
+    private static void DrawPhaseEvidenceCapture(uint territory)
+    {
+        if(territory is not (1321 or 1323))return;
+        var capture=XaiverPhaseEvidenceObservation.Model;
+        ImGui.TextWrapped("單場匿名唯讀觀察：M9／M10 原王、指定角色的讀條樣本、同實例可選取邊沿及指定狀態存在；只作本場核對，沒有實際命中或相位已完成的證明，不執行技能。");
+        ImGui.BeginDisabled(!XaiverPhaseEvidenceObservation.CanPrepare(territory));
+        if(ImGui.Button("預備新一場匿名觀察"))XaiverPhaseEvidenceObservation.Prepare(territory);
+        ImGui.EndDisabled();
+        if(capture.Territory==territory&&capture.State!=XaiverPhaseEvidenceCapture.CaptureState.Idle)
+        {
+            string state=capture.State switch
+            {
+                XaiverPhaseEvidenceCapture.CaptureState.AwaitPrepull=>"等待安全脫戰原王",
+                XaiverPhaseEvidenceCapture.CaptureState.Ready=>"已預備，等待進戰",
+                XaiverPhaseEvidenceCapture.CaptureState.Recording=>"本場記錄中",
+                _=>"已停止（保留可複製的資料）",
+            };
+            string reason=capture.StoppedBy switch
+            {
+                XaiverPhaseEvidenceCapture.StopReason.Roster=>"｜隊伍身分不完整／改變",
+                XaiverPhaseEvidenceCapture.StopReason.Scope=>"｜副本／人物狀態改變",
+                XaiverPhaseEvidenceCapture.StopReason.Gap=>"｜取樣中斷",
+                XaiverPhaseEvidenceCapture.StopReason.Ambiguous=>"｜物件身分歧義",
+                XaiverPhaseEvidenceCapture.StopReason.MissingPrepull=>"｜缺少脫戰原王證據",
+                XaiverPhaseEvidenceCapture.StopReason.Duration or XaiverPhaseEvidenceCapture.StopReason.Capacity=>"｜達觀察上限",
+                XaiverPhaseEvidenceCapture.StopReason.Wipe or XaiverPhaseEvidenceCapture.StopReason.CombatEnded=>"｜本場結束",
+                XaiverPhaseEvidenceCapture.StopReason.Exception=>"｜取樣失敗",
+                _=>"",
+            };
+            ImGui.TextWrapped($"{state}{reason}；本場取樣 {capture.Count}/{XaiverPhaseEvidenceCapture.Limit}（最長180秒，停止後留在記憶體；開始新場才清除）。");
+            if(capture.Active&&ImGui.Button("停止本場匿名觀察"))XaiverPhaseEvidenceObservation.Stop();
+            ImGui.BeginDisabled(capture.Count==0);
+            if(ImGui.Button("停止並複製本場匿名觀察 JSON"))
+            {
+                XaiverPhaseEvidenceObservation.Stop();
+                ImGui.SetClipboardText(capture.Export());
+            }
+            ImGui.EndDisabled();
+            ImGui.TextDisabled("僅按下才複製；沒有角色姓名、原始物件 ID、聊天、路徑或位置；不存檔、不上傳。");
+        }
+        ImGui.Separator();
     }
 
     private void DrawUltimateBossTrack(JsonObject phase)

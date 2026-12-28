@@ -462,3 +462,4 @@ HighEndNativeCalibrationSmoke.Run();
 
 HighEndNextWindowSmoke.Run();
 HighEndPhaseJournalSmoke.Run();
+PhaseEvidenceCaptureSmoke.Run();
