@@ -45,6 +45,7 @@ internal sealed class CasterAutoRotation : IRotation
     private const ulong Self = 0xE000_0000;
     private const uint BlackTriplecastStatus = 1211;
     private long blackManafontSubmittedAt = -1;
+    private long blackMovementInstantPendingUntil;
     private int blackManafontPreviousMp;
     private long pictoPullStartedAt = -1;
     private long pictoSwiftcastPendingUntil;
@@ -93,7 +94,7 @@ internal sealed class CasterAutoRotation : IRotation
                 rows.TryAdd(XaiverMpRecovery.LucidName, row.RowId);
                 continue;
             }
-            if (selectedJob == 27 && row.RowId == 7561 && row.IsRoleAction && name == "Swiftcast")
+            if (selectedJob is 25 or 27 && row.RowId == 7561 && row.IsRoleAction && name == "Swiftcast")
             {
                 rows.TryAdd(name, row.RowId);
                 continue;
@@ -140,6 +141,7 @@ internal sealed class CasterAutoRotation : IRotation
         medicineWindow.Reset(false);
         nextMedicineAttempt = 0;
         blackManafontSubmittedAt = -1;
+        blackMovementInstantPendingUntil = 0;
         pictoPullStartedAt = -1;
         if (selectedJob == 42) pictoSwiftcastPendingUntil = 0;
         Status = "已啟動法系自動循環（預覽）。";
@@ -404,9 +406,39 @@ internal sealed class CasterAutoRotation : IRotation
                             black.InUmbralIce && !fireTransitionAvailable &&
                             XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
                             ? Around("Transpose") : default,
-                    !stationary && !Own(BlackTriplecastStatus) ? Around("Triplecast") : default,
+                    BlackMovementInstant(),
                     XaiverCasterLivePolicy.CanUseBlackAmplifier(black.IsEnochianActive, black.PolyglotStacks, cap,
                         black.EnochianTimer, recast - elapsed) ? Around("Amplifier") : default, Around("Ley Lines"));
+                Spell BlackMovementInstant()
+                {
+                    if (Own(BlackTriplecastStatus) || Own(167)) blackMovementInstantPendingUntil = 0;
+                    if (stationary || Own(BlackTriplecastStatus) || Own(167) || now < blackMovementInstantPendingUntil) return default;
+                    var triple = actor.Level >= 66 ? Ready(m, Self, "Triplecast", stationary, [], charged: true) : default;
+                    if (triple.Valid) return triple;
+                    // An already available movement proc needs no extra instant resource.
+                    // Swiftcast is a fallback in the existing weave, not a new GCD sender.
+                    if (!XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(actor.Level, stationary, movementAge,
+                        Own(167), Own(BlackTriplecastStatus), actor.Level >= 80 && black.PolyglotStacks > 0 ||
+                        Own(165) || Own(3870) || IsAdjusted("Fire", "Paradox") ||
+                        black.AstralSoulStacks >= 6, Plugin.Condition[ConditionFlag.InCombat], downtime))
+                        return default;
+                    bool NativeCastPossible(string name)
+                    {
+                        if (!rows.TryGetValue(name, out var row)) return false;
+                        var adjusted = m->GetAdjustedActionId(row);
+                        // Score no action and enqueue nothing here. Verify a legitimate cast
+                        // exists when ignoring just its current GCD recast.
+                        return RowMatches(name, adjusted) && Plugin.AllowsSkill(row, adjusted) &&
+                            XaiverNativeHostileRange.Allows(adjusted, enemy) &&
+                            XaiverOffensiveAoeGuard.CandidateAllowed(adjusted) &&
+                            ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true) > 0 &&
+                            m->GetActionStatus(ActionType.Action, adjusted, enemy, false) == 0;
+                    }
+                    var hasCast = NativeCastPossible("Fire") || NativeCastPossible("Blizzard") ||
+                        (black.InAstralFire && NativeCastPossible("Fire IV")) ||
+                        (black.InUmbralIce && NativeCastPossible("Blizzard IV"));
+                    return hasCast ? Around("Swiftcast") : default;
+                }
                 break;
 
             case 27:
@@ -1006,6 +1038,7 @@ internal sealed class CasterAutoRotation : IRotation
             blackManafontSubmittedAt = now;
             blackManafontPreviousMp = mp;
         }
+        if (job == 25 && choice.Row is 7421 or 7561) blackMovementInstantPendingUntil = now + 1400;
         if (choice.Name == "Summon Carbuncle") lastCarbuncleAt = now;
         if (job == 42 && choice.Name == "Swiftcast") pictoSwiftcastPendingUntil = now + 1400;
         if (job == 35 && choice.Name is ("Acceleration" or "Swiftcast")) redOpenerSetupUsed = true;

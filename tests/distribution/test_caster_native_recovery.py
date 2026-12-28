@@ -116,3 +116,19 @@ class CasterNativeRecovery(unittest.TestCase):
         self.assertLess(self.rdm.index('if (!choice.Valid) choice = grand;'), self.rdm.index(marker))
         self.assertIn('To("Reprise", "Enchanted Reprise")', self.rdm.split(marker, 1)[1])
         self.assertIn('reprise is { Row: 16528, Name: "Enchanted Reprise" }', self.rdm)
+
+    def test_black_swiftcast_is_legal_weave_fallback_not_new_gcd_sender(self):
+        self.assertIn('selectedJob is 25 or 27 && row.RowId == 7561 && row.IsRoleAction && name == "Swiftcast"', self.caster)
+        branch = self.blm.split("Spell BlackMovementInstant()", 1)[1]
+        self.assertIn("if (stationary || Own(BlackTriplecastStatus) || Own(167) || now < blackMovementInstantPendingUntil) return default;", branch)
+        self.assertIn('Ready(m, Self, "Triplecast", stationary, [], charged: true)', branch)
+        self.assertLess(branch.index("if (triple.Valid) return triple;"), branch.index('Around("Swiftcast")'))
+        self.assertIn("Plugin.AllowsSkill(row, adjusted)", branch)
+        self.assertIn("m->GetActionStatus(ActionType.Action, adjusted, enemy, false) == 0", branch)
+        self.assertIn("XaiverNativeHostileRange.Allows", branch)
+        self.assertIn('else choice = First(black.InAstralFire', self.blm)
+        self.assertIn("BlackMovementInstant(),", self.blm)
+        self.assertIn("actor.Level >= 66 ? Ready", branch)
+        self.assertIn("actor.Level >= 80 && black.PolyglotStacks > 0", branch)
+        self.assertIn("if (job == 25 && choice.Row is 7421 or 7561) blackMovementInstantPendingUntil = now + 1400;", self.caster)
+        self.assertNotIn("m->UseAction", branch)

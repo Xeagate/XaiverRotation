@@ -7,6 +7,17 @@ internal static class XaiverCasterLivePolicyTests
 {
     internal static void Run()
     {
+        if (!XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(18, false, 450, false, false, false, true, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(17, false, 450, false, false, false, true, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, false, 449, false, false, false, true, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, true, 450, false, false, false, true, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, false, 450, true, false, false, true, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, false, 450, false, true, false, true, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, false, 450, false, false, true, true, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, false, 450, false, false, false, false, false) ||
+            XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, false, 450, false, false, false, true, true))
+            throw new Exception("BLM Swiftcast movement fallback must honor level, movement, active instants, combat and downtime.");
+
         if (!XaiverCasterLivePolicy.WaitForBlackManafontMp(1000, 1250, 1500, 1500) ||
             XaiverCasterLivePolicy.WaitForBlackManafontMp(1000, 1250, 1500, 10000) ||
             XaiverCasterLivePolicy.WaitForBlackManafontMp(1000, 1600, 1500, 1500) ||

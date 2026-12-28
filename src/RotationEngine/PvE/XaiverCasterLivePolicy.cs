@@ -19,6 +19,11 @@ public static partial class XaiverCasterLivePolicy
     public static bool MayUseBlackMovementFiller(bool betterActionReady, bool stationary, long movingMilliseconds) =>
         !betterActionReady && !stationary && movingMilliseconds >= 450;
 
+    public static bool MayPrepareBlackSwiftcast(uint level, bool stationary, long movingMilliseconds,
+        bool swiftActive, bool tripleActive, bool nativeInstantAvailable, bool inCombat, bool downtime) =>
+        level >= 18 && !stationary && movingMilliseconds >= 450 && !swiftActive && !tripleActive &&
+        !nativeInstantAvailable && inCombat && !downtime;
+
     public static bool PreferBlackMana(int white, int black) =>
         white is >= 0 and <= 100 && black is >= 0 and <= 100 && black <= white;
 

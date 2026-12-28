@@ -1208,6 +1208,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     BlockNinjaPosition();
                     return;
                 }
+                // Per decision only: quest proof is static during a route, but never
+                // retain a locked/unlocked result across combat frames or level sync.
+                var learnedRoutes = new Dictionary<XaiverMudraRoute, bool>();
+                bool RouteLearned(XaiverMudraRoute route)
+                {
+                    if (!learnedRoutes.TryGetValue(route, out var learned))
+                        learnedRoutes[route] = learned = XaiverNinjaMudraQuestNative.RouteLearned(actor.Level, rows, route);
+                    return learned;
+                }
                 bool CanBeginRoute(XaiverMudraRoute route)
                 {
                     var second = XaiverMeleeLivePolicy.MudraSecond(route);
@@ -1217,7 +1226,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         (second is null || Enabled(second)) &&
                         (third is null || Enabled(third)) &&
                         Enabled(result) && rows.TryGetValue(result, out var resultRow) &&
-                        XaiverOffensiveAoeGuard.CandidateAllowed(resultRow);
+                        XaiverOffensiveAoeGuard.CandidateAllowed(resultRow) && RouteLearned(route);
                 }
                 var standardRoute = !Known("Chi") ? XaiverMudraRoute.Fuma : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
                 var paidRoute = CanBeginRoute(standardRoute) ? standardRoute :
@@ -2229,7 +2238,13 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (inVice || reawakened || viper.AnguineTribute > 0) return default;
                     var vice = ReadVice();
                     var canInsertVice = XaiverViperProcPolicy.CanInsertVice(m->Combo.Timer, swift, vice.Capping);
-                    var canSpendOffering = useViperReawaken && Enabled("Reawaken");
+                    // Do not automatically enter a sequence that an explicit
+                    // generation/root skill switch would make impossible to finish.
+                    bool AllowsGenerationPair(string root, string expected) =>
+                        Known(root) && Known(expected) && rows.TryGetValue(root, out var rootRow) &&
+                        rows.TryGetValue(expected, out var expectedRow) && Plugin.AllowsSkill(rootRow, expectedRow);
+                    var canSpendOffering = useViperReawaken && Enabled("Reawaken") &&
+                        XaiverViperTiming.CanBeginGenerationRoute(actor.Level, AllowsGenerationPair);
                     var trackedOffering = canSpendOffering ? viper.SerpentOffering : 0;
                     var viceReady = vice.Action.IsValid && canInsertVice &&
                         XaiverMeleeLivePolicy.CanStartViperVice(inVice, trackedOffering, viper.RattlingCoilStacks, coilCap)

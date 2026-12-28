@@ -37,6 +37,21 @@ public static class XaiverViperTiming
             (9, "Third Generation") or (10, "Fourth Generation") || expected == "Ouroboros" ? expected : null;
     }
 
+    // Only the static skill switches/known rows are checked before Reawaken.
+    // The future morphs cannot be queried for readiness before their native step.
+    public static bool CanBeginGenerationRoute(int level, Func<string, string, bool> allowsPair)
+    {
+        if (level is < 90 or > 100) return false;
+        for (var tribute = level >= 96 ? 5 : 4; tribute > 0; tribute--)
+        {
+            if (XaiverMeleeLivePolicy.ViperTributeAction(level, tribute) is not { } expected) return false;
+            var (primary, alternate) = GenerationRoots(expected);
+            if (!(primary is not null && allowsPair(primary, expected) ||
+                alternate is not null && allowsPair(alternate, expected))) return false;
+        }
+        return true;
+    }
+
     // Parents confirmed by the official Viper guide. When Reawakened, AoE
     // and single-target parent buttons both lead to the same targeted action.
     public static (string? Primary, string? Alternate) GenerationRoots(string expected) => expected switch

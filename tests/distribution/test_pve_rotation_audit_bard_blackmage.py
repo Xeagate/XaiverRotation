@@ -29,7 +29,10 @@ class BlackMageExactRoute(unittest.TestCase):
     def test_active_triplecast_is_not_overwritten_while_moving(self):
         caster = (PVE / "CasterAutoRotation.cs").read_text()
         self.assertIn("BlackTriplecastStatus = 1211;", caster)
-        self.assertIn('!stationary && !Own(BlackTriplecastStatus) ? Around("Triplecast") : default', self.black)
+        movement = self.black.split("Spell BlackMovementInstant()", 1)[1]
+        self.assertIn("if (stationary || Own(BlackTriplecastStatus) || Own(167) || now < blackMovementInstantPendingUntil) return default;", movement)
+        self.assertLess(movement.index("Own(BlackTriplecastStatus)"), movement.index('Ready(m, Self, "Triplecast"'))
+        self.assertIn('charged: true', movement)
 
     def test_affordable_last_fire_four_precedes_despair(self):
         fire = self.black.split("else if (black.InAstralFire)", 1)[1].split("else if (black.InUmbralIce)", 1)[0]

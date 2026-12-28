@@ -6,6 +6,22 @@ internal static class XaiverViperPolicyTests
 {
     public static void Run()
     {
+        if (XaiverViperTiming.CanBeginGenerationRoute(89, (_,_) => true) ||
+            !XaiverViperTiming.CanBeginGenerationRoute(90, (_,_) => true) ||
+            !XaiverViperTiming.CanBeginGenerationRoute(95, (_,expected) => expected != "Ouroboros") ||
+            XaiverViperTiming.CanBeginGenerationRoute(96, (_,expected) => expected != "Ouroboros") ||
+            !XaiverViperTiming.CanBeginGenerationRoute(100, (_,_) => true) ||
+            XaiverViperTiming.CanBeginGenerationRoute(101, (_,_) => true))
+            throw new Exception("Viper must prove four or five mandatory generations only at their actual synced level.");
+        foreach(var expected in new[]{"First Generation","Second Generation","Third Generation","Fourth Generation","Ouroboros"})
+            if(XaiverViperTiming.CanBeginGenerationRoute(100,(_,step)=>step!=expected))
+                throw new Exception("A disabled mandatory result must deny automatic Reawaken: " + expected);
+        if(!XaiverViperTiming.CanBeginGenerationRoute(90,(root,_)=>root!="Steel Fangs") ||
+            XaiverViperTiming.CanBeginGenerationRoute(90,(root,_)=>root is not ("Steel Fangs" or "Steel Maw")) ||
+            !XaiverViperTiming.CanBeginGenerationRoute(100,(root,_)=>root!="Swiftskin's Coil") ||
+            XaiverViperTiming.CanBeginGenerationRoute(100,(root,_)=>root is not ("Swiftskin's Coil" or "Swiftskin's Den")))
+            throw new Exception("A usable alternate native parent preserves the route, but disabling both denies it.");
+
         if (!XaiverViperQuickPolicy.PreferOpeningVice(true, 12_000, false, 6, 6, 0) ||
             XaiverViperQuickPolicy.PreferOpeningVice(true, 12_001, false, 6, 6, 0) ||
             XaiverViperQuickPolicy.PreferOpeningVice(true, -1, false, 6, 6, 0) ||
