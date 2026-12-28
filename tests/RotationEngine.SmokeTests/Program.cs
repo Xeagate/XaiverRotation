@@ -262,6 +262,7 @@ XaiverUcobObservedRotationHoldTests.Run();
 XaiverObservedEventDraftTests.Run();
 XaiverUcobAuthoredDefenseTests.Run();
 XaiverJobTimelineRowsTests.Run();
+XaiverTankPullDefenseTests.Run();
 XaiverBundledUcobConsentTests.Run();
 XaiverMachinistTimelineGaugePreviewTests.Run();
 XaiverTimelineRobustnessTests.Run();

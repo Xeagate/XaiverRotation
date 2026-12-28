@@ -120,6 +120,15 @@ internal static class XaiverLiveDiagnostics
         XaiverDecisionReason.RangedFallbackUnavailable => "近戰範圍外未選到合法遠距備援",
         XaiverDecisionReason.BossModPositionWait => "依既有設定等待身位窗口",
         XaiverDecisionReason.VisibleTargetRelation => "原生目標關係（匿名）",
+        XaiverDecisionReason.MonkRangedScopeMissing => "武僧遠離：沒有同幀合法目標範圍",
+        XaiverDecisionReason.MonkRangedTargetUnconfirmed => "武僧遠離：尚未確認同一可攻擊交戰敵方",
+        XaiverDecisionReason.MonkRangedGaugeUnavailable => "武僧遠離：鬥氣尚不符合發動條件",
+        XaiverDecisionReason.MonkRangedSkillUnverified => "武僧遠離：原生技能資料或等級變形不符",
+        XaiverDecisionReason.MonkRangedQuestUnverified => "武僧遠離：技能解鎖未確認",
+        XaiverDecisionReason.MonkRangedCollateral => "武僧遠離：可能波及其他敵方，或群體命中不足",
+        XaiverDecisionReason.MonkRangedSelectionMissing => "武僧遠離：單敵例外需保留明示選取目標",
+        XaiverDecisionReason.MonkRangedMeditationOnlyTarget => "武僧遠離：目前只有自用補鬥氣的目標參考",
+
         _ => null,
     };
 

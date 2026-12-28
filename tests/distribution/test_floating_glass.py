@@ -33,5 +33,5 @@ class FloatingGlassTests(unittest.TestCase):
         self.assertIn("Supported(uint job) => job is 19 or 21 or 32 or 37", policy)
         self.assertIn('if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection, "內丹"', overlay)
         self.assertEqual(1, overlay.count('Add("單體／群體", DrawArea);'))
-        self.assertIn('"群體功能", area,', overlay)
+        self.assertIn('"群體", area,', overlay)
         self.assertIn('rotation.TrySetAreaPreference(configuration, row, !area)', overlay)

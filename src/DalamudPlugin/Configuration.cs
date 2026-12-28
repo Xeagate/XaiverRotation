@@ -90,6 +90,18 @@ public sealed class Configuration : IPluginConfiguration
     public float? BmrRaidwideLeadSeconds { get; set; }
     public float? NativeSelfBusterLeadSeconds { get; set; }
     public HashSet<uint> AutoTankDefenseJobs { get; set; } = new();
+    // Earlier ordinary pull trigger shares existing self-defense consent; optional per-job override.
+    public Dictionary<uint,XaiverTankPullDefenseOptions> TankPullDefenseOptions { get; set; } = new();
+    internal XaiverTankPullDefenseOptions TankPullDefenseFor(uint job) =>
+        !XaiverTankDefensePolicy.Supported(job) ? XaiverTankPullDefenseOptions.Disabled :
+        TankPullDefenseOptions?.TryGetValue(job,out var saved)==true ? saved.Normalize():XaiverTankPullDefenseOptions.Default;
+    internal void SetTankPullDefenseFor(uint job,XaiverTankPullDefenseOptions value)
+    {
+        if(!XaiverTankDefensePolicy.Supported(job)||!value.Valid)return;
+        TankPullDefenseOptions??=new();
+        if(TankPullDefenseFor(job)==value)return;
+        TankPullDefenseOptions[job]=value;Save();
+    }
     // Independent opt-in, never inferred from ordinary mitigation or rotation mode.
     public HashSet<uint> AutoEmergencyInvulnerabilityJobs { get; set; } = new();
     // Group mitigation is a separate per-job opt-in; old profiles are copied once

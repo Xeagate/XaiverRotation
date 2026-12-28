@@ -276,4 +276,23 @@ near.CurrentHp=0;Observe();
 Expect(sync.ReturnableNativeLoss==0,"death invalidates narrow living receipt");
 StartReturnTest();near.IsTargetable=false;Plugin.TargetManager.Target=null;Observe();
 sync.ModeChanged(false,0);Expect(sync.ReturnableNativeLoss==0,"manual mode resets return authorization");
+// Single selected engaged striking dummy: the real selector's outer
+// 5m preference is only a ranking band, not a hard range limit.
+actor.ClassJob = new(20);
+var dummy = new Enemy { GameObjectId=77, NameId=541, TargetObjectId=0 };
+Plugin.ObjectTable.Clear();
+Plugin.ObjectTable.Add(actor);
+Plugin.ObjectTable.Add(dummy);
+Plugin.TargetManager.Target=dummy;
+foreach (float radius in new[]{0f,1.5f,3f})
+foreach (float distance in new[]{4.99f,5f,5.01f,6f,8f,10f,10.01f,20f,20.01f})
+{
+    dummy.HitboxRadius=radius;
+    dummy.Position=new(distance+radius,0,0);
+    bool expected = dummy.Position.X - radius <= 20f;
+    Expect(XaiverTargetSelector.CanContinueAuto(actor,dummy)==expected,$"MNK solo dummy {distance} radius {radius}");
+    foreach (bool area in new[]{false,true})
+        Expect(ReferenceEquals(XaiverTargetSelector.Select(actor, XaiverTargetPriority.HighestHp,
+            dummy.GameObjectId, area:area),dummy)==expected,"MNK solo dummy range independent of group preference");
+}
 Console.WriteLine("PASS: actual XaiverTargetSelector + visible selection receipt for DRK pulling movement, range, death, despawn, manual clear, and safe engaged candidate ranking and same observed active-session absent-target continuity across 21 jobs.");

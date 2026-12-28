@@ -210,6 +210,42 @@ using (XaiverOffensiveAoeGuard.Begin(actor,monkTarget,smartAuto:true))
         Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(en,monkTarget.GameObjectId),"native recovery same scope");
     }
     Expect(!XaiverOffensiveAoeGuard.CandidateAllowed(en),"disposed solo scope does not leak");
+}
+// User-reported threshold: sample center/hitbox distances around 5m and 10m.
+// Native range remains independently authoritative and must reject when blocked.
+actor.Level=100;
+Plugin.JobGauges.Chakra.Chakra=5;
+ActionManager.Adjusted[hf]=en;
+foreach (float hitbox in new[]{0f,1.5f,3f})
+foreach (float effective in new[]{3f,3.01f,4.99f,5f,5.01f,6f,8f,10f,10.01f})
+{
+    var exact = new Enemy(201,new(effective+hitbox,0,0), Radius:hitbox);
+    Plugin.TargetManager.Target=exact;
+    Plugin.ObjectTable.Clear(); Plugin.ObjectTable.Add(exact);
+    using (XaiverOffensiveAoeGuard.Begin(actor,exact,smartAuto:true))
+    using (XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor,exact,false))
+    {
+        // Floating point boundary tolerance: derive the same actual effective value from the fixture.
+        var actual = exact.Position.X - hitbox;
+        bool eligible = actual>3f && actual<=10f;
+        foreach (byte chakra in new byte[]{4,5,10})
+        {
+            Plugin.JobGauges.Chakra.Chakra=chakra;
+            Expect(XaiverOffensiveAoeGuard.CandidateAllowed(en)==(eligible&&chakra>=5),
+                $"solo candidate at {actual}m radius {hitbox}, chakra {chakra}");
+            Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(en,exact.GameObjectId)==(eligible&&chakra>=5),
+                $"solo submission at {actual}m radius {hitbox}, chakra {chakra}");
+        }
+        Plugin.NativeBlocked.Add(exact.GameObjectId);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(en,exact.GameObjectId),"native veto preserved at all distances");
+        Plugin.NativeBlocked.Clear();
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(en,exact.GameObjectId)==eligible,"native release recovers");
+    }
+}
+Plugin.TargetManager.Target=monkTarget;
+Plugin.ObjectTable.Clear(); Plugin.ObjectTable.Add(monkTarget);
+using (XaiverOffensiveAoeGuard.Begin(actor,monkTarget,smartAuto:true))
+{
     Plugin.ObjectTable.Add(second);
     Plugin.ObjectTable.Add(third);
     using (XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor,monkTarget,true))
@@ -223,6 +259,13 @@ using (XaiverOffensiveAoeGuard.Begin(actor,monkTarget,smartAuto:true))
         Plugin.ObjectTable.Remove(potentialUnengaged);
     }
 }
+foreach (var reason in new[]{XaiverDecisionReason.MonkRangedScopeMissing,XaiverDecisionReason.MonkRangedGaugeUnavailable,
+    XaiverDecisionReason.MonkRangedSkillUnverified,XaiverDecisionReason.MonkRangedQuestUnverified,
+    XaiverDecisionReason.MonkRangedCollateral,XaiverDecisionReason.MonkRangedSelectionMissing,
+    XaiverDecisionReason.PlannerRangeGate,XaiverDecisionReason.NativeNotReady})
+    Expect(XaiverLiveDiagnostics.Samples.Any(x=>x.Reason==reason),$"typed local rejection: {reason}");
+Expect(XaiverLiveDiagnostics.Samples.Any(x=>x.Reason==XaiverDecisionReason.NativeNotReady&&x.Status==1),
+    "native readiness return code observed");
 Console.WriteLine("PASS: production Monk scoped guard/native row: Lv40/70/74/96/100, five/ten chakra, exact target/quest/morph/LoS, fresh collateral and release, no ordinary AoE exception leakage.");
 Console.WriteLine("PASS: actual native 21-job area entry route, 0/1/2/3/4/2 engaged enemies, learned/enabled/quest checks, local circles, exact geometry, smart per-row ID, manual/teaching/committed routes, native range and scope.");
 
@@ -255,9 +298,9 @@ namespace Dalamud.Game.ClientState.Objects.SubKinds
         uint CurrentHp {get;}
         nint Address {get;}
     }
-    public sealed record Enemy(ulong GameObjectId,Vector3 Position,bool Engaged=true) : IBattleNpc
+    public sealed record Enemy(ulong GameObjectId,Vector3 Position,bool Engaged=true,float Radius=0) : IBattleNpc
     {
-        public float HitboxRadius => 0;
+        public float HitboxRadius => Radius;
         public uint CurrentHp => 100;
         public nint Address => (nint)GameObjectId;
     }
@@ -332,6 +375,11 @@ namespace Xaiver.Dalamud
     {
         internal Dictionary<uint,GameAction> Rows {get;} = new();
         public bool TryGetRow(uint row,out GameAction action) => Rows.TryGetValue(row,out action);
+    }
+    internal static class XaiverLiveDiagnostics
+    {
+        internal static readonly List<(XaiverDecisionReason Reason,uint Row,uint Status)> Samples=new();
+        internal static void Candidate(XaiverDecisionReason reason,uint row,uint nativeStatus=0) => Samples.Add((reason,row,nativeStatus));
     }
     internal static class XaiverNativeHostileRange
     {

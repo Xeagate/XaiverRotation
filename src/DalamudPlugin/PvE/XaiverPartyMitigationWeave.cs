@@ -146,22 +146,36 @@ internal static class XaiverPartyMitigationWeave
             candidate = e;
             nativeLead = remaining;
         }
+        var nativeCandidate = candidate;
+        var nativeCaster = caster;
         var bmrLead = float.MaxValue;
         var sameBmr = false;
         if (gigaflare is null && !suppressUnidentifiedBmr)
         {
             var bmr = Plugin.TankDefenseRaidwideIn(actor.Position);
-            receipt.ObserveBmr(bmr);
+            receipt.ObserveBmr(bmr,now);
             bmrLead = XaiverPartyMitigationPolicy.WithinLead(bmr, lead, 5) ? bmr!.Value : float.MaxValue;
             sameBmr = candidate.HasValue && bmrLead != float.MaxValue && MathF.Abs(nativeLead - bmrLead) <= 1.5f;
             // A different earlier BMR-only event may be handled by a self/group skill, never a hostile ability.
             if (bmrLead < nativeLead && !sameBmr)
             {
-                candidate = new(0,0,now+(long)(bmrLead*1000),true);
-                caster = null;
+                var forecast = new XaiverPartyMitigationEvent(0,0,now+(long)(bmrLead*1000),true);
+                if (receipt.Allows(forecast))
+                {
+                    candidate = forecast;
+                    caster = null;
+                }
             }
         }
-        if (candidate is not { } selected || !(gigaflare is null ? receipt.Allows(selected) : receipt.AllowsNative(selected))) return false;
+        if (candidate is null) return false;
+        // An eligible earlier BMR-only hint may keep its existing precedence,
+        // but lack of a legal non-hostile action cannot hide the real native cast.
+        // Never try another event after an actual native submission attempt.
+        var tryNativeAfterBmr = candidate.Value.BmrOnly && nativeCandidate is not null;
+        for (var pass = 0; pass < (tryNativeAfterBmr ? 2 : 1); pass++)
+        {
+        if (pass != 0) { candidate = nativeCandidate; caster = nativeCaster; }
+        if (candidate is not { } selected || !(gigaflare is null ? receipt.Allows(selected) : receipt.AllowsNative(selected))) continue;
         XaiverMitigationObservation.Party(actor,selected,now,XaiverMitigationJournal.Decision.Selected,"團傷預判已通過事件核對，正在檢查職業團減。");
         var seconds = selected.BmrOnly ? bmrLead : nativeLead;
         var blocked=new HashSet<Reason>();
@@ -286,7 +300,7 @@ internal static class XaiverPartyMitigationWeave
                 nextAttempt = now + 100;
                 return false;// rejection does not consume a weave or stall ordinary rotation
             }
-            receipt.Accepted(selected,sameBmr);
+            receipt.Accepted(selected,sameBmr,typed:gigaflare is not null);
             if (gigaflare is { } acceptedLease)
             {
                 // Preserve exact native ownership even if the user unloads
@@ -305,6 +319,7 @@ internal static class XaiverPartyMitigationWeave
             blocked.Count==0?"未選到合法團減；其他門檻未確認。":
                 "本次實際未滿的候選門檻："+string.Join("／",blocked.Order().Select(XaiverMitigationJournal.DiagnosticText))+"；未送技能。",
             reason:blocked.Count==1?blocked.Single():Reason.None);
+        }
         return false;
     }
 

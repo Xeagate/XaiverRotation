@@ -14,6 +14,8 @@ Xaiver Rotation 是適用於 Final Fantasy XIV 的獨立 Dalamud API 15 插件�
 
 **驗收狀態：** 各版本的編譯、離線測試與分發驗證以正式發布紀錄為準。國際服實機與各副本的驗收仍持續進行。
 
+**0.1.432 變更說明：** 以獨立原生團傷來源保留合法團減，並補強暗黑騎士傷殘的精確遠距備援。四坦普通四人副本使用原減傷權限及可逐職設定的拉怪預防型減傷，預設2敵／100% HP，仍須同一敵群連續原生 HP 下降證據；不宣稱等價於 RSR 的玩家攻擊歷史。武僧單木人超過 5 米未使用萬象鬥氣圈的實戰回饋尚未重現；5–10 米離線原生連結測試已涵蓋，新增匿名判定紀錄供實戰釐清，不宣稱已修復該現象。插件作者欄改為 `Xaiver｜Maintained by Xiaoye`，原著作權、致謝、授權及品牌不變。
+
 ## English documentation
 
 Xaiver Rotation is a standalone Final Fantasy XIV plugin for Dalamud API 15 with PvE combat rotations, per-job controls, defensive options, timeline planning and offline practice for all 21 standard combat jobs. PvP tools are offline or read-only. In-game verification is ongoing.

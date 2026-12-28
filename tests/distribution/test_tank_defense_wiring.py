@@ -25,12 +25,13 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("PartyRaidwideLease(actor.GameObjectId,jobRow,now) != pending", gate)
         self.assertIn("onAccepted: gigaflare is", gate)
         self.assertIn("CompleteTypedAcceptance(acceptedLease,now,defenseReceipt,defense.Event)", gate)
-        self.assertIn("gigaflare is null && accepted.Recipient == 0", gate)
+        self.assertIn("if (gigaflare is null) defenseReceipt.Accepted(accepted,defense.MatchedBmrRaidwide);", gate)
+        self.assertNotIn("TankDefenseRaidwideIn(actor.Position)",gate)
         typed = weave.split("if (gigaflare is { } lease)",1)[1].split("var busterLeadSeconds",1)[0]
         for required in ("PartyRaidwideLease(actor.GameObjectId,job,now) != lease", "continuationPending",
                          "sameBoss.Length != 1", "caster.CastActionId != spec.Action", "memberIds.Contains(actor.GameObjectId)",
                          "lease.SampledAt", "lease.StartedAt", "lease.EndsAt", "party.All",
-                         "receipt.Allows(eventKey)", "Ready(action, true)"):
+                         "receipt.AllowsNativeRaidwide(eventKey)", "Ready(action, true)"):
             self.assertIn(required,typed)
         self.assertNotIn("TankDefenseRaidwideIn",typed)
         self.assertNotIn("ConfirmedLocalTankbusterIn",typed)
@@ -112,17 +113,17 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("ReprisalSettingsMigrated = true;", migration)
         self.assertIn("Configuration.MigrateReprisalSettings();", plugin)
         self.assertIn("AutoReprisalFor(jobRow) == true", tank)
-        self.assertIn("defenseReceipt.Accepted(accepted)", tank)
+        self.assertIn("defenseReceipt.Accepted(accepted,defense.MatchedBmrRaidwide)", tank)
         self.assertIn("if (defenseEnabled && busterEvent is { } buster", source)
-        self.assertIn("if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure", source)
+        self.assertIn("if (defenseEnabled && (XaiverTankDefensePolicy.TrashPressure", source)
         reprisal = source.split("if (raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal",1)[1].split("// Shake It Off",1)[0]
         self.assertIn("reprisalEnabled", reprisal)
         self.assertIn("raidEvent is not null, Within(actor, raidCaster, 5)", reprisal)
         self.assertIn("Contains(1193u)", reprisal)
         self.assertIn('Ready(new(7535,7535,22,"Reprisal"), raidEvent is { } nativeRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(nativeRaid.Action)))', reprisal)
-        self.assertIn("return new(reprisal,raidEvent)", reprisal)
+        self.assertIn("return new(reprisal,raidEvent,sameBmr)", reprisal)
         self.assertIn("if (groupEnabled && (job != 21",source)
-        self.assertLess(source.index("return new(reprisal,raidEvent)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide, raidEvent is { } groupRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(groupRaid.Action)))"))
+        self.assertLess(source.index("return new(reprisal,raidEvent,sameBmr)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide, raidEvent is { } groupRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(groupRaid.Action)))"))
 
 
     def test_tank_group_mitigation_is_independent_and_old_opt_in_migrates_once(self):
@@ -142,7 +143,7 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("var groupEnabled = settings?.AutoTankRaidwideFor(job) == true", weave)
         self.assertIn("if (!defenseEnabled && !groupEnabled && !reprisalEnabled) return null;", weave)
         self.assertIn("if (defenseEnabled && busterEvent is { } buster", weave)
-        self.assertIn("if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure", weave)
+        self.assertIn("if (defenseEnabled && (XaiverTankDefensePolicy.TrashPressure", weave)
         self.assertIn("if (groupEnabled && (job != 21", weave)
         self.assertIn('Add("自動團減", DrawTankRaidwide);', overlay)
         self.assertIn("configuration.SetAutoTankRaidwideFor(row, !enabled);", overlay)

@@ -480,6 +480,39 @@ unsafe
         Plugin.DutyState.ContentFinderCondition=new(1);Plugin.ClientState.TerritoryType=733;Plugin.BmrAvailable=true;
     }
     Console.WriteLine("PASS fifteen exact ordinary rows through actual four-tank selector and healer hint, new generic Range100 and preserved selected paths.");
+    // A stale consumed unidentified BMR raidwide must not suppress a distinct
+    // independently proven ordinary raidwide. Neither this selector nor its
+    // fixture sends a real action; simulate the existing acceptance boundary.
+    foreach(var job in new uint[]{19,21,32,37})
+    {
+        var p=Party(job); Plugin.TimelinePlayback=new(); Plugin.ClientState.TerritoryType=200;
+        Plugin.DutyState.ContentFinderCondition=new(1); Plugin.BmrAvailable=true;
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();boss.IsCasting=false;
+        var manager=new ActionManager();
+        var receipt=new XaiverTankDefenseReceipt();
+        const long first=700_000;
+        var fromBmr=XaiverTankDefenseWeave.Find(&manager,p,first,receipt);
+        Check(fromBmr?.Event is {BossModOnly:true,CastEndsAt:701000},"ordinary BMR gets actual unbound impact "+job);
+        receipt.Accepted(fromBmr!.Value.Event!.Value,fromBmr.Value.MatchedBmrRaidwide);
+        Check(XaiverTankDefenseWeave.Find(&manager,p,first+100,receipt)==null,"consumed sticky BMR "+job);
+        var cast=Plugin.DataManager.Rows[9942];cast.RowId=458;cast.Name="Known raidwide fixture";
+        Plugin.DataManager.Rows[458]=cast;boss.CastActionId=458;boss.IsCasting=true;
+        boss.CurrentCastTime=5; boss.TotalCastTime=6;boss.CastTargetObjectId=boss.GameObjectId;
+        Check(XaiverTankDefenseWeave.Find(&manager,p,first+100,receipt)==null,"BMR accepted overlapping native cast must not spend twice");
+        var native=XaiverTankDefenseWeave.Find(&manager,p,first+6000,receipt);
+        Check(native?.Event is {BossModOnly:false,Action:458,CastEndsAt:707000} && native.Value.MatchedBmrRaidwide,
+            "native distinct cast survives same stuck BMR hint, four tanks "+job);
+        receipt.Accepted(native!.Value.Event!.Value,native.Value.MatchedBmrRaidwide);
+        Check(XaiverTankDefenseWeave.Find(&manager,p,first+6100,receipt)==null,"new native exact receipt deduplicated");
+        boss.IsCasting=false;
+        Check(XaiverTankDefenseWeave.Find(&manager,p,first+6200,receipt)==null,"related BMR still pending");
+        Plugin.BmrAvailable=false;
+        Check(XaiverTankDefenseWeave.Find(&manager,p,first+9000,receipt)==null,"absence itself does not create cast");
+        Plugin.BmrAvailable=true;
+    }
+    Plugin.ClientState.TerritoryType=733;
+    Console.WriteLine("PASS actual four tank ordinary raidwide selectors: consumed BMR latch, independent native, overlapping cast, and same prediction dedup.");
+
     // Source-linked native roster reader for explicit DRK V3 session scope.
     {
         var p=Party(32);Plugin.ClientState.TerritoryType=733;Plugin.DutyState.ContentFinderCondition=new(280);
@@ -639,5 +672,6 @@ unsafe
         Plugin.DutyState.ContentFinderCondition=new(1);
     }
     Console.WriteLine("PASS both original/native P5 second and third solo V3 full layouts: Missionary exact recast window, 88.5s spacing, same source/recipient, 1.5s later one fake accepted native action, stale/coverage/quest/wipe refusals.");
+    PullDefenseFixtures.Run();
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

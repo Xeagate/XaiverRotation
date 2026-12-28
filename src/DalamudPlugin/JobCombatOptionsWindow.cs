@@ -271,6 +271,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         buttons.Clear();
         timelineOptions.Clear();
         positionalGroupStart = -1;
+        // Use the existing synced-level refresh; timeline/settings descriptions remain stable.
+        var monkRangedLabel = floatingOverlay && !describeOnly && builtForBurstLevel is >= 40 and < 74
+            ? "遠離空鳴拳" : "遠離萬象鬥氣圈";
         AddOption(XaiverJobCombatOption.HoldBurst, "120爆發", describeOnly ? "" : BurstTooltip(row));
         AddOption(XaiverJobCombatOption.AllowInterrupt, "打斷", XaiverJobCombatOptions.UsesLegSweep(row)
             ? "近戰使用掃腿。只在可安全插技時，嘗試暈眩可打斷讀條的非首領敵人；已有暈眩免疫時不使用。"
@@ -533,7 +536,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         else if (row == Monk)
         {
             AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "脫戰選到有效敵方目標且未持有無形身形時，可對自己使用演武；主循環關閉也可備戰，不開怪。");
-            AddMelee(XaiverMeleeQuickOption.MonkRangedChakra, "遠離鬥氣", "離開近戰且10米內，合法空鳴拳／萬象鬥氣圈可補空檔。單敵須確認沒有其他可能被波及的敵人；一般群攻仍需三敵，不會位移。");
+            AddMelee(XaiverMeleeQuickOption.MonkRangedChakra, monkRangedLabel, "離開近戰且10米內，40–73級空鳴拳／74級起萬象鬥氣圈可合法補空檔；未習得技能不使用。單敵須確認沒有其他可能被波及的敵人；一般群攻仍需三敵，不會位移。");
             AddMelee(XaiverMeleeQuickOption.NoMeditation, "自動補鬥氣", "脫戰時自動補至五層，主循環關閉也可備戰；戰鬥中離敵且沒有可用遠距攻擊才補。尊重倒數、技能開關與原生冷卻。", invert: true);
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
             AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
@@ -579,7 +582,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             // Move the existing actions; never duplicate a setting or invent an unavailable skill.
             var rangedLabel = row switch
             {
-                Monk => "遠離鬥氣",
+                Monk => monkRangedLabel,
                 Dragoon => "遠離貫穿尖",
                 Ninja => "遠離飛刀",
                 Samurai => "遠離燕飛",
@@ -1015,12 +1018,34 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawTankDefense()
     {
         var enabled = configuration.AutoTankDefenseJobs?.Contains(row) == true;
-        if (!DrawButton("tank-defense", "自動坦克減傷", enabled, !pvp,
-                "預設關閉。依已知讀條或 BMR 配對預測確認自身死刑，或三隻以上小怪承傷與低血量，於安全插技使用自身減傷；團減、無敵、雪仇各自獨立，已啟動的時間軸優先。")) return;
-        configuration.AutoTankDefenseJobs ??= new();
-        if (enabled) configuration.AutoTankDefenseJobs.Remove(row);
-        else configuration.AutoTankDefenseJobs.Add(row);
-        configuration.Save();
+        var options=configuration.TankPullDefenseFor(row);
+        var popup=$"tank-pull-defense##JobCombat{row}";
+        var description="總開關預設關閉。依已知死刑或原三敵／70% HP 小怪門檻，普通四人迷宮預設另採預防型策略，於安全插技使用自身減傷；團減、無敵、雪仇獨立，時間軸優先。右鍵設定預防型拉怪策略。";
+        if (options.Enabled) description += $" 預防型策略：{options.MinimumEnemies} 敵／{options.HpLimitPercent}% HP。";
+        if (DrawButton("tank-defense", "自動坦克減傷", enabled, !pvp, description,
+                rightClick:()=>ImGui.OpenPopup(popup)))
+        {
+            configuration.AutoTankDefenseJobs ??= new();
+            if (enabled) configuration.AutoTankDefenseJobs.Remove(row);
+            else configuration.AutoTankDefenseJobs.Add(row);
+            configuration.Save();
+        }
+        if(!ImGui.BeginPopup(popup))return;
+        try
+        {
+            ImGui.BeginDisabled(pvp);
+            try
+            {
+                var extra=options.Enabled;var enemies=options.MinimumEnemies;var hp=options.HpLimitPercent;
+                var changed=ImGui.Checkbox("RSR 式預防型拉怪減傷",ref extra);
+                changed |= ImGui.SliderInt("最低近距敵數",ref enemies,2,8);
+                changed |= ImGui.SliderInt("本人 HP 上限（%）",ref hp,1,100);
+                ImGui.TextWrapped("共用本職自動減傷總開關。預設 2 敵、100% HP，可取消以回到舊策略；僅一般四人迷宮，同一批近距敵人持續交戰並已觀察到本人 HP 下降後可提前。舊 3 敵／70% HP 安全路徑仍保留。");
+                if(changed)configuration.SetTankPullDefenseFor(row,new(extra,enemies,hp));
+            }
+            finally {ImGui.EndDisabled();}
+        }
+        finally {ImGui.EndPopup();}
     }
 
     private void DrawTankRaidwide()
@@ -1055,7 +1080,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawArea()
     {
         var area = rotation.AreaPreferenceFor(configuration, row);
-        if (DrawButton("job-area", "群體功能", area, !pvp && configuration.RotationEnabledFor(row),
+        if (DrawButton("job-area", "群體", area, !pvp && configuration.RotationEnabledFor(row),
                 "全職業共用。開啟：實際範圍內有 3 個以上已交戰目標自動切群體；不足 3 個回單體。關閉：普通輸出維持單體。保留原技能序列及選敵方式。" +
                 (configuration.AreaLegacyAmbiguous ? "\n舊設定不一致，暫時關閉；請選擇此共用開關。" : "")))
             rotation.TrySetAreaPreference(configuration, row, !area);

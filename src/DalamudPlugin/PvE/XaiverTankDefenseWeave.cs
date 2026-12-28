@@ -18,8 +18,8 @@ namespace Xaiver.Dalamud;
 internal static class XaiverTankDefenseWeave
 {
     private const ulong Self = 0xE000_0000;
-    internal readonly record struct Defense(XaiverJobUtilityWeave.Candidate Move, XaiverTankDefenseEvent? Event);
-    internal static unsafe Defense? Find(ActionManager* manager, IPlayerCharacter actor, long now, XaiverTankDefenseReceipt receipt, bool targetless = false, bool continuationPending = false, XaiverUcobGigaflareLease? gigaflare = null)
+    internal readonly record struct Defense(XaiverJobUtilityWeave.Candidate Move, XaiverTankDefenseEvent? Event, bool MatchedBmrRaidwide = false);
+    internal static unsafe Defense? Find(ActionManager* manager, IPlayerCharacter actor, long now, XaiverTankDefenseReceipt receipt, bool targetless = false, bool continuationPending = false, XaiverUcobGigaflareLease? gigaflare = null, XaiverTankPullProof? pullProof = null, ulong pullSelected = 0)
     {
         var job = actor.ClassJob.RowId;
         // Never let a typed scope call the ordinary selector without a lease.
@@ -104,7 +104,7 @@ internal static class XaiverTankDefenseWeave
                 return null;
             var eventKey = new XaiverTankDefenseEvent(lease.Boss,spec.Action,0,lease.EndsAt);
             var lead = caster.TotalCastTime - caster.CurrentCastTime;
-            if (!receipt.Allows(eventKey) || party.Any(p => XaiverTankDefensePolicy.GroupProtected(ActiveStatuses(p,lead))) ||
+            if (!receipt.AllowsNativeRaidwide(eventKey) || party.Any(p => XaiverTankDefensePolicy.GroupProtected(ActiveStatuses(p,lead))) ||
                 ActiveStatuses(caster,lead).Contains(1193u))
                 return null;
             // Reuse the same native selector, allowing only the exact self-centred
@@ -206,32 +206,41 @@ internal static class XaiverTankDefenseWeave
         blocked.Clear(); // A different event must not inherit self-buster diagnostics.
         var suppressUnboundRaidwide = receipt.SuppressUnboundBmrAfterTypedGigaflare(now);
         var bmrRaidwide = !suppressUnboundRaidwide && (groupEnabled || reprisalEnabled) ? Plugin.TankDefenseRaidwideIn(actor.Position) : null;
-        if (!suppressUnboundRaidwide) receipt.ObserveBossMod(bmrRaidwide);
-        var bmrEvent = new XaiverTankDefenseEvent(0,0,0,0,true);
+        if (!suppressUnboundRaidwide) receipt.ObserveBossMod(bmrRaidwide,now);
+        var bmrEvent = XaiverTankDefenseReceipt.RaidwideForecast(bmrRaidwide,now);
         var raidLead = raidCaster is not null ? raidEarliest : bmrRaidwide ?? 0;
-        var selectedRaid=raidEvent ?? (XaiverBmrControlPolicy.InWindow(bmrRaidwide,raidwideLeadSeconds)?bmrEvent:(XaiverTankDefenseEvent?)null);
+        var selectedRaid = raidEvent ?? (XaiverBmrControlPolicy.InWindow(bmrRaidwide, raidwideLeadSeconds) ? bmrEvent : null);
+        var sameBmr = raidEvent is { } nativeEvent && bmrEvent is { } prediction &&
+            XaiverTankDefenseReceipt.SameRaidwide(nativeEvent,prediction);
         if (selectedRaid is { } raid)
             XaiverMitigationObservation.Tank(actor,raid,now,XaiverMitigationJournal.Decision.Selected,"團傷候選已進入減傷提前窗口，核對隊伍與技能。");
         if (party.Count >= 2 &&
             !party.Any(p => XaiverTankDefensePolicy.GroupProtected(ActiveStatuses(p,raidLead))) &&
             (raidCaster == null || !ActiveStatuses(raidCaster,raidLead).Contains(1193u)) &&
-            ((raidCaster != null && (bmrRaidwide is not (>= .6f and <= 5) || receipt.Allows(bmrEvent))) || XaiverBmrControlPolicy.InWindow(bmrRaidwide, raidwideLeadSeconds) && receipt.Allows(bmrEvent)))
+            selectedRaid is { } eligibleRaid && receipt.Allows(eligibleRaid))
         {
             // Independent opt-in. Confirm the exact caster and its range; never
             // use a BMR-only timing hint or an unrelated selected enemy for Reprisal.
             if (raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal(reprisalEnabled,
                 raidEvent is not null, Within(actor, raidCaster, 5), ActiveStatuses(raidCaster,raidLead).Contains(1193u)) &&
                 Ready(new(7535,7535,22,"Reprisal"), raidEvent is { } nativeRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(nativeRaid.Action))) is { } reprisal)
-                return new(reprisal,raidEvent);
+                return new(reprisal,raidEvent,sameBmr);
             // Shake It Off consumes some personal mitigation. Don't strip it.
             if (groupEnabled && (job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
                 TryKind(XaiverTankDefenseKind.Raidwide, raidEvent is { } groupRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(groupRaid.Action))) is { } move)
-                return new(move, raidEvent ?? bmrEvent);
+                return new(move, selectedRaid,sameBmr);
         }
         if (selectedRaid is { } skippedRaid)
             XaiverMitigationObservation.Tank(actor,skippedRaid,now,XaiverMitigationJournal.Decision.Skipped,
                 Why("團傷候選沒有合法團減；其他門檻未確認。"),reason:OneReason());
-        if (defenseEnabled && XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) &&
+        var earlierPull = !targetless && pullSelected!=0 && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+            !Plugin.Transitioning && !Plugin.ViewingCutscene && !Plugin.TimelinePlayback.IsArmed &&
+            !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active && !Plugin.TimelineExecutor.RetryPending &&
+            pullProof is { } proof &&
+            settings?.TankPullDefenseFor(job) is {Enabled:true} pullOptions &&
+            proof.Fresh(new(actor.GameObjectId,job,Plugin.ClientState.TerritoryType,
+                Plugin.DutyState.ContentFinderCondition.RowId,pullSelected),pullOptions,now,actor.CurrentHp,actor.MaxHp);
+        if (defenseEnabled && (XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) || earlierPull) &&
             !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor)))
             return TryKind(XaiverTankDefenseKind.Trash) is { } trash ? new(trash,null) : null;
         return null;

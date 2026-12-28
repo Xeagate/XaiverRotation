@@ -186,6 +186,22 @@ internal static class XaiverTankWindowPolicyTests
         if (receipts.Allows(bmr)) throw new Exception("Stuck BMR timer must not consume again.");
         receipts.ObserveBossMod(6);
         if (!receipts.Allows(bmr)) throw new Exception("New BMR window releases receipt.");
+        var independent=new XaiverTankDefenseReceipt();
+        var forecast=XaiverTankDefenseReceipt.RaidwideForecast(2,5000)!.Value;
+        independent.Accepted(forecast);
+        independent.ObserveBossMod(2,5100);
+        var sameRaid=new XaiverTankDefenseEvent(11,458,0,7100);
+        if(independent.Allows(forecast)||independent.Allows(sameRaid)||
+            !independent.AllowsNativeRaidwide(sameRaid)||
+            !independent.Allows(sameRaid with {CastEndsAt=15000}))
+            throw new Exception("One matching BMR impact dedup; scope and independent native remain separate.");
+        independent.Accepted(sameRaid with {CastEndsAt=15000});
+        independent.ObserveBossMod(null,14000);
+        independent.ObserveBossMod(1,14000);
+        if(independent.Allows(XaiverTankDefenseReceipt.RaidwideForecast(1,14000)!.Value)||
+            independent.Allows(XaiverTankDefenseReceipt.RaidwideForecast(1,20000)!.Value))
+            throw new Exception("Late matching prediction latches against already accepted native cast.");
+
         CheckVerifiedDefenseCategories();
         CheckBmrBusterReceipt();
         Console.WriteLine("PASS: four tanks, known AID recipient and geometry fail-closed, ordinary-pull pressure, resources and opt-in weave protection.");

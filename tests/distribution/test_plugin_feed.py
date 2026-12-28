@@ -23,8 +23,8 @@ class PreviewDistribution(unittest.TestCase):
         self.index.write_text(json.dumps([{"InternalName": "XaiverRotation", "AssemblyVersion": "0.1.6.0"}]))
         self.archive = self.root / "latest.zip"
 
-    def package(self, version="0.1.7.0", api=15, dependency=True, extra=None, icon_bytes=None, icon_url=None, embed_icon=True, license_text=True, foreign_manifest_entry=False, foreign_runtime=False, display_name="Xaiver Rotation"):
-        manifest = {"Author": "Xaiver", "Name": display_name, "InternalName": "XaiverRotation", "AssemblyVersion": version,
+    def package(self, version="0.1.7.0", api=15, dependency=True, extra=None, icon_bytes=None, icon_url=None, embed_icon=True, license_text=True, foreign_manifest_entry=False, foreign_runtime=False, display_name="Xaiver Rotation", author="Xaiver"):
+        manifest = {"Author": author, "Name": display_name, "InternalName": "XaiverRotation", "AssemblyVersion": version,
                     "DalamudApiLevel": api, "Description": "Fixture"}
         if icon_url is not None:
             manifest["IconUrl"] = icon_url
@@ -70,6 +70,28 @@ class PreviewDistribution(unittest.TestCase):
         proof = json.loads((self.dist / "latest.json").read_text())
         self.assertEqual(proof["sha256"], hashlib.sha256(out.read_bytes()).hexdigest())
         self.assertFalse(self.stage())
+
+    def test_maintenance_attribution_preserves_brand_and_original_versions(self):
+        previous = self.index.read_bytes()
+        new_author = "Xaiver｜Maintained by Xiaoye"
+        for version, author in (("0.1.431.0", new_author), ("0.1.432.0", "Xaiver"),
+                                ("0.1.432.0", "Xiaoye"), ("0.1.432.0", "Xaiver | Maintained by Xiaoye")):
+            with self.subTest(version=version, author=author):
+                self.package(version=version, author=author)
+                with self.assertRaisesRegex(ValueError, "author"):
+                    self.stage()
+                self.assertEqual(self.index.read_bytes(), previous)
+                self.assertFalse((self.dist / "packages").exists())
+        self.package(version="0.1.431.0")
+        self.assertEqual(feed.verify_package(self.archive)[0]["Author"], "Xaiver")
+        self.package(version="0.1.432.0", author=new_author)
+        self.assertTrue(self.stage())
+        entry, = json.loads(self.index.read_text())
+        self.assertEqual(entry["Author"], new_author)
+        self.assertEqual(entry["Name"], "Xaiver Rotation")
+        self.assertEqual(entry["InternalName"], "XaiverRotation")
+        self.assertEqual(entry["AssemblyVersion"], "0.1.432.0")
+        self.assertTrue(entry["DownloadLinkInstall"].endswith("/0.1.432.0/XaiverRotation.zip"))
 
     def test_publish_icon_alongside_the_versioned_package(self):
         icon = SCRIPT.parent.parent / "assets" / "xaiver-icon.png"

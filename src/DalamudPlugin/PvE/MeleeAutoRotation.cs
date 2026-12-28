@@ -372,6 +372,14 @@ internal sealed class MeleeAutoRotation : IRotation
         if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
             (actor.StatusFlags & StatusFlags.IsCasting) != 0)
         {
+            if (monkTiming && scopedPositionDistance is > XaiverMeleeUptime.MeleeReach and <= XaiverMonkRangedChakra.MaximumRange &&
+                Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.MonkRangedChakra))
+                XaiverLiveDiagnostics.Gate(m == null ? XaiverDecisionReason.HostUnavailable :
+                    m->ActionQueued ? XaiverDecisionReason.NativeQueuePending :
+                    !float.IsFinite(m->AnimationLock) ? XaiverDecisionReason.NativeInvalidAnimationLock :
+                    m->AnimationLock > 0 && !XaiverTeachingForecast.Active ? XaiverDecisionReason.AnimationLock :
+                    (actor.StatusFlags & StatusFlags.IsCasting) != 0 ? XaiverDecisionReason.NativeCasting :
+                    XaiverDecisionReason.NativeConfirmationPending);
             if (m != null) ForecastPosition(m, actor, target, now, area);
             if (monkTiming) nextAttempt = now + XaiverMonkTiming.BusyPollMilliseconds;
             return;
@@ -679,6 +687,9 @@ internal sealed class MeleeAutoRotation : IRotation
         if (reaperInShroud) weave = shroudWindow;
         if (!gcd && !weave && !pairedViperWeave)
         {
+            if (monkTiming && !near && distance <= XaiverMonkRangedChakra.MaximumRange &&
+                Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.MonkRangedChakra))
+                XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow);
             ForecastPosition(m, actor, target, now, area);
             return;
         }
@@ -835,6 +846,11 @@ internal sealed class MeleeAutoRotation : IRotation
                         {
                             using var scopedChakra = XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor, target, this.area);
                             var chakraChoice = Target("Howling Fist", "Enlightenment");
+                            if (!chakraChoice.IsValid)
+                                XaiverLiveDiagnostics.Candidate(
+                                    rows.ContainsKey("Howling Fist") && (actor.Level < 74 || rows.ContainsKey("Enlightenment"))
+                                        ? XaiverDecisionReason.RangedFallbackUnavailable : XaiverDecisionReason.MonkRangedSkillUnverified,
+                                    XaiverMonkRangedChakra.ExpectedRow(actor.Level));
                             var chakraBefore = monk.Chakra;
                             if (chakraChoice.Id == XaiverMonkRangedChakra.ExpectedRow(actor.Level) &&
                                 (gcd || XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock)) &&

@@ -12,7 +12,7 @@ internal static class XaiverMonkRangedChakraTests
         }
         var counts = 0;
         foreach (int level in new[]{15,39,40,70,73,74,96,100})
-        foreach (float distance in new[]{float.NaN,0f,3f,3.01f,10f,10.01f,20f})
+        foreach (float distance in new[]{float.NaN,0f,3f,3.01f,4.99f,5f,5.01f,6f,8f,10f,10.01f,20f})
         foreach (int chakra in new[]{-1,0,4,5,9,10,11})
         foreach (bool enabled in new[]{false,true})
         foreach (bool combat in new[]{false,true})

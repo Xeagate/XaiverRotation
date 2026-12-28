@@ -786,3 +786,47 @@ Console.WriteLine("PASS nine native ordinary raidwide rows, all 17 non-tank jobs
     Check(accepted.Aid==0&&accepted.Source==0,"independent BMR receipt not mislabelled native");
 }
 Console.WriteLine("PASS concurrent exact native rejection preserves independent old BMR sender and receipt.");
+
+// Same-scope existing ordinary native cast should not be hidden by an earlier
+// unidentified BMR prediction that is consumed or has no usable action.
+{
+    var (p,b)=Start(31,observe:false);Plugin.TimelinePlayback=new();b.IsCasting=false;Plugin.BmrEta=1;
+    const long first=800_000;
+    Check(Send(p,first)&&ActionManager.Sends.Single().Row==16889,"earlier BMR-only Tactician accepted");
+    ActionManager.Cooldown.Add(16889);
+    b.IsCasting=true;b.CastActionId=458;b.CastTargetObjectId=Boss;b.CurrentCastTime=3;b.TotalCastTime=6;
+    var cast=Plugin.DataManager.ActionSheet.Rows[9942];cast.RowId=458;Plugin.DataManager.ActionSheet.Rows[458]=cast;
+    Check(Send(p,first+6000)&&ActionManager.Sends.Count==2&&ActionManager.Sends[1].Row==2887&&
+        ActionManager.Sends[1].Target==Boss,"consumed earlier BMR cannot hide separate real cast and Dismantle");
+    Check(!Send(p,first+6100)&&ActionManager.Sends.Count==2,"same native and sticky prediction deduplicated");
+}
+foreach(var job in new uint[]{20,25,31})
+{
+    var (p,b)=Start(job,observe:false);Plugin.TimelinePlayback=new();p.Level=70;Plugin.BmrEta=1;
+    b.CastActionId=458;b.CastTargetObjectId=Boss;b.CurrentCastTime=3;b.TotalCastTime=6;
+    var cast=Plugin.DataManager.ActionSheet.Rows[9942];cast.RowId=458;Plugin.DataManager.ActionSheet.Rows[458]=cast;
+    if(job==31)ActionManager.Cooldown.Add(16889);
+    uint expected=job==20?7549u:job==25?7560u:2887u;
+    Check(Send(p,900_000)&&ActionManager.Sends.Single().Row==expected&&
+        ActionManager.Sends.Single().Target==Boss,"BMR-only with no legal self mitigation must yield to known actual caster "+job);
+    Check(!Send(p,900_100)&&ActionManager.Sends.Count==1,"native selected once");
+}
+{
+    var (p,b)=Start(31,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=1;
+    b.CastActionId=458;b.CastTargetObjectId=Boss;b.CurrentCastTime=3;b.TotalCastTime=6;
+    var cast=Plugin.DataManager.ActionSheet.Rows[9942];cast.RowId=458;Plugin.DataManager.ActionSheet.Rows[458]=cast;
+    Check(Send(p,910_000)&&ActionManager.Sends.Single().Row==16889,"earlier eligible BMR retains priority");
+}
+{
+    var (p,b)=Start(31,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=1;
+    b.CastActionId=458;b.CastTargetObjectId=Boss;b.CurrentCastTime=3;b.TotalCastTime=6;
+    var cast=Plugin.DataManager.ActionSheet.Rows[9942];cast.RowId=458;Plugin.DataManager.ActionSheet.Rows[458]=cast;
+    ActionManager.Accept=false;
+    Check(!Send(p,920_000)&&ActionManager.Sends.Single().Row==16889,"actual BMR send rejection never triggers second native send in same frame");
+}
+{
+    var (p,b)=Start(20,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=1;
+    b.CastActionId=999999;b.CastTargetObjectId=Boss;b.CurrentCastTime=3;b.TotalCastTime=6;
+    Check(!Send(p,930_000)&&ActionManager.Sends.Count==0,"unclassified native cast does not unlock hostile mitigation");
+}
+Console.WriteLine("PASS actual ordinary party mitigation selection with BMR consumed/native independent, earlier unavailable/hostile-only BMR fallback, matching dedup, rejected send and unknown cast.");

@@ -17,7 +17,7 @@ class PartyMitigation(unittest.TestCase):
         self.assertIn("XaiverTankDefensePolicy.RaidwideCast",(P/"PvE/XaiverNativeDamageEvidence.cs").read_text())
         self.assertIn("caster is null || selected.BmrOnly",src)
         self.assertIn("XaiverNativeHostileRange.Allows",src)
-        self.assertIn("receipt.Accepted(selected,sameBmr)",src)
+        self.assertIn("receipt.Accepted(selected,sameBmr,typed:gigaflare is not null)",src)
         self.assertNotIn("AreaMode",src)
         self.assertIn("!stationary || GroundAtFeet(pos) is not { } floor",src)
         self.assertIn("BGCollisionModule.RaycastMaterialFilter",src)

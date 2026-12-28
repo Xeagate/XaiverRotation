@@ -18,6 +18,7 @@ jobs:
       - run: dotnet run --project tests/TankTypedGigaflare.SmokeTests
       - run: dotnet run --project tests/NativeRdmEngagement.SmokeTests
       - run: dotnet run --project tests/NativeMchLowHeat.SmokeTests
+      - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
       - run: dotnet run --project tests/NativeDrgLowSurge.SmokeTests
       - run: python3 tests/NativeSmnQuestFallback.SmokeTests/run.py
       - run: dotnet run --project tests/NativeAutomaticArea.SmokeTests

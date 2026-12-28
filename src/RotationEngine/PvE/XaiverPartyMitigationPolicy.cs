@@ -79,11 +79,21 @@ public readonly record struct XaiverPartyMitigationEvent(ulong Caster, uint Acti
 public sealed class XaiverPartyMitigationReceipt
 {
     private readonly Queue<XaiverPartyMitigationEvent> accepted = new();
+    private readonly HashSet<XaiverPartyMitigationEvent> typedReceipts = new();
     private bool bmrPending;
-    public void Reset() { accepted.Clear(); bmrPending = false; }
-    public void ObserveBmr(float? remaining)
+    public void Reset() { accepted.Clear(); typedReceipts.Clear(); bmrPending = false; }
+    public void ObserveBmr(float? remaining, long now = -1)
     {
-        if (remaining is null || !float.IsFinite(remaining.Value) || remaining.Value is < .0f or > 5) bmrPending = false;
+        if (remaining is null || !float.IsFinite(remaining.Value) || remaining.Value is < .0f or > 5)
+        {
+            bmrPending = false;
+            return;
+        }
+        if (now >= 0 && remaining is >= .6f and <= 5)
+        {
+            var impact = now + (long)(remaining.Value*1000);
+            if (accepted.Any(x => !typedReceipts.Contains(x) && Math.Abs(x.Impact-impact) <= 1500)) bmrPending = true;
+        }
     }
 
     public bool Allows(XaiverPartyMitigationEvent e) => (!e.BmrOnly || !bmrPending) &&
@@ -94,10 +104,11 @@ public sealed class XaiverPartyMitigationReceipt
     public bool AllowsNative(XaiverPartyMitigationEvent e) => !e.BmrOnly && e.Caster != 0 && e.Action != 0 &&
         !accepted.Any(x => !x.BmrOnly && x.Caster == e.Caster && x.Action == e.Action &&
             Math.Abs(x.Impact - e.Impact) <= 1500);
-    public void Accepted(XaiverPartyMitigationEvent e, bool sameBmr)
+    public void Accepted(XaiverPartyMitigationEvent e, bool sameBmr, bool typed = false)
     {
         if (e.BmrOnly || sameBmr) bmrPending = true;
-        if (accepted.Count >= 8) accepted.Dequeue();
+        if (accepted.Count >= 8) typedReceipts.Remove(accepted.Dequeue());
         accepted.Enqueue(e);
+        if (typed) typedReceipts.Add(e);
     }
 }

@@ -35,10 +35,17 @@ internal static class XaiverOffensiveAoeGuard
 
     private static bool AllowScopedMonk(uint row, ulong target)
     {
+        bool Reject(XaiverDecisionReason reason)
+        {
+            XaiverLiveDiagnostics.Candidate(reason, row);
+            return false;
+        }
         if (monkRanged is not { } claim || claim.Frame is null || claim.Frame != current ||
-            claim.Frame.Target?.GameObjectId != target || claim.Target.GameObjectId != target ||
-            !Plugin.MeleeQuickOptions(XaiverMonkRangedChakra.Job).Has(XaiverMeleeQuickOption.MonkRangedChakra) ||
-            !XaiverMonkRangedChakraNative.ValidNow(claim.Actor, claim.Target, row)) return false;
+            claim.Frame.Target?.GameObjectId != target || claim.Target.GameObjectId != target)
+            return Reject(XaiverDecisionReason.MonkRangedScopeMissing);
+        if (!Plugin.MeleeQuickOptions(XaiverMonkRangedChakra.Job).Has(XaiverMeleeQuickOption.MonkRangedChakra))
+            return Reject(XaiverDecisionReason.SkillDisabled);
+        if (!XaiverMonkRangedChakraNative.ValidNow(claim.Actor, claim.Target, row)) return false;
 
         // A permitted 3-target attack uses the existing exact footprint,
         // never a new threshold. The explicit solo exception is restricted to
@@ -56,15 +63,17 @@ internal static class XaiverOffensiveAoeGuard
                 ToPlane(other.Position), other.HitboxRadius)) continue;
             if (!XaiverTargetSelector.CanContinueAuto(claim.Actor, other) || other.GameObjectId == 0 ||
                 !float.IsFinite(other.HitboxRadius) || other.HitboxRadius < 0 ||
-                !float.IsFinite(other.Position.X) || !float.IsFinite(other.Position.Z)) return false;
+                !float.IsFinite(other.Position.X) || !float.IsFinite(other.Position.Z))
+                return Reject(XaiverDecisionReason.MonkRangedCollateral);
             if (!ids.Add(other.GameObjectId)) continue;
             engaged.Add(new(other.GameObjectId, ToPlane(other.Position), other.HitboxRadius));
             if (other.GameObjectId != target) potentialCount++;
         }
-        if (!ids.Contains(target)) return false;
+        if (!ids.Contains(target)) return Reject(XaiverDecisionReason.MonkRangedTargetUnconfirmed);
         var group = claim.AreaPermission && XaiverOffensiveAoePolicy.Allows(row, origin,
             ToPlane(claim.Target.Position), CollectionsMarshal.AsSpan(engaged));
-        return group || potentialCount == 0 && Plugin.TargetManager.Target?.GameObjectId == target;
+        if (group || potentialCount == 0 && Plugin.TargetManager.Target?.GameObjectId == target) return true;
+        return Reject(potentialCount == 0 ? XaiverDecisionReason.MonkRangedSelectionMissing : XaiverDecisionReason.MonkRangedCollateral);
     }
 
     internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation = false, bool gunbreakerRotation = false, bool darkKnightRotation = false,

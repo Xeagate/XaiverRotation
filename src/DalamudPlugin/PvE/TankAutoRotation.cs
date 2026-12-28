@@ -79,6 +79,7 @@ internal sealed class TankAutoRotation : IRotation
     private long nextMedicineAttempt;
     private long nextDefenseAttempt;
     private readonly XaiverTankDefenseReceipt defenseReceipt = new();
+    private readonly XaiverTankPullDefenseNative pullDefense = new();
     // Deliberately not reset by Start/Stop: pending activation must survive same-actor reentry.
     private readonly XaiverTankStanceReceipt stanceReceipt = new();
     private long nextStancePoll;
@@ -123,6 +124,7 @@ internal sealed class TankAutoRotation : IRotation
         nextMedicineAttempt = 0;
         nextDefenseAttempt = 0;
         defenseReceipt.Reset();
+        pullDefense.Reset();
         weavesUsed = 0;
         lastGcdElapsed = 0;
         paladinMovement.Reset();
@@ -130,7 +132,7 @@ internal sealed class TankAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { defenseReceipt.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
+    public void Stop(string reason) { defenseReceipt.Reset(); pullDefense.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc? target, bool mitigationOnly = false)
     {
@@ -146,6 +148,8 @@ internal sealed class TankAutoRotation : IRotation
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         var jobRow = actor.ClassJob.RowId;
+        if(mitigationOnly)pullDefense.Reset();
+        var pullProof=mitigationOnly?null:pullDefense.Read(actor,target,now);
         var medicineEffect = XaiverMedicineEffects.For(jobRow);
         var medicineSeconds = 0f;
         if (medicineEffect is { } effect)
@@ -230,6 +234,7 @@ internal sealed class TankAutoRotation : IRotation
         }
 
         var singleTarget = target?.GameObjectId ?? 0;
+        var visibleAtEntry = Plugin.TargetManager.Target?.GameObjectId ?? 0;
         // Continuation and a committed Gunbreaker combo retain their legal weave, except an urgent verified self-buster.
         // Utility/mitigation already had first priority; no use during teaching or out of combat.
         var continuationPending = job == XaiverTankJob.Gunbreaker &&
@@ -254,7 +259,8 @@ internal sealed class TankAutoRotation : IRotation
                 timelineOwnsDefense && gigaflare is null,
                 XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly, target is not null,
                     mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)), false) &&
-            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null, continuationPending: continuationPending, gigaflare: gigaflare) is { } defense)
+            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null, continuationPending: continuationPending, gigaflare: gigaflare,
+                pullProof:pullProof,pullSelected:target?.GameObjectId??0) is { } defense)
         {
             // Complete the lease immediately when native submission succeeds.
             // Do not mark a failed send, and never hand ownership to BMR.
@@ -276,14 +282,11 @@ internal sealed class TankAutoRotation : IRotation
             // Await the native buff/debuff, never stack a second mitigation during the same short cast.
             if (defense.Event is { } accepted)
             {
-                if (gigaflare is null) defenseReceipt.Accepted(accepted);
+                if (gigaflare is null) defenseReceipt.Accepted(accepted,defense.MatchedBmrRaidwide);
                 XaiverMitigationObservation.Tank(actor,accepted,now,XaiverMitigationJournal.Decision.Accepted,
                     "原生技能提交成功，不代表傷害已命中。",defense.Move.Row);
-                // A raw cast and BMR may describe the same raidwide. Avoid
-                // accepting a second mitigation from overlapping sources.
-                if (gigaflare is null && accepted.Recipient == 0 &&
-                    !defenseReceipt.SuppressUnboundBmrAfterTypedGigaflare(now) && Plugin.TankDefenseRaidwideIn(actor.Position) is >= .6f and <= 5)
-                    defenseReceipt.Accepted(new(0,0,0,0,true));
+                // MatchedBmrRaidwide is from the actual selection sample and
+                // only latches an overlapping impact, not any unrelated hint.
             }
             nextDefenseAttempt = now + 5000;
             weavesUsed++;
@@ -920,15 +923,28 @@ internal sealed class TankAutoRotation : IRotation
         var state = new XaiverTankCombatState(job, true, true, area, gcd, weave, burst, gauge, capacity,
             mp, reservedMp, free, darkArts, false, false, cartridgePressure);
         var plan = XaiverTankRotation.Evaluate(state, choices.Keys.ToHashSet());
+        bool TryDrkRangedFallback(ResolvedAction rejected = default)
+        {
+            if (job != XaiverTankJob.DarkKnight || target is null || !gcd ||
+                rows.GetValueOrDefault("Unmend") != XaiverDrkUnmendFallback.Row) return false;
+            var checkedAt=Environment.TickCount64;
+            var protectedSequence = rejected.Name is "Scarlet Delirium" or "Comeuppance" or "Torcleaver" or "Impalement" ||
+                free && rejected.Name is "Bloodspiller" or "Quietus";
+            return XaiverDrkUnmendFallback.Ready(m,actor,target,visibleAtEntry,gcdReference,
+                rejected.Id,rejected.Target,protectedSequence,rejectedActions,checkedAt) &&
+                Submit(m,new(XaiverDrkUnmendFallback.Row,singleTarget,"Unmend"));
+        }
         if (gcd)
         {
             if (!choices.TryGetValue(plan.Gcd, out var action))
             {
+                if (TryDrkRangedFallback()) return;
                 if (TryPaladinRangedFiller() || Submit(m, RangedAnchor())) return;
                 Status = "公共冷卻已就緒，但沒有可用的坦克技能。請檢查距離、等級同步和技能開關。";
             }
             else if (!Submit(m, action))
             {
+                if (TryDrkRangedFallback(action)) return; // Exact DRK alternative, including 3–4y.
                 // The 5-yalm area band includes space outside 3-yalm weaponskill range.
                 // Keep the chosen teaching hint, and never replace a valid in-range melee GCD.
                 if ((job == XaiverTankJob.DarkKnight ? beyondApproachBuffer : outsideMelee) &&

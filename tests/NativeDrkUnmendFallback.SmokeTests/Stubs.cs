@@ -1,0 +1,61 @@
+using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using NativeAction=Lumina.Excel.Sheets.Action;
+namespace Dalamud.Game.ClientState.Conditions {public enum ConditionFlag { InCombat,Unconscious }}
+namespace Dalamud.Game.ClientState.Objects.Enums {[Flags] public enum StatusFlags {None=0,InCombat=1}}
+namespace Dalamud.Game.ClientState.Objects.Types
+{
+ public interface IActor {ulong GameObjectId{get;} uint CurrentHp{get;} nint Address{get;} Vector3 Position{get;} StatusFlags StatusFlags{get;}}
+ public interface IBattleNpc:IActor {float HitboxRadius{get;} bool Damageable{get;}}
+ public sealed class Enemy:IBattleNpc { public ulong GameObjectId{get;set;}=2;public uint CurrentHp{get;set;}=100;public nint Address{get;set;}=200; public Vector3 Position{get;set;}=new(9,0,0);public StatusFlags StatusFlags{get;set;}=StatusFlags.InCombat;public float HitboxRadius{get;set;}=1;public bool Damageable{get;set;}=true; }
+}
+namespace Dalamud.Game.ClientState.Objects.SubKinds
+{
+ public interface IPlayerCharacter:IActor {byte Level{get;} bool IsCasting{get;} Lumina.Excel.Sheets.RowRef ClassJob{get;}}
+ public sealed class Player:IPlayerCharacter {public ulong GameObjectId{get;set;}=1;public uint CurrentHp{get;set;}=100;public nint Address{get;set;}=100;public Vector3 Position{get;set;}=new(0,0,0);public StatusFlags StatusFlags{get;set;}=StatusFlags.InCombat;public byte Level{get;set;}=70;public bool IsCasting{get;set;} public Lumina.Excel.Sheets.RowRef ClassJob{get;set;}=new(32);}
+}
+namespace Lumina.Excel.Sheets
+{
+ public record struct RowRef(uint RowId);
+ public record struct Action(uint RowId,string Name,RowRef ClassJob,RowRef ClassJobCategory,RowRef UnlockLink,
+  RowRef ActionCategory,uint ClassJobLevel,bool IsPvP,bool IsRoleAction,bool AffectsPosition,bool IsPlayerAction,
+  bool CanTargetSelf,bool CanTargetHostile,bool CanTargetParty,bool CanTargetAlliance,bool CanTargetAlly,bool TargetArea,
+  int Cast100ms,int CastType,int Range,int EffectRange);
+}
+namespace FFXIVClientStructs.FFXIV.Client.Game.Object {public struct GameObject{}}
+namespace FFXIVClientStructs.FFXIV.Client.Game
+{
+ public enum ActionType {Action}
+ public unsafe struct ActionManager
+ {
+  public bool ActionQueued;public float AnimationLock;public static bool GcdActive,UnmendActive;public static uint Adjusted=3624,NativeStatus,PreviousRange,UnmendRange;
+  public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
+  public uint GetAdjustedActionId(uint row)=>row==3624?Adjusted:row;
+  public bool IsRecastTimerActive(ActionType t,uint row)=>row==3624?UnmendActive:GcdActive;
+  public uint GetActionStatus(ActionType t,uint row,ulong target){LastTarget=target;return NativeStatus;}
+  public static uint GetActionInRangeOrLoS(uint row,Object.GameObject* a,Object.GameObject* b){LastRangeActor=(nint)a;LastRangeTarget=(nint)b;return row==3624?UnmendRange:PreviousRange;}
+ }
+}
+namespace Xaiver.Dalamud
+{
+ internal static class Plugin
+ {
+  internal static bool IsTraining,IsTeachingProbe,Transitioning,ViewingCutscene,Confirming,SkillAllowed=true;
+  internal static Dictionary<ConditionFlag,bool> Condition=new(){{ConditionFlag.InCombat,true},{ConditionFlag.Unconscious,false}};
+  internal static Client ClientState=new();internal static Objects ObjectTable=new();internal static Targets TargetManager=new();internal static Data DataManager=new();
+  internal static unsafe bool WaitingForActionConfirmation(ActionManager* m,long t)=>Confirming;
+  internal static bool AllowsSkill(uint row)=>SkillAllowed;
+ }
+ internal sealed class Client{public bool IsLoggedIn=true,IsPvP;}
+ internal sealed class Objects{ public IPlayerCharacter? LocalPlayer;public IActor? Observed; public IActor? SearchById(ulong id)=>Observed?.GameObjectId==id?Observed:null;}
+ internal sealed class Targets{public IActor? Target;}
+ internal sealed class Data{public NativeAction Row;public Data GetExcelSheet<T>()=>this;public bool TryGetRow(uint id,out NativeAction a){a=Row;return id==Row.RowId;}}
+ internal static class XaiverPveTarget{public static bool CanDamage(IBattleNpc enemy)=>enemy.Damageable&&enemy.CurrentHp>0;}
+ internal static class XaiverLocalActionRows{public static string Key(NativeAction a)=>a.Name;}
+ internal static class XaiverNativeHostileRange{public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}
+ internal static class XaiverLiveDiagnostics{public static uint Readiness(uint status,uint row)=>status;}
+}

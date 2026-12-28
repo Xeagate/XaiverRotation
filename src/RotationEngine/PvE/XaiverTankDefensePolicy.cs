@@ -11,6 +11,7 @@ public readonly record struct XaiverTankDefenseEvent(ulong Source, uint Action, 
 public sealed class XaiverTankDefenseReceipt
 {
     private readonly Queue<XaiverTankDefenseEvent> accepted = new();
+    private readonly HashSet<XaiverTankDefenseEvent> typedRaidwideReceipts = new();
     private bool bossModPending;
     private bool busterPending;
     private XaiverTankDefenseEvent? observedBuster;
@@ -18,7 +19,7 @@ public sealed class XaiverTankDefenseReceipt
 
     public void Reset()
     {
-        accepted.Clear(); bossModPending = busterPending = false; observedBuster = null; typedGigaflareEnd = -1;
+        accepted.Clear(); typedRaidwideReceipts.Clear(); bossModPending = busterPending = false; observedBuster = null; typedGigaflareEnd = -1;
     }
     // An accepted native typed cast must not become an unbound BMR forecast again
     // if the user stops the timeline mid-cast. The exact observed end (+150ms)
@@ -30,15 +31,37 @@ public sealed class XaiverTankDefenseReceipt
         if (e is not { BossModOnly: false, Action: 9942 or 11143 or 31573 or 40170 or 18470 or 25300, Source: not 0, Recipient: 0 } || e.CastEndsAt < 0)
             return;
         Accepted(e);
+        typedRaidwideReceipts.Add(e);
         typedGigaflareEnd = e.CastEndsAt;
     }
     public bool SuppressUnboundBmrAfterTypedGigaflare(long now) =>
         now >= 0 && typedGigaflareEnd >= 0 && now - typedGigaflareEnd <= 150;
 
-    public void ObserveBossMod(float? remaining)
+    public void ObserveBossMod(float? remaining, long now = -1)
     {
-        if (remaining is null || remaining is > 5) bossModPending = false;
+        if (remaining is null || !float.IsFinite(remaining.Value) || remaining is < 0 or > 5)
+        {
+            bossModPending = false;
+            return;
+        }
+        if (RaidwideForecast(remaining, now) is { } forecast &&
+            accepted.Any(previous => !typedRaidwideReceipts.Contains(previous) && SameRaidwide(previous, forecast)))
+            bossModPending = true;
     }
+
+    public static XaiverTankDefenseEvent? RaidwideForecast(float? remaining, long now) =>
+        now >= 0 && remaining is float seconds && float.IsFinite(seconds) && seconds is >= .6f and <= 5
+            ? new(0,0,0,now+(long)(seconds*1000),true) : null;
+
+    // A BMR-only forecast has no invoker/AID. Correlate only an actual accepted
+    // impact window; never let an unbound continuously visible timer suppress
+    // another independent native cast. Native/native still uses exact identity.
+    public static bool SameRaidwide(XaiverTankDefenseEvent first, XaiverTankDefenseEvent second) =>
+        first.Recipient == 0 && second.Recipient == 0 &&
+        (first.BossModOnly || second.BossModOnly
+            ? first.CastEndsAt > 0 && second.CastEndsAt > 0
+            : first.Source == second.Source && first.Action == second.Action) &&
+        Math.Abs(first.CastEndsAt - second.CastEndsAt) <= 1500;
 
     public void ObserveBossModBuster(XaiverTankDefenseEvent? buster)
     {
@@ -67,7 +90,8 @@ public sealed class XaiverTankDefenseReceipt
 
     public bool Allows(XaiverTankDefenseEvent e)
     {
-        if (e.BossModOnly && e.Recipient == 0) return !bossModPending;
+        if (e.BossModOnly && e.Recipient == 0)
+            return !bossModPending && !accepted.Any(previous => !typedRaidwideReceipts.Contains(previous) && SameRaidwide(previous,e));
         // A continuously visible BMR buster remains one event even if its
         // countdown is stuck. The latch only gates BMR: a stale provider cannot
         // suppress a distinct, independently verified native cast. Matching
@@ -75,16 +99,21 @@ public sealed class XaiverTankDefenseReceipt
         if (e.BossModOnly && e.Recipient != 0 && busterPending)
             return false;
         return !accepted.Any(previous => e.Recipient != 0 ? SameBuster(previous, e) :
-            !previous.BossModOnly && previous.Source == e.Source && previous.Action == e.Action &&
-            previous.Recipient == e.Recipient && Math.Abs(previous.CastEndsAt-e.CastEndsAt) <= 1500);
+            SameRaidwide(previous,e));
     }
 
-    public void Accepted(XaiverTankDefenseEvent e)
+    // Exact scoped lease ownership remains independent of unidentified forecasts.
+    public bool AllowsNativeRaidwide(XaiverTankDefenseEvent e) =>
+        e is { BossModOnly: false, Source: not 0, Action: not 0, Recipient: 0 } &&
+        !accepted.Any(previous => !previous.BossModOnly && SameRaidwide(previous,e));
+
+    public void Accepted(XaiverTankDefenseEvent e, bool matchedBmrRaidwide = false)
     {
-        if (e.BossModOnly && e.Recipient == 0) { bossModPending = true; return; }
+        if (e.Recipient == 0 && (e.BossModOnly || matchedBmrRaidwide)) bossModPending = true;
+        if (e.BossModOnly && e.Recipient == 0 && e.CastEndsAt <= 0) return;
         if (e.Recipient != 0 && (e.BossModOnly || observedBuster is { } sample && SameBuster(sample, e)))
             busterPending = true;
-        if (accepted.Count >= 8) accepted.Dequeue();
+        if (accepted.Count >= 8) typedRaidwideReceipts.Remove(accepted.Dequeue());
         accepted.Enqueue(e);
     }
 }

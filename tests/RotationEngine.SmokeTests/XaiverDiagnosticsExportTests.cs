@@ -77,12 +77,18 @@ internal static class XaiverDiagnosticsExportTests
             XaiverDecisionReason.NativeCasting,XaiverDecisionReason.NativeConfirmationPending,
             XaiverDecisionReason.NativeInvalidAnimationLock,XaiverDecisionReason.NoWeaveWindow,
             XaiverDecisionReason.PlannerRangeGate,XaiverDecisionReason.RangedFallbackUnavailable,
-            XaiverDecisionReason.BossModPositionWait};
+            XaiverDecisionReason.BossModPositionWait,
+            XaiverDecisionReason.MonkRangedScopeMissing,XaiverDecisionReason.MonkRangedTargetUnconfirmed,
+            XaiverDecisionReason.MonkRangedGaugeUnavailable,XaiverDecisionReason.MonkRangedSkillUnverified,
+            XaiverDecisionReason.MonkRangedQuestUnverified,XaiverDecisionReason.MonkRangedCollateral,
+            XaiverDecisionReason.MonkRangedSelectionMissing,XaiverDecisionReason.MonkRangedMeditationOnlyTarget};
         var labels=new[]{
             "bossModGaze","bossModNoAttack","bossModCastWindow","bossModTargetBlocked","bossModUnsafeAction",
             "encounterTargetImmune","encounterOwnStatusStop","nativeOwnStatusRestricted","nativeRangeOrSightRejected",
             "nativeTargetMissing","nativeQueuePending","nativeCasting","nativeConfirmationPending",
-            "nativeInvalidAnimationLock","noWeaveWindow","plannerRangeGate","rangedFallbackUnavailable","bossModPositionWait"};
+            "nativeInvalidAnimationLock","noWeaveWindow","plannerRangeGate","rangedFallbackUnavailable","bossModPositionWait",
+            "monkRangedScopeMissing","monkRangedTargetUnconfirmed","monkRangedGaugeUnavailable","monkRangedSkillUnverified",
+            "monkRangedQuestUnverified","monkRangedCollateral","monkRangedSelectionMissing","monkRangedMeditationOnlyTarget"};
         if (ordered.Take(5).Where((reason,i)=>XaiverDiagnosticReasonPolicy.FromBossMod(i+1)!=reason).Any() ||
             XaiverDiagnosticReasonPolicy.FromBossMod(0)!=null || XaiverDiagnosticReasonPolicy.FromBossMod(-1)!=null ||
             XaiverDiagnosticReasonPolicy.FromBossMod(6)!=null || XaiverDiagnosticReasonPolicy.FromBossMod(int.MaxValue)!=null ||

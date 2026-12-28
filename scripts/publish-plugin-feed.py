@@ -149,11 +149,11 @@ def verify_package(archive, *, icon=None, license_path=None, notices_path=None, 
     if manifest.get("Name") != "Xaiver Rotation":
         raise ValueError("The Xaiver Rotation plugin display name must use its brand spelling")
 
-    if manifest.get("Author") != "Xaiver":
-        raise ValueError("The plugin author must match the Xaiver project identity")
-
     version = manifest.get("AssemblyVersion")
-    version_tuple(version)
+    expected_author = ("Xaiver｜Maintained by Xiaoye"
+                       if version_tuple(version) >= (0, 1, 432, 0) else "Xaiver")
+    if manifest.get("Author") != expected_author:
+        raise ValueError("The plugin author must match the Xaiver project identity and versioned maintenance attribution")
     if not isinstance(manifest.get("Description"), str) or not manifest["Description"].strip():
         raise ValueError("The plugin manifest requires a description")
     icon_bytes = None

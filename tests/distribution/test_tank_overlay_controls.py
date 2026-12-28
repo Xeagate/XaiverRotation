@@ -39,7 +39,7 @@ class TankOverlayControlsTests(unittest.TestCase):
                     self.assertIn(f'"{names[row]}"', TANK)
             self.assertNotIn("DrawArea", branch)
         self.assertEqual(OVERLAY.count('Add("單體／群體", DrawArea);'), 1)
-        self.assertIn('"群體功能", area', OVERLAY)
+        self.assertIn('"群體", area', OVERLAY)
 
     def test_dark_knight_overlay_shows_strategies_without_removing_skill_settings(self):
         branch = job_controls("DarkKnight")

@@ -986,7 +986,11 @@ internal sealed class CombatAutoRotation
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
             using var aoe = XaiverOffensiveAoeGuard.Begin(actor, null);
             if (activeRotation == melee && SelectedDistantMonkTarget(actor) is { } distantMonkTarget)
+            {
+                if (Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.MonkRangedChakra))
+                    XaiverLiveDiagnostics.Gate(XaiverDecisionReason.MonkRangedMeditationOnlyTarget);
                 melee.Update(actor, distantMonkTarget); // No retarget if the only activity is charging Chakra.
+            }
             else if (mitigationAnchor is not null && activeRotation == tank)
                 tank.Update(actor, mitigationAnchor, mitigationOnly: true);
             else if (activeRotation == tank && TankTargetlessEnabled(armed.Job))
