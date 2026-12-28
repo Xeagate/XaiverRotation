@@ -25,6 +25,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private bool jsonEdited, dirty = true;
     private readonly XaiverTimelineEditHistory editHistory = new();
     private string? savedSnapshot, openedDraftSnapshot;
+    internal Action? DraftMutated;
     internal Guid? RecentDraftId { get; private set; }
     internal XaiverTimelineFileOrigin? DraftFileOrigin { get; private set; }
 
@@ -459,7 +460,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (!jsonEdited && json.Length == 0) json = draft.ToJson();
         if (ImGui.InputTextMultiline("##XaiverTimelineJson", ref json, XaiverTimelinePlan.MaxJsonChars + 1,
             new Vector2(-1, Math.Max(210, ImGui.GetContentRegionAvail().Y - 48))))
-            jsonEdited = true;
+        { jsonEdited = true; DraftMutated?.Invoke(); }
         if (ImGui.Button("用 JSON 更新草稿")) Attempt(() => Reset(XaiverTimelineDraft.Open(json), keepJson: true));
         ImGui.SameLine();
         if (ImGui.Button("捨棄 JSON 修改")) { json = draft.ToJson(); jsonEdited = false; status = ""; }
@@ -1827,6 +1828,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void Changed(uint? editGroup = null)
     {
+        DraftMutated?.Invoke();
         var snapshot = draft.ToJson();
         editHistory.Record(snapshot, editGroup, RecentDraftId, DraftFileOrigin);
         RefreshDraft(snapshot);
@@ -1843,6 +1845,7 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void Reset(XaiverTimelineDraft next, bool keepJson = false, bool recordHistory = true, bool switchTab = true, Guid? recentId = null, XaiverTimelineFileOrigin? fileOrigin = null)
     {
+        DraftMutated?.Invoke();
         jobRowIndex = 0;
         defenseSelection = 0;
         observedSelection = 0;

@@ -130,6 +130,7 @@ namespace Xaiver.Dalamud
         public static XaiverTimelinePlayback TimelinePlayback=new();
         public static bool IsTraining=false, IsTeachingProbe=false, Transitioning=false, ViewingCutscene=false, Allowed=true, Waiting=false;
         public static bool AllowsSkill(uint parent,uint action)=>Allowed;
+        public static bool RotationEnabledFor(uint job)=>true;
         public static unsafe bool WaitingForActionConfirmation(FFXIVClientStructs.FFXIV.Client.Game.ActionManager* manager,long tick)=>Waiting;
         public static int BmrReads;
         public static bool BmrAvailable=true;

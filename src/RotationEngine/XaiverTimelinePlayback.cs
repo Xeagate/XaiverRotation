@@ -14,6 +14,7 @@ public sealed class XaiverTimelinePlayback
     private readonly Dictionary<int, XaiverTimelineCast?> resolvedAnchors = new();
     private XaiverTimelineContext armed;
     private XaiverTimelineContext autoHintContext;
+    private XaiverDrkContinuousPull? drkContinuous;
     private bool scopedMitigation, scopedGoldenGap;
     private int scopedMornOrdinal;
     private long scopedMornOnset = -1, lastVeilAcceptedAt = -1;
@@ -86,6 +87,51 @@ public sealed class XaiverTimelinePlayback
 
     public XaiverTimelineJournal Journal { get; } = new();
     public XaiverTimelinePlan? Plan { get; private set; }
+    public bool IsDrkContinuousEnabled=>drkContinuous is not null;
+    public XaiverDrkContinuousStage? DrkContinuousStage=>drkContinuous?.Stage;
+    public bool DrkContinuousMayAwaitWipe=>drkContinuous?.MayAwaitWipe==true;
+    public bool DrkContinuousMayWaitRotation=>drkContinuous?.MayWaitRotation==true;
+    public static bool SupportsDrkContinuous(XaiverTimelinePlan? plan)=>XaiverDrkContinuousPull.Supports(plan);
+    public bool EnableDrkContinuous(XaiverDrkContinuousScope? scope,bool inCombat,bool alive,bool rotationEnabled,long tick)
+    {
+        if(IsArmed||IsAutoFollowEnabled||IsDrkContinuousEnabled||inCombat||!alive||!rotationEnabled||
+            tick<0||scope is not { Valid:true } verified||!SupportsDrkContinuous(Plan))return false;
+        drkContinuous=new(verified,Plan!,tick);
+        Status="已允許本次絕巴哈連續戰鬥；等待確認脫戰後進戰。";
+        return true;
+    }
+    public void CancelDrkContinuous(string reason)
+    {
+        if(IsDrkContinuousEnabled)Stop(reason);
+    }
+    public bool ConfirmDrkContinuousWipe(XaiverDrkContinuousScope? scope,long tick)
+    {
+        if(drkContinuous is not { } session)return false;
+        if(!session.ConfirmWipe(scope,Plan,tick))
+        {
+            Stop("連續戰鬥：團滅時身分／隊伍／時間軸未確認，已撤銷。");return false;
+        }
+        Stop("已確認團滅；原本場技能、錨點、輪次全部重置。");
+        drkContinuous=session;
+        Status="已確認團滅，等待原循環重新啟用及確認脫戰；不重啟循環。";
+        return true;
+    }
+    public void ObserveDrkContinuous(XaiverDrkContinuousScope? scope,bool inCombat,bool alive,bool rotationEnabled,
+        bool recognizedIntermission,long tick)
+    {
+        if(drkContinuous is not { } session)return;
+        switch(session.Observe(scope,Plan,inCombat,alive,rotationEnabled,recognizedIntermission,tick))
+        {
+            case XaiverDrkContinuousDecision.Revoke:
+                Stop("連續戰鬥授權已撤銷：角色、隊伍、時間軸、循環或戰鬥邊緣失效。");break;
+            case XaiverDrkContinuousDecision.ResetCurrentPull:
+                Stop("戰鬥中止／角色倒下：已取消本場技能；只等待短暫且確定的原生團滅。");drkContinuous=session;break;
+            case XaiverDrkContinuousDecision.Arm:
+                if(scope is { } current && Arm(current.Context,false,useLiveSkills:true))drkContinuous=session;
+                else Stop("連續戰鬥：無法安全預備新一場，已撤銷。");
+                break;
+        }
+    }
     public bool IsArmed => armed.IsValid;
     public bool IsAutoFollowEnabled => autoHintContext.IsValid;
     public bool IsAutoHintEnabled => IsAutoFollowEnabled && !scopedMitigation;
@@ -199,6 +245,7 @@ public sealed class XaiverTimelinePlayback
         if (IsArmed) Journal.Record(new("session:end", "本次時間軸", 0, InProgress ? Elapsed : null,
             XaiverTimelineJournalState.Cancelled, reason));
         armed = default;
+        drkContinuous=null;
         autoHintContext = default;
         autoHintIdleTick = -1;
         scopedMitigation = scopedGoldenGap = false;

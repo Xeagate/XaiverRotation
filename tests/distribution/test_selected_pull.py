@@ -75,5 +75,5 @@ class SelectedPullWiringTests(unittest.TestCase):
         self.assertLess(runtime.index("autoRotation.ObserveSelectedPullContext("),
                         runtime.index("if (!autoRotation.IsEnabled)"))
         self.assertEqual(1, ROTATION.count("selectedPull = default;"))
-        self.assertIn("selectedPull = default;", ROTATION.split("internal void OnDutyWipe()", 1)[1].split("}", 1)[0])
+        self.assertIn("selectedPull = default;", ROTATION.split("internal void OnDutyWipe(bool preserveDrkContinuousSession = false)", 1)[1].split("}", 1)[0])
         self.assertIn("selectedPullStarter = 0;", ROTATION.split("public void Stop(", 1)[1].split("private void ResetSession(", 1)[0])

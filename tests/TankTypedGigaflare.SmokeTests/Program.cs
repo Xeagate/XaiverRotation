@@ -479,5 +479,28 @@ unsafe
         Plugin.DutyState.ContentFinderCondition=new(1);Plugin.ClientState.TerritoryType=733;Plugin.BmrAvailable=true;
     }
     Console.WriteLine("PASS fifteen exact ordinary rows through actual four-tank selector and healer hint, new generic Range100 and preserved selected paths.");
+    // Source-linked native roster reader for explicit DRK V3 session scope.
+    {
+        var p=Party(32);Plugin.ClientState.TerritoryType=733;Plugin.DutyState.ContentFinderCondition=new(280);
+        uint[] roles=[32,21,24,28,20,22,23,25];
+        for(int i=0;i<8;i++)((Player)Plugin.PartyList[i].GameObject!).ClassJob=new(roles[i]);
+        var scope=XaiverDrkContinuousNative.Read(true)??throw new Exception("exact native DRK roster missing");
+        Check(scope.Context.Actor==p.GameObjectId&&scope.Level==70&&scope.Duty==280&&scope.Valid,"exact live scope");
+        (Plugin.PartyList[1],Plugin.PartyList[2])=(Plugin.PartyList[2],Plugin.PartyList[1]);
+        Check(XaiverDrkContinuousNative.Read(true)==scope,"display order does not change identity");
+        var ally=(Player)Plugin.PartyList[7].GameObject!;ally.GameObjectId=9000;
+        Check(XaiverDrkContinuousNative.Read(true)!=scope,"actual replacement detected");
+        ally.GameObjectId=106;Check(XaiverDrkContinuousNative.Read(true)==scope,"same identity restored");
+        ally.IsDead=true;Check(XaiverDrkContinuousNative.Read(true)==scope,"death alone does not forge roster replacement");
+        var saved=Plugin.PartyList[7];Plugin.PartyList[7]=Plugin.PartyList[6];
+        Check(XaiverDrkContinuousNative.Read(true)==null,"duplicate party refused");Plugin.PartyList[7]=saved;
+        p.Level=71;Check(XaiverDrkContinuousNative.Read(true)==null,"exact sync level");p.Level=70;
+        Plugin.DutyState.ContentFinderCondition=new(1);Check(XaiverDrkContinuousNative.Read(true)==null,"wrong actual duty");Plugin.DutyState.ContentFinderCondition=new(280);
+        Check(XaiverDrkContinuousNative.Read(false)==null,"no controls visible");
+        Plugin.ViewingCutscene=true;Check(XaiverDrkContinuousNative.Read(true)==null&&XaiverDrkContinuousNative.Read(true,true)==scope,"only recognized scoped intermission observation");Plugin.ViewingCutscene=false;
+        Plugin.DutyState.ContentFinderCondition=new(1);
+        Check(ActionManager.SubmissionCalls==0,"scope reader never submits");
+    }
+    Console.WriteLine("PASS exact native DRK continuous party identity, reorder and roster/level/duty/scope rejection; no sender.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

@@ -54,6 +54,7 @@ internal sealed class ActionTimelineWindow : Window
         this.appearance = appearance;
         editor.TabAppearance = appearance;
         this.playback = playback;
+        editor.DraftMutated=()=>playback.CancelDrkContinuous("已開啟或修改時間軸草稿，黑騎連續戰鬥授權已撤銷。");
         this.rotation = rotation;
         this.configuration = configuration;
         editor.InitializeActLive(configuration);
@@ -295,7 +296,7 @@ internal sealed class ActionTimelineWindow : Window
             ImGui.Checkbox("允許這場戰鬥使用時間軸指定的詩人歌長", ref useBardSettings);
         if (!simple && !playback.IsArmed && !plan.ReferenceOnly && plan.Preview.Any(c => c.HudVisible.HasValue))
             ImGui.Checkbox("允許本場節點切換戰技懸浮窗", ref useHudSettings);
-        if (!simple && !playback.IsArmed && !plan.ReferenceOnly && !plan.ExecutesOpener && plan.HasLiveSkillNodes && !plan.IsUcobPldStMitigation)
+        if (!simple && !playback.IsArmed && !playback.IsDrkContinuousEnabled && !plan.ReferenceOnly && !plan.ExecutesOpener && plan.HasLiveSkillNodes && !plan.IsUcobPldStMitigation)
             ImGui.Checkbox("允許本場時間軸送出佇列技能", ref useLiveSkills);
         if (!simple && !playback.IsArmed && !plan.ReferenceOnly && plan.HasJobOptionNodes)
             ImGui.Checkbox("允許本場時間軸切換戰技選項", ref useJobOptions);
@@ -310,6 +311,30 @@ internal sealed class ActionTimelineWindow : Window
         if (!simple && plan.IsUcobDrkStMitigation)
         {
             ImGui.TextWrapped("本軸以實際王讀條、階段及受擊對象同步，不以開戰後固定秒數強制放招。需 LV70、絕巴哈暗黑騎士；勾選允許技能才會送出。");
+            if(XaiverTimelinePlayback.SupportsDrkContinuous(plan))
+            {
+                ImGui.TextWrapped("連續戰鬥（預設關閉）：一次明確允許本次相同副本／角色／LV70／八人隊伍／本份V3的原生減傷。只有原生確認團滅才重置後重新預備；仍須自行重新啟用循環並確認脫戰，不會自動重新開循環或選敵。手動停止、換人、離本或重載即撤銷。");
+                if(playback.IsDrkContinuousEnabled)
+                    DrawCueText(playback.DrkContinuousStage switch
+                    {
+                        XaiverDrkContinuousStage.AwaitRotationAfterWipe=>"已確認團滅；等待你重新啟用原循環、脫戰及新進戰。",
+                        XaiverDrkContinuousStage.AwaitWipeAfterDeath or XaiverDrkContinuousStage.AwaitWipeAfterCombatEnd=>"本場已停止送技；僅等待明確的原生團滅，不會在單人復活或假進戰重播。",
+                        XaiverDrkContinuousStage.Intermission=>"原本場過場觀察中；等待你重新啟用循環，不另開新場。",
+                        XaiverDrkContinuousStage.ActivePull=>"本場原生減傷已允許；仍逐個核對真實讀條與合法技能。",
+                        _=>"已允許本次副本；等待已確認脫戰後新進戰。"
+                    });
+                else if(!playback.IsArmed&&!playback.IsAutoFollowEnabled&&!Plugin.TimelineExecutor.Active&&!Plugin.TimelineExecutor.RetryPending&&
+                    ImGui.Button("允許本次副本連續戰鬥（黑騎 ST V3 自動減傷）"))
+                {
+                    useLiveSkills=false;
+                    var scope=XaiverDrkContinuousNative.Read(controlsVisible:true);
+                    importStatus=playback.EnableDrkContinuous(scope,Plugin.Condition[ConditionFlag.InCombat],
+                        Plugin.ObjectTable.LocalPlayer is {CurrentHp:>0},rotation.IsEnabled,Environment.TickCount64)
+                        ?"已允許本次副本連續戰鬥，等待確認脫戰再進戰。"
+                        :"需先脫戰、啟用原循環、LV70黑騎、絕巴哈及確認八人隊伍；未允許。";
+                }
+            }
+
             if (plan.UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenSolo))
                 ImGui.TextWrapped("本草稿保留 P5 第三次死亡輪迴無敵；P4 請用一般減傷。需實際王讀條指向你、第三輪完整觀察及八人單吃站位確認。不能由插件替你挑釁或移動。");
             else if (plan.UcobDrkStAssignments.Any(a => a.Action == XaiverUcobDrkMitigation.LivingDead))
@@ -352,9 +377,9 @@ internal sealed class ActionTimelineWindow : Window
                     : "先脫戰，確認目前為騎士、區域為絕巴哈姆特且未開練習模式。";
             }
         }
-        if (playback.IsArmed || playback.IsAutoFollowEnabled || Plugin.TimelineExecutor.RetryPending)
+        if (playback.IsArmed || playback.IsAutoFollowEnabled || playback.IsDrkContinuousEnabled || Plugin.TimelineExecutor.RetryPending)
         {
-            if (ImGui.Button(Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" :
+            if (ImGui.Button(playback.IsDrkContinuousEnabled ? "取消黑騎連續戰鬥授權" : Plugin.TimelineExecutor.RetryPending ? "取消自動重新預備" :
                 playback.IsUcobPldStAutoMitigation ? "取消騎士 ST 自動減傷" :
                 playback.IsAutoHintEnabled ? "取消自動提示" : "停止執行"))
             {
@@ -729,6 +754,8 @@ internal sealed class ActionTimelineWindow : Window
 
     private bool ApplyEditedPlan(XaiverTimelinePlan plan, string source, Guid? editedRecent = null, XaiverTimelineFileOrigin? origin = null, bool autoArm = false)
     {
+        // A different load/apply must never inherit an existing duty consent.
+        playback.CancelDrkContinuous("時間軸已重新載入或套用；黑騎連續戰鬥授權已撤銷。");
         // Only explicit load/apply may arm; editing, preview and validation remain inert.
         if (playback.IsArmed || playback.InProgress || Plugin.TimelineExecutor.RetryPending || Plugin.TimelineExecutor.Active)
             return false;

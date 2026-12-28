@@ -66,9 +66,9 @@ class TimelineRuntimeWiring(unittest.TestCase):
         branch = plugin.split("else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&", 1)[1].split("if (dtrModeCycle", 1)[0]
         self.assertIn("TimelinePlayback.MayObserveUcobCutscene", branch)
         self.assertIn("ucobCutscene: true", branch)
-        self.assertIn("autoRotation.Stop(reason, preserveTimelinePlayback: true)", branch)
+        self.assertIn("autoRotation.Stop(reason, preserveTimelinePlayback: true,", branch)
         self.assertNotIn("TimelineExecutor.Tick", branch)
         self.assertNotIn("TryLiveSkill", branch)
-        self.assertLess(plugin.index('TimelinePlayback.Stop("團滅'), plugin.index("TimelinePlayback.MayObserveUcobCutscene"))
+        self.assertLess(plugin.index('TimelinePlayback.Stop("團滅'), plugin.index("else if (stop == XaiverSystemStop.Cutscene"))
         self.assertIn("Plugin.ClientState.TerritoryType == XaiverUcobRaidPreview.Territory", observer)
         self.assertNotIn("UseAction", observer)

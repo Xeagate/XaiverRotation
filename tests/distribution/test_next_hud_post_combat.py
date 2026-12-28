@@ -31,7 +31,7 @@ class NextHudPostCombatTests(unittest.TestCase):
         settings = self.read("SettingsWindow.cs")
         self.assertIn("public bool StopAfterCombat { get; set; }", self.read("Configuration.cs"))
         self.assertIn("configuration.PostCombatStopDelaySeconds = delay", settings)
-        self.assertLess(plugin.index("autoRotation.OnDutyWipe();"), plugin.index("autoRotation.ObservePostCombatStop("))
+        self.assertLess(plugin.index("autoRotation.OnDutyWipe(preserveDrkContinuousSession:retainDrk);"), plugin.index("autoRotation.ObservePostCombatStop("))
         self.assertLess(plugin.index("autoRotation.ObservePostCombatStop("), plugin.index("TimelineExecutor.Tick("))
         self.assertIn("!enabled || !IsEnabled || recovery.IsSuspended", rotation)
         self.assertIn("postCombatStop.Reset();", rotation.split("public void Stop(", 1)[1].split("private void ResetSession", 1)[0])

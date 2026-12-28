@@ -544,7 +544,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly XaiverBmrAnimationLockDelegation bmrAnimationLock;
     private bool manualMacroQueueUnavailable;
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
-    private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
+    private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending, drkTerritoryChangedPending;
     private readonly IDutyState.DutyCompletedDelegate dutyCompletedHandler;
     private readonly XaiverSystemStatus systemStatus;
 
@@ -649,6 +649,7 @@ public sealed class Plugin : IDalamudPlugin
         DutyState.DutyWiped += dutyWipeHandler;
         dutyCompletedHandler = _ => System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 1);
         DutyState.DutyCompleted += dutyCompletedHandler;
+        ClientState.TerritoryChanged += OnDrkContinuousTerritoryChanged;
         Framework.Update += OnFrameworkUpdate;
 
         if (Configuration.ManualMacroQueue && !manualMacroQueue.SetEnabled(true))
@@ -687,6 +688,7 @@ public sealed class Plugin : IDalamudPlugin
         bossModPosition.Dispose();
         DutyState.DutyWiped -= dutyWipeHandler;
         DutyState.DutyCompleted -= dutyCompletedHandler;
+        ClientState.TerritoryChanged -= OnDrkContinuousTerritoryChanged;
         systemStatus.Dispose();
         TimelineExecutor.Forget();
         autoRotation.Stop();
@@ -941,12 +943,19 @@ public sealed class Plugin : IDalamudPlugin
     private bool standaloneStanceErrorLogged;
     private bool standaloneMonkPreparationErrorLogged;
 
+    // Native zone change invalidates duty consent even if the next framework
+    // sample happens to show the same territory again. No work on callback thread.
+    private void OnDrkContinuousTerritoryChanged(uint _)=>System.Threading.Interlocked.Exchange(ref drkTerritoryChangedPending,1);
+    private void OnDrkContinuousTerritoryChanged(ushort _)=>System.Threading.Interlocked.Exchange(ref drkTerritoryChangedPending,1);
+
     private void UpdateRuntime(long now)
     {
         ManualPositionalHint.Clear();
         var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
         var wiped = System.Threading.Interlocked.Exchange(ref dutyWipePending, 0) != 0;
+        if(System.Threading.Interlocked.Exchange(ref drkTerritoryChangedPending,0)!=0)
+            TimelinePlayback.CancelDrkContinuous("區域已變更；黑騎連續戰鬥授權已撤銷。");
         // Native UI events request a mode change; process it only on the normal framework path.
         var dtrModeCycle = System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 0) != 0;
         var pvp = ClientState.IsPvP;
@@ -973,6 +982,16 @@ public sealed class Plugin : IDalamudPlugin
         reaperPreparation.Observe(actor, !dutyDone && (controlsVisible || jobCombatOptionsWindow.IsOpen),
             wiped, now);
         var isLocalPlayerDead = actor is { CurrentHp: 0 } || Condition[ConditionFlag.Unconscious];
+        // The continuous DRK lease is a separate, explicit session permission.
+        // No change to offensive rotation modes, settings or target selection.
+        var inCombatNow=Condition[ConditionFlag.InCombat];
+        var drkIntermission=TimelinePlayback.MayObserveUcobCutscene && (!inCombatNow || ViewingCutscene);
+        var drkScope=TimelinePlayback.IsDrkContinuousEnabled
+            ? XaiverDrkContinuousNative.Read(controlsVisible&&!dutyDone,drkIntermission||wiped||isLocalPlayerDead) : null;
+        if(!wiped)
+            TimelinePlayback.ObserveDrkContinuous(drkScope,inCombatNow,!isLocalPlayerDead&&actor is {CurrentHp:>0},
+                autoRotation.IsEnabled,drkIntermission,now);
+
         var stop = XaiverSystemOptions.StopReason(Transitioning, ViewingCutscene, dutyDone,
             isLocalPlayerDead,
             Configuration.StopRotationOnDutyCompleted, Configuration.StopRotationOnDeath);
@@ -983,13 +1002,17 @@ public sealed class Plugin : IDalamudPlugin
                         !Transitioning && !ViewingCutscene
                 ? TimelineExecutor.CaptureWipeRetry(TimelinePlayback, autoRotation.IsEnabled, autoRotation.AutomaticTargeting, autoRotation.AreaMode, now)
                 : null;
-            autoRotation.OnDutyWipe();
+            var retainDrk=TimelinePlayback.ConfirmDrkContinuousWipe(drkScope,now);
+            autoRotation.OnDutyWipe(preserveDrkContinuousSession:retainDrk);
             Timeline.ObserveCombat(0, 0, false, 0);
             TimelineExecutor.Reset();
-            if (TimelinePlayback.IsAutoFollowEnabled && !dutyDone && !Transitioning && !ViewingCutscene)
-                TimelinePlayback.OnDutyWipe(allowAutoHintRetry: true, allowScopedMitigationRetry: !IsTraining);
-            else
-                TimelinePlayback.Stop("團滅：已停止規劃並清除本場覆寫。");
+            if (!retainDrk)
+            {
+                if (TimelinePlayback.IsAutoFollowEnabled && !dutyDone && !Transitioning && !ViewingCutscene)
+                    TimelinePlayback.OnDutyWipe(allowAutoHintRetry: true, allowScopedMitigationRetry: !IsTraining);
+                else
+                    TimelinePlayback.Stop("團滅：已停止規劃並清除本場覆寫。");
+            }
             XaiverTimelineObservation.ResetCastSamples();
             if (retry is { } next) TimelineExecutor.QueueWipeRetry(next, now);
             FrameGate("團滅重置；本幀不執行循環");
@@ -1018,7 +1041,16 @@ public sealed class Plugin : IDalamudPlugin
                 // A confirmed wipe already queued while dead waits for a living frame.
                 if (autoRotation.IsEnabled || TimelineExecutor.Active)
                     autoRotation.Stop(reason, preserveConfirmedWipeCandidate: Configuration.RetryOpenerAfterWipe,
-                        preserveTimelinePlayback: true);
+                        preserveTimelinePlayback: true,preserveDrkContinuousSession:TimelinePlayback.DrkContinuousMayAwaitWipe);
+            }
+            else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&
+                isLocalPlayerDead && TimelinePlayback.DrkContinuousMayAwaitWipe)
+            {
+                // Native full-wipe notification can follow the death/fade frame.
+                // No live queue exists; preserve only the pending session lease.
+                if(autoRotation.IsEnabled||TimelineExecutor.Active||TimelineExecutor.RetryPending)
+                    autoRotation.Stop(reason,preserveTimelinePlayback:true,preserveDrkContinuousSession:true);
+                else TimelineExecutor.Forget();
             }
             else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&
                 (TimelinePlayback.MayObserveUcobCutscene || TimelinePlayback.MayObserveTeaCutscene ||
@@ -1034,7 +1066,8 @@ public sealed class Plugin : IDalamudPlugin
                     Log.Error(ex, "UCoB cutscene observation stopped.");
                 }
                 if (autoRotation.IsEnabled || TimelineExecutor.Active || TimelineExecutor.RetryPending)
-                    autoRotation.Stop(reason, preserveTimelinePlayback: true);
+                    autoRotation.Stop(reason, preserveTimelinePlayback: true,
+                        preserveDrkContinuousSession:TimelinePlayback.DrkContinuousStage==XaiverDrkContinuousStage.Intermission);
                 else TimelineExecutor.Forget();
             }
             else
@@ -1142,7 +1175,7 @@ public sealed class Plugin : IDalamudPlugin
                     return;
                 }
             }
-            else
+            else if(!TimelinePlayback.DrkContinuousMayWaitRotation)
                 TimelinePlayback.CancelLiveSkills("循環已關閉，清除未送出的技能。");
             if (!pvp && !dutyDone && !wiped && !Transitioning && !ViewingCutscene && ClientState.IsLoggedIn &&
                 !isLocalPlayerDead && actor is { CurrentHp: > 0 } &&

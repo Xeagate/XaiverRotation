@@ -323,12 +323,12 @@ internal sealed class CombatAutoRotation
         return false;
     }
 
-    internal void OnDutyWipe()
+    internal void OnDutyWipe(bool preserveDrkContinuousSession = false)
     {
         XaiverPartyMitigationWeave.Reset();
         selectedPull = default;
         Plugin.Trace.Clear();
-        if (IsEnabled) Stop("已偵測到團滅，上一場循環已重設。請重新啟動。");
+        if (IsEnabled) Stop("已偵測到團滅，上一場循環已重設。請重新啟動。",preserveDrkContinuousSession:preserveDrkContinuousSession);
     }
 
     public void RequestAstrologianCard()
@@ -338,8 +338,11 @@ internal sealed class CombatAutoRotation
     }
 
     public void Stop(string reason = "關閉", bool preserveConfirmedWipeCandidate = false,
-        bool preserveTimelinePlayback = false)
+        bool preserveTimelinePlayback = false, bool preserveDrkContinuousSession = false)
     {
+        // Only a native confirmed wipe/death/intermission host call may retain
+        // a paused, explicit DRK duty lease. Every actual user Stop revokes it.
+        if(!preserveDrkContinuousSession)Plugin.TimelinePlayback.CancelDrkContinuous(reason);
         if (IsEnabled && armed.Job != 0)
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate,
                 XaiverDecisionReason.RotationStopped, reason);

@@ -11,7 +11,7 @@ class SystemOptionsWiringTests(unittest.TestCase):
     def test_interruption_policy_precedes_submission_and_wipe_respects_opt_in(self):
         plugin = self.read("Plugin.cs")
         guard = plugin.index("if (stop != XaiverSystemStop.None)")
-        self.assertLess(plugin.index("autoRotation.OnDutyWipe();"), guard)
+        self.assertLess(plugin.index("autoRotation.OnDutyWipe(preserveDrkContinuousSession:retainDrk);"), guard)
         self.assertLess(guard, plugin.index("TimelineExecutor.Tick("))
         self.assertIn("Configuration.RetryOpenerAfterWipe && controlsVisible", plugin)
         self.assertIn("preserveConfirmedWipeCandidate: Configuration.RetryOpenerAfterWipe", plugin)

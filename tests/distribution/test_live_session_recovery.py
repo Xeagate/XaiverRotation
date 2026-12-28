@@ -36,7 +36,7 @@ class LiveSessionRecovery(unittest.TestCase):
         source = (PLUGIN / "Plugin.cs").read_text()
         self.assertIn("DutyState.DutyWiped += dutyWipeHandler", source)
         self.assertIn("DutyState.DutyWiped -= dutyWipeHandler", source)
-        self.assertLess(source.index("autoRotation.OnDutyWipe();"), source.index("TimelineExecutor.Tick("))
+        self.assertLess(source.index("autoRotation.OnDutyWipe(preserveDrkContinuousSession:retainDrk);"), source.index("TimelineExecutor.Tick("))
         self.assertLess(source.index('TimelinePlayback.Stop("團滅'), source.index("autoRotation.Update(suppress);"))
         self.assertIn('Timeline.ObserveCombat(0, 0, false, 0);', source)
         self.assertIn('TimelinePlayback.Stop("團滅', source)

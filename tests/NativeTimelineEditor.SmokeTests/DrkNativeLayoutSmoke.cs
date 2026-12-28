@@ -84,6 +84,93 @@ internal static class DrkNativeLayoutSmoke
             playback.OnDutyWipe(false);
             Check(playback.NextLiveSkill() is null,"Wipe resets merged plan native queue.");
         }
+        // The same real imported V3 plan, with explicit same-duty authorization.
+        var scope=new XaiverDrkContinuousScope(context,9,70,280,"exact eight-member identity fixture");
+        XaiverTimelinePlayback Lease()
+        {
+            var pb=new XaiverTimelinePlayback();pb.Load(plan);
+            Check(pb.EnableDrkContinuous(scope,false,true,true,baseTick),"explicit same duty grant");
+            return pb;
+        }
+        void Observe(XaiverTimelinePlayback pb,long at,bool combat,bool alive=true,bool rotation=true,bool intermission=false,
+            XaiverDrkContinuousScope? actual=null)
+            =>pb.ObserveDrkContinuous(actual??scope,combat,alive,rotation,intermission,baseTick+at);
+        void Pull(XaiverTimelinePlayback pb,long at,ulong boss)
+        {
+            Observe(pb,at,false);
+            Observe(pb,at+100,true);
+            Check(pb.IsArmed&&pb.IsDrkContinuousEnabled,"only fresh idle-to-combat rearm");
+            pb.Observe(context,true,baseTick+at+100);
+            pb.ObserveUcobRaid([new(boss,XaiverUcobRaidPreview.Twintania,true,false,0,-1)],false,false);pb.Process();
+            Observe(pb,at+200,true);
+            pb.Observe(context,true,baseTick+at+200);
+            pb.ObserveUcobRaid([new(boss,XaiverUcobRaidPreview.Twintania,true,false,9897,100,NativeCastTarget:self,NativeCastLength:4000)],false,false);pb.Process();
+        }
+        var cont=Lease();
+        Check(!cont.IsArmed&&cont.NextLiveSkill()==null,"lease alone no action");
+        Pull(cont,100,twin);
+        var firstCue=cont.NextLiveSkill()??throw new Exception("initial real TBN ticket missing");
+        Check(firstCue.DrkMitigationTicket!.Value.Assignment.Ordinal==1,"first ordinal");
+        cont.FinishLiveSkill(firstCue,true,"fixture native accepted");
+        Check(cont.NextLiveSkill()==null,"first receipt consumed");
+        for(int pull=0;pull<3;pull++)
+        {
+            long at=1000+1000*pull;
+            Check(cont.ConfirmDrkContinuousWipe(scope,baseTick+at),"confirmed native wipe retains consent");
+            Check(cont.NextLiveSkill()==null&&!cont.IsArmed&&cont.ObservedUcobPhase==0&&
+                !cont.PendingVerifiedDrkTbn(self,baseTick+at).Any(),"wipe resets phase/tickets/fired and MP demand");
+            Observe(cont,at+100,true,rotation:false); // stale InCombat remains
+            Check(!cont.IsArmed,"no arm from old combat flag");
+            Observe(cont,at+200,false,rotation:false);
+            Check(!cont.IsArmed&&cont.IsDrkContinuousEnabled,"wait for player to re-enable original rotation");
+            Pull(cont,at+300,twin+(ulong)pull+1);
+            var newCue=cont.NextLiveSkill()??throw new Exception("next fresh native TBN ticket missing");
+            Check(newCue.DrkMitigationTicket!.Value.Assignment.Ordinal==1,"new pull resets ordinal");
+            cont.FinishLiveSkill(newCue,true,"fixture native accepted once");
+            Check(cont.NextLiveSkill()==null,"no repeat receipt");
+        }
+        cont.CancelDrkContinuous("manual stop");Check(!cont.IsDrkContinuousEnabled&&!cont.IsArmed,"manual stop revokes");
+        var invalid=Lease();Observe(invalid,100,true);Check(!invalid.IsDrkContinuousEnabled,"initial combat without fresh idle edge refused");
+        invalid=Lease();Observe(invalid,100,false);Observe(invalid,800,true);Check(!invalid.IsDrkContinuousEnabled,"stale idle edge refused");
+        invalid=Lease();Pull(invalid,100,twin);Observe(invalid,400,false);
+        Check(invalid.IsDrkContinuousEnabled&&!invalid.IsArmed&&invalid.NextLiveSkill()==null,"unconfirmed combat end suspends, never rearms");
+        Observe(invalid,500,true);Check(!invalid.IsDrkContinuousEnabled,"false combat transition cannot replay");
+        invalid=Lease();Pull(invalid,100,twin);Observe(invalid,400,true,alive:false);
+        Check(invalid.DrkContinuousMayAwaitWipe&&!invalid.IsArmed&&invalid.NextLiveSkill()==null,"individual death atomically clears gameplay");
+        Observe(invalid,500,true,alive:true);Check(!invalid.IsDrkContinuousEnabled,"individual resurrection does not authorize replay");
+        invalid=Lease();Pull(invalid,100,twin);Observe(invalid,400,true,alive:false);
+        Check(invalid.ConfirmDrkContinuousWipe(scope,baseTick+500),"death followed by actual wipe can retain session-only consent");
+        Observe(invalid,600,false,rotation:false,alive:false);Observe(invalid,700,false,rotation:false);Pull(invalid,800,twin+21);
+        Check(invalid.NextLiveSkill()?.DrkMitigationTicket?.Assignment.Ordinal==1,"actual wipe only, fresh pull");
+        invalid=Lease();Pull(invalid,100,twin);Observe(invalid,400,true,rotation:false);
+        Check(!invalid.IsDrkContinuousEnabled&&!invalid.IsArmed,"ordinary rotation off revokes");
+        foreach(var wrong in new[]{scope with {Level=69},scope with {Duty=281},scope with {Entity=12},
+            scope with {Roster="changed roster"},scope with {Context=context with {Job=19}},scope with {Context=context with {Territory=777}}})
+        {
+            invalid=Lease();Observe(invalid,100,false,actual:wrong);Check(!invalid.IsDrkContinuousEnabled,"changed exact session identity");
+        }
+        invalid=Lease();invalid.Load(plan);Check(!invalid.IsDrkContinuousEnabled,"reload revokes even same plan");
+        invalid=Lease();invalid.ResetForNewSession();Check(!invalid.IsDrkContinuousEnabled&&invalid.Plan==null,"restart clears session");
+        invalid=Lease();invalid.Unload();Check(!invalid.IsDrkContinuousEnabled,"unload revokes");
+        invalid=Lease();Pull(invalid,100,twin);Check(invalid.ConfirmDrkContinuousWipe(scope,baseTick+400),"wipe");
+        Observe(invalid,500,false,rotation:false);
+        Observe(invalid,180000,false,rotation:false);
+        Check(invalid.IsDrkContinuousEnabled&&!invalid.IsArmed,"same duty prep break does not require redundant consent");
+        Pull(invalid,180100,twin+55);Check(invalid.NextLiveSkill()!=null,"same exact party after long break rearm");
+        invalid=Lease();Pull(invalid,100,twin);Check(invalid.ConfirmDrkContinuousWipe(scope,baseTick+400),"wipe");
+        Observe(invalid,500,false,rotation:true);
+        Check(invalid.ConfirmDrkContinuousWipe(scope,baseTick+510),"duplicate native wipe");
+        Observe(invalid,600,true,rotation:true);Check(!invalid.IsArmed,"duplicate wipe needs another fresh idle");
+        invalid=Lease();Pull(invalid,100,twin);Check(invalid.ConfirmDrkContinuousWipe(scope,baseTick+400),"wipe");
+        Observe(invalid,500,false,rotation:false);Observe(invalid,600,true,rotation:false);
+        Check(!invalid.IsDrkContinuousEnabled,"new combat while rotation remains off cannot arm late");
+        invalid=Lease();Pull(invalid,100,twin);Observe(invalid,400,false,rotation:true,intermission:true);
+        Observe(invalid,500,false,rotation:false,intermission:true);Observe(invalid,600,true,rotation:false);
+        Check(invalid.IsArmed&&invalid.DrkContinuousMayWaitRotation,"recognized intermission keeps original pull only");
+        Observe(invalid,700,true,rotation:true);
+        Check(invalid.IsArmed&&invalid.DrkContinuousStage==XaiverDrkContinuousStage.ActivePull,"manual rotation re-enable, no new arm");
+        Check(!new XaiverTimelinePlayback().IsDrkContinuousEnabled,"fresh application default OFF");
+        Console.WriteLine("PASS DRK V3 continuous exact session: repeated confirmed wipes, fresh idle/combat, unchanged manual rotation, reset ticket/phase/MP demand, false edge/death/reload/roster/stop refusals.");
         Console.WriteLine("PASS: full DRK native editor V3, actual ReadDraftFile/save/reopen, 14 anchors/68 reference groups/23 native assignments; no old automatic replay; consent/cast/recipient/wipe.");
     }
 }
