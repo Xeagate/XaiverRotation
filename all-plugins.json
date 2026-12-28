@@ -1,9 +1,9 @@
 [
   {
-    "Author": "Xaiver",
+    "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver Rotation",
     "InternalName": "XaiverRotation",
-    "AssemblyVersion": "0.1.431.0",
+    "AssemblyVersion": "0.1.432.0",
     "Description": "支援 21 個一般戰鬥職業的 PvE 技能循環、職業專屬設定、戰鬥懸浮窗、自動減傷及時間軸；提供離線循環演練與 PvP 職業參考。 國際服實機驗收持續進行中。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/XaiverRotation",
@@ -18,14 +18,14 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.431.0/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.432.0/icon.png",
     "Punchline": "繁體中文職業循環、戰鬥控制與時間軸",
     "AcceptsFeedback": true,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.431.0/XaiverRotation.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.431.0/XaiverRotation.zip",
-    "LastUpdate": 1798474897
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.432.0/XaiverRotation.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.432.0/XaiverRotation.zip",
+    "LastUpdate": 1798478505
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
@@ -68,8 +68,8 @@
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver Draw",
     "InternalName": "XaiverDraw",
-    "AssemblyVersion": "0.1.19.0",
-    "Description": "繁中原創工作台、內建絕本分階段批次及個別機制選擇、共用規則獨立設定；62個已驗證視覺條目可調整RGBA及窗口內預覽。非完整機制、非實際相位或安全判定。",
+    "AssemblyVersion": "0.1.20.0",
+    "Description": "首頁繁中分頁置頂、自家品牌置中與單欄緊湊功能卡；保留分階段機制設定、62個視覺條目獨立RGBA及窗口內預覽。非完整機制、非實際相位或安全判定。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/XaiverDraw",
     "Tags": [
@@ -81,12 +81,12 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.19.0/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.20.0/icon.png",
     "Punchline": "繁中自訂戰鬥讀條輪廓預覽",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.19.0/XaiverDraw.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.19.0/XaiverDraw.zip",
-    "LastUpdate": 1798476986,
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.20.0/XaiverDraw.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverDraw/main/packages/0.1.20.0/XaiverDraw.zip",
+    "LastUpdate": 1798478281,
     "IsHide": false,
     "IsTestingExclusive": false
   }
