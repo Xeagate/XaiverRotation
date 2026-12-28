@@ -132,8 +132,9 @@ namespace Xaiver.Dalamud
         public static bool AllowsSkill(uint parent,uint action)=>Allowed;
         public static unsafe bool WaitingForActionConfirmation(FFXIVClientStructs.FFXIV.Client.Game.ActionManager* manager,long tick)=>Waiting;
         public static int BmrReads;
-        public static float? TankDefenseRaidwideIn(Vector3 pos){BmrReads++;return 1;}
-        public static float? ConfirmedLocalTankbusterIn(){BmrReads++;return 1;}
+        public static bool BmrAvailable=true;
+        public static float? TankDefenseRaidwideIn(Vector3 pos){BmrReads++;return BmrAvailable ? 1 : null;}
+        public static float? ConfirmedLocalTankbusterIn(){BmrReads++;return BmrAvailable ? 1 : null;}
     }
     internal static class XaiverPveTarget
     {

@@ -253,13 +253,13 @@ internal sealed class TankAutoRotation : IRotation
                 timelineOwnsDefense && gigaflare is null,
                 XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly, target is not null,
                     mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)), false) &&
-            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null, continuationPending: continuationPending, gigaflare: gigaflare) is { } defense)
+            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null, continuationPending: continuationPending, gigaflare: gigaflare) is { } defense)
         {
             // Complete the lease immediately when native submission succeeds.
             // Do not mark a failed send, and never hand ownership to BMR.
             if (gigaflare is { } pending &&
                 (Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,jobRow,now) != pending ||
-                 XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, trustedBmrOnly: target is null,
+                 XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null,
                      continuationPending: continuationPending, gigaflare: pending) != defense))
                 return;
             if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true,

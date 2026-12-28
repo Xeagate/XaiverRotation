@@ -34,9 +34,10 @@ internal static class XaiverNativeHealerDamageHint
             Plugin.ObjectTable.LocalPlayer?.GameObjectId != actor.GameObjectId) return default;
         var zone = Plugin.ClientState.TerritoryType;
         var spec = XaiverPartyRaidwideSpec.For(zone);
-        // Start with only source-pinned UCoB tankbuster and the individually verified raidwide recipes.
-        if (zone != 733 && spec is null) return default;
-        if (Plugin.PartyList.IsAlliance) return default;
+        // Stigma Arch Lambda is a separately verified four-player safety hint, not a new action sender.
+        var stigma = zone == 986;
+        if (zone != 733 && spec is null && !stigma) return default;
+        if (Plugin.PartyList.IsAlliance || stigma && Plugin.PartyList.Length != 4) return default;
         var party = new Dictionary<ulong, IPlayerCharacter> { [actor.GameObjectId] = actor };
         for (var i = 0; i < Math.Min(8, Plugin.PartyList.Length); i++)
         {
@@ -45,7 +46,16 @@ internal static class XaiverNativeHealerDamageHint
                 (ally.StatusFlags & StatusFlags.Hostile) != 0) return default;
             party[ally.GameObjectId] = ally;
         }
-        if (party.Count < 2) return default;
+        if (party.Count < 2 || stigma && party.Count != 4) return default;
+        if (stigma && !ExactStigmaParty(actor,party)) return default;
+        if (stigma)
+        {
+            int livingArchLambdas=0;
+            foreach (var obj in Plugin.ObjectTable)
+                if (obj is IBattleNpc { BaseId:0x3416, IsDead:false, CurrentHp:>0 })
+                    livingArchLambdas++;
+            if (livingArchLambdas!=1) return default;
+        }
         float? raid = null, buster = null;
         var seen = new HashSet<ulong>();
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
@@ -60,6 +70,24 @@ internal static class XaiverNativeHealerDamageHint
                 !sheet.TryGetRow(e.CastActionId,out var cast) || cast.IsPlayerAction || cast.IsPvP ||
                 cast.TargetArea) continue;
             var seconds=e.TotalCastTime-e.CurrentCastTime;
+            if (stigma)
+            {
+                // AE20c775d d08stigma and PR a2caabed D082ArchLambda confirm this actor and
+                // cast pair; XIVAPI Action 25524/25525 verifies exact shape and target metadata.
+                if (e.BaseId != 0x3416 || e.IsDead || e.CurrentHp==0 || cast.RowId!=e.CastActionId || actor.Level == 0 ||
+                    Math.Abs(e.TotalCastTime-5f)>.15f || cast.Cast100ms!=50 || cast.ActionCategory.RowId!=4) continue;
+                if (e.CastActionId==25525 && cast.Range==6 && cast.EffectRange==0 && cast.CastType==1 && cast.AttackType.RowId==3 &&
+                    cast.CanTargetHostile && !cast.CanTargetSelf &&
+                    party.TryGetValue(e.CastTargetObjectId,out var recipient) &&
+                    XaiverTankDefensePolicy.Supported(recipient.ClassJob.RowId) && WithinHitbox(recipient,e,6))
+                    buster=Earlier(buster,seconds);
+                if (e.CastActionId==25524 && cast.Range==0 && cast.EffectRange==40 && cast.CastType==2 && cast.AttackType.RowId==5 &&
+                    cast.CanTargetSelf && !cast.CanTargetHostile &&
+                    (e.CastTargetObjectId==0 || e.CastTargetObjectId==0xE000_0000 || e.CastTargetObjectId==e.GameObjectId) &&
+                    Covered(party.Values,e.Position,40))
+                    raid=Earlier(raid,seconds);
+                continue;
+            }
             if (zone == 733 && e.BaseId == XaiverUcobRaidPreview.Twintania && e.CastActionId == 9897 &&
                 Math.Abs(e.TotalCastTime-4f)<=.15f && cast.Cast100ms==40 &&
                 party.TryGetValue(e.CastTargetObjectId,out var target) &&
@@ -77,6 +105,33 @@ internal static class XaiverNativeHealerDamageHint
             raid = Earlier(raid,seconds);
         }
         return new(raid,buster);
+    }
+
+    private static bool ExactStigmaParty(IPlayerCharacter actor,Dictionary<ulong,IPlayerCharacter> party)
+    {
+        var ids=new HashSet<ulong>();
+        var entityIds=new HashSet<uint>();
+        int tanks=0;
+        for (var i=0;i<4;i++)
+        {
+            if (Plugin.PartyList[i] is not { } slot ||
+                slot.GameObject is not IPlayerCharacter ally ||
+                ally.EntityId==0 || slot.EntityId!=ally.EntityId ||
+                !ids.Add(ally.GameObjectId) || !entityIds.Add(ally.EntityId) ||
+                ally.MaxHp==0 || ally.CurrentHp>ally.MaxHp || !party.ContainsKey(ally.GameObjectId))
+                return false;
+            if(XaiverTankDefensePolicy.Supported(ally.ClassJob.RowId))tanks++;
+        }
+        return ids.Contains(actor.GameObjectId) && tanks==1;
+    }
+
+    // A cast may remain locked after its target moves away. Range failure is unknown,
+    // not permission to assume a safe frame; match the conservative tank evidence.
+    private static bool WithinHitbox(IGameObject a,IBattleNpc b,float range)
+    {
+        var d=Vector3.Distance(a.Position,b.Position);
+        return float.IsFinite(d) && float.IsFinite(b.HitboxRadius) &&
+            b.HitboxRadius>=0 && d-b.HitboxRadius<=range;
     }
 
     private static float Earlier(float? old,float next) => old is { } prior ? Math.Min(prior,next) : next;

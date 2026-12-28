@@ -28,7 +28,7 @@ namespace Dalamud.Game.ClientState.Objects.Types {
     public interface IPlayerCharacter : IBattleChara { uint Level {get;} RowRef ClassJob {get;} }
     public interface IBattleNpc : IBattleChara {
         uint OwnerId {get;} byte SubKind {get;} uint BaseId {get;} uint NameId {get;} string Name {get;} bool IsTargetable {get;}
-        uint CastActionId {get;} ulong CastTargetObjectId {get;} byte CastActionType {get;}
+        float HitboxRadius {get;} uint CastActionId {get;} ulong CastTargetObjectId {get;} byte CastActionType {get;}
         bool IsCastInterruptible {get;} float CurrentCastTime {get;} float TotalCastTime {get;}
     }
     public class Character : IBattleChara {
@@ -45,6 +45,7 @@ namespace Dalamud.Game.ClientState.Objects.Types {
         public bool IsTargetable {get;set;}=true;
         // Fixture-only explicit native status result; default test targets are not confirmed immune.
         public bool ConfirmedInvulnerability {get;set;}
+        public float HitboxRadius {get;set;}=0;
         public uint CastActionId {get;set;}=9942; public ulong CastTargetObjectId {get;set;}
         public byte CastActionType {get;set;}=(byte)ActionType.Action; public bool IsCastInterruptible {get;set;}
         public float CurrentCastTime {get;set;}=3; public float TotalCastTime {get;set;}=6;

@@ -35,7 +35,7 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertNotIn("TankDefenseRaidwideIn",typed)
         self.assertNotIn("ConfirmedLocalTankbusterIn",typed)
 
-    def test_targetless_tanks_use_only_bmr_defenses_and_keep_native_gates(self):
+    def test_targetless_tanks_use_bmr_or_exact_native_stigma_and_keep_gates(self):
         driver = (ROOT / "PvE/CombatAutoRotation.cs").read_text()
         tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
         weave = (ROOT / "PvE/XaiverTankDefenseWeave.cs").read_text()
@@ -48,9 +48,16 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("if (target is null) mitigationOnly = true;", tank)
         self.assertIn("if (mitigationOnly) return;", tank)
         self.assertIn("if (target is null) return;", tank)
-        self.assertIn("trustedBmrOnly: target is null", tank)
-        self.assertIn("if (!trustedBmrOnly) foreach (var obj in Plugin.ObjectTable)", weave)
+        self.assertIn("targetless: target is null", tank)
+        self.assertIn("if (targetless && !VerifiedTargetlessStigmaCast(manager, actor, enemy, cast, party, now)) continue;", weave)
         self.assertIn("raidCaster is not null && XaiverTankDefensePolicy.MayUseReprisal", weave)
+        self.assertIn("if (!targetless && enemy.TargetObjectId", weave)
+        spec=weave.split("private static unsafe bool VerifiedTargetlessStigmaCast",1)[1].split("// Reserve only",1)[0]
+        for guard in ("TerritoryType != 986", "enemy.BaseId != 0x3416", "data.RowId == 25525",
+                      "data.RowId != 25524", "CastActionType", "data.Cast100ms != 50",
+                      "WithinHitbox(actor,enemy,6)", "enemy.CastTargetObjectId == actor.GameObjectId",
+                      "Plugin.PartyList.Length != 4", "Within(ally,enemy,40)", "manager->ActionQueued"):
+            self.assertIn(guard, spec)
         self.assertIn("Plugin.WaitingForActionConfirmation(m, now)", tank)
         self.assertIn("m->AnimationLock > 0", tank)
         self.assertIn("Plugin.IsTraining || Plugin.IsTeachingProbe", tank)
@@ -103,10 +110,10 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("reprisalEnabled", reprisal)
         self.assertIn("raidEvent is not null, Within(actor, raidCaster, 5)", reprisal)
         self.assertIn("Contains(1193u)", reprisal)
-        self.assertIn('Ready(new(7535,7535,22,"Reprisal"))', reprisal)
+        self.assertIn('Ready(new(7535,7535,22,"Reprisal"), targetless && raidEvent is not null)', reprisal)
         self.assertIn("return new(reprisal,raidEvent)", reprisal)
         self.assertIn("if (groupEnabled && (job != 21",source)
-        self.assertLess(source.index("return new(reprisal,raidEvent)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide)"))
+        self.assertLess(source.index("return new(reprisal,raidEvent)"),source.index("TryKind(XaiverTankDefenseKind.Raidwide, targetless && raidEvent is not null)"))
 
 
     def test_tank_group_mitigation_is_independent_and_old_opt_in_migrates_once(self):

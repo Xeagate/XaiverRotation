@@ -557,3 +557,63 @@ Console.WriteLine("PASS actual timeline/no-weave/manual channel gate, other-targ
     Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"completed cast removed");
     Console.WriteLine("PASS: native healer safety timing without provider, exact cast provenance, repeated reads and rejection gates.");
 }
+
+// Stigma Dreamscape (986) exact public source/Action rows; healer safety only.
+foreach (var healer in new uint[]{24,28,33,40})
+{
+    var (actor,boss)=Start(healer,observe:false);
+    Plugin.BmrEta=null;
+    Plugin.ClientState.TerritoryType=986;
+    Plugin.PartyList.RemoveRange(4,4);
+    ((Player)Plugin.PartyList[2]!.GameObject!).ClassJob=new(20);
+    ((Player)Plugin.PartyList[3]!.GameObject!).ClassJob=new(25);
+    boss.BaseId=0x3416;boss.HitboxRadius=2;boss.CastActionId=25524;boss.TotalCastTime=5;boss.CurrentCastTime=2;
+    var fire=new GameAction{RowId=25524,Cast100ms=50,CastType=2,Range=0,EffectRange=40,CanTargetSelf=true,
+        AttackType=new(5),ActionCategory=new(4)};
+    var wheel=new GameAction{RowId=25525,Cast100ms=50,CastType=1,Range=6,EffectRange=0,CanTargetHostile=true,AttackType=new(3),ActionCategory=new(4)};
+    Plugin.DataManager.ActionSheet.Rows[25524]=fire;
+    Plugin.DataManager.ActionSheet.Rows[25525]=wheel;
+    var hint=XaiverNativeHealerDamageHint.Observe(actor);
+    Check(hint.Raidwide==3 && hint.Tankbuster is null &&
+      XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma Atomic Flame with absent BMR");
+    Check(XaiverNativeHealerDamageHint.DamageSoon(2,null,actor) &&
+      XaiverNativeHealerDamageHint.Observe(actor)==hint && ActionManager.Sends.Count==0,"Stigma BMR overlap remains read-only");
+    var duplicate=new Enemy{GameObjectId=101,EntityId=101,BaseId=0x3416};
+    Plugin.ObjectTable.Add(duplicate);
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma two living Arch Lambdas ambiguous");
+    duplicate.IsDead=true;
+    Check(XaiverNativeHealerDamageHint.Observe(actor)==hint,"dead duplicate actor not candidate");
+    Plugin.ObjectTable.Remove(duplicate);
+    var wrongRow=fire;wrongRow.RowId=25525;Plugin.DataManager.ActionSheet.Rows[25524]=wrongRow;
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma native raidwide RowId mismatch");
+    Plugin.DataManager.ActionSheet.Rows[25524]=fire;
+    boss.CastActionId=999999;Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma unknown cast");
+    boss.CastActionId=25524;boss.BaseId=0x3417;Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma wrong boss");
+    boss.BaseId=0x3416;Plugin.ClientState.TerritoryType=985;Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma wrong territory");
+    Plugin.ClientState.TerritoryType=986;boss.CastActionType=0;Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"non action cast");
+    boss.CastActionType=(byte)ActionType.Action;boss.CastTargetObjectId=2;
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"raidwide wrong target");
+    boss.CastTargetObjectId=Boss;var incorrect=fire;incorrect.EffectRange=39;Plugin.DataManager.ActionSheet.Rows[25524]=incorrect;
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"raidwide wrong native shape");
+    Plugin.DataManager.ActionSheet.Rows[25524]=fire;
+    var member=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"duplicated party member");
+    Plugin.PartyList[3]=member;
+    boss.CastActionId=25525;boss.CastTargetObjectId=2;
+    Check(XaiverNativeHealerDamageHint.TankbusterSoon(null,actor),"Stigma Wheel actual tank target");
+    var tank=(Player)Plugin.PartyList[1]!.GameObject!;
+    tank.Position=new Vector3(8,0,0);
+    Check(XaiverNativeHealerDamageHint.TankbusterSoon(null,actor),"Stigma Wheel within six yalms plus two-yalm hitbox");
+    tank.Position=new Vector3(8.01f,0,0);
+    Check(!XaiverNativeHealerDamageHint.TankbusterSoon(null,actor),"Stigma Wheel range uncertain outside hitbox");
+    tank.Position=new Vector3(2,0,0);
+    boss.HitboxRadius=float.NaN;
+    Check(!XaiverNativeHealerDamageHint.TankbusterSoon(null,actor),"Stigma Wheel invalid hitbox");
+    boss.HitboxRadius=2;
+    wrongRow=wheel;wrongRow.RowId=25524;Plugin.DataManager.ActionSheet.Rows[25525]=wrongRow;
+    Check(!XaiverNativeHealerDamageHint.TankbusterSoon(null,actor),"Stigma native tankbuster RowId mismatch");
+    Plugin.DataManager.ActionSheet.Rows[25525]=wheel;
+    boss.CastTargetObjectId=3;Check(!XaiverNativeHealerDamageHint.TankbusterSoon(null,actor),"Stigma non-tank target");
+    boss.CastTargetObjectId=2;boss.IsCasting=false;Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"Stigma completed cast");
+}
+Console.WriteLine("PASS: four healers, Stigma verified native safety cues, provider overlap and rejection gates.");

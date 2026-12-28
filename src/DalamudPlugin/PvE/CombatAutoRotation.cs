@@ -249,7 +249,7 @@ internal sealed class CombatAutoRotation
             XaiverLiveDiagnostics.Record(candidate.Job, XaiverDecisionStage.Activation, XaiverDecisionReason.SkillData, status);
             return false;
         }
-        // A targetless tank session can only use explicitly enabled, BMR-confirmed defenses.
+        // A targetless tank session uses only opted-in BMR or narrowly verified native defenses.
         // Healers retain their existing targetless triage; neither runs offense without a target.
         if (current is null ? (!executor.AllowsTargetless && !(executor == tank && TankTargetlessEnabled(candidate.Job))) || candidate.Target != 0 || candidate.Actor == 0 || candidate.Territory == 0
             : !candidate.IsValid || candidate.Target != current.GameObjectId)

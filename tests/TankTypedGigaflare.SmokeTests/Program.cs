@@ -297,5 +297,67 @@ unsafe
         System.Runtime.InteropServices.NativeMemory.Free(manager);
     }
     Console.WriteLine("PASS ordinary DRK exact native TBN reserve and no submission.");
+    // Ordinary Stigma targetless path with no BMR provider. Link the actual
+    // native selector; the fake manager records acceptance but no real game use.
+    foreach(var (job, selfRow, groupRow) in new (uint,uint,uint)[] {(19,7531,3540),(21,7531,7388),(32,7393,16471),(37,7531,16160)})
+    {
+        var p=Party(job);p.Level=90;
+        Plugin.ClientState.TerritoryType=986;
+        Plugin.TimelinePlayback=new();Plugin.BmrAvailable=false;
+        Plugin.PartyList.RemoveRange(4,4);
+        var boss=Plugin.ObjectTable.OfType<Enemy>().Single();
+        boss.BaseId=0x3416;boss.HitboxRadius=6;boss.CastActionId=25525;boss.CastTargetObjectId=p.GameObjectId;
+        boss.TotalCastTime=5;boss.CurrentCastTime=2;boss.Position=new(0,0,8);
+        Plugin.DataManager.Rows[25525]=new GameAction{RowId=25525,Name="Wheel",Cast100ms=50,CastType=1,Range=6,EffectRange=0,
+            AttackType=new(3),ActionCategory=new(4),CanTargetHostile=true};
+        Plugin.DataManager.Rows[25524]=new GameAction{RowId=25524,Name="Atomic Flame",Cast100ms=50,CastType=2,Range=0,EffectRange=40,
+            AttackType=new(5),ActionCategory=new(4),CanTargetSelf=true};
+        var a=XaiverTankDefensePolicy.Actions(job,90,XaiverTankDefenseKind.SelfBuster).Single(a=>a.Row==selfRow);
+        Plugin.DataManager.Rows[selfRow]=new GameAction{RowId=selfRow,Name=a.Name,IsPlayerAction=true,CanTargetSelf=true,ClassJobLevel=(int)a.Level,
+            ClassJobCategory=new(XaiverTankDefensePolicy.ExpectedActionCategory(job,selfRow)),IsRoleAction=selfRow==7531,UnlockLink=new(1)};
+        Plugin.SavedJobOptionConfiguration!.AutoTankDefenseJobs.Add(job);
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));
+        var receipt=new XaiverTankDefenseReceipt();
+        const long tick=300000;
+        XaiverTankDefenseWeave.Defense? Find(bool continuation=false)=>XaiverTankDefenseWeave.Find(manager,p,tick,receipt,targetless:true,continuationPending:continuation);
+        var selected=Find();
+        Check(selected?.Move.Row==selfRow&&selected?.Event is { Action:25525,BossModOnly:false,Recipient:9 },"native Wheel exact self for all jobs");
+        Plugin.ClientState.TerritoryType=733;Check(Find()==null,"wrong territory");Plugin.ClientState.TerritoryType=986;
+        boss.BaseId=1;Check(Find()==null,"wrong boss");boss.BaseId=0x3416;
+        boss.CastTargetObjectId=100;Check(Find()==null,"another tank");boss.CastTargetObjectId=p.GameObjectId;
+        boss.Position=new(0,0,12.1f);Check(Find()==null,"Wheel outside exact range");boss.Position=new(0,0,8);
+        boss.CastActionType=0;Check(Find()==null,"wrong action type");boss.CastActionType=1;
+        boss.CurrentCastTime=4.5f;Check(Find()==null,"too late");boss.CurrentCastTime=0;Check(Find()==null,"too early");boss.CurrentCastTime=2;
+        boss.IsCasting=false;Check(Find()==null,"no actual cast");boss.IsCasting=true;
+        var other=new Enemy{BaseId=0x3416,GameObjectId=88};Plugin.ObjectTable.Add(other);Check(Find()==null,"ambiguous boss");Plugin.ObjectTable.Remove(other);
+        var observed=Plugin.DataManager.Rows[25525];observed.CastType=2;Plugin.DataManager.Rows[25525]=observed;Check(Find()==null,"wrong sheet shape");
+        observed.CastType=1;Plugin.DataManager.Rows[25525]=observed;
+        boss.StatusFlags=Dalamud.Game.ClientState.Objects.Enums.StatusFlags.Hostile;Check(Find()==null,"not in combat");
+        boss.StatusFlags|=Dalamud.Game.ClientState.Objects.Enums.StatusFlags.InCombat;
+        Plugin.DataManager.Rows[584]=new GameAction{RowId=584,Name="Unrelated classified buster"};
+        boss.CastActionId=584;Check(Find()==null,"unrelated listed AID");boss.CastActionId=25525;
+        Check(Find(continuation:true)==null,"committed GNB continuation retained");
+        p.StatusList.Add(new(1178,8));Check(Find()==null,"already covered");p.StatusList.Clear();
+        ActionManager.Cooldown=true;Check(Find()==null,"could not send on cooldown");ActionManager.Cooldown=false;
+        manager->ActionQueued=true;Check(Find()==null,"queue occupied");manager->ActionQueued=false;
+        Plugin.TimelineExecutor.Active=true;Check(Find()==null,"timeline owns");Plugin.TimelineExecutor.Active=false;
+        Check(manager->UseAction(ActionType.Action,selected!.Value.Move.Row,selected.Value.Move.Target),"native fake accepts");
+        receipt.Accepted(selected.Value.Event!.Value);Check(Find()==null,"receipt de-duplicates Wheel");
+        boss.CastActionId=25524;boss.CastTargetObjectId=boss.GameObjectId;boss.Position=new(0,0,4);
+        var group=Find();Check(group?.Move.Row==groupRow&&group?.Event is { Action:25524,BossModOnly:false,Recipient:0 },"Atomic Flame native group all jobs");
+        Plugin.SavedJobOptionConfiguration.Reprisal.Add(job);Check(Find()?.Move.Row==7535,"Reprisal exact caster");
+        boss.Position=new(0,0,6);Check(Find()?.Move.Row==groupRow,"Reprisal out of range falls back");boss.Position=new(0,0,4);
+        Plugin.SavedJobOptionConfiguration.Reprisal.Clear();
+        var ally=(Player)Plugin.PartyList[3].GameObject!;ally.Position=new(0,0,31);Check(Find()==null,"party outside actual mitigation coverage");
+        ally.Position=new(0,0,2);ally.IsDead=true;Check(Find()==null,"dead party member");ally.IsDead=false;
+        boss.CastTargetObjectId=p.GameObjectId;Check(Find()==null,"raid cast incorrectly player targeted");boss.CastTargetObjectId=boss.GameObjectId;
+        Plugin.SavedJobOptionConfiguration.Group.Clear();Check(Find()==null,"group not opted in");
+        Plugin.SavedJobOptionConfiguration.Group.Add(job);
+        receipt.Accepted(group!.Value.Event!.Value);Check(Find()==null,"accepted native raid receipt");
+        Check(ActionManager.SubmissionCalls==1,"selector has no hidden submission");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);
+        Plugin.BmrAvailable=true;Plugin.ClientState.TerritoryType=733;
+    }
+    Console.WriteLine("PASS Stigma targetless exact native Wheel/Atomic Flame, four tanks, BMR absent, fail-closed negatives, native acceptance receipt.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }
