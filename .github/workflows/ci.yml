@@ -20,6 +20,7 @@ jobs:
       - run: dotnet run --project tests/NativeDrgLowSurge.SmokeTests
       - run: python3 tests/NativeSmnQuestFallback.SmokeTests/run.py
       - run: dotnet run --project tests/NativeAutomaticArea.SmokeTests
+      - run: dotnet run --project tests/NativePaladinQuestFallback.SmokeTests -c Release
       - run: dotnet run --project tests/NativeRoleInterrupt.SmokeTests
       - run: dotnet run --project tests/RuntimeAttackDiagnostics.SmokeTests
       - run: dotnet run --project docs/examples/RotationAndOpener

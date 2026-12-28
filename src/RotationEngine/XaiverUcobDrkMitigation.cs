@@ -191,7 +191,11 @@ public sealed class XaiverUcobMitigationOccurrences
     private int phase;
     private long sampledAt = -1;
     public bool Verified { get; private set; }
-    public void Reset() { last.Clear(); retired.Clear(); offered.Clear(); phase = 0; sampledAt = -1; Verified = false; }
+    // Independent, stricter display provenance only; no existing ticket or
+    // execution rules may depend on this extra flag.
+    private bool chartActionEvidence;
+    internal bool ChartVerified => Verified && chartActionEvidence;
+    public void Reset() { last.Clear(); retired.Clear(); offered.Clear(); phase = 0; sampledAt = -1; Verified = false; chartActionEvidence = false; }
 
     // The phase and actor binding come from the existing native raid observer;
     // they are not derived from planned times in the imported JSON.
@@ -208,6 +212,7 @@ public sealed class XaiverUcobMitigationOccurrences
                 a.Cast == 9964 && a.CastOnset >= 0 && now - a.CastOnset is >= 0 and <= 900))
                 Verified = false;
             phase = currentPhase;
+            chartActionEvidence = true;
             last.Clear(); retired.Clear(); offered.Clear();
         }
         else if (sampledAt < 0 || now - sampledAt > 500) Verified = false;
@@ -244,6 +249,7 @@ public sealed class XaiverUcobMitigationOccurrences
             if (cast == 9962 && !observeGoldenSolo) continue;
             if (XaiverUcobDrkMitigation.BossOid(phase, cast) != actor.Oid ||
                 !bound(actor.Oid, actor.Instance, cast)) continue;
+            if (!actor.NativeActionCast) chartActionEvidence = false;
             if (last.TryGetValue(cast, out var previous) &&
                 XaiverUcobDrkMitigation.Within(actor.CastOnset, previous.Start) && actor.Instance == previous.Boss)
             {
@@ -276,6 +282,20 @@ public sealed class XaiverUcobMitigationOccurrences
             a.NativeCastTarget != 0 && a.NativeCastTarget != 0xE000_0000 && a.NativeCastTarget != a.Instance)
             return null;
         return new(seen.Boss, seen.Oid, seen.Ordinal, seen.Start, seen.End);
+    }
+
+    // Read-only chart projection. The existing verifier owns continuity, actor
+    // binding, lengths and retired recipient state; the display cannot grant a ticket.
+    internal IReadOnlyList<XaiverUcobChartCalibration.Readbar> ChartReads(long now,IReadOnlyList<XaiverUcobActor> actors)
+    {
+        if (!ChartVerified || sampledAt != now) return [];
+        return last.Values.Where(r => now >= r.Start && now < r.End &&
+            !retired.Contains((r.Cast,r.Ordinal)) &&
+            actors.Count(a=>a.Oid==r.Oid&&a.Instance!=0)==1 &&
+            actors.Any(a=>a.NativeActionCast&&a.Instance==r.Boss&&a.Oid==r.Oid&&a.Targetable&&!a.Dead&&a.Cast==r.Cast&&
+                XaiverUcobDrkMitigation.Within(a.CastOnset,r.Start)&&a.NativeCastTarget==r.Recipient&&
+                XaiverUcobDrkMitigation.Within(a.NativeCastLength,r.End-r.Start)))
+            .Select(r => new XaiverUcobChartCalibration.Readbar(phase,r.Cast,r.Ordinal,r.Boss,r.Oid,r.Recipient,r.Start,r.End)).ToArray();
     }
 
     public bool IsCurrent(XaiverRaidMitigationTicket ticket, long now) => Verified && now >= sampledAt &&

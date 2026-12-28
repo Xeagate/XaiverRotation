@@ -407,6 +407,13 @@ internal sealed class TankAutoRotation : IRotation
                 gauge = Plugin.JobGauges.Get<PLDGauge>().OathGauge;
                 single = Prior("Riot Blade") ? RankedReady("Rage of Halone", "Royal Authority", 60, singleTarget) :
                     Prior("Fast Blade") && Known("Riot Blade") ? Ready("Riot Blade", singleTarget) : Ready(first, singleTarget);
+                // A new Lv60+ Paladin may still be quest-locked to the original rank.
+                // Only exact native Riot -> Rage evidence can recover that combo;
+                // do not downgrade an unlocked/disabled/unready Royal Authority.
+                if (gcd && !single.IsValid && Prior("Riot Blade") &&
+                    XaiverTankQuestSyncNative.ReadyRageAfterLockedRoyal(m, actor, target,
+                        rows.GetValueOrDefault("Rage of Halone"), rows.GetValueOrDefault("Royal Authority")))
+                    single = Ready("Rage of Halone", singleTarget);
                 if (near || outerPack)
                     group = Prior("Total Eclipse") && Known("Prominence") ? Ready("Prominence", Self) : Ready("Total Eclipse", Self);
                 var recast = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;

@@ -135,6 +135,7 @@ public sealed class XaiverTimelinePlan
     public IReadOnlyList<XaiverRaidMitigationAssignment> UcobDrkStAssignments { get; private set; } = [];
     // PTL reference layout is presentation/authoring only. It must never supply playback segments.
     public int UcobDrkReferenceCueCount { get; private set; }
+    public IReadOnlyList<XaiverUcobChartCalibration.Spec> UcobDrkChartAnchors { get; private set; } = [];
     public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
     public int UcobPldStMitigationVersion { get; private set; }
     public IReadOnlyList<XaiverUcobDefenseAssignment> UcobPldStDefenses { get; private set; } = [];
@@ -306,6 +307,7 @@ public sealed class XaiverTimelinePlan
                 if (rows.Count(a => a.Action == XaiverUcobDrkMitigation.LivingDead) > 1)
                     throw new FormatException("P4 與 P5 的預排行屍走肉互斥；請在同一份時間軸只選其中一次。");
                 int referenceCount = 0;
+                IReadOnlyList<XaiverUcobChartCalibration.Spec> chartAnchors = [];
                 var layoutAnchors = Field(top, "Anchors");
                 var layoutEntries = Field(top, "Entries");
                 if (layoutAnchors.ValueKind != JsonValueKind.Undefined || layoutEntries.ValueKind != JsonValueKind.Undefined)
@@ -328,6 +330,7 @@ public sealed class XaiverTimelinePlan
                         referencePlan.Preview.Any(c => c.HudVisible.HasValue || c.SongDurations.HasValue))
                         throw new FormatException("黑騎參考圖表不可包含技能送出或戰技選項。");
                     referenceCount = referencePlan.CueCount;
+                    chartAnchors = XaiverUcobChartCalibration.ReadSpecs(layout["Anchors"]!.AsArray());
                 }
                 var preview = rows.Select((r, i) => new XaiverTimelineCue($"drk-plan:{i}", XaiverUcobDrkMitigation.Describe(r),
                     0, r.Action, null, XaiverTimelineSkillMode.Hint, job)).ToArray();
@@ -336,7 +339,7 @@ public sealed class XaiverTimelinePlan
                      "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
                      "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
-                    { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount };
+                    { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount, UcobDrkChartAnchors = chartAnchors };
             }
             var mitigationMarker = Field(top, "xaiverUcobPldStMitigation");
             var mitigation = mitigationMarker.ValueKind != JsonValueKind.Undefined;

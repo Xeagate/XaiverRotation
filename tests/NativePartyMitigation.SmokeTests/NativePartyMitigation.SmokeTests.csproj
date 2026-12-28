@@ -13,6 +13,7 @@
     <Compile Include="../../src/DalamudPlugin/XaiverTimelineObservation.cs" Link="Native/XaiverTimelineObservation.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverPartyMitigationWeave.cs" Link="Native/XaiverPartyMitigationWeave.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverMitigationObservation.cs" Link="Native/XaiverMitigationObservation.cs" />
+    <Compile Include="../../src/DalamudPlugin/PvE/XaiverNativeHealerDamageHint.cs" Link="Native/XaiverNativeHealerDamageHint.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   </ItemGroup>
 </Project>

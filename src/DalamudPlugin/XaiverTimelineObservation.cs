@@ -155,7 +155,8 @@ internal static class XaiverTimelineObservation
                 NativeCastTarget: observable && npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action
                     ? npc.CastTargetObjectId : 0,
                 NativeCastLength: observable && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime is > 0 and <= 60
-                    ? (long)(npc.TotalCastTime * 1000) : 0));
+                    ? (long)(npc.TotalCastTime * 1000) : 0,
+                NativeActionCast: observable && npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action));
         }
         bool downForCount = false;
         if (Plugin.ObjectTable.LocalPlayer is { } player)

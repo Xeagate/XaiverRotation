@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 /// <summary>Observed game objects only. An absent actor is not proof of death or of targetability.</summary>
-public readonly record struct XaiverUcobActor(ulong Instance, uint Oid, bool Targetable, bool Dead, uint Cast, long CastOnset, bool SuppressHint = false, ulong NativeCastTarget = 0, long NativeCastLength = 0);
+public readonly record struct XaiverUcobActor(ulong Instance, uint Oid, bool Targetable, bool Dead, uint Cast, long CastOnset, bool SuppressHint = false, ulong NativeCastTarget = 0, long NativeCastLength = 0, bool NativeActionCast = false);
 public readonly record struct XaiverUcobSignal(string Label, uint Action = 0, XaiverUcobActor? Source = null);
 
 /// <summary>Read-only UCoB live preview. OID and cast identities are pinned to BMR 30dea8fa.

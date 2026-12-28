@@ -192,14 +192,14 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool HealerMedicineDamageSoon(System.Numerics.Vector3 position)
     {
         var hints = activeBossModPosition?.ReadEncounterHints(position);
-        return hints?.Raidwide is >= 0 and <= 5 || hints?.Tankbuster is >= 0 and <= 5;
+        return XaiverNativeHealerDamageHint.DamageSoon(hints?.Raidwide, hints?.Tankbuster, ObjectTable.LocalPlayer);
     }
     internal static float? TankDefenseRaidwideIn(System.Numerics.Vector3 position) =>
         activeBossModPosition?.ReadProactiveRaidwide();
     internal static float? ConfirmedLocalTankbusterIn() =>
         activeBossModPosition?.ReadProactiveLocalTankbuster();
     internal static bool ScholarTankbusterSoon(System.Numerics.Vector3 position) =>
-        activeBossModPosition?.ReadEncounterHints(position).Tankbuster is >= 0 and <= 5;
+        XaiverNativeHealerDamageHint.TankbusterSoon(activeBossModPosition?.ReadEncounterHints(position).Tankbuster, ObjectTable.LocalPlayer);
     internal static bool HasGlassAccentOverride => skillConfiguration?.AppearanceAccent is > 0 and <= 0xFFFFFF;
 
     private static XaiverCombatTimeline Timeline { get; } = new();

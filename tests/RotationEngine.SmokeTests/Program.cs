@@ -5,6 +5,12 @@ using XaiverRotation.Simulation;
 using XaiverRotation.Spatial;
 using XaiverRotation.Extensions;
 
+if (args is ["--mch-finite-window-replay"])
+{
+    MachinistFiniteWindowReplayTests.Run();
+    return;
+}
+
 if (args is ["--ae-public-preview-network-smoke"])
 {
     var cache = Path.Combine(Path.GetTempPath(), "xaiver-public-list-" + Guid.NewGuid().ToString("N"), "cache.json");
@@ -26,6 +32,7 @@ if (args is ["--audit-108", var auditRound] && int.TryParse(auditRound, out var 
     return;
 }
 XaiverOfflineAudit108.Run();
+MachinistFiniteWindowReplayTests.Run();
 XaiverManualMacroQueueTests.Run();
 XaiverOverlayVisibilityTests.Run();
 XaiverSamuraiConservePolicyTests.Run();

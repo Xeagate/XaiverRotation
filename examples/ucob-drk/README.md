@@ -92,3 +92,17 @@ Only native observed events can create the real 23 candidate assignments,
 subject to the existing consent, actor/phase/target/ordinal/geometry/resource/
 cooldown/weave checks, cancellation and wipe handling. Graph seconds do not
 predict execution. An ACT output string is not a supported authority.
+
+### 原版圖表實際讀條校準（唯讀）
+完整 V3 的「絕對錨點校準」及同頁區間編輯器顯示「本場王讀條校準」；原錨點清單同時顯示本場來源相符的讀條開始。原檔仍保持 14 個錨點／68 個歷史行為組與 23 條獨立原生減傷。只有以下八個原 V1 GUID 與技能 ID 都符合時可對照，來源為原 V1 的 Faye Stormborn FF Logs [報告 jCgvY7ka9xLDdHtm 場次 38](https://www.fflogs.com/reports/jCgvY7ka9xLDdHtm#fight=38) 及 V3 的 BMR/FF Logs 逐階段核對：
+
+| 階段 | 原讀條 ID | 明確原輪次 | 原戰報參考（秒） |
+|---|---:|---|---|
+| P1 | 9897 | 1、3 | 19.638、100.778 |
+| P3 | 9942 | 2、3 | 445.851、509.388 |
+| P3 | 9941 | 4（最後一次） | 582.697 |
+| P5 | 9964 | 1、2、3 | 838.258、893.298、926.589 |
+
+讀條對照使用原生觀察器已核對的 phase、綁定王實體、技能 ID、輪次、Action 類型、讀條時長及實際目標。顯示的開始時刻由本機原生讀條進度回推，並非網路封包毫秒保證。過期、來源不符、輪次缺失、受擊變更、提前中斷時不作可信校準；已保留的舊讀條開始紀錄不是命中或傷害證據。團滅、停用或重新載入清除本場資料。四個原本「本階段首筆施放」Phase 標記仍是來源參考，不改為王讀條；另獨立顯示觀察到的實際階段，不用它計算這四個錨點的差值。開戰與結束也不假裝是王技能。
+
+圖表的差值與時間均只讀，不修改任何草稿、68 筆提示、原錨點秒數或已驗證的 23 條原生技能安排；無需相同戰報時間或 ACT 文字提示，不增加佇列及實戰授權。其他職業、未核對的讀條與瞬發效果不因這份圖表獲得執行能力。

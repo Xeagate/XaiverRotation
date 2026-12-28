@@ -453,3 +453,4 @@ ActSelfStatusSmoke.Run();
 ActConnectionPolicySmoke.Run();
 
 DrkNativeLayoutSmoke.Run();
+UcobChartCalibrationSmoke.Run();

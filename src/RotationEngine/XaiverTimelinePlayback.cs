@@ -29,6 +29,9 @@ public sealed class XaiverTimelinePlayback
     private long now;
     private readonly XaiverUcobRaidPreview ucobRaid = new();
     private readonly XaiverUcobMitigationOccurrences drkOccurrences = new();
+    private readonly XaiverUcobChartCalibration drkChartCalibration = new();
+    public IReadOnlyList<XaiverUcobChartCalibration.Evidence> UcobChartEvidence => drkChartCalibration.Snapshot;
+    public IReadOnlyList<XaiverUcobChartCalibration.PhaseEvidence> UcobChartPhases => drkChartCalibration.Phases;
     private readonly XaiverUcobGigaflareReference gigaflareReference = new();
     private readonly XaiverUwuTankPurgeReference uwuPurgeReference = new();
     private readonly XaiverTopHelloWorldReference topHelloReference = new();
@@ -213,6 +216,7 @@ public sealed class XaiverTimelinePlayback
         deathWindows.Clear();
         ucobRaid.Reset();
         drkOccurrences.Reset();
+        drkChartCalibration.Reset();
         gigaflareReference.Reset();
         uwuPurgeReference.Reset();
         topHelloReference.Reset();
@@ -635,6 +639,9 @@ public sealed class XaiverTimelinePlayback
         var phaseBefore = ucobRaid.Phase;
         var signals = ucobRaid.Observe(Elapsed, observations, downForCount, cutscene, playerDead);
         ObserveDrkMitigation(observations, cutscene);
+        if (Plan.UcobDrkChartAnchors.Count != 0)
+            drkChartCalibration.Observe(Plan.UcobDrkChartAnchors, ucobRaid.Phase, phaseBefore, Elapsed,
+                drkNativeCombat && !cutscene, drkOccurrences.ChartVerified, drkOccurrences.ChartReads(Elapsed, observations));
         gigaflareCurrent = null;
         // Only a plan without any other execution owner may obtain this lease.
         if (!Plan.IsUcobDrkStMitigation && !Plan.IsUcobPldStMitigation && Plan.RaidBindings.Count == 0 &&

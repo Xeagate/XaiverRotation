@@ -528,3 +528,32 @@ Console.WriteLine("PASS actual linked general-duty observer + selector: missing 
     Check(r.Reason==XaiverMitigationJournal.Diagnostic.ChangedAfterSelection&&r.State==XaiverMitigationJournal.Decision.Skipped&&ActionManager.Sends.Count==0,"same actual cast unclassified passive then selected and final revalidation, no duplicates");
 }
 Console.WriteLine("PASS actual timeline/no-weave/manual channel gate, other-target refusal and final native recheck rejection with a single diagnostic record.");
+
+// Link and execute the native read-only healer safety signal with no BMR.
+{
+    var (actor,boss) = Start(28, observe:false);
+    Plugin.BmrEta=null;
+    var initial=XaiverNativeHealerDamageHint.Observe(actor);
+    Check(XaiverNativeHealerDamageHint.DamageSoon(null,null,actor) && initial.Raidwide==3 && initial.Tankbuster is null,"verified raidwide, provider absent");
+    Check(XaiverNativeHealerDamageHint.Observe(actor)==initial && ActionManager.Sends.Count==0,
+        "same-frame repeat remains pure; no action receipt or send");
+    boss.CastActionId=999999;Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"unknown cast");
+    Check(XaiverNativeHealerDamageHint.DamageSoon(3,null,actor) && XaiverNativeHealerDamageHint.TankbusterSoon(2,actor),
+        "optional external evidence retained independently");
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"external disconnect clears stale evidence");
+    boss.CastActionId=9942;boss.BaseId=1;Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"wrong boss");
+    boss.BaseId=P3;Plugin.ClientState.TerritoryType=999;Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"wrong territory");
+    Plugin.ClientState.TerritoryType=733;Plugin.ObjectTable.Add(boss);
+    Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"ambiguous actor ID");
+    Plugin.ObjectTable.RemoveAt(Plugin.ObjectTable.Count-1);
+    boss.BaseId=XaiverUcobRaidPreview.Twintania;boss.CastActionId=9897;boss.CastTargetObjectId=2;
+    boss.TotalCastTime=4;boss.CurrentCastTime=1;
+    Plugin.DataManager.ActionSheet.Rows[9897]=new GameAction{RowId=9897,Cast100ms=40};
+    Check(XaiverNativeHealerDamageHint.Observe(actor).Tankbuster==3,"verified UCoB tank recipient");
+    boss.CastTargetObjectId=1;Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"not tank recipient");
+    boss.CastTargetObjectId=2;boss.IsCastInterruptible=true;
+    Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"interruptible excluded");
+    boss.IsCastInterruptible=false;boss.IsCasting=false;
+    Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"completed cast removed");
+    Console.WriteLine("PASS: native healer safety timing without provider, exact cast provenance, repeated reads and rejection gates.");
+}

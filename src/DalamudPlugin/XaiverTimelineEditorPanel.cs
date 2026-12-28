@@ -429,7 +429,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             if (XaiverObservedEventDraft.HasReferenceLayout(draft))
             {
-                ImGui.TextWrapped("黑騎原版校準圖表只供戰報參考；原生減傷不依全場秒數或這裡的錨點觸發。");
+                ImGui.TextWrapped("黑騎原版校準圖表保留戰報座標；原生減傷不依全場秒數或這裡的錨點觸發。");
+                if (ImGui.CollapsingHeader("本場王讀條校準（唯讀）")) DrawUcobChartCalibration(anchors);
                 if (ImGui.CollapsingHeader("原生事件參考秒數（不執行）")) DrawObservedEventEditor(referenceOnly: true);
             }
             ImGui.TextWrapped("全場秒數以進戰為零點。調整錨點會移動同區間行為，保留相對偏移。");
@@ -443,6 +444,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         if (tab == EditorTab && XaiverObservedEventDraft.HasReferenceLayout(draft))
         {
             ImGui.TextWrapped("原版圖表與行為組保留為來源參考（不送技）；實際減傷只依王技能、輪次、受擊及合法窗口。");
+            if (ImGui.CollapsingHeader("本場王讀條校準（唯讀）")) DrawUcobChartCalibration(anchors);
             if (ImGui.CollapsingHeader("原生王技能／減傷安排（實戰設定）"))
                 DrawObservedEventEditor();
         }
@@ -546,6 +548,10 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawAnchorList(JsonArray anchors, bool filterTechnical = false, JsonArray? entries = null)
     {
+        var calibrated = XaiverObservedEventDraft.HasReferenceLayout(draft)
+            ? XaiverUcobChartCalibration.ReadSpecs(anchors) : [];
+        var playback = Plugin.TimelinePlayback;
+        var observed = playback.UcobChartEvidence;
         for (var i = 0; i < Math.Min(anchors.Count, 300); i++)
         {
             var item = At(anchors, i);
@@ -559,6 +565,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             var band = Text(item, "DisplayBand");
             if (band is "60 秒爆發" or "120 秒爆發" or "不可輸出") label = $"[{band}] {label}";
             var stamp = double.IsFinite(time) ? $"{time:0.###} 秒" : "未設定";
+            var calibration = calibrated.FirstOrDefault(a => XaiverTimelineDraft.SameGuid(Text(item,"Guid"),a.Guid));
+            if(calibration.Guid is not null)
+                label += "｜"+UcobChartStatus(calibration,playback,observed);
             if (ImGui.Selectable($"{stamp}　{label}###XaiverAnchor{i}", anchorIndex == i))
             { anchorIndex = i; overviewPhaseGuid = null; focusedBossCue = null; resetRegionScroll = true; }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{stamp}　{label}");
