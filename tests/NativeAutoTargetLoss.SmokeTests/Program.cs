@@ -72,6 +72,55 @@ Observe();
 near.TargetObjectId = 0;
 Observe();
 Expect(!sync.Pending && sync.PreviouslyEligibleSelection == near.GameObjectId, "Loss of enemy target evidence is unknown, not a hard-retarget authorization.");
+// The already-running attack session must retain the same still-damageable
+// visible enemy when its native target is absent. This does not make that
+// enemy a fresh auto-pick or extra AoE/interrupt target for any job.
+var oldJob = actor.ClassJob;
+foreach (var job in XaiverRoleLab.Jobs)
+{
+    actor.ClassJob = new(job.Row);
+    Expect(!XaiverTargetSelector.CanContinueAuto(actor, near), $"{job.Code} general cohort still requires party-target evidence.");
+    Expect(XaiverTargetSelector.CanKeepObservedVisible(actor, near, sync.PreviouslyEligibleSelection, near.GameObjectId),
+        $"{job.Code} retain only current proven session target.");
+    Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor, near, 0, near.GameObjectId) &&
+        !XaiverTargetSelector.CanKeepObservedVisible(actor, near, near.GameObjectId, 0) &&
+        !XaiverTargetSelector.CanKeepObservedVisible(actor, near, old.GameObjectId, near.GameObjectId),
+        $"{job.Code} no missing or wrong previous receipt and no new session.");
+}
+actor.ClassJob = oldJob;
+near.TargetObjectId = 0xE0000000;
+Expect(XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Native no-target sentinel is absent, not outsider.");
+near.TargetObjectId = 99;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Positive outsider target is not absence.");
+near.TargetObjectId = 0;
+Plugin.TargetManager.Target = null;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Manual clear never retains.");
+Plugin.TargetManager.Target = near;
+near.Immune = true;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Immune boss never retains.");
+near.Immune = false;
+near.IsTargetable = false;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Untargetable boss never retains.");
+near.IsTargetable = true;
+near.CurrentHp = 0;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Defeated boss never retains.");
+near.CurrentHp = 100;
+near.StatusFlags = StatusFlags.None;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Out-of-combat enemy never retains.");
+near.StatusFlags = StatusFlags.InCombat;
+Plugin.Condition.InCombat = false;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Player combat ended never retains.");
+Plugin.Condition.InCombat = true;
+near.Position = new(22,0,0);
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Out of native reach never retains.");
+near.Position = new(4,0,0);
+actor.CurrentHp = 0;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Player dead never retains.");
+actor.CurrentHp = 100;
+Plugin.ClientState.IsPvP = true;
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"No PvP continuation.");
+Plugin.ClientState.IsPvP = false;
+
 near.TargetObjectId = 2;
 near.Position = new(float.NaN, 0, 0);
 Observe();
@@ -108,4 +157,4 @@ candidate = XaiverTargetSelector.Select(actor, XaiverTargetPriority.LowestHp, ne
 Expect(ReferenceEquals(candidate, old), "Next legitimate engaged enemy can be selected after the defeated target.");
 Expect(sync.TryTakeVisibleSelection(true, false, false, old.GameObjectId, 0) &&
     !sync.TryTakeVisibleSelection(true, false, false, old.GameObjectId, 0), "No repeated write for single confirmed loss.");
-Console.WriteLine("PASS: actual XaiverTargetSelector + visible selection receipt for DRK pulling movement, range, death, despawn, manual clear, and safe engaged candidate ranking.");
+Console.WriteLine("PASS: actual XaiverTargetSelector + visible selection receipt for DRK pulling movement, range, death, despawn, manual clear, and safe engaged candidate ranking and same observed active-session absent-target continuity across 21 jobs.");

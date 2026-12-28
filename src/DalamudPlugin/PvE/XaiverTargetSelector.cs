@@ -64,12 +64,7 @@ internal static class XaiverTargetSelector
 
     internal static bool CanContinueAuto(IPlayerCharacter actor, IBattleNpc enemy)
     {
-        if (!IsFighting(enemy) || !XaiverPveTarget.CanDamage(enemy)) return false;
-        var separation = Vector3.Distance(actor.Position, enemy.Position);
-        var maximumRange = MaximumRange(actor);
-        if (!float.IsFinite(separation) || !float.IsFinite(enemy.HitboxRadius) ||
-            Math.Max(0, separation - Math.Max(0, enemy.HitboxRadius)) > maximumRange)
-            return false;
+        if (!EligibleHostileInRange(actor, enemy)) return false;
         var attacked = enemy.TargetObjectId;
         if (XaiverTargetRanking.IsNoTarget(attacked)) return IsSelectedEngagedDummy(enemy);
         if (attacked == actor.GameObjectId) return true;
@@ -78,6 +73,29 @@ internal static class XaiverTargetSelector
                 ally.GameObjectId == attacked)
                 return true;
         return false;
+    }
+
+    // Continuity is NOT a general engaged-candidate grant. Only the already
+    // running session's same, previously eligible visible selection may retain
+    // its target while the enemy's native target field is absent. Do not use
+    // this for new scanning, additional AoE hits or independent interrupts.
+    internal static bool CanKeepObservedVisible(IPlayerCharacter actor, IBattleNpc enemy,
+        ulong previouslyEligible, ulong activeSessionTarget)
+    {
+        var id = enemy.GameObjectId;
+        return id != 0 && previouslyEligible == id && activeSessionTarget == id &&
+            Plugin.Condition[ConditionFlag.InCombat] && !Plugin.ClientState.IsPvP && actor.CurrentHp > 0 &&
+            Plugin.TargetManager.Target?.GameObjectId == id && XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId) &&
+            EligibleHostileInRange(actor, enemy);
+    }
+
+    private static bool EligibleHostileInRange(IPlayerCharacter actor, IBattleNpc enemy)
+    {
+        if (!IsFighting(enemy) || !XaiverPveTarget.CanDamage(enemy)) return false;
+        var separation = Vector3.Distance(actor.Position, enemy.Position);
+        var maximumRange = MaximumRange(actor);
+        return float.IsFinite(separation) && float.IsFinite(enemy.HitboxRadius) &&
+            Math.Max(0, separation - Math.Max(0, enemy.HitboxRadius)) <= maximumRange;
     }
 
     // Call only for a previously observed eligible *visible* enemy instance.

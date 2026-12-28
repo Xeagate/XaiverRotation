@@ -613,8 +613,11 @@ internal sealed class CombatAutoRotation
         var visibleSelection = Plugin.TargetManager.Target;
         var visibleId = visibleSelection?.GameObjectId ?? 0;
         var canObserveTarget = AutomaticTargeting && alive && !Plugin.IsTraining;
+        bool CanKeepVisible(IBattleNpc enemy) => XaiverTargetSelector.CanContinueAuto(actor, enemy) ||
+            (canObserveTarget && inCombat && session.IsValid &&
+             XaiverTargetSelector.CanKeepObservedVisible(actor, enemy, initialTarget.PreviouslyEligibleSelection, session.Target));
         var eligibleSelection = canObserveTarget && visibleSelection is IBattleNpc visibleEnemy &&
-            XaiverTargetSelector.CanContinueAuto(actor, visibleEnemy);
+            CanKeepVisible(visibleEnemy);
         var confirmedSelectionLoss = canObserveTarget && initialTarget.SelectionLossSubject != 0 &&
             !eligibleSelection
             ? XaiverTargetSelector.ObserveSelectionLoss(actor, initialTarget.SelectionLossSubject, visibleId)
@@ -748,7 +751,7 @@ internal sealed class CombatAutoRotation
         var liveAuto = AutomaticTargeting && !Plugin.IsTraining;
         if (liveAuto && selected is not null)
         {
-            if (!XaiverTargetSelector.CanContinueAuto(actor, selected)) selected = null;
+            if (!CanKeepVisible(selected)) selected = null;
             else initialTarget.ObserveSelected(selected.GameObjectId, eligible: true);
         }
         var needsSoftTarget = XaiverAutoTargetSync.MayResolveWithoutSelection(
@@ -768,7 +771,7 @@ internal sealed class CombatAutoRotation
             if (candidateValid && automaticCandidate is { } firstAutomatic && initialTarget.Pending)
             {
                 var selectedNow = Plugin.TargetManager.Target;
-                if (selectedNow is IBattleNpc nowEnemy && XaiverTargetSelector.CanContinueAuto(actor, nowEnemy))
+                if (selectedNow is IBattleNpc nowEnemy && CanKeepVisible(nowEnemy))
                 {
                     // Revalidate immediately before any visible write. A manual
                     // selection or return into native range must win this frame.
