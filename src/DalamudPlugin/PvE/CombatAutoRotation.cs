@@ -25,6 +25,7 @@ internal sealed class CombatAutoRotation
     private IRotation? activeRotation;
     private readonly XaiverEncounterRecovery recovery = new();
     private readonly XaiverPostCombatStop postCombatStop = new();
+    private readonly XaiverDrkIntermissionRotationHold drkIntermissionRotation = new();
     private readonly XaiverTargetlessInterruptRecovery targetlessInterrupt = new();
     private bool resumePending;
     private long encounterStartedAt = -1;
@@ -337,12 +338,49 @@ internal sealed class CombatAutoRotation
             healer.RequestAstrologianCard();
     }
 
+    private bool MatchesDrkIntermissionContext(XaiverDrkContinuousScope? scope) =>
+        scope is { Valid:true } verified &&
+        (verified.Context.Job, verified.Context.Actor, verified.Context.Territory) == armed;
+
+    internal bool SuspendDrkIntermission(XaiverDrkContinuousScope? scope, bool alive, bool controlsVisible)
+    {
+        if (!drkIntermissionRotation.Suspend(scope, Plugin.TimelinePlayback.Plan,
+            Plugin.TimelinePlayback.DrkContinuousStage, IsEnabled, alive, controlsVisible,
+            MatchesDrkIntermissionContext(scope))) return false;
+        // No new target selection receipt, start or native skill is issued.
+        postCombatStop.Reset();
+        Plugin.ClearActionHints();
+        status = "絕巴哈已確認過場：暫停送出，保留原戰鬥循環模式。";
+        return true;
+    }
+
+    internal XaiverDrkIntermissionRotationDecision ObserveDrkIntermission(XaiverDrkContinuousScope? scope,
+        IPlayerCharacter? actor,bool alive,bool controlsVisible,bool inCombat)
+    {
+        if (!drkIntermissionRotation.Pending) return XaiverDrkIntermissionRotationDecision.None;
+        // Require a fresh, actually attackable, engaged hostile within the normal
+        // native selection range. Do not acquire targets, initiate a pull, or bypass BMR.
+        var validTarget=false;
+        if (actor is not null && inCombat && alive && controlsVisible && MatchesDrkIntermissionContext(scope))
+        {
+            var selected=Plugin.TargetManager.Target as IBattleNpc;
+            validTarget=selected is not null && XaiverTargetSelector.CanContinueAuto(actor,selected);
+            if (!validTarget && AutomaticTargeting)
+                validTarget=XaiverTargetSelector.Select(actor,Plugin.AutoTargetPriority,session.Target,area:area) is { } candidate &&
+                    XaiverTargetSelector.CanContinueAuto(actor,candidate);
+        }
+        return drkIntermissionRotation.Observe(scope,Plugin.TimelinePlayback.Plan,
+            Plugin.TimelinePlayback.DrkContinuousStage,IsEnabled,alive,controlsVisible,
+            MatchesDrkIntermissionContext(scope),inCombat,validTarget);
+    }
+
     public void Stop(string reason = "關閉", bool preserveConfirmedWipeCandidate = false,
         bool preserveTimelinePlayback = false, bool preserveDrkContinuousSession = false)
     {
         // Only a native confirmed wipe/death/intermission host call may retain
         // a paused, explicit DRK duty lease. Every actual user Stop revokes it.
         if(!preserveDrkContinuousSession)Plugin.TimelinePlayback.CancelDrkContinuous(reason);
+        drkIntermissionRotation.Reset();
         if (IsEnabled && armed.Job != 0)
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate,
                 XaiverDecisionReason.RotationStopped, reason);

@@ -139,3 +139,40 @@ internal sealed class XaiverDrkPendingLoad(XaiverDrkLoadContext origin, XaiverTi
         return XaiverDrkPendingDecision.Bind;
     }
 }
+
+// A scoped cutscene pauses the existing armed ordinary controller. This is
+// never an authorization to start a stopped controller or replay an opener.
+public enum XaiverDrkIntermissionRotationDecision { None, Wait, Resume, Stop }
+public sealed class XaiverDrkIntermissionRotationHold
+{
+    private XaiverDrkContinuousScope? scope;
+    private XaiverTimelinePlan? plan;
+    public bool Pending => scope.HasValue;
+    public void Reset() { scope=null;plan=null; }
+    public bool Suspend(XaiverDrkContinuousScope? current, XaiverTimelinePlan? loaded,
+        XaiverDrkContinuousStage? stage,bool modeEnabled,bool alive,bool controlsVisible,bool armedSameContext)
+    {
+        if(current is not { Valid:true } verified || loaded is null ||
+            stage!=XaiverDrkContinuousStage.Intermission || !modeEnabled || !alive ||
+            !controlsVisible || !armedSameContext ||
+            Pending && (scope!=verified || !ReferenceEquals(plan,loaded))) return false;
+        scope=verified;plan=loaded;
+        return true;
+    }
+
+    public XaiverDrkIntermissionRotationDecision Observe(XaiverDrkContinuousScope? current,
+        XaiverTimelinePlan? loaded,XaiverDrkContinuousStage? stage,bool modeEnabled,bool alive,
+        bool controlsVisible,bool armedSameContext,bool inCombat,bool verifiedTarget)
+    {
+        if(!Pending)return XaiverDrkIntermissionRotationDecision.None;
+        if(current!=scope || !ReferenceEquals(loaded,plan) ||
+            stage is not (XaiverDrkContinuousStage.Intermission or XaiverDrkContinuousStage.ActivePull) ||
+            !modeEnabled || !alive || !controlsVisible || !armedSameContext)
+        {
+            Reset();return XaiverDrkIntermissionRotationDecision.Stop;
+        }
+        if(stage!=XaiverDrkContinuousStage.ActivePull || !inCombat || !verifiedTarget)
+            return XaiverDrkIntermissionRotationDecision.Wait;
+        Reset();return XaiverDrkIntermissionRotationDecision.Resume;
+    }
+}

@@ -60,6 +60,27 @@ class TimelineRuntimeWiring(unittest.TestCase):
         self.assertIn('TimelinePlayback.Stop("團滅', plugin)
 
 
+    def test_scoped_drk_cutscene_retains_only_existing_mode_and_waits_before_senders(self):
+        plugin = (PLUGIN / "Plugin.cs").read_text()
+        driver = (PLUGIN / "PvE" / "CombatAutoRotation.cs").read_text()
+        branch = plugin.split("else if (stop == XaiverSystemStop.Cutscene && !Transitioning && !dutyDone &&",1)[1].split("if (dtrModeCycle",1)[0]
+        self.assertIn("autoRotation.SuspendDrkIntermission(drkScope,true,RotationControlsVisible)",branch)
+        self.assertIn("FrameGate(reason);",branch)
+        self.assertIn("return;",branch)
+        pause = plugin.split("var drkIntermissionRotation=autoRotation.ObserveDrkIntermission",1)[1].split("if (limitedJobPilot.IsArmed)",1)[0]
+        self.assertIn("XaiverDrkIntermissionRotationDecision.Wait)",pause)
+        self.assertIn("XaiverDrkIntermissionRotationDecision.Stop)",pause)
+        self.assertLess(pause.index("XaiverDrkIntermissionRotationDecision.Stop)"),pause.index("emergencyInvulnerability.TryUse("))
+        self.assertLess(pause.index("emergencyInvulnerability.TryUse("),pause.index("XaiverDrkIntermissionRotationDecision.Wait)"))
+        self.assertIn("return;",pause.split("XaiverDrkIntermissionRotationDecision.Wait)",1)[1])
+        self.assertLess(plugin.index("XaiverDrkIntermissionRotationDecision.Wait)"),plugin.index("TimelineExecutor.Tick("))
+        resume = driver.split("internal XaiverDrkIntermissionRotationDecision ObserveDrkIntermission",1)[1].split("public void Stop(",1)[0]
+        self.assertIn("XaiverTargetSelector.CanContinueAuto",resume)
+        self.assertNotIn("Plugin.TargetManager.Target =",resume)
+        self.assertNotIn("Start(",resume)
+        stop = driver.split("public void Stop(",1)[1].split("private void ResetSession(",1)[0]
+        self.assertIn("drkIntermissionRotation.Reset();",stop)
+
     def test_ucob_cutscene_observation_cannot_reach_skill_submission(self):
         plugin = (PLUGIN / "Plugin.cs").read_text()
         observer = (PLUGIN / "XaiverTimelineObservation.cs").read_text()

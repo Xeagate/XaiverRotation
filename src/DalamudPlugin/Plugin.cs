@@ -1069,7 +1069,14 @@ public sealed class Plugin : IDalamudPlugin
                     XaiverTimelineObservation.ResetCastSamples();
                     Log.Error(ex, "UCoB cutscene observation stopped.");
                 }
-                if (autoRotation.IsEnabled || TimelineExecutor.Active || TimelineExecutor.RetryPending)
+                // The ordinary controller never runs on this cutscene frame.
+                // An already enabled and explicitly authorized same-pull DRK
+                // controller may retain its mode; all other cases stop as before.
+                if (TimelinePlayback.MayObserveUcobCutscene && !isLocalPlayerDead &&
+                    actor is { CurrentHp: > 0 } && !TimelineExecutor.Active && !TimelineExecutor.RetryPending &&
+                    autoRotation.SuspendDrkIntermission(drkScope,true,RotationControlsVisible))
+                    reason = "已確認同場絕巴哈過場；暫停送出並保留原循環模式";
+                else if (autoRotation.IsEnabled || TimelineExecutor.Active || TimelineExecutor.RetryPending)
                     autoRotation.Stop(reason, preserveTimelinePlayback: true,
                         preserveDrkContinuousSession:TimelinePlayback.DrkContinuousStage==XaiverDrkContinuousStage.Intermission);
                 else TimelineExecutor.Forget();
@@ -1121,6 +1128,17 @@ public sealed class Plugin : IDalamudPlugin
             TimelinePlayback.Stop("時間軸觀察發生錯誤，已停止規劃；原循環不受影響。");
             Log.Error(ex, "Xaiver timeline observation stopped.");
         }
+        // While awaiting the fresh target after the cutscene, preserve only
+        // the existing independently authorized emergency-invulnerability path.
+        // Never enter ordinary, selected-pull or timeline submission here.
+        var drkIntermissionRotation=autoRotation.ObserveDrkIntermission(drkScope,actor,
+            !isLocalPlayerDead&&actor is {CurrentHp:>0},RotationControlsVisible&&!dutyDone&&!wiped,inCombatNow);
+        if (drkIntermissionRotation == XaiverDrkIntermissionRotationDecision.Stop)
+        {
+            autoRotation.Stop("過場後原戰鬥授權或控制狀態不再成立，已安全停止。");
+            FrameGate("過場後原戰鬥授權失效");
+            return;
+        }
         bossModObservationAllowed = !dutyDone && !wiped;
         var scopedPanelOpen = actionTimeline.IsOpen;
         if (TimelinePlayback.IsUcobPldStAutoMitigation && (IsTraining || !scopedPanelOpen))
@@ -1147,6 +1165,11 @@ public sealed class Plugin : IDalamudPlugin
                 FrameGate("緊急無敵資料異常，本幀保留原生提交安全");
                 return; // Do not run another sender if submission may already have occurred.
             }
+        }
+        if (drkIntermissionRotation == XaiverDrkIntermissionRotationDecision.Wait)
+        {
+            FrameGate("已確認過場後等待有效交戰目標；不開怪、不補放");
+            return;
         }
         if (limitedJobPilot.IsArmed)
         {

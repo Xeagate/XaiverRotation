@@ -178,6 +178,43 @@ internal static class DrkNativeLayoutSmoke
         Check(invalid.IsArmed&&invalid.DrkContinuousMayWaitRotation,"recognized intermission keeps original pull only");
         Observe(invalid,700,true,rotation:true);
         Check(invalid.IsArmed&&invalid.DrkContinuousStage==XaiverDrkContinuousStage.ActivePull,"manual rotation re-enable, no new arm");
+        // Real parsed timeline playback plus the same pause gate attached to the
+        // ordinary framework sender. Preserve authorization, never start or replay.
+        var held=Lease();Pull(held,100,twin);
+        var beforePull=held.Elapsed;
+        Observe(held,400,false,rotation:true,intermission:true);
+        var hold=new XaiverDrkIntermissionRotationHold();
+        bool Suspend(bool enabled=true,bool alive=true,bool controls=true,bool contextMatches=true,
+            XaiverDrkContinuousScope? current=null)=>hold.Suspend(current??scope,held.Plan,
+                held.DrkContinuousStage,enabled,alive,controls,contextMatches);
+        XaiverDrkIntermissionRotationDecision CheckFrame(bool combat,bool target,bool enabled=true,
+            bool alive=true,bool controls=true,bool matching=true,XaiverDrkContinuousScope? current=null)=>
+            hold.Observe(current??scope,held.Plan,held.DrkContinuousStage,enabled,alive,controls,matching,combat,target);
+        Check(!Suspend(enabled:false)&&!Suspend(alive:false)&&!Suspend(controls:false)&&!Suspend(contextMatches:false),
+            "never retain a stopped, dead, closed or mismatched ordinary controller");
+        Check(Suspend()&&hold.Pending&&held.IsArmed,"recognized retained mode owns no frame during cutscene");
+        Check(CheckFrame(false,false)==XaiverDrkIntermissionRotationDecision.Wait,"no combat cannot resume");
+        Check(CheckFrame(true,true)==XaiverDrkIntermissionRotationDecision.Wait,"intermission stage cannot resume,even if target exists");
+        Observe(held,500,true,rotation:true);
+        Check(held.IsArmed&&held.DrkContinuousStage==XaiverDrkContinuousStage.ActivePull&&held.Elapsed>=beforePull,
+            "same authorized pull preserved, no fresh arm");
+        Check(CheckFrame(true,false)==XaiverDrkIntermissionRotationDecision.Wait,"missing or immune target cannot resume");
+        Check(CheckFrame(true,true)==XaiverDrkIntermissionRotationDecision.Resume&&!hold.Pending,
+            "fresh combat and legal target releases pause only");
+        Check(CheckFrame(true,true)==XaiverDrkIntermissionRotationDecision.None,"one-shot pause receipt");
+        held=Lease();Pull(held,100,twin);Observe(held,400,false,rotation:true,intermission:true);
+        Check(Suspend(),"recreate held pull");hold.Reset();
+        Check(CheckFrame(true,true)==XaiverDrkIntermissionRotationDecision.None,"explicit stop clears pause without starting");
+        Check(Suspend(),"recreate held pull");
+        Check(CheckFrame(true,true,current:scope with {Roster="changed"})==XaiverDrkIntermissionRotationDecision.Stop&&!hold.Pending,
+            "roster loss revokes ordinary continuation");
+        Check(Suspend(),"recreate held pull");
+        Check(CheckFrame(true,true,alive:false)==XaiverDrkIntermissionRotationDecision.Stop,"death revokes");
+        Check(Suspend(),"recreate held pull");
+        Check(CheckFrame(true,true,controls:false)==XaiverDrkIntermissionRotationDecision.Stop,"controls closed revoke");
+        Check(Suspend(),"recreate held pull");
+        held.CancelDrkContinuous("explicit stop");
+        Check(CheckFrame(true,true)==XaiverDrkIntermissionRotationDecision.Stop,"lost timeline lease revokes");
         Check(!new XaiverTimelinePlayback().IsDrkContinuousEnabled,"fresh application default OFF");
         // Exact same file parsed through the original native editor, then intentional load.
         var outside=new XaiverDrkLoadContext(123,32,129,0,true,false,false);
