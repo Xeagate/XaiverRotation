@@ -58,5 +58,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         else foreach(var p in pb.UcobChartPhases)
             ImGui.TextUnformatted($"P{p.Phase} 原生階段觀察 {p.ObservedAt/1000d:0.000}s｜{(p.OrdinalVerified?"進入時輪次連續":"進入時輪次未確認")}");
         ImGui.TextDisabled("讀條開始不等於判定命中。原生 23 條減傷仍由原有受擊、輪次、冷卻、資源和授權驗證。");
+        if(ImGui.CollapsingHeader("P3 本場輸出窗（唯讀）")) ActionTimelineWindow.DrawUcobOutputWindow(pb);
     }
 }

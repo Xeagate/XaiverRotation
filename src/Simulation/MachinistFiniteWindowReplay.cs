@@ -35,6 +35,9 @@ public static class MachinistFiniteWindowReplay
         IReadOnlyList<MchReplayAction> actions, int maxGcds = 5)
     {
         MchReplayResult Invalid(string reason) => new(false, reason, window.Synthetic, null, [], [], 0, 0);
+        // A boolean cannot authenticate a real fight trace or synced tooltip.
+        // Until a validated capture importer exists, only labelled fixture research is executable.
+        if (!window.Synthetic) return Invalid("No authenticated native fight/level-70 potency capture supplied; non-synthetic scoring is unavailable.");
         if (!TryEnd(window, out var end)) return Invalid("No continuous, uniquely scoped replay anchor and known stop boundary.");
         if (maxGcds is < 3 or > 5 || state.Level != 70 || !state.SingleTarget ||
             !state.OtherEffectsAbsent || !state.ReadySnapshotComplete || state.Heat is < 0 or > 100 ||

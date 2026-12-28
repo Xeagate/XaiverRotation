@@ -1,7 +1,7 @@
 namespace XaiverRotation.Engine;
 
 /// <summary>Observed game objects only. An absent actor is not proof of death or of targetability.</summary>
-public readonly record struct XaiverUcobActor(ulong Instance, uint Oid, bool Targetable, bool Dead, uint Cast, long CastOnset, bool SuppressHint = false, ulong NativeCastTarget = 0, long NativeCastLength = 0, bool NativeActionCast = false);
+public readonly record struct XaiverUcobActor(ulong Instance, uint Oid, bool Targetable, bool Dead, uint Cast, long CastOnset, bool SuppressHint = false, ulong NativeCastTarget = 0, long NativeCastLength = 0, bool NativeActionCast = false, XaiverNativeDamageObservation DamageObservation = XaiverNativeDamageObservation.Unknown);
 public readonly record struct XaiverUcobSignal(string Label, uint Action = 0, XaiverUcobActor? Source = null);
 
 /// <summary>Read-only UCoB live preview. OID and cast identities are pinned to BMR 30dea8fa.
@@ -13,6 +13,8 @@ public sealed class XaiverUcobRaidPreview
     public const uint Twintania = 0x1FDF, Nael = 0x1FE1, Bahamut = 0x1FE8;
     private const uint GrandOctet = 9959;
     private readonly XaiverUcobP3Downtime downtime = new();
+    private readonly XaiverUcobObservedOutputWindow outputWindow = new();
+    public XaiverUcobObservedOutputWindow.Snapshot ReadOutputWindow(long elapsed)=>outputWindow.Read(elapsed);
     // Only a continuously observed native trio on the same bound Bahamut can
     // preserve an ordinal through a legitimate no-target interval.
     public bool P3VerifiedDowntime => Phase == 3 && downtime.Verified;
@@ -34,13 +36,19 @@ public sealed class XaiverUcobRaidPreview
         transitionObservedAt = lastTime = -1;
         seenCasts.Clear();
         downtime.Reset();
+        outputWindow.Reset();
     }
 
     public IReadOnlyList<XaiverUcobSignal> Observe(long elapsed, IReadOnlyList<XaiverUcobActor> actors, bool downForCount,
         bool cutscene, bool suppressCues)
     {
-        if (elapsed < 0 || elapsed < lastTime) return [];
+        if (elapsed < 0 || elapsed < lastTime)
+        {
+            outputWindow.RejectOutOfOrder();
+            return []; // existing native phase and occurrence paths unchanged
+        }
         lastTime = elapsed;
+        var previousPhase = Phase;
         var signals = new List<XaiverUcobSignal>();
         void Hint(string label, uint action = 0, XaiverUcobActor? source = null)
         {
@@ -131,6 +139,10 @@ public sealed class XaiverUcobRaidPreview
             if (!actor.SuppressHint) Hint(label + "｜讀條開始", actor.Cast, actor);
         }
 
+        // Keep interval display strictly independent of the raid observer's
+        // existing hint, phase and executable-event decisions.
+        outputWindow.Observe(elapsed,Phase,previousPhase,bahamut,baha,
+            downtime.NativeEvidence,cutscene||suppressCues);
         return signals;
     }
 
@@ -188,9 +200,12 @@ internal sealed class XaiverUcobP3Downtime
     private ulong actor;
     private uint cast;
     private bool hidden;
+    private bool nativeProof;
+    internal XaiverUcobTrioEvidence? NativeEvidence => Verified&&nativeProof
+        ? new(actor,cast,onset,end):null;
     public bool Verified { get; private set; }
-    public void Reset() { sampledAt = onset = end = -1; actor = 0; cast = 0; hidden = Verified = false; }
-    private void ClearTrio() { onset = end = -1; actor = 0; cast = 0; hidden = Verified = false; }
+    public void Reset() { sampledAt = onset = end = -1; actor = 0; cast = 0; hidden = Verified = nativeProof = false; }
+    private void ClearTrio() { onset = end = -1; actor = 0; cast = 0; hidden = Verified = nativeProof = false; }
     public void Observe(long now, ulong bound, XaiverUcobActor? sample, bool cutscene)
     {
         if (cutscene || now < 0 || sampledAt >= 0 && (now < sampledAt || now - sampledAt > 500) ||
@@ -203,6 +218,7 @@ internal sealed class XaiverUcobP3Downtime
             if (a.Instance == actor && !a.Targetable && a.Cast == 0) { Verified = true; return; }
             ClearTrio(); // actual return ends the allowance; no carryover.
         }
+        if(onset>=0&&a.Cast==cast&&!a.NativeActionCast)nativeProof=false;
         if (onset >= 0 && now < end - 150 &&
             (a.Instance != actor || a.Cast != cast || !a.Targetable || !XaiverUcobDrkMitigation.Within(a.CastOnset, onset)))
         { ClearTrio(); return; } // observed cast aborted/changed; do not reopen on that sample.
@@ -215,6 +231,6 @@ internal sealed class XaiverUcobP3Downtime
         if (a.Targetable && a.Cast is >= 9954 and <= 9959 && a.CastOnset >= 0 &&
             now - a.CastOnset is >= 0 and <= 900 && XaiverUcobDrkMitigation.Within(a.NativeCastLength, 4000) &&
             (onset < 0 || a.Cast != cast || !XaiverUcobDrkMitigation.Within(a.CastOnset, onset)))
-        { actor = a.Instance; cast = a.Cast; onset = a.CastOnset; end = onset + a.NativeCastLength; }
+        { actor = a.Instance; cast = a.Cast; onset = a.CastOnset; end = onset + a.NativeCastLength; nativeProof=a.NativeActionCast; }
     }
 }

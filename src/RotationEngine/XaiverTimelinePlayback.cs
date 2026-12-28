@@ -32,6 +32,7 @@ public sealed class XaiverTimelinePlayback
     private readonly XaiverUcobChartCalibration drkChartCalibration = new();
     public IReadOnlyList<XaiverUcobChartCalibration.Evidence> UcobChartEvidence => drkChartCalibration.Snapshot;
     public IReadOnlyList<XaiverUcobChartCalibration.PhaseEvidence> UcobChartPhases => drkChartCalibration.Phases;
+    public XaiverUcobObservedOutputWindow.Snapshot UcobOutputWindow => ucobRaid.ReadOutputWindow(Elapsed);
     private readonly XaiverUcobGigaflareReference gigaflareReference = new();
     private readonly XaiverUwuTankPurgeReference uwuPurgeReference = new();
     private readonly XaiverTopHelloWorldReference topHelloReference = new();

@@ -827,9 +827,47 @@ internal sealed class ActionTimelineWindow : Window
         else ImGui.TextDisabled("登入並切換至支援的戰鬥職業後，即可編輯該職業的起手方案。");
     }
 
+    internal static void DrawUcobOutputWindow(XaiverTimelinePlayback pb)
+    {
+        var snapshot=pb.UcobOutputWindow;
+        ImGui.TextWrapped("本場原生觀察：可傷害門檻通過不是命中證明；不可選取與已核對無敵不同。後續剩餘輸出時間：未知（不由歷史秒數猜測）。不供自動停手、送技或爆發。");
+        string StatusName(XaiverUcobObservedOutputWindow.Status s)=>s switch
+        {
+            XaiverUcobObservedOutputWindow.Status.Eligible=>"可傷害門檻通過",
+            XaiverUcobObservedOutputWindow.Status.VerifiedTrioUntargetable=>"已核對三重奏後不可選取",
+            XaiverUcobObservedOutputWindow.Status.OtherUntargetable=>"不可選取（原因未確認）",
+            XaiverUcobObservedOutputWindow.Status.ConfirmedImmune=>"可選取但已核對無敵",
+            _=>"未知／未觀察"
+        };
+        ImGui.TextUnformatted($"目前：{StatusName(snapshot.Current)}｜開窗觀察：{(snapshot.OpenedAt is long t?$"{t/1000d:0.000}s":"—")}");
+        if(snapshot.History.Count==0){ImGui.TextDisabled("尚無具連續證據的已結束輸出區間。");return;}
+        if(!ImGui.BeginTable("UcobP3ObservedOutputIntervals",5,ImGuiTableFlags.RowBg|ImGuiTableFlags.ScrollY,new Vector2(0,160)))return;
+        try
+        {
+            ImGui.TableSetupScrollFreeze(0,1);
+            ImGui.TableSetupColumn("王／開窗觀察");ImGui.TableSetupColumn("最後可傷害樣本");ImGui.TableSetupColumn("停手觀察");
+            ImGui.TableSetupColumn("確認原因");ImGui.TableSetupColumn("重回可傷害");
+            ImGui.TableHeadersRow();
+            foreach(var w in snapshot.History)
+            {
+                ImGui.TableNextRow();ImGui.TableNextColumn();ImGui.TextWrapped($"{w.Boss}｜{w.OpenedAt/1000d:0.000}s");
+                ImGui.TableNextColumn();ImGui.TextWrapped($"{w.LastEligibleAt/1000d:0.000}s｜已觀察跨度 {(w.LastEligibleAt-w.OpenedAt)/1000d:0.000}s");
+                ImGui.TableNextColumn();ImGui.TextUnformatted($"{w.StopObservedAt/1000d:0.000}s");
+                ImGui.TableNextColumn();ImGui.TextWrapped(StatusName(w.StopKind)+(w.Trio is { } tr?$"｜#{tr.Cast} 開始 {tr.CastStart/1000d:0.000}s":""));
+                ImGui.TableNextColumn();ImGui.TextUnformatted(w.ReturnedAt is long r?$"{r/1000d:0.000}s":"未確認");
+            }
+        }
+        finally{ImGui.EndTable();}
+        ImGui.TextDisabled("只顯示本場連續樣本，區間終點在最後可傷害樣本與停手樣本之間。未知／斷線／換王不補估。");
+    }
+
     private void DrawExecutionJournal()
     {
         ImGui.TextWrapped("只記錄目前／上一場已預備時間軸。同步來自實際觀察，按時鐘觸發不等同讀條同步。客戶端接受的技能不等於已命中。");
+        if (playback.Plan is { Territory: XaiverUcobRaidPreview.Territory } ucob &&
+            (ucob.IsUcobRaidPreview||ucob.HasNativeUcobEventIntents) &&
+            ImGui.CollapsingHeader("絕巴哈 P3 本場輸出窗（唯讀）"))
+            DrawUcobOutputWindow(playback);
         ImGui.Checkbox("只看等待、略過或異常", ref auditUndoneOnly);
         var rows = playback.Journal.Snapshot();
         if (!string.IsNullOrEmpty(exportStatus)) DrawCueText(exportStatus);

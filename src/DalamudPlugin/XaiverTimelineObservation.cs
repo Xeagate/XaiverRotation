@@ -156,7 +156,8 @@ internal static class XaiverTimelineObservation
                     ? npc.CastTargetObjectId : 0,
                 NativeCastLength: observable && float.IsFinite(npc.TotalCastTime) && npc.TotalCastTime is > 0 and <= 60
                     ? (long)(npc.TotalCastTime * 1000) : 0,
-                NativeActionCast: observable && npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action));
+                NativeActionCast: observable && npc.CastActionType == (byte)FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action,
+                DamageObservation: ObserveUcobDamageGate(npc)));
         }
         bool downForCount = false;
         if (Plugin.ObjectTable.LocalPlayer is { } player)
@@ -167,6 +168,18 @@ internal static class XaiverTimelineObservation
                     break;
                 }
         playback.ObserveUcobRaid(ucobActors, downForCount, cutscene);
+    }
+
+    // A known-immune target is not the same as a nonselectable actor. This
+    // projection is only for the UCoB P3 display and cannot suppress any action.
+    private static XaiverNativeDamageObservation ObserveUcobDamageGate(IBattleNpc npc)
+    {
+        if(npc.BaseId!=XaiverUcobRaidPreview.Bahamut||npc.IsDead||npc.CurrentHp==0)
+            return XaiverNativeDamageObservation.Unknown;
+        if(!npc.IsTargetable)return XaiverNativeDamageObservation.Untargetable;
+        if(!XaiverPveTarget.IsAttackable(npc))return XaiverNativeDamageObservation.Unknown;
+        return XaiverPveTarget.HasConfirmedInvulnerability(npc)
+            ?XaiverNativeDamageObservation.ConfirmedImmune:XaiverNativeDamageObservation.Eligible;
     }
 
     private static void ObserveUwuRaid(XaiverTimelinePlayback playback)

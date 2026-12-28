@@ -1,5 +1,7 @@
 # 機工士 Lv70 有限攻擊窗｜離線研究候選（不啟用遊戲）
 
+**7.5 後續核對：** [來源證據報告](MCH_FINITE_WINDOW_EVIDENCE_75_ZH_TW.md) 額外列出可核對的直接威力小計；本頁的合成分數依然不是威力、真實傷害或 DPS。沒有經驗證的錄製匯入流程時，`Synthetic=false` 會被拒絕，不等同正式實戰資料。
+
 ## 目的與證據
 這是獨立的 Simulation 研究，不修改 Rotation 的技能執行、編輯器、時間軸、選敵或現有循環。參考概念：[AEAssist 1.7 BLM micro-rollout, 20c775dd, lines 395–455](https://github.com/AEAssistDev/AEAssist/blob/20c775dd73c4c98fb07f0ee67e647e7a7597aa19/acr/src/AEAssist.ACR.BlackMageAI/BlackMageMicroRollout.cs#L395-L455)，僅採用有限視野比較候選收益的概念，未移植程式、狀態或常數。
 

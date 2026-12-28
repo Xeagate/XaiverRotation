@@ -36,6 +36,15 @@ internal static class MachinistFiniteWindowReplayTests
             Check(r.Search.Count(h=>h.Row==16498)<=1 && r.Search.Count(h=>h.Row==2872)<=1 &&
                 r.Search.Count(h=>h.Row==2874)<=2 && r.Search.Count(h=>h.Row==2890)<=1, "cooldown/charges");
             Console.WriteLine($"MCH synthetic {t/1000}s: baseline={r.BaselineScore}; search={r.SearchScore}");
+            var sourced = MachinistFiniteWindowPotencyEvidence.CompareSyntheticPaths(r);
+            Check(sourced.Available, "source-limited adjudication");
+            Check(sourced.KnownBaselineSubtotal == r.Baseline.Sum(h=> h.Row==2872?240:h.Row is 2874 or 2890?130:0), "actual known-row subtotal");
+            Check(sourced.KnownProposedSubtotal == r.Search.Sum(h=> h.Row==2872?240:h.Row is 2874 or 2890?130:0), "actual known-row subtotal, proposed");
+            Check(sourced.ExactDifferenceForThesePaths.HasValue == sourced.UnresolvedRows.All(d=>d.ProposedCount==d.BaselineCount), "unknown coefficient cancellation only");
+            var expected = t switch {3000 => (130,130,(int?)0), 5000 => (500,260,(int?)null), _ => (630,390,(int?)null)};
+            Check((sourced.KnownBaselineSubtotal,sourced.KnownProposedSubtotal,sourced.ExactDifferenceForThesePaths)==expected,
+                "source-limited numeric result, not synthetic score");
+            Console.WriteLine($"MCH source-limited {t/1000}s: known baseline={sourced.KnownBaselineSubtotal}; proposed={sourced.KnownProposedSubtotal}; exact delta={(sourced.ExactDifferenceForThesePaths?.ToString()??"UNKNOWN")}; unresolved rows={string.Join(",",sourced.UnresolvedRows.Select(d=>$"{d.Row}:{d.BaselineCount}->{d.ProposedCount}"))}");
         }
         var improved=MachinistFiniteWindowReplay.Evaluate(Window(5000),state,actions);
         Check(improved.SearchScore>improved.BaselineScore && improved.Search[0].Row==7413,"expiring combo salvaged");
@@ -48,6 +57,21 @@ internal static class MachinistFiniteWindowReplayTests
         var stopped=MachinistFiniteWindowReplay.Evaluate(Window(400,true),state,actions);
         Check(stopped.Available && stopped.Search.Count==0,"mechanic stop wins even if targetable");
         var w=Window(5000);
+        var facts = MachinistFiniteWindowPotencyEvidence.Catalog;
+        Check(facts.Count==7 && facts.Count(f=>f.SourcedDirectPotencyAt70.HasValue)==3, "exact source evidence only");
+        Check(facts.Single(f=>f.Row==7411).QuestUnlock==67243 && facts.Single(f=>f.Row==7412).ComboPredecessorRoot==2866 &&
+            facts.Single(f=>f.Row==7413).ComboPredecessorRoot==2868 && facts.Single(f=>f.Row==16498).QuestUnlock==67246 &&
+            facts.Single(f=>f.Row==16498).MaxChargesAt70==1 && facts.Single(f=>f.Row==2890).QuestUnlock==67240 &&
+            facts.Single(f=>f.Row==2890).MaxChargesAt70==2, "exact Action rows/level traits");
+        Check(!MachinistFiniteWindowReplay.Evaluate(w with { Synthetic=false },state,actions).Available,"no unauthenticated real replay");
+        var comparison = MachinistFiniteWindowPotencyEvidence.CompareSyntheticPaths(improved);
+        Check(comparison.Available && comparison.ExactDifferenceForThesePaths is null, "synthetic winner does not establish real advantage");
+        Check(!MachinistFiniteWindowPotencyEvidence.CompareSyntheticPaths(improved with { Synthetic=false }).Available,"no capture claim");
+        Check(!MachinistFiniteWindowPotencyEvidence.CompareSyntheticPaths(improved with { Search=[new(999999,1000,1400,5000,false)] }).Available,"unknown injected row rejected");
+        var tampered=improved with { Baseline=improved.Baseline.Select(h=>h with {Score=9999}).ToArray() };
+        var sameEvidence=MachinistFiniteWindowPotencyEvidence.CompareSyntheticPaths(tampered);
+        Check(sameEvidence.KnownBaselineSubtotal==comparison.KnownBaselineSubtotal && sameEvidence.ExactDifferenceForThesePaths==comparison.ExactDifferenceForThesePaths,"synthetic scores cannot affect source evidence");
+
         Check(!MachinistFiniteWindowReplay.Evaluate(w with { Frames=w.Frames.Take(w.Frames.Count-1).ToArray() },state,actions).Available,"no future observed boundary");
         Check(!MachinistFiniteWindowReplay.Evaluate(w with { Frames=w.Frames.Select((f,i)=>i==5?f with {Targetable=null}:f).ToArray() },state,actions).Available,"unknown observation");
         Check(!MachinistFiniteWindowReplay.Evaluate(w with { Frames=w.Frames.Skip(7).ToArray() },state,actions).Available,"missing anchor");
