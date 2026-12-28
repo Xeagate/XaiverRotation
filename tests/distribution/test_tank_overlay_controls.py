@@ -143,7 +143,7 @@ class TankOverlayControlsTests(unittest.TestCase):
         medicine = (ROOT/"src/RotationEngine/PvE/XaiverObservedMedicineWindow.cs").read_text()
         ranged = section.split("void AddTankRangedControl()", 1)[1].split("void AddTankThirdRow()", 1)[0]
         for job, row, expected, first in (("Paladin",19,"遠離聖靈","戰逃反應"), ("Warrior",21,"遠離飛斧","動亂"),
-                                          ("DarkKnight",32,"遠離傷殘","預留3000MP"), ("Gunbreaker",37,"遠離閃雷彈","停手")):
+                                          ("DarkKnight",32,"遠離傷殘","預留3000MP"), ("Gunbreaker",37,"遠離閃雷彈","無情")):
             branch = ranged.split(f"case {job}:",1)[1].split("break;",1)[0]
             labels = re.findall(r'Add(?:Skills)?\("([^"]+)"', branch)
             self.assertEqual(labels, [expected], job)
@@ -180,6 +180,20 @@ class TankOverlayControlsTests(unittest.TestCase):
         for id in (16138, 16164, 16143):
             self.assertRegex(branch, rf'AddSkills\([^\n]+, {id}\)')
         self.assertIn('rotation.Stop("已從戰技懸浮窗停手。")', OVERLAY)
+        self.assertIn('if (!floatingOverlay) Add("停手", DrawGunbreakerStop);', branch)
+        self.assertIn('var gnbStart = buttons.Count;', branch)
+        self.assertIn('if (floatingOverlay && !describeOnly)', branch)
+        self.assertIn('(buttons[gnbStart + 2], buttons[gnbStart + 3]) = (buttons[gnbStart + 3], buttons[gnbStart + 2]);', branch)
+        # BuildButtons' actual Add/AddSkills/AddGunbreaker order, then the
+        # exact overlay-only render-cell swap. General/catalog order unchanged.
+        labels = re.findall(r'Add(?:Skills)?\("([^"]+)"|AddGunbreaker\(XaiverGunbreakerQuickOption\.\w+, "([^"]+)"', branch)
+        original = [a or b for a,b in labels]
+        self.assertEqual(original, ["停手","無情","血壤","先打血壤連","延後血壤","傾瀉資源","遠離閃雷彈"])
+        overlay = [name for name in original if name not in ("停手","遠離閃雷彈")]
+        overlay[2], overlay[3] = overlay[3], overlay[2]
+        self.assertEqual(overlay, ["無情","血壤","延後血壤","先打血壤連","傾瀉資源"])
+        self.assertEqual([["爆發藥","自動無敵",overlay[0]],overlay[1:4],overlay[4:]],
+                         [["爆發藥","自動無敵","無情"],["血壤","延後血壤","先打血壤連"],["傾瀉資源"]])
         self.assertIn("refill.IsValid || willRefillInBurst", TANK)
         self.assertIn("SpendGunbreakerCartridgesEarly(", TANK)
         self.assertNotIn("開場爆發藥", branch)

@@ -211,6 +211,7 @@ XaiverPveTargetPolicyTests.Run();
 XaiverRangedAutoPolicyTests.Run();
 XaiverMeleeLivePolicyTests.Run();
 XaiverMonkLivePolicyTests.Run();
+XaiverMonkRangedChakraTests.Run();
 XaiverPositionalTests.Run();
 XaiverSixMeleePositionalReplayTests.Run();
 XaiverBossModProviderReloadTests.Run();

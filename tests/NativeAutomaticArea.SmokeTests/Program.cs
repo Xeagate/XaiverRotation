@@ -142,19 +142,105 @@ Plugin.ObjectTable.Clear();
 Plugin.ObjectTable.AddRange([north,east,east2]);
 using (XaiverOffensiveAoeGuard.Begin(actor,north,smartAuto:true))
     Expect(XaiverOffensiveAoeGuard.ResolveTarget(16511,north.GameObjectId)==north.GameObjectId,"two enemies never grant AoE");
+// Exercise actual scoped guard and native validator with controlled native state.
+var monkTarget = new Enemy(101, new(6,0,0));
+var second = new Enemy(102, new(7,0,0));
+var third = new Enemy(103, new(8,0,0));
+var potentialUnengaged = new Enemy(104, new(0,0,11),false);
+actor.ClassJob=new(20);actor.Level=70;
+Plugin.ObjectTable.LocalPlayer=actor;
+Plugin.TargetManager.Target=monkTarget;
+Plugin.ObjectTable.Clear(); Plugin.ObjectTable.Add(monkTarget);
+Plugin.JobGauges.Chakra.Chakra=5;
+Plugin.MonkOption = XaiverMeleeQuickOption.MonkRangedChakra;
+const uint hf = XaiverMonkRangedChakra.HowlingFist, en = XaiverMonkRangedChakra.Enlightenment;
+Plugin.DataManager.Sheet.Rows[hf]=new(hf,40,new(XaiverMonkRangedChakra.HowlingQuest),
+    Category:4, JobCategory:21,Range:10,EffectRange:10);
+Plugin.DataManager.Sheet.Rows[en]=new(en,74,Category:4, JobCategory:21,Range:10,EffectRange:10);
+UIState.Unlocks.Add(XaiverMonkRangedChakra.HowlingQuest);
+using (XaiverOffensiveAoeGuard.Begin(actor,monkTarget,smartAuto:true))
+{
+    Expect(!XaiverOffensiveAoeGuard.CandidateAllowed(hf),"normal group guard still denies one target");
+    using (XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor,monkTarget,false))
+    {
+        Expect(XaiverOffensiveAoeGuard.CandidateAllowed(hf) && XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"single selected native valid far Chakra");
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,second.GameObjectId),"wrong aim rejected");
+        Expect(XaiverOffensiveAoeGuard.ResolveTarget(hf,monkTarget.GameObjectId)==monkTarget.GameObjectId,"no alternate aim");
+        Plugin.ObjectTable.Add(potentialUnengaged);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"late unengaged near boundary veto");
+        Plugin.ObjectTable.Remove(potentialUnengaged);
+        Plugin.ObjectTable.Add(second);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"two enemies in ordinary single permission still blocked");
+        Plugin.ObjectTable.Remove(second);
+        Plugin.NativeBlocked.Add(monkTarget.GameObjectId);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"native LoS rechecked");
+        Plugin.NativeBlocked.Clear();
+        Plugin.MonkOption=XaiverMeleeQuickOption.None;
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"explicit preference disabled mid-scope");
+        Plugin.MonkOption=XaiverMeleeQuickOption.MonkRangedChakra;
+        Plugin.TargetManager.Target=second;
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"manual target switch supersedes solo");
+        Plugin.TargetManager.Target=monkTarget;
+        Plugin.Transitioning=true;
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"real safety transition");
+        Plugin.Transitioning=false;
+        Plugin.ViewingCutscene=true;
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"cutscene never sends");
+        Plugin.ViewingCutscene=false;
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(hf,monkTarget.GameObjectId),"same legal target resumes after release");
+        foreach (byte level in new byte[]{40,70,74,96,100})
+        {
+            actor.Level=level;
+            var wanted=XaiverMonkRangedChakra.ExpectedRow(level);
+            ActionManager.Adjusted[hf]=wanted;
+            foreach (byte chakra in new byte[]{0,4,5,10})
+            {
+                Plugin.JobGauges.Chakra.Chakra=chakra;
+                Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(wanted,monkTarget.GameObjectId)==(chakra>=5),$"native exact level {level}, chakra {chakra}");
+            }
+            var wrong=wanted==hf?en:hf;
+            Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(wrong,monkTarget.GameObjectId),$"wrong synced morph {level}");
+        }
+        UIState.Unlocks.Clear();
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(en,monkTarget.GameObjectId),"base job quest missing");
+        UIState.Unlocks.Add(XaiverMonkRangedChakra.HowlingQuest);
+        ActionManager.Rejected=true;
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(en,monkTarget.GameObjectId),"native readiness rejected");
+        ActionManager.Rejected=false;
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(en,monkTarget.GameObjectId),"native recovery same scope");
+    }
+    Expect(!XaiverOffensiveAoeGuard.CandidateAllowed(en),"disposed solo scope does not leak");
+    Plugin.ObjectTable.Add(second);
+    Plugin.ObjectTable.Add(third);
+    using (XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor,monkTarget,true))
+    {
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(en,monkTarget.GameObjectId),"explicit three-target group");
+        Plugin.ObjectTable.Remove(third);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(en,monkTarget.GameObjectId),"fresh sample drops group to two; not solo");
+        Plugin.ObjectTable.Add(third);
+        Plugin.ObjectTable.Add(potentialUnengaged);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(en,monkTarget.GameObjectId),"group cannot touch potential unengaged");
+        Plugin.ObjectTable.Remove(potentialUnengaged);
+    }
+}
+Console.WriteLine("PASS: production Monk scoped guard/native row: Lv40/70/74/96/100, five/ten chakra, exact target/quest/morph/LoS, fresh collateral and release, no ordinary AoE exception leakage.");
 Console.WriteLine("PASS: actual native 21-job area entry route, 0/1/2/3/4/2 engaged enemies, learned/enabled/quest checks, local circles, exact geometry, smart per-row ID, manual/teaching/committed routes, native range and scope.");
 
 namespace Dalamud.Game.ClientState.Conditions
 {
-    public enum ConditionFlag { InCombat }
+    public enum ConditionFlag { InCombat, Unconscious }
 }
 namespace Dalamud.Game.ClientState.Objects.Types
 {
     public readonly record struct ClassJobRef(uint RowId);
-    public interface IPlayerCharacter { ClassJobRef ClassJob {get;} Vector3 Position {get;} }
+    public interface IPlayerCharacter { ClassJobRef ClassJob {get;} Vector3 Position {get;} byte Level {get;} uint CurrentHp {get;} ulong GameObjectId {get;} bool IsCasting {get;} }
     public sealed class Player : IPlayerCharacter
     {
         public ClassJobRef ClassJob { get;set; }
+        public byte Level {get;set;}=100;
+        public uint CurrentHp => 100;
+        public ulong GameObjectId => 999;
+        public bool IsCasting => false;
         public Vector3 Position => Vector3.Zero;
     }
 }
@@ -166,24 +252,36 @@ namespace Dalamud.Game.ClientState.Objects.SubKinds
         Vector3 Position {get;}
         float HitboxRadius {get;}
         bool Engaged {get;}
+        uint CurrentHp {get;}
+        nint Address {get;}
     }
     public sealed record Enemy(ulong GameObjectId,Vector3 Position,bool Engaged=true) : IBattleNpc
     {
         public float HitboxRadius => 0;
+        public uint CurrentHp => 100;
+        public nint Address => (nint)GameObjectId;
     }
 }
 namespace Lumina.Excel.Sheets
 {
     public readonly record struct UnlockRef(uint RowId);
     public readonly record struct Action(uint RowId, byte ClassJobLevel, UnlockRef UnlockLink=default, bool IsPvP=false,
-        bool CanTargetHostile=true, bool TargetArea=false)
-    { public UnlockRef ActionCategory => new(2); }
+        bool CanTargetHostile=true, bool TargetArea=false, uint Category=2, uint JobCategory=21,
+        int Range=0, int EffectRange=0)
+    { public UnlockRef ActionCategory => new(Category); public UnlockRef ClassJobCategory => new(JobCategory);
+        public int Cast100ms => 0; public bool IsPlayerAction => true; public bool CanTargetSelf => false; public bool AffectsPosition => false; }
 }
 namespace FFXIVClientStructs.FFXIV.Client.Game
 {
+    public enum ActionType { Action }
     public unsafe struct ActionManager
     {
         public static readonly Dictionary<uint,uint> Adjusted = new();
+        public static bool Rejected;
+        public bool ActionQueued => false;
+        public float AnimationLock => 0;
+        public uint GetActionStatus(ActionType type,uint row,ulong target) => Rejected ? 1u : 0u;
+        public bool IsRecastTimerActive(ActionType type,uint row) => false;
         private static readonly ActionManager* state = (ActionManager*)System.Runtime.InteropServices.NativeMemory.Alloc(1);
         public static ActionManager* Instance() => state;
         public uint GetAdjustedActionId(uint row) => Adjusted.GetValueOrDefault(row,row);
@@ -209,16 +307,21 @@ namespace Xaiver.Dalamud
     }
     internal static class XaiverLocalActionRows
     {
-        internal static string? Key(GameAction action) => action.RowId != 0 ? "verified" : null;
+        internal static string? Key(GameAction action) => action.RowId switch
+        {
+           25763=>"Howling Fist",16474=>"Enlightenment",0=>null,_=>"verified"
+        };
     }
     internal sealed class FakeCondition
     {
         internal bool Fighting=true;
-        public bool this[global::Dalamud.Game.ClientState.Conditions.ConditionFlag _] => Fighting;
+        public bool this[global::Dalamud.Game.ClientState.Conditions.ConditionFlag flag] => flag ==
+            global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat && Fighting;
     }
     internal sealed class FakeObjectTable : List<IBattleNpc>
     {
         internal IBattleNpc? SearchById(ulong id) => Find(e=>e.GameObjectId==id);
+        internal IPlayerCharacter? LocalPlayer {get;set;}
     }
     internal sealed class FakeDataManager
     {
@@ -234,9 +337,21 @@ namespace Xaiver.Dalamud
     {
         internal static bool Allows(uint row, ulong target) => !Plugin.NativeBlocked.Contains(target);
     }
+    internal sealed class NativeTarget { internal IBattleNpc? Target; }
+    internal sealed class NativeClient { public bool IsLoggedIn=>true; public bool IsPvP=>false; }
+    internal sealed class NativeGauge
+    {
+        public global::Dalamud.Game.ClientState.JobGauge.Types.MNKGauge Chakra {get;}=new();
+        public T Get<T>() => (T)(object)Chakra;
+    }
     internal static class Plugin
     {
-        public static bool IsTraining, IsTeachingProbe;
+        public static bool IsTraining, IsTeachingProbe, Transitioning, ViewingCutscene;
+        public static XaiverMeleeQuickOption MonkOption;
+        public static XaiverMeleeQuickOption MeleeQuickOptions(uint job)=>MonkOption;
+        public static NativeTarget TargetManager {get;}=new();
+        public static NativeClient ClientState {get;}=new();
+        public static NativeGauge JobGauges {get;}=new();
         public static HashSet<ulong> NativeBlocked {get;} = new();
         public static FakeCondition Condition {get;}=new();
         public static FakeObjectTable ObjectTable {get;}=new();
@@ -246,3 +361,5 @@ namespace Xaiver.Dalamud
             (adjusted==0 || !Disabled.Contains(adjusted)) && XaiverOffensiveAoeGuard.CandidateAllowed(adjusted==0?row:adjusted);
     }
 }
+
+namespace Dalamud.Game.ClientState.JobGauge.Types { public sealed class MNKGauge { public byte Chakra {get;set;} } }

@@ -90,6 +90,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private readonly XaiverActionRejectionBackoff lowDragoonSurgeBackoff = new();
     private long lowDragoonSurgePendingUntil;
     private int weavesUsed;
+    private int monkRangedChakraBefore;
+    private long monkRangedChakraAcceptedAt = -1;
     private float lastRemaining;
     private string? lastWeaponskill;
     private uint lastWeaponskillId;
@@ -215,6 +217,8 @@ internal sealed class MeleeAutoRotation : IRotation
         nextMedicineAttempt = 0;
         medicineObservedTarget = 0;
         weavesUsed = 0;
+        monkRangedChakraBefore = 0;
+        monkRangedChakraAcceptedAt = -1;
         lastRemaining = 0;
         lastWeaponskill = null;
         lastWeaponskillId = 0;
@@ -810,8 +814,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? MonkTarget("Wind's Reply") : default;
                 if (!near && !(gcd && outerArea))
                 {
-                    if (!gcd) return;
-                    if (XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, gcd, engaged))
+                    if (gcd && XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, gcd, engaged))
                     {
                         var farFire = MonkFireReply();
                         var farWind = MonkWindReply();
@@ -819,6 +822,32 @@ internal sealed class MeleeAutoRotation : IRotation
                             monkWindSeconds, farWind.IsValid) == "Wind's Reply"
                             ? First(farWind, farFire) : First(farFire, farWind);
                     }
+                    // Reply remains the first legal ranged GCD. Chakra is an
+                    // ability; it may fill a legal weave or an otherwise empty
+                    // GCD window, never enter the weaponskill/form receipt.
+                    if (!XaiverMonkRangedChakra.WaitingForGauge(monkRangedChakraBefore, monk.Chakra, monkRangedChakraAcceptedAt, now))
+                    {
+                        monkRangedChakraBefore = 0;
+                        monkRangedChakraAcceptedAt = -1;
+                        if (XaiverMonkRangedChakra.MaySpend(MonkOption(XaiverMeleeQuickOption.MonkRangedChakra),
+                                Plugin.Condition[ConditionFlag.InCombat], engaged, gcd, weave,
+                                action.IsValid, actor.Level, monk.Chakra, distance))
+                        {
+                            using var scopedChakra = XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor, target, this.area);
+                            var chakraChoice = Target("Howling Fist", "Enlightenment");
+                            var chakraBefore = monk.Chakra;
+                            if (chakraChoice.Id == XaiverMonkRangedChakra.ExpectedRow(actor.Level) &&
+                                (gcd || XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, weaveLock)) &&
+                                Submit(m, chakraChoice, XaiverMonkTiming.AfterAcceptedMilliseconds))
+                            {
+                                monkRangedChakraBefore = chakraBefore;
+                                monkRangedChakraAcceptedAt = now;
+                                if (!gcd) weavesUsed++;
+                                return; // Ability receipt only; do not record a weaponskill/position step.
+                            }
+                        }
+                    }
+                    if (!gcd) return;
                     if (XaiverMonkMeditation.CanMeditate(monkMeditatesAtRange, Plugin.Condition[ConditionFlag.InCombat],
                             gcd, actor.Level, monk.Chakra, distance, area, action.IsValid))
                     {

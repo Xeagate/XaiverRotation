@@ -14,6 +14,58 @@ namespace Xaiver.Dalamud;
 internal static class XaiverOffensiveAoeGuard
 {
     [ThreadStatic] private static Frame? current;
+    [ThreadStatic] private static MonkRangedClaim? monkRanged;
+    internal sealed record MonkRangedClaim(Frame? Frame, IPlayerCharacter Actor, IBattleNpc Target, bool AreaPermission);
+
+    // Lifetime is one explicit far-Chakra selection and submission; no
+    // ordinary AoE lane, timeline, rotation, or other row inherits permission.
+    internal static MonkRangedScope BeginMonkRangedChakra(IPlayerCharacter actor, IBattleNpc target, bool areaPermission)
+    {
+        var previous = monkRanged;
+        monkRanged = new(current, actor, target, areaPermission);
+        return new(previous);
+    }
+    internal readonly struct MonkRangedScope(MonkRangedClaim? previous) : IDisposable
+    {
+        public void Dispose() => monkRanged = previous;
+    }
+
+    private static bool ScopedMonkRow(uint row) =>
+        monkRanged is not null && XaiverMonkRangedChakra.IsRow(row);
+
+    private static bool AllowScopedMonk(uint row, ulong target)
+    {
+        if (monkRanged is not { } claim || claim.Frame is null || claim.Frame != current ||
+            claim.Frame.Target?.GameObjectId != target || claim.Target.GameObjectId != target ||
+            !Plugin.MeleeQuickOptions(XaiverMonkRangedChakra.Job).Has(XaiverMeleeQuickOption.MonkRangedChakra) ||
+            !XaiverMonkRangedChakraNative.ValidNow(claim.Actor, claim.Target, row)) return false;
+
+        // A permitted 3-target attack uses the existing exact footprint,
+        // never a new threshold. The explicit solo exception is restricted to
+        // the already visible target and no possible additional victim.
+        var origin = ToPlane(claim.Actor.Position);
+        var potentialCount = 0;
+        var engaged = new List<XaiverAoeEnemy>();
+        var ids = new HashSet<ulong>();
+        // Deliberately resample rather than reusing the frame's earlier AoE cache.
+        // If a nearby unknown/unengaged NPC appears before submit, revoke the scope.
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc other || other.CurrentHp == 0) continue;
+            if (!XaiverMonkRangedChakra.PotentialCollateral(origin, claim.Target.HitboxRadius,
+                ToPlane(other.Position), other.HitboxRadius)) continue;
+            if (!XaiverTargetSelector.CanContinueAuto(claim.Actor, other) || other.GameObjectId == 0 ||
+                !float.IsFinite(other.HitboxRadius) || other.HitboxRadius < 0 ||
+                !float.IsFinite(other.Position.X) || !float.IsFinite(other.Position.Z)) return false;
+            if (!ids.Add(other.GameObjectId)) continue;
+            engaged.Add(new(other.GameObjectId, ToPlane(other.Position), other.HitboxRadius));
+            if (other.GameObjectId != target) potentialCount++;
+        }
+        if (!ids.Contains(target)) return false;
+        var group = claim.AreaPermission && XaiverOffensiveAoePolicy.Allows(row, origin,
+            ToPlane(claim.Target.Position), CollectionsMarshal.AsSpan(engaged));
+        return group || potentialCount == 0 && Plugin.TargetManager.Target?.GameObjectId == target;
+    }
 
     internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation = false, bool gunbreakerRotation = false, bool darkKnightRotation = false,
         bool machinistRotation = false, bool astrologianRotation = false, bool blackMageFlareBridge = false, bool smartAuto = false)
@@ -33,12 +85,14 @@ internal static class XaiverOffensiveAoeGuard
     }
 
     internal static bool CandidateAllowed(uint row) =>
+        ScopedMonkRow(row) ? AllowScopedMonk(row, monkRanged!.Target.GameObjectId) :
         current is not { } frame || (frame.SmartAuto ? frame.Allows(row, frame.CandidateAim(row, frame.Target))
             : frame.Allows(row, frame.Target));
 
     // Resolve the exact hostile row BEFORE native readiness. Never reinterpret an
     // explicit target, a self/ground action, a timeline target, or a manual-mode aim.
     internal static ulong ResolveTarget(uint row, ulong preferred) =>
+        ScopedMonkRow(row) ? preferred :
         current is { SmartAuto: true } frame && frame.Target is { } target && target.GameObjectId == preferred
             ? frame.CandidateAim(row, target)?.GameObjectId ?? preferred : preferred;
 
@@ -52,6 +106,7 @@ internal static class XaiverOffensiveAoeGuard
     }
 
     internal static bool SubmissionAllowed(uint row, ulong target) =>
+        ScopedMonkRow(row) ? AllowScopedMonk(row, target) :
         current is not { } frame || XaiverOffensiveAoePolicy.Footprint(row) is not { } footprint ||
         (!frame.SmartAuto || frame.Target?.GameObjectId == target || footprint.Shape is XaiverAoeShape.SelfCircle or XaiverAoeShape.Unverified ||
             XaiverNativeHostileRange.Allows(row, target)) && frame.Allows(row,

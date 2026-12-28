@@ -344,7 +344,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
         else if (row == Gunbreaker)
         {
-            Add("停手", DrawGunbreakerStop);
+            // Main control and general job settings still expose manual stop.
+            // The GNB floating grid replaces its redundant stop with No Mercy.
+            var gnbStart = buttons.Count;
+            if (!floatingOverlay) Add("停手", DrawGunbreakerStop);
             AddSkills("無情", "允許循環使用無情，仍保留彈藥及插技條件。", 16138);
             AddSkills("血壤", "允許循環使用血壤。停用不會取消已取得的崛起之心。", 16164);
             AddGunbreaker(XaiverGunbreakerQuickOption.PreferReign, "先打血壤連",
@@ -354,6 +357,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddGunbreaker(XaiverGunbreakerQuickOption.SpendCartridges, "傾瀉資源",
                 "離下次無情超過五秒時，可以提早使用彈藥；不影響倍攻留彈。");
             if (!floatingOverlay) AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
+            // Reorder only render cells, not saved preferences or timeline descriptors.
+            // Row 4 col 3: No Mercy; row 5: Bloodfest / Delay / Prefer Reign.
+            if (floatingOverlay && !describeOnly)
+                (buttons[gnbStart + 2], buttons[gnbStart + 3]) = (buttons[gnbStart + 3], buttons[gnbStart + 2]);
         }
         else if (XaiverDispelPolicy.Healer(row))
         {
@@ -526,6 +533,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         else if (row == Monk)
         {
             AddMelee(XaiverMeleeQuickOption.FormShift, "自動演武", "脫戰選到有效敵方目標且未持有無形身形時，可對自己使用演武；主循環關閉也可備戰，不開怪。");
+            AddMelee(XaiverMeleeQuickOption.MonkRangedChakra, "遠離鬥氣", "離開近戰且10米內，合法空鳴拳／萬象鬥氣圈可補空檔。單敵須確認沒有其他可能被波及的敵人；一般群攻仍需三敵，不會位移。");
             AddMelee(XaiverMeleeQuickOption.NoMeditation, "自動補鬥氣", "脫戰時自動補至五層，主循環關閉也可備戰；戰鬥中離敵且沒有可用遠距攻擊才補。尊重倒數、技能開關與原生冷卻。", invert: true);
             AddMelee(XaiverMeleeQuickOption.NoBalance, "不打震腳", "不主動使用震腳，保留已觀測的狀態。");
             AddMelee(XaiverMeleeQuickOption.Blitz, "必殺技", "允許使用已就緒的必殺技。");
@@ -571,6 +579,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             // Move the existing actions; never duplicate a setting or invent an unavailable skill.
             var rangedLabel = row switch
             {
+                Monk => "遠離鬥氣",
                 Dragoon => "遠離貫穿尖",
                 Ninja => "遠離飛刀",
                 Samurai => "遠離燕飛",
