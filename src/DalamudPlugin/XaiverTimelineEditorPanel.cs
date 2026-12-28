@@ -113,8 +113,11 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.SameLine();
         ImGui.BeginDisabled(jsonEdited);
         ImGui.BeginDisabled(!draft.CanApplyWithoutSave(DraftFileOrigin is not null,dirty));
+        if(XaiverTimelinePlayback.SupportsDrkContinuous(validated)) ImGui.TextWrapped("完整黑騎 V3：驗證並套用即允許本次副本連續執行；開啟草稿、檢查與預覽不啟用。");
         if (ImGui.Button("驗證並套用") && Check() && validated is { } plan)
-            status = apply(plan, draft.ToJson()) ? (plan.IsUcobDrkStMitigation
+            status = apply(plan, draft.ToJson()) ? (XaiverTimelinePlayback.SupportsDrkContinuous(plan)
+                ? ActionTimelineWindow.DrkActivationStatus(Plugin.TimelinePlayback,plan)
+                : plan.IsUcobDrkStMitigation
                 ? "已套用原生事件草稿，尚未啟用。請到時間軸規劃確認減傷並預備。"
                 : plan.UcobPldStMitigationVersion == 4 ? "已套用，尚未啟用。請到時間軸規劃確認騎士 ST 自動減傷；跨次使用請另存新檔。"
                 : plan.ReferenceOnly ? "已載入另存的時間軸。請在時間軸規劃選擇離線演練。" : "已套用。請在「時間軸規劃」確認後再預備。") :
@@ -447,9 +450,11 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         if (tab == EditorTab && XaiverObservedEventDraft.HasReferenceLayout(draft))
         {
-            ImGui.TextWrapped("原版圖表與行為組保留為來源參考（不送技）；實際減傷只依王技能、輪次、受擊及合法窗口。");
+            ImGui.TextWrapped("原版戰報行為組只供來源參考。下方原生減傷安排是實戰技能設定，依王技能、輪次、受擊及合法窗口執行。");
+            if(validated is { } nativePlan && XaiverTimelinePlayback.SupportsDrkContinuous(nativePlan))
+                ImGui.TextWrapped($"原生 {nativePlan.UcobDrkStAssignments.Count} 條減傷：{ActionTimelineWindow.DrkActivationStatus(Plugin.TimelinePlayback,Plugin.TimelinePlayback.Plan is { } active && active.UcobDrkStAssignments.SequenceEqual(nativePlan.UcobDrkStAssignments) && active.UcobDrkChartAnchors.SequenceEqual(nativePlan.UcobDrkChartAnchors) ? active : nativePlan)}");
             if (ImGui.CollapsingHeader("本場王讀條校準（唯讀）")) DrawUcobChartCalibration(anchors);
-            if (ImGui.CollapsingHeader("原生王技能／減傷安排（實戰設定）"))
+            if (ImGui.CollapsingHeader("原生王技能／減傷安排（實戰設定）",ImGuiTreeNodeFlags.DefaultOpen))
                 DrawObservedEventEditor();
         }
         if (tab == EditorTab) DrawTimelineWorkspace(anchors, entries);

@@ -15,6 +15,36 @@ public sealed class XaiverTimelinePlayback
     private XaiverTimelineContext armed;
     private XaiverTimelineContext autoHintContext;
     private XaiverDrkContinuousPull? drkContinuous;
+    private XaiverDrkPendingLoad? drkPendingLoad;
+    public bool IsDrkPendingLoad => drkPendingLoad is not null;
+    public bool HasDrkAuthorization => IsDrkContinuousEnabled || IsDrkPendingLoad;
+    public bool RequestDrkLoad(XaiverDrkLoadContext context, bool inCombat, long tick)
+    {
+        if (IsArmed || IsAutoFollowEnabled || HasDrkAuthorization || inCombat || tick < 0 ||
+            !SupportsDrkContinuous(Plan) || !context.CanRequest) return false;
+        drkPendingLoad = new(context, Plan!, tick);
+        Status = "已載入並允許黑騎 V3 本次副本；等待指定副本、八人身份、原循環與脫戰確認。";
+        return true;
+    }
+    public void OnDrkTerritoryChanged(uint territory)
+    {
+        if (IsDrkContinuousEnabled || drkPendingLoad is { } pending && !pending.AllowsTerritoryChange(territory))
+            CancelDrkContinuous("區域已變更；黑騎連續戰鬥授權已撤銷。");
+    }
+    public void ObserveDrkLoad(XaiverDrkLoadContext context, XaiverDrkContinuousScope? scope,
+        bool inCombat, bool alive, bool rotationEnabled, long tick)
+    {
+        if (drkPendingLoad is not { } pending) return;
+        var result = pending.Observe(context, scope, Plan, tick);
+        if (result == XaiverDrkPendingDecision.Revoke)
+        {
+            Stop("黑騎 V3 載入授權已撤銷：角色、區域、隊伍或時間軸已變更。"); return;
+        }
+        if (result != XaiverDrkPendingDecision.Bind || !alive || inCombat || !rotationEnabled) return;
+        drkPendingLoad = null;
+        if (!EnableDrkContinuous(scope, false, true, true, tick))
+            Stop("黑騎 V3 無法安全啟用，請重新載入。");
+    }
     private bool scopedMitigation, scopedGoldenGap;
     private int scopedMornOrdinal;
     private long scopedMornOnset = -1, lastVeilAcceptedAt = -1;
@@ -102,7 +132,7 @@ public sealed class XaiverTimelinePlayback
     }
     public void CancelDrkContinuous(string reason)
     {
-        if(IsDrkContinuousEnabled)Stop(reason);
+        if(HasDrkAuthorization)Stop(reason);
     }
     public bool ConfirmDrkContinuousWipe(XaiverDrkContinuousScope? scope,long tick)
     {
@@ -246,6 +276,7 @@ public sealed class XaiverTimelinePlayback
             XaiverTimelineJournalState.Cancelled, reason));
         armed = default;
         drkContinuous=null;
+        drkPendingLoad=null;
         autoHintContext = default;
         autoHintIdleTick = -1;
         scopedMitigation = scopedGoldenGap = false;

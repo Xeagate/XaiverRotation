@@ -544,7 +544,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly XaiverBmrAnimationLockDelegation bmrAnimationLock;
     private bool manualMacroQueueUnavailable;
     private readonly IDutyState.DutyWipedDelegate dutyWipeHandler;
-    private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending, drkTerritoryChangedPending;
+    private int dutyWipePending, dutyCompletedPending, dtrModeCyclePending;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<uint> drkTerritoryChanges = new();
     private readonly IDutyState.DutyCompletedDelegate dutyCompletedHandler;
     private readonly XaiverSystemStatus systemStatus;
 
@@ -945,8 +946,8 @@ public sealed class Plugin : IDalamudPlugin
 
     // Native zone change invalidates duty consent even if the next framework
     // sample happens to show the same territory again. No work on callback thread.
-    private void OnDrkContinuousTerritoryChanged(uint _)=>System.Threading.Interlocked.Exchange(ref drkTerritoryChangedPending,1);
-    private void OnDrkContinuousTerritoryChanged(ushort _)=>System.Threading.Interlocked.Exchange(ref drkTerritoryChangedPending,1);
+    private void OnDrkContinuousTerritoryChanged(uint territory)=>drkTerritoryChanges.Enqueue(territory);
+    private void OnDrkContinuousTerritoryChanged(ushort territory)=>drkTerritoryChanges.Enqueue(territory);
 
     private void UpdateRuntime(long now)
     {
@@ -954,8 +955,8 @@ public sealed class Plugin : IDalamudPlugin
         var controlsVisible = RotationControlsVisible || actionTimeline.IsOpen;
         var dutyDone = System.Threading.Interlocked.Exchange(ref dutyCompletedPending, 0) != 0;
         var wiped = System.Threading.Interlocked.Exchange(ref dutyWipePending, 0) != 0;
-        if(System.Threading.Interlocked.Exchange(ref drkTerritoryChangedPending,0)!=0)
-            TimelinePlayback.CancelDrkContinuous("區域已變更；黑騎連續戰鬥授權已撤銷。");
+        while(drkTerritoryChanges.TryDequeue(out var territory))
+            TimelinePlayback.OnDrkTerritoryChanged(territory);
         // Native UI events request a mode change; process it only on the normal framework path.
         var dtrModeCycle = System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 0) != 0;
         var pvp = ClientState.IsPvP;
@@ -986,8 +987,11 @@ public sealed class Plugin : IDalamudPlugin
         // No change to offensive rotation modes, settings or target selection.
         var inCombatNow=Condition[ConditionFlag.InCombat];
         var drkIntermission=TimelinePlayback.MayObserveUcobCutscene && (!inCombatNow || ViewingCutscene);
-        var drkScope=TimelinePlayback.IsDrkContinuousEnabled
-            ? XaiverDrkContinuousNative.Read(controlsVisible&&!dutyDone,drkIntermission||wiped||isLocalPlayerDead) : null;
+        var drkScope=TimelinePlayback.HasDrkAuthorization
+            ? XaiverDrkContinuousNative.Read((controlsVisible||TimelinePlayback.IsDrkPendingLoad)&&!dutyDone,drkIntermission||wiped||isLocalPlayerDead) : null;
+        if (!wiped && !dutyDone && TimelinePlayback.IsDrkPendingLoad)
+            TimelinePlayback.ObserveDrkLoad(XaiverDrkContinuousNative.ReadLoadContext(),drkScope,
+                inCombatNow,!isLocalPlayerDead&&actor is {CurrentHp:>0},autoRotation.IsEnabled&&controlsVisible,now);
         if(!wiped)
             TimelinePlayback.ObserveDrkContinuous(drkScope,inCombatNow,!isLocalPlayerDead&&actor is {CurrentHp:>0},
                 autoRotation.IsEnabled,drkIntermission,now);
@@ -1072,10 +1076,15 @@ public sealed class Plugin : IDalamudPlugin
             }
             else
             {
-                TimelinePlayback.Stop(reason);
+                // An explicit, still inert load intent may survive entry into its
+                // designated duty. Native scope verification above rejects other destinations.
+                var retainPending=TimelinePlayback.IsDrkPendingLoad && !dutyDone &&
+                    (stop==XaiverSystemStop.Transition || stop==XaiverSystemStop.Cutscene &&
+                        XaiverDrkContinuousNative.ReadLoadContext().InDuty);
+                if(!retainPending)TimelinePlayback.Stop(reason);
                 XaiverTimelineObservation.ResetCastSamples();
                 if (autoRotation.IsEnabled || TimelineExecutor.RetryPending || TimelineExecutor.Active)
-                    autoRotation.Stop(reason);
+                    autoRotation.Stop(reason,preserveDrkContinuousSession:retainPending);
                 else TimelineExecutor.Forget();
             }
             FrameGate(reason);

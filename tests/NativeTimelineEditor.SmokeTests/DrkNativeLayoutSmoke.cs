@@ -170,6 +170,65 @@ internal static class DrkNativeLayoutSmoke
         Observe(invalid,700,true,rotation:true);
         Check(invalid.IsArmed&&invalid.DrkContinuousStage==XaiverDrkContinuousStage.ActivePull,"manual rotation re-enable, no new arm");
         Check(!new XaiverTimelinePlayback().IsDrkContinuousEnabled,"fresh application default OFF");
+        // Exact same file parsed through the original native editor, then intentional load.
+        var outside=new XaiverDrkLoadContext(123,32,129,0,true,false,false);
+        var inside=outside with {Territory=733,Duty=280,Level=70};
+        XaiverTimelinePlayback Pending(XaiverDrkLoadContext request)
+        {
+            var pb=new XaiverTimelinePlayback();pb.Load(plan);
+            Check(!pb.HasDrkAuthorization,"ordinary draft/preview Load is inert");
+            Check(pb.RequestDrkLoad(request,false,baseTick),"explicit load intent");
+            Check(pb.IsDrkPendingLoad&&!pb.IsArmed&&pb.NextLiveSkill()==null,"pending not executable");
+            return pb;
+        }
+        void LoadFrame(XaiverTimelinePlayback pb,XaiverDrkLoadContext ctx,XaiverDrkContinuousScope? native,long ms,
+            bool combat=false,bool alive=true,bool rotation=true)
+        {
+            pb.ObserveDrkLoad(ctx,native,combat,alive,rotation,baseTick+ms);
+            pb.ObserveDrkContinuous(native,combat,alive,rotation,false,baseTick+ms);
+        }
+        var load=Pending(outside);
+        LoadFrame(load,outside,null,100,rotation:false);
+        load.OnDrkTerritoryChanged(733);
+        LoadFrame(load,outside with {Transitioning=true,ContentId=0,Job=0},null,200,rotation:false);
+        LoadFrame(load,inside,null,300,rotation:false);
+        LoadFrame(load,inside,scope,400,combat:true,rotation:true);
+        Check(load.IsDrkPendingLoad&&!load.IsArmed,"existing combat never arms");
+        LoadFrame(load,inside,scope,500,rotation:false);
+        Check(load.IsDrkPendingLoad&&!load.IsArmed,"wait for original rotation");
+        LoadFrame(load,inside,scope,600);
+        Check(load.IsDrkContinuousEnabled&&!load.IsDrkPendingLoad&&!load.IsArmed,"verified first idle grants existing lease");
+        Pull(load,700,twin);
+        Check(load.NextLiveSkill() is {ActionId:7393},"fresh boss cast after new combat generates original ticket");
+        Check(load.ConfirmDrkContinuousWipe(scope,baseTick+1000),"native wipe retains bound lease");
+        LoadFrame(load,inside,scope,1100,rotation:false);
+        Pull(load,1200,twin+11);
+        Check(load.NextLiveSkill() is {ActionId:7393},"second native pull without further confirmation");
+        load.OnDrkTerritoryChanged(129);Check(!load.HasDrkAuthorization,"bound lease revoked on leave");
+        foreach(var wrong in new[]{outside with {Territory=777},outside with {Duty=281},
+            outside with {ContentId=456},outside with {Job=19},outside with {Blocked=true},
+            outside with {LoggedIn=false}})
+        {
+            load=Pending(outside);LoadFrame(load,wrong,null,100);
+            Check(!load.HasDrkAuthorization&&!load.IsArmed,"wrong destination / identity / mode cancels pending");
+        }
+        load=Pending(outside);load.OnDrkTerritoryChanged(999);load.OnDrkTerritoryChanged(733);
+        Check(!load.HasDrkAuthorization,"wrong territory event followed by correct duty cannot recover intent");
+        load=Pending(outside);LoadFrame(load,inside with {Level=69},null,100);
+        Check(!load.HasDrkAuthorization,"wrong synced level cannot bind");
+        load=Pending(inside);LoadFrame(load,inside,scope,100,rotation:false);
+        LoadFrame(load,inside,scope with {Roster="different"},200,rotation:false);
+        Check(!load.HasDrkAuthorization,"changed known roster revokes prebind intent");
+        load=Pending(inside);LoadFrame(load,inside,scope,100,combat:true);
+        Check(!load.IsArmed&&load.IsDrkPendingLoad,"direct duty intent never joins ongoing pull");
+        LoadFrame(load,inside,scope,200);LoadFrame(load,inside,scope,900,combat:true);
+        Check(!load.HasDrkAuthorization&&!load.IsArmed,"stale idle edge revoked");
+        load=Pending(outside);load.CancelDrkContinuous("manual stop");Check(!load.HasDrkAuthorization,"manual stop clears pending");
+        load=Pending(outside);load.Unload();Check(!load.HasDrkAuthorization,"unload clears pending");
+        load=Pending(outside);load.ResetForNewSession();Check(!load.HasDrkAuthorization,"restart clears pending");
+        load=Pending(outside);load.Load(plan);Check(!load.HasDrkAuthorization,"reload clears pending");
+        load=new();load.Load(plan);Check(!load.RequestDrkLoad(inside,true,baseTick),"explicit request in combat refused");
+        Console.WriteLine("PASS explicit V3 load activation: outside pending, duty entrance, exact roster, initial native idle/combat, original cast and repeat wipe, mismatch/stop/reload/inert draft.");
         Console.WriteLine("PASS DRK V3 continuous exact session: repeated confirmed wipes, fresh idle/combat, unchanged manual rotation, reset ticket/phase/MP demand, false edge/death/reload/roster/stop refusals.");
         Console.WriteLine("PASS: full DRK native editor V3, actual ReadDraftFile/save/reopen, 14 anchors/68 reference groups/23 native assignments; no old automatic replay; consent/cast/recipient/wipe.");
     }

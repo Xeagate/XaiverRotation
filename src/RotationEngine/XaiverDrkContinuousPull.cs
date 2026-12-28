@@ -97,3 +97,45 @@ internal sealed class XaiverDrkContinuousPull(XaiverDrkContinuousScope scope,Xai
         return XaiverDrkContinuousDecision.Arm;
     }
 }
+
+/// <summary>Only an explicit load/apply creates this inert intent. Bind the duty's
+/// complete native roster before granting a live lease. ContentId never leaves memory.</summary>
+public readonly record struct XaiverDrkLoadContext(ulong ContentId,uint Job,uint Territory,uint Duty,
+    bool LoggedIn,bool Blocked,bool Transitioning,uint Level=0)
+{
+    public bool InDuty => Territory == 733 && Duty == 280;
+    public bool CanRequest => LoggedIn && !Blocked && !Transitioning && ContentId != 0 && Job == 32 &&
+        Territory != 0 && (Duty == 0 || InDuty && Level==70);
+}
+internal enum XaiverDrkPendingDecision { Hold, Bind, Revoke }
+internal sealed class XaiverDrkPendingLoad(XaiverDrkLoadContext origin, XaiverTimelinePlan plan, long grant)
+{
+    private long last = grant;
+    private bool arrived = origin.InDuty;
+    private XaiverDrkContinuousScope? bound;
+    internal bool AllowsTerritoryChange(uint territory)
+    {
+        if(territory==733) { arrived=true;return true; }
+        return !arrived && territory==origin.Territory;
+    }
+    internal XaiverDrkPendingDecision Observe(XaiverDrkLoadContext current, XaiverDrkContinuousScope? scope,
+        XaiverTimelinePlan? loaded,long tick)
+    {
+        if (!ReferenceEquals(loaded,plan) || tick < last || !current.LoggedIn || current.Blocked ||
+            current.ContentId != origin.ContentId && !(current.Transitioning && current.ContentId == 0))
+            return XaiverDrkPendingDecision.Revoke;
+        last=tick;
+        if (current.Transitioning) return XaiverDrkPendingDecision.Hold;
+        if (current.Job != 32) return XaiverDrkPendingDecision.Revoke;
+        if (!current.InDuty)
+            return !arrived && current.Duty == 0 && current.Territory == origin.Territory
+                ? XaiverDrkPendingDecision.Hold : XaiverDrkPendingDecision.Revoke;
+        arrived=true;
+        if(current.Level!=70)return XaiverDrkPendingDecision.Revoke;
+        if (scope is not { Valid:true } actual)
+            return bound.HasValue ? XaiverDrkPendingDecision.Revoke : XaiverDrkPendingDecision.Hold;
+        if (bound.HasValue && bound.Value != actual) return XaiverDrkPendingDecision.Revoke;
+        bound=actual;
+        return XaiverDrkPendingDecision.Bind;
+    }
+}

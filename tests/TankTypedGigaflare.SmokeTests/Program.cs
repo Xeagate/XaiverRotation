@@ -484,6 +484,14 @@ unsafe
         var p=Party(32);Plugin.ClientState.TerritoryType=733;Plugin.DutyState.ContentFinderCondition=new(280);
         uint[] roles=[32,21,24,28,20,22,23,25];
         for(int i=0;i<8;i++)((Player)Plugin.PartyList[i].GameObject!).ClassJob=new(roles[i]);
+        var loadContext=XaiverDrkContinuousNative.ReadLoadContext();
+        Check(loadContext.CanRequest&&loadContext.InDuty&&loadContext.ContentId==1234&&loadContext.Level==70,"actual native load identity and synchronized duty");
+        Plugin.PlayerState.IsLoaded=false;
+        Check(!XaiverDrkContinuousNative.ReadLoadContext().CanRequest,"unloaded character refuses consent");
+        Plugin.PlayerState.IsLoaded=true;
+        Plugin.ClientState.TerritoryType=129;Plugin.DutyState.ContentFinderCondition=new(0);
+        Check(XaiverDrkContinuousNative.ReadLoadContext().CanRequest&&!XaiverDrkContinuousNative.ReadLoadContext().InDuty,"native outside duty request is inert");
+        Plugin.ClientState.TerritoryType=733;Plugin.DutyState.ContentFinderCondition=new(280);
         var scope=XaiverDrkContinuousNative.Read(true)??throw new Exception("exact native DRK roster missing");
         Check(scope.Context.Actor==p.GameObjectId&&scope.Level==70&&scope.Duty==280&&scope.Valid,"exact live scope");
         (Plugin.PartyList[1],Plugin.PartyList[2])=(Plugin.PartyList[2],Plugin.PartyList[1]);

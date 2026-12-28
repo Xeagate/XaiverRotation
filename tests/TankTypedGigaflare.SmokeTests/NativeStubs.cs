@@ -122,8 +122,10 @@ namespace Xaiver.Dalamud
             value=default;return false;
         }
     }
+    internal sealed class LocalCharacter { public bool IsLoaded=true; public ulong ContentId=1234; }
     internal static class Plugin
     {
+        public static LocalCharacter PlayerState=new();
         public static Client ClientState=new(); public static Duty DutyState=new(); public static Conditions Condition=new();
         public static Party PartyList=new(); public static Objects ObjectTable=new(); public static Executor TimelineExecutor=new();
         public static Gauges JobGauges=new(); public static Data DataManager=new(); public static Settings? SavedJobOptionConfiguration=new();

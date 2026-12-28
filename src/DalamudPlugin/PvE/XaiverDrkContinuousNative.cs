@@ -10,6 +10,12 @@ namespace Xaiver.Dalamud;
 /// targets, restart rotation, or issue any game action.</summary>
 internal static class XaiverDrkContinuousNative
 {
+    internal static XaiverDrkLoadContext ReadLoadContext()=>new(
+        Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0,
+        Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0,Plugin.ClientState.TerritoryType,
+        Plugin.DutyState.ContentFinderCondition.RowId,Plugin.ClientState.IsLoggedIn,
+        Plugin.ClientState.IsPvP||Plugin.IsTraining||Plugin.IsTeachingProbe||!Plugin.RotationEnabledFor(32),
+        Plugin.Transitioning,Plugin.ObjectTable.LocalPlayer?.Level ?? 0);
     internal static XaiverDrkContinuousScope? Read(bool controlsVisible,bool recognizedIntermission=false)
     {
         if(!controlsVisible||!Plugin.ClientState.IsLoggedIn||Plugin.ClientState.IsPvP||Plugin.IsTraining||
