@@ -49,8 +49,12 @@ internal static class XaiverNativeHealerDamageHint
         }
         if (party.Count < 2 || ordinary && party.Count != partySize) return default;
         if (ordinary && !ExactOrdinaryParty(actor,party,partySize!.Value)) return default;
-        if (ordinary && (XaiverNativeDamageEventSpec.UniqueBossFor(zone) is not { } boss ||
-            !XaiverNativeDamageEvidence.UniqueLivingBoss(boss))) return default;
+        // Stigma preserves the original one-boss guard. Other registered
+        // ordinary scopes resolve the active cast's exact OID below instead
+        // of assuming a single boss per territory.
+        if (zone==XaiverNativeDamageEventSpec.StigmaTerritory &&
+            (XaiverNativeDamageEventSpec.UniqueBossFor(zone) is not { } boss ||
+             !XaiverNativeDamageEvidence.UniqueLivingBoss(boss))) return default;
         float? raid = null, buster = null;
         var seen = new HashSet<ulong>();
         var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();

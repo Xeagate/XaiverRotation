@@ -390,12 +390,16 @@ unsafe
         Plugin.BmrAvailable=true;Plugin.ClientState.TerritoryType=733;
     }
     Console.WriteLine("PASS Stigma targetless exact native Wheel/Atomic Flame, four tanks, BMR absent, fail-closed negatives, native acceptance receipt.");
-    // Exact seven non-delayable public metadata rows, not copied from registry.
+    // Exact fifteen non-delayable public metadata rows, not copied from registry.
     foreach(var (zone,cfc,oid,aid,raid,range,radius,damage,category) in new (uint,uint,uint,uint,bool,int,int,uint,uint)[]{
         (970,789,0x33E8,25141,false,6,0,1,3),(970,789,0x33E8,25144,true,100,40,5,3),
         (974,787,0x3323,25182,false,3,0,3,3),(974,787,0x3323,25181,true,100,50,3,3),
         (978,786,0x346E,25700,false,100,0,5,2),(978,786,0x346E,25701,true,0,40,5,2),
-        (973,792,0x34C7,25950,true,0,40,5,3)})
+        (973,792,0x34C7,25950,true,0,40,5,3),
+        (970,789,0x33E9,25154,false,6,0,1,3),(970,789,0x33E9,25153,true,100,100,3,3),
+        (970,789,0x33EB,25171,false,6,0,3,3),(970,789,0x33EB,25170,true,100,40,5,3),
+        (974,787,0x3425,25743,false,6,0,1,3),(974,787,0x3425,25741,true,0,40,5,2),
+        (978,786,0x346B,25685,true,0,60,5,2),(973,792,0x34C4,25916,true,0,40,5,3)})
     foreach(var (job,selfRow,groupRow) in new (uint,uint,uint)[]{(19,7531,3540),(21,7531,7388),(32,7393,16471),(37,7531,16160)})
     {
         var p=Party(job);p.Level=zone==970?(byte)86:zone==974?(byte)88:(byte)90;Plugin.ClientState.TerritoryType=zone;Plugin.DutyState.ContentFinderCondition=new(cfc);
@@ -404,9 +408,9 @@ unsafe
         ((Player)Plugin.PartyList[2].GameObject!).ClassJob=new(20);
         ((Player)Plugin.PartyList[3].GameObject!).ClassJob=new(25);
         var boss=Plugin.ObjectTable.OfType<Enemy>().Single();boss.BaseId=oid;boss.CastActionId=aid;
-        boss.CastTargetObjectId=raid?boss.GameObjectId:p.GameObjectId;boss.TotalCastTime=5;boss.CurrentCastTime=2;
+        boss.CastTargetObjectId=raid?boss.GameObjectId:p.GameObjectId;boss.TotalCastTime=aid==25741?6:5;boss.CurrentCastTime=boss.TotalCastTime-3;
         boss.Position=new(0,0,4);boss.HitboxRadius=4;
-        var row=new GameAction{RowId=aid,Cast100ms=50,CastType=raid?2:1,Range=range,EffectRange=radius,
+        var row=new GameAction{RowId=aid,Cast100ms=aid==25741?60:50,CastType=raid?2:1,Range=range,EffectRange=radius,
             AttackType=new(damage),ActionCategory=new(category),CanTargetSelf=raid,CanTargetHostile=!raid};
         Plugin.DataManager.Rows[aid]=row;
         var a=XaiverTankDefensePolicy.Actions(job,90,XaiverTankDefenseKind.SelfBuster).Single(a=>a.Row==selfRow);
@@ -420,13 +424,13 @@ unsafe
         {
             Plugin.ObjectTable.LocalPlayer=healer;var result=XaiverNativeHealerDamageHint.Observe(healer);Plugin.ObjectTable.LocalPlayer=p;return result;
         }
-        var good=Find();Check(good?.Event is {BossModOnly:false} evt&&evt.Action==aid&&good?.Move.Row==(raid?groupRow:selfRow),"seven new exact native targetless all tanks");
+        var good=Find();Check(good?.Event is {BossModOnly:false} evt&&evt.Action==aid&&good?.Move.Row==(raid?groupRow:selfRow),"fifteen exact native targetless all tanks");
         Check((raid?Hint().Raidwide:Hint().Tankbuster)==3,"exact shared native healer hint");
         Check(Find(false)?.Event?.Action==aid,"existing selected route still valid");
-        boss.CurrentCastTime=4;Plugin.BmrAvailable=true;
+        boss.CurrentCastTime=boss.TotalCastTime-1;Plugin.BmrAvailable=true;
         if(raid)Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Clear();
         Check(Find()?.Event is {BossModOnly:false} native&&native.Action==aid,"same BMR event keeps native evidence");
-        Plugin.BmrAvailable=false;boss.CurrentCastTime=2;Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(job);
+        Plugin.BmrAvailable=false;boss.CurrentCastTime=boss.TotalCastTime-3;Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(job);
         Plugin.DutyState.ContentFinderCondition=new(1);Check(Find()==null&&!Hint().DamageSoon,"wrong CFC");
         if(raid&&range==100)Check(Find(false)==null,"new generic range100 wrong CFC");
         Plugin.DutyState.ContentFinderCondition=new(cfc);
@@ -437,10 +441,34 @@ unsafe
         Plugin.DataManager.Rows[aid]=row;
         var target=boss.CastTargetObjectId;boss.CastTargetObjectId=healer.GameObjectId;Check(Find()==null&&!Hint().DamageSoon,"wrong recipient");boss.CastTargetObjectId=target;
         var dupe=new Enemy{GameObjectId=888,BaseId=oid};Plugin.ObjectTable.Add(dupe);Check(Find()==null&&!Hint().DamageSoon,"duplicate live boss");Plugin.ObjectTable.Remove(dupe);
+        // Different registered boss may remain loaded, but cannot produce a second concurrent exact candidate.
+        var (otherOid,otherAid,otherRadius,otherRange,otherDmg,otherCat,otherLength)=zone switch {
+            970 when oid==0x33E8 => (0x33E9u,25153u,100,100,3u,3u,5),
+            970 => (0x33E8u,25144u,40,100,5u,3u,5),
+            974 when oid==0x3323 => (0x3425u,25741u,40,0,5u,2u,6),
+            974 => (0x3323u,25181u,50,100,3u,3u,5),
+            978 when oid==0x346E => (0x346Bu,25685u,60,0,5u,2u,5),
+            978 => (0x346Eu,25701u,40,0,5u,2u,5),
+            973 when oid==0x34C7 => (0x34C4u,25916u,40,0,5u,3u,5),
+            _ => (0x34C7u,25950u,40,0,5u,3u,5)};
+        var other=new Enemy{GameObjectId=889,BaseId=otherOid,CastActionId=otherAid,CastTargetObjectId=889,
+            IsCasting=false,TotalCastTime=otherLength,CurrentCastTime=otherLength-3};
+        Plugin.DataManager.Rows[otherAid]=new GameAction{RowId=otherAid,Cast100ms=otherLength*10,CastType=2,
+            Range=otherRange,EffectRange=otherRadius,AttackType=new(otherDmg),ActionCategory=new(otherCat),CanTargetSelf=true};
+        Plugin.ObjectTable.Add(other);
+        Check(Find()?.Event?.Action==aid&&Hint().DamageSoon,"idle other registered boss does not hide actual cast");
+        other.IsCasting=true;
+        Check(Find()==null&&!Hint().DamageSoon,"two active registered boss casts ambiguous");
+        if(raid&&range==100)Check(Find(false)?.Event?.Action!=aid,"exact Range100 new generic blocked by ambiguity");
+        else Check(Find(false)?.Event is {BossModOnly:false},"existing selected generic route remains legal despite new scope ambiguity");
+        Plugin.BmrAvailable=true;Check(Find()?.Event is {BossModOnly:true},"independent existing BMR still eligible");
+        Plugin.BmrAvailable=false;other.IsCasting=false;Check(Find()?.Event?.Action==aid,"active cast restored after other cast ends");
+        Plugin.ObjectTable.Remove(other);Plugin.DataManager.Rows.Remove(otherAid);
         var slot=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];Check(Find()==null&&!Hint().DamageSoon,"duplicate party");Plugin.PartyList[3]=slot;
         boss.CastActionType=0;Check(Find()==null&&!Hint().DamageSoon,"non-action");boss.CastActionType=1;
-        if(raid){var ally=(Player)slot.GameObject!;var pos=ally.Position;ally.Position=new(0,0,100);Check(Find()==null&&!Hint().DamageSoon,"party outside native circle");ally.Position=pos;}
+        if(raid){var ally=(Player)slot.GameObject!;var pos=ally.Position;ally.Position=new(0,0,radius+5);Check(Find()==null&&!Hint().DamageSoon,"party outside native circle");ally.Position=pos;}
         else{boss.Position=new(0,0,range+4.1f);Check(Find()==null&&!Hint().DamageSoon,"actual target outside range");boss.Position=new(0,0,4);}
+        if(aid==25741){boss.CurrentCastTime=0;Check(Find()==null&&!Hint().DamageSoon,"six-second cast outside five-second lead");boss.CurrentCastTime=3;}
         Plugin.TimelineExecutor.Active=true;Check(Find()==null,"timeline owns");Plugin.TimelineExecutor.Active=false;
         Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Clear();Plugin.SavedJobOptionConfiguration.Group.Clear();Check(Find()==null,"no opt in");
         Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(job);Plugin.SavedJobOptionConfiguration.Group.Add(job);
@@ -450,6 +478,6 @@ unsafe
         System.Runtime.InteropServices.NativeMemory.Free(manager);
         Plugin.DutyState.ContentFinderCondition=new(1);Plugin.ClientState.TerritoryType=733;Plugin.BmrAvailable=true;
     }
-    Console.WriteLine("PASS seven exact ordinary rows through actual four-tank selector and healer hint, new generic Range100 and preserved selected paths.");
+    Console.WriteLine("PASS fifteen exact ordinary rows through actual four-tank selector and healer hint, new generic Range100 and preserved selected paths.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

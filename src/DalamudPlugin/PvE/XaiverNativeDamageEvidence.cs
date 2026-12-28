@@ -29,6 +29,28 @@ internal static class XaiverNativeDamageEvidence
         return count==1;
     }
 
+    // A previously cleared boss may remain in the object table. Only an
+    // active observed registered OID/AID pair can be a competing cast.
+    // Even a competing pair with unproven metadata/recipient is ambiguous.
+    // The existing single-boss consumers keep their old predicate.
+    internal static bool UniqueRegisteredCast(XaiverNativeDamageEventSpec spec,IBattleNpc enemy)
+    {
+        if(!XaiverNativeDamageEventSpec.HasMultipleBosses(spec.Territory))return true;
+        int count=0;
+        foreach(var obj in Plugin.ObjectTable)
+        {
+            if(obj is not IBattleNpc n || n.IsDead || n.CurrentHp==0 || !n.IsCasting ||
+                (n.StatusFlags&StatusFlags.InCombat)==0 ||
+                XaiverNativeDamageEventSpec.Find(spec.Territory,n.CastActionId) is not { } known ||
+                known.BossOid!=n.BaseId)continue;
+            // Do not infer which of two registered active casts is reliable.
+            // The selected member still crosses exact row/timing/identity.
+            if(++count!=1 || n.GameObjectId!=enemy.GameObjectId ||
+                n.BaseId!=spec.BossOid || n.CastActionId!=spec.Aid)return false;
+        }
+        return count==1;
+    }
+
     // New ordinary tuples alone use this additional exact party/snapshot gate.
     // No generic classification, no change to the existing Stigma consumer rules.
     internal static bool ExactOrdinaryEvent(XaiverNativeDamageEventSpec spec,IPlayerCharacter actor,IBattleNpc enemy,GameAction row)
@@ -42,7 +64,7 @@ internal static class XaiverNativeDamageEvidence
             !XaiverPveTarget.IsAttackable(enemy) || (enemy.StatusFlags&StatusFlags.InCombat)==0 ||
             !enemy.IsCasting || enemy.IsCastInterruptible || enemy.CastActionType!=(byte)ActionType.Action ||
             !XaiverTankDefensePolicy.CastImminent(enemy.CurrentCastTime,enemy.TotalCastTime,5) ||
-            !UniqueLivingBoss(spec.BossOid) || !MatchShape(spec,spec.Territory,enemy,row) ||
+            !UniqueLivingBoss(spec.BossOid) || !UniqueRegisteredCast(spec,enemy) || !MatchShape(spec,spec.Territory,enemy,row) ||
             Plugin.PartyList.IsAlliance || Plugin.PartyList.Length!=spec.PartySize) return false;
         int observed=0,identities=0;
         foreach(var obj in Plugin.ObjectTable)

@@ -649,19 +649,23 @@ foreach(var (zone,cfc,oid,aid,raid,range,radius,damage,category) in new (uint,ui
     (970,789,0x33E8,25141,false,6,0,1,3),(970,789,0x33E8,25144,true,100,40,5,3),
     (974,787,0x3323,25182,false,3,0,3,3),(974,787,0x3323,25181,true,100,50,3,3),
     (978,786,0x346E,25700,false,100,0,5,2),(978,786,0x346E,25701,true,0,40,5,2),
-    (973,792,0x34C7,25950,true,0,40,5,3)})
+    (973,792,0x34C7,25950,true,0,40,5,3),
+    (970,789,0x33E9,25154,false,6,0,1,3),(970,789,0x33E9,25153,true,100,100,3,3),
+    (970,789,0x33EB,25171,false,6,0,3,3),(970,789,0x33EB,25170,true,100,40,5,3),
+    (974,787,0x3425,25743,false,6,0,1,3),(974,787,0x3425,25741,true,0,40,5,2),
+    (978,786,0x346B,25685,true,0,60,5,2),(973,792,0x34C4,25916,true,0,40,5,3)})
 foreach(var job in new uint[]{24,28,33,40})
 {
     var (p,b)=Start(job,observe:false);Plugin.TimelinePlayback=new();Plugin.BmrEta=null;
     p.Level=zone==970?86u:zone==974?88u:90u;Plugin.ClientState.TerritoryType=zone;Plugin.DutyState.ContentFinderCondition=new(cfc);
     Plugin.PartyList.RemoveRange(4,4);((Player)Plugin.PartyList[2]!.GameObject!).ClassJob=new(20);
     ((Player)Plugin.PartyList[3]!.GameObject!).ClassJob=new(25);
-    b.BaseId=oid;b.CastActionId=aid;b.CastTargetObjectId=raid?Boss:2;b.TotalCastTime=5;b.CurrentCastTime=2;b.HitboxRadius=2;
-    var row=new GameAction{RowId=aid,CastType=raid?2:1,Range=range,EffectRange=radius,Cast100ms=50,
+    b.BaseId=oid;b.CastActionId=aid;b.CastTargetObjectId=raid?Boss:2;b.TotalCastTime=aid==25741?6:5;b.CurrentCastTime=b.TotalCastTime-3;b.HitboxRadius=2;
+    var row=new GameAction{RowId=aid,CastType=raid?2:1,Range=range,EffectRange=radius,Cast100ms=aid==25741?60:50,
         CanTargetSelf=raid,CanTargetHostile=!raid,AttackType=new(damage),ActionCategory=new(category)};
     Plugin.DataManager.ActionSheet.Rows[aid]=row;
     var hint=XaiverNativeHealerDamageHint.Observe(p);
-    Check((raid?hint.Raidwide:hint.Tankbuster)==3,"new seven through four actual healer hint adapters");
+    Check((raid?hint.Raidwide:hint.Tankbuster)==3,"fifteen through four actual healer hint adapters");
     Check(XaiverNativeHealerDamageHint.DamageSoon(2,2,p)&&ActionManager.Sends.Count==0,"BMR overlap is read-only");
     Plugin.DutyState.ContentFinderCondition=new(1);Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"wrong CFC");Plugin.DutyState.ContentFinderCondition=new(cfc);
     var wrong=row;wrong.AttackType=new(damage==5?3u:5u);Plugin.DataManager.ActionSheet.Rows[aid]=wrong;
@@ -681,9 +685,10 @@ foreach(var job in new uint[]{24,28,33,40})
         Check(!XaiverNativeHealerDamageHint.Observe(p).DamageSoon,"buster actual recipient out of range");tank.Position=pos;
     }
     // Delayable Pity has no new registry path.
-    Check(XaiverNativeDamageEventSpec.Find(973,25949)==null,"Pity remains excluded");
+    Check(XaiverNativeDamageEventSpec.Find(973,25949)==null&&XaiverNativeDamageEventSpec.Find(973,25920)==null&&
+        XaiverNativeDamageEventSpec.Find(978,25686)==null,"all delayable rows remain excluded");
 }
-foreach(var (zone,cfc,oid,aid,radius,damage) in new (uint,uint,uint,uint,int,uint)[]{(970,789,0x33E8,25144,40,5),(974,787,0x3323,25181,50,3)})
+foreach(var (zone,cfc,oid,aid,radius,damage) in new (uint,uint,uint,uint,int,uint)[]{(970,789,0x33E8,25144,40,5),(974,787,0x3323,25181,50,3),(970,789,0x33E9,25153,100,3),(970,789,0x33EB,25170,40,5)})
 {
     (Player,Enemy,GameAction) Setup()
     {
@@ -708,7 +713,20 @@ foreach(var (zone,cfc,oid,aid,radius,damage) in new (uint,uint,uint,uint,int,uin
     Plugin.ClientState.TerritoryType=999;Check(!Send(p,500000),"range100 wrong scope");Plugin.ClientState.TerritoryType=zone;
     b.BaseId=1;Check(!Send(p,500000),"range100 wrong boss");b.BaseId=oid;
     var ally=(Player)Plugin.PartyList[3]!.GameObject!;var pos=ally.Position;ally.Position=new(radius+.01f,0,0);Check(!Send(p,500000),"range100 party coverage");ally.Position=pos;
-    Check(Send(p,500000),"range100 accepted through actual non-tank selector");
+    var otherOid=zone==974?0x3425u:oid==0x33E8?0x33E9u:0x33E8u;
+    var otherAid=zone==974?25741u:oid==0x33E8?25153u:25144u;
+    var other=new Enemy{GameObjectId=889,EntityId=889,BaseId=otherOid,CastActionId=otherAid,CastTargetObjectId=889,
+        IsCasting=true,StatusFlags=StatusFlags.Hostile|StatusFlags.InCombat,TotalCastTime=zone==974?6:5,
+        CurrentCastTime=zone==974?3:2};
+    Plugin.DataManager.ActionSheet.Rows[otherAid]=new GameAction{RowId=otherAid,Cast100ms=zone==974?60:50,
+        CastType=2,Range=zone==974?0:100,EffectRange=otherAid==25153?100:40,
+        AttackType=new(otherAid==25153?3u:5u),ActionCategory=new(zone==974?2u:3u),CanTargetSelf=true};
+    Plugin.ObjectTable.Add(other);
+    Check(!XaiverNativeDamageEvidence.RaidwideCandidate(p,b,row),"range100 exact route refuses concurrent registered cast");
+    // A Range0 alternative may still be accepted by its pre-existing generic route.
+    if(zone!=974)Check(!Send(p,500000),"two range100 exact routes both fail closed");
+    other.IsCasting=false;
+    Check(Send(p,500000),"range100 accepted through actual non-tank selector after other cast ends");
     Check(!Send(p,501100)&&ActionManager.Sends.Count==1,"range100 native receipt");
     (p,b,row)=Setup();Plugin.BmrEta=3;
     Check(Send(p,510000)&&!Send(p,511100)&&ActionManager.Sends.Count==1,"range100 same BMR native receipt");
@@ -716,4 +734,55 @@ foreach(var (zone,cfc,oid,aid,radius,damage) in new (uint,uint,uint,uint,int,uin
     ActionManager.StatusHookRow=7549;ActionManager.OnStatus=()=>b.BaseId=1;
     Check(!Send(p,520000)&&ActionManager.Sends.Count==0,"range100 final native identity recheck after status");
 }
-Console.WriteLine("PASS seven exact native four-healer safety rows; two Range100 native non-tank sends, negative and final recheck fixtures.");
+Console.WriteLine("PASS fifteen exact native four-healer safety rows; four Range100 native non-tank sends, negative and final recheck fixtures.");
+
+// Every eligible non-tank job gets the same native event metadata at its real
+// duty sync level. Existing range0 routing must remain legal; only the four
+// known Range100 rows use the new exact common gate.
+foreach(var (zone,cfc,oid,aid,range,radius,damage,category,total) in new (uint,uint,uint,uint,int,int,uint,uint,int)[]{
+    (970,789,0x33E8,25144,100,40,5,3,5),(970,789,0x33E9,25153,100,100,3,3,5),
+    (970,789,0x33EB,25170,100,40,5,3,5),(974,787,0x3323,25181,100,50,3,3,5),
+    (974,787,0x3425,25741,0,40,5,2,6),(978,786,0x346E,25701,0,40,5,2,5),
+    (978,786,0x346B,25685,0,60,5,2,5),(973,792,0x34C4,25916,0,40,5,3,5),
+    (973,792,0x34C7,25950,0,40,5,3,5)})
+foreach(var job in jobs)
+{
+    var (p,b)=Start(job,observe:false);
+    Plugin.TimelinePlayback=new();Plugin.BmrEta=null;p.Level=zone==970?86u:zone==974?88u:90u;
+    Plugin.ClientState.TerritoryType=zone;Plugin.DutyState.ContentFinderCondition=new(cfc);
+    Plugin.PartyList.RemoveRange(4,4);
+    ((Player)Plugin.PartyList[1]!.GameObject!).ClassJob=new(19);
+    ((Player)Plugin.PartyList[2]!.GameObject!).ClassJob=new(job is 24 or 28 or 33 or 40?20u:24u);
+    ((Player)Plugin.PartyList[3]!.GameObject!).ClassJob=new(25);
+    b.BaseId=oid;b.CastActionId=aid;b.CastTargetObjectId=Boss;b.TotalCastTime=total;b.CurrentCastTime=total-3;
+    Plugin.DataManager.ActionSheet.Rows[aid]=new GameAction{RowId=aid,Range=range,EffectRange=radius,Cast100ms=total*10,
+        CastType=2,AttackType=new(damage),ActionCategory=new(category),CanTargetSelf=true};
+    Check(Send(p,600000),$"ordinary native raidwide {aid}, job {job}, real level {p.Level}");
+    Check(!Send(p,601100)&&ActionManager.Sends.Count==1,"native receipt on each non-tank job");
+}
+Console.WriteLine("PASS nine native ordinary raidwide rows, all 17 non-tank jobs at duty sync: 153 native selector/acceptance and duplicate gates.");
+
+// Concurrent exact native casts are ambiguous without erasing a separately
+// provided old BMR forecast, which may use a normal non-hostile party action.
+{
+    var (p,b)=Start(23,observe:false);p.Level=86;Plugin.TimelinePlayback=new();Plugin.BmrEta=null;
+    Plugin.ClientState.TerritoryType=970;Plugin.DutyState.ContentFinderCondition=new(789);Plugin.PartyList.RemoveRange(4,4);
+    ((Player)Plugin.PartyList[1]!.GameObject!).ClassJob=new(19);
+    ((Player)Plugin.PartyList[2]!.GameObject!).ClassJob=new(24);
+    ((Player)Plugin.PartyList[3]!.GameObject!).ClassJob=new(25);
+    b.BaseId=0x33E9;b.CastActionId=25153;b.CastTargetObjectId=Boss;b.TotalCastTime=5;b.CurrentCastTime=2;
+    Plugin.DataManager.ActionSheet.Rows[25153]=new GameAction{RowId=25153,Range=100,EffectRange=100,CastType=2,
+        Cast100ms=50,AttackType=new(3),ActionCategory=new(3),CanTargetSelf=true};
+    var other=new Enemy{GameObjectId=889,EntityId=889,BaseId=0x33E8,CastActionId=25144,CastTargetObjectId=889,
+        IsCasting=true,StatusFlags=StatusFlags.Hostile|StatusFlags.InCombat,TotalCastTime=5,CurrentCastTime=2};
+    Plugin.DataManager.ActionSheet.Rows[25144]=new GameAction{RowId=25144,Range=100,EffectRange=40,CastType=2,
+        Cast100ms=50,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+    Plugin.ObjectTable.Add(other);
+    XaiverMitigationObservation.Observe(700000,false);
+    Check(!Send(p,700000),"both exact candidates refuse no BMR");
+    Plugin.BmrEta=3;
+    Check(Send(p,700000)&&!Send(p,701100)&&ActionManager.Sends.Count==1,"independent existing BMR party route remains legal");
+    var accepted=XaiverMitigationObservation.Journal.Snapshot().Single(x=>x.State==XaiverMitigationJournal.Decision.Accepted);
+    Check(accepted.Aid==0&&accepted.Source==0,"independent BMR receipt not mislabelled native");
+}
+Console.WriteLine("PASS concurrent exact native rejection preserves independent old BMR sender and receipt.");
