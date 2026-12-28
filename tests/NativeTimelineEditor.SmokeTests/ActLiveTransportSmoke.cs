@@ -79,6 +79,20 @@ internal static class ActLiveTransportSmoke
         var since = client.Current(removeAt.AddSeconds(25));
         if (since.Link != XaiverActLiveSession.LinkState.Stale || since.Hint is not null)
             throw new InvalidOperationException("Stale ACT state must hide prior hints.");
+        client.SetLocalIdentity(0x10001234,1321,DateTimeOffset.UtcNow);
+        await server.SendAsync("""{"type":"ChangeZone","zoneID":1321}"""u8.ToArray().AsMemory(),WebSocketMessageType.Text,true,token);
+        await server.SendAsync("""{"type":"ChangePrimaryPlayer","charID":268440116}"""u8.ToArray().AsMemory(),WebSocketMessageType.Text,true,token);
+        await Task.Delay(100,token);
+        var mapAt=DateTimeOffset.UtcNow;
+        var mapRaw=$"257|{mapAt:yyyy-MM-dd'T'HH:mm:ss.fffffffzzz}|800375A9|00020001|00|00|0000|hash";
+        await server.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new {type="LogLine",rawLine=mapRaw}).AsMemory(),
+            WebSocketMessageType.Text,true,token);
+        while(client.Current(DateTimeOffset.UtcNow).PhaseEvents?.Count!=1)await Task.Delay(10,token);
+        if(client.Current(DateTimeOffset.UtcNow).PhaseEvents![0].Type!=XaiverActPhaseEvidence.Kind.MapEffect)
+            throw new InvalidOperationException("Expected scoped ACT map effect.");
+        client.SetLocalIdentity(0,1321,DateTimeOffset.UtcNow);
+        if(client.Current(DateTimeOffset.UtcNow).PhaseEvents is not null)
+            throw new InvalidOperationException("Wipe/identity invalidation must clear optional evidence.");
         await server.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", token);
         while (client.Current(DateTimeOffset.UtcNow).Link != XaiverActLiveSession.LinkState.Disconnected)
             await Task.Delay(10, token);

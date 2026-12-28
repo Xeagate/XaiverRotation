@@ -144,7 +144,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         if(territory is not (1321 or 1323))return;
         var capture=XaiverPhaseEvidenceObservation.Model;
-        ImGui.TextWrapped("單場匿名唯讀觀察：M9／M10 原王、指定角色的讀條樣本、同實例可選取邊沿及指定狀態存在；只作本場核對，沒有實際命中或相位已完成的證明，不執行技能。");
+        ImGui.TextWrapped("單場匿名唯讀觀察：M9／M10 原王、指定角色的讀條樣本、同實例可選取邊沿及指定狀態存在；只作本場核對，不執行技能。ACT 有連線時亦收錄同場指定讀條、效果宣告、場地／標記／狀態，不等於實際命中或相位已完成的證明。");
         ImGui.BeginDisabled(!XaiverPhaseEvidenceObservation.CanPrepare(territory));
         if(ImGui.Button("預備新一場匿名觀察"))XaiverPhaseEvidenceObservation.Prepare(territory);
         ImGui.EndDisabled();
@@ -170,6 +170,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                 _=>"",
             };
             ImGui.TextWrapped($"{state}{reason}；本場取樣 {capture.Count}/{XaiverPhaseEvidenceCapture.Limit}（最長180秒，停止後留在記憶體；開始新場才清除）。");
+            ImGui.TextWrapped($"ACT 選配證據 {capture.ActCount}/{XaiverPhaseEvidenceCapture.ActLimit} 筆；原生+ACT 同王同讀條核對 {capture.ActCorroborated} 筆。未核對的事件只作候選，不改時間軸校準或既有施放條件。");
             if(capture.Active&&ImGui.Button("停止本場匿名觀察"))XaiverPhaseEvidenceObservation.Stop();
             ImGui.BeginDisabled(capture.Count==0);
             if(ImGui.Button("停止並複製本場匿名觀察 JSON"))

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace XaiverRotation.Engine;
 
@@ -20,7 +21,11 @@ public sealed class XaiverPhaseEvidenceCapture
     public readonly record struct Row(long Ms,Kind Event,int Token=0,uint Oid=0,uint Aid=0,uint Sid=0,uint Param=0,
         long ProgressMs=0,long DurationMs=0,bool? Positive=null,int TargetToken=0,bool? Targetable=null,bool? Native=null,bool? Interruptible=null,
         bool? ShapeMatch=null,bool? Tank=null,bool? Local=null);
-    public sealed record Report(int Schema,uint Territory,uint ContentFinder,CaptureState State,StopReason StoppedBy,IReadOnlyList<Row> Rows);
+    public enum ActKind { CastOnly, CastCorroborated, EffectAnnouncement, StatusGain, StatusLose, HeadMarker, MapEffect }
+    public readonly record struct ActRow(long Ms,ActKind Event,int Token=0,uint Oid=0,uint Id=0,uint Value=0,
+        long DurationMs=0,int TargetToken=0,bool? TargetAgrees=null,long? NativeStartMs=null);
+    public sealed record Report(int Schema,uint Territory,uint ContentFinder,CaptureState State,StopReason StoppedBy,IReadOnlyList<Row> Rows,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ActRow>? ActRows=null);
     public const int Limit=512;
     public const long MaxDurationMs=180_000,MaxGapMs=250;
     public static bool Supports(uint territory,uint finder)=> (territory,finder) is (1321,1069) or (1323,1071);
@@ -49,8 +54,16 @@ public sealed class XaiverPhaseEvidenceCapture
     public uint Territory {get;private set;}
     public uint ContentFinder {get;private set;}
     public int Count=>rows.Count;
+    public int ActCount=>actRows.Count;
+    public int ActCorroborated=>actRows.Count(r=>r.Event==ActKind.CastCorroborated);
+    public const int ActLimit=128;
     public bool Active=>State is CaptureState.AwaitPrepull or CaptureState.Ready or CaptureState.Recording;
     private readonly List<Row> rows=[];
+    private readonly List<ActRow> actRows=[];
+    private readonly List<(XaiverActPhaseEvidence.Event Event,long Ms,int Token,uint Oid,int TargetToken)> pendingAct=[];
+    private readonly List<XaiverActPhaseEvidence.Event> actSeen=[];
+    private XaiverActSelfStatus.Scope? actScope;
+    private DateTimeOffset? pullUtc;
     private readonly Dictionary<ulong,int> tokens=[];
     private readonly Dictionary<ulong,Actor> previousActors=[];
     private readonly Dictionary<ulong,Party> roster=[];
@@ -65,7 +78,7 @@ public sealed class XaiverPhaseEvidenceCapture
     {
         if(!Supports(territory,finder)||!Known(owner)||!safe||inCombat||now<0)return false;
         Territory=territory;ContentFinder=finder;local=owner;primary=0;prepared=now;pull=previous=-1;
-        rows.Clear();tokens.Clear();previousActors.Clear();roster.Clear();seenIdentity.Clear();previousStatus.Clear();
+        rows.Clear();actRows.Clear();ClearActPending();pullUtc=null;tokens.Clear();previousActors.Clear();roster.Clear();seenIdentity.Clear();previousStatus.Clear();
         firstPrimarySeen=firstPrimaryUncertain=priorOther=false;StoppedBy=StopReason.None;State=CaptureState.AwaitPrepull;return true;
     }
     public void Stop(StopReason reason=StopReason.Manual)
@@ -74,9 +87,81 @@ public sealed class XaiverPhaseEvidenceCapture
         StoppedBy=reason;State=CaptureState.Stopped;
         // Drop raw consistency keys when stopped; the anonymized rows remain in RAM.
         tokens.Clear();previousActors.Clear();roster.Clear();seenIdentity.Clear();previousStatus.Clear();
-        local=primary=0;
+        local=primary=0;ClearActPending();pullUtc=null;
     }
-    public string Export()=>JsonSerializer.Serialize(new Report(1,Territory,ContentFinder,State,StoppedBy,rows.ToArray()));
+    public string Export()=>JsonSerializer.Serialize(new Report(actRows.Count==0?1:2,Territory,ContentFinder,State,StoppedBy,
+        rows.ToArray(),actRows.Count==0?null:actRows.ToArray()));
+    public void InvalidateAct()=>ClearActPending();
+    private void ClearActPending(){pendingAct.Clear();actSeen.Clear();actScope=null;}
+    private void AddAct(ActRow row)
+    {
+        if(actRows.Count<ActLimit&&!actRows.Contains(row))actRows.Add(row);
+    }
+    private (int Token,uint Oid) ResolveActActor(uint entity)
+    {
+        var actors=previousActors.Values.Where(a=>a.Entity==entity&&a.Identity&&a.Alive).Take(2).ToArray();
+        if(actors.Length==1&&tokens.TryGetValue(actors[0].Object,out int token))return(token,actors[0].Oid);
+        var party=roster.Values.Where(p=>p.Entity==entity).Take(2).ToArray();
+        return party.Length==1&&tokens.TryGetValue(party[0].Object,out token)?(token,0u):(0,0u);
+    }
+    /// <summary>Only during the same explicitly prepared native pull. No clock/skill mutation.
+    /// Match unique named-source IDs to already observed native actors; retain anonymous tokens only in the report.</summary>
+    public void ObserveAct(long tick,DateTimeOffset utcNow,XaiverActLiveSession.Snapshot? snapshot)
+    {
+        if(State!=CaptureState.Recording||tick<pull||tick-pull>MaxDurationMs)return;
+        pullUtc??=utcNow.AddMilliseconds(pull-tick);
+        if(snapshot is not {Link:XaiverActLiveSession.LinkState.Receiving,StatusScope:{ } scope}||
+            scope.Territory!=Territory||!roster.TryGetValue(local,out var me)||me.Entity!=scope.EntityId)
+        {ClearActPending();return;}
+        if(!ReferenceEquals(actScope,scope)){ClearActPending();actScope=scope;}
+        actSeen.RemoveAll(e=>utcNow-e.At>XaiverActPhaseEvidence.Lifetime);
+        if(snapshot.PhaseEvents is { } events)
+        foreach(var e in events)
+        {
+            if(e.At<pullUtc.Value||e.At<scope.ValidSince||utcNow-e.At>XaiverActPhaseEvidence.Lifetime||
+                e.At-utcNow>TimeSpan.FromMilliseconds(250)||actSeen.Any(x=>XaiverActPhaseEvidence.Same(x,e)))continue;
+            long ms=(long)Math.Round((e.At-pullUtc.Value).TotalMilliseconds);
+            if(ms<0||ms>tick-pull+250||ms>MaxDurationMs)continue;
+            var actor=ResolveActActor(e.Source);var target=ResolveActActor(e.Target);
+            if(e.Type is XaiverActPhaseEvidence.Kind.Cast or XaiverActPhaseEvidence.Kind.EffectAnnouncement)
+            {
+                if(actor.Token==0||actor.Oid==0||!AidAllowed(Territory,e.Id))continue;
+                if(e.Type==XaiverActPhaseEvidence.Kind.Cast)
+                {
+                    if(pendingAct.Count>=ActLimit)continue;
+                    pendingAct.Add((e,ms,actor.Token,actor.Oid,target.Token));
+                    AddAct(new(ms,ActKind.CastOnly,actor.Token,actor.Oid,e.Id,DurationMs:e.DurationMs,TargetToken:target.Token));
+                }
+                else AddAct(new(ms,ActKind.EffectAnnouncement,actor.Token,actor.Oid,e.Id));
+            }
+            else if(e.Type is XaiverActPhaseEvidence.Kind.StatusGain or XaiverActPhaseEvidence.Kind.StatusLose)
+            {
+                if(target.Token==0||!StatusAllowed(Territory,target.Oid,e.Id))continue;
+                AddAct(new(ms,e.Type==XaiverActPhaseEvidence.Kind.StatusGain?ActKind.StatusGain:ActKind.StatusLose,
+                    target.Token,target.Oid,e.Id));
+            }
+            else if(e.Type==XaiverActPhaseEvidence.Kind.HeadMarker&&Territory==1321&&target.Token!=0&&target.Oid==0)
+                AddAct(new(ms,ActKind.HeadMarker,target.Token,Id:e.Id));
+            else if(e.Type==XaiverActPhaseEvidence.Kind.MapEffect&&Territory==1321)
+                AddAct(new(ms,ActKind.MapEffect,Id:e.Id,Value:e.Value));
+            else continue;
+            if(actSeen.Count>=ActLimit)actSeen.RemoveAt(0);
+            actSeen.Add(e);
+        }
+        foreach(var c in pendingAct.ToArray())
+        {
+            if(utcNow-c.Event.At>XaiverActPhaseEvidence.Lifetime){pendingAct.Remove(c);continue;}
+            var candidates=rows.Where(r=>r.Event==Kind.ReadbarObserved&&r.Token==c.Token&&r.Oid==c.Oid&&
+                r.Aid==c.Event.Id&&r.Native==true&&r.Positive==true&&Math.Abs(r.Ms-r.ProgressMs-c.Ms)<=1000&&
+                Math.Abs(r.DurationMs-c.Event.DurationMs)<=250).Take(2).ToArray();
+            if(candidates.Length!=1)continue;
+            var n=candidates[0];bool? agrees=n.TargetToken>0&&c.TargetToken>0?n.TargetToken==c.TargetToken:null;
+            if(agrees==false)continue;
+            AddAct(new(c.Ms,ActKind.CastCorroborated,c.Token,c.Oid,c.Event.Id,DurationMs:c.Event.DurationMs,
+                TargetToken:c.TargetToken,TargetAgrees:agrees,NativeStartMs:n.Ms-n.ProgressMs));
+            pendingAct.Remove(c);
+        }
+    }
     private int Token(ulong id)
     {
         if(!tokens.TryGetValue(id,out int token))

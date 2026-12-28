@@ -20,7 +20,8 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
 
     public enum LinkState { Connecting, WaitingForLiveLog, Receiving, Stale, Disconnected }
     public sealed record Snapshot(LinkState Link, bool HasZone, DateTimeOffset? LastLogAt, XaiverActO4sHints.Hint? Hint, DateTimeOffset? ConnectedAt = null,
-        XaiverActSelfStatus.Scope? StatusScope = null, XaiverActSelfStatus.Observation? SelfStatus = null);
+        XaiverActSelfStatus.Scope? StatusScope = null, XaiverActSelfStatus.Observation? SelfStatus = null,
+        IReadOnlyList<XaiverActPhaseEvidence.Event>? PhaseEvents = null);
 
     public XaiverActLiveSession()
     {
@@ -31,7 +32,7 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
     public void SetLocalIdentity(uint entityId, uint territory, DateTimeOffset now)
     {
         var before = Volatile.Read(ref localScope);
-        if (!XaiverActSelfStatus.IsPlayerId(entityId) || !XaiverActSelfStatus.IsSupportedTerritory(territory))
+        if (!XaiverActSelfStatus.IsPlayerId(entityId) || !(XaiverActSelfStatus.IsSupportedTerritory(territory) || XaiverActPhaseEvidence.Supported(territory)))
         {
             if (before is not null) Volatile.Write(ref localScope, null);
         }
@@ -43,12 +44,14 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
     {
         var latest = Volatile.Read(ref state);
         if (!ReferenceEquals(latest.StatusScope, Volatile.Read(ref localScope)))
-            latest = latest with { StatusScope = null, SelfStatus = null };
+            latest = latest with { StatusScope = null, SelfStatus = null, PhaseEvents = null };
         if (latest.Link is LinkState.Receiving or LinkState.WaitingForLiveLog &&
             (latest.LastLogAt ?? latest.ConnectedAt) is { } activity && now - activity > StaleInterval)
-            return latest with { Link = LinkState.Stale, Hint = null, StatusScope = null, SelfStatus = null };
+            return latest with { Link = LinkState.Stale, Hint = null, StatusScope = null, SelfStatus = null, PhaseEvents = null };
         if (latest.Hint is { } hint && now - hint.At > HintDuration)
-            return latest with { Hint = null };
+            latest = latest with { Hint = null };
+        if (latest.PhaseEvents is { } events && events.Any(e => now-e.At>XaiverActPhaseEvidence.Lifetime))
+            latest = latest with { PhaseEvents=events.Where(e=>now-e.At<=XaiverActPhaseEvidence.Lifetime).ToArray() };
         return latest;
     }
 
@@ -134,7 +137,7 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
                             observer.ObserveZone(z, receivedAt);
                             actPlayer = 0; // Require primary player for the new ACT duty.
                             actContextSince = receivedAt;
-                            Snapshot = Snapshot with { HasZone = true, Hint = null, SelfStatus = null, StatusScope = null };
+                            Snapshot = Snapshot with { HasZone = true, Hint = null, SelfStatus = null, StatusScope = null, PhaseEvents = null };
                         }
                         return true;
                     case "ChangePrimaryPlayer":
@@ -145,7 +148,7 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
                         {
                             actPlayer = nextActor;
                             actContextSince = receivedAt;
-                            Snapshot = Snapshot with { SelfStatus = null, StatusScope = null };
+                            Snapshot = Snapshot with { SelfStatus = null, StatusScope = null, PhaseEvents = null };
                         }
                         return true;
                     case "LogLine":
@@ -160,8 +163,19 @@ public sealed class XaiverActLiveSession : IXaiverActConnection
                             ? Snapshot.SelfStatus : null;
                         // An observation from the old scope may not cross a zone, relog, character or stale-stream boundary.
                         var status = currentScope is null ? null : XaiverActSelfStatus.Read(line, currentScope, receivedAt, actContextSince);
+                        // Keep only bounded, recent, numeric evidence from the same current identity and zone.
+                        var matchingScope=currentScope is not null&&ReferenceEquals(currentScope,Snapshot.StatusScope)&&continuity;
+                        var phase = matchingScope&&Snapshot.PhaseEvents is { } old
+                            ? old.Where(e=>receivedAt-e.At<=XaiverActPhaseEvidence.Lifetime).ToList() : [];
+                        if(currentScope is not null&&XaiverActPhaseEvidence.Read(line,currentScope,receivedAt,actContextSince) is { } candidate&&
+                            !phase.Any(e=>XaiverActPhaseEvidence.Same(e,candidate)))
+                        {
+                            if(phase.Count>=XaiverActPhaseEvidence.Limit)phase.RemoveAt(0);
+                            phase.Add(candidate);
+                        }
                         Snapshot = Snapshot with
                         {
+                            PhaseEvents=phase.Count==0?null:phase.AsReadOnly(),
                             Link = LinkState.Receiving, LastLogAt = receivedAt, Hint = hint ?? Snapshot.Hint,
                             StatusScope = currentScope,
                             SelfStatus = status is not null && (previous is null || status.At > previous.At) ? status : previous,

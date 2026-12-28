@@ -17,6 +17,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     }
 
     internal void TickActLive(long now, uint entity, uint territory) => actLive.Tick(now, DateTimeOffset.UtcNow, entity, territory);
+    internal XaiverActLiveSession.Snapshot? ActSnapshot() => actLive.Current(DateTimeOffset.UtcNow);
     internal void StopActLive() => actLive.Dispose();
     internal void OnActLiveWindowClosed() => actLive.OnWindowClosed();
 
@@ -69,8 +70,9 @@ internal sealed partial class XaiverTimelineEditorPanel
                 _ => "ACT 未連線或已斷線；請確認已啟動本機 OverlayPlugin，再按連線。",
             });
         }
-        ImGui.TextUnformatted("目前只支援 O4S 艾克斯迪司的火、冰、雷三項提示。");
+        ImGui.TextUnformatted("O4S 艾克斯迪司火、冰、雷提示；M9S／M10S 可在原時間軸的匿名觀察加入 ACT 交叉證據。");
         if (snapshot?.Hint is { } hint) ActionTimelineWindow.DrawCueText(hint.Label);
+        ImGui.TextWrapped("高難雙來源：ACT 非必要，與遊戲角色及副本一致後，才接收指定事件；僅核對，未查證的事件不會移動時鐘或施放技能。");
         ImGui.TextUnformatted("ACT 本人狀態｜O4S／絕妖星：加速度炸彈");
         ActionTimelineWindow.DrawCueText(snapshot?.SelfStatus switch
         {

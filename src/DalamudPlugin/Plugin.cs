@@ -952,8 +952,6 @@ public sealed class Plugin : IDalamudPlugin
         var pvp = ClientState.IsPvP;
         try { XaiverHighEndCalibrationObservation.Observe(now, wiped || dutyDone); }
         catch (System.Exception) { XaiverHighEndCalibrationObservation.Reset(); }
-        try { XaiverPhaseEvidenceObservation.Observe(now, wiped || dutyDone); }
-        catch (System.Exception) { XaiverPhaseEvidenceObservation.Stop(XaiverPhaseEvidenceCapture.StopReason.Exception); }
         try { encounterObservation.Observe(now, wiped || dutyDone); }
         catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);
@@ -967,6 +965,8 @@ public sealed class Plugin : IDalamudPlugin
         var actLocalEntity = !wiped && !dutyDone && ClientState.IsLoggedIn && !Transitioning &&
             !Condition[ConditionFlag.Unconscious] && actor is { CurrentHp: > 0 } ? actor.EntityId : 0u;
         actionTimeline.TickActLive(now, actLocalEntity, ClientState.TerritoryType);
+        try { XaiverPhaseEvidenceObservation.Observe(now, wiped || dutyDone, actionTimeline.ActSnapshot()); }
+        catch (System.Exception) { XaiverPhaseEvidenceObservation.Stop(XaiverPhaseEvidenceCapture.StopReason.Exception); }
         // Observe a real combat entry even if the user switched the rotation off just after sending.
         autoRotation.ObserveSelectedPullContext(actor?.GameObjectId ?? 0, ClientState.TerritoryType,
             Condition[ConditionFlag.InCombat]);

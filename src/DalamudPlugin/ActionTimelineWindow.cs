@@ -65,6 +65,7 @@ internal sealed class ActionTimelineWindow : Window
     }
 
     internal void TickActLive(long now, uint entity, uint territory) => editor.TickActLive(now, entity, territory);
+    internal XaiverActLiveSession.Snapshot? ActSnapshot() => editor.ActSnapshot();
     internal void StopActLive() => editor.StopActLive();
 
     public override void OnOpen() => fitOnOpen = true;

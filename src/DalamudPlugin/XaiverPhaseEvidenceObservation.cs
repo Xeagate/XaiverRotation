@@ -35,7 +35,7 @@ internal static class XaiverPhaseEvidenceObservation
     private static Capture.Status[] Statuses(IBattleChara a,uint territory,uint oid)
         =>a.StatusList.Where(s=>Capture.StatusAllowed(territory,oid,s.StatusId))
         .Select(s=>new Capture.Status(s.StatusId,s.Param)).ToArray();
-    internal static void Observe(long now,bool dutyReset)
+    internal static void Observe(long now,bool dutyReset,XaiverActLiveSession.Snapshot? act=null)
     {
         if(!Model.Active)return;
         if(dutyReset){Stop(Capture.StopReason.Wipe);return;}
@@ -89,5 +89,7 @@ internal static class XaiverPhaseEvidenceObservation
         }
         Model.Observe(new(now,territory,finder,Plugin.ObjectTable.LocalPlayer!.GameObjectId,true,
             Plugin.Condition[ConditionFlag.InCombat],false,roster,actors,other));
+        try { Model.ObserveAct(now,DateTimeOffset.UtcNow,act); }
+        catch (Exception) { Model.InvalidateAct(); }
     }
 }

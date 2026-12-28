@@ -449,6 +449,7 @@ if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("GITHUB_ACTI
     await ActLiveTransportSmoke.Run();
 
 ActSelfStatusSmoke.Run();
+ActPhaseEvidenceSmoke.Run();
 
 ActConnectionPolicySmoke.Run();
 
