@@ -347,7 +347,7 @@ public sealed class XaiverTimelinePlan
                     0, r.Action, null, XaiverTimelineSkillMode.Hint, job)).ToArray();
                 return new XaiverTimelinePlan(title, "真實讀條｜原生減傷候選", job, territory, null, [],
                     ["以實際王技能、輪次、受擊對象確認。固定時間只作參考；未勾選技能時只提示。",
-                     "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
+                     "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 指定第二或第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
                      "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
                     { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount, UcobDrkChartAnchors = chartAnchors };

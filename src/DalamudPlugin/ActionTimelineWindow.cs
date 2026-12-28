@@ -337,7 +337,7 @@ internal sealed class ActionTimelineWindow : Window
                 ImGui.TextWrapped("本軸以實際王讀條、階段及受擊對象同步，不以開戰後固定秒數強制放招。需 LV70、絕巴哈暗黑騎士；勾選允許技能才會送出。");
 
             if (plan.UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenSolo))
-                ImGui.TextWrapped("本草稿保留 P5 第三次死亡輪迴無敵；P4 請用一般減傷。需實際王讀條指向你、第三輪完整觀察及八人單吃站位確認。不能由插件替你挑釁或移動。");
+                ImGui.TextWrapped($"本草稿保留 P5 第 {plan.UcobDrkStAssignments.Single(XaiverUcobDrkMitigation.IsGoldenSolo).Ordinal} 次死亡輪迴無敵；P4 請用一般減傷。需實際王讀條指向你、指定輪次完整觀察及八人單吃站位確認。不能由插件替你挑釁或移動。");
             else if (plan.UcobDrkStAssignments.Any(a => a.Action == XaiverUcobDrkMitigation.LivingDead))
                 ImGui.TextWrapped("本草稿安排 P4 無敵；行屍走肉冷卻 300 秒，P5 預排無敵須改由團隊分工。");
             if (plan.UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenShared))

@@ -25,7 +25,7 @@ public static class XaiverUcobDrkMitigation
     public static bool Scope(uint job, uint territory, uint level) => job == Job && territory == Territory && level == Level;
     public static bool IsSelfBuster(int phase, uint cast) => (phase, cast) is (1 or 4, 9897) or (2 or 4, 9910) or (3, 9941) or (5, 9962);
     public static bool IsGoldenSolo(XaiverRaidMitigationAssignment a) =>
-        a is { Phase: 5, Cast: 9962, Ordinal: 3, Action: LivingDead, Recipient: XaiverRaidMitigationRecipient.Self };
+        a is { Phase: 5, Cast: 9962, Ordinal: 2 or 3, Action: LivingDead, Recipient: XaiverRaidMitigationRecipient.Self };
     public static bool IsGoldenShared(XaiverRaidMitigationAssignment a) =>
         a is { Phase: 5, Cast: 9962, Ordinal: 1 or 4,
             Recipient: XaiverRaidMitigationRecipient.SharedTank or XaiverRaidMitigationRecipient.CoTank };

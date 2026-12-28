@@ -26,9 +26,10 @@ internal static class XaiverObservedEventDraftTests
             !XaiverObservedEventDraft.Actions(options.Single(m => m.Phase==4 && m.Cast==9910 && m.Recipient==XaiverRaidMitigationRecipient.Self),1).Contains(3638u),
             "Native gate drives choices; planned invuln not generalized.");
         var golden = options.Single(m=>m.Phase==5 && m.Cast==9962 && m.Recipient==XaiverRaidMitigationRecipient.Self);
-        Check(XaiverObservedEventDraft.Ordinals(golden).SequenceEqual([3]) &&
+        Check(XaiverObservedEventDraft.Ordinals(golden).SequenceEqual([2,3]) &&
+            XaiverObservedEventDraft.Actions(golden,2).SequenceEqual([3638u]) &&
             XaiverObservedEventDraft.Actions(golden,3).SequenceEqual([3638u]) &&
-            XaiverObservedEventDraft.Actions(golden,1).Length==0, "P5 solo editor exposes only third invuln.");
+            XaiverObservedEventDraft.Actions(golden,1).Length==0, "P5 solo editor exposes explicit second or third invuln.");
         var changed = XaiverObservedEventDraft.Replace(draft,0,new(row.Assignment with { Ordinal=2,Action=7531 },111.25));
         Check(draft.ToJson()==initial && XaiverObservedEventDraft.Read(changed).Single().ReferenceSeconds==111.25 &&
             changed.Validate().UcobDrkStAssignments.Single().Action==7531u,

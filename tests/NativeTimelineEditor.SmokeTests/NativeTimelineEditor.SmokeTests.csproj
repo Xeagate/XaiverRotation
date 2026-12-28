@@ -9,6 +9,7 @@
   <ItemGroup>
     <None Include="../../examples/ucob-drk/observed-st-mitigation-p5-v3.json" Link="drk-v3-legacy.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/ucob-drk/observed-st-mitigation-p5-v3-full-layout.json" Link="drk-v3-layout.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/ucob-drk/observed-st-mitigation-p5-v3-full-layout-second-solo.json" Link="drk-v3-second-solo-layout.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/DalamudPlugin/Configuration.cs" Link="Configuration.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
     <Compile Include="../../src/DalamudPlugin/XaiverFfLogsCredentialStore.cs" Link="XaiverFfLogsCredentialStore.cs" />

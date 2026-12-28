@@ -142,7 +142,10 @@ internal sealed partial class XaiverTimelineEditorPanel
                             skills[observedAction], m.Recipient);
                     Attempt(() =>
                     {
-                        draft = XaiverObservedEventDraft.Replace(draft, observedSelection, new(a, reference));
+                        var prior=rows[observedSelection].Assignment;
+                        var actualReference=XaiverUcobDrkMitigation.IsGoldenSolo(prior)&&XaiverUcobDrkMitigation.IsGoldenSolo(a)&&
+                            prior.Ordinal!=a.Ordinal ? null : reference;
+                        draft = XaiverObservedEventDraft.Replace(draft, observedSelection, new(a, actualReference));
                         Changed(); Check(); observedFormDraft = null;
                         status = "已更新草稿。請另存新檔或驗證並套用；不會自動啟用。";
                     });
@@ -183,6 +186,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         finally { ImGui.EndDisabled(); }
         ImGui.TextWrapped("行屍走肉冷卻 300 秒。P4 使用後，P5 常見的約 15～16 分鐘無敵不會轉好；若團隊安排 P5，請改 P4 為一般減傷。");
-        ImGui.TextWrapped("未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。盟友黑夜需原生讀條實際指向另一坦；共享死亡輪迴只限第一／四次且須八人雙坦站位確認。首爪前無敵沒有可靠讀條，仍手動。P5 第三次單吃原生無敵需八人站位確認。");
+        ImGui.TextWrapped("未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。盟友黑夜需原生讀條實際指向另一坦；共享死亡輪迴只限第一／四次且須八人雙坦站位確認。首爪前無敵沒有可靠讀條，仍手動。P5 指定第二或第三次單吃原生無敵需八人站位確認。");
     }
 }

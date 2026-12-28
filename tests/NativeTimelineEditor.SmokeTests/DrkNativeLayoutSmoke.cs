@@ -14,6 +14,15 @@ internal static class DrkNativeLayoutSmoke
         var (opened, origin) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-layout.json"));
         var (legacy, _) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-legacy.json"));
         var plan = opened.Validate();
+        var (secondLayout,_) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-second-solo-layout.json"));
+        var secondPlan=secondLayout.Validate();
+        Check(XaiverTimelinePlayback.SupportsDrkContinuous(secondPlan) &&
+            secondPlan.UcobDrkStAssignments.Single(x=>x.Action==3638).Ordinal==2 &&
+            plan.UcobDrkStAssignments.Single(x=>x.Action==3638).Ordinal==3 &&
+            secondPlan.UcobDrkStAssignments.Where(x=>x.Action!=3638).SequenceEqual(plan.UcobDrkStAssignments.Where(x=>x.Action!=3638)) &&
+            JsonNode.DeepEquals(secondLayout.Root["Anchors"],opened.Root["Anchors"]) &&
+            JsonNode.DeepEquals(secondLayout.Root["Entries"],opened.Root["Entries"]),
+            "Actual native editor ReadDraftFile can load second-solo full variant independently, original unchanged.");
         var oldPlan = legacy.Validate();
         Check(XaiverObservedEventDraft.HasReferenceLayout(opened) && !XaiverObservedEventDraft.HasReferenceLayout(legacy),
             "Original native editor uses the normal PTL layout for combined document only.");
