@@ -133,6 +133,8 @@ public sealed class XaiverTimelinePlan
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
     public bool IsUcobDrkStMitigation => UcobDrkStAssignments.Count != 0;
     public IReadOnlyList<XaiverRaidMitigationAssignment> UcobDrkStAssignments { get; private set; } = [];
+    // PTL reference layout is presentation/authoring only. It must never supply playback segments.
+    public int UcobDrkReferenceCueCount { get; private set; }
     public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
     public int UcobPldStMitigationVersion { get; private set; }
     public IReadOnlyList<XaiverUcobDefenseAssignment> UcobPldStDefenses { get; private set; } = [];
@@ -303,6 +305,30 @@ public sealed class XaiverTimelinePlan
                 }
                 if (rows.Count(a => a.Action == XaiverUcobDrkMitigation.LivingDead) > 1)
                     throw new FormatException("P4 與 P5 的預排行屍走肉互斥；請在同一份時間軸只選其中一次。");
+                int referenceCount = 0;
+                var layoutAnchors = Field(top, "Anchors");
+                var layoutEntries = Field(top, "Entries");
+                if (layoutAnchors.ValueKind != JsonValueKind.Undefined || layoutEntries.ValueKind != JsonValueKind.Undefined)
+                {
+                    if (layoutAnchors.ValueKind != JsonValueKind.Array || layoutEntries.ValueKind != JsonValueKind.Array ||
+                        Field(top, "Root").ValueKind != JsonValueKind.Undefined ||
+                        Field(top, "schemaVersion").ValueKind != JsonValueKind.Undefined ||
+                        HasPotentiallyExecutableAction(layoutAnchors) || HasPotentiallyExecutableAction(layoutEntries))
+                        throw new FormatException("黑騎完整參考圖表必須是純提示錨點／行為組；不可混入可執行節點。");
+                    // Reuse the original draft validator, including all interval/offset checks.
+                    // The nested document has NO observed-event marker; only its cue count is retained.
+                    var layout = new JsonObject
+                    {
+                        ["Version"] = 1, ["Meta"] = JsonNode.Parse(meta.GetRawText()),
+                        ["Anchors"] = JsonNode.Parse(layoutAnchors.GetRawText()),
+                        ["Entries"] = JsonNode.Parse(layoutEntries.GetRawText()),
+                    };
+                    var referencePlan = XaiverTimelineDraft.Open(layout.ToJsonString()).Validate();
+                    if (referencePlan.HasLiveSkillNodes || referencePlan.ExecutesOpener || referencePlan.HasJobOptionNodes ||
+                        referencePlan.Preview.Any(c => c.HudVisible.HasValue || c.SongDurations.HasValue))
+                        throw new FormatException("黑騎參考圖表不可包含技能送出或戰技選項。");
+                    referenceCount = referencePlan.CueCount;
+                }
                 var preview = rows.Select((r, i) => new XaiverTimelineCue($"drk-plan:{i}", XaiverUcobDrkMitigation.Describe(r),
                     0, r.Action, null, XaiverTimelineSkillMode.Hint, job)).ToArray();
                 return new XaiverTimelinePlan(title, "真實讀條｜原生減傷候選", job, territory, null, [],
@@ -310,7 +336,7 @@ public sealed class XaiverTimelinePlan
                      "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
                      "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
-                    { UcobDrkStAssignments = rows.AsReadOnly() };
+                    { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount };
             }
             var mitigationMarker = Field(top, "xaiverUcobPldStMitigation");
             var mitigation = mitigationMarker.ValueKind != JsonValueKind.Undefined;

@@ -135,6 +135,8 @@ internal sealed class XaiverTimelineExecutor
     internal void Reset()
     {
         sequence.Stop();
+        rejectedTbnDemand = null;
+        rejectedTbnAt = -1;
         pinnedEnemy = 0;
         lastAttemptedIndex = -1;
         onSkipped = null;
@@ -265,6 +267,8 @@ internal sealed class XaiverTimelineExecutor
     }
 
     private long nextLiveSkillAttempt;
+    private XaiverRaidMitigationTicket? rejectedTbnDemand;
+    private long rejectedTbnAt = -1;
 
     internal unsafe bool TryLiveSkill(XaiverTimelinePlayback playback, long now)
     {
@@ -434,14 +438,52 @@ internal sealed class XaiverTimelineExecutor
             if (drk.Assignment.Recipient == XaiverRaidMitigationRecipient.CoTank)
                 allyTicket = drk; // only the typed native cast ticket can name a friendly target
         }
-        if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket)) return false;
+        if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket))
+        {
+            // An actual native refusal is distinct from waiting for a weave or
+            // an early cast. The original retry path stays, but does not keep
+            // the resource strategy locked on the failed demand.
+            if (cue.DrkMitigationTicket is { Assignment.Action: XaiverUcobDrkMitigation.Tbn } failedTbn &&
+                attemptDetail.State == XaiverTimelineJournalState.Rejected)
+            {
+                rejectedTbnDemand = failedTbn;
+                rejectedTbnAt = Environment.TickCount64;
+            }
+            return false;
+        }
         playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
         return true;
     }
 
+    internal unsafe bool HasVerifiedDrkTbnDemand(XaiverTimelinePlayback playback, IPlayerCharacter player,
+        ActionManager* manager, long now)
+    {
+        const uint tbn = XaiverUcobDrkMitigation.Tbn;
+        if (Active || RetryPending || Plugin.IsTraining || Plugin.IsTeachingProbe ||
+            Plugin.ClientState.IsPvP || !Plugin.ClientState.IsLoggedIn ||
+            Plugin.Transitioning || Plugin.ViewingCutscene || !Plugin.Condition[ConditionFlag.InCombat] ||
+            Plugin.Condition[ConditionFlag.Unconscious] || player.CurrentHp == 0 || player.IsDead || player.IsCasting ||
+            Plugin.ObjectTable.LocalPlayer?.GameObjectId != player.GameObjectId || player.CurrentMp < 3000 ||
+            manager == null || manager->ActionQueued || !AllowsActionForm(tbn,player.ClassJob.RowId) ||
+            !Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(tbn,out var action))
+            return false;
+        foreach (var cue in playback.PendingVerifiedDrkTbn(player.GameObjectId,now,nextLiveSkillAttempt))
+        {
+            if (cue.DrkMitigationTicket is not { } ticket) continue;
+            if (rejectedTbnDemand == ticket && rejectedTbnAt >= 0 && now - rejectedTbnAt is >= 0 and <= 5000)
+                continue;
+            var step = new XaiverOpenerAction(cue.At,ticket.EndsAt-600,tbn,cue.Label,XaiverOpenerActionKind.Ability,true);
+            if (ValidateAction(step,cue.Job) != XaiverOpenerIssue.None) continue;
+            var decision = CheckDrkMitigationNative(playback,cue,ticket,player,manager,action,reserveProbe:true);
+            if (decision is XaiverRaidMitigationDecision.Ready or XaiverRaidMitigationDecision.Waiting)
+                return true;
+        }
+        return false;
+    }
+
     private static unsafe XaiverRaidMitigationDecision CheckDrkMitigationNative(XaiverTimelinePlayback playback,
         XaiverTimelineCue cue, XaiverRaidMitigationTicket ticket, IPlayerCharacter player,
-        ActionManager* manager, GameAction action)
+        ActionManager* manager, GameAction action, bool reserveProbe = false)
     {
         if (!XaiverUcobDrkMitigation.Scope(player.ClassJob.RowId, Plugin.ClientState.TerritoryType, player.Level) ||
             Plugin.Transitioning || Plugin.ViewingCutscene || !action.IsPlayerAction || action.IsPvP ||
@@ -494,6 +536,19 @@ internal sealed class XaiverTimelineExecutor
             assignment.Recipient != XaiverRaidMitigationRecipient.Party && XaiverTankDefensePolicy.Protected(active);
         bool ready = actionTarget is not null && !manager->IsRecastTimerActive(ActionType.Action, cue.ActionId) &&
             manager->GetActionStatus(ActionType.Action, cue.ActionId, actionTarget.GameObjectId) == 0;
+        // Waiting is returned before action availability by the normal
+        // scheduler. The resource probe MUST prove every real requirement
+        // even for these first few hundred milliseconds before the legal lead.
+        if (reserveProbe)
+        {
+            if (!ready || covered || !XaiverDarkKnightPolicy.TbnDemandWindow(now,sample.EndsAt,now,
+                    confirmed:true,ready:ready,covered:covered,rejected:false))
+                return XaiverRaidMitigationDecision.Unavailable;
+            if (assignment.Recipient == XaiverRaidMitigationRecipient.CoTank && !coTankConfirmed)
+                return XaiverRaidMitigationDecision.CoTankUnconfirmed;
+            if (XaiverUcobDrkMitigation.IsGoldenShared(assignment) && !sharedConfirmed)
+                return XaiverRaidMitigationDecision.SharedUnconfirmed;
+        }
         if (ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.Party)
         {
             if (cue.ActionId == XaiverUcobDrkMitigation.Reprisal)
@@ -531,7 +586,7 @@ internal sealed class XaiverTimelineExecutor
             XaiverUcobDrkMitigation.SoloVerified(player.GameObjectId, Plugin.PartyList.IsAlliance,
                 PositionsAround(party, player));
         return playback.CheckDrkMitigationSubmission(cue, sample, player.GameObjectId, now, player.Level,
-            covered, ready, player.CurrentMp, soloConfirmed, sharedConfirmed, coTankConfirmed);
+            covered, ready, player.CurrentMp, soloConfirmed, sharedConfirmed, coTankConfirmed,reserveProbe);
     }
 
     private static List<IPlayerCharacter> ReadDrkParty()

@@ -45,9 +45,9 @@ class HealerRotationAvailabilityTests(unittest.TestCase):
         self.assertIn('card.Name == "The Balance" ? 3887u : 3889u', SOURCE)
 
     def test_self_area_damage_uses_each_verified_range(self):
-        self.assertIn('TouchEnemy(8, "Holy","Holy III")', SOURCE)
-        self.assertIn('TouchEnemy(5, "Art of War","Art of War II")', SOURCE)
-        self.assertIn('TouchEnemy(5, "Dyskrasia","Dyskrasia II")', SOURCE)
+        self.assertIn('SelfAreaDamage("Holy","Holy III")', SOURCE)
+        self.assertIn('SelfAreaDamage("Art of War","Art of War II")', SOURCE)
+        self.assertIn('SelfAreaDamage("Dyskrasia","Dyskrasia II")', SOURCE)
 
     def test_scholar_accepts_observed_seraphism_healing_morphs(self):
         self.assertIn('[37015] = "Manifestation", [37016] = "Accession"', SOURCE)
@@ -107,7 +107,7 @@ class HealerRotationAvailabilityTests(unittest.TestCase):
         held = section[start:end]
         self.assertIn('sagePreparation.OwnsPreparation ? ChooseSageDot(true) : default, phlegma, toxikon', held)
         self.assertNotIn('Enemy("Dosis"', held)
-        self.assertNotIn('TouchEnemy(', held)
+        self.assertNotIn('SelfAreaDamage(', held)
 
     def test_anchor_loss_keeps_native_healing_and_self_mp_only_in_combat(self):
         start = SOURCE.index('public unsafe void Update(IPlayerCharacter actor, IBattleNpc? enemy)')

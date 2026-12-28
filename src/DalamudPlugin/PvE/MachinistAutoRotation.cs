@@ -110,9 +110,10 @@ internal sealed class MachinistAutoRotation : IRotation
     private string queenNote = "";
     private int areaTargets = 1;
     private long nextAreaSample;
-    private bool UseAreaTools => AreaMode && XaiverMachinistAreaPolicy.PreferAreaFiller(areaTargets) &&
-        XaiverOffensiveAoeGuard.CandidateAllowed(2870);
-    private bool UseAreaOverheat(int level) => AreaMode && level >= 52 &&
+    private byte observedSyncLevel;
+    private bool UseAreaTools => AreaMode && openerStep == XaiverMachinistOpener.Done && !KeepTargetForWildfire &&
+        XaiverMachinistAreaPolicy.PreferAreaFiller(areaTargets) && XaiverOffensiveAoeGuard.AreaRoute(31, observedSyncLevel);
+    private bool UseAreaOverheat(int level) => AreaMode && !KeepTargetForWildfire && level >= 52 &&
         XaiverMachinistAreaPolicy.PreferAutoCrossbow(areaTargets) && XaiverOffensiveAoeGuard.CandidateAllowed(16497);
 
     public bool AreaMode { get; private set; }
@@ -196,7 +197,7 @@ internal sealed class MachinistAutoRotation : IRotation
             nextAreaSample = 0;
             BurstStatus = "";
             AreaMode = areaMode;
-            Status = areaMode ? "已對選取的目標啟動群體模式。" : "已啟動單體模式。";
+            Status = areaMode ? "已啟用自動群體功能（實際 3 體以上切換）。" : "已啟動單體模式。";
         }
         catch (Exception ex)
         {
@@ -242,6 +243,7 @@ internal sealed class MachinistAutoRotation : IRotation
         if (!IsRunning)
             return;
         using var damageChargeAoe = XaiverOffensiveAoeGuard.Begin(player, target, machinistRotation: true);
+        observedSyncLevel = player.Level;
         if (target.GameObjectId != targetId)
         {
             targetId = target.GameObjectId;
@@ -280,7 +282,9 @@ internal sealed class MachinistAutoRotation : IRotation
 
         if (AreaMode && now >= nextAreaSample)
         {
-            areaTargets = CountAreaTargets(player, target);
+            var areaRow = ResolveAction(manager, "Spread Shot", "Scattergun", 0);
+            areaTargets = XaiverOffensiveAoeGuard.TrySmartCount(areaRow, target.GameObjectId, out var smartCount)
+                ? smartCount : CountAreaTargets(player, target);
             nextAreaSample = now + 150;
         }
         var gauge = Plugin.JobGauges.Get<MCHGauge>();
@@ -1184,7 +1188,7 @@ internal sealed class MachinistAutoRotation : IRotation
     {
         const uint row = XaiverMachinistLowHeatNative.Row;
         if (lowHeatBackoff.IsBlocked(row,targetId,now)) return false;
-        bool Gate() => XaiverMachinistLowHeatNative.CanStart(manager,skills,playerId,targetId,level,AreaMode,
+        bool Gate() => XaiverMachinistLowHeatNative.CanStart(manager,skills,playerId,targetId,level,UseAreaTools,
             weavesUsed,now,hyperchargePendingUntil,seconds=>IsToolReady(manager,"Hot Shot","Air Anchor",
                 requiredRow: XaiverMachinistLowHeatPolicy.Hot,secondsUntilGcd:seconds));
         if (!Gate()) return false;
@@ -1588,8 +1592,10 @@ internal sealed class MachinistAutoRotation : IRotation
     private unsafe bool TryUse(ActionManager* manager, string baseName, string upgradeName, ulong target,
         bool charged = false, uint requiredRow = 0)
     {
+        var resolved = ResolveAction(manager, baseName, upgradeName, requiredRow);
+        target = XaiverOffensiveAoeGuard.ResolveTarget(resolved, target);
         var action = GetReadyAction(manager, baseName, upgradeName, target, charged, requiredRow);
-        return action != 0 && SubmitAction(manager, action, action == SkillRow(baseName) ? baseName : upgradeName, target);
+        return action != 0 && action == resolved && SubmitAction(manager, action, action == SkillRow(baseName) ? baseName : upgradeName, target);
     }
 
     private unsafe bool SubmitAction(ActionManager* manager, uint action, string label, ulong target)

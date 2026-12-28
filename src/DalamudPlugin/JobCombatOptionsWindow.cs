@@ -292,7 +292,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Describe(XaiverMeleeQuickOption.No60, "不打60", cfg => cfg.MeleeQuickOptionsFor(row));
             Add("60爆發", () => DrawMeleeOption(XaiverMeleeQuickOption.No60, "60爆發", help60, invert: true));
         }
-        // Every supported PvE job gets one switch; the existing saved preference is per job.
+        // Every supported PvE job gets the same persisted automatic-area permission switch.
         if (XaiverRoleLab.Find(row).Row != 0)
             Add("單體／群體", DrawArea);
         if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
@@ -397,7 +397,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddDancer(XaiverDancerQuickOption.NoFlourish, "不打百花", "不主動使用百花爭艷。");
             AddDancer(XaiverDancerQuickOption.NoFanDance, "不打扇子", "不主動使用四種扇舞。");
             AddDancer(XaiverDancerQuickOption.PreferTechnical, "先打大舞", "大舞就緒時優先，不先刷新小舞。");
-            AddDancer(XaiverDancerQuickOption.MultiTarget, "啟用多目標", "僅在附近有足夠的已交戰目標時選擇群體技能，不切換目標。");
+            // Preserve the old flag/descriptor for imported timelines, but the ordinary
+            // offensive area lane now follows the common switch without a dancer-only bypass.
+            Describe(XaiverDancerQuickOption.MultiTarget, "舊多目標（改用共用群體功能）", cfg => cfg.DancerQuickOptions);
             AddDancer(XaiverDancerQuickOption.Opener, "啟用起手", "只在開戰初段優先準備舞步，復活不重打起手。");
             Add("劍舞門檻", DrawDancerSaberThreshold);
             AddDancer(XaiverDancerQuickOption.SpendResources, "傾瀉資源", "更積極使用羽毛和幻扇量譜，仍保護舞步與插技。");
@@ -911,19 +913,17 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
     private void DrawDarkKnightReserve()
     {
-        var autoDefense = configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true;
-        var shown = XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense);
-        const string help = "預設關閉。已學會至黑之夜（70 級）或任務狀態不明時，保留 3000 MP 供自己手動減傷；免費暗技不扣 MP。開啟自動坦克減傷時，為避免耗盡防禦資源，此預留強制保留。關閉自動減傷後恢復你的設定。";
-        if (!DrawButton("drk-reserve-mp", "預留3000MP", shown, !pvp && !autoDefense, help, lockedOn: autoDefense && !pvp)) return;
+        var shown = XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp);
+        const string help = "預設關閉。已學會至黑之夜（70 級）或任務狀態不明時，保留 3000 MP 供手動減傷；免費暗技不扣 MP。與傾瀉資源互斥，自動坦克減傷獨立，不鎖住這項偏好。";
+        if (!DrawButton("drk-reserve-mp", "預留3000MP", shown, !pvp, help)) return;
         SelectDarkKnightReserve(true);
     }
 
     private void DrawDarkKnightDump()
     {
-        var autoDefense = configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true;
-        var shown = !XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense);
-        const string help = "預設開啟，與預留3000MP互斥。選擇後不額外保留3000MP，仍依爆發、暗技、魔力及安全插技條件使用資源；自動坦克減傷開啟時仍強制保留至黑之夜的資源，不會自動關閉減傷。";
-        if (!DrawButton("drk-dump-resources", "傾瀉資源", shown, !pvp && !autoDefense, help)) return;
+        var shown = !XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp);
+        const string help = "預設開啟，與預留3000MP互斥。不固定保留3000MP，仍依爆發、暗技、魔力及安全插技條件使用資源。已確認的原生本人死刑或已授權時間軸黑夜需求會暫時保留魔力；未確認的下一擊不預留，也不能保證每次都有魔力。";
+        if (!DrawButton("drk-dump-resources", "傾瀉資源", shown, !pvp, help)) return;
         SelectDarkKnightReserve(false);
     }
 
@@ -1040,8 +1040,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawArea()
     {
         var area = rotation.AreaPreferenceFor(configuration, row);
-        if (DrawButton("job-area", area ? "群體" : "單體", !area, !pvp && configuration.RotationEnabledFor(row),
-                "點一下切換單體／群體，設定依職業保存。仍依既有目標與技能條件出招，不改選敵模式，也不重新啟動循環。"))
+        if (DrawButton("job-area", "群體功能", area, !pvp && configuration.RotationEnabledFor(row),
+                "全職業共用。開啟：實際範圍內有 3 個以上已交戰目標自動切群體；不足 3 個回單體。關閉：普通輸出維持單體。保留原技能序列及選敵方式。" +
+                (configuration.AreaLegacyAmbiguous ? "\n舊設定不一致，暫時關閉；請選擇此共用開關。" : "")))
             rotation.TrySetAreaPreference(configuration, row, !area);
     }
 

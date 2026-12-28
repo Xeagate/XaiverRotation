@@ -1,0 +1,111 @@
+using System.Numerics;
+using Xaiver.Dalamud;
+using XaiverRotation.Engine;
+using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.Types;
+
+static void Expect(bool value, string label)
+{
+    if (!value) throw new Exception(label);
+}
+
+var actor = new Actor { GameObjectId = 1 };
+var ally = new Actor { GameObjectId = 2 };
+var old = new Enemy { GameObjectId = 10, Position = new(5, 0, 0) };
+var near = new Enemy { GameObjectId = 20, Position = new(4, 0, 0), TargetObjectId = 2 };
+var unengaged = new Enemy { GameObjectId = 30, Position = new(2, 0, 0), StatusFlags = StatusFlags.None };
+var outsider = new Enemy { GameObjectId = 40, Position = new(2, 0, 0), TargetObjectId = 99 };
+var unknownTarget = new Enemy { GameObjectId = 50, Position = new(2, 0, 0), TargetObjectId = 0 };
+var immune = new Enemy { GameObjectId = 60, Position = new(2, 0, 0), Immune = true };
+Plugin.PartyList.Add(new(ally));
+Plugin.ObjectTable.AddRange(new IGameObject[] { actor, ally, old, near, unengaged, outsider, unknownTarget, immune });
+Plugin.TargetManager.Target = old;
+
+var sync = new XaiverAutoTargetSync();
+sync.ModeChanged(true, old.GameObjectId);
+void Observe()
+{
+    var current = Plugin.TargetManager.Target;
+    var id = current?.GameObjectId ?? 0;
+    var eligible = current is IBattleNpc visible && XaiverTargetSelector.CanContinueAuto(actor, visible);
+    var knownLost = !eligible ? XaiverTargetSelector.ObserveSelectionLoss(actor, sync.SelectionLossSubject, id) : XaiverAutoTargetLoss.None;
+    sync.ObserveSelected(id, eligible, knownLost);
+}
+
+Observe();
+Expect(XaiverTargetSelector.CanContinueAuto(actor, old) && !sync.Pending, "Preserve a manually selected eligible enemy.");
+old.Position = new(21, 0, 0); // DRK maximum measured from hitbox edge = 20y.
+Observe();
+Expect(!sync.Pending && XaiverTargetSelector.CanContinueAuto(actor, old), "Exact 20y edge remains eligible.");
+old.Position = new(21.01f, 0, 0);
+Observe();
+Expect(sync.Pending && !XaiverTargetSelector.CanContinueAuto(actor, old), "Moving beyond the DRK range must authorize a replacement.");
+var candidate = XaiverTargetSelector.Select(actor, XaiverTargetPriority.HighestHp, old.GameObjectId);
+Expect(ReferenceEquals(candidate, near) && XaiverTargetSelector.CanContinueAuto(actor, near),
+    "Only the actual already-engaged party enemy can win; unengaged/unknown/outsider/immune cannot.");
+Expect(!sync.TryTakeVisibleSelection(true, false, true, near.GameObjectId, old.GameObjectId) &&
+    sync.TryTakeVisibleSelection(true, false, false, near.GameObjectId, old.GameObjectId),
+    "Confirmed loss grants one visible re-selection, never during timeline ownership.");
+Observe();
+Expect(!sync.Pending, "Rejected hard selection may not retry every frame.");
+Plugin.TargetManager.Target = near; // client reports success/new player selection.
+Observe();
+Expect(!sync.Pending && sync.PreviouslyEligibleSelection == near.GameObjectId, "New valid target establishes a fresh receipt.");
+near.Position = new(25, 0, 0);
+Plugin.TargetManager.Target = null;
+Observe();
+Expect(!sync.Pending, "A manual clear of a live distant enemy is not a confirmed loss.");
+near.Position = new(4, 0, 0);
+Plugin.TargetManager.Target = near;
+Observe();
+near.Position = new(25, 0, 0);
+Observe();
+Expect(sync.Pending && XaiverTargetSelector.ObserveSelectionLoss(actor, near.GameObjectId, near.GameObjectId) == XaiverAutoTargetLoss.Range,
+    "Visible range loss grants fresh pending receipt.");
+Plugin.TargetManager.Target = null;
+Observe();
+Expect(!sync.Pending && !sync.TryTakeVisibleSelection(true, false, false, old.GameObjectId, 0),
+    "Manual clear cancels an earlier still-pending range-only receipt.");
+near.Position = new(4, 0, 0);
+Plugin.TargetManager.Target = near;
+Observe();
+near.TargetObjectId = 0;
+Observe();
+Expect(!sync.Pending && sync.PreviouslyEligibleSelection == near.GameObjectId, "Loss of enemy target evidence is unknown, not a hard-retarget authorization.");
+near.TargetObjectId = 2;
+near.Position = new(float.NaN, 0, 0);
+Observe();
+Expect(!sync.Pending, "Non-finite geometry cannot authorize a hard retarget.");
+near.Position = new(4, 0, 0);
+Observe();
+near.IsTargetable = false;
+if (XaiverTargetSelector.ObserveSelectionLoss(actor, near.GameObjectId, near.GameObjectId) != XaiverAutoTargetLoss.NativeUnavailable)
+    throw new Exception("Native untargetable state is positive loss evidence.");
+Plugin.TargetManager.Target = null;
+Observe();
+Expect(sync.Pending, "Client clears a confirmed unavailable target.");
+near.IsTargetable = true;
+Plugin.TargetManager.Target = near;
+Observe();
+Expect(!sync.Pending, "New manual selection cancels a pending lost-target receipt.");
+Plugin.ObjectTable.Remove(near);
+Plugin.TargetManager.Target = null;
+Observe();
+Expect(sync.Pending && XaiverTargetSelector.Select(actor, XaiverTargetPriority.HighestHp, near.GameObjectId) is null,
+    "A missing previously valid instance grants a receipt but does not fabricate any new target.");
+Expect(!sync.TryTakeVisibleSelection(true, false, false, 0, 0), "No candidate = no visible selection.");
+near.Position = new(4, 0, 0);
+near.CurrentHp = 100;
+Plugin.ObjectTable.Add(near);
+Plugin.TargetManager.Target = near;
+Observe();
+near.CurrentHp = 0;
+Plugin.TargetManager.Target = null;
+Observe();
+Expect(sync.Pending, "Confirmed previous defeat plus client clear grants one replacement.");
+old.Position = new(3, 0, 0);
+candidate = XaiverTargetSelector.Select(actor, XaiverTargetPriority.LowestHp, near.GameObjectId);
+Expect(ReferenceEquals(candidate, old), "Next legitimate engaged enemy can be selected after the defeated target.");
+Expect(sync.TryTakeVisibleSelection(true, false, false, old.GameObjectId, 0) &&
+    !sync.TryTakeVisibleSelection(true, false, false, old.GameObjectId, 0), "No repeated write for single confirmed loss.");
+Console.WriteLine("PASS: actual XaiverTargetSelector + visible selection receipt for DRK pulling movement, range, death, despawn, manual clear, and safe engaged candidate ranking.");

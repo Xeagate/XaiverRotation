@@ -14,6 +14,21 @@ internal static class XaiverLiveDiagnostics
     [ThreadStatic] private static bool observedSubmission;
     private static uint sampleJob;
     private static long nextSample;
+    private static readonly XaiverRuntimeGateJournal frameJournal = new();
+    private static readonly XaiverRuntimeGateJournal controllerJournal = new();
+
+    internal static void RuntimeGate(XaiverRuntimeGateState state, long now, bool controller = false)
+    {
+        var journal = controller ? controllerJournal : frameJournal;
+        if (!journal.ShouldRecord(state, now)) return;
+        string mode = state.Mode switch
+        {
+            XaiverFloatingMode.Auto => "自動選敵", XaiverFloatingMode.Manual => "手動選敵", _ => "關閉",
+        };
+        Record(state.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint,
+            $"{(controller ? "循環入口" : "共通入口")}：{state.Gate}；模式={mode}；練習={state.Training}；進戰={state.InCombat}{(controller ? "" : $"；控制窗={state.ControlsVisible}")}；時間軸啟用={state.TimelineActive}；本幀時間軸優先={state.TimelineOwnsActions}");
+    }
+
 
     internal static void Record(uint job, XaiverDecisionStage stage, XaiverDecisionReason reason,
         string detail = "", uint row = 0, uint nativeStatus = 0) =>

@@ -298,18 +298,44 @@ internal static class XaiverTankRotationTests
             !XaiverDarkKnightPolicy.MaySpendMp(6000, learnedTbn, false, false, 0, float.PositiveInfinity, 0) ||
             !XaiverDarkKnightPolicy.MaySpendMp(0, uncertainTbn, true, true, 20, float.PositiveInfinity, 0))
             throw new Exception("Synced DRK level 70 must spend legal Edge with confirmed unlearned TBN and protect learned/unknown defenses.");
-        // The strategy preference is opt-out only. Turning on automatic personal mitigation
-        // protects its MP reserve even when the saved manual preference is off.
+        // Manual choice is independent of automatic-defense state. Only a
+        // verified current TBN need is a dynamic reserve in the dump strategy.
         var manualOff = XaiverDarkKnightPolicy.MitigationReserve(100, true, manualReserve: false);
-        var autoOn = XaiverDarkKnightPolicy.MitigationReserve(100, true, manualReserve: false, autoTankDefense: true);
-        if (manualOff != 0 || autoOn != 3000 ||
+        var demand = XaiverDarkKnightPolicy.MitigationReserve(100, true, manualReserve: false, confirmedTbnDemand: true);
+        if (manualOff != 0 || demand != 3000 ||
+            XaiverDarkKnightPolicy.ReserveEnabled(false) || !XaiverDarkKnightPolicy.ReserveEnabled(true) ||
             XaiverDarkKnightPolicy.MitigationReserve(69, true, false, true) != 0 ||
             XaiverDarkKnightPolicy.MitigationReserve(70, false, false, true) != 0 ||
-            XaiverDarkKnightPolicy.MitigationReserve(70, null, false, true) != 3000 ||
+            XaiverDarkKnightPolicy.MitigationReserve(70, null, false, true) != 0 ||
+            XaiverDarkKnightPolicy.MitigationReserve(70, null, true, false) != 3000 ||
             !XaiverDarkKnightPolicy.MaySpendMp(3000, manualOff, false, true, 0, 5, 0) ||
-            XaiverDarkKnightPolicy.MaySpendMp(3000, autoOn, false, true, 0, 5, 0) ||
-            !XaiverDarkKnightPolicy.MaySpendMp(0, autoOn, true, true, 0, 5, 0))
-            throw new Exception("DRK manual reserve opt-out must never disable automatic defense reserve or charge Dark Arts MP.");
+            XaiverDarkKnightPolicy.MaySpendMp(3000, demand, false, true, 0, 5, 0) ||
+            !XaiverDarkKnightPolicy.MaySpendMp(6000, demand, false, true, 0, 5, 0) ||
+            !XaiverDarkKnightPolicy.MaySpendMp(0, demand, true, true, 0, 5, 0))
+            throw new Exception("DRK manual reserve independent, dynamic exact TBN only, preserve free Dark Arts.");
+        if (!XaiverDarkKnightPolicy.TbnDemandWindow(1000,6000,1000,true,true,false,false) ||
+            !XaiverDarkKnightPolicy.TbnDemandWindow(1000,1600,1000,true,true,false,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,6001,1000,true,true,false,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,1599,1000,true,true,false,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,999,1000,true,true,false,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,5000,4500,true,true,false,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,5000,1000,false,true,false,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,5000,1000,true,false,false,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,5000,1000,true,true,true,false) ||
+            XaiverDarkKnightPolicy.TbnDemandWindow(1000,5000,1000,true,true,false,true))
+            throw new Exception("Unverified, blocked, covered, far, expired, and too-late native events must not reserve MP.");
+        if (!XaiverDarkKnightPolicy.MayUseUnmend(70,true,true,3.001f,false,false) ||
+            !XaiverDarkKnightPolicy.MayUseUnmend(70,true,true,4f,false,false) ||
+            !XaiverDarkKnightPolicy.MayUseUnmend(15,true,true,20f,false,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(70,true,true,3f,false,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(70,true,true,20.001f,false,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(70,true,true,float.NaN,false,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(14,true,true,10f,false,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(70,false,true,10f,false,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(70,true,false,10f,false,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(70,true,true,4f,true,false) ||
+            XaiverDarkKnightPolicy.MayUseUnmend(70,true,true,4f,false,true))
+            throw new Exception("Unmend gap uses a learned, ready GCD on engaged enemy only without replacing legal melee/AOE.");
         if (XaiverDarkKnightPolicy.MaySpendShadowbringer(1, 2, false, 15) ||
             !XaiverDarkKnightPolicy.MaySpendShadowbringer(2, 2, false, 15) ||
             !XaiverDarkKnightPolicy.MaySpendShadowbringer(1, 2, true, 15) ||

@@ -109,6 +109,8 @@ internal static class XaiverDecisionPanel
 
     private static string ReasonLabel(XaiverDecisionReason reason) => reason switch
     {
+        XaiverDecisionReason.RuntimeCheckpoint => "共通執行檢查點",
+        XaiverDecisionReason.RotationStopped => "循環已停止",
         XaiverDecisionReason.HostUnavailable => "環境或角色資料未就緒",
         XaiverDecisionReason.JobDisabled => "職業循環未啟用",
         XaiverDecisionReason.SkillData => "循環或技能資料檢查失敗",

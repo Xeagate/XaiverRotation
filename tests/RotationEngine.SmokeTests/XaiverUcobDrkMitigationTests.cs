@@ -106,18 +106,25 @@ internal static class XaiverUcobDrkMitigationTests
             for(long i=100;i<=4100;i+=100) Frame(i,Actor(twin,T,9897,100,other,4000));
             Assert(playback.NextLiveSkill() is null,"Actual first co-tank buster stays empty.");
             Frame(4200,Actor(twin,T,9897,4200,self,4000));
-            if(!consent) Assert(playback.NextLiveSkill() is null,"No consent means read-only.");
+            if(!consent) Assert(playback.NextLiveSkill() is null &&
+                !playback.PendingVerifiedDrkTbn(self,baseTick+4200).Any(),"No consent means read-only, no MP reserve.");
             else
             {
                 var cue=playback.NextLiveSkill() ?? throw new Exception("Scoped playback offers self mitigation.");
                 Assert(cue.ActionId==7393 && cue.DrkMitigationTicket.HasValue &&
                     playback.ReservesDrkMitigation(true,baseTick+4200),"Typed pending defense prevents normal duplicate.");
+                Assert(playback.PendingVerifiedDrkTbn(self,baseTick+4200).SequenceEqual([cue]) &&
+                    playback.PendingVerifiedDrkTbn(self,baseTick+4200).SequenceEqual([cue]) &&
+                    !playback.PendingVerifiedDrkTbn(other,baseTick+4200).Any() &&
+                    !playback.PendingVerifiedDrkTbn(self,baseTick+4800).Any(),
+                    "Fresh authorized self demand view is read-only; no stale sample or other actor.");
                 for(long i=4300;i<=5200;i+=100) Frame(i,Actor(twin,T,9897,4200,self,4000));
                 var s=new XaiverRaidMitigationSample(twin,T,1,9897,self,baseTick+4200,baseTick+8200,true);
                 Assert(playback.CheckDrkMitigationSubmission(cue,s,self,baseTick+5200,70,false,true,3000)
                     ==XaiverRaidMitigationDecision.Ready,"Native-bound live permission after actual cast.");
                 Frame(5300,Actor(twin,T,9897,4200,other,4000));
-                Assert(playback.NextLiveSkill() is null && !playback.ReservesDrkMitigation(true,baseTick+5300),
+                Assert(playback.NextLiveSkill() is null && !playback.ReservesDrkMitigation(true,baseTick+5300) &&
+                    !playback.PendingVerifiedDrkTbn(self,baseTick+5300).Any(),
                     "Actual playback cancels a changed recipient and frees reservation.");
             }
             playback.OnDutyWipe(false);

@@ -29,6 +29,10 @@ class DarkKnightLevel70Sync(unittest.TestCase):
         self.assertIn('MitigationReserve(actor.Level, defensiveQuest,', self.drk)
         self.assertIn('reserveOptions?.DarkKnightReserveMp ?? true', self.drk)
         self.assertIn('reserveOptions?.AutoTankDefenseJobs?.Contains(jobRow) == true', self.drk)
+        self.assertIn('manualReserve, confirmedTbnDemand', self.drk)
+        self.assertIn('!manualReserve && defensiveQuest == true', self.drk)
+        self.assertIn('Plugin.TimelineExecutor.HasVerifiedDrkTbnDemand', self.drk)
+        self.assertIn('XaiverTankDefenseWeave.HasVerifiedDrkTbnDemand', self.drk)
 
     def test_delirium_headroom_uses_actual_next_spender(self):
         self.assertIn('if (weave && delirium.IsValid && actor.Level is >= 68 and < 80 && gauge > 70)', self.drk)

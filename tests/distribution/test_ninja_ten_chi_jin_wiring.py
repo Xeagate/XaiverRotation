@@ -66,7 +66,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
 
     def test_idle_preferences_must_not_block_legal_filler_or_confirmed_tcj(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
-        fallback = ninja.split('else if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(', 1)[1].split('action = Target("Throwing Dagger");', 1)[0]
+        fallback = ninja.split('if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(', 1)[1].split('action = Target("Throwing Dagger");', 1)[0]
         self.assertIn('manualMudra, holdPlainMudraForKassatsu', fallback)
         self.assertIn('distance, near, gcd, engaged', fallback)
         for stale_preference in ('setupSuiton', 'holdMudraForStrike', 'kassatsuActive'):

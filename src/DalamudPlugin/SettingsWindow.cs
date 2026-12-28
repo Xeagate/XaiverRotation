@@ -203,7 +203,7 @@ internal sealed class SettingsWindow
         ImGui.Spacing();
         ImGui.BulletText("手動模式跟隨你選擇的敵方目標；須進入戰鬥才會執行循環。");
         ImGui.BulletText("變更角色、職業或區域會停止循環。");
-        ImGui.BulletText("切換群體模式，不會更改選敵方式。");
+        ImGui.BulletText("開關全職業群體功能，不會更改選敵方式；實際命中 3 敵才自動群攻。");
         ImGui.BulletText("技能 HUD 單獨開啟不會啟動循環。");
         ImGui.TextWrapped("快捷列巨集：/xaiver manual、/xaiver auto、/xaiver stop。");
     }

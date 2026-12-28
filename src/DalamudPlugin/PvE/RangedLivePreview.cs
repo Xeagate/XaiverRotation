@@ -104,12 +104,11 @@ internal sealed class RangedLivePreview
             }
             var quick = Plugin.DancerQuickOptions;
             var distance = DistanceTo(player, enemy);
-            var automaticArea = !area && (quick & XaiverDancerQuickOption.MultiTarget) != 0 &&
-                distance <= 5 && XaiverPveTarget.IsAttackable(enemy) &&
-                XaiverOffensiveAoeGuard.CandidateAllowed(15993);
+            // The old dancer-only bypass is superseded by the shared permission.
+            // It cannot re-enable dedicated area attacks while the common switch is off.
             var opening = automatic && dancerEncounterAt >= 0 &&
                 XaiverDancerQuickPolicy.InOpener(now - dancerEncounterAt);
-            ReadDancer(manager, catalog, enemy.GameObjectId, area || automaticArea, distance, automatic, quick, opening);
+            ReadDancer(manager, catalog, enemy.GameObjectId, area, distance, automatic, quick, opening);
         }
 
         static float DistanceTo(IPlayerCharacter actor, IBattleNpc npc) =>
@@ -302,9 +301,10 @@ internal sealed class RangedLivePreview
                 var adjusted = manager->GetAdjustedActionId(row);
                 if (adjusted != actions.GetValueOrDefault(baseName) && adjusted != actions.GetValueOrDefault(learned))
                     continue;
+                var aim = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, target);
                 if (adjusted != 0 && Plugin.AllowsSkill(row, adjusted) &&
-                    XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, target) &&
-                    manager->GetActionStatus(ActionType.Action, adjusted, target, false) == 0)
+                    XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, aim) &&
+                    manager->GetActionStatus(ActionType.Action, adjusted, aim, false) == 0)
                     return true;
             }
             return false;
@@ -537,7 +537,11 @@ internal sealed class RangedLivePreview
         {
             if (!area && kind is (XaiverDancerAction.AreaCombo or XaiverDancerAction.AreaProc or XaiverDancerAction.FanDanceII))
                 return;
-            if (automatic && onTarget == NoExplicitTarget && kind is not (XaiverDancerAction.Devilment or XaiverDancerAction.Flourish) &&
+            // Confirmed self-circle AoE uses the local cohort, not the distance to
+            // the selected anchor. Keep ordinary dance-finisher range protections.
+            var dedicatedSelfArea = area && kind is (XaiverDancerAction.AreaCombo or XaiverDancerAction.AreaProc or XaiverDancerAction.FanDanceII);
+            if (automatic && onTarget == NoExplicitTarget && !dedicatedSelfArea &&
+                kind is not (XaiverDancerAction.Devilment or XaiverDancerAction.Flourish) &&
                 (!float.IsFinite(distance) ||
                 distance > (kind is XaiverDancerAction.StandardStep or XaiverDancerAction.TechnicalStep or
                     XaiverDancerAction.FinishingMove or XaiverDancerAction.Tillana ? 15 : 5))) return;
@@ -662,8 +666,9 @@ internal sealed class RangedLivePreview
             {
                 if (!actions.TryGetValue(known, out var allowed) || adjusted != allowed)
                     continue;
-                if (IsCandidateReady(manager, adjusted, target, charged))
-                    return new(adjusted, target, known, charged);
+                var aim = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, target);
+                if (IsCandidateReady(manager, adjusted, aim, charged))
+                    return new(adjusted, aim, known, charged);
             }
         }
         return null;

@@ -1,0 +1,89 @@
+using System.Text.Json.Nodes;
+using XaiverRotation.Engine;
+using static Xaiver.Dalamud.XaiverTimelineEditorData;
+
+internal static class DrkNativeLayoutSmoke
+{
+    static void Check(bool valid, string reason)
+    { if (!valid) throw new InvalidOperationException(reason); }
+    static void Reject(Action check)
+    { try { check(); } catch (FormatException) { return; } throw new Exception("Unsafe mixed layout accepted."); }
+
+    internal static void Run()
+    {
+        var (opened, origin) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-layout.json"));
+        var (legacy, _) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-legacy.json"));
+        var plan = opened.Validate();
+        var oldPlan = legacy.Validate();
+        Check(XaiverObservedEventDraft.HasReferenceLayout(opened) && !XaiverObservedEventDraft.HasReferenceLayout(legacy),
+            "Original native editor uses the normal PTL layout for combined document only.");
+        Check(opened.Format==XaiverTimelineDraftFormat.Ptl && opened.Root["Anchors"]!.AsArray().Count==14 &&
+            opened.Root["Entries"]!.AsArray().Count==68 && plan.UcobDrkReferenceCueCount==68 &&
+            opened.Root["Anchors"]!.AsArray().OfType<JsonObject>().Count(a=>XaiverTimelineDraft.Flag(a,"IsPhaseAnchor"))==5,
+            "Full source chart must preserve all 14 anchors, five phases and 68 action groups.");
+        Check(plan.UcobDrkStAssignments.Count==23 && oldPlan.UcobDrkStAssignments.SequenceEqual(plan.UcobDrkStAssignments) &&
+            JsonNode.DeepEquals(legacy.Root["xaiverUcobDrkStAssignments"], opened.Root["xaiverUcobDrkStAssignments"]) &&
+            plan.Preview.SequenceEqual(oldPlan.Preview) && plan.CanArm && plan.HasLiveSkillNodes && !plan.CanAutoFollowHints,
+            "Exactly 23 native assignments and original guard, no reference promotion.");
+        Check(plan.Evaluate(1_100_000, [new(9897,19_638),new(9897,100_778),new(9942,445_851)]).Count==0 &&
+            plan.WatchedActions.Count==0 && !plan.HasJobOptionNodes && !plan.HasNativePartyRaidwideIntents,
+            "Nominal seconds/legacy casts cannot dispatch a hint or skill into native playback.");
+        Check(XaiverTimelineDraft.AbsoluteEntries(opened.Root["Anchors"]!.AsArray(),opened.Root["Entries"]!.AsArray()).Count==68,
+            "Actual editor timeline ruler includes all source actions.");
+        var shared=opened.SharedAnchorDraft();
+        Check(JsonNode.DeepEquals(shared.Root["Anchors"],opened.Root["Anchors"]) &&
+            !shared.Validate().IsUcobDrkStMitigation && !shared.Validate().HasLiveSkillNodes && shared.Validate().Job==0,
+            "Shared boss anchors do not transfer DRK execution authority.");
+        var first=XaiverObservedEventDraft.Read(opened)[0];
+        var modified=XaiverObservedEventDraft.Replace(opened,0,new(first.Assignment with { Action=7531 },null));
+        Check(JsonNode.DeepEquals(opened.Root["Entries"],modified.Root["Entries"]) &&
+            JsonNode.DeepEquals(opened.Root["Anchors"],modified.Root["Anchors"]) &&
+            modified.Validate().UcobDrkStAssignments[0].Action==7531 &&
+            opened.Validate().UcobDrkStAssignments[0].Action==7393,
+            "Native edit retains full original reference chart and does not mutate the source.");
+        var tmp=Directory.CreateTempSubdirectory("drk-native-editor-test");
+        try {
+            var copy=Path.Combine(tmp.FullName,"saved.json");
+            WriteNewDraftFile(copy,modified.ToJson());
+            var (reopened,_)=ReadDraftFile(copy);
+            Check(JsonNode.DeepEquals(reopened.Root,modified.Root) && reopened.Validate().UcobDrkReferenceCueCount==68,
+                "Actual editor save/reopen retains native data and reference chart.");
+        } finally { tmp.Delete(true); }
+        var bad=XaiverTimelineDraft.Open(opened.ToJson());
+        bad.Root["Entries"]![0]!["EntryGroup"]!["Actions"]![0]!["Type"]="queueaction";
+        Reject(()=>bad.Validate());
+        bad.Root["Entries"]![0]!["Enabled"]=false;
+        Reject(()=>bad.Validate()); // never permit even dormant legacy auto nodes
+        bad=XaiverTimelineDraft.Open(opened.ToJson());bad.Root.Remove("Entries");
+        Reject(()=>bad.Validate());
+        bad=XaiverTimelineDraft.Open(opened.ToJson());bad.Root["Entries"]![0]!["Offset"]=9999;
+        Reject(()=>bad.Validate());
+
+        // Exercise the same native occurrence and queue entry point with the merged plan,
+        // once without consent and once with consent/recipient changed.
+        const ulong self=9, other=10, twin=101;
+        const long baseTick=1_000_000;
+        var context=new XaiverTimelineContext(self,32,733);
+        foreach(bool consent in new[]{false,true})
+        {
+            var playback=new XaiverTimelinePlayback();playback.Load(plan);
+            Check(playback.Arm(context,false,useLiveSkills:consent),"Manual arm of merged plan.");
+            void Frame(long time,uint cast=0,long onset=-1,ulong target=0) {
+                playback.Observe(context,true,baseTick+time);
+                playback.ObserveUcobRaid([new(twin,XaiverUcobRaidPreview.Twintania,true,false,cast,onset,
+                    NativeCastTarget:target,NativeCastLength:cast!=0?4000:0)],false,false);
+                playback.Process();
+            }
+            Frame(0);
+            Frame(100,9897,100,self);
+            var cue=playback.NextLiveSkill();
+            Check(consent ? cue is { ActionId:7393, DrkMitigationTicket:not null } : cue is null,
+                "Only actual confirmed self buster can enter native mitigation queue.");
+            Frame(200,9897,100,other);
+            Check(playback.NextLiveSkill() is null,"Changed recipient retires native ticket; never backfills.");
+            playback.OnDutyWipe(false);
+            Check(playback.NextLiveSkill() is null,"Wipe resets merged plan native queue.");
+        }
+        Console.WriteLine("PASS: full DRK native editor V3, actual ReadDraftFile/save/reopen, 14 anchors/68 reference groups/23 native assignments; no old automatic replay; consent/cast/recipient/wipe.");
+    }
+}

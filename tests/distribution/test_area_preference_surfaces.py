@@ -12,8 +12,8 @@ class AreaPreferenceSurfaces(unittest.TestCase):
         for source in (settings, control, status, (ROOT / "FloatingControlWindow.cs").read_text()):
             self.assertIn("TrySetAreaPreference(", source)
             self.assertNotIn(".SetAreaFor(", source)
-        self.assertIn('DrawModeButton("群體", area)', settings)
-        self.assertIn('RadioButton("群體", area)', control)
+        self.assertIn('Checkbox("自動群體攻擊", ref area)', settings)
+        self.assertIn('Checkbox("群體功能（全職業）", ref area)', control)
         self.assertIn("AreaPreferenceFor(config, selected)", settings)
         self.assertIn("AreaPreferenceFor(configuration, liveJob.Row)", status)
         self.assertNotIn("private bool rangedPreviewArea", status)

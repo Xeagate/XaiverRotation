@@ -346,15 +346,10 @@ internal sealed class HealerAutoRotation : IRotation
         // candidate every frame. Self-centered damage still needs a local anchor.
         var areaDamage = gcd && need.Target == 0 && area && canDamage && enemy is { } areaAnchor &&
             XaiverPveTarget.IsAttackable(areaAnchor) &&
-            (job == 33
-                ? XaiverOffensiveAoeGuard.CandidateAllowed(3615)
-                : job switch
-                {
-                    24 => distance <= 8 && XaiverOffensiveAoeGuard.CandidateAllowed(139),
-                    28 => distance <= 5 && XaiverOffensiveAoeGuard.CandidateAllowed(16539),
-                    40 => distance <= 5 && XaiverOffensiveAoeGuard.CandidateAllowed(24297),
-                    _ => false,
-                });
+            XaiverOffensiveAoeGuard.AreaRoute(job, actor.Level);
+        // A self-centered spell hits the confirmed local cohort, not the selected
+        // anchor's center. The same native candidate/submission guard verifies the
+        // individual spell's 5/8y radius; a distant selected boss cannot veto 3 local mobs.
         Spell Ready(string name, ulong target, params string[] upgrades) => Resolve(manager, target, name, upgrades, stationary);
         Spell First(params Spell[] xs) => xs.FirstOrDefault(x => x.Valid);
         Spell Enemy(string name, params string[] upgrades) => canDamage ? Ready(name,to,upgrades) : default;
@@ -372,8 +367,8 @@ internal sealed class HealerAutoRotation : IRotation
         Spell Center(string name, params string[] upgrades) => Ready(name,Self,upgrades);
         bool OwnLiveStatus(uint status) => actor.StatusList.Any(s =>
             s.SourceId == actor.EntityId && s.StatusId == status && float.IsFinite(s.RemainingTime) && s.RemainingTime > 0);
-        Spell TouchEnemy(float radius, string name, params string[] upgrades) =>
-            XaiverHealerLivePolicy.InSelfAreaDamageRange(distance, radius) ? Center(name,upgrades) : default;
+        Spell SelfAreaDamage(string name, params string[] upgrades) =>
+            areaDamage ? Center(name,upgrades) : default;
 
         if (job == 28)
         {
@@ -426,10 +421,10 @@ internal sealed class HealerAutoRotation : IRotation
             action = job switch
             {
                 24 => First(ChooseWhiteMageSpender(), MaintainDot(WhiteMageDots, "Aero","Aero II","Dia"),
-                    areaDamage ? TouchEnemy(8, "Holy","Holy III") : default,
+                    SelfAreaDamage("Holy","Holy III"),
                     Enemy("Stone","Stone II","Stone III","Stone IV","Glare","Glare III")),
                 28 => First(RecoverFairy(), MaintainDot(ScholarDots, "Bio","Bio II","Biolysis"),
-                    areaDamage ? TouchEnemy(5, "Art of War","Art of War II") : default, Enemy("Ruin","Broil","Broil II","Broil III","Broil IV"),
+                    SelfAreaDamage("Art of War","Art of War II"), Enemy("Ruin","Broil","Broil II","Broil III","Broil IV"),
                     Enemy("Ruin II")),
                 33 => First(MaintainDot(AstrologianDots, "Combust","Combust II","Combust III"),
                     areaDamage ? Enemy("Gravity","Gravity II") : default, Enemy("Malefic","Malefic II","Malefic III","Malefic IV","Fall Malefic")),
@@ -756,7 +751,7 @@ internal sealed class HealerAutoRotation : IRotation
                     sagePreparation.OwnsPreparation ? ChooseSageDot(true, finishPreparedCast: true) : default);
             if (sagePreparation.AwaitingConfirmation) return default; // submitted does not mean the state is present
             return First(ChooseSageDot(false), phlegma,
-                areaDamage ? TouchEnemy(5, "Dyskrasia","Dyskrasia II") : default,
+                SelfAreaDamage("Dyskrasia","Dyskrasia II"),
                 Enemy("Dosis","Dosis II","Dosis III"), toxikon);
         }
         Spell ChooseSageDot(bool armed, bool finishPreparedCast = false)
@@ -868,6 +863,7 @@ internal sealed class HealerAutoRotation : IRotation
         if (!rows.TryGetValue(key, out var baseRow)) return default;
         var adjusted = m->GetAdjustedActionId(baseRow);
         if (!Plugin.AllowsSkill(baseRow, adjusted)) return default;
+        target = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, target);
         var name = adjusted == baseRow ? key : upgrades.FirstOrDefault(a => rows.TryGetValue(a, out var r) && adjusted == r);
         if (name is null || !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted),stationary))
             return default;

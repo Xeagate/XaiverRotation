@@ -270,7 +270,7 @@ internal sealed class FloatingControlWindow : Window
         var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);
         var titleWidth = ImGui.CalcTextSize(Title).X;
         var labelWidth = Math.Max(titleWidth * preferredTitle + 16 * layout.Scale,
-            Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・單體…").X) * preferredStatus);
+            Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・群體關…").X) * preferredStatus);
         var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton("XaiverRotation##Move", new Vector2(brand, layout.HeaderHeight));
@@ -304,12 +304,12 @@ internal sealed class FloatingControlWindow : Window
             var next = XaiverFloatingTargetStatus.Next(priority, configuration.TargetOptionsFor(job));
             if (rotation.TrySetAutoTargetPriority(job, next)) priority = next;
         }
-        // A status click changes only the current job's area preference, never the mode.
+        // A status click changes the shared AoE permission, never the targeting mode.
         if (clicked && overManualStatus && !drag.WasDragged)
-            rotation.TrySetAreaPreference(configuration, job, !(rotation.PendingAreaMode ?? rotation.AreaMode));
+            rotation.TrySetAreaPreference(configuration, job, !rotation.AreaPreferenceFor(configuration, job));
         var modeText = isAuto ? XaiverFloatingTargetStatus.Label(priority) : "目前：" + Modes[(int)selectedMode];
         if (canCycleArea)
-            modeText += "・" + ((rotation.PendingAreaMode ?? rotation.AreaMode) ? "群體" : "單體") +
+            modeText += "・" + (rotation.AreaPreferenceFor(configuration, job) ? "群體開" : "群體關") +
                 (rotation.PendingAreaMode.HasValue ? "…" : "");
         DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f),
             overAutoStatus || overManualStatus ? Lavender : MutedInk, FitLabel(modeText, textWidth, preferredStatus));
@@ -317,7 +317,7 @@ internal sealed class FloatingControlWindow : Window
             Tooltip("點一下切換選敵優先順序。");
         else if (overManualStatus)
             Tooltip(rotation.PendingAreaMode.HasValue ? "待套用：目前動作結束後切換。再次點擊可更改選擇。" :
-                "點一下切換單體／群體，不會改變手動模式。");
+                "點一下開關全職業群體功能：3 個以上有效敵人才自動群攻，不改變手動選敵。");
         else if (hovered)
             Tooltip(configuration.FloatingControlLocked ? $"{Title} {VersionLabel}\n{rotation.Status}\n位置與大小已鎖定。" :
                 $"{Title} {VersionLabel}\n{rotation.Status}\n拖曳標題可移動；可拖曳右下角縮放。");
@@ -547,7 +547,7 @@ internal sealed class FloatingControlWindow : Window
             {
                 var help = mode switch
                 {
-                    XaiverFloatingMode.Auto => "左鍵切換為自動；右鍵開啟選敵選單。",
+                    XaiverFloatingMode.Auto => "左鍵切換為自動；右鍵開啟選敵選單。進戰後保留有效目標，確認原敵人超出最大射程、死亡、消失或不可選時才重拾已交戰的敵人。",
                     XaiverFloatingMode.Manual => "進入 PvE 戰鬥後，對你選取的敵對目標施放循環技能。",
                     _ => "解除預備並停止自動施放循環技能。",
                 };

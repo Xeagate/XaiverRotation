@@ -15,7 +15,7 @@ class TankFollowupStabilityTests(unittest.TestCase):
     def test_ranged_fallback_only_uses_existing_engagement(self):
         self.assertIn("MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0)", SOURCE)
         self.assertIn('? "Tomahawk" : "Lightning Shot", singleTarget)', SOURCE)
-        self.assertIn("if (!near && canUseShortRangedAnchor)", SOURCE)
+        self.assertIn("if (!near && !outerPack && canUseShortRangedAnchor && !continuationPending)", SOURCE)
 
     def test_no_mercy_has_one_real_generator_guard(self):
         self.assertIn('Prior("Demon Slice") ? Resolve(m, "Demon Slaughter", [])', SOURCE)

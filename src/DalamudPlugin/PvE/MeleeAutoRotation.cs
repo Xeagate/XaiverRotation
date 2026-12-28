@@ -377,6 +377,7 @@ internal sealed class MeleeAutoRotation : IRotation
         var near = XaiverMeleeUptime.InMeleeReach(distance);
         var dragoonOuterLine = job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
+        var outerArea = XaiverMeleeUptime.MayUseOuterArea(job, distance, area, engaged);
         var monkMeditatesAtRange = job == 20 && !Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) &&
             Plugin.Condition[ConditionFlag.InCombat] && XaiverMonkMeditation.OutOfReach(distance, area);
         var enemy = target.GameObjectId;
@@ -423,7 +424,11 @@ internal sealed class MeleeAutoRotation : IRotation
             }
         }
         if (!near && job != 30 && !dragoonOuterLine && !monkMeditatesAtRange &&
-            !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, true, engaged)) return;
+            !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, true, engaged))
+        {
+            Status = "目前目標超出已核對的近戰／遠距技能範圍，或未確認交戰。";
+            return;
+        }
 
         // Mudra and Ten Chi Jin explicitly supersede ordinary positional weaponskills.
         // Cancel a prior BossMod goal before the stationary TCJ sequence sees a movement frame.
@@ -803,7 +808,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     (!MonkOption(XaiverMeleeQuickOption.DelayReply) || !near || monkWindSeconds <= 3.5f) &&
                     XaiverMeleeUptime.MayUseMonkReply(monkWindSeconds, distance, wind: true)
                         ? MonkTarget("Wind's Reply") : default;
-                if (!near)
+                if (!near && !(gcd && outerArea))
                 {
                     if (!gcd) return;
                     if (XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, gcd, engaged))
@@ -1379,7 +1384,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (!action.IsValid)
                         action = First(phantomSeconds is > 0 && phantomSeconds <= ninjaGcd + .2f ? phantom : default,
                             raiju, phantom);
-                    if (!action.IsValid && near)
+                    if (!action.IsValid && (near || outerArea))
                         action = area && Known("Death Blossom")
                             ? Prev("Death Blossom") && Known("Hakke Mujinsatsu") ? Around("Hakke Mujinsatsu") : Around("Death Blossom")
                             : Prev("Gust Slash") && Known("Aeolian Edge")
@@ -1388,7 +1393,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     // No sequence was accepted above. Holding a prospective strike or
                     // Kassatsu route must not idle a ready, explicitly enabled ranged GCD.
                     // Actual active Mudra/TCJ already returned; receipt and native range checks stay intact.
-                    else if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(
+                    if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(
                         NinjaOption(XaiverMeleeQuickOption.Ranged), manualMudra, holdPlainMudraForKassatsu,
                         distance, near, gcd, engaged))
                         action = Target("Throwing Dagger");
@@ -1518,7 +1523,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     ogiRepeatForm || kaeshiShape != XaiverMeleeFinisherTarget.None,
                     compatibleRepeatStatus, enabledObservedFollowUp, now - lastWeaponskillAt);
                 if (!pendingRepeat) samuraiRepeatWaitAt = -1;
-                if (!near)
+                if (!near && !(gcd && outerArea))
                 {
                     if (!Plugin.IsTeachingProbe) samuraiOpening.Abort();
                     if (pendingRepeat || meikyoActive ||
@@ -1531,6 +1536,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     action = First(outerFuga, XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Enpi") : default);
                     break;
                 }
+                if (!near && !Plugin.IsTeachingProbe) samuraiOpening.Abort();
                 var fugetsu = Remaining(1298);
                 var fuka = Remaining(1299);
                 float? maintainedFugetsu = Enabled("Jinpu") || (Enabled("Meikyo Shisui") && Enabled("Gekko")) ||
@@ -1551,7 +1557,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 // Never use Gyoten outside this user-specified route.
                 bool OpenerStepEnabled(XaiverSamuraiOpeningSequence.Step step) =>
                     Enabled(step.Slot) && Enabled(step.Action);
-                if (!Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && samuraiOpening.Observe(
+                if (near && !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && samuraiOpening.Observe(
                     openingTendo && !samuraiHoldBurst &&
                     !samQuick.Has(XaiverSamuraiQuickOption.No120),
                     meikyoActive, lastWeaponskillId == 0 && samSen == 0, enemy,
@@ -1742,6 +1748,9 @@ internal sealed class MeleeAutoRotation : IRotation
                         PreviewPosition(default, blocked: true);
                         return;
                     }
+                    if (!action.IsValid && !pendingRepeat && !meikyoActive &&
+                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
+                        action = Target("Enpi");
                 }
                 else
                 {
@@ -1872,8 +1881,9 @@ internal sealed class MeleeAutoRotation : IRotation
                         !rows.TryGetValue(expected, out var exact) || !Plugin.AllowsSkill(parent, exact) ||
                         m->GetAdjustedActionId(exact) != exact ||
                         !XaiverOffensiveAoeGuard.CandidateAllowed(exact)) return default;
-                    return m->GetActionStatus(ActionType.Action, exact, enemy) == 0
-                        ? new(exact, enemy, expected) : default;
+                    var aim = XaiverOffensiveAoeGuard.ResolveTarget(exact, enemy);
+                    return m->GetActionStatus(ActionType.Action, exact, aim) == 0
+                        ? new(exact, aim, expected) : default;
                 }
                 bool canVoidScythe = ReaperConeAllowed("Lemure's Scythe") && distance <= XaiverReaperPolicy.GrimConeRange &&
                     ReaperFamilyEnabled("Grim Swathe", "Lemure's Scythe");
@@ -1963,9 +1973,9 @@ internal sealed class MeleeAutoRotation : IRotation
                             Remaining(XaiverReaperPolicy.ArcaneCircle) > 0 ? perfectio : default,
                         design < (reaper.Shroud >= 50 || idealHost > 0 ? XaiverMeleeLivePolicy.ReaperDesignFloorSeconds : 6f)
                             ? refresh : default, perfectio, harvest);
-                    if (!action.IsValid && near && reaperUseSoulBuilder && reaper.Soul <= 50)
-                        action = First(Area("Soul Scythe"), Target("Soul Slice"));
-                    if (!action.IsValid && near)
+                    if (!action.IsValid && (near || outerArea) && reaperUseSoulBuilder && reaper.Soul <= 50)
+                        action = First(Area("Soul Scythe"), near ? Target("Soul Slice") : default);
+                    if (!action.IsValid && (near || outerArea))
                         action = area && Known("Spinning Scythe")
                             ? Prev("Spinning Scythe") && Known("Nightmare Scythe") ? Around("Nightmare Scythe") : Around("Spinning Scythe")
                             : Prev("Waxing Slice") && Known("Infernal Slice") ? Target("Infernal Slice") :
@@ -2275,7 +2285,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     {
                         if (engaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice && !areaViceBlocked, reawakened,
                             viper.AnguineTribute, viperStage))
-                            action = First(useViperFury && viper.RattlingCoilStacks > 0 ? Target("Uncoiled Fury") : default,
+                            action = First(outerArea && useAoeButtons && !inVice ? ViperBasic(true) : default,
+                                useViperFury && viper.RattlingCoilStacks > 0 ? Target("Uncoiled Fury") : default,
                                 useViperSnap && XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Writhing Snap") : default);
                         break;
                     }
@@ -2332,6 +2343,8 @@ internal sealed class MeleeAutoRotation : IRotation
             };
             action = fallback;
         }
+        if (gcd && !action.IsValid && !near)
+            Status = "近戰目標超出距離，目前沒有符合技能設定與原生就緒狀態的遠距或群體技能。";
         if (gcd) PreviewPosition(action);
         if (gcd && action.IsValid)
         {
@@ -2675,6 +2688,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private unsafe ActionChoice Ready(ActionManager* m, ulong target, string name, string[] upgrades)
     {
         var action = Resolve(m, name, upgrades);
+        target = XaiverOffensiveAoeGuard.ResolveTarget(action.Id, target);
         return action.IsValid && XaiverNativeHostileRange.Allows(action.Id, target) &&
             (Plugin.IsTeachingProbe || !rejectedActions.IsBlocked(action.Id, target, Environment.TickCount64) ||
                 !XaiverNativeHostileRange.IsAbility(action.Id)) &&

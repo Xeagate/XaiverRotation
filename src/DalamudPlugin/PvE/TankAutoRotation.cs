@@ -189,9 +189,14 @@ internal sealed class TankAutoRotation : IRotation
         var toHitbox = target is null ? float.PositiveInfinity : Math.Max(0, separation - Math.Max(0, target.HitboxRadius));
         var near = XaiverMeleeUptime.TankNear(toHitbox, area);
         var beyondApproachBuffer = XaiverMeleeUptime.BeyondApproachBuffer(toHitbox);
+        var outsideMelee = XaiverMeleeUptime.OutsideMeleeReach(toHitbox);
+        // A self-circle pack is proved by the exact engaged-enemy geometry above,
+        // not by whether the selected enemy is itself within five yalms.
+        var outerPack = job != XaiverTankJob.DarkKnight && area && outsideMelee &&
+            target is not null && (target.StatusFlags & StatusFlags.InCombat) != 0 && toHitbox <= 20;
         var paladinRanged = job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25;
         var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
-        var canUseShortRangedAnchor = target is not null && beyondApproachBuffer && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
+        var canUseShortRangedAnchor = target is not null && outsideMelee && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
             XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0);
         // Keep utility/defensive processing alive inside the approach band, even when no attack can land.
         var withinApproachBuffer = float.IsFinite(toHitbox) && !beyondApproachBuffer;
@@ -300,6 +305,7 @@ internal sealed class TankAutoRotation : IRotation
         var choices = new Dictionary<XaiverTankIntent, ResolvedAction>();
         var align60 = Plugin.TankAlign60For(actor.ClassJob.RowId);
         int gauge = 0, capacity = 100;
+        int reservedMp = DefensiveMpReserve;
         bool free = false, darkArts = false, burst = false;
         bool? cartridgePressure = null;
         bool Known(string name) => rows.ContainsKey(name);
@@ -328,15 +334,15 @@ internal sealed class TankAutoRotation : IRotation
             return direct.Name == upgrade ? direct : default;
         }
         ResolvedAction RangedAnchor() =>
-            canUseShortRangedAnchor ? Ready(job == XaiverTankJob.Warrior ? "Tomahawk" : "Lightning Shot", singleTarget) : default;
-        if (!near && canUseShortRangedAnchor)
+            canUseShortRangedAnchor && !continuationPending ? Ready(job == XaiverTankJob.Warrior ? "Tomahawk" : "Lightning Shot", singleTarget) : default;
+        if (!near && !outerPack && canUseShortRangedAnchor && !continuationPending)
         {
             if (gcd && !Submit(m, RangedAnchor())) Status = "目前沒有可用的坦克遠距技能。";
             return;
         }
         bool TryPaladinRangedFiller()
         {
-            if (job != XaiverTankJob.Paladin || !paladinRanged || !beyondApproachBuffer) return false;
+            if (job != XaiverTankJob.Paladin || !paladinRanged || !outsideMelee) return false;
             var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
             var rangedOptions = Plugin.PaladinRangedOptions;
             var holy = rangedOptions.HasFlag(XaiverPaladinRangedOptions.HolySpirit)
@@ -401,7 +407,7 @@ internal sealed class TankAutoRotation : IRotation
                 gauge = Plugin.JobGauges.Get<PLDGauge>().OathGauge;
                 single = Prior("Riot Blade") ? RankedReady("Rage of Halone", "Royal Authority", 60, singleTarget) :
                     Prior("Fast Blade") && Known("Riot Blade") ? Ready("Riot Blade", singleTarget) : Ready(first, singleTarget);
-                if (near)
+                if (near || outerPack)
                     group = Prior("Total Eclipse") && Known("Prominence") ? Ready("Prominence", Self) : Ready("Total Eclipse", Self);
                 var recast = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
                 var divineMight = Remaining(DivineMightStatus);
@@ -488,7 +494,7 @@ internal sealed class TankAutoRotation : IRotation
                             near && actor.Level >= 50 ? Ready("Circle of Scorn", Self) : default,
                             RankedReady("Spirits Within", "Expiacion", 86, singleTarget))) return;
                 }
-                if (!near)
+                if (!near && !outerPack)
                 {
                     // A confirmed Divine Might/Requiescat cast is part of the rotation.
                     // The optional ranged filler must not suppress it outside the melee circle.
@@ -618,11 +624,12 @@ internal sealed class TankAutoRotation : IRotation
                     near ? Ready(first, singleTarget) : default;
                 if (!single.IsValid && near)
                     single = Ready(first, singleTarget);
-                if (!single.IsValid && darkKnightRanged && beyondApproachBuffer &&
-                    XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0))
-                    single = Ready("Unmend", singleTarget);
                 group = near ? (Prior("Unleash") && Known("Stalwart Soul")
                     ? Ready("Stalwart Soul", Self) : Ready("Unleash", Self)) : default;
+                if (XaiverDarkKnightPolicy.MayUseUnmend(actor.Level,gcd,
+                    (target.StatusFlags & StatusFlags.InCombat) != 0,toHitbox,single.IsValid,
+                    area && group.IsValid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Id)))
+                    single = Ready("Unmend", singleTarget);
 
                 var scornSeconds = Remaining(ScornStatus);
                 // Never break a confirmed enhanced three-step combo unless the separate Scorn proc is expiring.
@@ -662,9 +669,19 @@ internal sealed class TankAutoRotation : IRotation
                 var defensiveQuest = weave && actor.Level >= 70 && mp is >= 3000 and < 6000 && !darkArts
                     ? ReadQuestUnlock(TheBlackestNightAction) : null;
                 var reserveOptions = Plugin.SavedJobOptionConfiguration;
+                var manualReserve = reserveOptions?.DarkKnightReserveMp ?? true;
+                // Only the last paid 3000 MP needs this expensive per-frame
+                // probe. No new sender, no prediction from the timeline clock,
+                // and no fallback to ordinary defense when a timeline owns it.
+                var confirmedTbnDemand = !manualReserve && defensiveQuest == true &&
+                    (timelineOwnsDefense
+                        ? Plugin.TimelineExecutor.HasVerifiedDrkTbnDemand(Plugin.TimelinePlayback, actor, m, now)
+                        : reserveOptions?.AutoTankDefenseJobs?.Contains(jobRow) == true &&
+                          XaiverTankDefenseWeave.HasVerifiedDrkTbnDemand(m, actor, now, nextDefenseAttempt,
+                              defenseReceipt, rejectedActions.IsBlocked(TheBlackestNightAction, actor.GameObjectId, now)));
                 var reserve = XaiverDarkKnightPolicy.MitigationReserve(actor.Level, defensiveQuest,
-                    reserveOptions?.DarkKnightReserveMp ?? true,
-                    reserveOptions?.AutoTankDefenseJobs?.Contains(jobRow) == true);
+                    manualReserve, confirmedTbnDemand);
+                reservedMp = reserve;
                 var nextMp = (bloodWeapon || free ? 600 : 0) +
                     (nextFiller is "Syphon Strike" or "Stalwart Soul" ? 600 : 0) + (carve.IsValid || drain.IsValid ? 600 : 0);
                 var edge = actor.Level >= 40 ? RankedReady("Edge of Darkness", "Edge of Shadow", 74, singleTarget) : default;
@@ -754,6 +771,13 @@ internal sealed class TankAutoRotation : IRotation
                     var reignChain = actor.Level >= 100
                         ? Ready("Reign of Beasts", singleTarget, "Noble Blood", "Lion Heart") : default;
                     if ((reignChain.Name is "Noble Blood" or "Lion Heart") && Submit(m, reignChain)) return;
+                    if (outsideMelee && gun.AmmoComboStep != 0)
+                    {
+                        // Preserve a committed chain while the next native link is out of range;
+                        // never substitute Lightning Shot or an unrelated basic/AoE GCD.
+                        Status = "槍刃已開始連段，等待可命中的下一段技能。";
+                        return;
+                    }
                 }
                 Add(XaiverTankIntent.BurstStrike, "Burst Strike", singleTarget);
                 if (actor.Level >= 72) Add(XaiverTankIntent.FatedCircle, "Fated Circle", Self);
@@ -866,7 +890,7 @@ internal sealed class TankAutoRotation : IRotation
         if (single.IsValid) choices[XaiverTankIntent.SingleCombo] = single;
         if (group.IsValid) choices[XaiverTankIntent.AreaCombo] = group;
         var state = new XaiverTankCombatState(job, true, true, area, gcd, weave, burst, gauge, capacity,
-            mp, DefensiveMpReserve, free, darkArts, false, false, cartridgePressure);
+            mp, reservedMp, free, darkArts, false, false, cartridgePressure);
         var plan = XaiverTankRotation.Evaluate(state, choices.Keys.ToHashSet());
         if (gcd)
         {
@@ -879,7 +903,8 @@ internal sealed class TankAutoRotation : IRotation
             {
                 // The 5-yalm area band includes space outside 3-yalm weaponskill range.
                 // Keep the chosen teaching hint, and never replace a valid in-range melee GCD.
-                if (beyondApproachBuffer && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+                if ((job == XaiverTankJob.DarkKnight ? beyondApproachBuffer : outsideMelee) &&
+                    !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
                     (TryPaladinRangedFiller() || Submit(m, RangedAnchor()))) return;
                 Status = "遊戲未接受技能，請檢查目標距離與目前狀態。";
             }
@@ -1000,6 +1025,7 @@ internal sealed class TankAutoRotation : IRotation
     private unsafe ResolvedAction GetReady(ActionManager* manager, ulong target, string name, bool charged, string[] upgrades)
     {
         var action = Resolve(manager, name, upgrades);
+        target = XaiverOffensiveAoeGuard.ResolveTarget(action.Id, target);
         if (!action.IsValid || !XaiverNativeHostileRange.Allows(action.Id, target) ||
             (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, target, Environment.TickCount64) &&
                 XaiverNativeHostileRange.IsAbility(action.Id)))

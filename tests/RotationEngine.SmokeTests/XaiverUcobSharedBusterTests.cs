@@ -109,6 +109,8 @@ internal static class XaiverUcobSharedBusterTests
                     Check(cue.HasValue,"Exact observed shared ordinal produces ticket.");
                     var c=cue!.Value;
                     Check(c.DrkMitigationTicket!.Value.Recipient==other && c.ActionId==7393,"Preserve real cast recipient.");
+                    Check(pb.PendingVerifiedDrkTbn(self,baseTick+start).SequenceEqual([c]),
+                        "Authorized typed shared/co-tank TBN is a current potential demand, pending live geometry checks.");
                     Hold(Actor(baha,B,9962,start,target,4000),10);
                     long now=baseTick+time-100;
                     var s=new XaiverRaidMitigationSample(baha,B,5,9962,other,baseTick+start,baseTick+start+4000,true);
@@ -120,10 +122,13 @@ internal static class XaiverUcobSharedBusterTests
                         pb.ReservesDrkMitigation(true,now)==(ordinal==1),
                         "Shared self reserve only when verified; co-tank never consumes personal defense reservation.");
                     pb.FinishLiveSkill(c,true,"simulated native accepted");
+                    Check(!pb.PendingVerifiedDrkTbn(self,now).Any(),
+                        "Accepted TBN consumes its demand; do not reserve MP twice.");
                 }
                 if(consent && ordinal==3)
                 {
-                    Check(cue.HasValue && cue.Value.ActionId==3638,"Existing third solo LD remains independent.");
+                    Check(cue.HasValue && cue.Value.ActionId==3638 &&
+                        !pb.PendingVerifiedDrkTbn(self,baseTick+start).Any(),"Existing third solo LD remains independent; no TBN reserve.");
                     pb.FinishLiveSkill(cue!.Value,true,"simulated native accepted");
                 }
                 while(time<start+4000)Frame(false,Actor(baha,B,9962,start,target,4000));

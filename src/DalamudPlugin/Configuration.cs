@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Configuration;
 using XaiverRotation.Engine;
 
@@ -41,7 +42,10 @@ public sealed class Configuration : IPluginConfiguration
         Save();
     }
 
+    // Retain legacy per-job values for migration and profile compatibility. New PvE controls
+    // write a single shared opt-in; null means the old values have not yet been resolved.
     public Dictionary<uint, bool> AreaModeByJob { get; set; } = new();
+    public bool? AutomaticAreaEnabled { get; set; }
     internal bool RotationEnabledFor(uint job) => job != 0 && DisabledRotationJobs?.Contains(job) != true;
 
     internal void SetRotationEnabled(uint job, bool enabled)
@@ -128,7 +132,7 @@ public sealed class Configuration : IPluginConfiguration
     }
     // Explicit per-tank opt-in; never infer MT/ST from party members or targeting mode.
     public HashSet<uint> AutoTankStanceJobs { get; set; } = new();
-    // Keep the established manual TBN reserve when loading older profiles. Automatic tank defense always retains it.
+    // Saved manual TBN strategy stays independent from automatic tank defense.
     public bool DarkKnightReserveMp { get; set; } = false;
     public HashSet<uint> AutoEsunaJobs { get; set; } = new();
     public bool AutoDissolveScholarUnion { get; set; }
@@ -226,13 +230,24 @@ public sealed class Configuration : IPluginConfiguration
         Save();
     }
 
-    internal bool AreaFor(uint job) => AreaModeByJob is not null && AreaModeByJob.TryGetValue(job, out var area)
+    private bool LegacyAreaFor(uint job) => AreaModeByJob is not null && AreaModeByJob.TryGetValue(job, out var area)
         ? area : job == 31 ? MachinistAreaMode : job is 23 or 38 ? RangedAreaMode : job is 20 or 22 or 30 or 34 or 39 or 41 ? MeleeAreaMode : job is 25 or 27 or 35 or 42 ? CasterAreaMode : job is 24 or 28 or 33 or 40 ? HealerAreaMode : TankAreaMode;
+
+    private IEnumerable<bool> LegacyAreaPermissions() => XaiverRoleLab.Jobs
+        .Where(job => job.Capability == XaiverJobCapability.ManualStart)
+        .Select(job => LegacyAreaFor(job.Row) ||
+            job.Row == 38 && DancerQuickOptions.HasFlag(XaiverDancerQuickOption.MultiTarget));
+
+    // Ambiguous legacy per-job modes must not silently grant wider AoE permission.
+    internal bool AreaLegacyAmbiguous => AutomaticAreaEnabled is null &&
+        XaiverOffensiveAoePolicy.HasMixedLegacyPermission(LegacyAreaPermissions());
+
+    internal bool AreaFor(uint job) => XaiverOffensiveAoePolicy.SharedPermission(
+        AutomaticAreaEnabled, LegacyAreaPermissions());
 
     internal void SetAreaFor(uint job, bool area)
     {
-        AreaModeByJob ??= new();
-        AreaModeByJob[job] = area;
+        AutomaticAreaEnabled = area;
         Save();
     }
 

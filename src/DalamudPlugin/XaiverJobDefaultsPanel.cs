@@ -87,27 +87,18 @@ internal sealed class XaiverJobDefaultsPanel
         }
 
         ImGui.Spacing();
-        ImGui.TextUnformatted("預設目標模式");
+        ImGui.TextUnformatted("群體功能（全職業共用）");
         var area = rotation.AreaPreferenceFor(config, selected);
         ImGui.BeginDisabled(!enabled);
         try
         {
-            if (ImGui.BeginTable("##TargetMode", 2, ImGuiTableFlags.SizingStretchSame))
-            {
-                try
-                {
-                    ImGui.TableNextColumn();
-                    if (DrawModeButton("單體", !area) && area) rotation.TrySetAreaPreference(config, selected, false);
-                    ImGui.TableNextColumn();
-                    if (DrawModeButton("群體", area) && !area) rotation.TrySetAreaPreference(config, selected, true);
-                }
-                finally { ImGui.EndTable(); }
-            }
+            if (ImGui.Checkbox("自動群體攻擊", ref area)) rotation.TrySetAreaPreference(config, selected, area);
         }
         finally { ImGui.EndDisabled(); }
-        if (rotation.ActiveJob == selected && rotation.PendingAreaMode is not null)
+        if (rotation.PendingAreaMode is not null)
             ImGui.TextDisabled("待目前技能序列結束後套用。");
-        ImGui.TextWrapped("只套用於所選職業。群體技能仍須符合距離、技能開關與各職業條件。");
+        if (config.AreaLegacyAmbiguous) ImGui.TextDisabled("舊各職業設定不一致，原資料保留；共用開關暫時關閉。");
+        ImGui.TextWrapped("全職業共用。3 個以上已交戰敵人位於技能實際範圍內才切群體；不足 3 個回單體。關閉後不啟用普通群體輸出。");
         ImGui.Spacing();
         ImGui.Separator();
         drawDirectCycleControls();

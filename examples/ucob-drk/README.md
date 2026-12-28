@@ -71,3 +71,24 @@ observation allows its untargetable/no-cast interval. A missing actor, sample
 loss, different instance, cancelled trio or unknown hidden cast remains
 unverified. Neither a nominal FF Logs timestamp nor an absent actor can grant
 execution. The PALADIN V4 scoped defense uses the same verified interval.
+
+## V3 original chart layout (candidate, native execution unchanged)
+
+`observed-st-mitigation-p5-v3-full-layout.json` combines the existing 14
+anchor / 68 source-action PTL chart from the original V1 half-automatic
+timeline with the verified V3 23 native mitigation assignments. The chart
+keeps original GUIDs, offsets, action IDs and ordering; five existing phase
+starts are tagged for navigation. All source actions (including V1's seven
+queue candidates) are marked source reference only, not live replay. This
+prevents overlapping or contradicted mitigation assignments, particularly
+P4 versus P5 Living Dead. Reference-only PTL layout validation rejects even
+disabled live/ambiguous action types; no chart segments enter live playback.
+Use the original `區間編輯器` and `絕對錨點校準` for chart and anchors,
+expand `原生王技能／減傷安排（實戰設定）` in the same interval page to edit
+native phase/cast/ordinal/recipient settings. Legacy assignment-only V3 still
+uses its established native event table. The old file is not overwritten.
+
+Only native observed events can create the real 23 candidate assignments,
+subject to the existing consent, actor/phase/target/ordinal/geometry/resource/
+cooldown/weave checks, cancellation and wipe handling. Graph seconds do not
+predict execution. An ACT output string is not a supported authority.

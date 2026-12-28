@@ -12,12 +12,16 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet run --project tests/RotationEngine.SmokeTests
       - run: dotnet run --project tests/NativeTimelineEditor.SmokeTests
+      - run: dotnet run --project tests/NativeAutoTargetLoss.SmokeTests
       - run: dotnet run --project tests/NativePartyMitigation.SmokeTests
       - run: dotnet run --project tests/TankTypedGigaflare.SmokeTests
       - run: dotnet run --project tests/NativeRdmEngagement.SmokeTests
       - run: dotnet run --project tests/NativeMchLowHeat.SmokeTests
       - run: dotnet run --project tests/NativeDrgLowSurge.SmokeTests
       - run: python3 tests/NativeSmnQuestFallback.SmokeTests/run.py
+      - run: dotnet run --project tests/NativeAutomaticArea.SmokeTests
+      - run: dotnet run --project tests/NativeRoleInterrupt.SmokeTests
+      - run: dotnet run --project tests/RuntimeAttackDiagnostics.SmokeTests
       - run: dotnet run --project docs/examples/RotationAndOpener
       - run: dotnet run --project tests/Appearance.SmokeTests
       - run: python3 -m unittest discover -s tests/distribution

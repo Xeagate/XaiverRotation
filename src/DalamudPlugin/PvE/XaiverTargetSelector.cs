@@ -80,6 +80,30 @@ internal static class XaiverTargetSelector
         return false;
     }
 
+    // Call only for a previously observed eligible *visible* enemy instance.
+    // A manually cleared live NPC, unknown geometry, temporary loss of aggro
+    // evidence or an invulnerability status alone does not authorize a UI retarget.
+    internal static XaiverAutoTargetLoss ObserveSelectionLoss(IPlayerCharacter actor, ulong previouslyEligible, ulong currentSelection)
+    {
+        if (previouslyEligible == 0 || (currentSelection != 0 && currentSelection != previouslyEligible))
+            return XaiverAutoTargetLoss.None;
+        var previous = Plugin.ObjectTable.SearchById(previouslyEligible);
+        if (previous is null) return XaiverAutoTargetLoss.NativeUnavailable;
+        if (previous is not IBattleNpc enemy || enemy.GameObjectId != previouslyEligible)
+            return XaiverAutoTargetLoss.None;
+        if ((enemy.CurrentHp == 0 && enemy.MaxHp > 0) || !enemy.IsTargetable)
+            return XaiverAutoTargetLoss.NativeUnavailable;
+        // Range loss justifies a replacement only while that old target is
+        // still visibly selected; a deliberate clear of a live distant enemy wins.
+        if (currentSelection != previouslyEligible)
+            return XaiverAutoTargetLoss.None;
+        var separation = Vector3.Distance(actor.Position, enemy.Position);
+        var maximumRange = MaximumRange(actor);
+        return float.IsFinite(separation) && float.IsFinite(enemy.HitboxRadius) &&
+            Math.Max(0, separation - Math.Max(0, enemy.HitboxRadius)) > maximumRange
+            ? XaiverAutoTargetLoss.Range : XaiverAutoTargetLoss.None;
+    }
+
     private static float MaximumRange(IPlayerCharacter actor) => actor.ClassJob.RowId switch
     {
         19 => 25,           // Holy Spirit / Shield Lob

@@ -24,7 +24,7 @@ class PaladinLevel70(unittest.TestCase):
 
     def test_buffed_ranged_holy_spirit_is_not_controlled_by_filler_toggle(self):
         block = SOURCE.split("switch (job)", 1)[1].split("case XaiverTankJob.Warrior:", 1)[0]
-        far = block.rsplit("if (!near)", 1)[1]
+        far = block.rsplit("if (!near && !outerPack)", 1)[1]
         self.assertIn("if (gcd && mp >= 1000 &&", far)
         self.assertIn("choices.TryGetValue(XaiverTankIntent.HolySpirit, out var buffedHolySpirit)", far)
         self.assertLess(far.index("Submit(m, buffedHolySpirit)"), far.index("TryPaladinRangedFiller()"))

@@ -10,6 +10,30 @@ public readonly record struct XaiverAoeEnemy(ulong Id, Vector2 Center, float Hit
 public static class XaiverOffensiveAoePolicy
 {
     public const int MinimumTargets = 3;
+
+    // A single new preference for all supported PvE jobs. Preserve an unmistakably
+    // all-on legacy profile; mixed/empty/old all-off profiles require explicit opt-in.
+    public static bool SharedPermission(bool? savedShared, IEnumerable<bool> legacy) =>
+        savedShared ?? (legacy.Any() && legacy.All(value => value));
+
+    public static bool HasMixedLegacyPermission(IEnumerable<bool> legacy) =>
+        legacy.Any(value => value) && legacy.Any(value => !value);
+
+    // Ordinary AoE route entry points. The callback must confirm the skill's native
+    // identity, level/availability and its actual three-hit geometry. Job-specific
+    // resources, committed forms and final submission are still checked downstream.
+    public static bool AreaRoute(uint job, int level, Func<uint, bool> allows) => job switch
+    {
+        19 => allows(7381), 21 => allows(41), 32 => allows(3621), 37 => allows(16141),
+        20 => allows(62), 22 => allows(86), 30 => allows(2254),
+        34 => SamuraiAreaRoute(level, allows), 39 => allows(24376), 41 => allows(34614),
+        23 => allows(106), 31 => allows(2870), 38 => allows(15993),
+        25 => allows(147) || allows(25793), // Blizzard II unlocks before Fire II.
+        27 => allows(16511), 35 => allows(16524) || allows(16525) || allows(7509), 42 => allows(34656),
+        24 => allows(139), 28 => allows(16539), 33 => allows(3615), 40 => allows(24297),
+        _ => false,
+    };
+
     private const uint CircleOfScorn = 23;
     private const uint BowShock = 16159;
     private const uint SaltedEarth = 3639;
@@ -221,6 +245,22 @@ public static class XaiverOffensiveAoePolicy
         }
         return false;
     }
+
+    /// <summary>Score only the exact verified footprint, retaining the preferred aim on ties.
+    /// The caller supplies unique engaged IDs and independently proves the aim's native range and eligibility.</summary>
+    public static int CountSmartHits(uint row, Vector2 actor, Vector2 aim, ReadOnlySpan<XaiverAoeEnemy> enemies)
+    {
+        if (Footprint(row) is not { Shape: XaiverAoeShape.TargetCircle or XaiverAoeShape.Line or XaiverAoeShape.Cone } shape)
+            return 0;
+        var count = 0;
+        foreach (var enemy in enemies)
+            if (enemy.Id != 0 && Hits(shape, actor, aim, enemy.Center)) count++;
+        return count;
+    }
+
+    public static bool PreferSmartAim(ulong aim, int hits, ulong best, int bestHits, ulong preferred) =>
+        aim != 0 && hits >= MinimumTargets && (hits > bestHits || hits == bestHits &&
+            (best == 0 || best != preferred && (aim == preferred || aim < best)));
 
     private static bool Hits(XaiverAoeFootprint shape, Vector2 actor, Vector2? aim, Vector2 enemy)
     {

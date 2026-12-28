@@ -17,7 +17,7 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn("XaiverReaperWeave.Void => voidSpender", self.block)
         self.assertIn('ShroudReplacement("Gluttony", "Sacrificium")', self.block)
         self.assertIn("m->GetAdjustedActionId(exact) != exact", self.block)
-        self.assertIn("m->GetActionStatus(ActionType.Action, exact, enemy) == 0", self.block)
+        self.assertIn("m->GetActionStatus(ActionType.Action, exact, aim) == 0", self.block)
         self.assertIn("Plugin.AllowsSkill(parent, exact)", self.block)
         self.assertIn("ShroudArcaneCircle() => !reaperNo120", self.block)
 
@@ -76,7 +76,7 @@ class ReaperNativeSequence(unittest.TestCase):
     def test_shroud_weaves_do_not_reenter_generic_budget_at_dispatch(self):
         self.assertIn("var actionFitsWeave = reaperInShroud ? shroudWindow :", self.source)
         self.assertIn("if (action.IsValid && (gcd || nativeWeave && actionFitsWeave)", self.source)
-        self.assertIn("m->GetActionStatus(ActionType.Action, exact, enemy) == 0", self.block)
+        self.assertIn("m->GetActionStatus(ActionType.Action, exact, aim) == 0", self.block)
 
     def test_executioner_morph_and_delayed_status_precede_enshroud(self):
         self.assertIn("""ExactExecutionerMorph("Gibbet", "Executioner's Gibbet")""", self.block)

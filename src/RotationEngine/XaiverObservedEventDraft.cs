@@ -24,6 +24,10 @@ public static class XaiverObservedEventDraft
     public static bool Handles(XaiverTimelineDraft draft) =>
         XaiverTimelineDraft.Text(draft.Root, DrkMarker) == "1" || draft.Root[DrkRows] is not null;
 
+    // One actual editor document: original PTL views plus independent native assignment authority.
+    public static bool HasReferenceLayout(XaiverTimelineDraft draft) =>
+        Handles(draft) && draft.Format == XaiverTimelineDraftFormat.Ptl;
+
     public static IReadOnlyList<Mechanic> Mechanics { get; } = Array.AsReadOnly(
         (from phase in Enumerable.Range(1, 5)
          from cast in new uint[] { 9897, 9910, 9941, 9942, 9962, 9964 }

@@ -198,6 +198,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             }
         }
         finally { ImGui.EndDisabled(); }
+        DrawFfLogsExistingAxisAlignment(report, fight, actor);
         if (ffLogsPreview is not { } preview) return;
         ImGui.TextWrapped(preview.PhaseCount > 0 ? $"已取得 {preview.PhaseCount} 個實際階段起點，轉換後可看全場階段。" : "戰報未提供明確階段起點；保留完整施放紀錄，不猜測 P1–P5。");
         ImGui.TextWrapped(preview.AnchorCount > 0
@@ -305,6 +306,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void InvalidateFfLogsSkillPreview()
     {
         ffLogsConfirmDuty = false;
+        ClearExistingAxisAlignment();
         ffLogsPreview = null;
         ffLogsPendingReplace = null;
         ffLogsError = null;

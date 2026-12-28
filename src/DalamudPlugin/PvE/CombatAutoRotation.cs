@@ -25,6 +25,7 @@ internal sealed class CombatAutoRotation
     private IRotation? activeRotation;
     private readonly XaiverEncounterRecovery recovery = new();
     private readonly XaiverPostCombatStop postCombatStop = new();
+    private readonly XaiverTargetlessInterruptRecovery targetlessInterrupt = new();
     private bool resumePending;
     private long encounterStartedAt = -1;
     private bool observedPeaceBeforePull;
@@ -148,7 +149,7 @@ internal sealed class CombatAutoRotation
         var nextMode = automatic ? XaiverFloatingMode.Auto : XaiverFloatingMode.Manual;
         if (mode.Selected != nextMode)
         {
-            initialTarget.ModeChanged(automatic && allowInitialSelection, Plugin.TargetManager.Target?.GameObjectId ?? 0);
+            initialTarget.ModeChanged(automatic, Plugin.TargetManager.Target?.GameObjectId ?? 0, allowInitialSelection);
             automaticCandidate = null;
             postCombatStop.Reset();
             Plugin.ClearActionHints();
@@ -160,8 +161,9 @@ internal sealed class CombatAutoRotation
         // Update is the only path to arm a job executor. A click never casts or initiates combat.
     }
 
-    internal bool AreaPreferenceFor(Configuration configuration, uint job) =>
-        IsEnabled && ActiveJob == job ? pendingAreaMode ?? area : configuration.AreaFor(job);
+    // This is the persistent permission, not a report of the current attack lane.
+    // Explicit timeline retry snapshots may temporarily retain their existing value.
+    internal bool AreaPreferenceFor(Configuration configuration, uint job) => configuration.AreaFor(job);
 
     internal bool TrySetAreaPreference(Configuration configuration, uint job, bool areaMode)
     {
@@ -169,17 +171,18 @@ internal sealed class CombatAutoRotation
             XaiverRoleLab.Find(job).Capability != XaiverJobCapability.ManualStart)
             return false;
 
-        if (IsEnabled && ActiveJob == job)
+        // Editing any supported job's shared button changes the same preference.
+        // If a session is active, defer its permission to the existing legal sequence boundary.
+        if (IsEnabled)
         {
             if (ReadArmContext(out var actor, requireAlive: false) is not null || actor is null ||
-                (job, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed ||
-                actor.ClassJob.RowId != job)
+                (ActiveJob, actor.GameObjectId, Plugin.ClientState.TerritoryType) != armed ||
+                actor.ClassJob.RowId != ActiveJob)
                 return false;
             pendingAreaMode = areaMode == area ? null : areaMode;
         }
-        // Changes for inactive jobs are only saved. They never arm a session,
-        // alter a different job's current rotation, or change Auto/Manual.
-        if (configuration.AreaFor(job) != areaMode) configuration.SetAreaFor(job, areaMode);
+        // A shared permission never arms a session or changes Auto/Manual.
+        if (configuration.AutomaticAreaEnabled != areaMode) configuration.SetAreaFor(job, areaMode);
         return true;
     }
 
@@ -203,7 +206,7 @@ internal sealed class CombatAutoRotation
 
     private void RefreshAutoTargetSelection()
     {
-        // Re-rank the internal candidate without granting another hard-target write.
+        // Re-rank the internal candidate without granting another visible selection receipt.
         if (!AutomaticTargeting) return;
         nextAutoSelection = 0;
         nextInitialTargetCheck = 0;
@@ -337,6 +340,9 @@ internal sealed class CombatAutoRotation
     public void Stop(string reason = "關閉", bool preserveConfirmedWipeCandidate = false,
         bool preserveTimelinePlayback = false)
     {
+        if (IsEnabled && armed.Job != 0)
+            XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate,
+                XaiverDecisionReason.RotationStopped, reason);
         if (!preserveTimelinePlayback && Plugin.TimelinePlayback.Plan?.ExecutesOpener == true && Plugin.TimelinePlayback.IsArmed)
             Plugin.TimelinePlayback.Stop(reason);
         if (preserveConfirmedWipeCandidate) Plugin.TimelineExecutor.SuspendWipeAuthorization(AutomaticTargeting, AreaMode);
@@ -399,7 +405,9 @@ internal sealed class CombatAutoRotation
             return null;
         var offset = actor.Position - target.Position;
         var distance = new System.Numerics.Vector2(offset.X, offset.Z).Length() - Math.Max(0, target.HitboxRadius);
-        return XaiverMonkMeditation.OutOfReach(distance, area) ? target : null;
+        using var aoe = XaiverOffensiveAoeGuard.Begin(actor, target);
+        var effectiveArea = area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
+        return XaiverMonkMeditation.OutOfReach(distance, effectiveArea) ? target : null;
     }
 
     // Reuse the observed party countdown, not a timer started by entering a mode.
@@ -418,7 +426,9 @@ internal sealed class CombatAutoRotation
             nextMachinistPreparation = 0;
             machinistCountdownWait = null;
         }
-        if (!XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(countdown, actor.Level, area,
+        // Permission alone is not an active group lane. Before combat there is no
+        // confirmed engaged cohort, so the normal single-target countdown stays available.
+        if (!XaiverMachinistLivePolicy.CanPrepareCountdownReassemble(countdown, actor.Level, false,
                 Plugin.Condition[ConditionFlag.InCombat], machinistCountdown.Consumed, hasReassemble))
             return false;
         if (now < nextMachinistPreparation) return false;
@@ -596,8 +606,23 @@ internal sealed class CombatAutoRotation
         // but discard every previous target, card request, mudra and pending attack.
         var now = Environment.TickCount64;
         var inCombat = Plugin.Condition[ConditionFlag.InCombat];
-        initialTarget.ObserveSelected(Plugin.TargetManager.Target?.GameObjectId ?? 0);
+        void ControllerGate(string gate) => XaiverLiveDiagnostics.RuntimeGate(new(armed.Job,
+            SelectedMode, Plugin.IsTraining, inCombat, true, Plugin.TimelineExecutor.Active,
+            timelineOwnsActions, gate), now, controller: true);
         var alive = actor.CurrentHp > 0 && !Plugin.Condition[ConditionFlag.Unconscious];
+        var visibleSelection = Plugin.TargetManager.Target;
+        var visibleId = visibleSelection?.GameObjectId ?? 0;
+        var canObserveTarget = AutomaticTargeting && alive && !Plugin.IsTraining;
+        var eligibleSelection = canObserveTarget && visibleSelection is IBattleNpc visibleEnemy &&
+            XaiverTargetSelector.CanContinueAuto(actor, visibleEnemy);
+        var confirmedSelectionLoss = canObserveTarget && initialTarget.SelectionLossSubject != 0 &&
+            !eligibleSelection
+            ? XaiverTargetSelector.ObserveSelectionLoss(actor, initialTarget.SelectionLossSubject, visibleId)
+            : XaiverAutoTargetLoss.None;
+        var selectionWasPending = initialTarget.Pending;
+        initialTarget.ObserveSelected(visibleId, eligibleSelection, confirmedSelectionLoss);
+        if (!selectionWasPending && initialTarget.Pending)
+            nextAutoSelection = 0; // A new native loss receipt is not gated by the previous ranking refresh.
         if (alive) tank.ObserveStance(actor);
         var encounteredEnemy = suspendedEnemy != 0 ? suspendedEnemy :
             session.Target != 0 ? session.Target : timelineEnemy;
@@ -615,6 +640,7 @@ internal sealed class CombatAutoRotation
                 ResetSession("角色倒下，循環已暫停；若仍是同一場，復活後會從當前狀態續接。");
                 return;
             case XaiverRecoveryDecision.Wait:
+                ControllerGate("等待復活或戰鬥續接確認");
                 return;
             case XaiverRecoveryDecision.ResumeCurrentFight:
                 suspendedEnemy = 0;
@@ -690,8 +716,7 @@ internal sealed class CombatAutoRotation
                 else if (machinistCountdownWait is { } wait)
                     status = wait;
                 else if (countdown is > 0)
-                    status = area ? "整備：讀到倒數，但群體模式不使用這個起手設定。" :
-                        $"整備：{(AutomaticTargeting ? "自動選敵" : "手動選敵")}已讀到倒數 {countdown.Value / 1000f:F1} 秒（{nativeSource}）。";
+                    status = $"整備：{(AutomaticTargeting ? "自動選敵" : "手動選敵")}已讀到倒數 {countdown.Value / 1000f:F1} 秒（{nativeSource}）。";
                 else
                     status = $"整備：尚無有效遊戲倒數（{nativeSource}）。";
             }
@@ -700,6 +725,7 @@ internal sealed class CombatAutoRotation
             else if (SelectedPullEnabled && selectedPull.AwaitingCombat && alive && !Plugin.IsTraining)
                 status = "已送出第一擊，等待進戰，不會重複開怪。";
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.WaitingForCombat);
+            ControllerGate("等待進戰；未送出一般循環");
             return;
         }
 
@@ -711,6 +737,8 @@ internal sealed class CombatAutoRotation
             if (timelineEnemy == 0 && Plugin.TargetManager.Target is IBattleNpc timelineTarget &&
                 XaiverPveTarget.IsAttackable(timelineTarget))
                 timelineEnemy = timelineTarget.GameObjectId;
+            XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate,
+                XaiverDecisionReason.ClientBusy, "時間軸本幀優先處理技能");
             return;
         }
 
@@ -718,14 +746,17 @@ internal sealed class CombatAutoRotation
 
         var selected = XaiverTargetSelector.Select(actor, XaiverTargetPriority.Manual, session.Target);
         var liveAuto = AutomaticTargeting && !Plugin.IsTraining;
-        if (liveAuto && selected is not null && !XaiverTargetSelector.CanContinueAuto(actor, selected))
-            selected = null;
+        if (liveAuto && selected is not null)
+        {
+            if (!XaiverTargetSelector.CanContinueAuto(actor, selected)) selected = null;
+            else initialTarget.ObserveSelected(selected.GameObjectId, eligible: true);
+        }
         var needsSoftTarget = XaiverAutoTargetSync.MayResolveWithoutSelection(
             AutomaticTargeting, inCombat, Plugin.IsTraining, timelineOwnsActions, selected is not null);
         if (liveAuto && (initialTarget.Pending || needsSoftTarget))
         {
             var candidateValid = automaticCandidate is { } candidate && XaiverTargetSelector.CanContinueAuto(actor, candidate);
-            var keepSequence = !initialTarget.Pending && candidateValid && automaticCandidate?.GameObjectId == session.Target &&
+            var keepSequence = !initialTarget.StartupPending && candidateValid && automaticCandidate?.GameObjectId == session.Target &&
                 (session.Job == 31 && machinist.KeepTargetForWildfire || session.Job == 30 && melee.KeepTargetForMudra);
             if (!keepSequence && (now >= nextAutoSelection || (automaticCandidate is not null && !candidateValid)))
             {
@@ -734,17 +765,28 @@ internal sealed class CombatAutoRotation
                 automaticCandidate = XaiverTargetSelector.Select(actor, Plugin.AutoTargetPriority, session.Target, dragonLine, area);
                 candidateValid = automaticCandidate is not null && XaiverTargetSelector.CanContinueAuto(actor, automaticCandidate);
             }
-            if (candidateValid && automaticCandidate is { } firstAutomatic &&
-                initialTarget.TryTakeInitialSelection(inCombat, Plugin.IsTraining, timelineOwnsActions,
-                    firstAutomatic.GameObjectId, Plugin.TargetManager.Target?.GameObjectId ?? 0))
+            if (candidateValid && automaticCandidate is { } firstAutomatic && initialTarget.Pending)
             {
-                Plugin.TargetManager.Target = firstAutomatic;
-                if (Plugin.TargetManager.Target?.GameObjectId == firstAutomatic.GameObjectId)
-                    selected = firstAutomatic;
+                var selectedNow = Plugin.TargetManager.Target;
+                if (selectedNow is IBattleNpc nowEnemy && XaiverTargetSelector.CanContinueAuto(actor, nowEnemy))
+                {
+                    // Revalidate immediately before any visible write. A manual
+                    // selection or return into native range must win this frame.
+                    initialTarget.ObserveSelected(nowEnemy.GameObjectId, eligible: true);
+                    selected = nowEnemy;
+                }
+                else if (XaiverTargetSelector.CanContinueAuto(actor, firstAutomatic) &&
+                    initialTarget.TryTakeVisibleSelection(inCombat, Plugin.IsTraining, timelineOwnsActions,
+                        firstAutomatic.GameObjectId, selectedNow?.GameObjectId ?? 0))
+                {
+                    Plugin.TargetManager.Target = firstAutomatic;
+                    if (Plugin.TargetManager.Target?.GameObjectId == firstAutomatic.GameObjectId)
+                        selected = firstAutomatic;
+                }
             }
 
-            // Only the initial selection above may alter the game UI. Each action
-            // receives the internal enemy ID directly if there is no valid selected enemy.
+            // Only the startup or confirmed-loss receipt above may alter the visible
+            // selection. Without that receipt, continue to use the internal enemy ID.
             if (needsSoftTarget && selected is null && candidateValid)
                 selected = automaticCandidate;
         }
@@ -752,6 +794,14 @@ internal sealed class CombatAutoRotation
         {
             automaticCandidate = null;
             nextAutoSelection = 0;
+        }
+
+        // A hard interrupt has its own observed, engaged caster. A missing damage
+        // target must not suppress it wholesale. No offensive session is started.
+        if (selected is null && alive && !Plugin.IsTraining)
+        {
+            using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
+            if (targetlessInterrupt.TryUse(actor, now)) return;
         }
 
         // A manually observed invulnerable hostile may still cast raidwide/tankbuster.
@@ -782,6 +832,7 @@ internal sealed class CombatAutoRotation
         activeEnemy = selected;
         if (activeEnemy is not { IsTargetable: true, CurrentHp: > 0 } target)
         {
+            ControllerGate("共用選敵後無有效攻擊目標；僅可執行合法無目標技能");
             if (!waitingForTarget) Plugin.ClearActionHints();
             waitingForTarget = true;
             if (activeRotation == machinist) machinist.ObserveQueenReceiptWithoutTarget(now);
@@ -812,7 +863,10 @@ internal sealed class CombatAutoRotation
         if (activeRotation is { } executor)
         {
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
-            using var aoe = XaiverOffensiveAoeGuard.Begin(actor, target);
+            using var aoe = XaiverOffensiveAoeGuard.Begin(actor, target,
+                smartAuto: AutomaticTargeting && area && !(session.Job == 31 && machinist.KeepTargetForWildfire) &&
+                    !(session.Job == 30 && melee.KeepTargetForMudra));
+            ControllerGate("已確認有效目標，進入職業技能選擇；不代表技能已送出");
             executor.Update(actor, target);
             if (executor.Halted)
             {

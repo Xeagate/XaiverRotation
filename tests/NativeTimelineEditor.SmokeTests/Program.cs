@@ -282,6 +282,7 @@ if (!prRows.Rows.Select(x => x.OffsetMs).SequenceEqual([0L, 781L]) ||
     throw new InvalidOperationException("PureTimeline reference export uses existing relative timestamps, no enemy casts, and an advisory draft.");
 Throws<FormatException>(() => XaiverFfLogsTimelineImport.Read("""{"$type":"LogsTimeline","version":2}"""));
 Console.WriteLine("PASS: FF Logs fight/source selection, millisecond cast offsets and editable non-executing hints.");
+FfLogsAlignmentSmoke.Run();
 
 var dir = Directory.CreateTempSubdirectory("xaiver-native-editor-");
 try
@@ -450,3 +451,5 @@ if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("GITHUB_ACTI
 ActSelfStatusSmoke.Run();
 
 ActConnectionPolicySmoke.Run();
+
+DrkNativeLayoutSmoke.Run();

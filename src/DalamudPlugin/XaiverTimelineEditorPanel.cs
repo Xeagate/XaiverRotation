@@ -369,14 +369,17 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         if (XaiverObservedEventDraft.Handles(draft))
         {
-            if (tab == EditorTab || tab == "絕對錨點校準")
+            // Full DRK documents retain the normal PTL chart, anchors, intervals and
+            // behavior groups. Legacy assignment-only files keep their old table.
+            bool fullLayout = XaiverObservedEventDraft.HasReferenceLayout(draft);
+            if (!fullLayout && (tab == EditorTab || tab == "絕對錨點校準"))
             {
                 DrawObservedEventEditor(referenceOnly: tab == "絕對錨點校準");
                 return;
             }
             if (tab == "基本設定")
             {
-                ImGui.TextUnformatted("格式：原生王技能事件");
+                ImGui.TextUnformatted(fullLayout ? "格式：相容 PTL 完整圖表＋原生王技能事件" : "格式：原生王技能事件");
                 ImGui.TextWrapped("區域與職業固定為絕巴哈 733／暗黑騎士 32／有效等級 70。");
                 if (Object(draft.Root, "Meta") is { } meta)
                 {
@@ -384,6 +387,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                     EditText(meta, "Name", "名稱");
                     ImGui.EndDisabled();
                 }
+                if (fullLayout)
+                    ImGui.TextWrapped("錨點與行為組保存原戰報參考；只有區間編輯器中的原生減傷安排具備實戰執行權。");
                 if (ImGui.Button("前往原生事件編輯")) selectedTab = EditorTab;
                 return;
             }
@@ -422,6 +427,11 @@ internal sealed partial class XaiverTimelineEditorPanel
         anchorIndex = Math.Clamp(anchorIndex, 0, Math.Max(0, anchors.Count - 1));
         if (tab == "絕對錨點校準")
         {
+            if (XaiverObservedEventDraft.HasReferenceLayout(draft))
+            {
+                ImGui.TextWrapped("黑騎原版校準圖表只供戰報參考；原生減傷不依全場秒數或這裡的錨點觸發。");
+                if (ImGui.CollapsingHeader("原生事件參考秒數（不執行）")) DrawObservedEventEditor(referenceOnly: true);
+            }
             ImGui.TextWrapped("全場秒數以進戰為零點。調整錨點會移動同區間行為，保留相對偏移。");
             ImGui.SetNextItemWidth(150);
             ImGui.SliderFloat("縮放", ref rulerZoom, 1f, 6f, "%.1fx");
@@ -429,6 +439,12 @@ internal sealed partial class XaiverTimelineEditorPanel
             Region("全場定位", 180, () => DrawAnchorList(anchors));
             DrawAnchorProperties(anchors, entries);
             if (ImGui.Button("前往區間行為")) selectedTab = EditorTab;
+        }
+        if (tab == EditorTab && XaiverObservedEventDraft.HasReferenceLayout(draft))
+        {
+            ImGui.TextWrapped("原版圖表與行為組保留為來源參考（不送技）；實際減傷只依王技能、輪次、受擊及合法窗口。");
+            if (ImGui.CollapsingHeader("原生王技能／減傷安排（實戰設定）"))
+                DrawObservedEventEditor();
         }
         if (tab == EditorTab) DrawTimelineWorkspace(anchors, entries);
     }

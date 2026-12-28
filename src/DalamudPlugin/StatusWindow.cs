@@ -561,12 +561,12 @@ internal sealed partial class StatusWindow : Window
             ImGui.TextUnformatted("吟遊詩人／舞者・自動循環預覽與建議");
             var rangedPreviewArea = autoRotation.AreaPreferenceFor(configuration, liveJob.Row);
             ImGui.BeginDisabled(!configuration.RotationEnabledFor(liveJob.Row));
-            if (ImGui.Checkbox("群體技能建議（AoE）", ref rangedPreviewArea))
+            if (ImGui.Checkbox("群體功能（全職業）", ref rangedPreviewArea))
                 autoRotation.TrySetAreaPreference(configuration, liveJob.Row, rangedPreviewArea);
             ImGui.EndDisabled();
             var liveArea = autoRotation.IsEnabled && autoRotation.ActiveJob == liveJob.Row;
             if (liveArea && autoRotation.PendingAreaMode is not null)
-                ImGui.TextDisabled("群體設定待套用；預覽仍依目前生效模式。");
+                ImGui.TextDisabled("群體功能待套用；預覽仍依目前生效設定。");
             rangedPreview.Refresh(liveArea ? autoRotation.AreaMode : configuration.AreaFor(liveJob.Row));
             ImGui.TextWrapped(rangedPreview.Gauge);
             ImGui.BulletText($"公共冷卻（GCD）：{rangedPreview.Gcd}");

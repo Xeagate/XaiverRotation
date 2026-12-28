@@ -404,6 +404,8 @@ internal static class XaiverQueuePanel
     };
     private static string Reason(XaiverDecisionReason reason) => reason switch
     {
+        XaiverDecisionReason.RuntimeCheckpoint => "共通執行檢查點",
+        XaiverDecisionReason.RotationStopped => "循環已停止",
         XaiverDecisionReason.HostUnavailable => "遊戲狀態不可用",
         XaiverDecisionReason.JobDisabled => "職業未啟用",
         XaiverDecisionReason.SkillData => "技能資料未就緒",

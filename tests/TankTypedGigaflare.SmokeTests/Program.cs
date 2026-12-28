@@ -262,5 +262,40 @@ unsafe
         System.Runtime.InteropServices.NativeMemory.Free(manager);Plugin.ClientState.TerritoryType=733;
     }
     Console.WriteLine("PASS DSR 4 tank linked selectors and acceptance callback Lv90.");
+    // Link the real ordinary TBN demand selector, not just its pure timing helper.
+    {
+        var p=Party(32);
+        p.CurrentMp=3000;
+        Plugin.TimelinePlayback=new();
+        Plugin.SavedJobOptionConfiguration!.AutoTankDefenseJobs.Add(32);
+        var enemy=Plugin.ObjectTable.OfType<Enemy>().Single();
+        enemy.CastActionId=584; enemy.CastTargetObjectId=p.GameObjectId;
+        enemy.CurrentCastTime=2; enemy.TotalCastTime=6;
+        Plugin.DataManager.Rows[584]=new GameAction{RowId=584,Name="Confirmed buster"};
+        Plugin.DataManager.Rows[7393]=new GameAction{RowId=7393,Name="The Blackest Night",IsPlayerAction=true,
+            CanTargetSelf=true,ClassJobLevel=70,ClassJobCategory=new(98),ActionCategory=new(4),UnlockLink=new(1)};
+        var manager=(ActionManager*)System.Runtime.InteropServices.NativeMemory.AllocZeroed((nuint)sizeof(ActionManager));
+        var receipt=new XaiverTankDefenseReceipt();
+        const long tick=200000;
+        bool Demand(long next=tick,bool rejected=false)=>XaiverTankDefenseWeave.HasVerifiedDrkTbnDemand(manager,p,tick,next,receipt,rejected);
+        Check(Demand(),"ordinary exact native self-buster reserves last paid MP");
+        Check(!Demand(tick+3500),"next retry too late");
+        Check(!Demand(rejected:true),"rejected TBN releases reserve");
+        enemy.CastTargetObjectId=100;Check(!Demand(),"wrong recipient");enemy.CastTargetObjectId=p.GameObjectId;
+        enemy.CastActionId=900000;Check(!Demand(),"unknown native cast");enemy.CastActionId=584;
+        enemy.IsCasting=false;Check(!Demand(),"BMR only cannot hold MP");enemy.IsCasting=true;
+        enemy.CurrentCastTime=0;Check(!Demand(),"too early");enemy.CurrentCastTime=5.5f;Check(!Demand(),"too late");enemy.CurrentCastTime=2;
+        p.Level=69;Check(!Demand(),"level sync");p.Level=70;
+        UIState.Unlocked=false;Check(!Demand(),"quest locked");UIState.Unlocked=true;
+        ActionManager.Cooldown=true;Check(!Demand(),"cooldown unavailable");ActionManager.Cooldown=false;
+        manager->ActionQueued=true;Check(!Demand(),"occupied queue");manager->ActionQueued=false;
+        p.StatusList.Add(new(1178,8));Check(!Demand(),"covered self-buster");p.StatusList.Clear();
+        Plugin.TimelineExecutor.Active=true;Check(!Demand(),"timeline owns defense");Plugin.TimelineExecutor.Active=false;
+        Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Clear();Check(!Demand(),"auto off");Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(32);
+        receipt.Accepted(new(enemy.GameObjectId,584,p.GameObjectId,tick+4000));Check(!Demand(),"accepted receipt cannot reserve again");
+        Check(Plugin.BmrReads==0&&ActionManager.SubmissionCalls==0,"read-only native demand");
+        System.Runtime.InteropServices.NativeMemory.Free(manager);
+    }
+    Console.WriteLine("PASS ordinary DRK exact native TBN reserve and no submission.");
     Console.WriteLine("PASS: actual linked tank Find + parser/observer lease + fake ActionManager native return + typed acceptance; four tank jobs, independent toggles, coverage, native caster/row/timing, rejection, receipt, BMR never read.");
 }

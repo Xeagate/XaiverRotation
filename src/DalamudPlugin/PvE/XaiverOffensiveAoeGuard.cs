@@ -6,6 +6,8 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using XaiverRotation.Engine;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace Xaiver.Dalamud;
 
@@ -14,13 +16,14 @@ internal static class XaiverOffensiveAoeGuard
     [ThreadStatic] private static Frame? current;
 
     internal static Scope Begin(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation = false, bool gunbreakerRotation = false, bool darkKnightRotation = false,
-        bool machinistRotation = false, bool astrologianRotation = false, bool blackMageFlareBridge = false)
+        bool machinistRotation = false, bool astrologianRotation = false, bool blackMageFlareBridge = false, bool smartAuto = false)
     {
         var previous = current;
         current = new Frame(actor, target, paladinRotation && actor.ClassJob.RowId == 19,
             gunbreakerRotation && actor.ClassJob.RowId == 37, darkKnightRotation && actor.ClassJob.RowId == 32,
             machinistRotation && actor.ClassJob.RowId == 31, astrologianRotation && actor.ClassJob.RowId == 33,
-            blackMageFlareBridge && actor.ClassJob.RowId == 25);
+            blackMageFlareBridge && actor.ClassJob.RowId == 25,
+            !Plugin.IsTraining && !Plugin.IsTeachingProbe && (smartAuto || previous?.SmartAuto == true));
         return new Scope(previous);
     }
 
@@ -30,28 +33,119 @@ internal static class XaiverOffensiveAoeGuard
     }
 
     internal static bool CandidateAllowed(uint row) =>
-        current is not { } frame || frame.Allows(row, frame.Target);
+        current is not { } frame || (frame.SmartAuto ? frame.Allows(row, frame.CandidateAim(row, frame.Target))
+            : frame.Allows(row, frame.Target));
+
+    // Resolve the exact hostile row BEFORE native readiness. Never reinterpret an
+    // explicit target, a self/ground action, a timeline target, or a manual-mode aim.
+    internal static ulong ResolveTarget(uint row, ulong preferred) =>
+        current is { SmartAuto: true } frame && frame.Target is { } target && target.GameObjectId == preferred
+            ? frame.CandidateAim(row, target)?.GameObjectId ?? preferred : preferred;
+
+    internal static bool TrySmartCount(uint row, ulong preferred, out int count)
+    {
+        count = 0;
+        if (current is not { SmartAuto: true } frame || frame.Target is not { } target || target.GameObjectId != preferred)
+            return false;
+        frame.CandidateAim(row, target);
+        return frame.TryCount(row, preferred, out count);
+    }
 
     internal static bool SubmissionAllowed(uint row, ulong target) =>
-        current is not { } frame || XaiverOffensiveAoePolicy.Footprint(row) is null || frame.Allows(row,
+        current is not { } frame || XaiverOffensiveAoePolicy.Footprint(row) is not { } footprint ||
+        (!frame.SmartAuto || frame.Target?.GameObjectId == target || footprint.Shape is XaiverAoeShape.SelfCircle or XaiverAoeShape.Unverified ||
+            XaiverNativeHostileRange.Allows(row, target)) && frame.Allows(row,
             frame.Target?.GameObjectId == target ? frame.Target : Plugin.ObjectTable.SearchById(target) as IBattleNpc);
 
-    internal static bool AreaRoute(uint job, byte level) => job == 34
-        ? XaiverOffensiveAoePolicy.SamuraiAreaRoute(level, CandidateAllowed)
-        : CandidateAllowed(job switch
+    internal static unsafe bool AreaRoute(uint job, byte level)
     {
-        19 => 7381, 21 => 41, 32 => 3621, 37 => 16141,
-        20 => 62, 22 => 86, 30 => 2254, 39 => 24376, 41 => 34614,
-        23 => 106, 38 => 15993,
-        25 => 147, 27 => 16511, 35 => 16524, 42 => 34656,
-        _ => 0,
-    });
+        if (current is null || !Plugin.Condition[ConditionFlag.InCombat]) return false;
+        // Do not enter a group lane merely because three nearby enemies exist. A
+        // dedicated starter must be learned, enabled and match its actual footprint.
+        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+        return XaiverOffensiveAoePolicy.AreaRoute(job, level, row =>
+        {
+            if (!sheet.TryGetRow(row, out var skill) || skill.IsPvP || skill.ClassJobLevel > level ||
+                XaiverLocalActionRows.Key(skill) is null) return false;
+            var unlock = skill.UnlockLink.RowId;
+            if (unlock != 0 && (UIState.Instance() == null ||
+                !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(unlock))) return false;
+            if (current is not { SmartAuto: true }) return Plugin.AllowsSkill(row) && CandidateAllowed(row);
+            var manager = ActionManager.Instance();
+            if (manager == null) return false;
+            var adjusted = manager->GetAdjustedActionId(row);
+            if (adjusted == 0 || XaiverOffensiveAoePolicy.Footprint(adjusted) is null ||
+                !sheet.TryGetRow(adjusted, out var adjustedSkill) || adjustedSkill.IsPvP || adjustedSkill.ClassJobLevel > level ||
+                XaiverLocalActionRows.Key(adjustedSkill) is null) return false;
+            return Plugin.AllowsSkill(row, adjusted) && CandidateAllowed(adjusted);
+        });
+    }
 
     internal sealed class Frame(IPlayerCharacter actor, IBattleNpc? target, bool paladinRotation, bool gunbreakerRotation, bool darkKnightRotation,
-        bool machinistRotation, bool astrologianRotation, bool blackMageFlareBridge)
+        bool machinistRotation, bool astrologianRotation, bool blackMageFlareBridge, bool smartAuto)
     {
         internal IBattleNpc? Target => target;
+        internal bool SmartAuto => smartAuto;
         private List<XaiverAoeEnemy>? enemies;
+        private Dictionary<(uint Row, ulong Preferred), (IBattleNpc? Aim, int Count)>? aimCache;
+
+        internal bool TryCount(uint row, ulong preferred, out int count)
+        {
+            count = 0;
+            if (aimCache is null || !aimCache.TryGetValue((row, preferred), out var result)) return false;
+            count = result.Count;
+            return true;
+        }
+
+        internal IBattleNpc? CandidateAim(uint row, IBattleNpc? preferred)
+        {
+            // Mudra/TCJ result selection is committed to the sequence's original target.
+            if (!smartAuto || preferred is null || row is 2266 or 2269 or 16491 or 18876 or 18879 ||
+                XaiverOffensiveAoePolicy.Footprint(row) is not
+                { Shape: XaiverAoeShape.TargetCircle or XaiverAoeShape.Line or XaiverAoeShape.Cone } ||
+                !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(row, out var action) ||
+                action.IsPvP || !action.CanTargetHostile || action.TargetArea || action.ActionCategory.RowId is not (2 or 3 or 4)) return preferred;
+            // AllowsSkill itself calls CandidateAllowed; never recurse into it here.
+            // The ordinary caller still validates the adjusted row's skill switch and resources.
+            aimCache ??= new();
+            var key = (row, preferred.GameObjectId);
+            if (aimCache.TryGetValue(key, out var cached)) return cached.Aim;
+            EnsureEnemies();
+            IBattleNpc? best = null;
+            var bestCount = 0;
+            var origin = ToPlane(actor.Position);
+            foreach (var candidate in enemies!)
+            {
+                // Count every engaged hit first, then ask native range/LoS only for
+                // candidates that can improve the current winner. No visible target writes.
+                var count = XaiverOffensiveAoePolicy.CountSmartHits(row, origin, candidate.Center,
+                    CollectionsMarshal.AsSpan(enemies));
+                if (!XaiverOffensiveAoePolicy.PreferSmartAim(candidate.Id, count, best?.GameObjectId ?? 0,
+                        bestCount, preferred.GameObjectId) ||
+                    Plugin.ObjectTable.SearchById(candidate.Id) is not IBattleNpc aim ||
+                    !XaiverTargetSelector.CanContinueAuto(actor, aim) || !XaiverNativeHostileRange.Allows(row, candidate.Id)) continue;
+                best = aim;
+                bestCount = count;
+            }
+            // No three-hit legal replacement: keep the original target; the ordinary
+            // final footprint check can still reject this attack and use single-target.
+            var result = (best ?? preferred, bestCount);
+            aimCache[key] = result;
+            return result.Item1;
+        }
+
+        private void EnsureEnemies()
+        {
+            if (enemies is not null) return;
+            enemies = new List<XaiverAoeEnemy>();
+            if (Plugin.Condition[ConditionFlag.InCombat])
+            {
+                var ids = new HashSet<ulong>();
+                foreach (var obj in Plugin.ObjectTable)
+                    if (obj is IBattleNpc enemy && XaiverTargetSelector.CanContinueAuto(actor, enemy) && ids.Add(enemy.GameObjectId))
+                        enemies.Add(new XaiverAoeEnemy(enemy.GameObjectId, ToPlane(enemy.Position), enemy.HitboxRadius));
+            }
+        }
 
         internal bool Allows(uint row, IBattleNpc? aim)
         {
@@ -59,14 +153,7 @@ internal static class XaiverOffensiveAoeGuard
             if (footprint.Shape is XaiverAoeShape.Unverified ||
                 footprint.Shape is not XaiverAoeShape.SelfCircle &&
                 (aim is null || !XaiverTargetSelector.CanContinueAuto(actor, aim))) return false;
-            if (enemies is null)
-            {
-                enemies = new List<XaiverAoeEnemy>();
-                if (Plugin.Condition[ConditionFlag.InCombat])
-                    foreach (var obj in Plugin.ObjectTable)
-                        if (obj is IBattleNpc enemy && XaiverTargetSelector.CanContinueAuto(actor, enemy))
-                            enemies.Add(new XaiverAoeEnemy(enemy.GameObjectId, ToPlane(enemy.Position), enemy.HitboxRadius));
-            }
+            EnsureEnemies();
             return XaiverOffensiveAoePolicy.Allows(row, ToPlane(actor.Position),
                 aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(enemies), paladinRotation, gunbreakerRotation, darkKnightRotation,
                 machinistRotation, astrologianRotation, blackMageFlareBridge);

@@ -8,7 +8,7 @@ class RangeAndResourceChecks(unittest.TestCase):
     def test_far_samurai_checks_fuga_before_enpi_without_changing_handoff(self):
         melee = (SRC / "MeleeAutoRotation.cs").read_text()
         samurai = melee.split("case 34: // Samurai:", 1)[1].split("var fugetsu", 1)[0]
-        gate = samurai.split("if (!near)", 1)[1]
+        gate = samurai.split("if (!near && !(gcd && outerArea))", 1)[1]
         self.assertIn("CanUseOuterFuga", gate)
         self.assertLess(gate.index("if (pendingRepeat || meikyoActive"), gate.index("CanUseOuterFuga"))
         self.assertIn("CanUseOuterFuga(actor.Level, area, distance)", gate)

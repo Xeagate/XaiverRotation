@@ -19,6 +19,43 @@ internal static class XaiverOffensiveAoeTests
                 $"dedicated AoE {action} must allow three");
         }
 
+        // The real common action-selection contract, not merely footprint existence.
+        // All 21 supported jobs have a verified starter; one/two/three/four and
+        // falling back after a mob dies are recomputed from the actual same geometry.
+        var liveJobs = XaiverRoleLab.Jobs.Where(j => j.Capability == XaiverJobCapability.ManualStart).ToArray();
+        Expect(liveJobs.Length == 21, "all supported PvE jobs use the same permission");
+        var additional = new XaiverAoeEnemy(4, new(3.5f, 1f));
+        var cohort = enemies.Append(additional).ToArray();
+        foreach (var job in liveJobs)
+        {
+            foreach (var count in new[] { 0, 1, 2, 3, 4, 2 })
+            {
+                bool Route(bool permission) => permission && XaiverOffensiveAoePolicy.AreaRoute(job.Row, 100,
+                    row => XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim, cohort.AsSpan(0,count)));
+                Expect(Route(true) == (count >= 3), $"{job.Code}: auto lane at {count}");
+                Expect(!Route(false), $"{job.Code}: common switch off at {count}");
+            }
+            Expect(!XaiverOffensiveAoePolicy.AreaRoute(job.Row, 100, _ => false),
+                $"{job.Code}: unlearned, disabled, or unknown route never becomes group");
+            Expect(!XaiverOffensiveAoePolicy.AreaRoute(job.Row, 100, row =>
+                XaiverOffensiveAoePolicy.Allows(row, Vector2.Zero, aim,
+                    [new(1, new(2, 0)), new(1, new(3, 0)), new(2, new(4, 1))])),
+                $"{job.Code}: duplicate ID is not a third enemy");
+        }
+        Expect(!XaiverOffensiveAoePolicy.AreaRoute(0, 100, _ => true), "unknown job fails closed");
+        Expect(XaiverOffensiveAoePolicy.AreaRoute(25, 12, row => row == 25793),
+            "BLM can use its learned Blizzard II before Fire II");
+        Expect(XaiverOffensiveAoePolicy.AreaRoute(34, 26, row => row == 7483),
+            "low SAM uses its available Fuga footprint");
+        Expect(!XaiverOffensiveAoePolicy.AreaRoute(34, 35, row => row == 7483),
+            "SAM cone and required point-blank finisher both need the real cohort");
+        Expect(XaiverOffensiveAoePolicy.SharedPermission(true, [false, false]), "explicit global ON wins");
+        Expect(!XaiverOffensiveAoePolicy.SharedPermission(false,[true,true]), "explicit OFF wins");
+        Expect(XaiverOffensiveAoePolicy.SharedPermission(null,[true,true]), "unambiguously enabled legacy");
+        Expect(!XaiverOffensiveAoePolicy.SharedPermission(null,[true,false]), "mixed legacy safely starts off");
+        Expect(XaiverOffensiveAoePolicy.HasMixedLegacyPermission([true,false]), "mixed legacy warning");
+        Expect(!XaiverOffensiveAoePolicy.SharedPermission(null,[]), "new global profile defaults off");
+
         // The reported Lv70 PLD oGCD is an explicit AoE, not a missing unlock.
         for (var count = 0; count <= 3; count++)
             Expect(XaiverOffensiveAoePolicy.Allows(23, Vector2.Zero, null, enemies.AsSpan(0, count)) == (count == 3),

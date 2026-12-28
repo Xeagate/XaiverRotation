@@ -269,6 +269,56 @@ internal static class XaiverTankDefenseWeave
         }
     }
 
+    // Reserve only for an actual identified cast in the current native
+    // snapshot. A BMR-only countdown has no caster/AID/sequence; it retains
+    // the existing submission route but cannot indefinitely hold MP.
+    // Trash pressure still has its normal first-priority defense path.
+    internal static unsafe bool HasVerifiedDrkTbnDemand(ActionManager* manager, IPlayerCharacter actor,
+        long now, long nextDefenseAttempt, XaiverTankDefenseReceipt receipt, bool rejected)
+    {
+        const uint tbn = XaiverUcobDrkMitigation.Tbn;
+        if (actor.ClassJob.RowId != XaiverUcobDrkMitigation.Job || actor.Level < 70 ||
+            actor.CurrentHp == 0 || actor.MaxHp == 0 || actor.IsCasting || actor.IsDead ||
+            actor.GameObjectId == 0 || Plugin.ObjectTable.LocalPlayer?.GameObjectId != actor.GameObjectId ||
+            Plugin.ClientState.IsPvP || Plugin.IsTraining || Plugin.IsTeachingProbe || Plugin.Transitioning ||
+            Plugin.ViewingCutscene || Plugin.DutyState.ContentFinderCondition.RowId == 0 ||
+            !Plugin.Condition[ConditionFlag.InCombat] || Plugin.Condition[ConditionFlag.Unconscious] ||
+            Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(actor.ClassJob.RowId) != true ||
+            Plugin.TimelinePlayback.IsArmed || Plugin.TimelinePlayback.IsAutoFollowEnabled || Plugin.TimelineExecutor.Active ||
+            manager == null || manager->ActionQueued || rejected || actor.CurrentMp < 3000)
+            return false;
+        var sheet = Plugin.DataManager.GetExcelSheet<GameAction>();
+        // Same exact TBN legality as the native ordinary-defense selector.
+        if (!Plugin.AllowsSkill(tbn,tbn) || manager->GetAdjustedActionId(tbn) != tbn ||
+            !sheet.TryGetRow(tbn, out var data) || data.IsPvP || !data.IsPlayerAction ||
+            !data.CanTargetSelf || data.CanTargetHostile || data.TargetArea || data.ClassJobLevel != 70 ||
+            XaiverLocalActionRows.Key(data) != "The Blackest Night" || data.IsRoleAction ||
+            data.ClassJobCategory.RowId != XaiverTankDefensePolicy.ExpectedActionCategory(actor.ClassJob.RowId,tbn) ||
+            manager->IsRecastTimerActive(ActionType.Action,tbn) ||
+            manager->GetActionStatus(ActionType.Action,tbn,actor.GameObjectId) != 0)
+            return false;
+        var link = data.UnlockLink.RowId;
+        if (link != 0 && (UIState.Instance() == null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(link)))
+            return false;
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc enemy || enemy.GameObjectId == 0 || !XaiverPveTarget.IsAttackable(enemy) ||
+                (enemy.StatusFlags & StatusFlags.InCombat) == 0 || !enemy.IsCasting || enemy.IsCastInterruptible ||
+                enemy.CastActionType != (byte)ActionType.Action ||
+                !sheet.TryGetRow(enemy.CastActionId,out var cast) || cast.IsPvP || cast.IsPlayerAction ||
+                !XaiverTankDefensePolicy.CastImminent(enemy.CurrentCastTime,enemy.TotalCastTime,5) ||
+                !XaiverTankDefensePolicy.SelfTankbuster(enemy.CastActionId,enemy.CastTargetObjectId,
+                    actor.GameObjectId,actor.ClassJob.RowId)) continue;
+            var remaining = enemy.TotalCastTime - enemy.CurrentCastTime;
+            var e = new XaiverTankDefenseEvent(enemy.GameObjectId,enemy.CastActionId,actor.GameObjectId,
+                now+(long)(remaining*1000));
+            if (receipt.Allows(e) && XaiverDarkKnightPolicy.TbnDemandWindow(now,e.CastEndsAt,nextDefenseAttempt,
+                    confirmed: true, ready: true, covered: XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,remaining)),
+                    rejected: rejected)) return true;
+        }
+        return false;
+    }
+
     // Called only by the existing native Submit acceptance callback. Record the
     // exact receipt even if ownership ended before notification, never BMR.
     internal static void CompleteTypedAcceptance(XaiverUcobGigaflareLease lease, long tick,

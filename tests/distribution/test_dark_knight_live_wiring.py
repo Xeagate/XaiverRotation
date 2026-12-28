@@ -26,6 +26,9 @@ class DarkKnightLiveWiringTests(unittest.TestCase):
     def test_ranged_fallback_and_burst_use_native_evidence(self):
         self.assertIn("!near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged", self.source)
         self.assertIn('single = Ready("Unmend", singleTarget);', self.block)
+        self.assertIn('MayUseUnmend(actor.Level,gcd,', self.block)
+        self.assertIn('area && group.IsValid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Id)', self.block)
+        self.assertNotIn('darkKnightRanged && beyondApproachBuffer', self.block)
         self.assertIn("dark.ShadowTimeRemaining > 0", self.block)
         self.assertIn("ReadyChargeCount(m, shadow)", self.block)
         self.assertIn('TryOffGcd(m, livingShadow,\n                    saltFollowup, delirium', self.block)

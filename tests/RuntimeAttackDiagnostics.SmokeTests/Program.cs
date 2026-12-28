@@ -1,0 +1,22 @@
+using XaiverRotation.Engine;
+static void Check(bool ok, string name) { if (!ok) throw new Exception(name); }
+var journal = new XaiverRuntimeGateJournal();
+var controller = new XaiverRuntimeGateJournal();
+var state = new XaiverRuntimeGateState(32, XaiverFloatingMode.Manual, false, true, true, false, false, "dispatch");
+Check(!journal.ShouldRecord(state with { Job = 0 }, 1000), "no diagnostics without job");
+Check(journal.ShouldRecord(state, 1000), "first frame");
+for (long tick = 1001; tick < 6000; tick++) Check(!journal.ShouldRecord(state, tick), "stable frame rate limit");
+Check(journal.ShouldRecord(state, 6000), "five-second checkpoint");
+Check(controller.ShouldRecord(state, 6000), "independent frame/controller journal");
+Check(journal.ShouldRecord(state with { Mode = XaiverFloatingMode.Off }, 6001), "stop state recorded immediately");
+Check(journal.ShouldRecord(state with { TimelineOwnsActions = true }, 6002), "owner change recorded immediately");
+Check(journal.ShouldRecord(state with { Training = true }, 6003), "training change recorded immediately");
+Check(journal.ShouldRecord(state with { Gate = "no valid target" }, 6004), "target gate change recorded immediately");
+Check(journal.ShouldRecord(state with { Job = 19 }, 6005), "job change recorded immediately");
+var ring = new XaiverRotationDiagnostics(2);
+ring.Record(new(32, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint, 0, 0, "dispatch", 6005));
+ring.Record(new(32, XaiverDecisionStage.Candidate, XaiverDecisionReason.NativeNotReady, 3617, 17, "", 6006));
+Check(ring.Snapshot(32).Count == 2 && ring.Snapshot(32)[0].NativeStatus == 17, "native refusal retained separately");
+ring.Record(new(32, XaiverDecisionStage.Submission, XaiverDecisionReason.Accepted, 3617, 0, "", 6007));
+Check(ring.Snapshot(32).Count == 2 && ring.Snapshot(32)[0].Reason == XaiverDecisionReason.Accepted, "native receipt retained");
+Console.WriteLine("PASS: runtime gate journal transition/rate limiting, separated frame/controller, bounded diagnostic NativeNotReady and native receipts");

@@ -1,0 +1,1697 @@
+{
+  "Version": 1,
+  "Meta": {
+    "Name": "絕巴哈｜黑騎 ST V3・原版完整時間軸（原生同步減傷）",
+    "JobId": 32,
+    "TerritoryId": 733
+  },
+  "Anchors": [
+    {
+      "Guid": "158da5c2-0550-5060-a9d3-fdd693499a7c",
+      "Name": "開戰",
+      "Time": 0,
+      "Enabled": true,
+      "Sync": {
+        "Type": "InCombat"
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "5dc05981-7f0c-5d5e-8d7b-fa06ffa0de4b",
+      "Name": "P1 第1次死刑",
+      "Time": 19.638,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9897,
+        "WindowBefore": 3,
+        "WindowAfter": 3
+      }
+    },
+    {
+      "Guid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Name": "P1 第3次死刑",
+      "Time": 100.778,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9897,
+        "WindowBefore": 5,
+        "WindowAfter": 5
+      }
+    },
+    {
+      "Guid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Name": "P2 奈爾｜本階段首筆施放（參考）",
+      "Time": 153.654,
+      "Enabled": true,
+      "Sync": {
+        "Type": "None"
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Name": "P3 巴哈姆特至尊｜本階段首筆施放（參考）",
+      "Time": 313.475,
+      "Enabled": true,
+      "Sync": {
+        "Type": "None"
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "5bbe1089-8999-589c-bc36-12d0f624679a",
+      "Name": "P3 第2次 Gigaflare",
+      "Time": 445.851,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9942,
+        "WindowBefore": 35,
+        "WindowAfter": 35
+      }
+    },
+    {
+      "Guid": "650bedee-088e-51ce-a8b8-16c477b87ccf",
+      "Name": "P3 第3次 Gigaflare",
+      "Time": 509.388,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9942,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "3a6bbe59-6a1e-5e90-86fb-b8643370ddf5",
+      "Name": "P3 最後一次 Flatten",
+      "Time": 582.697,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9941,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Name": "P4 雙將與龍群｜本階段首筆施放（參考）",
+      "Time": 653.973,
+      "Enabled": true,
+      "Sync": {
+        "Type": "None"
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "4ed50ce3-d080-55d6-abc4-6b42317b5f2c",
+      "Name": "P5 黃金巴哈｜本階段首筆施放（參考）",
+      "Time": 823.603,
+      "Enabled": true,
+      "Sync": {
+        "Type": "None"
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "ddc72904-a9ec-5128-b2dc-39e413f6cc76",
+      "Name": "P5 第1次 Morn Afah（校準；不自動放技）",
+      "Time": 838.258,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "WindowBefore": 20,
+        "WindowAfter": 20
+      }
+    },
+    {
+      "Guid": "3d5346e8-eb27-5998-bcaf-612adbff08a8",
+      "Name": "P5 第2次 Morn Afah",
+      "Time": 893.298,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Name": "P5 第3次 Morn Afah",
+      "Time": 926.589,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "b4bcb670-ee66-5ca7-a06d-349278fd804f",
+      "Name": "結束",
+      "Time": 997,
+      "Enabled": true,
+      "IsEndAnchor": true,
+      "Sync": {
+        "Type": "None"
+      }
+    }
+  ],
+  "Entries": [
+    {
+      "Guid": "d0af59dd-0fdc-5702-bc40-1f020be997ff",
+      "Name": "來源參考（不送技）｜自動候選｜雪仇｜P1 第1次死刑",
+      "StartAnchorGuid": "5dc05981-7f0c-5d5e-8d7b-fa06ffa0de4b",
+      "Offset": 0,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 1,
+        "Name": "來源參考（不送技）｜自動候選｜雪仇｜P1 第1次死刑",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜自動候選｜雪仇｜P1 第1次死刑",
+            "ActionId": 7535,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "ea8a1cf4-375f-54ef-9757-d880e2bfd8d9",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "5dc05981-7f0c-5d5e-8d7b-fa06ffa0de4b",
+      "Offset": 1.256,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 2,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "698d1d61-617a-5422-ad86-e58c7421f4d8",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "5dc05981-7f0c-5d5e-8d7b-fa06ffa0de4b",
+      "Offset": 9.578,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 3,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "ecafe1a1-3e37-5044-9e30-ac8856e4b2c9",
+      "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+      "StartAnchorGuid": "5dc05981-7f0c-5d5e-8d7b-fa06ffa0de4b",
+      "Offset": 26.349,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 4,
+        "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+            "ActionId": 7531,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "d8c54697-c3e7-59f2-9154-bccaa3520e45",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "5dc05981-7f0c-5d5e-8d7b-fa06ffa0de4b",
+      "Offset": 35.019,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 5,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "50de9b30-b261-5669-8e79-03924a4e4c59",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "5dc05981-7f0c-5d5e-8d7b-fa06ffa0de4b",
+      "Offset": 54.077,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 6,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "641b8f49-9f3e-5d6d-8973-5a8ae750bba5",
+      "Name": "來源參考（不送技）｜自動候選｜雪仇｜P1 第3次死刑",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 0,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 7,
+        "Name": "來源參考（不送技）｜自動候選｜雪仇｜P1 第3次死刑",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜自動候選｜雪仇｜P1 第3次死刑",
+            "ActionId": 7535,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "ccb4805b-de3f-540a-9cbe-f155a18c7e5e",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 1.255,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 8,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "95780b7e-30f0-530a-96a8-c14bc7c96f0f",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 4.164,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 9,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "dc80cb6e-2877-5bf0-9142-ffe5e70215b2",
+      "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 16.241,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 10,
+        "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+            "ActionId": 3636,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "40876235-b27e-5edf-bdd2-2772cfb70856",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 19.151,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 11,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "e2e184bb-302c-518a-ae1b-e9fcd10bdf56",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 33.772,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 12,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+            "ActionId": 16471,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "c6e8cddd-4388-557d-b783-b27c657f9704",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 37.528,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 13,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "6fed4462-9600-5bf1-b4ee-67a9571023b1",
+      "Name": "來源參考（不送技）｜手動提示｜行屍走肉｜自己（需團隊預排／確認實際受擊；不由本軸施放）",
+      "StartAnchorGuid": "6a50a57b-c5a8-532b-afa4-d29400500f59",
+      "Offset": 49.25,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 14,
+        "Name": "來源參考（不送技）｜手動提示｜行屍走肉｜自己（需團隊預排／確認實際受擊；不由本軸施放）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜行屍走肉｜自己（需團隊預排／確認實際受擊；不由本軸施放）",
+            "ActionId": 3638,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "0407bde1-d2b3-53d6-a346-51c1c3bf2151",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 34.525,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 15,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "df479e9a-eaa3-5283-a320-4a9723ba37fe",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 70.182,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 16,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "a0d93b41-5724-5882-961c-9e0e1e753bf8",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 108.876,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 17,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "a5e84185-c22e-5228-bbd4-b2baf9542a12",
+      "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 121.496,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 18,
+        "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+            "ActionId": 7531,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "5393cbe7-cb1d-5b57-a154-98cf266103cd",
+      "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 123.911,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 19,
+        "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+            "ActionId": 3636,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "ef10250a-886f-5d51-9255-28f8aac90293",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 129.82,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 20,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "2c2d7795-b806-5204-8f01-64762946f457",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 133.401,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 21,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "8f387767-6327-5ebb-9513-b5e410a72ca9",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 146.912,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 22,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+            "ActionId": 16471,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "796237aa-b7c5-5ef0-ae3f-31b8cbcc9d5e",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Suki Sweets）",
+      "StartAnchorGuid": "edd5ba3a-fb13-5359-ab3d-c9a1f81a72cd",
+      "Offset": 153.7,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 23,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Suki Sweets）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Suki Sweets）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "6b12e870-9382-549a-8316-e1c2d51f0c5c",
+      "Name": "來源參考（不送技）｜手動提示｜雪仇｜巴哈姆特至尊",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 35.749,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 24,
+        "Name": "來源參考（不送技）｜手動提示｜雪仇｜巴哈姆特至尊",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜雪仇｜巴哈姆特至尊",
+            "ActionId": 7535,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "e72818fb-0ead-51cb-a91c-635a0db14a82",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 38.256,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 25,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "2bb0966b-6a49-5ede-85b7-a7fd9c28c8ae",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 45.768,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 26,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "a9c3a50f-2e30-568a-8ae6-1d2f724a779e",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 66.375,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 27,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "8d4549f1-aa64-56e2-b09e-93f2f04788f5",
+      "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 85.747,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 28,
+        "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+            "ActionId": 7531,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "3160fbe1-7a5d-5230-bd91-27763aa22d93",
+      "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 90.716,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 29,
+        "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+            "ActionId": 3636,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "040ee186-e4f5-5aec-adc0-2d4fbae522a0",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 96.708,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 30,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "1c4a667f-839a-5089-b985-411112d52b83",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "745fbe83-9a26-507d-9252-fd4b8c506980",
+      "Offset": 98.899,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 31,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "6ce9984e-8ede-515a-be47-6b7ad4b1bd97",
+      "Name": "來源參考（不送技）｜自動候選｜雪仇｜P3 第2次 Gigaflare",
+      "StartAnchorGuid": "5bbe1089-8999-589c-bc36-12d0f624679a",
+      "Offset": 0,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 32,
+        "Name": "來源參考（不送技）｜自動候選｜雪仇｜P3 第2次 Gigaflare",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜自動候選｜雪仇｜P3 第2次 Gigaflare",
+            "ActionId": 7535,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "985f88cc-1455-5e18-93c9-0bd5710d1d1e",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "5bbe1089-8999-589c-bc36-12d0f624679a",
+      "Offset": 16.906,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 33,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "1e59b62b-5440-5900-9b1f-36e5e446d490",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Yuu Mikado）",
+      "StartAnchorGuid": "5bbe1089-8999-589c-bc36-12d0f624679a",
+      "Offset": 47.347,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 34,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Yuu Mikado）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Yuu Mikado）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "8337fa44-ebcc-5478-a276-d2830744cca0",
+      "Name": "來源參考（不送技）｜自動候選｜暗黑布道｜P3 第3次 Gigaflare",
+      "StartAnchorGuid": "650bedee-088e-51ce-a8b8-16c477b87ccf",
+      "Offset": 0,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 35,
+        "Name": "來源參考（不送技）｜自動候選｜暗黑布道｜P3 第3次 Gigaflare",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜自動候選｜暗黑布道｜P3 第3次 Gigaflare",
+            "ActionId": 16471,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "5819f292-4c00-5440-8b32-47f3be1e4ee2",
+      "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+      "StartAnchorGuid": "650bedee-088e-51ce-a8b8-16c477b87ccf",
+      "Offset": 10.814,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 36,
+        "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+            "ActionId": 7531,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "eb98c53d-cdc0-55f5-b2ab-3464024d20de",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "650bedee-088e-51ce-a8b8-16c477b87ccf",
+      "Offset": 13.32,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 37,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "7b804efc-a0b9-5fdc-86f7-91cd009a02aa",
+      "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+      "StartAnchorGuid": "650bedee-088e-51ce-a8b8-16c477b87ccf",
+      "Offset": 14.795,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 38,
+        "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+            "ActionId": 3636,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "b782452f-6c77-5339-bf0c-bf11bd980582",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "650bedee-088e-51ce-a8b8-16c477b87ccf",
+      "Offset": 16.361,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 39,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "1b58f5ea-d7f5-5f0d-83d4-38daa1e65f47",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+      "StartAnchorGuid": "650bedee-088e-51ce-a8b8-16c477b87ccf",
+      "Offset": 53.569,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 40,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "5f1738de-7733-5274-9f43-62cf09b164cd",
+      "Name": "來源參考（不送技）｜自動候選｜雪仇｜P3 最後一次 Flatten",
+      "StartAnchorGuid": "3a6bbe59-6a1e-5e90-86fb-b8643370ddf5",
+      "Offset": 0,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 41,
+        "Name": "來源參考（不送技）｜自動候選｜雪仇｜P3 最後一次 Flatten",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜自動候選｜雪仇｜P3 最後一次 Flatten",
+            "ActionId": 7535,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "a3c7272f-c015-5c34-aeb7-752672429372",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "3a6bbe59-6a1e-5e90-86fb-b8643370ddf5",
+      "Offset": 2.817,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 42,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "a9cfca79-bbd9-5c38-9cf5-263b83d13747",
+      "Name": "來源參考（不送技）｜手動提示｜Dark Force・坦LB3｜自己（團隊資源；不自動）",
+      "StartAnchorGuid": "3a6bbe59-6a1e-5e90-86fb-b8643370ddf5",
+      "Offset": 47.579,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 43,
+        "Name": "來源參考（不送技）｜手動提示｜Dark Force・坦LB3｜自己（團隊資源；不自動）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜Dark Force・坦LB3｜自己（團隊資源；不自動）",
+            "ActionId": 4241,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "249e868b-89d8-59c0-b281-01006e3ebbba",
+      "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 3.804,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 44,
+        "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+            "ActionId": 3636,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "75636a9e-022f-58ca-8682-49dcc0ffd4b0",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 6.711,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 45,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "b5e21bfe-5709-59d1-9d54-6ad529a42155",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 31.248,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 46,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+            "ActionId": 16471,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "2693e65a-041b-514f-b270-5c714f965468",
+      "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 57.823,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 47,
+        "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+            "ActionId": 7531,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "45bea2ca-45fa-551d-96ac-832d6b38e4cc",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 59.207,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 48,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "a72de5ac-a921-5a47-8269-be2b4ed5fb37",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 94.877,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 49,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "fb4444ee-92db-5ec0-b444-fe6d58044290",
+      "Name": "來源參考（不送技）｜手動提示｜行屍走肉｜自己（需團隊預排／確認實際受擊；不由本軸施放）",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 109.34,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 50,
+        "Name": "來源參考（不送技）｜手動提示｜行屍走肉｜自己（需團隊預排／確認實際受擊；不由本軸施放）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜行屍走肉｜自己（需團隊預排／確認實際受擊；不由本軸施放）",
+            "ActionId": 3638,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "a3a5a5a2-9c85-519e-9565-83e4285e0a30",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "9ffa48cf-6bc4-562a-88f2-24a0548c9281",
+      "Offset": 114.913,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 51,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "5f35c1b2-e7ca-52f0-a360-c266be5e9bae",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+      "StartAnchorGuid": "4ed50ce3-d080-55d6-abc4-6b42317b5f2c",
+      "Offset": 7.661,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 52,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑布道｜自己",
+            "ActionId": 16471,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "71d3b6d5-7fb7-5652-b825-7ba4148f457a",
+      "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+      "StartAnchorGuid": "ddc72904-a9ec-5128-b2dc-39e413f6cc76",
+      "Offset": 5.805,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 53,
+        "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+            "ActionId": 7531,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "4d49d764-ec01-5fa3-a4a5-d0426fa979bf",
+      "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+      "StartAnchorGuid": "ddc72904-a9ec-5128-b2dc-39e413f6cc76",
+      "Offset": 6.518,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 54,
+        "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+            "ActionId": 3636,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "49f88b72-7727-5384-a519-43f7a707f300",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "ddc72904-a9ec-5128-b2dc-39e413f6cc76",
+      "Offset": 10.806,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 55,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "2d14a553-93d5-5bda-b048-3f044082f2f0",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "ddc72904-a9ec-5128-b2dc-39e413f6cc76",
+      "Offset": 11.475,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 56,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "f003962b-1435-5cf5-99dc-c097a3c3b17c",
+      "Name": "來源參考（不送技）｜自動候選｜雪仇｜P5 第2次 Morn Afah",
+      "StartAnchorGuid": "3d5346e8-eb27-5998-bcaf-612adbff08a8",
+      "Offset": 0,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 57,
+        "Name": "來源參考（不送技）｜自動候選｜雪仇｜P5 第2次 Morn Afah",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜自動候選｜雪仇｜P5 第2次 Morn Afah",
+            "ActionId": 7535,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "e240a2e8-4f24-59d7-a907-c84b32c7a294",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+      "StartAnchorGuid": "3d5346e8-eb27-5998-bcaf-612adbff08a8",
+      "Offset": 3.616,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 58,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "49a954b4-262a-54f9-9350-7ecfccd5d03e",
+      "Name": "來源參考（不送技）｜自動候選｜暗黑布道｜P5 第3次 Morn Afah",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 0,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 59,
+        "Name": "來源參考（不送技）｜自動候選｜暗黑布道｜P5 第3次 Morn Afah",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜自動候選｜暗黑布道｜P5 第3次 Morn Afah",
+            "ActionId": 16471,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "3cf2b6e2-b151-5507-9f8b-a4d17903ceac",
+      "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 10.494,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 60,
+        "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗黑心念｜自己",
+            "ActionId": 3634,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "f74842e3-d14f-5463-aff9-d70fc3bb2203",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 12.814,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 61,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜另一坦（基準：戰士）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "d9550cda-901c-520b-892e-c59c38c4b92e",
+      "Name": "來源參考（不送技）｜手動提示｜Dark Force・坦LB3｜自己（團隊資源；不自動）",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 15.404,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 62,
+        "Name": "來源參考（不送技）｜手動提示｜Dark Force・坦LB3｜自己（團隊資源；不自動）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜Dark Force・坦LB3｜自己（團隊資源；不自動）",
+            "ActionId": 4241,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "7ced8007-4113-5e23-a2ba-3c6f22686d76",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 33.345,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 63,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "7cfeb97e-94b4-503c-a504-6e710a135b27",
+      "Name": "來源參考（不送技）｜手動提示｜雪仇｜巴哈姆特至尊",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 50.273,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 64,
+        "Name": "來源參考（不送技）｜手動提示｜雪仇｜巴哈姆特至尊",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜雪仇｜巴哈姆特至尊",
+            "ActionId": 7535,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "4fad7a07-f8d3-5e04-ac2c-f0960a7d8d00",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 52.861,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 65,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜指定隊友（按團隊分配；基準：Arak Terom）",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "ae06cccd-2f3b-50e8-bcc4-64a84ab2de00",
+      "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 60.317,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 66,
+        "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜鐵壁｜自己",
+            "ActionId": 7531,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "cb89b5d9-76d3-52fc-b847-680c2c0d5e27",
+      "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 61.031,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 67,
+        "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜暗影牆｜自己",
+            "ActionId": 3636,
+            "JobId": 32
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "e0820aa8-b788-537b-87a4-5e152bb100c2",
+      "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+      "StartAnchorGuid": "b7f0ae02-8bcc-5637-bf88-d6587569b956",
+      "Offset": 68.041,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 68,
+        "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "enqueueskill",
+            "Name": "來源參考（不送技）｜手動提示｜至黑之夜｜自己",
+            "ActionId": 7393,
+            "JobId": 32
+          }
+        ]
+      }
+    }
+  ],
+  "xaiverRaidPreview": "ucob-observed-raid-v1",
+  "xaiverUcobDrkStMitigation": 1,
+  "xaiverUcobDrkStAssignments": [
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 3,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 2,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 2,
+      "Cast": 9910,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 3,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 4,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 582.697
+    },
+    {
+      "Phase": 3,
+      "Cast": 9942,
+      "Ordinal": 2,
+      "ActionId": 7535,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 3,
+      "Cast": 9942,
+      "Ordinal": 3,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9897,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9897,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 4,
+      "Cast": 9910,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 1,
+      "ActionId": 7531,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 844.063
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 3,
+      "ActionId": 3638,
+      "Recipient": "Self",
+      "ReferenceSeconds": 903.121
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 4,
+      "ActionId": 7531,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 986.906
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 1,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 2,
+      "ActionId": 7535,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 3,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 4,
+      "ActionId": 7535,
+      "Recipient": "Party"
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 5,
+      "ActionId": 16471,
+      "Recipient": "Party"
+    }
+  ]
+}

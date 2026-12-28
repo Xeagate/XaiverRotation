@@ -547,7 +547,7 @@ public sealed class XaiverTimelinePlayback
     public XaiverRaidMitigationDecision CheckDrkMitigationSubmission(XaiverTimelineCue cue,
         XaiverRaidMitigationSample absoluteSample, ulong local, long tick, uint level,
         bool alreadyCovered, bool available, uint mp, bool soloConfirmed = false,
-        bool sharedConfirmed = false, bool coTankConfirmed = false)
+        bool sharedConfirmed = false, bool coTankConfirmed = false, bool reserveProbe = false)
     {
         if (Plan?.IsUcobDrkStMitigation != true || !allowLiveSkills || !drkNativeCombat || !InProgress ||
             playerDead || local != armed.Actor || cue.Job != armed.Job ||
@@ -559,8 +559,8 @@ public sealed class XaiverTimelinePlayback
         var decision = XaiverUcobDrkMitigation.Check(ticket, s, local, tick - started, armed.Job, armed.Territory, level,
             ucobRaid.MatchesMitigationCaster(s.BossOid, s.Boss, s.Cast), drkOccurrences.IsCurrent(ticket, tick - started),
             alreadyCovered, available, mp, soloConfirmed, sharedConfirmed, coTankConfirmed);
-        if (XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment) ||
-            ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.SharedTank)
+        if (!reserveProbe && (XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment) ||
+            ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.SharedTank))
         {
             // Only fresh geometry and viable resource/cooldown evidence reserve
             // normal self defense; ambiguous sharing never steals fallback.
@@ -572,6 +572,23 @@ public sealed class XaiverTimelinePlayback
         }
         return decision;
     }
+    // Read-only live queue view for the resource policy, not a schedule
+    // forecast. It neither offers new tickets nor changes queue order.
+    public IEnumerable<XaiverTimelineCue> PendingVerifiedDrkTbn(ulong actor, long tick, long nextAttempt = 0)
+    {
+        if (Plan?.IsUcobDrkStMitigation != true || !allowLiveSkills || !drkNativeCombat ||
+            !InProgress || playerDead || armed.Actor != actor || armed.Job != XaiverUcobDrkMitigation.Job)
+            yield break;
+        foreach (var cue in pendingSkills)
+            if (cue.ActionId == XaiverUcobDrkMitigation.Tbn && cue.Job == armed.Job &&
+                cue.DrkMitigationTicket is { } t && t.Assignment.Action == XaiverUcobDrkMitigation.Tbn &&
+                XaiverUcobDrkMitigation.Allowed(t.Assignment) &&
+                drkOccurrences.IsCurrent(t,tick-started) &&
+                XaiverDarkKnightPolicy.TbnDemandWindow(tick,started+t.EndsAt,Math.Max(tick,nextAttempt),
+                    confirmed:true,ready:true,covered:false,rejected:false))
+                yield return cue;
+    }
+
     public int ObservedUcobPhase => ucobRaid.Phase;
     public bool ReservesDrkMitigation(bool personal, long tick) => Plan?.IsUcobDrkStMitigation == true &&
         allowLiveSkills && drkNativeCombat && InProgress && !playerDead &&

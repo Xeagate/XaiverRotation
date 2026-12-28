@@ -29,11 +29,11 @@ internal static class ControlWidgets
             job.Capability == XaiverJobCapability.ManualStart && config.RotationEnabledFor(job.Row);
         var area = rotation.AreaPreferenceFor(config, job.Row);
         ImGui.BeginDisabled(!configured);
-        if (ImGui.RadioButton("單體", !area) && area) rotation.TrySetAreaPreference(config, job.Row, false);
-        ImGui.SameLine();
-        if (ImGui.RadioButton("群體", area) && !area) rotation.TrySetAreaPreference(config, job.Row, true);
+        if (ImGui.Checkbox("群體功能（全職業）", ref area)) rotation.TrySetAreaPreference(config, job.Row, area);
         ImGui.EndDisabled();
-        if (rotation.ActiveJob == job.Row && rotation.PendingAreaMode is not null) ImGui.TextDisabled("群體設定待套用。");
+        ImGui.TextWrapped("開啟：實際技能可命中 3 個已交戰敵人時自動切群體；不足 3 個自動回單體。關閉：普通輸出維持單體。");
+        if (config.AreaLegacyAmbiguous) ImGui.TextDisabled("舊各職業群體設定不一致，暫保守關閉；請選擇共用開關。");
+        if (rotation.PendingAreaMode is not null) ImGui.TextDisabled("群體功能待套用。");
 
         if (rotation.IsEnabled)
         {

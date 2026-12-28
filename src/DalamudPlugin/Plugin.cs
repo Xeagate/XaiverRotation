@@ -952,6 +952,9 @@ public sealed class Plugin : IDalamudPlugin
         catch (System.Exception) { encounterObservation.Reset(); }
         UpdateSystemIndicator(pvp);
         var actor = ObjectTable.LocalPlayer;
+        void FrameGate(string gate, bool timelineOwns = false) => XaiverLiveDiagnostics.RuntimeGate(
+            new(actor?.ClassJob.RowId ?? 0, autoRotation.SelectedMode, IsTraining,
+                Condition[ConditionFlag.InCombat], RotationControlsVisible, TimelineExecutor.Active, timelineOwns, gate), now);
         try { XaiverMitigationObservation.Observe(now, wiped || dutyDone); }
         catch (System.Exception) { XaiverMitigationObservation.Reset(); }
         // Invalidate ACT evidence on the same framework tick that consumes a duty reset.
@@ -983,6 +986,7 @@ public sealed class Plugin : IDalamudPlugin
                 TimelinePlayback.Stop("團滅：已停止規劃並清除本場覆寫。");
             XaiverTimelineObservation.ResetCastSamples();
             if (retry is { } next) TimelineExecutor.QueueWipeRetry(next, now);
+            FrameGate("團滅重置；本幀不執行循環");
             return;
         }
         if (stop != XaiverSystemStop.None)
@@ -1035,6 +1039,7 @@ public sealed class Plugin : IDalamudPlugin
                     autoRotation.Stop(reason);
                 else TimelineExecutor.Forget();
             }
+            FrameGate(reason);
             return;
         }
         if (dtrModeCycle && !pvp && !dutyDone && Configuration.ShowStatusOnServerBar && ClientState.IsLoggedIn)
@@ -1080,13 +1085,18 @@ public sealed class Plugin : IDalamudPlugin
             try
             {
                 using var decision = XaiverLiveDiagnostics.Begin(actor.ClassJob.RowId, actor);
-                if (emergencyInvulnerability.TryUse(actor, now, Configuration)) return;
+                if (emergencyInvulnerability.TryUse(actor, now, Configuration))
+                {
+                    FrameGate("緊急無敵已送出，避免同幀重複送出");
+                    return;
+                }
             }
             catch (System.Exception ex)
             {
                 if (!emergencyInvulnerabilityErrorLogged)
                     Log.Warning(ex, "Xaiver emergency invulnerability failed native verification.");
                 emergencyInvulnerabilityErrorLogged = true;
+                FrameGate("緊急無敵資料異常，本幀保留原生提交安全");
                 return; // Do not run another sender if submission may already have occurred.
             }
         }
@@ -1109,6 +1119,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         if (!autoRotation.IsEnabled)
         {
+            FrameGate("循環模式未啟用；獨立減傷或備戰仍可能作用");
             if (TimelinePlayback.IsUcobPldStAutoMitigation && scopedPanelOpen && !IsTraining)
             {
                 // Separately authorized defense only; never turn on the rotation,
@@ -1194,20 +1205,28 @@ public sealed class Plugin : IDalamudPlugin
         if (!RotationControlsVisible &&
             !(actionTimeline.IsOpen && TimelinePlayback.IsArmed && TimelinePlayback.Plan?.ExecutesOpener == true) && !(IsTraining && actionHud.IsOpen))
         {
+            FrameGate("所有主要控制窗已關閉；執行既有安全停止");
             autoRotation.Stop("所有 Xaiver 控制視窗都已關閉，自動循環已停止。");
             if (TimelineExecutor.Active) TimelinePlayback.Stop("控制視窗已關閉，自動起手已停止。");
             TimelineExecutor.Reset();
             return;
         }
         if (autoRotation.ObservePostCombatStop(now, Configuration.StopAfterCombat,
-                Configuration.PostCombatStopDelaySeconds)) return;
+                Configuration.PostCombatStopDelaySeconds))
+        {
+            FrameGate("已達離戰停止設定");
+            return;
+        }
         TrainingHint.BeginFrame();
         NextAction.BeginFrame();
         if (Configuration.StandaloneGazePreview && autoRotation.SelectedMode == XaiverFloatingMode.Auto &&
             !IsTraining && !TimelineExecutor.Active && bossModPosition.ProviderAbsentConfirmed &&
             !PluginInterface.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "RotationSolverReborn") &&
             standaloneGaze.Tick(now))
+        {
+            FrameGate("原生已確認凝視窗口；本幀暫緩出招");
             return; // no new Xaiver timeline or rotation submissions during this active native cast window
+        }
         bool suppress;
         try
         {
@@ -1224,6 +1243,7 @@ public sealed class Plugin : IDalamudPlugin
             TimelinePlayback.Stop("自動起手發生錯誤，已停止；原循環將於下一幀繼續。");
             ClearActionHints();
             Log.Error(ex, "Xaiver timeline execution stopped; regular PvE rotation remains enabled.");
+            FrameGate("時間軸提交異常；本幀不重複送出");
             // An exception may have occurred after a timeline submission. Never run
             // the other sender in that same frame.
             return;
@@ -1231,6 +1251,7 @@ public sealed class Plugin : IDalamudPlugin
 
         try
         {
+            FrameGate(suppress ? "時間軸本幀擁有提交權" : "交給原共通循環入口", suppress);
             autoRotation.Update(suppress);
         }
         catch (System.Exception ex)
@@ -1571,7 +1592,8 @@ public sealed class Plugin : IDalamudPlugin
         var id = TeachingTargetId(inCombat);
         var current = id == 0 ? null : ObjectTable.SearchById(id) as global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc;
         var target = current != null && XaiverPveTarget.IsTeachingTarget(current) ? current : null;
-        var area = autoRotation.AreaPreferenceFor(Configuration, player.ClassJob.RowId);
+        var area = autoRotation.IsEnabled && autoRotation.ActiveJob == player.ClassJob.RowId
+            ? autoRotation.AreaMode : Configuration.AreaFor(player.ClassJob.RowId);
         if (Configuration.TeachingHotbarEnabled)
             teachingPreview.Tick(player, target, ClientState.TerritoryType, area, inCombat, now);
         else

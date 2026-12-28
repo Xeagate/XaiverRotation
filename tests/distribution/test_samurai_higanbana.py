@@ -26,7 +26,7 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertIn("!pendingRepeat && ogi.Name", SAM)
 
     def test_enpi_keeps_gcd_running_with_high_kenki_when_no_melee_spend_is_available(self):
-        ranged = SAM.split("if (!near)", 1)[1].split("var fugetsu", 1)[0]
+        ranged = SAM.split("if (!near && !(gcd && outerArea))", 1)[1].split("var fugetsu", 1)[0]
         self.assertIn('MayUseRangedFiller(job, distance, near, gcd, engaged)', ranged)
         self.assertIn('pendingRepeat || meikyoActive', ranged)
         self.assertIn('action = First(outerFuga, XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Enpi") : default)', ranged)

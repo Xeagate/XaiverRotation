@@ -1,32 +1,117 @@
 namespace XaiverRotation.Engine;
 
-/// <summary>One startup selection, owned by the Auto mode transition rather than each encounter.</summary>
+/// <summary>Distinguish a still-visible distant enemy from a confirmed native disappearance.</summary>
+public enum XaiverAutoTargetLoss { None, Range, NativeUnavailable }
+
+/// <summary>One opt-in startup pick, then one replacement per positively observed loss of an eligible visible target.</summary>
 public struct XaiverAutoTargetSync
 {
+    private bool automatic;
+    private bool startupPending;
     private ulong selectionAtEntry;
-    public bool Pending { get; private set; }
+    private ulong lastSelected;
+    private ulong observedEligible;
+    private ulong pendingReplacement;
+    private XaiverAutoTargetLoss pendingLoss;
+
+    public bool StartupPending => startupPending;
+    public bool Pending => startupPending || pendingReplacement != 0;
+    public ulong PreviouslyEligibleSelection => observedEligible;
+    public ulong SelectionLossSubject => observedEligible != 0 ? observedEligible : pendingReplacement;
 
     public static bool MayResolveWithoutSelection(bool automatic, bool inCombat, bool training, bool timeline,
         bool selectedEligible) =>
         automatic && inCombat && !training && !timeline && !selectedEligible;
 
-    public void ModeChanged(bool automatic, ulong selected)
+    public void ModeChanged(bool automatic, ulong selected, bool allowInitialSelection = true)
     {
-        Pending = automatic;
-        selectionAtEntry = selected;
+        this.automatic = automatic;
+        startupPending = automatic && allowInitialSelection;
+        selectionAtEntry = lastSelected = selected;
+        observedEligible = 0;
+        ClearReplacement();
     }
 
-    public void ObserveSelected(ulong selected)
+    private void ClearReplacement()
+    {
+        pendingReplacement = 0;
+        pendingLoss = XaiverAutoTargetLoss.None;
+    }
+
+    public void ObserveSelected(ulong selected, bool eligible = false, XaiverAutoTargetLoss previousLoss = XaiverAutoTargetLoss.None)
     {
         // A new selection or a manual clear before the scan supersedes the initial pick.
-        if (Pending && selected != selectionAtEntry) Pending = false;
+        if (startupPending && selected != selectionAtEntry) startupPending = false;
+        if (!automatic) return;
+
+        if (selected != lastSelected)
+        {
+            if (selected != 0)
+            {
+                // Any new visible selection is the player's choice. If it was valid,
+                // it can acquire a later replacement receipt; never overwrite it now.
+                ClearReplacement();
+                observedEligible = eligible ? selected : 0;
+            }
+            else
+            {
+                // Only a positive native unavailable receipt may survive the
+                // client clearing the same selection; a pending range-only receipt
+                // is cancelled if the player deliberately clears that live enemy.
+                var lostNative = previousLoss == XaiverAutoTargetLoss.NativeUnavailable &&
+                    (observedEligible == lastSelected || pendingReplacement == lastSelected);
+                var existingNative = pendingReplacement == lastSelected &&
+                    pendingLoss == XaiverAutoTargetLoss.NativeUnavailable;
+                if (lastSelected != 0 && (lostNative || existingNative))
+                {
+                    pendingReplacement = lastSelected;
+                    pendingLoss = XaiverAutoTargetLoss.NativeUnavailable;
+                }
+                else ClearReplacement();
+                observedEligible = 0;
+            }
+            lastSelected = selected;
+            return;
+        }
+
+        if (selected == 0) return;
+        if (eligible)
+        {
+            // Preserve a live eligible target even on entering Auto or if the
+            // actor moves back into range before the pending replacement.
+            startupPending = false;
+            ClearReplacement();
+            observedEligible = selected;
+        }
+        else if (observedEligible == selected && previousLoss != XaiverAutoTargetLoss.None)
+        {
+            pendingReplacement = selected;
+            pendingLoss = previousLoss;
+            observedEligible = 0; // Consume the observed loss; never loop after a rejected write.
+        }
+        else if (pendingReplacement == selected)
+        {
+            // Require current evidence while the original target remains visibly
+            // selected. A later native disappearance can upgrade a range receipt;
+            // becoming alive and targetable again must not retain stale native loss.
+            if (previousLoss == XaiverAutoTargetLoss.None)
+            {
+                ClearReplacement();
+                observedEligible = selected;
+            }
+            else pendingLoss = previousLoss;
+        }
     }
 
-    public bool TryTakeInitialSelection(bool inCombat, bool training, bool timeline, ulong chosen, ulong selected)
+    public bool TryTakeVisibleSelection(bool inCombat, bool training, bool timeline, ulong chosen, ulong selected)
     {
-        ObserveSelected(selected);
+        // Re-read the visible selection immediately before writing. A changed
+        // player selection or unverified clear wins since the last observation;
+        // the same selection retains its just-observed receipt.
+        if (selected != lastSelected) ObserveSelected(selected);
         if (!Pending || !inCombat || training || timeline || chosen == 0) return false;
-        Pending = false; // Do not retry a rejected write or restart the scan on target death.
+        startupPending = false;
+        ClearReplacement();
         return chosen != selected;
     }
 }

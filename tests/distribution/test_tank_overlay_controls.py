@@ -39,7 +39,7 @@ class TankOverlayControlsTests(unittest.TestCase):
                     self.assertIn(f'"{names[row]}"', TANK)
             self.assertNotIn("DrawArea", branch)
         self.assertEqual(OVERLAY.count('Add("單體／群體", DrawArea);'), 1)
-        self.assertIn('area ? "群體" : "單體"', OVERLAY)
+        self.assertIn('"群體功能", area', OVERLAY)
 
     def test_dark_knight_overlay_shows_strategies_without_removing_skill_settings(self):
         branch = job_controls("DarkKnight")
@@ -51,15 +51,17 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn("if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection", OVERLAY)
         configs = (PLUGIN / "Configuration.cs").read_text(encoding="utf-8")
         self.assertIn("public bool DarkKnightReserveMp { get; set; } = false;", configs)
-        reserve = OVERLAY.split("private void DrawDarkKnightReserve()", 1)[1].split("private void DrawTankDefense()", 1)[0]
-        self.assertIn("configuration.AutoTankDefenseJobs?.Contains(DarkKnight) == true", reserve)
-        self.assertIn("ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense)", reserve)
-        self.assertIn("!pvp && !autoDefense", reserve)
-        self.assertIn("lockedOn: autoDefense && !pvp", reserve)
+        reserve = OVERLAY.split("private void DrawDarkKnightReserve()", 1)[1].split("private void DrawPaladinRangedSwitch()", 1)[0]
+        self.assertNotIn("AutoTankDefenseJobs", reserve)
+        self.assertNotIn("autoDefense", reserve)
+        self.assertNotIn("lockedOn:", reserve)
+        self.assertIn("ReserveEnabled(configuration.DarkKnightReserveMp)", reserve)
+        self.assertIn('"預留3000MP", shown, !pvp, help', reserve)
+        self.assertIn('"傾瀉資源", shown, !pvp, help', reserve)
         self.assertIn('Add("傾瀉資源", DrawDarkKnightDump);', branch)
         self.assertIn("SelectDarkKnightReserve(true)", reserve)
         self.assertIn("SelectDarkKnightReserve(false)", reserve)
-        self.assertIn("var shown = !XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp, autoDefense)", reserve)
+        self.assertIn("var shown = !XaiverDarkKnightPolicy.ReserveEnabled(configuration.DarkKnightReserveMp)", reserve)
         self.assertIn("configuration.DarkKnightReserveMp = reserve", reserve)
         self.assertIn("configuration.Save()", reserve)
 

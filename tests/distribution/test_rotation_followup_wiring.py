@@ -48,3 +48,19 @@ class RotationFollowupWiring(unittest.TestCase):
             self.assertIn("Plugin.AllowsSkill(", source[lucid:submit])
         self.assertIn("job == 25 && Plugin.JobGauges.Get<BLMGauge>().InAstralFire", caster)
         self.assertIn("protectPlannedAction: gcd && choice.Valid", caster)
+
+    def test_outer_area_and_ranged_fallback_preserve_real_native_constraints(self):
+        melee = (ROOT / "PvE/MeleeAutoRotation.cs").read_text()
+        tank = (ROOT / "PvE/TankAutoRotation.cs").read_text()
+        self.assertIn("MayUseOuterArea(job, distance, area, engaged)", melee)
+        self.assertIn("gcd && outerArea", melee)
+        self.assertIn("!action.IsValid && (near || outerArea)", melee)
+        self.assertIn("outerArea && useAoeButtons && !inVice ? ViperBasic(true)", melee)
+        self.assertIn("near && !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && samuraiOpening.Observe", melee)
+        self.assertIn("CanUseRangedFiller(inVice && !areaViceBlocked, reawakened", melee)
+        for source in (melee, tank):
+            self.assertIn("XaiverNativeHostileRange.Allows(action.Id, action.Target)", source)
+            self.assertIn("Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)", source)
+        self.assertIn("!outerPack && canUseShortRangedAnchor && !continuationPending", tank)
+        self.assertIn("outsideMelee && gun.AmmoComboStep != 0", tank)
+        self.assertIn("job != XaiverTankJob.DarkKnight && area && outsideMelee", tank)

@@ -10,7 +10,7 @@ class TrainingMode(unittest.TestCase):
     def test_all_native_outbound_submission_paths_have_a_training_stop(self):
         expected = {"LimitedJobCombatPilot.cs": 1, "CombatAutoRotation.cs": 1, "CasterAutoRotation.cs": 3, "HealerAutoRotation.cs": 2, "TankAutoRotation.cs": 2,
                     "MeleeAutoRotation.cs": 2, "MonkPreparation.cs": 1, "ReaperPreparation.cs": 1, "RangedAutoRotation.cs": 2, "MachinistAutoRotation.cs": 2, "XaiverTimelineExecutor.cs": 1,
-                    "XaiverEmergencyInvulnerability.cs": 1, "XaiverPartyMitigationWeave.cs": 2}
+                    "XaiverEmergencyInvulnerability.cs": 1, "XaiverPartyMitigationWeave.cs": 2, "XaiverTargetlessInterruptRecovery.cs": 1}
         observed = {}
         for path in [*PLUGIN.glob("*.cs"), *PLUGIN.glob("PvE/*.cs"), *PLUGIN.glob("PvP/*.cs")]:
             source = path.read_text()

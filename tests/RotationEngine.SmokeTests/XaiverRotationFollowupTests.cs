@@ -34,11 +34,11 @@ internal static class XaiverRotationFollowupTests
                     !XaiverMeleeUptime.MayUseRangedFiller(job, nearDistance, false, true, true),
                     "Ranged filler displaced a reachable melee GCD.");
             Check(!XaiverMeleeUptime.InMeleeReach(3.001f) &&
-                !XaiverMeleeUptime.MayUseRangedFiller(job, 3.001f, false, true, true) &&
-                !XaiverMeleeUptime.MayUseRangedFiller(job, 4f, false, true, true) &&
+                XaiverMeleeUptime.MayUseRangedFiller(job, 3.001f, false, true, true) &&
+                XaiverMeleeUptime.MayUseRangedFiller(job, 4f, false, true, true) &&
                 XaiverMeleeUptime.MayUseRangedFiller(job, 4.001f, false, true, true) &&
                 XaiverMeleeUptime.MayUseRangedOpportunity(job, 3.001f, false, true, true),
-                "Ordinary ranged fallbacks ignored the approach buffer or suppressed a legal ranged proc.");
+                "Ordinary ranged fallback incorrectly idled between melee reach and the legacy approach margin.");
             Check(XaiverMeleeUptime.MayUseRangedFiller(job, range, false, true, true), "Appropriate engaged ranged fallback lost.");
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, range + .01f, false, true, true), "Ranged fallback ignored range.");
             Check(!XaiverMeleeUptime.MayUseRangedFiller(job, 0, true, true, true), "Ranged filler displaced melee.");
@@ -59,6 +59,18 @@ internal static class XaiverRotationFollowupTests
             !XaiverMeleeUptime.MayUseRangedFiller(41, 15, false, true, false),
             "Verified ranged replies or Viper upkeep lost their native range or pull guard.");
         Check(!XaiverMeleeUptime.MayUseRangedFiller(42, 10, false, true, true), "Unverified job gained a melee filler.");
+        foreach (var job in new uint[] { 20, 22, 30, 34, 39, 41 })
+            Check(XaiverMeleeUptime.MayUseOuterArea(job, 3.001f, true, true) &&
+                XaiverMeleeUptime.MayUseOuterArea(job, 5f, true, true) &&
+                !XaiverMeleeUptime.MayUseOuterArea(job, 5f, false, true) &&
+                !XaiverMeleeUptime.MayUseOuterArea(job, 5f, true, false) &&
+                !XaiverMeleeUptime.MayUseOuterArea(job, float.NaN, true, true) &&
+                !XaiverMeleeUptime.MayUseOuterArea(job, 26f, true, true),
+                "Outer area ignored exact route, engagement or range.");
+        Check(XaiverMeleeUptime.OutsideMeleeReach(3.001f) &&
+            XaiverMeleeUptime.OutsideMeleeReach(4f) &&
+            !XaiverMeleeUptime.OutsideMeleeReach(3f) &&
+            !XaiverMeleeUptime.OutsideMeleeReach(float.PositiveInfinity), "Tank ranged opportunity boundary.");
         Check(XaiverMeleeActionRows.NativeException(39, 24388, 180, "Harvest Moon", false) == "Harvest Moon" &&
             XaiverMeleeActionRows.NativeException(39, 24388, 180, "Harvest Moon", true) is null,
             "Harvest Moon exact PvE row binding failed.");

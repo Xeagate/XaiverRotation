@@ -366,6 +366,8 @@ internal sealed partial class StatusWindow
         XaiverDecisionReason.Training => "教學推薦，未施放",
         XaiverDecisionReason.NativeRejected => "遊戲拒絕技能",
         XaiverDecisionReason.NativeNotReady => "遊戲回報技能未就緒",
+        XaiverDecisionReason.RuntimeCheckpoint => "共通執行檢查點",
+        XaiverDecisionReason.RotationStopped => "循環已停止",
         XaiverDecisionReason.HostUnavailable => "遊戲狀態不可讀",
         XaiverDecisionReason.JobDisabled => "本職業未啟用",
         XaiverDecisionReason.SkillData => "未取得技能資料",

@@ -1118,6 +1118,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (!rows.TryGetValue(baseName, out var row)) return default;
         var adjusted = m->GetAdjustedActionId(row);
         if (!Plugin.AllowsSkill(row, adjusted)) return default;
+        target = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, target);
         if(!blackPolyglot.CanSelect(job,row,adjusted,target,Environment.TickCount64,Plugin.IsTeachingProbe))return default;
         var name = RowMatches(baseName, adjusted) ? baseName : upgrades.FirstOrDefault(x => RowMatches(x, adjusted));
         // Measure the exact native row with proc adjustments, not its nominal sheet cast time.

@@ -116,31 +116,112 @@ internal static class XaiverPositionalTests
             throw new Exception("Never delegate movement using overlapping or invalid world geometry.");
 
         var firstPick = new XaiverAutoTargetSync();
-        if (firstPick.TryTakeInitialSelection(true, false, false, 12, 5))
+        if (firstPick.TryTakeVisibleSelection(true, false, false, 12, 5))
             throw new Exception("Manual mode cannot select a target automatically.");
         firstPick.ModeChanged(true, 5);
-        if (firstPick.TryTakeInitialSelection(false, false, false, 12, 5) ||
-            firstPick.TryTakeInitialSelection(true, true, false, 12, 5) ||
-            firstPick.TryTakeInitialSelection(true, false, true, 12, 5) ||
-            firstPick.TryTakeInitialSelection(true, false, false, 0, 5) ||
-            !firstPick.Pending || !firstPick.TryTakeInitialSelection(true, false, false, 12, 5) ||
-            firstPick.Pending || firstPick.TryTakeInitialSelection(true, false, false, 12, 5) ||
-            firstPick.TryTakeInitialSelection(true, false, false, 13, 0))
+        if (firstPick.TryTakeVisibleSelection(false, false, false, 12, 5) ||
+            firstPick.TryTakeVisibleSelection(true, true, false, 12, 5) ||
+            firstPick.TryTakeVisibleSelection(true, false, true, 12, 5) ||
+            firstPick.TryTakeVisibleSelection(true, false, false, 0, 5) ||
+            !firstPick.Pending || !firstPick.TryTakeVisibleSelection(true, false, false, 12, 5) ||
+            firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 12, 5) ||
+            firstPick.TryTakeVisibleSelection(true, false, false, 13, 0))
             throw new Exception("Exactly one startup pick, even if the write is rejected or the selected target dies.");
         firstPick.ModeChanged(true, 12);
-        if (firstPick.TryTakeInitialSelection(true, false, false, 12, 12) || firstPick.Pending)
+        if (firstPick.TryTakeVisibleSelection(true, false, false, 12, 12) || firstPick.Pending)
             throw new Exception("A matching initial selection also consumes the only pick.");
         firstPick.ModeChanged(true, 5);
         firstPick.ObserveSelected(0);
-        if (firstPick.Pending || firstPick.TryTakeInitialSelection(true, false, false, 12, 0))
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 12, 0))
             throw new Exception("A player clearing or changing selection before the scan wins.");
         firstPick.ModeChanged(true, 0);
         firstPick.ObserveSelected(33);
-        if (firstPick.Pending || firstPick.TryTakeInitialSelection(true, false, false, 12, 33))
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 12, 33))
             throw new Exception("Do not override a target acquired after Auto was selected.");
         firstPick.ModeChanged(true, 33);
-        if (!firstPick.TryTakeInitialSelection(true, false, false, 12, 33))
+        if (!firstPick.TryTakeVisibleSelection(true, false, false, 12, 33))
             throw new Exception("Re-entering Auto offers one new startup pick.");
+
+        // Auto mode preserves eligible visible selection. A known loss (death,
+        // despawn, no longer targetable, or native maximum-range exit) grants
+        // exactly one replacement, regardless of whether the client clears it.
+        firstPick.ModeChanged(true, 50);
+        firstPick.ObserveSelected(50, eligible: true);
+        if (firstPick.Pending || firstPick.PreviouslyEligibleSelection != 50 ||
+            firstPick.TryTakeVisibleSelection(true, false, false, 51, 50))
+            throw new Exception("Auto must not overwrite an eligible visible enemy.");
+        firstPick.ObserveSelected(50, eligible: false);
+        if (firstPick.Pending || firstPick.PreviouslyEligibleSelection != 50)
+            throw new Exception("Unknown loss or a transient eligibility check cannot grant a hard-target write.");
+        firstPick.ObserveSelected(50, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        if (!firstPick.Pending || firstPick.PreviouslyEligibleSelection != 0 ||
+            firstPick.TryTakeVisibleSelection(false, false, false, 51, 50) ||
+            firstPick.TryTakeVisibleSelection(true, true, false, 51, 50) ||
+            firstPick.TryTakeVisibleSelection(true, false, true, 51, 50) ||
+            firstPick.TryTakeVisibleSelection(true, false, false, 0, 50) ||
+            !firstPick.TryTakeVisibleSelection(true, false, false, 51, 50) ||
+            firstPick.Pending)
+            throw new Exception("One observed lost-selection receipt may wait for a legal engagement, then writes once.");
+        firstPick.ObserveSelected(50, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        firstPick.ObserveSelected(0, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 51, 0))
+            throw new Exception("A rejected replacement may not rearm continuously or after the previous selection clears.");
+        firstPick.ObserveSelected(51, eligible: true);
+        firstPick.ObserveSelected(0, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        if (!firstPick.TryTakeVisibleSelection(true, false, false, 52, 0))
+            throw new Exception("Native confirmed loss plus direct client clear supports the next pack.");
+        firstPick.ObserveSelected(52, eligible: true);
+        firstPick.ObserveSelected(52, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        firstPick.ObserveSelected(0);
+        if (!firstPick.TryTakeVisibleSelection(true, false, false, 53, 0))
+            throw new Exception("An already confirmed receipt survives the same lost NPC being cleared.");
+        firstPick.ObserveSelected(53, eligible: true);
+        firstPick.ObserveSelected(53, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        firstPick.ObserveSelected(53, eligible: true);
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 54, 53))
+            throw new Exception("Returning into range before the replacement must preserve the current target.");
+        firstPick.ObserveSelected(0);
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 54, 0))
+            throw new Exception("Manual clear with no confirmed loss must not be overwritten.");
+        firstPick.ObserveSelected(54, eligible: true);
+        firstPick.ObserveSelected(54, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        if (firstPick.TryTakeVisibleSelection(true, false, false, 55, 56) || firstPick.Pending)
+            throw new Exception("A newer manual selection wins even between scan and submission.");
+        // A range receipt is valid while the old enemy remains selected;
+        // a clear of that still-live distant enemy is the player's decision.
+        firstPick.ObserveSelected(70, eligible: true);
+        firstPick.ObserveSelected(70, previousLoss: XaiverAutoTargetLoss.Range);
+        firstPick.ObserveSelected(0);
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 71, 0))
+            throw new Exception("Manual clear cancels even an already pending range-only receipt.");
+        firstPick.ObserveSelected(72, eligible: true);
+        firstPick.ObserveSelected(72, previousLoss: XaiverAutoTargetLoss.Range);
+        if (firstPick.TryTakeVisibleSelection(true, false, false, 73, 0) || firstPick.Pending)
+            throw new Exception("Manual clear during selection commit also cancels range loss.");
+        firstPick.ObserveSelected(74, eligible: true);
+        firstPick.ObserveSelected(74, previousLoss: XaiverAutoTargetLoss.Range);
+        firstPick.ObserveSelected(0, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        if (!firstPick.TryTakeVisibleSelection(true, false, false, 75, 0))
+            throw new Exception("Range receipt can survive clear only if native unavailability was later proved.");
+        firstPick.ObserveSelected(76, eligible: true);
+        firstPick.ObserveSelected(76, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        firstPick.ObserveSelected(76, previousLoss: XaiverAutoTargetLoss.Range);
+        firstPick.ObserveSelected(0);
+        if (firstPick.Pending)
+            throw new Exception("Previously unavailable but now live distant selection may not retain old native evidence.");
+
+        firstPick.ModeChanged(true, 60, allowInitialSelection: false);
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 61, 60))
+            throw new Exception("Timeline restart cannot grant an extra startup pick.");
+        firstPick.ObserveSelected(60, eligible: true);
+        firstPick.ObserveSelected(60, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        if (!firstPick.TryTakeVisibleSelection(true, false, false, 61, 60))
+            throw new Exception("Timeline restart still observes later genuine invalidation after ownership has ended.");
+        firstPick.ModeChanged(false, 61);
+        firstPick.ObserveSelected(61, eligible: true);
+        firstPick.ObserveSelected(61, previousLoss: XaiverAutoTargetLoss.NativeUnavailable);
+        if (firstPick.Pending || firstPick.TryTakeVisibleSelection(true, false, false, 62, 61))
+            throw new Exception("Manual mode cannot request startup or replacement writes.");
 
         if (!XaiverAutoTargetSync.MayResolveWithoutSelection(true, true, false, false, false) ||
             XaiverAutoTargetSync.MayResolveWithoutSelection(false, true, false, false, false) ||

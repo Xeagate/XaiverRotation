@@ -15,11 +15,32 @@ public static class XaiverDarkKnightPolicy
     public static bool DelaySyncedDeliriumForBloodRoom(int level, int blood, bool legalPaidSpender) =>
         level is >= 68 and < 80 && blood is > 70 and <= 100 && legalPaidSpender;
 
-    public static bool ReserveEnabled(bool manualReserve, bool autoTankDefense) => manualReserve || autoTankDefense;
+    // The two UI choices describe only the saved manual strategy. Automatic
+    // defense must never lock or masquerade as the manual selection.
+    public static bool ReserveEnabled(bool manualReserve) => manualReserve;
 
     public static int MitigationReserve(int level, bool? defensiveQuestUnlocked = null,
-        bool manualReserve = true, bool autoTankDefense = false) =>
-        ReserveEnabled(manualReserve, autoTankDefense) && level >= 70 && defensiveQuestUnlocked != false ? 3000 : 0;
+        bool manualReserve = true, bool confirmedTbnDemand = false) =>
+        level >= 70 && defensiveQuestUnlocked != false &&
+        (manualReserve || defensiveQuestUnlocked == true && confirmedTbnDemand) ? 3000 : 0;
+
+    // A current, specifically verified TBN need can reserve MP for at most
+    // the current native cast, never an elapsed timeline time, future prediction,
+    // failed/blocked submission or an already-covered victim.
+    public static bool TbnDemandWindow(long now, long castEndsAt, long nextAttempt,
+        bool confirmed, bool ready, bool covered, bool rejected) =>
+        confirmed && ready && !covered && !rejected && now >= 0 &&
+        castEndsAt > now && castEndsAt - now is >= 600 and <= 5000 &&
+        nextAttempt >= 0 && nextAttempt <= castEndsAt - 600;
+
+    // Unmend may fill the proven gap outside 3y melee reach, including
+    // the old 3–4y approach buffer, without creating a new pull. It may
+    // never replace a legal melee/area GCD or a committed higher-priority proc.
+    public static bool MayUseUnmend(int level, bool gcdReady, bool targetEngaged,
+        float distance, bool meleeReady, bool areaReady) =>
+        level >= 15 && gcdReady && !meleeReady && !areaReady &&
+        float.IsFinite(distance) && distance > XaiverMeleeUptime.MeleeReach &&
+        XaiverTankBurstPreparation.MayUseRangedAnchor(distance,20,targetEngaged);
 
     public static bool MaySpendMp(int mp, int reserve, bool darkArts, bool inBurst, float darksideSeconds,
         float shadowCooldown, int nextMpGain)

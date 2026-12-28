@@ -4,7 +4,8 @@ namespace XaiverRotation.Engine;
 public static class XaiverMeleeUptime
 {
     public const float MeleeReach = 3f;
-    // Ordinary ranged filler is deliberately delayed by the one-yalm approach buffer.
+    // Legacy approach margin remains available for unchanged callers; never use it
+    // to block a legal ordinary ranged GCD when melee is already out of reach.
     public const float RangedFillerThreshold = MeleeReach + 1f;
     public static bool BeyondApproachBuffer(float distanceToHitbox) =>
         float.IsFinite(distanceToHitbox) && distanceToHitbox > RangedFillerThreshold;
@@ -12,6 +13,15 @@ public static class XaiverMeleeUptime
         float.IsFinite(distanceToHitbox) && distanceToHitbox <= (area ? 5f : MeleeReach);
     public static bool InMeleeReach(float distanceToHitbox) =>
         float.IsFinite(distanceToHitbox) && distanceToHitbox <= MeleeReach;
+
+    public static bool OutsideMeleeReach(float distanceToHitbox) =>
+        float.IsFinite(distanceToHitbox) && distanceToHitbox > MeleeReach;
+
+    // AreaRoute is the caller’s exact, engaged-target footprint proof, not a count of all nearby mobs.
+    // No extra action or aim changes: the job still chooses and validates its native row.
+    public static bool MayUseOuterArea(uint job, float distance, bool areaRoute, bool targetEngaged) =>
+        areaRoute && targetEngaged && OutsideMeleeReach(distance) &&
+        RangedAnchor(job) > 0 && distance <= RangedAnchor(job);
 
     public static float RangedAnchor(uint job) => job switch
     {
@@ -21,7 +31,7 @@ public static class XaiverMeleeUptime
     };
 
     public static bool MayUseRangedFiller(uint job, float distance, bool near, bool gcdReady, bool targetEngaged)
-        => BeyondApproachBuffer(distance) && MayUseRangedOpportunity(job, distance, near, gcdReady, targetEngaged);
+        => MayUseRangedOpportunity(job, distance, near, gcdReady, targetEngaged);
 
     // Preserve actual outer-line/AoE opportunities and committed ranged procs.
     public static bool MayUseRangedOpportunity(uint job, float distance, bool near, bool gcdReady, bool targetEngaged)

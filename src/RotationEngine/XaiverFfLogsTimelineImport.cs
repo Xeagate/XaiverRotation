@@ -15,7 +15,12 @@ public static class XaiverFfLogsTimelineImport
     public readonly record struct Row(long OffsetMs, uint ActionId, string Name);
     public readonly record struct SkillChoice(uint ActionId, string Name, int Count);
     public readonly record struct Mechanic(long ReportTimeMs, uint ActionId, string Name);
-    public sealed record Report(IReadOnlyList<Fight> Fights, IReadOnlyList<Actor> Actors, IReadOnlyList<Cast> Casts, int Skipped, bool IsMappedExport = false, IReadOnlyList<Mechanic>? Mechanics = null);
+    public enum BossEventKind { CastStart, CastCompletion, ActionEffect, MappedCastStart, MappedJudgement }
+    // Report actor IDs/instances are local to the report, never game NPC name IDs.
+    public readonly record struct BossEvent(long ReportTimeMs, uint ActionId, string Name, BossEventKind Kind,
+        int SourceId, int SourceInstance = 0, int TargetId = 0);
+    public sealed record Report(IReadOnlyList<Fight> Fights, IReadOnlyList<Actor> Actors, IReadOnlyList<Cast> Casts, int Skipped, bool IsMappedExport = false, IReadOnlyList<Mechanic>? Mechanics = null,
+        IReadOnlyList<BossEvent>? BossEvents = null);
     public sealed record Preview(XaiverTimelineDraft Draft, IReadOnlyList<Row> Rows, int AnchorCount = 0, int PhaseCount = 0);
 
     public static Report Read(string text)
@@ -67,6 +72,7 @@ public static class XaiverFfLogsTimelineImport
             var names = Names(Field(master, "abilities"), "gameID", "name");
             var casts = new List<Cast>();
             var mechanics = new List<Mechanic>();
+            var bossEvents = new List<BossEvent>();
             var enemies = Names(Field(report, "enemies"), "id", "name");
             var skipped = 0;
             foreach (var e in eventList.EnumerateArray())
@@ -75,7 +81,7 @@ public static class XaiverFfLogsTimelineImport
                 var idField = Field(e, "abilityGameID");
                 if (idField.ValueKind == JsonValueKind.Undefined) idField = Field(ability, "guid");
                 var type = Label(Field(e, "type"), "");
-                if (type is not ("cast" or "begincast") || Field(e, "isFake").ValueKind is not
+                if (type is not ("cast" or "begincast" or "actioneffect") || Field(e, "isFake").ValueKind is not
                         (JsonValueKind.False or JsonValueKind.Undefined) ||
                     !Milliseconds(Field(e, "timestamp"), out var at) ||
                     !PositiveId(Field(e, "sourceID"), out var actor) ||
@@ -87,6 +93,16 @@ public static class XaiverFfLogsTimelineImport
                 var label = Label(Field(ability, "name"),
                     id <= int.MaxValue && names.TryGetValue((int)id, out var a) ? a : $"技能 #{id}");
                 var enemy = Field(e, "xaiverEnemy").ValueKind == JsonValueKind.True || enemies.ContainsKey(actor);
+                if (enemy)
+                {
+                    PositiveId(Field(e, "sourceInstance"), out var sourceInstance);
+                    PositiveId(Field(e, "targetID"), out var target);
+                    bossEvents.Add(new(at, id, label, type == "begincast" ? BossEventKind.CastStart :
+                        type == "cast" ? BossEventKind.CastCompletion : BossEventKind.ActionEffect, actor, sourceInstance, target));
+                }
+                // Only explicitly labelled effect records can be effect evidence. A completed
+                // cast, damage tick, or timing guess is not an ActionEffect packet.
+                if (type == "actioneffect") { skipped++; continue; }
                 if (type == "begincast")
                 {
                     if (enemy) mechanics.Add(new(at, id, label));
@@ -98,7 +114,7 @@ public static class XaiverFfLogsTimelineImport
             }
             if (casts.Count == 0) throw new FormatException("找不到可匯入的完成施放事件（cast）。");
             return new(fights, actors.OrderBy(x => x.Key).Select(x => new Actor(x.Key, x.Value, actorJobs.GetValueOrDefault(x.Key, ""))).ToArray(),
-                casts.OrderBy(x => x.ReportTimeMs).ToArray(), skipped, Mechanics: mechanics);
+                casts.OrderBy(x => x.ReportTimeMs).ToArray(), skipped, Mechanics: mechanics, BossEvents: bossEvents.Distinct().OrderBy(e => e.ReportTimeMs).ToArray());
         }
         catch (JsonException ex) { throw new FormatException("FF Logs JSON 格式不正確，或資料巢狀太深。", ex); }
     }
@@ -132,10 +148,25 @@ public static class XaiverFfLogsTimelineImport
                     Add(use, Field(col, "skillId"), Field(col, "name"));
         }
         if (casts.Count == 0) throw new FormatException("匯出檔沒有帶有效技能 ID 的玩家時間軸事件。");
+        // A mapped PR export has no reliable game actor/target identity. Preserve its
+        // boss rows only as advisory alignment candidates: duration gives an estimated
+        // cast start, while its end timestamp is a mapped judgement, not an effect packet.
+        var bossEvents = new List<BossEvent>();
+        if (Field(root, "events") is { ValueKind: JsonValueKind.Array } events)
+            foreach (var e in events.EnumerateArray())
+            {
+                if (!Milliseconds(Field(e, "timeMs"), out var at) || at >= end ||
+                    Field(e, "skillId") is not { ValueKind: JsonValueKind.Number } idField ||
+                    !idField.TryGetUInt32(out var id) || id == 0) continue;
+                var label = Label(Field(e, "skillName"), Label(Field(e, "text"), $"技能 #{id}"));
+                bossEvents.Add(new(at, id, label, BossEventKind.MappedJudgement, 0));
+                if (Milliseconds(Field(e, "durationMs"), out var duration) && duration > 0 && duration <= at)
+                    bossEvents.Add(new(at - duration, id, label, BossEventKind.MappedCastStart, 0));
+            }
         // The reference editor already maps casts to chosen player lanes before export;
         // neither boss events nor its global display offset represent those cast timestamps.
         return new([new(1, 0, end, Label(Field(root, "name"), "PR 戰鬥紀錄"))],
-            [new(1, "匯出時已對應的玩家技能")], casts.OrderBy(c => c.ReportTimeMs).ToArray(), skipped, true);
+            [new(1, "匯出時已對應的玩家技能")], casts.OrderBy(c => c.ReportTimeMs).ToArray(), skipped, true, BossEvents: bossEvents.Distinct().OrderBy(e => e.ReportTimeMs).ToArray());
 
         void Add(JsonElement row, JsonElement skill, JsonElement label)
         {
