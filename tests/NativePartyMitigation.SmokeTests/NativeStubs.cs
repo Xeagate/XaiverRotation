@@ -43,6 +43,8 @@ namespace Dalamud.Game.ClientState.Objects.Types {
         public uint NameId {get;set;}=1234; public string Name {get;set;}="Test enemy";
         public uint OwnerId {get;set;} public byte SubKind {get;set;} public uint BaseId {get;set;}=8168;
         public bool IsTargetable {get;set;}=true;
+        // Fixture-only explicit native status result; default test targets are not confirmed immune.
+        public bool ConfirmedInvulnerability {get;set;}
         public uint CastActionId {get;set;}=9942; public ulong CastTargetObjectId {get;set;}
         public byte CastActionType {get;set;}=(byte)ActionType.Action; public bool IsCastInterruptible {get;set;}
         public float CurrentCastTime {get;set;}=3; public float TotalCastTime {get;set;}=6;
@@ -148,6 +150,7 @@ namespace Xaiver.Dalamud {
     }
     internal static class XaiverPveTarget {
         internal static bool IsAttackable(IBattleNpc e) => e.IsTargetable && e.CurrentHp>0 && !e.IsDead && (e.StatusFlags & StatusFlags.Hostile)!=0;
+        internal static bool HasConfirmedInvulnerability(IBattleNpc e) => e is Enemy { ConfirmedInvulnerability: true };
     }
     internal static class XaiverManualChannel { internal static bool ActiveNow; internal static bool Active(IPlayerCharacter p)=>ActiveNow; }
     internal static class XaiverNativeHostileRange { internal static bool InRange=true; internal static bool Allows(uint row,ulong actor)=>InRange; }
