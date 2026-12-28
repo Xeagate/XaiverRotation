@@ -1,4 +1,5 @@
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Xaiver.Dalamud;
@@ -42,9 +43,12 @@ namespace Dalamud.Game.ClientState.Objects.SubKinds
 {
     public record struct Job(uint RowId);
     public interface IPlayerCharacter { Job ClassJob {get;} byte Level {get;} }
-    public interface IBattleNpc { ulong GameObjectId {get;} bool Damageable {get;} }
     public sealed class Player(uint job, byte level) : IPlayerCharacter { public Job ClassJob {get;set;}=new(job); public byte Level {get;set;}=level; }
     public sealed class Enemy(ulong id,bool damage) : IBattleNpc { public ulong GameObjectId => id; public bool Damageable {get;set;}=damage; }
+}
+namespace Dalamud.Game.ClientState.Objects.Types
+{
+    public interface IBattleNpc { ulong GameObjectId {get;} bool Damageable {get;} }
 }
 namespace Lumina.Excel.Sheets
 {
