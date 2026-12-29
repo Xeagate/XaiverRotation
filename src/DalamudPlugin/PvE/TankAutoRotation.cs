@@ -233,7 +233,7 @@ internal sealed class TankAutoRotation : IRotation
 
         if (!mitigationOnly && target is not null && weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
-            if (Submit(m, new(utility.Row, utility.Target, utility.Name), weave: true))
+            if (Submit(m, new(utility.Row, utility.Target, utility.Name), weave: true, weaveReference: gcdReference))
             {
                 weavesUsed++;
                 return;
@@ -282,7 +282,7 @@ internal sealed class TankAutoRotation : IRotation
                  target is null && XaiverNativeDamageEventSpec.IsNewOrdinaryAid(ordinaryEvent.Action)) &&
                 XaiverTankDefenseWeave.Find(m,actor,now,defenseReceipt,targetless:target is null,continuationPending:continuationPending)!=defense)
                 return;
-            if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true,
+            if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true, weaveReference: weave ? gcdReference : 0,
                 onAccepted: gigaflare is { } acceptedLease
                     ? () => XaiverTankDefenseWeave.CompleteTypedAcceptance(acceptedLease,now,defenseReceipt,defense.Event)
                     : null))
@@ -306,7 +306,7 @@ internal sealed class TankAutoRotation : IRotation
         }
         if (mitigationOnly) return;
         if (target is null) return;
-        if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true))
+        if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true, weaveReference: gcdReference))
         {
             weavesUsed++;
             return;
@@ -412,7 +412,7 @@ internal sealed class TankAutoRotation : IRotation
                 !medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(jobRow), true,
                     XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
                         XaiverWeaveBudget.IsShortCycle(cycle), remaining, true, false)) ||
-                !TryObservedMedicine(m, actor.GameObjectId, now, jobRow)) return false;
+                !TryObservedMedicine(m, actor.GameObjectId, now, jobRow, gcdReference)) return false;
             medicineWindow.AcceptedPreparation();
             weavesUsed++;
             return true;
@@ -513,7 +513,7 @@ internal sealed class TankAutoRotation : IRotation
                     var honorFirst = XaiverTankBurstPreparation.ShouldUsePaladinHonorBeforeFightOrFlight(
                         physicalBurst.IsValid, Own(FightOrFlightStatus), honorSeconds, recast);
                     if ((!honorFirst || !honorReady.IsValid) && TryPrepareTankBurst(physicalBurst)) return;
-                    if (TryOffGcd(m, honorFirst ? honorReady : default, physicalBurst,
+                    if (TryOffGcd(m, gcdReference, honorFirst ? honorReady : default, physicalBurst,
                             honorFirst ? default : honorReady, magicBurst,
                             near && actor.Level >= 50 ? Ready("Circle of Scorn", Self) : default,
                             RankedReady("Spirits Within", "Expiacion", 86, singleTarget))) return;
@@ -596,7 +596,7 @@ internal sealed class TankAutoRotation : IRotation
                         m->GetRecastTimeElapsed(ActionType.Action, infuriate.Id), warriorGcdSeconds, free, tempest > 0);
                     if ((XaiverTankBurstPreparation.MaySpendInfuriate(gauge, charges, max,
                         actor.Level >= 72 && Own(1897), free, Own(86), tempest > 0) || capSoon) &&
-                        TryOffGcd(m, infuriate)) return;
+                        TryOffGcd(m, gcdReference, infuriate)) return;
                 }
                 // Primal Rend is a movement action and remains manual. Only accept its verified non-movement follow-up.
                 if (gcd && Own(WarriorRuinationReadyStatus) && actor.Level >= 100 &&
@@ -612,7 +612,7 @@ internal sealed class TankAutoRotation : IRotation
                 {
                     var wrath = Ready("Inner Release", Self, "Primal Wrath");
                     if (wrath.Name != "Primal Wrath") wrath = Ready("Primal Wrath", Self);
-                    if (wrath.Name == "Primal Wrath" && TryOffGcd(m, wrath)) return;
+                    if (wrath.Name == "Primal Wrath" && TryOffGcd(m, gcdReference, wrath)) return;
                 }
                 if (weave && canBeginWarriorBurst)
                 {
@@ -624,7 +624,7 @@ internal sealed class TankAutoRotation : IRotation
                         XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, free, EnabledCooldown("Inner Release"));
                     var warriorStarter = canActivateWarriorBurst ? Ready("Berserk", Self, burstRanks) : default;
                     if (TryPrepareTankBurst(warriorStarter)) return;
-                    if (TryOffGcd(m, warriorStarter,
+                    if (TryOffGcd(m, gcdReference, warriorStarter,
                         holdWarriorDamage ? default : orogeny, holdWarriorDamage ? default : upheaval)) return;
                 }
                 break;
@@ -753,7 +753,7 @@ internal sealed class TankAutoRotation : IRotation
                 var maySpendMp = XaiverDarkKnightPolicy.MaySpendMp(mp, reserve, darkArts, darkBurst,
                     darksideSeconds, holdTeamOpening?0:shadowCooldown, nextMp);
                 if (weave && maySpendMp && (darksideSeconds <= 3 || mp + nextMp > 10_000) &&
-                    TryOffGcd(m, spendMp)) return;
+                    TryOffGcd(m, gcdReference, spendMp)) return;
 
                 var shadow = actor.Level >= 90 && darksideSeconds > 0 ? GetReady(m, singleTarget, "Shadowbringer", true, []) : default;
                 if (shadow.IsValid && !XaiverDarkKnightPolicy.MaySpendShadowbringer(
@@ -802,7 +802,7 @@ internal sealed class TankAutoRotation : IRotation
                         weave && near && !continuationPending && XaiverMachinistLivePolicy.MayUseBurstMedicine(
                             weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false),
                         XaiverMachinistMedicine.IsAutomaticEnabled(jobRow,teamConfig)) &&
-                    TryObservedMedicine(m,actor.GameObjectId,now,jobRow))
+                    TryObservedMedicine(m,actor.GameObjectId,now,jobRow,gcdReference))
                 {drkTeamMedicineSlots.Add(teamSlot);weavesUsed++;return;}
                 var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
                 if (weave && TryPrepareTankBurst(livingShadow)) return;
@@ -810,7 +810,7 @@ internal sealed class TankAutoRotation : IRotation
                 // letting both Shadowbringer charges and the new ground field push it back.
                 // Preserve Living Shadow, active ground follow-up, Delirium, and the
                 // existing 60s alignment/actual weave gate.
-                if (weave && TryOffGcd(m, livingShadow,
+                if (weave && TryOffGcd(m, gcdReference, livingShadow,
                     saltFollowup, delirium, drain, carve,
                     salt, shadow, maySpendMp ? spendMp : default)) return;
                 break;
@@ -839,7 +839,7 @@ internal sealed class TankAutoRotation : IRotation
                 // Another weaponskill cancels this proc. Try the verified follow-up even if the
                 // prior weave was missed; if unavailable/rejected, never stall the next GCD.
                 if (XaiverTankBurstPreparation.UseGunbreakerContinuationBeforeGcd(gcd, weave, continueGunbreaker.IsValid) &&
-                    TryOffGcd(m, continueGunbreaker)) return;
+                    TryOffGcd(m, weave ? gcdReference : 0, continueGunbreaker)) return;
 
                 if (gcd)
                 {
@@ -948,7 +948,7 @@ internal sealed class TankAutoRotation : IRotation
                         XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, burst, noMercyCooldown);
                     var bowShock = actor.Level >= 62 && !holdGunbreakerDamage ? Ready("Bow Shock", Self) : default;
                     if (!refill.IsValid && !burst && !delayNoMercy && canStartNoMercy && TryPrepareTankBurst(noMercyReady)) return;
-                    if (TryOffGcd(m,
+                    if (TryOffGcd(m, gcdReference,
                         refill, burst || delayNoMercy || !canStartNoMercy ? default : noMercyReady,
                         bowShock, holdGunbreakerDamage ? default : RankedReady("Danger Zone", "Blasting Zone", 80, singleTarget))) return;
                 }
@@ -1005,7 +1005,7 @@ internal sealed class TankAutoRotation : IRotation
                 Status = "遊戲未接受技能，請檢查目標距離與目前狀態。";
             }
         }
-        if (weave && choices.TryGetValue(plan.OffGcd, out var off) && Submit(m, off, weave: true)) weavesUsed++;
+        if (weave && choices.TryGetValue(plan.OffGcd, out var off) && Submit(m, off, weave: true, weaveReference: gcdReference)) weavesUsed++;
     }
 
     private static bool HasTankStance(IPlayerCharacter actor, XaiverTankStance stance) =>
@@ -1018,7 +1018,7 @@ internal sealed class TankAutoRotation : IRotation
             stanceReceipt.Observe(actor.GameObjectId, actor.ClassJob.RowId, HasTankStance(actor, stance));
     }
 
-    internal unsafe bool TryPrepareStance(IPlayerCharacter actor, long now, bool weave = false, bool standalone = false)
+    internal unsafe bool TryPrepareStance(IPlayerCharacter actor, long now, bool weave = false, bool standalone = false, uint weaveReference = 0)
     {
         var row = actor.ClassJob.RowId;
         if (XaiverTankStancePolicy.For(row) is not { } stance ||
@@ -1066,7 +1066,7 @@ internal sealed class TankAutoRotation : IRotation
             manager->GetActionStatus(ActionType.Action, stance.Action, Self) == 0;
         if (!XaiverTankStancePolicy.CanActivate(row, actor.Level, true, hasStance, adjusted, nativeReady,
                 stanceReceipt.Pending(actor.GameObjectId, row)) ||
-            !Submit(manager, new(stance.Action, Self, stance.Key), weave: weave,
+            !Submit(manager, new(stance.Action, Self, stance.Key), weave: weave, weaveReference: weaveReference,
                 onAccepted: () => stanceReceipt.Accepted(actor.GameObjectId, row)))
             return false;
         return true;
@@ -1092,10 +1092,10 @@ internal sealed class TankAutoRotation : IRotation
         return count;
     }
 
-    private unsafe bool TryOffGcd(ActionManager* manager, params ResolvedAction[] actions)
+    private unsafe bool TryOffGcd(ActionManager* manager, uint gcdReference, params ResolvedAction[] actions)
     {
         foreach (var action in actions)
-            if (action.IsValid && Submit(manager, action, weave: true))
+            if (action.IsValid && Submit(manager, action, weave: true, weaveReference: gcdReference))
             {
                 weavesUsed++;
                 return true;
@@ -1162,7 +1162,7 @@ internal sealed class TankAutoRotation : IRotation
         return false;
     }
 
-    private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now, uint jobRow)
+    private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now, uint jobRow, uint gcdReference)
     {
         if (target == 0 || now < nextMedicineAttempt) return false;
         nextMedicineAttempt = now + 1500;
@@ -1178,6 +1178,8 @@ internal sealed class TankAutoRotation : IRotation
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             const string label = "力量爆發藥";
             if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (XaiverTankWeaveHandoff.Blocked(manager, Plugin.ObjectTable.LocalPlayer, gcdReference, weavesUsed, Environment.TickCount64, medicine: true) is { } block)
+            { XaiverLiveDiagnostics.Gate(block); return false; }
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;
@@ -1189,7 +1191,7 @@ internal sealed class TankAutoRotation : IRotation
         return false;
     }
 
-    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null)
+    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null, uint weaveReference = 0)
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target)) return false;
@@ -1199,6 +1201,8 @@ internal sealed class TankAutoRotation : IRotation
             return false;
         }
         if (Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
+        if (weave && weaveReference != 0 && XaiverTankWeaveHandoff.Blocked(manager, Plugin.ObjectTable.LocalPlayer, weaveReference, weavesUsed, Environment.TickCount64) is { } block)
+        { XaiverLiveDiagnostics.Gate(block); return false; }
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
         {
             // Keep polling at the normal cadence; only this actually rejected native row/target may wait.

@@ -12,7 +12,7 @@ class WarriorGunbreakerProcWiringTests(unittest.TestCase):
         self.assertIn('gcd && Own(WarriorRuinationReadyStatus)', WAR)
         self.assertIn('ruination.Name == "Primal Ruination" && Submit(m, ruination)', WAR)
         self.assertIn('weave && Own(WarriorWrathfulStatus)', WAR)
-        self.assertIn('wrath.Name == "Primal Wrath" && TryOffGcd(m, wrath)', WAR)
+        self.assertIn('wrath.Name == "Primal Wrath" && TryOffGcd(m, gcdReference, wrath)', WAR)
         self.assertNotIn('Submit(m, Ready("Primal Rend", singleTarget))', WAR)
 
     def test_fated_brand_is_self_centered_not_a_targeted_continuation(self):
@@ -39,7 +39,7 @@ class WarriorGunbreakerProcWiringTests(unittest.TestCase):
         self.assertIn("choices.ContainsKey(XaiverTankIntent.GnashingFang)", GNB)
 
     def test_ready_continuation_and_verified_cartridge_recovery_use_live_order(self):
-        continuation = GNB.index("TryOffGcd(m, continueGunbreaker)")
+        continuation = GNB.index("TryOffGcd(m, weave ? gcdReference : 0, continueGunbreaker)")
         self.assertLess(continuation, GNB.index("GunbreakerNativeCombo(gun.AmmoComboStep)"))
         self.assertIn("UseGunbreakerContinuationBeforeGcd(gcd, weave, continueGunbreaker.IsValid)", GNB)
         self.assertIn('nextCombo.Name is "Solid Barrel" or "Demon Slaughter", noMercySeconds, nextGcd', GNB)

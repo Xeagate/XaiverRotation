@@ -38,7 +38,7 @@ class PaladinLevel70(unittest.TestCase):
 
     def test_burst_weaves_keep_deadline_and_native_skill_order(self):
         block = SOURCE.split("switch (job)", 1)[1].split("case XaiverTankJob.Warrior:", 1)[0]
-        order = block.split("if (TryOffGcd(m, honorFirst", 1)[1].split("return;", 1)[0]
+        order = block.split("if (TryOffGcd(m, gcdReference, honorFirst", 1)[1].split("return;", 1)[0]
         self.assertIn('physicalBurst', order)
         self.assertIn('honorFirst ? default : honorReady, magicBurst', order)
         self.assertLess(order.index('magicBurst'), order.index('Circle of Scorn'))

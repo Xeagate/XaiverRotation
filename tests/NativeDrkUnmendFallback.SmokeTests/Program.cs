@@ -61,6 +61,30 @@ unsafe
   Check(XaiverTankRuntimeDiagnostics.DrkGaugeReason(blood)==(blood>100?XaiverDecisionReason.TankInvalidDrkGauge:(XaiverDecisionReason?)null),"exact original DRK gauge bound");
  foreach(var reason in new[]{XaiverDecisionReason.TankActionManagerUnavailable,XaiverDecisionReason.TankInvalidGcdRemaining,XaiverDecisionReason.TankInvalidDrkGauge,XaiverDecisionReason.NativeRejectionBackoff})
   Check(XaiverDiagnosticReasonPolicy.IsExplicitWait(reason),"anonymous tank wait retains typed reason");
+ // Reproduce the handoff race: decision earlier in frame allows weave, then the real
+ // clock advances or the native queue becomes busy before actual submission.
+ actor.StatusFlags=StatusFlags.None; manager.ActionQueued=false; manager.AnimationLock=0; Plugin.Confirming=false; XaiverTeachingForecast.Active=false;
+ ActionManager.GcdActive=true; ActionManager.Cycle=2.5f; ActionManager.Elapsed=.65f;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==null,"first real slot");
+ ActionManager.Elapsed=1.55f;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,1,now)==null,"second real slot");
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,2,now)==XaiverDecisionReason.NoWeaveWindow,"third slot blocked");
+ ActionManager.Elapsed=1.90f;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,1,now)==XaiverDecisionReason.NoWeaveWindow,"stale second slot cannot clip GCD");
+ ActionManager.Elapsed=2.50f;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==XaiverDecisionReason.NoWeaveWindow,"active flag stale at expired timer blocks ability");
+ ActionManager.GcdActive=false;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,2,now)==XaiverDecisionReason.NoWeaveWindow,"GCD handoff wins when ready");
+ ActionManager.GcdActive=true; ActionManager.Elapsed=.60f;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now,medicine:true)==null,"existing early medicine threshold preserved");
+ ActionManager.Elapsed=.70f;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now,medicine:true)==XaiverDecisionReason.NoWeaveWindow,"late medicine not sent");
+ manager.ActionQueued=true; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==XaiverDecisionReason.NativeQueuePending,"native queue never bypassed"); manager.ActionQueued=false;
+ Plugin.Confirming=true; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==XaiverDecisionReason.NativeConfirmationPending,"native confirmation never bypassed"); Plugin.Confirming=false;
+ manager.AnimationLock=.30f; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==XaiverDecisionReason.AnimationLock,"animation lock never bypassed"); manager.AnimationLock=0;
+ ActionManager.Cycle=1.5f; ActionManager.Elapsed=.5f; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,1,now)==XaiverDecisionReason.NoWeaveWindow,"short cycle max one");
+ ActionManager.Cycle=2.5f; ActionManager.Elapsed=float.NaN; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==XaiverDecisionReason.TankInvalidGcdRemaining,"invalid native clock rejected");
+ Console.WriteLine("PASS source-linked GCD handoff: two slots, late slot/item denial, native queue/confirmation/lock preserved.");
  Console.WriteLine($"PASS source-linked ordinary tank gate diagnostics: {cases} combinations, exact original evaluation order and no extra receipt reads; GCD and DRK bounds.");
  Console.WriteLine("PASS exact native DRK Unmend fallback (3–20y, prior rejection/range receipt, target and queue guards, no pull or duplicate).");
 }

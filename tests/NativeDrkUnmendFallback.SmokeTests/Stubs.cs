@@ -33,7 +33,7 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
  public unsafe struct ActionManager
  {
   public bool ActionQueued;public float AnimationLock;public static bool GcdActive,UnmendActive;public static uint Adjusted=3624,NativeStatus,PreviousRange,UnmendRange;
-  public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
+  public static float Cycle=2.5f,Elapsed=.7f; public float GetRecastTime(ActionType t,uint row)=>Cycle; public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed; public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
   public uint GetAdjustedActionId(uint row)=>row==3624?Adjusted:row;
   public bool IsRecastTimerActive(ActionType t,uint row)=>row==3624?UnmendActive:GcdActive;
   public uint GetActionStatus(ActionType t,uint row,ulong target){LastTarget=target;return NativeStatus;}

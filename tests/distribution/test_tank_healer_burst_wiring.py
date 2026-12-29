@@ -43,7 +43,7 @@ class TankHealerBurstWiringTests(unittest.TestCase):
     def test_dark_knight_carve_shared_recast_before_new_ground_and_shadowbringer(self):
         source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
         block = source.split("case XaiverTankJob.DarkKnight:", 1)[1].split("case XaiverTankJob.Gunbreaker:", 1)[0]
-        order = block.split("TryOffGcd(m, livingShadow,", 1)[1].split(")) return;", 1)[0]
+        order = block.split("TryOffGcd(m, gcdReference, livingShadow,", 1)[1].split(")) return;", 1)[0]
         self.assertLess(order.index("saltFollowup"), order.index("carve"))
         self.assertLess(order.index("delirium"), order.index("carve"))
         self.assertLess(order.index("drain"), order.index("carve"))

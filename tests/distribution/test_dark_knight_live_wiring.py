@@ -31,4 +31,4 @@ class DarkKnightLiveWiringTests(unittest.TestCase):
         self.assertNotIn('darkKnightRanged && beyondApproachBuffer', self.block)
         self.assertIn("dark.ShadowTimeRemaining > 0", self.block)
         self.assertIn("ReadyChargeCount(m, shadow)", self.block)
-        self.assertIn('TryOffGcd(m, livingShadow,\n                    saltFollowup, delirium', self.block)
+        self.assertIn('TryOffGcd(m, gcdReference, livingShadow,\n                    saltFollowup, delirium', self.block)

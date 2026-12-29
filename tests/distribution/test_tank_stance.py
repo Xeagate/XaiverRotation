@@ -30,7 +30,7 @@ class TankStanceTests(unittest.TestCase):
         peaceful = host.split('== XaiverRotationPhase.WaitingForCombat)',1)[1].split('if (timelineOwnsActions)', 1)[0]
         self.assertIn('if (alive && !timelineOwnsActions && XaiverTankStancePolicy.For(armed.Job) is not null)', peaceful)
         self.assertIn('tank.TryPrepareStance(actor, now)', peaceful)
-        self.assertIn('if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true))', tank)
+        self.assertIn('if (weave && !continuationPending && TryPrepareStance(actor, now, weave: true, weaveReference: gcdReference))', tank)
         self.assertIn('if (mitigationOnly) return;', tank)
         for gate in ('(!standalone && !Plugin.RotationEnabledFor(row))', 'Plugin.IsTraining', 'Plugin.IsTeachingProbe',
             'Plugin.ClientState.IsPvP', 'Plugin.TimelineExecutor.Active', 'Plugin.TimelineExecutor.RetryPending',
