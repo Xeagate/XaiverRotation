@@ -8,7 +8,7 @@ class SmartAoeTargetWiring(unittest.TestCase):
     def test_only_automatic_controller_enables_smart_scope(self):
         controller = (PVE / 'CombatAutoRotation.cs').read_text()
         guard = (PVE / 'XaiverOffensiveAoeGuard.cs').read_text()
-        self.assertIn('smartAuto: AutomaticTargeting && area', controller)
+        self.assertIn('smartAuto: !visibleRangedOnly && AutomaticTargeting && area', controller)
         self.assertIn('machinist.KeepTargetForWildfire', controller)
         self.assertIn('melee.KeepTargetForMudra', controller)
         self.assertIn('!Plugin.IsTraining && !Plugin.IsTeachingProbe', guard)

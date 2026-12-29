@@ -161,8 +161,12 @@ internal sealed class TankAutoRotation : IRotation
         saltTarget = !mitigationOnly && job == XaiverTankJob.DarkKnight ? target : null;
         // Observe across normal cadence/busy/GCD gates, without holding any other action.
         var saltSettled = saltStability.Observe(actor, saltTarget, now);
-        if(mitigationOnly)pullDefense.Reset();
-        var pullProof=mitigationOnly?null:pullDefense.Read(actor,target,now);
+        // If the ordinary controller would have had no offensive target, retain
+        // its independent targetless defense path; never borrow the new ranged
+        // evidence for pull/raidwide/buster predicates.
+        var rangedTargetlessDefense = XaiverVisibleRangedEngagement.TargetlessDefense;
+        if(mitigationOnly||rangedTargetlessDefense)pullDefense.Reset();
+        var pullProof=mitigationOnly||rangedTargetlessDefense?null:pullDefense.Read(actor,target,now);
         var medicineEffect = XaiverMedicineEffects.For(jobRow);
         var medicineSeconds = 0f;
         if (medicineEffect is { } effect)
@@ -215,7 +219,7 @@ internal sealed class TankAutoRotation : IRotation
         var paladinRanged = job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25;
         var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
         var canUseShortRangedAnchor = target is not null && outsideMelee && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
-            XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0);
+            XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, XaiverVisibleRangedEngagement.RangedEngaged(actor,target));
         // Keep utility/defensive processing alive inside the approach band, even when no attack can land.
         var withinApproachBuffer = float.IsFinite(toHitbox) && !beyondApproachBuffer;
         if (!mitigationOnly && !near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
@@ -244,12 +248,13 @@ internal sealed class TankAutoRotation : IRotation
         bool earlyGcd = !gcd && !earlyDrkGcd.Attempted && !mitigationOnly && target is not null &&
             job == XaiverTankJob.DarkKnight && actor.Level == 70 && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active &&
+            !XaiverVisibleRangedEngagement.Active &&
             XaiverDrkNativeGcdQueue.InWindow(cycle, elapsed, Plugin.GcdQueueAheadSeconds) && XaiverDrkNativeGcdQueue.StableUntilHandoff(m->Combo.Timer, remaining);
         var ordinaryEarly = !mitigationOnly && (job != XaiverTankJob.DarkKnight || actor.Level != 70) &&
             !(job == XaiverTankJob.DarkKnight &&
                 XaiverDrkDeliriumQueuePriority.ShouldWait(m,actor,target,near,area,gcdReference,
                     name=>rows.GetValueOrDefault(name))) &&
-            XaiverOrdinaryGcdQueue.TryOpen(m, gcdReference);
+            !XaiverVisibleRangedEngagement.Active && XaiverOrdinaryGcdQueue.TryOpen(m, gcdReference);
         gcd |= earlyGcd || ordinaryEarly;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
@@ -289,27 +294,27 @@ internal sealed class TankAutoRotation : IRotation
                  Plugin.SavedJobOptionConfiguration?.AutoReprisalFor(jobRow) == true),
                 Plugin.Condition[ConditionFlag.InCombat], Plugin.IsTraining || Plugin.IsTeachingProbe,
                 timelineOwnsDefense && gigaflare is null,
-                XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly, target is not null,
+                XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly || rangedTargetlessDefense, target is not null && !rangedTargetlessDefense,
                     mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)), false) &&
-            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null, continuationPending: continuationPending, gigaflare: gigaflare,
-                pullProof:pullProof,pullSelected:target?.GameObjectId??0) is { } defense)
+            XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null || rangedTargetlessDefense, continuationPending: continuationPending, gigaflare: gigaflare,
+                pullProof:pullProof,pullSelected:rangedTargetlessDefense?0:target?.GameObjectId??0) is { } defense)
         {
             // Complete the lease immediately when native submission succeeds.
             // Do not mark a failed send, and never hand ownership to BMR.
             if (gigaflare is { } pending &&
                 (Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,jobRow,now) != pending ||
-                 XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null,
+                 XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null || rangedTargetlessDefense,
                      continuationPending: continuationPending, gigaflare: pending) != defense))
                 return;
             if (gigaflare is null && defense.Event is {BossModOnly:false} ordinaryEvent &&
                 (XaiverNativeDamageEventSpec.IsExactRange100Raidwide(ordinaryEvent.Action) ||
-                 target is null && XaiverNativeDamageEventSpec.IsNewOrdinaryAid(ordinaryEvent.Action)) &&
-                XaiverTankDefenseWeave.Find(m,actor,now,defenseReceipt,targetless:target is null,continuationPending:continuationPending)!=defense)
+                 (target is null || rangedTargetlessDefense) && XaiverNativeDamageEventSpec.IsNewOrdinaryAid(ordinaryEvent.Action)) &&
+                XaiverTankDefenseWeave.Find(m,actor,now,defenseReceipt,targetless:target is null || rangedTargetlessDefense,continuationPending:continuationPending)!=defense)
                 return;
             if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true, weaveReference: weave ? gcdReference : 0,
                 onAccepted: gigaflare is { } acceptedLease
                     ? () => XaiverTankDefenseWeave.CompleteTypedAcceptance(acceptedLease,now,defenseReceipt,defense.Event)
-                    : null))
+                    : null, independentDefense: defense))
             {
             // Await the native buff/debuff, never stack a second mitigation during the same short cast.
             if (defense.Event is { } accepted)
@@ -384,7 +389,7 @@ internal sealed class TankAutoRotation : IRotation
         bool TryPaladinRangedFiller()
         {
             if (job != XaiverTankJob.Paladin || !paladinRanged || !outsideMelee) return false;
-            var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
+            var engaged = XaiverVisibleRangedEngagement.RangedEngaged(actor,target);
             var rangedOptions = Plugin.PaladinRangedOptions;
             var holy = rangedOptions.HasFlag(XaiverPaladinRangedOptions.HolySpirit)
                 ? Ready("Holy Spirit", singleTarget) : default;
@@ -1199,7 +1204,7 @@ internal sealed class TankAutoRotation : IRotation
 
     private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now, uint jobRow, uint gcdReference)
     {
-        if (target == 0 || now < nextMedicineAttempt) return false;
+        if (XaiverVisibleRangedEngagement.Active || target == 0 || now < nextMedicineAttempt) return false;
         nextMedicineAttempt = now + 1500;
         var inventory = InventoryManager.Instance();
         if (inventory == null) return false;
@@ -1226,11 +1231,17 @@ internal sealed class TankAutoRotation : IRotation
         return false;
     }
 
-    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null, uint weaveReference = 0, uint queueReference = 0, ulong queueVisibleTarget = 0)
+    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null, uint weaveReference = 0, uint queueReference = 0, ulong queueVisibleTarget = 0, XaiverTankDefenseWeave.Defense? independentDefense = null)
     {
+        // Only the already verified original defense selector may enter here
+        // independently. Its exact move and target must still match this send.
+        var originalDefense = independentDefense is { } d &&
+            XaiverVisibleRangedEngagement.IndependentDefenseMatches(action.Id,action.Target,action.Name,
+                d.Move.Row,d.Move.Target,d.Move.Name,d.Event is not null);
         if (action.Id == XaiverDrkSaltStability.Action && !Plugin.IsTeachingProbe && !Plugin.IsTraining &&
             !saltStability.Observe(Plugin.ObjectTable.LocalPlayer, saltTarget, Environment.TickCount64)) return false;
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
+            (!originalDefense && !XaiverVisibleRangedEngagement.SubmissionAllowed(manager,action.Id,action.Target)) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target)) return false;
         // The narrowly proven visible-engagement alternative must still hold at
         // the final dispatch. Ordinary native flag, row and safety gates remain intact.

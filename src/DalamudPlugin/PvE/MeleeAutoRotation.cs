@@ -387,8 +387,9 @@ internal sealed class MeleeAutoRotation : IRotation
         var distance = scopedPositionDistance ?? ReadDistance();
         if (!float.IsFinite(distance)) return;
         var near = XaiverMeleeUptime.InMeleeReach(distance);
-        var dragoonOuterLine = job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
+        var dragoonOuterLine = !XaiverVisibleRangedEngagement.Active && job == 22 && XaiverDragoonPolicy.CanUseOuterLine(area, near, distance);
         var engaged = (target.StatusFlags & StatusFlags.InCombat) != 0;
+        var rangedEngaged = XaiverVisibleRangedEngagement.RangedEngaged(actor,target);
         var outerArea = XaiverMeleeUptime.MayUseOuterArea(job, distance, area, engaged);
         var monkMeditatesAtRange = job == 20 && !Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.NoMeditation) &&
             Plugin.Condition[ConditionFlag.InCombat] && XaiverMonkMeditation.OutOfReach(distance, area);
@@ -436,7 +437,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
         }
         if (!near && job != 30 && !dragoonOuterLine && !monkMeditatesAtRange &&
-            !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, true, engaged))
+            !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, true, rangedEngaged))
         {
             Status = "目前目標超出已核對的近戰／遠距技能範圍，或未確認交戰。";
             return;
@@ -661,7 +662,7 @@ internal sealed class MeleeAutoRotation : IRotation
         // Do not treat special recasts or an ongoing shroud as the ordinary reference clock.
         var ordinaryEarly = !recentNinjutsu && !recentReaping && !viperMeasuredCycle.HasValue &&
             !(observedReaper is { LemureShroud: > 0 } || observedReaper is { EnshroudedTimeRemaining: > 0 }) &&
-            XaiverOrdinaryGcdQueue.TryOpen(m, referenceId);
+            !XaiverVisibleRangedEngagement.Active && XaiverOrdinaryGcdQueue.TryOpen(m, referenceId);
         gcd |= ordinaryEarly;
         // These transformation GCDs can run shorter than the ordinary melee clock.
         bool shortGcd = (baseCycle > 0 && XaiverWeaveBudget.IsShortCycle(baseCycle)) || recentNinjutsu || reaperTiming && XaiverReaperPolicy.UseSingleWeave(reaperObservedCycle,
@@ -736,7 +737,7 @@ internal sealed class MeleeAutoRotation : IRotation
             if (Plugin.IsTraining) return;
         }
 
-        if (weave && !shortGcd && !reaperInShroud && !ninjaNinjutsuWindow && observedViperStage == 0 &&
+        if (!XaiverVisibleRangedEngagement.TargetlessDefense && weave && !shortGcd && !reaperInShroud && !ninjaNinjutsuWindow && observedViperStage == 0 &&
             XaiverPartyMitigationWeave.TryUse(m, actor, weave, now))
         {
             weavesUsed++;
@@ -857,7 +858,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         monkRangedChakraBefore = 0;
                         monkRangedChakraAcceptedAt = -1;
                         if (XaiverMonkRangedChakra.MaySpend(MonkOption(XaiverMeleeQuickOption.MonkRangedChakra),
-                                Plugin.Condition[ConditionFlag.InCombat], engaged, gcd, weave,
+                                Plugin.Condition[ConditionFlag.InCombat], rangedEngaged, gcd, weave,
                                 action.IsValid, actor.Level, monk.Chakra, distance))
                         {
                             using var scopedChakra = XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor, target, this.area);
@@ -1061,7 +1062,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoonOuterLine && dragoonArea && Prev("Doom Spike", "Draconian Fury") ? Target("Sonic Thrust") : default,
                         dragoonOuterLine && dragoonArea ? Target("Doom Spike", "Draconian Fury") : default,
                         DragoonOption(XaiverMeleeQuickOption.Piercing) &&
-                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged)
+                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, rangedEngaged)
                             ? Target("Piercing Talon") : default);
                     if (!action.IsValid) return;
                     break;
@@ -1465,7 +1466,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     // Actual active Mudra/TCJ already returned; receipt and native range checks stay intact.
                     if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(
                         NinjaOption(XaiverMeleeQuickOption.Ranged), manualMudra, holdPlainMudraForKassatsu,
-                        distance, near, gcd, engaged))
+                        distance, near, gcd, rangedEngaged))
                         action = Target("Throwing Dagger");
                 }
                 else
@@ -1597,13 +1598,13 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     if (!Plugin.IsTeachingProbe) samuraiOpening.Abort();
                     if (pendingRepeat || meikyoActive ||
-                        !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, gcd, engaged))
+                        !XaiverMeleeUptime.MayUseRangedOpportunity(job, distance, near, gcd, rangedEngaged))
                         return;
                     // Before Mangetsu unlocks, Fuga is a complete low-level group route.
-                    var outerFuga = XaiverSamuraiQuickPolicy.CanUseOuterFuga(actor.Level, area, distance)
+                    var outerFuga = !XaiverVisibleRangedEngagement.Active && XaiverSamuraiQuickPolicy.CanUseOuterFuga(actor.Level, area, distance)
                         ? WithCurrentFootprint(Target("Fuga")) : default;
                     // At range we cannot dump Kenki on melee spenders. Overflow must not idle the GCD.
-                    action = First(outerFuga, XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Enpi") : default);
+                    action = First(outerFuga, XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, rangedEngaged) ? Target("Enpi") : default);
                     break;
                 }
                 if (!near && !Plugin.IsTeachingProbe) samuraiOpening.Abort();
@@ -1819,7 +1820,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         return;
                     }
                     if (!action.IsValid && !pendingRepeat && !meikyoActive &&
-                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
+                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, rangedEngaged))
                         action = Target("Enpi");
                 }
                 else
@@ -2061,7 +2062,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (!action.IsValid && (near || outerArea))
                         action = OrdinaryReaperCombo();
                     if (!action.IsValid && !pendingPerfectio && !pendingOcculta &&
-                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged))
+                        XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, rangedEngaged))
                     {
                         var moon = reaperQuick.Has(XaiverMeleeQuickOption.HarvestMoon)
                             ? Morph("Soulsow", "Harvest Moon") : default;
@@ -2369,11 +2370,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     // Do not turn an expired weave into a deliberate delay of the next weaponskill.
                     if (!near)
                     {
-                        if (engaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice && !areaViceBlocked, reawakened,
+                        if (rangedEngaged && XaiverViperProcPolicy.CanUseRangedFiller(inVice && !areaViceBlocked, reawakened,
                             viper.AnguineTribute, viperStage))
                             action = First(outerArea && useAoeButtons && !inVice ? ViperBasic(true) : default,
                                 useViperFury && viper.RattlingCoilStacks > 0 ? Target("Uncoiled Fury") : default,
-                                useViperSnap && XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, engaged) ? Target("Writhing Snap") : default);
+                                useViperSnap && XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, rangedEngaged) ? Target("Writhing Snap") : default);
                         break;
                     }
                     if (viper.AnguineTribute > 0)
@@ -2788,7 +2789,7 @@ internal sealed class MeleeAutoRotation : IRotation
 
     private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now)
     {
-        if (target == 0 || now < nextMedicineAttempt) return false;
+        if (XaiverVisibleRangedEngagement.Active || target == 0 || now < nextMedicineAttempt) return false;
         nextMedicineAttempt = now + 1500;
         var inventory = InventoryManager.Instance();
         if (inventory == null) return false;
@@ -2816,6 +2817,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private unsafe bool Submit(ActionManager* m, ActionChoice action, long delay)
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
+            !XaiverVisibleRangedEngagement.SubmissionAllowed(m, action.Id, action.Target) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
             (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64)) ||
             Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;

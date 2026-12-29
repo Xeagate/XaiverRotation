@@ -68,7 +68,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
         fallback = ninja.split('if (!action.IsValid && XaiverNinjaBurstPolicy.CanUseRangedFallback(', 1)[1].split('action = Target("Throwing Dagger");', 1)[0]
         self.assertIn('manualMudra, holdPlainMudraForKassatsu', fallback)
-        self.assertIn('distance, near, gcd, engaged', fallback)
+        self.assertIn('distance, near, gcd, rangedEngaged', fallback)
         for stale_preference in ('setupSuiton', 'holdMudraForStrike', 'kassatsuActive'):
             self.assertNotIn(stale_preference, fallback)
         active = SOURCE.split('if (Remaining(XaiverNinjaTenChiJin.ActiveStatus) > 0)', 1)[1].split('if (tcjPendingUntil > now)', 1)[0]

@@ -13,7 +13,7 @@ class TankFollowupStabilityTests(unittest.TestCase):
         self.assertIn("Submit(m, ProvenFollowup(comboState.Root, comboState.Next, singleTarget))", SOURCE)
 
     def test_ranged_fallback_only_uses_existing_engagement(self):
-        self.assertIn("MayUseRangedAnchor(toHitbox, 20, (target.StatusFlags & StatusFlags.InCombat) != 0)", SOURCE)
+        self.assertIn("MayUseRangedAnchor(toHitbox, 20, XaiverVisibleRangedEngagement.RangedEngaged(actor,target))", SOURCE)
         self.assertIn('? "Tomahawk" : "Lightning Shot", singleTarget)', SOURCE)
         self.assertIn("if (!near && !outerPack && canUseShortRangedAnchor && !continuationPending)", SOURCE)
 

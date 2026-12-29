@@ -27,5 +27,5 @@ class PullDefenseWiring(unittest.TestCase):
         for forbidden in ["UseAction(", "SetTarget(", "TankDefenseRaidwideIn(", "ConfirmedLocalTankbusterIn("]:
             self.assertNotIn(forbidden,native)
         rotation=src("src/DalamudPlugin/PvE/TankAutoRotation.cs")
-        self.assertIn("pullProof:pullProof,pullSelected:target?.GameObjectId??0",rotation)
+        self.assertIn("pullProof:pullProof,pullSelected:rangedTargetlessDefense?0:target?.GameObjectId??0",rotation)
         self.assertIn("pullDefense.Reset()",rotation)

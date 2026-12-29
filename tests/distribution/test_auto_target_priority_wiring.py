@@ -19,7 +19,7 @@ class AutoTargetPriorityWiringTests(unittest.TestCase):
         self.assertIn("nextInitialTargetCheck = 0", method)
         for bypass in ("activeEnemy =", "Select(actor", "ActivateSession", "Stop("):
             self.assertNotIn(bypass, method)
-        auto = runtime.split("if (liveAuto && (initialTarget.Pending || needsSoftTarget))", 1)[1].split("if (!IsRunning)", 1)[0]
+        auto = runtime.split("if (liveAuto && !visibleRangedOnly && (initialTarget.Pending || needsSoftTarget))", 1)[1].split("if (!IsRunning)", 1)[0]
         self.assertIn("initialTarget.TryTakeVisibleSelection", auto)
         self.assertNotIn("initialTarget.ModeChanged", method)
         self.assertIn("Plugin.AutoTargetPriority", auto)

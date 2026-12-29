@@ -29,7 +29,9 @@ internal static class XaiverMonkRangedChakraNative
             actor.GameObjectId != Plugin.ObjectTable.LocalPlayer?.GameObjectId)
             return Reject(XaiverDecisionReason.ClientBusy);
         if (Plugin.ObjectTable.SearchById(target.GameObjectId) is not IBattleNpc observed ||
-            observed.Address != target.Address || !XaiverTargetSelector.CanContinueAuto(actor, target))
+            observed.Address != target.Address ||
+            !(XaiverTargetSelector.CanContinueAuto(actor, target) ||
+              (XaiverVisibleRangedEngagement.Active && XaiverVisibleRangedEngagement.RangedEngaged(actor,target))))
             return Reject(XaiverDecisionReason.MonkRangedTargetUnconfirmed);
         var distance = Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z))
             - Math.Max(0, target.HitboxRadius);

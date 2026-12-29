@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverOffensiveAoeGuard.cs" Link="XaiverOffensiveAoeGuard.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverMonkRangedChakraNative.cs" Link="XaiverMonkRangedChakraNative.cs" />
+    <Compile Include="../../src/DalamudPlugin/PvE/XaiverVisibleRangedEngagement.cs" Link="XaiverVisibleRangedEngagement.cs" />
     <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   </ItemGroup>
 </Project>

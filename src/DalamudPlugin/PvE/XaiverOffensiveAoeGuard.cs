@@ -51,6 +51,11 @@ internal static class XaiverOffensiveAoeGuard
         // never a new threshold. The explicit solo exception is restricted to
         // the already visible target and no possible additional victim.
         var origin = ToPlane(claim.Actor.Position);
+        // Missing-flag evidence may retain only the exact selected solo Chakra
+        // exception. It is never counted as an additional ordinary group target.
+        var alternateSolo = XaiverVisibleRangedEngagement.Active &&
+            !XaiverTargetSelector.CanContinueAuto(claim.Actor,claim.Target) &&
+            XaiverVisibleRangedEngagement.RangedEngaged(claim.Actor,claim.Target);
         var potentialCount = 0;
         var engaged = new List<XaiverAoeEnemy>();
         var ids = new HashSet<ulong>();
@@ -61,7 +66,10 @@ internal static class XaiverOffensiveAoeGuard
             if (obj is not IBattleNpc other || other.CurrentHp == 0) continue;
             if (!XaiverMonkRangedChakra.PotentialCollateral(origin, claim.Target.HitboxRadius,
                 ToPlane(other.Position), other.HitboxRadius)) continue;
-            if (!XaiverTargetSelector.CanContinueAuto(claim.Actor, other) || other.GameObjectId == 0 ||
+            if (alternateSolo && (other.GameObjectId != target || other.Address != claim.Target.Address))
+                return Reject(XaiverDecisionReason.MonkRangedCollateral);
+            if ((!XaiverTargetSelector.CanContinueAuto(claim.Actor, other) &&
+                 !(alternateSolo && XaiverVisibleRangedEngagement.RangedEngaged(claim.Actor,other))) || other.GameObjectId == 0 ||
                 !float.IsFinite(other.HitboxRadius) || other.HitboxRadius < 0 ||
                 !float.IsFinite(other.Position.X) || !float.IsFinite(other.Position.Z))
                 return Reject(XaiverDecisionReason.MonkRangedCollateral);
@@ -70,7 +78,7 @@ internal static class XaiverOffensiveAoeGuard
             if (other.GameObjectId != target) potentialCount++;
         }
         if (!ids.Contains(target)) return Reject(XaiverDecisionReason.MonkRangedTargetUnconfirmed);
-        var group = claim.AreaPermission && XaiverOffensiveAoePolicy.Allows(row, origin,
+        var group = !alternateSolo && claim.AreaPermission && XaiverOffensiveAoePolicy.Allows(row, origin,
             ToPlane(claim.Target.Position), CollectionsMarshal.AsSpan(engaged));
         if (group || potentialCount == 0 && Plugin.TargetManager.Target?.GameObjectId == target) return true;
         return Reject(potentialCount == 0 ? XaiverDecisionReason.MonkRangedSelectionMissing : XaiverDecisionReason.MonkRangedCollateral);

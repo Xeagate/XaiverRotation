@@ -34,7 +34,7 @@ class LiveTargetModeWiring(unittest.TestCase):
         self.assertIn("XaiverPveAdapterKind.Ranged => ranged", driver)
         self.assertNotIn("Plugin.TargetManager.Target =", selector)
         self.assertEqual(driver.count("Plugin.TargetManager.Target = firstAutomatic;"), 1)
-        sync = driver.split("if (liveAuto && (initialTarget.Pending || needsSoftTarget))", 1)[1]
+        sync = driver.split("if (liveAuto && !visibleRangedOnly && (initialTarget.Pending || needsSoftTarget))", 1)[1]
         self.assertLess(sync.index("initialTarget.TryTakeVisibleSelection("), sync.index("Plugin.TargetManager.Target = firstAutomatic;"))
         self.assertLess(sync.index("Plugin.TargetManager.Target = firstAutomatic;"), sync.index("executor.Update(actor, target)"))
         self.assertLess(driver.index("if (timelineOwnsActions)"), driver.index("initialTarget.TryTakeVisibleSelection("))

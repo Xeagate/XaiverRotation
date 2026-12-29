@@ -245,6 +245,62 @@ unsafe
  Plugin.DataManager.ExtraRows[36928]=Plugin.DataManager.ExtraRows[36928] with{ClassJobCategory=new(0)};
  Check(!Wait(),"unverified morph metadata cannot hold GCD");
  ActionManager.AdjustedRows.Clear();Plugin.DataManager.ExtraRows.Clear();
+ // Actual newly linked proof, all ranged rows and current native identities.
+ actor.StatusFlags=StatusFlags.InCombat; actor.IsCasting=false; actor.Level=100;
+ enemy.StatusFlags=StatusFlags.None;enemy.CurrentHp=50;enemy.MaxHp=100;enemy.Position=new(13,0,0);enemy.TargetObjectId=actor.GameObjectId;
+ Plugin.ObjectTable.LocalPlayer=actor;Plugin.ObjectTable.Observed=enemy;Plugin.TargetManager.Target=enemy;
+ manager.ActionQueued=false;manager.AnimationLock=0;Plugin.Confirming=false;Plugin.SkillAllowed=true;ActionManager.NativeStatus=0;
+ ActionManager.UnmendRange=0;ActionManager.PreviousRange=0;ActionManager.Adjusted=3624;
+ (uint job,uint row,int category,byte level)[] visibleRows=[(19,24,3,15),(19,7384,2,64),(21,46,3,15),(32,3624,2,15),
+   (37,16143,3,15),(22,90,3,15),(30,2247,3,15),(34,7486,3,15),(39,24386,2,15),(39,24388,2,82),
+   (41,34632,3,15),(41,34633,3,82),(20,25763,4,40),(20,16474,4,74)];
+ foreach(var (job,row,category,level) in visibleRows)
+ {
+  actor.ClassJob=new(job);actor.Level=level;enemy.Position=new(job==20?9:13,0,0);
+  Plugin.DataManager.Row=valid with{RowId=row,ClassJob=new(job),ClassJobLevel=level,ActionCategory=new((uint)category)};
+  Check(XaiverVisibleRangedEngagement.CanKeep(actor,enemy),"exact current damaged NPC can stay in ranged lane");
+  using(var scope=XaiverVisibleRangedEngagement.Begin(actor,enemy,true))
+  {
+   Check(XaiverVisibleRangedEngagement.RangedEngaged(actor,enemy)&&XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),$"exact native candidate {job}/{row}");
+   Check(XaiverVisibleRangedEngagement.TargetlessDefense,"fresh scoped selection retains independent targetless defense");
+   Check(XaiverTankDefensePolicy.DefenseWindow(false,true,true,false,false),"existing targetless idle GCD defense window");
+   bool Defense(uint move,ulong aim,string name,bool hasEvent)=>XaiverVisibleRangedEngagement.IndependentDefenseMatches(move,aim,name,7531,0xE0000000,"Rampart",hasEvent);
+   Check(Defense(7531,0xE0000000,"Rampart",true),"exact independent verified mitigation event may use existing sender");
+   Check(!Defense(row,2,"attack",true)&&!Defense(7531,2,"Rampart",true)&&!Defense(7531,0xE0000000,"other",true)&&!Defense(7531,0xE0000000,"Rampart",false),"no attack, wrong aim, wrong row, or unverified targetless mitigation");
+   using(var existing=XaiverVisibleRangedEngagement.Begin(actor,enemy,true,targetlessDefense:false))
+    Check(XaiverVisibleRangedEngagement.Active&&!XaiverVisibleRangedEngagement.TargetlessDefense,"already ordinary-visible selection keeps original defense classification");
+   Check(XaiverVisibleRangedEngagement.TargetlessDefense,"original defense classification restored after nested candidate");
+   Check(ActionManager.LastRangeActor==actor.Address&&ActionManager.LastRangeTarget==enemy.Address&&ActionManager.LastTarget==2,"same live native object");
+   Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,123456,2),"no unrelated/area/utility row");
+   Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,9),"no retarget");
+   actor.Level=(byte)(level-1);Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"unlearned level");actor.Level=level;
+   Plugin.SkillAllowed=false;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"disabled");Plugin.SkillAllowed=true;
+   enemy.CurrentHp=100;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"fresh NPC");enemy.CurrentHp=50;
+   enemy.CurrentHp=0;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"dead NPC");enemy.CurrentHp=50;
+   enemy.Damageable=false;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"untargetable/immune");enemy.Damageable=true;
+   enemy.TargetObjectId=999;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"unknown victim");enemy.TargetObjectId=actor.GameObjectId;
+   Plugin.TargetManager.Target=null;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"changed visible target");Plugin.TargetManager.Target=enemy;
+   Plugin.ObjectTable.Observed=new Enemy{GameObjectId=2,Address=999,CurrentHp=50,TargetObjectId=1};Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"same ID replaced native instance");Plugin.ObjectTable.Observed=enemy;
+   var rangedAlly=new Player{GameObjectId=4,Address=400};Plugin.PartyList=[new PartyMember{GameObject=rangedAlly}];enemy.TargetObjectId=4;
+   Check(XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"living party victim");
+   rangedAlly.CurrentHp=0;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"dead party member doesn't grant proof");Plugin.PartyList=[];enemy.TargetObjectId=actor.GameObjectId;
+   var beforeQuest=Plugin.DataManager.Row;Plugin.DataManager.Row=beforeQuest with{UnlockLink=new(1234)};
+   global::FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Locked=true;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"native quest locked");
+   global::FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Locked=false;global::FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Missing=true;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"unknown quest");
+   global::FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Missing=false;Plugin.DataManager.Row=beforeQuest;
+   enemy.Position=new(3,0,0);Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"not a near filler");enemy.Position=new(job==20?9:13,0,0);
+   var previousPosition=enemy.Position;enemy.Position=new(27,0,0);Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"out of range");enemy.Position=previousPosition;
+   ActionManager.UnmendRange=ActionManager.PreviousRange=562;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"native LOS denied");ActionManager.UnmendRange=ActionManager.PreviousRange=0;
+   ActionManager.NativeStatus=7;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"native readiness authoritative");ActionManager.NativeStatus=0;
+   manager.ActionQueued=true;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"queue");manager.ActionQueued=false;
+   manager.AnimationLock=.1f;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"animation lock");manager.AnimationLock=0;
+   actor.IsCasting=true;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"cast");actor.IsCasting=false;
+   Plugin.Confirming=true;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"pending confirmation");Plugin.Confirming=false;
+   Plugin.Condition[ConditionFlag.InCombat]=false;Check(!XaiverVisibleRangedEngagement.SubmissionAllowed(ptr,row,2),"cannot initiate pull");Plugin.Condition[ConditionFlag.InCombat]=true;
+  }
+  Check(!XaiverVisibleRangedEngagement.Active,"scope closes without affecting existing lanes");
+ }
+ Console.WriteLine("PASS source-linked selected injured visible ranged lane: 14 rows, native address/range/status, level, target and queue guard negatives.");
  Console.WriteLine("PASS: real source-linked Lv96+ 3-link/Impalement early-lane protection, no special prequeue or stale lock.");
  Console.WriteLine("PASS: source-linked shared queue across all 21 actual job profiles, single-attempt, timeline/setting/target gates.");
  Console.WriteLine("PASS source-linked DRK early GCD queue: conservative window, exact row/target/shared vs individual recast, native gates and one attempt per cycle.");

@@ -266,6 +266,22 @@ foreach (var reason in new[]{XaiverDecisionReason.MonkRangedScopeMissing,XaiverD
     Expect(XaiverLiveDiagnostics.Samples.Any(x=>x.Reason==reason),$"typed local rejection: {reason}");
 Expect(XaiverLiveDiagnostics.Samples.Any(x=>x.Reason==XaiverDecisionReason.NativeNotReady&&x.Status==1),
     "native readiness return code observed");
+// Exact missing-flag solo proof: no extra collateral permission and no ordinary AoE expansion.
+actor.Level=70;ActionManager.Adjusted[hf]=hf;
+Plugin.MonkOption=XaiverMeleeQuickOption.MonkRangedChakra;Plugin.JobGauges.Chakra.Chakra=5;
+var injured=new Enemy(201,new(8,0,0),false,0,50,actor.GameObjectId);
+Plugin.ObjectTable.Clear();Plugin.ObjectTable.Add(injured);Plugin.TargetManager.Target=injured;
+using (XaiverOffensiveAoeGuard.Begin(actor,injured))
+using (XaiverVisibleRangedEngagement.Begin(actor,injured,true))
+{
+    Expect(!XaiverOffensiveAoeGuard.CandidateAllowed(hf),"normal group lane still refuses raw-missing flag enemy");
+    using (XaiverOffensiveAoeGuard.BeginMonkRangedChakra(actor,injured,true))
+    {
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(hf,injured.GameObjectId),"same selected injured victim solo Chakra only");
+        Plugin.ObjectTable.Add(second);Plugin.ObjectTable.Add(third);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(hf,injured.GameObjectId),"even with group permission, alternate evidence never expands targets");
+    }
+}
 Console.WriteLine("PASS: production Monk scoped guard/native row: Lv40/70/74/96/100, five/ten chakra, exact target/quest/morph/LoS, fresh collateral and release, no ordinary AoE exception leakage.");
 Console.WriteLine("PASS: actual native 21-job area entry route, 0/1/2/3/4/2 engaged enemies, learned/enabled/quest checks, local circles, exact geometry, smart per-row ID, manual/teaching/committed routes, native range and scope.");
 
@@ -273,10 +289,11 @@ namespace Dalamud.Game.ClientState.Conditions
 {
     public enum ConditionFlag { InCombat, Unconscious }
 }
+namespace Dalamud.Game.ClientState.Objects.Enums { [Flags] public enum StatusFlags { None=0, InCombat=1, Hostile=2 } }
 namespace Dalamud.Game.ClientState.Objects.Types
 {
     public readonly record struct ClassJobRef(uint RowId);
-    public interface IPlayerCharacter { ClassJobRef ClassJob {get;} Vector3 Position {get;} byte Level {get;} uint CurrentHp {get;} ulong GameObjectId {get;} bool IsCasting {get;} }
+    public interface IPlayerCharacter { ClassJobRef ClassJob {get;} Vector3 Position {get;} byte Level {get;} uint CurrentHp {get;} ulong GameObjectId {get;} bool IsCasting {get;} nint Address {get;} global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags StatusFlags {get;} }
     public sealed class Player : IPlayerCharacter
     {
         public ClassJobRef ClassJob { get;set; }
@@ -284,6 +301,8 @@ namespace Dalamud.Game.ClientState.Objects.Types
         public uint CurrentHp => 100;
         public ulong GameObjectId => 999;
         public bool IsCasting => false;
+        public nint Address=>(nint)GameObjectId;
+        public global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags StatusFlags=>global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags.InCombat;
         public Vector3 Position => Vector3.Zero;
     }
 }
@@ -297,11 +316,17 @@ namespace Dalamud.Game.ClientState.Objects.SubKinds
         bool Engaged {get;}
         uint CurrentHp {get;}
         nint Address {get;}
+        uint MaxHp {get;}
+        ulong TargetObjectId {get;}
+        global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags StatusFlags {get;}
     }
-    public sealed record Enemy(ulong GameObjectId,Vector3 Position,bool Engaged=true,float Radius=0) : IBattleNpc
+    public sealed record Enemy(ulong GameObjectId,Vector3 Position,bool Engaged=true,float Radius=0,uint Health=100,ulong Victim=999) : IBattleNpc
     {
         public float HitboxRadius => Radius;
-        public uint CurrentHp => 100;
+        public uint CurrentHp => Health;
+        public uint MaxHp=>100;
+        public ulong TargetObjectId=>Victim;
+        public global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags StatusFlags=>Engaged?global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags.InCombat:global::Dalamud.Game.ClientState.Objects.Enums.StatusFlags.None;
         public nint Address => (nint)GameObjectId;
     }
 }
@@ -312,7 +337,7 @@ namespace Lumina.Excel.Sheets
         bool CanTargetHostile=true, bool TargetArea=false, uint Category=2, uint JobCategory=21,
         int Range=0, int EffectRange=0)
     { public UnlockRef ActionCategory => new(Category); public UnlockRef ClassJobCategory => new(JobCategory);
-        public int Cast100ms => 0; public bool IsPlayerAction => true; public bool CanTargetSelf => false; public bool AffectsPosition => false; }
+        public int Cast100ms => 0; public bool IsPlayerAction => true; public bool CanTargetSelf => false; public bool AffectsPosition => false; public bool IsRoleAction => false; }
 }
 namespace FFXIVClientStructs.FFXIV.Client.Game
 {
@@ -380,7 +405,10 @@ namespace Xaiver.Dalamud
     {
         internal static readonly List<(XaiverDecisionReason Reason,uint Row,uint Status)> Samples=new();
         internal static void Candidate(XaiverDecisionReason reason,uint row,uint nativeStatus=0) => Samples.Add((reason,row,nativeStatus));
+        internal static uint Readiness(uint status,uint row)=>status;
     }
+    internal static class XaiverPveTarget { internal static bool CanDamage(IBattleNpc enemy)=>enemy.CurrentHp>0; }
+    internal sealed class PartyMember { public IPlayerCharacter? GameObject {get;set;} }
     internal static class XaiverNativeHostileRange
     {
         internal static bool Allows(uint row, ulong target) => !Plugin.NativeBlocked.Contains(target);
@@ -395,6 +423,8 @@ namespace Xaiver.Dalamud
     internal static class Plugin
     {
         public static bool IsTraining, IsTeachingProbe, Transitioning, ViewingCutscene;
+        public static PartyMember?[] PartyList=[];
+        public static unsafe bool WaitingForActionConfirmation(ActionManager* manager,long now)=>false;
         public static XaiverMeleeQuickOption MonkOption;
         public static XaiverMeleeQuickOption MeleeQuickOptions(uint job)=>MonkOption;
         public static NativeTarget TargetManager {get;}=new();

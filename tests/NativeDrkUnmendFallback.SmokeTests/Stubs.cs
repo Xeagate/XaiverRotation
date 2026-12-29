@@ -72,3 +72,14 @@ namespace Xaiver.Dalamud
  internal static class XaiverNativeHostileRange{public static bool OrdinaryGcdAllows(uint row,ulong target)=>true;public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}
  internal static class XaiverLiveDiagnostics{public static uint Readiness(uint status,uint row)=>status;}
 }
+
+namespace FFXIVClientStructs.FFXIV.Client.Game.UI
+{
+ public unsafe struct UIState
+ {
+  private static UIState state;
+  public static bool Missing,Locked;
+  public static UIState* Instance(){if(Missing)return null;fixed(UIState* ptr=&state)return ptr;}
+  public bool IsUnlockLinkUnlockedOrQuestCompleted(uint id)=>!Locked;
+ }
+}

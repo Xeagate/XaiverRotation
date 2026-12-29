@@ -896,7 +896,21 @@ internal sealed class CombatAutoRotation
 
         var selected = XaiverTargetSelector.Select(actor, XaiverTargetPriority.Manual, session.Target);
         var liveAuto = AutomaticTargeting && !Plugin.IsTraining;
-        if (liveAuto && selected is not null)
+        // Record the ordinary controller's acceptance before applying alternate
+        // evidence. Independent defense must retain that original scope.
+        var ordinarySelected = selected is not null && (!liveAuto || CanKeepVisible(selected));
+        // The existing manual target wins only for the scoped ranged lane. Never feed
+        // missing-flag evidence to automatic scanning, return receipts, AoE or interrupts.
+        var scopedVisible = Plugin.TargetManager.Target is IBattleNpc visibleRanged &&
+            XaiverVisibleRangedEngagement.CanKeep(actor, visibleRanged) &&
+            (armed.Job != 20 || Plugin.MeleeQuickOptions(20).Has(XaiverMeleeQuickOption.MonkRangedChakra) &&
+                Plugin.JobGauges.Get<global::Dalamud.Game.ClientState.JobGauge.Types.MNKGauge>().Chakra is >= 5 and <= 10) &&
+            !(armed.Job == 30 && (melee.KeepTargetForMudra ||
+                XaiverManualPositionalPreview.HasActiveNinjaMudraOrTenChiJin(actor))) ? visibleRanged : null;
+        var visibleRangedOnly = scopedVisible is not null;
+        if (scopedVisible is not null)
+            selected = scopedVisible;
+        if (liveAuto && !visibleRangedOnly && selected is not null)
         {
             if (!CanKeepVisible(selected)) selected = null;
             else initialTarget.ObserveSelected(selected.GameObjectId, eligible: true);
@@ -928,7 +942,7 @@ internal sealed class CombatAutoRotation
         }
         var needsSoftTarget = XaiverAutoTargetSync.MayResolveWithoutSelection(
             AutomaticTargeting, inCombat, Plugin.IsTraining, timelineOwnsActions, selected is not null);
-        if (liveAuto && (initialTarget.Pending || needsSoftTarget))
+        if (liveAuto && !visibleRangedOnly && (initialTarget.Pending || needsSoftTarget))
         {
             var candidateValid = automaticCandidate is { } candidate && XaiverTargetSelector.CanContinueAuto(actor, candidate);
             var keepSequence = !initialTarget.StartupPending && candidateValid && automaticCandidate?.GameObjectId == session.Target &&
@@ -1044,9 +1058,10 @@ internal sealed class CombatAutoRotation
         {
             using var decision = XaiverLiveDiagnostics.Begin(armed.Job, actor);
             using var aoe = XaiverOffensiveAoeGuard.Begin(actor, target,
-                smartAuto: AutomaticTargeting && area && !(session.Job == 31 && machinist.KeepTargetForWildfire) &&
+                smartAuto: !visibleRangedOnly && AutomaticTargeting && area && !(session.Job == 31 && machinist.KeepTargetForWildfire) &&
                     !(session.Job == 30 && melee.KeepTargetForMudra));
             ControllerGate("已確認有效目標，進入職業技能選擇；不代表技能已送出");
+            using var rangedOnly = XaiverVisibleRangedEngagement.Begin(actor, target, visibleRangedOnly, targetlessDefense: !ordinarySelected);
             using var prequeue = XaiverOrdinaryGcdQueue.Begin(actor, target, ordinaryGcdQueue);
             executor.Update(actor, target);
             if (executor.Halted)

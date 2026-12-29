@@ -9,7 +9,7 @@ class TankDefenseWiring(unittest.TestCase):
         gate = tank.split("var timelineOwnsDefense",1)[1].split("if (medicineEffect is",1)[0]
         for required in ("AutoTankDefenseJobs", "Plugin.IsTraining", "Plugin.IsTeachingProbe",
                          "TimelinePlayback.IsArmed", "TimelinePlayback.IsAutoFollowEnabled",
-                         "TimelineExecutor.Active", "DefenseWindow(weave, gcd, mitigationOnly, target is not null,",
+                         "TimelineExecutor.Active", "DefenseWindow(weave, gcd, mitigationOnly || rangedTargetlessDefense, target is not null && !rangedTargetlessDefense,",
                          "mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)",
                          "XaiverTankDefenseWeave.Find", "Submit(m, new(defense.Move.Row",
                          "nextDefenseAttempt = now + 5000"):
