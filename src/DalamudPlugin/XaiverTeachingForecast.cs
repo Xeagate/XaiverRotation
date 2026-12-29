@@ -42,10 +42,13 @@ internal static unsafe class XaiverTeachingForecast
         var secondary = manager->GetAdditionalRecastGroup(ActionType.Action, row);
         if (primary != sharedGroup && secondary != sharedGroup) return false;
         var specific = primary == sharedGroup ? secondary : primary;
+        var machinistTool = XaiverMachinistToolChargeNative.IsTool(row);
+        if (machinistTool && (Plugin.ObjectTable.LocalPlayer is not { } local || local.ClassJob.RowId != 31 ||
+            !XaiverMachinistToolChargeNative.HasUsableCharge(manager, row, local.Level, sharedGroup))) return false;
         if (specific >= 0 && specific != sharedGroup)
         {
             var cooldown = manager->GetRecastGroupDetail(specific);
-            if (cooldown == null || (cooldown->IsActive &&
+            if (cooldown == null || (cooldown->IsActive && !machinistTool &&
                 (Plugin.ObjectTable.LocalPlayer is not { } player || ActionManager.GetMaxCharges(row, player.Level) <= 1 ||
                  manager->GetCurrentCharges(row) == 0)))
                 return false;

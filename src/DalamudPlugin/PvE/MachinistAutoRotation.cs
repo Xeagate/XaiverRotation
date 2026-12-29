@@ -1285,13 +1285,18 @@ internal sealed class MachinistAutoRotation : IRotation
         if (level >= 58 && skills.TryGetValue("Drill", out var drillRow) &&
             ResolveAction(manager, "Drill", "Drill", drillRow) != 0)
         {
-            if (level >= 94)
+            var clock = ReadWeaponClock(manager);
+            var shared = clock == 0 ? -1 : manager->GetRecastGroup((int)ActionType.Action, clock);
+            if (XaiverMachinistToolChargeNative.TryRead(manager, drillRow, (uint)level, shared, out var current, out var maximum))
             {
-                charges = Math.Clamp((int)manager->GetCurrentCharges(drillRow), 0, 2);
-                var interval = ActionManager.GetAdjustedRecastTime(ActionType.Action, drillRow) / 1000f;
-                drill = charges == 2 ? 0 : ReadWeaponToolRecast(manager, drillRow, interval);
+                if (maximum == 2)
+                {
+                    charges = current;
+                    var interval = ActionManager.GetAdjustedRecastTime(ActionType.Action, drillRow) / 1000f;
+                    drill = charges == 2 ? 0 : ReadWeaponToolRecast(manager, drillRow, interval);
+                }
+                else drill = current > 0 ? 0 : ReadWeaponToolRecast(manager, drillRow);
             }
-            else drill = ReadWeaponToolRecast(manager, drillRow);
         }
         return new(air, chain, drill, charges);
     }
@@ -1579,17 +1584,23 @@ internal sealed class MachinistAutoRotation : IRotation
         if (action == 0 || manager->GetActionStatus(ActionType.Action, action, targetId, false) != 0)
             return false;
 
-        if (charged)
+        if (XaiverMachinistToolChargeNative.IsTool(action))
         {
-            if (manager->GetCurrentCharges(action) > 0) return true;
-            // Zero charges can still refill by the next GCD. A missing or
-            // contradictory timer cannot authorize the preparation weave.
+            var sharedClock = ReadWeaponClock(manager);
+            var shared = sharedClock == 0 ? -1 : manager->GetRecastGroup((int)ActionType.Action, sharedClock);
+            if (Plugin.ObjectTable.LocalPlayer is not { } actor || actor.ClassJob.RowId != 31 ||
+                !XaiverMachinistToolChargeNative.TryRead(manager, action, actor.Level, shared, out var current, out var maximum))
+                return false;
+            if (current > 0) return true;
+            // Zero charges can refill only when the observed tool recast proves
+            // the next GCD. This is a preparation forecast, not permission to send.
             if (baseName != "Drill" || secondsUntilGcd is not (> 0 and <= 5)) return false;
             var interval = ActionManager.GetAdjustedRecastTime(ActionType.Action, action) / 1000f;
-            if (interval <= 0) return false;
-            var refill = ReadWeaponToolRecast(manager, action, interval);
+            if (!float.IsFinite(interval) || interval <= 0) return false;
+            var refill = maximum == 2 ? ReadWeaponToolRecast(manager, action, interval) : ReadWeaponToolRecast(manager, action);
             return XaiverMachinistLivePolicy.ChargedDrillRefillsBeforeGcd(refill, secondsUntilGcd);
         }
+        if (charged) return manager->GetCurrentCharges(action) > 0;
 
         // Split Shot establishes the live GCD group. Every other recast group has to be ready.
         // This is only a preview for Reassemble; the subsequent tool checks all recasts again.
@@ -1650,6 +1661,14 @@ internal sealed class MachinistAutoRotation : IRotation
             return 0;
         if (XaiverTeachingForecast.Ready(manager, action, target)) return action;
         if (!XaiverNativeHostileRange.OrdinaryGcdAllows(action,target)) return 0;
+        if (XaiverMachinistToolChargeNative.IsTool(action))
+        {
+            var clock = ReadWeaponClock(manager);
+            var shared = clock == 0 ? -1 : manager->GetRecastGroup((int)ActionType.Action, clock);
+            return Plugin.ObjectTable.LocalPlayer is { } actor && actor.ClassJob.RowId == 31 &&
+                XaiverMachinistToolChargeNative.HasUsableCharge(manager, action, actor.Level, shared) &&
+                manager->GetActionStatus(ActionType.Action, action, target, false) == 0 ? action : 0;
+        }
         if (charged ? manager->GetCurrentCharges(action) == 0 : manager->IsRecastTimerActive(ActionType.Action, action))
             return 0;
         return manager->GetActionStatus(ActionType.Action, action, target, !charged) == 0 ? action : 0;

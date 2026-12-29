@@ -106,10 +106,14 @@ internal static class XaiverOrdinaryGcdQueue
         var additional = manager->GetAdditionalRecastGroup(ActionType.Action, row);
         if (shared < 0 || primary != shared && additional != shared) return false;
         var specific = primary == shared ? additional : primary;
+        var machinistTool = actor.ClassJob.RowId == 31 && XaiverMachinistToolChargeNative.IsTool(row);
+        // Even a stopped recast timer is not charge proof for this tool family.
+        // Require a positive native charge and exact shared group before either route.
+        if (machinistTool && !XaiverMachinistToolChargeNative.HasUsableCharge(manager, row, actor.Level, shared)) return false;
         if (specific >= 0 && specific != shared)
         {
             var cooldown = manager->GetRecastGroupDetail(specific);
-            if (cooldown == null || cooldown->IsActive) return false;
+            if (cooldown == null || cooldown->IsActive && !machinistTool) return false;
         }
         return manager->GetActionStatus(ActionType.Action, row, target, false) == 0;
     }
