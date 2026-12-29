@@ -388,6 +388,12 @@ public sealed class Configuration : IPluginConfiguration
     public XaiverBundledUcobConsent SavedUcobStConsent { get; set; }
     public bool RetryOpenerAfterWipe { get; set; } = true;
     public int AutoTargetRefreshMilliseconds { get; set; } = XaiverSystemOptions.DefaultTargetRefresh;
+    private float gcdQueueAheadSeconds = XaiverGcdQueueTiming.DefaultSeconds;
+    public float GcdQueueAheadSeconds
+    {
+        get => gcdQueueAheadSeconds;
+        set => gcdQueueAheadSeconds = XaiverGcdQueueTiming.Normalize(value);
+    }
     public bool ShowStatusOnServerBar { get; set; }
     // Legacy bool remains readable for old configurations. An explicit new mode wins
     // regardless of JSON property order; the effective mode is persisted on the next save.

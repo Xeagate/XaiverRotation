@@ -3,27 +3,26 @@ using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
 
 // Start with the exact level-70 DRK GCD rows from the existing planner.
-// RSR/AE submit within the native queue window; a conservative 350ms ceiling
-// keeps this below their usual 500ms bound. Never write native timers/queue.
+// RSR/AE submit within the native queue window; Xaiver has a configurable
+// 0–500ms lead, default 350ms. Never write native timers/queue.
 internal static class XaiverDrkNativeGcdQueue
 {
-    internal const float AheadSeconds = .35f;
     private const uint ClockRow = 3617;
     private const ulong Self = 0xE0000000;
 
-    internal static bool InWindow(float cycle, float elapsed) =>
-        float.IsFinite(cycle) && float.IsFinite(elapsed) && cycle is >= 1 and <= 10 &&
-        elapsed >= 0 && cycle - elapsed is > 0 and <= AheadSeconds;
+    internal static bool InWindow(float cycle, float elapsed, float aheadSeconds) =>
+        XaiverGcdQueueTiming.InWindow(cycle, elapsed, aheadSeconds);
 
     internal static bool StableUntilHandoff(float seconds, float remaining) =>
         float.IsFinite(seconds) && (seconds <= 0 || seconds > remaining + .10f);
 
     internal static unsafe bool Ready(ActionManager* manager, IPlayerCharacter? actor, uint reference,
-        uint row, ulong target, long now)
+        uint row, ulong target, long now, float aheadSeconds)
     {
         if (manager == null || actor == null || actor.ClassJob.RowId != 32 || actor.Level != 70 ||
             actor.CurrentHp == 0 || actor.Address == 0 || actor.IsCasting || reference != ClockRow ||
@@ -32,7 +31,7 @@ internal static class XaiverDrkNativeGcdQueue
             !Plugin.Condition[ConditionFlag.InCombat] || Plugin.Condition[ConditionFlag.Unconscious] ||
             XaiverTankRuntimeDiagnostics.BusyReason(manager, actor, now) is not null ||
             !manager->IsRecastTimerActive(ActionType.Action, reference) ||
-            !InWindow(manager->GetRecastTime(ActionType.Action, reference), manager->GetRecastTimeElapsed(ActionType.Action, reference)))
+            !InWindow(manager->GetRecastTime(ActionType.Action, reference), manager->GetRecastTimeElapsed(ActionType.Action, reference), aheadSeconds))
             return false;
         // Exact known, instantaneous GCD identity. No burst ability, ground target, movement or unknown adjusted row.
         var shape = row switch

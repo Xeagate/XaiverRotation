@@ -88,9 +88,12 @@ unsafe
  ActionManager.Cycle=2.5f; ActionManager.Elapsed=2.20f; ActionManager.GcdActive=true; ActionManager.NativeStatus=0;
  ActionManager.Shared=57; ActionManager.Primary=57; ActionManager.Additional=-1; ActionManager.MissingSpecific=false;
  Plugin.DataManager.Row=valid with { RowId=3623, Name="Syphon Strike", ActionCategory=new(3), ClassJobLevel=2, Range=3 };
- bool Prequeue(uint row=3623,ulong target=2,uint clock=3617)=>XaiverDrkNativeGcdQueue.Ready(ptr,actor,clock,row,target,now);
+ bool Prequeue(uint row=3623,ulong target=2,uint clock=3617,float ahead=.35f)=>XaiverDrkNativeGcdQueue.Ready(ptr,actor,clock,row,target,now,ahead);
  Check(Prequeue()&&!ActionManager.LastCheckRecast,"exact level70 GCD inside 350ms only ignores shared recast for readiness");
- Check(!XaiverDrkNativeGcdQueue.InWindow(2.5f,2.1f)&&!XaiverDrkNativeGcdQueue.InWindow(2.5f,2.5f),"never early outside window or when GCD is ready");
+ Check(!Prequeue(ahead:0)&&!Prequeue(ahead:.10f)&&Prequeue(ahead:.30f)&&Prequeue(ahead:.50f),"configured 0/.10/.30/.50 actually changes native readiness");
+ ActionManager.Elapsed=2.04f;Check(!Prequeue(ahead:.35f)&&Prequeue(ahead:.50f),"wider legal window opens earlier");
+ ActionManager.Elapsed=1.99f;Check(!Prequeue(ahead:9f)&&!Prequeue(ahead:float.NaN),"invalid or oversized values never bypass maximum native window");ActionManager.Elapsed=2.20f;
+ Check(!XaiverDrkNativeGcdQueue.InWindow(2.5f,2.1f,.35f)&&!XaiverDrkNativeGcdQueue.InWindow(2.5f,2.5f,.35f),"never early outside window or when GCD is ready");
  Check(XaiverDrkNativeGcdQueue.StableUntilHandoff(2f,.3f)&&!XaiverDrkNativeGcdQueue.StableUntilHandoff(.2f,.3f),"protect expiring combo/proc");
  Check(!Prequeue(7390)&&!Prequeue(clock:999),"ability/unknown clock rejected");
  ActionManager.Primary=23;Check(!Prequeue(),"no shared recast group"); ActionManager.Additional=57;manager.Detail.IsActive=true;Check(!Prequeue(),"independent recast must be ready");manager.Detail.IsActive=false;Check(Prequeue(),"additional shared group and independent cooldown checked");ActionManager.MissingSpecific=true;Check(!Prequeue(),"unavailable independent cooldown");ActionManager.MissingSpecific=false;ActionManager.Primary=57;ActionManager.Additional=-1;

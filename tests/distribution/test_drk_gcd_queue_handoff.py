@@ -18,7 +18,7 @@ class DrkPrequeue(unittest.TestCase):
         self.assertIn('queueReference == 0) weavesUsed = 0',submit)
         self.assertIn('queueVisibleTarget',submit)
         read=(PVE/'XaiverDrkNativeGcdQueue.cs').read_text()
-        self.assertIn('AheadSeconds = .35f',read)
+        self.assertIn('XaiverGcdQueueTiming.InWindow(cycle, elapsed, aheadSeconds)',read)
         self.assertIn('specific >= 0 && specific != shared',read)
         self.assertIn('GetActionStatus(ActionType.Action, row, target, false) == 0',read)
         self.assertNotIn('->UseAction(',read)

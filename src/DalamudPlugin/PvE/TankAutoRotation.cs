@@ -237,7 +237,7 @@ internal sealed class TankAutoRotation : IRotation
         bool earlyGcd = !gcd && !earlyDrkGcd.Attempted && !mitigationOnly && target is not null &&
             job == XaiverTankJob.DarkKnight && actor.Level == 70 && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active &&
-            XaiverDrkNativeGcdQueue.InWindow(cycle, elapsed) && XaiverDrkNativeGcdQueue.StableUntilHandoff(m->Combo.Timer, remaining);
+            XaiverDrkNativeGcdQueue.InWindow(cycle, elapsed, Plugin.GcdQueueAheadSeconds) && XaiverDrkNativeGcdQueue.StableUntilHandoff(m->Combo.Timer, remaining);
         gcd |= earlyGcd;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
@@ -1146,7 +1146,7 @@ internal sealed class TankAutoRotation : IRotation
             return default;
         }
         if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
-        if (queueReference != 0 && XaiverDrkNativeGcdQueue.Ready(manager, Plugin.ObjectTable.LocalPlayer, queueReference, action.Id, target, Environment.TickCount64))
+        if (queueReference != 0 && XaiverDrkNativeGcdQueue.Ready(manager, Plugin.ObjectTable.LocalPlayer, queueReference, action.Id, target, Environment.TickCount64, Plugin.GcdQueueAheadSeconds))
             return action with { Target = target };
         var nativeReady = XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0;
         if (charged)
@@ -1220,7 +1220,7 @@ internal sealed class TankAutoRotation : IRotation
         if (queueReference != 0 && (weave || earlyDrkGcd.Attempted ||
             (Plugin.TargetManager.Target?.GameObjectId ?? 0) != queueVisibleTarget ||
             !XaiverDrkNativeGcdQueue.Ready(manager, Plugin.ObjectTable.LocalPlayer,
-                queueReference, action.Id, action.Target, Environment.TickCount64))) return false;
+                queueReference, action.Id, action.Target, Environment.TickCount64, Plugin.GcdQueueAheadSeconds))) return false;
         if (Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
         if (weave && weaveReference != 0 && XaiverTankWeaveHandoff.Blocked(manager, Plugin.ObjectTable.LocalPlayer, weaveReference, weavesUsed, Environment.TickCount64) is { } block)
         { XaiverLiveDiagnostics.Gate(block); return false; }

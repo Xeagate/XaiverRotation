@@ -28,7 +28,7 @@ internal sealed class SettingsWindow
     [
         ("通用", "手動 技能 巨集 排隊 佇列 macro /ac"),
         ("系統", "副本 完成 復活 死亡 倒下 團滅 起手 重試 退戰 延時 關閉 伺服器 資訊列 DTR 模式 通知 過場 區域"),
-        ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE"),
+        ("自動與目標", "控制 啟停 單體 群怪 AoE 判定 不出招 診斷 自動 選敵 目標 更新 頻率 毫秒 練習 真北 PvE GCD 提前 送出 技能 排隊 佇列 延遲 秒"),
         ("視窗與提示", "視窗開關 小型控制 懸浮窗 戰技懸浮窗 技能 HUD 滑鼠 穿透 鎖定 冷卻 GCD 高度 戰鬥 視窗 下一招 預計目標 時間軸 紀錄 oGCD 能力"),
     ];
 
@@ -182,6 +182,7 @@ internal sealed class SettingsWindow
         try
         {
             DrawCombatSubtab("控制", DrawTargetControls);
+            DrawCombatSubtab("技能銜接", DrawGcdQueueSettings);
             DrawCombatSubtab("判定", () => XaiverDecisionPanel.Draw(autoRotation));
             DrawCombatSubtab("選敵設定", DrawTargetSettings);
         }
@@ -206,6 +207,24 @@ internal sealed class SettingsWindow
         ImGui.BulletText("開關全職業群體功能，不會更改選敵方式；實際命中 3 敵才自動群攻。");
         ImGui.BulletText("技能 HUD 單獨開啟不會啟動循環。");
         ImGui.TextWrapped("快捷列巨集：/xaiver manual、/xaiver auto、/xaiver stop。");
+    }
+
+    private void DrawGcdQueueSettings()
+    {
+        ImGui.TextUnformatted("公共冷卻（GCD）與原生技能佇列");
+        ImGui.TextWrapped("調整下一個 GCD 提前交給遊戲佇列的秒數，非修改公共冷卻或動畫鎖。0 秒關閉提前送出；正常 GCD 和插技不受影響。可 Ctrl＋左鍵直接輸入秒數；已由遊戲接受的佇列不會被強制清除。");
+        var ahead = configuration.GcdQueueAheadSeconds;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##GcdQueueAheadSeconds", ref ahead, XaiverGcdQueueTiming.MinSeconds,
+                XaiverGcdQueueTiming.MaxSeconds, "GCD 提前送出時間：%.2f 秒"))
+            configuration.GcdQueueAheadSeconds = ahead;
+        if (ImGui.IsItemDeactivatedAfterEdit()) configuration.Save();
+        if (ImGui.Button("恢復預設 0.35 秒##GcdQueueAheadReset"))
+        {
+            configuration.GcdQueueAheadSeconds = XaiverGcdQueueTiming.DefaultSeconds;
+            configuration.Save();
+        }
+        ImGui.TextWrapped("目前適用：Lv70 黑騎（未武裝或執行時間軸）。一般 GCD 上限仍是兩個插技，短 GCD 一個；未經驗證的其他職業暫不套用。提高秒數不保證原生一定接受，失敗時照常等待 GCD 就緒。");
     }
 
     internal void FollowCurrentBurstMedicineJob() => burstMedicinePreviewJob = 0;

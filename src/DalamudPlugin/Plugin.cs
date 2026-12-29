@@ -189,6 +189,7 @@ public sealed class Plugin : IDalamudPlugin
 
     internal static bool UsesNativeGlass => true;
     internal static Configuration? SavedJobOptionConfiguration => skillConfiguration;
+    internal static float GcdQueueAheadSeconds => skillConfiguration?.GcdQueueAheadSeconds ?? XaiverGcdQueueTiming.DefaultSeconds;
     internal static bool HealerMedicineDamageSoon(System.Numerics.Vector3 position)
     {
         var hints = activeBossModPosition?.ReadEncounterHints(position);

@@ -35,6 +35,16 @@ using static Xaiver.Dalamud.XaiverTimelineEditorData;
         !restored.FloatingControlCollapsed || !restored.ControlLocked || !restored.HudLocked ||
         !restored.HudClickThrough || restored.FloatingExpandedWidth != 350)
         throw new Exception("Independent modes must save and restore existing manual controls and layout.");
+    if (fresh.GcdQueueAheadSeconds != .35f) throw new Exception("Older configs retain .35 second default.");
+    foreach (var (stored,expected) in new[]{(.23f,.23f),(0f,0f),(.5f,.5f),(-.1f,0f),(3f,.5f),(.234f,.23f)})
+    {
+        var cfg = new Xaiver.Dalamud.Configuration { GcdQueueAheadSeconds = stored };
+        if (cfg.GcdQueueAheadSeconds != expected || JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>(JsonSerializer.Serialize(cfg))!.GcdQueueAheadSeconds != expected)
+            throw new Exception("GCD advance must normalize and round-trip including disabled and maximum values.");
+    }
+    var malformedAhead = new Xaiver.Dalamud.Configuration { GcdQueueAheadSeconds = float.NaN };
+    if (malformedAhead.GcdQueueAheadSeconds != 0) throw new Exception("Invalid GCD lead fails closed.");
+    Console.WriteLine("PASS: configurable GCD queue lead default, disabled, range normalization and persisted round-trip.");
     Console.WriteLine("PASS: actual plugin config legacy and explicit overlay mode JSON migration, independent settings and manual state round-trip.");
 }
 
