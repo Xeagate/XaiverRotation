@@ -1,5 +1,22 @@
 [
   {
+    "Version": "0.1.436.0",
+    "Date": "2026-12-29",
+    "Title": "停手快照保留｜Local pause diagnostics",
+    "Fixes": [
+      "新增記憶體內獨立保留本職最近最多四次長暫停及非一般停止的匿名快照；即使繼續團練、團滅或關閉循環亦不覆蓋另一種類。",
+      "Retain a bounded in-memory snapshot for a long pause and for an unexpected explicit stop, separately from the rolling ring."
+    ],
+    "Changes": [
+      "只在進階診斷開啟時記錄；可於團練後複製，不寫檔、不自動傳送。8 秒未接受插件技能並不等於異常停手；既有施放、目標、安全機制與時間軸皆不改。",
+      "Read-only diagnostics; no changes to rotation dispatch, mitigation, targeting or mechanics."
+    ],
+    "Testing": [
+      "匿名快照輪替、正常活動重置、斷層／換職／停用、原診斷回歸；此次兩招停手根因仍未實戰證明。",
+      "The reported live stall is not claimed fixed."
+    ]
+  },
+  {
     "Version": "0.1.435.0",
     "Date": "2026-12-29",
     "Title": "四補傷害落地前保護｜Healer impact retention",

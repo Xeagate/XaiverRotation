@@ -20,3 +20,30 @@ Check(ring.Snapshot(32).Count == 2 && ring.Snapshot(32)[0].NativeStatus == 17, "
 ring.Record(new(32, XaiverDecisionStage.Submission, XaiverDecisionReason.Accepted, 3617, 0, "", 6007));
 Check(ring.Snapshot(32).Count == 2 && ring.Snapshot(32)[0].Reason == XaiverDecisionReason.Accepted, "native receipt retained");
 Console.WriteLine("PASS: runtime gate journal transition/rate limiting, separated frame/controller, bounded diagnostic NativeNotReady and native receipts");
+var stalls = new XaiverStallSnapshotJournal();
+var live = state with { Gate = "dispatch" };
+Check(!stalls.Observe(live, 1000, 0, true), "start tracking without inferring past inactivity");
+for(long t=1250;t<9000;t+=250)
+    Check(!stalls.Observe(live,t,0,true), "no short pause snapshot");
+Check(stalls.Observe(live,9000,0,true),"capture long no-accept pause exactly once");
+stalls.Remember(32,"pause");
+stalls.Remember(32,"stop",stopped:true);
+Check(!stalls.Observe(live,9250,0,true),"no repeated capture during same pause");
+Check(stalls.Latest(32)=="pause" && stalls.Latest(32,true)=="stop", "explicit stop separate from pause");
+Check(!stalls.Observe(live,9500,9500,true),"accept restarts pause clock");
+for(long t=9750;t<17500;t+=250) Check(!stalls.Observe(live,t,9500,true),"activity resets");
+Check(stalls.Observe(live,17500,9500,true),"new pause capturable after accept");
+Check(!stalls.Observe(live with { Mode=XaiverFloatingMode.Off },17750,9500,true),"off not captured");
+Check(stalls.Latest(32)=="pause" && stalls.Latest(32,true)=="stop", "old snapshot survives off and wipe");
+Check(!stalls.Observe(live with { Training=true },18000,9500,true),"training excluded");
+Check(!stalls.Observe(live,20000,9500,false),"opt-out disables capture");
+Check(!stalls.Observe(live,21000,9500,true),"reentry no prior clock");
+Check(!stalls.Observe(live,31000,9500,true),"framework gap not inferred to be continuous");
+Check(!stalls.Observe(live with { Job=19 },31250,9500,true),"job switch resets");
+Check(stalls.Latest(19)==null,"no cross-job export");
+for (var i=0;i<6;i++) stalls.Remember(32,"pause"+i);
+Check(stalls.History(32).SequenceEqual(new[]{"pause5","pause4","pause3","pause2"}) &&
+    stalls.History(32,true).SequenceEqual(new[]{"stop"}), "bounded ordered history preserves previous pauses and independent stops");
+stalls.Clear();
+Check(stalls.Latest(32)==null && stalls.Latest(32,true)==null,"explicit clear");
+Console.WriteLine("PASS: bounded in-memory stall snapshots, rearm, context, gap, opt-out and stop separation");

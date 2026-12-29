@@ -9,6 +9,7 @@ namespace Xaiver.Dalamud;
 internal static class XaiverLiveDiagnostics
 {
     internal static XaiverRotationDiagnostics Recent { get; } = new();
+    internal static XaiverStallSnapshotJournal Retained { get; } = new();
     [ThreadStatic] private static uint currentJob;
     [ThreadStatic] private static int candidateSamples;
     [ThreadStatic] private static bool observedSubmission;
@@ -59,21 +60,60 @@ internal static class XaiverLiveDiagnostics
     internal static void RuntimeGate(XaiverRuntimeGateState state, long now, bool controller = false)
     {
         var journal = controller ? controllerJournal : frameJournal;
-        if (!journal.ShouldRecord(state, now)) return;
-        string mode = state.Mode switch
+        var record = journal.ShouldRecord(state, now);
+        if (record)
         {
-            XaiverFloatingMode.Auto => "自動選敵", XaiverFloatingMode.Manual => "手動選敵", _ => "關閉",
-        };
-        var detail =
-            $"{(controller ? "循環入口" : "共通入口")}：{state.Gate}；模式={mode}；練習={state.Training}；進戰={state.InCombat}{(controller ? "" : $"；控制窗={state.ControlsVisible}")}；時間軸啟用={state.TimelineActive}；本幀時間軸優先={state.TimelineOwnsActions}";
-        Recent.Record(new(state.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint,
-            0, 0, detail, Environment.TickCount64) { Checkpoint = XaiverAnonymousCheckpoint.From(state, controller) });
+            string mode = state.Mode switch
+            {
+                XaiverFloatingMode.Auto => "自動選敵", XaiverFloatingMode.Manual => "手動選敵", _ => "關閉",
+            };
+            var detail =
+                $"{(controller ? "循環入口" : "共通入口")}：{state.Gate}；模式={mode}；練習={state.Training}；進戰={state.InCombat}{(controller ? "" : $"；控制窗={state.ControlsVisible}")}；時間軸啟用={state.TimelineActive}；本幀時間軸優先={state.TimelineOwnsActions}";
+            Recent.Record(new(state.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.RuntimeCheckpoint,
+                0, 0, detail, Environment.TickCount64) { Checkpoint = XaiverAnonymousCheckpoint.From(state, controller) });
+        }
+        // Capture after the frame checkpoint, before the next frame can replace the ring.
+        // This is read-only, in-memory, and uses the same anonymous export as the button.
+        if (!controller)
+        {
+            try
+            {
+                if (Retained.Observe(state, now, Plugin.Trace.LatestAcceptedAt,
+                    Plugin.SavedJobOptionConfiguration?.ShowAdvancedDiagnostics == true))
+                    CaptureRetained(state.Job, Environment.TickCount64, stopped: false);
+            }
+            catch { /* Optional diagnostics must never block gameplay. */ }
+        }
     }
 
+    private static void CaptureRetained(uint job, long now, bool stopped)
+    {
+        var anonymous = XaiverAnonymousDiagnosticExport.Serialize(job, Recent.Snapshot(job),
+            typeof(Plugin).Assembly.GetName().Version, now, DateTimeOffset.UtcNow);
+        Retained.Remember(job, anonymous, stopped);
+    }
 
     internal static void Record(uint job, XaiverDecisionStage stage, XaiverDecisionReason reason,
-        string detail = "", uint row = 0, uint nativeStatus = 0, XaiverRotationStopTrigger? stopTrigger = null) =>
-        Recent.Record(new(job, stage, reason, row, nativeStatus, detail, Environment.TickCount64) { StopTrigger = stopTrigger });
+        string detail = "", uint row = 0, uint nativeStatus = 0, XaiverRotationStopTrigger? stopTrigger = null)
+    {
+        var now = Environment.TickCount64;
+        Recent.Record(new(job, stage, reason, row, nativeStatus, detail, now) { StopTrigger = stopTrigger });
+        // Retain an unexpected explicit stop independently of the long-pause snapshot.
+        // Wipes, normal transitions, deaths and user Off must not replace an earlier fault.
+        if (reason == XaiverDecisionReason.RotationStopped && stopTrigger is not
+            (XaiverRotationStopTrigger.Wipe or XaiverRotationStopTrigger.Death or
+             XaiverRotationStopTrigger.ZoneTransition or XaiverRotationStopTrigger.Cutscene or
+             XaiverRotationStopTrigger.DutyCompleted or XaiverRotationStopTrigger.ModeOffRequest or
+             XaiverRotationStopTrigger.OutOfCombatStop))
+        {
+            try
+            {
+                if (Plugin.SavedJobOptionConfiguration?.ShowAdvancedDiagnostics == true)
+                    CaptureRetained(job, now, stopped: true);
+            }
+            catch { /* Optional diagnostics must never change the stop path. */ }
+        }
+    }
 
     internal static void Candidate(XaiverDecisionReason reason, uint row, uint nativeStatus = 0, string detail = "")
     {

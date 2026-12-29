@@ -425,6 +425,7 @@ internal sealed class SettingsWindow
         if (ImGui.Checkbox("顯示進階診斷", ref showDiagnostics))
         {
             configuration.ShowAdvancedDiagnostics = showDiagnostics;
+            if (!showDiagnostics) XaiverLiveDiagnostics.Retained.Clear();
             configuration.Save();
         }
 

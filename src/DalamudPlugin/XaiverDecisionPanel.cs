@@ -80,8 +80,38 @@ internal static class XaiverDecisionPanel
             catch (Exception) { exportSucceeded = false; }
             exportNoticeUntil = Environment.TickCount64 + 5000;
         }
+        ImGui.TextWrapped("進階診斷開啟時，另保留本職業最近最多四次 8 秒未接受插件技能的匿名快照（也可能是正常機制），以及最多四次非一般結束的停止事件。僅在本次程式記憶體，未寫檔、未上傳。");
+        void CopyRetained(string label, bool stopped)
+        {
+            var snapshot = XaiverLiveDiagnostics.Retained.Latest(job, stopped);
+            if (snapshot is null)
+            {
+                ImGui.TextDisabled(label + "：尚無資料");
+                return;
+            }
+            if (!ImGui.Button(label)) return;
+            try { ImGui.SetClipboardText(snapshot); exportSucceeded = true; }
+            catch (Exception) { exportSucceeded = false; }
+            exportNoticeUntil = Environment.TickCount64 + 5000;
+        }
+        CopyRetained("複製上次長暫停快照", false);
+        CopyRetained("複製上次停止原因快照", true);
+        var pastPauses = XaiverLiveDiagnostics.Retained.History(job);
+        var pastStops = XaiverLiveDiagnostics.Retained.History(job, stopped: true);
+        if ((pastPauses.Count > 1 || pastStops.Count > 1) && ImGui.Button("複製近期停手快照合集"))
+        {
+            try
+            {
+                ImGui.SetClipboardText("{\"format\":\"xaiver-anonymous-stall-history\",\"pauses\":["+
+                    string.Join(",",pastPauses)+"],\"stops\":["+string.Join(",",pastStops)+"]}");
+                exportSucceeded = true;
+            }
+            catch (Exception) { exportSucceeded = false; }
+            exportNoticeUntil = Environment.TickCount64 + 5000;
+        }
+        if (ImGui.Button("清除保留的匿名快照")) XaiverLiveDiagnostics.Retained.Clear();
         if (Environment.TickCount64 < exportNoticeUntil)
-            ImGui.TextWrapped(exportSucceeded ? "已複製至剪貼簿，請自行檢視或分享；未保存或上傳。" : "未能複製診斷。");
+            ImGui.TextWrapped(exportSucceeded ? "已複製至剪貼簿，請自行檢視或分享；未寫檔或上傳。" : "未能複製診斷。");
 
         if (entries.Count == 0)
         {
