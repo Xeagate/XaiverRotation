@@ -655,6 +655,25 @@ internal sealed class MachinistAutoRotation : IRotation
                 weavesUsed++;
                 return;
             }
+            // AE 1.7.1 parity: do not let ordinary preparations consume the
+            // last legal weave while the observed Wildfire cooldown is about to
+            // finish. Existing safety/mitigation has already run. Never predict
+            // a future permission window from an armed timeline or reserve over
+            // a protected tool, expiring proc, immediate battery cap, or opener.
+            var imminentPairEligible = !opening && repeatingBurst && !UseAreaTools &&
+                level >= 45 && !Plugin.TimelinePlayback.IsArmed && !gauge.IsOverheated &&
+                wildfireRemaining == 0 && now >= wildfirePendingUntil && now >= hyperchargePendingUntil &&
+                !reassembled && !fullMetalReady && !delayHyperchargeForTools && !delayHyperchargeForBattery &&
+                !imminentQueenOvercap && HasEnabledOverheatShot(level) &&
+                (gauge.Heat >= 50 || freeHeatSeconds >= remaining + .5f) &&
+                target.IsTargetable && target.CurrentHp > 0 &&
+                GetReadyAction(manager, "Hypercharge", "Hypercharge", NoExplicitTarget, false) != 0;
+            if (XaiverMachinistLivePolicy.ReserveImminentWildfireWeave(wildfireRecast,
+                remaining, weavesUsed, legalWeave, shortCycle, imminentPairEligible))
+            {
+                BurstStatus += "・保留即將就緒的野火插技，不延後武器技。";
+                return;
+            }
             var damageChargeAllowed = !legalWeave && actualOverheatShot;
             if ((queenFirst &&
                     TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalNow, transitionRefill)) ||

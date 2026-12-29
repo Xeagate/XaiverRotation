@@ -6,6 +6,17 @@ internal static class XaiverMachinistLivePolicyTests
 {
     public static void Run()
     {
+        static bool Reserve(float? recast, float remaining, int used = 1, bool legal = true,
+            bool shortCycle = false, bool eligible = true) =>
+            XaiverMachinistLivePolicy.ReserveImminentWildfireWeave(recast, remaining, used, legal, shortCycle, eligible);
+        if (!Reserve(.20f, 1.45f) || !Reserve(.20f, 1.45f, 0) ||
+            Reserve(.20f, 2.40f, 0) || Reserve(.50f, 1.35f) ||
+            Reserve(0, 1.45f) || Reserve(null, 1.45f) || Reserve(float.NaN, 1.45f) ||
+            Reserve(.2f, float.NaN) || Reserve(.2f, 1.45f, 2) ||
+            Reserve(.2f, 1.45f, legal: false) || Reserve(.2f, 1.45f, shortCycle: true) ||
+            Reserve(.2f, 1.45f, eligible: false))
+            throw new Exception("Reserve only a verifiably feasible final ordinary weave for near-ready Wildfire.");
+
         foreach (var action in new uint[] { 2872, 16500, 25788, 36981 })
         {
             if (XaiverMachinistActionRows.WouldOverflowBattery(80, action, 0, 0) ||

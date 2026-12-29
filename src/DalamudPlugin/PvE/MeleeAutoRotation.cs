@@ -605,6 +605,16 @@ internal sealed class MeleeAutoRotation : IRotation
             return;
         }
 
+        // The owned Mudra/TCJ paths above already resolved or returned. A
+        // player-started native sequence (including a morph before its status)
+        // must also be protected before common role utilities, party mitigation,
+        // medicine or ordinary job actions can interrupt it.
+        if (job == 30 && XaiverManualPositionalPreview.HasActiveNinjaMudraOrTenChiJin(actor))
+        {
+            BlockNinjaPosition();
+            return;
+        }
+
         var firstName = gcdStarter;
         var referenceId = rows[firstName];
         bool gcd = XaiverTeachingForecast.NextGcd(m, referenceId) || !m->IsRecastTimerActive(ActionType.Action, referenceId);

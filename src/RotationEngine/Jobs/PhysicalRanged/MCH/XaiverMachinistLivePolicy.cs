@@ -101,6 +101,26 @@ public static class XaiverMachinistLivePolicy
         return XaiverMachinistBurstDecision.ContinueNormalWeave;
     }
 
+    // An observed near-ready recast can justify reserving the last ordinary weave,
+    // but not the next weaponskill. An unknown recast or an unverified future
+    // timeline window is not permission to hold. Require the existing late-pair
+    // policy to be able to submit after the observed cooldown ends.
+    public static bool ReserveImminentWildfireWeave(float? wildfireRecast, float gcdRemaining,
+        int weavesUsed, bool legalWeave, bool shortCycle, bool pairEligible)
+    {
+        if (!pairEligible || !legalWeave || shortCycle || weavesUsed is < 0 or > 1 ||
+            wildfireRecast is not float wait || !float.IsFinite(wait) || wait <= 0 ||
+            !float.IsFinite(gcdRemaining) ||
+            (weavesUsed == 0 && XaiverWeaveBudget.CanFitTwo(gcdRemaining)))
+            return false;
+
+        // Leave one native retry interval for observation; never hold across a
+        // GCD boundary or assume that the cooldown has already completed.
+        var laterRemaining = gcdRemaining - wait - XaiverWeaveBudget.RetryMilliseconds / 1000f;
+        return XaiverWeaveBudget.CanWeave(weavesUsed, laterRemaining, false) &&
+            PrioritizePairedWildfireOverFullMetal(true, laterRemaining);
+    }
+
     public static bool PrioritizePairedWildfireOverFullMetal(bool pairReady, float gcdRemaining) =>
         pairReady && float.IsFinite(gcdRemaining) &&
         gcdRemaining >= MinimumWeaveSeconds && gcdRemaining <= 1.75f &&
