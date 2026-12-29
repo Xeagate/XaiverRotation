@@ -116,6 +116,40 @@ unsafe
  ActionManager.Elapsed=1.50f;Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,1,now)==null,"cycle second weave");
  ActionManager.Elapsed=2.20f;Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,2,now)==XaiverDecisionReason.NoWeaveWindow&&Prequeue(),"third weave is denied and GCD can queue instead");
  var ticket=new XaiverDrkGcdQueueCycle();Check(ticket.TryMark()&&!ticket.TryMark(),"only one native prequeue attempt in same cycle, even on rejection");ticket.Reset();Check(ticket.TryMark(),"new real cycle may attempt again");
+ // Actual shared dispatcher guard is source-linked. Cover the existing 21 real job profiles
+ // using their already-pinned starter keys and exact scope/target timing checks.
+ var normalJobs=new uint[]{19,21,32,37,20,22,30,34,39,41,23,31,38,25,27,35,42,24,28,33,40};
+ var allReceipt=new XaiverOrdinaryGcdQueueReceipt();
+ foreach(var job in normalJobs)
+ {
+  var rules=XaiverRotationEngine.FindPve(job)!;actor.ClassJob=new(job);actor.Level=90;
+  var action=XaiverPveActionIdentity.RowIds.First(r=>XaiverPveActionIdentity.Key(r)==rules.StarterAction);
+  Plugin.DataManager.Row=valid with {RowId=action,Name=rules.StarterAction,ClassJob=new(rules.BaseJobRow),ActionCategory=new(rules.Adapter is XaiverPveAdapterKind.Caster or XaiverPveAdapterKind.Healer?2u:3u),ClassJobLevel=1,Range=25};
+  Plugin.GcdQueueAheadSeconds=.35f; ActionManager.Cycle=2.5f; ActionManager.Elapsed=2.20f;ActionManager.GcdActive=true;
+  using (XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+  {
+   Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,action),$"{rules.Code} ordinary GCD queue window");
+   Check(XaiverOrdinaryGcdQueue.Ready(ptr,action,2),$"{rules.Code} existing native-ready selected GCD");
+   Check(XaiverOrdinaryGcdQueue.TrySubmit(ptr,action,2)&&!XaiverOrdinaryGcdQueue.TrySubmit(ptr,action,2),$"{rules.Code} one native queue attempt");
+  }
+  Check(!XaiverOrdinaryGcdQueue.Active,"scope closes without changing normal lane");
+ }
+ actor.ClassJob=new(32);actor.Level=70;Plugin.DataManager.Row=valid with{RowId=3617,Name="Hard Slash",ClassJob=new(32),ActionCategory=new(3),ClassJobLevel=1};
+ Plugin.TimelinePlayback.IsArmed=true;using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"armed timeline remains sole owner");Plugin.TimelinePlayback.IsArmed=false;
+ Plugin.TimelinePlayback.IsAutoFollowEnabled=true;using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"auto follow keeps current ownership");Plugin.TimelinePlayback.IsAutoFollowEnabled=false;
+ Plugin.TimelineExecutor.Active=true;using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"executor ownership keeps native queue untouched");Plugin.TimelineExecutor.Active=false;
+ Plugin.GcdQueueAheadSeconds=0;using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"global setting zero prevents queue across job adapters");
+ Plugin.GcdQueueAheadSeconds=.35f;allReceipt.Reset();using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+ {
+  Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"current target queue");Plugin.TargetManager.Target=null;Check(!XaiverOrdinaryGcdQueue.TrySubmit(ptr,3617,2),"target change cancels queue");Plugin.TargetManager.Target=enemy;manager.ActionQueued=true;Check(!XaiverOrdinaryGcdQueue.TrySubmit(ptr,3617,2),"existing native queue cannot be overwritten");manager.ActionQueued=false;
+ }
+ actor.ClassJob=new(24);actor.Level=90;var ally=new Player{GameObjectId=3,ClassJob=new(21)};Plugin.PartyList=[new PartyMember{GameObject=ally}];
+ Plugin.DataManager.Row=valid with{RowId=120,Name="Cure",ClassJob=new(6),ActionCategory=new(2),ClassJobLevel=2,CanTargetHostile=false,CanTargetParty=true,Cast100ms=15,Range=30};allReceipt.Reset();
+ using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+ {Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,119),"healer common window");Check(XaiverOrdinaryGcdQueue.Ready(ptr,120,3)&&!XaiverOrdinaryGcdQueue.Ready(ptr,120,999),"living party member only");}
+ Plugin.PartyList=[];
+ Check(!XaiverOrdinaryGcdQueue.OrdinaryKey("Eukrasian Dosis")&&!XaiverOrdinaryGcdQueue.OrdinaryKey("Ten Chi Jin")&&!XaiverOrdinaryGcdQueue.OrdinaryKey("Standard Step"),"special sequence remains native-ready");
+ Console.WriteLine("PASS: source-linked shared queue across all 21 actual job profiles, single-attempt, timeline/setting/target gates.");
  Console.WriteLine("PASS source-linked DRK early GCD queue: conservative window, exact row/target/shared vs individual recast, native gates and one attempt per cycle.");
  Console.WriteLine("PASS source-linked GCD handoff: two slots, late slot/item denial, native queue/confirmation/lock preserved.");
  Console.WriteLine($"PASS source-linked ordinary tank gate diagnostics: {cases} combinations, exact original evaluation order and no extra receipt reads; GCD and DRK bounds.");

@@ -6,7 +6,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using NativeAction=Lumina.Excel.Sheets.Action;
 namespace Dalamud.Game.ClientState.Conditions {public enum ConditionFlag { InCombat,Unconscious }}
-namespace Dalamud.Game.ClientState.Objects.Enums {[Flags] public enum StatusFlags {None=0,InCombat=1,IsCasting=2}}
+namespace Dalamud.Game.ClientState.Objects.Enums {[Flags] public enum StatusFlags {None=0,InCombat=1,IsCasting=2,Hostile=4}}
 namespace Dalamud.Game.ClientState.Objects.Types
 {
  public interface IActor {ulong GameObjectId{get;} uint CurrentHp{get;} nint Address{get;} Vector3 Position{get;} StatusFlags StatusFlags{get;}}
@@ -30,10 +30,11 @@ namespace FFXIVClientStructs.FFXIV.Client.Game.Object {public struct GameObject{
 namespace FFXIVClientStructs.FFXIV.Client.Game
 {
  public enum ActionType {Action}
+ public struct ComboState { public float Timer; }
  public struct RecastGroupDetail { public bool IsActive; }
  public unsafe struct ActionManager
  {
-  public bool ActionQueued;public float AnimationLock;public static bool GcdActive,UnmendActive;public static uint Adjusted=3624,NativeStatus,PreviousRange,UnmendRange;
+  public bool ActionQueued;public float AnimationLock;public ComboState Combo;public static bool GcdActive,UnmendActive;public static uint Adjusted=3624,NativeStatus,PreviousRange,UnmendRange;
   public static float Cycle=2.5f,Elapsed=.7f; public float GetRecastTime(ActionType t,uint row)=>Cycle; public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed; public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
   public uint GetAdjustedActionId(uint row)=>row==3624?Adjusted:row;
   public bool IsRecastTimerActive(ActionType t,uint row)=>row==3624?UnmendActive:GcdActive;
@@ -50,12 +51,16 @@ namespace Xaiver.Dalamud
  internal static class Plugin
  {
   internal static bool IsTraining,IsTeachingProbe,Transitioning,ViewingCutscene,Confirming,SkillAllowed=true;
+  internal static float GcdQueueAheadSeconds=.35f; internal static TimelineState TimelinePlayback=new(); internal static ExecutorState TimelineExecutor=new(); internal static PartyMember?[] PartyList=[];
   internal static Dictionary<ConditionFlag,bool> Condition=new(){{ConditionFlag.InCombat,true},{ConditionFlag.Unconscious,false}};
   internal static Client ClientState=new();internal static Objects ObjectTable=new();internal static Targets TargetManager=new();internal static Data DataManager=new();
   internal static int ConfirmationReads;
   internal static unsafe bool WaitingForActionConfirmation(ActionManager* m,long t){ConfirmationReads++;return Confirming;}
   internal static bool AllowsSkill(uint row)=>SkillAllowed;
  }
+ internal sealed class TimelineState{public bool IsArmed,IsAutoFollowEnabled;}
+ internal sealed class ExecutorState{public bool Active;}
+ internal sealed class PartyMember{public IActor? GameObject;}
  internal sealed class Client{public bool IsLoggedIn=true,IsPvP;}
  internal sealed class Objects{ public IPlayerCharacter? LocalPlayer;public IActor? Observed; public IActor? SearchById(ulong id)=>Observed?.GameObjectId==id?Observed:null;}
  internal sealed class Targets{public IActor? Target;}
@@ -63,6 +68,6 @@ namespace Xaiver.Dalamud
  internal static class XaiverTeachingForecast {public static bool Active;}
  internal static class XaiverPveTarget{public static bool CanDamage(IBattleNpc enemy)=>enemy.Damageable&&enemy.CurrentHp>0;}
  internal static class XaiverLocalActionRows{public static string Key(NativeAction a)=>a.Name;}
- internal static class XaiverNativeHostileRange{public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}
+ internal static class XaiverNativeHostileRange{public static bool OrdinaryGcdAllows(uint row,ulong target)=>true;public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}
  internal static class XaiverLiveDiagnostics{public static uint Readiness(uint status,uint row)=>status;}
 }

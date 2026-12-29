@@ -13,6 +13,7 @@ internal sealed class CombatAutoRotation
 {
     private readonly MachinistAutoRotation machinist = new();
     private readonly TankAutoRotation tank = new();
+    private readonly XaiverOrdinaryGcdQueueReceipt ordinaryGcdQueue = new();
     private readonly RangedAutoRotation ranged = new();
     private readonly MeleeAutoRotation melee = new();
     private readonly MonkPreparation monkPreparation = new();
@@ -479,6 +480,7 @@ internal sealed class CombatAutoRotation
 
     private void ResetSession(string reason)
     {
+        ordinaryGcdQueue.Reset();
         session = default;
         machinistCountdown.Reset();
         nextMachinistPreparation = 0;
@@ -1017,6 +1019,7 @@ internal sealed class CombatAutoRotation
                 smartAuto: AutomaticTargeting && area && !(session.Job == 31 && machinist.KeepTargetForWildfire) &&
                     !(session.Job == 30 && melee.KeepTargetForMudra));
             ControllerGate("已確認有效目標，進入職業技能選擇；不代表技能已送出");
+            using var prequeue = XaiverOrdinaryGcdQueue.Begin(actor, target, ordinaryGcdQueue);
             executor.Update(actor, target);
             if (executor.Halted)
             {

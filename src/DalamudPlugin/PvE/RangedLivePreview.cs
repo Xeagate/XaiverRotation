@@ -789,7 +789,8 @@ internal sealed class RangedLivePreview
         var reference = Resolve(manager, actions, names);
         if (reference == 0)
             return (false, false, 0, true);
-        if (!manager->IsRecastTimerActive(ActionType.Action, reference))
+        var ordinaryEarly = XaiverOrdinaryGcdQueue.TryOpen(manager, reference);
+        if (ordinaryEarly || !manager->IsRecastTimerActive(ActionType.Action, reference))
             return (true, false, 0, true);
         var cycle = manager->GetRecastTime(ActionType.Action, reference);
         var remaining = XaiverTeachingForecast.WeaveRemaining(

@@ -28,7 +28,8 @@ class TrainingMode(unittest.TestCase):
             elif path.name == "CasterAutoRotation.cs":
                 # Ground and ordinary spell dispatch share one guard; item dispatch has its own.
                 spell_guard = source.index("Plugin.TrainingBlocksSubmission(")
-                self.assertTrue(all(spell_guard < item.start() < spell_guard + 780 for item in native[:2]))
+                self.assertTrue(all(spell_guard < item.start() < spell_guard + 960 for item in native[:2]))
+                self.assertIn("XaiverOrdinaryGcdQueue.TrySubmit", source[spell_guard:native[0].start()])
                 self.assertIn("Plugin.Trace.Accepted(", source[native[1].end():native[2].start()])
                 medicine_guard = source.rfind("Plugin.TrainingBlocksSubmission(", native[1].end(), native[2].start())
                 self.assertTrue(native[1].end() < medicine_guard < native[2].start() < medicine_guard + 780)

@@ -95,7 +95,7 @@ internal sealed class RangedAutoRotation : IRotation
         nextAttempt = now + XaiverActionCadence.PollMilliseconds;
 
         policy.Refresh(area, automatic: true, explicitTarget: target, dancerEncounterAt: dancerEncounterAt);
-        if (policy.GcdWindow || policy.GcdRemaining > lastRemaining + 0.15f)
+        if (policy.GcdWindow && !XaiverOrdinaryGcdQueue.Active || policy.GcdRemaining > lastRemaining + 0.15f)
             weavesUsed = 0;
         lastRemaining = policy.GcdRemaining;
         if (policy.GcdAction is { } gcd && Submit(m, gcd)) return;
@@ -195,10 +195,11 @@ internal sealed class RangedAutoRotation : IRotation
             Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target) ||
             (action.Row == XaiverDispelPolicy.Paean &&
                 (!weave || !policy.Dispel.Confirm(manager, action.Cleanse, action.Row, action.Target))) ||
+            (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(manager, action.Row, action.Target)) ||
             !XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Row, action.Target), action.Row))
             return false;
         nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
-        if (!weave)
+        if (!weave && !XaiverOrdinaryGcdQueue.Active)
         {
             weavesUsed = 0;
             acceptedShortDanceCycle = XaiverRangedAutoPolicy.IsDancerShortDanceCycle(action.Row);

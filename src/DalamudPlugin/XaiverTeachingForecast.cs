@@ -36,6 +36,7 @@ internal static unsafe class XaiverTeachingForecast
 
     internal static bool Ready(ActionManager* manager, uint row, ulong target)
     {
+        if (XaiverOrdinaryGcdQueue.Active && XaiverOrdinaryGcdQueue.Ready(manager, row, target)) return true;
         if (!Gcd || sharedGroup < 0 || row == 0) return false;
         var primary = manager->GetRecastGroup((int)ActionType.Action, row);
         var secondary = manager->GetAdditionalRecastGroup(ActionType.Action, row);

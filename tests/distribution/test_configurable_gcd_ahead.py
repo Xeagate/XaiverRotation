@@ -20,4 +20,4 @@ class ConfigurableGcdAhead(unittest.TestCase):
         self.assertIn('configuration.GcdQueueAheadSeconds = XaiverGcdQueueTiming.DefaultSeconds',settings)
         self.assertIn('skillConfiguration?.GcdQueueAheadSeconds ?? XaiverGcdQueueTiming.DefaultSeconds',plugin)
         self.assertEqual(source.count('Plugin.GcdQueueAheadSeconds'),3) # planning, readiness and fresh native submission
-        self.assertIn('queueReference == 0) rejectedActions.Record',source)
+        self.assertIn('queueReference == 0 && !XaiverOrdinaryGcdQueue.Active) rejectedActions.Record',source)

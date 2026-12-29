@@ -658,6 +658,11 @@ internal sealed class MeleeAutoRotation : IRotation
         var weaveLock = XaiverTeachingForecast.WeaveLock(m->AnimationLock);
         if (gcd || remaining > lastRemaining + 0.15f) weavesUsed = 0;
         lastRemaining = remaining;
+        // Do not treat special recasts or an ongoing shroud as the ordinary reference clock.
+        var ordinaryEarly = !recentNinjutsu && !recentReaping && !viperMeasuredCycle.HasValue &&
+            !(observedReaper is { LemureShroud: > 0 } || observedReaper is { EnshroudedTimeRemaining: > 0 }) &&
+            XaiverOrdinaryGcdQueue.TryOpen(m, referenceId);
+        gcd |= ordinaryEarly;
         // These transformation GCDs can run shorter than the ordinary melee clock.
         bool shortGcd = (baseCycle > 0 && XaiverWeaveBudget.IsShortCycle(baseCycle)) || recentNinjutsu || reaperTiming && XaiverReaperPolicy.UseSingleWeave(reaperObservedCycle,
                 recentWeaponskill ? lastWeaponskill : null) ||
@@ -695,6 +700,7 @@ internal sealed class MeleeAutoRotation : IRotation
             XaiverReaperPolicy.CanUseShroudWindow(gcd, reaperStackAtDecision, reaperWeaveAcceptedAtStack,
                 waitingForShroudStack, weavesUsed, remaining, weaveLock, shortGcd);
         if (reaperInShroud) weave = shroudWindow;
+        if (ordinaryEarly) weave = false; // A shared GCD queue window owns the lane, even if a special weave was observed.
         if (!gcd && !weave && !pairedViperWeave)
         {
             if (monkTiming && !near && distance <= XaiverMonkRangedChakra.MaximumRange &&
@@ -2813,10 +2819,11 @@ internal sealed class MeleeAutoRotation : IRotation
             !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
             (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64)) ||
             Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
+        if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(m, action.Id, action.Target)) return false;
         if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
         {
             // Keep polling at the normal cadence; only this actually rejected native row/target may wait.
-            if (!Plugin.IsTeachingProbe) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
+            if (!Plugin.IsTeachingProbe && !XaiverOrdinaryGcdQueue.Active) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
             return false;
         }
         nextAttempt = Environment.TickCount64 + delay;

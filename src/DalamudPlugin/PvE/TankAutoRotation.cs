@@ -238,7 +238,9 @@ internal sealed class TankAutoRotation : IRotation
             job == XaiverTankJob.DarkKnight && actor.Level == 70 && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active &&
             XaiverDrkNativeGcdQueue.InWindow(cycle, elapsed, Plugin.GcdQueueAheadSeconds) && XaiverDrkNativeGcdQueue.StableUntilHandoff(m->Combo.Timer, remaining);
-        gcd |= earlyGcd;
+        var ordinaryEarly = !mitigationOnly && (job != XaiverTankJob.DarkKnight || actor.Level != 70) &&
+            XaiverOrdinaryGcdQueue.TryOpen(m, gcdReference);
+        gcd |= earlyGcd || ordinaryEarly;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
         { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.NoWeave,tank:true);return; }
@@ -1003,14 +1005,14 @@ internal sealed class TankAutoRotation : IRotation
         {
             if (!choices.TryGetValue(plan.Gcd, out var action))
             {
-                if (earlyGcd) return; // Wait for actual native readiness instead of inventing a filler.
+                if (earlyGcd || ordinaryEarly) return; // Wait for actual native readiness instead of inventing a filler.
                 if (TryDrkRangedFallback()) return;
                 if (TryPaladinRangedFiller() || Submit(m, RangedAnchor())) return;
                 Status = "公共冷卻已就緒，但沒有可用的坦克技能。請檢查距離、等級同步和技能開關。";
             }
             else if (!Submit(m, action, queueReference: earlyGcd ? gcdReference : 0, queueVisibleTarget: visibleAtEntry))
             {
-                if (earlyGcd) return; // Native queue denial/expiry is not a normal rejection or a ranged fallback.
+                if (earlyGcd || ordinaryEarly) return; // Native queue denial/expiry is not a normal rejection or a ranged fallback.
                 if (TryDrkRangedFallback(action)) return; // Exact DRK alternative, including 3–4y.
                 // The 5-yalm area band includes space outside 3-yalm weaponskill range.
                 // Keep the chosen teaching hint, and never replace a valid in-range melee GCD.
@@ -1224,16 +1226,17 @@ internal sealed class TankAutoRotation : IRotation
         if (Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
         if (weave && weaveReference != 0 && XaiverTankWeaveHandoff.Blocked(manager, Plugin.ObjectTable.LocalPlayer, weaveReference, weavesUsed, Environment.TickCount64) is { } block)
         { XaiverLiveDiagnostics.Gate(block); return false; }
+        if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(manager, action.Id, action.Target)) return false;
         if (queueReference != 0 && !earlyDrkGcd.TryMark()) return false; // One prequeue attempt per observed cycle.
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
         {
             // Keep polling at the normal cadence; only this actually rejected native row/target may wait.
-            if (!Plugin.IsTeachingProbe && queueReference == 0) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
+            if (!Plugin.IsTeachingProbe && queueReference == 0 && !XaiverOrdinaryGcdQueue.Active) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
             return false;
         }
         onAccepted?.Invoke(); // Receipt before subsequent trace/display work.
         nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
-        if (!weave && queueReference == 0) weavesUsed = 0;
+        if (!weave && queueReference == 0 && !XaiverOrdinaryGcdQueue.Active) weavesUsed = 0;
         Plugin.Trace.Accepted(action.Id, action.Name, Environment.TickCount64);
         Status = $"已送出：{UiZhTw.Label(action.Name)}";
         return true;

@@ -224,7 +224,7 @@ internal sealed class SettingsWindow
             configuration.GcdQueueAheadSeconds = XaiverGcdQueueTiming.DefaultSeconds;
             configuration.Save();
         }
-        ImGui.TextWrapped("目前適用：Lv70 黑騎（未武裝或執行時間軸）。一般 GCD 上限仍是兩個插技，短 GCD 一個；未經驗證的其他職業暫不套用。提高秒數不保證原生一定接受，失敗時照常等待 GCD 就緒。");
+        ImGui.TextWrapped("適用 21 個一般職業的已驗證普通 GCD（未武裝或執行時間軸）。特殊連段、變身、舞步及準備技仍依原本原生窗口。一般 GCD 上限兩個插技，短 GCD 一個；提高秒數不保證原生接受，失敗時照常等待 GCD 就緒。");
     }
 
     internal void FollowCurrentBurstMedicineJob() => burstMedicinePreviewJob = 0;

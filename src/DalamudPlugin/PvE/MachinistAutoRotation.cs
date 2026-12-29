@@ -395,6 +395,7 @@ internal sealed class MachinistAutoRotation : IRotation
         var gcdActive = manager->IsRecastTimerActive(ActionType.Action, adjustedSplit);
         var currentCycle = gcdActive ? manager->GetRecastTime(ActionType.Action, adjustedSplit) : 0;
         var currentElapsed = gcdActive ? manager->GetRecastTimeElapsed(ActionType.Action, adjustedSplit) : 0;
+        var ordinaryEarly = !gauge.IsOverheated && !shortAcceptedCycle && XaiverOrdinaryGcdQueue.TryOpen(manager, adjustedSplit);
         var fillBeforeQueen = level >= 80 && !opening && !gauge.IsOverheated && !reassembled && !fullMetalNow && !fullMetalPending &&
             XaiverBatteryPlanner.ShouldFillBeforeQueen(robotWindow, gauge.Battery);
         var nextGcd = Math.Max(0, currentCycle - currentElapsed);
@@ -592,7 +593,7 @@ internal sealed class MachinistAutoRotation : IRotation
             BurstStatus += $"・雙超荷 {doubleBurst.Confirmed}/2";
         if (partyBuffSeconds > 0)
             BurstStatus += $" 團隊增益最長剩 {partyBuffSeconds:F1} 秒。";
-        if (gcdActive && !XaiverTeachingForecast.NextGcd(manager, adjustedSplit))
+        if (gcdActive && !ordinaryEarly && !XaiverTeachingForecast.NextGcd(manager, adjustedSplit))
         {
             var cycle = currentCycle;
             var elapsed = currentElapsed;
@@ -705,9 +706,12 @@ internal sealed class MachinistAutoRotation : IRotation
             }
             return;
         }
-        weavesUsed = 0;
-        lastGcdElapsed = 0;
-        shortAcceptedCycle = false;
+        if (!ordinaryEarly)
+        {
+            weavesUsed = 0;
+            lastGcdElapsed = 0;
+            shortAcceptedCycle = false;
+        }
 
         if (gauge.IsOverheated && level >= 35)
         {
@@ -1625,6 +1629,7 @@ internal sealed class MachinistAutoRotation : IRotation
             return false;
         if (!Plugin.AllowsSkill(action) || !XaiverNativeHostileRange.OrdinaryGcdAllows(action,target) ||
             Plugin.TrainingBlocksSubmission(action, label, target)) return false;
+        if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(manager, action, target)) return false;
         if (!manager->UseAction(ActionType.Action, action, target))
         {
             XaiverLiveDiagnostics.SubmissionResult(false, action);

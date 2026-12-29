@@ -328,6 +328,8 @@ internal sealed class HealerAutoRotation : IRotation
             localGcdPending = false;
         }
         lastGcdElapsed = elapsed;
+        gcd |= (sageShortGcdRow == 0 || !manager->IsRecastTimerActive(ActionType.Action, sageShortGcdRow)) &&
+            XaiverOrdinaryGcdQueue.TryOpen(manager, row);
         var shortGcd = recast < 2.2f || localGcdRecastMilliseconds is > 0 and < 2200;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remain, shortGcd, XaiverTeachingForecast.WeaveLock(manager->AnimationLock));
         if (!gcd && !weave) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); return; }
@@ -516,6 +518,7 @@ internal sealed class HealerAutoRotation : IRotation
             !XaiverNativeHostileRange.OrdinaryGcdAllows(action.Row,action.Target) ||
             Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)) return;
         if (action.Row == XaiverDispelPolicy.Esuna && !dispel.Confirm(manager, cleanse, action.Row, action.Target)) return;
+        if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(manager, action.Row, action.Target)) return;
         if (!manager->UseAction(ActionType.Action, action.Row, action.Target))
         {
             XaiverLiveDiagnostics.SubmissionResult(false, action.Row);

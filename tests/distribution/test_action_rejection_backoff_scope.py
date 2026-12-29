@@ -39,9 +39,9 @@ class NativeRejectionScopeTests(unittest.TestCase):
             self.assertIn("Plugin.TrainingBlocksSubmission", submit)
             self.assertIn("Plugin.AllowsSkill(action.Id)", submit)
             if name == "Tank":
-                self.assertIn("if (!Plugin.IsTeachingProbe && queueReference == 0) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);", submit)
+                self.assertIn("if (!Plugin.IsTeachingProbe && queueReference == 0 && !XaiverOrdinaryGcdQueue.Active) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);", submit)
             else:
-                self.assertIn("if (!Plugin.IsTeachingProbe) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);", submit)
+                self.assertIn("if (!Plugin.IsTeachingProbe && !XaiverOrdinaryGcdQueue.Active) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);", submit)
             rejection = submit.split("SubmissionResult(",1)[1].split("return false;",1)[0]
             self.assertNotIn("nextAttempt =", rejection)
             self.assertIn("rejectedActions.Record(action.Id, action.Target", rejection)

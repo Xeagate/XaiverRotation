@@ -236,6 +236,7 @@ internal sealed class CasterAutoRotation : IRotation
             localGcdPending = false;
         }
         lastGcdElapsed = elapsed;
+        gcd |= !downtime && XaiverOrdinaryGcdQueue.TryOpen(m, gcdReference);
         var shortGcd = recast < 2.2f || localGcdRecastMilliseconds is > 0 and < 2200;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd, XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); return; }
@@ -1022,6 +1023,7 @@ internal sealed class CasterAutoRotation : IRotation
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;
         if(!BlackPolyglotPreflight(m,choice,now))return;
         if (!RedEngagementPreflight(m,actor,choice,weave && !downtime,gcdReference,now)) return;
+        if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(m, choice.Row, choice.Target)) return;
         if (XaiverCasterLivePolicy.IsSelfGroundBuff(job, choice.Row, choice.Name))
         {
             // Both PvE actions are zero-range ground effects; submit to the current player's feet, without a reticle.
@@ -1030,7 +1032,7 @@ internal sealed class CasterAutoRotation : IRotation
         }
         else if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, choice.Row, choice.Target), choice.Row))
         {
-            if(!Plugin.IsTeachingProbe)blackPolyglot.Rejected(job,choice.Row,choice.Target,now);
+            if(!Plugin.IsTeachingProbe && !XaiverOrdinaryGcdQueue.Active)blackPolyglot.Rejected(job,choice.Row,choice.Target,now);
             if (job == 35 && choice.Row == XaiverRedMageEngagementPolicy.Row)
                 redEngagementBackoff.Record(choice.Row, choice.Target, now);
             if (job == 27) Status = $"召喚士：遊戲未接受 {UiZhTw.Label(choice.Name)}。";
