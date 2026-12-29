@@ -68,8 +68,12 @@ public static partial class XaiverCasterLivePolicy
         !comboInProgress && !swordplayActive && !prefulgencePending && swordplayInRange &&
         (inEmbolden || emboldenReady && !paidComboReady);
 
-    public static bool ShouldHoldRedEmbolden(long readyMilliseconds, bool comboInProgress, bool paidComboReady, bool swordplayReady) =>
-        readyMilliseconds is >= 0 and < 6000 && !comboInProgress && !paidComboReady && !swordplayReady;
+    // Never delay the party buff for a speculative Manafication. The live
+    // caller must already have resolved a legal preparation candidate.
+    public static bool ShouldHoldRedEmbolden(long readyMilliseconds, bool comboInProgress, bool paidComboReady,
+        bool swordplayReady, bool manaficationReady) =>
+        manaficationReady && readyMilliseconds is >= 0 and < 6000 &&
+        !comboInProgress && !paidComboReady && !swordplayReady;
 
     public static bool ShouldSpendPrefulgence(float seconds, bool inEmbolden) =>
         float.IsFinite(seconds) && seconds > 0 && (inEmbolden || seconds <= 6);

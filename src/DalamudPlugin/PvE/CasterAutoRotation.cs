@@ -801,9 +801,12 @@ internal sealed class CasterAutoRotation : IRotation
                          redOptions.Has(XaiverRedMageQuickOption.SpendResources) &&
                          XaiverRedMageQuickPolicy.MaySpendManafication(paidComboReady, comboInProgress,
                             swordplay, prefulgenceTime > 0, swordplayRange));
+                    // Resolve the exact preparation once: a disabled, locked, cooling
+                    // down, or otherwise unavailable Manafication must not hold Embolden.
+                    var manafication = prepareManafication ? Around("Manafication") : default;
                     var holdEmbolden = actor.Level >= 60 &&
                         XaiverCasterLivePolicy.ShouldHoldRedEmbolden(now - emboldenReadySince, comboInProgress,
-                            paidComboReady, swordplay && swordplayRange);
+                            paidComboReady, swordplay && swordplayRange, manafication.Valid);
                     var prefulgence = To("Manafication","Prefulgence");
                     if (prefulgence.Name != "Prefulgence") prefulgence = To("Prefulgence");
                     var instantSetup = XaiverRedMageQuickPolicy.CanSetupInstant(comboInProgress, swordplay,
@@ -824,7 +827,7 @@ internal sealed class CasterAutoRotation : IRotation
                     var flecheEnabled = !redOptions.Has(XaiverRedMageQuickOption.NoFleche);
                     var openingInstant = opener && prefulgenceTime <= 0 && !Own(3876)
                         ? First(acceleration, swift) : default;
-                    choice = First(prepareManafication ? Around("Manafication") : default,
+                    choice = First(manafication,
                         !holdEmbolden || noRedMelee ? embolden : default,
                         XaiverCasterLivePolicy.ShouldSpendPrefulgence(prefulgenceTime, insideEmbolden) ? prefulgence : default,
                         Own(3876) ? To("Vice of Thorns") : default, openingInstant, corps, swift, acceleration,

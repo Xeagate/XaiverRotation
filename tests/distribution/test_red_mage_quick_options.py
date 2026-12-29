@@ -29,6 +29,14 @@ class RedMageQuickOptions(unittest.TestCase):
         self.assertLess(red.index('var thunder = Instant'), red.index('if (!choice.Valid) choice = grand;'))
         self.assertIn('grandSeconds > 0 ? Exact("Grand Impact"', red)
 
+    def test_embolden_wait_requires_same_native_ready_manafication_candidate(self):
+        red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
+        self.assertEqual(red.count('Around("Manafication")'), 1)
+        self.assertIn('var manafication = prepareManafication ? Around("Manafication") : default;', red)
+        self.assertIn('paidComboReady, swordplay && swordplayRange, manafication.Valid)', red)
+        self.assertIn('choice = First(manafication,', red)
+        self.assertIn('!holdEmbolden || noRedMelee ? embolden : default,', red)
+
     def test_all_quick_controls_respect_live_policies(self):
         red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
         for option in ("NoMelee", "NoFleche", "Swiftcast", "Opener", "NoAcceleration", "SpendResources", "Corps"):

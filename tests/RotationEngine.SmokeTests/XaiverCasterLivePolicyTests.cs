@@ -197,11 +197,19 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.ShouldPrepareManafication(true, false, false, false, false, true, true) ||
             !XaiverCasterLivePolicy.ShouldPrepareManafication(false, true, false, false, false, true, true))
             throw new Exception("Manafication must prepare or extend burst without canceling a combo or wasting a proc.");
-        if (!XaiverCasterLivePolicy.ShouldHoldRedEmbolden(0, false, false, false) ||
-            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(6000, false, false, false) ||
-            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(100, true, false, false) ||
-            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(100, false, true, false) ||
-            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(100, false, false, true) ||
+        // A fresh party buff may pair with a genuinely selectable Manafication.
+        // With low mana or an unavailable/disabled/locked native row, it must not
+        // sit idle for six seconds (including after intermittent readiness).
+        foreach (var age in new long[] { 0, 100, 2500, 5999, 6000, 12000 })
+            if (XaiverCasterLivePolicy.ShouldHoldRedEmbolden(age, false, false, false, manaficationReady: false))
+                throw new Exception("Unavailable Manafication must never hold a ready Embolden.");
+        if (!XaiverCasterLivePolicy.ShouldHoldRedEmbolden(0, false, false, false, true) ||
+            !XaiverCasterLivePolicy.ShouldHoldRedEmbolden(5999, false, false, false, true) ||
+            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(6000, false, false, false, true) ||
+            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(-1, false, false, false, true) ||
+            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(100, true, false, false, true) ||
+            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(100, false, true, false, true) ||
+            XaiverCasterLivePolicy.ShouldHoldRedEmbolden(100, false, false, true, true) ||
             XaiverCasterLivePolicy.ShouldSpendPrefulgence(6.1f, false) ||
             !XaiverCasterLivePolicy.ShouldSpendPrefulgence(6f, false) ||
             !XaiverCasterLivePolicy.ShouldSpendPrefulgence(20f, true) ||

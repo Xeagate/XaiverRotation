@@ -1,5 +1,22 @@
 [
   {
+    "Version": "0.1.434.0",
+    "Date": "2026-12-29",
+    "Title": "赤魔爆發等待修正｜Red Mage burst hold",
+    "Fixes": [
+      "赤魔法師：僅在同一輪候選中有原生就緒且合法的魔元化時，才暫緩鼓勵等待魔元化；魔元化關閉、未解鎖或不具備合法條件時，不再因此延後鼓勵。",
+      "Red Mage: hold Embolden only when Manafication is a valid, native-ready candidate in the same evaluation; unavailable Manafication no longer delays Embolden."
+    ],
+    "Changes": [
+      "參照 AE 1.7.2 赤魔爆發卡住的修正方向；保留既有優先序、設定、合法施放及安全限制。忍者低等級結印已有原生完整路線驗證，未重複修改。",
+      "Scoped AE 1.7.2 parity; existing action priority, settings and legality guards remain intact."
+    ],
+    "Testing": [
+      "全核心 smoke、distribution 656項及 API15 本機編譯通過；尚未完成 Windows CI 或遊戲實戰驗證。",
+      "Core smoke, 656 distribution tests and local API15 compile passed; Windows CI and in-game testing remain unverified."
+    ]
+  },
+  {
     "Version": "0.1.433.0",
     "Date": "2026-12-29",
     "Title": "機工野火插技保留與忍者手動結印保護",
