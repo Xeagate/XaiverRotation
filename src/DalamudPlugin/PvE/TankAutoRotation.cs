@@ -77,7 +77,6 @@ internal sealed class TankAutoRotation : IRotation
     private bool area;
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long drkTeamPull=-1;
-    private bool drkTeamOpeningReleased;
     private readonly HashSet<int> drkTeamMedicineSlots=new();
     private long nextMedicineAttempt;
     private long nextDefenseAttempt;
@@ -125,7 +124,7 @@ internal sealed class TankAutoRotation : IRotation
         nextAttempt = 0;
         rejectedActions.Reset();
         medicineWindow.Reset(false);
-        drkTeamPull=-1; drkTeamOpeningReleased=false; drkTeamMedicineSlots.Clear();
+        drkTeamPull=-1; drkTeamMedicineSlots.Clear();
         nextMedicineAttempt = 0;
         nextDefenseAttempt = 0;
         defenseReceipt.Reset();
@@ -665,12 +664,11 @@ internal sealed class TankAutoRotation : IRotation
                     Plugin.TimelinePlayback.DrkTeamBurstActive && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
                     teamElapsed is >=0 && (teamPhase!=0 || target.BaseId==XaiverUcobRaidPreview.Twintania);
                 if(teamScope&&teamElapsed is long e&&drkTeamPull!=now-e)
-                {drkTeamPull=now-e;drkTeamOpeningReleased=false;drkTeamMedicineSlots.Clear();}
+                {drkTeamPull=now-e;drkTeamMedicineSlots.Clear();}
                 bool observedTeamBurst=teamScope&&XaiverUcobDrkTeamBurst.InTeamBurst(
                     actor.StatusList.Select(s=>(s.StatusId,s.RemainingTime)),
                     target.StatusList.Select(s=>(s.StatusId,s.RemainingTime)));
-                bool holdTeamOpening=XaiverUcobDrkTeamBurst.HoldOpening(teamScope,teamPhase,teamElapsed,drkTeamOpeningReleased,observedTeamBurst);
-                if(teamScope&&teamPhase is 0 or 1&&!holdTeamOpening)drkTeamOpeningReleased=true;
+                bool holdTeamOpening=Plugin.TimelinePlayback.ObserveDrkTeamOpening(teamScope,teamElapsed,observedTeamBurst);
                 // Keep Darkside, ordinary combo, paid overcap relief and mitigation live. The
                 // V4 profile holds only offensive starters, never the rotation itself.
 

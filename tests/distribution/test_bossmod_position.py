@@ -277,8 +277,8 @@ class BossModPositionTests(unittest.TestCase):
     def test_sidebar_bossmod_button_follows_timeline_and_toggles_only_the_window(self):
         ui = (SRC / "StatusWindow.cs").read_text()
         plugin = (SRC / "Plugin.cs").read_text()
-        self.assertLess(ui.index('ImGui.Button("Xaiver時間軸"'), ui.index('ImGui.Button("BossModReborn##XaiverBossModLauncher"'))
-        self.assertLess(ui.index('ImGui.Button("BossModReborn##XaiverBossModLauncher"'), ui.index("DrawSidebarFooter();"))
+        self.assertLess(ui.index('ImGui.Button("時間軸編輯器##Xaiver時間軸"'), ui.index('ImGui.Button("小夜 BMR##XaiverBossModLauncher"'))
+        self.assertLess(ui.index('ImGui.Button("小夜 BMR##XaiverBossModLauncher"'), ui.index("DrawSidebarFooter();"))
         self.assertIn("statusWindow.ToggleBossModAi = bossModAiWindow.ToggleDisplay;", plugin)
         self.assertIn("activeBossModAiWindow?.OpenMovement();", plugin)
 

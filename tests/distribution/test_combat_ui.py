@@ -17,7 +17,7 @@ class CombatUiTests(unittest.TestCase):
     def test_update_notes_manual_button_opens_same_window(self):
         ui = (ROOT / "StatusWindow.cs").read_text(encoding="utf-8")
         plugin = (ROOT / "Plugin.cs").read_text(encoding="utf-8")
-        self.assertLess(ui.index('Button("BossModReborn##'), ui.index('Button("更新資訊##'))
+        self.assertLess(ui.index('Button("小夜 BMR##'), ui.index('Button("更新資訊##'))
         self.assertIn("OpenUpdateNotes?.Invoke();", ui)
         self.assertIn("statusWindow.OpenUpdateNotes = () => updateNotesWindow.IsOpen = true;", plugin)
         self.assertIn("updateNotesWindow.ShowUnread();", plugin)

@@ -76,6 +76,7 @@ public sealed class XaiverTimelinePlayback
     private readonly HashSet<int> gigaflareAccepted = [];
 
     private bool drkNativeCombat;
+    private readonly XaiverUcobDrkOpeningControl drkOpening = new();
     private XaiverRaidMitigationTicket? drkSoloReadyTicket;
     private long drkSoloReadyAt = -1;
     private long ucobLastCombat = -1;
@@ -315,6 +316,7 @@ public sealed class XaiverTimelinePlayback
         gigaflareCurrent = null;
         gigaflareAccepted.Clear();
         drkNativeCombat = false;
+        drkOpening.Reset();
         drkSoloReadyTicket = null; drkSoloReadyAt = -1;
         uwuRaid.Reset();
         uwuLastCombat = -1;
@@ -698,6 +700,11 @@ public sealed class XaiverTimelinePlayback
     public bool DrkTeamBurstActive => Plan?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true &&
         InProgress && allowLiveSkills && !playerDead && drkNativeCombat;
     public int ObservedUcobPhase => ucobRaid.Phase;
+    public XaiverUcobDrkOpeningState DrkOpeningState => drkOpening.Snapshot(DrkTeamBurstActive, ObservedUcobPhase);
+    public bool ObserveDrkTeamOpening(bool nativeScope, long? elapsed, bool teamBurst) =>
+        drkOpening.Observe(DrkTeamBurstActive && nativeScope, ObservedUcobPhase, elapsed, teamBurst);
+    public bool ReleaseDrkTeamOpening(bool nativeScope, long? elapsed) =>
+        drkOpening.ReleaseManually(DrkTeamBurstActive && nativeScope, ObservedUcobPhase, elapsed);
     public bool ReservesDrkMitigation(bool personal, long tick) => Plan?.IsUcobDrkStMitigation == true &&
         allowLiveSkills && drkNativeCombat && InProgress && !playerDead &&
         pendingSkills.Any(c => c.DrkMitigationTicket is { } t &&
@@ -1279,6 +1286,7 @@ public sealed class XaiverTimelinePlayback
     public void CancelLiveSkills(string reason)
     {
         allowLiveSkills = false;
+        drkOpening.Reset();
         gigaflareCurrent = null;
         ClearPendingSkills(reason);
     }

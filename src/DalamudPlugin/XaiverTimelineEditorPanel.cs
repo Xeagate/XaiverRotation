@@ -453,6 +453,14 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextWrapped("原版戰報行為組只供來源參考。下方原生減傷安排是實戰技能設定，依王技能、輪次、受擊及合法窗口執行。");
             if(validated is { } nativePlan && XaiverTimelinePlayback.SupportsDrkContinuous(nativePlan))
                 ImGui.TextWrapped($"原生 {nativePlan.UcobDrkStAssignments.Count} 條減傷：{ActionTimelineWindow.DrkActivationStatus(Plugin.TimelinePlayback,Plugin.TimelinePlayback.Plan is { } active && active.UcobDrkStAssignments.SequenceEqual(nativePlan.UcobDrkStAssignments) && active.UcobDrkChartAnchors.SequenceEqual(nativePlan.UcobDrkChartAnchors) ? active : nativePlan)}");
+            if(validated?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true)
+            {
+                var activePlan=Plugin.TimelinePlayback.Plan;
+                var same=activePlan?.UcobDrkStAssignments.SequenceEqual(validated.UcobDrkStAssignments)==true &&
+                    activePlan.UcobDrkChartAnchors.SequenceEqual(validated.UcobDrkChartAnchors);
+                ImGui.TextWrapped("V4 P1 延後爆發：等待兩種實際團輔，最晚 41.5 秒放行；普通 GCD、減傷不受此限制。戰技懸浮窗的 P1 按鈕讀取同一本場狀態，可手動放行，不改原設定。");
+                ImGui.TextWrapped(same?XaiverUcobDrkOpeningControl.Label(Plugin.TimelinePlayback.DrkOpeningState):"此草稿尚未套用，沒有本場延後狀態。");
+            }
             if (ImGui.CollapsingHeader("本場王讀條校準（唯讀）")) DrawUcobChartCalibration(anchors);
             if (ImGui.CollapsingHeader("原生王技能／減傷安排（實戰設定）",ImGuiTreeNodeFlags.DefaultOpen))
                 DrawObservedEventEditor();

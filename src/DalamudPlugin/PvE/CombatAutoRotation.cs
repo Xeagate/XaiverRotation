@@ -48,6 +48,33 @@ internal sealed class CombatAutoRotation
     private long targetReadyAt;
     public XaiverFloatingMode SelectedMode => mode.Selected;
     public bool AutomaticTargeting => SelectedMode == XaiverFloatingMode.Auto;
+    // A UI click may only remove the already active, scoped timeline veto.
+    // It never toggles a saved preference or starts/dispatches the rotation.
+    internal bool CanReleaseDrkTeamOpening => DrkOpeningScope(out _);
+    private bool DrkOpeningScope(out long? elapsed)
+    {
+        elapsed = null;
+        if (!IsEnabled || ActiveJob != 32 || Plugin.IsTraining || Plugin.IsTeachingProbe ||
+            !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP ||
+            Plugin.Transitioning || Plugin.ViewingCutscene ||
+            Plugin.ClientState.TerritoryType != XaiverUcobDrkMitigation.Territory ||
+            !Plugin.Condition[ConditionFlag.InCombat] || Plugin.Condition[ConditionFlag.Unconscious] ||
+            !Plugin.TimelinePlayback.DrkTeamBurstActive ||
+            Plugin.TimelinePlayback.ObservedUcobPhase is not (0 or 1) ||
+            Plugin.ObjectTable.LocalPlayer is not { Level:70, CurrentHp:>0 } actor ||
+            actor.ClassJob.RowId != ActiveJob || actor.GameObjectId != armed.Actor ||
+            activeRotation != tank || !session.IsValid ||
+            activeEnemy is not { IsTargetable:true, CurrentHp:>0 } target ||
+            !XaiverPveTarget.CanDamage(target) ||
+            (Plugin.TimelinePlayback.ObservedUcobPhase == 0 && target.BaseId != XaiverUcobRaidPreview.Twintania))
+            return false;
+        elapsed = Plugin.ObservedCombatElapsed(actor.GameObjectId, Environment.TickCount64);
+        return elapsed is >= 0 and < XaiverUcobDrkTeamBurst.OpeningFallbackMs;
+    }
+
+    internal bool TryReleaseDrkTeamOpening() => DrkOpeningScope(out var elapsed) &&
+        Plugin.TimelinePlayback.ReleaseDrkTeamOpening(true, elapsed);
+
     public bool IsEnabled => mode.IsEnabled;
     internal bool WaitingForTarget => waitingForTarget;
     internal int? PostCombatStopSeconds => postCombatStop.RemainingSeconds;

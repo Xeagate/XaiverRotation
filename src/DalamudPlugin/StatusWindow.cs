@@ -143,8 +143,8 @@ internal sealed partial class StatusWindow : Window
                 if (!string.IsNullOrWhiteSpace(filter) && !SidebarOrder.Any(MatchesPage))
                     ImGui.TextDisabled("找不到相符分頁。");
                 ImGui.Separator();
-                if (ImGui.Button("Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
-                if (ImGui.Button("BossModReborn##XaiverBossModLauncher", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
+                if (ImGui.Button("時間軸編輯器##Xaiver時間軸", new Vector2(-1, 0))) ToggleTimeline?.Invoke();
+                if (ImGui.Button("小夜 BMR##XaiverBossModLauncher", new Vector2(-1, 0))) ToggleBossModAi?.Invoke();
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("開啟 BossMod Reborn 繁中控制窗，可調整雷達、提示、移動與身位。");
                 if (ImGui.Button("更新資訊##XaiverUpdateNotes", new Vector2(-1, 0))) OpenUpdateNotes?.Invoke();
                 DrawSidebarFooter();

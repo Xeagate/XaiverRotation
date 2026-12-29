@@ -16,6 +16,63 @@ internal static class XaiverUcobTeamPlanTests
         var draft=XaiverTimelineDraft.Open(json);var plan=draft.Validate();var rows=plan.UcobDrkStAssignments;
         Check(rows.Count==25 && rows.All(a=>a.TeamPlan) && plan.UcobDrkReferenceCueCount==65 && plan.UcobDrkChartAnchors.Count==25 &&
             XaiverTimelinePlayback.SupportsDrkContinuous(plan),"same full original editor layout and complete profile authorization");
+        // V4 opening control shares the actual playback lease and the same one-pull gate
+        // consumed by the native tank executor. No new action node or global setting.
+        var opening=new XaiverTimelinePlayback();
+        var openingContext=new XaiverTimelineContext(self,32,733);
+        Check(!opening.ObserveDrkTeamOpening(true,0,false) &&
+            !opening.ReleaseDrkTeamOpening(true,1000) && opening.DrkOpeningState==XaiverUcobDrkOpeningState.Inactive,
+            "without timeline no hold or manual control");
+        opening.Load(plan);
+        Check(opening.Arm(openingContext,false,useLiveSkills:false),"arm V4 without live consent");
+        opening.Observe(openingContext,true,100_000);
+        Check(!opening.ObserveDrkTeamOpening(true,1000,false) && !opening.ReleaseDrkTeamOpening(true,1000),
+            "V4 hint only cannot grant control");
+        opening.Stop();opening.Load(plan);
+        Check(opening.Arm(openingContext,false,useLiveSkills:true),"arm V4 live");
+        opening.Observe(openingContext,true,100_000);
+        Check(opening.DrkOpeningState==XaiverUcobDrkOpeningState.AwaitingScope &&
+            !opening.ReleaseDrkTeamOpening(true,0),"no native evidence yet");
+        Check(opening.ObserveDrkTeamOpening(true,6800,false) &&
+            opening.DrkOpeningState==XaiverUcobDrkOpeningState.WaitingForTeam,"real native hold is visible");
+        var regular = new XaiverTankCombatState(XaiverTankJob.DarkKnight,true,true,false,true,false,false,0,100,
+            10000,3000,false,false,false,false);
+        Check(XaiverTankRotation.Evaluate(regular,new HashSet<XaiverTankIntent>{XaiverTankIntent.SingleCombo}).Gcd==XaiverTankIntent.SingleCombo,
+            "ordinary GCD remains available during P1 hold");
+        Check(!opening.ReleaseDrkTeamOpening(false,7000) && !opening.ReleaseDrkTeamOpening(true,41500),
+            "manual cannot bypass missing scope or expired gate");
+        Check(opening.ReleaseDrkTeamOpening(true,7000) &&
+            opening.DrkOpeningState==XaiverUcobDrkOpeningState.ReleasedManually &&
+            !opening.ObserveDrkTeamOpening(true,7200,false) &&
+            !opening.ReleaseDrkTeamOpening(true,7300),"manual release monotonic in current pull");
+        Check(!opening.ObserveDrkTeamOpening(false,8000,false) &&
+            opening.DrkOpeningState==XaiverUcobDrkOpeningState.AwaitingScope &&
+            !opening.ReleaseDrkTeamOpening(true,8000) &&
+            !opening.ObserveDrkTeamOpening(true,9000,false) &&
+            opening.DrkOpeningState==XaiverUcobDrkOpeningState.ReleasedManually,
+            "temporary scope loss never reholds an already released pull");
+        opening.OnDutyWipe(false);
+        Check(opening.DrkOpeningState==XaiverUcobDrkOpeningState.Inactive && !opening.ReleaseDrkTeamOpening(true,0),
+            "wipe revokes current override");
+        opening.Load(plan);Check(opening.Arm(openingContext,false,useLiveSkills:true),"fresh pull after wipe");
+        opening.Observe(openingContext,true,200_000);
+        Check(opening.ObserveDrkTeamOpening(true,6800,false) && !opening.ObserveDrkTeamOpening(true,36969,true) &&
+            opening.DrkOpeningState==XaiverUcobDrkOpeningState.ReleasedByTeam &&
+            !opening.ObserveDrkTeamOpening(true,38000,false),"actual buff release remains latched");
+        opening.CancelLiveSkills("test cancel");
+        Check(opening.DrkOpeningState==XaiverUcobDrkOpeningState.Inactive &&
+            !opening.ObserveDrkTeamOpening(true,10000,false),"cancellation revokes hold");
+        opening.Stop();opening.Load(plan);Check(opening.Arm(openingContext,false,useLiveSkills:true),"new fallback pull");
+        opening.Observe(openingContext,true,300_000);
+        Check(opening.ObserveDrkTeamOpening(true,41499,false) && !opening.ObserveDrkTeamOpening(true,41500,false) &&
+            opening.DrkOpeningState==XaiverUcobDrkOpeningState.ReleasedFallback,"41.5-second fallback exact");
+        opening.Observe(new XaiverTimelineContext(self,32,734),true,350_000);
+        Check(opening.DrkOpeningState==XaiverUcobDrkOpeningState.Inactive,"leave duty revokes hold");
+        var v3=XaiverTimelinePlan.Parse(File.ReadAllText(Path.Combine(root.FullName,"examples/ucob-drk/observed-st-mitigation-p5-v3-full-layout.json")));
+        opening.Load(v3);Check(opening.Arm(openingContext,false,useLiveSkills:true),"original V3 arm");
+        opening.Observe(openingContext,true,400_000);
+        Check(!opening.ObserveDrkTeamOpening(true,1000,false) && !opening.ReleaseDrkTeamOpening(true,1000) &&
+            opening.DrkOpeningState==XaiverUcobDrkOpeningState.Inactive,"original V3 remains unchanged");
         var observed=XaiverObservedEventDraft.Read(draft);
         foreach(var r in observed)
         {
