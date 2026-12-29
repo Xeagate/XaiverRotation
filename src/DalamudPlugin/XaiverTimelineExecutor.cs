@@ -135,6 +135,7 @@ internal sealed class XaiverTimelineExecutor
     internal void Reset()
     {
         sequence.Stop();
+        provokeReceipt=null;
         waitingP5MissionaryCooldown=null;
         rejectedTbnDemand = null;
         rejectedTbnAt = -1;
@@ -268,6 +269,7 @@ internal sealed class XaiverTimelineExecutor
     }
 
     private long nextLiveSkillAttempt;
+    private XaiverProvokeReceipt? provokeReceipt;
     private XaiverRaidMitigationTicket? waitingP5MissionaryCooldown;
     private XaiverRaidMitigationTicket? rejectedTbnDemand;
     private long rejectedTbnAt = -1;
@@ -275,6 +277,7 @@ internal sealed class XaiverTimelineExecutor
     internal unsafe bool TryLiveSkill(XaiverTimelinePlayback playback, long now)
     {
         var nextCue=playback.NextLiveSkill();
+        if(nextCue is null)provokeReceipt=null;
         if (nextCue?.DrkMitigationTicket != waitingP5MissionaryCooldown) waitingP5MissionaryCooldown=null;
         if (nextCue is not { } cue || now < nextLiveSkillAttempt ||
             Plugin.IsTraining || Plugin.ClientState.IsPvP || !Plugin.Condition[ConditionFlag.InCombat] ||
@@ -283,6 +286,21 @@ internal sealed class XaiverTimelineExecutor
             player.ClassJob.RowId != cue.Job)
             return false;
         nextLiveSkillAttempt = now + 100;
+        var provoke = cue.ActionId==XaiverTimelineProvokeTarget.Action;
+        XaiverProvokePermit finalProvoke= XaiverProvokePermit.Permit;
+        bool CheckProvoke()
+        {
+            finalProvoke=XaiverTimelineProvokeNative.Verify(playback,cue,player,provokeReceipt,out var checkedTarget);
+            if(finalProvoke!=XaiverProvokePermit.Permit)return false;
+            provokeReceipt=checkedTarget;
+            return true;
+        }
+        if(provoke && !CheckProvoke())
+        {
+            playback.FinishLiveSkill(cue,false,XaiverTimelineProvokeTarget.Explain(finalProvoke));
+            provokeReceipt=null;
+            return false;
+        }
         var manager = ActionManager.Instance();
         if (manager == null || Plugin.WaitingForActionConfirmation(manager, now))
         {
@@ -447,8 +465,21 @@ internal sealed class XaiverTimelineExecutor
             if (drk.Assignment.Recipient == XaiverRaidMitigationRecipient.CoTank)
                 allyTicket = drk; // only the typed native cast ticket can name a friendly target
         }
-        if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket))
+        if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket,
+            finalProvokeGuard: provoke ? () =>
+            {
+                if(!CheckProvoke())return false;
+                if(provokeReceipt?.Instance==enemy?.GameObjectId)return true;
+                finalProvoke=XaiverProvokePermit.WrongSelection;
+                return false;
+            } : null))
         {
+            if(provoke && finalProvoke!=XaiverProvokePermit.Permit)
+            {
+                playback.FinishLiveSkill(cue,false,XaiverTimelineProvokeTarget.Explain(finalProvoke));
+                provokeReceipt=null;
+                return false;
+            }
             // An actual native refusal is distinct from waiting for a weave or
             // an early cast. The original retry path stays, but does not keep
             // the resource strategy locked on the failed demand.
@@ -462,6 +493,7 @@ internal sealed class XaiverTimelineExecutor
         }
         waitingP5MissionaryCooldown=null;
         playback.FinishLiveSkill(cue, true, "遊戲已接受送招。");
+        if(provoke)provokeReceipt=null;
         return true;
     }
 
@@ -563,7 +595,8 @@ internal sealed class XaiverTimelineExecutor
         bool covered = cue.ActionId == XaiverUcobDrkMitigation.LivingDead ?
             active.Any(s => s is 810 or 811 or 3255) :
             assignment.Recipient != XaiverRaidMitigationRecipient.Party && (assignment.TeamPlan&&assignment.Phase==5 ?
-                XaiverUcobDrkMitigation.ExactTeamCoverage(cue.ActionId,active) : XaiverTankDefensePolicy.Protected(active));
+                XaiverUcobDrkMitigation.ExactTeamCoverage(cue.ActionId,active) : playback.IsLayeredP4(assignment) ?
+                XaiverUcobDrkMitigation.P4LayerCovered(cue.ActionId,active) : XaiverTankDefensePolicy.Protected(active));
         bool ready = actionTarget is not null && !manager->IsRecastTimerActive(ActionType.Action, cue.ActionId) &&
             manager->GetActionStatus(ActionType.Action, cue.ActionId, actionTarget.GameObjectId) == 0;
         // Waiting is returned before action availability by the normal
@@ -752,8 +785,12 @@ internal sealed class XaiverTimelineExecutor
     }
 
     private unsafe bool Submit(IPlayerCharacter player, IBattleNpc? enemy, XaiverOpenerAction step,
-        bool fighting, long? countdown, XaiverRaidMitigationTicket? allyTicket = null)
+        bool fighting, long? countdown, XaiverRaidMitigationTicket? allyTicket = null,
+        Func<bool>? finalProvokeGuard = null)
     {
+        if(step.Kind!=XaiverOpenerActionKind.Item && step.Row==XaiverTimelineProvokeTarget.Action && finalProvokeGuard is null)
+            return Block(XaiverTimelineJournalState.InvalidCondition,
+                XaiverTimelineProvokeTarget.Explain(XaiverProvokePermit.MissingExplicitTarget));
         if (XaiverManualChannel.Active(player))
             return Block(XaiverTimelineJournalState.ClientBusy, "手動引導進行中，等待引導結束");
         var manager = ActionManager.Instance();
@@ -839,11 +876,12 @@ internal sealed class XaiverTimelineExecutor
         if (chargedCountdownReassemble && manager->GetCurrentCharges(step.Row) == 0)
             return Block(XaiverTimelineJournalState.Unavailable, "整備沒有可用充能");
         return SubmitNative(manager, ActionType.Action, step.Row, step, targetId,
-            checkRecast: !chargedCountdownReassemble);
+            checkRecast: !chargedCountdownReassemble, finalProvokeGuard:finalProvokeGuard);
     }
 
     private unsafe bool SubmitNative(ActionManager* manager, ActionType type, uint id,
-        XaiverOpenerAction step, ulong target, uint extra = 0, bool checkRecast = true)
+        XaiverOpenerAction step, ulong target, uint extra = 0, bool checkRecast = true,
+        Func<bool>? finalProvokeGuard = null)
     {
         var nativeStatus = manager->GetActionStatus(type, id, target, checkRecast);
         if (nativeStatus != 0)
@@ -862,6 +900,9 @@ internal sealed class XaiverTimelineExecutor
         }
         if (Plugin.TrainingBlocksSubmission(step.Row, step.Label, target))
             return Block(XaiverTimelineJournalState.InvalidCondition, "練習模式不會送出");
+        if(type==ActionType.Action && id==XaiverTimelineProvokeTarget.Action &&
+           (finalProvokeGuard is null || !finalProvokeGuard()))
+            return Block(XaiverTimelineJournalState.InvalidCondition,"挑釁指定王／原生本場證據已失效，未送出。");
         if (!manager->UseAction(type, id, target, extra))
         {
             sequence.BackoffNativeReject(Environment.TickCount64);
@@ -891,6 +932,7 @@ internal sealed class XaiverTimelineExecutor
                 XaiverOpenerIssue.NotBurstMedicine => "不是支援的爆發藥。",
                 XaiverOpenerIssue.SkillDisabled => "這個技能已停用，起手會跳過。",
                 XaiverOpenerIssue.ItemMissing => "背包中沒有指定品質的爆發藥，起手會跳過。",
+                XaiverOpenerIssue.ExplicitProvokeTargetRequired => "起手格式沒有獨立挑釁目標，不能自動挑釁；請改用手動提示或原編輯器有指定目標的行為。",
                 _ => ""
             };
             return $"{position}｜{Step.Label}（{field} {Step.Row}）：{how}";
@@ -904,7 +946,9 @@ internal sealed class XaiverTimelineExecutor
         var hasMatchingActor = Plugin.ClientState.IsLoggedIn && local?.ClassJob.RowId == plan.Job;
         foreach (var step in plan.OpenerActions)
         {
-            var issue = step.Kind == XaiverOpenerActionKind.Item ? ValidateItem(step) : ValidateAction(step, plan.Job);
+            var issue = step.Kind == XaiverOpenerActionKind.Item ? ValidateItem(step) :
+                step.Row==XaiverTimelineProvokeTarget.Action ? XaiverOpenerIssue.ExplicitProvokeTargetRequired :
+                ValidateAction(step, plan.Job);
             if (issue == XaiverOpenerIssue.None && hasMatchingActor)
             {
                 if (step.Kind == XaiverOpenerActionKind.Item && !HasItem(step)) issue = XaiverOpenerIssue.ItemMissing;

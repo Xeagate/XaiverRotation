@@ -13,6 +13,7 @@ public enum XaiverOpenerIssue
     NotBurstMedicine,
     SkillDisabled,
     ItemMissing,
+    ExplicitProvokeTargetRequired,
 }
 
 public readonly record struct XaiverOpenerActionFacts(

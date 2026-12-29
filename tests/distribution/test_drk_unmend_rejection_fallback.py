@@ -20,7 +20,7 @@ class DrkUnmendRejectionFallback(unittest.TestCase):
         for term in ['MayUseUnmend','protectedSequence || !receipt.IsBlocked(priorRow,priorTarget,now)','IsConfirmedNativeVeto(previousRange)',
                      'Plugin.WaitingForActionConfirmation(manager,now)','manager->ActionQueued','manager->AnimationLock != 0',
                      'Plugin.TargetManager.Target?.GameObjectId ?? 0','XaiverPveTarget.CanDamage(observed)',
-                     'observed.StatusFlags & StatusFlags.InCombat','data.ActionCategory.RowId==2','data.Range==20',
+                     'target.StatusFlags & StatusFlags.InCombat','!Engaged(actor,observed,visibleAtEntry)','observed.CurrentHp >= observed.MaxHp','target.GameObjectId != visibleAtEntry','observed.TargetObjectId','data.ActionCategory.RowId==2','data.Range==20',
                      'Plugin.AllowsSkill(Row)','XaiverNativeHostileRange.Allows(Row,observed.GameObjectId)',
                      'manager->GetActionStatus(ActionType.Action,Row,observed.GameObjectId)']:
             self.assertIn(term,guard)

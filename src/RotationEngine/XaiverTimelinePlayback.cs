@@ -60,6 +60,7 @@ public sealed class XaiverTimelinePlayback
     private long now;
     private readonly XaiverUcobRaidPreview ucobRaid = new();
     private readonly XaiverUcobMitigationOccurrences drkOccurrences = new();
+    private readonly HashSet<(int Ordinal,uint Action)> drkP4Accepted = [];
     private readonly XaiverUcobChartCalibration drkChartCalibration = new();
     public IReadOnlyList<XaiverUcobChartCalibration.Evidence> UcobChartEvidence => drkChartCalibration.Snapshot;
     public IReadOnlyList<XaiverUcobChartCalibration.PhaseEvidence> UcobChartPhases => drkChartCalibration.Phases;
@@ -108,8 +109,30 @@ public sealed class XaiverTimelinePlayback
     private bool allowLiveSkills;
     private bool allowJobOptions;
     private readonly List<XaiverTimelineJobOption> activeJobOptions = [];
-    public IReadOnlyList<XaiverTimelineJobOption> JobOptionsFor(uint job) =>
-        allowJobOptions && InProgress && !playerDead && armed.Job == job ? activeJobOptions : [];
+    private readonly Dictionary<XaiverTimelineBurstLane,(long Ends,int Segment)> activeBurstHolds = [];
+    public XaiverTimelineBurstLane ActiveBurstHold(uint job)
+    {
+        if(!InProgress || playerDead || armed.Job!=job || !drkNativeCombat)return 0;
+        var lanes=XaiverTimelineBurstLane.None;
+        if(allowJobOptions)
+            foreach(var (lane,lease) in activeBurstHolds)
+                if(Elapsed<lease.Ends)lanes|=lane;
+        if(job==32 && DrkOpeningState==XaiverUcobDrkOpeningState.WaitingForTeam)
+            lanes|=Plan?.DrkOpeningNodes.Lanes??0;
+        return lanes;
+    }
+    public IReadOnlyList<XaiverTimelineJobOption> JobOptionsFor(uint job)
+    {
+        var previous=allowJobOptions && InProgress && !playerDead && armed.Job==job ? activeJobOptions : [];
+        var lanes=ActiveBurstHold(job);
+        if(lanes==XaiverTimelineBurstLane.None)return previous;
+        var hold=XaiverTimelineBurstControls.Overrides(job,lanes);
+        if(hold.Count==0)return previous;
+        if(previous.Count==0)return hold;
+        // Narrow temporary off values take priority over other timeline toggles;
+        // removing this lease simply restores the previous/saved values.
+        return previous.Concat(hold).ToArray();
+    }
     private const int LiveSkillCapacity = 8;
     private const int LiveSkillLifetimeMs = 3000;
     private readonly List<XaiverTimelineCue> pendingSkills = [];
@@ -305,6 +328,7 @@ public sealed class XaiverTimelinePlayback
         deathWindows.Clear();
         ucobRaid.Reset();
         drkOccurrences.Reset();
+        drkP4Accepted.Clear();
         drkChartCalibration.Reset();
         gigaflareReference.Reset();
         uwuPurgeReference.Reset();
@@ -346,6 +370,7 @@ public sealed class XaiverTimelinePlayback
         allowHudSettings = false;
         allowJobOptions = false;
         activeJobOptions.Clear();
+        activeBurstHolds.Clear();
         CancelLiveSkills(reason);
         Status = reason;
     }
@@ -413,6 +438,7 @@ public sealed class XaiverTimelinePlayback
         {
             ClearPendingSkills("角色倒下，清除未送出的技能。");
             activeJobOptions.Clear();
+            activeBurstHolds.Clear();
             recent.Clear();
             if (started < 0) return;
             Status = "角色倒下：暫停個人提示，保留本場時間。";
@@ -492,6 +518,8 @@ public sealed class XaiverTimelinePlayback
             // actions have already left this queue; independent raid tickets
             // and ordinary root nodes have no segment provenance.
             bool Retired(XaiverTimelineCue cue) => cue.SegmentIndex >= 0 && cue.SegmentIndex < phase;
+            foreach(var key in activeBurstHolds.Where(x=>x.Value.Segment>=0&&x.Value.Segment<phase).Select(x=>x.Key).ToArray())
+                activeBurstHolds.Remove(key);
             for (var i = pendingSkills.Count - 1; i >= 0; --i)
             {
                 var cue = pendingSkills[i];
@@ -615,7 +643,7 @@ public sealed class XaiverTimelinePlayback
         if (!drkNativeCombat || playerDead || cutscene) return;
         foreach (var row in Plan.UcobDrkStAssignments)
         {
-            var key = $"ucob-drk:{row.Phase}:{row.Cast}:{row.Ordinal}" + (row.TeamPlan&&row.Phase==5?$":{row.Action}":"");
+            var key = $"ucob-drk:{row.Phase}:{row.Cast}:{row.Ordinal}" + (XaiverUcobDrkMitigation.AllowsSeparateLayers(row)?$":{row.Action}":"");
             var label = XaiverUcobDrkMitigation.Describe(row);
             if (drkOccurrences.FreshDecision(row, armed.Actor, Elapsed) is { } reason &&
                 reason != XaiverRaidMitigationDecision.Ready && fired.Add(key))
@@ -632,12 +660,17 @@ public sealed class XaiverTimelinePlayback
                 allowLiveSkills ? "已確認原生王讀條與輪次；等待技能窗口。" : "只提示；未允許自動技能。", row.Action));
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(cue);
-            if (allowLiveSkills && !pendingSkills.Any(c => c.DrkMitigationTicket is { } p &&
+            bool layeredP4 = IsLayeredP4(row);
+            if (allowLiveSkills && layeredP4 && drkP4Accepted.Contains((row.Ordinal,row.Action)))
+                RecordLiveSkill(cue,XaiverTimelineJournalState.InvalidCondition,"同輪雙王已有原生送招接受紀錄，不重複送出。");
+            else if (allowLiveSkills && (layeredP4 || !pendingSkills.Any(c => c.DrkMitigationTicket is { } p &&
                 p.Assignment.Recipient == row.Recipient && Math.Abs(p.EndsAt - ticket.EndsAt) <= 1000 &&
-                (!(row.TeamPlan&&row.Phase==5) || p.Assignment.Action==row.Action)))
+                (!XaiverUcobDrkMitigation.AllowsSeparateLayers(row) || p.Assignment.Action==row.Action))))
                 ApplyCueActions(ref cue);
         }
     }
+
+    public bool IsLayeredP4(XaiverRaidMitigationAssignment a) => Plan is { } p && XaiverUcobDrkMitigation.HasP4LayeredRound(p.UcobDrkStAssignments,a);
 
     public XaiverRaidMitigationDecision CheckDrkEarlyM2Submission(XaiverTimelineCue cue, ulong boss, uint oid, ulong local,
         long tick, uint level, bool idleNative, bool covered, bool ready)
@@ -662,11 +695,13 @@ public sealed class XaiverTimelinePlayback
             cue.DrkMitigationTicket is not { } ticket || cue.ActionId != ticket.Assignment.Action ||
             !pendingSkills.Contains(cue))
             return XaiverRaidMitigationDecision.InvalidCast;
+        if(IsLayeredP4(ticket.Assignment)&&drkP4Accepted.Contains((ticket.Assignment.Ordinal,ticket.Assignment.Action)))
+            return XaiverRaidMitigationDecision.AlreadyCovered;
         var s = absoluteSample with { StartedAt = absoluteSample.StartedAt - started,
             EndsAt = absoluteSample.EndsAt - started };
         var decision = XaiverUcobDrkMitigation.Check(ticket, s, local, tick - started, armed.Job, armed.Territory, level,
             ucobRaid.MatchesMitigationCaster(s.BossOid, s.Boss, s.Cast), drkOccurrences.IsCurrent(ticket, tick - started),
-            alreadyCovered, available, mp, soloConfirmed, sharedConfirmed, coTankConfirmed);
+            alreadyCovered, available, mp, soloConfirmed, sharedConfirmed, coTankConfirmed, IsLayeredP4(ticket.Assignment));
         if (!reserveProbe && (XaiverUcobDrkMitigation.IsGoldenSolo(ticket.Assignment) ||
             ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.SharedTank))
         {
@@ -700,11 +735,12 @@ public sealed class XaiverTimelinePlayback
     public bool DrkTeamBurstActive => Plan?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true &&
         InProgress && allowLiveSkills && !playerDead && drkNativeCombat;
     public int ObservedUcobPhase => ucobRaid.Phase;
-    public XaiverUcobDrkOpeningState DrkOpeningState => drkOpening.Snapshot(DrkTeamBurstActive, ObservedUcobPhase);
+    private bool DrkOpeningAuthorized => DrkTeamBurstActive && Plan?.DrkOpeningNodes.Enabled==true;
+    public XaiverUcobDrkOpeningState DrkOpeningState => drkOpening.Snapshot(DrkOpeningAuthorized, ObservedUcobPhase);
     public bool ObserveDrkTeamOpening(bool nativeScope, long? elapsed, bool teamBurst) =>
-        drkOpening.Observe(DrkTeamBurstActive && nativeScope, ObservedUcobPhase, elapsed, teamBurst);
+        drkOpening.Observe(DrkOpeningAuthorized && nativeScope, ObservedUcobPhase, elapsed, teamBurst);
     public bool ReleaseDrkTeamOpening(bool nativeScope, long? elapsed) =>
-        drkOpening.ReleaseManually(DrkTeamBurstActive && nativeScope, ObservedUcobPhase, elapsed);
+        drkOpening.ReleaseManually(DrkOpeningAuthorized && nativeScope, ObservedUcobPhase, elapsed);
     public bool ReservesDrkMitigation(bool personal, long tick) => Plan?.IsUcobDrkStMitigation == true &&
         allowLiveSkills && drkNativeCombat && InProgress && !playerDead &&
         pendingSkills.Any(c => c.DrkMitigationTicket is { } t &&
@@ -1234,6 +1270,21 @@ public sealed class XaiverTimelinePlayback
 
     private void ApplyCueActions(ref XaiverTimelineCue cue)
     {
+        if(cue.BurstControl is { } burst)
+        {
+            if(allowJobOptions && cue.Job==armed.Job && XaiverTimelineBurstControls.Valid(cue.Job,burst.Lanes))
+            {
+                foreach(var lane in new[]{XaiverTimelineBurstLane.Sixty,XaiverTimelineBurstLane.OneTwenty})
+                {
+                    if(!burst.Lanes.HasFlag(lane))continue;
+                    if(burst.Hold)activeBurstHolds[lane]=(Elapsed+burst.MaxMs,cue.SegmentIndex);
+                    else activeBurstHolds.Remove(lane);
+                }
+                Journal.Record(new($"burst:{cue.Key}",cue.Label,cue.At,Elapsed,XaiverTimelineJournalState.Accepted,
+                    burst.Hold?"已暫時關閉所選爆發開關；沒有送出技能。":"已解除本場延後；沿用原有選項，沒有送出技能。"));
+            }
+            else cue=cue with {Label=$"未套用爆發控制：{cue.Label}"};
+        }
         if (cue.JobOptions is { } options)
         {
             if (allowJobOptions)
@@ -1249,6 +1300,12 @@ public sealed class XaiverTimelinePlayback
         }
         if (cue.LiveSkill && allowLiveSkills)
         {
+            if(cue.ActionId==XaiverTimelineProvokeTarget.Action && cue.ProvokeTargetNpcNameId==0)
+            {
+                RecordLiveSkill(cue,XaiverTimelineJournalState.InvalidCondition,
+                    XaiverTimelineProvokeTarget.Explain(XaiverProvokePermit.MissingExplicitTarget));
+                return;
+            }
             if (pendingSkills.Count == LiveSkillCapacity)
                 RecordLiveSkill(cue, XaiverTimelineJournalState.Cancelled, "佇列已滿，未加入。");
             else
@@ -1262,6 +1319,22 @@ public sealed class XaiverTimelinePlayback
         }
     }
 
+    // Current pending cue and exact authored duty / pull identity. The observation
+    // is distinct from the sync-cast source and grants no ability by itself.
+    public bool TryProvokeScope(XaiverTimelineCue cue, XaiverTimelineContext context, long tick,
+        out XaiverProvokeScope scope)
+    {
+        scope=default;
+        if(cue.ActionId!=XaiverTimelineProvokeTarget.Action || cue.ProvokeTargetNpcNameId==0 ||
+           !InProgress || !allowLiveSkills || playerDead || !drkNativeCombat || !context.IsValid ||
+           context!=armed || Plan?.Territory!=context.Territory || cue.Job!=context.Job ||
+           context.Job is not (19 or 21 or 32 or 37) || !pendingSkills.Contains(cue) ||
+           tick-now is <0 or >XaiverTimelineProvokeTarget.MaxSnapshotAgeMs ||
+           tick-started-cue.At is <0 or >LiveSkillLifetimeMs)return false;
+        scope=new(context.Actor,context.Job,context.Territory,started,cue.Key,cue.ProvokeTargetNpcNameId,started+cue.At,now);
+        return true;
+    }
+
     public XaiverTimelineCue? NextLiveSkill()
     {
         if (!allowLiveSkills || !InProgress || playerDead) return null;
@@ -1272,12 +1345,33 @@ public sealed class XaiverTimelinePlayback
             RecordLiveSkill(cue, XaiverTimelineJournalState.Expired, "技能佇列已過期，未補放。");
             pendingSkills.RemoveAt(i);
         }
-        return pendingSkills.Count > 0 ? pendingSkills[0] : null;
+        if(pendingSkills.Count==0)return null;
+        var head=pendingSkills[0];
+        if(head.DrkMitigationTicket is { } t && IsLayeredP4(t.Assignment) && t.Assignment.Action==XaiverUcobDrkMitigation.Tbn)
+        {
+            // In this exact same P4 round, try a legal large layer before TBN.
+            // Other phases and unrelated pending actions preserve their existing ordering.
+            int firstBig=pendingSkills.FindIndex(c=>c.DrkMitigationTicket is { } b && IsLayeredP4(b.Assignment)&&
+                b.Assignment.Ordinal==t.Assignment.Ordinal&&Math.Abs(b.StartedAt-t.StartedAt)<=2000&&XaiverUcobDrkMitigation.IsTeamP4Big(b.Assignment));
+            if(firstBig>=0)return pendingSkills[firstBig];
+        }
+        return head;
     }
 
     public void FinishLiveSkill(XaiverTimelineCue cue, bool accepted, string detail)
     {
         if (!pendingSkills.Remove(cue)) return;
+        if(accepted && cue.DrkMitigationTicket is { } t && IsLayeredP4(t.Assignment))
+        {
+            drkP4Accepted.Add((t.Assignment.Ordinal,t.Assignment.Action));
+            for(int i=pendingSkills.Count-1;i>=0;--i)
+            {
+                var duplicate=pendingSkills[i];
+                if(duplicate.DrkMitigationTicket is not { } b || !IsLayeredP4(b.Assignment)||b.Assignment.Ordinal!=t.Assignment.Ordinal||b.Assignment.Action!=t.Assignment.Action)continue;
+                pendingSkills.RemoveAt(i);
+                RecordLiveSkill(duplicate,XaiverTimelineJournalState.InvalidCondition,"同輪雙王已有原生送招接受紀錄，不重複送出。");
+            }
+        }
         if (accepted && cue.SheltronTicket.HasValue) lastSheltronAcceptedAt = now;
         if (accepted && cue.ScopedMornCastAt.HasValue) lastVeilAcceptedAt = now;
         RecordLiveSkill(cue, accepted ? XaiverTimelineJournalState.Accepted : XaiverTimelineJournalState.Rejected, detail);
@@ -1286,6 +1380,7 @@ public sealed class XaiverTimelinePlayback
     public void CancelLiveSkills(string reason)
     {
         allowLiveSkills = false;
+        activeBurstHolds.Clear();
         drkOpening.Reset();
         gigaflareCurrent = null;
         ClearPendingSkills(reason);

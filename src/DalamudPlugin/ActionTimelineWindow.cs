@@ -56,6 +56,8 @@ internal sealed class ActionTimelineWindow : Window
         this.playback = playback;
         editor.DraftMutated=()=>playback.CancelDrkContinuous("已開啟或修改時間軸草稿，黑騎連續戰鬥授權已撤銷。");
         this.rotation = rotation;
+        editor.CanReleaseOpening=()=>rotation.CanReleaseDrkTeamOpening;
+        editor.ReleaseOpening=rotation.TryReleaseDrkTeamOpening;
         this.configuration = configuration;
         editor.InitializeActLive(configuration);
         this.jobOpeners = jobOpeners;

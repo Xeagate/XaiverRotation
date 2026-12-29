@@ -18,7 +18,7 @@ internal sealed partial class XaiverTimelineEditorPanel
     private static readonly string[] SyncTypes = ["None", "InCombat", "CastStart", "ActionEffect", "Weather", "ChatLog",
         "Countdown", "ActorControl", "AddedCombatant", "NpcYell", "Lua", "Manual"];
     private static readonly string[] NodeTypes = ["action", "serial", "parallel", "condition", "delay"];
-    private static readonly string[] ActionTypes = ["showhint", "skillhint", "joboptions", "queueskill", "forceskill", "queueaction", "forceaction", "partyMitigationByJob"];
+    private static readonly string[] ActionTypes = ["showhint", "skillhint", "joboptions", "queueskill", "forceskill", "queueaction", "forceaction", "partyMitigationByJob", "bursthold", "burstrelease"];
     private static readonly string[] Templates = ["減傷提示", "爆發藥提示", "GCD 雙插提示", "短 GCD 單插提示"];
     private XaiverTimelineDraft draft = XaiverTimelineDraft.NewPtl();
     private int anchorIndex, entryIndex;
@@ -26,6 +26,8 @@ internal sealed partial class XaiverTimelineEditorPanel
     private readonly XaiverTimelineEditHistory editHistory = new();
     private string? savedSnapshot, openedDraftSnapshot;
     internal Action? DraftMutated;
+    internal Func<bool>? CanReleaseOpening;
+    internal Func<bool>? ReleaseOpening;
     internal Guid? RecentDraftId { get; private set; }
     internal XaiverTimelineFileOrigin? DraftFileOrigin { get; private set; }
 
@@ -457,9 +459,20 @@ internal sealed partial class XaiverTimelineEditorPanel
             {
                 var activePlan=Plugin.TimelinePlayback.Plan;
                 var same=activePlan?.UcobDrkStAssignments.SequenceEqual(validated.UcobDrkStAssignments)==true &&
-                    activePlan.UcobDrkChartAnchors.SequenceEqual(validated.UcobDrkChartAnchors);
-                ImGui.TextWrapped("V4 P1 延後爆發：等待兩種實際團輔，最晚 41.5 秒放行；普通 GCD、減傷不受此限制。戰技懸浮窗的 P1 按鈕讀取同一本場狀態，可手動放行，不改原設定。");
+                    activePlan.UcobDrkChartAnchors.SequenceEqual(validated.UcobDrkChartAnchors) &&
+                    activePlan.DrkOpeningNodes==validated.DrkOpeningNodes;
+                ImGui.TextWrapped("V4 P1 延後爆發：開戰暫時關閉已選的 60／120爆發，等待兩種實際團輔，最晚 41.5 秒解除覆寫。普通 GCD、減傷不受限制；原戰技懸浮窗的開關反映目前有效選項。");
                 ImGui.TextWrapped(same?XaiverUcobDrkOpeningControl.Label(Plugin.TimelinePlayback.DrkOpeningState):"此草稿尚未套用，沒有本場延後狀態。");
+                if(!validated.DrkOpeningNodes.Explicit)
+                    ImGui.TextDisabled("舊版 V4 保留原延後規則；新版已有兩個可編輯的爆發控制行為組。");
+                else if(!validated.DrkOpeningNodes.Enabled)
+                    ImGui.TextDisabled("本草稿爆發控制已關閉，不延後爆發；原生減傷照常。");
+                if(same&&Plugin.TimelinePlayback.DrkOpeningState==XaiverUcobDrkOpeningState.WaitingForTeam)
+                {
+                    ImGui.BeginDisabled(CanReleaseOpening?.Invoke()!=true);
+                    if(ImGui.Button("手動放行本場爆發（還原原設定）"))ReleaseOpening?.Invoke();
+                    ImGui.EndDisabled();
+                }
             }
             if (ImGui.CollapsingHeader("本場王讀條校準（唯讀）")) DrawUcobChartCalibration(anchors);
             if (ImGui.CollapsingHeader("原生王技能／減傷安排（實戰設定）",ImGuiTreeNodeFlags.DefaultOpen))
@@ -1323,11 +1336,28 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             if (nextType == "partymitigationbyjob")
             { XaiverTimelineDraft.ConfigurePartyMitigation(action,territory: ScopedMitigationTerritory()); Changed(); }
-            else if (previousType == "partymitigationbyjob")
+            else if(nextType is XaiverTimelineBurstControls.HoldType or XaiverTimelineBurstControls.ReleaseType)
+            {
+                action.Clear();action["Type"]=nextType;action["JobId"]=skillJob;
+                action["Lanes"]=(int)XaiverTimelineBurstControls.Supported(skillJob);
+                bool v4=validated?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true ||
+                    Text(draft.Root,"xaiverUcobDrkStMitigation")=="2";
+                if(v4)draft.Root["xaiverUcobDrkBurstControls"]=1;
+                action["Trigger"]=v4?(nextType==XaiverTimelineBurstControls.HoldType?"PullStart":"TeamOrFallback"):"Timeline";
+                if(v4&&nextType==XaiverTimelineBurstControls.ReleaseType)action["MaxSeconds"]=41.5;
+                else if(!v4&&nextType==XaiverTimelineBurstControls.HoldType)action["MaxSeconds"]=45;
+                Changed();
+            }
+            else if (previousType == "partymitigationbyjob" ||
+                previousType is XaiverTimelineBurstControls.HoldType or XaiverTimelineBurstControls.ReleaseType)
             { action.Clear(); action["Type"]=nextType; Changed(); }
         }
         switch (nextType)
         {
+            case XaiverTimelineBurstControls.HoldType:
+            case XaiverTimelineBurstControls.ReleaseType:
+                DrawTimelineBurstControl(action,skillJob,nextType==XaiverTimelineBurstControls.HoldType);
+                break;
             case "showhint": case "hint":
                 var (hint, key) = ResolveHintText(action);
                 EditText(hint, key, "提示文字", 500);
@@ -1358,6 +1388,23 @@ internal sealed partial class XaiverTimelineEditorPanel
                 ImGui.TextWrapped("預備時需允許本場送招並啟動循環。佇列等合法時機；強制只提高優先順序，不略過限制。");
                 ImGui.TextWrapped("戰報時間僅供參考。使用「開始讀條」錨點時，本場觀察到相符讀條後才按偏移計時；入列超過 3 秒不補放。");
                 DrawTimelineSkillAction(action, skillJob, "要送出的技能");
+                if(uint.TryParse(Text(action,"ActionId"),out var provokeRow) &&
+                    provokeRow==XaiverTimelineProvokeTarget.Action)
+                {
+                    Id(action,"TargetNpcNameId","挑釁目標 NPC 名稱 ID（必填）",false,false);
+                    if(uint.TryParse(Text(action,"TargetNpcNameId"),out var requestedNpc) && requestedNpc!=0 &&
+                        Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.BNpcName>().TryGetRow(requestedNpc,out var namedNpc))
+                        ImGui.TextUnformatted($"指定挑釁目標：{namedNpc.Singular}｜NPC 名稱 ID {requestedNpc}");
+                    else ImGui.TextDisabled("挑釁目標尚未指定或名稱 ID 無法核對；不送技。");
+                    ImGui.TextWrapped("挑釁目標獨立於王讀條同步來源。須是本場唯一、可攻擊且已交戰的指定 NPC，當前選取不符就跳過；不自動切目標。舊版未填目標不送招。");
+                    if(Plugin.TargetManager.Target is global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc npc &&
+                        npc.NameId!=0)
+                    {
+                        ImGui.TextDisabled($"目前選取：{npc.Name}｜NPC 名稱 ID {npc.NameId}");
+                        if(ImGui.Button("將目前選取 NPC 設為挑釁目標"))
+                        {action["TargetNpcNameId"]=npc.NameId;Changed();}
+                    }
+                }
                 var actionJob = ReadTimelineActionJob(action, skillJob);
                 if (actionJob == XaiverMachinistTimelineGaugePreview.Job &&
                     uint.TryParse(Text(action, "JobId"), out var explicitJob) && explicitJob == actionJob &&
@@ -1428,6 +1475,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                 if (ImGui.Selectable("新增空白動作")) pendingBehavior = "blank";
                 if (ImGui.Selectable("團傷減傷（依職業）")) pendingBehavior = "partyMitigationByJob";
                 if (ImGui.Selectable("批量設定戰技懸浮窗")) pendingBehavior = "joboptions";
+                if (ImGui.Selectable("延後爆發（關閉開關）")) pendingBehavior = XaiverTimelineBurstControls.HoldType;
+                if (ImGui.Selectable("開啟爆發（解除暫時覆寫）")) pendingBehavior = XaiverTimelineBurstControls.ReleaseType;
                 if (ImGui.Selectable("加入技能佇列")) pendingBehavior = "queueaction";
                 if (ImGui.Selectable("加入技能組（只提示）")) pendingBehavior = "enqueueskillgroup";
                 if (ImGui.Selectable("強制使用技能")) pendingBehavior = "forceaction";
@@ -1460,6 +1509,25 @@ internal sealed partial class XaiverTimelineEditorPanel
             Add(XaiverTimelineOverview.NewBehavior(pendingBehavior, job));
             return;
         }
+        if(pendingBehavior is XaiverTimelineBurstControls.HoldType or XaiverTimelineBurstControls.ReleaseType)
+        {
+            var lanes=XaiverTimelineBurstControls.Supported(job);
+            if(lanes==0){ImGui.TextDisabled("此職業沒有支援的爆發開關。");pendingBehavior="";return;}
+            var v4=Text(draft.Root,"xaiverUcobDrkStMitigation")=="2";
+            if(v4&&actions.Count!=0)
+            {ImGui.TextDisabled("V4 爆發控制須放在獨立行為組；請新增空的行為組。");pendingBehavior="";return;}
+            var kind=pendingBehavior;
+            var burstNode=new JsonObject{["Type"]=kind,["JobId"]=job,["Lanes"]=(int)lanes,
+                ["Trigger"]=v4?(kind==XaiverTimelineBurstControls.HoldType?"PullStart":"TeamOrFallback"):"Timeline"};
+            if(v4)
+            {
+                draft.Root["xaiverUcobDrkBurstControls"]=1;
+                if(kind==XaiverTimelineBurstControls.ReleaseType)burstNode["MaxSeconds"]=41.5;
+            }
+            else if(kind==XaiverTimelineBurstControls.HoldType)burstNode["MaxSeconds"]=45;
+            Add(burstNode);
+            return;
+        }
         if (ImGui.SmallButton("取消新增")) { pendingBehavior = ""; return; }
         ImGui.TextWrapped(KindLabel(pendingBehavior));
         if (PickTimelineSkill(job, 0, "安排技能", "選擇技能並加入行為組") is { } planned)
@@ -1472,6 +1540,38 @@ internal sealed partial class XaiverTimelineEditorPanel
             expandBehavior = row;
             Changed();
         }
+    }
+
+    private void DrawTimelineBurstControl(JsonObject action,uint defaultJob,bool hold)
+    {
+        uint.TryParse(Text(action,"JobId"),out var job);
+        if(job==0)job=defaultJob;
+        var supported=XaiverTimelineBurstControls.Supported(job);
+        if(supported==0){ImGui.TextDisabled("此職業沒有支援的爆發開關。");return;}
+        int.TryParse(Text(action,"Lanes"),out var mask);
+        var lanes=(XaiverTimelineBurstLane)mask;
+        ImGui.TextUnformatted($"套用職業：{UiZhTw.Label(XaiverRoleLab.Find(job).Code)}");
+        // Display and edit the actual existing registry controls. Release removes the
+        // temporary override; it does not force either switch or skill ON.
+        foreach(var lane in new[]{XaiverTimelineBurstLane.Sixty,XaiverTimelineBurstLane.OneTwenty})
+        {
+            if(!supported.HasFlag(lane))continue;
+            bool selected=lanes.HasFlag(lane);
+            if(ImGui.Checkbox($"{(hold?"暫時關閉":"放行／還原")} {XaiverTimelineBurstControls.Label(lane)}",ref selected))
+            {
+                lanes=selected?lanes|lane:lanes&~lane;
+                action["Lanes"]=(int)lanes;action["JobId"]=job;Changed();
+            }
+        }
+        var trigger=Text(action,"Trigger");
+        if(trigger is "PullStart" or "TeamOrFallback")
+        {
+            ImGui.TextWrapped(hold?"觸發：本場開戰／原生證實 P1 王。":"觸發：本場實際兩種團輔，最遲 41.5 秒。圖表偏移僅作參考，不按固定秒數強制送招。");
+            ImGui.TextDisabled("V4 延後與放行兩節點都需啟用，且控制的開關一致；普通 GCD、減傷不受限制。");
+        }
+        else if(hold)Number(action,"MaxSeconds","最長暫停秒數（1–120）",45);
+        ImGui.TextWrapped(hold?"時間軸暫時控制原有戰技懸浮窗；普通循環與減傷仍能運作。":"解除同名暫時關閉；保存的原設定若本來是關，不會被強制開啟。");
+        EnabledCheckbox(action,"啟用爆發控制");
     }
 
     private void DrawTimelineJobOptions(JsonObject action, uint defaultJob)
@@ -1784,6 +1884,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         "npcyell" => "NPC 喊話（相容）", "lua" => "Lua 事件（相容）", "manual" => "手動同步（相容）",
         "action" => "動作", "serial" => "依序", "parallel" => "並行",
         "condition" => "等待條件", "delay" => "延遲", "showhint" => "顯示提示",
+        "bursthold" => "延後爆發（關閉開關）", "burstrelease" => "開啟爆發（解除暫時覆寫）",
         "skillhint" => "職業技能提示", "hudvisible" => "既有視窗開關（相容）", "joboptions" => "戰技選項（單一／批次）",
         "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
         "queueaction" => "加入佇列", "forceaction" => "強制使用", "partymitigationbyjob" => "團傷減傷（依職業）",

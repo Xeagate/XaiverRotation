@@ -11,7 +11,7 @@ class TimelineSkillModeWiringTests(unittest.TestCase):
         selector = re.search(r"ActionTypes\s*=\s*\[([^\]]+)\]", EDITOR)
         self.assertIsNotNone(selector)
         values = set(re.findall(r'"([^"]+)"', selector.group(1)))
-        self.assertEqual({"showhint", "skillhint", "joboptions", "queueskill", "forceskill", "queueaction", "forceaction", "partyMitigationByJob"}, values)
+        self.assertEqual({"showhint", "skillhint", "joboptions", "queueskill", "forceskill", "queueaction", "forceaction", "partyMitigationByJob", "bursthold", "burstrelease"}, values)
         self.assertIn('Choice(action, "Type", "節點動作", ActionTypes)', EDITOR)
         self.assertIn('"forceskill" => "優先技能提示", "queueskill" => "依序技能提示"', EDITOR)
         self.assertIn('case "hudvisible":', EDITOR)
@@ -30,7 +30,8 @@ class TimelineSkillModeWiringTests(unittest.TestCase):
         self.assertIn('if (type is "queueaction" or "forceaction")', PLAN)
         self.assertIn("useLiveSkills && rotation.IsEnabled && !Plugin.IsTraining", window)
         self.assertIn("if (!suppress && !TimelineExecutor.Active)", host)
-        self.assertIn("if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket))", executor)
+        self.assertIn("if (!Submit(player, enemy, step, fighting: true, countdown: null, allyTicket: allyTicket,", executor)
+        self.assertIn("finalProvokeGuard: provoke ?", executor)
 
     def test_observed_ally_tbn_is_not_a_global_retarget(self):
         executor = (ROOT / "src/DalamudPlugin/XaiverTimelineExecutor.cs").read_text(encoding="utf-8")

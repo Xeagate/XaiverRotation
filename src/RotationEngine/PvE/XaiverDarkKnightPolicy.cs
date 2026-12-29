@@ -6,6 +6,33 @@ public static class XaiverDarkKnightPolicy
     public static bool HasFreeDelirium(bool lowStatus, bool enhancedStatus, bool nativeSpenderMorph) =>
         lowStatus || enhancedStatus || nativeSpenderMorph;
 
+    public static string? EnhancedFreeSpenderName(uint parent,uint adjusted) => (parent,adjusted) switch
+    {
+        (7392,36928) => "Scarlet Delirium", (7392,36929) => "Comeuppance",
+        (7392,36930) => "Torcleaver", (7391,36931) => "Impalement", _ => null
+    };
+
+    public static bool IsEnhancedFreeSpender(uint row) =>
+        EnhancedFreeSpenderName(7392,row) is not null || EnhancedFreeSpenderName(7391,row) is not null;
+
+    // At level 96+ a status alone cannot make the untransformed 50-Blood
+    // spender free. Never introduce a paid candidate while a free morph
+    // should own that slot. Native morph may prove the proc before status sync.
+    public static bool AllowsObservedSpender(int level,uint row,bool activeFreeStatus,bool nativeMorphObserved) =>
+        level<96 || !(activeFreeStatus || nativeMorphObserved) || IsEnhancedFreeSpender(row);
+
+    // Consume legal observed free stacks first. Only an imminently expiring
+    // Scorn may precede them, if all remaining free stacks still fit.
+    public static bool MayPrioritizeScorn(bool readyFree,float freeSeconds,int stacks,float scornSeconds,float gcdSeconds)
+    {
+        if (!readyFree) return true;
+        if (!float.IsFinite(freeSeconds) || !float.IsFinite(scornSeconds) ||
+            !float.IsFinite(gcdSeconds) || freeSeconds<=0 || scornSeconds<=0 ||
+            gcdSeconds is <1 or >3.5f) return false;
+        var remainingStacks=stacks is >=1 and <=3 ? stacks : 3;
+        return scornSeconds<=gcdSeconds+.10f && freeSeconds>remainingStacks*gcdSeconds+.10f;
+    }
+
     public static bool MaySpendBlood(int blood, bool free, bool inBurst, float shadowCooldown, int nextBloodGain) =>
         free || blood >= 50 && (inBurst || shadowCooldown is not (>= 0 and <= 12) ||
             blood + Math.Clamp(nextBloodGain, 0, 30) > 100);

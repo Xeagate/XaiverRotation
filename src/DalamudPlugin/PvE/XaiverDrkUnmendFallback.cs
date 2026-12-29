@@ -15,6 +15,48 @@ namespace Xaiver.Dalamud;
 internal static class XaiverDrkUnmendFallback
 {
     internal const uint Row = 3624;
+    // A currently selected, already-damaged hostile can briefly lack the NPC's
+    // combat flag while the local player is still in combat. Do not turn that
+    // missing bit into a total ranged GCD blackout when actual hostile targeting
+    // proves the encounter. This alternate proof never scans, retargets, initiates
+    // combat, or allows an untouched enemy; it applies only to this DRK row.
+    internal static bool Engaged(IPlayerCharacter actor,IBattleNpc target,ulong visibleAtEntry)
+    {
+        if ((target.StatusFlags & StatusFlags.InCombat) != 0) return true;
+        if (Plugin.IsTraining || Plugin.IsTeachingProbe || !Plugin.ClientState.IsLoggedIn ||
+            Plugin.ClientState.IsPvP || Plugin.Transitioning || Plugin.ViewingCutscene ||
+            !Plugin.Condition[ConditionFlag.InCombat] || Plugin.Condition[ConditionFlag.Unconscious] ||
+            actor.ClassJob.RowId != 32 || actor.CurrentHp == 0 || actor.Address == 0 ||
+            Plugin.ObjectTable.LocalPlayer is not { } local || local.GameObjectId != actor.GameObjectId ||
+            local.Address != actor.Address || local.ClassJob.RowId != 32 || local.CurrentHp == 0 ||
+            target.GameObjectId is 0 or 0xE0000000 || target.GameObjectId != visibleAtEntry ||
+            Plugin.TargetManager.Target?.GameObjectId != visibleAtEntry ||
+            target.Address == 0 || Plugin.ObjectTable.SearchById(target.GameObjectId) is not IBattleNpc observed ||
+            observed.Address != target.Address || !XaiverPveTarget.CanDamage(observed) ||
+            observed.CurrentHp == 0 || observed.MaxHp == 0 || observed.CurrentHp >= observed.MaxHp)
+            return false;
+        // A full, unrelated, absent-target or soft-selected enemy still requires the original native combat flag.
+        var victim = observed.TargetObjectId;
+        if (victim == actor.GameObjectId) return true;
+        for (int i = 0; i < Math.Min(Plugin.PartyList.Length, 8); i++)
+            if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter { CurrentHp: > 0 } ally &&
+                ally.GameObjectId == victim && victim is not (0 or 0xE0000000) &&
+                (ally.StatusFlags & StatusFlags.Hostile) == 0) return true;
+        return false;
+    }
+
+    // Same evidence for the ordinary GCD candidate (including early queue) and
+    // the native-ready fallback. Native row/range/queue checks stay unchanged.
+    internal static bool MayPlan(IPlayerCharacter actor,IBattleNpc target,ulong visibleAtEntry,bool gcd,
+        float distance,bool meleeReady,bool areaReady) =>
+        XaiverDarkKnightPolicy.MayUseUnmend(actor.Level,gcd,Engaged(actor,target,visibleAtEntry),
+            distance,meleeReady,areaReady);
+
+    internal static bool SubmissionEngaged(ulong id) =>
+        Plugin.ObjectTable.LocalPlayer is { } actor &&
+        Plugin.ObjectTable.SearchById(id) is IBattleNpc target && XaiverPveTarget.CanDamage(target) &&
+        Engaged(actor,target,id);
+
     internal static unsafe bool Ready(ActionManager* manager,IPlayerCharacter actor,IBattleNpc target,
         ulong visibleAtEntry,uint gcdReference,uint priorRow,ulong priorTarget,bool protectedSequence,XaiverActionRejectionBackoff receipt,long now)
     {
@@ -27,7 +69,7 @@ internal static class XaiverDrkUnmendFallback
             (Plugin.TargetManager.Target?.GameObjectId ?? 0) != visibleAtEntry ||
             target.GameObjectId is 0 or 0xE0000000 || target.Address == 0 ||
             Plugin.ObjectTable.SearchById(target.GameObjectId) is not IBattleNpc observed || observed.Address != target.Address ||
-            !XaiverPveTarget.CanDamage(observed) || (observed.StatusFlags & StatusFlags.InCombat) == 0 ||
+            !XaiverPveTarget.CanDamage(observed) || !Engaged(actor,observed,visibleAtEntry) ||
             actor.IsCasting || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager,now) ||
             !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0 ||
             gcdReference == 0 || manager->IsRecastTimerActive(ActionType.Action,gcdReference) ||

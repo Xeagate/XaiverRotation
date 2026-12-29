@@ -30,7 +30,10 @@ internal sealed class XaiverDrkContinuousPull(XaiverDrkContinuousScope scope,Xai
         // The V4 full profile must contain every team division before its
         // continuous same-duty authorization may be offered.
         if(rows.Any(r=>!r.TeamPlan)||plan.UcobDrkReferenceCueCount!=65||
-            plan.UcobDrkChartAnchors.Count!=25||rows.Count!=25)return false;
+            plan.UcobDrkChartAnchors.Count!=25||rows.Count is not (25 or 29))return false;
+        if(rows.Count==29 && !new[]{1,2}.All(n=>new uint[]{9897,9910}.All(c=>
+            rows.Any(r=>XaiverUcobDrkMitigation.IsTeamP4Pair(r)&&r.Ordinal==n&&r.Cast==c&&r.Action==XaiverUcobDrkMitigation.Tbn)&&
+            rows.Any(r=>XaiverUcobDrkMitigation.IsTeamP4Big(r)&&r.Ordinal==n&&r.Cast==c))))return false;
         bool Has(int n,uint cast,uint action,XaiverRaidMitigationRecipient recipient)=>
             rows.Any(r=>r.Phase==5&&r.Ordinal==n&&r.Cast==cast&&r.Action==action&&r.Recipient==recipient);
         if(!Enumerable.Range(1,5).All(n=>Has(n,9964,n%2==1?XaiverUcobDrkMitigation.Reprisal:XaiverUcobDrkMitigation.DarkMissionary,

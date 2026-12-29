@@ -73,7 +73,7 @@ public static class XaiverObservedEventDraft
     public static string WindowLabel(XaiverRaidMitigationRecipient recipient) =>
         recipient == XaiverRaidMitigationRecipient.Party ? "施放窗：讀條剩 5～0.6 秒" : "施放窗：讀條剩 3.2～0.6 秒";
 
-    public static string WindowLabel(XaiverRaidMitigationAssignment a) => a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Action==XaiverUcobDrkMitigation.Reprisal ? "王5y內、讀條剩2.8～0.6秒" : XaiverUcobDrkMitigation.IsEarlyM2(a) ? "死亡輪迴2 起算 +8.8～11.5秒" : a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Ordinal==4 ? "讀條剩1.6～0.6秒" : a.TeamPlan && XaiverUcobDrkMitigation.IsGoldenShared(a) ? "讀條剩4.0～0.6秒" : WindowLabel(a.Recipient);
+    public static string WindowLabel(XaiverRaidMitigationAssignment a, bool layeredP4 = false) => a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Action==XaiverUcobDrkMitigation.Reprisal ? "王5y內、讀條剩2.8～0.6秒" : XaiverUcobDrkMitigation.IsEarlyM2(a) ? "死亡輪迴2 起算 +8.8～11.5秒" : a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Ordinal==4 ? "讀條剩1.6～0.6秒" : a.TeamPlan && XaiverUcobDrkMitigation.IsGoldenShared(a) || layeredP4 && XaiverUcobDrkMitigation.IsTeamP4Big(a) ? "讀條剩4.0～0.6秒" : WindowLabel(a.Recipient);
 
     public static uint[] Actions(Mechanic mechanic, int ordinal) =>
         new uint[] { XaiverUcobDrkMitigation.Tbn, XaiverUcobDrkMitigation.Rampart, XaiverUcobDrkMitigation.DarkMind, XaiverUcobDrkMitigation.ShadowWall,
@@ -163,7 +163,7 @@ public static class XaiverObservedEventDraft
         if (index < 0 && rows.Count >= Limit) throw new FormatException("原生時間軸最多 40 列。");
         if (!remove && rows.Where((_, i) => i != index).Any(r =>
             r.Assignment.Phase == row.Assignment.Phase && r.Assignment.Cast == row.Assignment.Cast &&
-            r.Assignment.Ordinal == row.Assignment.Ordinal && (!row.Assignment.TeamPlan||row.Assignment.Phase!=5||r.Assignment.Action==row.Assignment.Action)))
+            r.Assignment.Ordinal == row.Assignment.Ordinal && (!XaiverUcobDrkMitigation.AllowsSeparateLayers(row.Assignment)||r.Assignment.Action==row.Assignment.Action)))
             throw new FormatException("此階段同一王技能的這次輪次已有安排。");
         if (!remove && row.Assignment.Action == XaiverUcobDrkMitigation.LivingDead &&
             rows.Where((_,i)=>i!=index).Any(r=>r.Assignment.Action==XaiverUcobDrkMitigation.LivingDead))
@@ -188,7 +188,7 @@ public static class XaiverObservedEventDraft
                     if (!(action == XaiverUcobDrkMitigation.LivingDead &&
                         rows.Any(r => r.Assignment.Action == XaiverUcobDrkMitigation.LivingDead)) &&
                         !rows.Any(r => r.Assignment.Phase == m.Phase && r.Assignment.Cast == m.Cast &&
-                            r.Assignment.Ordinal == i && (!teamPlan || m.Phase!=5 || r.Assignment.Action==action)))
+                            r.Assignment.Ordinal == i && (!XaiverUcobDrkMitigation.AllowsSeparateLayers(new(m.Phase,m.Cast,i,action,m.Recipient,teamPlan)) || r.Assignment.Action==action)))
                         return new Row(new(m.Phase, m.Cast, i, action, m.Recipient, teamPlan), null);
         return null;
     }

@@ -66,6 +66,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                 ? id > 0 ? $"技能 #{id}" : "請選擇技能" : name) is { } skill)
         {
             var selected = XaiverTimelineDraft.NewSkillHint(job, skill.Id, skill.Label);
+            if(id!=skill.Id && (id==XaiverTimelineProvokeTarget.Action || skill.Id==XaiverTimelineProvokeTarget.Action))
+                action.Remove("TargetNpcNameId");
             action["ActionId"] = selected["ActionId"]!.DeepClone();
             action["Name"] = selected["Name"]!.DeepClone();
             action["JobId"] = selected["JobId"]!.DeepClone();
@@ -77,6 +79,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             {
                 action.Remove("Name");
                 action.Remove("JobId");
+                if(id==XaiverTimelineProvokeTarget.Action ||
+                    uint.TryParse(Text(action,"ActionId"),out var newId) && newId==XaiverTimelineProvokeTarget.Action)
+                    action.Remove("TargetNpcNameId");
             });
             ImGui.TreePop();
         }

@@ -93,8 +93,8 @@ internal static class XaiverTimelineJobControls
     {
         var applied = Plugin.TimelinePlayback.JobOptionsFor(job);
         if (applied.Count == 0 || !ForJob(job).Any(d => d.Key == key)) return baseline;
-        foreach (var change in applied)
-            if (change.Key == key) return change.Enabled;
+        for(int i=applied.Count-1;i>=0;i--)
+            if(applied[i].Key==key)return applied[i].Enabled;
         return baseline;
     }
 

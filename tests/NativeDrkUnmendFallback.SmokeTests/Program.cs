@@ -30,7 +30,31 @@ unsafe
  actor.IsCasting=true;Check(!Ready(),"casting");actor.IsCasting=false;actor.Level=14;Check(!Ready(),"sync level");actor.Level=15;Check(Ready(),"learned Lv15");actor.Level=70;
  Plugin.SkillAllowed=false;Check(!Ready(),"disabled skill/timeline switch");Plugin.SkillAllowed=true;ActionManager.Adjusted=123;Check(!Ready(),"unverified morph");ActionManager.Adjusted=3624;
  Plugin.DataManager.Row=valid with{ActionCategory=new(3)};Check(!Ready(),"wrong actual spell row");Plugin.DataManager.Row=valid with{CanTargetParty=true};Check(!Ready(),"friendly row");Plugin.DataManager.Row=valid;
- enemy.StatusFlags=StatusFlags.None;Check(!Ready(),"non-engaged target never pulls");enemy.StatusFlags=StatusFlags.InCombat;enemy.Damageable=false;Check(!Ready(),"immune target");enemy.Damageable=true;Plugin.ObjectTable.Observed=null;Check(!Ready(),"disappeared target");Plugin.ObjectTable.Observed=enemy;
+ enemy.StatusFlags=StatusFlags.None;Check(!Ready(),"non-engaged target never pulls");
+ // The existing explicit manual selector permits a still-live current hostile while the
+ // NPC combat flag is transiently unavailable. A damaged selected enemy actually aiming
+ // at the local player is positive engagement evidence, unlike a fresh untouched NPC.
+ enemy.CurrentHp=1;enemy.TargetObjectId=actor.GameObjectId;
+ Check(Ready()&&XaiverDrkUnmendFallback.SubmissionEngaged(2),"damaged, alive, manually selected NPC targeting the local player must not stall solely on a missing NPC combat flag");
+ foreach(var distance in new[]{3.001f,4f,8f,20f})
+ {
+  enemy.Position=new(distance+1,0,0);
+  Check(Ready()&&XaiverDrkUnmendFallback.MayPlan(actor,enemy,visible,true,distance,false,false),"same alternate evidence at every legal ranged boundary");
+ }
+ Check(!XaiverDrkUnmendFallback.MayPlan(actor,enemy,visible,false,8,false,false),"no GCD permission before native ready/valid early lane");
+ Check(!XaiverDrkUnmendFallback.MayPlan(actor,enemy,visible,true,8,true,false)&&!XaiverDrkUnmendFallback.MayPlan(actor,enemy,visible,true,8,false,true),"never displace existing legal melee or area candidate");
+ ActionManager.GcdActive=true;Check(!Ready(),"fallback never queues an active GCD");
+ ActionManager.Cycle=2.5f;ActionManager.Elapsed=2.2f;Check(XaiverDrkUnmendFallback.MayPlan(actor,enemy,visible,true,8,false,false)&&XaiverDrkNativeGcdQueue.Ready(ptr,actor,3617,3624,2,now,.35f),"same ordinary plan and exact native early queue");
+ manager.AnimationLock=.1f;Check(!Ready()&&!XaiverDrkNativeGcdQueue.Ready(ptr,actor,3617,3624,2,now,.35f),"lock preserved on both lanes");manager.AnimationLock=0;ActionManager.GcdActive=false;
+ Plugin.TargetManager.Target=null;Check(!Ready()&&!XaiverDrkUnmendFallback.MayPlan(actor,enemy,0,true,8,false,false)&&!XaiverDrkUnmendFallback.SubmissionEngaged(2),"alternate evidence does not authorize soft target or changed selection");Plugin.TargetManager.Target=enemy;
+ var attackAlly=new Player{GameObjectId=4};Plugin.PartyList=[new PartyMember{GameObject=attackAlly}];enemy.TargetObjectId=4;Check(Ready(),"damaged visible hostile attacks a living party member");
+ attackAlly.CurrentHp=0;Check(!Ready(),"unavailable party member cannot prove alternate engagement");Plugin.PartyList=[];enemy.TargetObjectId=actor.GameObjectId;
+ enemy.CurrentHp=0;Check(!Ready(),"dead target never receives action");enemy.CurrentHp=1;
+ enemy.Damageable=false;Check(!Ready(),"immune or forbidden target never receives action");enemy.Damageable=true;
+ enemy.Position=new(5,0,0);
+ enemy.CurrentHp=100;Check(!Ready(),"untouched NPC must never be pulled by the alternate evidence");
+ enemy.CurrentHp=1;enemy.TargetObjectId=999;Check(!Ready()&&!XaiverDrkUnmendFallback.SubmissionEngaged(2),"unrelated target must never acquire permission");
+ enemy.CurrentHp=100;enemy.TargetObjectId=0;enemy.StatusFlags=StatusFlags.InCombat;enemy.Damageable=false;Check(!Ready(),"immune target");enemy.Damageable=true;Plugin.ObjectTable.Observed=null;Check(!Ready(),"disappeared target");Plugin.ObjectTable.Observed=enemy;
  Plugin.TargetManager.Target=null;Check(!Ready(),"manual selection changed between frame and fallback");visible=0;Check(Ready(),"same controller soft target with no visible target");Plugin.TargetManager.Target=enemy;visible=2;
  Plugin.Condition[ConditionFlag.InCombat]=false;Check(!Ready(),"no pull outside combat");Plugin.Condition[ConditionFlag.InCombat]=true;Plugin.Condition[ConditionFlag.Unconscious]=true;Check(!Ready(),"death");Plugin.Condition[ConditionFlag.Unconscious]=false;
  Plugin.IsTraining=true;Check(!Ready(),"training no secondary");Plugin.IsTraining=false;Plugin.IsTeachingProbe=true;Check(!Ready(),"preview no second submission");Plugin.IsTeachingProbe=false;Plugin.Transitioning=true;Check(!Ready(),"transition");Plugin.Transitioning=false;Plugin.ViewingCutscene=true;Check(!Ready(),"cutscene");Plugin.ViewingCutscene=false;Plugin.ClientState.IsPvP=true;Check(!Ready(),"PvP excluded");Plugin.ClientState.IsPvP=false;
@@ -149,6 +173,54 @@ unsafe
  {Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,119),"healer common window");Check(XaiverOrdinaryGcdQueue.Ready(ptr,120,3)&&!XaiverOrdinaryGcdQueue.Ready(ptr,120,999),"living party member only");}
  Plugin.PartyList=[];
  Check(!XaiverOrdinaryGcdQueue.OrdinaryKey("Eukrasian Dosis")&&!XaiverOrdinaryGcdQueue.OrdinaryKey("Ten Chi Jin")&&!XaiverOrdinaryGcdQueue.OrdinaryKey("Standard Step"),"special sequence remains native-ready");
+ // Source-linked actual high-level DRK ordinary lane: transformed actions
+ // have ClassJob 0 while normal combo rows are ClassJob 32.
+ actor.ClassJob=new(32);actor.Level=96;Plugin.TargetManager.Target=enemy;Plugin.ObjectTable.Observed=enemy;
+ Plugin.DataManager.Row=valid with{RowId=3617,Name="Hard Slash",ClassJob=new(32),ActionCategory=new(3),ClassJobLevel=1,Range=3};
+ Plugin.DataManager.ExtraRows[36928]=valid with{RowId=36928,Name="Scarlet Delirium",ClassJob=new(0),ActionCategory=new(3),ClassJobLevel=96,Range=-1,IsPlayerAction=false};
+ ActionManager.GcdActive=true;ActionManager.Cycle=2.5f;ActionManager.Elapsed=2.20f;ActionManager.NativeStatus=0;
+ ActionManager.AdjustedRows[7392]=36928;allReceipt.Reset();
+ var known=new Dictionary<string,uint>{{"Bloodspiller",7392},{"Quietus",7391},{"Scarlet Delirium",36928},{"Comeuppance",36929},{"Torcleaver",36930},{"Impalement",36931}};
+ bool Wait(bool area=false,bool near=true)=>XaiverDrkDeliriumQueuePriority.ShouldWait(ptr,actor,enemy,near,area,3617,key=>known.GetValueOrDefault(key));
+ using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+ {
+  bool opened=XaiverOrdinaryGcdQueue.TryOpen(ptr,3617);
+  Check(opened&&XaiverOrdinaryGcdQueue.Ready(ptr,3617,2)&&!XaiverOrdinaryGcdQueue.Ready(ptr,36928,2),"original queue remains conservative: basic accepted, special morph not");
+ }
+ foreach(var row in new uint[]{36928,36929,36930})
+ {
+  var key=XaiverDarkKnightPolicy.EnhancedFreeSpenderName(7392,row)!;
+  Plugin.DataManager.ExtraRows[row]=valid with{RowId=row,Name=key,ClassJob=new(0),ActionCategory=new(3),ClassJobLevel=96,Range=-1,IsPlayerAction=false};
+  ActionManager.AdjustedRows[7392]=row;
+  Check(Wait()&&!ActionManager.LastCheckRecast,"each of three current exact free morphs reserves native-ready GCD without ignoring actual recast at submission");
+  allReceipt.Reset();
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+   Check(!(!Wait()&&XaiverOrdinaryGcdQueue.TryOpen(ptr,3617))&&!XaiverOrdinaryGcdQueue.Active,"actual tank gate leaves ordinary queue unopened");
+  ActionManager.GcdActive=false;Check(!Wait(),"native-ready clock belongs to original planner");ActionManager.GcdActive=true;
+ }
+ ActionManager.AdjustedRows[7392]=7392;
+ Check(!Wait(),"no exact morph means ordinary route still available");
+ Plugin.DataManager.ExtraRows[36931]=valid with{RowId=36931,Name="Impalement",ClassJob=new(0),ActionCategory=new(3),ClassJobLevel=96,Range=0,EffectRange=5,CastType=2,IsPlayerAction=false,CanTargetSelf=true,CanTargetHostile=false};
+ ActionManager.AdjustedRows[7391]=36931;
+ Check(!Wait()&&Wait(area:true),"only permitted AoE mode may protect Impalement");
+ Plugin.DisabledRows.Add(36931);Check(!Wait(area:true),"disabled child must not suppress ordinary attacks");Plugin.DisabledRows.Clear();
+ Plugin.DisabledRows.Add(7391);Check(!Wait(area:true),"disabled parent must not suppress ordinary attacks");Plugin.DisabledRows.Clear();
+ ActionManager.NativeStatus=7;Check(!Wait(area:true),"native non-recast rejection is authoritative");ActionManager.NativeStatus=0;
+ ActionManager.Primary=23;Check(!Wait(area:true),"unknown shared group cannot protect a morph");ActionManager.Additional=57;manager.Detail.IsActive=true;Check(!Wait(area:true),"independent cooldown denies protect");manager.Detail.IsActive=false;Check(Wait(area:true),"independent ready exact group");ActionManager.Primary=57;ActionManager.Additional=-1;
+ ActionManager.AdjustedRows[7391]=7391;ActionManager.AdjustedRows[7392]=36928;
+ ActionManager.PreviousRange=566;Check(!Wait(),"hostile native range denied");ActionManager.PreviousRange=0;
+ enemy.CurrentHp=0;Check(!Wait(),"enemy already dead");enemy.CurrentHp=100;
+ actor.Level=95;Check(!Wait(),"68–95 uses original free ordinary spender, not enhanced hold");actor.Level=96;
+ Check(!Wait(near:false),"original tank distance gate retained");
+ manager.AnimationLock=.1f;Check(!Wait(),"native animation lock");manager.AnimationLock=0;
+ manager.ActionQueued=true;Check(!Wait(),"never overwrite queue");manager.ActionQueued=false;
+ ActionManager.Elapsed=2.05f;Check(!Wait(),"no defer outside configured early window");ActionManager.Elapsed=2.20f;
+ Plugin.GcdQueueAheadSeconds=0;Check(!Wait(),"0 disables early guard as well");Plugin.GcdQueueAheadSeconds=.35f;
+ Plugin.TimelinePlayback.IsArmed=true;Check(!Wait(),"timeline exclusion retained");Plugin.TimelinePlayback.IsArmed=false;
+ Plugin.DataManager.ExtraRows[36928]=Plugin.DataManager.ExtraRows[36928] with{ClassJobCategory=new(0)};
+ Check(!Wait(),"unverified morph metadata cannot hold GCD");
+ ActionManager.AdjustedRows.Clear();Plugin.DataManager.ExtraRows.Clear();
+ Console.WriteLine("PASS: real source-linked Lv96+ 3-link/Impalement early-lane protection, no special prequeue or stale lock.");
  Console.WriteLine("PASS: source-linked shared queue across all 21 actual job profiles, single-attempt, timeline/setting/target gates.");
  Console.WriteLine("PASS source-linked DRK early GCD queue: conservative window, exact row/target/shared vs individual recast, native gates and one attempt per cycle.");
  Console.WriteLine("PASS source-linked GCD handoff: two slots, late slot/item denial, native queue/confirmation/lock preserved.");

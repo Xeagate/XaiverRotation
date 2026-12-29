@@ -1,0 +1,2112 @@
+{
+  "Version": 1,
+  "Meta": {
+    "Name": "絕巴哈｜黑騎 ST・12/29 團練 V4 目標明示版（原生自動減傷・P5新分工）",
+    "JobId": 32,
+    "TerritoryId": 733
+  },
+  "Anchors": [
+    {
+      "Guid": "20261229-0000-4000-8000-000000000001",
+      "Name": "開戰（首筆命中基準）",
+      "Time": 0,
+      "Enabled": true,
+      "Sync": {
+        "Type": "InCombat"
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000002",
+      "Name": "P1 旋風 #1",
+      "Time": 11.124,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9898,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000003",
+      "Name": "P1 死刑 #1",
+      "Time": 20.423,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9897,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000004",
+      "Name": "P1 旋風 #2",
+      "Time": 30.751,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9898,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000005",
+      "Name": "P1 魔力鍊成 #1",
+      "Time": 53.199,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000006",
+      "Name": "P1 死刑 #2",
+      "Time": 67.474,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9897,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000007",
+      "Name": "P1 魔力鍊成 #2",
+      "Time": 89.244,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000008",
+      "Name": "P1 死刑 #3",
+      "Time": 107.804,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9897,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000009",
+      "Name": "P1 魔力鍊成 #3",
+      "Time": 119.074,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000000a",
+      "Name": "P1 旋風 #3",
+      "Time": 123.23,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9898,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000000b",
+      "Name": "P1 魔力鍊成 #4",
+      "Time": 138.556,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000000c",
+      "Name": "P2 龍神加護 #1",
+      "Time": 172.447,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9922,
+        "NpcNameId": 2612,
+        "WindowBefore": 35,
+        "WindowAfter": 35
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000000d",
+      "Name": "P2 凶鳥尖喙 #1",
+      "Time": 274.726,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9910,
+        "NpcNameId": 2612,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000000e",
+      "Name": "P3 夷為平地 #1",
+      "Time": 339.21,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9941,
+        "NpcNameId": 3210,
+        "WindowBefore": 35,
+        "WindowAfter": 35
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000000f",
+      "Name": "P3 進軍三重奏 #1",
+      "Time": 346.361,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9954,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000010",
+      "Name": "P3 夷為平地 #2",
+      "Time": 379.395,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9941,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000011",
+      "Name": "P3 黑炎三重奏 #1",
+      "Time": 387.612,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9955,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000012",
+      "Name": "P3 十億火光 #1",
+      "Time": 410.293,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9942,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000013",
+      "Name": "P3 災厄三重奏 #1",
+      "Time": 438.816,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9956,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000014",
+      "Name": "P3 以太超流 #1",
+      "Time": 454.231,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9905,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000015",
+      "Name": "P3 十億火光 #2",
+      "Time": 461.428,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9942,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000016",
+      "Name": "P3 夷為平地 #3",
+      "Time": 477.888,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9941,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000017",
+      "Name": "P3 天地三重奏 #1",
+      "Time": 491.252,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9957,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000018",
+      "Name": "P3 十億火光 #3",
+      "Time": 524.93,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9942,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000019",
+      "Name": "P3 連擊三重奏 #1",
+      "Time": 552.427,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9958,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000001a",
+      "Name": "P3 魔力鍊成 #1",
+      "Time": 560.768,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000001b",
+      "Name": "P3 魔力鍊成 #2",
+      "Time": 564.917,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000001c",
+      "Name": "P3 十億火光 #4",
+      "Time": 585.042,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9942,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000001d",
+      "Name": "P3 夷為平地 #4",
+      "Time": 598.193,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9941,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000001e",
+      "Name": "P3 群龍八重奏 #1",
+      "Time": 609.473,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9959,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000001f",
+      "Name": "P4 魔力鍊成 #1",
+      "Time": 686.533,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 35,
+        "WindowAfter": 35
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000020",
+      "Name": "P4 旋風 #1",
+      "Time": 691.695,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9898,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000021",
+      "Name": "P4 旋風 #2",
+      "Time": 708.821,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9898,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000022",
+      "Name": "P4 百萬火光 #1",
+      "Time": 716.891,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9914,
+        "NpcNameId": 2612,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000023",
+      "Name": "P4 死刑 #1",
+      "Time": 725.985,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9897,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000024",
+      "Name": "P4 凶鳥尖喙 #1",
+      "Time": 726.029,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9910,
+        "NpcNameId": 2612,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000025",
+      "Name": "P4 魔力鍊成 #2",
+      "Time": 749.174,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9902,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000026",
+      "Name": "P4 旋風 #3",
+      "Time": 754.342,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9898,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000027",
+      "Name": "P4 旋風 #4",
+      "Time": 771.47,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9898,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000028",
+      "Name": "P4 死刑 #2",
+      "Time": 781.593,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9897,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000029",
+      "Name": "P4 凶鳥尖喙 #2",
+      "Time": 782.84,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9910,
+        "NpcNameId": 2612,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000002a",
+      "Name": "P4 雙塔尼亞之怒 #1",
+      "Time": 791.472,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9907,
+        "NpcNameId": 1482,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000002b",
+      "Name": "P5 Morn Afah 分攤 #1",
+      "Time": 853.814,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "NpcNameId": 3210,
+        "WindowBefore": 35,
+        "WindowAfter": 35
+      },
+      "IsPhaseAnchor": true
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000002c",
+      "Name": "P5 死亡輪迴 #1",
+      "Time": 861.924,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9962,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000002d",
+      "Name": "P5 地火 #1",
+      "Time": 874.191,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9967,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000002e",
+      "Name": "P5 死亡輪迴 #2",
+      "Time": 893.375,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9962,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000002f",
+      "Name": "P5 Morn Afah 分攤 #2",
+      "Time": 908.779,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000030",
+      "Name": "P5 地火 #2",
+      "Time": 922.908,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9967,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000031",
+      "Name": "P5 Morn Afah 分攤 #3",
+      "Time": 942.043,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000032",
+      "Name": "P5 死亡輪迴 #3",
+      "Time": 956.176,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9962,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000033",
+      "Name": "P5 地火 #3",
+      "Time": 972.611,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9967,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000034",
+      "Name": "P5 Morn Afah 分攤 #4",
+      "Time": 991.814,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000035",
+      "Name": "P5 死亡輪迴 #4",
+      "Time": 1005.936,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9962,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000036",
+      "Name": "P5 地火 #4",
+      "Time": 1023.413,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9967,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000037",
+      "Name": "P5 Morn Afah 分攤 #5",
+      "Time": 1042.576,
+      "Enabled": true,
+      "Sync": {
+        "Type": "CastStart",
+        "ActionId": 9964,
+        "NpcNameId": 3210,
+        "WindowBefore": 8,
+        "WindowAfter": 8
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000038",
+      "Name": "通關（觀察值）",
+      "Time": 1044.099,
+      "Enabled": true,
+      "Sync": {
+        "Type": "None"
+      },
+      "IsEndAnchor": true
+    }
+  ],
+  "Entries": [
+    {
+      "Guid": "20261229-0000-4000-8000-000000000039",
+      "Name": "P1 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000003",
+      "Offset": 1.388,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 1,
+        "Name": "P1 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）：請確認目前選取指定王及 MT 仇恨交接；選錯或王不可選取就不要挑釁。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000003a",
+      "Name": "P1 原場｜暗黑心念",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000003",
+      "Offset": 2.013,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 2,
+        "Name": "P1 原場｜暗黑心念",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜暗黑心念：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000003b",
+      "Name": "P1 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000003",
+      "Offset": 4.874,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 3,
+        "Name": "P1 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000003c",
+      "Name": "P1 原場｜鐵壁",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000005",
+      "Offset": 1.789,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 4,
+        "Name": "P1 原場｜鐵壁",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜鐵壁：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000003d",
+      "Name": "P1 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000006",
+      "Offset": 2.507,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 5,
+        "Name": "P1 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000003e",
+      "Name": "P1 原場｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000006",
+      "Offset": 4.386,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 6,
+        "Name": "P1 原場｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜雪仇：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000003f",
+      "Name": "P1 原場｜暗黑布道",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000007",
+      "Offset": 5.101,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 7,
+        "Name": "P1 原場｜暗黑布道",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜暗黑布道：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000040",
+      "Name": "P1 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000008",
+      "Offset": 1.878,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 8,
+        "Name": "P1 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）：請確認目前選取指定王及 MT 仇恨交接；選錯或王不可選取就不要挑釁。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000041",
+      "Name": "P1 原場｜暗黑心念",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000008",
+      "Offset": 4.025,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 9,
+        "Name": "P1 原場｜暗黑心念",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜暗黑心念：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000042",
+      "Name": "P1 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000008",
+      "Offset": 6.529,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 10,
+        "Name": "P1 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000043",
+      "Name": "P1 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000a",
+      "Offset": 6.119,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 11,
+        "Name": "P1 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P1 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000044",
+      "Name": "P2 原場｜鐵壁",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000b",
+      "Offset": 20.706,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 12,
+        "Name": "P2 原場｜鐵壁",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜鐵壁：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000045",
+      "Name": "P2 原場｜暗影牆",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000b",
+      "Offset": 23.658,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 13,
+        "Name": "P2 原場｜暗影牆",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜暗影牆：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000046",
+      "Name": "P2 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000b",
+      "Offset": 24.372,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 14,
+        "Name": "P2 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000047",
+      "Name": "P2 原場｜退避",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000c",
+      "Offset": 1.92,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 15,
+        "Name": "P2 原場｜退避",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜退避：先確認交接與仇恨。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000048",
+      "Name": "P2 原場｜挑釁｜奈爾（Nael，NPC 2612）",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 1.161,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 16,
+        "Name": "P2 原場｜挑釁｜奈爾（Nael，NPC 2612）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜挑釁｜奈爾（Nael，NPC 2612）：請確認目前選取指定王及 MT 仇恨交接；選錯或王不可選取就不要挑釁。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000049",
+      "Name": "P2 原場｜暗黑心念",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 4.915,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 17,
+        "Name": "P2 原場｜暗黑心念",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜暗黑心念：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000004a",
+      "Name": "P2 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 5.542,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 18,
+        "Name": "P2 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000004b",
+      "Name": "P2 原場｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 9.92,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 19,
+        "Name": "P2 原場｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜雪仇：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000004c",
+      "Name": "P2 原場｜鐵壁",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 15.498,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 20,
+        "Name": "P2 原場｜鐵壁",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜鐵壁：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000004d",
+      "Name": "P2 原場｜坦 LB3",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 20.054,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 21,
+        "Name": "P2 原場｜坦 LB3",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜坦 LB3：僅依團隊 LB 指令。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000004e",
+      "Name": "P2 原場｜親疏自行",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 23.988,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 22,
+        "Name": "P2 原場｜親疏自行",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜親疏自行：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000004f",
+      "Name": "P2 原場｜暗黑布道",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 25.376,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 23,
+        "Name": "P2 原場｜暗黑布道",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜暗黑布道：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000050",
+      "Name": "P2 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 27.923,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 24,
+        "Name": "P2 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000051",
+      "Name": "P2→P3 轉場 原場｜退避",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 55.645,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 25,
+        "Name": "P2→P3 轉場 原場｜退避",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P2→P3 轉場 原場｜退避：先確認交接與仇恨。只提醒，不送技。 王重新可選取後才處理。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000052",
+      "Name": "P3 原場｜暗黑心念",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000f",
+      "Offset": 23.387,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 26,
+        "Name": "P3 原場｜暗黑心念",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜暗黑心念：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000053",
+      "Name": "P3 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000010",
+      "Offset": 3.201,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 27,
+        "Name": "P3 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜至黑之夜：確認實際受擊的隊友。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000054",
+      "Name": "P3 原場｜暗黑布道",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000011",
+      "Offset": 9.871,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 28,
+        "Name": "P3 原場｜暗黑布道",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜暗黑布道：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000055",
+      "Name": "P3 原場｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000012",
+      "Offset": 3.336,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 29,
+        "Name": "P3 原場｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜雪仇：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000056",
+      "Name": "P3 原場｜暗黑心念",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000014",
+      "Offset": 2.491,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 30,
+        "Name": "P3 原場｜暗黑心念",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜暗黑心念：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000057",
+      "Name": "P3 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000016",
+      "Offset": 1.733,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 31,
+        "Name": "P3 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜至黑之夜：確認實際受擊的隊友。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000058",
+      "Name": "P3 原場｜暗黑布道",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000017",
+      "Offset": 31.141,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 32,
+        "Name": "P3 原場｜暗黑布道",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜暗黑布道：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000059",
+      "Name": "P3 原場｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000018",
+      "Offset": 11.275,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 33,
+        "Name": "P3 原場｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜雪仇：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000005a",
+      "Name": "P3 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000001c",
+      "Offset": 2.674,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 34,
+        "Name": "P3 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜至黑之夜：確認實際受擊的隊友。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000005b",
+      "Name": "P3 原場｜暗黑布道",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000001e",
+      "Offset": 32.855,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 35,
+        "Name": "P3 原場｜暗黑布道",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3 原場｜暗黑布道：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000005c",
+      "Name": "P3→P4 轉場 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000001e",
+      "Offset": 61.186,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 36,
+        "Name": "P3→P4 轉場 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3→P4 轉場 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）：請確認目前選取指定王及 MT 仇恨交接；選錯或王不可選取就不要挑釁。只提醒，不送技。 轉場王重新可選取後才處理。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000005d",
+      "Name": "P3→P4 轉場 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000001e",
+      "Offset": 64.306,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 37,
+        "Name": "P3→P4 轉場 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3→P4 轉場 原場｜至黑之夜：自己。只提醒，不送技。 王重新可選取後才處理。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000005e",
+      "Name": "P3→P4 轉場 原場｜暗黑心念",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000001e",
+      "Offset": 66.802,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 38,
+        "Name": "P3→P4 轉場 原場｜暗黑心念",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3→P4 轉場 原場｜暗黑心念：確認技能可用及下一段機制。只提醒，不送技。 王重新可選取後才處理。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000005f",
+      "Name": "P3→P4 轉場 原場｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000001e",
+      "Offset": 69.03,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 39,
+        "Name": "P3→P4 轉場 原場｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P3→P4 轉場 原場｜雪仇：確認技能可用及下一段機制。只提醒，不送技。 王重新可選取後才處理。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000060",
+      "Name": "P4 原場｜鐵壁",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000022",
+      "Offset": 4.012,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 40,
+        "Name": "P4 原場｜鐵壁",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P4 原場｜鐵壁：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000061",
+      "Name": "P4 原場｜挑釁｜奈爾（Nael，NPC 2612）",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000024",
+      "Offset": 1.025,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 41,
+        "Name": "P4 原場｜挑釁｜奈爾（Nael，NPC 2612）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P4 原場｜挑釁｜奈爾（Nael，NPC 2612）：請確認目前選取指定王及 MT 仇恨交接；選錯或王不可選取就不要挑釁。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000062",
+      "Name": "P4 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000024",
+      "Offset": 1.694,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 42,
+        "Name": "P4 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P4 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000063",
+      "Name": "P4 原場｜暗影牆",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000024",
+      "Offset": 5.531,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 43,
+        "Name": "P4 原場｜暗影牆",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P4 原場｜暗影牆：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000064",
+      "Name": "P4 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000029",
+      "Offset": 1.692,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 44,
+        "Name": "P4 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P4 原場｜挑釁｜雙塔尼亞（Twintania，NPC 1482）：請確認目前選取指定王及 MT 仇恨交接；選錯或王不可選取就不要挑釁。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000065",
+      "Name": "P4 原場｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000029",
+      "Offset": 2.36,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 45,
+        "Name": "P4 原場｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P4 原場｜至黑之夜：自己。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000066",
+      "Name": "P4 原場｜暗黑心念",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000029",
+      "Offset": 4.14,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 46,
+        "Name": "P4 原場｜暗黑心念",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "P4 原場｜暗黑心念：確認技能可用及下一段機制。只提醒，不送技。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000067",
+      "Name": "P5 分攤1｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000002b",
+      "Offset": 0.15,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 47,
+        "Name": "P5 分攤1｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "分攤1：ST 雪仇；MT 按團隊分工。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000068",
+      "Name": "P5 死亡輪迴1｜雙坦共吃",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000002c",
+      "Offset": 0.1,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 48,
+        "Name": "P5 死亡輪迴1｜雙坦共吃",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "死亡輪迴1：雙坦共吃，鐵壁＋暗黑心念；保留暗影牆給第3次。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000069",
+      "Name": "P5 死亡輪迴1｜至黑之夜",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000002c",
+      "Offset": 1.6,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 49,
+        "Name": "P5 死亡輪迴1｜至黑之夜",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "確認正在受擊再手動至黑之夜，第一擊前優先。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000006a",
+      "Name": "P5 死亡輪迴2｜MT 無敵",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000002e",
+      "Offset": 0.1,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 50,
+        "Name": "P5 死亡輪迴2｜MT 無敵",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "死亡輪迴2：MT 無敵，ST 不交無敵，不亂換仇恨。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000006b",
+      "Name": "P5 分攤2｜提早暗黑布道",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000002e",
+      "Offset": 9.904,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 51,
+        "Name": "P5 分攤2｜提早暗黑布道",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "分攤2：ST 暗黑布道提早開，距預估命中約11.5秒；留90秒冷卻給第4次。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000006c",
+      "Name": "P5 分攤2｜核對覆蓋",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000002f",
+      "Offset": 0.1,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 52,
+        "Name": "P5 分攤2｜核對覆蓋",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "分攤2：MT 雪仇；確認暗黑布道已開。未開則團隊補減，勿死板追第4次。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000006d",
+      "Name": "P5 分攤3｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000031",
+      "Offset": 0.15,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 53,
+        "Name": "P5 分攤3｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "分攤3：ST 雪仇；依團隊輪分工。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000006e",
+      "Name": "P5 死亡輪迴3｜提前全減",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000031",
+      "Offset": 8.633,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 54,
+        "Name": "P5 死亡輪迴3｜提前全減",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "死亡輪迴3：站 A 點共吃，確認暗影牆與鐵壁均可用；暗黑心念、黑夜留給讀條。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-00000000006f",
+      "Name": "P5 死亡輪迴3｜雙坦全減",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000032",
+      "Offset": 0.1,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 55,
+        "Name": "P5 死亡輪迴3｜雙坦全減",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "死亡輪迴3：雙坦全減；暗影牆＋鐵壁＋暗黑心念＋至黑之夜依冷卻分兩次雙插。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000070",
+      "Name": "P5 分攤4｜檢查布道冷卻",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000034",
+      "Offset": 0.1,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 56,
+        "Name": "P5 分攤4｜檢查布道冷卻",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "分攤4：MT 雪仇；ST 看暗黑布道剩餘冷卻，確保讀條結束前覆蓋。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000071",
+      "Name": "P5 分攤4｜暗黑布道",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000034",
+      "Offset": 4.4,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 57,
+        "Name": "P5 分攤4｜暗黑布道",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "分攤4：暗黑布道若已轉好立即開（預估命中前1.6秒）；沒好立刻請團隊補減。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000072",
+      "Name": "P5 死亡輪迴4｜準備無敵｜黃金巴哈姆特（Bahamut，NPC 3210）",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000034",
+      "Offset": 12.622,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 58,
+        "Name": "P5 死亡輪迴4｜準備無敵｜黃金巴哈姆特（Bahamut，NPC 3210）",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "死亡輪迴4：ST 準備單吃，確認挑釁指定王黃金巴哈姆特（Bahamut，NPC 3210）與 A 點；選錯或不可選取不要挑釁。挑釁只提醒，不送技；無敵依原生安排驗證，請補師留意。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000073",
+      "Name": "P5 死亡輪迴4｜行屍走肉",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000035",
+      "Offset": 0.2,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 59,
+        "Name": "P5 死亡輪迴4｜行屍走肉",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "死亡輪迴4：實際確認自己承傷才開行屍走肉；別先套黑夜，補師依行屍狀態處理。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4000-8000-000000000074",
+      "Name": "P5 分攤5｜雪仇",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000037",
+      "Offset": 0.15,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 60,
+        "Name": "P5 分攤5｜雪仇",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "分攤5：ST 雪仇；若王先倒就不必開。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4001-8000-00000000003d",
+      "Name": "P1｜準備團輔／力量爆發藥",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000004",
+      "Offset": 4.449,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 61,
+        "Name": "P1｜準備團輔／力量爆發藥",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "團輔實測36–39秒。已選啟用力量藥、原生合法且實際血亂可用才自動用藥。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4001-8000-00000000003e",
+      "Name": "P1｜延遲爆發",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000004",
+      "Offset": 7.869,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 62,
+        "Name": "P1｜延遲爆發",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "收到至少兩個實際團輔放血亂、吸血深淵／精雕怒斬與腐蝕大地；無團輔最遲41.5秒放，不停GCD。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4001-8000-00000000003f",
+      "Name": "P3｜第一次力量藥窗口",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000000d",
+      "Offset": 56.174,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 63,
+        "Name": "P3｜第一次力量藥窗口",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "實測團輔5:29–5:32；實際原生血亂與已選藥可用才施放，沒轉好等下一候選。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4001-8000-000000000040",
+      "Name": "P3｜力量藥備援窗口",
+      "StartAnchorGuid": "20261229-0000-4000-8000-000000000015",
+      "Offset": 4.272,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 64,
+        "Name": "P3｜力量藥備援窗口",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "實測團輔7:44–7:47；P3 若前一窗口已用，不重複。"
+          }
+        ]
+      }
+    },
+    {
+      "Guid": "20261229-0000-4001-8000-000000000041",
+      "Name": "P5｜力量藥窗口",
+      "StartAnchorGuid": "20261229-0000-4000-8000-00000000002b",
+      "Offset": 1.686,
+      "Enabled": true,
+      "EntryGroup": {
+        "Id": 65,
+        "Name": "P5｜力量藥窗口",
+        "Type": "action",
+        "Actions": [
+          {
+            "Type": "showhint",
+            "Message": "實測團輔14:15–14:16；實際原生血亂及已選藥可用才施放，減傷優先。"
+          }
+        ]
+      }
+    }
+  ],
+  "xaiverRaidPreview": "ucob-observed-raid-v1",
+  "xaiverUcobDrkStMitigation": 2,
+  "xaiverUcobDrkStAssignments": [
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 20.423
+    },
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 67.474
+    },
+    {
+      "Phase": 1,
+      "Cast": 9897,
+      "Ordinal": 3,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 107.804
+    },
+    {
+      "Phase": 2,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 274.726
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "CoTank",
+      "ReferenceSeconds": 379.395
+    },
+    {
+      "Phase": 3,
+      "Cast": 9941,
+      "Ordinal": 3,
+      "ActionId": 7393,
+      "Recipient": "CoTank",
+      "ReferenceSeconds": 477.888
+    },
+    {
+      "Phase": 3,
+      "Cast": 9942,
+      "Ordinal": 1,
+      "ActionId": 7535,
+      "Recipient": "Party",
+      "ReferenceSeconds": 410.293
+    },
+    {
+      "Phase": 3,
+      "Cast": 9942,
+      "Ordinal": 3,
+      "ActionId": 16471,
+      "Recipient": "Party",
+      "ReferenceSeconds": 524.93
+    },
+    {
+      "Phase": 4,
+      "Cast": 9897,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 725.985
+    },
+    {
+      "Phase": 4,
+      "Cast": 9910,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 726.029
+    },
+    {
+      "Phase": 4,
+      "Cast": 9897,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 781.593
+    },
+    {
+      "Phase": 4,
+      "Cast": 9910,
+      "Ordinal": 2,
+      "ActionId": 7393,
+      "Recipient": "Self",
+      "ReferenceSeconds": 782.84
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 1,
+      "ActionId": 7535,
+      "Recipient": "Party",
+      "ReferenceSeconds": 853.814
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 2,
+      "ActionId": 16471,
+      "Recipient": "Party",
+      "ReferenceSeconds": 908.779
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 3,
+      "ActionId": 7535,
+      "Recipient": "Party",
+      "ReferenceSeconds": 942.043
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 4,
+      "ActionId": 16471,
+      "Recipient": "Party",
+      "ReferenceSeconds": 991.814
+    },
+    {
+      "Phase": 5,
+      "Cast": 9964,
+      "Ordinal": 5,
+      "ActionId": 7535,
+      "Recipient": "Party",
+      "ReferenceSeconds": 1042.576
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 1,
+      "ActionId": 7531,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 861.924
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 1,
+      "ActionId": 3634,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 861.924
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 1,
+      "ActionId": 7393,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 861.924
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 3,
+      "ActionId": 3636,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 956.176
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 3,
+      "ActionId": 7531,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 956.176
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 3,
+      "ActionId": 3634,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 956.176
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 3,
+      "ActionId": 7393,
+      "Recipient": "SharedTank",
+      "ReferenceSeconds": 956.176
+    },
+    {
+      "Phase": 5,
+      "Cast": 9962,
+      "Ordinal": 4,
+      "ActionId": 3638,
+      "Recipient": "Self",
+      "ReferenceSeconds": 1005.936
+    }
+  ]
+}

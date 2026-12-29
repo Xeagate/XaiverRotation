@@ -21,6 +21,9 @@ public readonly record struct XaiverTimelineCue(string Key, string Label, long A
     public long? ScopedUwuPurgeCastAt { get; init; }
     public XaiverRaidMitigationTicket? DrkMitigationTicket { get; init; }
     public XaiverObservedRaidExecutionTicket? ObservedBossTicket { get; init; }
+    // Separately authored live Provoke destination, never inherited from a cast sync source.
+    public uint ProvokeTargetNpcNameId { get; init; }
+    public XaiverTimelineBurstAction? BurstControl { get; init; }
 }
 public readonly record struct XaiverObservedRaidBinding(uint TriggerAction, XaiverTimelineCue Cue, bool RequireObservedBoss = false);
 public readonly record struct XaiverCountdownNote(long RemainingMs, string Label);
@@ -127,14 +130,15 @@ public sealed class XaiverTimelinePlan
     public bool HasNativeDsrEventIntents => Territory==968 && PartyRaidwideIntents.Count!=0;
     public bool HasNativePartyRaidwideIntents => HasNativeUcobEventIntents || HasNativeUwuEventIntents || HasNativeTopEventIntents || HasNativeFruEventIntents || HasNativeTeaEventIntents || HasNativeDsrEventIntents;
     public bool HasLiveSkillNodes => HasNativePartyRaidwideIntents || IsUcobDrkStMitigation || Preview.Any(c => c.LiveSkill) || RaidBindings.Any(b => b.Cue.LiveSkill);
-    public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 }) ||
-        RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 });
+    public bool HasJobOptionNodes => Preview.Any(c => c.JobOptions is { Count: > 0 } || c.BurstControl.HasValue) ||
+        RaidBindings.Any(b => b.Cue.JobOptions is { Count: > 0 } || b.Cue.BurstControl.HasValue);
     public bool CanArm => !ReferenceOnly && (CueCount > 0 || ExecutesOpener || HasNativePartyRaidwideIntents);
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
     public bool IsUcobDrkStMitigation => UcobDrkStAssignments.Count != 0;
     public IReadOnlyList<XaiverRaidMitigationAssignment> UcobDrkStAssignments { get; private set; } = [];
     // PTL reference layout is presentation/authoring only. It must never supply playback segments.
     public int UcobDrkReferenceCueCount { get; private set; }
+    public XaiverUcobOpeningNodes DrkOpeningNodes { get; private set; }
     public IReadOnlyList<XaiverUcobChartCalibration.Spec> UcobDrkChartAnchors { get; private set; } = [];
     public bool IsUcobPldStMitigation => UcobPldStMitigationVersion != 0;
     public int UcobPldStMitigationVersion { get; private set; }
@@ -311,15 +315,23 @@ public sealed class XaiverTimelinePlan
                         throw new FormatException("參考秒數須為 0～3600 的有限數值，只供顯示。");
                     var a = new XaiverRaidMitigationAssignment(phase, UInt(Field(row, "Cast")),
                         ordinal, UInt(Field(row, "ActionId")), recipient, drkVersion==2);
-                    if (!XaiverUcobDrkMitigation.Allowed(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal, drkVersion==2 && a.Phase==5 ? a.Action : 0)))
+                    if (!XaiverUcobDrkMitigation.Allowed(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal, XaiverUcobDrkMitigation.AllowsSeparateLayers(a) ? a.Action : 0)))
                         throw new FormatException("不支援的王技能、受擊類型、減傷或重複輪次。");
                     rows.Add(a);
                 }
+                if (drkVersion==2 && rows.Where(a=>a.Phase!=5).GroupBy(a=>(a.Phase,a.Cast,a.Ordinal)).Any(g=>g.Count()>1 &&
+                    !(g.Count()==2 && g.All(XaiverUcobDrkMitigation.IsTeamP4Pair) && g.Any(XaiverUcobDrkMitigation.IsTeamP4Big) && g.Any(a=>a.Action==XaiverUcobDrkMitigation.Tbn))))
+                    throw new FormatException("只有已確認 P4 雙王輪次的指定大減與本人黑夜可以同列讀條分層。");
+                if (drkVersion==2 && rows.Any(a=>XaiverUcobDrkMitigation.HasP4LayeredRound(rows,a)&&
+                    a.Action!=XaiverUcobDrkMitigation.Tbn&&!XaiverUcobDrkMitigation.IsTeamP4Big(a)))
+                    throw new FormatException("P4 大減分層版第一輪僅鐵壁、第二輪僅暗影牆，避免雙王重複大減。");
                 if (drkVersion==2 && rows.Any(a=>a.Phase==5 && a.Cast==9962 && a.Ordinal==4 && a.Action!=XaiverUcobDrkMitigation.LivingDead))
                     throw new FormatException("團隊 V4 第四次死亡輪迴僅可安排本人無敵。");
                 if (rows.Count(a => a.Action == XaiverUcobDrkMitigation.LivingDead) > 1)
                     throw new FormatException("P4 與 P5 的預排行屍走肉互斥；請在同一份時間軸只選其中一次。");
                 int referenceCount = 0;
+                var openingNodes = new XaiverUcobOpeningNodes(false,drkVersion==2,
+                    drkVersion==2 ? XaiverTimelineBurstLane.Sixty|XaiverTimelineBurstLane.OneTwenty : 0);
                 IReadOnlyList<XaiverUcobChartCalibration.Spec> chartAnchors = [];
                 var layoutAnchors = Field(top, "Anchors");
                 var layoutEntries = Field(top, "Entries");
@@ -328,7 +340,7 @@ public sealed class XaiverTimelinePlan
                     if (layoutAnchors.ValueKind != JsonValueKind.Array || layoutEntries.ValueKind != JsonValueKind.Array ||
                         Field(top, "Root").ValueKind != JsonValueKind.Undefined ||
                         Field(top, "schemaVersion").ValueKind != JsonValueKind.Undefined ||
-                        HasPotentiallyExecutableAction(layoutAnchors) || HasPotentiallyExecutableAction(layoutEntries))
+                        HasPotentiallyExecutableAction(layoutAnchors))
                         throw new FormatException("黑騎完整參考圖表必須是純提示錨點／行為組；不可混入可執行節點。");
                     // Reuse the original draft validator, including all interval/offset checks.
                     // The nested document has NO observed-event marker; only its cue count is retained.
@@ -338,6 +350,17 @@ public sealed class XaiverTimelinePlan
                         ["Anchors"] = JsonNode.Parse(layoutAnchors.GetRawText()),
                         ["Entries"] = JsonNode.Parse(layoutEntries.GetRawText()),
                     };
+                    // Validate direct, scoped burst controls then remove them from the inert layout.
+                    // No generic executable action is permitted in this V4 profile.
+                    var controlMarker=Field(top,"xaiverUcobDrkBurstControls");
+                    var explicitControl=controlMarker.ValueKind!=JsonValueKind.Undefined;
+                    if(explicitControl && (drkVersion!=2 || controlMarker.ValueKind!=JsonValueKind.Number ||
+                        !controlMarker.TryGetInt32(out var markerVersion) || markerVersion!=1))
+                        throw new FormatException("不支援的 V4 爆發控制格式。");
+                    openingNodes=XaiverTimelineBurstControls.ExtractUcobNodes(layout,drkVersion==2,explicitControl);
+                    using(var inert=JsonDocument.Parse(layout["Entries"]!.ToJsonString()))
+                        if(HasPotentiallyExecutableAction(inert.RootElement))
+                            throw new FormatException("黑騎完整參考圖表不可混入未核對的可執行節點。");
                     var referencePlan = XaiverTimelineDraft.Open(layout.ToJsonString()).Validate();
                     if (referencePlan.HasLiveSkillNodes || referencePlan.ExecutesOpener || referencePlan.HasJobOptionNodes ||
                         referencePlan.Preview.Any(c => c.HudVisible.HasValue || c.SongDurations.HasValue))
@@ -352,7 +375,7 @@ public sealed class XaiverTimelinePlan
                      drkVersion==2 ? "團隊 V4：P5 第四次本人單吃無敵、第一／三次共享減傷；布道2 由死亡輪迴2實際讀條校準提前，布道4 壓讀條。" : "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 指定第二或第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
                      drkVersion==2 ? "共享死亡輪迴第一／三次，按合法插技窗口逐項送出；雪仇須在王5y內。" : "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
-                    { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount, UcobDrkChartAnchors = chartAnchors };
+                    { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount, UcobDrkChartAnchors = chartAnchors, DrkOpeningNodes = openingNodes };
             }
             var mitigationMarker = Field(top, "xaiverUcobPldStMitigation");
             var mitigation = mitigationMarker.ValueKind != JsonValueKind.Undefined;
@@ -1358,14 +1381,39 @@ public sealed class XaiverTimelinePlan
                 Warn($"{nodeName}：請選擇職業及一到 24 個戰技選項。");
                 return null;
             }
+            if (type is XaiverTimelineBurstControls.HoldType or XaiverTimelineBurstControls.ReleaseType)
+            {
+                var job=UInt(Field(action,"JobId"));
+                var lanes=(XaiverTimelineBurstLane)UInt(Field(action,"Lanes"));
+                var trigger=Text(Field(action,"Trigger"));
+                var hold=type==XaiverTimelineBurstControls.HoldType;
+                var seconds=Field(action,"MaxSeconds");
+                var max=seconds.ValueKind==JsonValueKind.Undefined?45d:Number(seconds);
+                if(!XaiverTimelineBurstControls.Valid(job,lanes) || trigger is not (null or "" or "Timeline") ||
+                    hold&&(!double.IsFinite(max)||max is <1 or >120))
+                    throw new FormatException($"{nodeName}：爆發控制須選擇支援的職業／60、120爆發與有限延後時限；團輔觸發只用於已核對 V4。");
+                return Cue($"{nodeName}｜{(hold?"延後":"放行")}{XaiverTimelineBurstControls.Label(lanes)}",
+                    0,null,job:job) with {BurstControl=new(lanes,hold,hold?(int)Math.Round(max*1000):45_000)};
+            }
             if (type is "queueaction" or "forceaction")
             {
                 var id = UInt(Field(action, "ActionId"));
                 var job = UInt(Field(action, "JobId"));
                 if (id is > 0 and < 1_000_000 && XaiverRoleLab.Find(job).Row != 0)
-                    return Cue(Label(Text(Field(action, "Name")), nodeName), id, null,
+                {
+                    var cue = Cue(Label(Text(Field(action, "Name")), nodeName), id, null,
                         skillMode: type == "forceaction" ? XaiverTimelineSkillMode.Force : XaiverTimelineSkillMode.Queue,
                         job: job, liveSkill: true);
+                    if (id == XaiverTimelineProvokeTarget.Action)
+                    {
+                        var destination=UInt(Field(action,"TargetNpcNameId"));
+                        if(destination==0) Warn($"{nodeName}：挑釁缺少獨立指定目標，實戰不送出。請編輯挑釁目標 NPC 名稱 ID。");
+                        cue=cue with {ProvokeTargetNpcNameId=destination, Label=destination==0
+                            ? $"{cue.Label}｜挑釁目標未指定"
+                            : $"{cue.Label}｜挑釁目標 NPC {destination}"};
+                    }
+                    return cue;
+                }
                 Warn($"{nodeName}：實際送招必須選定一個職業與技能。");
                 return null;
             }

@@ -10,8 +10,8 @@ namespace Dalamud.Game.ClientState.Objects.Enums {[Flags] public enum StatusFlag
 namespace Dalamud.Game.ClientState.Objects.Types
 {
  public interface IActor {ulong GameObjectId{get;} uint CurrentHp{get;} nint Address{get;} Vector3 Position{get;} StatusFlags StatusFlags{get;}}
- public interface IBattleNpc:IActor {float HitboxRadius{get;} bool Damageable{get;}}
- public sealed class Enemy:IBattleNpc { public ulong GameObjectId{get;set;}=2;public uint CurrentHp{get;set;}=100;public nint Address{get;set;}=200; public Vector3 Position{get;set;}=new(9,0,0);public StatusFlags StatusFlags{get;set;}=StatusFlags.InCombat;public float HitboxRadius{get;set;}=1;public bool Damageable{get;set;}=true; }
+ public interface IBattleNpc:IActor {float HitboxRadius{get;} bool Damageable{get;} uint MaxHp{get;} ulong TargetObjectId{get;}}
+ public sealed class Enemy:IBattleNpc { public ulong GameObjectId{get;set;}=2;public uint CurrentHp{get;set;}=100;public nint Address{get;set;}=200; public Vector3 Position{get;set;}=new(9,0,0);public StatusFlags StatusFlags{get;set;}=StatusFlags.InCombat;public float HitboxRadius{get;set;}=1;public bool Damageable{get;set;}=true; public uint MaxHp{get;set;}=100;public ulong TargetObjectId{get;set;} }
 }
 namespace Dalamud.Game.ClientState.Objects.SubKinds
 {
@@ -36,7 +36,7 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
  {
   public bool ActionQueued;public float AnimationLock;public ComboState Combo;public static bool GcdActive,UnmendActive;public static uint Adjusted=3624,NativeStatus,PreviousRange,UnmendRange;
   public static float Cycle=2.5f,Elapsed=.7f; public float GetRecastTime(ActionType t,uint row)=>Cycle; public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed; public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
-  public uint GetAdjustedActionId(uint row)=>row==3624?Adjusted:row;
+  public static Dictionary<uint,uint> AdjustedRows=new();public uint GetAdjustedActionId(uint row)=>AdjustedRows.TryGetValue(row,out var morph)?morph:row==3624?Adjusted:row;
   public bool IsRecastTimerActive(ActionType t,uint row)=>row==3624?UnmendActive:GcdActive;
   public static int Shared=57,Primary=57,Additional=-1; public static bool LastCheckRecast,MissingSpecific; public RecastGroupDetail Detail;
   public int GetRecastGroup(int t,uint row)=>row==3617?Shared:Primary;
@@ -56,7 +56,7 @@ namespace Xaiver.Dalamud
   internal static Client ClientState=new();internal static Objects ObjectTable=new();internal static Targets TargetManager=new();internal static Data DataManager=new();
   internal static int ConfirmationReads;
   internal static unsafe bool WaitingForActionConfirmation(ActionManager* m,long t){ConfirmationReads++;return Confirming;}
-  internal static bool AllowsSkill(uint row)=>SkillAllowed;
+  internal static HashSet<uint> DisabledRows=new();internal static bool AllowsSkill(uint row,uint adjusted=0)=>SkillAllowed&&!DisabledRows.Contains(row)&&!DisabledRows.Contains(adjusted);
  }
  internal sealed class TimelineState{public bool IsArmed,IsAutoFollowEnabled;}
  internal sealed class ExecutorState{public bool Active;}
@@ -64,7 +64,7 @@ namespace Xaiver.Dalamud
  internal sealed class Client{public bool IsLoggedIn=true,IsPvP;}
  internal sealed class Objects{ public IPlayerCharacter? LocalPlayer;public IActor? Observed; public IActor? SearchById(ulong id)=>Observed?.GameObjectId==id?Observed:null;}
  internal sealed class Targets{public IActor? Target;}
- internal sealed class Data{public NativeAction Row;public Data GetExcelSheet<T>()=>this;public bool TryGetRow(uint id,out NativeAction a){a=Row;return id==Row.RowId;}}
+ internal sealed class Data{public NativeAction Row;public Dictionary<uint,NativeAction> ExtraRows=new();public Data GetExcelSheet<T>()=>this;public bool TryGetRow(uint id,out NativeAction a){if(ExtraRows.TryGetValue(id,out a))return true;a=Row;return id==Row.RowId;}}
  internal static class XaiverTeachingForecast {public static bool Active;}
  internal static class XaiverPveTarget{public static bool CanDamage(IBattleNpc enemy)=>enemy.Damageable&&enemy.CurrentHp>0;}
  internal static class XaiverLocalActionRows{public static string Key(NativeAction a)=>a.Name;}

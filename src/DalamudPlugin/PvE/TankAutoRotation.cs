@@ -238,6 +238,9 @@ internal sealed class TankAutoRotation : IRotation
             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active &&
             XaiverDrkNativeGcdQueue.InWindow(cycle, elapsed, Plugin.GcdQueueAheadSeconds) && XaiverDrkNativeGcdQueue.StableUntilHandoff(m->Combo.Timer, remaining);
         var ordinaryEarly = !mitigationOnly && (job != XaiverTankJob.DarkKnight || actor.Level != 70) &&
+            !(job == XaiverTankJob.DarkKnight &&
+                XaiverDrkDeliriumQueuePriority.ShouldWait(m,actor,target,near,area,gcdReference,
+                    name=>rows.GetValueOrDefault(name))) &&
             XaiverOrdinaryGcdQueue.TryOpen(m, gcdReference);
         gcd |= earlyGcd || ordinaryEarly;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
@@ -681,8 +684,10 @@ internal sealed class TankAutoRotation : IRotation
                     : Ready("Bloodspiller", singleTarget) : default;
                 var sweep = near && actor.Level >= 64 ? actor.Level >= 96
                     ? Ready("Quietus", Self, "Impalement") : Ready("Quietus", Self) : default;
-                free = XaiverDarkKnightPolicy.HasFreeDelirium(lowDelirium, enhancedDelirium,
-                    cut.Name is "Scarlet Delirium" or "Comeuppance" or "Torcleaver" || sweep.Name == "Impalement");
+                var morphObserved = cut.Name is "Scarlet Delirium" or "Comeuppance" or "Torcleaver" || sweep.Name == "Impalement";
+                free = XaiverDarkKnightPolicy.HasFreeDelirium(lowDelirium, enhancedDelirium, morphObserved);
+                if (!XaiverDarkKnightPolicy.AllowsObservedSpender(actor.Level,cut.Id,enhancedDelirium||lowDelirium,morphObserved)) cut=default;
+                if (!XaiverDarkKnightPolicy.AllowsObservedSpender(actor.Level,sweep.Id,enhancedDelirium||lowDelirium,morphObserved)) sweep=default;
                 single = near && Prior("Syphon Strike") ? Ready("Souleater", singleTarget) :
                     near && Prior("Hard Slash") && Known("Syphon Strike") ? Ready("Syphon Strike", singleTarget) :
                     near ? Ready(first, singleTarget) : default;
@@ -690,15 +695,22 @@ internal sealed class TankAutoRotation : IRotation
                     single = Ready(first, singleTarget);
                 group = near ? (Prior("Unleash") && Known("Stalwart Soul")
                     ? Ready("Stalwart Soul", Self) : Ready("Unleash", Self)) : default;
-                if (XaiverDarkKnightPolicy.MayUseUnmend(actor.Level,gcd,
-                    (target.StatusFlags & StatusFlags.InCombat) != 0,toHitbox,single.IsValid,
+                if (XaiverDrkUnmendFallback.MayPlan(actor,target,visibleAtEntry,gcd,
+                    toHitbox,single.IsValid,
                     area && group.IsValid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Id)))
                     single = Ready("Unmend", singleTarget);
 
                 var scornSeconds = Remaining(ScornStatus);
-                // Never break a confirmed enhanced three-step combo unless the separate Scorn proc is expiring.
+                // Do not let Scorn consume the last free-stack window merely
+                // because Scarlet is the first link or the current route is AoE.
+                var readyFree = free && (cut.IsValid || area && sweep.IsValid);
+                var freeStatus = actor.StatusList.FirstOrDefault(s=>s.SourceId==source &&
+                    s.StatusId==DarkKnightEnhancedDeliriumStatus && float.IsFinite(s.RemainingTime) && s.RemainingTime>0);
+                var freeSeconds = Remaining(DarkKnightEnhancedDeliriumStatus);
+                var freeStacks = freeStatus?.Param ?? 0;
                 if (gcd && actor.Level >= 100 && scornSeconds > 0 &&
-                    (area || cut.Name is not ("Comeuppance" or "Torcleaver") || scornSeconds <= 3) &&
+                    XaiverDarkKnightPolicy.MayPrioritizeScorn(readyFree,freeSeconds,freeStacks,scornSeconds,
+                        ActionManager.GetAdjustedRecastTime(ActionType.Action,gcdReference)/1000f) &&
                     Submit(m, Ready("Disesteem", singleTarget))) return;
                 var nextFiller = area && group.IsValid ? group.Name : single.Name;
                 var bloodOnNext = (bloodWeapon ? 10 : 0) +
@@ -735,7 +747,6 @@ internal sealed class TankAutoRotation : IRotation
                     XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, darkBurst || lowDelirium || enhancedDelirium,
                         EnabledCooldown("Delirium")))
                     carve = drain = default;
-                if(holdTeamOpening)carve=drain=default;
                 // A level-synced character may not have completed the level 70 job quest.
                 // Unknown quest data keeps the normal manual mitigation reserve.
                 var defensiveQuest = weave && actor.Level >= 70 && mp is >= 3000 and < 6000 && !darkArts
@@ -793,7 +804,6 @@ internal sealed class TankAutoRotation : IRotation
                         CanPayBlood("Bloodspiller", singleTarget) || area && CanPayBlood("Quietus", Self)))
                         delirium = default;
                 }
-                if(holdTeamOpening) {delirium=default;salt=default;}
                 // The final Bahamut can be targetable a few seconds before the
                 // first Morn readbar completes stage identification. P4's
                 // verified two adds are distinct; use current attackable
@@ -1212,6 +1222,10 @@ internal sealed class TankAutoRotation : IRotation
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target)) return false;
+        // The narrowly proven visible-engagement alternative must still hold at
+        // the final dispatch. Ordinary native flag, row and safety gates remain intact.
+        if (action.Id == XaiverDrkUnmendFallback.Row &&
+            !XaiverDrkUnmendFallback.SubmissionEngaged(action.Target)) return false;
         if (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeRejectionBackoff, action.Id);

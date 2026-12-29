@@ -84,7 +84,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                     ImGui.TableSetColumnIndex(3);
                     ImGui.TextWrapped($"{XaiverObservedEventDraft.ActionName(a.Action)} #{a.Action}");
                     ImGui.TableSetColumnIndex(4);
-                    ImGui.TextWrapped(XaiverObservedEventDraft.WindowLabel(a).Replace("施放窗：", ""));
+                    ImGui.TextWrapped(XaiverObservedEventDraft.WindowLabel(a,XaiverUcobDrkMitigation.HasP4LayeredRound(rows.Select(r=>r.Assignment),a)).Replace("施放窗：", ""));
                     ImGui.TableSetColumnIndex(5);
                     ImGui.TextUnformatted(row.ReferenceLabel);
                 }
@@ -119,7 +119,9 @@ internal sealed partial class XaiverTimelineEditorPanel
                 var actionLabels = options.Select(a => $"{XaiverObservedEventDraft.ActionName(a)} #{a}").ToArray();
                 ImGui.Combo("減傷技能", ref observedAction, actionLabels, actionLabels.Length);
                 ImGui.TextUnformatted($"受擊：{XaiverObservedEventDraft.RecipientName(mechanics[observedMechanic].Recipient)}（依王技能驗證，不手動改成其他類型）");
-                ImGui.TextUnformatted(XaiverObservedEventDraft.WindowLabel(mechanics[observedMechanic].Recipient));
+                var selectedMechanic = mechanics[observedMechanic];
+                var selectedAssignment = new XaiverRaidMitigationAssignment(selectedMechanic.Phase, selectedMechanic.Cast, legal[observedOrdinal], options[observedAction], selectedMechanic.Recipient, selectedMechanic.TeamPlan);
+                ImGui.TextUnformatted(XaiverObservedEventDraft.WindowLabel(selectedAssignment,XaiverUcobDrkMitigation.HasP4LayeredRound(rows.Select(r=>r.Assignment),selectedAssignment)));
             }
             else
                 ImGui.TextWrapped("此頁只調整非執行的參考秒數；王技能與減傷安排請到區間編輯器。");
@@ -187,6 +189,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         finally { ImGui.EndDisabled(); }
         ImGui.TextWrapped("行屍走肉冷卻 300 秒。P4 使用後，P5 常見的約 15～16 分鐘無敵不會轉好；若團隊安排 P5，請改 P4 為一般減傷。");
-        ImGui.TextWrapped(rows[0].Assignment.TeamPlan ? "V4：P5 分攤1／3／5雪仇（王距離5y）、2／4布道；第2次依實際死亡輪迴2完成後提前，第4次壓秒。第1／3次共享站位，第四次本人單吃無敵。其他不明受擊不送技。" : "未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。盟友黑夜需原生讀條實際指向另一坦；共享死亡輪迴只限第一／四次且須八人雙坦站位確認。首爪前無敵沒有可靠讀條，仍手動。P5 指定第二或第三次單吃原生無敵需八人站位確認。");
+        ImGui.TextWrapped(rows[0].Assignment.TeamPlan ? (rows.Any(r=>XaiverUcobDrkMitigation.HasP4LayeredRound(rows.Select(x=>x.Assignment),r.Assignment)) ? "V4：P4 雙王第1輪鐵壁＋黑夜、第2輪暗影牆＋黑夜（僅實際打本人、同輪同技能不重複）；" : "V4：") + "P5 分攤1／3／5雪仇（王距離5y）、2／4布道；第2次依實際死亡輪迴2完成後提前，第4次壓秒。第1／3次共享站位，第四次本人單吃無敵。其他不明受擊不送技。" : "未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。盟友黑夜需原生讀條實際指向另一坦；共享死亡輪迴只限第一／四次且須八人雙坦站位確認。首爪前無敵沒有可靠讀條，仍手動。P5 指定第二或第三次單吃原生無敵需八人站位確認。");
     }
 }

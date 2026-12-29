@@ -171,9 +171,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 yield return ($"AI身位：{badge}{status}", false, true, direction);
             }
         }
-        if (overlay && !pvp && row == DarkKnight && Plugin.TimelinePlayback.DrkOpeningState is var opener &&
-            opener != XaiverUcobDrkOpeningState.Inactive)
-            yield return (XaiverUcobDrkOpeningControl.Label(opener), false, false, XaiverPositionalNeed.None);
         if (AvailabilityNotice is { } notice) yield return (notice, true, false, XaiverPositionalNeed.None);
         if (PendingArea(runtime)) yield return (AreaNotice, true, false, XaiverPositionalNeed.None);
     }
@@ -334,7 +331,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             Add("預留3000MP", DrawDarkKnightReserve);
             Add("傾瀉資源", DrawDarkKnightDump);
-            if (floatingOverlay && !describeOnly) Add("P1延後／放行", DrawDrkTeamOpening);
             if (!floatingOverlay) AddSkills("遠離傷殘", "允許傷殘作為遠距離備援。", 3624);
             AddSkills("血濺", "允許血濺及其已就緒的單體變招。", 7392);
             AddSkills("吸血深淵", "允許在既有群體及插技條件下使用吸血深淵。", 3641);
@@ -749,24 +745,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (DrawButton("gnb-stop", "停手", !running, !pvp && running,
                 "停止 Xaiver 的循環和預備中的自動起手。要恢復時，可從主控窗重新啟動。"))
             rotation.Stop("已從戰技懸浮窗停手。");
-    }
-
-    private void DrawDrkTeamOpening()
-    {
-        var state = Plugin.TimelinePlayback.DrkOpeningState;
-        var waiting = state == XaiverUcobDrkOpeningState.WaitingForTeam;
-        var released = state is XaiverUcobDrkOpeningState.ReleasedByTeam or XaiverUcobDrkOpeningState.ReleasedFallback or
-            XaiverUcobDrkOpeningState.ReleasedManually or XaiverUcobDrkOpeningState.ReleasedClockUnavailable;
-        var label = waiting ? "P1延後｜放行" : released ? "P1已放行" : "P1延後／放行";
-        var controlled = state is XaiverUcobDrkOpeningState.WaitingForTeam or XaiverUcobDrkOpeningState.ReleasedByTeam or
-            XaiverUcobDrkOpeningState.ReleasedFallback or XaiverUcobDrkOpeningState.AwaitingScope;
-        var help = XaiverUcobDrkOpeningControl.Label(state) +
-            "。點擊延後中的按鈕可手動放行本場；不會改變120爆發、60爆發或個別技能設定，不會直接施放，下一場恢復時間軸控制。";
-        if (!XaiverJobCombatOptions.QuickToggleEnabled(row, Plugin.CombatOptionsFor(row), XaiverJobCombatOption.HoldBurst))
-            help += " 120爆發目前關閉，P1放行不會將其啟用。";
-        if (DrawButton("drk-team-opening", label, waiting || released,
-            !pvp && waiting && rotation.CanReleaseDrkTeamOpening, help, controlled, lockedOn:released))
-            rotation.TryReleaseDrkTeamOpening();
     }
 
     private void DrawTankAlignment60()

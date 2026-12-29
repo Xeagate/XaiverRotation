@@ -274,6 +274,37 @@ internal static class XaiverTankRotationTests
             !XaiverDarkKnightPolicy.MaySpendBlood(90, false, false, 4, 20) ||
             !XaiverDarkKnightPolicy.MaySpendBlood(50, false, true, 4, 0))
             throw new Exception("Free Delirium starts at zero Blood, while paid spend is reserved only when safe.");
+        // Already activated free spender takes priority across 0–3 observed stacks.
+        // The level 68–95 ordinary parent keeps its old free behavior; Lv96+
+        // requires the actual native morph, not a stale status on a 50-Blood row.
+        for (int level=68;level<=100;level++)
+        {
+            if (!XaiverDarkKnightPolicy.AllowsObservedSpender(level,7392,false,false) ||
+                !XaiverDarkKnightPolicy.AllowsObservedSpender(level,7391,false,false) ||
+                XaiverDarkKnightPolicy.AllowsObservedSpender(level,7392,true,false)!=(level<96) ||
+                XaiverDarkKnightPolicy.AllowsObservedSpender(level,7391,false,true)!=(level<96))
+                throw new Exception("Do not pretend an untransformed high-level paid action is free.");
+            foreach(var morph in new uint[]{36928,36929,36930,36931})
+                if (!XaiverDarkKnightPolicy.AllowsObservedSpender(level,morph,true,true))
+                    throw new Exception("Exact native free morph remains available.");
+        }
+        for (int stacks=0;stacks<=3;stacks++)
+        {
+            if (XaiverDarkKnightPolicy.MayPrioritizeScorn(true,1f,stacks,20f,2.5f) ||
+                XaiverDarkKnightPolicy.MayPrioritizeScorn(true,15f,stacks,20f,2.5f) ||
+                !XaiverDarkKnightPolicy.MayPrioritizeScorn(true,15f,stacks,.5f,2.5f) ||
+                !XaiverDarkKnightPolicy.MayPrioritizeScorn(false,1f,stacks,1f,2.5f) ||
+                XaiverDarkKnightPolicy.MayPrioritizeScorn(true,0f,stacks,.5f,2.5f))
+                throw new Exception("Protect actual free candidate/window without inventing a proc or blocking Scorn when free is unavailable.");
+        }
+        if (XaiverDarkKnightPolicy.MayPrioritizeScorn(true,4f,3,.5f,2.5f) ||
+            !XaiverDarkKnightPolicy.MayPrioritizeScorn(true,4f,1,.5f,2.5f) ||
+            XaiverDarkKnightPolicy.MayPrioritizeScorn(true,4f,2,.5f,2.5f))
+            throw new Exception("Scorn only preempts when every remaining free stack still fits.");
+        var drkFree = state with { Job=XaiverTankJob.DarkKnight,Gauge=0,FreeGaugeSpender=true,ReservedMp=3000,Mp=0 };
+        AssertPlan(drkFree,XaiverTankIntent.Quietus,XaiverTankIntent.None);
+        AssertPlan(drkFree with { AreaMode=false },XaiverTankIntent.Bloodspiller,XaiverTankIntent.None);
+        AssertPlan(drkFree with { AreaMode=false,GcdReady=false },XaiverTankIntent.None,XaiverTankIntent.None);
         if (XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(70, 70, true) ||
             !XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(70, 80, true) ||
             !XaiverDarkKnightPolicy.DelaySyncedDeliriumForBloodRoom(70, 100, true) ||

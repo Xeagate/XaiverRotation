@@ -52,6 +52,20 @@ public static class XaiverUcobDrkMitigation
         IsP5Missionary(a) && recastActive && float.IsFinite(total) && float.IsFinite(elapsed) &&
         float.IsFinite(castRemaining) && Math.Abs(total-90f)<=.15f && elapsed>=0 && elapsed<total &&
         castRemaining>=.7f && castRemaining<=5f && total-elapsed <= castRemaining-.7f;
+    // Confirmed P4 dual-boss groups only. Keep the prior V4's TBN-only runtime semantics
+    // unless its actual assignment set includes an explicit companion large mitigation.
+    public static bool IsTeamP4Pair(XaiverRaidMitigationAssignment a) =>
+        a is { TeamPlan:true, Phase:4, Cast:9897 or 9910, Ordinal:1 or 2, Recipient:XaiverRaidMitigationRecipient.Self };
+    public static uint TeamP4BigAction(int ordinal) => ordinal switch { 1=>Rampart, 2=>ShadowWall, _=>0 };
+    public static bool IsTeamP4Big(XaiverRaidMitigationAssignment a) => IsTeamP4Pair(a)&&a.Action==TeamP4BigAction(a.Ordinal);
+    public static bool AllowsSeparateLayers(XaiverRaidMitigationAssignment a) => a.TeamPlan && (a.Phase==5 ||
+        IsTeamP4Pair(a) && (a.Action==Tbn || IsTeamP4Big(a)));
+    public static bool HasP4LayeredRound(IEnumerable<XaiverRaidMitigationAssignment> rows, XaiverRaidMitigationAssignment a) =>
+        IsTeamP4Pair(a) && rows.Any(b=>IsTeamP4Big(b)&&b.Ordinal==a.Ordinal&&rows.Any(t=>IsTeamP4Pair(t)&&
+            t.Ordinal==b.Ordinal&&t.Cast==b.Cast&&t.Action==Tbn));
+    public static bool P4LayerCovered(uint action,IEnumerable<uint> statuses) => action==Tbn ?
+        statuses.Any(s=>s is 1178 or 810 or 811 or 3255) : action is Rampart or ShadowWall &&
+        statuses.Any(s=>s is 1191 or 747 or 810 or 811 or 3255);
     public static bool IsPersonal(XaiverRaidMitigationAssignment a) =>
         a.Recipient is XaiverRaidMitigationRecipient.Self or XaiverRaidMitigationRecipient.SharedTank;
     public static bool HasKnownTarget(ulong actor) => actor is not (0 or 0xE0000000);
@@ -143,7 +157,7 @@ public static class XaiverUcobDrkMitigation
     public static XaiverRaidMitigationDecision Check(XaiverRaidMitigationTicket ticket,
         XaiverRaidMitigationSample sample, ulong self, long now, uint job, uint territory, uint level,
         bool confirmedBoss, bool verifiedOrdinal, bool alreadyCovered, bool actionAvailable, uint mp,
-        bool soloConfirmed = false, bool sharedConfirmed = false, bool coTankConfirmed = false)
+        bool soloConfirmed = false, bool sharedConfirmed = false, bool coTankConfirmed = false, bool layeredP4 = false)
     {
         var a = ticket.Assignment;
         if (!Scope(job, territory, level) || !Allowed(a) || self == 0 || self == 0xE0000000)
@@ -173,7 +187,7 @@ public static class XaiverUcobDrkMitigation
         if (alreadyCovered) return XaiverRaidMitigationDecision.AlreadyCovered;
         long lead = a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Action==Reprisal ? 2800 :
             a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Ordinal==4 ? 1600 :
-            a.TeamPlan && IsGoldenShared(a) ? 3990 : a.Recipient == XaiverRaidMitigationRecipient.Party ? 5000 : 3200;
+            a.TeamPlan && IsGoldenShared(a) || layeredP4 && IsTeamP4Big(a) ? 3990 : a.Recipient == XaiverRaidMitigationRecipient.Party ? 5000 : 3200;
         if (Math.Max(sample.EndsAt, ticket.EndsAt) - now > lead)
             return XaiverRaidMitigationDecision.Waiting;
         if (a.Recipient == XaiverRaidMitigationRecipient.CoTank && !coTankConfirmed)
@@ -387,7 +401,7 @@ public sealed class XaiverUcobMitigationOccurrences
             (assignment.Recipient == XaiverRaidMitigationRecipient.Self && seen.Recipient != self) ||
             (assignment.Recipient == XaiverRaidMitigationRecipient.CoTank && seen.Recipient == self) ||
             retired.Contains((assignment.Cast, assignment.Ordinal)) ||
-            !offered.Add((assignment.Cast, assignment.Ordinal, assignment.TeamPlan ? assignment.Action : 0)))
+            !offered.Add((assignment.Cast, assignment.Ordinal, XaiverUcobDrkMitigation.AllowsSeparateLayers(assignment) ? assignment.Action : 0)))
             return null;
         return new(assignment, seen.Boss, seen.Oid, seen.Recipient, seen.Start, seen.End);
     }

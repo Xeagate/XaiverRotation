@@ -167,6 +167,12 @@ public sealed class Plugin : IDalamudPlugin
             var blockedRow = adjusted != 0 && rootAllowed ? adjusted : row;
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.SkillDisabled, blockedRow);
         }
+        if (allowed && !automaticBurst && XaiverTimelineBurstControls.HoldsExplicitStarter(job,row,adjusted,
+            player?.Level??100,TimelinePlayback.ActiveBurstHold(job)))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted==0?row:adjusted);
+            return false;
+        }
         if (allowed && automaticBurst && XaiverJobCombatOptions.HoldsBurst(job, CombatOptionsFor(job), row, adjusted, player?.Level ?? 100))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
