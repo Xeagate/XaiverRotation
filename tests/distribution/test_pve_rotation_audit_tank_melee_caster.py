@@ -35,7 +35,7 @@ class LiveRouteChecks(unittest.TestCase):
     def test_blm_spends_manafont_before_leaving_astral_fire(self):
         caster = (PVE / "CasterAutoRotation.cs").read_text()
         weave = caster.split("ShouldSpendBlackManafont", 1)
-        self.assertIn("else choice = First(black.InAstralFire", weave[0].split("break;")[-1])
+        self.assertIn("else choice = First(!lowBlackStarved && black.InAstralFire", weave[0].split("break;")[-1])
         self.assertLess(weave[1].index('Around("Manafont")'), weave[1].index('Around("Transpose")'))
         self.assertIn("!iceTransitionAvailable && mp < 800", weave[1])
 

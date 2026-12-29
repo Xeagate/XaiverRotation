@@ -62,6 +62,7 @@ internal sealed class CasterAutoRotation : IRotation
     private long redBlockedComboUntil;
     private readonly XaiverCasterMovement movement = new();
     private readonly XaiverBlackMagePolyglotGuard blackPolyglot = new();
+    private readonly XaiverBlackMageLowAoeRecovery blackLowAoeRecovery = new();
     private readonly XaiverActionRejectionBackoff redEngagementBackoff = new();
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextMedicineAttempt;
@@ -77,6 +78,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Caster } rules) return false;
         redBlockedCombo = null;
         blackPolyglot.Reset();
+        blackLowAoeRecovery.Reset();
         redEngagementBackoff.Reset();
         rows.Clear();
         unlockLinks.Clear();
@@ -148,13 +150,14 @@ internal sealed class CasterAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); redEngagementBackoff.Reset(); Status = reason; }
+    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); blackLowAoeRecovery.Reset(); redEngagementBackoff.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         if(job==25&&!Plugin.Condition[ConditionFlag.InCombat])blackPolyglot.Reset();
+        if(job==25&&!Plugin.Condition[ConditionFlag.InCombat])blackLowAoeRecovery.Reset();
         if(job==35&&!Plugin.Condition[ConditionFlag.InCombat])redEngagementBackoff.Reset();
         var position = actor.Position;
         var (stationary, movementAge) = movement.Observe(position, now);
@@ -225,6 +228,7 @@ internal sealed class CasterAutoRotation : IRotation
         var gcdReference = referenceName is not null && rows.TryGetValue(referenceName, out var learnedGcd)
             ? learnedGcd : rows[gcdStarter];
         var gcd = XaiverTeachingForecast.NextGcd(m, gcdReference) || !m->IsRecastTimerActive(ActionType.Action, gcdReference);
+        var nativeGcdIdle = gcd && !XaiverTeachingForecast.Active;
         var recast = gcd ? 0f : m->GetRecastTime(ActionType.Action, gcdReference);
         var elapsed = gcd ? 0f : m->GetRecastTimeElapsed(ActionType.Action, gcdReference);
         if (!float.IsFinite(recast) || !float.IsFinite(elapsed) || elapsed < 0) return;
@@ -292,6 +296,8 @@ internal sealed class CasterAutoRotation : IRotation
         var mp = (int)actor.CurrentMp;
         if (mp is < 0 or > 10000) return;
         var choice = default(Spell);
+        bool lowBlackStarved=false, blackIdleRecovery=false;
+        var blackRecoveryScope=default(XaiverBlackMageLowAoeRecovery.Scope);
         // Item dispatch is a separate opt-in and must fit a complete legal weave.
         // Never submit from teaching, downtime, a disabled burst, an unknown pull or an expired effect.
         // Black Mage has two Ley Lines charges: a circle alone cannot number 120s windows.
@@ -316,7 +322,36 @@ internal sealed class CasterAutoRotation : IRotation
                 var fireTransitionAvailable = area
                     ? actor.Level >= 18 && CanUseQuestAbility(fireArea)
                     : actor.Level >= 35 && CanUseQuestAbility("Fire III");
-                if (gcd)
+                blackRecoveryScope=new(actor.GameObjectId,Plugin.ClientState.TerritoryType,
+                    Plugin.DutyState.ContentFinderCondition.RowId,actor.Level);
+                lowBlackStarved = !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+                    !Plugin.ClientState.IsPvP && Plugin.ClientState.IsLoggedIn && !Plugin.Transitioning && !Plugin.ViewingCutscene &&
+                    Plugin.ObjectTable.LocalPlayer is { } local && local.GameObjectId==actor.GameObjectId &&
+                    local.ClassJob.RowId==25 && local.Level==actor.Level &&
+                    !actor.IsDead && actor.CurrentHp>0 && target.CurrentHp>0 && target.IsTargetable && XaiverPveTarget.CanDamage(target) &&
+                    XaiverBlackMageLowAoeRecovery.Starved(actor.Level,area,Plugin.Condition[ConditionFlag.InCombat],
+                        downtime,black.InAstralFire,black.InUmbralIce,mp);
+                Spell ConfirmRecovery(string name,uint row,uint minimum)
+                {
+                    if(!lowBlackStarved || actor.Level<minimum || !rows.TryGetValue(name,out var learned) || learned!=row ||
+                        !CanUseQuestAbility(name) || !Plugin.AllowsSkill(row) ||
+                        !XaiverBlackMageLowAoeRecovery.NativeReady(m,row,actor.Level,Self,true))return default;
+                    return new(row,Self,name);
+                }
+                var manaRecovery=ConfirmRecovery("Manafont",XaiverBlackMageLowAoeRecovery.Manafont,30);
+                var transposeRecovery=ConfirmRecovery("Transpose",XaiverBlackMageLowAoeRecovery.Transpose,4);
+                var recovery = Plugin.IsTeachingProbe ? XaiverBlackMageLowAoeRecovery.Decision.Existing :
+                    blackLowAoeRecovery.Decide(blackRecoveryScope,now,lowBlackStarved,nativeGcdIdle,weave,
+                        XaiverOrdinaryGcdQueue.Active,
+                        XaiverCasterLivePolicy.WaitForBlackManafontMp(blackManafontSubmittedAt,now,blackManafontPreviousMp,mp),
+                        manaRecovery.Valid,transposeRecovery.Valid);
+                if (recovery==XaiverBlackMageLowAoeRecovery.Decision.Hold) return;
+                if (recovery is XaiverBlackMageLowAoeRecovery.Decision.UseManafont or XaiverBlackMageLowAoeRecovery.Decision.UseTranspose)
+                {
+                    choice=recovery==XaiverBlackMageLowAoeRecovery.Decision.UseManafont?manaRecovery:transposeRecovery;
+                    blackIdleRecovery=nativeGcdIdle && !weave && !XaiverOrdinaryGcdQueue.Active;
+                }
+                else if (gcd)
                 {
                     var polyglot = black.PolyglotStacks > 0
                         ? Mode(To("Foul"), First(To("Xenoglossy"), To("Foul"))) : default;
@@ -401,10 +436,10 @@ internal sealed class CasterAutoRotation : IRotation
                         movementAge))
                         choice = To("Scathe");
                 }
-                else choice = First(black.InAstralFire && XaiverCasterLivePolicy.ShouldSpendBlackManafont(
+                else choice = First(!lowBlackStarved && black.InAstralFire && XaiverCasterLivePolicy.ShouldSpendBlackManafont(
                         mp, black.UmbralHearts, black.AstralSoulStacks, area) ? Around("Manafont") : default,
                     actor.Level >= 4 &&
-                        (black.InAstralFire && !iceTransitionAvailable && mp < 800 ||
+                        (!lowBlackStarved && black.InAstralFire && !iceTransitionAvailable && mp < 800 ||
                             black.InUmbralIce && !fireTransitionAvailable &&
                             XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
                             ? Around("Transpose") : default,
@@ -1005,6 +1040,16 @@ internal sealed class CasterAutoRotation : IRotation
             }
         }
 
+        if (lowBlackStarved && choice.Row is XaiverBlackMageLowAoeRecovery.Transpose or XaiverBlackMageLowAoeRecovery.Manafont &&
+            (!XaiverBlackMageLowAoeRecovery.Starved(actor.Level,area,Plugin.Condition[ConditionFlag.InCombat],downtime,
+                Plugin.JobGauges.Get<BLMGauge>().InAstralFire,Plugin.JobGauges.Get<BLMGauge>().InUmbralIce,(int)actor.CurrentMp) ||
+             !target.IsTargetable || target.CurrentHp==0 || !XaiverPveTarget.CanDamage(target) ||
+             !XaiverBlackMageLowAoeRecovery.NativeReady(m,choice.Row,actor.Level,choice.Target,
+                CanUseQuestAbility(choice.Name) && Plugin.AllowsSkill(choice.Row)) ||
+             XaiverOrdinaryGcdQueue.Active || !weave &&
+                (!blackIdleRecovery || m->IsRecastTimerActive(ActionType.Action,gcdReference))))return;
+        var lowBlackCastMs=lowBlackStarved && choice.Row is XaiverBlackMageLowAoeRecovery.Blizzard or XaiverBlackMageLowAoeRecovery.BlizzardII
+            ? ActionManager.GetAdjustedCastTime(ActionType.Action,choice.Row,applyProcs:true) : 0;
         if (smnQuestRuinFallback && choice.Row == 172 &&
             (!gcd || downtime || choice.Target != enemy || !SummonerQuestFallback(m, actor.Level, enemy,
                 "Ruin III", 3579, 67638, "Ruin II", 172, 54) ||
@@ -1033,12 +1078,14 @@ internal sealed class CasterAutoRotation : IRotation
         else if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, choice.Row, choice.Target), choice.Row))
         {
             if(!Plugin.IsTeachingProbe && !XaiverOrdinaryGcdQueue.Active)blackPolyglot.Rejected(job,choice.Row,choice.Target,now);
+            if(lowBlackStarved)blackLowAoeRecovery.Rejected(blackRecoveryScope,choice.Row,now);
             if (job == 35 && choice.Row == XaiverRedMageEngagementPolicy.Row)
                 redEngagementBackoff.Record(choice.Row, choice.Target, now);
             if (job == 27) Status = $"召喚士：遊戲未接受 {UiZhTw.Label(choice.Name)}。";
             return;
         }
-        var offGcd = weave || choice.Row == XaiverMpRecovery.LucidRow;
+        if(lowBlackStarved)blackLowAoeRecovery.Accepted(blackRecoveryScope,choice.Row,now,lowBlackCastMs);
+        var offGcd = weave || blackIdleRecovery || choice.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (job == 25 && choice.Name == "Manafont")
         {

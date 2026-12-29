@@ -1,0 +1,99 @@
+using FFXIVClientStructs.FFXIV.Client.Game;
+using Xaiver.Dalamud;
+using XaiverRotation.Engine;
+using R=Xaiver.Dalamud.XaiverBlackMageLowAoeRecovery;
+
+class Program
+{
+    const ulong Self=0xE0000000;
+    static readonly Dictionary<string,uint> rows=new(){{"Manafont",158},{"Transpose",149}};
+    static readonly R blackLowAoeRecovery=new();
+    static long blackManafontSubmittedAt=-1;
+    static int blackManafontPreviousMp;
+    static bool enabled=true,manafontUnlocked=true,transposeUnlocked=true;
+    static bool CanUseQuestAbility(string name)=>enabled&&(name=="Manafont"?manafontUnlocked:transposeUnlocked);
+    record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
+
+    static unsafe (uint Row,bool Hold) Select(Actor actor, Enemy target, ActionManager* m,long now,
+        bool area=true,bool downtime=false,bool nativeGcdIdle=true,bool weave=false)
+    {
+        var mp=(int)actor.CurrentMp;
+        var black=Plugin.JobGauges.Get<BLMGauge>();
+        var choice=default(Spell);
+        bool lowBlackStarved=false,blackIdleRecovery=false;
+        var blackRecoveryScope=default(R.Scope);
+        const uint gcdReference=142;
+        /*ACTUAL_SELECTION*/
+        /*ACTUAL_FINAL*/
+        return (choice.Row,false);
+    }
+
+    static unsafe void Main()
+    {
+        static void Check(bool yes,string what){if(!yes)throw new Exception(what);}
+        var actor=new Actor();
+        var victim=new Enemy();
+        var manager=new ActionManager();
+        Plugin.ObjectTable.LocalPlayer=actor;
+        Plugin.JobGauges.Gauge=new(){InAstralFire=true};
+        foreach(uint level in new uint[]{17,18,19,20,27,30,34,35,90,100})
+        foreach(uint mp in new uint[]{0,399,400,799,800,1599,3000,9000})
+        {
+            actor.Level=level;actor.CurrentMp=mp;blackLowAoeRecovery.Reset();
+            var result=Select(actor,victim,&manager,1000);
+            Check(result==(level is >=18 and <35&&mp<800?(level>=30?158u:149u,false):(0u,false)),"actual selection level/MP boundaries");
+        }
+        actor.Level=27;actor.CurrentMp=100;
+        blackLowAoeRecovery.Reset();
+        Check(Select(actor,victim,&manager,1000,area:false)==(0u,false),"single");
+        Check(Select(actor,victim,&manager,1000,downtime:true)==(0u,false),"downtime");
+        Plugin.JobGauges.Gauge=new(){InUmbralIce=true};Check(Select(actor,victim,&manager,1000)==(0u,false),"ice");
+        Plugin.JobGauges.Gauge=new();Check(Select(actor,victim,&manager,1000)==(0u,false),"neutral");
+        Plugin.JobGauges.Gauge=new(){InAstralFire=true};
+        Plugin.ObjectTable.LocalPlayer=new Actor{GameObjectId=90};Check(Select(actor,victim,&manager,1000)==(0u,false),"wrong local");
+        Plugin.ObjectTable.LocalPlayer=actor;
+        actor.IsDead=true;Check(Select(actor,victim,&manager,1000)==(0u,false),"dead local");actor.IsDead=false;
+        Plugin.IsTraining=true;Check(Select(actor,victim,&manager,1000)==(0u,false),"training");Plugin.IsTraining=false;
+        Plugin.Transitioning=true;Check(Select(actor,victim,&manager,1000)==(0u,false),"transition");Plugin.Transitioning=false;
+        Plugin.ViewingCutscene=true;Check(Select(actor,victim,&manager,1000)==(0u,false),"cutscene");Plugin.ViewingCutscene=false;
+        Plugin.ClientState.IsPvP=true;Check(Select(actor,victim,&manager,1000)==(0u,false),"pvp");Plugin.ClientState.IsPvP=false;
+        victim.IsTargetable=false;Check(Select(actor,victim,&manager,1000)==(0u,false),"targetable");victim.IsTargetable=true;
+        victim.CanDamage=false;Check(Select(actor,victim,&manager,1000)==(0u,false),"invulnerable");victim.CanDamage=true;
+        transposeUnlocked=false;Check(Select(actor,victim,&manager,1000)==(0u,false),"disabled/quest fallback");transposeUnlocked=true;
+        manager.Status=1;Check(Select(actor,victim,&manager,1000)==(0u,false),"native refusal fallback");manager.Status=0;
+        Plugin.IsTeachingProbe=true;Check(Select(actor,victim,&manager,1000)==(0u,false),"probe doesn't mutate new receipt");Plugin.IsTeachingProbe=false;
+        XaiverOrdinaryGcdQueue.Active=true;Check(Select(actor,victim,&manager,1000,nativeGcdIdle:false)==(0u,true),"early queue reserved, no ability submission");XaiverOrdinaryGcdQueue.Active=false;
+        Check(Select(actor,victim,&manager,1000,nativeGcdIdle:false,weave:true)==(149u,false),"legal real weave");
+        Check(Select(actor,victim,&manager,1000)==(149u,false),"legal idle");
+        actor.Level=34;
+        Check(Select(actor,victim,&manager,1000)==(158u,false),"Manafont before Transpose");
+        manafontUnlocked=false;Check(Select(actor,victim,&manager,1000)==(149u,false),"missing Manafont quest");
+        blackManafontSubmittedAt=1000;blackManafontPreviousMp=100;
+        Check(Select(actor,victim,&manager,1200)==(0u,true),"accepted Manafont pending in idle");
+        Check(Select(actor,victim,&manager,1600)==(149u,false),"bounded fallback after grace");
+        Console.WriteLine("PASS actual CasterAutoRotation low BLM selection and final native recheck blocks; level/MP/phase, local/target/quest and valid idle/weave vs queue.");
+    }
+}
+record struct Job(uint RowId);
+class Actor
+{
+    public ulong GameObjectId=9;public uint Level=27,CurrentMp=100,CurrentHp=1000;public bool IsDead;
+    public Job ClassJob=new(25);
+}
+class Enemy {public uint CurrentHp=1000;public bool IsTargetable=true,CanDamage=true;}
+struct BLMGauge {public bool InAstralFire,InUmbralIce;}
+record struct DutyId(uint RowId);
+class Duty{public DutyId ContentFinderCondition=new(789);}
+class Client{public uint TerritoryType=970;public bool IsPvP;public bool IsLoggedIn=true;}
+class Objects{public Actor LocalPlayer=new();}
+class Gauges{public BLMGauge Gauge;public T Get<T>() where T:struct=>(T)(object)Gauge;}
+enum ConditionFlag{InCombat}
+class Conditions{public bool this[ConditionFlag f]=>true;}
+static class Plugin
+{
+    public static bool IsTraining,IsTeachingProbe,Transitioning,ViewingCutscene;
+    public static Client ClientState=new();public static Duty DutyState=new();public static Objects ObjectTable=new();
+    public static Gauges JobGauges=new();public static Conditions Condition=new();public static bool AllowsSkill(uint row)=>true;
+}
+static class XaiverPveTarget {public static bool CanDamage(Enemy target)=>target.CanDamage;}
+static class XaiverOrdinaryGcdQueue {public static bool Active;}

@@ -126,7 +126,7 @@ class CasterNativeRecovery(unittest.TestCase):
         self.assertIn("Plugin.AllowsSkill(row, adjusted)", branch)
         self.assertIn("m->GetActionStatus(ActionType.Action, adjusted, enemy, false) == 0", branch)
         self.assertIn("XaiverNativeHostileRange.Allows", branch)
-        self.assertIn('else choice = First(black.InAstralFire', self.blm)
+        self.assertIn('else choice = First(!lowBlackStarved && black.InAstralFire', self.blm)
         self.assertIn("BlackMovementInstant(),", self.blm)
         self.assertIn("actor.Level >= 66 ? Ready", branch)
         self.assertIn("actor.Level >= 80 && black.PolyglotStacks > 0", branch)

@@ -43,6 +43,6 @@ class BlackMageExactRoute(unittest.TestCase):
         self.assertLess(fire.index('To("Despair")'), fire.rindex('To("Fire IV")'))
 
     def test_amplifier_preserves_last_slot_for_imminent_passive_tick(self):
-        weave = self.black.split('else choice = First(black.InAstralFire', 1)[1]
+        weave = self.black.split('else choice = First(!lowBlackStarved && black.InAstralFire', 1)[1]
         self.assertIn('XaiverCasterLivePolicy.CanUseBlackAmplifier(black.IsEnochianActive, black.PolyglotStacks, cap,', weave)
         self.assertIn('black.EnochianTimer, recast - elapsed) ? Around("Amplifier") : default', weave)
