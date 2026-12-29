@@ -41,6 +41,7 @@ internal sealed class TankAutoRotation : IRotation
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)
     {
         if (enemy is not null) Update(player, enemy);
+        else { saltStability.Reset(); saltTarget = null; }
     }
 
     private const ulong Self = 0xE000_0000;
@@ -91,6 +92,9 @@ internal sealed class TankAutoRotation : IRotation
     private float lastGcdElapsed;
     private readonly XaiverDrkGcdQueueCycle earlyDrkGcd = new();
     private readonly XaiverCasterMovement paladinMovement = new();
+    private readonly XaiverDrkSaltNative saltStability = new();
+    private IBattleNpc? saltTarget;
+    internal void ResetSaltObservation() { saltStability.Reset(); saltTarget = null; }
     public string Status { get; private set; } = "關閉";
 
     public bool Start(uint jobRow, bool areaMode)
@@ -133,11 +137,12 @@ internal sealed class TankAutoRotation : IRotation
         lastGcdElapsed = 0;
         earlyDrkGcd.Reset();
         paladinMovement.Reset();
+        saltStability.Reset(); saltTarget = null;
         Status = area ? "已啟動坦克群體模式（預覽）。" : "已啟動坦克單體模式（預覽）。";
         return true;
     }
 
-    public void Stop(string reason) { defenseReceipt.Reset(); pullDefense.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
+    public void Stop(string reason) { saltStability.Reset(); saltTarget = null; defenseReceipt.Reset(); pullDefense.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc? target, bool mitigationOnly = false)
     {
@@ -153,6 +158,9 @@ internal sealed class TankAutoRotation : IRotation
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         var jobRow = actor.ClassJob.RowId;
+        saltTarget = !mitigationOnly && job == XaiverTankJob.DarkKnight ? target : null;
+        // Observe across normal cadence/busy/GCD gates, without holding any other action.
+        var saltSettled = saltStability.Observe(actor, saltTarget, now);
         if(mitigationOnly)pullDefense.Reset();
         var pullProof=mitigationOnly?null:pullDefense.Read(actor,target,now);
         var medicineEffect = XaiverMedicineEffects.For(jobRow);
@@ -785,7 +793,7 @@ internal sealed class TankAutoRotation : IRotation
                     darkBurst, shadowCooldown)) shadow = default;
                 var saltReady = near && Own(DarkKnightSaltedEarthStatus);
                 var saltFollowup = saltReady && actor.Level >= 86 ? Ready("Salt and Darkness", Self) : default;
-                var salt = near && !saltReady ? Ready("Salted Earth", Self) : default;
+                var salt = near && !saltReady && (saltSettled || Plugin.IsTeachingProbe || Plugin.IsTraining) ? Ready("Salted Earth", Self) : default;
                 var delirium = near && !bloodWeapon && !lowDelirium && !enhancedDelirium
                     ? RankedReady("Blood Weapon", "Delirium", 68, Self) : default;
                 if (weave && delirium.IsValid && actor.Level is >= 68 and < 80 && gauge > 70)
@@ -1220,6 +1228,8 @@ internal sealed class TankAutoRotation : IRotation
 
     private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null, uint weaveReference = 0, uint queueReference = 0, ulong queueVisibleTarget = 0)
     {
+        if (action.Id == XaiverDrkSaltStability.Action && !Plugin.IsTeachingProbe && !Plugin.IsTraining &&
+            !saltStability.Observe(Plugin.ObjectTable.LocalPlayer, saltTarget, Environment.TickCount64)) return false;
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target)) return false;
         // The narrowly proven visible-engagement alternative must still hold at

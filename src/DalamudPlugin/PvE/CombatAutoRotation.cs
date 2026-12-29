@@ -1007,6 +1007,7 @@ internal sealed class CombatAutoRotation
         activeEnemy = selected;
         if (activeEnemy is not { IsTargetable: true, CurrentHp: > 0 } target)
         {
+            if (activeRotation == tank) tank.ResetSaltObservation();
             ControllerGate("共用選敵後無有效攻擊目標；僅可執行合法無目標技能");
             if (!waitingForTarget) Plugin.ClearActionHints();
             waitingForTarget = true;

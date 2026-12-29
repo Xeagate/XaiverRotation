@@ -21,6 +21,7 @@ namespace Xaiver.Dalamud;
 internal sealed class XaiverTimelineExecutor
 {
     private readonly XaiverOpenerSequence sequence = new();
+    private readonly XaiverDrkSaltNative saltStability = new();
     private static readonly XaiverMovingCountdown MachinistCountdownSamples = new();
     internal XaiverOpenerAction? TeachingStep =>
         sequence.PendingStep is { Kind: not XaiverOpenerActionKind.Item } step ? step : null;
@@ -135,6 +136,7 @@ internal sealed class XaiverTimelineExecutor
     internal void Reset()
     {
         sequence.Stop();
+        saltStability.Reset();
         provokeReceipt=null;
         waitingP5MissionaryCooldown=null;
         rejectedTbnDemand = null;
@@ -161,6 +163,7 @@ internal sealed class XaiverTimelineExecutor
         if (!sequence.IsActive) return false;
         var fighting = playback.InProgress;
         var target = Plugin.TargetManager.Target as IBattleNpc;
+        saltStability.Observe(player, target, now);
         if (pinnedEnemy != 0 && target?.GameObjectId != pinnedEnemy)
         {
             if (sequence.PendingStep is { } abandoned)
@@ -276,6 +279,7 @@ internal sealed class XaiverTimelineExecutor
 
     internal unsafe bool TryLiveSkill(XaiverTimelinePlayback playback, long now)
     {
+        saltStability.Observe(Plugin.ObjectTable.LocalPlayer, Plugin.TargetManager.Target as IBattleNpc, now);
         var nextCue=playback.NextLiveSkill();
         if(nextCue is null)provokeReceipt=null;
         if (nextCue?.DrkMitigationTicket != waitingP5MissionaryCooldown) waitingP5MissionaryCooldown=null;
@@ -813,6 +817,9 @@ internal sealed class XaiverTimelineExecutor
         var actionIssue = ValidateAction(step, job);
         if (actionIssue != XaiverOpenerIssue.None || !AllowsActionForm(step.Row, job))
             return Block(XaiverTimelineJournalState.InvalidCondition, "職業、技能形態或開關不符");
+        if (job == 32 && XaiverDrkSaltStability.IsPlacement(step.Row, manager->GetAdjustedActionId(step.Row)) &&
+            !saltStability.Observe(player, enemy, Environment.TickCount64))
+            return Block(XaiverTimelineJournalState.WaitingForTime, "腐穢大地：等待可攻擊目標持續穩定且進入實際範圍。");
         var parent = XaiverOpenerValidation.RequiredActionParent(job, step.Row);
         if (parent != 0 && !XaiverOpenerValidation.MatchesObservedForm(step.Row, parent,
                 manager->GetAdjustedActionId(parent), HasOwnStatus(player, 3865), HasOwnStatus(player, 3866),
@@ -903,6 +910,9 @@ internal sealed class XaiverTimelineExecutor
         if(type==ActionType.Action && id==XaiverTimelineProvokeTarget.Action &&
            (finalProvokeGuard is null || !finalProvokeGuard()))
             return Block(XaiverTimelineJournalState.InvalidCondition,"挑釁指定王／原生本場證據已失效，未送出。");
+        if (type == ActionType.Action && XaiverDrkSaltStability.IsPlacement(id, manager->GetAdjustedActionId(id)) &&
+            !saltStability.Observe(Plugin.ObjectTable.LocalPlayer, Plugin.TargetManager.Target as IBattleNpc, Environment.TickCount64))
+            return Block(XaiverTimelineJournalState.WaitingForTime, "腐穢大地：送出前目標位置或距離已失效。");
         if (!manager->UseAction(type, id, target, extra))
         {
             sequence.BackoffNativeReject(Environment.TickCount64);

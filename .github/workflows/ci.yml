@@ -19,6 +19,7 @@ jobs:
       - run: dotnet run --project tests/NativeRdmEngagement.SmokeTests
       - run: dotnet run --project tests/NativeMchLowHeat.SmokeTests
       - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
+      - run: dotnet run --project tests/NativeDrkSaltStability.SmokeTests
       - run: dotnet run --project tests/NativeTimelineProvokeTarget.SmokeTests
       - run: dotnet run --project tests/NativeDrgLowSurge.SmokeTests
       - run: python3 tests/NativeSmnQuestFallback.SmokeTests/run.py

@@ -21,7 +21,7 @@ class DarkKnightLiveWiringTests(unittest.TestCase):
         self.assertIn("DarkKnightSaltedEarthStatus = 749", self.source)
         self.assertIn("var saltReady = near && Own(DarkKnightSaltedEarthStatus);", self.block)
         self.assertIn('saltReady && actor.Level >= 86 ? Ready("Salt and Darkness", Self)', self.block)
-        self.assertIn('near && !saltReady ? Ready("Salted Earth", Self)', self.block)
+        self.assertIn('near && !saltReady && (saltSettled || Plugin.IsTeachingProbe || Plugin.IsTraining) ? Ready("Salted Earth", Self)', self.block)
 
     def test_ranged_fallback_and_burst_use_native_evidence(self):
         self.assertIn("!near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged", self.source)
