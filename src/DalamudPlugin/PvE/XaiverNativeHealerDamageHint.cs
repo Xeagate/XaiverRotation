@@ -65,7 +65,7 @@ internal static class XaiverNativeHealerDamageHint
             if (!seen.Add(e.GameObjectId)) return default;
             if (!XaiverPveTarget.IsAttackable(e) || (e.StatusFlags & StatusFlags.InCombat) == 0 ||
                 !e.IsCasting || e.IsCastInterruptible || e.CastActionType != (byte)ActionType.Action ||
-                !XaiverTankDefensePolicy.CastImminent(e.CurrentCastTime,e.TotalCastTime,5) ||
+                !CastPendingImpact(e.CurrentCastTime,e.TotalCastTime) ||
                 !sheet.TryGetRow(e.CastActionId,out var cast) || cast.IsPlayerAction || cast.IsPvP ||
                 cast.TargetArea) continue;
             var seconds=e.TotalCastTime-e.CurrentCastTime;
@@ -122,6 +122,13 @@ internal static class XaiverNativeHealerDamageHint
         }
         return ids.Contains(actor.GameObjectId) && tanks==1;
     }
+
+    // These hints only retain resources or an existing protection; they never
+    // authorize casting mitigation. Keep the final positive read-bar interval,
+    // unlike the shared 600ms minimum lead used by actual mitigation senders.
+    private static bool CastPendingImpact(float current, float total) =>
+        float.IsFinite(current) && float.IsFinite(total) && current >= 0 &&
+        total > current && total - current <= 5f;
 
     private static float Earlier(float? old,float next) => old is { } prior ? Math.Min(prior,next) : next;
     private static bool Covered(IEnumerable<IPlayerCharacter> party,Vector3 center,int radius)

@@ -537,6 +537,18 @@ Console.WriteLine("PASS actual timeline/no-weave/manual channel gate, other-targ
     Check(XaiverNativeHealerDamageHint.DamageSoon(null,null,actor) && initial.Raidwide==3 && initial.Tankbuster is null,"verified raidwide, provider absent");
     Check(XaiverNativeHealerDamageHint.Observe(actor)==initial && ActionManager.Sends.Count==0,
         "same-frame repeat remains pure; no action receipt or send");
+    // Retention (medicine/dissolve gates) is distinct from mitigation activation.
+    // Cover the complete final positive read-bar interval, not the old 600ms floor.
+    boss.CurrentCastTime=boss.TotalCastTime-.25f;
+    Check(XaiverNativeHealerDamageHint.DamageSoon(null,null,actor) &&
+        XaiverNativeHealerDamageHint.Observe(actor).Raidwide==.25f &&
+        !XaiverTankDefensePolicy.CastImminent(boss.CurrentCastTime,boss.TotalCastTime,5) &&
+        ActionManager.Sends.Count==0,"late raidwide retains healing resources, no late mitigation authorization");
+    boss.CurrentCastTime=boss.TotalCastTime;
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"exact impact removes retention");
+    boss.CurrentCastTime=float.NaN;
+    Check(!XaiverNativeHealerDamageHint.DamageSoon(null,null,actor),"invalid timing does not retain");
+    boss.CurrentCastTime=boss.TotalCastTime-3;
     boss.CastActionId=999999;Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"unknown cast");
     Check(XaiverNativeHealerDamageHint.DamageSoon(3,null,actor) && XaiverNativeHealerDamageHint.TankbusterSoon(2,actor),
         "optional external evidence retained independently");
@@ -550,6 +562,13 @@ Console.WriteLine("PASS actual timeline/no-weave/manual channel gate, other-targ
     boss.TotalCastTime=4;boss.CurrentCastTime=1;
     Plugin.DataManager.ActionSheet.Rows[9897]=new GameAction{RowId=9897,Cast100ms=40};
     Check(XaiverNativeHealerDamageHint.Observe(actor).Tankbuster==3,"verified UCoB tank recipient");
+    boss.CurrentCastTime=3.75f;
+    Check(XaiverNativeHealerDamageHint.TankbusterSoon(null,actor) &&
+        !XaiverTankDefensePolicy.CastImminent(boss.CurrentCastTime,boss.TotalCastTime,5) &&
+        ActionManager.Sends.Count==0,"final 250ms retains Fey Union, no late mitigation");
+    boss.CurrentCastTime=4;
+    Check(!XaiverNativeHealerDamageHint.TankbusterSoon(null,actor),"completed buster clears retained hint");
+    boss.CurrentCastTime=3.75f;
     boss.CastTargetObjectId=1;Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"not tank recipient");
     boss.CastTargetObjectId=2;boss.IsCastInterruptible=true;
     Check(!XaiverNativeHealerDamageHint.Observe(actor).DamageSoon,"interruptible excluded");

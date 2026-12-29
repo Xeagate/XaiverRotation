@@ -1,5 +1,22 @@
 [
   {
+    "Version": "0.1.435.0",
+    "Date": "2026-12-29",
+    "Title": "四補傷害落地前保護｜Healer impact retention",
+    "Fixes": [
+      "四補的原生團傷／死刑唯讀提示保留至已確認讀條結束前，避免最後 0.6 秒內提早解除既有乙太契約或使用藥水。",
+      "Native healer resource-retention hints keep the final positive cast interval without authorizing a late mitigation action."
+    ],
+    "Changes": [
+      "參照 AE 1.7.3 保留資源與預減傷窗口分離的方向；不變更減傷施放提前量、時間軸、目標、原生合法送技或其他職業優先序。",
+      "Separate retention from mitigation activation while preserving existing native evidence, scope and legality guards."
+    ],
+    "Testing": [
+      "新增原生連結團傷及死刑最後 250ms、讀條結束、無效觀察及不送出技能的回歸；遊戲實戰尚未驗證。",
+      "Source-linked final-250ms and expired-cast regression, preserving no-send and mitigation guards; in-game testing remains unverified."
+    ]
+  },
+  {
     "Version": "0.1.434.0",
     "Date": "2026-12-29",
     "Title": "赤魔爆發等待修正｜Red Mage burst hold",
