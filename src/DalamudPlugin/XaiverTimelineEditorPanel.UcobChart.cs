@@ -23,10 +23,11 @@ internal sealed partial class XaiverTimelineEditorPanel
 
     private void DrawUcobChartCalibration(JsonArray anchors)
     {
-        var specs=XaiverUcobChartCalibration.ReadSpecs(anchors);
+        bool teamPlan=validated?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true;
+        var specs=XaiverUcobChartCalibration.ReadSpecs(anchors,teamPlan);
         var pb=Plugin.TimelinePlayback;
         var observed=pb.UcobChartEvidence;
-        ImGui.TextWrapped($"原版 8 個有來源的王技能錨點；本草稿對應 {specs.Count} 個。顯示本場原生讀條進度推回的開始時刻、角色與輪次及原參考差值。原表及 68 行為組不覆寫，不增加任何送招。");
+        ImGui.TextWrapped($"{(teamPlan?"V4 25 個":"原版 8 個")}有來源的王技能錨點；本草稿對應 {specs.Count} 個。顯示本場原生讀條進度推回的開始時刻、角色與輪次及原參考差值。原表及行為組不覆寫，不增加任何送招。");
         if(ImGui.BeginTable("UcobChartCalibration",5,ImGuiTableFlags.RowBg|ImGuiTableFlags.ScrollY,new Vector2(0,190)))
         {
             try
@@ -57,7 +58,7 @@ internal sealed partial class XaiverTimelineEditorPanel
             ImGui.TextDisabled("尚無這份原生軸的本場觀察。");
         else foreach(var p in pb.UcobChartPhases)
             ImGui.TextUnformatted($"P{p.Phase} 原生階段觀察 {p.ObservedAt/1000d:0.000}s｜{(p.OrdinalVerified?"進入時輪次連續":"進入時輪次未確認")}");
-        ImGui.TextDisabled("讀條開始不等於判定命中。原生 23 條減傷仍由原有受擊、輪次、冷卻、資源和授權驗證。");
+        ImGui.TextDisabled("讀條開始不等於判定命中。原生減傷仍由原有受擊、輪次、冷卻、資源和授權驗證。");
         if(ImGui.CollapsingHeader("P3 本場輸出窗（唯讀）")) ActionTimelineWindow.DrawUcobOutputWindow(pb);
     }
 }

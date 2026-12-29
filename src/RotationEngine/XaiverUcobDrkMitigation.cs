@@ -6,7 +6,7 @@ public enum XaiverRaidMitigationRecipient { Self, Party, SharedTank, CoTank }
 public enum XaiverRaidMitigationDecision { Waiting, Ready, WrongRecipient, UnknownRecipient, Stale,
     WrongBossOrPhase, InvalidCast, AlreadyCovered, Unavailable, UnverifiedOrdinal, SoloUnconfirmed, SharedUnconfirmed, CoTankUnconfirmed }
 public readonly record struct XaiverRaidMitigationAssignment(int Phase, uint Cast, int Ordinal,
-    uint Action, XaiverRaidMitigationRecipient Recipient);
+    uint Action, XaiverRaidMitigationRecipient Recipient, bool TeamPlan = false);
 public readonly record struct XaiverRaidMitigationTicket(XaiverRaidMitigationAssignment Assignment,
     ulong Boss, uint BossOid, ulong Recipient, long StartedAt, long EndsAt);
 public readonly record struct XaiverRaidPartyPosition(ulong Actor, uint Job, bool Alive, double Distance);
@@ -19,21 +19,34 @@ public readonly record struct XaiverRaidMitigationSample(ulong Boss, uint BossOi
 public static class XaiverUcobDrkMitigation
 {
     public const uint Job = 32, Territory = 733, Level = 70;
-    public const uint Tbn = 7393, Rampart = 7531, ShadowWall = 3636, LivingDead = 3638,
+    public const uint Tbn = 7393, Rampart = 7531, DarkMind = 3634, ShadowWall = 3636, LivingDead = 3638,
         Reprisal = 7535, DarkMissionary = 16471;
     private const long Tolerance = 150;
     public static bool Scope(uint job, uint territory, uint level) => job == Job && territory == Territory && level == Level;
     public static bool IsSelfBuster(int phase, uint cast) => (phase, cast) is (1 or 4, 9897) or (2 or 4, 9910) or (3, 9941) or (5, 9962);
     public static bool IsGoldenSolo(XaiverRaidMitigationAssignment a) =>
-        a is { Phase: 5, Cast: 9962, Ordinal: 2 or 3, Action: LivingDead, Recipient: XaiverRaidMitigationRecipient.Self };
+        a is { Phase: 5, Cast: 9962, Action: LivingDead, Recipient: XaiverRaidMitigationRecipient.Self } &&
+        (a.TeamPlan ? a.Ordinal == 4 : a.Ordinal is 2 or 3);
     public static bool IsGoldenShared(XaiverRaidMitigationAssignment a) =>
-        a is { Phase: 5, Cast: 9962, Ordinal: 1 or 4,
-            Recipient: XaiverRaidMitigationRecipient.SharedTank or XaiverRaidMitigationRecipient.CoTank };
+        a is { Phase: 5, Cast: 9962, Recipient: XaiverRaidMitigationRecipient.SharedTank or XaiverRaidMitigationRecipient.CoTank } &&
+        (a.TeamPlan ? a.Ordinal is 1 or 3 : a.Ordinal is 1 or 4);
     // Only the existing V3 P5 stack assignments may wait for a proven
     // transient Dark Missionary recast. The last 600ms remain unavailable;
     // an additional 100ms allows the existing native retry cadence.
     public static bool IsP5Missionary(XaiverRaidMitigationAssignment a) =>
-        a is { Phase:5, Cast:9964, Ordinal:1 or 3 or 5, Action:DarkMissionary, Recipient:XaiverRaidMitigationRecipient.Party };
+        (!a.TeamPlan && a is { Phase:5, Cast:9964, Ordinal:1 or 3 or 5, Action:DarkMissionary, Recipient:XaiverRaidMitigationRecipient.Party }) ||
+        (a.TeamPlan && a is { Phase:5, Cast:9964, Ordinal:4, Action:DarkMissionary, Recipient:XaiverRaidMitigationRecipient.Party });
+    public static bool IsEarlyM2(XaiverRaidMitigationAssignment a) => a is { TeamPlan:true, Phase:5, Cast:9964, Ordinal:2, Action:DarkMissionary, Recipient:XaiverRaidMitigationRecipient.Party };
+    public const long EarlyM2Open = 8800, EarlyM2End = 12100;
+    // Max observed prior-Akh2 start to M2 impact was 21.5s. Add
+    // 0.5s protection margin; the clock only qualifies existing coverage,
+    // never fabricates a new cast or extends the precast lease.
+    public static double EarlyM2CoverageSeconds(long sinceAkh2) => Math.Max(0,22000-sinceAkh2)/1000d;
+    public static bool TeamReprisalInRange(float distance) => float.IsFinite(distance)&&distance>=0&&distance<=5f;
+    public static bool TeamReprisalMayWait(float distance,float remaining,bool covered,XaiverRaidMitigationDecision decision) =>
+        float.IsFinite(distance)&&distance>5f&&float.IsFinite(remaining)&&remaining>=.7f&&!covered&&decision==XaiverRaidMitigationDecision.Unavailable;
+    public static bool ExactTeamCoverage(uint action, IEnumerable<uint> statuses) => action switch
+    { Tbn => statuses.Contains(1178u), Rampart => statuses.Contains(1191u), DarkMind => statuses.Contains(746u), ShadowWall => statuses.Contains(747u), DarkMissionary => statuses.Contains(1894u), LivingDead => statuses.Any(s=>s is 810 or 811 or 3255), _ => false };
     public static bool MayWaitP5MissionaryCooldown(XaiverRaidMitigationAssignment a, bool recastActive,
         float total,float elapsed,float castRemaining) =>
         IsP5Missionary(a) && recastActive && float.IsFinite(total) && float.IsFinite(elapsed) &&
@@ -92,7 +105,10 @@ public static class XaiverUcobDrkMitigation
     };
 
     public static bool Allowed(XaiverRaidMitigationAssignment a) =>
-        a.Ordinal is >= 1 and <= 12 && (a.Recipient switch
+        a.Ordinal is >= 1 and <= 12 && !(a.TeamPlan && a.Phase != 5 && a.Action == LivingDead) && (a.TeamPlan && a.Phase==5 ?
+            (a.Cast==9964 && a.Recipient==XaiverRaidMitigationRecipient.Party && (a.Ordinal is 1 or 3 or 5 ? a.Action==Reprisal : a.Ordinal is 2 or 4 && a.Action==DarkMissionary)) ||
+            IsGoldenSolo(a) || IsGoldenShared(a) && (a.Recipient==XaiverRaidMitigationRecipient.CoTank ? a.Action==Tbn : a.Action is Tbn or Rampart or DarkMind || a.Ordinal==3 && a.Action==ShadowWall)
+            : (a.Recipient switch
         {
             XaiverRaidMitigationRecipient.Self => IsSelfBuster(a.Phase, a.Cast) &&
                 (a.Phase == 5 ? IsGoldenSolo(a) :
@@ -104,7 +120,7 @@ public static class XaiverUcobDrkMitigation
             XaiverRaidMitigationRecipient.CoTank => a.Action == Tbn && IsSelfBuster(a.Phase, a.Cast) &&
                 (a.Phase != 5 || IsGoldenShared(a)),
             _ => false
-        });
+        }));
 
     public static string Describe(XaiverRaidMitigationAssignment a)
     {
@@ -113,7 +129,7 @@ public static class XaiverUcobDrkMitigation
         var cast = a.Cast switch
         { 9897 => "死刑", 9910 => "凶鳥尖喙", 9941 => "夷為平地", 9942 => "十億火光", 9962 => "死亡輪迴", 9964 => "Morn Afah", _ => "未知" };
         var action = a.Action switch
-        { Tbn => "至黑之夜", Rampart => "鐵壁", ShadowWall => "暗影牆", LivingDead => "行屍走肉",
+        { Tbn => "至黑之夜", Rampart => "鐵壁", DarkMind => "暗黑心念", ShadowWall => "暗影牆", LivingDead => "行屍走肉",
           Reprisal => "雪仇", DarkMissionary => "暗黑布道", _ => "未知" };
         return $"P{a.Phase}｜{boss}・{cast}（{a.Cast}）第 {a.Ordinal} 次｜{XaiverObservedEventDraft.RecipientName(a.Recipient)} → {action}";
     }
@@ -155,7 +171,9 @@ public static class XaiverUcobDrkMitigation
         // character is not the set of impacted party members. The host must
         // separately validate party range and coverage.
         if (alreadyCovered) return XaiverRaidMitigationDecision.AlreadyCovered;
-        long lead = a.Recipient == XaiverRaidMitigationRecipient.Party ? 5000 : 3200;
+        long lead = a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Action==Reprisal ? 2800 :
+            a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Ordinal==4 ? 1600 :
+            a.TeamPlan && IsGoldenShared(a) ? 3990 : a.Recipient == XaiverRaidMitigationRecipient.Party ? 5000 : 3200;
         if (Math.Max(sample.EndsAt, ticket.EndsAt) - now > lead)
             return XaiverRaidMitigationDecision.Waiting;
         if (a.Recipient == XaiverRaidMitigationRecipient.CoTank && !coTankConfirmed)
@@ -197,21 +215,23 @@ public sealed class XaiverUcobMitigationOccurrences
     private sealed record Occurrence(ulong Boss, uint Oid, uint Cast, ulong Recipient, long Start, long End, int Ordinal);
     private readonly Dictionary<uint, Occurrence> last = new();
     private readonly HashSet<(uint Cast, int Ordinal)> retired = new();
-    private readonly HashSet<(uint Cast, int Ordinal)> offered = new();
+    private readonly HashSet<(uint Cast, int Ordinal, uint Action)> offered = new();
+    private bool p5IdleNative, earlyM2Interrupted;
     private int phase;
     private long sampledAt = -1;
     public bool Verified { get; private set; }
-    // Independent, stricter display provenance only; no existing ticket or
-    // execution rules may depend on this extra flag.
+    // Independent, stricter chart provenance. V1 tickets never depend
+    // on this flag; the V4 precursor-only lease requires native action casts.
     private bool chartActionEvidence;
     internal bool ChartVerified => Verified && chartActionEvidence;
-    public void Reset() { last.Clear(); retired.Clear(); offered.Clear(); phase = 0; sampledAt = -1; Verified = false; chartActionEvidence = false; }
+    public void Reset() { last.Clear(); retired.Clear(); offered.Clear(); phase = 0; sampledAt = -1; Verified = false; chartActionEvidence = false; p5IdleNative=false; earlyM2Interrupted=false; }
 
     // The phase and actor binding come from the existing native raid observer;
     // they are not derived from planned times in the imported JSON.
     public void Observe(int currentPhase, long now, IReadOnlyList<XaiverUcobActor> actors,
         Func<uint, ulong, uint, bool> bound, bool cutscene = false, bool observeGoldenSolo = false, bool verifiedP3Downtime = false)
     {
+        p5IdleNative=false;
         if (currentPhase <= 0 || now < 0 || now < sampledAt) { Verified = false; return; }
         if (currentPhase != phase)
         {
@@ -223,7 +243,7 @@ public sealed class XaiverUcobMitigationOccurrences
                 Verified = false;
             phase = currentPhase;
             chartActionEvidence = true;
-            last.Clear(); retired.Clear(); offered.Clear();
+            last.Clear(); retired.Clear(); offered.Clear(); earlyM2Interrupted=false;
         }
         else if (sampledAt < 0 || now - sampledAt > 500) Verified = false;
         sampledAt = now;
@@ -250,9 +270,23 @@ public sealed class XaiverUcobMitigationOccurrences
                 !actors.Any(a => a.Instance == previous.Boss && a.Cast == previous.Cast &&
                     XaiverUcobDrkMitigation.Within(a.CastOnset, previous.Start)))
                 Verified = false; // Aborted or replaced: cannot prove prior ordinal completed.
+        if (phase==5 && ChartVerified && last.TryGetValue(9962,out var priorAkh) && priorAkh.Ordinal==2 &&
+            last.TryGetValue(9964,out var priorMorn) && priorMorn.Ordinal==1 && priorMorn.Boss==priorAkh.Boss &&
+            now>=priorAkh.End && !retired.Contains((9962u,2)))
+        {
+            var matched = actors.Where(a=>a.Oid==priorAkh.Oid&&a.Instance!=0).Take(2).ToArray();
+            // Any intervening readbar after the independently observed Akh2
+            // permanently retires this precast opportunity. No nominal fallback.
+            if (matched.Length!=1 || matched[0].Instance!=priorAkh.Boss || matched[0].SuppressHint ||
+                !matched[0].Targetable || matched[0].Dead || !bound(priorAkh.Oid,priorAkh.Boss,9962) ||
+                (matched[0].Cast!=0 && matched[0].Cast!=9962))
+                earlyM2Interrupted=true;
+            p5IdleNative=!earlyM2Interrupted&&matched.Length==1&&matched[0].Cast==0;
+        }
         foreach (var actor in actors)
         {
             uint cast = actor.Cast;
+            if (phase==5 && cast==9962 && actor.SuppressHint) earlyM2Interrupted=true;
             // Older P4/group-only observed profiles don't depend on the
             // additional P5 shared-buster observations. Do not retire their
             // Morn Afah assignments for an unobserved Akh Morn.
@@ -308,7 +342,11 @@ public sealed class XaiverUcobMitigationOccurrences
             .Select(r => new XaiverUcobChartCalibration.Readbar(phase,r.Cast,r.Ordinal,r.Boss,r.Oid,r.Recipient,r.Start,r.End)).ToArray();
     }
 
-    public bool IsCurrent(XaiverRaidMitigationTicket ticket, long now) => Verified && now >= sampledAt &&
+    public bool IsEarlyCurrent(XaiverRaidMitigationTicket ticket,long now) => Verified && p5IdleNative && phase==5 && now>=sampledAt && now-sampledAt<=250 &&
+        XaiverUcobDrkMitigation.IsEarlyM2(ticket.Assignment) && last.TryGetValue(9962,out var akh) && akh.Ordinal==2 && akh.Boss==ticket.Boss &&
+        last.TryGetValue(9964,out var morn) && morn.Ordinal==1 && akh.Start==ticket.StartedAt &&
+        ticket.EndsAt==akh.Start+XaiverUcobDrkMitigation.EarlyM2End && now-akh.Start>=XaiverUcobDrkMitigation.EarlyM2Open && ticket.EndsAt-now>=600;
+    public bool IsCurrent(XaiverRaidMitigationTicket ticket, long now) => XaiverUcobDrkMitigation.IsEarlyM2(ticket.Assignment) ? IsEarlyCurrent(ticket,now) : Verified && now >= sampledAt &&
         now - sampledAt <= 500 && ticket.Assignment.Phase == phase &&
         last.TryGetValue(ticket.Assignment.Cast, out var seen) && seen.Ordinal == ticket.Assignment.Ordinal &&
         seen.Boss == ticket.Boss && seen.Start == ticket.StartedAt &&
@@ -316,6 +354,7 @@ public sealed class XaiverUcobMitigationOccurrences
 
     public XaiverRaidMitigationDecision? FreshDecision(XaiverRaidMitigationAssignment assignment, ulong self, long now)
     {
+        if (XaiverUcobDrkMitigation.IsEarlyM2(assignment)) return null;
         if (assignment.Phase != phase || !last.TryGetValue(assignment.Cast, out var seen) ||
             seen.Ordinal != assignment.Ordinal || now - seen.Start is < 0 or > 900)
             return null;
@@ -333,6 +372,12 @@ public sealed class XaiverUcobMitigationOccurrences
 
     public XaiverRaidMitigationTicket? Ticket(XaiverRaidMitigationAssignment assignment, ulong self, long now)
     {
+        if (XaiverUcobDrkMitigation.IsEarlyM2(assignment))
+        {
+            if (!last.TryGetValue(9962,out var akh)||!XaiverUcobDrkMitigation.HasKnownTarget(self)) return null;
+            var early = new XaiverRaidMitigationTicket(assignment,akh.Boss,akh.Oid,0,akh.Start,akh.Start+XaiverUcobDrkMitigation.EarlyM2End);
+            return IsEarlyCurrent(early,now)&&offered.Add((assignment.Cast,assignment.Ordinal,assignment.Action))?early:null;
+        }
         if (!Verified || assignment.Phase != phase || !XaiverUcobDrkMitigation.Allowed(assignment) ||
             !last.TryGetValue(assignment.Cast, out var seen) || seen.Ordinal != assignment.Ordinal ||
             now - seen.Start is < 0 or > 900 ||
@@ -342,7 +387,7 @@ public sealed class XaiverUcobMitigationOccurrences
             (assignment.Recipient == XaiverRaidMitigationRecipient.Self && seen.Recipient != self) ||
             (assignment.Recipient == XaiverRaidMitigationRecipient.CoTank && seen.Recipient == self) ||
             retired.Contains((assignment.Cast, assignment.Ordinal)) ||
-            !offered.Add((assignment.Cast, assignment.Ordinal)))
+            !offered.Add((assignment.Cast, assignment.Ordinal, assignment.TeamPlan ? assignment.Action : 0)))
             return null;
         return new(assignment, seen.Boss, seen.Oid, seen.Recipient, seen.Start, seen.End);
     }

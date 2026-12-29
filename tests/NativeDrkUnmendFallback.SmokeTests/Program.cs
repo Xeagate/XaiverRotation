@@ -34,5 +34,33 @@ unsafe
  Plugin.TargetManager.Target=null;Check(!Ready(),"manual selection changed between frame and fallback");visible=0;Check(Ready(),"same controller soft target with no visible target");Plugin.TargetManager.Target=enemy;visible=2;
  Plugin.Condition[ConditionFlag.InCombat]=false;Check(!Ready(),"no pull outside combat");Plugin.Condition[ConditionFlag.InCombat]=true;Plugin.Condition[ConditionFlag.Unconscious]=true;Check(!Ready(),"death");Plugin.Condition[ConditionFlag.Unconscious]=false;
  Plugin.IsTraining=true;Check(!Ready(),"training no secondary");Plugin.IsTraining=false;Plugin.IsTeachingProbe=true;Check(!Ready(),"preview no second submission");Plugin.IsTeachingProbe=false;Plugin.Transitioning=true;Check(!Ready(),"transition");Plugin.Transitioning=false;Plugin.ViewingCutscene=true;Check(!Ready(),"cutscene");Plugin.ViewingCutscene=false;Plugin.ClientState.IsPvP=true;Check(!Ready(),"PvP excluded");Plugin.ClientState.IsPvP=false;
+ // Source-linked classifier: check the old first-veto order and preserve short-circuit receipt reads.
+ int cases=0;
+ foreach(bool missing in new[]{false,true})
+ foreach(bool queued in new[]{false,true})
+ foreach(bool confirming in new[]{false,true})
+ foreach(float animation in new[]{float.NaN,float.PositiveInfinity,float.NegativeInfinity,-.1f,0f,.3f})
+ foreach(bool teaching in new[]{false,true})
+ foreach(bool casting in new[]{false,true})
+ {
+  manager.ActionQueued=queued;manager.AnimationLock=animation;Plugin.Confirming=confirming;
+  XaiverTeachingForecast.Active=teaching;actor.StatusFlags=casting?StatusFlags.IsCasting:StatusFlags.None;
+  Plugin.ConfirmationReads=0;
+  var expected=missing?XaiverDecisionReason.TankActionManagerUnavailable:
+   queued?XaiverDecisionReason.NativeQueuePending:confirming?XaiverDecisionReason.NativeConfirmationPending:
+   !float.IsFinite(animation)?XaiverDecisionReason.NativeInvalidAnimationLock:
+   animation>0&&!teaching?XaiverDecisionReason.AnimationLock:
+   casting?XaiverDecisionReason.NativeCasting:(XaiverDecisionReason?)null;
+  Check(XaiverTankRuntimeDiagnostics.BusyReason(missing?null:ptr,actor,now)==expected,"exact original tank gate order");
+  Check(Plugin.ConfirmationReads==(missing||queued?0:1),"do not introduce or duplicate stateful receipt reads");
+  cases++;
+ }
+ foreach(float remaining in new[]{float.NaN,float.PositiveInfinity,float.NegativeInfinity,-.1f,0f,.3f})
+  Check(XaiverTankRuntimeDiagnostics.GcdRemainingReason(remaining)==(!float.IsFinite(remaining)?XaiverDecisionReason.TankInvalidGcdRemaining:(XaiverDecisionReason?)null),"exact original GCD finite check");
+ foreach(int blood in new[]{-1,0,50,100,101,255})
+  Check(XaiverTankRuntimeDiagnostics.DrkGaugeReason(blood)==(blood>100?XaiverDecisionReason.TankInvalidDrkGauge:(XaiverDecisionReason?)null),"exact original DRK gauge bound");
+ foreach(var reason in new[]{XaiverDecisionReason.TankActionManagerUnavailable,XaiverDecisionReason.TankInvalidGcdRemaining,XaiverDecisionReason.TankInvalidDrkGauge,XaiverDecisionReason.NativeRejectionBackoff})
+  Check(XaiverDiagnosticReasonPolicy.IsExplicitWait(reason),"anonymous tank wait retains typed reason");
+ Console.WriteLine($"PASS source-linked ordinary tank gate diagnostics: {cases} combinations, exact original evaluation order and no extra receipt reads; GCD and DRK bounds.");
  Console.WriteLine("PASS exact native DRK Unmend fallback (3–20y, prior rejection/range receipt, target and queue guards, no pull or duplicate).");
 }

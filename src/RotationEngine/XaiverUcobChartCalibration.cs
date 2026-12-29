@@ -29,21 +29,53 @@ public sealed class XaiverUcobChartCalibration
         new("3d5346e8-eb27-5998-bcaf-612adbff08a8",5,9964,2),
         new("b7f0ae02-8bcc-5637-bf88-d6587569b956",5,9964,3),
     ];
-    public static IReadOnlyList<Spec> ReadSpecs(JsonArray anchors)
+    // 12/29 team plan: only exact original observed GUIDs, casts and
+    // NPC names can display calibation. This does not confer execution authority.
+    private static readonly Spec[] TeamKnown =
+    [
+        new("20261229-0000-4000-8000-000000000003",1,9897,1),
+        new("20261229-0000-4000-8000-000000000006",1,9897,2),
+        new("20261229-0000-4000-8000-000000000008",1,9897,3),
+        new("20261229-0000-4000-8000-00000000000d",2,9910,1),
+        new("20261229-0000-4000-8000-00000000000e",3,9941,1),
+        new("20261229-0000-4000-8000-000000000010",3,9941,2),
+        new("20261229-0000-4000-8000-000000000012",3,9942,1),
+        new("20261229-0000-4000-8000-000000000015",3,9942,2),
+        new("20261229-0000-4000-8000-000000000016",3,9941,3),
+        new("20261229-0000-4000-8000-000000000018",3,9942,3),
+        new("20261229-0000-4000-8000-00000000001c",3,9942,4),
+        new("20261229-0000-4000-8000-00000000001d",3,9941,4),
+        new("20261229-0000-4000-8000-000000000023",4,9897,1),
+        new("20261229-0000-4000-8000-000000000024",4,9910,1),
+        new("20261229-0000-4000-8000-000000000028",4,9897,2),
+        new("20261229-0000-4000-8000-000000000029",4,9910,2),
+        new("20261229-0000-4000-8000-00000000002b",5,9964,1),
+        new("20261229-0000-4000-8000-00000000002c",5,9962,1),
+        new("20261229-0000-4000-8000-00000000002e",5,9962,2),
+        new("20261229-0000-4000-8000-00000000002f",5,9964,2),
+        new("20261229-0000-4000-8000-000000000031",5,9964,3),
+        new("20261229-0000-4000-8000-000000000032",5,9962,3),
+        new("20261229-0000-4000-8000-000000000034",5,9964,4),
+        new("20261229-0000-4000-8000-000000000035",5,9962,4),
+        new("20261229-0000-4000-8000-000000000037",5,9964,5),
+    ];
+    public static IReadOnlyList<Spec> ReadSpecs(JsonArray anchors,bool teamPlan=false)
     {
-        var accepted=new List<Spec>(Known.Length);
-        foreach(var spec in Known)
+        var source=teamPlan?TeamKnown:Known;
+        var accepted=new List<Spec>(source.Length);
+        foreach(var spec in source)
         {
             var matches=anchors.OfType<JsonObject>().Where(a=>XaiverTimelineDraft.SameGuid(
                 XaiverTimelineDraft.Text(a,"Guid"),spec.Guid)).Take(2).ToArray();
             if(matches.Length!=1)continue;
             var row=matches[0];
             if(!XaiverTimelineDraft.Enabled(row)||XaiverTimelineDraft.Flag(row,"IsTechnicalAnchor")||
-                XaiverTimelineDraft.Flag(row,"IsCommentAnchor")||XaiverTimelineDraft.Flag(row,"IsPhaseAnchor")||
+                XaiverTimelineDraft.Flag(row,"IsCommentAnchor")||(!teamPlan&&XaiverTimelineDraft.Flag(row,"IsPhaseAnchor"))||
                 XaiverTimelineDraft.Flag(row,"IsEndAnchor")||row["Sync"] is not JsonObject sync||
                 !XaiverTimelineDraft.Text(sync,"Type").Equals("CastStart",StringComparison.OrdinalIgnoreCase)||
                 sync["ActionId"] is not JsonValue number||!number.TryGetValue<uint>(out var cast)||cast!=spec.Cast||
-                sync["Params"] is not null||sync["Regex"] is not null||sync["NpcNameId"] is not null||
+                sync["Params"] is not null||sync["Regex"] is not null||
+                (teamPlan ? sync["NpcNameId"] is not JsonValue npc || !npc.TryGetValue<uint>(out var nameId) || nameId != (spec.BossOid switch { XaiverUcobRaidPreview.Twintania=>1482u,XaiverUcobRaidPreview.Nael=>2612u,XaiverUcobRaidPreview.Bahamut=>3210u,_=>0u}) : sync["NpcNameId"] is not null)||
                 sync["CastOccurrence"] is not null||sync["MatchTime"] is not null||sync["JumpTargetTime"] is not null||
                 XaiverTimelineDraft.Flag(sync,"FollowActualCast")||
                 XaiverTimelineDraft.Flag(sync,"IsForceJump"))continue;

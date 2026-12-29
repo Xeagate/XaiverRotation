@@ -6,7 +6,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using NativeAction=Lumina.Excel.Sheets.Action;
 namespace Dalamud.Game.ClientState.Conditions {public enum ConditionFlag { InCombat,Unconscious }}
-namespace Dalamud.Game.ClientState.Objects.Enums {[Flags] public enum StatusFlags {None=0,InCombat=1}}
+namespace Dalamud.Game.ClientState.Objects.Enums {[Flags] public enum StatusFlags {None=0,InCombat=1,IsCasting=2}}
 namespace Dalamud.Game.ClientState.Objects.Types
 {
  public interface IActor {ulong GameObjectId{get;} uint CurrentHp{get;} nint Address{get;} Vector3 Position{get;} StatusFlags StatusFlags{get;}}
@@ -47,13 +47,15 @@ namespace Xaiver.Dalamud
   internal static bool IsTraining,IsTeachingProbe,Transitioning,ViewingCutscene,Confirming,SkillAllowed=true;
   internal static Dictionary<ConditionFlag,bool> Condition=new(){{ConditionFlag.InCombat,true},{ConditionFlag.Unconscious,false}};
   internal static Client ClientState=new();internal static Objects ObjectTable=new();internal static Targets TargetManager=new();internal static Data DataManager=new();
-  internal static unsafe bool WaitingForActionConfirmation(ActionManager* m,long t)=>Confirming;
+  internal static int ConfirmationReads;
+  internal static unsafe bool WaitingForActionConfirmation(ActionManager* m,long t){ConfirmationReads++;return Confirming;}
   internal static bool AllowsSkill(uint row)=>SkillAllowed;
  }
  internal sealed class Client{public bool IsLoggedIn=true,IsPvP;}
  internal sealed class Objects{ public IPlayerCharacter? LocalPlayer;public IActor? Observed; public IActor? SearchById(ulong id)=>Observed?.GameObjectId==id?Observed:null;}
  internal sealed class Targets{public IActor? Target;}
  internal sealed class Data{public NativeAction Row;public Data GetExcelSheet<T>()=>this;public bool TryGetRow(uint id,out NativeAction a){a=Row;return id==Row.RowId;}}
+ internal static class XaiverTeachingForecast {public static bool Active;}
  internal static class XaiverPveTarget{public static bool CanDamage(IBattleNpc enemy)=>enemy.Damageable&&enemy.CurrentHp>0;}
  internal static class XaiverLocalActionRows{public static string Key(NativeAction a)=>a.Name;}
  internal static class XaiverNativeHostileRange{public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}

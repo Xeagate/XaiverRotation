@@ -22,10 +22,11 @@ internal sealed partial class XaiverTimelineEditorPanel
     {
         observedFormDraft = draft;
         observedFormRow = index;
-        observedMechanic = XaiverObservedEventDraft.Mechanics.ToList().FindIndex(m =>
+        var profileMechanics = XaiverObservedEventDraft.ForProfile(row.Assignment.TeamPlan);
+        observedMechanic = profileMechanics.ToList().FindIndex(m =>
             m.Phase == row.Assignment.Phase && m.Cast == row.Assignment.Cast &&
             m.Recipient == row.Assignment.Recipient);
-        var mechanic = XaiverObservedEventDraft.Mechanics[observedMechanic];
+        var mechanic = profileMechanics[observedMechanic];
         var legal = XaiverObservedEventDraft.Ordinals(mechanic);
         observedOrdinal = Array.IndexOf(legal, row.Assignment.Ordinal);
         var choices = XaiverObservedEventDraft.Actions(mechanic, legal[observedOrdinal]);
@@ -83,7 +84,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                     ImGui.TableSetColumnIndex(3);
                     ImGui.TextWrapped($"{XaiverObservedEventDraft.ActionName(a.Action)} #{a.Action}");
                     ImGui.TableSetColumnIndex(4);
-                    ImGui.TextWrapped(XaiverObservedEventDraft.WindowLabel(a.Recipient).Replace("施放窗：", ""));
+                    ImGui.TextWrapped(XaiverObservedEventDraft.WindowLabel(a).Replace("施放窗：", ""));
                     ImGui.TableSetColumnIndex(5);
                     ImGui.TextUnformatted(row.ReferenceLabel);
                 }
@@ -98,7 +99,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         ImGui.BeginDisabled(blocked);
         try
         {
-            var mechanics = XaiverObservedEventDraft.Mechanics;
+            var mechanics = XaiverObservedEventDraft.ForProfile(rows[0].Assignment.TeamPlan);
             var labels = mechanics.Select(m => $"P{m.Phase}｜{m.Boss}・{m.Name} #{m.Cast}｜{XaiverObservedEventDraft.RecipientName(m.Recipient)}").ToArray();
             if (!referenceOnly)
             {
@@ -139,7 +140,7 @@ internal sealed partial class XaiverTimelineEditorPanel
                     var skills = XaiverObservedEventDraft.Actions(m, ordinal);
                     var a = referenceOnly ? rows[observedSelection].Assignment :
                         new XaiverRaidMitigationAssignment(m.Phase, m.Cast, ordinal,
-                            skills[observedAction], m.Recipient);
+                            skills[observedAction], m.Recipient, m.TeamPlan);
                     Attempt(() =>
                     {
                         var prior=rows[observedSelection].Assignment;
@@ -186,6 +187,6 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         finally { ImGui.EndDisabled(); }
         ImGui.TextWrapped("行屍走肉冷卻 300 秒。P4 使用後，P5 常見的約 15～16 分鐘無敵不會轉好；若團隊安排 P5，請改 P4 為一般減傷。");
-        ImGui.TextWrapped("未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。盟友黑夜需原生讀條實際指向另一坦；共享死亡輪迴只限第一／四次且須八人雙坦站位確認。首爪前無敵沒有可靠讀條，仍手動。P5 指定第二或第三次單吃原生無敵需八人站位確認。");
+        ImGui.TextWrapped(rows[0].Assignment.TeamPlan ? "V4：P5 分攤1／3／5雪仇（王距離5y）、2／4布道；第2次依實際死亡輪迴2完成後提前，第4次壓秒。第1／3次共享站位，第四次本人單吃無敵。其他不明受擊不送技。" : "未送出原因可在實戰執行紀錄查看：目標不明、打其他坦、讀條中斷、窗口或資源不足等。盟友黑夜需原生讀條實際指向另一坦；共享死亡輪迴只限第一／四次且須八人雙坦站位確認。首爪前無敵沒有可靠讀條，仍手動。P5 指定第二或第三次單吃原生無敵需八人站位確認。");
     }
 }

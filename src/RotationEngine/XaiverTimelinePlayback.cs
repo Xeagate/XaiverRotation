@@ -605,7 +605,7 @@ public sealed class XaiverTimelinePlayback
             var cue = pendingSkills[i];
             if (cue.DrkMitigationTicket is not { } t) continue;
             if (!drkNativeCombat || !drkOccurrences.IsCurrent(t, Elapsed) ||
-                !actors.Any(a => a.Instance == t.Boss && a.Oid == t.BossOid && a.Cast == t.Assignment.Cast &&
+                !XaiverUcobDrkMitigation.IsEarlyM2(t.Assignment) && !actors.Any(a => a.Instance == t.Boss && a.Oid == t.BossOid && a.Cast == t.Assignment.Cast &&
                     a.Targetable && !a.Dead && XaiverUcobDrkMitigation.Within(a.CastOnset, t.StartedAt) &&
                     (t.Assignment.Recipient == XaiverRaidMitigationRecipient.Party || a.NativeCastTarget == t.Recipient)))
                 FinishDrkMitigation(cue, XaiverRaidMitigationDecision.Stale);
@@ -613,7 +613,7 @@ public sealed class XaiverTimelinePlayback
         if (!drkNativeCombat || playerDead || cutscene) return;
         foreach (var row in Plan.UcobDrkStAssignments)
         {
-            var key = $"ucob-drk:{row.Phase}:{row.Cast}:{row.Ordinal}";
+            var key = $"ucob-drk:{row.Phase}:{row.Cast}:{row.Ordinal}" + (row.TeamPlan&&row.Phase==5?$":{row.Action}":"");
             var label = XaiverUcobDrkMitigation.Describe(row);
             if (drkOccurrences.FreshDecision(row, armed.Actor, Elapsed) is { } reason &&
                 reason != XaiverRaidMitigationDecision.Ready && fired.Add(key))
@@ -631,9 +631,23 @@ public sealed class XaiverTimelinePlayback
             if (recent.Count == 32) recent.Dequeue();
             recent.Enqueue(cue);
             if (allowLiveSkills && !pendingSkills.Any(c => c.DrkMitigationTicket is { } p &&
-                p.Assignment.Recipient == row.Recipient && Math.Abs(p.EndsAt - ticket.EndsAt) <= 1000))
+                p.Assignment.Recipient == row.Recipient && Math.Abs(p.EndsAt - ticket.EndsAt) <= 1000 &&
+                (!(row.TeamPlan&&row.Phase==5) || p.Assignment.Action==row.Action)))
                 ApplyCueActions(ref cue);
         }
+    }
+
+    public XaiverRaidMitigationDecision CheckDrkEarlyM2Submission(XaiverTimelineCue cue, ulong boss, uint oid, ulong local,
+        long tick, uint level, bool idleNative, bool covered, bool ready)
+    {
+        if (Plan?.IsUcobDrkStMitigation!=true || !allowLiveSkills || !drkNativeCombat || !InProgress || playerDead ||
+            local!=armed.Actor || cue.Job!=armed.Job || !pendingSkills.Contains(cue) ||
+            cue.DrkMitigationTicket is not { } t || !XaiverUcobDrkMitigation.IsEarlyM2(t.Assignment) ||
+            cue.ActionId!=XaiverUcobDrkMitigation.DarkMissionary || !XaiverUcobDrkMitigation.Scope(armed.Job,armed.Territory,level))
+            return XaiverRaidMitigationDecision.InvalidCast;
+        if (!idleNative || oid!=t.BossOid || boss!=t.Boss || !ucobRaid.MatchesMitigationCaster(oid,boss,9962) ||
+            !drkOccurrences.IsEarlyCurrent(t,tick-started)) return XaiverRaidMitigationDecision.Stale;
+        return covered?XaiverRaidMitigationDecision.AlreadyCovered:ready?XaiverRaidMitigationDecision.Ready:XaiverRaidMitigationDecision.Waiting;
     }
 
     public XaiverRaidMitigationDecision CheckDrkMitigationSubmission(XaiverTimelineCue cue,
@@ -681,6 +695,8 @@ public sealed class XaiverTimelinePlayback
                 yield return cue;
     }
 
+    public bool DrkTeamBurstActive => Plan?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true &&
+        InProgress && allowLiveSkills && !playerDead && drkNativeCombat;
     public int ObservedUcobPhase => ucobRaid.Phase;
     public bool ReservesDrkMitigation(bool personal, long tick) => Plan?.IsUcobDrkStMitigation == true &&
         allowLiveSkills && drkNativeCombat && InProgress && !playerDead &&

@@ -76,6 +76,9 @@ internal sealed class TankAutoRotation : IRotation
     private XaiverTankJob job;
     private bool area;
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
+    private long drkTeamPull=-1;
+    private bool drkTeamOpeningReleased;
+    private readonly HashSet<int> drkTeamMedicineSlots=new();
     private long nextMedicineAttempt;
     private long nextDefenseAttempt;
     private readonly XaiverTankDefenseReceipt defenseReceipt = new();
@@ -121,6 +124,7 @@ internal sealed class TankAutoRotation : IRotation
         nextAttempt = 0;
         rejectedActions.Reset();
         medicineWindow.Reset(false);
+        drkTeamPull=-1; drkTeamOpeningReleased=false; drkTeamMedicineSlots.Clear();
         nextMedicineAttempt = 0;
         nextDefenseAttempt = 0;
         defenseReceipt.Reset();
@@ -170,9 +174,9 @@ internal sealed class TankAutoRotation : IRotation
         if (now < nextAttempt && !Plugin.IsTeachingProbe)
             return;
         var m = ActionManager.Instance();
-        if (m == null || m->ActionQueued || Plugin.WaitingForActionConfirmation(m, now) || !float.IsFinite(m->AnimationLock) || (m->AnimationLock > 0 && !XaiverTeachingForecast.Active) ||
-            (actor.StatusFlags & StatusFlags.IsCasting) != 0)
+        if (XaiverTankRuntimeDiagnostics.BusyReason(m, actor, now) is { } busy)
         {
+            XaiverLiveDiagnostics.Gate(busy);
             nextAttempt = now + 16;
             return;
         }
@@ -186,6 +190,7 @@ internal sealed class TankAutoRotation : IRotation
         if (!rows.TryGetValue(first, out var gcdReference) || gcdReference == 0)
         {
             Status = "無法讀取坦克的公共冷卻。";
+            XaiverLiveDiagnostics.Gate(XaiverDecisionReason.SkillData);
             return;
         }
         // A manually selected anchor must be close for self-centred attacks.
@@ -214,8 +219,11 @@ internal sealed class TankAutoRotation : IRotation
         var cycle = gcd ? 0 : m->GetRecastTime(ActionType.Action, gcdReference);
         var elapsed = gcd ? 0 : m->GetRecastTimeElapsed(ActionType.Action, gcdReference);
         var remaining = XaiverTeachingForecast.WeaveRemaining(cycle - elapsed, m->AnimationLock);
-        if (!float.IsFinite(remaining))
+        if (XaiverTankRuntimeDiagnostics.GcdRemainingReason(remaining) is { } gcdReason)
+        {
+            XaiverLiveDiagnostics.Gate(gcdReason);
             return;
+        }
         if (gcd || XaiverWeaveBudget.ObservedNewCycle(lastGcdElapsed, elapsed))
             weavesUsed = 0;
         lastGcdElapsed = elapsed;
@@ -624,7 +632,11 @@ internal sealed class TankAutoRotation : IRotation
             case XaiverTankJob.DarkKnight:
                 var dark = Plugin.JobGauges.Get<DRKGauge>();
                 gauge = dark.Blood;
-                if (gauge > 100) return;
+                if (XaiverTankRuntimeDiagnostics.DrkGaugeReason(gauge) is { } gaugeReason)
+                {
+                    XaiverLiveDiagnostics.Gate(gaugeReason);
+                    return;
+                }
                 darkArts = dark.HasDarkArts;
                 var darksideSeconds = dark.DarksideTimeRemaining / 1000f;
                 var shadowActive = actor.Level >= 80 && dark.ShadowTimeRemaining > 0;
@@ -633,6 +645,21 @@ internal sealed class TankAutoRotation : IRotation
                 foreach (var status in actor.StatusList)
                     partySeconds = XaiverBurstWindow.SelectObservedPartyBuffSeconds(partySeconds, status.StatusId, status.RemainingTime);
                 var darkBurst = shadowActive || partySeconds > 0;
+                var teamPhase=Plugin.TimelinePlayback.ObservedUcobPhase;
+                var teamElapsed=Plugin.ObservedCombatElapsed(actor.GameObjectId,now);
+                bool teamScope=actor.Level==70 && Plugin.ClientState.TerritoryType==XaiverUcobDrkMitigation.Territory &&
+                    Plugin.TimelinePlayback.DrkTeamBurstActive && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+                    teamElapsed is >=0 && (teamPhase!=0 || target.BaseId==XaiverUcobRaidPreview.Twintania);
+                if(teamScope&&teamElapsed is long e&&drkTeamPull!=now-e)
+                {drkTeamPull=now-e;drkTeamOpeningReleased=false;drkTeamMedicineSlots.Clear();}
+                bool observedTeamBurst=teamScope&&XaiverUcobDrkTeamBurst.InTeamBurst(
+                    actor.StatusList.Select(s=>(s.StatusId,s.RemainingTime)),
+                    target.StatusList.Select(s=>(s.StatusId,s.RemainingTime)));
+                bool holdTeamOpening=XaiverUcobDrkTeamBurst.HoldOpening(teamScope,teamPhase,teamElapsed,drkTeamOpeningReleased,observedTeamBurst);
+                if(teamScope&&teamPhase is 0 or 1&&!holdTeamOpening)drkTeamOpeningReleased=true;
+                // Keep Darkside, ordinary combo, paid overcap relief and mitigation live. The
+                // V4 profile holds only offensive starters, never the rotation itself.
+
                 var bloodWeapon = Own(DarkKnightBloodWeaponStatus);
                 var lowDelirium = actor.Level >= 68 && Own(DarkKnightLowDeliriumStatus);
                 var enhancedDelirium = actor.Level >= 96 && Own(DarkKnightEnhancedDeliriumStatus);
@@ -663,7 +690,7 @@ internal sealed class TankAutoRotation : IRotation
                 var nextFiller = area && group.IsValid ? group.Name : single.Name;
                 var bloodOnNext = (bloodWeapon ? 10 : 0) +
                     (nextFiller is "Souleater" or "Stalwart Soul" ? 20 : 0);
-                var spendBlood = XaiverDarkKnightPolicy.MaySpendBlood(gauge, free, darkBurst, shadowCooldown, bloodOnNext);
+                var spendBlood = XaiverDarkKnightPolicy.MaySpendBlood(gauge, free, darkBurst, holdTeamOpening ? 0 : shadowCooldown, bloodOnNext);
                 if (gcd && !spendBlood && near && gauge > 70 && !free && !bloodWeapon &&
                     actor.Level >= 62 && (cut.IsValid || (area && sweep.IsValid)))
                 {
@@ -695,6 +722,7 @@ internal sealed class TankAutoRotation : IRotation
                     XaiverTankBurstPreparation.HoldForSixtySecondBurst(align60, darkBurst || lowDelirium || enhancedDelirium,
                         EnabledCooldown("Delirium")))
                     carve = drain = default;
+                if(holdTeamOpening)carve=drain=default;
                 // A level-synced character may not have completed the level 70 job quest.
                 // Unknown quest data keeps the normal manual mitigation reserve.
                 var defensiveQuest = weave && actor.Level >= 70 && mp is >= 3000 and < 6000 && !darkArts
@@ -723,7 +751,7 @@ internal sealed class TankAutoRotation : IRotation
                 var spendMp = area && flood.IsValid ? flood : edge.IsValid ? edge :
                     actor.Level < 40 ? flood : default;
                 var maySpendMp = XaiverDarkKnightPolicy.MaySpendMp(mp, reserve, darkArts, darkBurst,
-                    darksideSeconds, shadowCooldown, nextMp);
+                    darksideSeconds, holdTeamOpening?0:shadowCooldown, nextMp);
                 if (weave && maySpendMp && (darksideSeconds <= 3 || mp + nextMp > 10_000) &&
                     TryOffGcd(m, spendMp)) return;
 
@@ -752,6 +780,30 @@ internal sealed class TankAutoRotation : IRotation
                         CanPayBlood("Bloodspiller", singleTarget) || area && CanPayBlood("Quietus", Self)))
                         delirium = default;
                 }
+                if(holdTeamOpening) {delirium=default;salt=default;}
+                // The final Bahamut can be targetable a few seconds before the
+                // first Morn readbar completes stage identification. P4's
+                // verified two adds are distinct; use current attackable
+                // Bahamut plus the prior stage for a bounded non-sending hold.
+                int potPhase=teamPhase==4 && target.BaseId==XaiverUcobRaidPreview.Bahamut && XaiverPveTarget.IsAttackable(target)?5:teamPhase;
+                var teamSlot=XaiverUcobDrkTeamBurst.MedicineSlot(teamScope,potPhase,teamElapsed,observedTeamBurst);
+                var laterSlot=potPhase==3?2:potPhase==5?3:0;
+                if(laterSlot!=0 && delirium.IsValid &&
+                    XaiverUcobDrkTeamBurst.HoldMedicineStarter(teamScope,potPhase,teamElapsed,observedTeamBurst,
+                        drkTeamMedicineSlots.Contains(laterSlot),true) &&
+                    TeamMedicineReady(m,jobRow))
+                    {delirium=default;carve=drain=salt=default;}
+
+                // Prefer the user's existing selected strength medicine with its
+                // native-ready Delirium; don't block the normal burst if missing or unsafe.
+                if(teamSlot!=0 && Plugin.GetBurstMedicineConfiguration() is { } teamConfig &&
+                    XaiverUcobDrkTeamBurst.MayPrepareMedicine(teamSlot,teamConfig.MedicineStartFor(jobRow),
+                        drkTeamMedicineSlots.Contains(teamSlot),delirium.IsValid,
+                        weave && near && !continuationPending && XaiverMachinistLivePolicy.MayUseBurstMedicine(
+                            weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false),
+                        XaiverMachinistMedicine.IsAutomaticEnabled(jobRow,teamConfig)) &&
+                    TryObservedMedicine(m,actor.GameObjectId,now,jobRow))
+                {drkTeamMedicineSlots.Add(teamSlot);weavesUsed++;return;}
                 var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
                 if (weave && TryPrepareTankBurst(livingShadow)) return;
                 // Start the shared 60s Carve/Drain recast earlier, rather than
@@ -1070,10 +1122,14 @@ internal sealed class TankAutoRotation : IRotation
     {
         var action = Resolve(manager, name, upgrades);
         target = XaiverOffensiveAoeGuard.ResolveTarget(action.Id, target);
-        if (!action.IsValid || !XaiverNativeHostileRange.Allows(action.Id, target) ||
-            (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, target, Environment.TickCount64) &&
-                XaiverNativeHostileRange.IsAbility(action.Id)))
+        if (!action.IsValid || !XaiverNativeHostileRange.Allows(action.Id, target))
             return default;
+        if (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, target, Environment.TickCount64) &&
+                XaiverNativeHostileRange.IsAbility(action.Id))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeRejectionBackoff, action.Id);
+            return default;
+        }
         if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
         var nativeReady = XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0;
         if (charged)
@@ -1091,6 +1147,20 @@ internal sealed class TankAutoRotation : IRotation
 
     private static unsafe int ReadyChargeCount(ActionManager* manager, ResolvedAction action) =>
         action.IsValid ? Math.Max(1, (int)manager->GetCurrentCharges(action.Id)) : 0;
+
+    private static unsafe bool TeamMedicineReady(ActionManager* manager,uint jobRow)
+    {
+        var inventory=InventoryManager.Instance();
+        if(inventory==null)return false;
+        foreach(var row in XaiverMachinistMedicine.AvailableRows(jobRow))
+        {
+            var item=XaiverBurstMedicineChoice.AvailableItemAction(row,inventory->GetInventoryItemCount(row,true)>0,
+                inventory->GetInventoryItemCount(row,false)>0);
+            if(item is { } id && !manager->IsRecastTimerActive(ActionType.Item,id)&&
+                manager->GetActionStatus(ActionType.Item,id,Self)==0)return true;
+        }
+        return false;
+    }
 
     private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now, uint jobRow)
     {
@@ -1122,9 +1192,13 @@ internal sealed class TankAutoRotation : IRotation
     private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null)
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
-            !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
-            (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64)) ||
-            Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
+            !XaiverNativeHostileRange.Allows(action.Id, action.Target)) return false;
+        if (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeRejectionBackoff, action.Id);
+            return false;
+        }
+        if (Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
         {
             // Keep polling at the normal cadence; only this actually rejected native row/target may wait.

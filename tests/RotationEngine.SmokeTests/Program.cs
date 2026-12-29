@@ -256,6 +256,8 @@ XaiverUwuTypedRaidwideTests.Run();
 XaiverTopTypedRaidwideTests.Run();
 XaiverBuiltinPartyTimelineTests.Run();
 XaiverUcobGoldenSoloTests.Run();
+XaiverUcobTeamPlanTests.Run();
+XaiverUcobDrkTeamBurstTests.Run();
 XaiverUcobSharedBusterTests.Run();
 XaiverUcobP3DowntimeTests.Run();
 XaiverUcobObservedRotationHoldTests.Run();

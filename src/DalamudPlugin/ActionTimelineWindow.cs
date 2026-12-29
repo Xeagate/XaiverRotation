@@ -328,7 +328,7 @@ internal sealed class ActionTimelineWindow : Window
         {
             if(XaiverTimelinePlayback.SupportsDrkContinuous(plan))
             {
-                ImGui.TextWrapped("23 條原生減傷是實戰安排；68 條戰報行為組仍只供參考。明確載入／驗證並套用即允許本次絕巴哈連續戰鬥，不需另勾或預備。只在正確 LV70 黑騎、八人隊伍、循環開啟、脫戰後全新進戰及實際王讀條核對時送技；不會開啟循環、切目標或在副本外送技。");
+                ImGui.TextWrapped($"{plan.UcobDrkStAssignments.Count} 條原生減傷是實戰安排；{plan.UcobDrkReferenceCueCount} 條戰報行為組仍只供參考。明確載入／驗證並套用即允許本次絕巴哈連續戰鬥，不需另勾或預備。只在正確 LV70 黑騎、八人隊伍、循環開啟、脫戰後全新進戰及實際王讀條核對時送技；不會開啟循環、切目標或在副本外送技。");
                 DrawCueText(DrkActivationStatus(playback,plan));
                 if(!playback.HasDrkAuthorization)
                     ImGui.TextWrapped("目前未啟用；如需重新允許，請重新匯入／載入或驗證並套用本份時間軸。");
@@ -341,7 +341,7 @@ internal sealed class ActionTimelineWindow : Window
             else if (plan.UcobDrkStAssignments.Any(a => a.Action == XaiverUcobDrkMitigation.LivingDead))
                 ImGui.TextWrapped("本草稿安排 P4 無敵；行屍走肉冷卻 300 秒，P5 預排無敵須改由團隊分工。");
             if (plan.UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenShared))
-                ImGui.TextWrapped("共享死亡輪迴：第一、四次；以原生受擊對象為圓心，雙坦皆在內且其他六人離開，未知站位不送出。");
+                ImGui.TextWrapped(plan.UcobDrkStAssignments.Any(a=>a.TeamPlan) ? "V4 共享死亡輪迴：第一、三次；實際雙坦站位確認後依合法插技窗口逐項送出，未確認不送技。" : "共享死亡輪迴：第一、四次；以原生受擊對象為圓心，雙坦皆在內且其他六人離開，未知站位不送出。");
             if (plan.UcobDrkStAssignments.Any(a => a.Recipient == XaiverRaidMitigationRecipient.CoTank))
                 ImGui.TextWrapped("盟友黑夜只對原生讀條實際指向的另一坦、確認全隊身份與可用距離才送出，不改目前選取目標。");
             if (ImGui.TreeNode("王技能 → 受擊對象 → 減傷分工"))

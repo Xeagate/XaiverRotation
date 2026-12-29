@@ -512,6 +512,23 @@ internal sealed class XaiverTimelineExecutor
             action.IsRoleAction != (cue.ActionId is XaiverUcobDrkMitigation.Rampart or XaiverUcobDrkMitigation.Reprisal))
             return XaiverRaidMitigationDecision.InvalidCast;
         var caster = Plugin.ObjectTable.SearchById(ticket.Boss) as IBattleNpc;
+        if (XaiverUcobDrkMitigation.IsEarlyM2(ticket.Assignment))
+        {
+            if (reserveProbe || caster is null || !XaiverPveTarget.IsAttackable(caster) || caster.IsCasting ||
+                Plugin.DutyState.ContentFinderCondition.RowId!=280 || player.IsCasting || player.IsDead || caster.IsDead ||
+                (caster.StatusFlags & StatusFlags.InCombat)==0 || action.RowId!=XaiverUcobDrkMitigation.DarkMissionary ||
+                action.ClassJobLevel!=66 || action.Range!=0 || action.EffectRange!=30 || action.Recast100ms!=900 || action.Cast100ms!=0)
+                return XaiverRaidMitigationDecision.Stale;
+            var members=ReadDrkParty();
+            bool inRange=members.Count==8 && members.Any(p=>p.GameObjectId==player.GameObjectId) && members.All(p=>p.CurrentHp>0 && !p.IsDead && p.MaxHp>=p.CurrentHp && (p.StatusFlags&StatusFlags.Hostile)==0 &&
+                float.IsFinite(System.Numerics.Vector3.Distance(player.Position,p.Position)) &&
+                System.Numerics.Vector3.Distance(player.Position,p.Position)<=30);
+            bool hasBuff=player.StatusList.Any(s=>s.StatusId==1894 && float.IsFinite(s.RemainingTime)&&s.RemainingTime>XaiverUcobDrkMitigation.EarlyM2CoverageSeconds(playback.Elapsed-ticket.StartedAt));
+            bool canUse=inRange && !manager->IsRecastTimerActive(ActionType.Action,cue.ActionId) &&
+                manager->GetActionStatus(ActionType.Action,cue.ActionId,player.GameObjectId)==0;
+            return playback.CheckDrkEarlyM2Submission(cue,caster.GameObjectId,caster.BaseId,player.GameObjectId,
+                Environment.TickCount64,player.Level,true,hasBuff,canUse);
+        }
         if (caster is null || !XaiverPveTarget.IsAttackable(caster) || !caster.IsCasting ||
             caster.CastActionType != (byte)ActionType.Action || caster.IsCastInterruptible ||
             caster.CastActionId != ticket.Assignment.Cast)
@@ -545,7 +562,8 @@ internal sealed class XaiverTimelineExecutor
             .Select(s => s.StatusId)) ?? Enumerable.Empty<uint>();
         bool covered = cue.ActionId == XaiverUcobDrkMitigation.LivingDead ?
             active.Any(s => s is 810 or 811 or 3255) :
-            assignment.Recipient != XaiverRaidMitigationRecipient.Party && XaiverTankDefensePolicy.Protected(active);
+            assignment.Recipient != XaiverRaidMitigationRecipient.Party && (assignment.TeamPlan&&assignment.Phase==5 ?
+                XaiverUcobDrkMitigation.ExactTeamCoverage(cue.ActionId,active) : XaiverTankDefensePolicy.Protected(active));
         bool ready = actionTarget is not null && !manager->IsRecastTimerActive(ActionType.Action, cue.ActionId) &&
             manager->GetActionStatus(ActionType.Action, cue.ActionId, actionTarget.GameObjectId) == 0;
         // Waiting is returned before action availability by the normal
@@ -561,12 +579,14 @@ internal sealed class XaiverTimelineExecutor
             if (XaiverUcobDrkMitigation.IsGoldenShared(assignment) && !sharedConfirmed)
                 return XaiverRaidMitigationDecision.SharedUnconfirmed;
         }
+        float reprisalDistance=float.NaN;
         if (ticket.Assignment.Recipient == XaiverRaidMitigationRecipient.Party)
         {
             if (cue.ActionId == XaiverUcobDrkMitigation.Reprisal)
             {
                 var distance = System.Numerics.Vector3.Distance(player.Position, caster.Position);
-                if (!float.IsFinite(distance) || distance > 5f) ready = false;
+                reprisalDistance=distance;
+                if (assignment.TeamPlan&&assignment.Phase==5 ? !XaiverUcobDrkMitigation.TeamReprisalInRange(distance) : !float.IsFinite(distance)||distance>5f) ready=false;
                 covered = caster.StatusList.Any(s => s.StatusId == 1193 && s.RemainingTime > remaining);
                 foreach (var obj in Plugin.ObjectTable)
                     if (obj is IBattleNpc npc && npc.GameObjectId != caster.GameObjectId && XaiverPveTarget.IsAttackable(npc))
@@ -579,7 +599,7 @@ internal sealed class XaiverTimelineExecutor
             else
             {
                 int members = 1;
-                covered = XaiverTankDefensePolicy.GroupProtected(active);
+                covered = assignment.TeamPlan&&assignment.Phase==5 ? XaiverUcobDrkMitigation.ExactTeamCoverage(cue.ActionId,active) : XaiverTankDefensePolicy.GroupProtected(active);
                 for (int i = 0; i < Math.Min(8, Plugin.PartyList.Length); ++i)
                 {
                     if (Plugin.PartyList[i]?.GameObject is not IPlayerCharacter p) { ready = false; continue; }
@@ -587,7 +607,7 @@ internal sealed class XaiverTimelineExecutor
                     ++members;
                     var distance = System.Numerics.Vector3.Distance(player.Position, p.Position);
                     if (!float.IsFinite(distance) || distance > 30) ready = false;
-                    if (XaiverTankDefensePolicy.GroupProtected(p.StatusList.Where(s =>
+                    if (!(assignment.TeamPlan&&assignment.Phase==5) && XaiverTankDefensePolicy.GroupProtected(p.StatusList.Where(s =>
                         float.IsFinite(s.RemainingTime) && s.RemainingTime > remaining).Select(s => s.StatusId)))
                         covered = true;
                 }
@@ -599,6 +619,9 @@ internal sealed class XaiverTimelineExecutor
                 PositionsAround(party, player));
         var decision = playback.CheckDrkMitigationSubmission(cue, sample, player.GameObjectId, now, player.Level,
             covered, ready, player.CurrentMp, soloConfirmed, sharedConfirmed, coTankConfirmed,reserveProbe);
+        if(assignment.TeamPlan&&assignment.Phase==5&&cue.ActionId==XaiverUcobDrkMitigation.Reprisal &&
+            XaiverUcobDrkMitigation.TeamReprisalMayWait(reprisalDistance,remaining,covered,decision))
+            return XaiverRaidMitigationDecision.Waiting;
         // Do not promote any unrelated unavailable action. Only the already
         // authorized, current P5 Missionary ticket can wait for a verified
         // recast, and later frames must keep the same actual target/party.

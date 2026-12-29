@@ -1,0 +1,126 @@
+using XaiverRotation.Engine;
+using System.Text.Json.Nodes;
+
+namespace XaiverRotation.SmokeTests;
+internal static class XaiverUcobTeamPlanTests
+{
+    public static void Run()
+    {
+        void Check(bool ok,string why) {if(!ok)throw new Exception("UCoB V4: "+why);}
+        const ulong self=9,other=10,twin=101,nael=102,baha=103;
+        const uint T=XaiverUcobRaidPreview.Twintania,N=XaiverUcobRaidPreview.Nael,B=XaiverUcobRaidPreview.Bahamut;
+        var root=new DirectoryInfo(AppContext.BaseDirectory);
+        while(root is not null&&!File.Exists(Path.Combine(root.FullName,"examples/ucob-drk/observed-st-mitigation-p5-v4-team-auto.json")))root=root.Parent;
+        Check(root!=null,"source-backed V4 example exists");
+        var json=File.ReadAllText(Path.Combine(root!.FullName,"examples/ucob-drk/observed-st-mitigation-p5-v4-team-auto.json"));
+        var draft=XaiverTimelineDraft.Open(json);var plan=draft.Validate();var rows=plan.UcobDrkStAssignments;
+        Check(rows.Count==25 && rows.All(a=>a.TeamPlan) && plan.UcobDrkReferenceCueCount==65 && plan.UcobDrkChartAnchors.Count==25 &&
+            XaiverTimelinePlayback.SupportsDrkContinuous(plan),"same full original editor layout and complete profile authorization");
+        var observed=XaiverObservedEventDraft.Read(draft);
+        foreach(var r in observed)
+        {
+            var a=r.Assignment;var m=XaiverObservedEventDraft.ForProfile(true).Single(m=>m.Phase==a.Phase&&m.Cast==a.Cast&&m.Recipient==a.Recipient);
+            Check(XaiverObservedEventDraft.Ordinals(m).Contains(a.Ordinal)&&XaiverObservedEventDraft.Actions(m,a.Ordinal).Contains(a.Action),"editable V4 row");
+        }
+        var same=XaiverObservedEventDraft.Replace(draft,1,observed[1]);Check(same.Validate().UcobDrkStAssignments.SequenceEqual(rows),"editor keeps original assignments");
+        try{XaiverObservedEventDraft.Add(draft,observed[0]);throw new Exception("duplicate accepted");}catch(FormatException){}
+        var ld=rows.Single(a=>a.Action==3638);
+        Check(ld.Ordinal==4 && XaiverUcobDrkMitigation.Allowed(ld) && !XaiverUcobDrkMitigation.Allowed(ld with{TeamPlan=false})&&
+            !XaiverUcobDrkMitigation.Allowed(ld with{Ordinal=2}),"new fourth-only, old second/third semantics unchanged");
+        var m2=rows.Single(XaiverUcobDrkMitigation.IsEarlyM2);
+        Check(!XaiverUcobDrkMitigation.Allowed(m2 with{Action=7535})&&!XaiverUcobDrkMitigation.Allowed(m2 with{Ordinal=3}),"exact team division");
+        Check(XaiverUcobDrkMitigation.ExactTeamCoverage(7393,[1178])&&!XaiverUcobDrkMitigation.ExactTeamCoverage(7393,[746,747,1191])&&
+            XaiverUcobDrkMitigation.ExactTeamCoverage(16471,[1894])&&!XaiverUcobDrkMitigation.ExactTeamCoverage(16471,[1839]),"distinct planned layers not falsely covered");
+        Check(XaiverUcobDrkMitigation.TeamReprisalInRange(5f)&&!XaiverUcobDrkMitigation.TeamReprisalInRange(5.01f)&&
+            !XaiverUcobDrkMitigation.TeamReprisalInRange(float.NaN)&&!XaiverUcobDrkMitigation.TeamReprisalInRange(-1f),
+            "Reprisal exact five-yalm boundary");
+        Check(XaiverUcobDrkMitigation.TeamReprisalMayWait(5.01f,1f,false,XaiverRaidMitigationDecision.Unavailable)&&
+            !XaiverUcobDrkMitigation.TeamReprisalMayWait(5.01f,.6f,false,XaiverRaidMitigationDecision.Unavailable)&&
+            !XaiverUcobDrkMitigation.TeamReprisalMayWait(5.01f,1f,false,XaiverRaidMitigationDecision.Stale),
+            "range wait only in current legal window");
+        Check(XaiverUcobDrkMitigation.EarlyM2CoverageSeconds(8800)==13.2&&
+            XaiverUcobDrkMitigation.EarlyM2CoverageSeconds(11500)==10.5,"coverage must survive observed M2 impact with margin");
+        // Local ACT two independent clears, all casts anchored relative to M1 (ms).
+        long[][] actual=[
+            [0,8209,39793,55289,88610,102760,138363,152519,189327],
+            [0,8110,39561,54965,88229,102362,138000,152122,188762]
+        ];
+        foreach(var offsets in actual)
+        foreach(bool consent in new[]{true,false})
+        {
+            var pb=new XaiverTimelinePlayback();pb.Load(plan);var ctx=new XaiverTimelineContext(self,32,733);
+            Check(pb.Arm(ctx,false,useLiveSkills:consent),"arm explicit consent");
+            const long baseTick=100000;long time=0;
+            XaiverUcobActor Actor(ulong id,uint oid,uint cast=0,long onset=-1,ulong victim=0,long length=0)=>
+                new(id,oid,true,false,cast,onset,NativeCastTarget:victim,NativeCastLength:length,NativeActionCast:cast!=0);
+            void Frame(bool transition,params XaiverUcobActor[] actors)
+            {pb.Observe(ctx,true,baseTick+time);pb.ObserveUcobRaid(actors,transition,false);pb.Process();}
+            void Hold(XaiverUcobActor boss,int frames){for(int i=0;i<frames;i++){Frame(false,boss);time+=100;}}
+            Hold(Actor(twin,T),10);Hold(Actor(nael,N),25);Hold(Actor(baha,B),30);
+            Frame(false,Actor(baha,B,9959,time,0,6000));time+=100;
+            Frame(false,Actor(twin+20,T),Actor(nael+20,N));time+=100;
+            Frame(true,Actor(twin+20,T),Actor(nael+20,N));time+=100;
+            var start=time;
+            uint[] ids=[9964,9962,9962,9964,9964,9962,9964,9962,9964];
+            var accepted=new List<(XaiverRaidMitigationAssignment A,long When)>();
+            for(;time<=start+offsets[^1]+6500;time+=100)
+            {
+                int i=Array.FindLastIndex(offsets,x=>time>=start+x);
+                var cast=ids[i];long onset=start+offsets[i];long length=cast==9964?6000:4000;
+                bool casting=time<onset+length;
+                var victim=i==7?self:other;
+                Frame(false,casting?Actor(baha,B,cast,onset,victim,length):Actor(baha,B));
+                if(pb.NextLiveSkill() is not {} cue)continue;
+                var ticket=cue.DrkMitigationTicket??throw new Exception("unexpected untyped cue");
+                var a=ticket.Assignment;
+                long now=baseTick+time;
+                XaiverRaidMitigationDecision decision;
+                if(XaiverUcobDrkMitigation.IsEarlyM2(a))
+                {
+                    Check(!casting&&time-(start+offsets[2]) is >=8800 and <=11500,"only actual prior second Akh completed window");
+                    Check(pb.CheckDrkEarlyM2Submission(cue,baha+1,B,self,now,70,true,false,true)==XaiverRaidMitigationDecision.Stale,
+                        "wrong caster cannot grant precast");
+                    decision=pb.CheckDrkEarlyM2Submission(cue,baha,B,self,now,70,true,false,true);
+                }
+                else
+                {
+                    Check(casting&&ticket.Assignment.Cast==cast,"actual readbar only");
+                    var sample=new XaiverRaidMitigationSample(baha,B,5,cast,victim,baseTick+onset,baseTick+onset+length,true);
+                    decision=pb.CheckDrkMitigationSubmission(cue,sample,self,now,70,false,true,3000,true,true,false);
+                }
+                if(decision==XaiverRaidMitigationDecision.Ready)
+                {accepted.Add((a,time));pb.FinishLiveSkill(cue,true,"fixture accepted");}
+                else Check(decision==XaiverRaidMitigationDecision.Waiting,"expected timing wait rather than unsafe dispatch: "+decision);
+            }
+            Check(accepted.Count==(consent?13:0),"all 13 team rows or no consent");
+            if(consent)
+            {
+                var group=accepted.Where(x=>x.A.Cast==9964).ToArray();
+                Check(group.Select(x=>x.A.Action).SequenceEqual(new uint[]{7535,16471,7535,16471,7535}),"five alternating group mitigations");
+                Check(group[3].When-group[1].When>=90000,"two logs preserve 90s cooldown");
+                Check(accepted.Where(x=>x.A.Cast==9962).Select(x=>x.A.Action).SequenceEqual(new uint[]{7531,3634,7393,3636,7531,3634,7393,3638}),
+                    "shared distinct layers ordered and fourth invuln only");
+            }
+        }
+        // Early lease cannot revive after an intervening unrelated readbar, a sample gap, or a missed/late Akh2.
+        foreach(bool interrupted in new[]{false,true})
+        {
+            var tracker=new XaiverUcobMitigationOccurrences();
+            XaiverUcobActor A(uint cast=0,long onset=-1,long len=0)=>new(baha,B,true,false,cast,onset,NativeCastTarget:other,NativeCastLength:len,NativeActionCast:cast!=0);
+            tracker.Observe(1,0,[new(twin,T,true,false,0,-1)],(o,b,c)=>true);
+            tracker.Observe(2,100,[new(nael,N,true,false,0,-1)],(o,b,c)=>true);
+            tracker.Observe(3,200,[A()],(o,b,c)=>true);
+            tracker.Observe(4,300,[new(twin,T,true,false,0,-1),new(nael,N,true,false,0,-1)],(o,b,c)=>true);
+            for(long t=400;t<33000;t+=100)
+            {
+                var actor=t<6400?A(9964,400,6000):t>=8000&&t<12000?A(9962,8000,4000):
+                    t>=20000&&t<24000?A(9962,20000,4000):interrupted&&t>=25000&&t<27500?A(9999,25000,2500):A();
+                tracker.Observe(5,t,[actor],(o,b,c)=>true,observeGoldenSolo:true);
+                var ticket=tracker.Ticket(m2,self,t);
+                if(t==28800)Check(ticket.HasValue!=interrupted,"early eligibility after continuously observed, uninterrupted prior Akh2");
+                else Check(ticket is null,"never reoffer/mis-time early ticket");
+            }
+        }
+        Console.WriteLine("PASS UCoB V4: two real cast sequences, 5 split group mitigations, cooldown, distinct shared layers/solo4, exact source/consent, interrupted precast rejected, editor round-trip.");
+    }
+}

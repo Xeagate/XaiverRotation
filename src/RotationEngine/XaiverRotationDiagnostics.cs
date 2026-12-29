@@ -11,7 +11,8 @@ public enum XaiverDecisionReason
     NoWeaveWindow, PlannerRangeGate, RangedFallbackUnavailable, BossModPositionWait, VisibleTargetRelation,
     MonkRangedScopeMissing, MonkRangedTargetUnconfirmed, MonkRangedGaugeUnavailable,
     MonkRangedSkillUnverified, MonkRangedQuestUnverified, MonkRangedCollateral,
-    MonkRangedSelectionMissing, MonkRangedMeditationOnlyTarget
+    MonkRangedSelectionMissing, MonkRangedMeditationOnlyTarget,
+    TankActionManagerUnavailable, TankInvalidGcdRemaining, TankInvalidDrkGauge, NativeRejectionBackoff
 }
 
 /// <summary>Typed, anonymous explanations of existing gates. Never grants or blocks actions.</summary>
@@ -38,7 +39,9 @@ public static class XaiverDiagnosticReasonPolicy
         XaiverDecisionReason.MonkRangedScopeMissing or XaiverDecisionReason.MonkRangedTargetUnconfirmed or
         XaiverDecisionReason.MonkRangedGaugeUnavailable or XaiverDecisionReason.MonkRangedSkillUnverified or
         XaiverDecisionReason.MonkRangedQuestUnverified or XaiverDecisionReason.MonkRangedCollateral or
-        XaiverDecisionReason.MonkRangedSelectionMissing or XaiverDecisionReason.MonkRangedMeditationOnlyTarget;
+        XaiverDecisionReason.MonkRangedSelectionMissing or XaiverDecisionReason.MonkRangedMeditationOnlyTarget or
+        XaiverDecisionReason.TankActionManagerUnavailable or XaiverDecisionReason.TankInvalidGcdRemaining or XaiverDecisionReason.TankInvalidDrkGauge or
+        XaiverDecisionReason.NativeRejectionBackoff;
 }
 
 // Deliberately no actor IDs, action IDs, names, coordinates, or raw status lists.

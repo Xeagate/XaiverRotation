@@ -14,7 +14,7 @@ public static class XaiverObservedEventDraft
     public const int Limit = 40;
 
     public readonly record struct Mechanic(int Phase, uint Cast, string Boss, string Name,
-        XaiverRaidMitigationRecipient Recipient, long LengthMs);
+        XaiverRaidMitigationRecipient Recipient, long LengthMs, bool TeamPlan = false);
     public readonly record struct Row(XaiverRaidMitigationAssignment Assignment, double? ReferenceSeconds)
     {
         public string ReferenceLabel => ReferenceSeconds is { } seconds
@@ -22,20 +22,23 @@ public static class XaiverObservedEventDraft
     }
 
     public static bool Handles(XaiverTimelineDraft draft) =>
-        XaiverTimelineDraft.Text(draft.Root, DrkMarker) == "1" || draft.Root[DrkRows] is not null;
+        XaiverTimelineDraft.Text(draft.Root, DrkMarker) is "1" or "2" || draft.Root[DrkRows] is not null;
 
     // One actual editor document: original PTL views plus independent native assignment authority.
     public static bool HasReferenceLayout(XaiverTimelineDraft draft) =>
         Handles(draft) && draft.Format == XaiverTimelineDraftFormat.Ptl;
 
-    public static IReadOnlyList<Mechanic> Mechanics { get; } = Array.AsReadOnly(
+    public static IReadOnlyList<Mechanic> Mechanics { get; } = BuildMechanics(false);
+    private static IReadOnlyList<Mechanic> TeamMechanics { get; } = BuildMechanics(true);
+    public static IReadOnlyList<Mechanic> ForProfile(bool teamPlan) => teamPlan ? TeamMechanics : Mechanics;
+    private static IReadOnlyList<Mechanic> BuildMechanics(bool teamPlan) => Array.AsReadOnly(
         (from phase in Enumerable.Range(1, 5)
          from cast in new uint[] { 9897, 9910, 9941, 9942, 9962, 9964 }
          let oid = XaiverUcobDrkMitigation.BossOid(phase, cast)
          where oid != 0
          from recipient in Enum.GetValues<XaiverRaidMitigationRecipient>()
          let m = new Mechanic(phase, cast, BossName(oid), CastName(cast), recipient,
-             XaiverUcobDrkMitigation.ExpectedLength(phase, cast))
+             XaiverUcobDrkMitigation.ExpectedLength(phase, cast), teamPlan)
          where Ordinals(m).Length > 0
          select m).ToArray());
 
@@ -54,7 +57,7 @@ public static class XaiverObservedEventDraft
     public static string ActionName(uint action) => action switch
     {
         XaiverUcobDrkMitigation.Tbn => "至黑之夜", XaiverUcobDrkMitigation.Rampart => "鐵壁",
-        XaiverUcobDrkMitigation.ShadowWall => "暗影牆", XaiverUcobDrkMitigation.LivingDead => "行屍走肉",
+        XaiverUcobDrkMitigation.DarkMind => "暗黑心念", XaiverUcobDrkMitigation.ShadowWall => "暗影牆", XaiverUcobDrkMitigation.LivingDead => "行屍走肉",
         XaiverUcobDrkMitigation.Reprisal => "雪仇", XaiverUcobDrkMitigation.DarkMissionary => "暗黑布道",
         _ => "未知技能"
     };
@@ -70,10 +73,12 @@ public static class XaiverObservedEventDraft
     public static string WindowLabel(XaiverRaidMitigationRecipient recipient) =>
         recipient == XaiverRaidMitigationRecipient.Party ? "施放窗：讀條剩 5～0.6 秒" : "施放窗：讀條剩 3.2～0.6 秒";
 
+    public static string WindowLabel(XaiverRaidMitigationAssignment a) => a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Action==XaiverUcobDrkMitigation.Reprisal ? "王5y內、讀條剩2.8～0.6秒" : XaiverUcobDrkMitigation.IsEarlyM2(a) ? "死亡輪迴2 起算 +8.8～11.5秒" : a.TeamPlan && a.Phase==5 && a.Cast==9964 && a.Ordinal==4 ? "讀條剩1.6～0.6秒" : a.TeamPlan && XaiverUcobDrkMitigation.IsGoldenShared(a) ? "讀條剩4.0～0.6秒" : WindowLabel(a.Recipient);
+
     public static uint[] Actions(Mechanic mechanic, int ordinal) =>
-        new uint[] { XaiverUcobDrkMitigation.Tbn, XaiverUcobDrkMitigation.Rampart, XaiverUcobDrkMitigation.ShadowWall,
+        new uint[] { XaiverUcobDrkMitigation.Tbn, XaiverUcobDrkMitigation.Rampart, XaiverUcobDrkMitigation.DarkMind, XaiverUcobDrkMitigation.ShadowWall,
             XaiverUcobDrkMitigation.LivingDead, XaiverUcobDrkMitigation.Reprisal, XaiverUcobDrkMitigation.DarkMissionary }
-            .Where(action => XaiverUcobDrkMitigation.Allowed(new(mechanic.Phase, mechanic.Cast, ordinal, action, mechanic.Recipient)))
+            .Where(action => XaiverUcobDrkMitigation.Allowed(new(mechanic.Phase, mechanic.Cast, ordinal, action, mechanic.Recipient, mechanic.TeamPlan)))
             .ToArray();
 
     public static int[] Ordinals(Mechanic mechanic) => Enumerable.Range(1, 12)
@@ -158,7 +163,7 @@ public static class XaiverObservedEventDraft
         if (index < 0 && rows.Count >= Limit) throw new FormatException("原生時間軸最多 40 列。");
         if (!remove && rows.Where((_, i) => i != index).Any(r =>
             r.Assignment.Phase == row.Assignment.Phase && r.Assignment.Cast == row.Assignment.Cast &&
-            r.Assignment.Ordinal == row.Assignment.Ordinal))
+            r.Assignment.Ordinal == row.Assignment.Ordinal && (!row.Assignment.TeamPlan||row.Assignment.Phase!=5||r.Assignment.Action==row.Assignment.Action)))
             throw new FormatException("此階段同一王技能的這次輪次已有安排。");
         if (!remove && row.Assignment.Action == XaiverUcobDrkMitigation.LivingDead &&
             rows.Where((_,i)=>i!=index).Any(r=>r.Assignment.Action==XaiverUcobDrkMitigation.LivingDead))
@@ -176,16 +181,15 @@ public static class XaiverObservedEventDraft
     public static Row? NextFree(IReadOnlyList<Row> rows)
     {
         if (rows.Count >= Limit) return null;
-        foreach (var m in Mechanics)
+        bool teamPlan = rows.Any(r=>r.Assignment.TeamPlan);
+        foreach (var m in ForProfile(teamPlan))
             for (int i = 1; i <= 12; i++)
-            {
-                var action = Actions(m, i).FirstOrDefault();
-                if (action != 0 && !(action == XaiverUcobDrkMitigation.LivingDead &&
-                    rows.Any(r => r.Assignment.Action == XaiverUcobDrkMitigation.LivingDead)) &&
-                    !rows.Any(r => r.Assignment.Phase == m.Phase &&
-                    r.Assignment.Cast == m.Cast && r.Assignment.Ordinal == i))
-                    return new Row(new(m.Phase, m.Cast, i, action, m.Recipient), null);
-            }
+                foreach(var action in Actions(m,i))
+                    if (!(action == XaiverUcobDrkMitigation.LivingDead &&
+                        rows.Any(r => r.Assignment.Action == XaiverUcobDrkMitigation.LivingDead)) &&
+                        !rows.Any(r => r.Assignment.Phase == m.Phase && r.Assignment.Cast == m.Cast &&
+                            r.Assignment.Ordinal == i && (!teamPlan || m.Phase!=5 || r.Assignment.Action==action)))
+                        return new Row(new(m.Phase, m.Cast, i, action, m.Recipient, teamPlan), null);
         return null;
     }
 }

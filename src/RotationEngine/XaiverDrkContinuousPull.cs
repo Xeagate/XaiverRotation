@@ -19,10 +19,28 @@ internal sealed class XaiverDrkContinuousPull(XaiverDrkContinuousScope scope,Xai
     private bool postWipeIdleObserved;
     internal bool Matches(XaiverDrkContinuousScope? current,XaiverTimelinePlan? loaded,long tick)=>
         current is { Valid:true } actual&&actual==scope&&ReferenceEquals(loaded,plan)&&tick>=last;
-    internal static bool Supports(XaiverTimelinePlan? plan)=>plan is { IsUcobDrkStMitigation:true,ReferenceOnly:false,ExecutesOpener:false,
-        Job:32,Territory:733,UcobDrkReferenceCueCount:68,UcobDrkChartAnchors.Count:8,UcobDrkStAssignments.Count:23 } &&
-        plan.UcobDrkStAssignments.Any(XaiverUcobDrkMitigation.IsGoldenSolo)&&
-        !plan.HasJobOptionNodes&&!plan.HasNativePartyRaidwideIntents&&plan.RaidBindings.Count==0;
+    internal static bool Supports(XaiverTimelinePlan? plan)
+    {
+        if(plan is not { IsUcobDrkStMitigation:true,ReferenceOnly:false,ExecutesOpener:false,Job:32,Territory:733 } ||
+            plan.HasJobOptionNodes||plan.HasNativePartyRaidwideIntents||plan.RaidBindings.Count!=0)return false;
+        var rows=plan.UcobDrkStAssignments;
+        if(rows.All(r=>!r.TeamPlan))
+            return plan.UcobDrkReferenceCueCount==68&&plan.UcobDrkChartAnchors.Count==8&&rows.Count==23&&
+                rows.Any(XaiverUcobDrkMitigation.IsGoldenSolo);
+        // The V4 full profile must contain every team division before its
+        // continuous same-duty authorization may be offered.
+        if(rows.Any(r=>!r.TeamPlan)||plan.UcobDrkReferenceCueCount!=65||
+            plan.UcobDrkChartAnchors.Count!=25||rows.Count!=25)return false;
+        bool Has(int n,uint cast,uint action,XaiverRaidMitigationRecipient recipient)=>
+            rows.Any(r=>r.Phase==5&&r.Ordinal==n&&r.Cast==cast&&r.Action==action&&r.Recipient==recipient);
+        if(!Enumerable.Range(1,5).All(n=>Has(n,9964,n%2==1?XaiverUcobDrkMitigation.Reprisal:XaiverUcobDrkMitigation.DarkMissionary,
+            XaiverRaidMitigationRecipient.Party))||
+            !Has(4,9962,XaiverUcobDrkMitigation.LivingDead,XaiverRaidMitigationRecipient.Self))return false;
+        foreach(int n in new[]{1,3})
+            foreach(uint a in n==1?new uint[]{7531,3634,7393}:new uint[]{3636,7531,3634,7393})
+                if(!Has(n,9962,a,XaiverRaidMitigationRecipient.SharedTank))return false;
+        return true;
+    }
     internal bool MayAwaitWipe=>Stage is XaiverDrkContinuousStage.AwaitWipeAfterDeath or XaiverDrkContinuousStage.AwaitWipeAfterCombatEnd;
     internal bool MayWaitRotation=>Stage is XaiverDrkContinuousStage.AwaitRotationAfterWipe or XaiverDrkContinuousStage.Intermission or XaiverDrkContinuousStage.AwaitWipeAfterDeath or XaiverDrkContinuousStage.AwaitWipeAfterCombatEnd;
 

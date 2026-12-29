@@ -282,14 +282,14 @@ public sealed class XaiverTimelinePlan
             if (drkMarker.ValueKind != JsonValueKind.Undefined || drkRows.ValueKind != JsonValueKind.Undefined)
             {
                 if (drkMarker.ValueKind != JsonValueKind.Number || !drkMarker.TryGetInt32(out int drkVersion) ||
-                    drkVersion != 1 || Text(Field(top, "xaiverRaidPreview")) != XaiverUcobRaidPreview.Kind ||
+                    drkVersion is not (1 or 2) || Text(Field(top, "xaiverRaidPreview")) != XaiverUcobRaidPreview.Kind ||
                     job != XaiverUcobDrkMitigation.Job || territory != XaiverUcobDrkMitigation.Territory ||
                     drkRows.ValueKind != JsonValueKind.Array || drkRows.GetArrayLength() is < 1 or > 40 ||
                     Field(top, "xaiverRaidBindings").ValueKind != JsonValueKind.Undefined ||
                     Field(top, "xaiverUcobPldStMitigation").ValueKind != JsonValueKind.Undefined)
-                    throw new FormatException("黑騎 ST 原生減傷僅限絕巴哈觀察軸 v1，不混用其他技能綁定。");
+                    throw new FormatException("黑騎 ST 原生減傷僅限絕巴哈觀察軸 v1／v2，不混用其他技能綁定。");
                 var rows = new List<XaiverRaidMitigationAssignment>();
-                var keys = new HashSet<(int, uint, int)>();
+                var keys = new HashSet<(int, uint, int, uint)>();
                 foreach (var row in drkRows.EnumerateArray())
                 {
                     if (row.ValueKind != JsonValueKind.Object ||
@@ -310,11 +310,13 @@ public sealed class XaiverTimelinePlan
                          !XaiverObservedEventDraft.ValidReference(seconds)))
                         throw new FormatException("參考秒數須為 0～3600 的有限數值，只供顯示。");
                     var a = new XaiverRaidMitigationAssignment(phase, UInt(Field(row, "Cast")),
-                        ordinal, UInt(Field(row, "ActionId")), recipient);
-                    if (!XaiverUcobDrkMitigation.Allowed(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal)))
+                        ordinal, UInt(Field(row, "ActionId")), recipient, drkVersion==2);
+                    if (!XaiverUcobDrkMitigation.Allowed(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal, drkVersion==2 && a.Phase==5 ? a.Action : 0)))
                         throw new FormatException("不支援的王技能、受擊類型、減傷或重複輪次。");
                     rows.Add(a);
                 }
+                if (drkVersion==2 && rows.Any(a=>a.Phase==5 && a.Cast==9962 && a.Ordinal==4 && a.Action!=XaiverUcobDrkMitigation.LivingDead))
+                    throw new FormatException("團隊 V4 第四次死亡輪迴僅可安排本人無敵。");
                 if (rows.Count(a => a.Action == XaiverUcobDrkMitigation.LivingDead) > 1)
                     throw new FormatException("P4 與 P5 的預排行屍走肉互斥；請在同一份時間軸只選其中一次。");
                 int referenceCount = 0;
@@ -341,14 +343,14 @@ public sealed class XaiverTimelinePlan
                         referencePlan.Preview.Any(c => c.HudVisible.HasValue || c.SongDurations.HasValue))
                         throw new FormatException("黑騎參考圖表不可包含技能送出或戰技選項。");
                     referenceCount = referencePlan.CueCount;
-                    chartAnchors = XaiverUcobChartCalibration.ReadSpecs(layout["Anchors"]!.AsArray());
+                    chartAnchors = XaiverUcobChartCalibration.ReadSpecs(layout["Anchors"]!.AsArray(),drkVersion==2);
                 }
                 var preview = rows.Select((r, i) => new XaiverTimelineCue($"drk-plan:{i}", XaiverUcobDrkMitigation.Describe(r),
                     0, r.Action, null, XaiverTimelineSkillMode.Hint, job)).ToArray();
                 return new XaiverTimelinePlan(title, "真實讀條｜原生減傷候選", job, territory, null, [],
                     ["以實際王技能、輪次、受擊對象確認。固定時間只作參考；未勾選技能時只提示。",
-                     "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 指定第二或第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
-                     "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
+                     drkVersion==2 ? "團隊 V4：P5 第四次本人單吃無敵、第一／三次共享減傷；布道2 由死亡輪迴2實際讀條校準提前，布道4 壓讀條。" : "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 指定第二或第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
+                     drkVersion==2 ? "共享死亡輪迴第一／三次，按合法插技窗口逐項送出；雪仇須在王5y內。" : "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
                     { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount, UcobDrkChartAnchors = chartAnchors };
             }

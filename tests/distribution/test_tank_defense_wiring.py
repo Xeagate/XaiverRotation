@@ -64,8 +64,11 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("StigmaArchLambda=0x3416",data)
         self.assertIn("25525,XaiverNativeDamageKind.Tankbuster,50,1,6,0,3,4,false,true,4",data)
         self.assertIn("25524,XaiverNativeDamageKind.Raidwide,50,2,0,40,5,4,true,false,4",data)
-        self.assertIn("Plugin.WaitingForActionConfirmation(m, now)", tank)
-        self.assertIn("m->AnimationLock > 0", tank)
+        self.assertIn("XaiverTankRuntimeDiagnostics.BusyReason(m, actor, now)", tank)
+        gate=(ROOT / "PvE/XaiverTankRuntimeDiagnostics.cs").read_text()
+        self.assertIn("Plugin.WaitingForActionConfirmation(manager, now)", gate)
+        self.assertIn("manager->AnimationLock > 0", gate)
+        self.assertIn("XaiverLiveDiagnostics.Gate(busy)", tank)
         self.assertIn("Plugin.IsTraining || Plugin.IsTeachingProbe", tank)
         self.assertIn("Plugin.TimelineExecutor.Active", tank)
 
