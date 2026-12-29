@@ -158,6 +158,31 @@ unsafe
   }
   Check(!XaiverOrdinaryGcdQueue.Active,"scope closes without changing normal lane");
  }
+ // Actual shared native queue, not just the charge helper: accepting a
+ // single valid charge while its specific cooldown is active must prevent
+ // a filler from claiming the only queue receipt. Zero is denied whether
+ // the recast appears active or inactive.
+ actor.ClassJob=new(31);actor.Level=70;ActionManager.Primary=61;ActionManager.Additional=57;
+ Plugin.DataManager.Row=valid with {RowId=16498,Name="Drill",ClassJob=new(31),ClassJobCategory=new(96),ActionCategory=new(3),ClassJobLevel=58,Range=25};
+ ActionManager.ToolMaximum=1;ActionManager.ToolCurrent=1;manager.Detail.IsActive=true;allReceipt.Reset();
+ using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+ {
+   Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,2866),"Machinist shared GCD can prequeue");
+   Check(XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"single Drill charge is legal while its own recast is active");
+   ActionManager.ToolCurrent=0;Check(!XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"no charge active specific");
+   manager.Detail.IsActive=false;Check(!XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"no charge even contradictory inactive specific");
+   manager.Detail.IsActive=true;ActionManager.ToolCurrent=1;ActionManager.NativeStatus=1;
+   Check(!XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"positive charge does not bypass native status");ActionManager.NativeStatus=0;
+   ActionManager.ToolMaximum=2;Check(!XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"inconsistent synced max rejected");ActionManager.ToolMaximum=1;
+   Check(XaiverOrdinaryGcdQueue.TrySubmit(ptr,16498,2)&&!XaiverOrdinaryGcdQueue.TrySubmit(ptr,16498,2),"actual charge claims only one queue receipt");
+ }
+ actor.Level=94;ActionManager.ToolMaximum=2;ActionManager.ToolCurrent=1;allReceipt.Reset();
+ using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+ {
+   Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,2866)&&XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"synced double tier one charge");
+   ActionManager.ToolCurrent=2;Check(XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"double tier full charge");
+ }
+ ActionManager.Primary=57;ActionManager.Additional=-1;manager.Detail.IsActive=false;ActionManager.ToolCurrent=0;ActionManager.ToolMaximum=1;allReceipt.Reset();
  actor.ClassJob=new(32);actor.Level=70;Plugin.DataManager.Row=valid with{RowId=3617,Name="Hard Slash",ClassJob=new(32),ActionCategory=new(3),ClassJobLevel=1};
  Plugin.TimelinePlayback.IsArmed=true;using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"armed timeline remains sole owner");Plugin.TimelinePlayback.IsArmed=false;
  Plugin.TimelinePlayback.IsAutoFollowEnabled=true;using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"auto follow keeps current ownership");Plugin.TimelinePlayback.IsAutoFollowEnabled=false;

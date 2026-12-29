@@ -39,7 +39,8 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
   public static Dictionary<uint,uint> AdjustedRows=new();public uint GetAdjustedActionId(uint row)=>AdjustedRows.TryGetValue(row,out var morph)?morph:row==3624?Adjusted:row;
   public bool IsRecastTimerActive(ActionType t,uint row)=>row==3624?UnmendActive:GcdActive;
   public static int Shared=57,Primary=57,Additional=-1; public static bool LastCheckRecast,MissingSpecific; public RecastGroupDetail Detail;
-  public int GetRecastGroup(int t,uint row)=>row==3617?Shared:Primary;
+  public int GetRecastGroup(int t,uint row)=>row is 3617 or 2866?Shared:Primary;
+  public static int ToolCurrent,ToolMaximum=1;public static uint GetMaxCharges(uint row,uint level)=>(uint)ToolMaximum;public int GetCurrentCharges(uint row)=>ToolCurrent;
   public int GetAdditionalRecastGroup(ActionType t,uint row)=>Additional;
   public RecastGroupDetail* GetRecastGroupDetail(int g){if(MissingSpecific)return null;fixed(RecastGroupDetail* p=&Detail)return p;}
   public uint GetActionStatus(ActionType t,uint row,ulong target,bool checkRecastActive=true){LastTarget=target;LastCheckRecast=checkRecastActive;return NativeStatus;}
