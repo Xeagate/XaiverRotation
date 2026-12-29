@@ -18,6 +18,17 @@ public sealed class Configuration : IPluginConfiguration
     public string? LastReadUpdateVersion { get; set; }
     public bool WorkspaceAdvancedMode { get; set; } // Legacy serialized setting; navigation always shows all pages.
     public bool TimelineAdvancedMode { get; set; } // Legacy serialized setting; timeline uses the original tabs.
+    // Independent presentation only; older profiles default to off.
+    public bool TimelineNoticeEffects { get; set; }
+    public float TimelineNoticeX { get; set; } = .5f;
+    public float TimelineNoticeY { get; set; } = .18f;
+    public float TimelineNoticeWidth { get; set; } = 520f;
+    public float TimelineNoticeScale { get; set; } = 1f;
+    public int TimelineNoticeEffect { get; set; }
+    public int TimelineNoticeRows { get; set; } = 4;
+    public float TimelineNoticeSpeed { get; set; } = 1f;
+    public int TimelineNoticeSlideDirection { get; set; } // 0 none, 1 from left, 2 from right
+    public bool TimelineNoticeCountdown { get; set; } = true;
     public bool ActAutoConnectOnStartup { get; set; } // Absent in older saves: opt-in only.
 
     public uint[]? StatusReferenceIds { get; set; } // Optional reference only; validated on read.

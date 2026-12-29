@@ -94,7 +94,7 @@ internal sealed class ActionTimelineWindow : Window
         }
     }
 
-    public override void OnClose() => editor.OnActLiveWindowClosed();
+    public override void OnClose() { editor.OnActLiveWindowClosed(); XaiverTimelineNoticeOverlay.Preview=false; }
 
     public override void Draw()
     {
@@ -187,6 +187,7 @@ internal sealed class ActionTimelineWindow : Window
     private void DrawPlan()
     {
         DrawCurrentDutyShortcut();
+        XaiverTimelineNoticeOverlay.DrawSettings(configuration);
         var state = XaiverTimelineOverview.State(playback, Plugin.TimelineExecutor.RetryPending, referenceStart != 0);
         if (playback.Plan is { } current)
         {

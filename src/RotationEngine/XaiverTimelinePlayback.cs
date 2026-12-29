@@ -210,6 +210,10 @@ public sealed class XaiverTimelinePlayback
     public string Status { get; private set; } = "尚未載入規劃。";
     public IReadOnlyList<XaiverTimelineCue> Recent => recent.Reverse().OrderByDescending(x => x.At)
         .ThenByDescending(x => x.SkillMode).ToArray();
+    // Read-only effect surface; original recent text/journal/dispatch are independent.
+    public IReadOnlyList<XaiverTimelineNotice.Row> ActiveNotices(long tick, int rows = XaiverTimelineNotice.MaxRows) =>
+        InProgress && !playerDead && drkNativeCombat && tick >= now && tick-now <= 500
+            ? XaiverTimelineNotice.Read(Recent, Elapsed + (tick-now), rows) : [];
     public XaiverTimelineCue? LatestCue => recent.Count > 0 ? Recent[0] : null;
 
     public void Load(XaiverTimelinePlan plan)

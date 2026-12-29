@@ -247,6 +247,7 @@ XaiverCasterMovementTests.Run();
 XaiverActionTraceTests.Run();
 XaiverTimelinePlanTests.Run();
 XaiverTimelineAutoHintTests.Run();
+XaiverTimelineNoticeTests.Run();
 XaiverUcobPldStAutoMitigationTests.Run();
 XaiverUcobSheltronTests.Run();
 XaiverUcobDrkMitigationTests.Run();

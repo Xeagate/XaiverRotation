@@ -843,6 +843,11 @@ public sealed class Plugin : IDalamudPlugin
         ObserveTimelineHud();
         TimelineSkillForThisDraw = ReadTimelineSkillForDraw();
         DrawTeachingHotbars();
+        if (XaiverTimelineNoticeOverlay.ShouldDraw(Configuration,actionTimeline.IsOpen))
+        {
+            RefreshUiFont();
+            using (uiFont.Push()) XaiverTimelineNoticeOverlay.Draw(Configuration,TimelinePlayback,actionTimeline.IsOpen);
+        }
         if (ClientState.IsLoggedIn && !Condition[ConditionFlag.InCombat] && !ViewingCutscene && !Transitioning)
             updateNotesWindow.ShowUnread();
         if (!bossModAiWindow.IsOpen && !updateNotesWindow.IsOpen && !statusWindow.IsOpen && !controlWindow.IsOpen && !actionHud.IsOpen && !actionTimeline.IsOpen && !floatingControl.IsOpen && !jobCombatOptionsWindow.IsOpen)
