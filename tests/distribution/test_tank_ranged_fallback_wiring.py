@@ -21,7 +21,7 @@ class TankRangedFallbackWiringTests(unittest.TestCase):
         self.assertIn('MayUseRangedAnchor(toHitbox, 20, engaged)', ranged)
         self.assertLess(ranged.index('Ready("Holy Spirit"'), ranged.index('Ready("Shield Lob"'))
         self.assertIn('if (TryPaladinRangedFiller() || Submit(m, RangedAnchor()))', planner)
-        self.assertIn('else if (!Submit(m, action))', planner)
+        self.assertIn('else if (!Submit(m, action, queueReference: earlyGcd ? gcdReference : 0, queueVisibleTarget: visibleAtEntry))', planner)
         self.assertIn('job == XaiverTankJob.DarkKnight ? beyondApproachBuffer : outsideMelee', planner)
         self.assertIn('!Plugin.IsTraining && !Plugin.IsTeachingProbe', planner)
         self.assertIn('!paladinRanged || !outsideMelee', ranged)

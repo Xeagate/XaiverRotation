@@ -30,13 +30,18 @@ namespace FFXIVClientStructs.FFXIV.Client.Game.Object {public struct GameObject{
 namespace FFXIVClientStructs.FFXIV.Client.Game
 {
  public enum ActionType {Action}
+ public struct RecastGroupDetail { public bool IsActive; }
  public unsafe struct ActionManager
  {
   public bool ActionQueued;public float AnimationLock;public static bool GcdActive,UnmendActive;public static uint Adjusted=3624,NativeStatus,PreviousRange,UnmendRange;
   public static float Cycle=2.5f,Elapsed=.7f; public float GetRecastTime(ActionType t,uint row)=>Cycle; public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed; public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
   public uint GetAdjustedActionId(uint row)=>row==3624?Adjusted:row;
   public bool IsRecastTimerActive(ActionType t,uint row)=>row==3624?UnmendActive:GcdActive;
-  public uint GetActionStatus(ActionType t,uint row,ulong target){LastTarget=target;return NativeStatus;}
+  public static int Shared=57,Primary=57,Additional=-1; public static bool LastCheckRecast,MissingSpecific; public RecastGroupDetail Detail;
+  public int GetRecastGroup(int t,uint row)=>row==3617?Shared:Primary;
+  public int GetAdditionalRecastGroup(ActionType t,uint row)=>Additional;
+  public RecastGroupDetail* GetRecastGroupDetail(int g){if(MissingSpecific)return null;fixed(RecastGroupDetail* p=&Detail)return p;}
+  public uint GetActionStatus(ActionType t,uint row,ulong target,bool checkRecastActive=true){LastTarget=target;LastCheckRecast=checkRecastActive;return NativeStatus;}
   public static uint GetActionInRangeOrLoS(uint row,Object.GameObject* a,Object.GameObject* b){LastRangeActor=(nint)a;LastRangeTarget=(nint)b;return row==3624?UnmendRange:PreviousRange;}
  }
 }

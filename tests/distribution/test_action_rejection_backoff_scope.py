@@ -38,7 +38,10 @@ class NativeRejectionScopeTests(unittest.TestCase):
             self.assertIn("XaiverNativeHostileRange.Allows(action.Id, action.Target)", submit)
             self.assertIn("Plugin.TrainingBlocksSubmission", submit)
             self.assertIn("Plugin.AllowsSkill(action.Id)", submit)
-            self.assertIn("if (!Plugin.IsTeachingProbe) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);", submit)
+            if name == "Tank":
+                self.assertIn("if (!Plugin.IsTeachingProbe && queueReference == 0) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);", submit)
+            else:
+                self.assertIn("if (!Plugin.IsTeachingProbe) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);", submit)
             rejection = submit.split("SubmissionResult(",1)[1].split("return false;",1)[0]
             self.assertNotIn("nextAttempt =", rejection)
             self.assertIn("rejectedActions.Record(action.Id, action.Target", rejection)

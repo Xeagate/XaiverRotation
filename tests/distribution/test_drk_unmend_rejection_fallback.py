@@ -7,7 +7,7 @@ class DrkUnmendRejectionFallback(unittest.TestCase):
         tank=self.src('src/DalamudPlugin/PvE/TankAutoRotation.cs')
         tail=tank.split('var plan = XaiverTankRotation.Evaluate',1)[1].split('private static bool HasTankStance',1)[0]
         self.assertIn('if (TryDrkRangedFallback()) return;',tail)
-        self.assertIn('else if (!Submit(m, action))',tail)
+        self.assertIn('else if (!Submit(m, action, queueReference: earlyGcd ? gcdReference : 0, queueVisibleTarget: visibleAtEntry))',tail)
         self.assertIn('if (TryDrkRangedFallback(action)) return;',tail)
         self.assertIn('rejected.Id,rejected.Target,protectedSequence,rejectedActions,checkedAt',tail)
         self.assertIn('Submit(m,new(XaiverDrkUnmendFallback.Row,singleTarget,"Unmend"))',tail)

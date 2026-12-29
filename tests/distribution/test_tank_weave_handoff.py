@@ -20,7 +20,7 @@ class TankHandoff(unittest.TestCase):
         self.assertNotIn('UseAction(',read)
     def test_gcd_lane_does_not_depend_on_weave_counter(self):
         src=(PVE/'TankAutoRotation.cs').read_text()
-        self.assertIn('if (gcd || XaiverWeaveBudget.ObservedNewCycle(lastGcdElapsed, elapsed))\n            weavesUsed = 0;',src)
+        self.assertIn('if (gcd || XaiverWeaveBudget.ObservedNewCycle(lastGcdElapsed, elapsed))\n        {\n            weavesUsed = 0;',src)
         self.assertIn('var weave = !gcd &&',src)
         self.assertIn('if (!gcd && !weave)',src)
         self.assertIn('if (gcd)\n        {\n            if (!choices.TryGetValue(plan.Gcd, out var action))',src)

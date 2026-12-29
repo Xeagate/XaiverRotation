@@ -84,6 +84,36 @@ unsafe
  manager.AnimationLock=.30f; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==XaiverDecisionReason.AnimationLock,"animation lock never bypassed"); manager.AnimationLock=0;
  ActionManager.Cycle=1.5f; ActionManager.Elapsed=.5f; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,1,now)==XaiverDecisionReason.NoWeaveWindow,"short cycle max one");
  ActionManager.Cycle=2.5f; ActionManager.Elapsed=float.NaN; Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==XaiverDecisionReason.TankInvalidGcdRemaining,"invalid native clock rejected");
+ // Level-70 DRK native prequeue: no cooldown bypass, only exact shared group and native non-recast status.
+ ActionManager.Cycle=2.5f; ActionManager.Elapsed=2.20f; ActionManager.GcdActive=true; ActionManager.NativeStatus=0;
+ ActionManager.Shared=57; ActionManager.Primary=57; ActionManager.Additional=-1; ActionManager.MissingSpecific=false;
+ Plugin.DataManager.Row=valid with { RowId=3623, Name="Syphon Strike", ActionCategory=new(3), ClassJobLevel=2, Range=3 };
+ bool Prequeue(uint row=3623,ulong target=2,uint clock=3617)=>XaiverDrkNativeGcdQueue.Ready(ptr,actor,clock,row,target,now);
+ Check(Prequeue()&&!ActionManager.LastCheckRecast,"exact level70 GCD inside 350ms only ignores shared recast for readiness");
+ Check(!XaiverDrkNativeGcdQueue.InWindow(2.5f,2.1f)&&!XaiverDrkNativeGcdQueue.InWindow(2.5f,2.5f),"never early outside window or when GCD is ready");
+ Check(XaiverDrkNativeGcdQueue.StableUntilHandoff(2f,.3f)&&!XaiverDrkNativeGcdQueue.StableUntilHandoff(.2f,.3f),"protect expiring combo/proc");
+ Check(!Prequeue(7390)&&!Prequeue(clock:999),"ability/unknown clock rejected");
+ ActionManager.Primary=23;Check(!Prequeue(),"no shared recast group"); ActionManager.Additional=57;manager.Detail.IsActive=true;Check(!Prequeue(),"independent recast must be ready");manager.Detail.IsActive=false;Check(Prequeue(),"additional shared group and independent cooldown checked");ActionManager.MissingSpecific=true;Check(!Prequeue(),"unavailable independent cooldown");ActionManager.MissingSpecific=false;ActionManager.Primary=57;ActionManager.Additional=-1;
+ ActionManager.NativeStatus=7;Check(!Prequeue(),"native other reason enforced");ActionManager.NativeStatus=0;
+ ActionManager.Elapsed=2.0f;Check(!Prequeue(),"too early");ActionManager.Elapsed=2.20f;ActionManager.GcdActive=false;Check(!Prequeue(),"normal GCD lane owns ready clock");ActionManager.GcdActive=true;
+ manager.ActionQueued=true;Check(!Prequeue(),"do not overwrite game queue");manager.ActionQueued=false;Plugin.Confirming=true;Check(!Prequeue(),"pending confirmation wins");Plugin.Confirming=false;manager.AnimationLock=.2f;Check(!Prequeue(),"animation lock wins");manager.AnimationLock=0;actor.StatusFlags=StatusFlags.IsCasting;Check(!Prequeue(),"casting wins");actor.StatusFlags=StatusFlags.None;
+ actor.Level=69;Check(!Prequeue(),"initial scope only sync70");actor.Level=70;Plugin.IsTraining=true;Check(!Prequeue(),"training never queues");Plugin.IsTraining=false;
+ Plugin.SkillAllowed=false;Check(!Prequeue(),"disabled row");Plugin.SkillAllowed=true;enemy.Damageable=false;Check(!Prequeue(),"immune target");enemy.Damageable=true;ActionManager.PreviousRange=566;Check(!Prequeue(),"range denied");ActionManager.PreviousRange=0;
+ actor.IsCasting=true;Check(!Prequeue(),"native casting property also enforced");actor.IsCasting=false;
+ Plugin.DataManager.Row=valid with { RowId=3621, Name="Unleash", ActionCategory=new(2), ClassJobLevel=6, CanTargetSelf=true, CanTargetHostile=false, EffectRange=5, Range=0 };
+ Check(Prequeue(3621,0xE0000000)&&!Prequeue(3621,2),"exact self circle only self target");
+ Plugin.DataManager.Row=valid with { RowId=3623, Name="Syphon Strike", ActionCategory=new(3), ClassJobLevel=2, Range=3, TargetArea=true };
+ Check(!Prequeue(),"ground target prohibited");
+ Plugin.DataManager.Row=valid with { RowId=3623, Name="Syphon Strike", ActionCategory=new(3), ClassJobLevel=2, Range=3, AffectsPosition=true };
+ Check(!Prequeue(),"movement action prohibited");
+ // One continuous native clock crosses from two legal weave slots to actual next-GCD queue.
+ Plugin.DataManager.Row=valid with { RowId=3623, Name="Syphon Strike", ActionCategory=new(3), ClassJobLevel=2, Range=3 };
+ ActionManager.Cycle=2.5f;ActionManager.GcdActive=true;ActionManager.Elapsed=.65f;
+ Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,0,now)==null,"cycle first weave");
+ ActionManager.Elapsed=1.50f;Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,1,now)==null,"cycle second weave");
+ ActionManager.Elapsed=2.20f;Check(XaiverTankWeaveHandoff.Blocked(ptr,actor,3617,2,now)==XaiverDecisionReason.NoWeaveWindow&&Prequeue(),"third weave is denied and GCD can queue instead");
+ var ticket=new XaiverDrkGcdQueueCycle();Check(ticket.TryMark()&&!ticket.TryMark(),"only one native prequeue attempt in same cycle, even on rejection");ticket.Reset();Check(ticket.TryMark(),"new real cycle may attempt again");
+ Console.WriteLine("PASS source-linked DRK early GCD queue: conservative window, exact row/target/shared vs individual recast, native gates and one attempt per cycle.");
  Console.WriteLine("PASS source-linked GCD handoff: two slots, late slot/item denial, native queue/confirmation/lock preserved.");
  Console.WriteLine($"PASS source-linked ordinary tank gate diagnostics: {cases} combinations, exact original evaluation order and no extra receipt reads; GCD and DRK bounds.");
  Console.WriteLine("PASS exact native DRK Unmend fallback (3–20y, prior rejection/range receipt, target and queue guards, no pull or duplicate).");

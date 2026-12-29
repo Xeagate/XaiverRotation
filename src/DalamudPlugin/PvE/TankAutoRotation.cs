@@ -90,6 +90,7 @@ internal sealed class TankAutoRotation : IRotation
     private readonly XaiverActionRejectionBackoff rejectedActions = new();
     private int weavesUsed;
     private float lastGcdElapsed;
+    private readonly XaiverDrkGcdQueueCycle earlyDrkGcd = new();
     private readonly XaiverCasterMovement paladinMovement = new();
     public string Status { get; private set; } = "關閉";
 
@@ -131,6 +132,7 @@ internal sealed class TankAutoRotation : IRotation
         pullDefense.Reset();
         weavesUsed = 0;
         lastGcdElapsed = 0;
+        earlyDrkGcd.Reset();
         paladinMovement.Reset();
         Status = area ? "已啟動坦克群體模式（預覽）。" : "已啟動坦克單體模式（預覽）。";
         return true;
@@ -225,8 +227,18 @@ internal sealed class TankAutoRotation : IRotation
             return;
         }
         if (gcd || XaiverWeaveBudget.ObservedNewCycle(lastGcdElapsed, elapsed))
+        {
             weavesUsed = 0;
+            earlyDrkGcd.Reset();
+        }
         lastGcdElapsed = elapsed;
+        // Do not use the prequeue lane when a timeline is armed or the user is training;
+        // the original native-ready dispatch remains unchanged in those scopes.
+        bool earlyGcd = !gcd && !earlyDrkGcd.Attempted && !mitigationOnly && target is not null &&
+            job == XaiverTankJob.DarkKnight && actor.Level == 70 && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+            !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active &&
+            XaiverDrkNativeGcdQueue.InWindow(cycle, elapsed) && XaiverDrkNativeGcdQueue.StableUntilHandoff(m->Combo.Timer, remaining);
+        gcd |= earlyGcd;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
         { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.NoWeave,tank:true);return; }
@@ -331,7 +343,7 @@ internal sealed class TankAutoRotation : IRotation
         bool Own(uint id) => Remaining(id) > 0;
         bool Prior(string name) => rows.GetValueOrDefault(name) is uint row && row != 0 && previous == row;
         ResolvedAction Ready(string name, ulong on, params string[] upgrades) =>
-            GetReady(m, on, name, false, upgrades);
+            GetReady(m, on, name, false, upgrades, earlyGcd ? gcdReference : 0);
         ResolvedAction RankedReady(string parent, string upgrade, int unlockLevel, ulong on)
         {
             if (actor.Level < unlockLevel)
@@ -662,6 +674,7 @@ internal sealed class TankAutoRotation : IRotation
 
                 var bloodWeapon = Own(DarkKnightBloodWeaponStatus);
                 var lowDelirium = actor.Level >= 68 && Own(DarkKnightLowDeliriumStatus);
+                if (earlyGcd && !XaiverDrkNativeGcdQueue.StableUntilHandoff(Remaining(DarkKnightLowDeliriumStatus), remaining)) return;
                 var enhancedDelirium = actor.Level >= 96 && Own(DarkKnightEnhancedDeliriumStatus);
                 var cut = near && actor.Level >= 62 ? actor.Level >= 96
                     ? Ready("Bloodspiller", singleTarget, "Scarlet Delirium", "Comeuppance", "Torcleaver")
@@ -990,12 +1003,14 @@ internal sealed class TankAutoRotation : IRotation
         {
             if (!choices.TryGetValue(plan.Gcd, out var action))
             {
+                if (earlyGcd) return; // Wait for actual native readiness instead of inventing a filler.
                 if (TryDrkRangedFallback()) return;
                 if (TryPaladinRangedFiller() || Submit(m, RangedAnchor())) return;
                 Status = "公共冷卻已就緒，但沒有可用的坦克技能。請檢查距離、等級同步和技能開關。";
             }
-            else if (!Submit(m, action))
+            else if (!Submit(m, action, queueReference: earlyGcd ? gcdReference : 0, queueVisibleTarget: visibleAtEntry))
             {
+                if (earlyGcd) return; // Native queue denial/expiry is not a normal rejection or a ranged fallback.
                 if (TryDrkRangedFallback(action)) return; // Exact DRK alternative, including 3–4y.
                 // The 5-yalm area band includes space outside 3-yalm weaponskill range.
                 // Keep the chosen teaching hint, and never replace a valid in-range melee GCD.
@@ -1118,7 +1133,7 @@ internal sealed class TankAutoRotation : IRotation
         return default;
     }
 
-    private unsafe ResolvedAction GetReady(ActionManager* manager, ulong target, string name, bool charged, string[] upgrades)
+    private unsafe ResolvedAction GetReady(ActionManager* manager, ulong target, string name, bool charged, string[] upgrades, uint queueReference = 0)
     {
         var action = Resolve(manager, name, upgrades);
         target = XaiverOffensiveAoeGuard.ResolveTarget(action.Id, target);
@@ -1131,6 +1146,8 @@ internal sealed class TankAutoRotation : IRotation
             return default;
         }
         if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
+        if (queueReference != 0 && XaiverDrkNativeGcdQueue.Ready(manager, Plugin.ObjectTable.LocalPlayer, queueReference, action.Id, target, Environment.TickCount64))
+            return action with { Target = target };
         var nativeReady = XaiverLiveDiagnostics.Readiness(manager->GetActionStatus(ActionType.Action, action.Id, target), action.Id) == 0;
         if (charged)
         {
@@ -1191,7 +1208,7 @@ internal sealed class TankAutoRotation : IRotation
         return false;
     }
 
-    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null, uint weaveReference = 0)
+    private unsafe bool Submit(ActionManager* manager, ResolvedAction action, bool weave = false, System.Action? onAccepted = null, uint weaveReference = 0, uint queueReference = 0, ulong queueVisibleTarget = 0)
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target)) return false;
@@ -1200,18 +1217,23 @@ internal sealed class TankAutoRotation : IRotation
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeRejectionBackoff, action.Id);
             return false;
         }
+        if (queueReference != 0 && (weave || earlyDrkGcd.Attempted ||
+            (Plugin.TargetManager.Target?.GameObjectId ?? 0) != queueVisibleTarget ||
+            !XaiverDrkNativeGcdQueue.Ready(manager, Plugin.ObjectTable.LocalPlayer,
+                queueReference, action.Id, action.Target, Environment.TickCount64))) return false;
         if (Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
         if (weave && weaveReference != 0 && XaiverTankWeaveHandoff.Blocked(manager, Plugin.ObjectTable.LocalPlayer, weaveReference, weavesUsed, Environment.TickCount64) is { } block)
         { XaiverLiveDiagnostics.Gate(block); return false; }
+        if (queueReference != 0 && !earlyDrkGcd.TryMark()) return false; // One prequeue attempt per observed cycle.
         if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
         {
             // Keep polling at the normal cadence; only this actually rejected native row/target may wait.
-            if (!Plugin.IsTeachingProbe) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
+            if (!Plugin.IsTeachingProbe && queueReference == 0) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);
             return false;
         }
         onAccepted?.Invoke(); // Receipt before subsequent trace/display work.
         nextAttempt = Environment.TickCount64 + (weave ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
-        if (!weave) weavesUsed = 0;
+        if (!weave && queueReference == 0) weavesUsed = 0;
         Plugin.Trace.Accepted(action.Id, action.Name, Environment.TickCount64);
         Status = $"已送出：{UiZhTw.Label(action.Name)}";
         return true;
