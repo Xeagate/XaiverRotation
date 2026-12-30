@@ -37,8 +37,8 @@ public static class XaiverSummonerQuickPolicy
         ifritFavor && float.IsFinite(targetDistance) && targetDistance <= 3;
 
     public static bool MaySwiftcast(bool optedIn, bool swiftcastActive, bool demiActive,
-        int castMilliseconds, float timeUntilGcd, float sourceSeconds) =>
+        int castMilliseconds, float timeUntilGcd, float sourceSeconds, bool observedUntimed = false) =>
         optedIn && !swiftcastActive && !demiActive && castMilliseconds is > 0 and <= 10000 &&
         float.IsFinite(timeUntilGcd) && timeUntilGcd is > 0 and <= 3.5f &&
-        float.IsFinite(sourceSeconds) && sourceSeconds >= timeUntilGcd + .2f;
+        float.IsFinite(sourceSeconds) && (observedUntimed && sourceSeconds == 0 || sourceSeconds >= timeUntilGcd + .2f);
 }

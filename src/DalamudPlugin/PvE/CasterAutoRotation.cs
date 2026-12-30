@@ -522,15 +522,23 @@ internal sealed class CasterAutoRotation : IRotation
                 if (searingRecast != 0) searingReadySince = 0;
                 else if (searingReadySince == 0) searingReadySince = now;
                 var garudaFavor = OwnTime(2725);
+                bool UntimedFavor(uint status, string nativeForm) => actor.Level >= 86 &&
+                    IsAdjusted("Astral Flow", nativeForm) &&
+                    actor.StatusList.Count(s => s.StatusId == status && s.SourceId == actor.EntityId) == 1 &&
+                    actor.StatusList.Any(s => s.StatusId == status &&
+                        XaiverCasterLivePolicy.IsOwnUntimedSummonerFavor(status, s.SourceId, actor.EntityId, s.RemainingTime));
+                var garudaUntimed = garudaFavor == 0 && UntimedFavor(2725, "Slipstream");
                 var pendingSlipstream = summoner.AttunementCount == 0 &&
                     IsAdjusted("Astral Flow", "Slipstream") && rows.TryGetValue("Astral Flow", out var astralRoot) &&
                     rows.TryGetValue("Slipstream", out var slipstreamRow) && Plugin.AllowsSkill(astralRoot, slipstreamRow) &&
+                    (!garudaUntimed || XaiverNativeHostileRange.Allows(slipstreamRow, enemy) &&
+                        m->GetActionStatus(ActionType.Action, slipstreamRow, enemy, false) == 0) &&
                     XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(garudaFavor,
-                        ActionManager.GetAdjustedCastTime(ActionType.Action, slipstreamRow));
+                        ActionManager.GetAdjustedCastTime(ActionType.Action, slipstreamRow), garudaUntimed);
                 if (!pendingSlipstream) garudaHoldStartedAt = 0;
                 else if (garudaHoldStartedAt == 0) garudaHoldStartedAt = now;
                 var waitForSlipstream = pendingSlipstream && !SmnOption(XaiverSummonerQuickOption.FastPrimals) &&
-                    XaiverCasterLivePolicy.ShouldHoldSummonForSlipstream(garudaFavor, now - garudaHoldStartedAt);
+                    XaiverCasterLivePolicy.ShouldHoldSummonForSlipstream(garudaFavor, now - garudaHoldStartedAt, garudaUntimed);
                 var hasPet = Plugin.BuddyList.PetBuddy is not null;
                 string[] rubySingle = ["Ruby Ruin", "Ruby Ruin II", "Ruby Ruin III", "Ruby Rite"];
                 string[] rubyArea = ["Ruby Outburst", "Ruby Disaster", "Ruby Catastrophe"];
@@ -603,10 +611,11 @@ internal sealed class CasterAutoRotation : IRotation
                                 choice = Ready(m, actor.GameObjectId, "Aethercharge", stationary, [trance]);
                         }
                     }
-                    var slipstream = garudaFavor > 0 ? To("Astral Flow", "Slipstream") : default;
+                    var slipstream = garudaFavor > 0 || garudaUntimed ? To("Astral Flow", "Slipstream") : default;
                     if (!choice.Valid && XaiverCasterLivePolicy.IsExactForm(slipstream.Name, "Slipstream") &&
+                        (!garudaUntimed || XaiverNativeHostileRange.Allows(slipstream.Row, slipstream.Target)) &&
                         XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(garudaFavor,
-                            ActionManager.GetAdjustedCastTime(ActionType.Action, slipstream.Row)))
+                            ActionManager.GetAdjustedCastTime(ActionType.Action, slipstream.Row), garudaUntimed))
                         choice = slipstream;
                     if (!choice.Valid && demiCurrentlyActive)
                     {
@@ -622,8 +631,12 @@ internal sealed class CasterAutoRotation : IRotation
                         (SmnOption(XaiverSummonerQuickOption.PreferIfritCast) ||
                          Own(167) && SmnOption(XaiverSummonerQuickOption.SwiftIfrit));
                     if (!choice.Valid && prioritiseRuby) choice = RubySpell();
-                    if (!choice.Valid && XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(smnOptions, targetDistance, Own(2724)))
-                        choice = ExactAstral("Crimson Cyclone");
+                    if (!choice.Valid && XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(smnOptions, targetDistance, Own(2724) || UntimedFavor(2724, "Crimson Cyclone")))
+                    {
+                        var cyclone = ExactAstral("Crimson Cyclone");
+                        if (cyclone.Valid && (Own(2724) || XaiverNativeHostileRange.Allows(cyclone.Row, cyclone.Target)))
+                            choice = cyclone;
+                    }
                     if (!choice.Valid && XaiverCasterLivePolicy.ShouldProtectSummonerFurtherRuin(
                         Math.Max(OwnTime(2701), OwnTime(1212)), refillAvailable))
                         choice = To("Ruin IV");
@@ -677,8 +690,10 @@ internal sealed class CasterAutoRotation : IRotation
                         ? pooling ? default : Mode(To("Painflare"),spender)
                         : Mode(To("Energy Siphon"),To("Energy Drain"));
                     var swiftWind = SmnOption(XaiverSummonerQuickOption.SwiftSlipstream) &&
+                        (!garudaUntimed || rows.TryGetValue("Slipstream", out var windRow) &&
+                            XaiverNativeHostileRange.Allows(windRow, enemy)) &&
                         XaiverSummonerQuickPolicy.MaySwiftcast(true, Own(167), demiCurrentlyActive,
-                            PendingCastTime("Astral Flow", ["Slipstream"]), remaining, garudaFavor);
+                            PendingCastTime("Astral Flow", ["Slipstream"]), remaining, garudaFavor, garudaUntimed);
                     var rubyAreaCast = area && SmnOption(XaiverSummonerQuickOption.SwiftIfrit)
                         ? PendingCastTime("Precious Brilliance", rubyArea) : 0;
                     var swiftFire = SmnOption(XaiverSummonerQuickOption.SwiftIfrit) && summoner.AttunementCount > 0 &&

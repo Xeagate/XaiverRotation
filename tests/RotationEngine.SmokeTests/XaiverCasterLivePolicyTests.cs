@@ -148,6 +148,25 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(0, 0) ||
             XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(float.NaN, 0))
             throw new Exception("Slipstream must finish before the real Garuda Favor expires, including instant casts.");
+        if (!XaiverCasterLivePolicy.IsOwnUntimedSummonerFavor(2725, 10, 10, 0) ||
+            !XaiverCasterLivePolicy.IsOwnUntimedSummonerFavor(2724, 10, 10, 0) ||
+            XaiverCasterLivePolicy.IsOwnUntimedSummonerFavor(2725, 11, 10, 0) ||
+            XaiverCasterLivePolicy.IsOwnUntimedSummonerFavor(2725, 0, 0, 0) ||
+            XaiverCasterLivePolicy.IsOwnUntimedSummonerFavor(4403, 10, 10, 0) ||
+            XaiverCasterLivePolicy.IsOwnUntimedSummonerFavor(2725, 10, 10, -1) ||
+            !XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(0, 3500, true) ||
+            XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(0, -1, true) ||
+            XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(0, 10001, true) ||
+            XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(-1, 0, true) ||
+            XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(3.1f, 3000, true) ||
+            !XaiverCasterLivePolicy.ShouldHoldSummonForSlipstream(0, 2499, true) ||
+            XaiverCasterLivePolicy.ShouldHoldSummonForSlipstream(0, 2500, true) ||
+            XaiverCasterLivePolicy.ShouldHoldSummonForSlipstream(0, -1, true) ||
+            !XaiverSummonerQuickPolicy.MaySwiftcast(true, false, false, 3000, 1, 0, true) ||
+            XaiverSummonerQuickPolicy.MaySwiftcast(true, false, true, 3000, 1, 0, true) ||
+            XaiverSummonerQuickPolicy.MaySwiftcast(true, false, false, 0, 1, 0, true) ||
+            XaiverSummonerQuickPolicy.MaySwiftcast(true, false, false, 3000, 0, 0, true))
+            throw new Exception("Only observed own permanent SMN favors may bypass the finite deadline; cast and bounded hold still apply.");
         if (!XaiverCasterLivePolicy.IsExactForm("Paradox", "Paradox") ||
             XaiverCasterLivePolicy.IsExactForm("Fire", "Paradox") ||
             XaiverCasterLivePolicy.IsExactForm("Redoublement", "Enchanted Redoublement") ||

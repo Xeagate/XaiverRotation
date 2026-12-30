@@ -2,13 +2,13 @@ using System;
 using XaiverRotation.Engine;
 enum ActionType{Action}
 struct ActionManager{
- public static int Level;public static bool Quest54,Quest58,QuestKnown=true,OldReady=true,NewUnexpectedlyReady,WrongOldMorph,OldStatusRace;public static uint Accepted;public static int OldReadyPolls,Attempts;
- public uint GetAdjustedActionId(uint row)=>row switch{172 when WrongOldMorph=>999,25800 when WrongOldMorph=>999,172 when Quest54&&Level>=54=>3579,25800 when Quest58&&Level>=58=>3581,_=>row};
+ public static int Level;public static bool Quest54,Quest58,QuestKnown=true,OldReady=true,NewUnexpectedlyReady,WrongOldMorph,OldStatusRace;public static uint Accepted, AstralForm; public static bool FavorReady; public static int FavorCast;public static int OldReadyPolls,Attempts;
+ public uint GetAdjustedActionId(uint row)=>row switch{25822 when AstralForm!=0=>AstralForm,172 when WrongOldMorph=>999,25800 when WrongOldMorph=>999,172 when Quest54&&Level>=54=>3579,25800 when Quest58&&Level>=58=>3581,_=>row};
  public uint GetActionStatus(ActionType t,uint row,ulong target,bool check=true){
   if(row is 172 or 25800){OldReadyPolls++;if(OldStatusRace&&OldReadyPolls>=2)return 1;if(!OldReady)return 1;}
-  return row switch{172 when Level>=30&&!Quest54=>0,3579 when Level>=54&&(Quest54||NewUnexpectedlyReady)=>0,172 when Level>=30&&Level<54=>0,163 when Level<30=>0,25800 when Level>=6&&!Quest58=>0,3581 when Level>=58&&(Quest58||NewUnexpectedlyReady)=>0,_=>1};}
+  return row switch{25835 or 25837 when FavorReady=>0,7561 when FavorReady=>0,172 when Level>=30&&!Quest54=>0,3579 when Level>=54&&(Quest54||NewUnexpectedlyReady)=>0,172 when Level>=30&&Level<54=>0,163 when Level<30=>0,25800 when Level>=6&&!Quest58=>0,3581 when Level>=58&&(Quest58||NewUnexpectedlyReady)=>0,_=>1};}
  public int GetCurrentCharges(uint row)=>0;
- public static int GetAdjustedCastTime(ActionType t,uint row,bool applyProcs=true)=>0;
+ public static int GetAdjustedCastTime(ActionType t,uint row,bool applyProcs=true)=>row==25837?FavorCast:0;
  public bool UseAction(ActionType t,uint row,ulong target){Attempts++;if(GetActionStatus(t,row,target)!=0)return false; Accepted=row;return true;}
 }
 class SMNGauge{public int SummonTimerRemaining,AttunementTimerRemaining,AttunementCount;public bool IsTitanReady,IsGarudaReady,IsIfritReady,HasAetherflowStacks;}
@@ -26,19 +26,20 @@ static class XaiverOffensiveAoeGuard{public static bool CandidateAllowed(uint r)
 static class XaiverTeachingForecast{public static unsafe bool Ready(ActionManager* a,uint r,ulong t)=>false;}
 static class XaiverLiveDiagnostics{public static uint Readiness(uint s,uint r)=>s;}
 class BlackGuard{public bool CanSelect(uint j,uint r,uint a,ulong t,long n,bool p)=>true;}
-class Actor{public uint Level;public ulong GameObjectId=100;public List<Status> StatusList=new();}
-class Status{public uint StatusId;public float RemainingTime;}
+class Actor{public uint Level;public uint EntityId=100;public ulong GameObjectId=100;public List<Status> StatusList=new();}
+class Status{public uint StatusId,SourceId;public float RemainingTime;}
 unsafe class Program{
- Dictionary<string,uint> rows=new(){{"Ruin",163},{"Ruin II",172},{"Ruin III",3579},{"Aethercharge",25800},{"Dreadwyrm Trance",3581},{"Summon Bahamut",7427},{"Outburst",16511},{"Ruin IV",7426}};
+ Dictionary<string,uint> rows=new(){{"Ruin",163},{"Ruin II",172},{"Ruin III",3579},{"Aethercharge",25800},{"Dreadwyrm Trance",3581},{"Summon Bahamut",7427},{"Outburst",16511},{"Ruin IV",7426},{"Astral Flow",25822},{"Slipstream",25837},{"Crimson Cyclone",25835},{"Swiftcast",7561}};
  Dictionary<uint,uint> unlockLinks=new(){{3579,67638},{3581,67640}};Dictionary<string,HashSet<uint>> pinnedMorphRows=new(); BlackGuard blackPolyglot=new();uint job=27; long searingReadySince,garudaHoldStartedAt,petAbsentSince,lastCarbuncleAt;bool area=false; string Status="";
  record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
- uint Run(int level,bool quest54,bool quest58,bool noDemi,bool known=true,bool oldReady=true,bool wrongMorph=false,bool newReady=false,uint disabled=0,bool range=true,bool race=false){
-  ActionManager.Level=level;ActionManager.Quest54=quest54;ActionManager.Quest58=quest58;ActionManager.Accepted=0;ActionManager.Attempts=0;ActionManager.QuestKnown=known;ActionManager.OldReady=oldReady;ActionManager.WrongOldMorph=wrongMorph;ActionManager.NewUnexpectedlyReady=newReady;ActionManager.OldStatusRace=race;ActionManager.OldReadyPolls=0;Plugin.Disabled=disabled;XaiverNativeHostileRange.InRange=range;
-  Plugin.SummonerQuickOptions=noDemi?XaiverSummonerQuickOption.NoDemi:XaiverSummonerQuickOption.None;
-  var actor=new Actor{Level=(uint)level};bool downtime=false;
-  bool gcd=true,stationary=true;long now=10000;ulong enemy=200;float remaining=0,targetDistance=3;var choice=default(Spell);var m0=new ActionManager();ActionManager* m=&m0;
+ uint Run(int level,bool quest54,bool quest58,bool noDemi,bool known=true,bool oldReady=true,bool wrongMorph=false,bool newReady=false,uint disabled=0,bool range=true,bool race=false,uint favor=0,float favorTime=0,uint source=100,uint astralForm=0,bool favorReady=true,int cast=3000,bool moving=false,bool weave=false,XaiverSummonerQuickOption options=XaiverSummonerQuickOption.None,bool duplicate=false){
+  ActionManager.AstralForm=astralForm;ActionManager.FavorReady=favorReady;ActionManager.FavorCast=cast;ActionManager.Level=level;ActionManager.Quest54=quest54;ActionManager.Quest58=quest58;ActionManager.Accepted=0;ActionManager.Attempts=0;ActionManager.QuestKnown=known;ActionManager.OldReady=oldReady;ActionManager.WrongOldMorph=wrongMorph;ActionManager.NewUnexpectedlyReady=newReady;ActionManager.OldStatusRace=race;ActionManager.OldReadyPolls=0;Plugin.Disabled=disabled;XaiverNativeHostileRange.InRange=range;
+  Plugin.SummonerQuickOptions=(noDemi?XaiverSummonerQuickOption.NoDemi:XaiverSummonerQuickOption.None)|options;
+  var actor=new Actor{Level=(uint)level};if(favor!=0)actor.StatusList.Add(new Status{StatusId=favor,SourceId=source,RemainingTime=favorTime});if(duplicate)actor.StatusList.Add(new Status{StatusId=favor,SourceId=source,RemainingTime=favorTime});bool downtime=false;
+  bool gcd=!weave,stationary=!moving;long now=10000;ulong enemy=200;float remaining=weave?1:0,targetDistance=3;var choice=default(Spell);var m0=new ActionManager();ActionManager* m=&m0;
 /*ACTUAL_ROOT*/
-  bool Own(uint id)=>false;float OwnTime(uint id)=>0;float? EnabledRecast(string action)=>null;
+  /*ACTUAL_OWN*/
+  float? EnabledRecast(string action)=>null;
   bool IsAdjusted(string root, params string[] alternatives){if(!rows.TryGetValue(root,out var r))return false;return alternatives.Any(n=>RowMatches(n,m->GetAdjustedActionId(r)));}
   Spell To(string a,params string[] f)=>Ready(m,enemy,a,stationary,f);
   Spell First(params Spell[] xs)=>xs.FirstOrDefault(s=>s.Valid);
@@ -66,6 +67,16 @@ unsafe class Program{
    p.Run(54,false,false,true,race:true)!=0||ActionManager.Attempts!=0)throw new Exception("unsafe Ruin fallback");
  if(p.Run(58,true,false,false,known:false)!=3579||p.Run(58,true,false,false,disabled:3581)!=3579||
    p.Run(58,true,false,false,disabled:25800)!=3579)throw new Exception("unsafe trance fallback");
+ uint Wind(float seconds,uint source=100,uint astral=25837,bool ready=true,int cast=3000,bool moving=false,bool range=true,uint disabled=0,int level=100,uint favor=2725,bool weave=false,XaiverSummonerQuickOption options=XaiverSummonerQuickOption.None,bool duplicate=false)=>p.Run(level,true,true,true,range:range,disabled:disabled,favor:favor,favorTime:seconds,source:source,astralForm:astral,favorReady:ready,cast:cast,moving:moving,weave:weave,options:options,duplicate:duplicate);
+ if(Wind(0)!=25837)throw new Exception("zero Garuda favor incorrectly lost despite native Slipstream morph and readiness");
+ if(Wind(8)!=25837||Wind(3.1f)==25837||Wind(0,source:101)==25837||Wind(0,source:0)==25837||Wind(0,duplicate:true)==25837||Wind(0,favor:0)==25837||Wind(-1)==25837||Wind(float.NaN)==25837||Wind(0,astral:25835)==25837||Wind(0,ready:false)==25837||Wind(0,moving:true)==25837||Wind(0,range:false)==25837||Wind(0,disabled:25837)==25837||Wind(0,disabled:25822)==25837||Wind(0,level:85)==25837||Wind(0,cast:-1)==25837||Wind(0,cast:10001)==25837)throw new Exception("Garuda observed/timed ownership and exact native negative guard");
+ if(Wind(0,cast:0,moving:true)!=25837)throw new Exception("instant native Slipstream should permit movement");
+ var cyclone=XaiverSummonerQuickOption.CrimsonCyclone;
+ uint Fire(float seconds,uint source=100,uint astral=25835,bool ready=true,int level=100,XaiverSummonerQuickOption options=XaiverSummonerQuickOption.CrimsonCyclone)=>Wind(seconds,source:source,astral:astral,ready:ready,level:level,favor:2724,options:options);
+ if(Fire(0)!=25835||Fire(8)!=25835||Fire(0,101)==25835||Fire(-1)==25835||Fire(0,astral:25837)==25835||Fire(0,ready:false)==25835||Fire(0,level:85)==25835||Fire(0,options:XaiverSummonerQuickOption.None)==25835||Fire(0,options:cyclone|XaiverSummonerQuickOption.NoCrimsonGapCloser)==25835)throw new Exception("Ifrit presence/morph/opt-in boundaries");
+ var swift=XaiverSummonerQuickOption.SwiftSlipstream;
+ if(Wind(0,weave:true,options:swift)!=7561||Wind(0,weave:true)!=0||Wind(0,source:101,weave:true,options:swift)==7561||Wind(0,cast:0,weave:true,options:swift)==7561||Wind(0,ready:false,weave:true,options:swift)==7561||Wind(0,disabled:25837,weave:true,options:swift)==7561||Wind(0,range:false,weave:true,options:swift)==7561)throw new Exception("Swiftcast exact observed favorable window");
+ Console.WriteLine("PASS SMN favor route checks (actual selector and Ready; simulated native state)");
  Console.WriteLine("PASS full original SMN selector and exact native Ready/quest fallback/final guard; 53/54/57/58/59/60/70, partial/unknown/disabled/identity/range/readiness/race.");
  }
 }

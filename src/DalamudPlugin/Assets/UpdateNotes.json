@@ -1,5 +1,21 @@
 [
   {
+    "Version": "0.1.454.0",
+    "Date": "2026-12-31",
+    "Title": "召喚｜零秒精靈神恩惠辨識",
+    "Fixes": [
+      "辨識本人實際存在、使用技能才消耗的風神與火神恩惠，避免零秒狀態被誤認為不存在。",
+      "滑流及深紅旋風仍須原生技能變化、等級、就緒與距離合法；風神短暫保留及即刻詠唱不放寬原設定。"
+    ],
+    "Changes": [
+      "有限時間的恩惠、寶石調和、泰坦與其他職業的判斷保持不變。",
+      "Recognize observed untimed Garuda and Ifrit favors without replacing finite timers or bypassing native action checks."
+    ],
+    "Testing": [
+      "來源連結的選技與原生就緒合成測試重現現版漏放滑流；候選測試涵蓋本人來源、缺失與重複狀態、錯誤變化、移動、距離及技能開關。遊戲實戰待驗。"
+    ]
+  },
+  {
     "Version": "0.1.453.0",
     "Date": "2026-12-31",
     "Title": "黑魔｜常駐火苗、雷雲零秒辨識",

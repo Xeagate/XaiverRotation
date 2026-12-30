@@ -96,12 +96,19 @@ public static partial class XaiverCasterLivePolicy
     public static bool CanStartSummonerTrance(bool hasPet, int summonRemainingMilliseconds, bool verifiedTranceActive) =>
         hasPet && summonRemainingMilliseconds == 0 && !verifiedTranceActive;
 
-    public static bool CanCompleteSummonerSlipstream(float favorSeconds, int adjustedCastMilliseconds) =>
-        float.IsFinite(favorSeconds) && favorSeconds is > 0 and <= 60 &&
-        adjustedCastMilliseconds is >= 0 and <= 10000 && favorSeconds >= adjustedCastMilliseconds / 1000f + .15f;
+    // Ifrit/Garuda favors end on a specified summoner action, not an attunement timer.
+    // Never interpret a missing or foreign status as a permanent favorable window.
+    public static bool IsOwnUntimedSummonerFavor(uint status, uint source, uint self, float remaining) =>
+        self != 0 && source == self && status is 2724 or 2725 && remaining == 0f;
 
-    public static bool ShouldHoldSummonForSlipstream(float favorSeconds, long heldMilliseconds) =>
-        float.IsFinite(favorSeconds) && favorSeconds > 3.5f && heldMilliseconds is >= 0 and < 2500;
+    public static bool CanCompleteSummonerSlipstream(float favorSeconds, int adjustedCastMilliseconds, bool observedUntimed = false) =>
+        adjustedCastMilliseconds is >= 0 and <= 10000 && float.IsFinite(favorSeconds) &&
+        (observedUntimed && favorSeconds == 0 ||
+            favorSeconds is > 0 and <= 60 && favorSeconds >= adjustedCastMilliseconds / 1000f + .15f);
+
+    public static bool ShouldHoldSummonForSlipstream(float favorSeconds, long heldMilliseconds, bool observedUntimed = false) =>
+        float.IsFinite(favorSeconds) && (favorSeconds > 3.5f || observedUntimed && favorSeconds == 0) &&
+        heldMilliseconds is >= 0 and < 2500;
 
     // Native GetAdjustedActionId follows contextual replacements, but the hotbar's level
     // upgrades are not guaranteed to propagate from the original low-level action row.

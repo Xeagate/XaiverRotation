@@ -6,6 +6,7 @@ def section(a,b):
  start=s.index(a);return s[start:s.index(b,start)]
 h=(Path(__file__).parent/"Harness.cs.template").read_text()
 h=h.replace("/*ACTUAL_CASE*/",section("case 27:\n","case 35:"))
+h=h.replace("/*ACTUAL_OWN*/",section("float OwnTime(uint status)", "bool IsAdjusted(string root"))
 h=h.replace("/*ACTUAL_ROOT*/",section("var singleRoot = job == 27","var referenceName = job == 35"))
 h=h.replace("/*ACTUAL_FINAL*/",section("if (smnQuestRuinFallback && choice.Row == 172","if (!choice.Valid || !Plugin.AllowsSkill(choice.Row)").replace("return;","return 0;"))
 h=h.replace("/*ACTUAL_HELPERS*/",section("private unsafe bool SummonerQuestFallback","private readonly record struct Spell"))

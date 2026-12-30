@@ -48,7 +48,7 @@ class SummonerLiveWiring(unittest.TestCase):
                      "PreferIfritCast", "SwiftIfrit", "SwiftSlipstream"):
             self.assertIn("XaiverSummonerQuickOption." + flag, self.smn)
         self.assertIn("PreferredPrimal(smnOptions)", self.smn)
-        self.assertIn("MayStartCrimsonCyclone(smnOptions, targetDistance, Own(2724))", self.smn)
+        self.assertIn('MayStartCrimsonCyclone(smnOptions, targetDistance, Own(2724) || UntimedFavor(2724, "Crimson Cyclone"))', self.smn)
         self.assertIn('ExactAstral("Crimson Cyclone")', self.smn)
         self.assertIn('First(ExactAstral("Crimson Strike"), To("Crimson Strike"))', self.smn)
         self.assertIn('SmnSelf("Swiftcast")', self.smn)
