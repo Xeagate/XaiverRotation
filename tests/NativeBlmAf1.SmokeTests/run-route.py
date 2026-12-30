@@ -4,7 +4,7 @@ import tempfile,subprocess
 root=Path(__file__).resolve().parents[2]
 s=(root/'src/DalamudPlugin/PvE/CasterAutoRotation.cs').read_text()
 a=s.index('var paradox = !area && !Own(165)');b=s.index('                    }\n                    else if (black.InUmbralIce)',a)
-c=s.index('        if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII');d=s.index('        if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||',c)
+c=s.index('        if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII');d=s.index('        if (smnQuestRuinFallback && choice.Row == 172 &&',c)
 h=(Path(__file__).parent/'RouteHarness.cs.template').read_text().replace('/*ACTUAL_AF1_BRANCH*/',s[a:b]).replace('/*ACTUAL_FINAL_GATE*/',s[c:d].replace('))return;', '))return (choice.Row,false);'))
 assert 'return (choice.Row,false);' in h
 paths=[root/'src/DalamudPlugin/PvE/XaiverBlackMageAf1.cs',root/'src/DalamudPlugin/XaiverLocalActionRows.cs',Path(__file__).parent/'Stubs.cs']

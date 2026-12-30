@@ -1069,6 +1069,8 @@ internal sealed class CasterAutoRotation : IRotation
                 (!blackIdleRecovery || m->IsRecastTimerActive(ActionType.Action,gcdReference))))return;
         var lowBlackCastMs=lowBlackStarved && choice.Row is XaiverBlackMageLowAoeRecovery.Blizzard or XaiverBlackMageLowAoeRecovery.BlizzardII
             ? ActionManager.GetAdjustedCastTime(ActionType.Action,choice.Row,applyProcs:true) : 0;
+        if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII && blackAf1Instant!=XaiverBlackMageAf1.Instant.None &&
+            !XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,blackAf1Instant,blackAf1Replaced))return;
         if (smnQuestRuinFallback && choice.Row == 172 &&
             (!gcd || downtime || choice.Target != enemy || !SummonerQuestFallback(m, actor.Level, enemy,
                 "Ruin III", 3579, 67638, "Ruin II", 172, 54) ||
@@ -1082,8 +1084,6 @@ internal sealed class CasterAutoRotation : IRotation
                     "Dreadwyrm Trance", 3581, 67640, "Aethercharge", 25800, 58) ||
                 m->GetActionStatus(ActionType.Action, choice.Row, actor.GameObjectId) != 0 ||
                 m->GetAdjustedActionId(choice.Row) != choice.Row)) return;
-        if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII && blackAf1Instant!=XaiverBlackMageAf1.Instant.None &&
-            !XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,blackAf1Instant,blackAf1Replaced))return;
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
             !XaiverNativeHostileRange.OrdinaryGcdAllows(choice.Row,choice.Target) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;
