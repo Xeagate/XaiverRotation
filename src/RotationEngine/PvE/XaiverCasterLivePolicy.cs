@@ -2,6 +2,12 @@ namespace XaiverRotation.Engine;
 
 public static partial class XaiverCasterLivePolicy
 {
+    // Patch 7.2 made Firestarter and Thunderhead non-expiring. A present
+    // zero-timer row is meaningful only for these explicitly known procs;
+    // timed statuses and invalid ownership must keep their existing gates.
+    public static bool IsOwnUntimedBlackProc(uint status, uint source, uint self, float remaining) =>
+        self != 0 && source == self && status is 165 or 3870 && remaining == 0f;
+
     public static bool WaitForBlackManafontMp(long submittedAt, long now, int previousMp, int observedMp) =>
         submittedAt >= 0 && now >= submittedAt && now - submittedAt < 600 &&
         previousMp is >= 0 and < 10000 && observedMp == previousMp;

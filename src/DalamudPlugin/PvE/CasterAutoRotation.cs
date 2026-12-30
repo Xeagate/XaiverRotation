@@ -247,7 +247,9 @@ internal sealed class CasterAutoRotation : IRotation
 
         float OwnTime(uint status) => actor.StatusList.FirstOrDefault(s => s.SourceId == actor.EntityId &&
             s.StatusId == status && float.IsFinite(s.RemainingTime) && s.RemainingTime > 0)?.RemainingTime ?? 0;
-        bool Own(uint status) => OwnTime(status) > 0;
+        bool Own(uint status) => OwnTime(status) > 0 ||
+            job == 25 && actor.StatusList.Any(s => s.StatusId == status &&
+                XaiverCasterLivePolicy.IsOwnUntimedBlackProc(status, s.SourceId, actor.EntityId, s.RemainingTime));
         bool IsAdjusted(string root, params string[] alternatives)
         {
             if (!rows.TryGetValue(root, out var row)) return false;

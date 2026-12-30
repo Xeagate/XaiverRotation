@@ -26,6 +26,14 @@ unsafe
  Check("ice",false,()=>Plugin.JobGauges.Gauge.InAstralFire=false);
  Check("AoE unchanged",false,()=>{},area:true);Check("downtime",false,()=>{},downtime:true);
  Check("Firestarter free native",true,()=>{});Check("Firestarter queue survives",true,()=>Queue());
+ Check("Firestarter untimed zero native idle",true,()=>a.StatusList[0]=new(165,4,0));
+ Check("Firestarter untimed zero native queue",true,()=>{Queue();a.StatusList[0]=new(165,4,0);});
+ Check("Firestarter zero wrong source",false,()=>a.StatusList[0]=new(165,9,0));
+ Check("Firestarter zero no native instant",false,()=>{a.StatusList[0]=new(165,4,0);ActionManager.Cast[152]=3000;});
+ Check("Firestarter zero native refusal",false,()=>{a.StatusList[0]=new(165,4,0);ActionManager.BadRow=152;});
+ Check("Firestarter negative",false,()=>a.StatusList[0]=new(165,4,-1));
+ Check("Firestarter zero duplicate",false,()=>{a.StatusList[0]=new(165,4,0);a.StatusList.Add(new(165,4,0));});
+ Check("zero Swiftcast remains expired",false,()=>Swift(0),I.ReplaceExistingCast,3577);
  Check("Firestarter expires at queue",false,()=>{Queue();a.StatusList[0]=new(165,4,.2f);});
  Check("Firestarter near expiry idle",false,()=>a.StatusList[0]=new(165,4,.14f));
  Check("Firestarter unknown duration",false,()=>a.StatusList[0]=new(165,4,float.NaN));

@@ -12,7 +12,7 @@ unsafe class Program
   var black=Plugin.JobGauges.Gauge;var mp=(int)actor.CurrentMp;var enemy=target.GameObjectId;uint gcdReference=141,job=25;
   var choice=default(Spell);var polyglot=default(Spell);var fireArea="Fire II";var iceArea="Blizzard II";
   var blackAf1Instant=XaiverBlackMageAf1.Instant.None;uint blackAf1Replaced=0;
-  bool Own(uint id)=>actor.StatusList.Any(s=>s.SourceId==actor.EntityId&&s.StatusId==id&&s.RemainingTime>0);
+  /*ACTUAL_OWN_STATUS*/
   Spell To(string a,params string[] f)=>a switch {
    "Fire" when f.Contains("Paradox")&&black.IsParadoxActive=>new(25797,enemy,"Paradox"),
    "Fire IV" when !rejectPrior=>new(3577,enemy,a),"Fire" when f.Length==0&&!rejectPrior=>new(141,enemy,a),
@@ -24,6 +24,11 @@ unsafe class Program
   /*ACTUAL_FINAL_GATE*/
   return (choice.Row,choice.Valid);
  }
+ static bool ObservedOwn(Actor actor,uint job,uint id)
+ {
+  /*ACTUAL_OWN_STATUS*/
+  return Own(id);
+ }
  static void Main()
  {
   Actor a=new();Enemy t=new();ActionManager m=new(); int cases=0;
@@ -34,8 +39,22 @@ unsafe class Program
   void Proc(uint status,float sec=5){a.StatusList.Clear();a.StatusList.Add(new(status,4,sec));}
   void Queue(){m.Active=XaiverOrdinaryGcdQueue.Active=true;}
   void Check(string name,(uint,bool) expected,Action set,bool area=false,bool downtime=false,bool stationary=true,Action? before=null){Reset();set();var snapshot=m;var result=SelectAndSend(a,t,&snapshot,area,downtime,stationary,before);if(result!=expected)throw new Exception($"{name}: {result} != {expected}");cases++;}
+  foreach(uint id in new uint[]{165,3870,167,1211,738,2725})
+  foreach(uint source in new uint[]{4,9})
+  foreach(float sec in new float[]{0,-1,5,float.NaN,float.PositiveInfinity})
+  foreach(uint job in new uint[]{25,27})
+  {
+   Reset();a.StatusList.Add(new(id,source,sec));
+   bool expected=source==4&&(float.IsFinite(sec)&&sec>0||job==25&&sec==0&&id is 165 or 3870);
+   if(ObservedOwn(a,job,id)!=expected)throw new Exception($"actual Own status {id}/{source}/{sec}/{job}");
+   cases++;
+  }
   foreach(var proc in new uint[]{167,1211})Check("Paradox first with existing instant",(25797,true),()=>{Proc(proc);Plugin.JobGauges.Gauge.IsParadoxActive=true;});
   Check("AF1 Firestarter follow-up now restores AF3",(152,true),()=>Proc(165));
+  Check("zero Firestarter preserves Paradox and restores AF3",(152,true),()=>{Proc(165,0);Plugin.JobGauges.Gauge.IsParadoxActive=true;});
+  Check("zero Firestarter queued",(152,true),()=>{Queue();Proc(165,0);});
+  Check("zero Firestarter lost before send",(152,false),()=>{Queue();Proc(165,0);},before:()=>a.StatusList.Clear());
+  Check("zero Firestarter native hardcast final",(152,false),()=>Proc(165,0),before:()=>ActionManager.Cast[152]=3000);
   Check("Firestarter queued durable",(152,true),()=>{Queue();Proc(165,2);});
   Check("AF1 same-charge Triplecast",(152,true),()=>{Queue();Proc(1211,2);});
   Check("AF1 same-charge Swiftcast",(152,true),()=>Proc(167));

@@ -53,9 +53,12 @@ internal static class XaiverBlackMageAf1
         float? Own(uint id)
         {
             var status=local.StatusList.Where(s=>s.StatusId==id&&s.SourceId==local.EntityId).Take(2).ToArray();
-            return status.Length==1 && float.IsFinite(status[0].RemainingTime) && status[0].RemainingTime>0 ? status[0].RemainingTime:null;
+            return status.Length==1 && (float.IsFinite(status[0].RemainingTime) && status[0].RemainingTime>0 ||
+                XaiverCasterLivePolicy.IsOwnUntimedBlackProc(id,status[0].SourceId,local.EntityId,status[0].RemainingTime))
+                ? status[0].RemainingTime:null;
         }
-        bool Durable(uint id)=>Own(id) is float seconds && Survives(seconds,deadline);
+        bool Durable(uint id)=>Own(id) is float seconds && (Survives(seconds,deadline) ||
+            XaiverCasterLivePolicy.IsOwnUntimedBlackProc(id,local.EntityId,local.EntityId,seconds));
         if(kind==Instant.Firestarter)
         {
             if(replace!=0 || !Durable(165))return false;

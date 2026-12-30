@@ -7,6 +7,18 @@ internal static class XaiverCasterLivePolicyTests
 {
     internal static void Run()
     {
+        // Only the official non-expiring BLM procs may treat an actual owned
+        // zero timer as active. Never extend this to timed buffs or invalid values.
+        foreach (uint status in new uint[] { 165, 3870, 167, 1211, 738, 2725, 0 })
+        foreach (uint source in new uint[] { 0, 1, 2 })
+        foreach (float remaining in new float[] { 0, -1, .1f, 30, float.NaN, float.PositiveInfinity })
+        {
+            var expected = status is 165 or 3870 && source == 1 && remaining == 0;
+            if (XaiverCasterLivePolicy.IsOwnUntimedBlackProc(status, source, 1, remaining) != expected ||
+                XaiverCasterLivePolicy.IsOwnUntimedBlackProc(status, source, 0, remaining))
+                throw new Exception("Only observed own non-expiring BLM proc rows permit zero timers.");
+        }
+
         if (!XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(18, false, 450, false, false, false, true, false) ||
             XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(17, false, 450, false, false, false, true, false) ||
             XaiverCasterLivePolicy.MayPrepareBlackSwiftcast(100, false, 449, false, false, false, true, false) ||
