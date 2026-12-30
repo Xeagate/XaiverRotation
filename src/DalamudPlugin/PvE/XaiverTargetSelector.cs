@@ -77,7 +77,8 @@ internal static class XaiverTargetSelector
 
     // Continuity is NOT a general engaged-candidate grant. Only the already
     // running session's same, previously eligible visible selection may retain
-    // its target while the enemy's native target field is absent. Do not use
+    // its target while the enemy's native target field is absent or points to a
+    // verified living alliance member outside the local party. Do not use
     // this for new scanning, additional AoE hits or independent interrupts.
     internal static bool CanKeepObservedVisible(IPlayerCharacter actor, IBattleNpc enemy,
         ulong previouslyEligible, ulong activeSessionTarget)
@@ -85,8 +86,39 @@ internal static class XaiverTargetSelector
         var id = enemy.GameObjectId;
         return id != 0 && previouslyEligible == id && activeSessionTarget == id &&
             Plugin.Condition[ConditionFlag.InCombat] && !Plugin.ClientState.IsPvP && actor.CurrentHp > 0 &&
-            Plugin.TargetManager.Target?.GameObjectId == id && XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId) &&
-            EligibleHostileInRange(actor, enemy);
+            Plugin.TargetManager.Target?.GameObjectId == id && EligibleHostileInRange(actor, enemy) &&
+            (XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId) || IsVerifiedAllianceMember(enemy.TargetObjectId));
+    }
+
+    // Dalamud's regular party collection is only the local group. A separate
+    // alliance roster may establish continuity, but only with live matching
+    // identity, territory and status. Never admit an unverified positive ID.
+    private static bool IsVerifiedAllianceMember(ulong attacked)
+    {
+        if (XaiverTargetRanking.IsNoTarget(attacked) ||
+            !(Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BoundByDuty56] ||
+                Plugin.Condition[ConditionFlag.BoundByDuty95]) ||
+            Plugin.PartyList.GroupManagerAddress == 0 || !Plugin.PartyList.IsAlliance ||
+            Plugin.ClientState.TerritoryType == 0 ||
+            Plugin.ObjectTable.SearchById(attacked) is not IPlayerCharacter
+                { CurrentHp: > 0, IsDead: false, EntityId: not 0 } ally ||
+            ally.GameObjectId != attacked ||
+            (ally.StatusFlags & (StatusFlags.AllianceMember | StatusFlags.Hostile)) != StatusFlags.AllianceMember)
+            return false;
+        var matches = 0;
+        // API15 PartyList.AllianceLength = 20; unused slots have no identity.
+        for (var i = 0; i < 20; i++)
+        {
+            var address = Plugin.PartyList.GetAllianceMemberAddress(i);
+            if (address == 0 || Plugin.PartyList.CreateAllianceMemberReference(address) is not { } member ||
+                member.EntityId != ally.EntityId) continue;
+            if (++matches != 1 || member.ContentId == 0 || member.CurrentHP == 0 ||
+                member.Territory.RowId != Plugin.ClientState.TerritoryType ||
+                member.GameObject is not IPlayerCharacter { CurrentHp: > 0, IsDead: false } observed ||
+                observed.GameObjectId != attacked || observed.EntityId != ally.EntityId)
+                return false;
+        }
+        return matches == 1;
     }
 
     // No additional scanned enemy or extra AoE/interrupt target is authorized.

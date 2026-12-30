@@ -120,6 +120,59 @@ near.TargetObjectId = 0xE0000000;
 Expect(XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Native no-target sentinel is absent, not outsider.");
 near.TargetObjectId = 99;
 Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Positive outsider target is not absence.");
+// Same previously eligible selected boss switches its aggro to a verified
+// other-party alliance member. This must not enable new scan/AoE candidates.
+var allianceTank = new Actor { GameObjectId = 99, StatusFlags = StatusFlags.AllianceMember };
+Plugin.ObjectTable.Add(allianceTank);
+Plugin.PartyList.IsAlliance = true;
+Plugin.Condition.Bound = true;
+var roster = new Member(allianceTank, 555, allianceTank.EntityId, 100, new(123));
+Plugin.PartyList.Alliance.Add(roster);
+Expect(!XaiverTargetSelector.CanContinueAuto(actor,near), "Alliance evidence cannot broaden generic cohort");
+Expect(XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,near.GameObjectId)!=near,
+    "Alliance evidence cannot authorize fresh auto-pick");
+Plugin.TargetManager.Target=null;
+Expect(!XaiverTargetSelector.CanRecoverNativeReturn(actor,near,near.GameObjectId,near.GameObjectId),
+    "Alliance evidence cannot authorize write after selection lost");
+Plugin.TargetManager.Target=near;
+Expect(XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),
+    "Previously eligible same visible boss must retain with exact current alliance roster proof");
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,0,near.GameObjectId), "No new target grant");
+Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,old.GameObjectId), "No cross session grant");
+foreach (var job in XaiverRoleLab.Jobs.Where(j=>XaiverRotationEngine.FindPve(j.Row)!=null))
+{
+    actor.ClassJob=new(job.Row);
+    Expect(XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId), $"{job.Code} same alliance continuity");
+    Expect(!XaiverTargetSelector.CanContinueAuto(actor,near), $"{job.Code} no generic extension");
+}
+actor.ClassJob=oldJob;
+void NotAlliance(string label) => Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),label);
+Plugin.PartyList.IsAlliance=false; NotAlliance("Not alliance"); Plugin.PartyList.IsAlliance=true;
+Plugin.Condition.Bound=false; NotAlliance("Not bound to duty"); Plugin.Condition.Bound=true;
+Plugin.PartyList.GroupManagerAddress=0; NotAlliance("No native group"); Plugin.PartyList.GroupManagerAddress=1;
+allianceTank.StatusFlags=StatusFlags.None; NotAlliance("No live alliance flag"); allianceTank.StatusFlags=StatusFlags.AllianceMember;
+allianceTank.StatusFlags|=StatusFlags.Hostile; NotAlliance("Hostile is not ally"); allianceTank.StatusFlags=StatusFlags.AllianceMember;
+allianceTank.CurrentHp=0; NotAlliance("Dead live ally"); allianceTank.CurrentHp=100;
+allianceTank.IsDead=true; NotAlliance("Dead flag"); allianceTank.IsDead=false;
+Plugin.PartyList.Alliance[0]=roster with {CurrentHP=0}; NotAlliance("Dead roster ally");
+Plugin.PartyList.Alliance[0]=roster with {Territory=new(124)}; NotAlliance("Wrong territory");
+Plugin.PartyList.Alliance[0]=roster with {ContentId=0}; NotAlliance("Missing content ID");
+Plugin.PartyList.Alliance[0]=roster with {EntityId=98}; NotAlliance("Mismatched entity ID");
+Plugin.PartyList.Alliance[0]=roster with {GameObject=ally}; NotAlliance("Mismatched live roster object");
+Plugin.PartyList.Alliance[0]=roster;
+Plugin.PartyList.Alliance.Add(roster); NotAlliance("Ambiguous duplicate roster"); Plugin.PartyList.Alliance.RemoveAt(1);
+Plugin.ObjectTable.Remove(allianceTank); NotAlliance("Missing live object");
+Plugin.ObjectTable.Add(allianceTank);
+Plugin.PartyList.Alliance.Clear(); NotAlliance("Missing native roster");
+Plugin.PartyList.Alliance.Add(roster);
+Plugin.TargetManager.Target=null; NotAlliance("Explicitly cleared selection");
+Plugin.TargetManager.Target=near;
+near.Immune=true; NotAlliance("Immune boss"); near.Immune=false;
+near.StatusFlags=StatusFlags.None; NotAlliance("Enemy not in combat"); near.StatusFlags=StatusFlags.InCombat;
+Plugin.Condition.InCombat=false; NotAlliance("Player left combat"); Plugin.Condition.InCombat=true;
+Plugin.ClientState.IsPvP=true; NotAlliance("PvP"); Plugin.ClientState.IsPvP=false;
+Plugin.PartyList.Alliance.Clear();
+Plugin.PartyList.IsAlliance=false; Plugin.Condition.Bound=false; Plugin.ObjectTable.Remove(allianceTank);
 near.TargetObjectId = 0;
 Plugin.TargetManager.Target = null;
 Expect(!XaiverTargetSelector.CanKeepObservedVisible(actor,near,near.GameObjectId,near.GameObjectId),"Manual clear never retains.");

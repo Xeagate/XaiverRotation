@@ -1,5 +1,20 @@
 [
   {
+    "Version": "0.1.455.0",
+    "Date": "2026-12-31",
+    "Title": "共用選敵｜聯盟副本維持原目標",
+    "Fixes": [
+      "已確認的同一戰鬥、同一可見目標轉向其他小隊的聯盟成員時，核對當前副本、原生名單、存活狀態及實際物件識別後，允許維持現有目標。"
+    ],
+    "Changes": [
+      "不擴大自動掃描、重新選敵、群攻計數、打斷或其他技能的既有合法範圍；不接受陌生玩家、失效名單或手動取消選取。",
+      "Retain only the already observed active-session target after verified alliance-member aggro, without extending new target or AoE eligibility."
+    ],
+    "Testing": [
+      "來源連結的合成測試重現現行漏判，涵蓋21職、名單重複、過期區域、死亡、無名單與手動清除；未取得遊戲內聯盟戰鬥實測。"
+    ]
+  },
+  {
     "Version": "0.1.454.0",
     "Date": "2026-12-31",
     "Title": "召喚｜零秒精靈神恩惠辨識",
