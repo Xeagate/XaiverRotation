@@ -1,5 +1,21 @@
 [
   {
+    "Version": "0.1.450.0",
+    "Date": "2026-12-30",
+    "Title": "機工士低等同步｜整備狙擊彈備援",
+    "Fixes": [
+      "26 級起，鑽頭尚未達同步等級或已確認解鎖任務未完成時，如果既有工具皆未就緒且下一發為原生合法狙擊彈連技，允許沿用既有整備插技路徑。",
+      "僅限同一現行有效敵對目標，確認實際武器技公冷、連技有效期、充能、技能開關、範圍與原生就緒；送出前重新確認，零充能、任務未知、群體模式或已學會鑽頭皆不使用此備援。"
+    ],
+    "Changes": [
+      "保留原有工具優先、群攻門檻、資源預測、正常 GCD 路徑及其他職業，不調整時間軸或新送技入口。",
+      "Low-sync or verified quest-locked Drill: Reassemble may prepare a native-validated Clean Shot combo finisher; existing AoE, resource and tool priorities are unchanged."
+    ],
+    "Testing": [
+      "核心回歸、673 項發行檢查、63 項原生來源連結及 8 項實際準備路由合成測試；Windows/API15、核心、MCH 測試台、時間軸候選 CI 通過。遊戲實戰尚待驗證。"
+    ]
+  },
+  {
     "Version": "0.1.449.0",
     "Date": "2026-12-30",
     "Title": "黑魔低等同步｜群體缺魔恢復",
