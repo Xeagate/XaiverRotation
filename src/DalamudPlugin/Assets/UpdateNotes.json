@@ -1,5 +1,21 @@
 [
   {
+    "Version": "0.1.452.0",
+    "Date": "2026-12-30",
+    "Title": "全職業回歸｜群攻送出前重新核對有效目標",
+    "Fixes": [
+      "修正已選定群攻技能後，同輪第三個敵人死亡、消失、移動或脫離戰鬥時，仍因舊的三人快照放行的問題。",
+      "最終已知群攻技能送出前重新確認有效敵人以及所選定的目標，不重新選靶；保留既有群攻三人門檻、原生距離／視線與特殊職業例外。"
+    ],
+    "Changes": [
+      "候選評估仍沿用既有快照，不改技能優先、單體備援、時間軸、停手、資源與現有設定。",
+      "Final known AoE submission now refreshes the eligible cohort and validates the chosen aim; existing candidate scoring, thresholds and scoped exceptions remain unchanged."
+    ],
+    "Testing": [
+      "21 職業 × Lv1–100 × 任務兩種狀態，共 4200 項原生群攻入場邊界，以及 84 項同輪目標變化測試；完整核心、673 項發行檢查及五項 Windows/API15、機工、時間軸等候選 CI 通過。這是離線覆核，並非所有職業全等級實戰驗證。"
+    ]
+  },
+  {
     "Version": "0.1.451.0",
     "Date": "2026-12-30",
     "Title": "黑魔 AF1｜火苗爆炎回歸三層及瞬發期限",
