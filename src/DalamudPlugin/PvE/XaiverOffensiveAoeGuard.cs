@@ -123,11 +123,24 @@ internal static class XaiverOffensiveAoeGuard
     }
 
     internal static bool SubmissionAllowed(uint row, ulong target) =>
-        ScopedMonkRow(row) ? AllowScopedMonk(row, target) :
-        current is not { } frame || XaiverOffensiveAoePolicy.Footprint(row) is not { } footprint ||
-        (!frame.SmartAuto || frame.Target?.GameObjectId == target || footprint.Shape is XaiverAoeShape.SelfCircle or XaiverAoeShape.Unverified ||
-            XaiverNativeHostileRange.Allows(row, target)) && frame.Allows(row,
-            frame.Target?.GameObjectId == target ? frame.Target : Plugin.ObjectTable.SearchById(target) as IBattleNpc);
+        ScopedMonkRow(row) ? AllowScopedMonk(row, target) : OrdinarySubmissionAllowed(row, target);
+
+    private static bool OrdinarySubmissionAllowed(uint row, ulong target)
+    {
+        if (current is not { } frame || XaiverOffensiveAoePolicy.Footprint(row) is not { } footprint) return true;
+        // Candidate scoring is cached within the dispatch, but no cached victim
+        // can authorize a final three-hit action after death, movement or lost engagement.
+        // Re-observe only the already chosen native target; never retarget at submission.
+        var aim = frame.Target?.GameObjectId == target ? frame.Target : Plugin.ObjectTable.SearchById(target) as IBattleNpc;
+        if (footprint.Shape is not (XaiverAoeShape.SelfCircle or XaiverAoeShape.Unverified))
+        {
+            if (aim is null || aim.Address == 0 || Plugin.ObjectTable.SearchById(target) is not IBattleNpc freshAim ||
+                freshAim.GameObjectId != target || freshAim.Address != aim.Address) return false;
+            aim = freshAim;
+        }
+        return (!frame.SmartAuto || frame.Target?.GameObjectId == target || footprint.Shape is XaiverAoeShape.SelfCircle or XaiverAoeShape.Unverified ||
+            XaiverNativeHostileRange.Allows(row, target)) && frame.Allows(row, aim, fresh: true);
+    }
 
     internal static unsafe bool AreaRoute(uint job, byte level)
     {
@@ -206,28 +219,32 @@ internal static class XaiverOffensiveAoeGuard
             return result.Item1;
         }
 
-        private void EnsureEnemies()
+        private List<XaiverAoeEnemy> SampleEnemies()
         {
-            if (enemies is not null) return;
-            enemies = new List<XaiverAoeEnemy>();
+            var sampled = new List<XaiverAoeEnemy>();
             if (Plugin.Condition[ConditionFlag.InCombat])
             {
                 var ids = new HashSet<ulong>();
                 foreach (var obj in Plugin.ObjectTable)
                     if (obj is IBattleNpc enemy && XaiverTargetSelector.CanContinueAuto(actor, enemy) && ids.Add(enemy.GameObjectId))
-                        enemies.Add(new XaiverAoeEnemy(enemy.GameObjectId, ToPlane(enemy.Position), enemy.HitboxRadius));
+                        sampled.Add(new XaiverAoeEnemy(enemy.GameObjectId, ToPlane(enemy.Position), enemy.HitboxRadius));
             }
+            return sampled;
         }
 
-        internal bool Allows(uint row, IBattleNpc? aim)
+        private void EnsureEnemies() => enemies ??= SampleEnemies();
+
+        internal bool Allows(uint row, IBattleNpc? aim, bool fresh = false)
         {
             if (XaiverOffensiveAoePolicy.Footprint(row) is not { } footprint) return true;
             if (footprint.Shape is XaiverAoeShape.Unverified ||
                 footprint.Shape is not XaiverAoeShape.SelfCircle &&
                 (aim is null || !XaiverTargetSelector.CanContinueAuto(actor, aim))) return false;
-            EnsureEnemies();
+            var cohort = fresh ? SampleEnemies() : enemies ??= SampleEnemies();
+            if (fresh && footprint.Shape != XaiverAoeShape.SelfCircle &&
+                !cohort.Exists(member => member.Id == aim!.GameObjectId)) return false;
             return XaiverOffensiveAoePolicy.Allows(row, ToPlane(actor.Position),
-                aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(enemies), paladinRotation, gunbreakerRotation, darkKnightRotation,
+                aim != null ? ToPlane(aim.Position) : null, CollectionsMarshal.AsSpan(cohort), paladinRotation, gunbreakerRotation, darkKnightRotation,
                 machinistRotation, astrologianRotation, blackMageFlareBridge);
         }
     }

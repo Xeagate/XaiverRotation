@@ -53,6 +53,71 @@ foreach (var (job, root) in jobs)
         Plugin.DataManager.Sheet.Rows[root] = new(root,1);
     }
 }
+// Independently pinned PvE Action.csv blob 515b673829eedcefb61a2f1a9439393c9890ae5a
+// at xivapi/ffxiv-datamining 5d45773d: exact root skill level and quest fields.
+// Sweep every effective sync level at the actual native AreaRoute entry, not a planner sample.
+(uint Row, byte Lv, uint Quest)[] pinnedAreaRows = [(7381,6,0),(41,10,0),(3621,6,0),(16141,10,0),
+    (62,26,0),(86,40,66605),(2254,38,0),(7483,26,0),(7484,35,0),(25780,86,0),(24376,25,0),(34614,25,0),
+    (106,18,0),(2870,18,0),(15993,15,0),(147,18,0),(25793,12,0),(16511,26,0),
+    (16524,18,0),(16525,22,0),(7509,15,0),(34656,25,0),(139,45,66619),(16539,46,0),(3615,45,67553),(24297,46,0)];
+(uint Job,byte Minimum,uint Quest)[] pinnedAreaJobs = [(19,6,0),(21,10,0),(32,6,0),(37,10,0),
+    (20,26,0),(22,40,66605),(30,38,0),(34,26,0),(39,25,0),(41,25,0),(23,18,0),(31,18,0),
+    (38,15,0),(25,12,0),(27,26,0),(35,15,0),(42,25,0),(24,45,66619),(28,46,0),(33,45,67553),(40,46,0)];
+foreach (var (row,level,quest) in pinnedAreaRows) Plugin.DataManager.Sheet.Rows[row]=new(row,level,new(quest));
+foreach(var (job,minimum,quest) in pinnedAreaJobs)
+{
+    actor.ClassJob=new(job);Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
+    foreach(bool unlocked in new[]{false,true})
+    {
+        UIState.Unlocks.Clear();if(unlocked && quest!=0) UIState.Unlocks.Add(quest);
+        for(byte level=1;level<=100;level++)
+        {
+            actor.Level=level;
+            using var scope = XaiverOffensiveAoeGuard.Begin(actor,b);
+            Expect(XaiverOffensiveAoeGuard.AreaRoute(job,level)==(level>=minimum&&(quest==0||unlocked)),
+                $"actual native AoE gate sync {job}:{level} quest {quest}:{unlocked}");
+        }
+    }
+}
+UIState.Unlocks.Clear();actor.Level=100;
+// Restore original generic synthetic rows for the fixture sections that separately test mutations.
+foreach (var (row,_,_) in pinnedAreaRows) Plugin.DataManager.Sheet.Rows.Remove(row);
+foreach (var (_,root) in jobs) Plugin.DataManager.Sheet.Rows[root]=new(root,1);
+Console.WriteLine("PASS: 4200 actual area-entry sync/quest boundary cases across 21 jobs and all effective levels 1–100 (pinned Action row levels/quests).");
+// Every actual group route must re-prove its three-hit cohort at final send.
+// The same framework scope can lose a mob between the first candidate and the final native check.
+foreach (var (job, root) in jobs)
+{
+    actor.ClassJob = new(job);
+    Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
+    using (XaiverOffensiveAoeGuard.Begin(actor,b))
+    {
+        Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route");
+        Plugin.ObjectTable.Remove(c);
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final removed third target");
+    }
+    Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
+    using (XaiverOffensiveAoeGuard.Begin(actor,b))
+    {
+        Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route before death");
+        Plugin.ObjectTable[2]=c with{Health=0};
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final dead third target");
+    }
+    Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
+    using (XaiverOffensiveAoeGuard.Begin(actor,b))
+    {
+        Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route before movement");
+        Plugin.ObjectTable[2]=c with{Position=new(24,0,24)};
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final third target moved out of footprint");
+    }
+    Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
+    using (XaiverOffensiveAoeGuard.Begin(actor,b))
+    {
+        Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route before engagement loss");
+        Plugin.ObjectTable[2]=c with{Engaged=false};
+        Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final third target no longer eligible");
+    }
+}
 actor.ClassJob = new(32);
 using (XaiverOffensiveAoeGuard.Begin(actor, b))
 {
@@ -104,6 +169,30 @@ foreach (var (job, root) in jobs)
         using (XaiverOffensiveAoeGuard.Begin(actor,north))
             Expect(XaiverOffensiveAoeGuard.ResolveTarget(root,north.GameObjectId)==actual,$"adapter nested scope retains auto {job}");
     }
+}
+// Smart scoring remains the original chosen aim, but its fresh footprint
+// at the actual final check must still have three distinct eligible victims.
+actor.ClassJob = new(27);
+using (XaiverOffensiveAoeGuard.Begin(actor,north,smartAuto:true))
+{
+    var actual= XaiverOffensiveAoeGuard.ResolveTarget(16511,north.GameObjectId);
+    Expect(actual==east.GameObjectId && XaiverOffensiveAoeGuard.SubmissionAllowed(16511,actual),"initial smart target and whole cohort valid");
+    Plugin.ObjectTable.Remove(east3);Plugin.ObjectTable.Remove(east4);
+    Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(16511,actual),"smart chosen aim loses third and fourth victims before submit");
+    Expect(XaiverOffensiveAoeGuard.ResolveTarget(16511,north.GameObjectId)==actual,"final gate does not overwrite cached candidate or retarget");
+    Plugin.ObjectTable.Add(east3);
+    Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(16511,actual),"fresh same aim restored three legal hits in same scope");
+    Plugin.ObjectTable.Remove(east);Plugin.ObjectTable.Add(east4);
+    Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(16511,actual),"removed chosen smart aim cannot target another cohort member");
+    Plugin.ObjectTable.Add(east);
+}
+// A still-reachable cluster is not a reason to submit on the vanished original target.
+using (XaiverOffensiveAoeGuard.Begin(actor,east))
+{
+    Expect(XaiverOffensiveAoeGuard.AreaRoute(27,100),"manual initial target valid with three other nearby members");
+    Plugin.ObjectTable.Remove(east);
+    Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(16511,east.GameObjectId),"manual original target vanished even though enough neighbors remain");
+    Plugin.ObjectTable.Add(east);
 }
 actor.ClassJob = new(27);
 Plugin.NativeBlocked.Add(east.GameObjectId);
@@ -283,6 +372,7 @@ using (XaiverVisibleRangedEngagement.Begin(actor,injured,true))
     }
 }
 Console.WriteLine("PASS: production Monk scoped guard/native row: Lv40/70/74/96/100, five/ten chakra, exact target/quest/morph/LoS, fresh collateral and release, no ordinary AoE exception leakage.");
+Console.WriteLine("PASS: 84 same-scope final-cohort losses across all 21 jobs (removed/dead/moved/unengaged), fresh smart/manual aim and no retarget.");
 Console.WriteLine("PASS: actual native 21-job area entry route, 0/1/2/3/4/2 engaged enemies, learned/enabled/quest checks, local circles, exact geometry, smart per-row ID, manual/teaching/committed routes, native range and scope.");
 
 namespace Dalamud.Game.ClientState.Conditions
@@ -371,7 +461,7 @@ namespace Xaiver.Dalamud
     {
         // This stand-in is intentionally an input boundary: actual cohort construction
         // and geometry come from production guard; the game's target filtering is not simulated.
-        internal static bool CanContinueAuto(IPlayerCharacter actor, IBattleNpc enemy) => enemy.Engaged;
+        internal static bool CanContinueAuto(IPlayerCharacter actor, IBattleNpc enemy) => enemy.Engaged && enemy.CurrentHp > 0;
     }
     internal static class XaiverLocalActionRows
     {
