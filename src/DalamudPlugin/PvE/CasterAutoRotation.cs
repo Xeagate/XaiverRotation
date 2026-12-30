@@ -297,6 +297,8 @@ internal sealed class CasterAutoRotation : IRotation
         if (mp is < 0 or > 10000) return;
         var choice = default(Spell);
         bool lowBlackStarved=false, blackIdleRecovery=false;
+        var blackAf1Instant=XaiverBlackMageAf1.Instant.None;
+        uint blackAf1Replaced=0;
         var blackRecoveryScope=default(XaiverBlackMageLowAoeRecovery.Scope);
         // Item dispatch is a separate opt-in and must fit a complete legal weave.
         // Never submit from teaching, downtime, a disabled burst, an unknown pull or an expired effect.
@@ -379,6 +381,17 @@ internal sealed class CasterAutoRotation : IRotation
                             actor.Level, mp, black.UmbralHearts, black.AstralSoulStacks)
                             ? To("Fire","Paradox") : default;
                         if (paradox.Name == "Paradox") choice = paradox;
+                        bool af1Scope=!Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+                            !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelineExecutor.Active &&
+                            XaiverBlackMageAf1.Scope(actor.Level,area,downtime,Plugin.Condition[ConditionFlag.InCombat],black.InAstralFire,black.AstralFireStacks);
+                        Spell Af1FireIII(XaiverBlackMageAf1.Instant kind,uint replace=0)
+                        {
+                            if(!af1Scope||!XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,kind,replace))return default;
+                            var fire=To("Fire III");
+                            if(fire.Row!=XaiverBlackMageAf1.FireIII || fire.Target!=enemy)return default;
+                            blackAf1Instant=kind;blackAf1Replaced=replace;return fire;
+                        }
+                        if(!choice.Valid && af1Scope) choice=Af1FireIII(XaiverBlackMageAf1.Instant.Firestarter);
                         if (!choice.Valid && mp >= 800)
                             choice = area
                                 ? First(ReadyBlackFlare(), RankedEnemy(fireArea, "Fire II"),
@@ -388,11 +401,17 @@ internal sealed class CasterAutoRotation : IRotation
                                     XaiverCasterLivePolicy.CanFinishBlackSoulWithFireFour(actor.Level, mp, black.UmbralHearts, black.AstralSoulStacks)
                                         ? To("Fire IV") : default,
                                     mp <= 1900 ? To("Despair") : default, To("Fire IV"), To("Fire"));
+                        if(af1Scope && blackAf1Instant==XaiverBlackMageAf1.Instant.None && choice.Row is 141 or 3577 &&
+                            Af1FireIII(XaiverBlackMageAf1.Instant.ReplaceExistingCast,choice.Row) is { Valid:true } instantFire)
+                            choice=instantFire;
                         // Firestarter also makes Fire III instant while already in Astral Fire.
-                        // Don't replace a legal Fire-phase spell, but use the confirmed proc before
-                        // switching phase or wasting this movement GCD on Scathe.
+                        // Outside the scoped AF1 transition, keep the original movement fallback.
+                        // Within AF1, it must pass the same expiry/native proof as the priority route.
                         if (!choice.Valid && !stationary && Own(165))
-                            choice = To("Fire III");
+                        {
+                            if (af1Scope) choice=Af1FireIII(XaiverBlackMageAf1.Instant.Firestarter);
+                            else choice = To("Fire III");
+                        }
                         if (!choice.Valid)
                             choice = First(area ? RankedEnemy(iceArea, "Blizzard II") : To("Blizzard III"),
                                 To("Blizzard"), polyglot);
@@ -1063,6 +1082,8 @@ internal sealed class CasterAutoRotation : IRotation
                     "Dreadwyrm Trance", 3581, 67640, "Aethercharge", 25800, 58) ||
                 m->GetActionStatus(ActionType.Action, choice.Row, actor.GameObjectId) != 0 ||
                 m->GetAdjustedActionId(choice.Row) != choice.Row)) return;
+        if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII && blackAf1Instant!=XaiverBlackMageAf1.Instant.None &&
+            !XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,blackAf1Instant,blackAf1Replaced))return;
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
             !XaiverNativeHostileRange.OrdinaryGcdAllows(choice.Row,choice.Target) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;

@@ -1,0 +1,59 @@
+using XaiverRotation.Engine;
+using Xaiver.Dalamud;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using Dalamud.Game.ClientState.Conditions;
+using NativeAction=Lumina.Excel.Sheets.Action;
+unsafe class Program
+{
+ record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
+ static bool rejectPrior;
+ static (uint Row,bool Submitted) SelectAndSend(Actor actor,Enemy target,ActionManager* m,bool area=false,bool downtime=false,bool stationary=true,Action? beforeSend=null)
+ {
+  var black=Plugin.JobGauges.Gauge;var mp=(int)actor.CurrentMp;var enemy=target.GameObjectId;uint gcdReference=141,job=25;
+  var choice=default(Spell);var polyglot=default(Spell);var fireArea="Fire II";var iceArea="Blizzard II";
+  var blackAf1Instant=XaiverBlackMageAf1.Instant.None;uint blackAf1Replaced=0;
+  bool Own(uint id)=>actor.StatusList.Any(s=>s.SourceId==actor.EntityId&&s.StatusId==id&&s.RemainingTime>0);
+  Spell To(string a,params string[] f)=>a switch {
+   "Fire" when f.Contains("Paradox")&&black.IsParadoxActive=>new(25797,enemy,"Paradox"),
+   "Fire IV" when !rejectPrior=>new(3577,enemy,a),"Fire" when f.Length==0&&!rejectPrior=>new(141,enemy,a),
+   "Fire III"=>new(152,enemy,a),_=>default};
+  Spell First(params Spell[] xs)=>xs.FirstOrDefault(s=>s.Valid);
+  Spell ReadyBlackFlare()=>default;Spell RankedEnemy(string a,string b)=>default;
+  /*ACTUAL_AF1_BRANCH*/
+  beforeSend?.Invoke();
+  /*ACTUAL_FINAL_GATE*/
+  return (choice.Row,choice.Valid);
+ }
+ static void Main()
+ {
+  Actor a=new();Enemy t=new();ActionManager m=new(); int cases=0;
+  NativeAction Row(uint id,string name,uint job,uint cat,byte level)=>new(id,name,new(job),new(cat),new(0),new(2),level);
+  void Reset(){a=new();t=new();m=new(){Cycle=2.5f,Elapsed=2.15f};rejectPrior=false;Plugin.ObjectTable.LocalPlayer=a;Plugin.ObjectTable.Observed=t;Plugin.TargetManager.Target=t;Plugin.JobGauges.Gauge=new();Plugin.ClientState=new();Plugin.Condition.Combat=true;Plugin.Disabled.Clear();Plugin.IsTraining=Plugin.IsTeachingProbe=Plugin.TimelinePlayback.IsArmed=Plugin.TimelineExecutor.Active=false;
+  Plugin.DataManager.Sheet.Rows=new(){{141,Row(141,"Fire",7,55,2)},{152,Row(152,"Fire III",7,55,35)},{3577,Row(3577,"Fire IV",25,26,60)}};
+  ActionManager.BadMorph=ActionManager.BadRow=ActionManager.Status=0;ActionManager.Cast=new(){{141,0},{152,0},{3577,0}};ActionManager.Hard=new(){{141,2500},{152,3500},{3577,2800}};XaiverOrdinaryGcdQueue.Active=false;XaiverOrdinaryGcdQueue.Allow=XaiverOffensiveAoeGuard.Allow=XaiverNativeHostileRange.Allow=true;}
+  void Proc(uint status,float sec=5){a.StatusList.Clear();a.StatusList.Add(new(status,4,sec));}
+  void Queue(){m.Active=XaiverOrdinaryGcdQueue.Active=true;}
+  void Check(string name,(uint,bool) expected,Action set,bool area=false,bool downtime=false,bool stationary=true,Action? before=null){Reset();set();var snapshot=m;var result=SelectAndSend(a,t,&snapshot,area,downtime,stationary,before);if(result!=expected)throw new Exception($"{name}: {result} != {expected}");cases++;}
+  foreach(var proc in new uint[]{167,1211})Check("Paradox first with existing instant",(25797,true),()=>{Proc(proc);Plugin.JobGauges.Gauge.IsParadoxActive=true;});
+  Check("AF1 Firestarter follow-up now restores AF3",(152,true),()=>Proc(165));
+  Check("Firestarter queued durable",(152,true),()=>{Queue();Proc(165,2);});
+  Check("AF1 same-charge Triplecast",(152,true),()=>{Queue();Proc(1211,2);});
+  Check("AF1 same-charge Swiftcast",(152,true),()=>Proc(167));
+  Check("expired Triplecast never selects Fire III",(3577,true),()=>{Queue();Proc(1211,.2f);});
+  Check("expired Swiftcast never selects Fire III",(3577,true),()=>{Queue();Proc(167,.2f);});
+  Check("expired Firestarter never selects Fire III",(3577,true),()=>{Queue();Proc(165,.2f);});
+  Check("no legal original cast preserves instant",(0,false),()=>{rejectPrior=true;Proc(1211);});
+  Check("native original intrinsically instant preserved",(3577,true),()=>{Proc(1211);ActionManager.Hard[3577]=0;});
+  Check("AF3 original unaffected",(3577,true),()=>{Proc(165);Plugin.JobGauges.Gauge.AstralFireStacks=3;});
+  Check("low-sync original unaffected",(3577,true),()=>{a.Level=80;Proc(165);});
+  Check("AoE original unaffected",(0,false),()=>Proc(165),area:true);
+  Check("mana resource gate for Paradox stays unchanged",(3577,true),()=>{Proc(1211);a.CurrentMp=9000;Plugin.JobGauges.Gauge.IsParadoxActive=true;});
+  Check("Firestarter final expiry blocks send",(152,false),()=>{Queue();Proc(165,2);},before:()=>Proc(165,.1f));
+  Check("Triplecast final expiry blocks send",(152,false),()=>{Queue();Proc(1211,2);},before:()=>Proc(1211,.1f));
+  Check("native cast changed before send",(152,false),()=>Proc(165),before:()=>ActionManager.Cast[152]=3000);
+  Check("target changes before send",(152,false),()=>Proc(165),before:()=>Plugin.TargetManager.Target=new Enemy{GameObjectId=9});
+  Check("AF1 gauge changes before send",(152,false),()=>Proc(165),before:()=>Plugin.JobGauges.Gauge.AstralFireStacks=3);
+  Check("original timeline path untouched",(3577,true),()=>{Proc(165);Plugin.TimelinePlayback.IsArmed=true;});
+  Console.WriteLine($"PASS {cases} actual AF1 selection/final pre-send routes with source-linked native helper");
+ }
+}

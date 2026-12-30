@@ -23,6 +23,8 @@ jobs:
       - run: python3 tests/NativeMchCleanReassemble.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeBlmLowAoeRecovery.SmokeTests
       - run: python3 tests/NativeBlmLowAoeRecovery.SmokeTests/run-route.py
+      - run: dotnet run --project tests/NativeBlmAf1.SmokeTests
+      - run: python3 tests/NativeBlmAf1.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
       - run: dotnet run --project tests/NativeDrkSaltStability.SmokeTests
       - run: dotnet run --project tests/NativeTimelineProvokeTarget.SmokeTests
