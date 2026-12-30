@@ -1,0 +1,42 @@
+using XaiverRotation.Engine;
+
+enum ActionType { Action }
+unsafe struct Detail { public bool IsActive;public float Total,Elapsed; }
+unsafe struct ActionManager
+{
+ public int Charges;public static int Max=1;public Detail* Detail;
+ public static int GetMaxCharges(uint row,uint level)=>Max;
+ public int GetCurrentCharges(uint row)=>Charges;
+ public int GetRecastGroup(int type,uint row)=>1;
+ public Detail* GetRecastGroupDetail(int group)=>Detail;
+ public static uint GetAdjustedRecastTime(ActionType type,uint row)=>55000;
+}
+unsafe class Program
+{
+ const ulong NoExplicitTarget=0xE0000000;
+ const uint ReassembleRow=2876;
+ const long StatusConfirmationMilliseconds=1800;
+ long reassemblePendingUntil;
+ int nativeRead,send;
+ bool ready=true,succeed=true;
+ uint GetReadyAction(ActionManager* manager,string n,string u,ulong t,bool charged,uint requested)
+ { nativeRead++;return ready&&manager->Charges>0?requested:0; }
+ bool SubmitAction(ActionManager* manager,uint row,string name,ulong target)
+ { if(row!=2876||target!=NoExplicitTarget)throw new Exception("wrong row/target");send++;return succeed; }
+ /*ACTUAL_PREPARATION*/
+ static void Main()
+ {
+  int count=0;void Check(bool condition,string name){if(!condition)throw new Exception(name);count++;}
+  var x=new Program();var m=new ActionManager(){Charges=1};
+  Check(x.TryPrepareTool(&m,26,1000,2,true,()=>true)&&x.send==1&&x.nativeRead==2&&x.reassemblePendingUntil==2800,"verified one-charge fallback uses existing sender");
+  x=new();m.Charges=0;Check(!x.TryPrepareTool(&m,26,1000,2,false,()=>true)&&x.send==0&&x.reassemblePendingUntil==0,"empty charge never sends");
+  x=new();m.Charges=1;Check(!x.TryPrepareTool(&m,26,1000,2,false,()=>false)&&x.send==0&&x.reassemblePendingUntil==0,"stale combo/target final proof refuses");
+  x=new();Check(!x.TryPrepareTool(&m,26,1000,2,false,()=>{x.ready=false;return true;})&&x.send==0&&x.nativeRead==2,"native action no longer ready after proof");
+  x=new(){succeed=false};Check(!x.TryPrepareTool(&m,26,1000,2,false,()=>true)&&x.send==1&&x.reassemblePendingUntil==0,"native submission rejection never records receipt");
+  ActionManager.Max=2;Detail detail=new(){IsActive=true,Total=55,Elapsed=10};m.Detail=&detail;
+  x=new();Check(!x.TryPrepareTool(&m,94,1000,2,true,()=>true)&&x.send==0,"limited charges preserve existing overcap policy");
+  detail.Elapsed=53;x=new();Check(x.TryPrepareTool(&m,94,1000,2,true,()=>true)&&x.send==1,"imminent refill existing policy unchanged");
+  x=new();Check(x.TryPrepareTool(&m,94,1000,2,false)&&x.nativeRead==1&&x.send==1,"normal tool path unchanged and no new callback");
+  Console.WriteLine($"PASS {count} actual Reassemble preparation route checks (synthetic native sender)");
+ }
+}

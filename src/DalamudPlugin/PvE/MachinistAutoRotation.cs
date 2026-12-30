@@ -1019,9 +1019,12 @@ internal sealed class MachinistAutoRotation : IRotation
             return true;
         }
         var toolNext = IsDamageToolReadyForNextGcd(manager, level, remaining);
+        bool CleanBackup()=>openerStep == XaiverMachinistOpener.Done &&
+            XaiverMachinistCleanReassembleNative.Eligible(manager, skills, targetId, level, AreaMode, remaining, now,weavesUsed,shortCycle,
+                ()=>IsDamageToolReadyForNextGcd(manager,level,remaining), ()=>CanCleanShot(manager,level,remaining));
         if (!pairedNativeReady && !fullMetalReady && XaiverMachinistLivePolicy.CanPrepareTool(level, gauge.IsOverheated,
-            reassembled, now < reassemblePendingUntil, toolNext) &&
-            TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: true))
+            reassembled, now < reassemblePendingUntil, toolNext || CleanBackup()) &&
+            TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: true, recheck:toolNext?null:CleanBackup))
             return true;
         if (openerStep == XaiverMachinistOpener.Excavator && !reassembled && now >= reassemblePendingUntil &&
             IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, remaining) &&
@@ -1144,10 +1147,11 @@ internal sealed class MachinistAutoRotation : IRotation
             barrelPendingUntil = now + StatusConfirmationMilliseconds;
             return true;
         }
+        var lateToolNext = false;
         if (!fullMetalReady && wildfire.Phase is not (XaiverBurstPhase.Preparing or XaiverBurstPhase.Active) &&
             XaiverMachinistLivePolicy.CanPrepareTool(level, gauge.IsOverheated, reassembled,
-                now < reassemblePendingUntil, IsDamageToolReadyForNextGcd(manager, level, remaining)) &&
-            TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: false))
+                now < reassemblePendingUntil, (lateToolNext = IsDamageToolReadyForNextGcd(manager, level, remaining)) || CleanBackup()) &&
+            TryPrepareTool(manager, level, now, remaining, avoidOvercapOnly: false, recheck:lateToolNext?null:CleanBackup))
             return true;
         if (TryDeployRobot(manager, gauge, level, now, robotWindow, opening, partyBuffSeconds, fullMetalReady))
             return true;
@@ -1229,7 +1233,7 @@ internal sealed class MachinistAutoRotation : IRotation
     internal unsafe bool SubmitCountdownReassemble(ActionManager* manager, ulong self) =>
         self != 0 && SubmitAction(manager, ReassembleRow, "Reassemble", self);
 
-    private unsafe bool TryPrepareTool(ActionManager* manager, int level, long now, float untilNextGcd, bool avoidOvercapOnly)
+    private unsafe bool TryPrepareTool(ActionManager* manager, int level, long now, float untilNextGcd, bool avoidOvercapOnly, Func<bool>? recheck=null)
     {
         var row = GetReadyAction(manager, "Reassemble", "Reassemble", NoExplicitTarget, level >= 84, ReassembleRow);
         if (row == 0) return false;
@@ -1248,6 +1252,7 @@ internal sealed class MachinistAutoRotation : IRotation
             if (!XaiverMachinistLivePolicy.ReassembleNeedsChargeSpace(charges, max, refill, untilNextGcd))
                 return false;
         }
+        if (recheck != null && (!recheck() || GetReadyAction(manager, "Reassemble", "Reassemble", NoExplicitTarget, level >= 84, ReassembleRow) != row)) return false;
         if (!SubmitAction(manager, row, "Reassemble", NoExplicitTarget)) return false;
         reassemblePendingUntil = now + StatusConfirmationMilliseconds;
         return true;

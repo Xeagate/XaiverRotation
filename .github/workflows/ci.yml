@@ -19,6 +19,8 @@ jobs:
       - run: dotnet run --project tests/NativeRdmEngagement.SmokeTests
       - run: dotnet run --project tests/NativeMchLowHeat.SmokeTests
       - run: dotnet run --project tests/NativeMchToolCharges.SmokeTests
+      - run: dotnet run --project tests/NativeMchCleanReassemble.SmokeTests
+      - run: python3 tests/NativeMchCleanReassemble.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeBlmLowAoeRecovery.SmokeTests
       - run: python3 tests/NativeBlmLowAoeRecovery.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
