@@ -31,7 +31,7 @@
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3907",
+    "AssemblyVersion": "7.5.8.3908",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），原作：The Combat Reborn Team；保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -59,10 +59,10 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3907/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3907/XaiverBossModReborn.zip",
-    "LastUpdate": 1798699686,
-    "Changelog": "7.5.8.3907：修正格魯格火山第三王 GoldChaser 原生結算無條件移除首道預警，僅清除實際 orb 位置唯一對應車道；模糊、重複及未知事件保留預警，只有已驗證同主王新輪事件才重開。原幾何、方向、時序及移動設定不變。36項來源連結測試、30/80項既有機制回歸、257項其他測試、Windows API15及公開ZIP驗證通過；反序為合成測試，遊戲實機待驗。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3908/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3908/XaiverBossModReborn.zip",
+    "LastUpdate": 1798703267,
+    "Changelog": "7.5.8.3908：EX75 2941 魔法易傷依當前隊員原生狀態及有效期限判斷，避免舊槽位快取；50001 真實爆炸只清除確切 VoidVacuum 實例預警，跨階段保留已結算狀態，新實例仍可顯示。其他策略、方向、時序及移動不變。39項原生觀察測試、22項編譯IL、257項其他回歸、Windows API15及公開ZIP通過；尚未遊戲實機驗證。"
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
