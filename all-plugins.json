@@ -31,7 +31,7 @@
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3908",
+    "AssemblyVersion": "7.5.8.3909",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），原作：The Combat Reborn Team；保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -59,10 +59,10 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3908/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3908/XaiverBossModReborn.zip",
-    "LastUpdate": 1798703267,
-    "Changelog": "7.5.8.3908：EX75 2941 魔法易傷依當前隊員原生狀態及有效期限判斷，避免舊槽位快取；50001 真實爆炸只清除確切 VoidVacuum 實例預警，跨階段保留已結算狀態，新實例仍可顯示。其他策略、方向、時序及移動不變。39項原生觀察測試、22項編譯IL、257項其他回歸、Windows API15及公開ZIP通過；尚未遊戲實機驗證。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3909/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3909/XaiverBossModReborn.zip",
+    "LastUpdate": 1798738738,
+    "Changelog": "7.5.8.3909：仙人刺谷尾王 39983／39982／39981 分攤結算依原生隊員位置預警 6／5／4y 污泥池，實際事件物件接手時移除預警；保留原生障礙，重複與過時回執不移動預警，未生成限時清除。51項原生來源測試、既有回歸、Windows API15 零警告零錯誤、公版 ZIP 與 DLL 驗證通過；尚未遊戲實機驗證。"
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
