@@ -31,7 +31,7 @@
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3910",
+    "AssemblyVersion": "7.5.8.3911",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），原作：The Combat Reborn Team；保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -59,10 +59,10 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3910/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3910/XaiverBossModReborn.zip",
-    "LastUpdate": 1798742525,
-    "Changelog": "7.5.8.3910：赫爾墨斯 25887 四道風線依各自 helper 身分獨立追蹤，25900 結算不再清除其他未命中的提示；重複、未知或非隊員標記不建立提示，死亡／逾時清除。原幾何與啟動時間維持。16項來源測試、既有回歸、Windows API15 完整編譯及正式 ZIP/DLL 驗證通過；遊戲實機及隕石掩體另待確認。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3911/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3911/XaiverBossModReborn.zip",
+    "LastUpdate": 1798746152,
+    "Changelog": "7.5.8.3911：赫爾墨斯兩輪風線保留已確認的同一顆隕石，第一輪擊裂後不誤認其他掩體；各原生讀條獨立記錄，遲到掩體補建、重複或失效清除。18 項專項測試、既有回歸、Windows API15 與正式 ZIP/DLL 驗證通過；遊戲內實測待確認。"
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
