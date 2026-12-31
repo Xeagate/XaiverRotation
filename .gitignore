@@ -14,3 +14,6 @@ __pycache__/
 *.py[cod]
 
 web/test-results/
+
+# Source-linked native regression fixture generated during test
+tests/NativeNinjaRabbitRecovery.SmokeTests/RouteHarness.generated.cs

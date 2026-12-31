@@ -1,0 +1,24 @@
+using XaiverRotation.Engine;
+int failed=0,passed=0;
+void Check(bool result,string message){if(!result){failed++;Console.WriteLine("FAIL "+message);}else{passed++;Console.WriteLine("PASS "+message);}}
+RouteHarness h=new();
+h.Tick();
+Check(h.mudra!=XaiverMudraProgress.Inactive&&h.Attempts.Count==0,"native Rabbit not ready: retain only owned recovery");
+h.now=1300;h.native.Status=0;h.Tick();
+Check(h.mudra==XaiverMudraProgress.Inactive&&h.Attempts.SequenceEqual(new uint[]{2272})&&h.mudraRetryAfter==3800,"next native-ready Rabbit safely clears exactly once");
+h.Tick();Check(h.Attempts.Count==1,"no duplicate submission after accepted clear");
+h=new(){AllowSubmit=false};h.native.Status=0;h.Tick();
+Check(h.mudra!=XaiverMudraProgress.Inactive&&h.Attempts.SequenceEqual(new uint[]{2272}),"native reject retains bounded owned recovery");
+h.now=1300;h.AllowSubmit=true;h.Tick();
+Check(h.mudra==XaiverMudraProgress.Inactive&&h.Attempts.SequenceEqual(new uint[]{2272,2272}),"retry accepted native Rabbit");
+h=new();h.Tick();h.native.Stage=2267;h.native.Status=0;h.Tick();Check(h.Attempts.Count==0&&h.mudra==XaiverMudraProgress.Inactive,"failed route must not resume if native changes to Raiton");
+h=new();h.Tick();h.now=4501;h.native.Status=0;h.Tick();Check(h.Attempts.Count==0&&h.mudra==XaiverMudraProgress.Inactive,"original ownership timeout remains exact");
+h=new();h.Tick();h.enemy=51;h.native.Status=0;h.Tick();Check(h.Attempts.Count==0&&h.mudra==XaiverMudraProgress.Inactive,"changed target cannot recover old route");
+h=new();h.Tick();h.Disabled.Add("Rabbit Medium");h.native.Status=0;h.Tick();Check(h.Attempts.Count==0&&h.mudra==XaiverMudraProgress.Inactive,"disabled Rabbit is never sent");
+h=new();h.Tick();h.Disabled.Add("Ninjutsu");h.native.Status=0;h.Tick();Check(h.Attempts.Count==0&&h.mudra==XaiverMudraProgress.Inactive,"disabled root is never sent");
+h=new();h.Tick();Plugin.Allow=false;h.native.Status=0;h.Tick();Check(h.Attempts.Count==0&&h.mudra==XaiverMudraProgress.Inactive,"native root/variant permission denial never sends");
+Plugin.Allow=true;
+h=new(){mudra=XaiverMudraProgress.Inactive};h.native.Status=0;h.Tick();Check(h.Attempts.Count==0,"manual Rabbit unowned");
+h=new();h.native.Status=0;h.Tick();Check(h.Attempts.SequenceEqual(new uint[]{2272})&&h.mudra==XaiverMudraProgress.Inactive,"normal immediately ready recovery preserved");
+h=new();h.native.Stage=2267;h.native.Status=0;h.Tick();Check(h.Attempts.SequenceEqual(new uint[]{2267})&&h.mudra==XaiverMudraProgress.Inactive,"normal Raiton route unchanged");
+Console.WriteLine($"{passed} passed, {failed} failed");return failed==0?0:1;

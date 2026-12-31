@@ -1,6 +1,6 @@
 namespace XaiverRotation.Engine;
 
-public enum XaiverMudraProgress { Inactive, AwaitingFirst, AwaitingSecond, AwaitingSingle, AwaitingThird }
+public enum XaiverMudraProgress { Inactive, AwaitingFirst, AwaitingSecond, AwaitingSingle, AwaitingThird, AwaitingRabbit }
 public enum XaiverMudraDecision { Wait, EnterTen, EnterChi, Cast, Reject, EnterJin }
 
 public enum XaiverMudraRoute { Fuma, Raiton, Katon, Hyosho, Goka, Suiton, Huton }

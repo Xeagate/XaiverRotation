@@ -532,18 +532,27 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 if (XaiverNinjaBurstPolicy.MayClearOwnedRabbit(mudra, mudraTarget == enemy, nativeStage, mudraAge) &&
                     rows.TryGetValue("Rabbit Medium", out var rabbit) && rabbit == XaiverNinjaBurstPolicy.RabbitMediumAction &&
-                    Enabled("Ninjutsu") && Enabled("Rabbit Medium") && Plugin.AllowsSkill(recoveryRoot, rabbit) &&
-                    m->GetActionStatus(ActionType.Action, rabbit, Self) == 0 &&
-                    Submit(m, new(rabbit, Self, "Rabbit Medium"), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds))
+                    Enabled("Ninjutsu") && Enabled("Rabbit Medium") && Plugin.AllowsSkill(recoveryRoot, rabbit))
                 {
-                    // Only this already-owned failed route; don't generate new mudra inputs to force a Rabbit.
-                    lastWeaponskill = "Rabbit Medium";
-                    lastWeaponskillId = rabbit;
-                    lastWeaponskillAt = now;
-                    mudraRetryAfter = now + XaiverNinjaBurstPolicy.MudraRecoveryBackoffMilliseconds;
-                    RecoverNinjaMudra("已解除失敗結印，恢復普通循環。");
+                    // A confirmed failed owned route can only recover the actual Rabbit, never resume its inputs.
+                    // Keep ownership through a native readiness/rejection delay, within the original 4.5s deadline.
+                    mudra = XaiverMudraProgress.AwaitingRabbit;
+                    if (m->GetActionStatus(ActionType.Action, rabbit, Self) == 0 &&
+                        Submit(m, new(rabbit, Self, "Rabbit Medium"), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds))
+                    {
+                        lastWeaponskill = "Rabbit Medium";
+                        lastWeaponskillId = rabbit;
+                        lastWeaponskillAt = now;
+                        mudraRetryAfter = now + XaiverNinjaBurstPolicy.MudraRecoveryBackoffMilliseconds;
+                        RecoverNinjaMudra("已解除失敗結印，恢復普通循環。");
+                    }
                     return;
                 }
+            }
+            if (mudra == XaiverMudraProgress.AwaitingRabbit)
+            {
+                RecoverNinjaMudra("失敗結印已變更或不再安全，等待遊戲重置後續接。");
+                return;
             }
             if (distance > XaiverNinjaTenChiJin.MaxTargetDistance && mudraTarget == enemy && now - mudraStart <= 4500)
                 return;
