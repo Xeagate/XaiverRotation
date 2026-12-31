@@ -146,7 +146,7 @@ class BossModPositionTests(unittest.TestCase):
         settings = (SRC / "XaiverBossModAiWindow.cs").read_text()
         config = (SRC / "Configuration.cs").read_text()
         self.assertIn("public bool VnavPositionalFallback { get; set; }", config)
-        self.assertIn('ImGui.Checkbox("vnavmesh 木人走位備援"', settings)
+        self.assertIn('ImGui.Checkbox("MappingTheRealm 木人走位備援"', settings)
         self.assertIn("!navigating && Plugin.VnavPositionalFallbackEnabled", bridge)
         self.assertIn("IBattleNpc { NameId: 541 }", bridge)
         self.assertLess(bridge.index("!isSafe.InvokeFunc(actorPosition)"), bridge.index("fallback.Tick("))

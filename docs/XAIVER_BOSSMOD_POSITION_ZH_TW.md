@@ -15,4 +15,6 @@ Xaiver 只送暫時的側面／背面偏好，不指定落點、不注入移動�
 
 若 Xaiver 已辨識側面或背面技能，但無法確認目前角度，僅在目標一致、位置座標有效時將身位交給 BossModReborn 判定；仍須通過既有安全檢查。不會因為角度不明而自動施放真北。
 
-「BossMod AI → 移動與身位」可選 **vnavmesh 木人走位備援**（預設關閉）。只有訓練木人、已在近戰範圍且 BossModReborn 尚無路徑時才會請求 vnavmesh。路徑必須通過 BossModReborn 的逐段安全檢查；若沒有安全路徑、BossModReborn 開始導航、切換目標或玩家手動移動，備援不接管或停止自己發出的路徑。未安裝 vnavmesh 時不影響原本的功能。
+「BossMod AI → 移動與身位」可選 **MappingTheRealm 木人走位備援**（預設關閉）。只有訓練木人、已在近戰範圍且 BossModReborn 尚無路徑時才會透過 MappingTheRealm 的相容介面請求路徑。也接受舊版 vnavmesh 獨立載入；兩者同時載入或缺少六個相容端點時不會請求。路徑必須通過 BossModReborn 的逐段安全檢查；若沒有安全路徑、BossModReborn 開始導航、切換目標或玩家手動移動，備援不接管或停止自己發出的路徑。未安裝尋路插件時不影響原本的功能。尋路插件更換、重載或失去連線時，放棄舊查詢與路線權限，不中止可能由新提供者接手的路線。狀態「介面已就緒」只表示已確認載入與相容 IPC，並非遊戲路線已驗證。
+
+[MappingTheRealm 2.0.0.7 相容介面原始碼](https://github.com/PunishXIV/MappingTheRealm/blob/2.0.0.7/MappingTheRealm/Compatibility/LegacyNavigationIpc.cs)

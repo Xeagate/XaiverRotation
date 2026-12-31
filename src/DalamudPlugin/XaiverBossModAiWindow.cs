@@ -46,7 +46,8 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     private readonly XaiverDummyTerrainPreview terrainPreview = new();
     private readonly XaiverBossModEncounterPanel encounterPanel = new(Plugin.PluginInterface, observation);
     private readonly XaiverEncounterListsPanel encounterLists = new(configuration);
-    private long refreshAt;
+    private long refreshAt, navigationRefreshAt;
+    private string navigationStatus = "";
     private string? preset;
     private string presetInput = "";
     private string? notice;
@@ -75,7 +76,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
     {
         Size = new Vector2(460, 530);
         SizeCondition = ImGuiCond.FirstUseEver;
-        refreshAt = 0;
+        navigationRefreshAt = refreshAt = 0;
         notice = displayNotice = windowsNotice = null;
         displayRefreshAt = 0;
         displayOptions.Clear();
@@ -281,12 +282,19 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         DrawDummyGeometry();
         terrainPreview.Draw();
         var fallback = configuration.VnavPositionalFallback;
-        if (ImGui.Checkbox("vnavmesh 木人走位備援", ref fallback))
+        if (ImGui.Checkbox("MappingTheRealm 木人走位備援", ref fallback))
         {
             configuration.VnavPositionalFallback = fallback;
             configuration.Save();
         }
-        ImGui.TextWrapped("預設關閉。只用於訓練木人；BossModReborn 沒有路徑時，才請 vnavmesh 找路並確認安全。");
+        ImGui.TextWrapped("預設關閉。僅在訓練木人、BossModReborn 沒有路徑時，才透過 MappingTheRealm 的相容介面找路；仍支援舊版 vnavmesh 單獨載入。");
+        var now = Environment.TickCount64;
+        if (now >= navigationRefreshAt)
+        {
+            navigationStatus = XaiverVnavPositionalFallback.ReadConnectionStatus(Plugin.PluginInterface);
+            navigationRefreshAt = now + 500;
+        }
+        ImGui.TextWrapped($"尋路插件：{navigationStatus}");
         if (!bossMod.Installed)
         {
             ImGui.TextWrapped("未載入 BossModReborn 時，仍可用 Xaiver 的身位提示和真北備援。沒有可確認的安全路徑時，不會自動走路。");
