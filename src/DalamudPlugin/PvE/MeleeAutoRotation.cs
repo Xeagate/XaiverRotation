@@ -538,7 +538,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     // Keep ownership through a native readiness/rejection delay, within the original 4.5s deadline.
                     mudra = XaiverMudraProgress.AwaitingRabbit;
                     if (m->GetActionStatus(ActionType.Action, rabbit, Self) == 0 &&
-                        Submit(m, new(rabbit, Self, "Rabbit Medium"), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds))
+                        Submit(m, new(rabbit, Self, "Rabbit Medium"), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds, recoveryRoot))
                     {
                         lastWeaponskill = "Rabbit Medium";
                         lastWeaponskillId = rabbit;
@@ -595,7 +595,7 @@ internal sealed class MeleeAutoRotation : IRotation
             }
             else if (step == XaiverMudraDecision.Cast && Plugin.AllowsSkill(jutsuRoot, jutsuId) &&
                      m->GetActionStatus(ActionType.Action, jutsuId, enemy) == 0 &&
-                     Submit(m, new(jutsuId, enemy, jutsuName), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds))
+                     Submit(m, new(jutsuId, enemy, jutsuName), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds, jutsuRoot))
             {
                 lastWeaponskill = jutsuName;
                 if (!Plugin.IsTeachingProbe) ninjaPhantomOpening.Submitted(sequenceBeforeJutsu, m->LastUsedActionSequence);
@@ -2823,15 +2823,35 @@ internal sealed class MeleeAutoRotation : IRotation
         return false;
     }
 
-    private unsafe bool Submit(ActionManager* m, ActionChoice action, long delay)
+    private unsafe bool Submit(ActionManager* m, ActionChoice action, long delay, uint ownedNinjutsuRoot = 0)
     {
         if (!action.IsValid || !Plugin.AllowsSkill(action.Id) ||
             !XaiverVisibleRangedEngagement.SubmissionAllowed(m, action.Id, action.Target) ||
             !XaiverNativeHostileRange.Allows(action.Id, action.Target) ||
-            (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64)) ||
-            Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
+            (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64))) return false;
+        // The normal owned mudra slot behaves like the native hotbar: submit its
+        // base action only if its current replacement is still the exact admitted row.
+        // Never re-dispatch the derived action after a mismatch or rejected base press.
+        // TCJ, manual actions and ordinary speculative queueing are not rewritten.
+        var nativeId = action.Id;
+        if (ownedNinjutsuRoot != 0)
+        {
+            if (job != 30 || ownedNinjutsuRoot != XaiverNinjaBurstPolicy.NinjutsuAction ||
+                mudra == XaiverMudraProgress.Inactive ||
+                !XaiverNinjaBurstPolicy.IsOwnedNormalNinjutsuResult(action.Id) ||
+                (action.Id == XaiverNinjaBurstPolicy.RabbitMediumAction
+                    ? mudra != XaiverMudraProgress.AwaitingRabbit || action.Target != Self
+                    : action.Target != mudraTarget || mudra == XaiverMudraProgress.AwaitingRabbit) ||
+                XaiverOrdinaryGcdQueue.Active || m->ActionQueued ||
+                !Plugin.AllowsSkill(ownedNinjutsuRoot, action.Id)) return false;
+            nativeId = ownedNinjutsuRoot;
+        }
+        if (Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)) return false;
+        if (ownedNinjutsuRoot != 0 &&
+            (m->ActionQueued || m->GetActionStatus(ActionType.Action, action.Id, action.Target) != 0 ||
+             m->GetAdjustedActionId(ownedNinjutsuRoot) != action.Id)) return false;
         if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(m, action.Id, action.Target)) return false;
-        if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, action.Id, action.Target), action.Id))
+        if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction(ActionType.Action, nativeId, action.Target), action.Id))
         {
             // Keep polling at the normal cadence; only this actually rejected native row/target may wait.
             if (!Plugin.IsTeachingProbe && !XaiverOrdinaryGcdQueue.Active) rejectedActions.Record(action.Id, action.Target, Environment.TickCount64);

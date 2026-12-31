@@ -6,15 +6,36 @@ internal unsafe struct NativeManager
     public uint Stage;
     public uint Status;
     public uint LastUsedActionSequence;
-    public uint GetAdjustedActionId(uint root)=>Stage;
-    public uint GetActionStatus(ActionType t,uint row,ulong target,bool ignored=true)=>Status;
+    public bool ActionQueued;
+    public static RouteHarness? Host;
+    public bool UseAction(ActionType t,uint row,ulong target){
+        Host!.NativeAttempts.Add(row);Host.NativeTargets.Add(target);
+        return Host.AllowSubmit;
+    }
+    public uint GetAdjustedActionId(uint root)=>Host!.FinalStageOverride ?? Stage;
+    public uint GetActionStatus(ActionType t,uint row,ulong target,bool ignored=true)=>Host!.FinalStatusOverride ?? Status;
 }
 internal static class Plugin
 {
     public static bool Allow=true;
     public static bool IsTeachingProbe=false;
     public static bool AllowsSkill(uint root,uint row)=>Allow;
+    public static bool AllowsSkill(uint row)=>Allow;
+    public static bool TrainingBlocksSubmission(uint id,string name,ulong target){
+        var h=NativeManager.Host!;
+        h.FinalStageOverride=h.StageAtGate;
+        h.FinalStatusOverride=h.StatusAtGate;
+        return h.TrainingBlocked;
+    }
+    public static TraceStub Trace=new();
 }
+internal class TraceStub { public void Accepted(uint id,string name,long time)=>NativeManager.Host!.Accepted.Add(id); }
+internal static class XaiverVisibleRangedEngagement { public static unsafe bool SubmissionAllowed(NativeManager* m,uint row,ulong target)=>!NativeManager.Host!.RangeBlocked; }
+internal static class XaiverNativeHostileRange { public static bool Allows(uint row,ulong target)=>!NativeManager.Host!.RangeBlocked; }
+internal static class XaiverOrdinaryGcdQueue { public static bool Active=>NativeManager.Host!.Speculative; public static unsafe bool TrySubmit(NativeManager* m,uint row,ulong target)=>false; }
+internal static class XaiverLiveDiagnostics { public static bool SubmissionResult(bool accepted,uint row){NativeManager.Host!.Attempts.Add(row);return accepted;} }
+internal static class UiZhTw { public static string Label(string s)=>s; }
+internal class RejectGate {public bool IsBlocked(uint id,ulong target,long time)=>false;public void Record(uint id,ulong target,long time){} }
 internal class Gate { public void Submitted(uint a,uint b) {} }
 internal unsafe class RouteHarness
 {
@@ -31,7 +52,13 @@ internal unsafe class RouteHarness
     public NativeManager native=new(){Stage=2272,Status=1};
     public Dictionary<string,uint> rows=new(){{"Ninjutsu",2260},{"Rabbit Medium",2272},{"Fuma Shuriken",2265},{"Raiton",2267}};
     public float distance=1;
-    public List<uint> Attempts=new();
+    public List<uint> Attempts=new(),NativeAttempts=new(),Accepted=new();
+    public List<ulong> NativeTargets=new();
+    public uint? StageAtGate,StatusAtGate,FinalStageOverride,FinalStatusOverride;
+    public bool RangeBlocked,TrainingBlocked,Speculative;
+    public string Status="";
+    public long nextAttempt;
+    private RejectGate rejectedActions=new();
     public Gate ninjaPhantomOpening=new();
     void BlockNinjaPosition(){}
     float Remaining(uint id)=>0;
@@ -39,9 +66,14 @@ internal unsafe class RouteHarness
     void RecoverNinjaMudra(string reason){mudra=XaiverMudraProgress.Inactive;mudraTarget=0;mudraPowered=false;}
     ActionChoice MudraInput(string name)=>new(2261,Self,name);
     internal readonly record struct ActionChoice(uint Id,ulong Target,string Name){public bool IsValid=>Id!=0;}
-    bool Submit(NativeManager* m,ActionChoice a,long delay){Attempts.Add(a.Id);return AllowSubmit;}
+    // EXACT_SUBMIT
+    public bool Direct(uint id,ulong target){
+        NativeManager.Host=this; FinalStageOverride=null;FinalStatusOverride=null;
+        var local=native;return Submit(&local,new(id,target,"direct"),90);
+    }
     public void Tick()
     {
+        NativeManager.Host=this; FinalStageOverride=null;FinalStatusOverride=null;
         var local=native;
         var m=&local;
         // EXACT_OWNED_MUDRA_BLOCK

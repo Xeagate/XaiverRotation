@@ -28,6 +28,11 @@ public static class XaiverNinjaBurstPolicy
         uint adjustedNinjutsu, long age) => progress != XaiverMudraProgress.Inactive && sameTarget &&
         adjustedNinjutsu == RabbitMediumAction && age is >= 0 and <= 4500;
 
+    // Only result rows actually admitted by the owned normal routes (including
+    // bounded Rabbit recovery); TCJ and unsupported manual Hyoton/Doton remain untouched.
+    public static bool IsOwnedNormalNinjutsuResult(uint row) =>
+        row is 2265 or 2266 or 2267 or 2269 or 2271 or 2272 or 16491 or 16492;
+
     public static bool HasNativeSequenceMorph(uint ninjutsu, uint ten, uint chi, uint jin) =>
         ninjutsu is 2265 or 2266 or 2267 or 2268 or 2269 or 2270 or 2271 or 2272 or 16491 or 16492 ||
         HasNativeTenChiJinMorph(ten, chi, jin);
