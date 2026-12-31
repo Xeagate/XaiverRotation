@@ -63,6 +63,7 @@ internal sealed class CasterAutoRotation : IRotation
     private readonly XaiverCasterMovement movement = new();
     private readonly XaiverBlackMagePolyglotGuard blackPolyglot = new();
     private readonly XaiverBlackMageLowAoeRecovery blackLowAoeRecovery = new();
+    private readonly XaiverBlackMageFirestarterPending blackFirestarter = new();
     private readonly XaiverActionRejectionBackoff redEngagementBackoff = new();
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
     private long nextMedicineAttempt;
@@ -78,7 +79,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Caster } rules) return false;
         redBlockedCombo = null;
         blackPolyglot.Reset();
-        blackLowAoeRecovery.Reset();
+        blackLowAoeRecovery.Reset(); blackFirestarter.Reset();
         redEngagementBackoff.Reset();
         rows.Clear();
         unlockLinks.Clear();
@@ -150,14 +151,14 @@ internal sealed class CasterAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); blackLowAoeRecovery.Reset(); redEngagementBackoff.Reset(); Status = reason; }
+    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); blackLowAoeRecovery.Reset(); blackFirestarter.Reset(); redEngagementBackoff.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         if(job==25&&!Plugin.Condition[ConditionFlag.InCombat])blackPolyglot.Reset();
-        if(job==25&&!Plugin.Condition[ConditionFlag.InCombat])blackLowAoeRecovery.Reset();
+        if(job==25&&!Plugin.Condition[ConditionFlag.InCombat]){blackLowAoeRecovery.Reset();blackFirestarter.Reset();}
         if(job==35&&!Plugin.Condition[ConditionFlag.InCombat])redEngagementBackoff.Reset();
         var position = actor.Position;
         var (stationary, movementAge) = movement.Observe(position, now);
@@ -301,6 +302,8 @@ internal sealed class CasterAutoRotation : IRotation
         bool lowBlackStarved=false, blackIdleRecovery=false;
         var blackAf1Instant=XaiverBlackMageAf1.Instant.None;
         uint blackAf1Replaced=0;
+        var firestarterScope=default(XaiverBlackMageFirestarterPending.Scope);
+        bool blackParadoxAwaitFirestarter=false;
         var blackRecoveryScope=default(XaiverBlackMageLowAoeRecovery.Scope);
         // Item dispatch is a separate opt-in and must fit a complete legal weave.
         // Never submit from teaching, downtime, a disabled burst, an unknown pull or an expired effect.
@@ -312,6 +315,20 @@ internal sealed class CasterAutoRotation : IRotation
         {
             case 25:
                 var black = Plugin.JobGauges.Get<BLMGauge>();
+                firestarterScope=new(actor.GameObjectId,actor.Address,target.GameObjectId,target.Address,
+                    Plugin.ClientState.TerritoryType,Plugin.DutyState.ContentFinderCondition.RowId,actor.Level);
+                var partialFireScope=!Plugin.IsTraining && !Plugin.IsTeachingProbe && !Plugin.TimelinePlayback.IsArmed &&
+                    !Plugin.TimelineExecutor.Active && !Plugin.ClientState.IsPvP && Plugin.ClientState.IsLoggedIn &&
+                    !Plugin.Transitioning && !Plugin.ViewingCutscene && !actor.IsDead && actor.CurrentHp>0 &&
+                    target.IsTargetable && target.CurrentHp>1 &&
+                    Plugin.ObjectTable.LocalPlayer is { } localActor && localActor.GameObjectId==actor.GameObjectId &&
+                    localActor.Address==actor.Address && localActor.Level==actor.Level && localActor.ClassJob.RowId==25 &&
+                    Plugin.TargetManager.Target is IBattleNpc selectedTarget && selectedTarget.GameObjectId==target.GameObjectId &&
+                    selectedTarget.Address==target.Address && XaiverPveTarget.CanDamage(target) &&
+                    actor.Level>=90 && black.IsEnochianActive && !black.InUmbralIce &&
+                    XaiverBlackMageAf1.HardcastScope(actor.Level,area,downtime,Plugin.Condition[ConditionFlag.InCombat],
+                        black.InAstralFire,black.AstralFireStacks);
+                var blackFirestarterPending=blackFirestarter.Observe(firestarterScope,now,partialFireScope,black.IsParadoxActive,Own(165));
                 var cap = actor.Level >= 98 ? 3 : actor.Level >= 80 ? 2 : 1;
                 var fireArea = actor.Level >= 82 ? "High Fire II" : "Fire II";
                 var iceArea = actor.Level >= 82 ? "High Blizzard II" : "Blizzard II";
@@ -382,7 +399,11 @@ internal sealed class CasterAutoRotation : IRotation
                         var paradox = !area && !Own(165) && XaiverCasterLivePolicy.CanSpendBlackFireParadox(
                             actor.Level, mp, black.UmbralHearts, black.AstralSoulStacks)
                             ? To("Fire","Paradox") : default;
-                        if (paradox.Name == "Paradox") choice = paradox;
+                        if (paradox.Name == "Paradox")
+                        {
+                            choice = paradox;
+                            blackParadoxAwaitFirestarter=partialFireScope && black.IsParadoxActive && !Own(165);
+                        }
                         bool af1Scope=!Plugin.IsTraining && !Plugin.IsTeachingProbe &&
                             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelineExecutor.Active &&
                             XaiverBlackMageAf1.Scope(actor.Level,area,downtime,Plugin.Condition[ConditionFlag.InCombat],black.InAstralFire,black.AstralFireStacks);
@@ -394,6 +415,7 @@ internal sealed class CasterAutoRotation : IRotation
                             blackAf1Instant=kind;blackAf1Replaced=replace;return fire;
                         }
                         if(!choice.Valid && af1Scope) choice=Af1FireIII(XaiverBlackMageAf1.Instant.Firestarter);
+                        if (!choice.Valid && blackFirestarterPending) return; // Await an accepted Paradox effect briefly; never synthesize Firestarter.
                         if (!choice.Valid && mp >= 800)
                             choice = area
                                 ? First(ReadyBlackFlare(), RankedEnemy(fireArea, "Fire II"),
@@ -406,6 +428,18 @@ internal sealed class CasterAutoRotation : IRotation
                         if(af1Scope && blackAf1Instant==XaiverBlackMageAf1.Instant.None && choice.Row is 141 or 3577 &&
                             Af1FireIII(XaiverBlackMageAf1.Instant.ReplaceExistingCast,choice.Row) is { Valid:true } instantFire)
                             choice=instantFire;
+                        if(blackAf1Instant==XaiverBlackMageAf1.Instant.None && choice.Row==3577 &&
+                            XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,
+                                XaiverBlackMageAf1.Instant.HardcastUpgrade,choice.Row,stationary))
+                        {
+                            var upgrade=To("Fire III");
+                            if(upgrade.Row==XaiverBlackMageAf1.FireIII && upgrade.Target==enemy)
+                            {
+                                blackAf1Instant=XaiverBlackMageAf1.Instant.HardcastUpgrade;
+                                blackAf1Replaced=choice.Row;
+                                choice=upgrade;
+                            }
+                        }
                         // Firestarter also makes Fire III instant while already in Astral Fire.
                         // Outside the scoped AF1 transition, keep the original movement fallback.
                         // Within AF1, it must pass the same expiry/native proof as the priority route.
@@ -470,6 +504,7 @@ internal sealed class CasterAutoRotation : IRotation
                 Spell BlackMovementInstant()
                 {
                     if (Own(BlackTriplecastStatus) || Own(167)) blackMovementInstantPendingUntil = 0;
+                    if (blackFirestarterPending) return default;
                     if (stationary || Own(BlackTriplecastStatus) || Own(167) || now < blackMovementInstantPendingUntil) return default;
                     var triple = actor.Level >= 66 ? Ready(m, Self, "Triplecast", stationary, [], charged: true) : default;
                     if (triple.Valid) return triple;
@@ -1087,7 +1122,7 @@ internal sealed class CasterAutoRotation : IRotation
         var lowBlackCastMs=lowBlackStarved && choice.Row is XaiverBlackMageLowAoeRecovery.Blizzard or XaiverBlackMageLowAoeRecovery.BlizzardII
             ? ActionManager.GetAdjustedCastTime(ActionType.Action,choice.Row,applyProcs:true) : 0;
         if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII && blackAf1Instant!=XaiverBlackMageAf1.Instant.None &&
-            !XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,blackAf1Instant,blackAf1Replaced))return;
+            !XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,blackAf1Instant,blackAf1Replaced,stationary))return;
         if (smnQuestRuinFallback && choice.Row == 172 &&
             (!gcd || downtime || choice.Target != enemy || !SummonerQuestFallback(m, actor.Level, enemy,
                 "Ruin III", 3579, 67638, "Ruin II", 172, 54) ||
@@ -1123,6 +1158,7 @@ internal sealed class CasterAutoRotation : IRotation
             return;
         }
         if(lowBlackStarved)blackLowAoeRecovery.Accepted(blackRecoveryScope,choice.Row,now,lowBlackCastMs);
+        if(job==25)blackFirestarter.Accepted(firestarterScope,now,choice.Row,blackParadoxAwaitFirestarter);
         var offGcd = weave || blackIdleRecovery || choice.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);
         if (job == 25 && choice.Name == "Manafont")

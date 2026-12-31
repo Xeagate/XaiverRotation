@@ -6,8 +6,15 @@ s=(root/'src/DalamudPlugin/PvE/CasterAutoRotation.cs').read_text()
 a=s.index('var paradox = !area && !Own(165)');b=s.index('                    }\n                    else if (black.InUmbralIce)',a)
 c=s.index('        if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII');d=s.index('        if (smnQuestRuinFallback && choice.Row == 172 &&',c)
 own=s[s.index('        float OwnTime(uint status)'):s.index('        bool IsAdjusted(string root')];
-h=(Path(__file__).parent/'RouteHarness.cs.template').read_text().replace('/*ACTUAL_OWN_STATUS*/',own).replace('/*ACTUAL_AF1_BRANCH*/',s[a:b]).replace('/*ACTUAL_FINAL_GATE*/',s[c:d].replace('))return;', '))return (choice.Row,false);'))
+h=(Path(__file__).parent/'RouteHarness.cs.template').read_text().replace('/*ACTUAL_OWN_STATUS*/',own).replace('/*ACTUAL_AF1_BRANCH*/',s[a:b].replace("return; // Await an accepted Paradox", "return (0,false); // Await an accepted Paradox")).replace('/*ACTUAL_FINAL_GATE*/',s[c:d].replace('))return;', '))return (choice.Row,false);'))
+observe=next(x for x in s.splitlines() if "var blackFirestarterPending=blackFirestarter.Observe(" in x)
+accepted=next(x for x in s.splitlines() if "blackFirestarter.Accepted(firestarterScope" in x)
+partial=s[s.index("                var partialFireScope="):s.index("                var blackFirestarterPending=")]
+# Mock plugin state exposes exactly the inputs read by the real partial-fire gate.
+h=h.replace("/*ACTUAL_PARTIAL_SCOPE*/",partial).replace("/*ACTUAL_PENDING_OBSERVE*/",observe).replace("/*ACTUAL_PENDING_ACCEPTED*/",accepted)
 assert 'return (choice.Row,false);' in h
+assert s.index("blackFirestarter.Accepted(firestarterScope") > s.index("else if (!XaiverLiveDiagnostics.SubmissionResult(m->UseAction")
+
 paths=[root/'src/DalamudPlugin/PvE/XaiverBlackMageAf1.cs',root/'src/DalamudPlugin/XaiverLocalActionRows.cs',Path(__file__).parent/'Stubs.cs']
 with tempfile.TemporaryDirectory(prefix='blm-af1-route-') as d:
  p=Path(d);p.joinpath('Program.cs').write_text(h);files=''.join(f'<Compile Include="{x}"/>' for x in paths)

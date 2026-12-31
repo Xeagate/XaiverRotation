@@ -11,22 +11,31 @@ using GameAction = Lumina.Excel.Sheets.Action;
 
 namespace Xaiver.Dalamud;
 
-// AF1-only transition proof. Does not authorize a cast, modify the common queue,
+// Partial-fire transition proof. Does not authorize a cast, modify the common queue,
 // borrow a protected instant charge, or change the existing Paradox MP policy.
 internal static class XaiverBlackMageAf1
 {
     internal const uint FireIII=152;
-    internal enum Instant { None, Firestarter, ReplaceExistingCast }
+    internal enum Instant { None, Firestarter, ReplaceExistingCast, HardcastUpgrade }
     internal static bool Scope(uint level,bool area,bool downtime,bool inCombat,bool astral,int stacks) =>
         level>=90 && !area && !downtime && inCombat && astral && stacks==1;
+
+    // Official PvE guide: Fire III grants full AF, costs 2000 base MP; Fire IV
+    // costs 800 base MP. AF doubles Fire costs unless a Heart is consumed.
+    // Leave enough for the next Fire IV and 800 more, including below Despair unlock.
+    internal static bool HardcastScope(uint level,bool area,bool downtime,bool inCombat,bool astral,int stacks) =>
+        level is >=60 and <=100 && !area && !downtime && inCombat && astral && stacks is 1 or 2;
+    internal static bool HardcastReserve(int mp,int hearts) =>
+        hearts is >=0 and <=3 && mp is >=0 and <=10000 &&
+        mp >= (hearts>0?2000:4000) + (hearts>1?800:1600) + 800;
 
     internal static bool Survives(float seconds,float beforeGcd) => float.IsFinite(seconds) && float.IsFinite(beforeGcd) &&
         beforeGcd>=0 && seconds>beforeGcd+.15f;
 
     internal static unsafe bool Eligible(ActionManager* m,IPlayerCharacter actor,IBattleNpc target,uint reference,
-        bool area,bool downtime,Instant kind,uint replace=0)
+        bool area,bool downtime,Instant kind,uint replace=0,bool stationary=false)
     {
-        if(m==null || kind is not (Instant.Firestarter or Instant.ReplaceExistingCast) || reference!=141 ||
+        if(m==null || kind is not (Instant.Firestarter or Instant.ReplaceExistingCast or Instant.HardcastUpgrade) || reference!=141 ||
             Plugin.IsTraining || Plugin.IsTeachingProbe || !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP ||
             Plugin.Transitioning || Plugin.ViewingCutscene || Plugin.TimelinePlayback.IsArmed || Plugin.TimelineExecutor.Active ||
             !Plugin.Condition[ConditionFlag.InCombat] || m->ActionQueued || !float.IsFinite(m->AnimationLock) || m->AnimationLock!=0 ||
@@ -38,8 +47,13 @@ internal static class XaiverBlackMageAf1
             Plugin.ObjectTable.SearchById(target.GameObjectId) is not IBattleNpc observed || observed.Address!=target.Address ||
             !XaiverPveTarget.CanDamage(observed)) return false;
         var gauge=Plugin.JobGauges.Get<BLMGauge>();
-        if(!Scope(local.Level,area,downtime,true,gauge.InAstralFire,gauge.AstralFireStacks)||gauge.InUmbralIce || !gauge.IsEnochianActive)
-            return false;
+        var hardcast=kind==Instant.HardcastUpgrade;
+        if(!(hardcast?HardcastScope(local.Level,area,downtime,true,gauge.InAstralFire,gauge.AstralFireStacks):
+            Scope(local.Level,area,downtime,true,gauge.InAstralFire,gauge.AstralFireStacks))||
+            gauge.InUmbralIce || !gauge.IsEnochianActive) return false;
+        if(hardcast && (!stationary || replace!=3577 || !HardcastReserve((int)local.CurrentMp,gauge.UmbralHearts) ||
+            gauge.AstralSoulStacks!=0 || gauge.IsParadoxActive || m->GetAdjustedActionId(reference)!=reference ||
+            local.StatusList.Any(s=>s.StatusId is 165 or 167 or 1211)))return false;
         var queued=XaiverOrdinaryGcdQueue.Active;
         var active=m->IsRecastTimerActive(ActionType.Action,reference);
         if(queued!=active) return false;
@@ -63,6 +77,10 @@ internal static class XaiverBlackMageAf1
         {
             if(replace!=0 || !Durable(165))return false;
         }
+        else if(hardcast)
+        {
+            if(!ExactReady(3577,"Fire IV",true))return false;
+        }
         else
         {
             // Only replace the already-selected, normally hardcast Fire/Fire IV
@@ -73,9 +91,9 @@ internal static class XaiverBlackMageAf1
                 !ExactReady(replace,replace==141?"Fire":"Fire IV") ||
                 ActionManager.GetAdjustedCastTime(ActionType.Action,replace,applyProcs:false)<=0) return false;
         }
-        return ExactReady(FireIII,"Fire III");
+        return ExactReady(FireIII,"Fire III",hardcast);
 
-        bool ExactReady(uint row,string name)
+        bool ExactReady(uint row,string name,bool mustHardcast=false)
         {
             var sheet=Plugin.DataManager.GetExcelSheet<GameAction>();
             if(!sheet.TryGetRow(row,out var data)||XaiverLocalActionRows.Key(data)!=name||data.ClassJobLevel>local.Level||
@@ -85,9 +103,41 @@ internal static class XaiverBlackMageAf1
                     true,m->GetAdjustedActionId(row)==row,true)||!Plugin.AllowsSkill(row))return false;
             var unlock=data.UnlockLink.RowId;
             if(unlock!=0&&(UIState.Instance()==null||!UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(unlock)))return false;
+            var cast=ActionManager.GetAdjustedCastTime(ActionType.Action,row,applyProcs:true);
             return XaiverNativeHostileRange.Allows(row,target.GameObjectId) && XaiverOffensiveAoeGuard.SubmissionAllowed(row,target.GameObjectId) &&
-                ActionManager.GetAdjustedCastTime(ActionType.Action,row,applyProcs:true)==0 &&
+                (mustHardcast?cast>0 && cast==ActionManager.GetAdjustedCastTime(ActionType.Action,row,applyProcs:false):cast==0) &&
                 (queued?XaiverOrdinaryGcdQueue.Ready(m,row,target.GameObjectId):m->GetActionStatus(ActionType.Action,row,target.GameObjectId)==0);
         }
+    }
+}
+
+// Bounded reconciliation only after a real, accepted AF1/AF2 Paradox.
+// It never fabricates a proc, a future spell, or an accepted cast.
+internal sealed class XaiverBlackMageFirestarterPending
+{
+    internal const uint Paradox=25797;
+    internal const long GraceMs=1200;
+    internal readonly record struct Scope(ulong Actor,nint ActorAddress,ulong Target,nint TargetAddress,uint Territory,uint Duty,uint Level)
+    {
+        internal bool Valid => Actor is not (0 or 0xE0000000) && ActorAddress!=0 &&
+            Target is not (0 or 0xE0000000) && TargetAddress!=0 && Territory!=0 && Level is >=90 and <=100;
+    }
+    private Scope scope;
+    private long submittedAt=-1;
+    internal void Reset(){scope=default;submittedAt=-1;}
+    internal void Accepted(Scope context,long now,uint row,bool partialFireWithoutProc)
+    {
+        if(!partialFireWithoutProc || row!=Paradox || !context.Valid || now<0)return;
+        // A stale or duplicated acceptance cannot extend this bounded window.
+        if(context==scope && submittedAt>=0 && (now<submittedAt || now-submittedAt<GraceMs))return;
+        scope=context;submittedAt=now;
+    }
+    internal bool Observe(Scope context,long now,bool scopedPartialFire,bool paradoxActive,bool observedFirestarter)
+    {
+        if(submittedAt<0)return false;
+        if(!context.Valid || context!=scope || now<submittedAt || now-submittedAt>=GraceMs ||
+            !scopedPartialFire || observedFirestarter)
+        {Reset();return false;}
+        return !paradoxActive;
     }
 }

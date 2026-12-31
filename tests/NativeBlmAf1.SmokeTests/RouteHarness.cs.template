@@ -2,17 +2,23 @@ using XaiverRotation.Engine;
 using Xaiver.Dalamud;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Types;
 using NativeAction=Lumina.Excel.Sheets.Action;
 unsafe class Program
 {
  record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
  static bool rejectPrior;
- static (uint Row,bool Submitted) SelectAndSend(Actor actor,Enemy target,ActionManager* m,bool area=false,bool downtime=false,bool stationary=true,Action? beforeSend=null)
+ static (uint Row,bool Submitted) SelectAndSend(Actor actor,Enemy target,ActionManager* m,bool area=false,bool downtime=false,bool stationary=true,Action? beforeSend=null,XaiverBlackMageFirestarterPending? pendingTracker=null,long now=1000,bool nativeAccept=true)
  {
   var black=Plugin.JobGauges.Gauge;var mp=(int)actor.CurrentMp;var enemy=target.GameObjectId;uint gcdReference=141,job=25;
   var choice=default(Spell);var polyglot=default(Spell);var fireArea="Fire II";var iceArea="Blizzard II";
   var blackAf1Instant=XaiverBlackMageAf1.Instant.None;uint blackAf1Replaced=0;
   /*ACTUAL_OWN_STATUS*/
+  var blackFirestarter=pendingTracker??new XaiverBlackMageFirestarterPending();
+  var firestarterScope=new XaiverBlackMageFirestarterPending.Scope(actor.GameObjectId,actor.Address,target.GameObjectId,target.Address,1,1,actor.Level);
+  bool blackParadoxAwaitFirestarter=false;
+  /*ACTUAL_PARTIAL_SCOPE*/
+  /*ACTUAL_PENDING_OBSERVE*/
   Spell To(string a,params string[] f)=>a switch {
    "Fire" when f.Contains("Paradox")&&black.IsParadoxActive=>new(25797,enemy,"Paradox"),
    "Fire IV" when !rejectPrior=>new(3577,enemy,a),"Fire" when f.Length==0&&!rejectPrior=>new(141,enemy,a),
@@ -22,6 +28,8 @@ unsafe class Program
   /*ACTUAL_AF1_BRANCH*/
   beforeSend?.Invoke();
   /*ACTUAL_FINAL_GATE*/
+  if(!choice.Valid || !nativeAccept)return (choice.Row,false);
+  /*ACTUAL_PENDING_ACCEPTED*/
   return (choice.Row,choice.Valid);
  }
  static bool ObservedOwn(Actor actor,uint job,uint id)
@@ -73,6 +81,46 @@ unsafe class Program
   Check("target changes before send",(152,false),()=>Proc(165),before:()=>Plugin.TargetManager.Target=new Enemy{GameObjectId=9});
   Check("AF1 gauge changes before send",(152,false),()=>Proc(165),before:()=>Plugin.JobGauges.Gauge.AstralFireStacks=3);
   Check("original timeline path untouched",(3577,true),()=>{Proc(165);Plugin.TimelinePlayback.IsArmed=true;});
+  void Hardcast(){ActionManager.Cast[152]=ActionManager.Hard[152]=3500;ActionManager.Cast[3577]=ActionManager.Hard[3577]=2000;}
+  foreach(byte level in new byte[]{60,70,90,100})
+  foreach(byte stack in new byte[]{1,2})
+   Check($"AE #402 AF{stack} Lv{level} high MP",(152,true),()=>{a.Level=level;Hardcast();Plugin.JobGauges.Gauge.AstralFireStacks=stack;});
+  Check("low MP unchanged",(3577,true),()=>{Hardcast();a.CurrentMp=2400;Plugin.JobGauges.Gauge.UmbralHearts=0;});
+  Check("MP reserve equality hearts zero",(152,true),()=>{Hardcast();a.CurrentMp=6400;Plugin.JobGauges.Gauge.UmbralHearts=0;});
+  Check("MP reserve shortage hearts zero",(3577,true),()=>{Hardcast();a.CurrentMp=6399;Plugin.JobGauges.Gauge.UmbralHearts=0;});
+  Check("AF3 unchanged",(3577,true),()=>{Hardcast();Plugin.JobGauges.Gauge.AstralFireStacks=3;});
+  Check("below Fire IV unlock unchanged",(3577,true),()=>{Hardcast();a.Level=59;});
+  Check("soul progress unchanged",(3577,true),()=>{Hardcast();Plugin.JobGauges.Gauge.AstralSoulStacks=1;});
+  Check("moving unchanged",(3577,true),()=>Hardcast(),stationary:false);
+  Check("own instant ambiguity unchanged",(3577,true),()=>{Hardcast();Proc(167,.01f);});
+  Check("foreign status ambiguity unchanged",(3577,true),()=>{Hardcast();a.StatusList.Add(new(165,9,0));});
+  Check("no native Fire III target readiness",(3577,true),()=>{Hardcast();ActionManager.BadRow=152;});
+  Check("native Fire IV quest unavailable unchanged",(3577,true),()=>{Hardcast();Plugin.DataManager.Sheet.Rows.Remove(3577);});
+  Check("queue hardcast allowed",(152,true),()=>{Hardcast();Queue();});
+  Check("queue outside window preserved",(3577,true),()=>{Hardcast();Queue();m.Elapsed=1;});
+  Check("MP race no send",(152,false),()=>Hardcast(),before:()=>a.CurrentMp=1000);
+  Check("native proc race no send",(152,false),()=>Hardcast(),before:()=>Proc(165,0));
+  Check("new native cast-time race no send",(152,false),()=>Hardcast(),before:()=>ActionManager.Cast[152]=0);
+  Check("target race no send",(152,false),()=>Hardcast(),before:()=>Plugin.TargetManager.Target=new Enemy{GameObjectId=9});
+  Check("gauge race no send",(152,false),()=>Hardcast(),before:()=>Plugin.JobGauges.Gauge.AstralFireStacks=3);
+  (uint,bool) PendingRoute(XaiverBlackMageFirestarterPending tracker,long at,bool accept=true)
+  {
+   var snap=m;return SelectAndSend(a,t,&snap,pendingTracker:tracker,now:at,nativeAccept:accept);
+  }
+  // Actual route and acceptance statement, using one tracker across observations.
+  Reset();Hardcast();var p=new XaiverBlackMageFirestarterPending();Plugin.JobGauges.Gauge.IsParadoxActive=true;
+  var r=PendingRoute(p,1000);if(r!=(25797,true))throw new Exception("Paradox not accepted");cases++;
+  Plugin.JobGauges.Gauge.IsParadoxActive=false;
+  r=PendingRoute(p,1300);if(r!=(0,false))throw new Exception("in-flight guard absent");cases++;
+  r=PendingRoute(p,2200);if(r!=(152,true))throw new Exception("guard exceeded bound");cases++;
+  Reset();Hardcast();p=new();Plugin.JobGauges.Gauge.IsParadoxActive=true;
+  r=PendingRoute(p,1000,false);if(r!=(25797,false))throw new Exception("native rejection fixture");cases++;
+  Plugin.JobGauges.Gauge.IsParadoxActive=false;
+  r=PendingRoute(p,1300);if(r!=(152,true))throw new Exception("rejected Paradox created false pending");cases++;
+  Reset();Hardcast();p=new();Plugin.JobGauges.Gauge.IsParadoxActive=true;
+  r=PendingRoute(p,1000);if(r!=(25797,true))throw new Exception("Paradox no acceptance");cases++;
+  Plugin.JobGauges.Gauge.IsParadoxActive=false;Proc(165,0);ActionManager.Cast[152]=0;
+  r=PendingRoute(p,1300);if(r!=(152,true))throw new Exception("actual Firestarter not honored");cases++;
   Console.WriteLine($"PASS {cases} actual AF1 selection/final pre-send routes with source-linked native helper");
  }
 }

@@ -69,5 +69,39 @@ unsafe
  Check("exact deadline rejects equality",false,()=>{Queue();Triple((m.Cycle-m.Elapsed)+.15f);},I.ReplaceExistingCast,3577);
  Reset();Queue();Triple(2);if(!Gate(I.ReplaceExistingCast,3577))throw new Exception("initial race setup");ActionManager.Cast[152]=3000;if(Gate(I.ReplaceExistingCast,3577))throw new Exception("final recheck native cast changed");cases++;
  Reset();Queue();if(!Gate())throw new Exception("initial Firestarter race");a.StatusList[0]=new(165,4,.1f);if(Gate())throw new Exception("final recheck expiry");cases++;
+ // Native hardcast must not bypass a single source/range/quest/queue/MP gate.
+ bool HardGate(bool stationary=true){var snap=m;return XaiverBlackMageAf1.Eligible(&snap,a,t,141,false,false,I.HardcastUpgrade,3577,stationary);}
+ void HardReady(){Reset();a.StatusList.Clear();ActionManager.Cast[152]=ActionManager.Hard[152]=3500;ActionManager.Cast[3577]=ActionManager.Hard[3577]=2000;}
+ foreach(var (label,edit) in new (string,Action)[]{
+  ("disabled Fire III",()=>Plugin.Disabled.Add(152)),("disabled Fire IV",()=>Plugin.Disabled.Add(3577)),
+  ("native target range",()=>XaiverNativeHostileRange.Allow=false),("native target changed",()=>Plugin.TargetManager.Target=new Enemy{GameObjectId=99}),
+  ("native morph changed",()=>ActionManager.BadMorph=152),("Fire reference morph changed",()=>ActionManager.BadMorph=141),
+  ("prior native readiness rejected",()=>ActionManager.BadRow=3577),("new native proc cast",()=>ActionManager.Cast[152]=0),
+  ("native casting in progress",()=>a.IsCasting=true),("animation lock",()=>m.AnimationLock=.1f),
+  ("server confirmation pending",()=>Plugin.Waiting=true),("timeline armed",()=>Plugin.TimelinePlayback.IsArmed=true),
+  ("MP insufficient",()=>a.CurrentMp=1000),("unknown status source",()=>a.StatusList.Add(new(165,9,0))),
+  ("own Swiftcast",()=>a.StatusList.Add(new(167,4,15))),("native Enochian absent",()=>Plugin.JobGauges.Gauge.IsEnochianActive=false),
+  ("queue deadline not in window",()=>{Queue();m.Elapsed=1;})
+ }){
+  HardReady();if(!HardGate())throw new Exception("hardcast positive setup");edit();
+  if(HardGate())throw new Exception(label);cases++;
+ }
+ HardReady();if(HardGate(stationary:false))throw new Exception("moving hardcast");cases++;
+ // Direct source-linked lifetime and identity checks.
+ var tracker=new XaiverBlackMageFirestarterPending();var scope=new XaiverBlackMageFirestarterPending.Scope(1,1,2,2,1,1,90);
+ foreach(var altered in new[]{scope with{Actor=9},scope with{ActorAddress=9},scope with{Target=9},scope with{TargetAddress=9},scope with{Territory=9},scope with{Duty=9},scope with{Level=89}}){
+  tracker.Reset();tracker.Accepted(scope,1000,25797,true);
+  if(tracker.Observe(altered,1100,true,false,false))throw new Exception("cross-scope pending");cases++;
+ }
+ tracker.Reset();tracker.Accepted(scope,1000,25797,true);
+ if(tracker.Observe(scope,1100,true,true,false)||!tracker.Observe(scope,1200,true,false,false)||tracker.Observe(scope,1300,true,false,true)||tracker.Observe(scope,1400,true,false,false))throw new Exception("pending consume/landing");cases++;
+ tracker.Reset();tracker.Accepted(scope,1000,25797,true);
+ if(tracker.Observe(scope,999,true,false,false)||tracker.Observe(scope,1100,true,false,false))throw new Exception("clock reversal");cases++;
+ tracker.Reset();tracker.Accepted(scope,1000,25797,true);
+ if(tracker.Observe(scope,1100,false,false,false)||tracker.Observe(scope,1200,true,false,false))throw new Exception("AF scope invalidation");cases++;
+ tracker.Reset();tracker.Accepted(scope,1000,25797,true);tracker.Accepted(scope,2050,25797,true);
+ if(tracker.Observe(scope,2200,true,false,false))throw new Exception("duplicate acceptance extended deadline");cases++;
+ tracker.Reset();tracker.Accepted(scope,1000,141,true);
+ if(tracker.Observe(scope,1100,true,false,false))throw new Exception("non-Paradox latch");cases++;
  Console.WriteLine($"PASS {cases} native AF1 proc/expiry/queue/source cases, no task sender");
 }
