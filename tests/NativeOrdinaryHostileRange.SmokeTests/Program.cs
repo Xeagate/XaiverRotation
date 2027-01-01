@@ -213,6 +213,46 @@ foreach(var pin in screenshotRows)
     Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"unverified adjusted row denied");
     ActionManager.Adjusted=null;
 }
+// Explicit selected opener is precombat, whereas ordinary CanDamage is false.
+Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]=false;
+Plugin.TargetManager.Target=enemy;
+foreach(var (starter, ranged, job, category) in new (uint,uint,uint,uint)[]{
+    (9,24,19,3),(31,46,21,3),(3617,3624,32,2),(16137,16143,37,3)})
+{
+    actor.ClassJob=new(job); actor.Level=70;
+    Plugin.Rows[starter]=Metadata(starter,1,3);
+    Plugin.Rows[ranged]=Metadata(ranged,15,category);
+    ActionManager.Result=(_,_)=>565;
+    enemy.Position=new(3.2f,0,0); ActionManager.Range=3;
+    Check(!XaiverNativeHostileRange.Allows(starter,enemy.GameObjectId),"ordinary combat authority cannot be borrowed before combat");
+    Check(XaiverNativeHostileRange.SelectedPullAllows(starter,actor,enemy,565),"exact selected melee opener reconciles 565");
+    enemy.Position=new(11,0,0);
+    Check(!XaiverNativeHostileRange.SelectedPullAllows(starter,actor,enemy,565),"genuine melee range loss remains denied");
+    ActionManager.Range=20;
+    Check(XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,565),"exact selected ranged opener reconciles 565");
+    foreach(var code in new uint[]{562,566,563,999})
+        Check(!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,code),"other native denials conserved");
+    ActionManager.TargetLegal=false;
+    Check(!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,565),"native target legality");
+    ActionManager.TargetLegal=true;
+    ActionManager.ReadyResult=(_,_)=>572;
+    Check(!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,565),"native status denied");
+    ActionManager.ReadyResult=(_,_)=>0;
+    Plugin.TargetManager.Target=other;
+    Check(!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,565),"changed visible target denied");
+    Plugin.TargetManager.Target=enemy;
+    enemy.Immune=true;
+    Check(!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,565)&&!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,0),"immune precombat enemy denied");
+    enemy.Immune=false;
+    Plugin.IsTraining=true;Check(!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,565),"training denied");Plugin.IsTraining=false;
+    Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]=true;
+    Check(!XaiverNativeHostileRange.SelectedPullAllows(ranged,actor,enemy,565),"no additional in-combat pull permission");
+    Check(XaiverNativeHostileRange.Allows(ranged,enemy.GameObjectId),"ordinary route retains legal ranged check after combat");
+    Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]=false;
+}
+Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]=true;
+Plugin.TargetManager.Target=null;
 ActionManager.Range=0;
+Console.WriteLine("PASS: explicit precombat selected pull shared 565 proof for four tank melee/ranged starter pairs; target/liveness/native denial and combat boundary.");
 Console.WriteLine("PASS: live 565 source-linked formerly blocked NIN/RPR/DRG ten exact rows; 1.7/2.63 reach, native target/status/metadata, vertical and all other codes preserved.");
 unsafe { OptionalGcdRetry.Run(actor,enemy,other); }

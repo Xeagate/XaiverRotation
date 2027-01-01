@@ -41,7 +41,7 @@ internal sealed class TankAutoRotation : IRotation
     void IRotation.Update(IPlayerCharacter player, IBattleNpc? enemy)
     {
         if (enemy is not null) Update(player, enemy);
-        else { saltStability.Reset(); saltTarget = null; }
+        else { saltStability.Reset(); saltTarget = null; pullShieldRecovery.Reset(); }
     }
 
     private const ulong Self = 0xE000_0000;
@@ -83,6 +83,7 @@ internal sealed class TankAutoRotation : IRotation
     private long nextDefenseAttempt;
     private readonly XaiverTankDefenseReceipt defenseReceipt = new();
     private readonly XaiverTankPullDefenseNative pullDefense = new();
+    private readonly XaiverTankPullShieldRecovery pullShieldRecovery = new();
     // Deliberately not reset by Start/Stop: pending activation must survive same-actor reentry.
     private readonly XaiverTankStanceReceipt stanceReceipt = new();
     private long nextStancePoll;
@@ -132,7 +133,7 @@ internal sealed class TankAutoRotation : IRotation
         nextMedicineAttempt = 0;
         nextDefenseAttempt = 0;
         defenseReceipt.Reset();
-        pullDefense.Reset();
+        pullDefense.Reset();pullShieldRecovery.Reset();
         weavesUsed = 0;
         lastGcdElapsed = 0;
         earlyDrkGcd.Reset();
@@ -142,7 +143,7 @@ internal sealed class TankAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { saltStability.Reset(); saltTarget = null; defenseReceipt.Reset(); pullDefense.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
+    public void Stop(string reason) { saltStability.Reset(); saltTarget = null; defenseReceipt.Reset(); pullDefense.Reset(); pullShieldRecovery.Reset(); medicineWindow.Reset(false); rejectedActions.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc? target, bool mitigationOnly = false)
     {
@@ -167,6 +168,13 @@ internal sealed class TankAutoRotation : IRotation
         var rangedTargetlessDefense = XaiverVisibleRangedEngagement.TargetlessDefense;
         if(mitigationOnly||rangedTargetlessDefense)pullDefense.Reset();
         var pullProof=mitigationOnly||rangedTargetlessDefense?null:pullDefense.Read(actor,target,now);
+        // Observe the exact granted pull evidence and own native shield before
+        // cadence, animation lock or GCD gates. Do not infer a shield from UseAction.
+        var confirmedPullProof=pullProof is {} sample && sample.Fresh(sample.Scope,sample.Options,now,actor.CurrentHp,actor.MaxHp)
+            ? pullProof : null;
+        var ownTbn=jobRow==32?OwnTbnRemaining(actor):null;
+        var earlyBrokenTbn=pullShieldRecovery.Active && pullShieldRecovery.Observe(confirmedPullProof,now,ownTbn);
+
         var medicineEffect = XaiverMedicineEffects.For(jobRow);
         var medicineSeconds = 0f;
         if (medicineEffect is { } effect)
@@ -288,7 +296,7 @@ internal sealed class TankAutoRotation : IRotation
             ? Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,jobRow,now) : null;
         if(timelineOwnsDefense && gigaflare is null)
             XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.Timeline,tank:true);
-        if (now >= nextDefenseAttempt && XaiverTankDefensePolicy.Legal(
+        if ((now >= nextDefenseAttempt || earlyBrokenTbn) && XaiverTankDefensePolicy.Legal(
                 (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true ||
                  Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(jobRow) == true ||
                  Plugin.SavedJobOptionConfiguration?.AutoReprisalFor(jobRow) == true),
@@ -297,7 +305,8 @@ internal sealed class TankAutoRotation : IRotation
                 XaiverTankDefensePolicy.DefenseWindow(weave, gcd, mitigationOnly || rangedTargetlessDefense, target is not null && !rangedTargetlessDefense,
                     mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)), false) &&
             XaiverTankDefenseWeave.Find(m, actor, now, defenseReceipt, targetless: target is null || rangedTargetlessDefense, continuationPending: continuationPending, gigaflare: gigaflare,
-                pullProof:pullProof,pullSelected:rangedTargetlessDefense?0:target?.GameObjectId??0) is { } defense)
+                pullProof:pullProof,pullSelected:rangedTargetlessDefense?0:target?.GameObjectId??0) is { } defense &&
+            (now >= nextDefenseAttempt || defense.Event is null && earlyBrokenTbn))
         {
             // Complete the lease immediately when native submission succeeds.
             // Do not mark a failed send, and never hand ownership to BMR.
@@ -326,6 +335,9 @@ internal sealed class TankAutoRotation : IRotation
                 // only latches an overlapping impact, not any unrelated hint.
             }
             nextDefenseAttempt = now + 5000;
+            pullShieldRecovery.Reset();
+            if(defense.Event is null && defense.Move.Row==TheBlackestNightAction)
+                pullShieldRecovery.Arm(confirmedPullProof,now,ownTbn);
             weavesUsed++;
             return;
             }
@@ -1286,6 +1298,21 @@ internal sealed class TankAutoRotation : IRotation
         Plugin.Trace.Accepted(action.Id, action.Name, Environment.TickCount64);
         Status = $"已送出：{UiZhTw.Label(action.Name)}";
         return true;
+    }
+
+    // A status with unknown source/duration is neither absence nor proof.
+    // An observed 1178 from another player cannot grant a local receipt exception.
+    private static float? OwnTbnRemaining(IPlayerCharacter actor)
+    {
+        var found=false;float value=0;
+        foreach(var status in actor.StatusList)
+        {
+            if(status.StatusId!=1178) continue;
+            if(found || status.SourceId!=actor.EntityId || !float.IsFinite(status.RemainingTime) || status.RemainingTime<=0)
+                return null;
+            found=true;value=status.RemainingTime;
+        }
+        return value;
     }
 
     private readonly record struct ResolvedAction(uint Id, ulong Target, string Name)

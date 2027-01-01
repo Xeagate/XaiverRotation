@@ -54,7 +54,8 @@ internal static class XaiverSelectedPullRanged
         if(data.UnlockLink.RowId != 0 && (UIState.Instance()==null || !UIState.Instance()->IsUnlockLinkUnlockedOrQuestCompleted(data.UnlockLink.RowId))) return 0;
         return !manager->IsRecastTimerActive(ActionType.Action,rows.Row) &&
             manager->GetActionStatus(ActionType.Action,rows.Row,fresh.GameObjectId)==0 &&
-            ActionManager.GetActionInRangeOrLoS(rows.Row,(NativeGameObject*)local.Address,(NativeGameObject*)fresh.Address)==0
+            XaiverNativeHostileRange.SelectedPullAllows(rows.Row,local,fresh,
+                (uint)ActionManager.GetActionInRangeOrLoS(rows.Row,(NativeGameObject*)local.Address,(NativeGameObject*)fresh.Address))
             ? rows.Row : 0;
     }
 }

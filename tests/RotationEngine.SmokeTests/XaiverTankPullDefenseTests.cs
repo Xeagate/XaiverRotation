@@ -41,6 +41,40 @@ internal static class XaiverTankPullDefenseTests
         for(long tick=1200;tick<=9100;tick+=100)w.Observe(scope,opt,tick,1000,1000,pack);
         Check(w.Observe(scope,opt,9200,1000,1000,pack)==null,"HP proof expired");
         Check(!XaiverTankDefensePolicy.TrashPressure(2,1000,1000) && XaiverTankDefensePolicy.TrashPressure(3,700,1000) && !XaiverTankDefensePolicy.TrashPressure(3,701,1000),"old 3/70 exact");
+        // Exact proof plus own observed shield, then early disappearance.
+        var sg=scope with{Job=32}; w.Reset();w.Observe(sg,opt,10000,1000,1000,pack);
+        var initial=w.Observe(sg,opt,10100,900,1000,pack)!.Value;
+        var recovery=new XaiverTankPullShieldRecovery();
+        XaiverTankPullProof Proof(long at)=>initial with { SampledAt=at };
+        void Arm()=>recovery.Arm(initial,10100,0);
+        Arm();Check(!recovery.Observe(Proof(10200),10200,0),"native accepted no observed status");
+        Check(!recovery.Observe(Proof(10300),10300,6.8f),"active shield forbids new mitigation");
+        Check(!recovery.Observe(null,10350,0),"transient no proof never sends");
+        Check(recovery.Observe(Proof(10400),10400,0),"own shield disappeared before natural expiry");
+        Check(recovery.Observe(Proof(10500),10500,0),"remains same narrow receipt until next accept");
+        Check(!recovery.Observe(Proof(10600) with{PackEpoch=initial.PackEpoch+1},10600,0),"pack identity changed");
+        Arm();Check(!recovery.Observe(Proof(10200),10200,6),"initial active");
+        Check(!recovery.Observe(Proof(10300) with{Scope=sg with{Selected=11}},10300,0),"target changed");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10600),10600,0),"sample gap");
+        Arm();recovery.Observe(Proof(10200),10200,.5f);Check(!recovery.Observe(Proof(10300),10300,0),"near natural expiry");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300),10300,null),"foreign/unknown shield");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300) with{Scope=sg with{Actor=99}},10300,0),"actor changed");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300) with{Options=opt with{Enabled=false}},10300,0),"disabled");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300) with{MaxHp=2000},10300,0),"max hp changed");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300) with{Scope=sg with{Territory=733}},10300,0),"territory changed");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300) with{Scope=sg with{Duty=888}},10300,0),"duty changed");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300),10300,7),"reacquired shield");
+        recovery.Arm(initial,10100,4);Check(!recovery.Active,"preexisting shield cannot arm");
+        recovery.Arm(initial,10100,null);Check(!recovery.Active,"unknown pre-status cannot arm");
+        recovery.Arm(initial with{Scope=scope},10100,0);Check(!recovery.Active,"other tanks unaffected");
+        recovery.Arm(initial with{PackEpoch=0},10100,0);Check(!recovery.Active,"invalid pack proof");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300) with{SampledAt=10100},10300,0),"stale proof cannot authorize");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(Proof(10300) with{Hp=0},10300,0),"death cannot authorize");
+        Arm();recovery.Observe(Proof(10200),10200,6);recovery.Reset();Check(!recovery.Observe(Proof(10300),10300,0),"stop/wipe reset");
+        Arm();recovery.Observe(Proof(10200),10200,6);Check(!recovery.Observe(null,10300,0),"targetless/timeline gap never authorizes");recovery.Reset();
+        w.Reset();w.Observe(sg,opt,10200,1000,1000,pack);var sameAgain=w.Observe(sg,opt,10300,900,1000,pack)!.Value;
+        Check(sameAgain.PackEpoch!=initial.PackEpoch,"witness reset cannot reuse pack epoch");
+        Console.WriteLine("PASS DRK exact pull TBN observed shield early-break receipt, stale/foreign/expiry/actor/target/pack/duty negative tests.");
         Console.WriteLine("PASS four-tank preventive default with existing opt-in, observed HP loss, healed 100%, exact scope/pack/count/ratio/freshness and legacy 3/70.");
     }
 }

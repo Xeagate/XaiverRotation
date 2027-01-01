@@ -64,6 +64,41 @@ internal static class PullDefenseFixtures
             ActionManager.RowClocks[7531]=(90,float.NaN);
             Check(Select(good)?.Move.Row==major.Row,"unreadable cooldown preserves legitimate fallback");
             ActionManager.RowClocks.Clear();
+            if(job==32)
+            {
+                var tbn = XaiverTankDefensePolicy.Actions(job,level,XaiverTankDefenseKind.Trash).Single(x=>x.Row==7393);
+                Plugin.DataManager.Rows[7393]=new GameAction{RowId=7393,Name=tbn.Name,IsPlayerAction=true,CanTargetSelf=true,
+                    ClassJobLevel=70,ClassJobCategory=new(98),UnlockLink=new(1)};
+                p.CurrentMp=3000;Check(Select(good)?.Move.Row==7393,"legal TBN first, explicit local recipient");
+                Check(Select(good)?.Move.Target==p.GameObjectId,"TBN targets self");
+                p.CurrentMp=2999;Check(Select(good)?.Move.Row==major.Row,"MP insufficient does not hide other mitigation");
+                p.CurrentMp=3000;p.Level=69;Check(Select(good)?.Move.Row==(level==70?major.Row:7531u),"unlearned TBN no ordinary block");p.Level=level;
+                ActionManager.RowClocks[7393]=(15,1);Check(Select(good)?.Move.Row==major.Row,"TBN cooldown falls through to legal major");
+                ActionManager.RowClocks.Clear();
+                var recovery=new XaiverTankPullShieldRecovery();
+                recovery.Arm(good,1200,0);
+                Check(recovery.Active,"accepted TBN ordinary receipt requires observed status");
+                var shieldProof=sampler.Read(p,a,1300);
+                p.StatusList.Add(new(1178,6.5f));
+                Check(Select(shieldProof,1300)==null&&!recovery.Observe(shieldProof,1300,6.5f),"real shield stays protected");
+                p.StatusList.Clear();
+                ActionManager.RowClocks[7393]=(15,1);
+                var breakProof=sampler.Read(p,a,1400);
+                Check(1400<1200+5000 && Select(breakProof,1400)?.Move.Row==major.Row,
+                    "baseline fixed 5s gate would block the actual eligible ordinary selector after TBN vanished");
+                Check(recovery.Observe(breakProof,1400,0),"observed shield early loss releases only ordinary receipt");
+                // Integrated candidate regression: the released cadence never overrides
+                // either exact Rampart status; a valid ordinary selector still owns mitigation.
+                p.StatusList.Add(new(1191,10));
+                Check(recovery.Observe(breakProof,1400,0)&&Select(breakProof,1400)==null,
+                    "TBN early-break receipt does not bypass simultaneously active enhanced Rampart");
+                p.StatusList.Clear();p.StatusList.Add(new(71,10));
+                Check(Select(breakProof,1400)==null,"TBN early-break receipt also preserves ordinary Rampart");
+                p.StatusList.Clear();
+                Check(Select(breakProof,1400)?.Move.Row==major.Row,"both shields gone: existing legal selector restores major mitigation");
+
+                ActionManager.RowClocks.Clear();Plugin.DataManager.Rows.Remove(7393);p.CurrentMp=10000;
+            }
             // The original legacy/fallback route and self-busters are deliberately
             // not held when no authoritative normal-pull proof exists.
             var c=new Enemy{GameObjectId=32,BaseId=103,IsCasting=false};
@@ -73,6 +108,8 @@ internal static class PullDefenseFixtures
             Plugin.DataManager.Rows.Remove(major.Row);ActionManager.RowMorphs.Clear();
             Check(Select(good,selected:31)==null&&Select(good,targetless:true)==null&&Select(good,tick:1351)==null,"scope targetless/stale reject");
             p.StatusList.Add(new(71,10));Check(Select(good)==null,"protected");p.StatusList.Clear();
+            p.StatusList.Add(new(1191,10));Check(Select(good)==null,"enhanced real Rampart 1191 protects ordinary pull");p.StatusList.Clear();
+            p.StatusList.Add(new(1191,0));Check(Select(good)?.Move.Row==7531,"expired Rampart does not delay protection");p.StatusList.Clear();
             ActionManager.Cooldown=true;Check(Select(good)==null,"native cooldown");ActionManager.Cooldown=false;
             Plugin.Allowed=false;Check(Select(good)==null,"skill permission");Plugin.Allowed=true;
             settings.AutoTankDefenseJobs.Clear();Check(Select(good)==null&&sampler.Read(p,a,1300)==null,"existing opt-in");settings.AutoTankDefenseJobs.Add(job);

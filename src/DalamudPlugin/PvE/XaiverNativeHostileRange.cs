@@ -50,17 +50,21 @@ internal static class XaiverNativeHostileRange
     // Reconcile only code 565 (range, NOT LoS) when those independent proofs
     // agree for an exact, pinned, non-movement hostile action. Final submission
     // and all existing queue, target, safety, AOE and native readiness gates remain.
-    private static unsafe bool IndependentlyLegal565(uint row, IPlayerCharacter actor, IBattleNpc enemy)
+    private static unsafe bool IndependentlyLegal565(uint row, IPlayerCharacter actor, IBattleNpc enemy,
+        bool selectedPull = false)
     {
+        bool Eligible(IBattleNpc npc) => selectedPull
+            ? XaiverPveTarget.IsTeachingTarget(npc) && !XaiverPveTarget.HasConfirmedInvulnerability(npc)
+            : XaiverPveTarget.CanDamage(npc);
         if (Plugin.IsTraining || Plugin.IsTeachingProbe || actor.Address == 0 || enemy.Address == 0 ||
             actor.CurrentHp == 0 || actor.GameObjectId == 0 || enemy.GameObjectId == 0 ||
-            actor.GameObjectId == enemy.GameObjectId || !XaiverPveTarget.CanDamage(enemy) ||
+            actor.GameObjectId == enemy.GameObjectId || !Eligible(enemy) ||
             Plugin.ObjectTable.LocalPlayer is not { } freshActor || freshActor.Address != actor.Address ||
             freshActor.GameObjectId != actor.GameObjectId || freshActor.ClassJob.RowId != actor.ClassJob.RowId ||
             freshActor.Level != actor.Level || freshActor.CurrentHp == 0 ||
             Plugin.ObjectTable.SearchById(enemy.GameObjectId) is not IBattleNpc freshEnemy ||
             freshEnemy.Address != enemy.Address || freshEnemy.GameObjectId != enemy.GameObjectId ||
-            !XaiverPveTarget.CanDamage(freshEnemy) ||
+            !Eligible(freshEnemy) ||
             !Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(row, out var action) ||
             action.RowId != row || action.ClassJobLevel > freshActor.Level ||
             action.ActionCategory.RowId is not (2 or 3 or 4) || !action.IsPlayerAction || action.IsPvP ||
@@ -85,6 +89,27 @@ internal static class XaiverNativeHostileRange
         return float.IsFinite(edge) && edge <= range &&
             ActionManager.CanUseActionOnTarget(row, (NativeGameObject*)freshEnemy.Address) &&
             manager->GetActionStatus(ActionType.Action, row, freshEnemy.GameObjectId, false) == 0;
+    }
+
+    // This read-only entry is confined to the explicitly selected opener. The caller
+    // already owns the per-job opt-in, duty, timeline and countdown gates. No scan,
+    // movement, retargeting or native sender is added. Combat-only CanDamage cannot
+    // establish a precombat range proof, so use the same positive hostile classifier
+    // and confirmed invulnerability guard as the explicit selected-pull path.
+    internal static unsafe bool SelectedPullAllows(uint row, IPlayerCharacter actor, IBattleNpc enemy, uint nativeCode)
+    {
+        if (row == 0 || Plugin.IsTraining || Plugin.IsTeachingProbe ||
+            Plugin.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] ||
+            actor.Address == 0 || enemy.Address == 0 || actor.CurrentHp == 0 ||
+            Plugin.ObjectTable.LocalPlayer is not { } local || local.Address != actor.Address ||
+            local.GameObjectId != actor.GameObjectId || local.ClassJob.RowId != actor.ClassJob.RowId ||
+            local.Level != actor.Level || local.CurrentHp == 0 ||
+            Plugin.TargetManager.Target is not IBattleNpc selected ||
+            selected.GameObjectId != enemy.GameObjectId || selected.Address != enemy.Address ||
+            Plugin.ObjectTable.SearchById(enemy.GameObjectId) is not IBattleNpc fresh ||
+            fresh.Address != enemy.Address || fresh.GameObjectId != enemy.GameObjectId ||
+            !XaiverPveTarget.IsTeachingTarget(fresh) || XaiverPveTarget.HasConfirmedInvulnerability(fresh)) return false;
+        return nativeCode == 0 || nativeCode == 565 && IndependentlyLegal565(row, actor, fresh, selectedPull:true);
     }
 
     internal static unsafe bool ConfirmedVeto(uint row, ulong target)

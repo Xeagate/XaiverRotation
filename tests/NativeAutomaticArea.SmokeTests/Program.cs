@@ -95,6 +95,8 @@ foreach (var (job, root) in jobs)
         Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route");
         Plugin.ObjectTable.Remove(c);
         Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final removed third target");
+        Plugin.ObjectTable.Add(c);
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} fresh 3-to-2-to-3 recovery: final removed third target");
     }
     Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
     using (XaiverOffensiveAoeGuard.Begin(actor,b))
@@ -102,6 +104,8 @@ foreach (var (job, root) in jobs)
         Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route before death");
         Plugin.ObjectTable[2]=c with{Health=0};
         Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final dead third target");
+        Plugin.ObjectTable[2]=c;
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} fresh 3-to-2-to-3 recovery: final dead third target");
     }
     Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
     using (XaiverOffensiveAoeGuard.Begin(actor,b))
@@ -109,6 +113,8 @@ foreach (var (job, root) in jobs)
         Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route before movement");
         Plugin.ObjectTable[2]=c with{Position=new(24,0,24)};
         Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final third target moved out of footprint");
+        Plugin.ObjectTable[2]=c;
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} fresh 3-to-2-to-3 recovery: final third target moved out of footprint");
     }
     Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange([a,b,c]);
     using (XaiverOffensiveAoeGuard.Begin(actor,b))
@@ -116,6 +122,8 @@ foreach (var (job, root) in jobs)
         Expect(XaiverOffensiveAoeGuard.AreaRoute(job,100),$"job {job} initial three-hit route before engagement loss");
         Plugin.ObjectTable[2]=c with{Engaged=false};
         Expect(!XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} final third target no longer eligible");
+        Plugin.ObjectTable[2]=c;
+        Expect(XaiverOffensiveAoeGuard.SubmissionAllowed(root,b.GameObjectId),$"job {job} fresh 3-to-2-to-3 recovery: final third target no longer eligible");
     }
 }
 actor.ClassJob = new(32);
@@ -372,7 +380,7 @@ using (XaiverVisibleRangedEngagement.Begin(actor,injured,true))
     }
 }
 Console.WriteLine("PASS: production Monk scoped guard/native row: Lv40/70/74/96/100, five/ten chakra, exact target/quest/morph/LoS, fresh collateral and release, no ordinary AoE exception leakage.");
-Console.WriteLine("PASS: 84 same-scope final-cohort losses across all 21 jobs (removed/dead/moved/unengaged), fresh smart/manual aim and no retarget.");
+Console.WriteLine("PASS: 84 same-scope final-cohort losses and 84 fresh 3-to-2-to-3 recoveries across all 21 jobs (removed/dead/moved/unengaged), fresh smart/manual aim and no retarget.");
 Console.WriteLine("PASS: actual native 21-job area entry route, 0/1/2/3/4/2 engaged enemies, learned/enabled/quest checks, local circles, exact geometry, smart per-row ID, manual/teaching/committed routes, native range and scope.");
 
 namespace Dalamud.Game.ClientState.Conditions

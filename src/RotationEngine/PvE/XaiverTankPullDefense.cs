@@ -13,7 +13,7 @@ public readonly record struct XaiverTankPullDefenseOptions(bool Enabled, int Min
 public readonly record struct XaiverTankPullScope(ulong Actor,uint Job,uint Territory,uint Duty,ulong Selected);
 public readonly record struct XaiverTankPullEnemy(ulong Id,uint BaseId,float Distance,bool TargetsSelf,bool Damaged);
 public readonly record struct XaiverTankPullProof(XaiverTankPullScope Scope,XaiverTankPullDefenseOptions Options,
-    long SampledAt,uint Hp,uint MaxHp)
+    long SampledAt,uint Hp,uint MaxHp,long PackEpoch=0)
 {
     public bool Fresh(XaiverTankPullScope scope,XaiverTankPullDefenseOptions options,long now,uint hp,uint maxHp) =>
         options.Enabled && options.Valid && Scope==scope && Options==options &&
@@ -30,8 +30,9 @@ public sealed class XaiverTankPullWitness
     private XaiverTankPullDefenseOptions options;
     private (ulong Id,uint BaseId)[] pack=[];
     private uint hp,maxHp;
-    private long sampled=-1, loss=-1;
-    public void Reset() { scope=default;options=default;pack=[];hp=maxHp=0;sampled=loss=-1; }
+    private long sampled=-1, loss=-1, packEpoch;
+    private void NewPack() => packEpoch = packEpoch == long.MaxValue ? 1 : packEpoch + 1;
+    public void Reset() { NewPack();scope=default;options=default;pack=[];hp=maxHp=0;sampled=loss=-1; }
 
     public XaiverTankPullProof? Observe(XaiverTankPullScope context,XaiverTankPullDefenseOptions preference,
         long now,uint currentHp,uint currentMaxHp,IReadOnlyList<XaiverTankPullEnemy> enemies)
@@ -50,11 +51,63 @@ public sealed class XaiverTankPullWitness
         var nextPack=close.Select(e=>(e.Id,e.BaseId)).ToArray();
         if(scope!=context || options!=preference || maxHp!=currentMaxHp || sampled<0 ||
             now-sampled is <0 or >500 || !pack.SequenceEqual(nextPack))
-        { loss=-1;pack=nextPack; }
+        { NewPack();loss=-1;pack=nextPack; }
         else if(currentHp<hp) loss=now;
         (scope,options,sampled,hp,maxHp)=(context,preference,now,currentHp,currentMaxHp);
         return loss>=0 && now-loss is >=0 and <=8000 &&
             (ulong)currentHp*100<=(ulong)currentMaxHp*(uint)preference.HpLimitPercent
-            ? new(context,preference,now,currentHp,currentMaxHp):null;
+            ? new(context,preference,now,currentHp,currentMaxHp,packEpoch):null;
+    }
+}
+
+/// <summary>May release the existing five-second ordinary defense receipt only
+/// when the exact DRK's admitted TBN became an observed own shield and then
+/// disappeared substantially before its observed expiry. No action sender.
+/// A new/different pack, actor, selected target, duty, option, gap, timeline,
+/// unconfirmed/foreign status, or natural expiry cannot qualify.</summary>
+public sealed class XaiverTankPullShieldRecovery
+{
+    private XaiverTankPullScope scope;
+    private XaiverTankPullDefenseOptions options;
+    private long epoch, accepted=-1, last=-1;
+    private uint maxHp;
+    private float remaining;
+    private bool seen, broken;
+    public bool Active => accepted>=0;
+    public void Reset() { scope=default;options=default;epoch=0;accepted=last=-1;maxHp=0;remaining=0;seen=broken=false; }
+    public void Arm(XaiverTankPullProof? proof,long now,float? ownShieldBefore)
+    {
+        Reset();
+        if(proof is not {} p || p.Scope.Job!=32 || p.Scope.Actor is 0 or 0xE0000000 || p.Scope.Selected is 0 or 0xE0000000 ||
+            p.Scope.Territory==0 || p.Scope.Duty==0 || p.PackEpoch<=0 || p.Hp==0 || p.Hp>p.MaxHp || ownShieldBefore!=0 ||
+            !p.Fresh(p.Scope,p.Options,now,p.Hp,p.MaxHp)) return;
+        (scope,options,epoch,maxHp,accepted,last)=(p.Scope,p.Options,p.PackEpoch,p.MaxHp,now,now);
+    }
+    public bool Observe(XaiverTankPullProof? proof,long now,float? ownShield)
+    {
+        bool Fail(){Reset();return false;}
+        if(!Active || now-accepted is <0 or >=5000 || now-last is <0 or >250) return Fail();
+        // The native sampler may withhold its cached proof briefly when HP
+        // changes between poll samples. Never authorize during that gap. A
+        // reset or different pack must return a different epoch on revalidation.
+        if(proof is not {} p) return false;
+        if(p.Scope!=scope || p.Options!=options || p.PackEpoch!=epoch ||
+            p.Hp==0 || p.Hp>p.MaxHp || p.MaxHp!=maxHp || !p.Fresh(scope,options,now,p.Hp,p.MaxHp) || ownShield is not {} seconds || !float.IsFinite(seconds) || seconds<0 || seconds>15)
+            return Fail();
+        var gap=now-last; last=now;
+        if(seconds>0)
+        {
+            if(broken || seen && seconds>remaining+.5f) return Fail(); // different/reacquired shield
+            seen=true;remaining=seconds;return false;
+        }
+        if(!seen) return false; // native acceptance alone never proves protection
+        if(!broken)
+        {
+            // A disappearing effect near natural expiry (including sample lag)
+            // is deliberately not evidence of an early break.
+            if(remaining*1000 <= gap+750) return Fail();
+            broken=true;
+        }
+        return true;
     }
 }

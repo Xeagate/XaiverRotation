@@ -15,7 +15,7 @@ class PullDefenseWiring(unittest.TestCase):
         self.assertIn("saved.Normalize():XaiverTankPullDefenseOptions.Default",config)
         self.assertIn("cfg?.AutoTankDefenseJobs?.Contains(job)!=true",native)
         self.assertIn("TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) || earlierPull",weave)
-        self.assertIn("!XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))",weave)
+        self.assertIn("!XaiverTankDefensePolicy.OrdinaryTrashProtected(ActiveStatuses(actor))",weave)
 
     def test_native_evidence_is_readonly_and_timeline_independent(self):
         native=src("src/DalamudPlugin/PvE/XaiverTankPullDefenseNative.cs")

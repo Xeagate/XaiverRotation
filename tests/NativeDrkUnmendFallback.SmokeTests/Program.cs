@@ -362,6 +362,127 @@ unsafe
   }
   Check(!XaiverVisibleRangedEngagement.Active,"scope closes without affecting existing lanes");
  }
+ // AE #485 narrow reproduction against the exact native queue entry points. The old
+ // baseline ran the same readiness fixture without an approach observation argument.
+ var approachFailures=new List<string>();int approachCases=0;
+ void ExpectApproach(bool expected,bool actual,string label)
+ {approachCases++;if(expected!=actual)approachFailures.Add(label+$": expected {expected}, got {actual}");}
+ Plugin.ObjectTable.LocalPlayer=actor;Plugin.ObjectTable.Observed=enemy;Plugin.TargetManager.Target=enemy;
+ enemy.CurrentHp=50;enemy.StatusFlags=StatusFlags.InCombat;enemy.TargetObjectId=1;enemy.Damageable=true;
+ enemy.Address=200;enemy.HitboxRadius=1;actor.Address=100;actor.CurrentHp=100;
+ ActionManager.Primary=57;ActionManager.Additional=-1;ActionManager.Shared=57;
+ ActionManager.NativeStatus=0;ActionManager.PreviousRange=ActionManager.UnmendRange=0;
+ ActionManager.AdjustedRows.Clear();ActionManager.Adjusted=3624;
+ ActionManager.UnmendActive=false;ActionManager.GcdActive=true;
+ manager.Combo.Timer=0;manager.AnimationLock=0;manager.ActionQueued=false;
+ var queueCases=new (string name,float ahead,float elapsed,Vector3 from,Vector3 to,Vector3 enemyFrom,Vector3 enemyTo,int sampleMs,bool expected)[]
+ {
+  ("approaching early",.35f,2.20f,new(0,0,0),new(.4f,0,0),new(4.8f,0,0),new(4.8f,0,0),100,false),
+  ("approaching late",.35f,2.36f,new(0,0,0),new(.4f,0,0),new(4.8f,0,0),new(4.8f,0,0),100,true),
+  ("150 setting",.15f,2.36f,new(0,0,0),new(.4f,0,0),new(4.8f,0,0),new(4.8f,0,0),100,true),
+  ("0 setting",0,2.36f,new(0,0,0),new(.4f,0,0),new(4.8f,0,0),new(4.8f,0,0),100,false),
+  ("stationary",.35f,2.20f,new(.4f,0,0),new(.4f,0,0),new(4.8f,0,0),new(4.8f,0,0),100,true),
+  ("retreating",.35f,2.20f,new(.8f,0,0),new(.4f,0,0),new(4.8f,0,0),new(4.8f,0,0),100,true),
+  ("outside cannot reach in GCD",.35f,2.20f,new(0,0,0),new(.4f,0,0),new(20,0,0),new(20,0,0),100,true),
+  ("stale sample",.35f,2.20f,new(0,0,0),new(.4f,0,0),new(4.8f,0,0),new(4.8f,0,0),300,true),
+  ("moving enemy not stable",.35f,2.20f,new(0,0,0),new(.4f,0,0),new(5.4f,0,0),new(4.8f,0,0),100,true),
+  ("moving on different floor",.35f,2.20f,new(0,4,0),new(.4f,4,0),new(4.8f,0,0),new(4.8f,0,0),100,true),
+  ("already within nominal range",.35f,2.20f,new(0,0,0),new(.4f,0,0),new(4,0,0),new(4,0,0),100,true),
+ };
+ foreach(var (job,row,category,level) in visibleRows.Take(5).Where(x=>x.row!=7384))
+ foreach(var c in queueCases)
+ {
+  actor.ClassJob=new(job);actor.Level=90;
+  var rule=XaiverRotationEngine.FindPve(job)!;
+  var reference=XaiverPveActionIdentity.RowIds.First(x=>XaiverPveActionIdentity.Key(x)==rule.StarterAction);
+  Plugin.DataManager.Row=valid with{RowId=row,Name=XaiverPveActionIdentity.Key(row)!,ClassJob=new(job),ClassJobLevel=15,
+      ActionCategory=new((uint)category),ClassJobCategory=new(job==32?98u:1u),Range=20};
+  Plugin.GcdQueueAheadSeconds=c.ahead;ActionManager.Cycle=2.5f;ActionManager.Elapsed=c.elapsed;
+  actor.Position=c.from;enemy.Position=c.enemyFrom;
+  var tracker=new XaiverRangedApproachObservation();
+  var at=Environment.TickCount64;
+  var key=new XaiverRangedApproachKey(job,actor.Level,actor.GameObjectId,actor.Address,enemy.GameObjectId,enemy.Address,1);
+  tracker.Observe(key,c.from,c.enemyFrom,enemy.HitboxRadius,at-c.sampleMs);
+  var proof=tracker.Observe(key,c.to,c.enemyTo,enemy.HitboxRadius,at);
+  actor.Position=c.to;enemy.Position=c.enemyTo;allReceipt.Reset();
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt,proof))
+  {
+   bool open=XaiverOrdinaryGcdQueue.TryOpen(ptr,reference);
+   bool wanted=open&&XaiverOrdinaryGcdQueue.Ready(ptr,row,2);
+   ExpectApproach(c.expected,wanted,$"{job}/{row} shared {c.name}");
+   ExpectApproach(c.expected,open&&XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,2),$"{job}/{row} actual submit admission {c.name}");
+  }
+  if(job==32)
+  {
+   actor.Level=70;
+   tracker.Reset();key=key with{Level=70};tracker.Observe(key,c.from,c.enemyFrom,enemy.HitboxRadius,at-c.sampleMs);
+   proof=tracker.Observe(key,c.to,c.enemyTo,enemy.HitboxRadius,at);
+   using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt,proof))
+    ExpectApproach(c.expected,XaiverDrkNativeGcdQueue.Ready(ptr,actor,3617,row,2,Environment.TickCount64,c.ahead),$"DRK Lv70 special {c.name}");
+  }
+ }
+ // Exercise every existing job starter with the same movement sample. The new gate
+ // must not change ordinary in-range/other GCD selection or committed ranged rows.
+ foreach(var job in normalJobs)
+ {
+  actor.ClassJob=new(job);actor.Level=90;actor.Position=new(.4f,0,0);enemy.Position=new(4.8f,0,0);
+  var rule=XaiverRotationEngine.FindPve(job)!;
+  var row=XaiverPveActionIdentity.RowIds.First(x=>XaiverPveActionIdentity.Key(x)==rule.StarterAction);
+  Plugin.DataManager.Row=valid with{RowId=row,Name=rule.StarterAction,ClassJob=new(rule.BaseJobRow),ClassJobLevel=1,
+    ActionCategory=new(rule.Adapter is XaiverPveAdapterKind.Caster or XaiverPveAdapterKind.Healer?2u:3u),Range=25};
+  var key=new XaiverRangedApproachKey(job,actor.Level,1,100,2,200,1);
+  var tracker=new XaiverRangedApproachObservation();var at=Environment.TickCount64;
+  tracker.Observe(key,Vector3.Zero,enemy.Position,1,at-100);
+  var proof=tracker.Observe(key,actor.Position,enemy.Position,1,at);
+  Plugin.GcdQueueAheadSeconds=.35f;ActionManager.GcdActive=true;ActionManager.Elapsed=2.20f;allReceipt.Reset();
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt,proof))
+   ExpectApproach(true,XaiverOrdinaryGcdQueue.TryOpen(ptr,row)&&XaiverOrdinaryGcdQueue.Ready(ptr,row,2)&&XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,2),$"{rule.Code} unchanged ordinary starter");
+ }
+ foreach(var (job,row,category,level) in visibleRows.Where(x=>!XaiverRangedApproachProof.IsLowPotencyTankFiller(x.job,x.row)))
+ {
+  actor.ClassJob=new(job);actor.Level=90;
+  var key=new XaiverRangedApproachKey(job,actor.Level,1,100,2,200,1);
+  // Even synthetic positive closing proof cannot delay a committed/non-targeted row.
+  var proof=new XaiverRangedApproachProof(key,.4f,4,Environment.TickCount64);
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt,proof))
+   ExpectApproach(true,XaiverOrdinaryGcdQueue.AllowsRangedPrequeue(row,2,.30f,Environment.TickCount64),$"{job}/{row} unchanged non-tank or committed ranged row");
+ }
+ actor.ClassJob=new(32);actor.Level=70;actor.Position=new(.4f,0,0);enemy.Position=new(4.8f,0,0);
+ var currentKey=new XaiverRangedApproachKey(32,70,1,100,2,200,1);
+ var currentProof=new XaiverRangedApproachProof(currentKey,.4f,4,Environment.TickCount64);
+ Plugin.DataManager.Row=valid;allReceipt.Reset();ActionManager.GcdActive=true;ActionManager.Elapsed=2.20f;
+ using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt,currentProof))
+ {
+  ExpectApproach(false,XaiverOrdinaryGcdQueue.AllowsRangedPrequeue(3624,2,.30f,Environment.TickCount64),"positive exact approach proof blocks speculative DRK");
+  ExpectApproach(true,XaiverOrdinaryGcdQueue.AllowsRangedPrequeue(3624,2,.30f,currentProof.SampledAt+101),"proof expires");
+  enemy.Address=201;
+  ExpectApproach(true,XaiverOrdinaryGcdQueue.AllowsRangedPrequeue(3624,2,.30f,Environment.TickCount64),"same ID different native address does not inherit movement");
+  enemy.Address=200;
+  ActionManager.Elapsed=2.36f;Plugin.DisabledRows.Add(3624);
+  ExpectApproach(true,XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"late speculative window can open");
+  ExpectApproach(false,XaiverOrdinaryGcdQueue.Ready(ptr,3624,2),"manual ranged switch still blocks in late window");
+  ExpectApproach(false,XaiverOrdinaryGcdQueue.TrySubmit(ptr,3624,2),"manual switch rechecked before actual send");
+  Plugin.DisabledRows.Clear();
+ }
+ using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt,currentProof))
+ {
+  ActionManager.GcdActive=false;
+  ExpectApproach(false,XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"truly ready clock never enters speculative scope");
+  ExpectApproach(true,XaiverOrdinaryGcdQueue.TrySubmit(ptr,3624,2),"actual-ready ordinary lane not delayed");
+  ExpectApproach(true,XaiverDrkUnmendFallback.Ready(ptr,actor,enemy,2,3617,0,0,false,receipt,Environment.TickCount64),"actual-ready ranged fallback unchanged during approach");
+ }
+ var observer=new XaiverRangedApproachObservation();
+ var sampleAt=Environment.TickCount64;
+ observer.Observe(currentKey,Vector3.Zero,enemy.Position,1,sampleAt-100);
+ ExpectApproach(false,observer.Observe(currentKey with{Territory=2},actor.Position,enemy.Position,1,sampleAt).Blocks(3624,.30f,sampleAt),"territory change invalidates movement");
+ observer.Reset();observer.Observe(currentKey,Vector3.Zero,enemy.Position,1,sampleAt-100);
+ ExpectApproach(false,observer.Observe(currentKey with{TargetAddress=201},actor.Position,enemy.Position,1,sampleAt).Blocks(3624,.30f,sampleAt),"new native target address invalidates movement");
+ observer.Reset();observer.Observe(currentKey,Vector3.Zero,enemy.Position,1,sampleAt-100);
+ ExpectApproach(false,observer.Observe(currentKey,actor.Position,enemy.Position,float.NaN,sampleAt).Blocks(3624,.30f,sampleAt),"invalid hitbox resets observation");
+ observer.Reset();observer.Observe(currentKey,Vector3.Zero,enemy.Position,1,sampleAt-100);
+ ExpectApproach(false,observer.Observe(currentKey,actor.Position,enemy.Position,2,sampleAt).Blocks(3624,.30f,sampleAt),"changing hitbox size not motion");
+ if(approachFailures.Count!=0)throw new Exception($"AE #485 regression: {approachFailures.Count}/{approachCases} failed:\n"+string.Join("\n",approachFailures));
+ Console.WriteLine($"PASS AE #485 source-linked native queue: {approachCases}/{approachCases}, four tanks + Lv70 DRK exact queue, actual projected closing vs stationary, 350/150/0.");
  Console.WriteLine("PASS source-linked selected injured visible ranged lane: 14 rows, native address/range/status, level, target and queue guard negatives.");
  Console.WriteLine("PASS: real source-linked Lv96+ 3-link/Impalement early-lane protection, no special prequeue or stale lock.");
  Console.WriteLine("PASS: source-linked shared queue across all 21 actual job profiles, single-attempt, timeline/setting/target gates.");

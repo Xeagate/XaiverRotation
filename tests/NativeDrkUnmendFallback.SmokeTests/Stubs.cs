@@ -69,7 +69,7 @@ namespace Xaiver.Dalamud
  internal static class XaiverTeachingForecast {public static bool Active;}
  internal static class XaiverPveTarget{public static bool CanDamage(IBattleNpc enemy)=>enemy.Damageable&&enemy.CurrentHp>0;public static bool IsTeachingTarget(IBattleNpc enemy)=>enemy.CurrentHp>0;public static bool HasConfirmedInvulnerability(IBattleNpc enemy)=>!enemy.Damageable;}
  internal static class XaiverLocalActionRows{public static string Key(NativeAction a)=>a.Name;}
- internal static class XaiverNativeHostileRange{public static bool OrdinaryGcdAllows(uint row,ulong target)=>true;public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}
+ internal static class XaiverNativeHostileRange{public static bool SelectedPullAllows(uint row,IPlayerCharacter actor,IBattleNpc enemy,uint code)=>code==0;public static bool OrdinaryGcdAllows(uint row,ulong target)=>true;public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}
  internal static class XaiverLiveDiagnostics{public static uint Readiness(uint status,uint row)=>status;}
 }
 

@@ -33,7 +33,7 @@ class OrdinaryHostileRange(unittest.TestCase):
                          "MathF.Abs(a.Y - e.Y) > MathF.Min(3f, range)", "edge <= range",
                          "ActionManager.CanUseActionOnTarget(row", "GetActionStatus(ActionType.Action, row, freshEnemy.GameObjectId, false) == 0"):
             self.assertIn(required,proof)
-        self.assertEqual(3,native.count("== 565 && IndependentlyLegal565"))
+        self.assertEqual(4,native.count("== 565 && IndependentlyLegal565"))
         self.assertNotIn("->UseAction(",proof)
 
     def test_ordinary_candidate_and_final_paths_keep_native_status_and_sender(self):

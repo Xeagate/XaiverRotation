@@ -14,6 +14,7 @@ internal sealed class CombatAutoRotation
     private readonly MachinistAutoRotation machinist = new();
     private readonly TankAutoRotation tank = new();
     private readonly XaiverOrdinaryGcdQueueReceipt ordinaryGcdQueue = new();
+    private readonly XaiverRangedApproachObservation rangedApproach = new();
     private readonly RangedAutoRotation ranged = new();
     private readonly MeleeAutoRotation melee = new();
     private readonly MonkPreparation monkPreparation = new();
@@ -508,6 +509,7 @@ internal sealed class CombatAutoRotation
     private void ResetSession(string reason)
     {
         ordinaryGcdQueue.Reset();
+        rangedApproach.Reset();
         session = default;
         machinistCountdown.Reset();
         nextMachinistPreparation = 0;
@@ -676,7 +678,8 @@ internal sealed class CombatAutoRotation
         var starterRange = (uint)ActionManager.GetActionInRangeOrLoS(row,
             (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address,
             (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)enemy.Address);
-        if (starterRange != 0 || manager->GetActionStatus(ActionType.Action, row, target) != 0)
+        if (!XaiverNativeHostileRange.SelectedPullAllows(row, actor, enemy, starterRange) ||
+            manager->GetActionStatus(ActionType.Action, row, target) != 0)
         {
             // The explicitly selected tank pull may start at ordinary ranged distance.
             // Keep the melee starter if legal; the alternate is independently proven and uses this same sender.
@@ -1029,6 +1032,7 @@ internal sealed class CombatAutoRotation
         activeEnemy = selected;
         if (activeEnemy is not { IsTargetable: true, CurrentHp: > 0 } target)
         {
+            rangedApproach.Reset();
             if (activeRotation == tank) tank.ResetSaltObservation();
             ControllerGate("共用選敵後無有效攻擊目標；僅可執行合法無目標技能");
             if (!waitingForTarget) Plugin.ClearActionHints();
@@ -1070,7 +1074,10 @@ internal sealed class CombatAutoRotation
                     !(session.Job == 30 && melee.KeepTargetForMudra));
             ControllerGate("已確認有效目標，進入職業技能選擇；不代表技能已送出");
             using var rangedOnly = XaiverVisibleRangedEngagement.Begin(actor, target, visibleRangedOnly, targetlessDefense: !ordinarySelected);
-            using var prequeue = XaiverOrdinaryGcdQueue.Begin(actor, target, ordinaryGcdQueue);
+            var approach = rangedApproach.Observe(new(actor.ClassJob.RowId,actor.Level,actor.GameObjectId,actor.Address,
+                target.GameObjectId,target.Address,Plugin.ClientState.TerritoryType),
+                actor.Position,target.Position,target.HitboxRadius,Environment.TickCount64);
+            using var prequeue = XaiverOrdinaryGcdQueue.Begin(actor, target, ordinaryGcdQueue, approach);
             executor.Update(actor, target);
             if (executor.Halted)
             {

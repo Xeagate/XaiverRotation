@@ -16,9 +16,11 @@ class SelectedPullWiringTests(unittest.TestCase):
                          "action.EffectRange != 0", "Target?.GameObjectId != target"):
             self.assertIn(required, method[:submission])
         self.assertIn("!SelectedPullEnabled", method[:submission])
+        self.assertIn("XaiverNativeHostileRange.SelectedPullAllows(row, actor, enemy, starterRange)", method[:submission])
         self.assertIn("XaiverSelectedPullRanged.Ready(manager, actor, enemy, selectedPullStarter, row, starterRange, now)", method[:submission])
         helper = (ROOT / "src/DalamudPlugin/PvE/XaiverSelectedPullRanged.cs").read_text(encoding="utf-8")
         self.assertIn("IsConfirmedNativeVeto(starterRange)", helper)
+        self.assertIn("XaiverNativeHostileRange.SelectedPullAllows(rows.Row,local,fresh", helper)
         self.assertIn("Plugin.Condition[ConditionFlag.InCombat]", helper)
         self.assertNotIn("UseAction(", helper)
         self.assertNotIn("TargetManager.Target =", helper)

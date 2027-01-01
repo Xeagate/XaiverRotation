@@ -241,7 +241,7 @@ internal static class XaiverTankDefenseWeave
             proof.Fresh(new(actor.GameObjectId,job,Plugin.ClientState.TerritoryType,
                 Plugin.DutyState.ContentFinderCondition.RowId,pullSelected),pullOptions,now,actor.CurrentHp,actor.MaxHp);
         if (defenseEnabled && (XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) || earlierPull) &&
-            !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor)))
+            !XaiverTankDefensePolicy.OrdinaryTrashProtected(ActiveStatuses(actor)))
             return TryKind(XaiverTankDefenseKind.Trash, staggerRoutine: earlierPull) is { } trash ? new(trash,null) : null;
         return null;
 

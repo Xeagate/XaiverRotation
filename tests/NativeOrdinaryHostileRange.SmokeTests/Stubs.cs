@@ -27,6 +27,7 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
         { Calls.Add((row,(nint)source,(nint)target));return Result(row,(nint)target); }
     }
 }
+namespace Dalamud.Game.ClientState.Conditions { public enum ConditionFlag { InCombat } }
 namespace Dalamud.Game.ClientState.Objects.Types
 {
     public interface IGameObject { ulong GameObjectId{get;} nint Address{get;} }
@@ -77,10 +78,14 @@ namespace Xaiver.Dalamud
         public static Data DataManager{get;}=new();
         public static Dictionary<uint,Lumina.Excel.Sheets.Action> Rows=[];
         public static bool IsTraining,IsTeachingProbe;
+        public static Dictionary<global::Dalamud.Game.ClientState.Conditions.ConditionFlag,bool> Condition = new(){{global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat,true}};
+        public static class TargetManager { public static IGameObject? Target; }
     }
     internal static class XaiverPveTarget
     { internal static bool IsAttackable(IBattleNpc target)=>target is Enemy{Attackable:true,IsTargetable:true,CurrentHp:>0};
-      internal static bool CanDamage(IBattleNpc target)=>IsAttackable(target)&&target is Enemy{Immune:false}; }
+      internal static bool IsTeachingTarget(IBattleNpc target)=>IsAttackable(target);
+      internal static bool HasConfirmedInvulnerability(IBattleNpc target)=>target is Enemy{Immune:true};
+      internal static bool CanDamage(IBattleNpc target)=>Plugin.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]&&IsAttackable(target)&&target is Enemy{Immune:false}; }
     internal static class XaiverLocalActionRows
     { internal static string? Key(Lumina.Excel.Sheets.Action row)=>row.Pinned?XaiverPveActionIdentity.Key(row.RowId):null; }
     internal static class XaiverLiveDiagnostics
