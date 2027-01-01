@@ -1,13 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
- <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
  <ItemGroup>
   <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
+  <Compile Include="../../src/DalamudPlugin/CountdownDisplaySync.cs" Link="CountdownDisplaySync.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualPosition.cs" Link="BuiltInVisualPosition.cs" />
   <Compile Include="../../src/DalamudPlugin/VisualCompanionProtocol.cs" Link="VisualCompanionProtocol.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Settings.cs" Link="OriginalDebuffSettings.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/DebuffBand/TimelineLanePlacement.cs" Link="OriginalTimelineLanePlacement.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/DebuffBand/TimelineCueRows.cs" Link="OriginalTimelineCueRows.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffTracker.cs" Link="OriginalDebuffTracker.cs" />
+  <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/StandardCount.cs" Link="OriginalStandardCount.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/CountTracker.cs" Link="OriginalCountTracker.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Motion.cs" Link="OriginalMotion.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Scene.cs" Link="OriginalScene.cs" />

@@ -21,14 +21,15 @@ internal sealed unsafe class StandardCount : IDisposable
     private readonly IGameGui gui;
     private readonly IPluginLog log;
     private readonly Func<double> now;
+    private readonly Func<bool>? stillMatches;
     private double coveredMs = double.NegativeInfinity;
 
     /// <summary>自分が隠した部品。</summary>
     private nint hidden;
 
-    public StandardCount(IAddonLifecycle lifecycle, IGameGui gui, IPluginLog log, Func<double> now)
+    public StandardCount(IAddonLifecycle lifecycle, IGameGui gui, IPluginLog log, Func<double> now, Func<bool>? stillMatches = null)
     {
-        (this.lifecycle, this.gui, this.log, this.now) = (lifecycle, gui, log, now);
+        (this.lifecycle, this.gui, this.log, this.now, this.stillMatches) = (lifecycle, gui, log, now, stillMatches);
         lifecycle.RegisterListener(AddonEvent.PostSetup, Name, OnAppear);
         lifecycle.RegisterListener(AddonEvent.PostShow, Name, OnAppear);
         lifecycle.RegisterListener(AddonEvent.PreDraw, Name, OnAppear);
@@ -44,7 +45,7 @@ internal sealed unsafe class StandardCount : IDisposable
     /// <summary>描けていないのに隠したままなら、元に戻す。毎フレーム呼ぶ。</summary>
     public void Check()
     {
-        if (hidden != 0 && !Covering) Restore();
+        if (hidden != 0 && !Covering) Release();
     }
 
     public void Release() { coveredMs=double.NegativeInfinity; Restore(); }
@@ -56,13 +57,21 @@ internal sealed unsafe class StandardCount : IDisposable
         Restore();
     }
 
-    private bool Covering => now() - coveredMs <= CoverMs;
+    private bool Covering
+    {
+        get
+        {
+            if(now() - coveredMs > CoverMs)return false;
+            try{return stillMatches?.Invoke() ?? true;}
+            catch(Exception ex){log.Error(ex,"Could not verify countdown coverage");return false;}
+        }
+    }
 
     private void OnAppear(AddonEvent type, AddonArgs args)
     {
-        if (!Covering) return;
         try
         {
+            if (!Covering) { Release(); return; }
             var addon = (AtkUnitBase*)args.Addon.Address;
             if (addon == null || !addon->IsVisible) return;
             addon->IsVisible = false;

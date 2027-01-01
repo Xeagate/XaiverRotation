@@ -49,7 +49,6 @@ internal static class BuiltInVisualGate
     internal static bool CanEdit(bool master,bool logged,bool pvp,bool gpose,bool changing,bool cutscene,bool alive,bool combat)
         => master && logged && !pvp && !gpose && !changing && !cutscene && alive && !combat;
     internal static bool Fresh(long frame,long now) => frame > 0 && frame <= now && now-frame <= 500;
-    internal static bool CanCover(bool drawn,bool scene,bool optedIn,bool active,bool cancelled,bool showStart,float left) => drawn&&scene&&optedIn&&active&&!cancelled&&(showStart||left>0f);
 }
 
 // Reject an already-active native countdown across unsafe transitions; a subsequent

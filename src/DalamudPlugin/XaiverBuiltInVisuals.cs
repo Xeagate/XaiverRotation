@@ -38,6 +38,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
     private readonly BuiltInVisualPosition position = new();
     private readonly BuiltInCountdownGate countGate = new();
     private readonly XaiverVisualCountdownEvidence countEvidence = new();
+    private readonly CountdownDisplaySync countDisplay = new();
     private readonly DebuffTracker tracker = new(BandList.LeavingMs);
     private readonly DebuffTracker sampleDebuffs = new(BandList.LeavingMs);
     private readonly TimelineCueRows timelineRows = new();
@@ -196,20 +197,22 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
             else tracker.Clear();
             if(frame.Countdown)
             {
-                var native=ReadVisualCountdown(now);
+                var raw=ReadNativeCountdown();
+                var native=ReadVisualCountdown(raw,now);
                 var seen=new SeenCount(native.Active,native.Left,native.Before,native.Showing);
                 // Unknown/missing data must not arm the next countdown across a transition.
                 if(native.Available && countGate.Accept(native.NativeBusy))
                 {
+                    countDisplay.Observe(raw,native.Active,now);
                     count.Update(seen,now);
                     if(Finished(count,now))count.Clear();
                 }
-                else count.Clear();
+                else {countDisplay.Clear();count.Clear();}
                 if(position.Active||preview!=BuiltInVisualLane.None)cue.Update(false,0,countdown.From);
                 else if(cue.Update(count.Phase==CountPhase.Counting,count.LeftAt(now),countdown.From)&&countdown.Sound)
                     _=SoundCue.Play();
             }
-            else {countEvidence.Reset();count.Clear();cue.Update(false,0,countdown.From);}
+            else {countEvidence.Reset();countDisplay.Clear();count.Clear();cue.Update(false,0,countdown.From);}
             if(!frame.Countdown||!countdown.HideStandard||count.Phase==CountPhase.Cancelled||position.Active||preview!=BuiltInVisualLane.None)
                 standard?.Release();
             else standard?.Check();
@@ -217,12 +220,22 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
         catch(Exception ex){Fault(ex,now);}
     }
 
-    private unsafe XaiverVisualCountdownEvidence.Sample ReadVisualCountdown(long now)
+    private static unsafe CountdownNativeSample ReadNativeCountdown()
     {
         var agent=AgentCountDownSettingDialog.Instance();
-        return agent==null ? countEvidence.Read(false,false,false,0,0,0,0,now) :
-            countEvidence.Read(true,agent->Active,agent->ShowingCountdown,agent->CountdownAddonId,
-                agent->InitiatorId,agent->TimeRemaining,agent->PrevTimeRemaining,now);
+        return agent==null ? default : new(true,agent->Active,agent->ShowingCountdown,agent->CountdownAddonId,
+            agent->InitiatorId,agent->TimeRemaining,agent->PrevTimeRemaining);
+    }
+    private XaiverVisualCountdownEvidence.Sample ReadVisualCountdown(in CountdownNativeSample raw,long now)=>
+        countEvidence.Read(raw.Available,raw.Active,raw.Showing,raw.Addon,raw.Initiator,raw.Left,raw.Before,now);
+
+    private static bool ExternalCountdownLoaded()=>Plugin.PluginInterface.InstalledPlugins.Any(p=>p.IsLoaded&&p.InternalName=="CountdownFlare");
+    private bool CoverScope=>SafeVisualScope&&frame.Countdown&&cfg.BuiltInVisualCountdown&&countdown.Enabled&&
+        !position.Active&&preview==BuiltInVisualLane.None&&count.Phase==CountPhase.Counting;
+    private bool CanKeepNativeCountdownCovered()
+    {
+        if(!countdown.HideStandard||!CoverScope||externalCountdown||ExternalCountdownLoaded())return false;
+        return countDisplay.CanCoverNow(ReadNativeCountdown(),Environment.TickCount64,true,true,false);
     }
 
     private static bool Finished(CountTracker t,double now)=>t.Phase switch
@@ -240,7 +253,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
     };
     private void ClearLive()
     {
-        frame=VisualFrame.Off; tracker.Clear(); timelineRows.Clear(); countEvidence.Reset(); count.Clear(); cue.Update(false,0,countdown.From);
+        frame=VisualFrame.Off; tracker.Clear(); timelineRows.Clear(); countEvidence.Reset(); countDisplay.Clear(); count.Clear(); cue.Update(false,0,countdown.From);
         standard?.Release();
     }
     private void StopPreview(){preview=BuiltInVisualLane.None;sampleCount.Clear();sampleDebuffs.Clear();sampleTimeline.Clear();}
@@ -274,21 +287,27 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
                 debuffList!.Draw(draw,vp.Pos+vp.Size*new Vector2(debuff.X,debuff.Y),ListScale,BandLook.Of(debuff),frame.Debuffs?tracker.Rows:[],now,tracker.More);
             if(cfg.BuiltInVisualTimeline&&debuff.Enabled)
                 timelineList!.Draw(draw,vp.Pos+vp.Size*TimelineLanePlacement.Saved(debuff),ListScale,BandLook.Of(debuff),frame.Timeline?timelineRows.Rows:[],now);
-            if(cfg.BuiltInVisualCountdown&&countdown.Enabled&&!externalCountdown)
+            if(cfg.BuiltInVisualCountdown&&countdown.Enabled&&!externalCountdown&&
+                !(frame.Countdown&&count.Phase!=CountPhase.Idle&&ExternalCountdownLoaded()))
             {
-                var scene=frame.Countdown?SceneOf(count,SceneOptions.Of(countdown),now):null;
+                var raw=ReadNativeCountdown();
+                var options=SceneOptions.Of(countdown);
+                var scene=!frame.Countdown?null:count.Phase==CountPhase.Counting
+                    ? countDisplay.CountingScene(count,raw,options,countdown.HideStandard,now)
+                    : raw.Available&&(!raw.Active&&!raw.Showing||float.IsFinite(raw.Left)&&raw.Left==0) ? SceneOf(count,options,now) : null;
                 var drawn=countView!.Draw(draw,vp.Pos+vp.Size*new Vector2(countdown.X,countdown.Y),
                     CountView.UnitOf(vp.Size.Y,countdown.Size),countdown.Look,countdown.Face,countdown.Color,scene);
-                // Only the original native numeric addon can be temporarily covered, never native chat.
-                // Actual same-frame nontransparent vertices must exist and START must still be shown.
-                if(BuiltInVisualGate.CanCover(drawn,scene is not null,countdown.HideStandard,frame.Countdown,count.Phase==CountPhase.Cancelled,countdown.Start,count.LeftAt(now)))
+                // Native-style integer only with explicit replacement. The original
+                // renderer's motion remains, but its private clock is not numeric authority.
+                if(countDisplay.RecordDraw(raw,now,scene,drawn,countdown.HideStandard,CoverScope,false)&&CanKeepNativeCountdownCovered())
                 {
-                    standard??=new StandardCount(Plugin.AddonLifecycle,Plugin.GameGui,Plugin.Log,()=>Environment.TickCount64);
+                    standard??=new StandardCount(Plugin.AddonLifecycle,Plugin.GameGui,Plugin.Log,
+                        ()=>Environment.TickCount64,CanKeepNativeCountdownCovered);
                     standard.Covered();
                 }
-                else standard?.Release();
+                else {countDisplay.Release();standard?.Release();}
             }
-            else standard?.Release();
+            else {countDisplay.Release();standard?.Release();}
         }
         catch(Exception ex){Fault(ex,now);}
     }
@@ -450,10 +469,10 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
                 changed|=Combo("倒數色彩",(int)countdown.Color,ColorNames,x=>countdown.Color=(CountColor)x);
                 changed|=Slider("倒數大小",countdown.Size,40,300,x=>countdown.Size=x);
                 changed|=Slider("開始顯示秒數",countdown.From,1,30,x=>countdown.From=x);
-                changed|=Slider("小數位數",countdown.Decimals,0,2,x=>countdown.Decimals=x);
+                changed|=Slider("小數位數（保留原生倒數時）",countdown.Decimals,0,2,x=>countdown.Decimals=x);
                 changed|=Check("前六秒低調顯示",countdown.Calm,x=>countdown.Calm=x);
                 changed|=Check("零秒 START 特效",countdown.Start,x=>countdown.Start=x);
-                changed|=Check("僅在新倒數實際繪製時取代遊戲原生數字",countdown.HideStandard,x=>{countdown.HideStandard=x;if(!x)standard?.Release();});
+                changed|=Check("取代遊戲原生倒數（同步整數，資料不明時保留原生）",countdown.HideStandard,x=>{countdown.HideStandard=x;if(!x)standard?.Release();});
                 changed|=Check("六秒前倒數音效",countdown.Sound,x=>countdown.Sound=x);
                 PositionButtons(BuiltInVisualLane.Countdown,"倒數");
             }

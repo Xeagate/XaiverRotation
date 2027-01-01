@@ -11,3 +11,8 @@ Added: CountdownFlare/MIT-PROTOCOL-LICENSE.txt, CountdownFlare/ReadVisualCompani
 Corresponding source and build commands retained. Original renderer remains attributable to the original author.
 
 2026-12-31 isolated 1.0.0.2: CountView.Draw reports visible-command evidence only when this frame added a nontransparent vertex; original style math and assets unchanged. Native countdown never hidden solely because atlas preparation succeeded. This is a draw-list submission guard, not proof of GPU-visible pixels. Not published.
+
+2027-01-01 0.1.463 isolated candidate: StandardCount accepts optional host-supplied
+per-callback consistency check. A failed/expired check restores the original numeric
+addon rather than retaining cover. No renderer style, animation, asset, font or
+original license changes.
