@@ -48,6 +48,41 @@ foreach(var lane in saved.Keys.ToArray()){
  Need(!pos.Check(false)&&!pos.Active&&saved[lane]==candidate,"unsafe scope rolls back draft");
 }
 Need(saved.Values.Distinct().Count()==3,"independent lane positions");
+// The real PositionButtons entry uses BeginPreview. Exercise that exact branch,
+// not a parallel approximation of the old position-only API.
+foreach(var lane in new[]{BuiltInVisualLane.Debuff,BuiltInVisualLane.Timeline})
+{
+    var before=saved[lane];
+    var calls=0;var mode=false;var sampleLane=BuiltInVisualLane.None;
+    void StartSample(BuiltInVisualLane selected,bool placing){calls++;sampleLane=selected;mode=placing;}
+    Need(!pos.BeginPreview(lane,before,false,false,StartSample)&&calls==0&&!pos.Active,"preview blocked outside peace state "+lane);
+    Need(pos.BeginPreview(lane,before,true,false,StartSample)&&pos.Active&&pos.Lane==lane&&mode&&sampleLane==lane&&calls==1,"one preview click immediately enters drag mode "+lane);
+    Need(pos.Draft==before&&saved[lane]==before,"preview begins at its saved point "+lane);
+    Need(!pos.BeginPreview(lane,before,true,false,StartSample)&&calls==1,"one interactive preview at a time "+lane);
+    pos.Move(new(30,15),new(10),new(1000),true);
+    var moved=pos.Draft;
+    Need(moved!=before&&saved[lane]==before,"direct preview drag is only a draft "+lane);
+    var other=saved.Where(kv=>kv.Key!=lane).ToDictionary();
+    Need(!pos.Commit((_,_)=>false,true)&&pos.Active&&saved[lane]==before,"failed persistence retains draft "+lane);
+    Need(pos.Commit((k,p)=>{saved[k]=p;return true;},true)&&!pos.Active&&saved[lane]==moved&&other.All(kv=>saved[kv.Key]==kv.Value),"save updates only the selected preview lane "+lane);
+    Need(pos.BeginPreview(lane,saved[lane],true,false,StartSample),"reopen saved position "+lane);
+    pos.Move(new(-20,-20),new(10),new(1000),true);pos.Cancel();
+    Need(!pos.Active&&saved[lane]==moved,"stop preview cancels without persistence "+lane);
+    Need(pos.BeginPreview(lane,saved[lane],true,false,StartSample),"reopen for unsafe transition "+lane);
+    Need(!pos.Check(false)&&!pos.Active&&saved[lane]==moved,"combat/closed panel revokes draggable preview "+lane);
+}
+bool countdownPlacing=true;
+Need(pos.BeginPreview(BuiltInVisualLane.Countdown,saved[BuiltInVisualLane.Countdown],true,false,(_,p)=>countdownPlacing=p)&&!countdownPlacing&&!pos.Active,"countdown retains timed noninteractive preview");
+Need(pos.BeginPreview(BuiltInVisualLane.Countdown,saved[BuiltInVisualLane.Countdown],true,true,(_,p)=>countdownPlacing=p)&&countdownPlacing&&pos.Active,"countdown explicit positioning retained");
+pos.Cancel();
+Need(!pos.BeginPreview(BuiltInVisualLane.None,new(.5f),true,false,(_,_)=>throw new Exception("invalid called")),"no invalid lane preview");
+Need(!pos.BeginPreview(BuiltInVisualLane.Timeline,new(float.NaN),true,false,(_,_)=>throw new Exception("invalid called")),"invalid saved coordinate does not create hitbox");
+try
+{
+    pos.BeginPreview(BuiltInVisualLane.Debuff,new(.5f),true,false,(_,_)=>throw new InvalidOperationException("mock sample failure"));
+    Need(false,"sample exception expected");
+}
+catch(InvalidOperationException){Need(!pos.Active,"failed preview setup revokes interactive draft");}
 var countGate=new BuiltInCountdownGate();
 Need(countGate.Accept(true),"new native countdown accepted");
 countGate.Unsafe();
@@ -96,10 +131,10 @@ sync.Observe(raw,true,40000);
 raw=raw with {Left=10.02f,Before=10.05f};
 nt.Update(new(true,raw.Left,raw.Before,true),40100);
 sync.Observe(raw,true,40100);
-var opts=new SceneOptions(30,1,false,true);
+var opts=new SceneOptions(30,0,false,true);
 var synced=sync.CountingScene(nt,raw,opts,true,40100);
 Need(nt.LeftAt(40100)<10&&synced?.Number==11&&synced?.Decimals=="","real raw integer takes precedence over smoothing boundary");
-Need(sync.CountingScene(nt,raw,opts,false,40100) is {Label:"10",Decimals:".0"},"user decimal mode retains raw truncated tenths");
+Need(sync.CountingScene(nt,raw,opts with {Decimals=1},false,40100) is {Label:"10",Decimals:".0"},"user decimal mode retains raw truncated tenths");
 Need(sync.CountingScene(nt,raw with {Left=9.875f},opts with {Decimals=2},false,40100) is {Label:"9",Decimals:".87"},"two decimals remain available");
 Need(sync.RecordDraw(raw,40100,synced,true,true,true,false),"verified visible integer records exact proof");
 Need(sync.CanCoverNow(raw,40100,true,true,false),"same fresh integer allows native replacement");
@@ -116,13 +151,48 @@ Need(sync.CountingScene(nt,default,opts,true,40110) is null&&sync.CountingScene(
 Need(!sync.RecordDraw(changed,40110,updated,false,true,true,false)&&!sync.CanCoverNow(changed,40110,true,true,false),"no drawn vertices retire proof");
 Need(!sync.RecordDraw(changed,40110,updated,true,false,true,false)&&!sync.RecordDraw(changed,40110,updated,true,true,true,true),"without opt-in or with original plugin never record");
 Need(!sync.RecordDraw(changed,40110,Scene.At(30,0,opts),true,true,true,false),"START cannot cover original zero");
-Need(!sync.RecordDraw(changed,40110,Scene.At(30,changed.Left,opts),true,true,true,false),"decimal scene cannot cover original integer");
+Need(!sync.RecordDraw(changed,40110,Scene.At(30,changed.Left,opts with {Decimals=1}),true,true,true,false),"wrong precision scene cannot cover original integer");
 Need(!sync.RecordDraw(changed,40110,Scene.At(30,10.01f,opts with {Decimals=0}),true,true,true,false),"mismatched integer cannot cover");
 sync.Observe(changed,false,40110);
 Need(sync.CountingScene(nt,changed,opts,true,40110) is null&&!sync.CanCoverNow(changed,40110,true,true,false),"unverified sample clears old proof");
 sync.Observe(changed,true,40110);
 Need(sync.CountingScene(nt,changed with {Left=10.1f},opts,true,40110) is null,"increasing native time requires new framework evidence");
 Need(sync.CountingScene(nt,changed with {Left=2f},opts,true,40110) is null,"implausible jump requires fresh framework evidence");
+// Replacement and overlay both honour selected precision on the same actual raw sample.
+var decimalRaw=raw with { Left=9.875f, Before=10f };
+sync.Clear();sync.Observe(decimalRaw,true,40500);
+foreach(var digits in new[]{0,1,2})
+{
+    var precision=opts with {Decimals=digits};
+    var replacement=sync.CountingScene(nt,decimalRaw,precision,true,40500);
+    var overlay=sync.CountingScene(nt,decimalRaw,precision,false,40500);
+    Need(replacement==overlay&&replacement is {IsStart:false},"replacement and overlay share exact raw precision");
+    Need(replacement?.Label+replacement?.Decimals==(digits==0?"10":digits==1?"9.8":"9.87"),"selected decimal representation");
+    Need(sync.RecordDraw(decimalRaw,40500,replacement,true,true,true,false,digits)&&sync.CanCoverNow(decimalRaw,40500,true,true,false,digits),"verified selected precision covers native");
+    Need(!sync.CanCoverNow(decimalRaw,40500,true,true,false,(digits+1)%3),"setting switch invalidates prior draw");
+    Need(!sync.CanCoverNow(decimalRaw with {Left=9.79f},40510,true,true,false,digits)||digits==0,"fraction crossing releases old proof");
+    Need(!sync.CanCoverNow(decimalRaw,40601,true,true,false,digits),"precision proof expires");
+}
+var wholeRaw=raw with {Left=10f};sync.Clear();sync.Observe(wholeRaw,true,40650);
+Need(sync.CountingScene(nt,wholeRaw,opts with {Decimals=1},true,40650) is {Label:"10",Decimals:".0"},"whole second exact decimal boundary");
+Need(sync.CountingScene(nt,wholeRaw,opts with {Decimals=2},true,40650) is {Label:"10",Decimals:".00"},"whole second exact hundredths boundary");
+var positive=wholeRaw with {Left=.001f};sync.Observe(positive,true,40660);
+Need(sync.CountingScene(nt,positive,opts with {Decimals=2},true,40660) is {IsStart:false,Label:"0",Decimals:".00"},"positive raw never becomes START early");
+sync.Clear();
+// Confirm long countdown is not intentionally limited to the final five seconds.
+var early=new CountdownNativeSample(true,true,false,0,0,29.9f,30f);var earlyTrack=new CountTracker();
+earlyTrack.Update(new(true,early.Left,early.Before,false),40700);sync.Observe(early,true,40700);
+foreach(var d in new[]{0,1,2}){
+ var earlyScene=sync.CountingScene(earlyTrack,early,opts with {Decimals=d,Calm=true},true,40700);
+ Need(earlyScene is {IsStart:false,Power:.4f},"active authoritative long native countdown renders calm effect, not only final 5 seconds");
+ Need(!sync.RecordDraw(early,40700,earlyScene,true,true,true,false,d),"no identified showing native numeric addon means no cover, but effect may render");
+}
+var earlyParty=early with {Active=false,Showing=true,Addon=11,Initiator=20};
+var earlyEvidence=displayEvidence.Read(true,false,true,11,20,29.9f,30f,40710);
+Need(earlyEvidence.Active,"identified moving party raw valid well before final 5 seconds");
+sync.Observe(earlyParty,earlyEvidence.Active,40710);
+Need(sync.CountingScene(earlyTrack,earlyParty,opts with {Decimals=1,Calm=true},true,40710) is {Label:"29",Decimals:".9"},"fresh party 29.9 from configured 30-second window");
+sync.Clear();
 var local=new CountdownNativeSample(true,true,false,0,0,5,5.1f);
 sync.Observe(local,true,41000);
 Need(sync.CountingScene(nt,local,opts,false,41000) is not null&&!sync.RecordDraw(local,41000,sync.CountingScene(nt,local,opts,true,41000),true,true,true,false),"local active can display but unidentified native addon never covered");

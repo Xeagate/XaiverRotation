@@ -17,6 +17,17 @@ internal sealed class BuiltInVisualPosition
         if (!allowed || Active || lane == BuiltInVisualLane.None || !Finite(at)) return false;
         Lane = lane; Draft = Vector2.Clamp(at, Vector2.Zero, Vector2.One); return true;
     }
+    // The settings Preview button is the placement entry point for both bands.
+    // Countdown keeps its independent timed preview and explicit position edit.
+    internal bool BeginPreview(BuiltInVisualLane lane,Vector2 at,bool allowed,bool explicitPlacement,
+        Action<BuiltInVisualLane,bool> beginSample)
+    {
+        if(!allowed||Active||lane is not (BuiltInVisualLane.Debuff or BuiltInVisualLane.Timeline or BuiltInVisualLane.Countdown))return false;
+        var placing=explicitPlacement||lane is BuiltInVisualLane.Debuff or BuiltInVisualLane.Timeline;
+        if(placing&&!Begin(lane,at,true))return false;
+        try{beginSample(lane,placing);return true;}
+        catch{Cancel();throw;}
+    }
     internal void Move(Vector2 delta, Vector2 half, Vector2 screen, bool allowed)
     {
         if (!Check(allowed) || !Finite(delta) || !Finite(half) || !Finite(screen) ||

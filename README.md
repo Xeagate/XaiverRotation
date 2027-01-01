@@ -8,7 +8,7 @@ Xaiver Rotation 是適用於 Final Fantasy XIV 的獨立 Dalamud API 15 插件�
 
 自 0.1.461 起，原版四款戰鬥色帶及六款開戰倒數整合在同一插件，整合散布版本採 [GNU AGPL-3.0](LICENSE)；先前獨立的 Xaiver MIT 程式碼與原授權聲明保留於 [原 MIT 授權](LICENSE-MIT-XAIVER.txt)，其他元件與字型各依原授權。這並非刪除原有 MIT 權利或作者聲明。
 
-完整對應原始碼與安裝包位於相同版本目錄，無須付費或另行申請；[0.1.464.0 對應原始碼](https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.464.0/XaiverRotation-CorrespondingSource.zip) 於正式發布時同步提供。發布前的候選分支本身已包含完整對應原始碼。安裝包內的授權、作者、來源和修改說明另見 [內建視覺授權說明](BUILT-IN-VISUALS-NOTICE.md)。
+完整對應原始碼與安裝包位於相同版本目錄，無須付費或另行申請；[0.1.465.0 對應原始碼](https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.465.0/XaiverRotation-CorrespondingSource.zip) 於正式發布時同步提供。發布前的候選分支本身已包含完整對應原始碼。安裝包內的授權、作者、來源和修改說明另見 [內建視覺授權說明](BUILT-IN-VISUALS-NOTICE.md)。
 
 ## 主要功能
 

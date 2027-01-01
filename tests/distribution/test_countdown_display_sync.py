@@ -14,12 +14,12 @@ class CountdownDisplaySyncWiring(unittest.TestCase):
 
     def test_live_draw_uses_raw_and_same_scene_for_proof(self):
         self.assertIn("countDisplay.CountingScene(count,raw,options,countdown.HideStandard,now)", HOST)
-        self.assertIn("countDisplay.RecordDraw(raw,now,scene,drawn,countdown.HideStandard,CoverScope,false)&&CanKeepNativeCountdownCovered()", HOST)
+        self.assertIn("countDisplay.RecordDraw(raw,now,scene,drawn,countdown.HideStandard,CoverScope,false,countdown.Decimals)&&CanKeepNativeCountdownCovered()", HOST)
         self.assertNotIn("BuiltInVisualGate.CanCover(", HOST)
 
     def test_callback_rechecks_live_guard_and_clears_failed_lease(self):
         self.assertIn("()=>Environment.TickCount64,CanKeepNativeCountdownCovered", HOST)
-        self.assertIn("return countDisplay.CanCoverNow(ReadNativeCountdown(),Environment.TickCount64,true,true,false)", HOST)
+        self.assertIn("return countDisplay.CanCoverNow(ReadNativeCountdown(),Environment.TickCount64,true,true,false,countdown.Decimals)", HOST)
         self.assertIn("if (!Covering) { Release(); return; }", COVER)
         self.assertIn("if (hidden != 0 && !Covering) Release();", COVER)
 

@@ -20,7 +20,8 @@ internal sealed class CountdownDisplaySync
     internal const long ProgressMaxMs = 350;
     private CountdownNativeSample accepted, drawn;
     private long acceptedAt = -1, drawnAt = -1, progressAt = -1;
-    private int drawnInteger;
+    private int drawnDigits;
+    private string? drawnLabel, drawnFraction;
 
     internal void Observe(in CountdownNativeSample sample,bool verified,long now)
     {
@@ -33,8 +34,8 @@ internal sealed class CountdownDisplaySync
         else if(sample.Left<accepted.Left)progressAt=now;
         accepted=sample;acceptedAt=now;
     }
-    internal void Clear(){acceptedAt=drawnAt=progressAt=-1;drawnInteger=0;accepted=drawn=default;}
-    internal void Release(){drawnAt=-1;drawnInteger=0;drawn=default;}
+    internal void Clear(){acceptedAt=drawnAt=progressAt=-1;drawnDigits=0;drawnLabel=drawnFraction=null;accepted=drawn=default;}
+    internal void Release(){drawnAt=-1;drawnDigits=0;drawnLabel=drawnFraction=null;drawn=default;}
 
     private static bool Fresh(long at,long now)=>at>=0&&now>=at&&now-at<=SampleMaxMs;
     private static bool Compatible(in CountdownNativeSample previous,in CountdownNativeSample current)=>
@@ -44,25 +45,42 @@ internal sealed class CountdownDisplaySync
     internal float? Left(in CountdownNativeSample current,long now)=>
         Fresh(acceptedAt,now)&&progressAt>=0&&now>=progressAt&&now-progressAt<=ProgressMaxMs&&Compatible(accepted,current)?current.Left:null;
 
+    // Use the current native sample only. Zero digits uses the author's native-style
+    // ceiling; fractional display truncates the remaining decimal, including exact
+    // whole-second boundaries (the original animation otherwise clamps inside to .99999).
+    private static (string Label,string Fraction,int Number) Numeric(float raw,int digits)
+    {
+        if(digits==0){var n=(int)MathF.Ceiling(raw);return(n.ToString(System.Globalization.CultureInfo.InvariantCulture),"",n);}
+        var factor=digits==1?10:100;
+        var parts=(int)decimal.Truncate((decimal)raw*factor);
+        var number=parts/factor;
+        return(number.ToString(System.Globalization.CultureInfo.InvariantCulture),"."+(parts%factor).ToString(digits==1?"0":"00",System.Globalization.CultureInfo.InvariantCulture),number);
+    }
+
     internal Scene? CountingScene(CountTracker tracker,in CountdownNativeSample current,in SceneOptions options,bool replace,long now)
     {
-        if(tracker.Phase!=CountPhase.Counting || Left(current,now) is not {} raw)return null;
-        // Original renderer documents zero-decimal ceiling as native-style.
-        // With replacement off, retain the user's one/two decimal truncation.
-        return Scene.At(Math.Max(tracker.Total,(int)MathF.Ceiling(raw)),raw,replace?options with { Decimals=0 }:options);
+        if(tracker.Phase!=CountPhase.Counting || Left(current,now) is not {} raw || options.Decimals is <0 or >2)return null;
+        // Both display modes use the same explicitly chosen digits and fresh raw.
+        if(Scene.At(Math.Max(tracker.Total,(int)MathF.Ceiling(raw)),raw,options) is not {} scene)return null;
+        var n=Numeric(raw,options.Decimals);
+        return scene with {Label=n.Label,Decimals=n.Fraction,Number=n.Number};
     }
 
-    internal bool RecordDraw(in CountdownNativeSample current,long now,Scene? scene,bool drawnVertices,bool optedIn,bool active,bool external)
+    internal bool RecordDraw(in CountdownNativeSample current,long now,Scene? scene,bool drawnVertices,bool optedIn,bool active,bool external,int digits=0)
     {
         Release();
-        if(!optedIn || !active || external || !drawnVertices || scene is not { IsStart:false,Decimals:"" } shown ||
-            Left(current,now) is not {} left || !current.Showing || current.Addon==0 || current.Initiator==0 ||
-            shown.Number!=(int)MathF.Ceiling(left) || shown.Label!=shown.Number.ToString())return false;
-        drawn=current;drawnAt=now;drawnInteger=shown.Number;return true;
+        if(!optedIn || !active || external || !drawnVertices || digits is <0 or >2 || scene is not { IsStart:false } shown ||
+            Left(current,now) is not {} left || !current.Showing || current.Addon==0 || current.Initiator==0)return false;
+        var expected=Numeric(left,digits);
+        if(shown.Number!=expected.Number||shown.Label!=expected.Label||shown.Decimals!=expected.Fraction)return false;
+        drawn=current;drawnAt=now;drawnDigits=digits;drawnLabel=shown.Label;drawnFraction=shown.Decimals;return true;
     }
 
-    internal bool CanCoverNow(in CountdownNativeSample current,long now,bool optedIn,bool active,bool external)=>
-        optedIn&&active&&!external&&Fresh(drawnAt,now)&&Left(current,now) is not null&&
-        current.Showing&&current.Addon!=0&&current.Initiator!=0&&Compatible(drawn,current)&&
-        (int)MathF.Ceiling(current.Left)==drawnInteger;
+    internal bool CanCoverNow(in CountdownNativeSample current,long now,bool optedIn,bool active,bool external,int digits=0)
+    {
+        if(!optedIn||!active||external||digits!=drawnDigits||!Fresh(drawnAt,now)||Left(current,now) is not {} left||
+           !current.Showing||current.Addon==0||current.Initiator==0||!Compatible(drawn,current))return false;
+        var expected=Numeric(left,digits);
+        return expected.Label==drawnLabel&&expected.Fraction==drawnFraction;
+    }
 }

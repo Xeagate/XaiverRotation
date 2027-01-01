@@ -27,3 +27,16 @@ game's exact rendered integer, so live visual acceptance remains pending.
 No game action, countdown initiation, timeline, teaching or medicine
 behavior changes. Native callback tests are source-linked mocks, not
 actual Dalamud in-game execution.
+
+## 0.1.465 follow-up
+
+The previous replacement-only integer restriction documented above is now
+superseded: replacement and display-only modes use the chosen 0/1/2 digits.
+The host validates the exact current label and fraction before covering the
+native addon and at every recheck. Original animation/texture source,
+identity, freshness, positive-time and fail-open guards remain unchanged.
+This is source-level validation, not a claim about the original UI text or
+measured GPU pixels. Early long-countdown scene and local/party evidence
+are tested, but there is no confirmed real-game cause for the reported
+last-five-seconds-only behavior; an ephemeral settings diagnostic now shows
+native evidence and draw state for the next live reproduction.
