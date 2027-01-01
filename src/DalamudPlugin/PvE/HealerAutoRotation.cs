@@ -509,6 +509,7 @@ internal sealed class HealerAutoRotation : IRotation
                     Plugin.JobGauges.Get<SGEGauge>().Eukrasia), partyHealth);
             var mode = medicineConfig.MedicineStartFor(job);
             var prepare = safety && (XaiverMachinistMedicine.TimedDue(job,medicineConfig,medicineWindow,now,true) ||
+                XaiverMachinistMedicine.CooldownDue(manager,job,medicineConfig,medicineWindow,now,true) ||
                 XaiverMachinistMedicine.BurstMode(job,medicineConfig,medicineWindow) && actor.Level>=med.MinimumLevel &&
                 Plugin.AllowsSkill(med.Action) && medicineWindow.MayPrepareHealerWindow(now, mode, exactStarter, true));
             if (prepare && TryObservedMedicine(manager, actor.GameObjectId, now))
@@ -870,6 +871,7 @@ internal sealed class HealerAutoRotation : IRotation
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             const string label = "意力爆發藥";
             if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
+            if (!XaiverMachinistMedicine.ClaimCooldownRequest(job,medicineWindow,now,id)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;

@@ -236,7 +236,7 @@ internal sealed class SettingsWindow
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.TextUnformatted("爆發藥");
-        ImGui.TextWrapped("各主屬性必須先指定一瓶。120爆發與爆發藥都要開啟。可選實際爆發對齊或自訂開戰後秒數；兩者都必須有原生可用藥品與完整插技時間。不事後補藥；未選或缺貨不會改喝別瓶。");
+        ImGui.TextWrapped("各主屬性必須先指定一瓶。120爆發與爆發藥都要開啟。可選實際爆發對齊、冷卻完成就使用或自訂開戰後秒數；三者都必須有原生可用藥品與完整插技時間。不事後補藥；未選或缺貨不會改喝別瓶。");
         ImGui.TextWrapped("機工士保留野火配對前插技、依實際野火計次（群體與目標更換後暫不自動）。詩人、舞者、武士、武僧、忍者、龍騎士、鐮刀使、毒蛇劍士、黑魔法師、召喚師、赤魔導士、繪靈法師依本人實際爆發增益或核心技能效果與兩種首次用藥模式。坦克：暗黑騎士依實際分身；騎士、戰士、絕槍戰士依本人每隔一次實際60秒爆發，若節奏不再明確就停用。這三坦與賢者的120爆發切換只控制120配對用藥，不影響60秒循環。尚未驗證實機完整傷害覆蓋。補師優先治療、驅散與已知傷害；賢者按實際 Psyche 配對。青魔、馴獸師暫不自動用藥。");
         var currentJob = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         if (currentJob == 0)
@@ -283,20 +283,27 @@ internal sealed class SettingsWindow
             ImGui.TextWrapped(XaiverMachinistMedicine.Describe(previewJob));
             if (previewJob == 31 || XaiverMedicineEffects.For(previewJob) is not null)
             {
-                var timed=configuration.TimedMedicineFor(previewJob);
+                var timing=configuration.MedicineTimingFor(previewJob);
+                static string TimingLabel(XaiverMedicineTiming value)=>value switch
+                {
+                    XaiverMedicineTiming.Elapsed=>"自訂戰鬥時間",
+                    XaiverMedicineTiming.CooldownReady=>"冷卻完成就使用",
+                    _=>"依實際爆發"
+                };
                 ImGui.BeginDisabled(Plugin.Condition[ConditionFlag.InCombat]);
-                if(ImGui.BeginCombo("用藥時機##MedicineTiming",timed?"自訂戰鬥時間":"依實際爆發"))
+                if(ImGui.BeginCombo("用藥時機##MedicineTiming",TimingLabel(timing)))
                 {
                     try
                     {
-                        if(ImGui.Selectable("依實際爆發",!timed)&&timed)
-                        { configuration.TimedMedicineJobs?.Remove(previewJob);configuration.Save();timed=false; }
-                        if(ImGui.Selectable("自訂戰鬥時間",timed)&&!timed)
-                        { configuration.TimedMedicineJobs??=new();configuration.TimedMedicineJobs.Add(previewJob);configuration.Save();timed=true; }
+                        foreach(var option in Enum.GetValues<XaiverMedicineTiming>())
+                            if(ImGui.Selectable(TimingLabel(option),timing==option)&&timing!=option)
+                            { configuration.SetMedicineTiming(previewJob,option);configuration.Save();timing=option; }
                     }
                     finally{ImGui.EndCombo();}
                 }
-                if(timed)
+                if(timing==XaiverMedicineTiming.CooldownReady)
+                    ImGui.TextWrapped("開戰後指定藥品冷卻完成，下一個合法完整插技時機使用；須於開戰前選定。只在原生冷卻實際開始且完成後再次使用，不重複送出已嘗試的藥品。");
+                if(timing==XaiverMedicineTiming.Elapsed)
                 {
                     var plan=configuration.TimedMedicinePlanFor(previewJob)??XaiverTimedMedicinePlan.Unset;
                     var first=plan.First;var second=plan.Second;var third=plan.Third;
@@ -312,7 +319,7 @@ internal sealed class SettingsWindow
                     ImGui.TextWrapped("須於開戰前設定，只有觀測到本場開戰才會啟用；戰中修改不套用本場。");
                 }
                 ImGui.EndDisabled();
-                if(!timed)
+                if(timing==XaiverMedicineTiming.Burst)
                 {
                 var mode = configuration.MedicineStartFor(previewJob);
                 if (ImGui.BeginCombo("首次用藥##ObservedMedicineStart", mode == XaiverMedicineStart.SecondBurst ? "第二次實際爆發" : "第一次實際爆發"))

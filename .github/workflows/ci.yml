@@ -12,6 +12,8 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet run --project tests/RotationEngine.SmokeTests
       - run: dotnet run --project tests/NativeTimelineEditor.SmokeTests
+      - run: python3 tests/CooldownMedicineUi.SmokeTests/run-route.py
+      - run: dotnet run --project tests/CooldownMedicineUi.SmokeTests -c Release
       - run: dotnet run --project tests/NativeAutoTargetLoss.SmokeTests
       - run: dotnet run --project tests/NativeNavigationProvider.SmokeTests
       - run: dotnet run --project tests/NativeOrdinaryHostileRange.SmokeTests

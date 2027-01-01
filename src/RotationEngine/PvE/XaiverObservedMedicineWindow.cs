@@ -52,6 +52,7 @@ public static class XaiverMedicineEffects
 public sealed class XaiverObservedMedicineWindow
 {
     public XaiverTimedMedicineWindow Timed {get;}=new();
+    public XaiverCooldownMedicineWindow Cooldown {get;}=new();
     private const long MaximumObservationGapMs = 10_000;
     private const long MinimumDistinctWindowMs = 60_000;
     // A 60s starter first appearing well into a fresh pull is ambiguous:
@@ -68,7 +69,7 @@ public sealed class XaiverObservedMedicineWindow
 
     public void Reset(bool freshPull, bool useEveryOther60 = false, long observedEncounterStartedAt = -1, bool preserveTimed = false)
     {
-        if(!preserveTimed)Timed.Suspend();
+        if(!preserveTimed){Timed.Suspend();Cooldown.Suspend();}
         everyOther60 = useEveryOther60;
         encounterStartedAt = observedEncounterStartedAt;
         recastInitialized = recastPreviouslyActive = false;

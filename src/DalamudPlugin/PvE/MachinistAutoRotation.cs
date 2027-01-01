@@ -1093,6 +1093,9 @@ internal sealed class MachinistAutoRotation : IRotation
             (XaiverMachinistMedicine.TimedDue(31,medicineConfig,medicineWindow,now,
                 !preparingFullMetal&&!waitingForBarrel&&!preserveForBurst &&
                 XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed!=0,shortCycle,remaining,true,false)) ||
+             XaiverMachinistMedicine.CooldownDue(manager,31,medicineConfig,medicineWindow,now,
+                !preparingFullMetal&&!waitingForBarrel&&!preserveForBurst &&
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed!=0,shortCycle,remaining,true,false)) ||
              XaiverMachinistMedicine.BurstMode(31,medicineConfig,medicineWindow) &&
                 medicineWindow.MayPreparePairedWindow(now, medicineConfig.MedicineStartFor(31), pairedMedicineReady,
                 XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortCycle, remaining,
@@ -1198,6 +1201,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 return false;
             const string label = "靈巧爆發藥";
             if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
+            if (!XaiverMachinistMedicine.ClaimCooldownRequest(31,medicineWindow,now,id)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(
                     manager->UseAction(ActionType.Item, id, NoExplicitTarget, 65535), row))
                 return false;

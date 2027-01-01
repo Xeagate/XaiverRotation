@@ -105,8 +105,20 @@ public sealed class Configuration : IPluginConfiguration
     // Separate opt-in: timelines cannot silently enable these item-consuming job modes.
     public HashSet<uint> ObservedMedicineJobs { get; set; } = new();
     public HashSet<uint> TimedMedicineJobs { get; set; } = new();
+    public HashSet<uint> CooldownMedicineJobs { get; set; } = new();
     public Dictionary<uint, XaiverTimedMedicinePlan> TimedMedicinePlans { get; set; } = new();
     internal bool TimedMedicineFor(uint job)=>TimedMedicineJobs?.Contains(job)==true;
+    internal bool CooldownMedicineFor(uint job)=>!TimedMedicineFor(job)&&CooldownMedicineJobs?.Contains(job)==true;
+    internal XaiverMedicineTiming MedicineTimingFor(uint job)=>TimedMedicineFor(job)?XaiverMedicineTiming.Elapsed:
+        CooldownMedicineFor(job)?XaiverMedicineTiming.CooldownReady:XaiverMedicineTiming.Burst;
+    internal void SetMedicineTiming(uint job,XaiverMedicineTiming timing)
+    {
+        if(!XaiverBurstMedicineChoice.HasAutomaticTiming(job)||!Enum.IsDefined(timing))return;
+        TimedMedicineJobs??=new();CooldownMedicineJobs??=new();
+        TimedMedicineJobs.Remove(job);CooldownMedicineJobs.Remove(job);
+        if(timing==XaiverMedicineTiming.Elapsed)TimedMedicineJobs.Add(job);
+        if(timing==XaiverMedicineTiming.CooldownReady)CooldownMedicineJobs.Add(job);
+    }
     internal XaiverTimedMedicinePlan? TimedMedicinePlanFor(uint job)=>TimedMedicinePlans is not null && TimedMedicinePlans.TryGetValue(job,out var plan)?plan:null;
     public Dictionary<uint, XaiverMedicineStart> ObservedMedicineStarts { get; set; } = new();
     internal XaiverMedicineStart MedicineStartFor(uint job) => ObservedMedicineStarts?.GetValueOrDefault(job) ?? XaiverMedicineStart.Opening;

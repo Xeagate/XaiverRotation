@@ -362,11 +362,14 @@ internal sealed class TankAutoRotation : IRotation
         // ordinary defense, stance, continuation, target and full item-weave gates.
         if (near && weave && !continuationPending && !Plugin.IsTraining &&
             Plugin.Condition[ConditionFlag.InCombat] && Plugin.GetBurstMedicineConfiguration() is { } timedConfig &&
-            XaiverMachinistMedicine.TimedDue(jobRow,timedConfig,medicineWindow,now,
-                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false)) &&
+            (XaiverMachinistMedicine.TimedDue(jobRow,timedConfig,medicineWindow,now,
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false)) ||
+             XaiverMachinistMedicine.CooldownDue(m,jobRow,timedConfig,medicineWindow,now,
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false))) &&
             TryObservedMedicine(m,actor.GameObjectId,now,jobRow,gcdReference))
         {
-            medicineWindow.Timed.Accepted();weavesUsed++;return;
+            if(XaiverMachinistMedicine.TimedMode(jobRow,timedConfig))medicineWindow.Timed.Accepted();
+            weavesUsed++;return;
         }
 
         var previous = m->Combo.Timer > 0 ? m->Combo.Action : 0;
@@ -851,9 +854,8 @@ internal sealed class TankAutoRotation : IRotation
                 var teamSlot=XaiverUcobDrkTeamBurst.MedicineSlot(teamScope,potPhase,teamElapsed,observedTeamBurst);
                 var timelineItem=Plugin.TimelinePlayback.ExplicitDrkMedicineRow(teamScope,potPhase,teamElapsed);
                 var teamConfig=Plugin.GetBurstMedicineConfiguration();
-                // Preserve .463's explicit elapsed-time mode, including its activation latch.
-                // A direct V5 medicine node owns only the burst-mode item and never competes
-                // with a user's independently selected elapsed medicine schedule.
+                // Preserve independently selected elapsed/cooldown modes and their activation latches.
+                // A direct V5 medicine node owns only the original burst-mode item.
                 var teamBurstMode=teamConfig is not null && XaiverMachinistMedicine.BurstMode(jobRow,teamConfig,medicineWindow);
                 var teamEnabled=teamBurstMode && (timelineItem.HasValue ? timelineItem.Value!=0 &&
                     XaiverBurstMedicineChoice.AllowsAutomatic(jobRow,Plugin.CombatOptionsFor(jobRow),true) :
@@ -1269,6 +1271,7 @@ internal sealed class TankAutoRotation : IRotation
             if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
             if (XaiverTankWeaveHandoff.Blocked(manager, Plugin.ObjectTable.LocalPlayer, gcdReference, weavesUsed, Environment.TickCount64, medicine: true) is { } block)
             { XaiverLiveDiagnostics.Gate(block); return false; }
+            if (!XaiverMachinistMedicine.ClaimCooldownRequest(jobRow,medicineWindow,now,id,timelineItem)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;

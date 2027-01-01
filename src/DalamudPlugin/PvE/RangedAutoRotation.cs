@@ -149,6 +149,7 @@ internal sealed class RangedAutoRotation : IRotation
                         RangedLivePreview.HasActiveDancerImprovisation(player), policy.GcdWindow,
                         policy.ShortGcd || acceptedShortDanceCycle, weavesUsed, exactRemaining, false);
                 var prepare = XaiverMachinistMedicine.TimedDue(job,medicineConfig,medicineWindow,now,true) ||
+                    XaiverMachinistMedicine.CooldownDue(m,job,medicineConfig,medicineWindow,now,true) ||
                     XaiverMachinistMedicine.BurstMode(job,medicineConfig,medicineWindow) && player.Level>=med.MinimumLevel &&
                     Plugin.AllowsSkill(med.Action) && medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job),
                     job == 23 && policy.OffGcdAction is { Row: 118 } || exactDancerStep, true);
@@ -180,6 +181,7 @@ internal sealed class RangedAutoRotation : IRotation
                 manager->GetActionStatus(ActionType.Item, id, self) != 0) return false;
             const string label = "靈巧爆發藥";
             if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
+            if (!XaiverMachinistMedicine.ClaimCooldownRequest(job,medicineWindow,now,id)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, self, 65535), row))
                 return false;
             nextBardMedicineAttempt = now + 5000;

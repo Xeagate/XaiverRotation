@@ -20,3 +20,6 @@ tests/NativeNinjaRabbitRecovery.SmokeTests/RouteHarness.generated.cs
 tests/NativeSamuraiGcdQueuePriority.SmokeTests/RouteHarness.generated.cs
 tests/NativeGunbreakerGcdQueuePriority.SmokeTests/RouteHarness.generated.cs
 tests/NativeSageGcdQueuePriority.SmokeTests/RouteHarness.generated.cs
+
+tests/CooldownMedicineUi.SmokeTests/RouteHarness.generated.cs
+tests/CooldownMedicineUi.SmokeTests/NativeHarness.generated.cs

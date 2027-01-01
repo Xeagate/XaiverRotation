@@ -1106,6 +1106,7 @@ internal sealed class CasterAutoRotation : IRotation
             var safeTimed = !lowBlackStarved && (job!=25 || Plugin.JobGauges.Get<BLMGauge>().InAstralFire) &&
                 choice.Name is not ("Manafont" or "Transpose" or "Swiftcast" or "Triplecast" or "Lucid Dreaming" or "Manafication");
             var prepare = XaiverMachinistMedicine.TimedDue(job,medicineConfig,medicineWindow,now,safeTimed) ||
+                XaiverMachinistMedicine.CooldownDue(m,job,medicineConfig,medicineWindow,now,safeTimed) ||
                 XaiverMachinistMedicine.BurstMode(job,medicineConfig,medicineWindow) && blackMedicineContext && actor.Level>=med.MinimumLevel &&
                 Plugin.AllowsSkill(med.Action) &&
                 medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job), exactStarter, true);
@@ -1202,6 +1203,7 @@ internal sealed class CasterAutoRotation : IRotation
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             const string label = "智力爆發藥";
             if (Plugin.TrainingBlocksSubmission(row, label, actor, itemProposal: true)) return false;
+            if (!XaiverMachinistMedicine.ClaimCooldownRequest(job,medicineWindow,now,id)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Dalamud.Game;
+using Dalamud.Game.ClientState.Conditions;
 using Lumina.Excel.Sheets;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using XaiverRotation.Engine;
@@ -40,6 +41,7 @@ internal static class XaiverMachinistMedicine
         (job != 23 || (Plugin.BardQuickOptions & XaiverBardQuickOption.BurstMedicine) != 0);
 
     internal static bool TimedMode(uint job, Configuration? config) => config?.TimedMedicineFor(job)==true;
+    internal static bool CooldownMode(uint job, Configuration? config) => config?.CooldownMedicineFor(job)==true;
     internal static uint TimedItem(uint job,Configuration? config) =>
         XaiverBurstMedicineChoice.JobStat(job) is { } stat && config?.BurstMedicineChoices is { } choices &&
         choices.TryGetValue(stat,out var row)?row:0;
@@ -48,19 +50,67 @@ internal static class XaiverMachinistMedicine
         var config=Plugin.GetBurstMedicineConfiguration();
         var actor=Plugin.ObjectTable.LocalPlayer;
         var authorized=config is not null&&IsAutomaticEnabled(activation.Job,config);
-        window.Timed.Activate(started&&activation.ObservedPull&&!activation.Resuming&&authorized,
-            started&&activation.Resuming&&authorized,new(actor?.GameObjectId??0,activation.Job,Plugin.ClientState.TerritoryType,activation.EncounterStartedAt),
-            TimedMode(activation.Job,config),config?.TimedMedicinePlanFor(activation.Job),TimedItem(activation.Job,config));
+        var fresh=started&&activation.ObservedPull&&!activation.Resuming&&authorized;
+        var resuming=started&&activation.Resuming&&authorized;
+        var scope=new XaiverTimedMedicineWindow.Scope(actor?.GameObjectId??0,activation.Job,Plugin.ClientState.TerritoryType,activation.EncounterStartedAt);
+        window.Timed.Activate(fresh,resuming,scope,TimedMode(activation.Job,config),config?.TimedMedicinePlanFor(activation.Job),TimedItem(activation.Job,config));
+        window.Cooldown.Activate(fresh,resuming,scope,CooldownMode(activation.Job,config),TimedItem(activation.Job,config));
     }
     internal static bool BurstMode(uint job, Configuration config, XaiverObservedMedicineWindow window) =>
-        !TimedMode(job,config)&&!window.Timed.TimedAtActivation;
+        !TimedMode(job,config)&&!window.Timed.TimedAtActivation&&!CooldownMode(job,config)&&!window.Cooldown.CooldownAtActivation;
     internal static bool TimedDue(uint job, Configuration config, XaiverObservedMedicineWindow window,long now,bool legal) =>
         Plugin.ObjectTable.LocalPlayer is {CurrentHp:>0} local && local.ClassJob.RowId==job &&
         IsAutomaticEnabled(job,config) && window.Timed.MayAttempt(now,Plugin.ObservedCombatElapsed(local.GameObjectId,now),
             local.GameObjectId,job,Plugin.ClientState.TerritoryType,TimedMode(job,config),config.TimedMedicinePlanFor(job),TimedItem(job,config),legal);
+    // This only authorizes existing safe item paths. Observe the exact native
+    // timer of a previously attempted item before allowing a second request.
+    internal static unsafe bool CooldownDue(ActionManager* manager,uint job, Configuration config,
+        XaiverObservedMedicineWindow window,long now,bool legal)
+    {
+        if(!CooldownMode(job,config)||!window.Cooldown.CooldownAtActivation||window.Timed.TimedAtActivation||
+            manager==null||!Plugin.ClientState.IsLoggedIn||Plugin.ClientState.IsPvP||Plugin.Transitioning||
+            Plugin.ViewingCutscene||Plugin.IsTraining||Plugin.IsTeachingProbe||
+            !Plugin.Condition[ConditionFlag.InCombat]||Plugin.Condition[ConditionFlag.Unconscious]||
+            Plugin.ObjectTable.LocalPlayer is not {CurrentHp:>0} local||local.ClassJob.RowId!=job||local.IsDead||local.IsCasting||
+            !IsAutomaticEnabled(job,config))return false;
+        var inventory=InventoryManager.Instance();
+        if(inventory==null)return false;
+        foreach(var row in AvailableRows(job))
+        {
+            var item=XaiverBurstMedicineChoice.AvailableItemAction(row,inventory->GetInventoryItemCount(row,true)>0,
+                inventory->GetInventoryItemCount(row,false)>0);
+            if(item is not { } id)continue;
+            var previous=window.Cooldown.AttemptedItemAction;
+            var cooling=previous!=0&&manager->IsRecastTimerActive(ActionType.Item,previous);
+            var nativeReady=!manager->IsRecastTimerActive(ActionType.Item,id)&&
+                manager->GetActionStatus(ActionType.Item,id,0xE0000000)==0;
+            var safe=legal&&!manager->ActionQueued&&float.IsFinite(manager->AnimationLock)&&manager->AnimationLock==0&&
+                !Plugin.WaitingForActionConfirmation(manager,now);
+            return window.Cooldown.MayAttempt(now,Plugin.ObservedCombatElapsed(local.GameObjectId,now),local.GameObjectId,job,
+                Plugin.ClientState.TerritoryType,CooldownMode(job,config),row,id,cooling,nativeReady,safe);
+        }
+        return false;
+    }
+
+    internal static bool ClaimCooldownRequest(uint job,XaiverObservedMedicineWindow window,long now,uint nativeItem,uint? timelineItem=null)
+    {
+        var config=Plugin.GetBurstMedicineConfiguration();
+        // Explicit V5 rows remain owned only by the original burst mode, with
+        // exact row and effective 120 permission. Never grant that row to a
+        // cooldown/elapsed schedule, nor fall through to the saved item.
+        if(timelineItem is uint explicitRow)
+            return config is not null&&BurstMode(job,config,window)&&explicitRow is >0 and <1_000_000&&
+                nativeItem%1_000_000u==explicitRow&&
+                XaiverBurstMedicineChoice.AllowsAutomatic(job,Plugin.CombatOptionsFor(job),true);
+        if(!window.Cooldown.CooldownAtActivation&&!CooldownMode(job,config))return true;
+        return config is not null&&CooldownMode(job,config)&&IsAutomaticEnabled(job,config)&&
+            TimedItem(job,config)==nativeItem%1_000_000u&&window.Cooldown.Claim(now,nativeItem);
+    }
+
     internal static void AcceptedWindow(uint job,Configuration config,XaiverObservedMedicineWindow window)
     {
-        if(TimedMode(job,config))window.Timed.Accepted();else window.AcceptedPreparation();
+        if(TimedMode(job,config))window.Timed.Accepted();
+        else if(!CooldownMode(job,config)&&!window.Cooldown.CooldownAtActivation)window.AcceptedPreparation();
     }
 
     internal static bool IsOverlayEnabled(uint job, Configuration config) => job switch

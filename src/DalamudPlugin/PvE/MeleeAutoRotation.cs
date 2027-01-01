@@ -2530,6 +2530,8 @@ internal sealed class MeleeAutoRotation : IRotation
             XaiverMachinistMedicine.IsAutomaticEnabled(job, prepConfig) &&
             (XaiverMachinistMedicine.TimedDue(job,prepConfig,medicineWindow,now,
                 XaiverMedicineEffects.LegalMeleeWeave(job,weave,shortGcd,baseCycle,remaining,weavesUsed,medicineTransformed)) ||
+             XaiverMachinistMedicine.CooldownDue(m,job,prepConfig,medicineWindow,now,
+                XaiverMedicineEffects.LegalMeleeWeave(job,weave,shortGcd,baseCycle,remaining,weavesUsed,medicineTransformed)) ||
              XaiverMachinistMedicine.BurstMode(job,prepConfig,medicineWindow) && actor.Level>=prepMed.MinimumLevel &&
                 action.IsValid && action.Id==prepMed.Action && Plugin.AllowsSkill(prepMed.Action) &&
                 medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(job), true,
@@ -2852,6 +2854,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             var label = XaiverBurstMedicineChoice.JobStat(job) == XaiverPotionStat.Dexterity ? "靈巧爆發藥" : "力量爆發藥";
             if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
+            if (!XaiverMachinistMedicine.ClaimCooldownRequest(job,medicineWindow,now,id)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;
