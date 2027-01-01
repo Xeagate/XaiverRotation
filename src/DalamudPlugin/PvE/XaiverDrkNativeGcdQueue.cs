@@ -54,6 +54,8 @@ internal static class XaiverDrkNativeGcdQueue
         else if (!data.CanTargetHostile || target is 0 or Self ||
             Plugin.ObjectTable.SearchById(target) is not IBattleNpc { Address: not 0, CurrentHp: > 0 } enemy ||
             !XaiverPveTarget.CanDamage(enemy) || !XaiverNativeHostileRange.Allows(row, target)) return false;
+        if (!XaiverOrdinaryGcdQueue.AllowsRangedPrequeue(row,target,
+            manager->GetRecastTime(ActionType.Action,reference)-manager->GetRecastTimeElapsed(ActionType.Action,reference),now)) return false;
         // Only the observed common recast may be ignored during candidate readiness.
         // Every independent action recast remains authoritative; UseAction still decides whether it can queue.
         var shared = manager->GetRecastGroup((int)ActionType.Action, reference);

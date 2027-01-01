@@ -15,7 +15,7 @@ internal static class XaiverOrdinaryGcdQueue
 {
     private const ulong Self = 0xE0000000;
     internal readonly record struct Frame(IPlayerCharacter Actor, ulong VisibleTarget, ulong Target,
-        XaiverOrdinaryGcdQueueReceipt Receipt, uint Reference, bool Open);
+        XaiverOrdinaryGcdQueueReceipt Receipt, uint Reference, bool Open, XaiverRangedApproachProof Approach);
     [ThreadStatic] private static Frame? current;
     internal static bool Active => current is { Open: true };
 
@@ -24,16 +24,32 @@ internal static class XaiverOrdinaryGcdQueue
         public void Dispose() => current = previous;
     }
 
-    internal static Scope Begin(IPlayerCharacter actor, IBattleNpc target, XaiverOrdinaryGcdQueueReceipt receipt)
+    internal static Scope Begin(IPlayerCharacter actor, IBattleNpc target, XaiverOrdinaryGcdQueueReceipt receipt, XaiverRangedApproachProof approach = default)
     {
         var previous = current;
         current = null;
         if (XaiverRotationEngine.FindPve(actor.ClassJob.RowId) is not null &&
             !Plugin.IsTraining && !Plugin.IsTeachingProbe && Plugin.Condition[ConditionFlag.InCombat] &&
             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active)
-            current = new(actor, Plugin.TargetManager.Target?.GameObjectId ?? 0, target.GameObjectId, receipt, 0, false);
+            current = new(actor, Plugin.TargetManager.Target?.GameObjectId ?? 0, target.GameObjectId, receipt, 0, false,
+                approach.Key.Job == actor.ClassJob.RowId && approach.Key.Level == actor.Level &&
+                approach.Key.Actor == actor.GameObjectId && approach.Key.ActorAddress == actor.Address &&
+                approach.Key.Target == target.GameObjectId && approach.Key.TargetAddress == target.Address
+                    ? approach : default);
         return new(previous);
     }
+
+    // Applies only inside a live ordinary prequeue scope (also before Open for the dedicated Lv70 DRK lane).
+    // Normal, truly-ready GCDs and any independently owned pull/fallback never pass this gate.
+    internal static bool AllowsRangedPrequeue(uint row, ulong target, float remaining, long now) =>
+        current is not { } frame || target != frame.Target ||
+        !XaiverRangedApproachProof.IsLowPotencyTankFiller(frame.Approach.Key.Job,row) ||
+        Plugin.ObjectTable.LocalPlayer is not { } actor || frame.Approach.Key.Actor != actor.GameObjectId ||
+        frame.Approach.Key.ActorAddress != actor.Address || frame.Approach.Key.Job != actor.ClassJob.RowId ||
+        frame.Approach.Key.Level != actor.Level ||
+        Plugin.ObjectTable.SearchById(target) is not IBattleNpc enemy ||
+        frame.Approach.Key.TargetAddress != enemy.Address ||
+        !frame.Approach.Blocks(row,remaining,now);
 
     // Exclude unique transformed/transactional actions from speculative native queueing. Their
     // existing job-owned timing, receipt and preparation logic is still evaluated when genuinely ready.
@@ -101,6 +117,9 @@ internal static class XaiverOrdinaryGcdQueue
                     ally.GameObjectId == target && (ally.StatusFlags & StatusFlags.Hostile) == 0) { party = true; break; }
             if (!party) return false;
         }
+        if (!AllowsRangedPrequeue(row,target,
+            manager->GetRecastTime(ActionType.Action,f.Reference)-manager->GetRecastTimeElapsed(ActionType.Action,f.Reference),
+            Environment.TickCount64)) return false;
         var shared = manager->GetRecastGroup((int)ActionType.Action, f.Reference);
         var primary = manager->GetRecastGroup((int)ActionType.Action, row);
         var additional = manager->GetAdditionalRecastGroup(ActionType.Action, row);
