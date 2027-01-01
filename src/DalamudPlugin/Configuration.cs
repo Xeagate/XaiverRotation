@@ -22,7 +22,14 @@ public sealed class Configuration : IPluginConfiguration
     public bool VisualCompanionEnabled { get; set; } // Optional local display; never affects actions.
     public bool VisualCompanionDebuffs { get; set; } = true;
     public bool VisualCompanionTimeline { get; set; } = true;
-    public bool VisualCompanionCountdown { get; set; } = true;
+    public bool VisualCompanionCountdown { get; set; } = true; // Legacy external compatibility preferences remain readable.
+    // Independent internal display opt-in. Older external companion consent never silently enables it.
+    public bool BuiltInVisualEnabled { get; set; }
+    public bool BuiltInVisualDebuffs { get; set; } = true;
+    public bool BuiltInVisualTimeline { get; set; } = true;
+    public bool BuiltInVisualCountdown { get; set; } = true;
+    public string BuiltInDebuffSettings { get; set; } = "";
+    public string BuiltInCountdownSettings { get; set; } = "";
     public bool TimelineNoticeEffects { get; set; }
     public float TimelineNoticeX { get; set; } = .5f;
     public float TimelineNoticeY { get; set; } = .18f;

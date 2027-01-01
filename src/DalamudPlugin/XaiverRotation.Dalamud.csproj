@@ -1,13 +1,13 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.460</Version>
+    <Version>0.1.461</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>XaiverRotation</AssemblyName>
     <RootNamespace>Xaiver.Dalamud</RootNamespace>
     <Author>Xaiver｜Maintained by Xiaoye</Author>
     <Name>Xaiver Rotation</Name>
     <Punchline>繁體中文職業循環、戰鬥控制與時間軸</Punchline>
-    <Description>支援 21 個一般戰鬥職業的 PvE 技能循環、職業專屬設定、戰鬥懸浮窗、自動減傷及時間軸；提供離線循環演練與 PvP 職業參考。</Description>
+    <Description>支援 21 個一般戰鬥職業的 PvE 技能循環、職業專屬設定、戰鬥懸浮窗、自動減傷及時間軸；提供離線循環演練與 PvP 職業參考。整合版 AGPL-3.0 對應原始碼：https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/$(Version).0/XaiverRotation-CorrespondingSource.zip</Description>
     <RepoUrl>https://github.com/Xeagate/XaiverRotation</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/$(Version).0/icon.png</IconUrl>
     <Tags>rotation;timeline;offline;preview</Tags>
@@ -15,11 +15,16 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RotationEngine/RotationEngine.csproj" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Content Include="VisualAssets/CountdownFlare/**/*.*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../LICENSE" Link="XaiverRotation-AGPL-3.0-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../BUILT-IN-VISUALS-NOTICE.md" Link="XaiverRotation-BUILT-IN-VISUALS-NOTICE.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="BuiltInVisualSources/*/*.txt;BuiltInVisualSources/*/*.md" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets/UpdateNotesBanner.jpg" LogicalName="Xaiver.Dalamud.Assets.UpdateNotesBanner.jpg" />
     <EmbeddedResource Include="Assets/UpdateNotes.json" LogicalName="Xaiver.Dalamud.Assets.UpdateNotes.json" />
     <EmbeddedResource Include="../../assets/xaiver-icon.png" LogicalName="Xaiver.Dalamud.Assets.BrandArtwork.png" />
     <None Include="../../assets/xaiver-icon.png" Link="XaiverRotation-Icon.png" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../LICENSE" Link="XaiverRotation-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../LICENSE-MIT-XAIVER.txt" Link="XaiverRotation-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../THIRD-PARTY-NOTICES.txt" Link="XaiverRotation-THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

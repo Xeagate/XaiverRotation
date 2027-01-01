@@ -57,6 +57,7 @@ internal sealed partial class StatusWindow : Window
     internal System.Action? DrawAppearanceSettings { get; set; }
     internal System.Action? DrawBurstMedicineSettings { get; set; }
     internal System.Action? DrawGcdQueueSettings { get; set; }
+    internal System.Action? DrawBuiltInVisualSettings { get; set; }
     internal System.Action? FollowCurrentBurstMedicineJob { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
@@ -749,6 +750,7 @@ internal sealed partial class StatusWindow : Window
             DrawJobTab("起手", () => jobOpeners.Draw(job));
             DrawJobTab("教學模式", DrawTeachingSettings);
             DrawJobTab("GCD 提前送技", () => DrawGcdQueueSettings?.Invoke());
+            DrawJobTab("戰鬥特效與倒數", () => DrawBuiltInVisualSettings?.Invoke());
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job, quickToggle: true));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
             DrawJobTab("戰鬥紀錄", combatRecord.Draw);
@@ -779,21 +781,6 @@ internal sealed partial class StatusWindow : Window
         }
         ImGui.TextWrapped("在 PvE 選取敵人後，可以提示下一招。下方兩個開關只決定怎麼顯示，不影響循環是否代按。");
 
-        var companion=configuration.VisualCompanionEnabled;
-        if(ImGui.Checkbox("戰鬥提示特效（獨立原版相容元件）",ref companion))
-        {configuration.VisualCompanionEnabled=companion;configuration.Save();}
-        if(companion)
-        {
-            var debuffs=configuration.VisualCompanionDebuffs;
-            var timeline=configuration.VisualCompanionTimeline;
-            var countdown=configuration.VisualCompanionCountdown;
-            var changed=ImGui.Checkbox("真實負面狀態",ref debuffs);
-            changed|=ImGui.Checkbox("時間軸提示（非真實狀態）",ref timeline);
-            changed|=ImGui.Checkbox("原生開戰倒數特效",ref countdown);
-            if(changed){configuration.VisualCompanionDebuffs=debuffs;configuration.VisualCompanionTimeline=timeline;
-                configuration.VisualCompanionCountdown=countdown;configuration.Save();}
-            ImGui.TextWrapped("需選裝獨立 AGPL 相容元件。若啟用原色帶，請避免重複顯示；不影響循環或送技。");
-        }
         var outline = configuration.TeachingOutlineEnabled;
         if (ImGui.Checkbox("基本高亮框##XaiverTeachingOutline", ref outline))
         {

@@ -4,6 +4,12 @@
 
 Xaiver Rotation 是適用於 Final Fantasy XIV 的獨立 Dalamud API 15 插件，提供 21 個一般戰鬥職業的 PvE 技能循環與職業專屬設定，並整合戰技懸浮窗、自動減傷、時間軸規劃與離線循環演練。
 
+## 本版本授權及完整原始碼
+
+自 0.1.461 起，原版四款戰鬥色帶及六款開戰倒數整合在同一插件，整合散布版本採 [GNU AGPL-3.0](LICENSE)；先前獨立的 Xaiver MIT 程式碼與原授權聲明保留於 [原 MIT 授權](LICENSE-MIT-XAIVER.txt)，其他元件與字型各依原授權。這並非刪除原有 MIT 權利或作者聲明。
+
+完整對應原始碼與安裝包位於相同版本目錄，無須付費或另行申請；[0.1.461.0 對應原始碼](https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.461.0/XaiverRotation-CorrespondingSource.zip) 於正式發布時同步提供。發布前的候選分支本身已包含完整對應原始碼。安裝包內的授權、作者、來源和修改說明另見 [內建視覺授權說明](BUILT-IN-VISUALS-NOTICE.md)。
+
 ## 主要功能
 
 - **職業循環**：各職業的技能優先順序、資源、能力技及爆發安排；個別技能與功能可開關。
@@ -85,4 +91,4 @@ The [XaiverRotation developer manual](docs/reference/XAIVER_DEVELOPER_MANUAL_ZH_
 
 XaiverRotation ships its own plugin and rotation engine; it does not require another combat plugin. The release includes `XaiverRotation.dll`, `RotationEngine.dll`, and Xaiver's manifest, icon, and license. **Dalamud API 15 is still required** to load the plugin in game. The .NET SDK and Node.js are development tools, not extra plugin dependencies. The standalone offline editor and .NET rotation tests do not load the Dalamud game host.
 
-See the [dependency and provenance notes](docs/XAIVER_PROJECT_INDEPENDENCE_ZH_TW.md). XaiverRotation is [MIT-licensed](LICENSE) and is not affiliated with Square Enix.
+See the [dependency and provenance notes](docs/XAIVER_PROJECT_INDEPENDENCE_ZH_TW.md). The combined release is [AGPL-3.0 licensed](LICENSE); earlier separately licensed Xaiver MIT material retains its [original MIT license](LICENSE-MIT-XAIVER.txt). XaiverRotation is not affiliated with Square Enix.

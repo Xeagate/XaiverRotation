@@ -1,4 +1,5 @@
 """Small regression tripwire for confirmed Simplified Chinese leaks, not a language detector."""
+import hashlib
 import json
 import re
 import subprocess
@@ -27,12 +28,78 @@ KNOWN_LEAKS = str.maketrans({
 })
 
 
+# Exact vendored upstream Japanese originals: preserve their attribution/source bytes.
+# A changed or new file is not silently excepted from the host language scan.
+VENDORED_ORIGINALS = {
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/ArcsLook.cs": "80228b10d8dad43604ca100227ff66415f17fd7d9e11f2653a7374ec5ef7cc77",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/BreakingWord.cs": "90682ba1b36456d9b360c2fb5bab7e043c4f4fe5a50e77a2f3375c2703a0e247",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/CoreLook.cs": "b029e9cc8c04029c568f5e4f91aaca906fe08950a052a900617ade2fef710533",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/CountView.cs": "35c4fa6f01a29c418656c221ee2bc7c1324c7e90e0bb602dc89af0e2fa6c3475",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/DialLook.cs": "3f3b1d9bae37686d6ad056e40ce1d5d4ad369aa8297b54836d7ef037a76330f2",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Effects.cs": "ed5264514ad0775ae24ca6f39557cd93f02cb419cf54f52bd83361bfa0ff9ecd",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Fracture.cs": "7e683bebf75cd9c5b2266f7c19ac56c792f2adc691d648ceff7ae5c6e58f10c5",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/GlyphPainter.cs": "566923abf80a36c503bb284cc6a92e62762047d650ff17ac67649351729a75f7",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/GlyphSheet.cs": "dd9fc31f81205048c2a90f79a69895ce773adc3af6fb8f84878a9a559e7c9615",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Ink.cs": "f28a417c8b60bb47fd59d07ea625c814f224d2315cc10725ddead3e99a0eccf1",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Looks.cs": "30da07570d3fc4fa70066789489d77d8b2f6af875a96d83b01f2e297868546af",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Motion.cs": "14add5b4c7284f559dd5dfb2615efd9c0651a3ad3626d13b4afcc3123339da99",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/NumberLine.cs": "93e5b619a19b1c6cf91b928a1360f4eecf19cb3fb498e279c31853ee719bb936",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Outlines.cs": "251413e82219ccadc718c6f01bad8699f2f682e573739a1225c2299290685124",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Palette.cs": "5e039b3929a860f4f2f61952c3052054319204c93fcb45ea246cf3795c9ecedb",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/PlainNumbers.cs": "55d606647e28130b9f98f46535eca79c4c8b03c0071d753221171afb5cbbee42",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/QuietLook.cs": "c45abc63f1b5cdf1616aa681ef60d77479ddf2a6dd4c99fbfbfe52ec6d9f7828",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/RoundLetters.cs": "6e25c35638245384b428349b7c52b4e59bf19a71c61f9950355558562338e344",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Scene.cs": "03a82459629af696af28620aa8998d63ea3ff29fcae5f21ad1f6f33d6db474c2",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/SheetStore.cs": "ce051830023d4fd6d928bb0063b3e5e0602664492f1261174fdc9d6b3b2891bd",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/SimpleLook.cs": "0124900a02d5f42d2165603064053bb45760bc7cda0630bf933fe383754432f7",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/SlamLook.cs": "76f2e7446198677e67a15bc90d323df77caf45b97b3b67d46956f310120c3bff",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/WordPainter.cs": "5d17097c6e062da9e4c229b9ed362b87f4920b3724970d4facd0690993180fe2",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/ErrorBreaker.cs": "3bb291c2fe0352593f5a5c474a6564639dffc84fd51cd86af76c333e4c5f188b",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/CountReader.cs": "2a4ddaad67e751fbd4b0bdd4c0bf2e4d449785246c79cbf422c98a3edf7ffdb9",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/CountTracker.cs": "7b67d7885951b27862345bdbc230946d352f674f9389594e6c01de69348a3e98",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/SoundCue.cs": "ac86670502a407416eae8f9d933206324a030bf53ac1cfb0935d8e82077e2c7f",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/StandardCount.cs": "c12a17b2dc8f88f9896336ca78b41f7fa7ea338829bdf338b6c8ca79c84a0be1",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Settings.cs": "22ef849d78306715ce85afe6df3b58dd27da66579e4388d858fff50b56cf8f1f",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Words.cs": "a6639d5743d83dcd427e4e9c1c1502ef0d571e0b52022cb3ad5abceb7e230390",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/ArtStore.cs": "87a125c2a433463bafd1a1710b0b3e29613542093b57cc148251a179dcad74c0",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandColor.cs": "8e7bc10f7a125be4a615c2818d67c7dd11206ee218bd138c8877e278b9639850",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandDesign.cs": "39cea40dcac59b82b0a5dc4964507af374ab7007242fa123654e55e67ab8c4fa",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandList.cs": "2da94b2bdf7c3421c7f9b4009d07b46092534110a9172e3b8e464cb399ef7e00",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandLook.cs": "96ff267c047fe1dcf8f4d5403c2c5e5764929fe46a63153ead4f45614dc71ae1",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandWords.cs": "fa370d20cb02507754982b1757844b0c026eefd5af14a5bab292fb4d1c5a7c58",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/GearArt.cs": "0d300a0cfaf73420de38d68c95dcddcd072b2886f768e7c6cdced17187a953e9",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/GearBand.cs": "244ceb13ca2633a018ee06245255e2093dcbc2b6381ae0587bce5a5021763fb5",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/LineBand.cs": "58b77f14e2eca87ec53308cea723715be6fca04190655b5e1a814ee4f6a949cc",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/LineBreaker.cs": "e15bf0385c7e9ccfde5d6856317dc2e95947c7c12cebd7b2eb0032b6beedcc75",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/ListFonts.cs": "e06146bfa683ddfb74cc4007ed647b23edec1ac09c4f3f253f24a1448d1663be",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/Motion.cs": "32b1cfab9f47382b39b2944576375b2951035be56ed473125000b064b3d74d10",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/PlateArt.cs": "26ddbc3157b5146e351dd1d9879965335e2c1dceb85d0d757a882f356b693032",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/PlateBand.cs": "3dc8862cfb7be0c111ec6153231098a316c66a10926e72bc25da77d009533cb7",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/ShrinkScope.cs": "1e65bc24ab4b7d4a07500f9fcbdcb7de6e36d4cc4663c13eddc25ea2bde8803e",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/StarArt.cs": "0b12507a47dbfcee66faf0f0b7ea30df773ce5f84a3c14f5a0ace717ea1e741a",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/StarBand.cs": "2426591546f57cd1a1d2b729245bdd67e02082e56c934336229f07e1ed7a0e2c",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/ErrorBreaker.cs": "8513a542f16f30fc7daeae35386d42549591696c896323226d3966459fadbeb7",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffBook.cs": "d8f9ea2432020f0080d4f7b08c83d21899c86e6ff5343e35cda0e3c54f6cccd4",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffReader.cs": "d829aaa8d7e0976b1c6e427f426f5f4629bdcba5bc095280806737158530ed36",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffTracker.cs": "737bef197d90725ac3c9d3d5d6428992da5398406e00cd7cecd2d01fceb27083",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/SampleDebuffs.cs": "fa41824aa7ef5c6b2d2d6fd8b0cd5ffceb1c065775677ca17f60a04619eeee51",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Settings.cs": "ea9463869e0d9716d472730607399adcfdbee7c606dd2e0a581a95b6a0d131bd",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/TimelineCueRows.cs": "9b1e3dd1e00847f0a1d0f7772d4c1627d671563cdfcf2770daff5813b46af3ed",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/TimelineLanePlacement.cs": "fe8a369fdb46c7c5c56f3bc4a123eb51b50ac0c2f5292a579b74ca5654599ef0",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Words.cs": "cbd2554cc1a9d850b9f168b7b2fcf7582ed841b39023c03fa56af42ba3c93a18",
+}
+
 class TraditionalChineseStrings(unittest.TestCase):
     def test_confirmed_simplified_characters_do_not_return_to_tracked_utf8(self):
         names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
         findings = []
         for name in filter(None, names):
             path = ROOT / name
+            if name in VENDORED_ORIGINALS:
+                digest = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                if digest != VENDORED_ORIGINALS[name]:
+                    findings.append(f"{name}: vendored original changed; review re-import explicitly")
+                continue
             try:
                 source = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:

@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using XaiverRotation.Engine;
+static class Program
+{
+ static int failures;
+ static void Check(bool ok,string text){Console.WriteLine((ok?"PASS ":"FAIL ")+text);if(!ok)failures++;}
+ static int Main(){
+ foreach(var lv in new[]{70,100}){
+ var h=new H(lv); h.Tick(true);Check(h.Result==null,$"L{lv} due dot should reserve Eukrasia, got {h.Result}");
+ h.Tick(false);Check(h.Result=="Eukrasia",$"L{lv} actual ready activates Eukrasia");
+ }
+ var disabled=new H(70){DisablePrep=true};disabled.Tick(true);Check(disabled.Result=="Dosis II","disabled prep must not reserve");
+ var disabledDot=new H(100){DisableDot=true};disabledDot.Tick(true);Check(disabledDot.Result=="Dosis III","disabled dot must not reserve");
+ var refreshed=new H(100){Refreshed=true};refreshed.Tick(true);Check(refreshed.Result=="Dosis III","dot still active");
+ var dying=new H(70){Dying=true};dying.Tick(true);Check(dying.Result=="Dosis II","don't prepare near-dead dot");
+ var wrongGroup=new H(70){DifferentGroup=true};wrongGroup.Tick(true);Check(wrongGroup.Result=="Dosis II","wrong recast group can't reserve");
+ var invalidGroups=new H(70){InvalidGroups=true};invalidGroups.Tick(true);Check(invalidGroups.Result=="Dosis II","unknown recast groups cannot reserve");
+ var nativeDenied=new H(70){NativeDenied=true};nativeDenied.Tick(true);Check(nativeDenied.Result=="Dosis II","exact native refusal even ignoring recast cannot reserve");
+ var wrongMorph=new H(100){WrongMorph=true};wrongMorph.Tick(true);Check(wrongMorph.Result=="Dosis III","wrong adjusted row cannot reserve");
+ return failures==0?0:1;}
+}
+readonly record struct Spell(uint Row,ulong Target,string? Name){public bool Valid=>Row!=0;}
+enum ActionType{Action}
+sealed class Native
+{
+ public bool NativeDenied,DifferentGroup,WrongMorph,InvalidGroups;
+ public uint GetAdjustedActionId(uint row)=>WrongMorph&&row==24290?999:row;
+ public int GetRecastGroup(int t,uint row)=>InvalidGroups?-1:DifferentGroup&&row==24290?5:58;
+ public uint GetActionStatus(ActionType t,uint row,ulong target,bool check=true)=>NativeDenied?565u:0u;
+}
+static class ActionManager{public static int GetAdjustedRecastTime(ActionType t,uint row)=>1000;}
+static class XaiverOrdinaryGcdQueue{public static bool Active;}
+static class XaiverOffensiveAoeGuard{public static bool CandidateAllowed(uint r)=>true;}
+readonly record struct SGEGauge(bool Eukrasia,int Addersting);
+static class Plugin
+{
+ public static bool DisablePrep,DisableDot;
+ public static bool AllowsSkill(uint row,uint adjusted=0)=>!(row==24290&&DisablePrep)&&!(row==24283&&DisableDot);
+ public static class JobGauges{public static SGEGauge Get<T>()=>new(false,0);}
+}
+record Status(uint SourceId,uint StatusId,float RemainingTime);
+sealed record EnemyObj(uint MaxHp,uint CurrentHp,List<Status> StatusList);
+sealed class H
+{
+ readonly Dictionary<string,uint> rows=new(){{"Eukrasia",24290},{"Dosis",24283},{"Dosis II",24306},{"Dosis III",24312},{"Eukrasian Dosis",24293},{"Eukrasian Dosis II",24308},{"Eukrasian Dosis III",24314},{"Dyskrasia II",24315},{"Eukrasian Dyskrasia",37032}};
+ readonly uint[] SageDots=[2614,2615,2616];
+ readonly uint row=24283;
+ readonly Native manager=new();
+ readonly (int Level,uint CurrentMp,uint EntityId) actor;
+ readonly bool canDamage=true,areaDamage=false,stationary=true;
+ readonly float distance=15;
+ readonly ulong Self=0xE0000000,to=50;
+ readonly (bool OwnsPreparation,bool AwaitingConfirmation) sagePreparation=(false,false);
+ EnemyObj? enemy;
+ bool sageWaitForPreparation;
+ public bool DisablePrep,DisableDot,Refreshed,Dying,DifferentGroup,NativeDenied,WrongMorph,InvalidGroups;
+ public string? Result;
+ public H(int level){actor=(level,10000,1);}
+ Spell First(params Spell[] xs)=>xs.FirstOrDefault(x=>x.Valid);
+ Spell Resolve(Native m,ulong target,string name,string[] upgrades,bool stationary,bool charged=false)=>default;
+ Spell Ready(string name,ulong target,params string[] upgrades)=>default;
+ Spell Enemy(string name,params string[] upgrades)=>name=="Dosis" ? new(actor.Level>=82?24312u:24306u,to,actor.Level>=82?"Dosis III":"Dosis II"):default;
+ Spell SelfAreaDamage(string name,params string[] upgrades)=>default;
+ Spell Center(string name,params string[] upgrades)=>name=="Eukrasia"&&!XaiverOrdinaryGcdQueue.Active&&!Plugin.DisablePrep ? new(24290,Self,"Eukrasia"):default;
+ public void Tick(bool early){
+ Result=null; sageWaitForPreparation=false;
+ XaiverOrdinaryGcdQueue.Active=early; Plugin.DisablePrep=DisablePrep;Plugin.DisableDot=DisableDot;
+ manager.InvalidGroups=InvalidGroups;manager.DifferentGroup=DifferentGroup;manager.NativeDenied=NativeDenied;manager.WrongMorph=WrongMorph;
+ enemy=new(10000,Dying?2000u:10000u,Refreshed?[new(1,2614,25)]:[]);
+ var action=ChooseSageDamage();
+ // same final wait as actual Update; no additional candidate if deferred.
+ // EXACT TOP WAIT
+ Result=action.Name;
+ }
+ // EXACT
+}

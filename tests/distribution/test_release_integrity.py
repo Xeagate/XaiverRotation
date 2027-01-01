@@ -232,12 +232,12 @@ class ReleaseIntegrity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             archive, _ = self.fixture(Path(name))
             with self.assertRaisesRegex(ValueError, "does not match the project license"):
-                feed.verify_package(archive, license_path=ROOT / "LICENSE")
+                feed.verify_package(archive, license_path=ROOT / "LICENSE-MIT-XAIVER.txt")
 
     def test_release_license_comparison_accepts_windows_line_endings(self):
         with tempfile.TemporaryDirectory() as name:
             archive, _ = self.fixture(Path(name))
-            license_path = ROOT / "LICENSE"
+            license_path = ROOT / "LICENSE-MIT-XAIVER.txt"
             windows = license_path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
             self.replace_member(archive, "XaiverRotation-LICENSE.txt", lambda _: windows)
             manifest, _ = feed.verify_package(archive, license_path=license_path)

@@ -13,7 +13,8 @@ class ProjectIdentityTests(unittest.TestCase):
         self.assertIn("<AssemblyName>XaiverRotation</AssemblyName>", project)
         self.assertIn("<Name>Xaiver Rotation</Name>", project)
         self.assertIn("<Author>Xaiver｜Maintained by Xiaoye</Author>", project)
-        self.assertIn("Copyright (c) 2026 Xeagate", (ROOT / "LICENSE").read_text())
+        self.assertIn("Copyright (c) 2026 Xeagate", (ROOT / "LICENSE-MIT-XAIVER.txt").read_text())
+        self.assertIn("GNU AFFERO GENERAL PUBLIC LICENSE", (ROOT / "LICENSE").read_text())
         for name in ("ci.yml", "build-dalamud-test.yml"):
             step = (ROOT / ".github/workflows" / name).read_text()
             self.assertIn("src/DalamudPlugin/XaiverRotation.Dalamud.csproj", step)

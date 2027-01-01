@@ -38,6 +38,9 @@ jobs:
       - run: dotnet run --project tests/NativeGunbreakerGcdQueuePriority.SmokeTests -c Release
       - run: python3 tests/NativeSamuraiGcdQueuePriority.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeSamuraiGcdQueuePriority.SmokeTests -c Release
+      - run: python3 tests/NativeSageGcdQueuePriority.SmokeTests/run-route.py
+      - run: dotnet run --project tests/NativeSageGcdQueuePriority.SmokeTests -c Release
+      - run: dotnet run --project tests/BuiltInVisuals.SmokeTests -c Release
       - run: python3 tests/NativeNinjaRabbitRecovery.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeNinjaRabbitRecovery.SmokeTests -c Release
       - run: dotnet run --project tests/NativeNinjaUnownedSequence.SmokeTests -c Release
@@ -131,7 +134,7 @@ jobs:
           Write-Host "Generated manifest: $manifest"
           Write-Host "Generated distribution archive: $archive"
       - name: Verify distribution-ready plugin ZIP
-        run: python scripts/publish-plugin-feed.py --verify-only --archive src/DalamudPlugin/bin/Release/XaiverRotation/latest.zip --icon assets/xaiver-icon.png
+        run: python scripts/publish-plugin-feed.py --verify-only --archive src/DalamudPlugin/bin/Release/XaiverRotation/latest.zip --canonical-output src/DalamudPlugin/bin/Release/XaiverRotation/canonical.zip --icon assets/xaiver-icon.png
       - name: Upload plugin build output
         uses: actions/upload-artifact@v4
         with:
@@ -179,8 +182,9 @@ jobs:
       - name: Verify package and stage the feed
         run: |
           python3 -m unittest discover -s source/tests/distribution
+          git -C source archive --format=zip --output="$PWD/corresponding-source.zip" "$GITHUB_SHA"
           python3 source/scripts/publish-plugin-feed.py \
-            --archive build/XaiverRotation/latest.zip \
+            --archive build/XaiverRotation/canonical.zip --corresponding-source corresponding-source.zip \
             --dist distribution --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID" \
             --icon source/assets/xaiver-icon.png
       - name: Publish package and index together

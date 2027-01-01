@@ -26,6 +26,10 @@ public sealed class Plugin : IDalamudPlugin
     internal static IGameGui GameGui { get; private set; } = null!;
 
     [PluginService]
+    internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    private readonly XaiverBuiltInVisuals builtInVisuals;
+
+    [PluginService]
     internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
 
     [PluginService]
@@ -645,6 +649,8 @@ public sealed class Plugin : IDalamudPlugin
         controlWindow = new ControlWindow(Configuration, autoRotation, appearance, () => statusWindow.IsOpen = true);
         actionHud = new ActionHudWindow(appearance, Configuration, autoRotation);
         actionTimeline = new ActionTimelineWindow(appearance, TimelinePlayback, autoRotation, Configuration, jobOpeners);
+        builtInVisuals = new XaiverBuiltInVisuals(Configuration);
+        statusWindow.DrawBuiltInVisualSettings = builtInVisuals.DrawSettings;
         statusWindow.TeachingTiming = ReadTeachingTiming;
         statusWindow.ToggleTimeline = ToggleTimelineUi;
         statusWindow.ToggleBossModAi = bossModAiWindow.ToggleDisplay;
@@ -712,7 +718,8 @@ public sealed class Plugin : IDalamudPlugin
             Configuration.Save();
             manualMacroQueueUnavailable = true;
         }
-        XaiverVisualCompanionBridge.Register(Configuration);
+        // Original visual renderers are owned by this single plugin; old external IPC
+        // is deliberately not registered, preventing separate companion duplicate draws.
         Log.Information("XaiverRotation API 15 loaded.");
     }
 
@@ -732,7 +739,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
-        XaiverVisualCompanionBridge.Dispose();
+        builtInVisuals.Dispose();
         XaiverHighEndCalibrationObservation.Reset();
         XaiverPhaseEvidenceObservation.Stop(XaiverPhaseEvidenceCapture.StopReason.Scope);
         actionTimeline.StopActLive();
@@ -870,7 +877,8 @@ public sealed class Plugin : IDalamudPlugin
         ObserveTimelineHud();
         TimelineSkillForThisDraw = ReadTimelineSkillForDraw();
         DrawTeachingHotbars();
-        if (XaiverTimelineNoticeOverlay.ShouldDraw(Configuration,actionTimeline.IsOpen))
+        builtInVisuals.Draw();
+        if (!builtInVisuals.OwnsTimeline && XaiverTimelineNoticeOverlay.ShouldDraw(Configuration,actionTimeline.IsOpen))
         {
             RefreshUiFont();
             using (uiFont.Push()) XaiverTimelineNoticeOverlay.Draw(Configuration,TimelinePlayback,actionTimeline.IsOpen);
@@ -996,6 +1004,7 @@ public sealed class Plugin : IDalamudPlugin
             UpdatePositionalDisplayFallback(now);
             UpdateTeachingPreview(now);
             UpdateBossModPosition(now);
+            builtInVisuals.Update(now); // optional read-only visuals after gameplay/timeline update
         }
     }
 

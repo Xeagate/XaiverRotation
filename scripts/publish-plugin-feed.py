@@ -6,6 +6,7 @@ import re
 import shutil
 import stat
 import struct
+import subprocess
 import time
 import zipfile
 import zlib
@@ -41,6 +42,102 @@ PACKAGE_REQUIRED = frozenset({
 })
 THIRD_PARTY_NOTICES = "XaiverRotation-THIRD-PARTY-NOTICES.txt"
 PACKAGE_ALLOWED = PACKAGE_REQUIRED | {"XaiverRotation-Icon.png", "XaiverRotation.pdb", "RotationEngine.pdb", THIRD_PARTY_NOTICES}
+
+
+COMBINED_LICENSE = "XaiverRotation-AGPL-3.0-LICENSE.txt"
+COMBINED_NOTICE = "XaiverRotation-BUILT-IN-VISUALS-NOTICE.md"
+BUILT_IN_ASSETS = {
+    COMBINED_LICENSE: "LICENSE",
+    COMBINED_NOTICE: "BUILT-IN-VISUALS-NOTICE.md",
+}
+BUILT_IN_ASSETS.update({
+    f"BuiltInVisualSources/{component}/{filename}": f"src/DalamudPlugin/BuiltInVisualSources/{component}/{filename}"
+    for component in ("DebuffBand", "CountdownFlare")
+    for filename in ("AGPL-3.0-LICENSE.txt", "MIT-PROTOCOL-LICENSE.txt", "UPSTREAM-MODIFICATIONS.md")
+})
+BUILT_IN_ASSETS.update({
+    f"VisualAssets/CountdownFlare/{filename}": f"src/DalamudPlugin/VisualAssets/CountdownFlare/{filename}"
+    for filename in ("Cinzel-Black.ttf", "MaruDamage-OFL.txt", "MaruDamage-Regular.ttf",
+        "NewRocker-Regular.ttf", "OFL-Cinzel.txt", "OFL-NewRocker.txt", "OFL-PressStart2P.txt",
+        "OFL.txt", "PressStart2P-Regular.ttf", "ZenDots-Regular.ttf")
+})
+SOURCE_NAME = "XaiverRotation-CorrespondingSource.zip"
+
+
+def source_url(repository, version):
+    return f"https://raw.githubusercontent.com/{repository}/plugin-dist/packages/{version}/{SOURCE_NAME}"
+
+
+def package_entries(package, *, windows_paths=False):
+    entries = {}
+    if len(package.infolist()) > len(PACKAGE_ALLOWED | BUILT_IN_ASSETS.keys()):
+        raise ValueError("Too many installer archive members")
+    for entry in package.infolist():
+        raw = entry.orig_filename
+        name = raw.replace("\\", "/") if windows_paths else raw
+        if (not name or "\\" in name or ":" in name or "\x00" in raw
+                or any(part in ("", ".", "..") for part in name.split("/"))
+                or PurePosixPath(name).is_absolute()
+                or (windows_paths and "/" in raw and "\\" in raw)
+                or name.casefold() in (existing.casefold() for existing in entries)):
+            raise ValueError("Unexpected archive paths")
+        if (entry.is_dir() or entry.external_attr & 0x10
+            or (entry.create_system == 3 and stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG))):
+            raise ValueError("Every archive member must be a regular file")
+        if entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) or entry.flag_bits & 1:
+            raise ValueError("Unsupported installer archive compression or encryption")
+        entries[name] = entry
+    combined = bool(entries.keys() & BUILT_IN_ASSETS.keys())
+    allowed = PACKAGE_ALLOWED | (BUILT_IN_ASSETS.keys() if combined else set())
+    required = PACKAGE_REQUIRED | (BUILT_IN_ASSETS.keys() | {THIRD_PARTY_NOTICES} if combined else set())
+    if not entries.keys() <= allowed:
+        raise ValueError("The archive contains files outside the Xaiver package allowlist")
+    if not required <= entries.keys() or any(entries[name].file_size == 0 for name in required):
+        raise ValueError("The standalone plugin package is incomplete or corrupted")
+    if sum(e.file_size for e in entries.values()) > MAX_PACKAGE_BYTES or package.testzip() is not None:
+        raise ValueError("The expanded package size exceeds the release limit or package is corrupted")
+    return entries, combined
+
+
+def canonicalize_windows_package(archive, destination):
+    # Only the known exact allowlist can pass, and raw names must be legal before normalizing.
+    if archive.resolve() == destination.resolve() or destination.exists() or destination.is_symlink():
+        raise ValueError("Canonical output must be a new, distinct file")
+    if archive.stat().st_size > MAX_PACKAGE_BYTES:
+        raise ValueError("The compressed package size exceeds the release limit")
+    with zipfile.ZipFile(archive) as source:
+        entries, _ = package_entries(source, windows_paths=True)
+        with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED) as output:
+            for name, info in sorted(entries.items()):
+                canonical = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                canonical.compress_type = zipfile.ZIP_DEFLATED
+                canonical.create_system = 3
+                canonical.external_attr = (stat.S_IFREG | 0o644) << 16
+                output.writestr(canonical, source.read(info))
+    return destination
+
+
+def verify_corresponding_source(archive, source_commit, source_root):
+    if not archive.is_file() or archive.is_symlink() or archive.stat().st_size > MAX_PACKAGE_BYTES:
+        raise ValueError("Missing or oversized corresponding source archive")
+    # Exact deterministic git-produced archive of the checked-out source, not a caller-supplied arbitrary tree.
+    commit = subprocess.check_output(["git", "-C", str(source_root), "rev-parse", "HEAD"], text=True).strip()
+    if commit != source_commit:
+        raise ValueError("Corresponding source checkout is not the requested release commit")
+    if subprocess.run(["git", "-C", str(source_root), "diff", "--quiet", "HEAD", "--"]).returncode != 0:
+        raise ValueError("Corresponding source checkout has modified tracked files")
+    expected = subprocess.check_output(["git", "-C", str(source_root), "archive", "--format=zip", source_commit])
+    if archive.read_bytes() != expected:
+        raise ValueError("Corresponding source archive does not match the exact release commit")
+    with zipfile.ZipFile(archive) as source:
+        if source.testzip() is not None or source.comment.decode("ascii") != source_commit:
+            raise ValueError("Corresponding source archive integrity or commit mismatch")
+        required = frozenset(BUILT_IN_ASSETS.values()) | {"LICENSE", "LICENSE-MIT-XAIVER.txt", "THIRD-PARTY-NOTICES.txt",
+            "src/DalamudPlugin/XaiverBuiltInVisuals.cs", "src/DalamudPlugin/XaiverRotation.Dalamud.csproj",
+            "scripts/publish-plugin-feed.py", ".github/workflows/ci.yml"}
+        if not required <= set(source.namelist()):
+            raise ValueError("Corresponding source archive is incomplete")
+    return hashlib.sha256(expected).hexdigest()
 
 
 def verify_dependency_manifest(package):
@@ -105,31 +202,24 @@ def verify_icon(icon):
     raise ValueError("The installer icon has incomplete or corrupted PNG data")
 
 
-def verify_package(archive, *, icon=None, license_path=None, notices_path=None, repository="Xeagate/XaiverRotation"):
+def verify_package(archive, *, icon=None, license_path=None, notices_path=None, repository="Xeagate/XaiverRotation", source_root=None):
     if archive.stat().st_size > MAX_PACKAGE_BYTES:
         raise ValueError("The compressed package size exceeds the release limit")
     with zipfile.ZipFile(archive) as package:
-        if sum(entry.file_size for entry in package.infolist()) > MAX_PACKAGE_BYTES:
-            raise ValueError("The expanded package size exceeds the release limit")
-        members = package.namelist()
-        if len(set(members)) != len(members) or any(
-            not name or "\\" in name or ":" in name or PurePosixPath(name).is_absolute()
-            or ".." in PurePosixPath(name).parts for name in members
-        ):
-            raise ValueError("Unexpected archive paths")
-        if any(entry.is_dir() or (entry.create_system == 3 and
-            stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG))
-            for entry in package.infolist()):
-            raise ValueError("Every archive member must be a regular file")
-        if any(entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-               for entry in package.infolist()):
-            raise ValueError("The installer ZIP uses an unsupported compression method")
-        if not set(members) <= PACKAGE_ALLOWED:
-            raise ValueError("The archive contains files outside the Xaiver package allowlist")
-        if not PACKAGE_REQUIRED <= set(members) or package.testzip() is not None:
-            raise ValueError("The standalone plugin package is incomplete or corrupted")
-        if any(package.getinfo(filename).file_size == 0 for filename in PACKAGE_REQUIRED):
-            raise ValueError("Required archive members are empty")
+        entries, combined = package_entries(package)
+        members = list(entries)
+        if source_root is not None and (source_root / "LICENSE-MIT-XAIVER.txt").is_file() and not combined:
+            raise ValueError("Combined source checkout requires complete built-in visual assets")
+        if combined:
+            if source_root is None:
+                raise ValueError("Built-in visual assets require the exact source checkout")
+            for filename, relative in BUILT_IN_ASSETS.items():
+                actual = package.read(filename)
+                expected = (source_root / relative).read_bytes()
+                if filename.endswith((".md", ".txt")):
+                    actual, expected = actual.replace(b"\r\n", b"\n"), expected.replace(b"\r\n", b"\n")
+                if actual != expected:
+                    raise ValueError(f"Built-in visual asset does not match source: {filename}")
         if license_path is not None:
             # A Windows working tree can use CRLF while the publisher checkout uses LF.
             packaged_license = package.read("XaiverRotation-LICENSE.txt").replace(b"\r\n", b"\n")
@@ -156,6 +246,8 @@ def verify_package(archive, *, icon=None, license_path=None, notices_path=None, 
         raise ValueError("The plugin author must match the Xaiver project identity and versioned maintenance attribution")
     if not isinstance(manifest.get("Description"), str) or not manifest["Description"].strip():
         raise ValueError("The plugin manifest requires a description")
+    if combined and source_url(repository, version) not in manifest["Description"]:
+        raise ValueError("The combined distribution manifest must offer its exact corresponding source")
     icon_bytes = None
     if icon is not None:
         if icon.stat().st_size > MAX_PACKAGE_BYTES:
@@ -172,7 +264,7 @@ def verify_package(archive, *, icon=None, license_path=None, notices_path=None, 
     return manifest, icon_bytes
 
 
-def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/XaiverRotation", *, icon=None, license_path=None, notices_path=None):
+def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/XaiverRotation", *, icon=None, license_path=None, notices_path=None, source_root=None, corresponding_source=None):
     if repository != "Xeagate/XaiverRotation":
         raise ValueError("Publishing is restricted to the XaiverRotation repository")
     if not re.fullmatch(r"[0-9a-f]{40}", source_commit) or not re.fullmatch(r"[0-9]+", run_id):
@@ -184,7 +276,14 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
     proof_path = dist / "latest.json"
     if proof_path.exists() and not proof_path.is_file():
         raise ValueError("The distribution proof path must be an ordinary file")
-    manifest, icon_bytes = verify_package(archive, icon=icon, license_path=license_path, notices_path=notices_path, repository=repository)
+    manifest, icon_bytes = verify_package(archive, icon=icon, license_path=license_path, notices_path=notices_path, repository=repository, source_root=source_root)
+    with zipfile.ZipFile(archive) as package:
+        combined = COMBINED_LICENSE in package.namelist()
+    if combined and (corresponding_source is None or source_root is None):
+        raise ValueError("Combined package requires complete corresponding source")
+    if not combined and corresponding_source is not None:
+        raise ValueError("Unexpected corresponding source for legacy package")
+    source_digest = verify_corresponding_source(corresponding_source, source_commit, source_root) if combined else None
     version = manifest["AssemblyVersion"]
     current = read_json((dist / "repo.json").read_text(encoding="utf-8"))
     if len(current) != 1 or current[0].get("InternalName") != "XaiverRotation":
@@ -221,7 +320,16 @@ def stage_package(archive, dist, source_commit, run_id, repository="Xeagate/Xaiv
         index[0]["IconUrl"] = icon_url
         proof["iconSha256"] = hashlib.sha256(icon_bytes).hexdigest()
 
+    if combined:
+        source_destination = destination.with_name(SOURCE_NAME)
+        if source_destination.exists() or source_destination.is_symlink():
+            raise ValueError("An immutable corresponding source archive is already present")
+        proof["sourceArchiveSha256"] = source_digest
+        proof["sourceArchiveUrl"] = source_url(repository, version)
+        proof["license"] = "AGPL-3.0-only"
     destination.parent.mkdir(parents=True, exist_ok=True)
+    if combined:
+        shutil.copyfile(corresponding_source, source_destination)
     if icon_bytes is not None:
         icon_destination.write_bytes(icon_bytes)
     shutil.copyfile(archive, destination)
@@ -238,16 +346,23 @@ def main():
     parser.add_argument("--commit")
     parser.add_argument("--run")
     parser.add_argument("--icon", type=Path, required=True)
+    parser.add_argument("--canonical-output", type=Path)
+    parser.add_argument("--corresponding-source", type=Path)
     args = parser.parse_args()
-    license_path = Path(__file__).resolve().parents[1] / "LICENSE"
+    source_root = Path(__file__).resolve().parents[1]
+    if args.canonical_output:
+        args.archive = canonicalize_windows_package(args.archive, args.canonical_output)
+    license_path = source_root / "LICENSE-MIT-XAIVER.txt"
+    if not license_path.is_file():
+        license_path = source_root / "LICENSE"
     notices_path = license_path.with_name("THIRD-PARTY-NOTICES.txt")
     if args.verify_only:
-        verify_package(args.archive, icon=args.icon, license_path=license_path, notices_path=notices_path)
+        verify_package(args.archive, icon=args.icon, license_path=license_path, notices_path=notices_path, source_root=source_root)
         print("Standalone API 15 package verified.")
         return
     if not (args.dist and args.commit and args.run):
         parser.error("--dist, --commit and --run are required unless using --verify-only")
-    changed = stage_package(args.archive, args.dist, args.commit, args.run, icon=args.icon, license_path=license_path, notices_path=notices_path)
+    changed = stage_package(args.archive, args.dist, args.commit, args.run, icon=args.icon, license_path=license_path, notices_path=notices_path, source_root=source_root, corresponding_source=args.corresponding_source)
     print("Preview staged for publish." if changed else "No new assembly version; feed left unchanged.")
 
 

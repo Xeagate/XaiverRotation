@@ -16,6 +16,9 @@ class TraditionalChineseUi(unittest.TestCase):
         source_paths = (path for area in (PLUGIN, SRC / "RotationEngine")
                         for path in area.rglob("*.cs") if not {"bin", "obj"}.intersection(path.parts))
         strings = "".join(path.read_text(encoding="utf-8") for path in source_paths)
+        # Upstream LineBreaker uses U+2E80 as a numeric width-measurement boundary,
+        # not a drawn label. Keep its original source intact without changing the host atlas.
+        strings = strings.replace(r"private const char FirstWide = '\u2E80';", "")
         strings = re.sub(r"\\u([\da-fA-F]{4})", lambda match: chr(int(match[1], 16)), strings)
         # Scan fixed text and symbols in nested panels and in engine diagnostics.
         # Ignore BOM (input normalization in the parsers) and automatic whitespace.

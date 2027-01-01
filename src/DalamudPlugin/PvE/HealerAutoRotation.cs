@@ -352,6 +352,7 @@ internal sealed class HealerAutoRotation : IRotation
         // A self-centered spell hits the confirmed local cohort, not the selected
         // anchor's center. The same native candidate/submission guard verifies the
         // individual spell's 5/8y radius; a distant selected boss cannot veto 3 local mobs.
+        bool sageWaitForPreparation = false;
         Spell Ready(string name, ulong target, params string[] upgrades) => Resolve(manager, target, name, upgrades, stationary);
         Spell First(params Spell[] xs) => xs.FirstOrDefault(x => x.Valid);
         Spell Enemy(string name, params string[] upgrades) => canDamage ? Ready(name,to,upgrades) : default;
@@ -450,6 +451,7 @@ internal sealed class HealerAutoRotation : IRotation
             hasEnemy, need.Target != 0, weave, Plugin.JobGauges.Get<SCHGauge>().Aetherflow))
             action = Center("Aetherflow");
 
+        if (sageWaitForPreparation) return; // Wait for the real GCD; no alternate send.
         var targetlessCard = false;
         if (job == 33 && XaiverHealerLivePolicy.MayPlayTargetlessCard(hasEnemy, need.Target != 0,
             action.Valid, gcd, weave, cardTarget))
@@ -755,7 +757,11 @@ internal sealed class HealerAutoRotation : IRotation
                 return First(sagePreparation.OwnsPreparation ? ChooseSageDot(true) : default, phlegma, toxikon,
                     sagePreparation.OwnsPreparation ? ChooseSageDot(true, finishPreparedCast: true) : default);
             if (sagePreparation.AwaitingConfirmation) return default; // submitted does not mean the state is present
-            return First(ChooseSageDot(false), phlegma,
+            var dot = ChooseSageDot(false);
+            // A legal Eukrasia setup may be excluded only by the shared
+            // ordinary prequeue window. Do not substitute Dosis/Phlegma for it.
+            if (sageWaitForPreparation) return default;
+            return First(dot, phlegma,
                 SelfAreaDamage("Dyskrasia","Dyskrasia II"),
                 Enemy("Dosis","Dosis II","Dosis III"), toxikon);
         }
@@ -796,7 +802,16 @@ internal sealed class HealerAutoRotation : IRotation
                 if (actor.Level < 30 || actor.CurrentMp < 400 || !rows.TryGetValue(desired, out var final) ||
                     !Plugin.AllowsSkill(baseRow, final))
                     return default;
-                return Center("Eukrasia");
+                var preparation = Center("Eukrasia");
+                if (!preparation.Valid && XaiverOrdinaryGcdQueue.Active &&
+                    rows.TryGetValue("Eukrasia", out var preparationRow) && preparationRow == 24290 &&
+                    Plugin.AllowsSkill(preparationRow) && manager->GetAdjustedActionId(preparationRow) == preparationRow &&
+                    manager->GetRecastGroup((int)ActionType.Action, preparationRow) is var preparationGroup &&
+                    preparationGroup >= 0 && preparationGroup ==
+                    manager->GetRecastGroup((int)ActionType.Action, row) &&
+                    manager->GetActionStatus(ActionType.Action, preparationRow, Self, false) == 0)
+                    sageWaitForPreparation = true;
+                return preparation;
             }
         }
         bool CanApplyTaurochole(ulong recipient)
