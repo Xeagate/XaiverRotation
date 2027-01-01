@@ -35,7 +35,7 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
  public unsafe struct ActionManager
  {
   public bool ActionQueued;public float AnimationLock;public ComboState Combo;public static bool GcdActive,UnmendActive;public static uint Adjusted=3624,NativeStatus,PreviousRange,UnmendRange;
-  public static float Cycle=2.5f,Elapsed=.7f; public float GetRecastTime(ActionType t,uint row)=>Cycle; public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed; public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
+  public static Dictionary<uint,uint> RangeByRow=new();public static float Cycle=2.5f,Elapsed=.7f; public float GetRecastTime(ActionType t,uint row)=>Cycle; public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed; public static ulong LastTarget; public static nint LastRangeActor,LastRangeTarget;
   public static Dictionary<uint,uint> AdjustedRows=new();public uint GetAdjustedActionId(uint row)=>AdjustedRows.TryGetValue(row,out var morph)?morph:row==3624?Adjusted:row;
   public bool IsRecastTimerActive(ActionType t,uint row)=>row==3624?UnmendActive:GcdActive;
   public static int Shared=57,Primary=57,Additional=-1; public static bool LastCheckRecast,MissingSpecific; public RecastGroupDetail Detail;
@@ -44,7 +44,7 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
   public int GetAdditionalRecastGroup(ActionType t,uint row)=>Additional;
   public RecastGroupDetail* GetRecastGroupDetail(int g){if(MissingSpecific)return null;fixed(RecastGroupDetail* p=&Detail)return p;}
   public uint GetActionStatus(ActionType t,uint row,ulong target,bool checkRecastActive=true){LastTarget=target;LastCheckRecast=checkRecastActive;return NativeStatus;}
-  public static uint GetActionInRangeOrLoS(uint row,Object.GameObject* a,Object.GameObject* b){LastRangeActor=(nint)a;LastRangeTarget=(nint)b;return row==3624?UnmendRange:PreviousRange;}
+  public static uint GetActionInRangeOrLoS(uint row,Object.GameObject* a,Object.GameObject* b){LastRangeActor=(nint)a;LastRangeTarget=(nint)b;return RangeByRow.TryGetValue(row,out var range)?range:row==3624?UnmendRange:PreviousRange;}
  }
 }
 namespace Xaiver.Dalamud
@@ -67,7 +67,7 @@ namespace Xaiver.Dalamud
  internal sealed class Targets{public IActor? Target;}
  internal sealed class Data{public NativeAction Row;public Dictionary<uint,NativeAction> ExtraRows=new();public Data GetExcelSheet<T>()=>this;public bool TryGetRow(uint id,out NativeAction a){if(ExtraRows.TryGetValue(id,out a))return true;a=Row;return id==Row.RowId;}}
  internal static class XaiverTeachingForecast {public static bool Active;}
- internal static class XaiverPveTarget{public static bool CanDamage(IBattleNpc enemy)=>enemy.Damageable&&enemy.CurrentHp>0;}
+ internal static class XaiverPveTarget{public static bool CanDamage(IBattleNpc enemy)=>enemy.Damageable&&enemy.CurrentHp>0;public static bool IsTeachingTarget(IBattleNpc enemy)=>enemy.CurrentHp>0;public static bool HasConfirmedInvulnerability(IBattleNpc enemy)=>!enemy.Damageable;}
  internal static class XaiverLocalActionRows{public static string Key(NativeAction a)=>a.Name;}
  internal static class XaiverNativeHostileRange{public static bool OrdinaryGcdAllows(uint row,ulong target)=>true;public static unsafe bool Allows(uint row,ulong target)=>Plugin.ObjectTable.SearchById(target) is IBattleNpc other&&ActionManager.GetActionInRangeOrLoS(row,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)Plugin.ObjectTable.LocalPlayer!.Address,(FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)other.Address)==0;}
  internal static class XaiverLiveDiagnostics{public static uint Readiness(uint status,uint row)=>status;}

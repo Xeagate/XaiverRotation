@@ -22,6 +22,15 @@ public static class XaiverSamuraiQuickPolicy
         return next;
     }
 
+    // The ordinary queue deliberately excludes transactional Iaijutsu/repeat
+    // morphs. A higher-priority legal-next GCD must not become a basic combo
+    // merely because the speculative queue cannot send its exact form.
+    public static bool ReserveSpecialGcdHandoff(string? next, bool awaitingRepeat, bool queueAdmitted) =>
+        awaitingRepeat || !queueAdmitted && next is
+            ("Higanbana" or "Midare Setsugekka" or "Tenka Goken" or "Tendo Setsugekka" or "Tendo Goken" or
+             "Kaeshi: Setsugekka" or "Kaeshi: Goken" or "Tendo Kaeshi Setsugekka" or "Tendo Kaeshi Goken" or
+             "Ogi Namikiri" or "Kaeshi: Namikiri");
+
     public const float ShohaDefaultHoldSeconds = 4f;
     public const float ShohaExtendedHoldSeconds = 6f;
 

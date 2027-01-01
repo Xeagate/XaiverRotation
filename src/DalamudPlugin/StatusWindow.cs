@@ -56,6 +56,7 @@ internal sealed partial class StatusWindow : Window
     internal System.Action? OpenUpdateNotes { get; set; }
     internal System.Action? DrawAppearanceSettings { get; set; }
     internal System.Action? DrawBurstMedicineSettings { get; set; }
+    internal System.Action? DrawGcdQueueSettings { get; set; }
     internal System.Action? FollowCurrentBurstMedicineJob { get; set; }
     internal System.Action? ToggleJobCombatOptions { get; set; }
     internal System.Action? ToggleHud { get; set; }
@@ -65,7 +66,7 @@ internal sealed partial class StatusWindow : Window
     private static readonly (string Name, string Keywords)[] Pages =
     [
         ("總覽", "主頁 戰鬥 目前職業 公共冷卻 gcd 版本"),
-        ("職業與循環", "主動攻擊 主動開怪 自動 手動 技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 熱鍵列 高亮 顏色 爆發藥 藥品 力量 靈巧 智力 意力 濃縮藥"),
+        ("職業與循環", "主動攻擊 主動開怪 自動 手動 技能循環 職業實驗室 預設 配置 近戰 遠敏 法系 坦克 治療 機工士 熱量 電量 野火 過熱 離線模擬 職業循環求解器 求解器 PvE 循環 PvP 職業參考 PvP 情境演練 競技 唯讀 PVE_AI 教學模式 GCD 提前送技 技能銜接 熱鍵列 高亮 顏色 爆發藥 藥品 力量 靈巧 智力 意力 濃縮藥"),
         ("職業技能", "最近技能 記錄 公共冷卻 gcd HUD"),
         ("主題外觀", "介面 字型 配色 顯示 液態玻璃 透明 色系 懸浮窗 診斷 縮放 間距 緊湊 排版 內距"),
         ("職能診斷", "求解器狀態 診斷 判定鏈 Always GCD oGCD 教學 離線"),
@@ -747,6 +748,7 @@ internal sealed partial class StatusWindow : Window
             DrawBurstMedicineTab();
             DrawJobTab("起手", () => jobOpeners.Draw(job));
             DrawJobTab("教學模式", DrawTeachingSettings);
+            DrawJobTab("GCD 提前送技", () => DrawGcdQueueSettings?.Invoke());
             DrawJobTab("技能開關", () => skillPanel.Draw(configuration, job, quickToggle: true));
             DrawJobTab("職業狀態", () => DrawSelectedJobStatus(job));
             DrawJobTab("戰鬥紀錄", combatRecord.Draw);
@@ -772,10 +774,26 @@ internal sealed partial class StatusWindow : Window
         {
             configuration.TeachingHotbarEnabled = enabled;
             Plugin.TeachingSuggestion.Clear();
+            Plugin.TeachingPending.Clear();
             configuration.Save();
         }
         ImGui.TextWrapped("在 PvE 選取敵人後，可以提示下一招。下方兩個開關只決定怎麼顯示，不影響循環是否代按。");
 
+        var companion=configuration.VisualCompanionEnabled;
+        if(ImGui.Checkbox("戰鬥提示特效（獨立原版相容元件）",ref companion))
+        {configuration.VisualCompanionEnabled=companion;configuration.Save();}
+        if(companion)
+        {
+            var debuffs=configuration.VisualCompanionDebuffs;
+            var timeline=configuration.VisualCompanionTimeline;
+            var countdown=configuration.VisualCompanionCountdown;
+            var changed=ImGui.Checkbox("真實負面狀態",ref debuffs);
+            changed|=ImGui.Checkbox("時間軸提示（非真實狀態）",ref timeline);
+            changed|=ImGui.Checkbox("原生開戰倒數特效",ref countdown);
+            if(changed){configuration.VisualCompanionDebuffs=debuffs;configuration.VisualCompanionTimeline=timeline;
+                configuration.VisualCompanionCountdown=countdown;configuration.Save();}
+            ImGui.TextWrapped("需選裝獨立 AGPL 相容元件。若啟用原色帶，請避免重複顯示；不影響循環或送技。");
+        }
         var outline = configuration.TeachingOutlineEnabled;
         if (ImGui.Checkbox("基本高亮框##XaiverTeachingOutline", ref outline))
         {

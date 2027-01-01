@@ -63,4 +63,4 @@ class RotationFollowupWiring(unittest.TestCase):
             self.assertIn("Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)", source)
         self.assertIn("!outerPack && canUseShortRangedAnchor && !continuationPending", tank)
         self.assertIn("outsideMelee && gun.AmmoComboStep != 0", tank)
-        self.assertIn("job != XaiverTankJob.DarkKnight && area && outsideMelee", tank)
+        self.assertIn("var outerPack = area && outsideMelee", tank)

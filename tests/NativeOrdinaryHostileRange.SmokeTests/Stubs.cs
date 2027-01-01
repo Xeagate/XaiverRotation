@@ -1,3 +1,4 @@
+using System.Numerics;
 using XaiverRotation.Engine;
 using NativeObject=FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -14,7 +15,12 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
         public static List<(uint Row,nint Source,nint Target)> Calls=[];
         public static Func<uint,nint,uint> Result=(_,_)=>0;
         public static Func<uint,ulong,uint> ReadyResult=(_,_)=>0;
-        public uint GetActionStatus(ActionType type,uint row,ulong target)=>ReadyResult(row,target);
+        public uint GetActionStatus(ActionType type,uint row,ulong target,bool checkRecast=true)=>ReadyResult(row,target);
+        public static float Range=0;
+        public static bool TargetLegal=true;
+        public static List<(uint Row,nint Target)> NativeTargetChecks=[];
+        public static float GetActionRange(uint row)=>Range;
+        public static bool CanUseActionOnTarget(uint row,NativeObject* target){NativeTargetChecks.Add((row,(nint)target));return TargetLegal;}
         public static ActionManager* Instance()=>Available?(ActionManager*)1:null;
         public uint GetAdjustedActionId(uint row)=>Adjusted??row;
         public static uint GetActionInRangeOrLoS(uint row,NativeObject* source,NativeObject* target)
@@ -24,11 +30,11 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
 namespace Dalamud.Game.ClientState.Objects.Types
 {
     public interface IGameObject { ulong GameObjectId{get;} nint Address{get;} }
-    public interface IBattleNpc:IGameObject { bool IsTargetable{get;} uint CurrentHp{get;} }
+    public interface IBattleNpc:IGameObject { bool IsTargetable{get;} uint CurrentHp{get;} Vector3 Position{get;} float HitboxRadius{get;} }
 }
 namespace Dalamud.Game.ClientState.Objects.SubKinds
 {
-    public interface IPlayerCharacter:IGameObject { Xaiver.Dalamud.Ref ClassJob{get;} byte Level{get;} }
+    public interface IPlayerCharacter:IGameObject { Xaiver.Dalamud.Ref ClassJob{get;} byte Level{get;} uint CurrentHp{get;} Vector3 Position{get;} float HitboxRadius{get;} }
 }
 namespace Lumina.Excel.Sheets
 {
@@ -47,10 +53,10 @@ namespace Xaiver.Dalamud
     public record struct Ref(uint RowId);
     public sealed class Player:IPlayerCharacter
     { public ulong GameObjectId{get;set;}=1; public nint Address{get;set;}=100;
-      public Ref ClassJob{get;set;} public byte Level{get;set;}=100; }
+      public Ref ClassJob{get;set;} public byte Level{get;set;}=100; public uint CurrentHp{get;set;}=100; public Vector3 Position{get;set;} public float HitboxRadius{get;set;}=.5f; }
     public sealed class Enemy:IBattleNpc
     { public ulong GameObjectId{get;set;}=2; public nint Address{get;set;}=200;
-      public bool IsTargetable{get;set;}=true;public uint CurrentHp{get;set;}=100;public bool Attackable=true;public bool Immune=false; }
+      public Vector3 Position{get;set;} public float HitboxRadius{get;set;}=1f; public bool IsTargetable{get;set;}=true;public uint CurrentHp{get;set;}=100;public bool Attackable=true;public bool Immune=false; }
     public sealed class Friend:IGameObject
     { public ulong GameObjectId{get;set;}=4;public nint Address{get;set;}=400; }
     public sealed class Objects:List<IGameObject>

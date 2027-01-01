@@ -173,6 +173,15 @@ public sealed class Plugin : IDalamudPlugin
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted==0?row:adjusted);
             return false;
         }
+        // Recheck the effective positive 60 switch in the same shared choke
+        // point used by the planners and the final automatic native sender.
+        var sixtyEnabled = XaiverTankBurstPreparation.SupportsSixtySecondAlignment(job)
+            ? TankAlign60For(job) : job is not (20 or 22 or 30) || !MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60);
+        if (allowed && automaticBurst && XaiverTankBurstPreparation.HoldsSixtySecondAction(job, sixtyEnabled, row, adjusted))
+        {
+            XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
+            return false;
+        }
         if (allowed && automaticBurst && XaiverJobCombatOptions.HoldsBurst(job, CombatOptionsFor(job), row, adjusted, player?.Level ?? 100))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
@@ -221,6 +230,19 @@ public sealed class Plugin : IDalamudPlugin
     internal static XaiverPositionalHint ManualPositionalHint { get; } = new();
     internal static XaiverPositionalHint DisplayPositionalFallback { get; } = new();
     internal static XaiverTrainingHint TeachingSuggestion { get; } = new();
+    internal static XaiverTeachingPendingHighlight TeachingPending { get; } = new();
+    private static XaiverTeachingPendingHighlight.Scope TeachingNativeScope(
+        global::Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player) =>
+        new(player.ClassJob.RowId, player.GameObjectId, ClientState.TerritoryType,
+            TargetManager.Target?.GameObjectId ?? 0, Condition[ConditionFlag.InCombat]);
+    private static unsafe void CaptureTeachingAccepted(XaiverActionTraceEntry entry)
+    {
+        if (entry.IsItem || Transitioning || ViewingCutscene || ClientState.IsPvP ||
+            ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player) return;
+        var manager = ActionManager.Instance();
+        if (manager == null) return;
+        TeachingPending.Accept(TeachingNativeScope(player), entry.Row, manager->LastUsedActionSequence, entry.Tick);
+    }
     internal static XaiverTrainingHint TeachingPreviewSuggestion { get; } = new();
     private static XaiverTrainingHint PositionalGcdSuggestion { get; } = new();
     [System.ThreadStatic] private static bool teachingProbeOnly;
@@ -233,6 +255,7 @@ public sealed class Plugin : IDalamudPlugin
         PositionalGcdSuggestion.Clear();
         if (skillConfiguration?.TeachingHotbarEnabled == true)
         {
+            CaptureTeachingAccepted(entry);
             TeachingSuggestion.Clear();
             TeachingPreviewSuggestion.Clear();
         }
@@ -525,6 +548,7 @@ public sealed class Plugin : IDalamudPlugin
         PositionalGcdSuggestion.Clear();
         TeachingSuggestion.Clear();
         TeachingPreviewSuggestion.Clear();
+        TeachingPending.Clear();
         NextAction.Clear();
         PositionalHint.Clear();
         ManualPositionalHint.Clear();
@@ -630,6 +654,7 @@ public sealed class Plugin : IDalamudPlugin
         floatingControl.IsOpen = Configuration.FloatingControlVisible;
         jobCombatOptionsWindow = new JobCombatOptionsWindow(Configuration, appearance, autoRotation);
         statusWindow.DrawBurstMedicineSettings = settingsWindow.DrawBurstMedicineSettings;
+        statusWindow.DrawGcdQueueSettings = settingsWindow.DrawGcdQueueSettings;
         statusWindow.FollowCurrentBurstMedicineJob = settingsWindow.FollowCurrentBurstMedicineJob;
         jobCombatOptionsWindow.SetOpenBurstMedicineSettings(statusWindow.OpenBurstMedicineSettings);
         jobCombatOptionsWindow.IsOpen = Configuration.JobCombatOptionsVisible;
@@ -687,6 +712,7 @@ public sealed class Plugin : IDalamudPlugin
             Configuration.Save();
             manualMacroQueueUnavailable = true;
         }
+        XaiverVisualCompanionBridge.Register(Configuration);
         Log.Information("XaiverRotation API 15 loaded.");
     }
 
@@ -706,6 +732,7 @@ public sealed class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        XaiverVisualCompanionBridge.Dispose();
         XaiverHighEndCalibrationObservation.Reset();
         XaiverPhaseEvidenceObservation.Stop(XaiverPhaseEvidenceCapture.StopReason.Scope);
         actionTimeline.StopActLive();
@@ -1715,7 +1742,9 @@ public sealed class Plugin : IDalamudPlugin
         var target = current != null && XaiverPveTarget.IsTeachingTarget(current) ? current : null;
         var area = autoRotation.IsEnabled && autoRotation.ActiveJob == player.ClassJob.RowId
             ? autoRotation.AreaMode : Configuration.AreaFor(player.ClassJob.RowId);
-        if (Configuration.TeachingHotbarEnabled)
+        var controllerOwns = inCombat && autoRotation.IsEnabled && autoRotation.ActiveJob == player.ClassJob.RowId ||
+            TimelineExecutor.Active;
+        if (Configuration.TeachingHotbarEnabled && !controllerOwns)
             teachingPreview.Tick(player, target, ClientState.TerritoryType, area, inCombat, now);
         else
             teachingPreview.Reset();
@@ -1755,6 +1784,7 @@ public sealed class Plugin : IDalamudPlugin
         teachingVisibleSlot = false;
         if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
+            TeachingPending.Clear();
             XaiverTeachingHotbars.ClearPresses();
             XaiverTeachingHotbars.ClearRecommendation();
             return;
@@ -1766,36 +1796,51 @@ public sealed class Plugin : IDalamudPlugin
         var targetMatches = teachingPreview.MatchesTarget(TeachingTargetId(inCombat), inCombat);
         var candidate = targetMatches ? TeachingPreviewSuggestion.Read(now) : null;
         var liveJob = autoRotation.ActiveJob == player.ClassJob.RowId;
-        // Prefer a live proposal. Between live update frames use the current
-        // target-scoped probe, but reject starter guesses mid-combo.
-        var actualDragoon = player.ClassJob.RowId == 22 && liveJob && inCombat &&
-            autoRotation.IsEnabled && autoRotation.IsRunning && !autoRotation.WaitingForTarget &&
-            autoRotation.SelectedEncounterTarget != 0;
-        if (actualDragoon && candidate is { } dragoonPreview && !CanShowDragoonTeachingPreview(dragoonPreview.Row, player.Level))
+        // Only the executing controller may advise during automated combat.
+        // The independent read-only probe is for hand play / waiting for pull.
+        var controllerOwns = inCombat && liveJob && autoRotation.IsEnabled || TimelineExecutor.Active;
+        if (player.ClassJob.RowId == 22 && !controllerOwns && inCombat && candidate is { } dragoonPreview &&
+            !CanShowDragoonTeachingPreview(dragoonPreview.Row, player.Level))
             candidate = null;
-        var hint = liveJob && live is { } ready && now - ready.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
-            ? ready : candidate;
+        var authoritative = liveJob && live is { } ready && now - ready.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
+            ? ready : (XaiverActionTraceEntry?)null;
+        var hint = XaiverHotbarTeachingPolicy.ChooseRecommendation(controllerOwns, authoritative, candidate);
         var timedCue = TimelineSkillForThisDraw;
         var row = Configuration.TeachingHotbarEnabled && !ClientState.IsPvP
             ? liveJob && scheduled is { } step ? step.Row :
               timedCue is { Job: var cueJob } node && cueJob == player.ClassJob.RowId ? node.ActionId :
               XaiverHotbarTeachingPolicy.CanDraw(true, hint.HasValue, inCombat, false, player.ClassJob.RowId,
-                  actualDragoon ? autoRotation.ActiveJob : targetMatches ? teachingPreview.Job : autoRotation.ActiveJob,
-                  actualDragoon || targetMatches) &&
+                  controllerOwns ? autoRotation.ActiveJob : targetMatches ? teachingPreview.Job : autoRotation.ActiveJob,
+                  controllerOwns || targetMatches) &&
               hint is { } suggestion && now - suggestion.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
                   ? suggestion.Row : 0
             : 0;
+        var nativePending = false;
+        unsafe
+        {
+            var native = ActionManager.Instance();
+            if (Configuration.TeachingHotbarEnabled && !ClientState.IsPvP && native != null)
+            {
+                var queued = native->ActionQueued && native->QueuedActionType == ActionType.Action ? native->QueuedActionId : 0;
+                var casting = player.IsCasting && player.CastActionType == (byte)ActionType.Action ? player.CastActionId : 0;
+                var adjustedQueued = queued == 0 ? 0 : native->GetAdjustedActionId(queued);
+                row = TeachingPending.Resolve(TeachingNativeScope(player), row, queued, casting,
+                    native->LastUsedActionSequence, native->LastHandledActionSequence, now, out nativePending, adjustedQueued);
+            }
+            else TeachingPending.Clear();
+        }
         try
         {
             lastTeachingCandidate = row;
             if (XaiverTeachingFrameTrace.Recording)
                 XaiverTeachingFrameTrace.Hotbar(player.ClassJob.RowId, TeachingTargetId(inCombat), row,
                     row == 0 ? "no-highlight-recommendation" :
+                    nativePending ? "actual-accepted-receipt-or-native-pending" :
                     liveJob && scheduled is not null ? "timeline" :
                     timedCue is not null ? "timeline-job-cue" :
                     liveJob && live is { } current && now - current.Tick <= XaiverHotbarTeachingPolicy.HintAgeMilliseconds
                         ? "live" : "teaching-preview");
-            if (row != 0 && scheduled is null && timedCue is null && hint is { } rendered)
+            if (row != 0 && !nativePending && scheduled is null && timedCue is null && hint is { } rendered)
                 teachingHintAge = System.Math.Max(0, now - rendered.Tick);
             teachingVisibleSlot = XaiverTeachingHotbars.Draw(row, Configuration.TeachingHighlightColor, now,
                 !ClientState.IsPvP && ShowsSkillPressFeedback, Configuration.TeachingHighlightThickness,

@@ -10,6 +10,7 @@ class DrkDeliriumQueuePriority(unittest.TestCase):
         self.assertIn('job != XaiverTankJob.DarkKnight || actor.Level != 70',lane)
         self.assertIn('!(job == XaiverTankJob.DarkKnight &&',lane)
         self.assertLess(lane.index('XaiverDrkDeliriumQueuePriority.ShouldWait'),lane.index('XaiverOrdinaryGcdQueue.TryOpen'))
+        self.assertIn('ShouldWait(m,actor,target,near || outerPack,area,gcdReference',lane)
         h=self.read('src/DalamudPlugin/PvE/XaiverDrkDeliriumQueuePriority.cs')
         for term in ('actor.Level<96','XaiverGcdQueueTiming.InWindow','manager->GetAdjustedActionId(parent)',
                      'data.ClassJob.RowId!=0','data.IsPlayerAction ||','Plugin.AllowsSkill(parent,row)',
@@ -23,6 +24,6 @@ class DrkDeliriumQueuePriority(unittest.TestCase):
         self.assertLess(s.index('AllowsObservedSpender'),s.index('choices[XaiverTankIntent.Bloodspiller]'))
         self.assertLess(s.index('MayPrioritizeScorn'),s.index('Submit(m, Ready("Disesteem", singleTarget))'))
         self.assertIn('single = near && Prior("Syphon Strike")',s)
-        self.assertIn('group = near ?',s)
+        self.assertIn('group = near || outerPack ?',s)
         self.assertIn('HoldForSixtySecondBurst(align60',s)
         self.assertIn('var reserve = XaiverDarkKnightPolicy.MitigationReserve',s)

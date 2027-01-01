@@ -214,7 +214,7 @@ internal sealed class TankAutoRotation : IRotation
         var outsideMelee = XaiverMeleeUptime.OutsideMeleeReach(toHitbox);
         // A self-circle pack is proved by the exact engaged-enemy geometry above,
         // not by whether the selected enemy is itself within five yalms.
-        var outerPack = job != XaiverTankJob.DarkKnight && area && outsideMelee &&
+        var outerPack = area && outsideMelee &&
             target is not null && (target.StatusFlags & StatusFlags.InCombat) != 0 && toHitbox <= 20;
         var paladinRanged = job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25;
         var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
@@ -252,7 +252,7 @@ internal sealed class TankAutoRotation : IRotation
             XaiverDrkNativeGcdQueue.InWindow(cycle, elapsed, Plugin.GcdQueueAheadSeconds) && XaiverDrkNativeGcdQueue.StableUntilHandoff(m->Combo.Timer, remaining);
         var ordinaryEarly = !mitigationOnly && (job != XaiverTankJob.DarkKnight || actor.Level != 70) &&
             !(job == XaiverTankJob.DarkKnight &&
-                XaiverDrkDeliriumQueuePriority.ShouldWait(m,actor,target,near,area,gcdReference,
+                XaiverDrkDeliriumQueuePriority.ShouldWait(m,actor,target,near || outerPack,area,gcdReference,
                     name=>rows.GetValueOrDefault(name))) &&
             !XaiverVisibleRangedEngagement.Active && XaiverOrdinaryGcdQueue.TryOpen(m, gcdReference);
         gcd |= earlyGcd || ordinaryEarly;
@@ -695,7 +695,7 @@ internal sealed class TankAutoRotation : IRotation
                 var cut = near && actor.Level >= 62 ? actor.Level >= 96
                     ? Ready("Bloodspiller", singleTarget, "Scarlet Delirium", "Comeuppance", "Torcleaver")
                     : Ready("Bloodspiller", singleTarget) : default;
-                var sweep = near && actor.Level >= 64 ? actor.Level >= 96
+                var sweep = (near || outerPack) && actor.Level >= 64 ? actor.Level >= 96
                     ? Ready("Quietus", Self, "Impalement") : Ready("Quietus", Self) : default;
                 var morphObserved = cut.Name is "Scarlet Delirium" or "Comeuppance" or "Torcleaver" || sweep.Name == "Impalement";
                 free = XaiverDarkKnightPolicy.HasFreeDelirium(lowDelirium, enhancedDelirium, morphObserved);
@@ -706,8 +706,9 @@ internal sealed class TankAutoRotation : IRotation
                     near ? Ready(first, singleTarget) : default;
                 if (!single.IsValid && near)
                     single = Ready(first, singleTarget);
-                group = near ? (Prior("Unleash") && Known("Stalwart Soul")
+                group = near || outerPack ? (Prior("Unleash") && Known("Stalwart Soul")
                     ? Ready("Stalwart Soul", Self) : Ready("Unleash", Self)) : default;
+                if (outerPack && !group.IsValid) group = Ready("Unleash", Self);
                 if (XaiverDrkUnmendFallback.MayPlan(actor,target,visibleAtEntry,gcd,
                     toHitbox,single.IsValid,
                     area && group.IsValid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Id)))
@@ -879,6 +880,14 @@ internal sealed class TankAutoRotation : IRotation
 
                 if (gcd)
                 {
+                    // Ordinary prequeue intentionally excludes these committed transformed GCDs.
+                    // A basic filler must not steal their slot solely because the shared recast
+                    // is still running. The actual native-ready path below remains authoritative.
+                    if (ordinaryEarly && actor.Level >= (gun.AmmoComboStep is 1 or 2 ? 60 : 100) &&
+                        XaiverTankBurstPreparation.GunbreakerNativeCombo(gun.AmmoComboStep) is { } handoff &&
+                        rows.TryGetValue(handoff.Root, out var handoffRoot) &&
+                        rows.TryGetValue(handoff.Next, out var handoffNext) &&
+                        Plugin.AllowsSkill(handoffRoot, handoffNext)) return;
                     // The native ammo step includes BOTH chains: 1/2 Gnashing and 3/4 Reign.
                     if (actor.Level >= (gun.AmmoComboStep is 1 or 2 ? 60 : 100) &&
                         XaiverTankBurstPreparation.GunbreakerNativeCombo(gun.AmmoComboStep) is { } comboState &&
@@ -1018,8 +1027,12 @@ internal sealed class TankAutoRotation : IRotation
             var checkedAt=Environment.TickCount64;
             var protectedSequence = rejected.Name is "Scarlet Delirium" or "Comeuppance" or "Torcleaver" or "Impalement" ||
                 free && rejected.Name is "Bloodspiller" or "Quietus";
+            // A stale ordinary group candidate can be vetoed before UseAction (no native
+            // rejection receipt). Re-observe its exact footprint instead of treating that as a legal group action.
+            var freshAreaLoss = XaiverDrkUnmendFallback.OrdinaryAreaFiller(rejected.Id,rejected.Target) &&
+                !XaiverOffensiveAoeGuard.SubmissionAllowed(rejected.Id,rejected.Target);
             return XaiverDrkUnmendFallback.Ready(m,actor,target,visibleAtEntry,gcdReference,
-                rejected.Id,rejected.Target,protectedSequence,rejectedActions,checkedAt) &&
+                rejected.Id,rejected.Target,protectedSequence,rejectedActions,checkedAt,freshAreaLoss) &&
                 Submit(m,new(XaiverDrkUnmendFallback.Row,singleTarget,"Unmend"));
         }
         if (gcd)

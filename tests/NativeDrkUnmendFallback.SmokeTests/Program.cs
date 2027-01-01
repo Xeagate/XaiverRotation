@@ -12,16 +12,42 @@ unsafe
  var actor=new Player();var enemy=new Enemy();Plugin.ObjectTable.LocalPlayer=actor;Plugin.ObjectTable.Observed=enemy;Plugin.TargetManager.Target=enemy;
  var valid=new ActionRow(3624,"Unmend",new(32),new(98),new(0),new(2),15,false,false,false,true,false,true,false,false,false,false,0,1,20,0);Plugin.DataManager.Row=valid;
  ActionManager manager=default;var ptr=&manager;var receipt=new XaiverActionRejectionBackoff();ulong visible=2;long now=1000;
- bool Ready(uint prior=0,ulong previousTarget=0,bool committed=false)=>XaiverDrkUnmendFallback.Ready(ptr,actor,enemy,visible,3617,prior,previousTarget,committed,receipt,now);
+ bool Ready(uint prior=0,ulong previousTarget=0,bool committed=false,bool freshAreaLoss=false)=>XaiverDrkUnmendFallback.Ready(ptr,actor,enemy,visible,3617,prior,previousTarget,committed,receipt,now,freshAreaLoss);
  void Check(bool b,string message){if(!b)throw new Exception(message);}
  foreach(float distance in new[]{3.001f,4f,5f,5.001f,8f,10f,20f}){enemy.Position=new(distance+1,0,0);Check(Ready(),$"native-ready Unmend at {distance}");Check(ActionManager.LastTarget==2&&ActionManager.LastRangeActor==100&&ActionManager.LastRangeTarget==200,"actual selected native IDs");}
  foreach(float distance in new[]{3f,20.01f,float.NaN}){enemy.Position=new(distance+1,0,0);Check(!Ready(),"no range expansion");}
+ // The UI/planar hitbox distance can say near while the native range check disagrees.
+ // Require a pinned, enabled melee starter and its actual recognized native veto before using a native-ready ranged fallback.
+ Plugin.DataManager.ExtraRows[3617]=valid with{RowId=3617,Name="Hard Slash",ClassJobLevel=1,ActionCategory=new(3),Range=-1};
+ foreach(float edge in new[]{1.7f,2.63f,3f})
+ {
+  enemy.Position=new(edge+enemy.HitboxRadius,0,0);
+  Check(XaiverMeleeUptime.TankNear(edge,false)&&!Ready(),"within nominal 3y and native melee legal: no ranged replacement");
+  ActionManager.PreviousRange=566;Check(Ready(),"1.7/2.63/3y geometry but affirmative native melee range veto: independently legal ranged fallback");
+  ActionManager.PreviousRange=562;Check(Ready(),"affirmative native sight veto and independently legal ranged fallback");
+  ActionManager.PreviousRange=42;Check(!Ready(),"unknown native result does not grant alternate");
+  ActionManager.PreviousRange=566;Plugin.DisabledRows.Add(3617);Check(!Ready(),"disabled starter cannot serve as native near-range proof");Plugin.DisabledRows.Clear();
+  ActionManager.UnmendRange=566;Check(!Ready(),"native veto on alternate remains binding");ActionManager.UnmendRange=0;ActionManager.PreviousRange=0;
+ }
+ Plugin.DataManager.ExtraRows.Remove(3617);
  enemy.Position=new(5,0,0);Check(!Ready(3617,2),"legal prior GCD not replaced");
  ActionManager.PreviousRange=566;Check(Ready(3617,2),"fresh range rejection permits legal backup inside 3–5y");
  ActionManager.PreviousRange=562;Check(Ready(3617,2),"fresh LOS rejection permits legal backup only when Unmend native ready");
  ActionManager.PreviousRange=42;Check(!Ready(3617,2),"unknown native result never substitutes");ActionManager.PreviousRange=0;
  receipt.Record(3617,2,now);Check(Ready(3617,2),"exact actual prior rejection receipt");
  Check(!Ready(3617,2,true),"receipt alone never displaces committed native spender");ActionManager.PreviousRange=566;Check(Ready(3617,2,true),"native unavailable committed ranged fallback same as original priority");ActionManager.PreviousRange=0;Check(!Ready(3617,9),"different target not authorized");
+ // Source-linked multi-target handoff: the actual old fallback rejected a self-targeted
+ // area candidate without a native receipt, even after its final three-target proof vanished.
+ const ulong self=0xE0000000;
+ var three=new[]{new XaiverAoeEnemy(2,new(4,0)),new XaiverAoeEnemy(3,new(2,0)),new XaiverAoeEnemy(4,new(1,0))};
+ var two=three[..2];
+ bool lost=!XaiverOffensiveAoePolicy.Allows(3621,Vector2.Zero,null,two);
+ Check(XaiverOffensiveAoePolicy.Allows(3621,Vector2.Zero,null,three)&&lost,"actual three-to-two footprint change");
+ Check(!Ready(3621,self),"no prior receipt or affirmative loss: never replace a legal group GCD");
+ Check(Ready(3621,self,false,lost)&&Ready(16468,self,false,lost),"proven fresh group loss permits actual native Unmend");
+ Check(!Ready(7391,self,false,lost)&&!Ready(36931,self,false,lost)&&!Ready(3621,self,true,lost),"no displacement of protected spender or free chain");
+ Check(!Ready(3621,2,false,lost),"self-only area proof cannot authorize an unrelated prior action");
+ Check(!XaiverDrkUnmendFallback.MayPlan(actor,enemy,visible,true,4,false,true),"ordinary group has priority when three still in range");
  receipt.Record(3621,0xE0000000,now);Check(Ready(3621,0xE0000000),"self area submission rejected, same existing hostile fallback");Check(!Ready(3624,2),"never repeat failed Unmend same frame");
  now+=500;Check(!Ready(3617,2),"expired receipt not permission");receipt.Record(3624,2,now);Check(!Ready(),"own fallback row rejection remains bounded");receipt.Reset();
  ActionManager.UnmendRange=566;Check(!Ready(),"native Unmend range must be accepted");ActionManager.UnmendRange=562;Check(!Ready(),"native Unmend LOS veto");ActionManager.UnmendRange=0;
@@ -58,6 +84,42 @@ unsafe
  Plugin.TargetManager.Target=null;Check(!Ready(),"manual selection changed between frame and fallback");visible=0;Check(Ready(),"same controller soft target with no visible target");Plugin.TargetManager.Target=enemy;visible=2;
  Plugin.Condition[ConditionFlag.InCombat]=false;Check(!Ready(),"no pull outside combat");Plugin.Condition[ConditionFlag.InCombat]=true;Plugin.Condition[ConditionFlag.Unconscious]=true;Check(!Ready(),"death");Plugin.Condition[ConditionFlag.Unconscious]=false;
  Plugin.IsTraining=true;Check(!Ready(),"training no secondary");Plugin.IsTraining=false;Plugin.IsTeachingProbe=true;Check(!Ready(),"preview no second submission");Plugin.IsTeachingProbe=false;Plugin.Transitioning=true;Check(!Ready(),"transition");Plugin.Transitioning=false;Plugin.ViewingCutscene=true;Check(!Ready(),"cutscene");Plugin.ViewingCutscene=false;Plugin.ClientState.IsPvP=true;Check(!Ready(),"PvP excluded");Plugin.ClientState.IsPvP=false;
+ // Actual alternate starter selector: original selected-pull only tested the melee starter.
+ Plugin.Condition[ConditionFlag.InCombat]=false; enemy.Position=new(12,0,0);
+ enemy.CurrentHp=100;enemy.StatusFlags=StatusFlags.None;enemy.TargetObjectId=0;
+ foreach(var (job,starter,row,key,category) in new (uint,uint,uint,string,uint)[]{
+  (19,9,24,"Shield Lob",3),(21,31,46,"Tomahawk",3),(32,3617,3624,"Unmend",2),(37,16137,16143,"Lightning Shot",3)})
+ {
+  actor.ClassJob=new(job);actor.Level=70;
+  Plugin.DataManager.Row=valid with{RowId=row,Name=key,ActionCategory=new(category)};
+  ActionManager.RangeByRow[starter]=566;ActionManager.RangeByRow[row]=0;
+  uint Pull(uint priorRange=566,uint? adjusted=null)=>XaiverSelectedPullRanged.Ready(ptr,actor,enemy,starter,adjusted??starter,priorRange,now);
+  Check(Pull()==row,"verified alternate when ordinary starter actual native range rejected");
+  Check(Pull(0)==0&&Pull(42)==0&&Pull(566,starter+1)==0,"never replace native-ready, unknown rejection or adjusted starter");
+  foreach(var edge in new[]{1.7f,2.63f,3f})
+  {
+   enemy.Position=new(edge+enemy.HitboxRadius,0,0);
+   Check(Pull(0)==0,"at apparent melee distance and native starter legal, preserve starter");
+   Check(Pull()==row,"at apparent melee distance with explicit native starter veto, use only native-ready alternate");
+  }
+  enemy.Position=new(21,0,0);Check(Pull()==row,"20y boundary");
+  enemy.Position=new(21.1f,0,0);Check(Pull()==0,"beyond native row range");enemy.Position=new(12,0,0);
+  Plugin.Condition[ConditionFlag.InCombat]=true;Check(Pull()==0,"alternate is for explicit pull path only, never ordinary combat");Plugin.Condition[ConditionFlag.InCombat]=false;
+  Plugin.SkillAllowed=false;Check(Pull()==0,"disabled ranged skill");Plugin.SkillAllowed=true;
+  actor.Level=14;Check(Pull()==0,"unlearned ranged skill");actor.Level=70;
+  Plugin.TargetManager.Target=null;Check(Pull()==0,"selection changed");Plugin.TargetManager.Target=enemy;
+  enemy.Damageable=false;Check(Pull()==0,"confirmed invulnerability");enemy.Damageable=true;
+  ActionManager.RangeByRow[row]=562;Check(Pull()==0,"alternate native range veto");ActionManager.RangeByRow[row]=0;
+  ActionManager.NativeStatus=7;Check(Pull()==0,"alternate native status veto");ActionManager.NativeStatus=0;
+  Plugin.IsTraining=true;Check(Pull()==0,"teaching cannot grant pull");Plugin.IsTraining=false;
+  manager.ActionQueued=true;Check(Pull()==0,"busy queue");manager.ActionQueued=false;
+  Plugin.Confirming=true;Check(Pull()==0,"pending confirmation");Plugin.Confirming=false;
+  ActionManager.RangeByRow.Clear();
+ }
+ actor.ClassJob=new(32);actor.Level=70;Plugin.DataManager.Row=valid;
+ enemy.StatusFlags=StatusFlags.InCombat;Plugin.Condition[ConditionFlag.InCombat]=true;enemy.Position=new(5,0,0);
+ Console.WriteLine("PASS: source-linked selected tank pull range alternatives, four rows; sole existing sender and independent native legality.");
+ Console.WriteLine("PASS: DRK multi-target three-to-two fresh footprint fallback and protected sequence rejection.");
  // Source-linked classifier: check the old first-veto order and preserve short-circuit receipt reads.
  int cases=0;
  foreach(bool missing in new[]{false,true})

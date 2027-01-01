@@ -242,17 +242,53 @@ internal static class XaiverTankDefenseWeave
                 Plugin.DutyState.ContentFinderCondition.RowId,pullSelected),pullOptions,now,actor.CurrentHp,actor.MaxHp);
         if (defenseEnabled && (XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) || earlierPull) &&
             !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor)))
-            return TryKind(XaiverTankDefenseKind.Trash) is { } trash ? new(trash,null) : null;
+            return TryKind(XaiverTankDefenseKind.Trash, staggerRoutine: earlierPull) is { } trash ? new(trash,null) : null;
         return null;
 
-        XaiverJobUtilityWeave.Candidate? TryKind(XaiverTankDefenseKind kind, bool requireNativeGroupCoverage = false)
+        XaiverJobUtilityWeave.Candidate? TryKind(XaiverTankDefenseKind kind, bool requireNativeGroupCoverage = false,
+            bool staggerRoutine = false)
         {
-            foreach (var action in XaiverTankDefensePolicy.Actions(job, actor.Level, kind))
+            var actions = XaiverTankDefensePolicy.Actions(job, actor.Level, kind);
+            // RSR's four tank rotations alternate the long mitigation and Rampart
+            // (elapsed cooldown windows 60s/30s). Apply that only to the verified
+            // normal-dungeon pull route, not explicit tankbusters or timeline skills.
+            // An urgent low-HP fallback, missing row, locked/disabled skill, unknown
+            // native clock or other unavailable action leaves the existing order intact.
+            var rampart = actions.FirstOrDefault(a => a.Row == 7531);
+            var major = actions.FirstOrDefault(a => a.Row is 17 or 36920 or 44 or 36923 or 3636 or 36927 or 16148 or 36935);
+            (bool Cooling,float Elapsed) rampClock = default, majorClock = default;
+            var stagger = staggerRoutine && kind == XaiverTankDefenseKind.Trash &&
+                (ulong)actor.CurrentHp * 100 > (ulong)actor.MaxHp * 30 &&
+                ReadClock(rampart,out rampClock) && ReadClock(major,out majorClock);
+            foreach (var action in actions)
+            {
+                if(stagger && action.Row == major.Row) continue;
+                if(stagger && action.Row == rampart.Row)
+                {
+                    if ((!rampClock.Cooling || rampClock.Elapsed >= 60) && Ready(major, requireNativeGroupCoverage) is { } longDefense)
+                        return longDefense;
+                    if (majorClock.Cooling && majorClock.Elapsed >= 30 && Ready(rampart, requireNativeGroupCoverage) is { } rampartDefense)
+                        return rampartDefense;
+                    continue;
+                }
                 if (Ready(action, requireNativeGroupCoverage) is { } result) return result;
+            }
             return null;
         }
 
-        XaiverJobUtilityWeave.Candidate? Ready(XaiverTankDefenseAction action, bool typed = false)
+        bool ReadClock(XaiverTankDefenseAction action,out (bool Cooling,float Elapsed) clock)
+        {
+            clock=default;
+            if (action.Row == 0 || Ready(action, inspectOnly:true) is not { } candidate) return false;
+            if (!manager->IsRecastTimerActive(ActionType.Action,action.Row))
+                return manager->GetActionStatus(ActionType.Action,action.Row,candidate.Target) == 0;
+            var total=manager->GetRecastTime(ActionType.Action,action.Row);
+            var elapsed=manager->GetRecastTimeElapsed(ActionType.Action,action.Row);
+            if(!float.IsFinite(total) || !float.IsFinite(elapsed) || total<=0 || elapsed<0 || elapsed>=total) return false;
+            clock=(true,elapsed);return true;
+        }
+
+        XaiverJobUtilityWeave.Candidate? Ready(XaiverTankDefenseAction action, bool typed = false, bool inspectOnly = false)
         {
             var oath = job == 19 ? Plugin.JobGauges.Get<PLDGauge>().OathGauge : 0;
             var expectedCategory = XaiverTankDefensePolicy.ExpectedActionCategory(job, action.Row);
@@ -275,8 +311,8 @@ internal static class XaiverTankDefenseWeave
             // Never target another player: TBN/Heart explicitly target the local actor;
             // all other automatic personal/group mitigation uses the native self sentinel.
             var target = action.ExplicitSelf ? actor.GameObjectId : Self;
-            if (target == 0 || manager->IsRecastTimerActive(ActionType.Action, action.Row) ||
-                manager->GetActionStatus(ActionType.Action, action.Row, target) != 0)
+            if (target == 0 || !inspectOnly && (manager->IsRecastTimerActive(ActionType.Action, action.Row) ||
+                manager->GetActionStatus(ActionType.Action, action.Row, target) != 0))
             { blocked.Add(Reason.CooldownOrNativeStatus);return null; }
             return new(action.Row, action.Name, target);
         }

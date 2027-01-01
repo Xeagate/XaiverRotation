@@ -751,9 +751,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var enabled = configuration.TankAlign60For(row);
         var shown = Plugin.TankAlign60For(row);
-        var help = row == Paladin
-            ? "讓安魂祈禱／絕對統治對齊戰逃反應。關閉時，各自就緒即可使用。"
-            : "60 秒爆發即將就緒時，最多等 3 秒，把可對齊的傷害插技放進爆發。";
+        var help = "開啟時允許自動使用本職業的 60 秒爆發技能並沿用原本對齊規則；關閉時立即停止新的 60 秒爆發送出，不取消已由遊戲接受的技能、已生效的連段或原本 120 爆發。";
         var controlled = XaiverTimelineJobControls.HasOverride(row, "tank-align-60");
         if (!DrawButton($"tank60-{row}", "60爆發", shown, !pvp && !controlled, help, controlled)) return;
         configuration.SetTankAlign60For(row, !enabled);

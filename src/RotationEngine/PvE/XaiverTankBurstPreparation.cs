@@ -8,6 +8,26 @@ public static class XaiverTankBurstPreparation
         SupportsSixtySecondAlignment(job) &&
         (saved is not null && saved.TryGetValue(job, out var enabled) ? enabled : true);
 
+    // The positive UI switch labelled 60 burst must prevent fresh automatic
+    // starts, not merely remove alignment. Only exact effective skill rows are
+    // gated, so confirmed morph follow-ups and ordinary damage/defense remain legal.
+    public static bool HoldsSixtySecondAction(uint job, bool enabled, uint row, uint adjusted = 0)
+    {
+        if (enabled) return false;
+        var effective = adjusted == 0 ? row : adjusted;
+        return job switch
+        {
+            19 => effective is 20 or 7383 or 36921, // Fight or Flight / Requiescat / Imperator
+            21 => effective is 38 or 7389, // Berserk / Inner Release
+            32 => effective is 3625 or 7390 or 3641 or 3643, // Blood Weapon / Delirium; shared 60s Drain/Carve
+            37 => effective is 16138 or 16159, // No Mercy / Bow Shock
+            20 => effective == 7395, // Riddle of Fire
+            22 => effective is 85 or 3555, // Lance Charge / Geirskogul
+            30 => effective is 2264 or 2258 or 36958, // Kassatsu / Trick Attack / Kunai's Bane
+            _ => false,
+        };
+    }
+
     public static bool HoldForSixtySecondBurst(bool align, bool burstActive, float cooldown) =>
         align && !burstActive && float.IsFinite(cooldown) && cooldown is > 0 and <= 3;
 

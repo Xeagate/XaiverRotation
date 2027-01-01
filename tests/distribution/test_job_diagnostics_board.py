@@ -21,6 +21,7 @@ class JobDiagnosticsBoardTests(unittest.TestCase):
         panel = (ROOT / "src/DalamudPlugin/StatusWindow.Diagnostics.cs").read_text()
         self.assertIn("current != job.Row", panel)
         self.assertIn("Recent.Snapshot(job)", panel)
+        self.assertIn("XaiverDecisionPanel.DrawAnonymousExport(job)", panel)
         self.assertIn("r.Tick >= diagnosticsLiveSince", panel)
         self.assertIn("2 or 3 => DiagnosticLane.Gcd", panel)
         self.assertIn("4 => DiagnosticLane.OffGcd", panel)

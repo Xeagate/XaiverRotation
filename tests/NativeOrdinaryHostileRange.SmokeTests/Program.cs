@@ -99,6 +99,8 @@ foreach(var pin in pins)
     ActionManager.Calls.Clear();
     ActionManager.Result=(_,_)=>0;
     Check(XaiverNativeHostileRange.OrdinaryGcdAllows(pin.Row,enemy.GameObjectId)&&ActionManager.Calls.Count==1,"native range accepted");
+    ActionManager.Result=(_,_)=>565;
+    Check(!XaiverNativeHostileRange.OrdinaryGcdAllows(pin.Row,enemy.GameObjectId)&&XaiverLiveDiagnostics.Seen.Last().Status==565,"actual native 565 range denial");
     ActionManager.Result=(_,_)=>566;
     Check(!XaiverNativeHostileRange.OrdinaryGcdAllows(pin.Row,enemy.GameObjectId)&&XaiverLiveDiagnostics.Seen.Last().Status==566,"actual range denial");
     ActionManager.Result=(_,_)=>562;
@@ -158,6 +160,59 @@ foreach(var excluded in new uint[]{0,7538,25835,16527,7426,34651,24293,15997,160
 foreach(var target in new ulong[]{0,0xE0000000,actor.GameObjectId,friend.GameObjectId,999999})
     Check(XaiverNativeHostileRange.OrdinaryGcdAllows(row,target),"no new self/friendly/unknown target check");
 Check(ActionManager.Calls.Count==0,"excluded routes do not query native range");
-Console.WriteLine($"PASS: actual native range guard, {pins.Length} pinned ordinary GCD rows / {pins.Select(p=>p.Job).Distinct().Count()} jobs; 566/562 only, exact final target, legal fallback, all excluded forms unchanged.");
+Console.WriteLine($"PASS: actual native range guard, {pins.Length} pinned ordinary GCD rows / {pins.Select(p=>p.Job).Distinct().Count()} jobs; 565/566/562 only, exact final target, legal fallback, all excluded forms unchanged.");
 
+// Actual screenshot paths: multiple independently reachable hostile GCD rows all
+// return code 565 before submission; exact RSR-style proof may reconcile only 565.
+actor.Position = new System.Numerics.Vector3(0,0,0);
+actor.HitboxRadius = .5f;
+enemy.Position = new System.Numerics.Vector3(3.2f,0,0);
+enemy.HitboxRadius = 1f;
+var screenshotRows = new (uint Row,uint Job,uint Category,byte Level,float Range)[]{
+    (2240,30,3,1,3),(2242,30,3,4,3),(2271,30,4,45,20), // NIN Spinning Edge, Gust Slash, Suiton
+    (24378,39,3,10,3),(36970,39,3,96,3),(36971,39,3,96,3), // RPR Shadow of Death/Executioner's
+    (25772,22,3,86,3),(3554,22,3,56,3),(3556,22,3,58,3),(36952,22,3,64,3), // DRG
+};
+foreach(var pin in screenshotRows)
+{
+    actor.ClassJob=new(pin.Job);
+    Plugin.Rows[pin.Row]=Metadata(pin.Row,pin.Level,pin.Category);
+    ActionManager.Result=(_,_)=>565;
+    ActionManager.Range=pin.Range;
+    ActionManager.NativeTargetChecks.Clear();
+    Check(XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"live code 565 with independent native+geometry proof");
+    Check(!XaiverNativeHostileRange.ConfirmedVeto(pin.Row,enemy.GameObjectId),"same independent proof prevents false owned NIN route hold");
+    Check(ActionManager.NativeTargetChecks.Last()==(pin.Row,enemy.Address),"actual exact native target only");
+    enemy.Position = new System.Numerics.Vector3(4.13f,0,0); // 2.63y between hitbox edges
+    Check(XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"actual 2.63y still independently legal");
+    enemy.Position = new System.Numerics.Vector3(pin.Range+1.51f,0,0);
+    Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"actual outside range remains rejected");
+    enemy.Position = new System.Numerics.Vector3(3.2f,0,0);
+    ActionManager.TargetLegal=false;
+    Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"native target legality cannot be bypassed");
+    ActionManager.TargetLegal=true;
+    ActionManager.ReadyResult=(_,_)=>572;
+    Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"native readiness cannot be bypassed");
+    ActionManager.ReadyResult=(_,_)=>0;
+    foreach(var code in new uint[]{562,566,563,999})
+    {
+        ActionManager.Result=(_,_)=>code;
+        Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"no other native veto bypass");
+    }
+    ActionManager.Result=(_,_)=>565;
+    enemy.Position = new System.Numerics.Vector3(1,5,0);
+    Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"cross-floor conservative denial");
+    enemy.Position = new System.Numerics.Vector3(3.2f,0,0);
+    var actual = Plugin.Rows[pin.Row]; var unsafeRow=actual;unsafeRow.AffectsPosition=true;Plugin.Rows[pin.Row]=unsafeRow;
+    Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"movement remains excluded");
+    Plugin.Rows[pin.Row]=actual;
+    enemy.Immune=true;
+    Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"immune target stays denied");
+    enemy.Immune=false;
+    ActionManager.Adjusted=99;
+    Check(!XaiverNativeHostileRange.Allows(pin.Row,enemy.GameObjectId),"unverified adjusted row denied");
+    ActionManager.Adjusted=null;
+}
+ActionManager.Range=0;
+Console.WriteLine("PASS: live 565 source-linked formerly blocked NIN/RPR/DRG ten exact rows; 1.7/2.63 reach, native target/status/metadata, vertical and all other codes preserved.");
 unsafe { OptionalGcdRetry.Run(actor,enemy,other); }

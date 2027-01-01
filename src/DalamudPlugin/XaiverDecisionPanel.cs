@@ -64,9 +64,8 @@ internal static class XaiverDecisionPanel
         ImGui.TextWrapped(text);
     }
 
-    private static void DrawObservedDecisions()
+    internal static void DrawAnonymousExport(uint job)
     {
-        var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         var entries = XaiverLiveDiagnostics.Recent.Snapshot(job);
         ImGui.TextWrapped("匿名診斷僅含本職業最近最多 96 筆、120 秒內的取樣；不包含名稱、角色或敵方物件 ID、聊天、路徑及自由文字。");
         if (ImGui.Button("複製匿名診斷 JSON"))
@@ -80,6 +79,15 @@ internal static class XaiverDecisionPanel
             catch (Exception) { exportSucceeded = false; }
             exportNoticeUntil = Environment.TickCount64 + 5000;
         }
+        if (Environment.TickCount64 < exportNoticeUntil)
+            ImGui.TextWrapped(exportSucceeded ? "已複製至剪貼簿，請自行檢視或分享；未寫檔或上傳。" : "未能複製診斷。");
+    }
+
+    private static void DrawObservedDecisions()
+    {
+        var job = Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
+        var entries = XaiverLiveDiagnostics.Recent.Snapshot(job);
+        DrawAnonymousExport(job);
         ImGui.TextWrapped("進階診斷開啟時，另保留本職業最近最多四次 8 秒未接受插件技能的匿名快照（也可能是正常機制），以及最多四次非一般結束的停止事件。僅在本次程式記憶體，未寫檔、未上傳。");
         void CopyRetained(string label, bool stopped)
         {

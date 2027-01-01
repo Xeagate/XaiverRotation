@@ -31,7 +31,7 @@ internal static class Plugin
 }
 internal class TraceStub { public void Accepted(uint id,string name,long time)=>NativeManager.Host!.Accepted.Add(id); }
 internal static class XaiverVisibleRangedEngagement { public static unsafe bool SubmissionAllowed(NativeManager* m,uint row,ulong target)=>!NativeManager.Host!.RangeBlocked; }
-internal static class XaiverNativeHostileRange { public static bool Allows(uint row,ulong target)=>!NativeManager.Host!.RangeBlocked; }
+internal static class XaiverNativeHostileRange { public static bool Allows(uint row,ulong target)=>!NativeManager.Host!.RangeBlocked; public static bool ConfirmedVeto(uint row,ulong target)=>NativeManager.Host!.RangeBlocked; }
 internal static class XaiverOrdinaryGcdQueue { public static bool Active=>NativeManager.Host!.Speculative; public static unsafe bool TrySubmit(NativeManager* m,uint row,ulong target)=>false; }
 internal static class XaiverLiveDiagnostics { public static bool SubmissionResult(bool accepted,uint row){NativeManager.Host!.Attempts.Add(row);return accepted;} }
 internal static class UiZhTw { public static string Label(string s)=>s; }
@@ -43,7 +43,8 @@ internal unsafe class RouteHarness
     public XaiverMudraProgress mudra=XaiverMudraProgress.AwaitingSecond;
     public XaiverMudraRoute mudraRoute=XaiverMudraRoute.Raiton;
     public long mudraStart=0,now=1000,mudraRetryAfter,kassatsuSpendPendingUntil;
-    public ulong mudraTarget=50,enemy=50,Self=1,suitonBurstTarget;
+    public ulong mudraTarget=50,enemy=50,Self=1,suitonBurstTarget,mudraRangeRejectedTarget;
+    public uint mudraRangeRejectedRow;
     public long suitonBurstUntil,lastWeaponskillAt;
     public uint lastWeaponskillId;
     public string? lastWeaponskill;

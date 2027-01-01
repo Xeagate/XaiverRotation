@@ -32,7 +32,7 @@ public static class XaiverOrdinaryHostileRangePolicy
         category == (job is 23 or 31 or 38 ? 3u : 2u) && castType == 1 && effectRange == 0 &&
         playerAction && !role && !pvp && !movement && hostile && !anyFriendly && !ground;
 
-    // Exact native LogMessage codes independently used by official AE 1.7.0:
-    // MemApiAction.CheckActionRange. Unknown codes retain the prior policy.
-    public static bool IsConfirmedNativeVeto(uint result) => result is 566 or 562;
+    // Pinned LogMessage.csv (xivapi 5d45773d, blob 8fcab6a2):
+    // 565/566 target out of range, 562 line of sight. Unknown codes retain prior policy.
+    public static bool IsConfirmedNativeVeto(uint result) => result is 565 or 566 or 562;
 }

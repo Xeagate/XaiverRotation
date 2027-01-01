@@ -1,0 +1,134 @@
+#nullable enable
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using XaiverRotation.Engine;
+static class Program
+{
+    static int failures;
+    static void Check(bool ok,string label){Console.WriteLine((ok?"PASS ":"FAIL ")+label);if(!ok)failures++;}
+    public static int Main()
+    {
+        foreach(var (name,sen,expected,area,repeat,ogi) in new[]
+        {
+            ("three sen Midare",3,"Midare Setsugekka",false,false,false),
+            ("two sen AOE",2,"Tenka Goken",true,false,false),
+            ("one snow sen Higanbana",1,"Higanbana",false,false,false),
+            ("native repeat",0,"Kaeshi: Setsugekka",false,true,false),
+            ("Ogi",0,"Ogi Namikiri",false,false,true)
+        })
+        {
+            var h=new Harness(sen,area,repeat,ogi);
+            h.Tick(true);
+            Check(h.Submitted is null,name+" prequeue defers rather than sends filler; got "+h.Submitted);
+            h.Tick(false);
+            Check(h.Submitted==expected,name+" native ready selects exact special; got "+h.Submitted);
+        }
+        var basic=new Harness(0);
+        basic.Tick(true); Check(basic.Submitted=="Hakaze","no special, ordinary prequeue preserved");
+        var disabled=new Harness(3){DisableIaijutsu=true};
+        disabled.Tick(true); Check(disabled.Submitted=="Hakaze","disabled special cannot hold ordinary GCD");
+        var wrongMorph=new Harness(3){ForceInvalidMorph=true};
+        wrongMorph.Tick(true); Check(wrongMorph.Submitted=="Hakaze","wrong morph not a priority");
+        var queueAllowed=new Harness(0,ogi:true){AllowOgiQueue=true};
+        queueAllowed.Tick(true); Check(queueAllowed.Submitted=="Ogi Namikiri","native admitted special remains queueable");
+        Console.WriteLine("RESULT "+failures+" failures");return failures==0?0:1;
+    }
+}
+readonly record struct ActionChoice(uint Id,ulong Target,string? Name)
+{public bool IsValid=>Id!=0;}
+enum ActionType {Action}
+sealed class Native
+{
+    public bool Early,AllowOgiQueue;
+    public uint GetActionStatus(ActionType type,uint id,ulong on,bool check=true)
+       => id==0 || check&&Early ? 1u : 0u;
+    public bool QueueReady(uint row) => Early && (row is 7477 or 7478 or 7479 or 7480 or 7481 or 7482 or 7483 or 7484 or 7485 || row==25781&&AllowOgiQueue);
+}
+static class XaiverOrdinaryGcdQueue
+{
+    public static bool Ready(Native mgr,uint row,ulong on)=>mgr.QueueReady(row);
+}
+static class XaiverTeachingForecast
+{
+    public static bool Ready(Native mgr,uint row,ulong on)=>mgr.QueueReady(row);
+}
+static class XaiverMeleeUptime
+{
+    public static bool MayUseRangedFiller(uint job,float distance,bool near,bool gcd,bool rangedEngaged)=>false;
+}
+sealed class Harness
+{
+    private readonly Native m=new();
+    public bool DisableIaijutsu,ForceInvalidMorph,AllowOgiQueue;
+    private readonly uint job=34;
+    private readonly ulong enemy=50,Self=0xE0000000;
+    private readonly float distance=2;
+    private readonly bool near=true,rangedEngaged=true,meikyoActive=false;
+    private readonly bool area,pendingRepeat,ogiRepeatForm=false;
+    private readonly (bool HasGetsu,bool HasKa,bool HasSetsu) sam;
+    private readonly int samSen;
+    private readonly (int Level, bool unused) actor=(100,false);
+    private readonly float fugetsu=30,fuka=30,samComboLeft=0,samGcd=2.5f,higanbanaLeft;
+    private readonly float? maintainedFugetsu=30,maintainedFuka=30;
+    private readonly string firstName="Hakaze",samAoeFinisher="Mangetsu";
+    private readonly XaiverSamuraiQuickOption samQuick=XaiverSamuraiQuickOption.DelayRepeat;
+    private readonly bool comboExpiring=false,nativeComboFinisher=false,samStarter=false,samComboInProgress=false,prepareHiganbanaSen=false;
+    private readonly bool higanbanaPending=false,openingTendo=false;
+    private readonly (bool SkipHiganbana, bool unused) conserve=(false,false);
+    private readonly int samuraiOpeningTendoPairs=0;
+    private readonly bool snowOnly,ogiReady;
+    private readonly ActionChoice kaeshiForm;
+    private readonly XaiverMeleeFinisherTarget kaeshiShape;
+    private readonly XaiverSamuraiQuickPolicy.RepeatWindows repeatWindows;
+    private long samuraiRepeatWaitAt=-1,now=1000;
+    public string? Submitted;
+    public Harness(int sen,bool area=false,bool repeat=false,bool ogi=false)
+    {
+        samSen=sen;this.area=area;pendingRepeat=repeat;ogiReady=ogi;
+        snowOnly=sen==1;sam=(sen>=2,sen==3,sen==1||sen==3);
+        higanbanaLeft=snowOnly?0:30;
+        kaeshiForm=repeat?new(16486,0,"Kaeshi: Setsugekka"):default;
+        kaeshiShape=XaiverMeleeFinisherTargets.ForKaeshi(kaeshiForm.Name);
+        repeatWindows=repeat?new(0,8,0,0):default;
+    }
+    private bool Prev(params string[] names)=>false;
+    private static bool Known(string name)=>true;
+    private bool Enabled(string name)=>!DisableIaijutsu||name!="Iaijutsu";
+    private float Remaining(uint id)=>id==2959&&ogiReady?15:0;
+    private XaiverEnemyArc EnemyArc()=>XaiverEnemyArc.Unknown;
+    private static ActionChoice First(params ActionChoice[] actions)=>actions.FirstOrDefault(x=>x.IsValid);
+    private ActionChoice Target(string name,params string[] upgrades)=>Ready(m,enemy,name,upgrades);
+    private static void PreviewPosition(ActionChoice choice,bool blocked=false){}
+    private ActionChoice Resolve(Native manager,string name,string[] upgrades)
+    {
+        if(name=="Iaijutsu")
+        {
+            if(DisableIaijutsu||ForceInvalidMorph)return default;
+            var chosen=samSen switch{1=>new ActionChoice(7489,0,"Higanbana"),2=>new(7488,0,"Tenka Goken"),3=>new(7487,0,"Midare Setsugekka"),_=>default};
+            return upgrades.Contains(chosen.Name)?chosen:default;
+        }
+        if(name=="Ogi Namikiri")return ogiReady?new(25781,0,name):default;
+        return name switch
+        {
+            "Hakaze"=>new(7477,0,name),"Jinpu"=>new(7478,0,name),"Shifu"=>new(7479,0,name),
+            "Yukikaze"=>new(7480,0,name),"Gekko"=>new(7481,0,name),"Kasha"=>new(7482,0,name),
+            "Fuga"=>new(7483,0,name),"Mangetsu"=>new(7484,0,name),"Oka"=>new(7485,0,name),_=>default
+        };
+    }
+    private ActionChoice Ready(Native manager,ulong on,string name,string[] upgrades)
+    {
+        var action=Resolve(manager,name,upgrades);
+        return action.IsValid&&(manager.QueueReady(action.Id)||manager.GetActionStatus(ActionType.Action,action.Id,on)==0)
+            ? action with{Target=on}:default;
+    }
+    public void Tick(bool ordinaryEarly)
+    {
+        Submitted=null;
+        m.Early=ordinaryEarly;m.AllowOgiQueue=AllowOgiQueue;
+        var gcd=true; // after the real ordinaryEarly => gcd promotion
+        ActionChoice action=default;
+        // EXACT_SELECT_AND_DISPATCH
+        if(action.IsValid&&(!ordinaryEarly||m.QueueReady(action.Id))) Submitted=action.Name;
+    }
+}

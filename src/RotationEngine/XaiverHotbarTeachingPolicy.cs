@@ -22,6 +22,13 @@ public static class XaiverHotbarTeachingPolicy
         bool hasPreviewTarget = false) =>
         enabled && hasPlan && (inCombat || hasPreviewTarget) && !pvp && playerJob != 0 && playerJob == runningJob;
 
+    // Real automatic/manual-target rotation owns the advice lane in combat. A
+    // separate read-only probe may have different resource/sequence state; it
+    // must never replace an authoritative missing or rejected live proposal.
+    public static XaiverActionTraceEntry? ChooseRecommendation(bool controllerOwns,
+        XaiverActionTraceEntry? live, XaiverActionTraceEntry? preview) =>
+        live ?? (controllerOwns ? null : preview);
+
     // A manual/independent probe may briefly propose a starter while the
     // current combo continues. Restrict only the filler, not valid abilities.
     public static bool CanShowDragoonFallback(uint row, int level, bool comboActive, uint previous) =>

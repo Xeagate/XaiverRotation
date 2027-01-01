@@ -42,7 +42,8 @@ class RuntimeAttackDiagnostics(unittest.TestCase):
         self.assertEqual(original.count('ActionManager.GetActionInRangeOrLoS('),1)
         self.assertIn('return nativeRange == 0;',native)
         self.assertIn('XaiverDecisionReason.NativeRangeOrSightRejected, row, (uint)nativeRange',native)
-        self.assertNotIn('UseAction',native)
+        self.assertNotIn('->UseAction(',native)
+        self.assertIn('ActionManager.CanUseActionOnTarget',native)
         self.assertIn('candidateSamples <= 0',diag)
         self.assertIn('XaiverDecisionReason.NativeConfirmationPending',diag)
         for name in ('XaiverDecisionPanel.cs','XaiverQueuePanel.cs','StatusWindow.Diagnostics.cs'):

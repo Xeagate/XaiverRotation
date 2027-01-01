@@ -144,6 +144,7 @@ internal sealed partial class StatusWindow
         if (job != 0) ImGui.TextWrapped(DiagnosticFocus(job));
         ImGui.TextDisabled(hasSamples ? "資料來源：本場實際判定・最近 12 秒" : "資料來源：等待本場實際判定");
 
+        if (job != 0) XaiverDecisionPanel.DrawAnonymousExport(job);
         var metricColumns = DiagnosticColumns(DiagnosticMetricColumns, 11f);
         if (ImGui.BeginTable("##job-diagnostic-summary", metricColumns,
             ImGuiTableFlags.BordersOuter | ImGuiTableFlags.BordersInner | ImGuiTableFlags.SizingStretchSame))

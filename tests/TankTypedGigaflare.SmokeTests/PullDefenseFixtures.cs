@@ -11,8 +11,9 @@ internal static class PullDefenseFixtures
     {
         static void Check(bool yes,string what){if(!yes)throw new Exception("Native pull: "+what);}
         foreach(uint job in new uint[]{19,21,32,37})
+        foreach(byte level in new byte[]{70,100})
         {
-            var p=new Player{ClassJob=new(job)};
+            var p=new Player{ClassJob=new(job),Level=level};
             Plugin.ObjectTable=new(){LocalPlayer=p};Plugin.PartyList=new();
             foreach(var member in new[]{p,new Player{GameObjectId=20,ClassJob=new(24)},new Player{GameObjectId=21,ClassJob=new(25)},new Player{GameObjectId=22,ClassJob=new(20)}})
             {Plugin.ObjectTable.Add(member);Plugin.PartyList.Add(new(){GameObject=member});}
@@ -39,6 +40,37 @@ internal static class PullDefenseFixtures
             p.CurrentHp=9000;Check(sampler.Read(p,a,1100)!=null,"actual decrease");
             p.CurrentHp=10000;var good=sampler.Read(p,a,1200);
             Check(good!=null&&Select(good)?.Move.Row==7531&&Select(null)==null,"actual native sampler and actual selector choose ordinary mitigation only with proof");
+            // Source-linked ordinary-pull selector: RSR alternates the two long
+            // recasts. Both clocks and rows are observable; this is not a network cast.
+            var major = XaiverTankDefensePolicy.Actions(job,level,XaiverTankDefenseKind.Trash)
+                .Single(x=>x.Row is 17 or 36920 or 44 or 36923 or 3636 or 36927 or 16148 or 36935);
+            ActionManager.RowMorphs[major.Parent]=major.Row;
+            Plugin.DataManager.Rows[major.Row]=new GameAction{RowId=major.Row,Name=major.Name,IsPlayerAction=true,
+                CanTargetSelf=true,ClassJobLevel=(int)major.Level,
+                ClassJobCategory=new(XaiverTankDefensePolicy.ExpectedActionCategory(job,major.Row))};
+            Check(Select(good)?.Move.Row==major.Row,"both major clocks ready: long mitigation first");
+            // A skill below unlock cannot be used or cause the other to be held.
+            p.Level=37; // all four base long cooldowns begin at 38
+            Check(Select(good)?.Move.Row==7531,"low sync fallback without long skill");p.Level=level;
+            ActionManager.RowClocks[major.Row]=(120,29.99f);
+            Check(Select(good)==null,"hold Rampart until long mitigation elapsed 30s");
+            ActionManager.RowClocks[major.Row]=(120,30);
+            Check(Select(good)?.Move.Row==7531,"Rampart now after long mitigation elapsed 30s");
+            ActionManager.RowClocks.Clear();
+            ActionManager.RowClocks[7531]=(90,59.99f);
+            Check(Select(good)==null,"hold long mitigation until Rampart elapsed 60s");
+            ActionManager.RowClocks[7531]=(90,60);
+            Check(Select(good)?.Move.Row==major.Row,"long mitigation now after Rampart elapsed 60s");
+            ActionManager.RowClocks[7531]=(90,float.NaN);
+            Check(Select(good)?.Move.Row==major.Row,"unreadable cooldown preserves legitimate fallback");
+            ActionManager.RowClocks.Clear();
+            // The original legacy/fallback route and self-busters are deliberately
+            // not held when no authoritative normal-pull proof exists.
+            var c=new Enemy{GameObjectId=32,BaseId=103,IsCasting=false};
+            Plugin.ObjectTable.Add(c);p.CurrentHp=3000;ActionManager.RowClocks[major.Row]=(120,1);
+            Check(Select(null)?.Move.Row==7531,"low HP emergency fallback unaffected");
+            p.CurrentHp=10000;Plugin.ObjectTable.Remove(c);ActionManager.RowClocks.Clear();
+            Plugin.DataManager.Rows.Remove(major.Row);ActionManager.RowMorphs.Clear();
             Check(Select(good,selected:31)==null&&Select(good,targetless:true)==null&&Select(good,tick:1351)==null,"scope targetless/stale reject");
             p.StatusList.Add(new(71,10));Check(Select(good)==null,"protected");p.StatusList.Clear();
             ActionManager.Cooldown=true;Check(Select(good)==null,"native cooldown");ActionManager.Cooldown=false;
@@ -52,6 +84,6 @@ internal static class PullDefenseFixtures
             Check(ActionManager.SubmissionCalls==0,"no new sender");
             System.Runtime.InteropServices.NativeMemory.Free(manager);
         }
-        Console.WriteLine("PASS actual linked four-tank normal-pull sampler and Find: 2 enemies, 100% recovered HP, no BMR, disabled/cooldown/status/target/territory/timeline negative cases, no sender.");
+        Console.WriteLine("PASS actual linked four-tank normal-pull sampler and Find: 2 enemies, 100% recovered HP, Lv70/100 exact rows, RSR major cooldown 30s/60s boundaries, low level/HP and unreadable clock fallback, no BMR, disabled/cooldown/status/target/territory/timeline negative cases, no sender.");
     }
 }

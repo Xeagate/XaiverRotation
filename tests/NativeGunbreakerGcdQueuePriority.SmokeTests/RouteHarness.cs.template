@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+static class Program
+{
+ static int failures;
+ static void Check(bool ok,string label){Console.WriteLine((ok?"PASS ":"FAIL ")+label);if(!ok)failures++;}
+ static int Main(){
+ foreach(var (step,level,name) in new[]{(1,70,"Savage Claw"),(2,70,"Wicked Talon"),(3,100,"Noble Blood"),(4,100,"Lion Heart")}){
+ var h=new Harness(step,level); h.Tick(true); Check(h.Result==null,name+" defer ordinary shared lock; got "+h.Result);
+ h.Tick(false); Check(h.Result==name,name+" native exact ready");
+ }
+ var disabled=new Harness(1,70,true);disabled.Tick(true);Check(disabled.Result=="Keen Edge","disabled pair keeps ordinary fallback");
+ var low=new Harness(3,70);low.Tick(true);Check(low.Result=="Keen Edge","level sync protects unsupported chain");
+ var ordinary=new Harness(0,70);ordinary.Tick(true);Check(ordinary.Result=="Keen Edge","ordinary queue remains");
+ var outside=new Harness(1,70,false,true);outside.Tick(true);Check(outside.Result==null,"outside melee committed chain existing protection");
+ return failures==0?0:1;}
+}
+static class Plugin { public static bool Disabled; public static bool AllowsSkill(uint a,uint b)=>!Disabled; }
+static class XaiverTankBurstPreparation {
+ // ACTUAL COMBO
+}
+readonly record struct ResolvedAction(string? Name);
+sealed class Harness
+{
+ readonly (int AmmoComboStep,int Ammo) gun;
+ readonly (int Level,int unused) actor;
+ readonly bool outsideMelee,disabled;
+ readonly ulong singleTarget=1;
+ readonly int m=0;
+ readonly Dictionary<string,uint> rows=new(){{"Gnashing Fang",1},{"Savage Claw",2},{"Wicked Talon",3},{"Reign of Beasts",4},{"Noble Blood",5},{"Lion Heart",6}};
+ public string? Result;
+ string? Status;
+ bool ordinaryEarly;
+ public Harness(int step,int level,bool disabled=false,bool outside=false){gun=(step,2);actor=(level,0);this.disabled=disabled;outsideMelee=outside;}
+ ResolvedAction ProvenFollowup(string root,string next,ulong on)=>new(!ordinaryEarly&&!disabled?next:null);
+ ResolvedAction Ready(string root,ulong on,params string[] upgrades)=>new(null);
+ bool Submit(int mgr,ResolvedAction a){if(a.Name==null)return false;Result=a.Name;return true;}
+ public void Tick(bool early){Result=null;ordinaryEarly=early;Plugin.Disabled=disabled;bool gcd=true;
+ // EXACT BLOCK
+ // fallback existing basic candidate; native early readiness controlled by ordinary key
+ Result="Keen Edge";
+ }
+}

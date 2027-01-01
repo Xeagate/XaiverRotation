@@ -54,11 +54,13 @@ namespace FFXIVClientStructs.FFXIV.Client.Game
         public static bool Cooldown, Reject, Unavailable, Morph;
         public static int SubmissionCalls;
         public static float RecastTotal=90, RecastElapsed=0;
-        public uint GetAdjustedActionId(uint action)=>Morph?action+1:action;
-        public bool IsRecastTimerActive(ActionType type,uint action)=>Cooldown;
-        public uint GetActionStatus(ActionType type,uint action,ulong target,bool checkRecast=true)=>Unavailable||checkRecast&&Cooldown?1u:0u;
-        public float GetRecastTime(ActionType type,uint action)=>RecastTotal;
-        public float GetRecastTimeElapsed(ActionType type,uint action)=>RecastElapsed;
+        public static Dictionary<uint,(float Total,float Elapsed)> RowClocks=[];
+        public static Dictionary<uint,uint> RowMorphs=[];
+        public uint GetAdjustedActionId(uint action)=>Morph?action+1:RowMorphs.GetValueOrDefault(action,action);
+        public bool IsRecastTimerActive(ActionType type,uint action)=>Cooldown||RowClocks.ContainsKey(action);
+        public uint GetActionStatus(ActionType type,uint action,ulong target,bool checkRecast=true)=>Unavailable||checkRecast&&(Cooldown||RowClocks.ContainsKey(action))?1u:0u;
+        public float GetRecastTime(ActionType type,uint action)=>RowClocks.TryGetValue(action,out var clock)?clock.Total:RecastTotal;
+        public float GetRecastTimeElapsed(ActionType type,uint action)=>RowClocks.TryGetValue(action,out var clock)?clock.Elapsed:RecastElapsed;
         public bool UseAction(ActionType type,uint action,ulong target){SubmissionCalls++;return !Reject;}
     }
 }

@@ -11,13 +11,16 @@ class DrkUnmendRejectionFallback(unittest.TestCase):
         self.assertIn('if (TryDrkRangedFallback(action)) return;',tail)
         self.assertIn('rejected.Id,rejected.Target,protectedSequence,rejectedActions,checkedAt',tail)
         self.assertIn('Submit(m,new(XaiverDrkUnmendFallback.Row,singleTarget,"Unmend"))',tail)
+        self.assertIn("OrdinaryAreaFiller(rejected.Id,rejected.Target)",tail)
+        self.assertIn("!XaiverOffensiveAoeGuard.SubmissionAllowed(rejected.Id,rejected.Target)",tail)
+        self.assertIn("checkedAt,freshAreaLoss",tail)
         self.assertIn('job != XaiverTankJob.DarkKnight || target is null || !gcd',tail)
         self.assertIn('Plugin.TrainingBlocksSubmission(action.Id, action.Name, action.Target)',tank)
         self.assertIn('rejectedActions.Record(action.Id, action.Target, Environment.TickCount64)',tank)
         self.assertLess(tank.index('if (mitigationOnly) return;'),tank.index('TryDrkRangedFallback('))
     def test_native_guard_not_a_new_sender_or_targeter(self):
         guard=self.src('src/DalamudPlugin/PvE/XaiverDrkUnmendFallback.cs')
-        for term in ['MayUseUnmend','protectedSequence || !receipt.IsBlocked(priorRow,priorTarget,now)','IsConfirmedNativeVeto(previousRange)',
+        for term in ['MayUseUnmend','NativeStarterRangeVeto(manager,actor,observed)','data.Range!=-1','protectedSequence || !receipt.IsBlocked(priorRow,priorTarget,now)','IsConfirmedNativeVeto(previousRange)',
                      'Plugin.WaitingForActionConfirmation(manager,now)','manager->ActionQueued','manager->AnimationLock != 0',
                      'Plugin.TargetManager.Target?.GameObjectId ?? 0','XaiverPveTarget.CanDamage(observed)',
                      'target.StatusFlags & StatusFlags.InCombat','!Engaged(actor,observed,visibleAtEntry)','observed.CurrentHp >= observed.MaxHp','target.GameObjectId != visibleAtEntry','observed.TargetObjectId','data.ActionCategory.RowId==2','data.Range==20',

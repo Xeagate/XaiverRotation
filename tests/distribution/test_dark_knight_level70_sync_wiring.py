@@ -14,7 +14,7 @@ class DarkKnightLevel70Sync(unittest.TestCase):
         self.assertIn('RankedReady("Edge of Darkness", "Edge of Shadow", 74, singleTarget)', self.drk)
         self.assertIn('RankedReady("Flood of Darkness", "Flood of Shadow", 74, singleTarget)', self.drk)
         self.assertIn('var cut = near && actor.Level >= 62', self.drk)
-        self.assertIn('var sweep = near && actor.Level >= 64', self.drk)
+        self.assertIn('var sweep = (near || outerPack) && actor.Level >= 64', self.drk)
         self.assertIn('actor.Level >= 68 && Own(DarkKnightLowDeliriumStatus)', self.drk)
         self.assertIn('actor.Level >= 96 && Own(DarkKnightEnhancedDeliriumStatus)', self.drk)
         self.assertIn('actor.Level >= 80 && dark.ShadowTimeRemaining > 0', self.drk)

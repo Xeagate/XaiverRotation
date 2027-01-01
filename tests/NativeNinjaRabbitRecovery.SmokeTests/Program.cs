@@ -27,7 +27,8 @@ h=new(){StageAtGate=2272};h.native.Stage=2267;h.native.Status=0;h.Tick();Check(h
 h=new(){StageAtGate=2260};h.native.Status=0;h.Tick();Check(h.NativeAttempts.Count==0&&h.Accepted.Count==0,"Rabbit expired after planning: refuse");
 h=new(){StatusAtGate=1};h.native.Stage=2267;h.native.Status=0;h.Tick();Check(h.NativeAttempts.Count==0,"final readiness changed: refuse");
 h=new(){Speculative=true};h.native.Status=0;h.Tick();Check(h.NativeAttempts.Count==0,"no speculative queue for owned Rabbit");
-h=new(){RangeBlocked=true};h.native.Stage=2267;h.native.Status=0;h.Tick();Check(h.NativeAttempts.Count==0,"range veto preserved");
+h=new(){RangeBlocked=true};h.native.Stage=2267;h.native.Status=0;h.Tick();Check(h.NativeAttempts.Count==0&&h.mudraRangeRejectedTarget==50&&h.mudraRangeRejectedRow==2267,"range veto preserved and same rejected result remembered");
+h.RangeBlocked=false;h.Tick();Check(h.NativeAttempts.SequenceEqual(new uint[]{2260})&&h.mudraRangeRejectedRow==0,"owned route resumes when actual native veto clears");
 h=new(){TrainingBlocked=true};h.native.Stage=2267;h.native.Status=0;h.Tick();Check(h.NativeAttempts.Count==0,"training veto preserved");
 h=new(){AllowSubmit=false};h.native.Status=0;h.Tick();Check(h.NativeAttempts.SequenceEqual(new uint[]{2260})&&h.Accepted.Count==0,"base rejection has no derived retry or accepted receipt");
 h=new();h.native.Status=0;h.native.ActionQueued=true;h.Tick();Check(h.NativeAttempts.Count==0,"native queue veto at final gate");

@@ -672,13 +672,21 @@ internal sealed class CombatAutoRotation
             return;
         }
         var target = enemy.GameObjectId;
-        if (target == 0 || manager->GetActionStatus(ActionType.Action, row, target) != 0 ||
-            ActionManager.GetActionInRangeOrLoS(row,
-                (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address,
-                (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)enemy.Address) != 0)
+        if (target == 0) return;
+        var starterRange = (uint)ActionManager.GetActionInRangeOrLoS(row,
+            (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address,
+            (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)enemy.Address);
+        if (starterRange != 0 || manager->GetActionStatus(ActionType.Action, row, target) != 0)
         {
-            status = "主動開怪等待：距離、視線或技能尚未就緒。";
-            return;
+            // The explicitly selected tank pull may start at ordinary ranged distance.
+            // Keep the melee starter if legal; the alternate is independently proven and uses this same sender.
+            var alternate = XaiverSelectedPullRanged.Ready(manager, actor, enemy, selectedPullStarter, row, starterRange, now);
+            if (alternate == 0 || !sheet.TryGetRow(alternate, out action))
+            {
+                status = "主動開怪等待：距離、視線或技能尚未就緒。";
+                return;
+            }
+            row = alternate;
         }
         if (!SelectedPullEnabled || Plugin.TargetManager.Target?.GameObjectId != target || Plugin.Condition[ConditionFlag.InCombat] ||
             Plugin.IsTraining || XaiverTimelineExecutor.HasVisibleCountdown())

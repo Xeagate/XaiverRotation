@@ -126,7 +126,8 @@ internal sealed class MeleeAutoRotation : IRotation
     private XaiverMudraProgress mudra;
     private XaiverMudraRoute mudraRoute;
     private long mudraStart, mudraRetryAfter;
-    private ulong mudraTarget;
+    private ulong mudraTarget, mudraRangeRejectedTarget;
+    private uint mudraRangeRejectedRow;
     private ulong suitonBurstTarget;
     private long suitonBurstUntil;
     private bool awaitingSuitonStatus;
@@ -252,6 +253,8 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperMovement = default;
         mudra = XaiverMudraProgress.Inactive;
         mudraRetryAfter = 0;
+        mudraRangeRejectedTarget = 0;
+        mudraRangeRejectedRow = 0;
         mudraTarget = 0;
         ClearSuitonBurst();
         ClearTenChiJin();
@@ -271,6 +274,8 @@ internal sealed class MeleeAutoRotation : IRotation
         Status = reason;
         mudra = XaiverMudraProgress.Inactive;
         mudraRetryAfter = 0;
+        mudraRangeRejectedTarget = 0;
+        mudraRangeRejectedRow = 0;
         mudraTarget = 0;
         ClearSuitonBurst();
         ClearTenChiJin();
@@ -594,6 +599,14 @@ internal sealed class MeleeAutoRotation : IRotation
                         ? XaiverMudraProgress.AwaitingThird : XaiverMudraProgress.AwaitingSecond;
             }
             else if (step == XaiverMudraDecision.Cast && Plugin.AllowsSkill(jutsuRoot, jutsuId) &&
+                     XaiverNativeHostileRange.ConfirmedVeto(jutsuId, enemy))
+            {
+                // Keep owned sequence until native readiness returns or original deadline expires.
+                // After neutral, don't repeatedly spend mudra on this same positively rejected result.
+                mudraRangeRejectedTarget = enemy;
+                mudraRangeRejectedRow = jutsuId;
+            }
+            else if (step == XaiverMudraDecision.Cast && Plugin.AllowsSkill(jutsuRoot, jutsuId) &&
                      m->GetActionStatus(ActionType.Action, jutsuId, enemy) == 0 &&
                      Submit(m, new(jutsuId, enemy, jutsuName), XaiverNinjaBurstPolicy.AfterNinjutsuMilliseconds, jutsuRoot))
             {
@@ -606,6 +619,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     suitonBurstTarget = enemy;
                     suitonBurstUntil = now + 3500;
                     awaitingSuitonStatus = true;
+                }
+                if (mudraRangeRejectedTarget == enemy && mudraRangeRejectedRow == jutsuId)
+                {
+                    mudraRangeRejectedTarget = 0;
+                    mudraRangeRejectedRow = 0;
                 }
                 if (mudraPowered) kassatsuSpendPendingUntil = now + 900;
                 mudraPowered = false;
@@ -1297,7 +1315,9 @@ internal sealed class MeleeAutoRotation : IRotation
                         (second is null || Enabled(second)) &&
                         (third is null || Enabled(third)) &&
                         Enabled(result) && rows.TryGetValue(result, out var resultRow) &&
-                        XaiverOffensiveAoeGuard.CandidateAllowed(resultRow) && RouteLearned(route);
+                        XaiverOffensiveAoeGuard.CandidateAllowed(resultRow) && RouteLearned(route) &&
+                        (mudraRangeRejectedTarget != enemy || mudraRangeRejectedRow != resultRow ||
+                         XaiverNativeHostileRange.Allows(resultRow, enemy));
                 }
                 var standardRoute = !Known("Chi") ? XaiverMudraRoute.Fuma : area ? XaiverMudraRoute.Katon : XaiverMudraRoute.Raiton;
                 var paidRoute = CanBeginRoute(standardRoute) ? standardRoute :
@@ -1822,6 +1842,21 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 if (gcd)
                 {
+                    if (ordinaryEarly)
+                    {
+                        // Reserve the same job-priority GCD if it is native-admissible
+                        // except for the shared recast, but not eligible for ordinary
+                        // speculative queueing. Otherwise a ready basic combo would
+                        // prequeue every cycle and starve Iaijutsu / follow-ups.
+                        var handoff = SelectSamuraiGcd(preview: true, out var handoffWaiting);
+                        if (XaiverSamuraiQuickPolicy.ReserveSpecialGcdHandoff(handoff.Name,
+                            handoffWaiting, handoff.IsValid &&
+                            XaiverOrdinaryGcdQueue.Ready(m, handoff.Id, handoff.Target)))
+                        {
+                            PreviewPosition(default, blocked: true);
+                            return;
+                        }
+                    }
                     action = SelectSamuraiGcd(preview: false, out var waitingOnRepeat);
                     if (waitingOnRepeat)
                     {

@@ -15,6 +15,9 @@ namespace Xaiver.Dalamud;
 internal static class XaiverDrkUnmendFallback
 {
     internal const uint Row = 3624;
+    // Only ordinary, self-targeted combo fillers can yield to the ranged GCD when the
+    // fresh three-hit footprint vanished. Free/committed spenders retain their stricter path.
+    internal static bool OrdinaryAreaFiller(uint row,ulong target) => row is 3621 or 16468 && target == 0xE0000000;
     // A currently selected, already-damaged hostile can briefly lack the NPC's
     // combat flag while the local player is still in combat. Do not turn that
     // missing bit into a total ranged GCD blackout when actual hostile targeting
@@ -57,8 +60,25 @@ internal static class XaiverDrkUnmendFallback
         Plugin.ObjectTable.SearchById(id) is IBattleNpc target && XaiverPveTarget.CanDamage(target) &&
         Engaged(actor,target,id);
 
+    // Near-range UI/geometry is not sufficient to override an actual client range or sight veto.
+    // This is a native-ready tail only; ordinary planning, prequeue and legal area/spender choices remain first.
+    private static unsafe bool NativeStarterRangeVeto(ActionManager* manager,IPlayerCharacter actor,IBattleNpc target)
+    {
+        const uint starter=3617;
+        if (!Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(starter,out var data) ||
+            data.RowId!=starter || data.ClassJob.RowId!=32 || data.ClassJobCategory.RowId!=98 ||
+            data.ClassJobLevel!=1 || data.ActionCategory.RowId!=3 || data.CastType!=1 || data.EffectRange!=0 ||
+            data.Range!=-1 || data.Cast100ms!=0 || !data.IsPlayerAction || data.IsRoleAction || data.IsPvP ||
+            data.AffectsPosition || data.TargetArea || !data.CanTargetHostile || data.CanTargetSelf ||
+            data.CanTargetParty || data.CanTargetAlliance || data.CanTargetAlly ||
+            XaiverLocalActionRows.Key(data)!="Hard Slash" || manager->GetAdjustedActionId(starter)!=starter ||
+            !Plugin.AllowsSkill(starter)) return false;
+        var code=(uint)ActionManager.GetActionInRangeOrLoS(starter,(NativeGameObject*)actor.Address,(NativeGameObject*)target.Address);
+        return XaiverOrdinaryHostileRangePolicy.IsConfirmedNativeVeto(code);
+    }
+
     internal static unsafe bool Ready(ActionManager* manager,IPlayerCharacter actor,IBattleNpc target,
-        ulong visibleAtEntry,uint gcdReference,uint priorRow,ulong priorTarget,bool protectedSequence,XaiverActionRejectionBackoff receipt,long now)
+        ulong visibleAtEntry,uint gcdReference,uint priorRow,ulong priorTarget,bool protectedSequence,XaiverActionRejectionBackoff receipt,long now,bool freshAreaLoss=false)
     {
         if (manager == null || Plugin.IsTraining || Plugin.IsTeachingProbe || !Plugin.ClientState.IsLoggedIn ||
             Plugin.ClientState.IsPvP || Plugin.Transitioning || Plugin.ViewingCutscene ||
@@ -79,7 +99,9 @@ internal static class XaiverDrkUnmendFallback
         if (!float.IsFinite(observed.HitboxRadius) || observed.HitboxRadius < 0) return false;
         var distance=Math.Max(0,Vector2.Distance(new(actor.Position.X,actor.Position.Z),
             new(observed.Position.X,observed.Position.Z))-observed.HitboxRadius);
-        if (!XaiverDarkKnightPolicy.MayUseUnmend(actor.Level,true,true,distance,false,false)) return false;
+        if (!XaiverDarkKnightPolicy.MayUseUnmend(actor.Level,true,true,distance,false,false) &&
+            !(float.IsFinite(distance) && distance <= XaiverMeleeUptime.MeleeReach &&
+              NativeStarterRangeVeto(manager,actor,observed))) return false;
         // A genuinely selected prior GCD must have an actual row/target rejection
         // receipt or a fresh, recognized native range/LOS veto. A mere global
         // stop, unavailable unknown response or still-legal prior is not evidence.
@@ -88,7 +110,8 @@ internal static class XaiverDrkUnmendFallback
         if (priorRow != 0)
         {
             if (priorTarget != observed.GameObjectId && priorTarget != 0xE0000000 && priorTarget != actor.GameObjectId) return false;
-            if (protectedSequence || !receipt.IsBlocked(priorRow,priorTarget,now))
+            if (!(freshAreaLoss && !protectedSequence && OrdinaryAreaFiller(priorRow,priorTarget)) &&
+                (protectedSequence || !receipt.IsBlocked(priorRow,priorTarget,now)))
             {
                 if (priorTarget != observed.GameObjectId) return false;
                 var previousRange=(uint)ActionManager.GetActionInRangeOrLoS(priorRow,

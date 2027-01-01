@@ -209,7 +209,7 @@ internal sealed class SettingsWindow
         ImGui.TextWrapped("快捷列巨集：/xaiver manual、/xaiver auto、/xaiver stop。");
     }
 
-    private void DrawGcdQueueSettings()
+    internal void DrawGcdQueueSettings()
     {
         ImGui.TextUnformatted("公共冷卻（GCD）與原生技能佇列");
         ImGui.TextWrapped("調整下一個 GCD 提前交給遊戲佇列的秒數，非修改公共冷卻或動畫鎖。0 秒關閉提前送出；正常 GCD 和插技不受影響。可 Ctrl＋左鍵直接輸入秒數；已由遊戲接受的佇列不會被強制清除。");

@@ -19,6 +19,10 @@ public sealed class Configuration : IPluginConfiguration
     public bool WorkspaceAdvancedMode { get; set; } // Legacy serialized setting; navigation always shows all pages.
     public bool TimelineAdvancedMode { get; set; } // Legacy serialized setting; timeline uses the original tabs.
     // Independent presentation only; older profiles default to off.
+    public bool VisualCompanionEnabled { get; set; } // Optional local display; never affects actions.
+    public bool VisualCompanionDebuffs { get; set; } = true;
+    public bool VisualCompanionTimeline { get; set; } = true;
+    public bool VisualCompanionCountdown { get; set; } = true;
     public bool TimelineNoticeEffects { get; set; }
     public float TimelineNoticeX { get; set; } = .5f;
     public float TimelineNoticeY { get; set; } = .18f;
