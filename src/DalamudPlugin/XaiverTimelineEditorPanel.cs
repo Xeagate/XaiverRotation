@@ -452,7 +452,9 @@ internal sealed partial class XaiverTimelineEditorPanel
         }
         if (tab == EditorTab && XaiverObservedEventDraft.HasReferenceLayout(draft))
         {
-            ImGui.TextWrapped("原版戰報行為組只供來源參考。下方原生減傷安排是實戰技能設定，依王技能、輪次、受擊及合法窗口執行。");
+            ImGui.TextWrapped(XaiverObservedEventDraft.UsesNodeActions(draft)
+                ? "V5 原生減傷及爆發藥直接寫在時間軸行為組動作內；下方表格為同一批節點的檢視／編輯，沒有獨立全域技能表。"
+                : "原版戰報行為組只供來源參考。下方原生減傷安排是實戰技能設定，依王技能、輪次、受擊及合法窗口執行。");
             if(validated is { } nativePlan && XaiverTimelinePlayback.SupportsDrkContinuous(nativePlan))
                 ImGui.TextWrapped($"原生 {nativePlan.UcobDrkStAssignments.Count} 條減傷：{ActionTimelineWindow.DrkActivationStatus(Plugin.TimelinePlayback,Plugin.TimelinePlayback.Plan is { } active && active.UcobDrkStAssignments.SequenceEqual(nativePlan.UcobDrkStAssignments) && active.UcobDrkChartAnchors.SequenceEqual(nativePlan.UcobDrkChartAnchors) ? active : nativePlan)}");
             if(validated?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true)
@@ -1330,18 +1332,46 @@ internal sealed partial class XaiverTimelineEditorPanel
     private void DrawAction(JsonObject action, uint skillJob, JsonObject node)
     {
         var previousType = Text(action, "Type").ToLowerInvariant();
-        Choice(action, "Type", "節點動作", ActionTypes);
+        if (XaiverObservedEventDraft.UsesNodeActions(draft))
+            Choice(action, "Type", "節點動作", [..ActionTypes,XaiverObservedEventDraft.MitigationActionType,XaiverObservedEventDraft.MedicineActionType]);
+        else Choice(action, "Type", "節點動作", ActionTypes);
         var nextType = Text(action,"Type").ToLowerInvariant();
         if (previousType != nextType)
         {
-            if (nextType == "partymitigationbyjob")
+            if (nextType is XaiverObservedEventDraft.MitigationActionType or XaiverObservedEventDraft.MedicineActionType)
+            {
+                action.Clear(); action["Type"]=nextType; action["Enabled"]=false; action["JobId"]=32;
+                if(nextType==XaiverObservedEventDraft.MitigationActionType)
+                {
+                    if(At((JsonArray)draft.Root["Entries"]!,entryIndex) is JsonObject current)
+                    {
+                        var spec=XaiverUcobChartCalibration.ReadSpecs(draft.Root["Anchors"]!.AsArray(),true)
+                            .SingleOrDefault(s=>XaiverTimelineDraft.SameGuid(s.Guid,Text(current,"StartAnchorGuid")));
+                        if(spec.Guid is not null)
+                        {
+                            var mechanic=XaiverObservedEventDraft.ForProfile(true)
+                                .FirstOrDefault(m=>m.Phase==spec.Phase&&m.Cast==spec.Cast&&XaiverObservedEventDraft.Ordinals(m).Contains(spec.Ordinal));
+                            if(mechanic.Cast!=0)
+                            {
+                                action["Phase"]=spec.Phase;action["Cast"]=spec.Cast;action["Ordinal"]=spec.Ordinal;
+                                action["Recipient"]=mechanic.Recipient.ToString();
+                                var first=XaiverObservedEventDraft.Actions(mechanic,spec.Ordinal).First();
+                                action["ActionId"]=first;action["Name"]=XaiverObservedEventDraft.ActionName(first);
+                            }
+                        }
+                    }
+                }
+                else { action["Window"]="P1Opening";action["Recipient"]="Self";action["ItemId"]=0; }
+                Changed();
+            }
+            else if (nextType == "partymitigationbyjob")
             { XaiverTimelineDraft.ConfigurePartyMitigation(action,territory: ScopedMitigationTerritory()); Changed(); }
             else if(nextType is XaiverTimelineBurstControls.HoldType or XaiverTimelineBurstControls.ReleaseType)
             {
                 action.Clear();action["Type"]=nextType;action["JobId"]=skillJob;
                 action["Lanes"]=(int)XaiverTimelineBurstControls.Supported(skillJob);
                 bool v4=validated?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true ||
-                    Text(draft.Root,"xaiverUcobDrkStMitigation")=="2";
+                    Text(draft.Root,"xaiverUcobDrkStMitigation") is "2" or "3";
                 if(v4)draft.Root["xaiverUcobDrkBurstControls"]=1;
                 action["Trigger"]=v4?(nextType==XaiverTimelineBurstControls.HoldType?"PullStart":"TeamOrFallback"):"Timeline";
                 if(v4&&nextType==XaiverTimelineBurstControls.ReleaseType)action["MaxSeconds"]=41.5;
@@ -1349,7 +1379,8 @@ internal sealed partial class XaiverTimelineEditorPanel
                 Changed();
             }
             else if (previousType == "partymitigationbyjob" ||
-                previousType is XaiverTimelineBurstControls.HoldType or XaiverTimelineBurstControls.ReleaseType)
+                previousType is XaiverTimelineBurstControls.HoldType or XaiverTimelineBurstControls.ReleaseType or
+                    XaiverObservedEventDraft.MitigationActionType or XaiverObservedEventDraft.MedicineActionType)
             { action.Clear(); action["Type"]=nextType; Changed(); }
         }
         switch (nextType)
@@ -1357,6 +1388,22 @@ internal sealed partial class XaiverTimelineEditorPanel
             case XaiverTimelineBurstControls.HoldType:
             case XaiverTimelineBurstControls.ReleaseType:
                 DrawTimelineBurstControl(action,skillJob,nextType==XaiverTimelineBurstControls.HoldType);
+                break;
+            case XaiverObservedEventDraft.MitigationActionType:
+                ImGui.TextWrapped("本節點是實際送技動作。王技能、階段、輪次及受擊類型必須與已核對錨點相符，不依固定秒數送技。");
+                Boolean(action,"Enabled","啟用本節點自動減傷",false);
+                Number(action,"Phase","階段",1);
+                Id(action,"Cast","王讀條技能 ID",false,false);
+                Number(action,"Ordinal","實際讀條輪次",1);
+                Choice(action,"Recipient","受擊類型",["Self","Party","SharedTank","CoTank"]);
+                DrawTimelineSkillAction(action,32,"要送出的黑騎減傷技能");
+                break;
+            case XaiverObservedEventDraft.MedicineActionType:
+                ImGui.TextWrapped("本節點是實際物品動作：真實團輔與血亂可用、合法插技且背包物品有效時才送出。P3 主／備援共用一次；減傷優先。");
+                Boolean(action,"Enabled","啟用本節點自動爆發藥",false);
+                Choice(action,"Window","實戰候選窗口",["P1Opening","P3First","P3Backup","P5"]);
+                Id(action,"ItemId","力量爆發藥物品 ID",false,false);
+                ImGui.TextDisabled("受擊：本人；物品選擇寫在時間軸中，不取用全域自動用藥欄位。");
                 break;
             case "showhint": case "hint":
                 var (hint, key) = ResolveHintText(action);
@@ -1513,7 +1560,7 @@ internal sealed partial class XaiverTimelineEditorPanel
         {
             var lanes=XaiverTimelineBurstControls.Supported(job);
             if(lanes==0){ImGui.TextDisabled("此職業沒有支援的爆發開關。");pendingBehavior="";return;}
-            var v4=Text(draft.Root,"xaiverUcobDrkStMitigation")=="2";
+            var v4=Text(draft.Root,"xaiverUcobDrkStMitigation") is "2" or "3";
             if(v4&&actions.Count!=0)
             {ImGui.TextDisabled("V4 爆發控制須放在獨立行為組；請新增空的行為組。");pendingBehavior="";return;}
             var kind=pendingBehavior;
@@ -1888,6 +1935,8 @@ internal sealed partial class XaiverTimelineEditorPanel
         "skillhint" => "職業技能提示", "hudvisible" => "既有視窗開關（相容）", "joboptions" => "戰技選項（單一／批次）",
         "forceskill" => "優先技能提示", "queueskill" => "依序技能提示",
         "queueaction" => "加入佇列", "forceaction" => "強制使用", "partymitigationbyjob" => "團傷減傷（依職業）",
+        XaiverObservedEventDraft.MitigationActionType => "原生減傷（實際送技）",
+        XaiverObservedEventDraft.MedicineActionType => "爆發藥（實際物品）",
         "enqueueskill" => "單一技能提示（舊版）", "enqueueskillgroup" => "技能組（只提示）", "bardsongduration" => "詩人歌長",
         _ => kind,
     };

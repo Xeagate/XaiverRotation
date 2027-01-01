@@ -16,6 +16,65 @@ internal static class XaiverUcobTeamPlanTests
         var draft=XaiverTimelineDraft.Open(json);var plan=draft.Validate();var rows=plan.UcobDrkStAssignments;
         Check(rows.Count==25 && rows.All(a=>a.TeamPlan) && plan.UcobDrkReferenceCueCount==65 && plan.UcobDrkChartAnchors.Count==25 &&
             XaiverTimelinePlayback.SupportsDrkContinuous(plan),"same full original editor layout and complete profile authorization");
+        var v5source=File.ReadAllText(Path.Combine(root.FullName,"examples/ucob-drk/observed-st-mitigation-p5-v5-team-node-auto.json"));
+        var v5draft=XaiverTimelineDraft.Open(v5source);var v5plan=v5draft.Validate();
+        Check(v5plan.HasExplicitDrkNodeActions && v5draft.Root["xaiverUcobDrkStAssignments"] is null &&
+            v5plan.UcobDrkStAssignments.SequenceEqual(rows) && v5plan.UcobDrkReferenceCueCount==65 &&
+            v5plan.UcobDrkChartAnchors.SequenceEqual(plan.UcobDrkChartAnchors) &&
+            XaiverTimelinePlayback.SupportsDrkContinuous(v5plan),"V5 directly compiles same 25 assignments from time-axis nodes");
+        Check(v5plan.DrkOpeningNodes.Explicit&&v5plan.DrkOpeningNodes.Enabled&&v5plan.DrkOpeningNodes.Lanes==plan.DrkOpeningNodes.Lanes,
+            "old implicit opening rule becomes two direct hold/release nodes with identical runtime lanes");
+        var noControls=XaiverTimelineDraft.Open(v5source);
+        var nentries=noControls.Root["Entries"]!.AsArray();
+        foreach(var e in nentries.OfType<JsonObject>().Where(e=>e["EntryGroup"] is JsonObject g&&g["Actions"] is JsonArray a&&
+            a.OfType<JsonObject>().Any(x=>XaiverTimelineDraft.Text(x,"Type") is "bursthold" or "burstrelease")).ToArray())nentries.Remove(e);
+        noControls.Root.Remove("xaiverUcobDrkBurstControls");
+        Check(noControls.Validate().DrkOpeningNodes is {Explicit:true,Enabled:false},"no hidden V5 default without direct burst control nodes");
+        Check(v5plan.DrkMedicineNodes.Count==4&&v5plan.DrkMedicineNodes.All(n=>n.ItemId==49234),
+            "V5 item actions belong to timeline, not global config");
+        foreach(var (phase,time) in new[]{(1,38000L),(3,330900L),(3,465700L),(5,855500L)})
+            Check(XaiverUcobDrkTeamBurst.NodeMedicineRow(v5plan.DrkMedicineNodes,true,phase,time)==49234&&
+                XaiverUcobDrkTeamBurst.NodeMedicineRow(v5plan.DrkMedicineNodes,false,phase,time)==0,"verified explicit potion window and no-consent block");
+        Check(XaiverUcobDrkTeamBurst.NodeMedicineRow(v5plan.DrkMedicineNodes,true,3,400000)==0,
+            "no file action outside observed windows");
+        var v5rows=XaiverObservedEventDraft.Read(v5draft);
+        Check(XaiverUcobDrkTeamBurst.AllowsMedicineHold(null,false) &&
+            XaiverUcobDrkTeamBurst.AllowsMedicineHold(null,true) &&
+            XaiverUcobDrkTeamBurst.AllowsMedicineHold(49234,true) &&
+            !XaiverUcobDrkTeamBurst.AllowsMedicineHold(49234,false) &&
+            !XaiverUcobDrkTeamBurst.AllowsMedicineHold(0,true),
+            "explicit V5 node owns hold only while its effective 120 gate is enabled, legacy V4 unchanged");
+        foreach(var (phase,elapsed) in new[]{(3,329000L),(3,455000L),(5,850000L)})
+            Check(!XaiverUcobDrkTeamBurst.HoldMedicineStarter(true,phase,elapsed,false,false,
+                XaiverUcobDrkTeamBurst.AllowsMedicineHold(49234,false)) &&
+                XaiverUcobDrkTeamBurst.HoldMedicineStarter(true,phase,elapsed,false,false,
+                XaiverUcobDrkTeamBurst.AllowsMedicineHold(49234,true)),
+                "V5 effective disabled medicine never owns later hold; enabled original window preserved");
+        var replacedV5=XaiverObservedEventDraft.Replace(v5draft,1,v5rows[1]);
+        Check(replacedV5.Validate().UcobDrkStAssignments.SequenceEqual(rows) &&
+            replacedV5.Root["xaiverUcobDrkStAssignments"] is null,"editor modifies direct node, never recreates hidden table");
+        var removedV5=XaiverObservedEventDraft.Remove(v5draft,1);
+        Check(removedV5.Validate().UcobDrkStAssignments.Count==24 && !XaiverTimelinePlayback.SupportsDrkContinuous(removedV5.Validate()),
+            "removing actual action cannot leave prior assignment or grant full-file continuous lease");
+        static void RejectV5(XaiverTimelineDraft bad) {try {bad.Validate();} catch(FormatException){return;} throw new Exception("invalid V5 node accepted");}
+        var invalid=XaiverTimelineDraft.Open(v5source);invalid.Root["xaiverUcobDrkStAssignments"]=draft.Root["xaiverUcobDrkStAssignments"]!.DeepClone();RejectV5(invalid);
+        invalid=XaiverTimelineDraft.Open(v5source);
+        XaiverObservedEventDraft.ReadNodeActions(invalid.Root).First(r=>r.IsMitigation).Action["Ordinal"]=3;RejectV5(invalid);
+        invalid=XaiverTimelineDraft.Open(v5source);
+        var duplicate=XaiverObservedEventDraft.ReadNodeActions(invalid.Root).First(r=>r.IsMitigation);
+        duplicate.Group["Actions"]!.AsArray().Add(duplicate.Action.DeepClone());RejectV5(invalid);
+        var disabled=XaiverTimelineDraft.Open(v5source);
+        XaiverObservedEventDraft.ReadNodeActions(disabled.Root).First(r=>r.IsMitigation).Action["Enabled"]=false;
+        Check(disabled.Validate().UcobDrkStAssignments.Count==24,"disabled direct node must not submit");
+        var noPotion=XaiverTimelineDraft.Open(v5source);
+        XaiverObservedEventDraft.ReadNodeActions(noPotion.Root).First(r=>!r.IsMitigation).Action["Enabled"]=false;
+        var noPotionPlan=noPotion.Validate();
+        Check(noPotionPlan.DrkMedicineNodes.Count==3 &&
+            XaiverUcobDrkTeamBurst.NodeMedicineRow(noPotionPlan.DrkMedicineNodes,true,1,38000)==0 &&
+            noPotionPlan.UcobDrkReferenceCueCount==65 && noPotionPlan.UcobDrkStAssignments.SequenceEqual(rows),
+            "disabled explicit potion does not get re-enabled by global selection or alter mitigation/hints");
+        Console.WriteLine("PASS UCoB V5 actual direct mitigation/item actions, exact original 25 assignments and 65 hints, editor and disable gates");
+
         // V4 opening control shares the actual playback lease and the same one-pull gate
         // consumed by the native tank executor. No new action node or global setting.
         var opening=new XaiverTimelinePlayback();
@@ -102,10 +161,11 @@ internal static class XaiverUcobTeamPlanTests
             [0,8209,39793,55289,88610,102760,138363,152519,189327],
             [0,8110,39561,54965,88229,102362,138000,152122,188762]
         ];
+        foreach(var replayPlan in new[]{plan,v5plan})
         foreach(var offsets in actual)
         foreach(bool consent in new[]{true,false})
         {
-            var pb=new XaiverTimelinePlayback();pb.Load(plan);var ctx=new XaiverTimelineContext(self,32,733);
+            var pb=new XaiverTimelinePlayback();pb.Load(replayPlan);var ctx=new XaiverTimelineContext(self,32,733);
             Check(pb.Arm(ctx,false,useLiveSkills:consent),"arm explicit consent");
             const long baseTick=100000;long time=0;
             XaiverUcobActor Actor(ulong id,uint oid,uint cast=0,long onset=-1,ulong victim=0,long length=0)=>
@@ -120,6 +180,7 @@ internal static class XaiverUcobTeamPlanTests
             var start=time;
             uint[] ids=[9964,9962,9962,9964,9964,9962,9964,9962,9964];
             var accepted=new List<(XaiverRaidMitigationAssignment A,long When)>();
+            bool nativeRefusalExercised=false;
             for(;time<=start+offsets[^1]+6500;time+=100)
             {
                 int i=Array.FindLastIndex(offsets,x=>time>=start+x);
@@ -146,10 +207,34 @@ internal static class XaiverUcobTeamPlanTests
                     decision=pb.CheckDrkMitigationSubmission(cue,sample,self,now,70,false,true,3000,true,true,false);
                 }
                 if(decision==XaiverRaidMitigationDecision.Ready)
-                {accepted.Add((a,time));pb.FinishLiveSkill(cue,true,"fixture accepted");}
+                {
+                    if(replayPlan.HasExplicitDrkNodeActions && !nativeRefusalExercised)
+                    {
+                        // The native executor returns without FinishLiveSkill when
+                        // UseAction rejects. No completion or effect may be inferred.
+                        nativeRefusalExercised=true;
+                        Check(pb.NextLiveSkill()?.Key==cue.Key &&
+                            !pb.Journal.Snapshot().Any(x=>x.Key==$"live-skill:{cue.Key}" && x.State==XaiverTimelineJournalState.Accepted),
+                            "V5 native refusal leaves original verified ticket pending; no accepted or effect evidence");
+                        continue;
+                    }
+                    accepted.Add((a,time));
+                    pb.FinishLiveSkill(cue,true,"fixture native submission accepted only; effect unobserved");
+                    if(replayPlan.HasExplicitDrkNodeActions)
+                        Check(pb.Journal.Snapshot().Any(x=>x.Key==$"live-skill:{cue.Key}" &&
+                            x.State==XaiverTimelineJournalState.Accepted && x.Detail.Contains("effect unobserved")) &&
+                            pb.NextLiveSkill()?.Key!=cue.Key,
+                            "V5 accepted submission consumes the cue but is not ActionEffect confirmation");
+                }
                 else Check(decision==XaiverRaidMitigationDecision.Waiting,"expected timing wait rather than unsafe dispatch: "+decision);
             }
             Check(accepted.Count==(consent?13:0),"all 13 team rows or no consent");
+            Check(nativeRefusalExercised==(consent&&replayPlan.HasExplicitDrkNodeActions),
+                "V5 refusal branch requires authorized direct node");
+            Check(XaiverActionCadence.WaitingForConfirmation(100,99,119) &&
+                !XaiverActionCadence.WaitingForConfirmation(100,99,120) &&
+                !XaiverActionCadence.WaitingForConfirmation(100,100,1),
+                "native sequence wait is bounded; matching sequence is not target-specific ActionEffect proof");
             if(consent)
             {
                 var group=accepted.Where(x=>x.A.Cast==9964).ToArray();

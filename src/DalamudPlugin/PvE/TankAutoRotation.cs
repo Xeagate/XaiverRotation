@@ -824,22 +824,29 @@ internal sealed class TankAutoRotation : IRotation
                 // Bahamut plus the prior stage for a bounded non-sending hold.
                 int potPhase=teamPhase==4 && target.BaseId==XaiverUcobRaidPreview.Bahamut && XaiverPveTarget.IsAttackable(target)?5:teamPhase;
                 var teamSlot=XaiverUcobDrkTeamBurst.MedicineSlot(teamScope,potPhase,teamElapsed,observedTeamBurst);
+                var timelineItem=Plugin.TimelinePlayback.ExplicitDrkMedicineRow(teamScope,potPhase,teamElapsed);
+                var teamConfig=Plugin.GetBurstMedicineConfiguration();
+                var teamEnabled=timelineItem.HasValue ? timelineItem.Value!=0 &&
+                    XaiverBurstMedicineChoice.AllowsAutomatic(jobRow,Plugin.CombatOptionsFor(jobRow),true) :
+                    teamConfig is not null && XaiverMachinistMedicine.IsAutomaticEnabled(jobRow,teamConfig);
                 var laterSlot=potPhase==3?2:potPhase==5?3:0;
                 if(laterSlot!=0 && delirium.IsValid &&
                     XaiverUcobDrkTeamBurst.HoldMedicineStarter(teamScope,potPhase,teamElapsed,observedTeamBurst,
-                        drkTeamMedicineSlots.Contains(laterSlot),true) &&
-                    TeamMedicineReady(m,jobRow))
+                        drkTeamMedicineSlots.Contains(laterSlot),
+                        XaiverUcobDrkTeamBurst.AllowsMedicineHold(timelineItem,teamEnabled)) &&
+                    TeamMedicineReady(m,jobRow,timelineItem))
                     {delirium=default;carve=drain=salt=default;}
 
                 // Prefer the user's existing selected strength medicine with its
                 // native-ready Delirium; don't block the normal burst if missing or unsafe.
-                if(teamSlot!=0 && Plugin.GetBurstMedicineConfiguration() is { } teamConfig &&
-                    XaiverUcobDrkTeamBurst.MayPrepareMedicine(teamSlot,teamConfig.MedicineStartFor(jobRow),
+                var teamStart=timelineItem.HasValue ? XaiverMedicineStart.Opening :
+                    teamConfig?.MedicineStartFor(jobRow) ?? XaiverMedicineStart.Opening;
+                if(teamSlot!=0 &&
+                    XaiverUcobDrkTeamBurst.MayPrepareMedicine(teamSlot,teamStart,
                         drkTeamMedicineSlots.Contains(teamSlot),delirium.IsValid,
                         weave && near && !continuationPending && XaiverMachinistLivePolicy.MayUseBurstMedicine(
-                            weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false),
-                        XaiverMachinistMedicine.IsAutomaticEnabled(jobRow,teamConfig)) &&
-                    TryObservedMedicine(m,actor.GameObjectId,now,jobRow,gcdReference))
+                            weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false),teamEnabled) &&
+                    TryObservedMedicine(m,actor.GameObjectId,now,jobRow,gcdReference,timelineItem))
                 {drkTeamMedicineSlots.Add(teamSlot);weavesUsed++;return;}
                 var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
                 if (weave && TryPrepareTankBurst(livingShadow)) return;
@@ -1201,11 +1208,11 @@ internal sealed class TankAutoRotation : IRotation
     private static unsafe int ReadyChargeCount(ActionManager* manager, ResolvedAction action) =>
         action.IsValid ? Math.Max(1, (int)manager->GetCurrentCharges(action.Id)) : 0;
 
-    private static unsafe bool TeamMedicineReady(ActionManager* manager,uint jobRow)
+    private static unsafe bool TeamMedicineReady(ActionManager* manager,uint jobRow,uint? timelineItem=null)
     {
         var inventory=InventoryManager.Instance();
         if(inventory==null)return false;
-        foreach(var row in XaiverMachinistMedicine.AvailableRows(jobRow))
+        foreach(var row in XaiverMachinistMedicine.AvailableRows(jobRow,timelineItem))
         {
             var item=XaiverBurstMedicineChoice.AvailableItemAction(row,inventory->GetInventoryItemCount(row,true)>0,
                 inventory->GetInventoryItemCount(row,false)>0);
@@ -1215,13 +1222,13 @@ internal sealed class TankAutoRotation : IRotation
         return false;
     }
 
-    private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now, uint jobRow, uint gcdReference)
+    private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now, uint jobRow, uint gcdReference,uint? timelineItem=null)
     {
         if (XaiverVisibleRangedEngagement.Active || target == 0 || now < nextMedicineAttempt) return false;
         nextMedicineAttempt = now + 1500;
         var inventory = InventoryManager.Instance();
         if (inventory == null) return false;
-        foreach (var row in XaiverMachinistMedicine.AvailableRows(jobRow))
+        foreach (var row in XaiverMachinistMedicine.AvailableRows(jobRow,timelineItem))
         {
             var item = XaiverBurstMedicineChoice.AvailableItemAction(row,
                 inventory->GetInventoryItemCount(row, true) > 0,
