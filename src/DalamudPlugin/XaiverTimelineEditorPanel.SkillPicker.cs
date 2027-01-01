@@ -78,7 +78,9 @@ internal sealed partial class XaiverTimelineEditorPanel
             Id(action, "ActionId", "技能 ID", false, true, () =>
             {
                 action.Remove("Name");
-                action.Remove("JobId");
+                if (Text(action,"Type").Equals(XaiverObservedEventDraft.MitigationActionType,StringComparison.OrdinalIgnoreCase))
+                    action["JobId"]=XaiverUcobDrkMitigation.Job;
+                else action.Remove("JobId");
                 if(id==XaiverTimelineProvokeTarget.Action ||
                     uint.TryParse(Text(action,"ActionId"),out var newId) && newId==XaiverTimelineProvokeTarget.Action)
                     action.Remove("TargetNpcNameId");

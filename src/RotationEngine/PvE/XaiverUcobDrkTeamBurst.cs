@@ -33,6 +33,27 @@ public static class XaiverUcobDrkTeamBurst
         phase == 3 && (t is >= 300_000 and <= 350_000 or >= 425_000 and <= 505_000) ? 2 :
         phase == 5 && t is >= 820_000 and <= 895_000 ? 3 : 0;
 
+    /// <summary>V5 file-owned medicine windows use the existing observed envelopes.
+    /// The P3 primary and backup windows continue to share a once-per-pull slot.
+    /// No matching enabled node means no item, even if global medicine is enabled.</summary>
+    public static uint NodeMedicineRow(IReadOnlyList<XaiverObservedEventDraft.MedicineNode> nodes,
+        bool authorized, int phase, long? elapsed)
+    {
+        if(!authorized || elapsed is not long t) return 0;
+        XaiverObservedEventDraft.MedicineWindow? window =
+            phase==1 && t is >=25000 and <=45000 ? XaiverObservedEventDraft.MedicineWindow.P1Opening :
+            phase==3 && t is >=300000 and <=350000 ? XaiverObservedEventDraft.MedicineWindow.P3First :
+            phase==3 && t is >=425000 and <=505000 ? XaiverObservedEventDraft.MedicineWindow.P3Backup :
+            phase==5 && t is >=820000 and <=895000 ? XaiverObservedEventDraft.MedicineWindow.P5 : null;
+        return window.HasValue ? nodes.FirstOrDefault(x=>x.Window==window.Value).ItemId : 0;
+    }
+
+    // The V5 node owns its own temporary offensive hold only while its
+    // explicit item and effective medicine/burst gate are enabled. Null is
+    // the original V4/global path; preserve that existing behavior exactly.
+    public static bool AllowsMedicineHold(uint? explicitRow, bool enabled) =>
+        !explicitRow.HasValue || explicitRow.Value != 0 && enabled;
+
     // When a selected medicine is really ready, hold only the next ready
     // burst starter for these short, observed team alignment windows. No
     // GCD or mitigation is delayed; no time-only medicine dispatch.

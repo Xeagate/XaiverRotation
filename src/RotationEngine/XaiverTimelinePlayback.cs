@@ -739,6 +739,10 @@ public sealed class XaiverTimelinePlayback
     public bool DrkTeamBurstActive => Plan?.UcobDrkStAssignments.Any(a=>a.TeamPlan)==true &&
         InProgress && allowLiveSkills && !playerDead && drkNativeCombat;
     public int ObservedUcobPhase => ucobRaid.Phase;
+    public uint? ExplicitDrkMedicineRow(bool nativeScope,int phase,long? elapsed) =>
+        Plan?.HasExplicitDrkNodeActions==true
+        ? XaiverUcobDrkTeamBurst.NodeMedicineRow(Plan.DrkMedicineNodes,DrkTeamBurstActive&&nativeScope,phase,elapsed)
+        : null;
     private bool DrkOpeningAuthorized => DrkTeamBurstActive && Plan?.DrkOpeningNodes.Enabled==true;
     public XaiverUcobDrkOpeningState DrkOpeningState => drkOpening.Snapshot(DrkOpeningAuthorized, ObservedUcobPhase);
     public bool ObserveDrkTeamOpening(bool nativeScope, long? elapsed, bool teamBurst) =>

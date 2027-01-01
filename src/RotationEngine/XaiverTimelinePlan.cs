@@ -136,6 +136,8 @@ public sealed class XaiverTimelinePlan
     // No wildcard scope and no execution/direct configuration authority from automatic follow.
     public bool IsUcobDrkStMitigation => UcobDrkStAssignments.Count != 0;
     public IReadOnlyList<XaiverRaidMitigationAssignment> UcobDrkStAssignments { get; private set; } = [];
+    public bool HasExplicitDrkNodeActions { get; private set; }
+    public IReadOnlyList<XaiverObservedEventDraft.MedicineNode> DrkMedicineNodes { get; private set; } = [];
     // PTL reference layout is presentation/authoring only. It must never supply playback segments.
     public int UcobDrkReferenceCueCount { get; private set; }
     public XaiverUcobOpeningNodes DrkOpeningNodes { get; private set; }
@@ -283,15 +285,31 @@ public sealed class XaiverTimelinePlan
                 throw new FormatException("依職業團減只可在已核對的絕本原時間軸／PTL 共用草稿，且不得混用其他可執行動作或專用軸。");
             var drkMarker = Field(top, "xaiverUcobDrkStMitigation");
             var drkRows = Field(top, "xaiverUcobDrkStAssignments");
+            var nodeActions = CountDrkNodeActions(top);
+            bool nodeProfile = drkMarker.ValueKind == JsonValueKind.Number && drkMarker.TryGetInt32(out var marker) && marker == 3;
+            IReadOnlyList<XaiverObservedEventDraft.MedicineNode> medicineNodes = [];
+            if (nodeProfile)
+            {
+                var nodeDraft = XaiverTimelineDraft.Open(text);
+                if (drkRows.ValueKind != JsonValueKind.Undefined)
+                    throw new FormatException("V5 原生事件只能來自時間軸動作，不可混用舊版獨立技能表。");
+                if (nodeDraft.Format != XaiverTimelineDraftFormat.Ptl)
+                    throw new FormatException("V5 原生事件必須使用錨點／行為組格式。");
+                var extracted = XaiverObservedEventDraft.ReadNodeActions(nodeDraft.Root);
+                drkRows = JsonSerializer.SerializeToElement(extracted.Where(x => x.Enabled && x.IsMitigation).Select(x => x.Action));
+                medicineNodes = XaiverObservedEventDraft.ReadMedicineNodes(extracted);
+            }
+            else if (nodeActions != 0)
+                throw new FormatException("原生時間軸動作必須使用 V5 黑騎 ST 格式。");
             if (drkMarker.ValueKind != JsonValueKind.Undefined || drkRows.ValueKind != JsonValueKind.Undefined)
             {
                 if (drkMarker.ValueKind != JsonValueKind.Number || !drkMarker.TryGetInt32(out int drkVersion) ||
-                    drkVersion is not (1 or 2) || Text(Field(top, "xaiverRaidPreview")) != XaiverUcobRaidPreview.Kind ||
+                    drkVersion is not (1 or 2 or 3) || Text(Field(top, "xaiverRaidPreview")) != XaiverUcobRaidPreview.Kind ||
                     job != XaiverUcobDrkMitigation.Job || territory != XaiverUcobDrkMitigation.Territory ||
                     drkRows.ValueKind != JsonValueKind.Array || drkRows.GetArrayLength() is < 1 or > 40 ||
                     Field(top, "xaiverRaidBindings").ValueKind != JsonValueKind.Undefined ||
                     Field(top, "xaiverUcobPldStMitigation").ValueKind != JsonValueKind.Undefined)
-                    throw new FormatException("黑騎 ST 原生減傷僅限絕巴哈觀察軸 v1／v2，不混用其他技能綁定。");
+                    throw new FormatException("黑騎 ST 原生減傷僅限絕巴哈觀察軸 v1／v2／V5，不混用其他技能綁定。");
                 var rows = new List<XaiverRaidMitigationAssignment>();
                 var keys = new HashSet<(int, uint, int, uint)>();
                 foreach (var row in drkRows.EnumerateArray())
@@ -314,24 +332,24 @@ public sealed class XaiverTimelinePlan
                          !XaiverObservedEventDraft.ValidReference(seconds)))
                         throw new FormatException("參考秒數須為 0～3600 的有限數值，只供顯示。");
                     var a = new XaiverRaidMitigationAssignment(phase, UInt(Field(row, "Cast")),
-                        ordinal, UInt(Field(row, "ActionId")), recipient, drkVersion==2);
+                        ordinal, UInt(Field(row, "ActionId")), recipient, drkVersion>=2);
                     if (!XaiverUcobDrkMitigation.Allowed(a) || !keys.Add((a.Phase, a.Cast, a.Ordinal, XaiverUcobDrkMitigation.AllowsSeparateLayers(a) ? a.Action : 0)))
                         throw new FormatException("不支援的王技能、受擊類型、減傷或重複輪次。");
                     rows.Add(a);
                 }
-                if (drkVersion==2 && rows.Where(a=>a.Phase!=5).GroupBy(a=>(a.Phase,a.Cast,a.Ordinal)).Any(g=>g.Count()>1 &&
+                if (drkVersion>=2 && rows.Where(a=>a.Phase!=5).GroupBy(a=>(a.Phase,a.Cast,a.Ordinal)).Any(g=>g.Count()>1 &&
                     !(g.Count()==2 && g.All(XaiverUcobDrkMitigation.IsTeamP4Pair) && g.Any(XaiverUcobDrkMitigation.IsTeamP4Big) && g.Any(a=>a.Action==XaiverUcobDrkMitigation.Tbn))))
                     throw new FormatException("只有已確認 P4 雙王輪次的指定大減與本人黑夜可以同列讀條分層。");
-                if (drkVersion==2 && rows.Any(a=>XaiverUcobDrkMitigation.HasP4LayeredRound(rows,a)&&
+                if (drkVersion>=2 && rows.Any(a=>XaiverUcobDrkMitigation.HasP4LayeredRound(rows,a)&&
                     a.Action!=XaiverUcobDrkMitigation.Tbn&&!XaiverUcobDrkMitigation.IsTeamP4Big(a)))
                     throw new FormatException("P4 大減分層版第一輪僅鐵壁、第二輪僅暗影牆，避免雙王重複大減。");
-                if (drkVersion==2 && rows.Any(a=>a.Phase==5 && a.Cast==9962 && a.Ordinal==4 && a.Action!=XaiverUcobDrkMitigation.LivingDead))
+                if (drkVersion>=2 && rows.Any(a=>a.Phase==5 && a.Cast==9962 && a.Ordinal==4 && a.Action!=XaiverUcobDrkMitigation.LivingDead))
                     throw new FormatException("團隊 V4 第四次死亡輪迴僅可安排本人無敵。");
                 if (rows.Count(a => a.Action == XaiverUcobDrkMitigation.LivingDead) > 1)
                     throw new FormatException("P4 與 P5 的預排行屍走肉互斥；請在同一份時間軸只選其中一次。");
                 int referenceCount = 0;
-                var openingNodes = new XaiverUcobOpeningNodes(false,drkVersion==2,
-                    drkVersion==2 ? XaiverTimelineBurstLane.Sixty|XaiverTimelineBurstLane.OneTwenty : 0);
+                var openingNodes = new XaiverUcobOpeningNodes(false,drkVersion>=2,
+                    drkVersion>=2 ? XaiverTimelineBurstLane.Sixty|XaiverTimelineBurstLane.OneTwenty : 0);
                 IReadOnlyList<XaiverUcobChartCalibration.Spec> chartAnchors = [];
                 var layoutAnchors = Field(top, "Anchors");
                 var layoutEntries = Field(top, "Entries");
@@ -353,11 +371,15 @@ public sealed class XaiverTimelinePlan
                     // Validate direct, scoped burst controls then remove them from the inert layout.
                     // No generic executable action is permitted in this V4 profile.
                     var controlMarker=Field(top,"xaiverUcobDrkBurstControls");
-                    var explicitControl=controlMarker.ValueKind!=JsonValueKind.Undefined;
-                    if(explicitControl && (drkVersion!=2 || controlMarker.ValueKind!=JsonValueKind.Number ||
+                    // V5 has no hidden default burst control: the file's actual
+                    // hold/release action nodes confer the scoped, temporary intent.
+                    var explicitControl=nodeProfile || controlMarker.ValueKind!=JsonValueKind.Undefined;
+                    if(controlMarker.ValueKind!=JsonValueKind.Undefined && (drkVersion<2 || controlMarker.ValueKind!=JsonValueKind.Number ||
                         !controlMarker.TryGetInt32(out var markerVersion) || markerVersion!=1))
                         throw new FormatException("不支援的 V4 爆發控制格式。");
-                    openingNodes=XaiverTimelineBurstControls.ExtractUcobNodes(layout,drkVersion==2,explicitControl);
+                    openingNodes=XaiverTimelineBurstControls.ExtractUcobNodes(layout,drkVersion>=2,explicitControl);
+                    if (nodeProfile)
+                        XaiverObservedEventDraft.RemoveNodeActionsFromReference(layout);
                     using(var inert=JsonDocument.Parse(layout["Entries"]!.ToJsonString()))
                         if(HasPotentiallyExecutableAction(inert.RootElement))
                             throw new FormatException("黑騎完整參考圖表不可混入未核對的可執行節點。");
@@ -366,16 +388,16 @@ public sealed class XaiverTimelinePlan
                         referencePlan.Preview.Any(c => c.HudVisible.HasValue || c.SongDurations.HasValue))
                         throw new FormatException("黑騎參考圖表不可包含技能送出或戰技選項。");
                     referenceCount = referencePlan.CueCount;
-                    chartAnchors = XaiverUcobChartCalibration.ReadSpecs(layout["Anchors"]!.AsArray(),drkVersion==2);
+                    chartAnchors = XaiverUcobChartCalibration.ReadSpecs(layout["Anchors"]!.AsArray(),drkVersion>=2);
                 }
                 var preview = rows.Select((r, i) => new XaiverTimelineCue($"drk-plan:{i}", XaiverUcobDrkMitigation.Describe(r),
                     0, r.Action, null, XaiverTimelineSkillMode.Hint, job)).ToArray();
                 return new XaiverTimelinePlan(title, "真實讀條｜原生減傷候選", job, territory, null, [],
                     ["以實際王技能、輪次、受擊對象確認。固定時間只作參考；未勾選技能時只提示。",
-                     drkVersion==2 ? "團隊 V4：P5 第四次本人單吃無敵、第一／三次共享減傷；布道2 由死亡輪迴2實際讀條校準提前，布道4 壓讀條。" : "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 指定第二或第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
-                     drkVersion==2 ? "共享死亡輪迴第一／三次，按合法插技窗口逐項送出；雪仇須在王5y內。" : "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
+                     drkVersion>=2 ? "團隊 V4：P5 第四次本人單吃無敵、第一／三次共享減傷；布道2 由死亡輪迴2實際讀條校準提前，布道4 壓讀條。" : "行屍走肉只限 P4 第二次凶鳥尖喙或 P5 指定第二或第三次死亡輪迴打本人（兩者互斥）；P5 另驗證單吃站位。P1→P2 及其他無敵仍手動。",
+                     drkVersion>=2 ? "共享死亡輪迴第一／三次，按合法插技窗口逐項送出；雪仇須在王5y內。" : "共享死亡輪迴僅第一／四次、實際受擊圓心與完整雙坦站位；盟友黑夜僅原生讀條實際指向另一坦且合法，不切目標。"], [], [], false,
                     ucobRaidPreview: true, referencePreview: preview)
-                    { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount, UcobDrkChartAnchors = chartAnchors, DrkOpeningNodes = openingNodes };
+                    { UcobDrkStAssignments = rows.AsReadOnly(), UcobDrkReferenceCueCount = referenceCount, UcobDrkChartAnchors = chartAnchors, DrkOpeningNodes = openingNodes, HasExplicitDrkNodeActions = nodeProfile, DrkMedicineNodes = medicineNodes };
             }
             var mitigationMarker = Field(top, "xaiverUcobPldStMitigation");
             var mitigation = mitigationMarker.ValueKind != JsonValueKind.Undefined;
@@ -619,6 +641,15 @@ public sealed class XaiverTimelinePlan
         }
         if(typedSeen.Count!=count) { Fail();return false; }
         return true;
+    }
+
+    private static int CountDrkNodeActions(JsonElement value)
+    {
+        if(value.ValueKind==JsonValueKind.Array) return value.EnumerateArray().Sum(CountDrkNodeActions);
+        if(value.ValueKind!=JsonValueKind.Object)return 0;
+        var typed=Text(Field(value,"Type"))?.ToLowerInvariant() is
+            XaiverObservedEventDraft.MitigationActionType or XaiverObservedEventDraft.MedicineActionType;
+        return (typed?1:0)+value.EnumerateObject().Sum(p=>CountDrkNodeActions(p.Value));
     }
 
     private static int CountTypedActions(JsonElement value)

@@ -14,6 +14,36 @@ internal static class DrkNativeLayoutSmoke
         var (opened, origin) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-layout.json"));
         var (legacy, _) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-legacy.json"));
         var plan = opened.Validate();
+        var (v5,_)=ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v5-node-layout.json"));
+        var v5plan=v5.Validate();
+        Check(v5plan.HasExplicitDrkNodeActions && v5.Root["xaiverUcobDrkStAssignments"] is null &&
+            v5plan.UcobDrkStAssignments.Count==25 && v5plan.DrkMedicineNodes.Count==4 &&
+            v5plan.UcobDrkStAssignments.Single(a=>a.Action==3638).Ordinal==4 &&
+            v5plan.DrkOpeningNodes is {Explicit:true,Enabled:true} &&
+            XaiverTimelinePlayback.SupportsDrkContinuous(v5plan),"Native file entry point imports direct V5 skill/item/control actions");
+        var v5Temp=Directory.CreateTempSubdirectory("drk-v5-native-editor-test");
+        try
+        {
+            var v5path=Path.Combine(v5Temp.FullName,"saved-v5.json");
+            var firstV5=XaiverObservedEventDraft.Read(v5)[0];
+            var changed=XaiverObservedEventDraft.Replace(v5,0,new(firstV5.Assignment with{Action=7531},firstV5.ReferenceSeconds));
+            WriteNewDraftFile(v5path,changed.ToJson());
+            var (v5reopened,_)=ReadDraftFile(v5path);
+            Check(JsonNode.DeepEquals(changed.Root,v5reopened.Root) &&
+                v5reopened.Validate().UcobDrkStAssignments[0].Action==7531 &&
+                v5plan.UcobDrkStAssignments[0].Action==7393 &&
+                v5reopened.Validate().UcobDrkStAssignments.Skip(1).SequenceEqual(v5plan.UcobDrkStAssignments.Skip(1)) &&
+                v5reopened.Validate().DrkMedicineNodes.SequenceEqual(v5plan.DrkMedicineNodes) &&
+                v5reopened.Root["xaiverUcobDrkStAssignments"] is null,
+                "Native save/reopen retains actual changed file-owned action and unchanged remaining authority");
+            var wrongJob=XaiverTimelineDraft.Open(v5reopened.ToJson());
+            XaiverObservedEventDraft.ReadNodeActions(wrongJob.Root).First(x=>x.IsMitigation).Action["JobId"]=19;
+            Reject(()=>wrongJob.Validate());
+            Check(XaiverTimelineDraft.AbsoluteEntries(v5.Root["Anchors"]!.AsArray(),v5.Root["Entries"]!.AsArray()).Count==92,
+                "Native chart ruler includes all 92 action groups (65 hints plus attached/new direct actions).");
+        } finally {v5Temp.Delete(true);}
+        Console.WriteLine("PASS: actual V5 native ReadDraftFile/write/reopen, 25 native skill actions, four medicine nodes, two burst controls, same-file continuous authorization.");
+
         var (secondLayout,_) = ReadDraftFile(Path.Combine(AppContext.BaseDirectory,"drk-v3-second-solo-layout.json"));
         var secondPlan=secondLayout.Validate();
         Check(XaiverTimelinePlayback.SupportsDrkContinuous(secondPlan) &&

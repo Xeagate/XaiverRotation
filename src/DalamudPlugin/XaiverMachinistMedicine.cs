@@ -8,8 +8,20 @@ namespace Xaiver.Dalamud;
 
 internal static class XaiverMachinistMedicine
 {
-    internal static IEnumerable<uint> AvailableRows(uint job)
+    internal static IEnumerable<uint> AvailableRows(uint job, uint? timelineItem = null)
     {
+        // A V5 timeline action owns its item selection, independent of the saved
+        // medicine checkbox and item dictionary. Retain the actual effective
+        // burst disable and native item-name/stat guards.
+        if (timelineItem is uint explicitRow)
+        {
+            if(explicitRow is >0 and <1_000_000 &&
+                XaiverBurstMedicineChoice.AllowsAutomatic(job,Plugin.CombatOptionsFor(job),true) &&
+                Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English).TryGetRow(explicitRow,out var timelineRow) &&
+                XaiverBurstMedicineChoice.ItemStat(timelineRow.Name.ToString())==XaiverBurstMedicineChoice.JobStat(job))
+                yield return explicitRow;
+            yield break;
+        }
         var config = Plugin.GetBurstMedicineConfiguration();
         if (config is null) yield break;
         var enabled = IsAutomaticEnabled(job, config);
