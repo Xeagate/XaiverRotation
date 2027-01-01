@@ -41,6 +41,12 @@ internal static class XaiverDiagnosticsExportTests
         VerifyTypedStops();
         VerifyDistinctObservationEpisodes();
         VerifyTargetRelation();
+        var tank=new XaiverRotationDiagnostic(32,XaiverDecisionStage.RotationGate,XaiverDecisionReason.TankDefenseTrashCovered,0,0,"PRIVATE HP OBJECT 123456",2000);
+        var tankRaw=XaiverAnonymousDiagnosticExport.Serialize(32,[tank],null,2000,DateTimeOffset.UnixEpoch);
+        using var tankJson=JsonDocument.Parse(tankRaw);
+        if(!tankRaw.Contains("tankDefenseTrashCovered") || tankRaw.Contains("PRIVATE") || tankRaw.Contains("123456") ||
+            tankJson.RootElement.GetProperty("entries")[0].GetProperty("actionRow").ValueKind!=JsonValueKind.Null)
+            throw new Exception("Anonymous tank decision reasons may not expose raw status or actor details.");
         Console.WriteLine("PASS: job diagnostic isolation, submission outcomes, timeline JSON and bounded anonymous runtime clipboard snapshot.");
     }
 

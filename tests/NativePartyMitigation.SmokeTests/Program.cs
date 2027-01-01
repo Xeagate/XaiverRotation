@@ -849,3 +849,37 @@ foreach(var job in new uint[]{20,25,31})
     Check(!Send(p,930_000)&&ActionManager.Sends.Count==0,"unclassified native cast does not unlock hostile mitigation");
 }
 Console.WriteLine("PASS actual ordinary party mitigation selection with BMR consumed/native independent, earlier unavailable/hostile-only BMR fallback, matching dedup, rejected send and unknown cast.");
+
+
+// Actual linked XaiverMitigationObservation.TankGate: the native diagnostics
+// sink alone is mocked. Explicit opt-in, bounded per-reason sampling, reset,
+// and anonymous payload must hold for every tank; no sender involvement.
+foreach(var job in new uint[]{19,21,32,37})
+{
+    XaiverMitigationObservation.Reset();XaiverLiveDiagnostics.Records.Clear();
+    Plugin.SavedJobOptionConfiguration=new();
+    var local=new Player{ClassJob=new(job)};
+    var why=XaiverDecisionReason.TankDefenseTrashSelected;
+    XaiverMitigationObservation.TankGate(local,0,why,7535);
+    Check(XaiverLiveDiagnostics.Records.Count==0,"tank gate requires explicit opt-in");
+    Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(job);
+    XaiverMitigationObservation.TankGate(local,-1,why,7535);
+    Check(XaiverLiveDiagnostics.Records.Count==0,"invalid clock does not emit tank reason");
+    XaiverMitigationObservation.TankGate(local,1000,why,7535);
+    XaiverMitigationObservation.TankGate(local,3999,why,7531);
+    Check(XaiverLiveDiagnostics.Records.Count==1&&
+        XaiverLiveDiagnostics.Records[0]==(job,XaiverDecisionStage.RotationGate,why,7535u,"",0u),
+        "exact selected row only, no private detail or fabricated native status");
+    XaiverMitigationObservation.TankGate(local,3999,XaiverDecisionReason.TankDefenseTrashStagger);
+    Check(XaiverLiveDiagnostics.Records.Count==2,"independent tank reasons retain separate throttle");
+    XaiverMitigationObservation.TankGate(local,4000,why,7531);
+    Check(XaiverLiveDiagnostics.Records.Count==3&&XaiverLiveDiagnostics.Records[^1].Row==7531,"3s boundary reopens same reason");
+    XaiverMitigationObservation.Reset();
+    XaiverMitigationObservation.TankGate(local,4001,why,7535);
+    Check(XaiverLiveDiagnostics.Records.Count==4,"scope reset clears reason throttle");
+    var nonTank=new Player{ClassJob=new(20)};
+    Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(20);
+    XaiverMitigationObservation.TankGate(nonTank,8000,why,7535);
+    Check(XaiverLiveDiagnostics.Records.Count==4,"non-tank never generates tank diagnostic despite malformed option");
+}
+Console.WriteLine("PASS actual linked anonymous four-tank gate: opt-in, row-only payload, independent reason throttling, 3s boundary, reset and non-tank rejection.");

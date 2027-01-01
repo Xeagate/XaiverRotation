@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
@@ -16,8 +17,23 @@ internal static class XaiverMitigationObservation
     internal static readonly XaiverMitigationJournal Journal=new();
     private static long nextScan,nextGate,nextSpecGate;
     private static bool fighting;
+    // At most one sample per reason per 3s; no player/target identity, HP,
+    // raw statuses, positions or arbitrary strings enter the anonymous stream.
+    private static readonly Dictionary<XaiverDecisionReason,long> nextTankGate=[];
+    internal static void TankGate(IPlayerCharacter actor,long now,XaiverDecisionReason reason,uint row=0)
+    {
+        try
+        {
+            if(!XaiverTankDefensePolicy.Supported(actor.ClassJob.RowId) ||
+                Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(actor.ClassJob.RowId)!=true ||
+                now<0 || nextTankGate.TryGetValue(reason,out var next)&&now<next)return;
+            nextTankGate[reason]=now+3000;
+            XaiverLiveDiagnostics.Record(actor.ClassJob.RowId,XaiverDecisionStage.RotationGate,reason,row:row);
+        }
+        catch { /* diagnostics must not change the adapter */ }
+    }
     private static JournalType.Scope Scope(IPlayerCharacter p) => new(Plugin.ClientState.TerritoryType,p.ClassJob.RowId,p.GameObjectId);
-    internal static void Reset(){Journal.Reset();nextScan=nextGate=nextSpecGate=0;fighting=false;}
+    internal static void Reset(){Journal.Reset();nextScan=nextGate=nextSpecGate=0;fighting=false;nextTankGate.Clear();}
     private static bool NativeCast(IBattleNpc enemy, out float remaining)
     {
         remaining=enemy.TotalCastTime-enemy.CurrentCastTime;
@@ -63,7 +79,7 @@ internal static class XaiverMitigationObservation
         {Reset();return;}
         var scope=Scope(actor);Journal.Begin(scope);
         if(reset || !Plugin.Condition[ConditionFlag.InCombat])
-        {fighting=false;nextScan=nextGate=nextSpecGate=0;return;}
+        {fighting=false;nextScan=nextGate=nextSpecGate=0;nextTankGate.Clear();return;}
         if(actor.CurrentHp==0 || Plugin.Condition[ConditionFlag.Unconscious])return;
         if(!fighting){Journal.Reset();Journal.Begin(scope);fighting=true;nextGate=nextSpecGate=0;}
         if(now<nextScan)return;

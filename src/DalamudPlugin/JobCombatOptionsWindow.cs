@@ -976,7 +976,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var enabled = configuration.AutoReprisalFor(row);
         if (!DrawButton("tank-reprisal", "自動雪仇", enabled, !pvp,
-            "循環已啟用時，辨識可信的全隊傷害讀條，僅在確認施放者於雪仇範圍且沒有重複狀態時插入；不對一般地板圈或未確認讀條使用。")) return;
+            "循環已啟用時，辨識可信全隊傷害讀條，確認施放者於雪仇範圍且沒有重複狀態。同步開啟自動坦克減傷時，經確認的普通四人近距拉怪可在自身減傷無候選時備援雪仇；不對未交戰、未知讀條或已覆蓋敵方施放。")) return;
         configuration.SetAutoReprisalFor(row, !enabled);
     }
 

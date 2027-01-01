@@ -155,5 +155,12 @@ namespace Xaiver.Dalamud {
     }
     internal static class XaiverManualChannel { internal static bool ActiveNow; internal static bool Active(IPlayerCharacter p)=>ActiveNow; }
     internal static class XaiverNativeHostileRange { internal static bool InRange=true; internal static bool Allows(uint row,ulong actor)=>InRange; }
-    internal static class XaiverLiveDiagnostics { internal static bool SubmissionResult(bool accepted,uint row)=>accepted; }
+    internal static class XaiverLiveDiagnostics
+    {
+        internal static readonly List<(uint Job,XaiverDecisionStage Stage,XaiverDecisionReason Reason,uint Row,string Detail,uint NativeStatus)> Records=[];
+        internal static bool SubmissionResult(bool accepted,uint row)=>accepted;
+        internal static void Record(uint job,XaiverDecisionStage stage,XaiverDecisionReason reason,
+            string detail="",uint row=0,uint nativeStatus=0,XaiverRotationStopTrigger? stopTrigger=null)
+            =>Records.Add((job,stage,reason,row,detail,nativeStatus));
+    }
 }

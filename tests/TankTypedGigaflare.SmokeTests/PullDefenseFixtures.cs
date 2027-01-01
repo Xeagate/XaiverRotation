@@ -39,7 +39,10 @@ internal static class PullDefenseFixtures
             Check(sampler.Read(p,a,1000)==null,"full HP initial");
             p.CurrentHp=9000;Check(sampler.Read(p,a,1100)!=null,"actual decrease");
             p.CurrentHp=10000;var good=sampler.Read(p,a,1200);
+            XaiverMitigationObservation.TankReasons.Clear();
             Check(good!=null&&Select(good)?.Move.Row==7531&&Select(null)==null,"actual native sampler and actual selector choose ordinary mitigation only with proof");
+            Check(XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashSelected,7531u)) &&
+                XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashThreshold,0u)),"anonymous selected and threshold evidence");
             // Source-linked ordinary-pull selector: RSR alternates the two long
             // recasts. Both clocks and rows are observable; this is not a network cast.
             var major = XaiverTankDefensePolicy.Actions(job,level,XaiverTankDefenseKind.Trash)
@@ -53,7 +56,38 @@ internal static class PullDefenseFixtures
             p.Level=37; // all four base long cooldowns begin at 38
             Check(Select(good)?.Move.Row==7531,"low sync fallback without long skill");p.Level=level;
             ActionManager.RowClocks[major.Row]=(120,29.99f);
+            XaiverMitigationObservation.TankReasons.Clear();
             Check(Select(good)==null,"hold Rampart until long mitigation elapsed 30s");
+            Check(XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashStagger,0u)),"anonymous stagger evidence");
+            // Same source-linked normal pull, no known personal candidate at this
+            // instant. Explicit Reprisal consent can use the verified pack only.
+            Plugin.DataManager.Rows[7535]=new GameAction{RowId=7535,Name="Reprisal",IsPlayerAction=true,CanTargetSelf=true,
+                ClassJobLevel=22,ClassJobCategory=new(113),IsRoleAction=true,ActionCategory=new(4),CastType=2,EffectRange=5};
+            settings.Reprisal.Add(job);
+            XaiverMitigationObservation.TankReasons.Clear();
+            Check(Select(good) is {Move.Row:7535,Event:null},"opt-in legal ordinary Reprisal fallback for every tank/level");
+            Check(XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashSelected,7535u)) &&
+                !XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashNoCandidate,0u)),
+                "Reprisal fallback reports real selected candidate, not a misleading no-candidate outcome");
+            Check(Select(null)==null&&Select(good,targetless:true)==null&&Select(good,selected:31)==null&&Select(good,tick:1351)==null,"require exact fresh original pull proof");
+            a.StatusList.Add(new(1193,5));Check(Select(good)==null,"existing enemy Reprisal never overlap");a.StatusList.Clear();
+            p.StatusList.Add(new(71,5));Check(Select(good)==null,"existing self protection never overlap");p.StatusList.Clear();
+            p.StatusList.Add(new(1894,5));Check(Select(good)==null,"existing group protection on self never overlaps new fallback");p.StatusList.Clear();
+            var outsider=new Enemy{GameObjectId=99,BaseId=999,CurrentHp=10000,Position=new(0,0,3),IsCasting=false,
+                StatusFlags=Dalamud.Game.ClientState.Objects.Enums.StatusFlags.Hostile};
+            Plugin.ObjectTable.Add(outsider);Check(Select(good)==null,"untouched intersecting hostile veto");
+            outsider.Position=new(0,9,3);Check(Select(good)==null,"uncertain vertical collateral veto");outsider.Position=new(0,0,3);
+            outsider.StatusFlags|=Dalamud.Game.ClientState.Objects.Enums.StatusFlags.InCombat;outsider.TargetObjectId=20;
+            Check(Select(good)==null,"intersecting enemy chasing another ally veto");
+            outsider.TargetObjectId=9;outsider.Position=new(0,0,20);outsider.IsCasting=true;
+            Check(Select(good)==null,"unknown active casting enemy outside footprint veto");Plugin.ObjectTable.Remove(outsider);
+            Plugin.BmrAvailable=true;Check(Select(good)?.Move.Row!=7535,"do not steal a BMR event");Plugin.BmrAvailable=false;
+            ActionManager.RowClocks[7535]=(60,1);Check(Select(good)==null,"native recast");ActionManager.RowClocks.Remove(7535);
+            Plugin.Allowed=false;Check(Select(good)==null,"skill explicitly disabled");Plugin.Allowed=true;
+            a.Position=new(0,0,6);Check(Select(good)==null,"selected centre outside 5y even if hitbox touches");a.Position=new(0,0,4);
+            Plugin.TimelineExecutor.Active=true;Check(Select(good)==null,"no new route under timeline");Plugin.TimelineExecutor.Active=false;
+            settings.Reprisal.Clear();Plugin.DataManager.Rows.Remove(7535);
+            Check(Select(good)==null,"explicit Reprisal OFF retains original behavior");
             ActionManager.RowClocks[major.Row]=(120,30);
             Check(Select(good)?.Move.Row==7531,"Rampart now after long mitigation elapsed 30s");
             ActionManager.RowClocks.Clear();
@@ -107,10 +141,12 @@ internal static class PullDefenseFixtures
             p.CurrentHp=10000;Plugin.ObjectTable.Remove(c);ActionManager.RowClocks.Clear();
             Plugin.DataManager.Rows.Remove(major.Row);ActionManager.RowMorphs.Clear();
             Check(Select(good,selected:31)==null&&Select(good,targetless:true)==null&&Select(good,tick:1351)==null,"scope targetless/stale reject");
-            p.StatusList.Add(new(71,10));Check(Select(good)==null,"protected");p.StatusList.Clear();
+            XaiverMitigationObservation.TankReasons.Clear();p.StatusList.Add(new(71,10));Check(Select(good)==null,"protected");p.StatusList.Clear();
+            Check(XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashCovered,0u)),"anonymous coverage evidence");
             p.StatusList.Add(new(1191,10));Check(Select(good)==null,"enhanced real Rampart 1191 protects ordinary pull");p.StatusList.Clear();
             p.StatusList.Add(new(1191,0));Check(Select(good)?.Move.Row==7531,"expired Rampart does not delay protection");p.StatusList.Clear();
-            ActionManager.Cooldown=true;Check(Select(good)==null,"native cooldown");ActionManager.Cooldown=false;
+            XaiverMitigationObservation.TankReasons.Clear();ActionManager.Cooldown=true;Check(Select(good)==null,"native cooldown");ActionManager.Cooldown=false;
+            Check(XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashNative,0u))&&XaiverMitigationObservation.TankReasons.Contains((XaiverDecisionReason.TankDefenseTrashNoCandidate,0u)),"anonymous candidate refusal evidence");
             Plugin.Allowed=false;Check(Select(good)==null,"skill permission");Plugin.Allowed=true;
             settings.AutoTankDefenseJobs.Clear();Check(Select(good)==null&&sampler.Read(p,a,1300)==null,"existing opt-in");settings.AutoTankDefenseJobs.Add(job);
             settings.Pull[job]=XaiverTankPullDefenseOptions.Disabled;Check(Select(good)==null&&sampler.Read(p,a,1400)==null,"extra opt-in");settings.Pull[job]=opt;
@@ -121,6 +157,6 @@ internal static class PullDefenseFixtures
             Check(ActionManager.SubmissionCalls==0,"no new sender");
             System.Runtime.InteropServices.NativeMemory.Free(manager);
         }
-        Console.WriteLine("PASS actual linked four-tank normal-pull sampler and Find: 2 enemies, 100% recovered HP, Lv70/100 exact rows, RSR major cooldown 30s/60s boundaries, low level/HP and unreadable clock fallback, no BMR, disabled/cooldown/status/target/territory/timeline negative cases, no sender.");
+        Console.WriteLine("PASS actual linked four-tank normal-pull sampler and Find: 2 enemies, 100% recovered HP, Lv70/100 exact rows, RSR major cooldown 30s/60s boundaries, strict opt-in trash Reprisal fallback, anonymous actual selector reasons, low level/HP and unreadable clock fallback, no BMR, disabled/cooldown/status/target/territory/timeline negative cases, no sender.");
     }
 }

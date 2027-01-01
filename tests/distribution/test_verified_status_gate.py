@@ -12,7 +12,10 @@ class VerifiedStatusGate(unittest.TestCase):
         self.assertIn("XaiverPveTarget.CanDamage(current)", selector)
         self.assertIn("XaiverPveTarget.CanDamage(enemy)", selector)
         self.assertIn("XaiverPveTarget.IsAttackable(enemy)", defense)
-        self.assertNotIn("CanDamage(", defense)
+        before,tail=defense.split("bool TrashReprisalFootprint(",1)
+        footprint,after=tail.split("XaiverJobUtilityWeave.Candidate? TryKind",1)
+        self.assertNotIn("CanDamage(", before+after)
+        self.assertIn("!XaiverPveTarget.CanDamage(npc)",footprint) # trash-only collateral veto; native boss observation unchanged
     def test_submissions_only_veto_confirmed_target_and_own_status(self):
         gate = (PLUGIN / "Plugin.cs").read_text()
         self.assertIn("!IsTraining && VerifiedEncounterStatusBlocksSubmission(effective, target, verifiedHostileMitigation)", gate)

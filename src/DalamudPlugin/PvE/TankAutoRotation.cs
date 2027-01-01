@@ -267,7 +267,7 @@ internal sealed class TankAutoRotation : IRotation
         gcd |= earlyGcd || ordinaryEarly;
         var weave = !gcd && XaiverWeaveBudget.CanWeave(weavesUsed, remaining, shortGcd: XaiverWeaveBudget.IsShortCycle(cycle), animationLock: XaiverTeachingForecast.WeaveLock(m->AnimationLock));
         if (!gcd && !weave)
-        { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.NoWeave,tank:true);return; }
+        { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.NoWeaveWindow); XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.NoWeave,tank:true);XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseWeave);return; }
 
         if (!mitigationOnly && target is not null && weave && XaiverJobUtilityWeave.Find(m, actor, target) is { } utility)
         {
@@ -297,6 +297,13 @@ internal sealed class TankAutoRotation : IRotation
             ? Plugin.TimelinePlayback.PartyRaidwideLease(actor.GameObjectId,jobRow,now) : null;
         if(timelineOwnsDefense && gigaflare is null)
             XaiverMitigationObservation.Gate(actor,now,XaiverMitigationJournal.Diagnostic.Timeline,tank:true);
+        // Observational only: report the same existing gates before the selector.
+        if (timelineOwnsDefense && gigaflare is null)
+            XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTimeline);
+        else if (now < nextDefenseAttempt && !earlyBrokenTbn)
+            XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseCadence);
+        else if (!weave && !mitigationOnly && !rangedTargetlessDefense)
+            XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseWeave);
         if ((now >= nextDefenseAttempt || earlyBrokenTbn) && XaiverTankDefensePolicy.Legal(
                 (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(jobRow) == true ||
                  Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(jobRow) == true ||
@@ -320,6 +327,15 @@ internal sealed class TankAutoRotation : IRotation
                 (XaiverNativeDamageEventSpec.IsExactRange100Raidwide(ordinaryEvent.Action) ||
                  (target is null || rangedTargetlessDefense) && XaiverNativeDamageEventSpec.IsNewOrdinaryAid(ordinaryEvent.Action)) &&
                 XaiverTankDefenseWeave.Find(m,actor,now,defenseReceipt,targetless:target is null || rangedTargetlessDefense,continuationPending:continuationPending)!=defense)
+                return;
+            // A trash-only Reprisal is distinct from the original exact raidwide
+            // event. Recheck the same visible target, native state, proof, and
+            // safe pack immediately before the sole original sender.
+            if (defense.Event is null && defense.Move.Row==7535 &&
+                (target is null || mitigationOnly || rangedTargetlessDefense || visibleAtEntry!=target.GameObjectId ||
+                 Plugin.TargetManager.Target?.GameObjectId!=visibleAtEntry ||
+                 XaiverTankDefenseWeave.Find(m,actor,Environment.TickCount64,defenseReceipt,
+                    continuationPending:continuationPending,pullProof:pullProof,pullSelected:visibleAtEntry)!=defense))
                 return;
             if (Submit(m, new(defense.Move.Row, defense.Move.Target, defense.Move.Name), weave: true, weaveReference: weave ? gcdReference : 0,
                 onAccepted: gigaflare is { } acceptedLease

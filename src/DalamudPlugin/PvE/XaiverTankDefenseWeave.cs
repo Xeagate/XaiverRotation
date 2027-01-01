@@ -240,10 +240,66 @@ internal static class XaiverTankDefenseWeave
             settings?.TankPullDefenseFor(job) is {Enabled:true} pullOptions &&
             proof.Fresh(new(actor.GameObjectId,job,Plugin.ClientState.TerritoryType,
                 Plugin.DutyState.ContentFinderCondition.RowId,pullSelected),pullOptions,now,actor.CurrentHp,actor.MaxHp);
-        if (defenseEnabled && (XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) || earlierPull) &&
-            !XaiverTankDefensePolicy.OrdinaryTrashProtected(ActiveStatuses(actor)))
-            return TryKind(XaiverTankDefenseKind.Trash, staggerRoutine: earlierPull) is { } trash ? new(trash,null) : null;
+        if (defenseEnabled && !targetless)
+        {
+            if (!(XaiverTankDefensePolicy.TrashPressure(attackers, actor.CurrentHp, actor.MaxHp) || earlierPull))
+                XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashThreshold);
+            else if (XaiverTankDefensePolicy.OrdinaryTrashProtected(ActiveStatuses(actor)))
+                XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashCovered);
+            else
+            {
+                blocked.Clear(); // Do not attribute earlier raidwide diagnostics to trash.
+                var trash=TryKind(XaiverTankDefenseKind.Trash, staggerRoutine: earlierPull);
+                if(trash is { } candidate)
+                {
+                    XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashSelected,candidate.Row);
+                    return new(candidate,null);
+                }
+                // RSR-style last resort ONLY inside the separately observed ordinary
+                // four-person pull, never on a generic/unknown or pending boss event.
+                if (earlierPull && reprisalEnabled && !XaiverTankDefensePolicy.GroupProtected(ActiveStatuses(actor)) &&
+                    busterEvent is null && bmrBusterEvent is null && selectedRaid is null && raidEvent is null && bmrEvent is null &&
+                    pullProof is { } exactPull && TrashReprisalFootprint(exactPull))
+                {
+                    if (Ready(new(7535,7535,22,"Reprisal"),typed:true) is { } pullReprisal)
+                    {
+                        XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashSelected,pullReprisal.Row);
+                        return new(pullReprisal,null);
+                    }
+                }
+                XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashNoCandidate);
+                if(blocked.Contains(Reason.CooldownOrNativeStatus)) XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashNative);
+                if(blocked.Contains(Reason.SkillRule)) XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashSkill);
+                if(blocked.Contains(Reason.Resource)) XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashResource);
+            }
+        }
         return null;
+
+        bool TrashReprisalFootprint(XaiverTankPullProof exact)
+        {
+            // At least the verified close pack (including the selected anchor)
+            // must be in the conservative centre radius; every possible hostile
+            // hitbox touched by the 5y self circle must be an already engaged
+            // enemy aiming at us and not already debuffed. No fresh targeting.
+            int confirmed=0;bool selected=false;
+            var seen=new HashSet<ulong>();
+            foreach(var obj in Plugin.ObjectTable)
+            {
+                if(obj is not IBattleNpc npc || !npc.IsTargetable || npc.IsDead || npc.CurrentHp==0)continue;
+                if(npc.IsCasting && (npc.StatusFlags&StatusFlags.InCombat)!=0 && XaiverPveTarget.IsAttackable(npc)) return false;
+                var distance=Vector3.Distance(actor.Position,npc.Position);
+                var planar=Vector2.Distance(new(actor.Position.X,actor.Position.Z),new(npc.Position.X,npc.Position.Z));
+                if(!float.IsFinite(distance)||!float.IsFinite(planar)||!float.IsFinite(npc.HitboxRadius)||npc.HitboxRadius<0)return false;
+                if(planar-npc.HitboxRadius>5)continue; // Conservative collateral; actual count requires 3D distance.
+                if(!XaiverPveTarget.IsAttackable(npc)||!XaiverPveTarget.CanDamage(npc)||
+                    npc.GameObjectId is 0 or Self || !seen.Add(npc.GameObjectId) || npc.BaseId==0 || npc.NameId==541 ||
+                    (npc.StatusFlags&StatusFlags.InCombat)==0 || npc.TargetObjectId!=actor.GameObjectId || npc.IsCasting ||
+                    ActiveStatuses(npc).Contains(1193u)) return false;
+                if(distance<=5 && distance-npc.HitboxRadius<=3)
+                {confirmed++;selected|=npc.GameObjectId==exact.Scope.Selected;}
+            }
+            return selected && confirmed>=exact.Options.MinimumEnemies;
+        }
 
         XaiverJobUtilityWeave.Candidate? TryKind(XaiverTankDefenseKind kind, bool requireNativeGroupCoverage = false,
             bool staggerRoutine = false)
@@ -269,6 +325,8 @@ internal static class XaiverTankDefenseWeave
                         return longDefense;
                     if (majorClock.Cooling && majorClock.Elapsed >= 30 && Ready(rampart, requireNativeGroupCoverage) is { } rampartDefense)
                         return rampartDefense;
+                    if ((rampClock.Cooling && rampClock.Elapsed < 60) || (majorClock.Cooling && majorClock.Elapsed < 30))
+                        XaiverMitigationObservation.TankGate(actor,now,XaiverDecisionReason.TankDefenseTrashStagger);
                     continue;
                 }
                 if (Ready(action, requireNativeGroupCoverage) is { } result) return result;

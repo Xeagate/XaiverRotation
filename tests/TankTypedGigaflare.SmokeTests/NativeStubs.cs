@@ -159,6 +159,8 @@ namespace Xaiver.Dalamud
     internal static class XaiverLocalActionRows { internal static string Key(Lumina.Excel.Sheets.Action action)=>action.Name; }
     internal static class XaiverMitigationObservation
     {
+        internal static List<(XaiverDecisionReason Reason,uint Row)> TankReasons=[];
+        internal static void TankGate(IPlayerCharacter actor,long now,XaiverDecisionReason reason,uint row=0)=>TankReasons.Add((reason,row));
         internal static void TargetlessSpecRejected(IPlayerCharacter actor,IBattleNpc enemy,long now,XaiverMitigationJournal.Diagnostic reason) {}
         internal static void Tank(IPlayerCharacter actor,XaiverTankDefenseEvent evt,long now,
             XaiverMitigationJournal.Decision decision,string message,uint row=0,XaiverMitigationJournal.Diagnostic reason=XaiverMitigationJournal.Diagnostic.None) {}

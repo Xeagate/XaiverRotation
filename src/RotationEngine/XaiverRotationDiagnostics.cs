@@ -12,7 +12,10 @@ public enum XaiverDecisionReason
     MonkRangedScopeMissing, MonkRangedTargetUnconfirmed, MonkRangedGaugeUnavailable,
     MonkRangedSkillUnverified, MonkRangedQuestUnverified, MonkRangedCollateral,
     MonkRangedSelectionMissing, MonkRangedMeditationOnlyTarget,
-    TankActionManagerUnavailable, TankInvalidGcdRemaining, TankInvalidDrkGauge, NativeRejectionBackoff
+    TankActionManagerUnavailable, TankInvalidGcdRemaining, TankInvalidDrkGauge, NativeRejectionBackoff,
+    TankDefenseTrashThreshold, TankDefenseTrashCovered, TankDefenseTrashStagger, TankDefenseTrashNative,
+    TankDefenseTrashSkill, TankDefenseTrashResource, TankDefenseTrashNoCandidate, TankDefenseTrashSelected,
+    TankDefenseTimeline, TankDefenseWeave, TankDefenseCadence
 }
 
 /// <summary>Typed, anonymous explanations of existing gates. Never grants or blocks actions.</summary>
