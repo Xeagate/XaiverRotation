@@ -6,24 +6,37 @@ public sealed class XaiverTrainingHint
     public const long MaximumAgeMilliseconds = 850;
     private XaiverActionTraceEntry? last;
     private bool proposedThisFrame;
+    private VisualProof? visualProof;
+    public readonly record struct VisualProof(XaiverTeachingPendingHighlight.Scope Scope, ulong ActionTarget, uint BaseRow, uint EffectiveRow, ushort Sent, ushort Handled);
 
     public bool ProposedThisFrame => proposedThisFrame;
 
     public void BeginFrame() => proposedThisFrame = false;
 
-    public void Observe(uint row, string label, long now)
+    public void Observe(uint row, string label, long now, VisualProof? proof = null)
     {
         if (proposedThisFrame || row == 0 || string.IsNullOrWhiteSpace(label) || now < 0) return;
         last = new(row, label, now);
+        visualProof=proof;
         proposedThisFrame = true;
     }
 
     public XaiverActionTraceEntry? Read(long now) =>
         last is { } entry && now >= entry.Tick && now - entry.Tick <= MaximumAgeMilliseconds ? entry : null;
 
+    public XaiverActionTraceEntry? ReadVerifiedRetained(long now, XaiverTeachingPendingHighlight.Scope scope,
+        ushort sent, ushort handled, Func<VisualProof,bool> nativeValid)
+    {
+        if(Read(now) is not { } row || visualProof is not { } proof || proof.Scope!=scope ||
+            proof.Scope.Target==0 || proof.ActionTarget==0 || proof.BaseRow!=row.Row || proof.EffectiveRow==0 ||
+            sent!=handled || proof.Sent!=sent || proof.Handled!=handled || !nativeValid(proof)){visualProof=null;return null;}
+        return row;
+    }
+
     public void Clear()
     {
         last = null;
+        visualProof=null;
         proposedThisFrame = false;
     }
 }
@@ -102,7 +115,8 @@ public sealed class XaiverTeachingPendingHighlight
             {
                 // Instant confirmation may precede the first UI frame. Paint
                 // its exact accepted identity once, not an unrelated forecast.
-                receiptOnly = held = true;
+                receiptOnly = true;
+                held = candidate == 0;
             }
             else { pending = 0; exactQueue = false; receiptPending = false; }
         }

@@ -20,6 +20,7 @@ internal sealed class MachinistAutoRotation : IRotation
         if (activation.Job != 31 || activation.Target is not { } enemy) return false;
         Start(activation.Area, enemy, activation.Resuming, activation.EncounterStartedAt);
         medicineWindow.Reset(IsRunning && activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
+        XaiverMachinistMedicine.ActivateTimed(medicineWindow,activation,IsRunning);
         return IsRunning;
     }
 
@@ -248,7 +249,7 @@ internal sealed class MachinistAutoRotation : IRotation
         {
             targetId = target.GameObjectId;
             // Target switches can hide a prior Wildfire; ordinal is no longer certain.
-            medicineWindow.Reset(false);
+            medicineWindow.Reset(false,preserveTimed:true);
             // Never carry the committed opener or a pending per-target debuff to a new target.
             openerStep = XaiverMachinistOpener.Done;
             openingSawUsed = false;
@@ -1089,12 +1090,16 @@ internal sealed class MachinistAutoRotation : IRotation
             (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0 &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
             XaiverMachinistMedicine.IsAutomaticEnabled(31, medicineConfig) &&
-            medicineWindow.MayPreparePairedWindow(now, medicineConfig.MedicineStartFor(31), pairedMedicineReady,
+            (XaiverMachinistMedicine.TimedDue(31,medicineConfig,medicineWindow,now,
+                !preparingFullMetal&&!waitingForBarrel&&!preserveForBurst &&
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed!=0,shortCycle,remaining,true,false)) ||
+             XaiverMachinistMedicine.BurstMode(31,medicineConfig,medicineWindow) &&
+                medicineWindow.MayPreparePairedWindow(now, medicineConfig.MedicineStartFor(31), pairedMedicineReady,
                 XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortCycle, remaining,
-                    pairedMedicineReady, false)) &&
+                    pairedMedicineReady, false))) &&
             TryBurstMedicine(manager, playerId, now))
         {
-            medicineWindow.AcceptedPreparation();
+            XaiverMachinistMedicine.AcceptedWindow(31,medicineConfig,medicineWindow);
             return true;
         }
         if ((Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.WildfirePriority) != 0)
@@ -1192,7 +1197,7 @@ internal sealed class MachinistAutoRotation : IRotation
                 manager->GetActionStatus(ActionType.Item, id, NoExplicitTarget) != 0)
                 return false;
             const string label = "靈巧爆發藥";
-            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(
                     manager->UseAction(ActionType.Item, id, NoExplicitTarget, 65535), row))
                 return false;

@@ -27,6 +27,30 @@ internal static class XaiverMachinistMedicine
         (job != 31 || (Plugin.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0) &&
         (job != 23 || (Plugin.BardQuickOptions & XaiverBardQuickOption.BurstMedicine) != 0);
 
+    internal static bool TimedMode(uint job, Configuration? config) => config?.TimedMedicineFor(job)==true;
+    internal static uint TimedItem(uint job,Configuration? config) =>
+        XaiverBurstMedicineChoice.JobStat(job) is { } stat && config?.BurstMedicineChoices is { } choices &&
+        choices.TryGetValue(stat,out var row)?row:0;
+    internal static void ActivateTimed(XaiverObservedMedicineWindow window,XaiverRotationActivation activation,bool started)
+    {
+        var config=Plugin.GetBurstMedicineConfiguration();
+        var actor=Plugin.ObjectTable.LocalPlayer;
+        var authorized=config is not null&&IsAutomaticEnabled(activation.Job,config);
+        window.Timed.Activate(started&&activation.ObservedPull&&!activation.Resuming&&authorized,
+            started&&activation.Resuming&&authorized,new(actor?.GameObjectId??0,activation.Job,Plugin.ClientState.TerritoryType,activation.EncounterStartedAt),
+            TimedMode(activation.Job,config),config?.TimedMedicinePlanFor(activation.Job),TimedItem(activation.Job,config));
+    }
+    internal static bool BurstMode(uint job, Configuration config, XaiverObservedMedicineWindow window) =>
+        !TimedMode(job,config)&&!window.Timed.TimedAtActivation;
+    internal static bool TimedDue(uint job, Configuration config, XaiverObservedMedicineWindow window,long now,bool legal) =>
+        Plugin.ObjectTable.LocalPlayer is {CurrentHp:>0} local && local.ClassJob.RowId==job &&
+        IsAutomaticEnabled(job,config) && window.Timed.MayAttempt(now,Plugin.ObservedCombatElapsed(local.GameObjectId,now),
+            local.GameObjectId,job,Plugin.ClientState.TerritoryType,TimedMode(job,config),config.TimedMedicinePlanFor(job),TimedItem(job,config),legal);
+    internal static void AcceptedWindow(uint job,Configuration config,XaiverObservedMedicineWindow window)
+    {
+        if(TimedMode(job,config))window.Timed.Accepted();else window.AcceptedPreparation();
+    }
+
     internal static bool IsOverlayEnabled(uint job, Configuration config) => job switch
         {
             31 => (config.MachinistQuickOptions & XaiverMachinistQuickOption.BurstMedicine) != 0,

@@ -462,6 +462,7 @@ ActSelfStatusSmoke.Run();
 ActPhaseEvidenceSmoke.Run();
 
 ActConnectionPolicySmoke.Run();
+TimedMedicineConfigSmoke.Run();
 
 DrkNativeLayoutSmoke.Run();
 UcobChartCalibrationSmoke.Run();

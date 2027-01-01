@@ -22,6 +22,7 @@ internal sealed class HealerAutoRotation : IRotation
         medicineWindow.Reset(started && effect is not null && activation.ObservedPull &&
             !activation.Resuming && activation.EncounterStartedAt >= 0, effect?.EveryOther60 == true,
             activation.EncounterStartedAt);
+        XaiverMachinistMedicine.ActivateTimed(medicineWindow,activation,started);
         return started;
     }
 
@@ -264,7 +265,7 @@ internal sealed class HealerAutoRotation : IRotation
         {
             if (effect.OnTarget)
             {
-                if (medicineObservedTarget != 0 && medicineObservedTarget != enemy?.GameObjectId) medicineWindow.Reset(false);
+                if (medicineObservedTarget != 0 && medicineObservedTarget != enemy?.GameObjectId) medicineWindow.Reset(false,preserveTimed:true);
                 medicineObservedTarget = enemy?.GameObjectId ?? 0;
             }
             if (!effect.OnTarget || enemy is not null)
@@ -485,8 +486,8 @@ internal sealed class HealerAutoRotation : IRotation
         // Healing, cleansing, urgent incoming damage, card/MP utility and committed
         // Eukrasia all retain priority. The optional potion may precede only an
         // exact native-ready burst starter before its damage window begins.
-        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && !Plugin.IsTraining &&
-            Plugin.Condition[ConditionFlag.InCombat] && weave && canDamage && need.Target == 0 && Plugin.AllowsSkill(med.Action) &&
+        if (medicineEffect is { } med && !Plugin.IsTraining &&
+            Plugin.Condition[ConditionFlag.InCombat] && weave && canDamage && need.Target == 0 &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
             XaiverMachinistMedicine.IsAutomaticEnabled(job, medicineConfig) &&
             XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remain, true, false))
@@ -507,10 +508,12 @@ internal sealed class HealerAutoRotation : IRotation
                 job == 40 && (sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation ||
                     Plugin.JobGauges.Get<SGEGauge>().Eukrasia), partyHealth);
             var mode = medicineConfig.MedicineStartFor(job);
-            var prepare = safety && medicineWindow.MayPrepareHealerWindow(now, mode, exactStarter, true);
+            var prepare = safety && (XaiverMachinistMedicine.TimedDue(job,medicineConfig,medicineWindow,now,true) ||
+                XaiverMachinistMedicine.BurstMode(job,medicineConfig,medicineWindow) && actor.Level>=med.MinimumLevel &&
+                Plugin.AllowsSkill(med.Action) && medicineWindow.MayPrepareHealerWindow(now, mode, exactStarter, true));
             if (prepare && TryObservedMedicine(manager, actor.GameObjectId, now))
             {
-                medicineWindow.AcceptedPreparation();
+                XaiverMachinistMedicine.AcceptedWindow(job,medicineConfig,medicineWindow);
                 weavesUsed++;
                 return;
             }
@@ -866,7 +869,7 @@ internal sealed class HealerAutoRotation : IRotation
             if (manager->IsRecastTimerActive(ActionType.Item, id) ||
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             const string label = "意力爆發藥";
-            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;

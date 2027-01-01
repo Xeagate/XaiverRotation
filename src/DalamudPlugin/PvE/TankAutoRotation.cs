@@ -23,6 +23,7 @@ internal sealed class TankAutoRotation : IRotation
         medicineWindow.Reset(started && effect is not null && activation.ObservedPull &&
             !activation.Resuming && activation.EncounterStartedAt >= 0, effect?.EveryOther60 == true,
             activation.EncounterStartedAt);
+        XaiverMachinistMedicine.ActivateTimed(medicineWindow,activation,started);
         return started;
     }
 
@@ -357,6 +358,17 @@ internal sealed class TankAutoRotation : IRotation
         var mp = (int)actor.CurrentMp;
         if (mp is < 0 or > 10000)
             return;
+        // User elapsed-time mode is independent of a burst starter but retains
+        // ordinary defense, stance, continuation, target and full item-weave gates.
+        if (near && weave && !continuationPending && !Plugin.IsTraining &&
+            Plugin.Condition[ConditionFlag.InCombat] && Plugin.GetBurstMedicineConfiguration() is { } timedConfig &&
+            XaiverMachinistMedicine.TimedDue(jobRow,timedConfig,medicineWindow,now,
+                XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed!=0,XaiverWeaveBudget.IsShortCycle(cycle),remaining,true,false)) &&
+            TryObservedMedicine(m,actor.GameObjectId,now,jobRow,gcdReference))
+        {
+            medicineWindow.Timed.Accepted();weavesUsed++;return;
+        }
+
         var previous = m->Combo.Timer > 0 ? m->Combo.Action : 0;
         var single = default(ResolvedAction);
         var group = default(ResolvedAction);
@@ -450,6 +462,7 @@ internal sealed class TankAutoRotation : IRotation
                 !Plugin.Condition[ConditionFlag.InCombat] || !Plugin.AllowsSkill(prepMed.Action) ||
                 Plugin.GetBurstMedicineConfiguration() is not { } prepConfig ||
                 !XaiverMachinistMedicine.IsAutomaticEnabled(jobRow, prepConfig) ||
+                !XaiverMachinistMedicine.BurstMode(jobRow,prepConfig,medicineWindow) ||
                 !medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(jobRow), true,
                     XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0,
                         XaiverWeaveBudget.IsShortCycle(cycle), remaining, true, false)) ||
@@ -837,7 +850,8 @@ internal sealed class TankAutoRotation : IRotation
                 int potPhase=teamPhase==4 && target.BaseId==XaiverUcobRaidPreview.Bahamut && XaiverPveTarget.IsAttackable(target)?5:teamPhase;
                 var teamSlot=XaiverUcobDrkTeamBurst.MedicineSlot(teamScope,potPhase,teamElapsed,observedTeamBurst);
                 var laterSlot=potPhase==3?2:potPhase==5?3:0;
-                if(laterSlot!=0 && delirium.IsValid &&
+                if(laterSlot!=0 && delirium.IsValid && Plugin.GetBurstMedicineConfiguration() is { } holdConfig &&
+                    XaiverMachinistMedicine.BurstMode(jobRow,holdConfig,medicineWindow) &&
                     XaiverUcobDrkTeamBurst.HoldMedicineStarter(teamScope,potPhase,teamElapsed,observedTeamBurst,
                         drkTeamMedicineSlots.Contains(laterSlot),true) &&
                     TeamMedicineReady(m,jobRow))
@@ -846,6 +860,7 @@ internal sealed class TankAutoRotation : IRotation
                 // Prefer the user's existing selected strength medicine with its
                 // native-ready Delirium; don't block the normal burst if missing or unsafe.
                 if(teamSlot!=0 && Plugin.GetBurstMedicineConfiguration() is { } teamConfig &&
+                    XaiverMachinistMedicine.BurstMode(jobRow,teamConfig,medicineWindow) &&
                     XaiverUcobDrkTeamBurst.MayPrepareMedicine(teamSlot,teamConfig.MedicineStartFor(jobRow),
                         drkTeamMedicineSlots.Contains(teamSlot),delirium.IsValid,
                         weave && near && !continuationPending && XaiverMachinistLivePolicy.MayUseBurstMedicine(
@@ -1242,7 +1257,7 @@ internal sealed class TankAutoRotation : IRotation
             if (manager->IsRecastTimerActive(ActionType.Item, id) ||
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             const string label = "力量爆發藥";
-            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
             if (XaiverTankWeaveHandoff.Blocked(manager, Plugin.ObjectTable.LocalPlayer, gcdReference, weavesUsed, Environment.TickCount64, medicine: true) is { } block)
             { XaiverLiveDiagnostics.Gate(block); return false; }
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))

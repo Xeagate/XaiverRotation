@@ -51,6 +51,7 @@ public static class XaiverMedicineEffects
 /// observation makes ordinal timing unknown until the next fresh encounter.</summary>
 public sealed class XaiverObservedMedicineWindow
 {
+    public XaiverTimedMedicineWindow Timed {get;}=new();
     private const long MaximumObservationGapMs = 10_000;
     private const long MinimumDistinctWindowMs = 60_000;
     // A 60s starter first appearing well into a fresh pull is ambiguous:
@@ -65,8 +66,9 @@ public sealed class XaiverObservedMedicineWindow
     public int Ordinal => known ? ordinal : 0;
     public int BurstOrdinal => known ? (everyOther60 ? (ordinal + 1) / 2 : ordinal) : 0;
 
-    public void Reset(bool freshPull, bool useEveryOther60 = false, long observedEncounterStartedAt = -1)
+    public void Reset(bool freshPull, bool useEveryOther60 = false, long observedEncounterStartedAt = -1, bool preserveTimed = false)
     {
+        if(!preserveTimed)Timed.Suspend();
         everyOther60 = useEveryOther60;
         encounterStartedAt = observedEncounterStartedAt;
         recastInitialized = recastPreviouslyActive = false;

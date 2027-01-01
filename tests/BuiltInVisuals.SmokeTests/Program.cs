@@ -62,6 +62,26 @@ Need(!countGate.Accept(true)&&countGate.Blocked,"old active countdown blocked af
 Need(!countGate.Accept(true),"old active remains blocked");
 Need(!countGate.Accept(false)&&!countGate.Blocked,"inactive arms fresh countdown");
 Need(countGate.Accept(true),"new countdown after death");
+// Actual display gate + original CountTracker + existing native party evidence policy.
+var displayEvidence=new XaiverRotation.Engine.XaiverVisualCountdownEvidence();
+var displayCount=new CountTracker();
+var displayGate=new BuiltInCountdownGate();
+bool Feed(bool available,bool active,bool showing,uint addon,uint initiator,float left,float before,long now)
+{
+    var native=displayEvidence.Read(available,active,showing,addon,initiator,left,before,now);
+    if(!native.Available||!displayGate.Accept(native.NativeBusy)){displayCount.Clear();return false;}
+    var sample=new SeenCount(native.Active,native.Left,native.Before,native.Showing);
+    displayCount.Update(sample,now);
+    return displayCount.Phase==CountPhase.Counting;
+}
+Need(Feed(true,false,true,10,20,10,10.1f,30000),"party native non-Active reaches original tracker");
+Need(Feed(true,false,true,10,20,9.9f,10.1f,30100),"party still counting");
+displayGate.Unsafe(); displayEvidence.Reset();
+Need(!Feed(false,false,false,0,0,0,0,30200)&&displayGate.Blocked,"missing native not idle");
+Need(!Feed(true,false,true,10,20,9.8f,129,30300)&&displayGate.Blocked,"unproven visible not idle");
+Need(!Feed(true,false,true,10,20,9.7f,129,30400)&&displayGate.Blocked,"old visible decreasing blocked");
+Need(!Feed(true,false,false,0,0,0,0,30500)&&!displayGate.Blocked,"genuine idle re-arms");
+Need(Feed(true,false,true,11,20,20,20.1f,30600),"fresh party countdown accepted");
 var c=new CountTracker();
 Need(c.Update(new(true,10,0,true),1000)&&c.Phase==CountPhase.Counting,"count starts");
 c.Update(new(true,5,10,true),6000); Need(Math.Abs(c.LeftAt(6000)-5)<.01,"decrement");

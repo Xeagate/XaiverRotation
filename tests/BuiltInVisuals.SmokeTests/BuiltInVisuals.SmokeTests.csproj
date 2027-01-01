@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
  <ItemGroup>
+  <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualPosition.cs" Link="BuiltInVisualPosition.cs" />
   <Compile Include="../../src/DalamudPlugin/VisualCompanionProtocol.cs" Link="VisualCompanionProtocol.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Settings.cs" Link="OriginalDebuffSettings.cs" />

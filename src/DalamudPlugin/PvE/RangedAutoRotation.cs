@@ -19,6 +19,7 @@ internal sealed class RangedAutoRotation : IRotation
             ? activation.EncounterStartedAt : -1;
         medicineWindow.Reset(started && XaiverMedicineEffects.For(activation.Job) is not null &&
             activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
+        XaiverMachinistMedicine.ActivateTimed(medicineWindow,activation,started);
         return started;
     }
 
@@ -130,8 +131,8 @@ internal sealed class RangedAutoRotation : IRotation
                 // Never try a vanished/rejected Paean twice in this dispatch cycle.
                 if (support.Row == XaiverDispelPolicy.Paean) return;
             }
-            if (medicineEffect is { } med && player.Level >= med.MinimumLevel && !Plugin.IsTraining &&
-                Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(med.Action) &&
+            if (medicineEffect is { } med && !Plugin.IsTraining &&
+                Plugin.Condition[ConditionFlag.InCombat] &&
                 (job != 38 || !Plugin.JobGauges.Get<DNCGauge>().IsDancing) &&
                 Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
                 XaiverMachinistMedicine.IsAutomaticEnabled(job, medicineConfig) &&
@@ -147,11 +148,13 @@ internal sealed class RangedAutoRotation : IRotation
                         step.Row, true, Plugin.JobGauges.Get<DNCGauge>().IsDancing,
                         RangedLivePreview.HasActiveDancerImprovisation(player), policy.GcdWindow,
                         policy.ShortGcd || acceptedShortDanceCycle, weavesUsed, exactRemaining, false);
-                var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job),
+                var prepare = XaiverMachinistMedicine.TimedDue(job,medicineConfig,medicineWindow,now,true) ||
+                    XaiverMachinistMedicine.BurstMode(job,medicineConfig,medicineWindow) && player.Level>=med.MinimumLevel &&
+                    Plugin.AllowsSkill(med.Action) && medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job),
                     job == 23 && policy.OffGcdAction is { Row: 118 } || exactDancerStep, true);
                 if (prepare && TryBardMedicine(m, player.GameObjectId, now, job))
                 {
-                    medicineWindow.AcceptedPreparation();
+                    XaiverMachinistMedicine.AcceptedWindow(job,medicineConfig,medicineWindow);
                     weavesUsed++;
                     return;
                 }
@@ -176,7 +179,7 @@ internal sealed class RangedAutoRotation : IRotation
             if (manager->IsRecastTimerActive(ActionType.Item, id) ||
                 manager->GetActionStatus(ActionType.Item, id, self) != 0) return false;
             const string label = "靈巧爆發藥";
-            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, self, 65535), row))
                 return false;
             nextBardMedicineAttempt = now + 5000;

@@ -104,6 +104,10 @@ public sealed class Configuration : IPluginConfiguration
     public Dictionary<XaiverPotionStat, uint> BurstMedicineChoices { get; set; } = new();
     // Separate opt-in: timelines cannot silently enable these item-consuming job modes.
     public HashSet<uint> ObservedMedicineJobs { get; set; } = new();
+    public HashSet<uint> TimedMedicineJobs { get; set; } = new();
+    public Dictionary<uint, XaiverTimedMedicinePlan> TimedMedicinePlans { get; set; } = new();
+    internal bool TimedMedicineFor(uint job)=>TimedMedicineJobs?.Contains(job)==true;
+    internal XaiverTimedMedicinePlan? TimedMedicinePlanFor(uint job)=>TimedMedicinePlans is not null && TimedMedicinePlans.TryGetValue(job,out var plan)?plan:null;
     public Dictionary<uint, XaiverMedicineStart> ObservedMedicineStarts { get; set; } = new();
     internal XaiverMedicineStart MedicineStartFor(uint job) => ObservedMedicineStarts?.GetValueOrDefault(job) ?? XaiverMedicineStart.Opening;
     public XaiverMachinistQuickOption MachinistQuickOptions { get; set; }

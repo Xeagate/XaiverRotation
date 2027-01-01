@@ -49,7 +49,7 @@ internal static class XaiverTeachingPendingAndSixtyTests
         Check(XaiverHotbarTeachingPolicy.ChooseRecommendation(true, actual, forecast) == actual, "auto real proposal wins");
         Check(XaiverHotbarTeachingPolicy.ChooseRecommendation(false, null, forecast) == forecast, "manual play still has read-only advice");
         p.Accept(scope, 3617, 21, 8000);
-        Check(Read(7393, 0, 0, 21, 21, 8010, true) == 3617, "instant accepted actual overrides mismatched preview once");
+        Check(Read(7393, 0, 0, 21, 21, 8010, false) == 7393, "confirmed with new valid candidate immediately advances");
         Check(Read(7393, 0, 0, 21, 21, 8020, false) == 7393, "receipt cannot stick after confirmation");
         p.Accept(scope, 7390, 22, 9000);
         Check(p.Resolve(scope, 3617, 3625, 0, 22, 21, 9510, out var morphHeld, 7390) == 7390 && morphHeld,
@@ -57,6 +57,29 @@ internal static class XaiverTeachingPendingAndSixtyTests
         Check(Read(3617, 999, 0, 23, 21, 9520, false) == 0, "new unrelated native queue masks stale advice");
         p.Clear();
         Check(Read(3617, 999, 0, 30, 29, 9600, false) == 0, "manual different queued action is not old advice");
+        // No-proposal framework frame may retain only exact previously proposed native-ready row,
+        // unchanged actor/job/territory/target/sequence, native status checked now.
+        var advice=new XaiverTrainingHint();
+        advice.Observe(3617,"actual",1000,new(scope,200,3617,3617,50,50));
+        advice.BeginFrame();
+        Check(advice.ReadVerifiedRetained(1100,scope,50,50,_=>true)?.Row==3617,"continuous exact native-ready row");
+        Check(advice.ReadVerifiedRetained(1100,scope,50,50,_=>false)==null,"native unavailable clears");
+        Check(advice.ReadVerifiedRetained(1101,scope,50,50,_=>true)==null,"invalid proof cannot revive without fresh proposal");
+        void RefreshProof(){advice.Clear();advice.Observe(3617,"actual",1000,new(scope,200,3617,3617,50,50));advice.BeginFrame();}
+        RefreshProof();
+        Check(advice.ReadVerifiedRetained(1100,scope,51,50,_=>true)==null,"sent sequence invalidates");
+        RefreshProof();
+        Check(advice.ReadVerifiedRetained(1100,scope,51,51,_=>true)==null,"successful sequence invalidates old row");
+        RefreshProof();
+        Check(advice.ReadVerifiedRetained(1100,scope with {Target=201},50,50,_=>true)==null,"target change invalidates");
+        RefreshProof();
+        Check(advice.ReadVerifiedRetained(1851,scope,50,50,_=>true)==null,"bounded stale refusal");
+        advice.Clear();
+        Check(advice.ReadVerifiedRetained(1100,scope,50,50,_=>true)==null,"clear on death/reset");
+        // Accepted instant no candidate: exact receipt once, not a fabricated next skill.
+        p.Accept(scope,3617,60,10000);
+        Check(Read(0,0,0,60,60,10010,true)==3617,"instant receipt retained only when no valid next");
+        Check(Read(3623,0,0,60,60,10020,false)==3623,"next actual valid candidate advances");
         // Every job with a 60 toggle: actual starters incl base, upgrades,
         // automatic final-send check when toggle changes after proposal; 120 unaffected.
         (uint Job, uint Root, uint Morph)[] blockers =

@@ -14,7 +14,7 @@ class NextHudPostCombatTests(unittest.TestCase):
             code = path.read_text(encoding="utf-8")
             if "->UseAction(" not in code:
                 continue
-            guard = re.search(r"TrainingBlocksSubmission\([^,]+, [^,]+, ([^)]+)\)", code)
+            guard = re.search(r"TrainingBlocksSubmission\([^,]+, [^,]+, ([^,)]+)(?:, itemProposal: true)?\)", code)
             self.assertIsNotNone(guard, path)
             self.assertIn(guard[1], {"action.Target", "choice.Target", "target"}, path)
         plugin = self.read("Plugin.cs")

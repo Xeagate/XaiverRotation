@@ -31,6 +31,7 @@ internal sealed class MeleeAutoRotation : IRotation
             samuraiOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt;
         medicineWindow.Reset(started && XaiverMedicineEffects.For(activation.Job) is not null &&
             activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
+        XaiverMachinistMedicine.ActivateTimed(medicineWindow,activation,started);
         return started;
     }
 
@@ -336,7 +337,7 @@ internal sealed class MeleeAutoRotation : IRotation
             if (effect.OnTarget)
             {
                 if (medicineObservedTarget != 0 && medicineObservedTarget != target.GameObjectId)
-                    medicineWindow.Reset(false);
+                    medicineWindow.Reset(false,preserveTimed:true);
                 medicineObservedTarget = target.GameObjectId;
             }
             var statusList = effect.OnTarget ? target.StatusList : actor.StatusList;
@@ -2522,16 +2523,20 @@ internal sealed class MeleeAutoRotation : IRotation
         // The exact selected burst starter has already passed the job's resource and
         // priority rules; unlike an elapsed timer, this is an actual native-ready candidate.
         // Do not enter committed mudra, Shroud, or generation chains to use an item.
-        if (medicineEffect is { } prepMed && actor.Level >= prepMed.MinimumLevel && near && !medicineTransformed &&
-            action.IsValid && action.Id == prepMed.Action && nativeWeave && actionFitsWeave &&
-            !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] && Plugin.AllowsSkill(prepMed.Action) &&
+        if (medicineEffect is { } prepMed && near && !medicineTransformed &&
+            nativeWeave && actionFitsWeave &&
+            !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] &&
             Plugin.GetBurstMedicineConfiguration() is { } prepConfig &&
             XaiverMachinistMedicine.IsAutomaticEnabled(job, prepConfig) &&
-            medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(job), true,
-                XaiverMedicineEffects.LegalMeleeWeave(job, weave, shortGcd, baseCycle, remaining, weavesUsed, medicineTransformed)) &&
+            (XaiverMachinistMedicine.TimedDue(job,prepConfig,medicineWindow,now,
+                XaiverMedicineEffects.LegalMeleeWeave(job,weave,shortGcd,baseCycle,remaining,weavesUsed,medicineTransformed)) ||
+             XaiverMachinistMedicine.BurstMode(job,prepConfig,medicineWindow) && actor.Level>=prepMed.MinimumLevel &&
+                action.IsValid && action.Id==prepMed.Action && Plugin.AllowsSkill(prepMed.Action) &&
+                medicineWindow.MayPrepareSelectedWindow(now, prepConfig.MedicineStartFor(job), true,
+                XaiverMedicineEffects.LegalMeleeWeave(job, weave, shortGcd, baseCycle, remaining, weavesUsed, medicineTransformed))) &&
             TryObservedMedicine(m, actor.GameObjectId, now))
         {
-            medicineWindow.AcceptedPreparation();
+            XaiverMachinistMedicine.AcceptedWindow(job,prepConfig,medicineWindow);
             weavesUsed++;
             return;
         }
@@ -2846,7 +2851,7 @@ internal sealed class MeleeAutoRotation : IRotation
             if (manager->IsRecastTimerActive(ActionType.Item, id) ||
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             var label = XaiverBurstMedicineChoice.JobStat(job) == XaiverPotionStat.Dexterity ? "靈巧爆發藥" : "力量爆發藥";
-            if (Plugin.TrainingBlocksSubmission(row, label, target)) return false;
+            if (Plugin.TrainingBlocksSubmission(row, label, target, itemProposal: true)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;

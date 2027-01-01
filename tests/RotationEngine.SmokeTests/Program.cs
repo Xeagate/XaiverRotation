@@ -262,6 +262,8 @@ XaiverUcobP4LayeredTests.Run();
 XaiverUcobDrkTeamBurstTests.Run();
 XaiverTimelineBurstControlTests.Run();
 XaiverTeachingPendingAndSixtyTests.Run();
+XaiverVisualCountdownEvidenceTests.Run();
+XaiverTimedMedicineTests.Run();
 XaiverDrkSaltStabilityTests.Run();
 XaiverUcobSharedBusterTests.Run();
 XaiverUcobP3DowntimeTests.Run();

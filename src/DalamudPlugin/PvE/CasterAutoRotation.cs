@@ -26,6 +26,7 @@ internal sealed class CasterAutoRotation : IRotation
         redOpenerSetupUsed = false;
         medicineWindow.Reset(started && XaiverMedicineEffects.For(activation.Job) is not null &&
             activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
+        XaiverMachinistMedicine.ActivateTimed(medicineWindow,activation,started);
         return started;
     }
 
@@ -1093,19 +1094,24 @@ internal sealed class CasterAutoRotation : IRotation
         // If the actual priority decision selected the native-ready burst starter, use the
         // earlier legal potion slot. A confirmed active effect alone cannot prove
         // complete coverage. Never replace required Lucid recovery or an unavailable/held starter.
-        if (medicineEffect is { } med && actor.Level >= med.MinimumLevel && blackMedicineContext &&
+        if (medicineEffect is { } med &&
             !downtime && !Plugin.IsTraining && Plugin.Condition[ConditionFlag.InCombat] &&
-            Plugin.AllowsSkill(med.Action) && choice.Row != XaiverMpRecovery.LucidRow &&
+            choice.Row != XaiverMpRecovery.LucidRow &&
             Plugin.GetBurstMedicineConfiguration() is { } medicineConfig &&
             XaiverMachinistMedicine.IsAutomaticEnabled(job, medicineConfig) && weave &&
             XaiverMachinistLivePolicy.MayUseBurstMedicine(weavesUsed != 0, shortGcd, remaining, true, false))
         {
             var exactStarter = choice.Valid && choice.Row == med.Action &&
                 choice.Name is "Searing Light" or "Embolden" or "Starry Muse" or "Amplifier";
-            var prepare = medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job), exactStarter, true);
+            var safeTimed = !lowBlackStarved && (job!=25 || Plugin.JobGauges.Get<BLMGauge>().InAstralFire) &&
+                choice.Name is not ("Manafont" or "Transpose" or "Swiftcast" or "Triplecast" or "Lucid Dreaming" or "Manafication");
+            var prepare = XaiverMachinistMedicine.TimedDue(job,medicineConfig,medicineWindow,now,safeTimed) ||
+                XaiverMachinistMedicine.BurstMode(job,medicineConfig,medicineWindow) && blackMedicineContext && actor.Level>=med.MinimumLevel &&
+                Plugin.AllowsSkill(med.Action) &&
+                medicineWindow.MayPrepareSelectedWindow(now, medicineConfig.MedicineStartFor(job), exactStarter, true);
             if (prepare && TryObservedMedicine(m, actor.GameObjectId, now))
             {
-                medicineWindow.AcceptedPreparation();
+                XaiverMachinistMedicine.AcceptedWindow(job,medicineConfig,medicineWindow);
                 weavesUsed++;
                 return;
             }
@@ -1195,7 +1201,7 @@ internal sealed class CasterAutoRotation : IRotation
             if (manager->IsRecastTimerActive(ActionType.Item, id) ||
                 manager->GetActionStatus(ActionType.Item, id, Self) != 0) return false;
             const string label = "智力爆發藥";
-            if (Plugin.TrainingBlocksSubmission(row, label, actor)) return false;
+            if (Plugin.TrainingBlocksSubmission(row, label, actor, itemProposal: true)) return false;
             if (!XaiverLiveDiagnostics.SubmissionResult(manager->UseAction(ActionType.Item, id, Self, 65535), row))
                 return false;
             nextMedicineAttempt = now + 5000;

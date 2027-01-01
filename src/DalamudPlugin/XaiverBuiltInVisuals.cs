@@ -15,6 +15,8 @@ using Dalamud.Interface.Utility;
 using Dalamud.Plugin.Services;
 using Lumina.Data.Files;
 using Xaiver.VisualCompanions;
+using XaiverRotation.Engine;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using DebuffBand;
 using DebuffBand.Drawing;
 using DebuffBand.Reading;
@@ -35,6 +37,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
     private readonly CSettings countdown;
     private readonly BuiltInVisualPosition position = new();
     private readonly BuiltInCountdownGate countGate = new();
+    private readonly XaiverVisualCountdownEvidence countEvidence = new();
     private readonly DebuffTracker tracker = new(BandList.LeavingMs);
     private readonly DebuffTracker sampleDebuffs = new(BandList.LeavingMs);
     private readonly TimelineCueRows timelineRows = new();
@@ -95,9 +98,10 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
     }
 
     private static bool Alive => Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 } && !Plugin.Condition[ConditionFlag.Unconscious];
-    private bool Allowed => !disposed && !breaker.Tripped &&
+    private bool SafeVisualScope => !disposed && !breaker.Tripped &&
         BuiltInVisualGate.CanRead(cfg.BuiltInVisualEnabled,Plugin.ClientState.IsLoggedIn,Plugin.ClientState.IsPvP,
-            Plugin.ClientState.IsGPosing,Plugin.Transitioning,Plugin.ViewingCutscene,Alive,Plugin.IsTraining);
+            Plugin.ClientState.IsGPosing,Plugin.Transitioning,Plugin.ViewingCutscene,Alive,false);
+    private bool Allowed => SafeVisualScope && !Plugin.IsTraining;
     private bool CanEdit => !disposed && !breaker.Tripped &&
         BuiltInVisualGate.CanEdit(cfg.BuiltInVisualEnabled,Plugin.ClientState.IsLoggedIn,Plugin.ClientState.IsPvP,
             Plugin.ClientState.IsGPosing,Plugin.Transitioning,Plugin.ViewingCutscene,Alive,Plugin.Condition[ConditionFlag.InCombat]);
@@ -154,14 +158,14 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
     }
     private VisualFrame Capture(long now)
     {
-        if(!Allowed)return VisualFrame.Off;
-        var timeline=cfg.BuiltInVisualTimeline&&debuff.Enabled;
+        if(!SafeVisualScope)return VisualFrame.Off;
+        var timeline=Allowed&&cfg.BuiltInVisualTimeline&&debuff.Enabled;
         var cues=timeline&&Plugin.Condition[ConditionFlag.InCombat]?
             Plugin.TimelinePlayback.ActiveNotices(now,4).Where(r=>!string.IsNullOrWhiteSpace(r.Key)&&r.Key.Length<=128&&
                 !string.IsNullOrWhiteSpace(r.Title)&&r.Title.Length<=256&&r.Detail is not null&&r.Detail.Length<=1024&&r.RemainingMs is >0 and <=4500)
                 .GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).Take(4)
                 .Select(r=>new VisualCue(r.Key,r.Title,r.Detail,r.IconAction,r.RemainingMs)).ToArray():[];
-        return new(1,now,cfg.BuiltInVisualDebuffs&&debuff.Enabled&&!externalDebuff,timeline,cfg.BuiltInVisualCountdown&&countdown.Enabled&&!externalCountdown,cues);
+        return new(1,now,Allowed&&cfg.BuiltInVisualDebuffs&&debuff.Enabled&&!externalDebuff,timeline,cfg.BuiltInVisualCountdown&&countdown.Enabled&&!externalCountdown,cues);
     }
 
     internal bool OwnsTimeline => cfg.BuiltInVisualEnabled&&cfg.BuiltInVisualTimeline&&
@@ -173,7 +177,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
         try
         {
             if(!CanEdit || now-lastPanel>500){position.Cancel();StopPreview();}
-            if(!Allowed)
+            if(!SafeVisualScope)
             {
                 if(hadReadScope)countGate.Unsafe();
                 hadReadScope=false; ClearLive();return;
@@ -192,8 +196,10 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
             else tracker.Clear();
             if(frame.Countdown)
             {
-                var seen=CountReader.Read();
-                if(countGate.Accept(seen.Active))
+                var native=ReadVisualCountdown(now);
+                var seen=new SeenCount(native.Active,native.Left,native.Before,native.Showing);
+                // Unknown/missing data must not arm the next countdown across a transition.
+                if(native.Available && countGate.Accept(native.NativeBusy))
                 {
                     count.Update(seen,now);
                     if(Finished(count,now))count.Clear();
@@ -203,12 +209,20 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
                 else if(cue.Update(count.Phase==CountPhase.Counting,count.LeftAt(now),countdown.From)&&countdown.Sound)
                     _=SoundCue.Play();
             }
-            else {count.Clear();cue.Update(false,0,countdown.From);}
+            else {countEvidence.Reset();count.Clear();cue.Update(false,0,countdown.From);}
             if(!frame.Countdown||!countdown.HideStandard||count.Phase==CountPhase.Cancelled||position.Active||preview!=BuiltInVisualLane.None)
                 standard?.Release();
             else standard?.Check();
         }
         catch(Exception ex){Fault(ex,now);}
+    }
+
+    private unsafe XaiverVisualCountdownEvidence.Sample ReadVisualCountdown(long now)
+    {
+        var agent=AgentCountDownSettingDialog.Instance();
+        return agent==null ? countEvidence.Read(false,false,false,0,0,0,0,now) :
+            countEvidence.Read(true,agent->Active,agent->ShowingCountdown,agent->CountdownAddonId,
+                agent->InitiatorId,agent->TimeRemaining,agent->PrevTimeRemaining,now);
     }
 
     private static bool Finished(CountTracker t,double now)=>t.Phase switch
@@ -226,7 +240,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
     };
     private void ClearLive()
     {
-        frame=VisualFrame.Off; tracker.Clear(); timelineRows.Clear(); count.Clear(); cue.Update(false,0,countdown.From);
+        frame=VisualFrame.Off; tracker.Clear(); timelineRows.Clear(); countEvidence.Reset(); count.Clear(); cue.Update(false,0,countdown.From);
         standard?.Release();
     }
     private void StopPreview(){preview=BuiltInVisualLane.None;sampleCount.Clear();sampleDebuffs.Clear();sampleTimeline.Clear();}
@@ -247,7 +261,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
         {
             if(!cfg.BuiltInVisualEnabled||breaker.Tripped){position.Cancel();StopPreview();ClearLive();return;}
             if(!CanEdit||now-lastPanel>500){position.Cancel();StopPreview();}
-            if(!Allowed && !CanEdit){ClearLive();return;}
+            if(!SafeVisualScope && !CanEdit){ClearLive();return;}
             Ensure();
             var vp=ImGui.GetMainViewport();var draw=ImGui.GetBackgroundDrawList();
             if(position.Active){standard?.Release();DrawPosition(vp.Pos,vp.Size,now);return;}
@@ -255,7 +269,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
             {
                 standard?.Release();DrawPreview(preview,Placed(preview),vp.Pos,vp.Size,now,false);return;
             }
-            if(!Allowed||!BuiltInVisualGate.Fresh(frame.Tick,now)){ClearLive();return;}
+            if(!SafeVisualScope||!BuiltInVisualGate.Fresh(frame.Tick,now)){ClearLive();return;}
             if(cfg.BuiltInVisualDebuffs&&debuff.Enabled&&!externalDebuff)
                 debuffList!.Draw(draw,vp.Pos+vp.Size*new Vector2(debuff.X,debuff.Y),ListScale,BandLook.Of(debuff),frame.Debuffs?tracker.Rows:[],now,tracker.More);
             if(cfg.BuiltInVisualTimeline&&debuff.Enabled)

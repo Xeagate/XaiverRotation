@@ -405,7 +405,7 @@ public sealed class Plugin : IDalamudPlugin
 
     // In training every native submission boundary exits before the native call.
     // A suggestion never advances an accepted-action counter or updates the sent trace.
-    internal static unsafe bool TrainingBlocksSubmission(uint row, string label, ulong target, bool verifiedHostileMitigation = false)
+    internal static unsafe bool TrainingBlocksSubmission(uint row, string label, ulong target, bool verifiedHostileMitigation = false, bool itemProposal = false)
     {
         if (!XaiverOffensiveAoeGuard.SubmissionAllowed(row, target))
         {
@@ -422,15 +422,17 @@ public sealed class Plugin : IDalamudPlugin
         var now = System.Environment.TickCount64;
         if (teachingProbeOnly)
         {
-            if (!positionProbe || manager != null && XaiverTeachingForecast.Ready(manager, row, target))
+            if (!itemProposal && (!positionProbe || manager != null && XaiverTeachingForecast.Ready(manager, row, target)))
                 probeOutput?.Observe(row, label, now);
             return true;
         }
         if (!IsTraining && OwnNativeStatusBlocksSubmission(effective)) return true;
         if (!IsTraining && VerifiedEncounterStatusBlocksSubmission(effective, target, verifiedHostileMitigation)) return true;
         if (!IsTraining && BmrMechanicBlocksSubmission(effective, target)) return true;
-        if (skillConfiguration?.TeachingHotbarEnabled == true)
-            TeachingSuggestion.Observe(row, label, now);
+        if (!itemProposal && skillConfiguration?.TeachingHotbarEnabled == true)
+            TeachingSuggestion.Observe(row, label, now, manager!=null && ObjectTable.LocalPlayer is {CurrentHp:>0} teachingPlayer
+                ? new XaiverTrainingHint.VisualProof(TeachingNativeScope(teachingPlayer),target,row,effective,
+                    manager->LastUsedActionSequence,manager->LastHandledActionSequence) : null);
         NextAction.Observe(row, label, target, now, XaiverNextActionStage.Ready);
         if (!IsTraining) return false;
         TrainingHint.Observe(row, label, now);
@@ -1786,12 +1788,32 @@ public sealed class Plugin : IDalamudPlugin
         return $"教學｜送出至確認 {confirmation}；規劃耗時 {probe}；{candidate}{age}";
     }
 
+    private unsafe XaiverActionTraceEntry? ReadRetainedTeaching(global::Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter player,long now)
+    {
+        var manager=ActionManager.Instance();
+        if(manager==null||!Configuration.TeachingHotbarEnabled||Condition[ConditionFlag.Unconscious]||
+            autoRotation.WaitingForTarget||!autoRotation.IsRunning) return null;
+        var row=TeachingSuggestion.ReadVerifiedRetained(now,TeachingNativeScope(player),
+            manager->LastUsedActionSequence,manager->LastHandledActionSequence,proof=>
+            {
+                var targetId=TeachingTargetId(proof.Scope.InCombat);
+                if(targetId==0||targetId!=proof.Scope.Target||
+                    ObjectTable.SearchById(targetId) is not global::Dalamud.Game.ClientState.Objects.Types.IBattleNpc enemy||
+                    !XaiverPveTarget.IsTeachingTarget(enemy)||XaiverPveTarget.HasConfirmedInvulnerability(enemy))return false;
+                if(proof.ActionTarget!=player.GameObjectId&&proof.ActionTarget!=targetId)return false;
+                return manager->GetAdjustedActionId(proof.BaseRow)==proof.EffectiveRow &&
+                    manager->GetActionStatus(ActionType.Action,proof.EffectiveRow,proof.ActionTarget)==0;
+            });
+        // Fresh native eligibility observation for display only, not a new controller proposal.
+        return row is { } current ? current with {Tick=now} : null;
+    }
+
     private void DrawTeachingHotbars()
     {
         lastTeachingCandidate = 0;
         teachingHintAge = null;
         teachingVisibleSlot = false;
-        if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
+        if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
             TeachingPending.Clear();
             XaiverTeachingHotbars.ClearPresses();
@@ -1800,7 +1822,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         var inCombat = Condition[ConditionFlag.InCombat];
         var now = System.Environment.TickCount64;
-        var live = TeachingSuggestion.ProposedThisFrame ? TeachingSuggestion.Read(now) : null;
+        var live = TeachingSuggestion.ProposedThisFrame ? TeachingSuggestion.Read(now) : ReadRetainedTeaching(player,now);
         var scheduled = TimelineExecutor.Active ? TimelineExecutor.TeachingStep : null;
         var targetMatches = teachingPreview.MatchesTarget(TeachingTargetId(inCombat), inCombat);
         var candidate = targetMatches ? TeachingPreviewSuggestion.Read(now) : null;
