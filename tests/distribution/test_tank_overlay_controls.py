@@ -161,7 +161,8 @@ class TankOverlayControlsTests(unittest.TestCase):
     def test_paladin_range_options_gate_only_fallback(self):
         helper = TANK.split("bool TryPaladinRangedFiller()", 1)[1].split("float EnabledCooldown", 1)[0]
         self.assertRegex(helper, r'HasFlag\(XaiverPaladinRangedOptions.HolySpirit\)\s*\? Ready\("Holy Spirit"')
-        self.assertRegex(helper, r'HasFlag\(XaiverPaladinRangedOptions.ShieldLob\)\s*&&\s*XaiverTankBurstPreparation.MayUseRangedAnchor')
+        self.assertIn('XaiverPaladinRangedPolicy.MayFallbackToShieldLob(rangedOptions, holyLegal)', helper)
+        self.assertIn('return shieldFallback && XaiverTankBurstPreparation.MayUseRangedAnchor', helper)
         self.assertIn('Add(XaiverTankIntent.HolySpirit, "Holy Spirit", singleTarget)', TANK)
         self.assertEqual(1, TANK.count("Plugin.PaladinRangedOptions"))
         self.assertIn("= XaiverPaladinRangedOptions.Defaults;", (PLUGIN / "Configuration.cs").read_text(encoding="utf-8"))

@@ -18,6 +18,12 @@ public static class XaiverPaladinRangedPolicy
         value.HasFlag(XaiverPaladinRangedOptions.ShieldLob) ? XaiverPaladinRangedOptions.ShieldLob :
         XaiverPaladinRangedOptions.None;
 
+    // Selection remains exclusive: Holy Spirit is preferred when actually legal,
+    // but a movement/cast/level/native-readiness gap may use ordinary Shield Lob.
+    // Explicit OFF still disables all optional distant fillers.
+    public static bool MayFallbackToShieldLob(XaiverPaladinRangedOptions mode, bool holyLegal) =>
+        !holyLegal && Normalize(mode) != XaiverPaladinRangedOptions.None;
+
     public static XaiverPaladinRangedOptions Selection(XaiverPaladinRangedOptions current, XaiverPaladinRangedOptions remembered) =>
         Normalize(current) is var active && active != XaiverPaladinRangedOptions.None ? active :
         Normalize(remembered) is var saved && saved != XaiverPaladinRangedOptions.None ? saved :

@@ -420,11 +420,13 @@ internal sealed class TankAutoRotation : IRotation
             var rangedOptions = Plugin.PaladinRangedOptions;
             var holy = rangedOptions.HasFlag(XaiverPaladinRangedOptions.HolySpirit)
                 ? Ready("Holy Spirit", singleTarget) : default;
-            if (holy.IsValid && XaiverTankBurstPreparation.MayCastRangedHolySpirit(actor.Level, engaged, toHitbox,
-                ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), stationary) && Submit(m, holy))
-                return true;
-            return rangedOptions.HasFlag(XaiverPaladinRangedOptions.ShieldLob) &&
-                XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
+            var holyLegal = holy.IsValid && XaiverTankBurstPreparation.MayCastRangedHolySpirit(actor.Level, engaged, toHitbox,
+                ActionManager.GetAdjustedCastTime(ActionType.Action, holy.Id), stationary);
+            var shieldFallback = XaiverPaladinRangedPolicy.MayFallbackToShieldLob(rangedOptions, holyLegal);
+            // A valid preferred cast retains ownership of this attempt. Do not
+            // double-submit another GCD after a native rejection or changed gate.
+            if (holyLegal) return Submit(m, holy);
+            return shieldFallback && XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, engaged) &&
                 Submit(m, Ready("Shield Lob", singleTarget));
         }
         float EnabledCooldown(string name)

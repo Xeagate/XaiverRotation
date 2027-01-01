@@ -94,6 +94,19 @@ internal static class XaiverTankRotationTests
             XaiverPaladinRangedPolicy.FloatingClick(shield, holy, false) != (none, shield) ||
             XaiverPaladinRangedPolicy.FloatingClick(none, none, false) != (holy, holy))
             throw new Exception("Paladin floating left toggles active, right switches selection without enabling off.");
+        // Observed PLD moving at 14.3y: Holy mode must use Shield Lob only
+        // if the preferred cast is unavailable and the existing native gates permit it.
+        foreach (var mode in new[] { holy, shield, none })
+        foreach (var level in new[] { 15, 63, 64, 70, 100 })
+        foreach (var moving in new[] { false, true })
+        foreach (var castMs in new[] { 0, 1500 })
+        foreach (var nativeReady in new[] { false, true })
+        {
+            var holyLegal = mode == holy && nativeReady && XaiverTankBurstPreparation.MayCastRangedHolySpirit(level,true,14.3f,castMs,!moving);
+            var fallback = XaiverPaladinRangedPolicy.MayFallbackToShieldLob(mode,holyLegal);
+            if(fallback != (mode != none && !holyLegal)) throw new Exception("PLD ranged motion fallback route mismatch");
+            if(mode == holy && moving && castMs>0 && !fallback) throw new Exception("PLD ranged motion gap");
+        }
         if (!XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(2.6f, 2.5f) ||
             XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(3.1f, 2.5f) ||
             XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(0, 2.5f) ||

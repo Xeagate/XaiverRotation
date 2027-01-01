@@ -316,7 +316,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
             AddSkills("絕對統治", "允許安魂祈禱／絕對統治；停用時也不會自動送出由這一技能家族接續的榮耀之劍。", 7383, 36921);
             if (!floatingOverlay) AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "投盾作為遠距離備援，啟用時關閉「遠離聖靈」。仍須是已交戰且在範圍內的目標。");
-            if (!floatingOverlay) AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "聖靈作為遠距離備援，啟用時關閉「遠離投盾」。不影響正常循環的聖靈；需詠唱時須站定。");
+            if (!floatingOverlay) AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "優先以聖靈遠距離備援；移動需詠唱或聖靈不可用時，若投盾合法則備援投盾。不影響正常循環。");
         }
         else if (row == Warrior)
         {
@@ -958,7 +958,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var label = selected == XaiverPaladinRangedOptions.ShieldLob ? "遠離投盾" : "遠離聖靈";
         var controlled = Overridden(XaiverPaladinRangedOptions.ShieldLob) || Overridden(XaiverPaladinRangedOptions.HolySpirit);
         if (DrawButton("pld-ranged-mode", label, shown != XaiverPaladinRangedOptions.None,
-            !pvp && !controlled, "左鍵開啟／關閉目前遠程技能；右鍵切換遠離投盾／遠離聖靈。僅控制遠距離備援，不影響正常循環或主動開怪。", controlled,
+            !pvp && !controlled, "左鍵開啟／關閉遠距離備援；右鍵切換只用投盾／優先聖靈（不可用時備援投盾）。不影響正常循環或主動開怪。", controlled,
             rightClick: () => ApplyFloatingRangedClick(true)))
             ApplyFloatingRangedClick(false);
 

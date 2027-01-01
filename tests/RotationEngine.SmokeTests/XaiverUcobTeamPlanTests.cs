@@ -22,6 +22,17 @@ internal static class XaiverUcobTeamPlanTests
             v5plan.UcobDrkStAssignments.SequenceEqual(rows) && v5plan.UcobDrkReferenceCueCount==65 &&
             v5plan.UcobDrkChartAnchors.SequenceEqual(plan.UcobDrkChartAnchors) &&
             XaiverTimelinePlayback.SupportsDrkContinuous(v5plan),"V5 directly compiles same 25 assignments from time-axis nodes");
+        // The normal host samples context before entering the tank executor.
+        // An armed DRK V5 in the wrong job/territory cannot suppress PLD ordinary defense.
+        var exactScope = new XaiverTimelineContext(self,32,733);
+        foreach(var current in new[]{exactScope,exactScope with {Job=19},exactScope with {Territory=999},exactScope with {Actor=other}})
+        {
+            var scoped=new XaiverTimelinePlayback();scoped.Load(v5plan);
+            Check(!scoped.IsArmed && !scoped.IsAutoFollowEnabled, "loaded V5 alone does not own defense");
+            Check(scoped.Arm(exactScope,false,useLiveSkills:true),"exact V5 arm");
+            scoped.Observe(current,true,1000);
+            Check(scoped.IsArmed==(current==exactScope) && !scoped.IsAutoFollowEnabled,"wrong scope revokes V5 before ordinary combat sender");
+        }
         Check(v5plan.DrkOpeningNodes.Explicit&&v5plan.DrkOpeningNodes.Enabled&&v5plan.DrkOpeningNodes.Lanes==plan.DrkOpeningNodes.Lanes,
             "old implicit opening rule becomes two direct hold/release nodes with identical runtime lanes");
         var noControls=XaiverTimelineDraft.Open(v5source);
