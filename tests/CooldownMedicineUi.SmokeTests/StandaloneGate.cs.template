@@ -1,0 +1,81 @@
+#nullable enable
+using Xaiver.Dalamud;
+using XaiverRotation.Engine;
+internal static class StandaloneGate
+{
+    private static Configuration? skillConfiguration;
+    private static bool timelineMasterControlled,timelineMasterOn,denyTarget;
+    private static XaiverTimelineBurstLane timelineHold;
+    private static readonly ObjectStub ObjectTable=new();
+    private static readonly PlaybackStub TimelinePlayback=new();
+    private sealed class ObjectStub { internal PlayerStub? LocalPlayer=new(); }
+    private sealed class PlayerStub { internal JobStub ClassJob=new();internal byte Level=100; }
+    private sealed class JobStub { internal uint RowId=19; }
+    private sealed class PlaybackStub { internal XaiverTimelineBurstLane ActiveBurstHold(uint job)=>timelineHold; }
+    private static bool TankAlign60For(uint job)=>timelineMasterControlled?timelineMasterOn:skillConfiguration!.TankAlign60For(job);
+    private static XaiverMeleeQuickOption MeleeQuickOptions(uint job)=>timelineMasterControlled
+        ? timelineMasterOn?XaiverMeleeQuickOption.None:XaiverMeleeQuickOption.No60:skillConfiguration!.MeleeQuickOptionsFor(job);
+    private static XaiverJobCombatOption CombatOptionsFor(uint job)=>skillConfiguration!.CombatOptionsFor(job);
+    private static class XaiverTimelineJobControls
+    {
+        internal static bool HasOverride(uint job,string key)=>timelineMasterControlled;
+        internal static string FlagKey<T>(T flag) where T:struct,Enum=>$"{typeof(T).Name}:{flag}";
+        internal static bool EffectiveSkill(uint job,uint row,bool baseline)=>baseline;
+    }
+    private static class XaiverLiveDiagnostics
+    {
+        internal static void Candidate(XaiverDecisionReason reason,uint row){}
+    }
+    private static class XaiverOffensiveAoeGuard
+    {
+        internal static bool CandidateAllowed(uint row)=>!denyTarget;
+    }
+    // EXACT_HOST_PERMISSIONS
+    internal static void Run()
+    {
+        int n=0;
+        void Need(bool value,string message){n++;if(!value)throw new Exception(message);}
+        uint[] jobs=[19,21,32,37,20,22,30,34,39,38,27];
+        foreach(var job in jobs)
+        {
+            skillConfiguration=new Configuration();
+            ObjectTable.LocalPlayer=new(){ClassJob=new(){RowId=job},Level=100};
+            if(XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job))skillConfiguration.MeleeQuickOptionsByJob[job]=XaiverMeleeQuickOption.No60;
+            else skillConfiguration.SetTankAlign60For(job,false);
+            timelineMasterControlled=false;timelineMasterOn=false;timelineHold=XaiverTimelineBurstLane.None;denyTarget=false;
+            var rows=XaiverSixtySecondBurst.DisplayRows(job,100);
+            foreach(var selected in rows)
+            {
+                skillConfiguration.ClearSixtyStandalone(job);
+                Need(rows.All(id=>!AllowsSkill(id)),"group off blocks every registered new starter");
+                skillConfiguration.SetSixtyStandalone(job,[selected],true);
+                Need(!SixtyBurstEnabled(job),"individual does not reopen group");
+                var family=XaiverSixtySecondBurst.Family(job,selected);
+                foreach(var id in rows)Need(AllowsSkill(id)==family.Contains(id),"only exact selected family can reach actual final sender");
+                foreach(var id in family.Where(id=>XaiverSixtySecondBurst.Contains(job,100,id)))
+                    Need(AllowsSkill(family[0],id),"selected native replacement passes shared gate");
+                timelineMasterControlled=true;timelineMasterOn=false;
+                Need(!AllowsSkill(selected),"timeline master hold cannot be overridden by saved standalone");
+                timelineMasterControlled=false;
+                denyTarget=true;Need(!AllowsSkill(selected),"native AoE ownership gate still enforced");denyTarget=false;
+                skillConfiguration.DisabledSkillsByJob[job]=new(){selected};
+                Need(!AllowsSkill(selected),"explicit raw skill deny remains authoritative");
+                skillConfiguration.DisabledSkillsByJob.Clear();
+                skillConfiguration.ClearSixtyStandalone(job);
+                Need(AllowsSkill(selected,automaticBurst:false),"explicit timeline action bypass matches original route");
+                timelineHold=XaiverTimelineBurstLane.Sixty;
+                Need(!AllowsSkill(selected,automaticBurst:false),"explicit timeline hold remains stronger");timelineHold=XaiverTimelineBurstLane.None;
+            }
+        }
+        // Specific committed forms remain legal at master off.
+        foreach(var (job,root,adjusted) in new (uint,uint,uint)[]{(19,7383,36922),(21,7389,25753),(37,16164,36938),
+            (22,3555,7400),(39,24393,36969),(27,7427,7429),(38,16013,36984),(30,2264,16492)})
+        {
+            skillConfiguration=new Configuration();ObjectTable.LocalPlayer=new(){ClassJob=new(){RowId=job},Level=100};
+            if(XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job))skillConfiguration.MeleeQuickOptionsByJob[job]=XaiverMeleeQuickOption.No60;
+            else skillConfiguration.SetTankAlign60For(job,false);
+            Need(AllowsSkill(root,adjusted),"committed follow-up unchanged at group off");
+        }
+        Console.WriteLine($"PASS {n} actual shared host AllowsSkill and standalone/timeline/native boundary assertions.");
+    }
+}

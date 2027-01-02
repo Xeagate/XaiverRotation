@@ -38,6 +38,7 @@ internal sealed class CountView(string fontFolder, Func<GlyphSheet, Cancellation
         var first = list.VtxBuffer.Size;
         ink.Begin(list, art.Texture.Handle, art.Sheet, center, now.Alpha);
         looks[(int)art.Sheet.Order.Look].Draw(ink, art.Sheet, Palette.Of(art.Sheet.Order.Color), now, unit);
+        if(now.LiveCurrentOnly)return ink.LiveDigitsDrawn;
         for (var i = first; i < list.VtxBuffer.Size; i++)
             if ((list.VtxBuffer[i].Col & 0xFF000000u) != 0) return true;
         return false;

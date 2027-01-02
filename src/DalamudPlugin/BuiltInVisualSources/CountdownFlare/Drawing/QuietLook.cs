@@ -38,8 +38,13 @@ internal sealed class QuietLook : ILook
         var size = s * NumberSize * scene.Size;
         var intro = OutCubic(Part(scene.IntroMs, 0f, 600f));
         ink.Blob(0f, 0f, size * (2.2f + (now.Width * 0.6f)), size * 1.7f, Effects.Dark, 0.36f * intro);
-        ink.Put(now.Integers, size, now.IntegerX * size, s * 0.07f * (1f - OutCubic(Part(a, 60f, 420f))), 1f, Part(a, 60f, 340f), 0.4f + (0.25f * (1f - Part(a, 300f, 900f))));
-        ink.Stamp(now.Decimals, Coat.Body, size, intro);
+        if(scene.LiveCurrentOnly)
+            ink.DrawLiveNumber(now,size,.4f+(.25f*(1f-Part(a,300f,900f))),y:s*.07f*(1f-OutCubic(Part(a,60f,420f))));
+        else
+        {
+            ink.Put(now.Integers, size, now.IntegerX * size, s * 0.07f * (1f - OutCubic(Part(a, 60f, 420f))), 1f, Part(a, 60f, 340f), 0.4f + (0.25f * (1f - Part(a, 300f, 900f))));
+            ink.Stamp(now.Decimals, Coat.Body, size, intro);
+        }
         FadingLine(ink, y, s * 1.55f * intro * Lerp(0.12f, 1f, scene.Ratio), thick, p.Main, 0.95f * intro);
         Effects.Glint(ink, 0f, y, s * (0.13f + (0.15f * MathF.Sin(MathF.PI * Part(a, 0f, 520f)) * scene.Power)), p.Glow, intro);
     }

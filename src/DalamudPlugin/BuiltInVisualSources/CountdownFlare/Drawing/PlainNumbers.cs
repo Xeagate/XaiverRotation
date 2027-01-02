@@ -29,6 +29,12 @@ internal sealed class PlainNumbers
         if (scene.IsStart) return;
         now.Set(widths, scene.Label, scene.Decimals);
         var big = Fit(now, s, room);
+        if(scene.LiveCurrentOnly)
+        {
+            var livePose=scene.HasBeat?entering:new Pose(0f,1f,1f);
+            ink.DrawLiveNumber(now,big,.3f,y:livePose.Y*big,scale:livePose.Scale);
+            return;
+        }
         var appear = Motion.Part(scene.IntroMs, 60f, 320f);
         var pose = scene.Old is null ? new Pose(0f, 1f, appear) : entering;
         ink.Put(now.Integers, big, now.IntegerX * big, pose.Y * big, pose.Scale, pose.Opacity, 0.3f);

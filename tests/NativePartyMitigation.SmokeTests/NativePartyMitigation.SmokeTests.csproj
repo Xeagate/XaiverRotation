@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PartyMitigationSource Condition="'$(PartyMitigationSource)' == ''">../../src/DalamudPlugin/PvE/XaiverPartyMitigationWeave.cs</PartyMitigationSource>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/XaiverUwuTypedReplay.cs" Link="Shared/XaiverUwuTypedReplay.cs" />
@@ -11,7 +12,7 @@
     <Compile Include="../Shared/XaiverDsrTypedReplay.cs" Link="Shared/XaiverDsrTypedReplay.cs" />
     <Compile Include="../Shared/XaiverTeaTypedReplay.cs" Link="Shared/XaiverTeaTypedReplay.cs" />
     <Compile Include="../../src/DalamudPlugin/XaiverTimelineObservation.cs" Link="Native/XaiverTimelineObservation.cs" />
-    <Compile Include="../../src/DalamudPlugin/PvE/XaiverPartyMitigationWeave.cs" Link="Native/XaiverPartyMitigationWeave.cs" />
+    <Compile Include="$(PartyMitigationSource)" Link="Native/XaiverPartyMitigationWeave.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverMitigationObservation.cs" Link="Native/XaiverMitigationObservation.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverNativeHealerDamageHint.cs" Link="Native/XaiverNativeHealerDamageHint.cs" />
     <Compile Include="../../src/DalamudPlugin/PvE/XaiverNativeDamageEvidence.cs" Link="XaiverNativeDamageEvidence.cs" />

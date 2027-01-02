@@ -31,9 +31,12 @@ internal sealed class Ink
     private Matrix3x2 whitePixel;
     private float alpha = 1f;
 
+    public bool LiveDigitsDrawn { get; private set; }
+
     public void Begin(ImDrawListPtr drawList, ImTextureID image, GlyphSheet glyphs, Vector2 origin, float opacity)
     {
         saved.Clear();
+        LiveDigitsDrawn=false;
         (list, texture, sheet, place, alpha) = (drawList, image, glyphs, Matrix3x2.CreateTranslation(origin), opacity);
         var white = ImGui.GetFontTexUvWhitePixel();
         whitePixel = new Matrix3x2(0f, 0f, 0f, 0f, white.X, white.Y);
@@ -210,6 +213,36 @@ internal sealed class Ink
         Stamp(glyphs, Coat.Body, size, opacity);
         Stamp(glyphs, Coat.White, size, opacity * flash);
         Restore();
+    }
+
+    // Xaiver synchronized live digits: keep the selected number and decimals
+    // legible at every native beat, independently from ornamental animation.
+    // Count only actual nontransparent body glyph vertices as cover evidence.
+    public void DrawLiveNumber(NumberLine number,float size,float glow,float flash=0f,
+        float y=0f,float scale=1f,float turn=0f)
+    {
+        bool Body(List<Glyph> glyphs)
+        {
+            if(glyphs.Count==0)return true;
+            var first=list.VtxBuffer.Size;
+            Stamp(glyphs,Coat.Body,size,1f);
+            var visible=0;
+            for(var i=first;i<list.VtxBuffer.Size;i++)
+                if((list.VtxBuffer[i].Col&0xFF000000u)!=0)visible++;
+            return visible>=glyphs.Count*4;
+        }
+        LiveDigitsDrawn=false;
+        if(number.Integers.Count==0||!float.IsFinite(size)||size<=0||!float.IsFinite(scale)||scale<=0)return;
+        Save();
+        Move(number.IntegerX*size,y);
+        if(turn!=0f)Turn(turn);
+        Zoom(scale);
+        Stamp(number.Integers,Coat.Glow,size,glow);
+        var body=Body(number.Integers);
+        Stamp(number.Integers,Coat.White,size,flash);
+        Restore();
+        var fraction=Body(number.Decimals);
+        LiveDigitsDrawn=body&&fraction;
     }
 
     /// <summary>時計盤のローマ数字。index は、0 が XII、1 が I。原点は字の中央。</summary>

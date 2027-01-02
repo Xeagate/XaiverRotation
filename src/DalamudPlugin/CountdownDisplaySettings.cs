@@ -10,6 +10,20 @@ internal static class CountdownDisplaySettings
 {
     internal static bool IsExternalCountdown(string? name) => name is "CountdownFlare" or "EngageTimer";
 
+    // A loaded plugin is not proof its countdown feature is active. The user's
+    // Xaiver checkbox owns observation/rendering; possible third-party overlap
+    // only suspends native addon replacement, not the early countdown.
+    internal static bool LiveEnabled(bool hostEnabled,bool laneEnabled) => hostEnabled && laneEnabled;
+    internal static bool EffectiveReplacement(bool requested,bool externalLoaded) => requested && !externalLoaded;
+    internal static bool NativeOnlyStart(int from,bool replacement) => !replacement && from <= CountdownDisplaySync.NativeHandoffSeconds;
+    // The single visible host control also owns the original embedded Enabled
+    // setting. A legacy false is shown as off until the user explicitly toggles.
+    internal static bool SetLiveEnabled(Settings settings,bool selected)
+    {
+        settings.Enabled=selected;
+        return selected;
+    }
+
     internal static Settings Load(string? json)
     {
         var safe = new Settings { HideStandard=false, Decimals=0, HideText=false };

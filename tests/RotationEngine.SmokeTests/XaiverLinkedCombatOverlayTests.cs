@@ -85,9 +85,99 @@ internal static class XaiverLinkedCombatOverlayTests
             var cells=new List<string>{"120","interrupt","inner","60","ranged","area","other"};
             XaiverMeleeCombatOverlayLayout.SwapCommonSlots(job,cells);
             bool melee=job is 20 or 22 or 30 or 34 or 39 or 41;
-            Check(cells[2]==(melee?"area":"inner")&&cells[5]==(melee?"inner":"area")&&
-                cells[0]=="120"&&cells[1]=="interrupt"&&cells[3]=="60"&&cells[4]=="ranged"&&cells[6]=="other","exact all-job cell swap");
+            Check(cells[2]==(melee?"area":"inner")&&cells[5]==(melee?"ranged":"area")&&
+                cells[0]=="120"&&cells[1]=="interrupt"&&cells[3]=="60"&&cells[4]==(melee?"inner":"ranged")&&cells[6]=="other","exact all-job cell swap");
             Check(XaiverSixtySecondBurst.Supports(job)==(job is 19 or 21 or 32 or 37 or 20 or 22 or 30 or 34 or 39 or 38 or 27),"no false group");
+        }
+        // The exact existing labels, including both MNK synced variants, use
+        // the same position and preserve the associated render delegate.
+        (uint Job,string Ranged)[] rangedLabels=[
+            (20,"遠離空鳴拳"),(20,"遠離萬象鬥氣圈"),(22,"遠離貫穿尖"),
+            (30,"遠離飛刀"),(34,"遠離燕飛"),(39,"遠離勾刃"),(41,"遠離飛蛇之牙")
+        ];
+        foreach(var (job,rangedLabel) in rangedLabels)
+        foreach(var hasSixty in new[]{false,true})
+        {
+            var inner=new object();var ranged=new object();var area=new object();
+            var sixty=new object();var other=new object();
+            var cells=new List<(string Label,object Render)>{
+                ("120爆發",new()),("打斷",new()),("內丹",inner),
+                (hasSixty?"60爆發":"",sixty),(rangedLabel,ranged),("單體／群體",area),
+                ("遠離收穫月",other)
+            };
+            var before=cells.ToArray();
+            XaiverMeleeCombatOverlayLayout.SwapCommonSlots(job,cells);
+            Check(cells[2]==("單體／群體",area)&&cells[4]==("內丹",inner)&&cells[5]==(rangedLabel,ranged),"exact ranged/Second Wind swap without modifying render identity");
+            Check(cells[0]==before[0]&&cells[1]==before[1]&&cells[3]==before[3]&&cells[6]==before[6]&&cells.Count==before.Length,"all other slots remain stable; no fabricated 60 control");
+            Check(cells.Count(x=>ReferenceEquals(x.Render,inner))==1&&cells.Count(x=>ReferenceEquals(x.Render,ranged))==1,"one existing control per preference");
+        }
+        // Existing melee/ranged/caster controls move to exactly slot 8, with
+        // one displaced control swapped back and other cells untouched.
+        foreach(var job in allJobs)
+        for(int countOfCells=5;countOfCells<=24;countOfCells++)
+        for(int oldIndex=0;oldIndex<countOfCells;oldIndex++)
+        {
+            var cells=Enumerable.Range(0,countOfCells).ToList();
+            var before=cells.ToArray();
+            XaiverPartyMitigationOverlayLayout.Place(job,cells,oldIndex,()=>-1);
+            bool ranged=job is 20 or 22 or 30 or 34 or 39 or 41 or 23 or 31 or 38 or 25 or 27 or 35 or 42;
+            if(!ranged)Check(cells.SequenceEqual(before),"unrelated job layout preserved");
+            else
+            {
+                Check(cells[8]==oldIndex&&cells.Count==Math.Max(9,countOfCells),"ranged party slot three-three");
+                Check(cells.Count(x=>x==oldIndex)==1,"one actual mitigation control");
+                Check(Enumerable.Range(0,countOfCells).Where(i=>i!=8&&i!=oldIndex).All(i=>cells[i]==before[i]),"only two positions change");
+                Check(cells[oldIndex]==(countOfCells>8?before[8]:-1),"former slot swaps or is blank");
+            }
+        }
+        // Source-derived .472 primary Feint positions after the shared melee
+        // row arrangement, with exact level boundaries that hide group members.
+        (uint Job,uint Min,uint Max,int Slot,string Occupant)[] meleeFeint=[
+            (20,1,100,17,"不打震腳"),(22,1,100,15,"只打直刺連"),(30,1,100,11,"忍術防溢出"),
+            (34,1,69,18,"延遲回返"),(34,70,100,19,"延後照破"),
+            (39,1,75,14,"靈魂切片"),(39,76,100,15,"靈魂切片"),(41,1,100,12,"傾瀉資源")
+        ];
+        foreach(var (job,min,max,slot,occupant) in meleeFeint)
+        for(var level=min;level<=max;level++)
+        {
+            var cells=Enumerable.Range(0,slot+4).Select(i=>($"other-{i}",new object())).ToList();
+            cells[2]=("群體",new());cells[4]=("內丹",new());cells[5]=("遠離技能",new());
+            cells[8]=(occupant,new());cells[slot]=(level>=22?"牽制":"未習得團減",new());
+            var before=cells.ToArray();
+            XaiverPartyMitigationOverlayLayout.Place(job,cells,slot,()=>("",new()));
+            Check(cells[8]==before[slot]&&cells[slot]==before[8]&&cells.Count==before.Length,"melee actual Feint slot/sync and displaced occupant");
+            Check(Enumerable.Range(0,cells.Count).Where(i=>i!=8&&i!=slot).All(i=>cells[i]==before[i]),"all other melee positions including group/inner/ranged/position unchanged");
+        }
+        // Exact source-derived MCH/RDM slot fixtures preserve trailing skills
+        // while placing the second split control in the next vacant cell.
+        var mch=new List<string>{"120爆發","打斷","內丹","單體／群體","先打飛鋸","機器人","快速爆發","槍管加熱",
+            "全金屬爆發","自動減傷","野火優先","爆發藥","存資源","傾瀉資源","野火","超荷","整備","策動","武裝解除"};
+        XaiverPartyMitigationOverlayLayout.Place(31,mch,17,()=>"");
+        Check(mch[8]=="策動"&&mch[17]=="全金屬爆發"&&mch[18]=="武裝解除"&&mch[11]=="爆發藥","MCH primary row3 col3, next free secondary row7 col1");
+        var rdm=new List<string>{"120爆發","打斷","內丹","單體／群體","飛刺反擊","不打魔連擊","即刻詠唱","啟用起手",
+            "促進","傾瀉資源","交劍（保留一次移轉）","短兵相接","昏亂","爆發藥","抗死"};
+        XaiverPartyMitigationOverlayLayout.Place(35,rdm,12,()=>"");
+        Check(rdm[8]=="昏亂"&&rdm[12]=="促進"&&rdm[13]=="爆發藥"&&rdm[14]=="抗死","RDM primary row3 col3, secondary row5 col3, medicine unchanged");
+        foreach(var (job,pair) in new (uint Job,uint[] Rows)[]{(31,[16889,2887]),(35,[7560,25857])})
+        foreach(bool legacyEnabled in new[]{false,true})
+        foreach(var first in pair)
+        {
+            var other=pair.Single(id=>id!=first);
+            var jobs=new HashSet<uint>{20,23,42};
+            if(legacyEnabled)jobs.Add(job);
+            var split=new Dictionary<uint,HashSet<uint>>();
+            Check(pair.All(id=>XaiverPartyMitigationPolicy.ActionEnabled(job,id,jobs,split)==legacyEnabled),"legacy group untouched on read");
+            Check(XaiverPartyMitigationPolicy.SetAction(job,first,!legacyEnabled,jobs,split),"first toggle accepted");
+            Check(XaiverPartyMitigationPolicy.ActionEnabled(job,first,jobs,split)==!legacyEnabled&&XaiverPartyMitigationPolicy.ActionEnabled(job,other,jobs,split)==legacyEnabled,"first member independent");
+            var saved=System.Text.Json.JsonSerializer.Deserialize<Dictionary<uint,HashSet<uint>>>(System.Text.Json.JsonSerializer.Serialize(split))!;
+            Check(XaiverPartyMitigationPolicy.ActionEnabled(job,first,jobs,saved)==!legacyEnabled&&XaiverPartyMitigationPolicy.ActionEnabled(job,other,jobs,saved)==legacyEnabled,"restart retains independent preferences");
+            Check(XaiverPartyMitigationPolicy.SetAction(job,first,false,jobs,saved)&&XaiverPartyMitigationPolicy.SetAction(job,other,false,jobs,saved)&&!jobs.Contains(job),"last off closes old aggregate");
+            Check(XaiverPartyMitigationPolicy.SetAction(job,first,true,jobs,saved)&&jobs.Contains(job)&&!XaiverPartyMitigationPolicy.ActionEnabled(job,other,jobs,saved),"reopen one never reenables other");
+            Check(!XaiverPartyMitigationPolicy.SetAction(job,99999,true,jobs,saved)&&!XaiverPartyMitigationPolicy.SetAction(42,7560,false,jobs,saved),"unsupported rows and other roles not editable through split");
+            Check(jobs.Contains(20)&&jobs.Contains(23)&&jobs.Contains(42),"other jobs unchanged");
+            saved[job]=null!;
+            Check(pair.All(id=>!XaiverPartyMitigationPolicy.ActionEnabled(job,id,jobs,saved)),"malformed explicit null does not unlock both");
+            Check(XaiverPartyMitigationPolicy.SetAction(job,first,true,jobs,saved)&&!XaiverPartyMitigationPolicy.ActionEnabled(job,other,jobs,saved),"repair null by explicit one only");
         }
         (uint Job,(uint Row,uint Level)[] Skills)[] expected=[
             (19,[(3540,56)]),(21,[(7388,68)]),(32,[(16471,66)]),(37,[(16160,64)]),

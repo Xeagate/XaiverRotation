@@ -27,6 +27,24 @@ public struct XaiverJobCombatWindowFit
         return changedJob || (atDefault && contentChanged);
     }
 
+    // Measured text at the current scoped font, actual native button bounds.
+    // Keep undistorted glyphs within the existing row: very short labels may be
+    // height-limited before 75% width. Never alter grid/window/user font scale.
+    public static float LabelScale(Vector2 measured, Vector2 button, float em)
+    {
+        if (!float.IsFinite(measured.X) || !float.IsFinite(measured.Y) ||
+            !float.IsFinite(button.X) || !float.IsFinite(button.Y) || !float.IsFinite(em) ||
+            measured.X <= 0 || measured.Y <= 0 || button.X <= 0 || button.Y <= 0 || em <= 0)
+            return 0;
+        var horizontalInset = MathF.Max(2, .12f * em);
+        var verticalInset = MathF.Max(1, .10f * em);
+        var innerWidth = button.X - 2 * horizontalInset;
+        var innerHeight = button.Y - 2 * verticalInset;
+        if (innerWidth <= 0 || innerHeight <= 0) return 0;
+        var target = MathF.Max(1, .78f * button.X / measured.X);
+        return MathF.Min(target, MathF.Min(innerWidth / measured.X, innerHeight / measured.Y));
+    }
+
     public static Vector2 Measure(int buttons, int columns, float buttonHeightEm, float em,
         float titleWidth, float longestLabel, float footerWidth, int footers,
         Vector2 windowPadding, Vector2 cellPadding, Vector2 framePadding,

@@ -780,6 +780,46 @@ foreach(var job in jobs)
     Check(!Send(p,601100)&&ActionManager.Sends.Count==1,"native receipt on each non-tank job");
 }
 Console.WriteLine("PASS nine native ordinary raidwide rows, all 17 non-tank jobs at duty sync: 153 native selector/acceptance and duplicate gates.");
+foreach(var (job,rows) in new (uint Job,uint[] Rows)[]{(31,[16889,2887]),(35,[7560,25857])})
+foreach(var selected in rows)
+{
+    (Player p,Enemy b) SetupSplit()
+    {
+        var (p,b)=Start(job,observe:false);
+        Plugin.TimelinePlayback=new();Plugin.BmrEta=null;p.Level=86;
+        Plugin.ClientState.TerritoryType=970;Plugin.DutyState.ContentFinderCondition=new(789);
+        Plugin.PartyList.RemoveRange(4,4);
+        ((Player)Plugin.PartyList[1]!.GameObject!).ClassJob=new(19);
+        ((Player)Plugin.PartyList[2]!.GameObject!).ClassJob=new(24);
+        ((Player)Plugin.PartyList[3]!.GameObject!).ClassJob=new(25);
+        b.BaseId=0x33E8;b.CastActionId=25144;b.CastTargetObjectId=Boss;b.TotalCastTime=5;b.CurrentCastTime=2;
+        Plugin.DataManager.ActionSheet.Rows[25144]=new GameAction{RowId=25144,Range=100,EffectRange=40,Cast100ms=50,
+            CastType=2,AttackType=new(5),ActionCategory=new(3),CanTargetSelf=true};
+        var cfg=Plugin.SavedJobOptionConfiguration;
+        XaiverPartyMitigationPolicy.SetAction(job,rows.Single(id=>id!=selected),false,cfg.AutoNonTankPartyMitigationJobs,cfg.SplitPartyMitigationActions);
+        return(p,b);
+    }
+    var (actor,boss)=SetupSplit();
+    Check(Send(actor,600000)&&ActionManager.Sends.Single().Item1==selected,$"{job}/{selected} independent selection exact native send");
+    (actor,boss)=SetupSplit();Plugin.SkillBlocked=true;
+    Check(!Send(actor,600000)&&ActionManager.Sends.Count==0,"existing native skill gate still vetoes selected mitigation");
+    (actor,boss)=SetupSplit();actor.Level=XaiverPartyMitigationPolicy.Actions(job).Single(a=>a.Row==selected).Level-1;
+    Check(!Send(actor,600000)&&ActionManager.Sends.Count==0,"sync/learned gate still forbids selected mitigation");
+    (actor,boss)=SetupSplit();var cfg=Plugin.SavedJobOptionConfiguration;
+    XaiverPartyMitigationPolicy.SetAction(job,selected,false,cfg.AutoNonTankPartyMitigationJobs,cfg.SplitPartyMitigationActions);
+    Check(!Send(actor,600000)&&ActionManager.Sends.Count==0,"both off no automatic mitigation");
+    (actor,boss)=SetupSplit();cfg=Plugin.SavedJobOptionConfiguration;
+    ActionManager.StatusHookRow=selected;
+    ActionManager.OnStatus=()=>XaiverPartyMitigationPolicy.SetAction(job,selected,false,cfg.AutoNonTankPartyMitigationJobs,cfg.SplitPartyMitigationActions);
+    Check(!Send(actor,600000)&&ActionManager.Sends.Count==0,"final preference toggled off during native status check prevents submission");
+    (actor,boss)=SetupSplit();ActionManager.Accept=false;
+    Check(!Send(actor,600000)&&ActionManager.Sends.Count==1&&ActionManager.Sends[0].Row==selected,"native rejection retains exact selected row with no second send");
+    (actor,boss)=SetupSplit();boss.IsCasting=false;Plugin.BmrEta=1;
+    var isHostile=XaiverPartyMitigationPolicy.Actions(job).Single(a=>a.Row==selected).Target==XaiverPartyMitigationTarget.Hostile;
+    Check(Send(actor,600000)==!isHostile&&ActionManager.Sends.Count==(isHostile?0:1),"BMR-only cannot use hostile split mitigation");
+}
+Console.WriteLine("PASS MCH/RDM independent split mitigation routes, native/level/global/BMR gates and both-disabled.");
+
 
 // Concurrent exact native casts are ambiguous without erasing a separately
 // provided old BMR forecast, which may use a normal non-hostile party action.

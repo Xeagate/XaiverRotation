@@ -25,7 +25,7 @@ internal sealed class CoreLook : ILook
 
     private void DrawCount(Ink ink, GlyphWidth[] widths, Palette p, in Scene scene, float s)
     {
-        var (a, u, power, level, beat) = (scene.AgeMs, s * 0.92f, scene.Power, LevelOf(scene), scene.Old is not null);
+        var (a, u, power, level, beat) = (scene.AgeMs, s * 0.92f, scene.Power, LevelOf(scene), scene.HasBeat);
         var intro = OutCubic(Part(scene.IntroMs, 0f, 560f));
 
         // 最後の一瞬だけ、力をためるように縮む。
@@ -55,7 +55,7 @@ internal sealed class CoreLook : ILook
     /// <summary>光のコアの輪。START では、これを左右に割って使う。</summary>
     private static void DrawRings(Ink ink, Palette p, in Scene scene, float s)
     {
-        var (a, u, start, level, beat) = (scene.AgeMs, s * 0.92f, scene.IsStart, LevelOf(scene), scene.Old is not null);
+        var (a, u, start, level, beat) = (scene.AgeMs, s * 0.92f, scene.IsStart, LevelOf(scene), scene.HasBeat);
         var n = scene.First - scene.Beat;
         var ease = beat ? OutExpo(Part(a, 0f, 640f)) : 1f;
         float Turn(float step, float drift) => ((step * (n - 1 + ease)) + (drift * (n + (Math.Min(a, 1000f) / 1000f)))) * Degree;
@@ -116,7 +116,7 @@ internal sealed class CoreLook : ILook
     /// <summary>数字は、横にずれた影がそろって1つになる。前の数字は、逆にずれて消える。</summary>
     private void DrawNumbers(Ink ink, GlyphWidth[] widths, Palette p, in Scene scene, float s)
     {
-        var (a, start, beat) = (scene.AgeMs, scene.IsStart, scene.Old is not null);
+        var (a, start, beat) = (scene.AgeMs, scene.IsStart, scene.HasBeat);
         if (scene.Old is { } last && a < 150f)
         {
             old.Set(widths, last.Label, scene.Decimals);
@@ -129,6 +129,13 @@ internal sealed class CoreLook : ILook
         var size = PlainNumbers.Fit(now, s, Room);
         var enter = beat ? Part(a, 30f, 330f) : Part(scene.IntroMs, 0f, 420f);
         var apart = 1f - OutCubic(enter);
+        if(scene.LiveCurrentOnly)
+        {
+            // Keep the original current beat's flash/scale and all ring/comet
+            // layers, but do not hide or split the authoritative body numeral.
+            ink.DrawLiveNumber(now,size,.45f,.9f*(1f-Part(a,60f,380f)),scale:1f+(.10f*scene.Power*apart));
+            return;
+        }
         Effects.Glitch(ink, now.Integers, size, now.IntegerX * size, 0.26f * apart * Lerp(0.6f, 1f, scene.Power), a, (scene.Beat * 9) + 5, Part(enter, 0f, 0.3f), 0.9f * (1f - Part(a, 60f, 380f)), 1f + (0.10f * scene.Power * apart), p);
         ink.Stamp(now.Decimals, Coat.Body, size, Part(scene.IntroMs, 60f, 320f));
     }

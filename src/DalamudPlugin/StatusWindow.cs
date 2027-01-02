@@ -99,7 +99,8 @@ internal sealed partial class StatusWindow : Window
         this.autoRotation = autoRotation;
         this.appearance = appearance;
         gameStatus = new XaiverGameStatusPanel(appearance);
-        Flags |= ImGuiWindowFlags.NoBackground;
+        // The two child panes own scrolling; an outer scrollbar would change both pane widths.
+        Flags |= ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
         Size = new Vector2(850, 560);
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(610, 390), MaximumSize = new Vector2(1800, 1200) };
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -126,7 +127,8 @@ internal sealed partial class StatusWindow : Window
             var navWidth = MathF.Max(148, maxLabelWidth + SidebarTextInset() + SidebarIconGap() +
                 2 * style.WindowPadding.X + style.ScrollbarSize);
             var showNavigation = XaiverWindowSurface.BeginRegion("XaiverNavigation", new Vector2(navWidth, 0), false,
-                0.55f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr());
+                0.55f, appearance.Look.SecondaryBackground.WithAlpha(1f).ToAbgr(),
+                ImGuiWindowFlags.AlwaysVerticalScrollbar);
             if (showNavigation)
             {
                 DrawBrandCard();
@@ -153,7 +155,8 @@ internal sealed partial class StatusWindow : Window
             }
             ImGui.EndChild();
             ImGui.SameLine();
-            if (XaiverWindowSurface.BeginRegion("XaiverPage", new Vector2(0, 0), false, 0.34f))
+            if (XaiverWindowSurface.BeginRegion("XaiverPage", new Vector2(0, 0), false, 0.34f,
+                windowFlags: ImGuiWindowFlags.AlwaysVerticalScrollbar | ImGuiWindowFlags.HorizontalScrollbar))
             {
                 var pageInk = appearance.Look.IsMetallic ? appearance.Look.Label : appearance.Look.Accent;
                 ImGui.TextColored(ImGui.ColorConvertU32ToFloat4(pageInk.ToAbgr()), PageLabel(page));
@@ -179,11 +182,14 @@ internal sealed partial class StatusWindow : Window
     private void DrawBrandCard()
     {
         // The square source fills the square card without stretching. Keep a
-        // slim inset so the edge remains inside the card's rounded frame.
+        // slim inset so the edge remains inside the card's rounded frame. The
+        // navigation scrollbar gutter is permanent: using its available width
+        // as height can no longer alternate when content crosses the scroll threshold.
         var width = MathF.Max(1, ImGui.GetContentRegionAvail().X);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(5));
         var visible = XaiverWindowSurface.BeginRegion("XaiverBrand", new Vector2(0, width), true, 0.48f,
-            appearance.Look.SecondaryBackground.ToAbgr());
+            appearance.Look.SecondaryBackground.ToAbgr(),
+            ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         try
         {
             if (!visible) return;

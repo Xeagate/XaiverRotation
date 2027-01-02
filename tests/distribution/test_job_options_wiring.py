@@ -92,6 +92,6 @@ class JobOptionsWiringTests(unittest.TestCase):
         self.assertIn("enabled = !enabled;", panel)
         self.assertIn("setEnabled(skill.Id, enabled);", panel)
         self.assertIn("ImGui.IsItemClicked(ImGuiMouseButton.Left)", panel)
-        self.assertIn("SetSkill(config, job, live, id, state)", panel)
-        self.assertIn("SetSkill(config, job, live, selected.Id, enabled)", panel)
+        self.assertIn("SetSkill(config, job, live, burstLevel, id, state)", panel)
+        self.assertIn("SetSkill(config, job, live, burstLevel, selected.Id, enabled)", panel)
         self.assertIn("if (ImGui.Button(hasIcon", panel)

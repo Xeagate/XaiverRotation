@@ -1,3 +1,4 @@
+using XaiverRotation.Engine;
 // Combined candidate smoke tests. Original state/scene/placement sources linked directly.
 using System.Numerics;
 using Xaiver.Dalamud;
@@ -160,7 +161,9 @@ var synced=sync.CountingScene(nt,raw,opts,true,40100);
 Need(nt.LeftAt(40100)<10&&synced?.Number==11&&synced?.Decimals=="","real raw integer takes precedence over smoothing boundary");
 Need(sync.CountingScene(nt,raw,opts with {Decimals=1},false,40100) is {Label:"11",Decimals:""},"complement native co-visible integer matches ceil even if configured decimal");
 Need(sync.CountingScene(nt,raw with {Left=9.875f},opts with {Decimals=2},true,40100) is {Label:"9",Decimals:".87"},"full replacement two decimals remain available");
-Need(synced is {Old:null,AgeMs:>=CountdownDisplaySync.LiveAgeFloorMs,IntroMs:>=CountdownDisplaySync.LiveIntroFloorMs,Alpha:1},"live numeral settles immediately without stale old number");
+Need(synced is {Old:null,LiveCurrentOnly:true,Alpha:1},"live numeral settles immediately without stale old number");
+Need(synced?.AgeMs==Scene.At(11,raw.Left,opts)?.AgeMs&&synced?.IntroMs==Scene.At(11,raw.Left,opts)?.IntroMs,
+    "live preserves raw original phase rather than globally forcing settled animation");
 Need(Scene.At(30,9.99f,opts) is {Old:{Label:"11"}},"original live look would display previous digit at boundary (preview remains).");
 Need(sync.RecordDraw(raw,40100,synced,true,true,true,false),"verified visible integer records exact proof");
 Need(sync.CanCoverNow(raw,40100,true,true,false),"same fresh integer allows native replacement");
@@ -199,6 +202,38 @@ foreach(var digits in new[]{0,1,2})
     Need(!sync.CanCoverNow(decimalRaw,40500,true,true,false,(digits+1)%3),"setting switch invalidates prior draw");
     Need(!sync.CanCoverNow(decimalRaw with {Left=9.79f},40510,true,true,false,digits)||digits==0,"fraction crossing releases old proof");
     Need(!sync.CanCoverNow(decimalRaw,40601,true,true,false,digits),"precision proof expires");
+}
+// 60fps native event between overlay draws: exact hundredths can differ
+// while the original addon would display the same visible whole second.
+var leaseRaw=new CountdownNativeSample(true,true,true,66,77,15.98f,16f);
+var leaseTrace=new CountTracker();leaseTrace.Update(new(true,leaseRaw.Left,leaseRaw.Before,true),40550);
+sync.Clear();sync.Observe(leaseRaw,true,40550);
+var leaseScene=sync.CountingScene(leaseTrace,leaseRaw,opts with{Decimals=2},true,40550);
+Need(leaseScene is {Label:"15",Decimals:".98"}&&sync.RecordDraw(leaseRaw,40550,leaseScene,true,true,true,false,2),"exact two-decimal draw payload");
+Need(sync.CanCoverNow(leaseRaw with{Left=15.9633f},40566,true,true,false,2),
+    "same native integer within a 60fps callback preserves safe cover rather than alternating original display");
+Need(!sync.CanCoverNow(leaseRaw with{Left=15.90f},40566,true,true,false,2)&&
+    !sync.CanCoverNow(leaseRaw with{Left=15.9633f},40601,true,true,false,2)&&
+    !sync.CanCoverNow(leaseRaw with{Left=15.9633f,Addon=99},40566,true,true,false,2)&&
+    !sync.CanCoverNow(leaseRaw with{Left=15.9633f},40566,true,true,true,2),
+    "larger progress/delay, changed identity and external conflicts never inherit fractional lease");
+var boundaryRaw=leaseRaw with{Left=16.001f};sync.Clear();sync.Observe(boundaryRaw,true,40610);
+Need(sync.RecordDraw(boundaryRaw,40610,sync.CountingScene(leaseTrace,boundaryRaw,opts with{Decimals=2},true,40610),true,true,true,false,2)&&
+    !sync.CanCoverNow(boundaryRaw with{Left=15.985f},40626,true,true,false,2),
+    "crossing a native-visible integer never retains old fractional cover");
+foreach(var fps in new[]{30,60,120})
+{
+    var delta=1f/fps;
+    var dt=(long)MathF.Ceiling(delta*1000);
+    sync.Clear();sync.Observe(leaseRaw,true,40900);
+    var frameProof=sync.CountingScene(leaseTrace,leaseRaw,opts with{Decimals=2},true,40900);
+    Need(sync.RecordDraw(leaseRaw,40900,frameProof,true,true,true,false,2),"native raw sample proves exact decimal payload");
+    Need(sync.CanCoverNow(leaseRaw with{Left=leaseRaw.Left-delta},40900+dt,true,true,false,2),
+        "same native visible integer covers callback at 30/60/120fps");
+    Need(sync.CanCoverNow(leaseRaw,40900+dt,true,true,false,2),"identical raw sample retains exact proof");
+    Need(!sync.CanCoverNow(leaseRaw with{Left=leaseRaw.Left+.001f},40900+dt,true,true,false,2)&&
+        !sync.CanCoverNow(leaseRaw with{Left=float.NaN},40900+dt,true,true,false,2),
+        "minor increasing jitter at callback or unknown does not reuse old lease");
 }
 var wholeRaw=raw with {Left=10f};sync.Clear();sync.Observe(wholeRaw,true,40650);
 Need(sync.CountingScene(nt,wholeRaw,opts with {Decimals=1},true,40650) is {Label:"10",Decimals:".0"},"whole second exact decimal boundary");
@@ -254,6 +289,87 @@ Need(CountdownDisplaySettings.IsExternalCountdown("EngageTimer")&&CountdownDispl
     !CountdownDisplaySettings.IsExternalCountdown("XaiverRotation")&&!CountdownDisplaySettings.IsExternalCountdown("EngageTimerOther")&&
     !CountdownDisplaySettings.IsExternalCountdown(null),"known exact independent plugins only");
 
+// A loaded external timer is not proof it actually owns this screen.
+// Xaiver's checkbox owns live observation; only the native cover lease is
+// conservative about possibly competing third-party visibility callbacks.
+foreach(var externalLoaded in new[]{false,true})
+foreach(var hostEnabled in new[]{false,true})
+foreach(var laneEnabled in new[]{false,true})
+foreach(var requestedReplace in new[]{false,true})
+foreach(var from in new[]{1,4,5,6,10,30})
+foreach(var left in new[]{30f,10f,5.1f,5f,4.9f,1f})
+{
+    var ownerEnabled=CountdownDisplaySettings.LiveEnabled(hostEnabled,laneEnabled);
+    var effectiveReplace=CountdownDisplaySettings.EffectiveReplacement(requestedReplace,externalLoaded);
+    Need(ownerEnabled==(hostEnabled&&laneEnabled),"external load alone cannot turn off explicit Xaiver countdown");
+    Need(effectiveReplace==(requestedReplace&&!externalLoaded),"potential external hider suspends only native cover; preserve preference");
+    Need(CountdownDisplaySettings.NativeOnlyStart(from,effectiveReplace)==(!effectiveReplace&&from<=5),
+        "start <=5 complement warning exactly mirrors native-only range");
+    var state=new CountdownNativeSample(true,true,true,77,88,left,left+.05f);
+    var trace=new CountTracker();trace.Update(new(true,left,left+.05f,true),63000);
+    sync.Clear();sync.Observe(state,ownerEnabled,63000);
+    var scene=ownerEnabled?sync.CountingScene(trace,state,opts with {From=from,Decimals=1},effectiveReplace,63000):null;
+    var shouldDraw=hostEnabled&&laneEnabled&&left<=from&&(effectiveReplace||left>5);
+    Need(scene.HasValue==shouldDraw,"configured own live scene continues when external loaded; native-only short complement intentional");
+    Need(sync.RecordDraw(state,63000,scene,scene.HasValue,effectiveReplace,ownerEnabled,externalLoaded,1)
+        ==(shouldDraw&&effectiveReplace),"only explicit safe full replacement records native cover proof");
+    Need(sync.CanCoverNow(state,63000,effectiveReplace,ownerEnabled,externalLoaded,1)==(shouldDraw&&effectiveReplace),
+        "no external cover ownership collision");
+    sync.Clear();Need(sync.CountingScene(trace,state,opts,effectiveReplace,63000) is null,"cancel/no data never leaves stale live digits");
+}
+var persistedFull=CountdownDisplaySettings.Load("""{"HideStandard":true,"From":4,"Decimals":2}""");
+Need(persistedFull.HideStandard&&persistedFull.From==4&&persistedFull.Decimals==2,
+    "explicit full preference and From <=5 remain saved without silent mutation");
+Need(!CountdownDisplaySettings.EffectiveReplacement(persistedFull.HideStandard,true)&&
+    CountdownDisplaySettings.EffectiveReplacement(persistedFull.HideStandard,false)&&persistedFull.HideStandard,
+    "external unload restores saved full replacement automatically without editing settings");
+
+// Legacy embedded Enabled=false must be visibly off and repairable using one
+// explicit host checkbox, without rewriting it merely by loading.
+var legacyOff=CountdownDisplaySettings.Load("""{"Enabled":false,"HideStandard":true,"From":30}""");
+Need(!legacyOff.Enabled&&!CountdownDisplaySettings.LiveEnabled(true,legacyOff.Enabled),"hidden embedded false becomes visible off");
+var host=CountdownDisplaySettings.SetLiveEnabled(legacyOff,true);
+var restoredSettings=CountdownDisplaySettings.Load(JsonSerializer.Serialize(legacyOff));
+Need(host&&CountdownDisplaySettings.LiveEnabled(host,restoredSettings.Enabled)&&restoredSettings.HideStandard&&restoredSettings.From==30,
+    "one explicit enable updates both fields and survives save/reload");
+host=CountdownDisplaySettings.SetLiveEnabled(legacyOff,false);
+Need(!host&&!CountdownDisplaySettings.LiveEnabled(host,CountdownDisplaySettings.Load(JsonSerializer.Serialize(legacyOff)).Enabled),
+    "one explicit disable persists both fields");
+var defaults=CountdownDisplaySettings.Load(null);
+Need(defaults.Enabled&&defaults.From==30&&!defaults.HideStandard&&defaults.Decimals==0,"default owned lane 30s, safe complement");
+
+// Native sample remains observed across external loaded->unloaded, including
+// a mid-count and next fresh countdown; actual transition safety preserved.
+var evidence=new XaiverVisualCountdownEvidence();
+var transitionGate=new BuiltInCountdownGate();
+var flipTracker=new CountTracker();sync.Clear();
+void ObserveFlip(CountdownNativeSample sample,long time)
+{
+    var n=evidence.Read(sample.Available,sample.Active,sample.Showing,sample.Addon,sample.Initiator,sample.Left,sample.Before,time);
+    if(n.Available&&transitionGate.Accept(n.NativeBusy))
+    {
+        sync.Observe(sample,n.Active,time);
+        flipTracker.Update(new(n.Active,n.Left,n.Before,n.Showing),time);
+    }
+    else{sync.Clear();flipTracker.Clear();}
+}
+var flip=new CountdownNativeSample(true,true,true,77,88,10f,10.1f);
+ObserveFlip(flip,64000);
+var replaceWhileLoaded=CountdownDisplaySettings.EffectiveReplacement(true,true);
+Need(sync.CountingScene(flipTracker,flip,opts,replaceWhileLoaded,64000) is {Number:10},"enabled own early scene works while another timer is loaded");
+flip=flip with {Left=9.9f,Before=10f};ObserveFlip(flip,64100);
+var replaceAfterUnload=CountdownDisplaySettings.EffectiveReplacement(true,false);
+var mid=sync.CountingScene(flipTracker,flip,opts,replaceAfterUnload,64100);
+Need(mid is {Number:10}&&sync.RecordDraw(flip,64100,mid,true,replaceAfterUnload,true,false),"external disable mid-count resumes full ownership with same native evidence");
+var cancelled=flip with {Active=false,Showing=false,Left=0,Before=9.9f};ObserveFlip(cancelled,64200);
+Need(sync.CountingScene(flipTracker,cancelled,opts,true,64200) is null&&!sync.CanCoverNow(cancelled,64200,true,true,false),"cancel releases native lease");
+var flipNext=flip with {Addon=78,Initiator=89,Left=15f,Before=15.1f};ObserveFlip(flipNext,65000);
+Need(sync.CountingScene(flipTracker,flipNext,opts,true,65000) is {Number:15},"fresh countdown after external unload");
+transitionGate.Unsafe();ObserveFlip(flipNext,65010);
+Need(sync.CountingScene(flipTracker,flipNext,opts,true,65010) is null,"unsafe transition cannot revive active countdown");
+ObserveFlip(cancelled,65020);ObserveFlip(flipNext,65100);
+Need(sync.CountingScene(flipTracker,flipNext,opts,true,65100) is {Number:15},"idle then fresh native countdown re-arms safety gate");
+
 // Exact transitions, mid-count observation, simultaneous display, restart and missing evidence.
 foreach(var remaining in new[]{30f,29.9f,6f,5.00001f,5f,4.99999f,1f,.01f})
 foreach(var showing in new[]{false,true})
@@ -271,14 +387,61 @@ foreach(var digits in new[]{0,1,2})
         var selected=!replace&&showing?0:digits;
         var factor=selected==1?10:selected==2?100:1;
         var rawUnits=selected==0?(int)MathF.Ceiling(remaining):(int)decimal.Truncate((decimal)remaining*factor);
-        Need(shown.Number==rawUnits/factor&&shown.Old is null&&shown.AgeMs>=CountdownDisplaySync.LiveAgeFloorMs&&
-            shown.IntroMs>=CountdownDisplaySync.LiveIntroFloorMs,"live exact raw numeral immediately legible; no wall clock/old glyph");
+        Need(shown.Number==rawUnits/factor&&shown.Old is null&&shown.LiveCurrentOnly&&
+            MathF.Abs(shown.AgeMs-(MathF.Ceiling(remaining)-remaining)*1000)<.01f&&
+            MathF.Abs(shown.IntroMs-(shown.First-remaining)*1000)<.01f,"live exact raw numeral and phase; no wall clock/old glyph");
         Need(shown.Decimals==(selected==0?"":"."+(rawUnits%factor).ToString(selected==1?"0":"00",System.Globalization.CultureInfo.InvariantCulture)),
             "explicit decimal only when no competing visible native glyph or full replacement");
         Need(sync.RecordDraw(state,60000,shown,true,replace,true,false,digits)==(replace&&showing),
             "only verified identity with matching visibly settled custom draw can hide");
     }
 }
+// Replay a 16s live countdown at 50 frames/sec and compare every original
+// phase/ratio/beat transition to the same native-anchored preview style state.
+foreach(var digits in new[]{0,1,2})
+foreach(var calm in new[]{false,true})
+{
+    var phaseOptions=opts with{Decimals=digits,Calm=calm,From=30};
+    var phaseTracker=new CountTracker();sync.Clear();
+    for(var frameIndex=0;frameIndex<800;frameIndex++)
+    {
+        var left=16f-frameIndex*.02f;var frameTime=70000+frameIndex*20;
+        var phaseRaw=new CountdownNativeSample(true,true,true,41,42,left,left+.02f);
+        phaseTracker.Update(new(true,left,left+.02f,true),frameTime);
+        sync.Observe(phaseRaw,true,frameTime);
+        var original=Scene.At(16,left,phaseOptions)!.Value;
+        var livePhase=sync.CountingScene(phaseTracker,phaseRaw,phaseOptions,true,frameTime)!.Value;
+        Need(livePhase.AgeMs==original.AgeMs&&livePhase.IntroMs==original.IntroMs&&livePhase.Ratio==original.Ratio&&
+            livePhase.Power==original.Power&&livePhase.Size==original.Size&&livePhase.Beat==original.Beat&&livePhase.HasBeat==original.HasBeat,
+            "live keeps original 16-second animation/progress every native sample");
+        Need(livePhase.LiveCurrentOnly&&livePhase.Old is null&&!original.LiveCurrentOnly,
+            "only live current numeric draw is stabilized; preview remains original");
+        var units=(int)decimal.Truncate((decimal)left*(digits==2?100:digits==1?10:1));
+        Need(livePhase.Decimals==(digits==0?"":"."+(units%(digits==2?100:10)).ToString(digits==2?"00":"0")),
+            "live preserves exact chosen fractional precision from current native raw value");
+    }
+}
+sync.Clear();
+var addonStart=new CountdownNativeSample(true,true,false,0,88,16f,16.02f);
+var addonTrace=new CountTracker();addonTrace.Update(new(true,16f,16.02f,false),88000);sync.Observe(addonStart,true,88000);
+var addonPrior=addonStart with{Left=5.02f,Before=5.04f};
+for(var tick=88020;tick<=98980;tick+=20)
+{
+    addonPrior=addonStart with{Left=16f-(tick-88000)/1000f,Before=16f-(tick-88000)/1000f+.02f};
+    sync.Observe(addonPrior,true,tick);
+}
+var addonNew=addonPrior with{Addon=77,Showing=true,Left=5f};
+sync.Observe(addonNew,true,99000);
+var identified=sync.CountingScene(addonTrace,addonNew,opts,true,99000);
+Need(identified is{First:16,Beat:5,LiveBeat:true}&&MathF.Abs(identified.Value.Ratio-5f/16)<.0001f,
+    "fresh same-initiator native addon appears without resetting countdown progress");
+var jitter=addonNew with{Left=5.001f,Before=5f};
+sync.Observe(jitter,true,99010);
+Need(sync.CountingScene(addonTrace,jitter,opts with{Decimals=2},true,99010) is{First:16,Beat:6,Label:"5",Decimals:".00"}&&
+    !sync.CanCoverNow(jitter,99010,true,true,false,2),"small authoritative correction keeps original progress, releases prior cover and reads actual raw");
+var replacementIdentity=addonNew with{Addon=78,Initiator=99,Left=4.8f};
+sync.Observe(replacementIdentity,true,99020);
+Need(sync.CountingScene(addonTrace,replacementIdentity,opts,true,99020) is{First:5},"different initiator does not inherit previous progress");
 var divergent=new CountdownNativeSample(true,true,true,7,8,5.99f,6.02f);
 sync.Clear();sync.Observe(divergent,true,60900);
 Need(sync.CountingScene(nt,divergent,opts,true,60900) is {Number:6,Label:"6"}&&

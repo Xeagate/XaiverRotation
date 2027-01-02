@@ -28,6 +28,12 @@ internal readonly record struct Scene(bool IsStart, int First, int Beat, float A
     /// <summary>中止されたときに、数字が消えるまで。</summary>
     public const float CancelMs = 300f;
 
+    // Xaiver live frames keep the same true animation phase, without showing
+    // a previous numeric glyph. Preview remains the original scene.
+    public bool LiveCurrentOnly { get; init; }
+    public bool LiveBeat { get; init; }
+    public bool HasBeat => Old is not null || LiveBeat;
+
     private static readonly string[] Numbers = Build(100, i => i.ToString());
     private static readonly string[] Tenths = Build(10, i => $".{i}");
     private static readonly string[] Hundredths = Build(100, i => $".{i:00}");

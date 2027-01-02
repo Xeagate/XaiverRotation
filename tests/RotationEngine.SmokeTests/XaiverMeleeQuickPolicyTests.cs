@@ -28,6 +28,23 @@ internal static class XaiverMeleeQuickPolicyTests
             System.Numerics.Vector2.Distance(Measure(15, 2), reaper * 2) > 2)
             throw new Exception("Fit must use actual rows and footers and apply the scale exactly once.");
 
+        // Same 1.7em rows, existing font scale; expand independently measured
+        // labels toward 78%, but never stretch a short glyph or clip a long one.
+        foreach (var em in new[]{13f, 16f, 20f, 24f, 28f})
+        {
+            var button = new System.Numerics.Vector2(6.25f * em, XaiverJobCombatWindowFit.ButtonHeightEm * em);
+            var medium = XaiverJobCombatWindowFit.LabelScale(new(4 * em, em), button, em);
+            var shortScale = XaiverJobCombatWindowFit.LabelScale(new(2 * em, em), button, em);
+            var longScale = XaiverJobCombatWindowFit.LabelScale(new(7 * em, em), button, em);
+            if (MathF.Abs(medium * 4 / 6.25f - .78f) > .001f || shortScale is < 1.45f or > 1.51f ||
+                longScale >= 1 || longScale * 7 * em > button.X - 2 * MathF.Max(2, .12f * em) + .01f ||
+                shortScale * em > button.Y - 2 * MathF.Max(1, .10f * em) + .01f)
+                throw new Exception("Combat labels must fill feasible width without changing button geometry or clipping.");
+        }
+        if (XaiverJobCombatWindowFit.LabelScale(new(float.NaN, 16), new(100, 27), 16) != 0 ||
+            XaiverJobCombatWindowFit.LabelScale(new(32, 16), new(0, 27), 16) != 0)
+            throw new Exception("Invalid button/glyph measurements must not emit text geometry.");
+
         var hint = new XaiverPositionalHint();
         hint.Observe(20, 42, "Demolish", 1000);
         if (hint.Read(20, 42, 1001)?.Required != XaiverPositionalNeed.Rear ||

@@ -41,6 +41,41 @@ public static class XaiverSixtySecondBurst
     public static bool LinkedSkillPreference(uint job,uint level,IReadOnlyList<uint> rows,Func<uint,bool> allowed) =>
         GroupedSkillControl(job,level,rows) && rows.Where(row=>Contains(job,level,row)).All(allowed);
     public static bool LinkedEffective(bool master,bool individual) => master && individual;
+    // Standalone consent is explicit and job-scoped. Missing old-profile data
+    // never implies permission while the group is off. Native replacements share
+    // a family; separate actions (e.g. Senei/Guren) only share a quick UI toggle.
+    public static uint[] Family(uint job,uint row) => (job,row) switch
+    {
+        (19,7383 or 36921)=>[7383,36921], (21,38 or 7389)=>[38,7389],
+        (32,3625 or 7390)=>[3625,7390], (30,2258 or 36958)=>[2258,36958],
+        (30,2246 or 3566)=>[2246,3566],
+        (27,25800 or 3581 or 7427 or 25831 or 36992)=>[25800,3581,7427,25831,36992],
+        _=>Contains(job,100,row)?[row]:[],
+    };
+    public static uint[] LegacyRows(uint job,string flag) => Members.TryGetValue(job,out var members)
+        ? members.Where(m=>LegacyOptionFor(job,m.Row)==flag).Select(m=>m.Row).ToArray() : [];
+    public static bool StandaloneAllowed(IReadOnlyDictionary<uint,HashSet<uint>>? selections,uint job,uint level,uint row) =>
+        Contains(job,level,row)&&selections?.TryGetValue(job,out var rows)==true&&rows is not null&&rows.Contains(row);
+    public static bool MemberGate(uint job,uint level,uint row,bool master,bool timelineMasterControlled,
+        IReadOnlyDictionary<uint,HashSet<uint>>? selections) =>
+        !Contains(job,level,row)||master||!timelineMasterControlled&&StandaloneAllowed(selections,job,level,row);
+    public static bool SetStandalone(Dictionary<uint,HashSet<uint>> selections,uint job,IEnumerable<uint> members,bool allowed)
+    {
+        var rows=members.SelectMany(row=>Family(job,row)).Distinct().ToArray();
+        if(rows.Length==0)return false;
+        if(!selections.TryGetValue(job,out var saved)||saved is null)
+        {
+            if(!allowed)return false;
+            selections[job]=saved=new();
+        }
+        var changed=false;
+        foreach(var row in rows)changed|=allowed?saved.Add(row):saved.Remove(row);
+        if(saved.Count==0)selections.Remove(job);
+        return changed;
+    }
+    public static bool ClearStandalone(Dictionary<uint,HashSet<uint>>? selections,uint job) =>
+        selections?.Remove(job)==true;
+
     public static bool LegacyPreference(string flag,bool flagSet) => flag=="Gluttony" ? flagSet : !flagSet;
     public static string? LegacyOptionFor(uint job,uint row) => (job,row) switch
     {

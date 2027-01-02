@@ -165,6 +165,8 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
         nextExternalCheck=now+1000;
         // A separately installed original author plugin cannot be controlled by this host.
         // Do not race a second native countdown cover or double the real status lanes.
+        // Loading alone does not prove its timer is enabled; Xaiver's own countdown
+        // checkbox remains authoritative for observation and complementary drawing.
         var loaded=Plugin.PluginInterface.InstalledPlugins.Where(p=>p.IsLoaded).Select(p=>p.InternalName).ToHashSet(StringComparer.Ordinal);
         externalDebuff=loaded.Contains("DebuffBand");
         externalEngageTimer=loaded.Contains("EngageTimer");
@@ -179,7 +181,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
                 !string.IsNullOrWhiteSpace(r.Title)&&r.Title.Length<=256&&r.Detail is not null&&r.Detail.Length<=1024&&r.RemainingMs is >0 and <=4500)
                 .GroupBy(r=>r.Key,StringComparer.Ordinal).Select(g=>g.First()).Take(4)
                 .Select(r=>new VisualCue(r.Key,r.Title,r.Detail,r.IconAction,r.RemainingMs)).ToArray():[];
-        return new(1,now,Allowed&&cfg.BuiltInVisualDebuffs&&debuff.Enabled&&!externalDebuff,timeline,cfg.BuiltInVisualCountdown&&countdown.Enabled&&!externalCountdown,cues);
+        return new(1,now,Allowed&&cfg.BuiltInVisualDebuffs&&debuff.Enabled&&!externalDebuff,timeline,CountdownDisplaySettings.LiveEnabled(cfg.BuiltInVisualCountdown,countdown.Enabled),cues);
     }
 
     internal bool OwnsTimeline => cfg.BuiltInVisualEnabled&&cfg.BuiltInVisualTimeline&&
@@ -231,7 +233,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
                         _=SoundCue.Play();
                 }
             }
-            else {countDiagnostic="倒數未啟用或原版插件接管";countEvidence.Reset();countDisplay.Clear();count.Clear();cue.Update(false,0,countdown.From);}
+            else {countDiagnostic="Xaiver 開戰倒數未啟用";countEvidence.Reset();countDisplay.Clear();count.Clear();cue.Update(false,0,countdown.From);}
             if(!frame.Countdown||!countdown.HideStandard||count.Phase==CountPhase.Cancelled||SuppressesLive)
                 standard?.Release();
             else standard?.Check();
@@ -324,20 +326,25 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
                     DrawPositionHandle(vp.Pos,vp.Size,box,CanEditActive);
                 }
             }
-            if(cfg.BuiltInVisualCountdown&&countdown.Enabled&&!externalCountdown&&
-                !(frame.Countdown&&ExternalCountdownLoaded()))
+            if(CountdownDisplaySettings.LiveEnabled(cfg.BuiltInVisualCountdown,countdown.Enabled))
             {
+                // A separately loaded plugin may be inactive or have its own timer
+                // disabled. Continue our configured early display, while withholding
+                // native addon replacement until independent ownership is possible.
+                var externalNow=externalCountdown||ExternalCountdownLoaded();
+                var replace=CountdownDisplaySettings.EffectiveReplacement(countdown.HideStandard,externalNow);
                 var raw=ReadNativeCountdown();
                 var options=SceneOptions.Of(countdown);
                 // Live only: return display ownership at zero or cancellation.
                 // The independent original clock and START animation remain preview-only.
-                var scene=frame.Countdown?countDisplay.CountingScene(count,raw,options,countdown.HideStandard,now):null;
+                var scene=frame.Countdown?countDisplay.CountingScene(count,raw,options,replace,now):null;
                 var drawn=countView!.Draw(draw,vp.Pos+vp.Size*new Vector2(countdown.X,countdown.Y),
                     CountView.UnitOf(vp.Size.Y,countdown.Size),countdown.Look,countdown.Face,countdown.Color,scene);
-                if(now-lastPanel<=500)countRenderDiagnostic=scene is null?"未產生即時倒數場景":drawn?"已有即時倒數繪圖資料":"倒數圖資尚未完成";
+                if(now-lastPanel<=500)countRenderDiagnostic=scene is not {} drawnScene?"未產生即時倒數場景":
+                    drawn?$"實際數字 {drawnScene.Label}{drawnScene.Decimals}｜動畫相位 {drawnScene.AgeMs:F0}ms｜進度 {drawnScene.Ratio:P0}｜{(replace?"完整自訂":"補足前段")}":"倒數圖資尚未完成或數字未實際繪出";
                 // Explicit replacement may suppress only an identified native addon
                 // after the current, fully settled numeric scene really drew.
-                if(countDisplay.RecordDraw(raw,now,scene,drawn,countdown.HideStandard,CoverScope,false,countdown.Decimals)&&CanKeepNativeCountdownCovered())
+                if(countDisplay.RecordDraw(raw,now,scene,drawn,replace,CoverScope,externalNow,countdown.Decimals)&&CanKeepNativeCountdownCovered())
                 {
                     standard??=new StandardCount(Plugin.AddonLifecycle,Plugin.GameGui,Plugin.Log,
                         ()=>Environment.TickCount64,CanKeepNativeCountdownCovered);
@@ -461,16 +468,30 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
                 ImGui.TextWrapped(sourceUrl);
                 if(ImGui.Button("複製本版本完整對應原始碼連結##XaiverCombinedSource"))ImGui.SetClipboardText(sourceUrl);
             }
-            if(!enabled)return;
+            if(!enabled){ImGui.TextWrapped("目前內建戰鬥特效與開戰倒數總開關已關閉；Xaiver 不會繪製倒數，也不隱藏遊戲原生。");return;}
             if(failure is not null)ImGui.TextWrapped(failure);
             if(breaker.Tripped)return;
             Ensure();CheckExternalOriginals(lastPanel);
-            if(externalDebuff||externalCountdown)ImGui.TextWrapped("已偵測其他倒數或狀態插件載入；對應內建顯示暫停，避免重疊。");
-            if(externalEngageTimer)ImGui.TextWrapped("偵測 EngageTimer 已載入；Xaiver 不會變更該插件。要使用 Xaiver 的倒數，請先自行停用 EngageTimer；兩者都顯示會重疊。");
+            if(externalDebuff)ImGui.TextWrapped("已偵測其他負面狀態插件載入；對應內建狀態顯示暫停，避免重疊。");
+            if(externalCountdown)
+            {
+                ImGui.TextWrapped(externalEngageTimer
+                    ? "偵測 EngageTimer 已載入（無法判斷其倒數是否啟用）；Xaiver 倒數依本頁開關正常顯示。兩個插件的倒數可能重疊，請擇一使用；不會自行停用其他插件。"
+                    : "偵測原版 CountdownFlare 已載入（無法判斷其倒數是否啟用）；Xaiver 倒數依本頁開關正常顯示。兩個插件的倒數可能重疊，請擇一使用。");
+                if(countdown.HideStandard)
+                    ImGui.TextWrapped("目前有效模式：補足前段。偵測另一倒數插件時不競爭隱藏原生；已保留完整自訂偏好，請自行停用另一插件後才恢復完整替代。");
+            }
             bool changed=false;
             changed|=Check("真實負面狀態",cfg.BuiltInVisualDebuffs,x=>cfg.BuiltInVisualDebuffs=x);
             changed|=Check("時間軸提示（獨立色帶）",cfg.BuiltInVisualTimeline,x=>cfg.BuiltInVisualTimeline=x);
-            changed|=Check("原生開戰倒數",cfg.BuiltInVisualCountdown,x=>cfg.BuiltInVisualCountdown=x);
+            changed|=Check("原生開戰倒數",CountdownDisplaySettings.LiveEnabled(cfg.BuiltInVisualCountdown,countdown.Enabled),
+                x=>{cfg.BuiltInVisualCountdown=CountdownDisplaySettings.SetLiveEnabled(countdown,x);
+                    if(!x){countEvidence.Reset();countDisplay.Clear();count.Clear();cue.Update(false,0,countdown.From);standard?.Release();}});
+            if(!CountdownDisplaySettings.LiveEnabled(cfg.BuiltInVisualCountdown,countdown.Enabled))
+                ImGui.TextWrapped("目前 Xaiver 開戰倒數未啟用；勾選上方開關，才會讀取及繪製新的倒數。遊戲原生仍保留。");
+            if(cfg.BuiltInVisualCountdown&&countdown.Enabled&&CountdownDisplaySettings.NativeOnlyStart(countdown.From,
+                CountdownDisplaySettings.EffectiveReplacement(countdown.HideStandard,externalCountdown)))
+                ImGui.TextWrapped("目前開始顯示秒數不超過 5 秒，補足前段模式不會繪出 Xaiver 數字（最後 5 秒由遊戲原生顯示）。可將開始秒數調到 6 秒以上，或在無其他倒數插件時選擇完整自訂。");
             ImGui.TextWrapped("內建時間軸色帶啟用時，不重複顯示舊色帶。負面狀態及倒數預覽仍限離戰；時間軸提示可在正常戰鬥中明確開啟拖曳位置，其他即時顯示保持。");
             if(position.Active)
             {

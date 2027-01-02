@@ -138,7 +138,7 @@ namespace Xaiver.Dalamud {
         internal sealed class Party : List<Member?> { public int Length=>Count; public bool IsAlliance; }
         internal sealed class Targets { public IGameObject? Target {get;set;} }
         internal sealed class Objects : List<IGameObject> { public IPlayerCharacter? LocalPlayer; }
-        internal sealed class Config { public HashSet<uint> AutoNonTankPartyMitigationJobs=[],AutoTankDefenseJobs=[]; public bool AutoTankRaidwideFor(uint job)=>false;public bool AutoReprisalFor(uint job)=>false; public float? BmrRaidwideLeadSeconds=5; }
+        internal sealed class Config { public HashSet<uint> AutoNonTankPartyMitigationJobs=[],AutoTankDefenseJobs=[]; public Dictionary<uint,HashSet<uint>> SplitPartyMitigationActions=[]; public bool AutoTankRaidwideFor(uint job)=>false;public bool AutoReprisalFor(uint job)=>false; public float? BmrRaidwideLeadSeconds=5; }
         internal sealed class Data { public Sheet<GameAction> ActionSheet=new(); public Sheet<T> GetExcelSheet<T>() where T:struct => (Sheet<T>)(object)ActionSheet; }
         internal sealed class Sheet<T> where T:struct { public Dictionary<uint,T> Rows=[]; public bool TryGetRow(uint row,out T value)=>Rows.TryGetValue(row,out value); }
         internal sealed class Gauges {

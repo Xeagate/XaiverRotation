@@ -441,7 +441,7 @@ internal sealed class RangedLivePreview
             technicalApproaching = !technicalActive && !technicalUnavailable && local is { Level: >= 70 } &&
                 XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance) && XaiverSkillPanel.DanceSequenceEnabled(true) &&
                 ActionReadyWithin(manager, actions, "Technical Step", NoExplicitTarget, 4);
-            if (!Has(XaiverDancerQuickOption.NoFlourish))
+            if (!Has(XaiverDancerQuickOption.NoFlourish)||Plugin.StandaloneSixtyMember(38,16013,local?.Level??100))
                 Add(XaiverDancerAction.Flourish, NoExplicitTarget, "Flourish");
         }
 

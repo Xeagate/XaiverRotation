@@ -39,6 +39,9 @@ internal sealed class XaiverSkillPanel
         var active = XaiverRoleLab.Find(live);
         var job = forcedJob != 0 ? forcedJob : jobOverride == 0 ? (active.Row == 0 ? 31u : active.Row) : jobOverride;
         var entry = XaiverRoleLab.Find(job);
+        var burstLevel=job==live?(uint)(Plugin.ObjectTable.LocalPlayer?.Level??100):100u;
+        bool Effective(uint id)=>XaiverSkillSwitches.Allows(config.DisabledSkillsByJob,job,id)&&
+            config.SavedSixtyMemberEnabled(job,burstLevel,id);
         ImGui.TextWrapped("技能開關依職業保存，只限制 Xaiver 自動施放，不影響手動操作。");
         if (forcedJob == 0 && ImGui.BeginCombo("編輯職業", $"{UiZhTw.Label(entry.Code)}（{entry.Code}）"))
         {
@@ -64,7 +67,8 @@ internal sealed class XaiverSkillPanel
         ImGui.SetNextItemWidth(-1);
         ImGui.Combo("##SkillGroup", ref groupFilter, FilterNames, FilterNames.Length);
         var hasOverrides = config.DisabledSkillsByJob is not null &&
-            config.DisabledSkillsByJob.TryGetValue(job, out var disabled) && disabled is { Count: > 0 };
+            config.DisabledSkillsByJob.TryGetValue(job, out var disabled) && disabled is { Count: > 0 } ||
+            config.Standalone60ByJob?.TryGetValue(job,out var standalone)==true&&standalone is { Count:>0 };
         if (hasOverrides)
         {
             if (!confirmReset && ImGui.SmallButton("還原此職業的技能開關")) confirmReset = true;
@@ -73,7 +77,9 @@ internal sealed class XaiverSkillPanel
                 ImGui.TextWrapped($"只會清除此職業的停用清單：{UiZhTw.Label(entry.Code)}。");
                 if (ImGui.SmallButton("確認還原"))
                 {
-                    if (XaiverJobOptions.ClearDisabledSkills(config.DisabledSkillsByJob, job))
+                    var cleared=XaiverJobOptions.ClearDisabledSkills(config.DisabledSkillsByJob, job);
+                    cleared|=XaiverSixtySecondBurst.ClearStandalone(config.Standalone60ByJob,job);
+                    if (cleared)
                     {
                         RefreshSkillHints(job, live);
                         config.Save();
@@ -97,7 +103,7 @@ internal sealed class XaiverSkillPanel
             ImGui.TableSetupColumn("技能設定", ImGuiTableColumnFlags.WidthStretch, 1f);
             ImGui.TableNextColumn();
             if (filtered.Length == 0) ImGui.TextDisabled("找不到相符技能。");
-            Action<uint, bool>? setEnabled = quickToggle ? (id, state) => SetSkill(config, job, live, id, state) : null;
+            Action<uint, bool>? setEnabled = quickToggle ? (id, state) => SetSkill(config, job, live, burstLevel, id, state) : null;
             foreach (var group in filtered.GroupBy(s => s.Group))
             {
                 if (!ImGui.CollapsingHeader(GroupNames[group.Key], ImGuiTreeNodeFlags.DefaultOpen)) continue;
@@ -106,7 +112,7 @@ internal sealed class XaiverSkillPanel
                 foreach (var skill in group)
                 {
                     if (i++ % columns != 0) ImGui.SameLine();
-                    DrawIcon(skill, XaiverSkillSwitches.Allows(config.DisabledSkillsByJob, job, skill.Id), setEnabled);
+                    DrawIcon(skill, Effective(skill.Id), setEnabled);
                 }
             }
             ImGui.TableNextColumn();
@@ -119,19 +125,32 @@ internal sealed class XaiverSkillPanel
             {
                 ImGui.TextWrapped(selected.Label);
                 ImGui.TextDisabled($"{GroupNames[selected.Group]}・#{selected.Id}");
-                var enabled = XaiverSkillSwitches.Allows(config.DisabledSkillsByJob, job, selected.Id);
+                var enabled = Effective(selected.Id);
                 if (ImGui.Checkbox("允許自動施放", ref enabled))
-                    SetSkill(config, job, live, selected.Id, enabled);
+                    SetSkill(config, job, live, burstLevel, selected.Id, enabled);
+                if(XaiverSixtySecondBurst.Contains(job,burstLevel,selected.Id)&&!config.SavedSixtyEnabled(job))
+                    ImGui.TextWrapped("60爆發總開關已關閉。此處獨立啟用只允許所選技能家族，不會開啟總開關。");
                 ImGui.TextWrapped("允許不代表已納入循環。變更後，下次判定會套用設定，不會停止或啟動循環。");
             }
         }
         finally { ImGui.EndTable(); }
     }
 
-    private static void SetSkill(Configuration config, uint job, uint live, uint row, bool enabled)
+    private static void SetSkill(Configuration config, uint job, uint live, uint level,uint row, bool enabled)
     {
         config.DisabledSkillsByJob ??= new();
-        if (!XaiverSkillSwitches.Set(config.DisabledSkillsByJob, job, row, enabled)) return;
+        var linked=XaiverSixtySecondBurst.Contains(job,level,row);
+        var family=linked?XaiverSixtySecondBurst.Family(job,row):new[]{row};
+        var changed=false;
+        foreach(var member in family)changed|=XaiverSkillSwitches.Set(config.DisabledSkillsByJob,job,member,enabled);
+        if(linked)
+        {
+            config.SetSixtyStandalone(job,family,enabled);
+            // A newly selected standalone may change consent even when the old
+            // raw preference was already true.
+            changed=true;
+        }
+        if (!changed) return;
         RefreshSkillHints(job, live);
         config.Save();
     }

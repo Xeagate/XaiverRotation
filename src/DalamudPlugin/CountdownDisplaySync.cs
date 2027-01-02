@@ -19,10 +19,8 @@ internal sealed class CountdownDisplaySync
     internal const long SampleMaxMs = 100;
     internal const long ProgressMaxMs = 350;
     internal const float NativeHandoffSeconds = 5;
-    // The original six looks can delay new numeral opacity for 340ms (and
-    // intro opacity for up to 600ms). Live digits bypass those fades as well
-    // as old glyphs; the preview scene uses the original animation unchanged.
-    internal const float LiveAgeFloorMs = 340, LiveIntroFloorMs = 600;
+    internal const long FractionCoverMaxMs=50;
+    internal const float FractionCoverMaxDelta=.05f;
     private CountdownNativeSample accepted, drawn;
     private long acceptedAt = -1, drawnAt = -1, progressAt = -1;
     private int drawnDigits, total;
@@ -33,9 +31,20 @@ internal sealed class CountdownDisplaySync
         if(!verified || !sample.Positive || now < 0){Clear();return;}
         if(acceptedAt<0||now<acceptedAt||!Compatible(accepted,sample))
         {
+            // The native numeric addon can appear late without a new countdown.
+            // Keep the same verified initiator's progression length; do not carry
+            // the old addon identity or its native cover receipt forward.
+            var continuingAddon=Fresh(acceptedAt,now)&&accepted.Positive&&accepted.Addon==0&&sample.Addon!=0&&
+                accepted.Initiator!=0&&accepted.Initiator==sample.Initiator&&sample.Left<=accepted.Left&&
+                accepted.Left-sample.Left<=2.5f;
+            // Minor finite native float correction on the same identity is
+            // a fresh reading, not a new duration. Release previous draw proof
+            // but do not manufacture progress or restart the ornamental ratio.
+            var corrected=Fresh(acceptedAt,now)&&accepted.Positive&&accepted.Addon==sample.Addon&&
+                accepted.Initiator==sample.Initiator&&sample.Left>accepted.Left&&sample.Left-accepted.Left<=.05f;
             Release();
-            progressAt=now;
-            total=Math.Max(1,(int)MathF.Ceiling(sample.Left));
+            if(!corrected)progressAt=now;
+            if(!continuingAddon&&!corrected)total=Math.Max(1,(int)MathF.Ceiling(sample.Left));
         }
         else if(sample.Left<accepted.Left)progressAt=now;
         accepted=sample;acceptedAt=now;
@@ -78,10 +87,11 @@ internal sealed class CountdownDisplaySync
         var displayOptions=options with {Decimals=digits};
         if(Scene.At(Math.Max(total,(int)MathF.Ceiling(raw)),raw,displayOptions) is not {} scene)return null;
         var n=Numeric(raw,digits);
-        // No local end-clock or previous numeric glyph can compete with the current reading.
-        // A fully legible current numeral is required before allowing native coverage.
-        return scene with {Label=n.Label,Decimals=n.Fraction,Number=n.Number,Old=null,
-            AgeMs=Math.Max(scene.AgeMs,LiveAgeFloorMs),IntroMs=Math.Max(scene.IntroMs,LiveIntroFloorMs)};
+        // Preserve the original geometry animation phase and true raw progress.
+        // Only the current numeric glyphs are fully legible; no obsolete numeral
+        // may overlap them. Decoration still gets the original beat transitions.
+        return scene with {Label=n.Label,Decimals=n.Fraction,Number=n.Number,
+            LiveCurrentOnly=true,LiveBeat=scene.Old is not null,Old=null};
     }
 
     internal bool RecordDraw(in CountdownNativeSample current,long now,Scene? scene,bool drawnVertices,bool optedIn,bool active,bool external,int digits=0)
@@ -90,9 +100,12 @@ internal sealed class CountdownDisplaySync
         if(!optedIn || !active || external || !drawnVertices || digits is <0 or >2 || scene is not { IsStart:false } shown ||
             Left(current,now) is not {} left || !current.Showing || current.Addon==0 || current.Initiator==0)return false;
         var expected=Numeric(left,digits);
+        var beat=(int)MathF.Ceiling(left);
         if(shown.Number!=expected.Number||shown.Label!=expected.Label||shown.Decimals!=expected.Fraction||
-           shown.Old is not null||shown.Alpha!=1||!float.IsFinite(shown.AgeMs)||!float.IsFinite(shown.IntroMs)||
-           shown.AgeMs<LiveAgeFloorMs||shown.IntroMs<LiveIntroFloorMs)return false;
+           !shown.LiveCurrentOnly||shown.Old is not null||shown.Alpha!=1||shown.Beat!=beat||
+           shown.First<beat||!float.IsFinite(shown.Ratio)||MathF.Abs(shown.Ratio-left/shown.First)>.0001f||
+           !float.IsFinite(shown.AgeMs)||MathF.Abs(shown.AgeMs-(beat-left)*1000f)>.5f||
+           !float.IsFinite(shown.IntroMs)||MathF.Abs(shown.IntroMs-(shown.First-left)*1000f)>.5f)return false;
         drawn=current;drawnAt=now;drawnDigits=digits;drawnLabel=shown.Label;drawnFraction=shown.Decimals;return true;
     }
 
@@ -101,6 +114,13 @@ internal sealed class CountdownDisplaySync
         if(!optedIn||!active||external||digits!=drawnDigits||!Fresh(drawnAt,now)||Left(current,now) is not {} left||
            !current.Showing||current.Addon==0||current.Initiator==0||!Compatible(drawn,current))return false;
         var expected=Numeric(left,digits);
-        return expected.Label==drawnLabel&&expected.Fraction==drawnFraction;
+        if(expected.Label==drawnLabel&&expected.Fraction==drawnFraction)return true;
+        // The game addon itself shows an integer. The exact native fractional
+        // payload was rendered and proved in RecordDraw; a callback one or two
+        // frames later may legitimately see the next hundredth. Keep cover only
+        // inside the same visible native integer, very small elapsed/delta, and
+        // already checked identity/progression lease. No stale cross-second cover.
+        return digits>0&&now-drawnAt<=FractionCoverMaxMs&&left<drawn.Left&&drawn.Left-left<=FractionCoverMaxDelta&&
+            MathF.Ceiling(drawn.Left)==MathF.Ceiling(left);
     }
 }

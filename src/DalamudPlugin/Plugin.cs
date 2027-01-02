@@ -115,6 +115,14 @@ public sealed class Plugin : IDalamudPlugin
             skillConfiguration?.TankAlign60For(job) ?? XaiverSixtySecondBurst.SavedEnabled(job, null));
     internal static bool SixtyBurstEnabled(uint job) => XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)
         ? !MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60) : TankAlign60For(job);
+    private static bool SixtyMasterTimelineControlled(uint job) =>
+        XaiverTimelineJobControls.HasOverride(job,XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)
+            ? XaiverTimelineJobControls.FlagKey(XaiverMeleeQuickOption.No60) : "tank-align-60");
+    internal static bool SixtyMemberEnabled(uint job,uint row,uint level=100) =>
+        XaiverSixtySecondBurst.MemberGate(job,level,row,SixtyBurstEnabled(job),SixtyMasterTimelineControlled(job),
+            skillConfiguration?.Standalone60ByJob);
+    internal static bool StandaloneSixtyMember(uint job,uint row,uint level=100) =>
+        !SixtyBurstEnabled(job)&&SixtyMemberEnabled(job,row,level)&&XaiverSixtySecondBurst.Contains(job,level,row);
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
         XaiverTimelineJobControls.EffectiveFlags(job,
             skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None,
@@ -182,7 +190,9 @@ public sealed class Plugin : IDalamudPlugin
         // Recheck the effective positive 60 switch in the same shared choke
         // point used by the planners and the final automatic native sender.
         var sixtyEnabled = SixtyBurstEnabled(job);
-        if (allowed && automaticBurst && XaiverTankBurstPreparation.HoldsSixtySecondAction(job, sixtyEnabled, row, adjusted, player?.Level ?? 100))
+        var sixtyRow=adjusted==0?row:adjusted;
+        if (allowed && automaticBurst && XaiverTankBurstPreparation.HoldsSixtySecondAction(job, sixtyEnabled, row, adjusted, player?.Level ?? 100) &&
+            !StandaloneSixtyMember(job,sixtyRow,player?.Level??100))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
             return false;

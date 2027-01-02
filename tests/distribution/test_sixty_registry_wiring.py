@@ -58,5 +58,28 @@ class SixtyRegistryWiring(unittest.TestCase):
         self.assertIn('choice = First(To("Ruin IV"), Mode(multi is not null ? To(multi) : default, To(single)));',caster)
         self.assertIn('pooling ? default : Mode(To("Painflare"),spender)',caster)
         ranged=read(P/'PvE/RangedLivePreview.cs')
-        self.assertIn('if (!Has(XaiverDancerQuickOption.NoFlourish))',ranged)
+        self.assertIn('if (!Has(XaiverDancerQuickOption.NoFlourish)||Plugin.StandaloneSixtyMember(38,16013,local?.Level??100))',ranged)
         self.assertIn('XaiverRangedRotation.EvaluateDancer',ranged)
+
+    def test_standalone_linked_permission_reaches_ui_and_native_sender_without_reopening_group(self):
+        cfg=read(P/'Configuration.cs');host=read(P/'Plugin.cs')
+        ui=read(P/'JobCombatOptionsWindow.cs');panel=read(P/'XaiverSkillPanel.cs')
+        self.assertIn('Standalone60ByJob { get; set; } = new()',cfg)
+        self.assertIn('ClearSixtyStandalone(job);',cfg)
+        self.assertIn('if(flag==XaiverMeleeQuickOption.No60)configuration.ClearSixtyStandalone(row)',ui)
+        self.assertIn('configuration.SetSixtyStandalone(row,members,enabled)',ui)
+        self.assertIn('if(linked60)SetLinkedMembers(ids,!shown)',ui)
+        self.assertIn('config.SavedSixtyMemberEnabled(job,burstLevel,id)',panel)
+        self.assertIn('config.SetSixtyStandalone(job,family,enabled)',panel)
+        self.assertIn('!StandaloneSixtyMember(job,sixtyRow,player?.Level??100)',host)
+        self.assertIn('SixtyMasterTimelineControlled(job)',host)
+        melee=read(P/'PvE/MeleeAutoRotation.cs')
+        for condition in ['ninjaKassatsu60=ninja60||Plugin.StandaloneSixtyMember(job,2264',
+                          'ninjaStrike60=ninja60||Plugin.StandaloneSixtyMember(job,actor.Level>=92?36958u:2258u',
+                          'var lance60=Plugin.SixtyMemberEnabled(job,85',
+                          'var geir60=Plugin.SixtyMemberEnabled(job,3555',
+                          '||Plugin.StandaloneSixtyMember(job,24393']:
+            self.assertIn(condition,melee)
+        caster=read(P/'PvE/CasterAutoRotation.cs')
+        self.assertIn('summoner.HasAetherflowStacks\n                        ? SmnOption(XaiverSummonerQuickOption.NoAetherflow)||pooling ? default : Mode(To("Painflare"),spender)',caster)
+        self.assertIn('Plugin.StandaloneSixtyMember(27,16508,actor.Level)||Plugin.StandaloneSixtyMember(27,16510,actor.Level)',caster)

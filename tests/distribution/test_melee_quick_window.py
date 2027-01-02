@@ -38,6 +38,12 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn("buttons.InsertRange(3, new[] { cycle60, ranged, area });", row)
         self.assertIn("XaiverMeleeCombatOverlayLayout.SwapCommonSlots(row,buttons);",row)
         self.assertIn("buttons.RemoveAt(index)", row)
+        for job,label in (("Monk","monkRangedLabel"),("Dragoon",'"遠離貫穿尖"'),("Ninja",'"遠離飛刀"'),("Samurai",'"遠離燕飛"'),("Reaper",'"遠離勾刃"'),("Viper",'"遠離飛蛇之牙"')):
+            self.assertIn(f"{job} => {label}",row)
+        self.assertNotIn('遠離收穫月',row)
+        self.assertNotIn('遠離勾刃・讀條',row)
+        self.assertIn('builtForBurstLevel is >= 40 and < 74',ui)
+        self.assertIn('遠離空鳴拳" : "遠離萬象鬥氣圈',ui)
 
     def test_ranged_filler_labels_use_consistent_prefix(self):
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")

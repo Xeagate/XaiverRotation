@@ -9,8 +9,8 @@ class NinjaQuickToggles(unittest.TestCase):
         cls.ninja = source.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
 
     def test_new_cooldowns_are_gated_but_confirmed_tenri_is_not(self):
-        self.assertIn('var trick = ninja60 ? Resolve', self.ninja)
-        self.assertIn('kassatsuCanAutoStart = ninja60 &&', self.ninja)
+        self.assertIn('var trick = ninjaStrike60 ? Resolve', self.ninja)
+        self.assertIn('kassatsuCanAutoStart = ninjaKassatsu60 &&', self.ninja)
         self.assertIn('(!setupSuiton || tcjOpeningPriority) && ninja120', self.ninja)
         self.assertIn('var mugReady = ninja120 && !teamOpeningDelay', self.ninja)
         finisher = self.ninja.split('var finishTcj =', 1)[1].split('if (finishTcj.Name', 1)[0]

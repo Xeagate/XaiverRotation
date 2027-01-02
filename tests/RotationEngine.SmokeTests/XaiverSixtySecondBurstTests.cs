@@ -82,6 +82,46 @@ internal static class XaiverSixtySecondBurstTests
             Check(XaiverSixtySecondBurst.Holds(37,enabled,16138)!=enabled,"group independent");
         }
         Check(disabledIds.SetEquals(new uint[]{16164})&&disabledOptions.SetEquals(new[]{"NoDemi","NoFlourish"}),"no migration side effect");
+        // One-way group command semantics, including old omitted config, per-job
+        // persistence and all exact native action families/level boundaries.
+        var standaloneCases=0;
+        void StandaloneCheck(bool condition,string name){standaloneCases++;Check(condition,name);}
+        foreach(var selected in expected)
+        {
+            var whitelist=new Dictionary<uint,HashSet<uint>>();
+            StandaloneCheck(XaiverSixtySecondBurst.SetStandalone(whitelist,selected.Job,[selected.Row],true),"explicit standalone adds scoped family");
+            var family=XaiverSixtySecondBurst.Family(selected.Job,selected.Row);
+            StandaloneCheck(whitelist.Count==1&&whitelist[selected.Job].SetEquals(family),"only selected native family saved");
+            foreach(var candidate in expected)
+            foreach(var level in new uint[]{1,selected.Min-1,selected.Min,93,94,100})
+            foreach(var master in new[]{false,true})
+            foreach(var timeline in new[]{false,true})
+            {
+                var member=level>=candidate.Min;
+                bool expectedGate=!member||master||!timeline&&candidate.Job==selected.Job&&family.Contains(candidate.Row);
+                StandaloneCheck(XaiverSixtySecondBurst.MemberGate(candidate.Job,level,candidate.Row,master,timeline,whitelist)==expectedGate,
+                    "exact independent row, level, master and timeline override");
+            }
+            foreach(var (job,root,effective) in followups)
+                StandaloneCheck(XaiverSixtySecondBurst.MemberGate(job,100,effective,false,true,whitelist),"committed transformation not a starter");
+            foreach(var (job,effective) in excluded)
+                StandaloneCheck(XaiverSixtySecondBurst.MemberGate(job,100,effective,false,true,whitelist),"ordinary and acquired continuation unaffected");
+            var reloaded=System.Text.Json.JsonSerializer.Deserialize<Dictionary<uint,HashSet<uint>>>(
+                System.Text.Json.JsonSerializer.Serialize(whitelist));
+            StandaloneCheck(XaiverSixtySecondBurst.StandaloneAllowed(reloaded,selected.Job,100,selected.Row),"explicit standalone survives saved reload");
+            StandaloneCheck(!XaiverSixtySecondBurst.StandaloneAllowed(null,selected.Job,100,selected.Row),"old missing whitelist fails closed");
+            StandaloneCheck(!XaiverSixtySecondBurst.StandaloneAllowed(new Dictionary<uint,HashSet<uint>>{{selected.Job,null!}},selected.Job,100,selected.Row),"malformed null set fails closed");
+            StandaloneCheck(XaiverSixtySecondBurst.SetStandalone(whitelist,selected.Job,[selected.Row],false)&&whitelist.Count==0,"manual off removes only selected family");
+            XaiverSixtySecondBurst.SetStandalone(whitelist,selected.Job,[selected.Row],true);
+            StandaloneCheck(XaiverSixtySecondBurst.ClearStandalone(whitelist,selected.Job)&&whitelist.Count==0,"explicit group command clears all independent picks for job");
+        }
+        var cross=new Dictionary<uint,HashSet<uint>>();
+        XaiverSixtySecondBurst.SetStandalone(cross,19,[20],true);
+        XaiverSixtySecondBurst.SetStandalone(cross,30,[2264],true);
+        XaiverSixtySecondBurst.ClearStandalone(cross,19);
+        StandaloneCheck(cross.Count==1&&XaiverSixtySecondBurst.StandaloneAllowed(cross,30,100,2264),"group command cannot clear another job");
+        StandaloneCheck(!XaiverSixtySecondBurst.SetStandalone(cross,30,[2267],true),"unknown/nonmember cannot receive standalone permission");
+        Console.WriteLine($"Verified {standaloneCases} exact standalone 60-second command, family, level, timeline and persistence cases.");
         // Empty refill timer when the refill is held does not block spending existing stacks.
         Check(!XaiverCasterLivePolicy.ShouldPoolSummonerAetherflow(null,5,0,0),"SMN held refill releases pool");
         Console.WriteLine($"Verified {count} exact 60-second membership, level, lease, UI and independent 120 assertions.");

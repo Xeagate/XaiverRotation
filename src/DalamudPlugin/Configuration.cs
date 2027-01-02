@@ -163,6 +163,8 @@ public sealed class Configuration : IPluginConfiguration
     }
     // Independent non-tank party mitigation preferences. Missing in older profiles: opt-in only.
     public HashSet<uint> AutoNonTankPartyMitigationJobs { get; set; } = new();
+    // Missing per-job entry deliberately retains the old party mitigation preference.
+    public Dictionary<uint, HashSet<uint>> SplitPartyMitigationActions { get; set; } = new();
     public HashSet<uint> AutoReprisalJobs { get; set; } = new();
     public bool ReprisalSettingsMigrated { get; set; }
     internal bool AutoReprisalFor(uint job) =>
@@ -309,6 +311,22 @@ public sealed class Configuration : IPluginConfiguration
     public Dictionary<uint, XaiverJobCombatOption> CombatOptionsByJob { get; set; } = new();
     public XaiverGunbreakerQuickOption GunbreakerQuickOptions { get; set; }
     public Dictionary<uint, bool> TankAlign60ByJob { get; set; } = new();
+    // Explicit per-job, per-action overrides while the 60 group is off.
+    // Legacy profiles missing this field have no standalone consent.
+    public Dictionary<uint, HashSet<uint>> Standalone60ByJob { get; set; } = new();
+    internal bool SavedSixtyEnabled(uint job) => XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)
+        ? !MeleeQuickOptionsFor(job).Has(XaiverMeleeQuickOption.No60) : TankAlign60For(job);
+    internal bool SavedSixtyMemberEnabled(uint job,uint level,uint row) =>
+        XaiverSixtySecondBurst.MemberGate(job,level,row,SavedSixtyEnabled(job),false,Standalone60ByJob);
+    internal void SetSixtyStandalone(uint job,IEnumerable<uint> rows,bool enabled)
+    {
+        Standalone60ByJob ??= new();
+        if(SavedSixtyEnabled(job)){XaiverSixtySecondBurst.ClearStandalone(Standalone60ByJob,job);return;}
+        XaiverSixtySecondBurst.SetStandalone(Standalone60ByJob,job,rows,enabled);
+    }
+    internal void ClearSixtyStandalone(uint job) =>
+        XaiverSixtySecondBurst.ClearStandalone(Standalone60ByJob,job);
+
 
     internal bool TankAlign60For(uint job) =>
         XaiverSixtySecondBurst.SavedEnabled(job, TankAlign60ByJob);
@@ -318,6 +336,7 @@ public sealed class Configuration : IPluginConfiguration
         if (!XaiverSixtySecondBurst.Supports(job) || XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)) return;
         TankAlign60ByJob ??= new();
         TankAlign60ByJob[job] = enabled;
+        ClearSixtyStandalone(job);
         Save();
     }
 

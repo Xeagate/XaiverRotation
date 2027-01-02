@@ -35,7 +35,27 @@ class PartyMitigation(unittest.TestCase):
     def test_consent_and_mch_old_option_preserved(self):
         ui=(P/"JobCombatOptionsWindow.cs").read_text()
         cfg=(P/"Configuration.cs").read_text()
-        self.assertIn('XaiverPartyMitigationPolicy.Supported(row))\n            Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawNonTankPartyMitigation)',ui)
+        self.assertIn('XaiverPartyMitigationPolicy.Supported(row)',ui)
+        self.assertIn('else Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawNonTankPartyMitigation)',ui)
+        self.assertIn('XaiverPartyMitigationPolicy.SplitSupported(row)',ui)
+        self.assertIn('Add(UiZhTw.Label(primary.Name),()=>DrawSplitPartyMitigation(primary))',ui)
+        self.assertIn('XaiverPartyMitigationOverlayLayout.Place(row,buttons,primaryPartyMitigationIndex',ui)
+        self.assertIn('configuration.SplitPartyMitigationActions',ui)
+        self.assertIn('Add(UiZhTw.Label(secondary.Name),()=>DrawSplitPartyMitigation(secondary))',ui)
+        self.assertLess(ui.index("if(secondaryPartyMitigation is { } secondary)"), ui.index("XaiverPartyMitigationOverlayLayout.Place(row,buttons,primaryPartyMitigationIndex"))
+        melee=ui.split('if (XaiverRoleLab.Find(row).Role == "Melee")',1)[1].split('positionalGroupStart = buttons.Count;',1)[0]
+        self.assertLess(melee.index("ArrangeMeleeSecondRow();"),melee.index("XaiverPartyMitigationOverlayLayout.Place"))
+        self.assertIn("buttons.FindIndex(x=>x.Render==primaryRenderer)",melee)
+        self.assertIn("!XaiverMeleeCombatOverlayLayout.Supported(row)",ui)
+        self.assertLess(ui.index('AddObservedMedicine();',ui.index('var primaryPartyMitigationIndex')),ui.index("if(secondaryPartyMitigation is { } secondary)"))
+        labels=(P/"UiZhTw.OfficialActionNames.cs").read_text()
+        for action,label in (("Tactician","策動"),("Dismantle","武裝解除"),("Addle","昏亂"),("Magick Barrier","抗死")):
+            self.assertIn(f'["{action}"] = "{label}"',labels)
+
+        self.assertIn("XaiverTimelineJobControls.EffectiveSkill(row,action.Row,savedAllowed)",ui)
+        weave=(P/"PvE/XaiverPartyMitigationWeave.cs").read_text()
+        self.assertEqual(weave.count("XaiverPartyMitigationPolicy.ActionEnabled(job,action.Row"),2)
+        self.assertIn("!Plugin.AllowsSkill(action.Parent,action.Row)",weave)
         self.assertIn("AutoNonTankPartyMitigationJobs { get; set; } = new();",cfg)
         self.assertIn('XaiverMachinistQuickOption.AutoMitigation',ui)
         self.assertIn('XaiverMachinistQuickOption.AutoMitigation', (P/"PvE/MachinistAutoRotation.cs").read_text())

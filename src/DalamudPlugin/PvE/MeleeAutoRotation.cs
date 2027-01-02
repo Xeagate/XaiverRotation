@@ -1006,7 +1006,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var align120 = MonkOption(XaiverMeleeQuickOption.Align120);
                     var holdFire = align120 && toBrotherhood is > 0 and <= 8f;
                     var holdWind = MonkOption(XaiverMeleeQuickOption.WindAlign) && toBrotherhood is > 0 and <= 8f;
-                    var riddle = no60 || holdFire ? default : Around("Riddle of Fire");
+                    var riddle = !Plugin.SixtyMemberEnabled(job,7395,actor.Level) || holdFire ? default : Around("Riddle of Fire");
                     var brotherhood = no120 ? default : Around("Brotherhood");
                     var windRiddle = holdWind ? default : Around("Riddle of Wind");
                     var alignBuffs = riddle.IsValid && brotherhood.IsValid && weavesUsed == 0 &&
@@ -1037,6 +1037,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 bool DragoonOption(XaiverMeleeQuickOption option) => (drgQuick & option) != 0;
                 var dragoon120 = !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var dragoon60 = !DragoonOption(XaiverMeleeQuickOption.No60);
+                var lance60=Plugin.SixtyMemberEnabled(job,85,actor.Level);
+                var geir60=Plugin.SixtyMemberEnabled(job,3555,actor.Level);
                 var noDragoonLeaps = DragoonOption(XaiverMeleeQuickOption.NoDash);
                 var dragoonStraight = DragoonOption(XaiverMeleeQuickOption.Straight);
                 var dragoonBlossom = DragoonOption(XaiverMeleeQuickOption.Blossom) && !dragoonStraight;
@@ -1237,21 +1239,21 @@ internal sealed class MeleeAutoRotation : IRotation
                         dragoon120 && !inDragoonBurst;
                     var mayJump = XaiverDragoonPolicy.MayUseJump(Enabled("Mirage Dive"), diveSeconds,
                         jumpAligned, remaining,
-                        dragoon60 && !holdEvenSetup && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(litanyLeft)
+                        lance60 && !holdEvenSetup && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(litanyLeft)
                             ? CooldownLeft("Lance Charge") : null,
                         litanyLeft,
-                        dragoon60 && !holdEvenSetup ? CooldownLeft("Geirskogul") : null);
+                        geir60 && !holdEvenSetup ? CooldownLeft("Geirskogul") : null);
                     action = First(
                         UrgentProc(starcross, rise, nastrond, mirage),
                         focusNext ? focusSpend : default,
                         TrueNorthFor(nextDragoonGcd),
-                        dragoon60 && !powerSurgeNext && !holdEvenSetup && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(litanyLeft)
+                        lance60 && !powerSurgeNext && !holdEvenSetup && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(litanyLeft)
                             ? Around("Lance Charge") : default,
                         dragoon120 && !powerSurgeNext ? Around("Battle Litany") : default,
                         XaiverDragoonPolicy.MayUseLifeSurge(nextLifeSurgeWeaponskill, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)
                             ? Around("Life Surge") : default,
                         lowSurge,
-                        dragoon60 && !powerSurgeNext && !holdEvenSetup ? Target("Geirskogul") : default,
+                        geir60 && !powerSurgeNext && !holdEvenSetup ? Target("Geirskogul") : default,
                         stardiver, dragonfire, nastrond, starcross, rise,
                         focusSpend, mirage,
                         mayJump && DragoonOption(XaiverMeleeQuickOption.HighJump) ? Target("Jump", "High Jump") : default);
@@ -1269,6 +1271,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 var ninjaQuick = Plugin.MeleeQuickOptions(30);
                 bool NinjaOption(XaiverMeleeQuickOption option) => (ninjaQuick & option) != 0;
                 var ninja60 = !NinjaOption(XaiverMeleeQuickOption.No60);
+                var ninjaKassatsu60=ninja60||Plugin.StandaloneSixtyMember(job,2264,actor.Level);
+                var ninjaStrike60=ninja60||Plugin.StandaloneSixtyMember(job,actor.Level>=92?36958u:2258u,actor.Level);
                 var ninja120 = !Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var ninjaSpend = NinjaOption(XaiverMeleeQuickOption.Spend);
                 var opener = NinjaOption(XaiverMeleeQuickOption.Opener);
@@ -1359,7 +1363,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (kassatsuActive) kassatsuPendingUntil = 0;
                 var kassatsuPending = now < kassatsuPendingUntil;
                 bool kassatsuRouteEnabled = kassatsuRoute.HasValue;
-                var kassatsuCanAutoStart = ninja60 && kassatsuRouteEnabled && Enabled("Kassatsu");
+                var kassatsuCanAutoStart = ninjaKassatsu60 && kassatsuRouteEnabled && Enabled("Kassatsu");
                 var shadowWalker = Remaining(3848);
                 if (suitonBurstTarget != 0)
                 {
@@ -1376,7 +1380,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 }
                 bool shadowForTarget = shadowWalker > 0 && (suitonBurstTarget == 0 || suitonBurstTarget == enemy);
                 var waitingForStrikeEffect = now < ninjaStrikePendingUntil && ninjaStrikePendingTarget == enemy;
-                var trick = ninja60 ? Resolve(m, "Trick Attack", ["Kunai's Bane"]) : default;
+                var trick = ninjaStrike60 ? Resolve(m, "Trick Attack", ["Kunai's Bane"]) : default;
                 bool trickRecastActive = trick.IsValid && m->IsRecastTimerActive(ActionType.Action, trick.Id);
                 float? trickLeft = trickRecastActive
                     ? m->GetRecastTime(ActionType.Action, trick.Id) - m->GetRecastTimeElapsed(ActionType.Action, trick.Id)
@@ -1940,7 +1944,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 var reaperNo120 = Plugin.CombatOptionsFor(job).HasFlag(XaiverJobCombatOption.HoldBurst);
                 var reaperSpend = reaperQuick.Has(XaiverMeleeQuickOption.Spend);
                 var reaperUseSoulBuilder = reaperQuick.Has(XaiverMeleeQuickOption.SoulSlice);
-                var reaperUseGluttony = reaperQuick.Has(XaiverMeleeQuickOption.Gluttony);
+                var reaperUseGluttony = reaperQuick.Has(XaiverMeleeQuickOption.Gluttony)||Plugin.StandaloneSixtyMember(job,24393,actor.Level);
                 var reaperMaintainDesign = reaperQuick.Has(XaiverMeleeQuickOption.Dot);
                 var design = Remaining(XaiverReaperPolicy.DeathsDesign, true);
                 // This refresh serves the selected target's own mark. Other enemies

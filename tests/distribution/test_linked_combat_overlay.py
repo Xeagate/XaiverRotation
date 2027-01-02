@@ -17,8 +17,8 @@ class LinkedCombatOverlay(unittest.TestCase):
         self.assertIn('if (floatingOverlay && row == Paladin && XaiverPaladinBurstOverlay.IsFamily(ids[0])) return;',add)
         render=ui.split('private void DrawPaladinBurstSubcontrol',1)[1].split('private void DrawMeleeOption',1)[0]
         self.assertIn('Plugin.SixtyBurstEnabled(row)',render)
-        self.assertIn('XaiverPaladinBurstOverlay.Effective(magic,level,master,Effective)',render)
-        self.assertIn('XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob,row,id,!preferred)',render)
+        self.assertIn('Plugin.SixtyMemberEnabled(row,XaiverPaladinBurstOverlay.EffectiveRow(magic,level),level)',render)
+        self.assertIn('SetLinkedMembers(ids,!shown)',render)
         self.assertNotIn('SetTankAlign60For',render)
         master=ui.split('private void DrawTankAlignment60()',1)[1].split('private void DrawPaladinBurstSubcontrol',1)[0]
         self.assertIn('SetTankAlign60For',master);self.assertNotIn('DisabledSkillsByJob',master)
@@ -48,7 +48,7 @@ class LinkedCombatOverlay(unittest.TestCase):
         self.assertIn('if (!floatingOverlay || linked || row != DarkKnight || ids[0]==3624)',ui)
         self.assertIn('DrawSkills(label, description, ids, linked)',ui)
         self.assertIn('DrawMeleeOption(flag, label, description, invert, linked)',ui)
-        self.assertIn('XaiverSixtySecondBurst.LinkedEffective(master',ui)
+        self.assertIn('LinkedMemberEffective(id,BurstLevel(row))',ui)
         self.assertIn('AddSkills("血壤",',ui)
         self.assertIn('AddSkills("無情",',ui)
         self.assertIn('"NoFlourish" => UiZhTw.Label("Flourish")',ui)

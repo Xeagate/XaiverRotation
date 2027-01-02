@@ -18,6 +18,33 @@ public static class XaiverPartyMitigationPolicy
     public static bool Supported(uint job) => job is 20 or 22 or 30 or 34 or 39 or 41
         or 23 or 31 or 38 or 25 or 27 or 35 or 42 or 24 or 28 or 33 or 40;
     public static bool Enabled(uint job, IReadOnlySet<uint>? jobs) => Supported(job) && jobs?.Contains(job) == true;
+    // Only the two user-requested multi-action jobs split their existing
+    // opt-in. No saved entry preserves the legacy group's exact eligibility.
+    public static bool SplitSupported(uint job) => job is 31 or 35;
+    public static bool ActionEnabled(uint job,uint action,IReadOnlySet<uint>? jobs,
+        IReadOnlyDictionary<uint,HashSet<uint>>? split)
+    {
+        if(!Enabled(job,jobs)||!Actions(job).Any(a=>a.Row==action))return false;
+        return !SplitSupported(job)||split is null||!split.TryGetValue(job,out var selected)
+            ||selected?.Contains(action)==true;
+    }
+
+    public static bool SetAction(uint job,uint action,bool enabled,HashSet<uint> jobs,
+        Dictionary<uint,HashSet<uint>> split)
+    {
+        var allowed=Actions(job).Select(a=>a.Row).ToHashSet();
+        if(!SplitSupported(job)||!allowed.Contains(action))return false;
+        if(!split.TryGetValue(job,out var selected))
+            split[job]=selected=Enabled(job,jobs)?allowed.ToHashSet():new();
+        else if(selected is null)split[job]=selected=new();
+        // A closed legacy group must not reactivate a stale stored member.
+        if(!Enabled(job,jobs))selected.Clear();
+        selected.IntersectWith(allowed);
+        if(enabled)selected.Add(action);else selected.Remove(action);
+        if(selected.Count>0)jobs.Add(job);else jobs.Remove(job);
+        return true;
+    }
+
     public static bool Legal(uint job, IReadOnlySet<uint>? jobs, bool combat, bool training, bool timeline,
         bool weave, bool channel) => Enabled(job, jobs) && combat && !training && !timeline && weave && !channel;
 

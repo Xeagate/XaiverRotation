@@ -182,7 +182,9 @@ internal static class XaiverPartyMitigationWeave
         foreach (var action in XaiverPartyMitigationPolicy.Actions(job))
         {
             if (!XaiverPartyMitigationPolicy.WithinLead(seconds,lead,action.Latest)) { blocked.Add(Reason.Timing);continue; }
-            if (actor.Level < action.Level ||
+            if (XaiverPartyMitigationPolicy.SplitSupported(job) &&
+                !XaiverPartyMitigationPolicy.ActionEnabled(job,action.Row,config?.AutoNonTankPartyMitigationJobs,config?.SplitPartyMitigationActions) ||
+                actor.Level < action.Level ||
                 !Plugin.AllowsSkill(action.Parent,action.Row) || manager->GetAdjustedActionId(action.Parent) != action.Row ||
                 !sheet.TryGetRow(action.Row,out var data) ||
                 !XaiverPartyMitigationPolicy.ExactRow(action,job,actor.Level,data.RowId,data.ClassJobCategory.RowId,
@@ -288,6 +290,12 @@ internal static class XaiverPartyMitigationWeave
                 !XaiverNativeDamageEvidence.RaidwideCandidate(actor,caster,finalRow) ||
                 !XaiverPartyMitigationPolicy.WithinLead(caster.TotalCastTime-caster.CurrentCastTime,lead,action.Latest)))
                 return false;
+            // Recheck the split preference at the last boundary; native skill and
+            // typed event safety checks above remain independently authoritative.
+            var finalConfig=Plugin.SavedJobOptionConfiguration;
+            if (XaiverPartyMitigationPolicy.SplitSupported(job) &&
+                !XaiverPartyMitigationPolicy.ActionEnabled(job,action.Row,finalConfig?.AutoNonTankPartyMitigationJobs,finalConfig?.SplitPartyMitigationActions))
+                continue;
             if (Plugin.TrainingBlocksSubmission(action.Row,action.Name,target,
                     verifiedHostileMitigation: hostile && caster is not null && !selected.BmrOnly)) continue;
             var groundPoint = pos;

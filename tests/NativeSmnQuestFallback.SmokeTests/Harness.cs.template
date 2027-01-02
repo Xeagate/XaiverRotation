@@ -18,6 +18,8 @@ unsafe struct UIState { public static UIState* Instance()=>ActionManager.QuestKn
 static class XaiverNativeHostileRange{public static bool InRange=true;public static bool Allows(uint row,ulong target)=>InRange;public static bool OrdinaryGcdAllows(uint row,ulong target)=>XaiverOrdinaryHostileRangePolicy.JobFor(row)!=27||InRange;}
 static class Plugin{
  public static Gauges JobGauges=new();public static Buddy BuddyList=new();public static XaiverSummonerQuickOption SummonerQuickOptions;
+ // This fixture tests quest/rank/favor ownership with no explicit standalone 60 override.
+ public static bool StandaloneSixtyMember(uint job,uint row,uint level)=>false;
  public static bool IsTeachingProbe=>false; public static uint Disabled;public static bool AllowsSkill(uint r,uint a=0)=>Disabled==0||r!=Disabled&&a!=Disabled;
  public static bool TrainingBlocksSubmission(uint r,string n,ulong t)=>false;
 }

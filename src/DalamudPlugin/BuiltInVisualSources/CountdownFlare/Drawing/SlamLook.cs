@@ -48,10 +48,16 @@ internal sealed class SlamLook : ILook
 
         var t = Part(a, 0f, LandMs);
         var press = hit > 0f ? 1f - (0.07f * power * MathF.Exp(-hit / 60f) * MathF.Cos(hit * 0.05f)) : 1f;
-        if (hit < 40f) DrawFalling(ink, now.Integers, size, x, t, 1.5f * power);
         var flash = hit > 0f ? (1f - Part(hit, 0f, 300f)) * Lerp(0.5f, 1f, power) : 0.5f * t;
-        ink.Put(now.Integers, size, x, 0f, Fall(t, 1.5f * power) * press, Part(a, 0f, 70f), 0.75f + (0.5f * (hit > 0f ? MathF.Exp(-hit / 260f) : 0f)), flash);
-        ink.Stamp(now.Decimals, Coat.Body, size, Part(scene.IntroMs, 60f, 260f));
+        if(scene.LiveCurrentOnly)
+            ink.DrawLiveNumber(now,size,.75f+(.5f*(hit>0f?MathF.Exp(-hit/260f):0f)),flash,
+                scale:Fall(t,1.5f*power)*press);
+        else
+        {
+            if (hit < 40f) DrawFalling(ink, now.Integers, size, x, t, 1.5f * power);
+            ink.Put(now.Integers, size, x, 0f, Fall(t, 1.5f * power) * press, Part(a, 0f, 70f), 0.75f + (0.5f * (hit > 0f ? MathF.Exp(-hit / 260f) : 0f)), flash);
+            ink.Stamp(now.Decimals, Coat.Body, size, Part(scene.IntroMs, 60f, 260f));
+        }
 
         ink.Move(x, 0f);
         Effects.Sparks(ink, (int)MathF.Floor((26f * power) + 0.5f), hit, 720f, size, 1.35f, p, (scene.Beat * 53) + 7);

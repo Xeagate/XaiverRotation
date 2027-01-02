@@ -42,7 +42,7 @@ internal sealed class SimpleLook : ILook
         ink.Blob(head.X, head.Y, s * 0.11f, s * 0.11f, Rgb.White, 1f);
         ink.Restore();
 
-        if (scene.Old is not null)
+        if (scene.HasBeat)
         {
             var t = Part(a, 0f, 640f);
             Effects.FineArc(ink, p, s, Lerp(r, r * (1.12f + (0.26f * scene.Power)), OutCubic(t)), 0f, Tau, s * 0.026f * (1f - (0.8f * t)), (1f - t) * Lerp(0.6f, 1f, scene.Power));

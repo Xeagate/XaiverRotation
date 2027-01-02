@@ -24,3 +24,4 @@ tests/NativeSageGcdQueuePriority.SmokeTests/RouteHarness.generated.cs
 
 tests/CooldownMedicineUi.SmokeTests/RouteHarness.generated.cs
 tests/CooldownMedicineUi.SmokeTests/NativeHarness.generated.cs
+tests/CooldownMedicineUi.SmokeTests/StandaloneGate.generated.cs

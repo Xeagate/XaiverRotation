@@ -44,7 +44,7 @@ class MonkLiveWiringTests(unittest.TestCase):
         weave = self.monk.split("// Ready burst buffs", 1)[1]
         self.assertLess(weave.index("riddle, brotherhood, windRiddle"), weave.index("prepareBalance ? balance"))
         self.assertIn("pool ? default : chakraSpend", weave)
-        self.assertIn("var riddle = no60 || holdFire", self.monk)
+        self.assertIn("var riddle = !Plugin.SixtyMemberEnabled(job,7395,actor.Level) || holdFire", self.monk)
         self.assertIn("var windRiddle = holdWind", self.monk)
 
     def test_ready_monk_gcd_has_same_target_positional_deadline(self):

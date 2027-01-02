@@ -28,7 +28,7 @@ internal sealed class DialLook : ILook
         var (a, start, u) = (scene.AgeMs, scene.IsStart, s * Radius);
         var open = start ? OutCubic(Part(a, 0f, 760f)) : 0f;
         var intro = OutCubic(Part(scene.IntroMs, 0f, 480f));
-        var beat = scene.Old is not null ? OutBack(Part(a, 0f, 430f)) : 1f;
+        var beat = scene.HasBeat ? OutBack(Part(a, 0f, 430f)) : 1f;
         ink.Blob(0f, 0f, u * 3.1f, u * 2.7f, Effects.Dark, 0.45f * (start ? 1f - Part(a, 1350f, 1700f) : intro));
 
         var seen = intro * (1f - Part(open, 0.12f, 0.9f));
@@ -41,7 +41,7 @@ internal sealed class DialLook : ILook
             ink.Restore();
         }
 
-        if (!start && scene.Old is not null && scene.Power == 1f)
+        if (!start && scene.HasBeat && scene.Power == 1f)
         {
             var t = Part(a, 0f, 620f);
             Effects.Ring(ink, u * Lerp(0.67f, 1.42f, OutCubic(t)), u * 0.022f * (1f - t), p.Pale, 0.8f * (1f - t));
@@ -63,6 +63,12 @@ internal sealed class DialLook : ILook
 
         now.Set(sheet.Widths, scene.Label, scene.Decimals);
         var size = Fit(now, s, u);
+        if(scene.LiveCurrentOnly)
+        {
+            ink.DrawLiveNumber(now,size,.8f,.7f*(1f-Part(a,60f,360f))*scene.Power,
+                scale:Lerp(.86f,1f,Part(a,0f,260f)),turn:-26f*Degree*(1f-beat));
+            return;
+        }
         ink.Put(now.Integers, size, now.IntegerX * size, 0f, Lerp(0.86f, 1f, Part(a, 0f, 260f)), Part(a, 0f, 150f), 0.8f, 0.7f * (1f - Part(a, 60f, 360f)) * scene.Power, -26f * Degree * (1f - beat));
         ink.Stamp(now.Decimals, Coat.Body, size, intro);
     }

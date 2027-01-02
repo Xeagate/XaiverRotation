@@ -36,7 +36,7 @@ class VisualPreviewDragWiring(unittest.TestCase):
         self.assertIn('position.Begin(lane,Placed(lane),CanEditLane(lane))',HOST)
         self.assertIn('StopPreview(); // No sample, no native countdown release.',HOST)
         self.assertIn('var at=LiveTimelinePlacement ? position.Draft : TimelineLanePlacement.Saved(debuff);',HOST)
-        branch=HOST.split('if(cfg.BuiltInVisualTimeline&&debuff.Enabled)',1)[1].split('if(cfg.BuiltInVisualCountdown',1)[0]
+        branch=HOST.split('if(cfg.BuiltInVisualTimeline&&debuff.Enabled)',1)[1].split('if(CountdownDisplaySettings.LiveEnabled(cfg.BuiltInVisualCountdown',1)[0]
         self.assertIn('frame.Timeline?timelineRows.Rows:[]',branch)
         self.assertIn('if(LiveTimelinePlacement)',branch)
         self.assertIn('DrawPositionHandle(vp.Pos,vp.Size,box,CanEditActive)',branch)

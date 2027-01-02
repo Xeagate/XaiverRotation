@@ -635,7 +635,8 @@ internal sealed class CasterAutoRotation : IRotation
                             choice = lastGem;
                     }
                     var trance = XaiverCasterLivePolicy.SummonerTranceRoot(actor.Level);
-                    if (!choice.Valid && !SmnOption(XaiverSummonerQuickOption.NoDemi) && trance is not null &&
+                    if (!choice.Valid && (!SmnOption(XaiverSummonerQuickOption.NoDemi)||
+                        XaiverSixtySecondBurst.LegacyRows(27,"NoDemi").Any(id=>Plugin.StandaloneSixtyMember(27,id,actor.Level))) && trance is not null &&
                         XaiverCasterLivePolicy.CanStartSummonerTrance(hasPet, summoner.SummonTimerRemaining, demiCurrentlyActive))
                     {
                         // The learned root is required above the trait breakpoint. The old
@@ -674,7 +675,8 @@ internal sealed class CasterAutoRotation : IRotation
                         choice = group.Valid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Row)
                             ? group : DemiSpell(single,"Ruin",demiSingle);
                     }
-                    var refillAvailable = !SmnOption(XaiverSummonerQuickOption.NoAetherflow) && !summoner.HasAetherflowStacks &&
+                    var independentRefill=Plugin.StandaloneSixtyMember(27,16508,actor.Level)||Plugin.StandaloneSixtyMember(27,16510,actor.Level);
+                    var refillAvailable = (!SmnOption(XaiverSummonerQuickOption.NoAetherflow)||independentRefill) && !summoner.HasAetherflowStacks &&
                         (EnabledRecast(area ? "Energy Siphon" : "Energy Drain") == 0 ||
                             area && EnabledRecast("Energy Drain") == 0);
                     var prioritiseRuby = summoner.AttunementCount > 0 &&
@@ -736,9 +738,11 @@ internal sealed class CasterAutoRotation : IRotation
                         energyRecast, searingRecast, readyFor, observedPartyWindow);
                     var spender = actor.Level >= 92 ? First(To("Necrotize"),
                         IsAdjusted("Fester","Necrotize") ? To("Fester","Necrotize") : default) : To("Fester");
-                    var flowAction = SmnOption(XaiverSummonerQuickOption.NoAetherflow) ? default : summoner.HasAetherflowStacks
-                        ? pooling ? default : Mode(To("Painflare"),spender)
-                        : Mode(To("Energy Siphon"),To("Energy Drain"));
+                    var flowAction = summoner.HasAetherflowStacks
+                        ? SmnOption(XaiverSummonerQuickOption.NoAetherflow)||pooling ? default : Mode(To("Painflare"),spender)
+                        : !SmnOption(XaiverSummonerQuickOption.NoAetherflow)||
+                            Plugin.StandaloneSixtyMember(27,16508,actor.Level)||Plugin.StandaloneSixtyMember(27,16510,actor.Level)
+                            ? Mode(To("Energy Siphon"),To("Energy Drain")) : default;
                     var swiftWind = SmnOption(XaiverSummonerQuickOption.SwiftSlipstream) &&
                         (!garudaUntimed || rows.TryGetValue("Slipstream", out var windRow) &&
                             XaiverNativeHostileRange.Allows(windRow, enemy)) &&

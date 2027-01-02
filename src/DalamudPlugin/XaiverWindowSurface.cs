@@ -27,16 +27,16 @@ internal static class XaiverWindowSurface
 
     // Child regions have their own palette tint and remain ordinary ImGui child windows.
     internal static bool BeginRegion(string id, Vector2 size, bool border, float nativeOpacity,
-        uint? customBackground = null)
+        uint? customBackground = null, ImGuiWindowFlags windowFlags = ImGuiWindowFlags.None)
     {
         var translucent = Plugin.UsesNativeGlass;
-        if (!translucent && customBackground is null) return ImGui.BeginChild(id, size, border);
+        if (!translucent && customBackground is null) return ImGui.BeginChild(id, size, border, windowFlags);
         ImGui.PushStyleColor(ImGuiCol.ChildBg, translucent
             ? WithOpacity(ImGui.GetColorU32(ImGuiCol.FrameBg), nativeOpacity)
             : customBackground.GetValueOrDefault());
         if (translucent)
             ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, Math.Clamp(ImGui.GetStyle().WindowRounding * .58f, 4, 18));
-        try { return ImGui.BeginChild(id, size, border || translucent); }
+        try { return ImGui.BeginChild(id, size, border || translucent, windowFlags); }
         finally
         {
             if (translucent) ImGui.PopStyleVar();

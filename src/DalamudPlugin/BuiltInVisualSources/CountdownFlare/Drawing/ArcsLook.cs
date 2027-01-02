@@ -32,7 +32,7 @@ internal sealed class ArcsLook : ILook
 
     private static void DrawArcs(Ink ink, Palette p, in Scene scene, float s, float intro)
     {
-        var (a, start, beat) = (scene.AgeMs, scene.IsStart, scene.Old is not null);
+        var (a, start, beat) = (scene.AgeMs, scene.IsStart, scene.HasBeat);
         var n = scene.First - scene.Beat;
         var ease = beat ? OutExpo(Part(a, 0f, 720f)) : 1f;
         var stretch = beat ? MathF.Sin(MathF.PI * OutCubic(Part(a, 0f, 460f))) * Lerp(0.5f, 1f, scene.Power) : 0f;

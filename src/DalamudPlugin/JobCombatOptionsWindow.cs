@@ -559,13 +559,32 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             if (XaiverTankDefensePolicy.Supported(row)) { Add("自動雪仇", DrawAutoReprisal); AddEmergencyInvulnerabilityControl(); }
         }
 
+        var primaryPartyMitigationIndex = -1;
+        XaiverPartyMitigationAction? secondaryPartyMitigation = null;
         if (XaiverPartyMitigationPolicy.Supported(row))
-            Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawNonTankPartyMitigation);
+        {
+            primaryPartyMitigationIndex=buttons.Count;
+            if(XaiverPartyMitigationPolicy.SplitSupported(row))
+            {
+                var split=XaiverPartyMitigationPolicy.Actions(row);
+                var primary=split[0];
+                Add(UiZhTw.Label(primary.Name),()=>DrawSplitPartyMitigation(primary));
+                secondaryPartyMitigation=split[1];
+            }
+            else Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawNonTankPartyMitigation);
+        }
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
             if (floatingOverlay && !describeOnly)
+            {
+                // The common-cell arrangement may change the original index.
+                // Track the existing renderer itself and swap only its final cell.
+                var primaryRenderer=primaryPartyMitigationIndex>=0 ? buttons[primaryPartyMitigationIndex].Render : null;
                 ArrangeMeleeSecondRow();
+                if(primaryRenderer is not null)
+                    XaiverPartyMitigationOverlayLayout.Place(row,buttons,buttons.FindIndex(x=>x.Render==primaryRenderer),()=>("",()=>ImGui.TableNextColumn()));
+            }
             positionalGroupStart = buttons.Count;
             Add("真北", DrawAutomaticPositional);
             AddPosition();
@@ -581,6 +600,13 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             !XaiverBurstMedicineChoice.HasAutomaticTiming(row))
             Add("爆發藥", () => DrawButton("BurstMedicinePreview", "爆發藥", false, false,
                 XaiverBurstMedicineChoice.AutomaticTimingBlockReason(row)));
+
+        // Preserve all existing subsequent slots (including RDM burst medicine).
+        // The second independent control takes the next unused cell.
+        if(secondaryPartyMitigation is { } secondary)
+            Add(UiZhTw.Label(secondary.Name),()=>DrawSplitPartyMitigation(secondary));
+        if(floatingOverlay && !describeOnly && !XaiverMeleeCombatOverlayLayout.Supported(row))
+            XaiverPartyMitigationOverlayLayout.Place(row,buttons,primaryPartyMitigationIndex,()=>("",()=>ImGui.TableNextColumn()));
 
         void ArrangeMeleeSecondRow()
         {
@@ -743,14 +769,20 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 {
                     var master=Plugin.SixtyBurstEnabled(row);
                     var preferred=XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),prior.HasFlag(flag));
-                    active=XaiverSixtySecondBurst.LinkedEffective(master,
-                        XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),shown.HasFlag(flag)));
+                    active=LinkedLegacyEffective(flag.ToString(),XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),shown.HasFlag(flag)));
                     explanation+=LinkedBurstHelp(master,preferred);
                     if(flag.ToString()=="NoAetherflow")
                         explanation+=" 60爆發總開關只擋吸取能量／能量抽取，不取消已取得的豆子；個別設定仍涵蓋取得及消耗。";
                 }
                 if (!DrawButton($"{row}-{flag}", caption, active, !pvp && !controlled, explanation, controlled)) return;
-                set(toggle(prior, flag));
+                if(linked)
+                {
+                    var desired=!active;
+                    if(XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),prior.HasFlag(flag))!=desired)
+                        set(toggle(prior,flag));
+                    SetLinkedMembers(XaiverSixtySecondBurst.LegacyRows(row,flag.ToString()),desired);
+                }
+                else set(toggle(prior, flag));
                 if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
                 configuration.Save();
             });
@@ -802,15 +834,15 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         bool Effective(uint id)=>XaiverTimelineJobControls.EffectiveSkill(row,id,Saved(id));
         var preferred=XaiverPaladinBurstOverlay.IndividualPreference(magic,level,Saved);
         var master=Plugin.SixtyBurstEnabled(row);
-        var shown=XaiverPaladinBurstOverlay.Effective(magic,level,master,Effective);
+        var shown=XaiverPaladinBurstOverlay.Effective(magic,level,
+            Plugin.SixtyMemberEnabled(row,XaiverPaladinBurstOverlay.EffectiveRow(magic,level),level),Effective);
         var controlled=XaiverTimelineJobControls.HasOverride(row,XaiverTimelineJobControls.SkillKey(ids[0]));
         var label=UiZhTw.Label(XaiverPaladinBurstOverlay.Label(magic,level));
         var help=learned
-            ? $"個別偏好：{(preferred ? "允許" : "停用")}；60爆發總開關：{(master ? "啟用" : "停用")}。總開關關閉時不自動開此技能；點擊只切換此技能家族的保存偏好，不開啟總開關。"
+            ? $"個別偏好：{(preferred ? "允許" : "停用")}；60爆發總開關：{(master ? "啟用" : "停用")}。總開關關閉後可獨立啟用此技能家族，不會開啟總開關。"
             : "目前同步等級尚未習得此技能，保留原有設定。";
         if (!DrawButton($"pld-60-linked-{ids[0]}",label,shown,!pvp && learned && !controlled,help,controlled)) return;
-        configuration.DisabledSkillsByJob ??= new();
-        foreach(var id in ids) XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob,row,id,!preferred);
+        SetLinkedMembers(ids,!shown);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
@@ -830,13 +862,24 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             var master=Plugin.SixtyBurstEnabled(row);
             var preferred=XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),prior.Has(flag));
-            active=XaiverSixtySecondBurst.LinkedEffective(master,XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),shown.Has(flag)));
+            active=LinkedLegacyEffective(flag.ToString(),XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),shown.Has(flag)));
             description+=LinkedBurstHelp(master,preferred);
         }
         if (!DrawButton($"melee-{flag}", label, active, !pvp && !controlled, description, controlled))
             return;
         configuration.MeleeQuickOptionsByJob ??= new();
-        configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
+        if(linked60)
+        {
+            var desired=!active;
+            if(XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),prior.Has(flag))!=desired)
+                configuration.MeleeQuickOptionsByJob[row]=XaiverMeleeQuickPolicy.Toggle(prior,flag);
+            SetLinkedMembers(XaiverSixtySecondBurst.LegacyRows(row,flag.ToString()),desired);
+        }
+        else
+        {
+            configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
+            if(flag==XaiverMeleeQuickOption.No60)configuration.ClearSixtyStandalone(row);
+        }
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
@@ -987,10 +1030,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var labels = rows.Select(id =>
         {
             var name = UiZhTw.Label(XaiverPveActionIdentity.Key(id) ?? id.ToString());
-            var allowed = XaiverSixtySecondBurst.IndividualPreference(job,id,SkillPreference,FlagPreference);
-            return $"{name}（個別偏好：{(allowed ? "允許" : "停用")}）";
+            var allowed = XaiverSixtySecondBurst.IndividualPreference(job,id,SkillPreference,FlagPreference)||
+                Plugin.StandaloneSixtyMember(job,id,BurstLevel(job))&&SkillPreference(id);
+            var effective=allowed&&Plugin.SixtyMemberEnabled(job,id,BurstLevel(job));
+            return $"{name}（{(effective ? "目前允許" : "目前停用")}）";
         });
-        return $"60 秒爆發：{string.Join("、", labels)}。\n關閉時不開新爆發，已觸發的後續、普通循環、120 秒爆發不受影響。個別技能開關仍保留於職業設定。";
+        return $"60 秒爆發：{string.Join("、", labels)}。\n關閉會清除此職業獨立啟用，所有連動技能停用；之後可獨立啟用單項，不開啟總開關。重新開啟總開關還原已保存的個別偏好。已觸發後續、普通循環、120 秒不受影響。";
     }
 
     private static string BurstTooltip(uint job)
@@ -1088,6 +1133,28 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (enabled) configuration.AutoEmergencyInvulnerabilityJobs.Remove(row);
         else configuration.AutoEmergencyInvulnerabilityJobs.Add(row);
         configuration.Save();
+    }
+
+    private void DrawSplitPartyMitigation(XaiverPartyMitigationAction action)
+    {
+        var savedAllowed=XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob,row,action.Row);
+        var allowed=XaiverTimelineJobControls.EffectiveSkill(row,action.Row,savedAllowed);
+        var controlled=XaiverTimelineJobControls.HasOverride(row,XaiverTimelineJobControls.SkillKey(action.Row));
+        var preferred=XaiverPartyMitigationPolicy.ActionEnabled(row,action.Row,configuration.AutoNonTankPartyMitigationJobs,configuration.SplitPartyMitigationActions);
+        var learned=BurstLevel(row)>=action.Level;
+        var label=UiZhTw.Label(action.Name);
+        var condition=action.Target==XaiverPartyMitigationTarget.Hostile
+            ? "只對確認的團傷施術者使用；不以 BMR-only 預判攻擊敵方。"
+            : "確認團傷或 BMR 團傷預判、有涵蓋隊伍且同類狀態未覆蓋才使用。";
+        if(!DrawButton($"split-party-defense-{action.Row}",label,preferred&&learned&&allowed,!pvp&&learned&&!controlled,
+            $"單獨控制本技能的自動團減（Lv{action.Level}）；個別偏好：{(preferred?"允許":"停用")}。保留原生冷卻、範圍、時間軸與安全插技。{condition}"
+            +(!learned?" 目前同步等級尚未習得；原偏好保留。":"")
+            +(!allowed?" 個別技能已被關閉；既有技能開關保留。":"")
+            +(row==Machinist&&action.Row==16889?" 低血量自動減傷仍由原本的獨立選項控制。":""),controlled))return;
+        configuration.AutoNonTankPartyMitigationJobs??=new();
+        configuration.SplitPartyMitigationActions??=new();
+        if(XaiverPartyMitigationPolicy.SetAction(row,action.Row,!preferred,configuration.AutoNonTankPartyMitigationJobs,configuration.SplitPartyMitigationActions))
+            configuration.Save();
     }
 
     private void DrawNonTankPartyMitigation()
@@ -1190,8 +1257,28 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.Save();
     }
 
+    private bool LinkedMemberEffective(uint id,uint level)
+    {
+        if(!XaiverSixtySecondBurst.Contains(row,level,id)||!Plugin.SixtyMemberEnabled(row,id,level))return false;
+        return XaiverSixtySecondBurst.Family(row,id).Where(member=>XaiverSixtySecondBurst.Contains(row,level,member))
+            .All(member=>XaiverTimelineJobControls.EffectiveSkill(row,member,
+                XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob,row,member)));
+    }
+    private bool LinkedLegacyEffective(string flag,bool currentFlag)
+    {
+        var level=BurstLevel(row);
+        return XaiverSixtySecondBurst.LegacyRows(row,flag).Any(id=>LinkedMemberEffective(id,level)&&
+            (currentFlag||Plugin.StandaloneSixtyMember(row,id,level)));
+    }
+    private void SetLinkedMembers(uint[] ids,bool enabled)
+    {
+        configuration.DisabledSkillsByJob??=new();
+        var members=ids.SelectMany(id=>XaiverSixtySecondBurst.Family(row,id)).Distinct().ToArray();
+        foreach(var member in members)XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob,row,member,enabled);
+        configuration.SetSixtyStandalone(row,members,enabled);
+    }
     private static string LinkedBurstHelp(bool master,bool preferred) =>
-        $" 個別偏好：{(preferred ? "允許" : "停用")}；60爆發總開關：{(master ? "啟用" : "停用")}。點擊只切換個別偏好，不改總開關。";
+        $" 保存個別偏好：{(preferred ? "允許" : "停用")}；60爆發總開關：{(master ? "啟用" : "停用")}。總開關關閉時可獨立啟用此項，不改總開關。";
 
     private void DrawSkills(string label, string description, uint[] ids, bool linked60 = false)
     {
@@ -1204,14 +1291,18 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if(linked60)
         {
             var master=Plugin.SixtyBurstEnabled(row);
-            shown=XaiverSixtySecondBurst.LinkedEffective(master,shown);
+            shown=ids.Any(id=>LinkedMemberEffective(id,BurstLevel(row)));
             description+=LinkedBurstHelp(master,enabled);
         }
         var controlled = XaiverTimelineJobControls.HasOverride(row, XaiverTimelineJobControls.SkillKey(ids[0]));
         if (!DrawButton($"mch-skill-{ids[0]}", label, shown, !pvp && !controlled, description, controlled)) return;
-        configuration.DisabledSkillsByJob ??= new();
-        foreach (var id in ids)
-            XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob, row, id, !enabled);
+        if(linked60)SetLinkedMembers(ids,!shown);
+        else
+        {
+            configuration.DisabledSkillsByJob ??= new();
+            foreach (var id in ids)
+                XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob, row, id, !enabled);
+        }
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
         configuration.Save();
     }
@@ -1272,7 +1363,16 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, ink.ToAbgr());
             bool pressed;
-            try { pressed = ImGui.Button($"{label}##JobCombat{id}", new Vector2(-1, ButtonHeightEm * ImGui.GetFontSize())); }
+            try
+            {
+                // Keep the native label/ID, button size, disabled state and input behavior.
+                // Suppress only its original ink, then draw the measured same-font caption.
+                var textColor = ImGui.GetColorU32(ImGuiCol.Text);
+                ImGui.PushStyleColor(ImGuiCol.Text, 0u);
+                try { pressed = ImGui.Button($"{label}##JobCombat{id}", new Vector2(-1, ButtonHeightEm * ImGui.GetFontSize())); }
+                finally { ImGui.PopStyleColor(); }
+                DrawAdaptiveButtonLabel(label, textColor);
+            }
             finally { ImGui.PopStyleColor(); }
             ExplainButton();
             return pressed && clickable;
@@ -1295,6 +1395,22 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             }
             else ExplainOption(description);
         }
+    }
+
+    private static void DrawAdaptiveButtonLabel(string label, uint color)
+    {
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        var size = max - min;
+        var em = ImGui.GetFontSize();
+        var measured = ImGui.CalcTextSize(label);
+        var scale = XaiverJobCombatWindowFit.LabelScale(measured, size, em);
+        if (scale <= 0) return;
+        var position = min + (size - measured * scale) * .5f;
+        var draw = ImGui.GetWindowDrawList();
+        draw.PushClipRect(min + Vector2.One, max - Vector2.One, true);
+        try { draw.AddText(ImGui.GetFont(), em * scale, position, color, label.AsSpan()); }
+        finally { draw.PopClipRect(); }
     }
 
     private void ExplainOption(string description)
