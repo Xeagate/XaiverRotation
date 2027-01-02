@@ -11,6 +11,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet run --project tests/RotationEngine.SmokeTests
+      - run: python3 tests/NativeLimitedBeastWeave.SmokeTests/run.py
       - run: dotnet run --project tests/NativeTimelineEditor.SmokeTests
       - run: dotnet run --project tests/NativeOverlayVisibility.SmokeTests
       - run: dotnet run --project tests/NativeCjkTypography.SmokeTests

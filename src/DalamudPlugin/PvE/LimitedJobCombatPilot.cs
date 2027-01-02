@@ -19,6 +19,7 @@ internal sealed class LimitedJobCombatPilot
     private XaiverAutoRun run;
     private long nextAttempt;
     private bool beastWeaved, blueWeaved, summonEnabled, summoned;
+    private float beastGcdElapsed = float.NaN;
     internal bool IsArmed => run.IsValid;
 
     internal bool TryArm(bool summon = false)
@@ -39,6 +40,7 @@ internal sealed class LimitedJobCombatPilot
         run = default;
         nextAttempt = 0;
         beastWeaved = blueWeaved = summonEnabled = summoned = false;
+        beastGcdElapsed = float.NaN;
     }
 
     private static bool CanRun() => !Plugin.Transitioning && !Plugin.ViewingCutscene && !Plugin.IsTraining &&
@@ -75,6 +77,10 @@ internal sealed class LimitedJobCombatPilot
                     action.ClassJobCategory.RowId != LucidCasterCategory) return false;
             }
             else if (action.ClassJob.RowId != current.Job) return false;
+            if (current.Job == XaiverLimitedJobs.BeastmasterRow && IndependentBeastAxe(row) &&
+                (!action.IsPlayerAction || action.ActionCategory.RowId != 3 || action.CastType != 1 ||
+                 action.CooldownGroup != 16 || action.AdditionalCooldownGroup != 0 ||
+                 action.AffectsPosition || action.TargetArea)) return false;
             if (IsSelf(row))
                 return action.CanTargetSelf && manager->GetActionStatus(ActionType.Action, row, actor.GameObjectId) == 0;
             return action.CanTargetHostile &&
@@ -168,19 +174,40 @@ internal sealed class LimitedJobCombatPilot
                     (NativeGameObject*)ownedPet.Address, (NativeGameObject*)target.Address) == 0 &&
                 ActionManager.GetActionInRangeOrLoS(routes.Named,
                     (NativeGameObject*)ownedPet.Address, (NativeGameObject*)target.Address) == 0;
-            var gcdActive = manager->IsRecastTimerActive(ActionType.Action, XaiverLimitedJobPilot.SmashAxe);
-            if (!gcdActive) beastWeaved = false;
-            var left = gcdActive
-                ? manager->GetRecastTime(ActionType.Action, XaiverLimitedJobPilot.SmashAxe) -
-                  manager->GetRecastTimeElapsed(ActionType.Action, XaiverLimitedJobPilot.SmashAxe)
-                : 0f;
-            var weave = !beastWeaved && float.IsFinite(left) && left >= 0.9f;
+            const uint reference = XaiverLimitedJobPilot.SmashAxe;
+            if (!actions.TryGetRow(reference, out var basic) || basic.ClassJob.RowId != current.Job ||
+                !basic.IsPlayerAction || basic.CooldownGroup != 58 || manager->GetAdjustedActionId(reference) != reference)
+                return;
+            var gcdActive = manager->IsRecastTimerActive(ActionType.Action, reference);
+            var cycle = gcdActive ? manager->GetRecastTime(ActionType.Action, reference) : 0f;
+            var elapsed = gcdActive ? manager->GetRecastTimeElapsed(ActionType.Action, reference) : 0f;
+            var clockKnown = gcdActive && float.IsFinite(cycle) && cycle is >= 1 and <= 5 &&
+                float.IsFinite(elapsed) && elapsed >= 0 && elapsed <= cycle;
+            // The next manual/queued weapon cycle can begin between two scans.
+            // Re-open one weave only for an observed restart or an inactive clock.
+            if (!gcdActive || clockKnown && XaiverWeaveBudget.ObservedNewCycle(beastGcdElapsed, elapsed))
+                beastWeaved = false;
+            beastGcdElapsed = clockKnown ? elapsed : float.NaN;
+            var left = clockKnown ? cycle - elapsed : 0f;
+            var weave = clockKnown && left >= .9f &&
+                XaiverWeaveBudget.CanWeave(beastWeaved ? 1 : 0, left, true);
             choice = Summon(pets, actor.Level, horn, buddyEntry is not null, summonEnabled, summoned, weave,
                 VerifiedPet, Ready);
             if (choice == 0) choice = BeastWeave(state, actor.Level, weave, canCommand, Ready);
             isWeave = choice != 0;
             if (!isWeave)
+            {
                 choice = BeastGcd(state, actor.Level, manager->Combo.Action, manager->Combo.Timer, Ready);
+                // The four base affinity axes are independent five-second actions,
+                // not part of the ordinary weaponskill GCD. During an active GCD
+                // they must use the same one-weave budget as Trick/Rally. When
+                // the shared GCD is truly inactive the original native route stands.
+                if (gcdActive && IndependentBeastAxe(choice))
+                {
+                    if (!weave) return;
+                    isWeave = true;
+                }
+            }
         }
         else
             return;

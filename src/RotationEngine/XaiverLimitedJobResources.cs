@@ -97,6 +97,11 @@ public static class XaiverLimitedJobResources
     public const uint Sunstrider = 4599, Moonstalker = 4600;
     public const int CuSithRow = 1, Spend = 100, Cap = 250;
 
+    // All four base instinctual axes are native weaponskills with their own
+    // five-second recast (group 16), independent of the ordinary GCD.
+    public static bool IndependentBeastAxe(uint row) =>
+        row is AvalancheAxe or MistralAxe or SpinningAxe or GaleAxe;
+
     public enum Affinity { None, Volant, Rampant, Durant, Eldritch, Solar, Lunar, Unknown }
     public readonly record struct BeastState(int PlayerTp, int FamiliarTp, int Battlehorn, int PetRow,
         int Natural, int Mastered, Affinity Heart);
