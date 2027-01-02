@@ -112,7 +112,7 @@ public sealed class Plugin : IDalamudPlugin
             (value, flag) => value ^ flag);
     internal static bool TankAlign60For(uint job) =>
         XaiverTimelineJobControls.EffectiveBoolean(job, "tank-align-60",
-            skillConfiguration?.TankAlign60For(job) ?? XaiverTankBurstPreparation.SixtySecondAlignment(job, null));
+            skillConfiguration?.TankAlign60For(job) ?? XaiverSixtySecondBurst.SavedEnabled(job, null));
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
         XaiverTimelineJobControls.EffectiveFlags(job,
             skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None,
@@ -179,9 +179,9 @@ public sealed class Plugin : IDalamudPlugin
         }
         // Recheck the effective positive 60 switch in the same shared choke
         // point used by the planners and the final automatic native sender.
-        var sixtyEnabled = XaiverTankBurstPreparation.SupportsSixtySecondAlignment(job)
-            ? TankAlign60For(job) : job is not (20 or 22 or 30) || !MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60);
-        if (allowed && automaticBurst && XaiverTankBurstPreparation.HoldsSixtySecondAction(job, sixtyEnabled, row, adjusted))
+        var sixtyEnabled = XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)
+            ? !MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60) : TankAlign60For(job);
+        if (allowed && automaticBurst && XaiverTankBurstPreparation.HoldsSixtySecondAction(job, sixtyEnabled, row, adjusted, player?.Level ?? 100))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
             return false;

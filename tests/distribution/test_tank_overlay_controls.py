@@ -46,7 +46,8 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn('Add("預留3000MP", DrawDarkKnightReserve);', branch)
         skills = OVERLAY.split("void AddSkills(string label", 1)[1].split("private void DrawGunbreakerStop", 1)[0]
         self.assertIn("SkillRows: ids", skills)  # Existing timeline keys are still registered.
-        self.assertIn("if (row != DarkKnight || !floatingOverlay || ids[0] == 3624)", skills)
+        self.assertIn("if (!floatingOverlay || ((row != DarkKnight || ids[0] == 3624) &&", skills)
+        self.assertIn("!XaiverSixtySecondBurst.GroupedSkillControl(row, builtForBurstLevel, ids)", skills)
         self.assertIn("Add(label, () => DrawSkills(label, description, ids));", skills)
         self.assertIn("if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection", OVERLAY)
         configs = (PLUGIN / "Configuration.cs").read_text(encoding="utf-8")
@@ -75,7 +76,7 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertEqual(["120爆發", "打斷", "內丹", "單體／群體", "60爆發", "戰逃反應", "絕對統治",
                           "遠離投盾", "遠離聖靈"], labels)
         self.assertIn("SupportsSixtySecondAlignment(row)", section)
-        self.assertIn('DrawButton($"tank60-{row}", "60爆發", shown, !pvp && !controlled, help, controlled)', OVERLAY)
+        self.assertIn('DrawButton($"tank60-{row}", "60爆發", shown, !pvp && !controlled && XaiverSixtySecondBurst.DisplayRows(row, BurstLevel(row)).Length>0, help, controlled)', OVERLAY)
         self.assertIn('var shown = Plugin.TankAlign60For(row);', OVERLAY)
         self.assertIn("var align60 = Plugin.TankAlign60For(actor.ClassJob.RowId);", TANK)
         self.assertIn("var alignMagicBurst = align60 &&", TANK)
@@ -182,19 +183,15 @@ class TankOverlayControlsTests(unittest.TestCase):
             self.assertRegex(branch, rf'AddSkills\([^\n]+, {id}\)')
         self.assertIn('rotation.Stop("已從戰技懸浮窗停手。")', OVERLAY)
         self.assertIn('if (!floatingOverlay) Add("停手", DrawGunbreakerStop);', branch)
-        self.assertIn('var gnbStart = buttons.Count;', branch)
-        self.assertIn('if (floatingOverlay && !describeOnly)', branch)
-        self.assertIn('(buttons[gnbStart + 2], buttons[gnbStart + 3]) = (buttons[gnbStart + 3], buttons[gnbStart + 2]);', branch)
-        # BuildButtons' actual Add/AddSkills/AddGunbreaker order, then the
-        # exact overlay-only render-cell swap. General/catalog order unchanged.
+        self.assertNotIn('var gnbStart = buttons.Count;', branch)
+        self.assertNotIn('buttons[gnbStart', branch)
+        # Registry filters actual grouped skill cells; general settings retain them.
         labels = re.findall(r'Add(?:Skills)?\("([^"]+)"|AddGunbreaker\(XaiverGunbreakerQuickOption\.\w+, "([^"]+)"', branch)
         original = [a or b for a,b in labels]
         self.assertEqual(original, ["停手","無情","血壤","先打血壤連","延後血壤","傾瀉資源","遠離閃雷彈"])
-        overlay = [name for name in original if name not in ("停手","遠離閃雷彈")]
-        overlay[2], overlay[3] = overlay[3], overlay[2]
-        self.assertEqual(overlay, ["無情","血壤","延後血壤","先打血壤連","傾瀉資源"])
-        self.assertEqual([["爆發藥","自動無敵",overlay[0]],overlay[1:4],overlay[4:]],
-                         [["爆發藥","自動無敵","無情"],["血壤","延後血壤","先打血壤連"],["傾瀉資源"]])
+        overlay = [name for name in original if name not in ("停手","遠離閃雷彈","無情","血壤")]
+        self.assertEqual(overlay, ["先打血壤連","延後血壤","傾瀉資源"])
+        self.assertIn("!XaiverSixtySecondBurst.GroupedSkillControl(row, builtForBurstLevel, ids)", OVERLAY)
         self.assertIn("refill.IsValid || willRefillInBurst", TANK)
         self.assertIn("SpendGunbreakerCartridgesEarly(", TANK)
         self.assertNotIn("開場爆發藥", branch)

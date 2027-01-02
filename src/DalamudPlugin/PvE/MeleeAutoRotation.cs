@@ -1226,7 +1226,8 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverDragoonPolicy.CanLeap(noDragoonLeaps, DragoonOption(option),
                             distance, weavesUsed, remaining, shortGcd, weaveLock, name)
                             ? Target(name) : default;
-                    var stardiver = dragoon60 && dragoon.LOTDTimer > 0
+                    // The 60 switch holds fresh Life starters, never a committed Life follow-up.
+                    var stardiver = dragoon.LOTDTimer > 0
                         ? Leap("Stardiver", XaiverMeleeQuickOption.Stardiver) : default;
                     var dragonfire = dragoon120 && !powerSurgeNext && !holdEvenSetup
                         ? Leap("Dragonfire Dive", XaiverMeleeQuickOption.Dragonfire) : default;

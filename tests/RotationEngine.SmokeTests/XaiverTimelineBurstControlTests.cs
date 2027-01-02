@@ -11,7 +11,7 @@ internal static class XaiverTimelineBurstControlTests
         var all=XaiverTimelineBurstControls.Overrides(32,both);
         Check(all.Any(o=>o.Key==XaiverTimelineBurstControls.Hold120Key&&!o.Enabled)&&
             all.Any(o=>o.Key==XaiverTimelineBurstControls.Align60Key&&!o.Enabled)&&
-            new[]{"skill:3625","skill:3639","skill:3643","skill:3641"}.All(k=>all.Any(o=>o.Key==k&&!o.Enabled)),
+            all.Count==2 && all.All(o=>!o.Key.StartsWith("skill:")),
             "both actual registered option controls and real DRK starters");
         Check(XaiverTimelineBurstControls.Overrides(20,XaiverTimelineBurstLane.Sixty)
             .Any(o=>o.Key==XaiverTimelineBurstControls.MeleeNo60Key&&o.Enabled),"existing melee 60 toggle");
@@ -43,7 +43,9 @@ internal static class XaiverTimelineBurstControlTests
             "ordinary editor hold changes shared effective option registry only");
         Check(pb.JobOptionsFor(19).Count==0,"job isolation");
         bool Contains(string key,uint row)=>key=="skill:3625"&&row is 3625 or 7390;
-        Check(!XaiverTimelineJobOptionPolicy.EffectiveSkill(pb.JobOptionsFor(32),7390,true,Contains)&&
+        Check(XaiverTimelineJobOptionPolicy.EffectiveSkill(pb.JobOptionsFor(32),7390,true,Contains)&&
+            XaiverTimelineBurstControls.HoldsExplicitStarter(32,3625,7390,100,pb.ActiveBurstHold(32))&&
+            !XaiverTimelineBurstControls.HoldsExplicitStarter(32,3639,0,100,pb.ActiveBurstHold(32))&&
             XaiverTimelineJobOptionPolicy.EffectiveSkill(pb.JobOptionsFor(32),3617,true,Contains),
             "real Delirium veto and ordinary Hard Slash unmodified");
         pb.Observe(ctx,true,18_000);pb.Process();

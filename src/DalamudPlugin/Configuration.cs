@@ -311,11 +311,11 @@ public sealed class Configuration : IPluginConfiguration
     public Dictionary<uint, bool> TankAlign60ByJob { get; set; } = new();
 
     internal bool TankAlign60For(uint job) =>
-        XaiverTankBurstPreparation.SixtySecondAlignment(job, TankAlign60ByJob);
+        XaiverSixtySecondBurst.SavedEnabled(job, TankAlign60ByJob);
 
     internal void SetTankAlign60For(uint job, bool enabled)
     {
-        if (!XaiverTankBurstPreparation.SupportsSixtySecondAlignment(job)) return;
+        if (!XaiverSixtySecondBurst.Supports(job) || XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)) return;
         TankAlign60ByJob ??= new();
         TankAlign60ByJob[job] = enabled;
         Save();

@@ -286,21 +286,19 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         // nodes keep their meaning, and retain the per-job stored No60 bit unchanged.
         if (row is Monk or Dragoon or Ninja)
         {
-            var help60 = row switch
-            {
-                Monk => "允許主動開紅蓮極意；仍受既有爆發與插技限制。",
-                Dragoon => "允許主動開猛槍與格外的 60 秒爆發窗口。",
-                _ => "允許主動開生殺予奪和攻其不備／百雷銃的 60 秒窗口。",
-            };
+            // Read individual preference status at render time, not only when switching jobs.
             Describe(XaiverMeleeQuickOption.No60, "不打60", cfg => cfg.MeleeQuickOptionsFor(row));
-            Add("60爆發", () => DrawMeleeOption(XaiverMeleeQuickOption.No60, "60爆發", help60, invert: true));
+            if (!floatingOverlay || XaiverSixtySecondBurst.DisplayRows(row, builtForBurstLevel).Length>0)
+                Add("60爆發", () => DrawMeleeOption(XaiverMeleeQuickOption.No60, "60爆發", SixtyTooltip(row), invert: true));
         }
         // Every supported PvE job gets the same persisted automatic-area permission switch.
         if (XaiverRoleLab.Find(row).Row != 0)
             Add("單體／群體", DrawArea);
-        if (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row))
+        if (XaiverSixtySecondBurst.Supports(row) && !XaiverSixtySecondBurst.UsesLegacyMeleeFlag(row))
         {
-            Add("60爆發", DrawTankAlignment60);
+            if (!floatingOverlay || XaiverTankBurstPreparation.SupportsSixtySecondAlignment(row) ||
+                XaiverSixtySecondBurst.DisplayRows(row, builtForBurstLevel).Length>0)
+                Add("60爆發", DrawTankAlignment60);
             timelineOptions.Add(new("tank-align-60", "60爆發", ReadSaved: cfg => cfg.TankAlign60For(row)));
         }
         // Three-column tank overlay: row 2 = 60 / stance / ranged;
@@ -348,8 +346,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         else if (row == Gunbreaker)
         {
             // Main control and general job settings still expose manual stop.
-            // The GNB floating grid replaces its redundant stop with No Mercy.
-            var gnbStart = buttons.Count;
+            // No Mercy and Bloodfest are grouped into 60 burst on the floating grid.
             if (!floatingOverlay) Add("停手", DrawGunbreakerStop);
             AddSkills("無情", "允許循環使用無情，仍保留彈藥及插技條件。", 16138);
             AddSkills("血壤", "允許循環使用血壤。停用不會取消已取得的崛起之心。", 16164);
@@ -360,10 +357,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddGunbreaker(XaiverGunbreakerQuickOption.SpendCartridges, "傾瀉資源",
                 "離下次無情超過五秒時，可以提早使用彈藥；不影響倍攻留彈。");
             if (!floatingOverlay) AddSkills("遠離閃雷彈", "近戰打不到時允許以閃雷彈填補空檔；只攻擊已交戰且在範圍內的目標。", 16143);
-            // Reorder only render cells, not saved preferences or timeline descriptors.
-            // Row 4 col 3: No Mercy; row 5: Bloodfest / Delay / Prefer Reign.
-            if (floatingOverlay && !describeOnly)
-                (buttons[gnbStart + 2], buttons[gnbStart + 3]) = (buttons[gnbStart + 3], buttons[gnbStart + 2]);
+
         }
         else if (XaiverDispelPolicy.Healer(row))
         {
@@ -689,7 +683,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             if (flag != XaiverMeleeQuickOption.BossModPosition)
                 Describe(flag, label, cfg => cfg.MeleeQuickOptionsFor(row), invert);
-            Add(label, () => DrawMeleeOption(flag, label, description, invert));
+            if (!floatingOverlay || !XaiverSixtySecondBurst.GroupedLegacyOption(row, builtForBurstLevel, flag.ToString()))
+                Add(label, () => DrawMeleeOption(flag, label, description, invert));
         }
         void AddBard(XaiverBardQuickOption flag, string label, string help, bool invert = false) =>
             AddFlag(flag, label, help, cfg => cfg.BardQuickOptions,
@@ -715,6 +710,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Func<T, T, T> toggle, bool invert = false) where T : struct, Enum
         {
             Describe(flag, label, get, invert);
+            if (floatingOverlay && XaiverSixtySecondBurst.GroupedLegacyOption(row, builtForBurstLevel, flag.ToString())) return;
             Add(label, () =>
             {
                 var prior = get(configuration);
@@ -733,7 +729,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 ReadSaved: cfg => Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(cfg.DisabledSkillsByJob, row, id))));
             // DRK's floating window stays strategy-oriented, with the requested Unmend
             // fallback exception. Preserve the existing saved skill permission and timeline key.
-            if (row != DarkKnight || !floatingOverlay || ids[0] == 3624)
+            if (!floatingOverlay || ((row != DarkKnight || ids[0] == 3624) &&
+                !XaiverSixtySecondBurst.GroupedSkillControl(row, builtForBurstLevel, ids)))
                 Add(label, () => DrawSkills(label, description, ids));
         }
     }
@@ -751,9 +748,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var enabled = configuration.TankAlign60For(row);
         var shown = Plugin.TankAlign60For(row);
-        var help = "開啟時允許自動使用本職業的 60 秒爆發技能並沿用原本對齊規則；關閉時立即停止新的 60 秒爆發送出，不取消已由遊戲接受的技能、已生效的連段或原本 120 爆發。";
+        var help = SixtyTooltip(row);
         var controlled = XaiverTimelineJobControls.HasOverride(row, "tank-align-60");
-        if (!DrawButton($"tank60-{row}", "60爆發", shown, !pvp && !controlled, help, controlled)) return;
+        if (!DrawButton($"tank60-{row}", "60爆發", shown, !pvp && !controlled && XaiverSixtySecondBurst.DisplayRows(row, BurstLevel(row)).Length>0, help, controlled)) return;
         configuration.SetTankAlign60For(row, !enabled);
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
     }
@@ -904,6 +901,29 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
 
     private static uint BurstLevel(uint job) =>
         Plugin.ObjectTable.LocalPlayer is { } active && active.ClassJob.RowId == job ? active.Level : 100u;
+
+    private string SixtyTooltip(uint job)
+    {
+        var rows = XaiverSixtySecondBurst.DisplayRows(job, BurstLevel(job));
+        if (rows.Length == 0) return "目前等級尚未習得 60 秒爆發技能。";
+        bool SkillPreference(uint id) => XaiverTimelineJobControls.EffectiveSkill(job,id,
+            XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob,job,id));
+        bool FlagPreference(string flag) => flag switch
+        {
+            "NoFlourish" => !Plugin.DancerQuickOptions.HasFlag(XaiverDancerQuickOption.NoFlourish),
+            "NoDemi" => !Plugin.SummonerQuickOptions.HasFlag(XaiverSummonerQuickOption.NoDemi),
+            "NoAetherflow" => !Plugin.SummonerQuickOptions.HasFlag(XaiverSummonerQuickOption.NoAetherflow),
+            "Gluttony" => Plugin.MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Gluttony),
+            _ => true,
+        };
+        var labels = rows.Select(id =>
+        {
+            var name = UiZhTw.Label(XaiverPveActionIdentity.Key(id) ?? id.ToString());
+            var allowed = XaiverSixtySecondBurst.IndividualPreference(job,id,SkillPreference,FlagPreference);
+            return $"{name}（個別偏好：{(allowed ? "允許" : "停用")}）";
+        });
+        return $"60 秒爆發：{string.Join("、", labels)}。\n關閉時不開新爆發，已觸發的後續、普通循環、120 秒爆發不受影響。個別技能開關仍保留於職業設定。";
+    }
 
     private static string BurstTooltip(uint job)
     {

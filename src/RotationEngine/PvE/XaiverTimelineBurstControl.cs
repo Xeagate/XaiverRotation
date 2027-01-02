@@ -18,7 +18,7 @@ public static class XaiverTimelineBurstControls
     public const int MaxHoldMs=120_000;
     public static XaiverTimelineBurstLane Supported(uint job) =>
         ((XaiverJobCombatOptions.Supported(job)&XaiverJobCombatOption.HoldBurst)!=0?XaiverTimelineBurstLane.OneTwenty:0) |
-        (XaiverTankBurstPreparation.SupportsSixtySecondAlignment(job)||job is 20 or 22 or 30?XaiverTimelineBurstLane.Sixty:0);
+        (XaiverSixtySecondBurst.Supports(job)?XaiverTimelineBurstLane.Sixty:0);
 
     public static bool Valid(uint job,XaiverTimelineBurstLane lanes) =>
         lanes!=XaiverTimelineBurstLane.None && (lanes&~Supported(job))==0;
@@ -38,19 +38,10 @@ public static class XaiverTimelineBurstControls
         if(lanes.HasFlag(XaiverTimelineBurstLane.OneTwenty))list.Add(new(Hold120Key,false));
         if(lanes.HasFlag(XaiverTimelineBurstLane.Sixty))
         {
-            if(XaiverTankBurstPreparation.SupportsSixtySecondAlignment(job))
-            {
-                list.Add(new(Align60Key,false));
-                // Existing 60 option normally controls alignment only. The authored
-                // delay node also disables the real starter skill families through
-                // their existing registry descriptors, not through a global stop.
-                uint[] starterKeys=job switch
-                {
-                    19=>[20,7383], 21=>[38], 32=>[3625,3639,3643,3641], 37=>[16138], _=>[]
-                };
-                foreach(var row in starterKeys)list.Add(new($"skill:{row}",false));
-            }
-            else list.Add(new(MeleeNo60Key,true)); // existing negative 60 toggle
+            // Preserve existing persisted group keys; no per-skill lease mutation.
+            if(XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job))
+                list.Add(new(MeleeNo60Key,true));
+            else list.Add(new(Align60Key,false));
         }
         return list.AsReadOnly();
     }
@@ -63,12 +54,8 @@ public static class XaiverTimelineBurstControls
         uint effective=adjusted==0?row:adjusted;
         if(lanes.HasFlag(XaiverTimelineBurstLane.OneTwenty) &&
             XaiverJobCombatOptions.BurstActionRows(job,level).Contains(effective))return true;
-        if(!lanes.HasFlag(XaiverTimelineBurstLane.Sixty))return false;
-        return job switch
-        {
-            20=>effective==7395, 22=>effective is 85 or 3555,
-            30=>effective is 2264 or 2258 or 36958, _=>false // tanks use individual registry skill keys
-        };
+        return lanes.HasFlag(XaiverTimelineBurstLane.Sixty) &&
+            XaiverSixtySecondBurst.Holds(job,false,row,adjusted,level);
     }
 
     public static string Label(XaiverTimelineBurstLane lane) => lane switch

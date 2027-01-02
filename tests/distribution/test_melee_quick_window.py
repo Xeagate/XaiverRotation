@@ -50,7 +50,7 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertLess(build.index('"120爆發"'), build.index('"打斷"'))
         self.assertLess(build.index('"打斷"'), build.index('"內丹"'))
         self.assertLess(build.index('"內丹"'), build.index('Add("60爆發"'))
-        self.assertIn('Add("60爆發", () => DrawMeleeOption(XaiverMeleeQuickOption.No60, "60爆發", help60, invert: true))', build)
+        self.assertIn('Add("60爆發", () => DrawMeleeOption(XaiverMeleeQuickOption.No60, "60爆發", SixtyTooltip(row), invert: true))', build)
         self.assertIn('Describe(XaiverMeleeQuickOption.No60, "不打60", cfg => cfg.MeleeQuickOptionsFor(row));', build)
         self.assertNotIn('AddMelee(XaiverMeleeQuickOption.No60, "不打60"', ui)
         self.assertEqual(ui.count('DrawMeleeOption(XaiverMeleeQuickOption.No60,'), 1)
