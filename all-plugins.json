@@ -31,7 +31,7 @@
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3922",
+    "AssemblyVersion": "7.5.8.3923",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），原作：The Combat Reborn Team；保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -59,10 +59,10 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3922/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3922/XaiverBossModReborn.zip",
-    "LastUpdate": 1798883239,
-    "Changelog": "7.5.8.3922：修正 M02N／M02S 甜心愛心重複啟動及碰觸後殘留危險區，依原生實例與正確技能清理；M02N 塔新增 Fatal Attraction（3920）狀態排除，保留既有心數限制、危險區幾何、時間及移動權限；P1N 與其他機制不變。兩項 .3921 舊版問題重現、49 新增原生來源測試、完整既有回歸、Windows API15 編譯及公開 ZIP/CRC/對應 LGPL 來源均核對通過；遊戲尚未實測。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3923/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3923/XaiverBossModReborn.zip",
+    "LastUpdate": 1798886900,
+    "Changelog": "7.5.8.3923：修正 Castrum Abania 的 Subject Number XXIV「Sparking Current」原生標記事件生命週期。無效或死亡、銷毀的來源／目標不建立危險區；同一來源與目標的重複標記不再疊加或推遲預告；參與者死亡或銷毀時只清理對應危險區。保留原有幾何、時序、結算及移動／目標／交互權限。舊版6/20、新版20/20來源重播；完整既有回歸、Windows API15 編譯、公開 ZIP/CRC 與對應 LGPL 來源核對通過，遊戲尚未實測。"
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
