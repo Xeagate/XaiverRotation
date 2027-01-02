@@ -23,7 +23,17 @@ unsafe
  foreach(byte l in new byte[]{18,34,35,41,42,43,50,60,70,80,89,90,100})Check($"scope level {l}",l>=42,()=>a.Level=l);
  foreach(byte l in new byte[]{42,50,60,70,80,89}){Check($"synced owned zero-timer Firestarter Lv{l}",true,()=>{a.Level=l;a.StatusList[0]=new(165,4,0);});Check($"synced same-charge substitute remains excluded Lv{l}",false,()=>{a.Level=l;Triple(5);},I.ReplaceExistingCast,3577);}
  Check("AF3 unchanged",false,()=>Plugin.JobGauges.Gauge.AstralFireStacks=3);
- Check("AF2 unchanged",false,()=>Plugin.JobGauges.Gauge.AstralFireStacks=2);
+ Check("AF2 owned Firestarter upgrades to AF3",true,()=>Plugin.JobGauges.Gauge.AstralFireStacks=2);
+ foreach(byte level in new byte[]{42,50,60,80,90,100})
+  Check($"AF2 synced free proc Lv{level}",true,()=>{a.Level=level;Plugin.JobGauges.Gauge.AstralFireStacks=2;a.StatusList[0]=new(165,4,0);});
+ Check("AF2 durable queue",true,()=>{Plugin.JobGauges.Gauge.AstralFireStacks=2;Queue();a.StatusList[0]=new(165,4,0);});
+ Check("AF2 below trait",false,()=>{a.Level=41;Plugin.JobGauges.Gauge.AstralFireStacks=2;});
+ Check("AF2 foreign proc",false,()=>{Plugin.JobGauges.Gauge.AstralFireStacks=2;a.StatusList[0]=new(165,9,0);});
+ Check("AF2 expired queue",false,()=>{Plugin.JobGauges.Gauge.AstralFireStacks=2;Queue();a.StatusList[0]=new(165,4,.2f);});
+ Check("AF2 native hardcast rejected",false,()=>{Plugin.JobGauges.Gauge.AstralFireStacks=2;ActionManager.Cast[152]=3500;});
+ Check("AF2 native veto",false,()=>{Plugin.JobGauges.Gauge.AstralFireStacks=2;ActionManager.BadRow=152;});
+ Check("AF2 no borrowed Swiftcast",false,()=>{Plugin.JobGauges.Gauge.AstralFireStacks=2;Swift(5);},I.ReplaceExistingCast,3577);
+ Check("AF2 no borrowed Triplecast",false,()=>{Plugin.JobGauges.Gauge.AstralFireStacks=2;Triple(5);},I.ReplaceExistingCast,3577);
  Check("ice",false,()=>Plugin.JobGauges.Gauge.InAstralFire=false);
  Check("AoE unchanged",false,()=>{},area:true);Check("downtime",false,()=>{},downtime:true);
  Check("Firestarter free native",true,()=>{});Check("Firestarter queue survives",true,()=>Queue());

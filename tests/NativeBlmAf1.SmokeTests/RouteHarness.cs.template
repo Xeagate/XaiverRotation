@@ -62,6 +62,10 @@ unsafe class Program
    if(PictoPalette(a,100,XaiverPictomancerQuickOption.SpendPalette)!=(0u,false))throw new Exception("Picto actual route would overwrite owned black paint");
    Console.WriteLine("PASS actual persistent black-paint route");return;
   }
+  if(Environment.GetEnvironmentVariable("BLM_AF2_ONLY")=="1"){
+   Check("AF2 owned Firestarter actual route",(152,true),()=>{a.Level=80;Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;});
+   Console.WriteLine("PASS actual AF2 Firestarter route");return;
+  }
   if(Environment.GetEnvironmentVariable("BLM_SYNC_ONLY")=="1"){
    Check("synced actual AF1 Lv80",(152,true),()=>{a.Level=80;Proc(165,0);});
    Console.WriteLine("PASS actual synced AF1 route");return;
@@ -105,6 +109,18 @@ unsafe class Program
   Check("expired Firestarter never selects Fire III",(3577,true),()=>{Queue();Proc(165,.2f);});
   Check("no legal original cast preserves instant",(0,false),()=>{rejectPrior=true;Proc(1211);});
   Check("native original intrinsically instant preserved",(3577,true),()=>{Proc(1211);ActionManager.Hard[3577]=0;});
+  foreach(byte level in new byte[]{60,70,80,89,90,100})
+   Check($"AF2 native free Firestarter Lv{level}",(152,true),()=>{a.Level=level;Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;});
+  Check("AF2 native early queue",(152,true),()=>{Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;Queue();});
+  Check("AF2 foreign status no upgrade",(3577,true),()=>{a.StatusList.Add(new(165,9,0));Plugin.JobGauges.Gauge.AstralFireStacks=2;});
+  Check("AF2 expires before queue",(3577,true),()=>{Proc(165,.2f);Plugin.JobGauges.Gauge.AstralFireStacks=2;Queue();});
+  Check("AF2 native hardcast refusal",(3577,true),()=>{Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;ActionManager.Cast[152]=3500;});
+  Check("AF2 no borrowed Swiftcast",(3577,true),()=>{Proc(167);Plugin.JobGauges.Gauge.AstralFireStacks=2;});
+  Check("AF2 no borrowed Triplecast",(3577,true),()=>{Proc(1211);Plugin.JobGauges.Gauge.AstralFireStacks=2;});
+  Check("AF2 final ownership lost",(152,false),()=>{Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;},before:()=>a.StatusList.Clear());
+  Check("AF2 final native phase changed",(152,false),()=>{Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;},before:()=>Plugin.JobGauges.Gauge.AstralFireStacks=3);
+  Check("AF2 final native row refusal",(152,false),()=>{Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;},before:()=>ActionManager.BadRow=152);
+  Check("AF2 area existing policy untouched",(0,false),()=>{Proc(165,0);Plugin.JobGauges.Gauge.AstralFireStacks=2;},area:true);
   Check("AF3 original unaffected",(3577,true),()=>{Proc(165);Plugin.JobGauges.Gauge.AstralFireStacks=3;});
   foreach(byte level in new byte[]{42,50,60,70,80,89}) {
    Check($"synced AF1 free Firestarter Lv{level}",(152,true),()=>{a.Level=level;Proc(165,0);});

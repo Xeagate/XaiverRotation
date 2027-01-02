@@ -1,5 +1,19 @@
 [
 {
+    "Version": "0.1.479.0",
+    "Date": "2027-01-02",
+    "Title": "黑魔AF2已取得火苗升滿AF3",
+    "Fixes": [
+      "黑魔：星極火兩層時，已確認本人的火苗且原生免費瞬發大火焰（Fire III）合法，優先升滿三層，不再誤選超火焰（Fire IV）維持兩層。保留既有單體、等級、魔力、目標、任務、瞬發及提前GCD的原生驗證。"
+    ],
+    "Changes": [
+      "Black Mage: Use a verified, owned, free Firestarter Fire III from Astral Fire II to restore Astral Fire III. No change to Swiftcast/Triplecast borrowing, casting/movement controls, or other jobs."
+    ],
+    "Testing": [
+      "123項原生替身、372項實際來源連結的選擇與送前回歸；未進入玩家遊戲，實戰仍待確認。"
+    ]
+  },
+{
     "Version": "0.1.478.0",
     "Date": "2027-01-02",
     "Title": "第三輪17項確證原生循環與防護修正",
