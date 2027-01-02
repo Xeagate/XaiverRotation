@@ -79,6 +79,7 @@ class SamuraiHiganbana(unittest.TestCase):
         self.assertIn("ikishotenNative.IsValid", hold)
         self.assertIn("sam.Kenki <= 50 || freeKenkiSpace.IsValid", hold)
         selection = SAM.split("action = First(openerMeikyo, zanshinExpiring", 1)[1]
-        self.assertLess(selection.index("prepareIkishoten"), selection.index('Target("Shoha")'))
-        self.assertLess(selection.index(", ikishoten,"), selection.index('Target("Shoha")'))
-        self.assertIn('holdShoha ? default : Target("Shoha")', selection)
+        self.assertLess(selection.index("prepareIkishoten"), selection.index('holdShoha ? default : shoha'))
+        self.assertLess(selection.index(", ikishoten,"), selection.index('holdShoha ? default : shoha'))
+        self.assertIn('holdShoha ? default : shoha', selection)
+        self.assertLess(selection.index("meditationAtRisk ? shoha : default"), selection.index("prepareIkishoten"))

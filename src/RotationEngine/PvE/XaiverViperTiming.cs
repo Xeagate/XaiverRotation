@@ -13,7 +13,7 @@ public static class XaiverViperTiming
         float.IsFinite(exactRemaining) && exactRemaining > 0 ? exactRemaining : proxyRemaining;
 
     public static bool MayUseFiveYalmFollowup(byte stage, bool reawakened, float distance, bool engaged) =>
-        engaged && (stage == 7 && !reawakened || stage is >= 3 and <= 6 && reawakened) &&
+        engaged && (stage is 1 or 7 && !reawakened || stage is >= 3 and <= 6 && reawakened) &&
         float.IsFinite(distance) && distance is > 0 and <= 5;
 
     // Only the confirmed two-twin windows may use two slots when the base-clock

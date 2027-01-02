@@ -42,9 +42,12 @@ public static class XaiverBurstWindow
 
     // Longest remaining measured party damage/critical buff; no extrapolation to a future raid window.
     // Status identifiers cover visible effects received by the player, not target debuffs or estimates.
+    // Exact received Embolden is 1297 (1239 is the RDM's own magic-only effect);
+    // Radiant Finale damage is 2964 (2722 is the bard's playing marker).
+    // See pinned XIVAPI Status.csv, 5d45773d35a859bf2ea25c20616554cb508bc5ae.
     public static float SelectObservedPartyBuffSeconds(float best, uint statusId, float remaining)
     {
-        if (statusId is not (141 or 786 or 1185 or 1239 or 1822 or 1878 or 2599 or 2703 or 2722 or 3685) ||
+        if (statusId is not (141 or 786 or 1185 or 1297 or 1822 or 1878 or 2599 or 2703 or 2964 or 3685) ||
             !float.IsFinite(remaining) || remaining is <= 0 or > 60)
             return best;
         return MathF.Max(best, remaining);

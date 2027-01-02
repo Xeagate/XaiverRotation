@@ -31,19 +31,20 @@ internal sealed class CountdownDisplaySync
         if(!verified || !sample.Positive || now < 0){Clear();return;}
         if(acceptedAt<0||now<acceptedAt||!Compatible(accepted,sample))
         {
-            // The native numeric addon can appear late without a new countdown.
-            // Keep the same verified initiator's progression length; do not carry
-            // the old addon identity or its native cover receipt forward.
-            var continuingAddon=Fresh(acceptedAt,now)&&accepted.Positive&&accepted.Addon==0&&sample.Addon!=0&&
+            // An identified same-initiator countdown can outlive the game's
+            // numeric addon (appear, disappear, or be rebuilt). A smooth native
+            // progression retains the original duration; addon identity itself
+            // never carries cover rights or manufactures a fresh progress lease.
+            var continuingAddon=Fresh(acceptedAt,now)&&accepted.Positive&&accepted.Addon!=sample.Addon&&
                 accepted.Initiator!=0&&accepted.Initiator==sample.Initiator&&sample.Left<=accepted.Left&&
-                accepted.Left-sample.Left<=2.5f;
+                accepted.Left-sample.Left<=(now-acceptedAt)/1000f+.25f;
             // Minor finite native float correction on the same identity is
             // a fresh reading, not a new duration. Release previous draw proof
             // but do not manufacture progress or restart the ornamental ratio.
             var corrected=Fresh(acceptedAt,now)&&accepted.Positive&&accepted.Addon==sample.Addon&&
                 accepted.Initiator==sample.Initiator&&sample.Left>accepted.Left&&sample.Left-accepted.Left<=.05f;
             Release();
-            if(!corrected)progressAt=now;
+            if(!corrected && (!continuingAddon || sample.Left<accepted.Left))progressAt=now;
             if(!continuingAddon&&!corrected)total=Math.Max(1,(int)MathF.Ceiling(sample.Left));
         }
         else if(sample.Left<accepted.Left)progressAt=now;

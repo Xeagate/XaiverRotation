@@ -63,5 +63,52 @@ unsafe
   }
   Console.WriteLine($"{rules.Code}\t{admitted}\t{special}\t{jobless}\t{other}\t{string.Join(';',rejected)}");
  }
+ // New shared scope identity regression. Use one real starter per job;
+ // the already-pinned native row is not changed. The same game ID must not
+ // authorize a different object address or level/role context after opening.
+ foreach(var job in jobs)
+ {
+  actor.ClassJob=new(job);actor.Level=100;actor.Address=100;enemy.Address=200;
+  var rules=XaiverRotationEngine.FindPve(job)!;
+  var starter=Plugin.DataManager.ExtraRows.Values.First(r=>XaiverLocalActionRows.Key(r)==rules.StarterAction &&
+   (r.ClassJob.RowId==job||r.ClassJob.RowId==rules.BaseJobRow)).RowId;
+  ActionManager.NativeStatus=0;ActionManager.GcdActive=true;ActionManager.Elapsed=2.2f;
+  var identityReceipt = new XaiverOrdinaryGcdQueueReceipt();
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,identityReceipt))
+  {
+   Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,starter),$"{rules.Code} new identity scope");
+   if(!XaiverOrdinaryGcdQueue.Ready(ptr,starter,enemy.GameObjectId))continue;
+   actor.Address=101;
+   Check(!XaiverOrdinaryGcdQueue.Ready(ptr,starter,enemy.GameObjectId),$"{rules.Code} actor address replaced same ID");
+   actor.Address=100;
+   actor.Level=99;
+   Check(!XaiverOrdinaryGcdQueue.Ready(ptr,starter,enemy.GameObjectId),$"{rules.Code} actor level sync changed same ID");
+   actor.Level=100;
+   enemy.Address=201;
+   Check(!XaiverOrdinaryGcdQueue.Ready(ptr,starter,enemy.GameObjectId),$"{rules.Code} selected target address replaced same ID");
+   Check(!XaiverOrdinaryGcdQueue.TrySubmit(ptr,starter,enemy.GameObjectId)&&!identityReceipt.Attempted,
+       $"{rules.Code} stale target submit cannot consume current cycle");
+   enemy.Address=200;
+   // The UI-selected object can change independently of the resolved hostile.
+   Plugin.TargetManager.Target=new Enemy {GameObjectId=2,Address=201};
+   Check(!XaiverOrdinaryGcdQueue.Ready(ptr,starter,enemy.GameObjectId),$"{rules.Code} visible target address replaced same ID");
+   Plugin.TargetManager.Target=enemy;
+   Check(XaiverOrdinaryGcdQueue.Ready(ptr,starter,enemy.GameObjectId),$"{rules.Code} same identity remains legal");
+  }
+  // Scope ownership changes before the early window opens are denied as well.
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,new XaiverOrdinaryGcdQueueReceipt()))
+  {
+   actor.Address=101;
+   Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,starter),$"{rules.Code} actor replaced before open");
+   actor.Address=100;
+  }
+  // A replacement is legal only on a fresh scope; the old stale failure must not
+  // consume a receipt or disable native-ready fallback.
+  enemy.Address=201;
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,identityReceipt))
+    Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,starter)&&XaiverOrdinaryGcdQueue.TrySubmit(ptr,starter,enemy.GameObjectId),
+      $"{rules.Code} fresh replacement scope submits normally");
+  enemy.Address=200;
+ }
  Console.WriteLine($"TOTAL checks={total} errors={errors}");return errors==0?0:1;
 }

@@ -37,7 +37,7 @@ class SamuraiConservationWiring(unittest.TestCase):
         self.assertIn("var pendingRepeat = XaiverSamuraiQuickPolicy.ProtectRepeat(", s)
         self.assertIn("ComboNeedsCurrentGcd", s)
         self.assertIn("HoldOpeningOgi", s)
-        self.assertIn("holdShoha ? default : Target(\"Shoha\")", s)
+        self.assertIn("holdShoha ? default : shoha", s)
 
     def test_policy_requires_positive_native_rank_not_hp_guess(self):
         s = self.source("src/RotationEngine/Jobs/Melee/SAM/XaiverSamuraiConservePolicy.cs")

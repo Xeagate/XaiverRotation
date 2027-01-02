@@ -256,6 +256,11 @@ internal static class XaiverMeleeLivePolicyTests
             !XaiverDragoonPolicy.ShouldSpendFocus(2, true, false, true) ||
             XaiverDragoonPolicy.ShouldSpendFocus(2, false, false, true) ||
             !XaiverDragoonPolicy.ShouldSpendFocus(2, false, true, true) ||
+            !XaiverDragoonPolicy.MaySpendRangedFocus(90,2,15,true,true) ||
+            XaiverDragoonPolicy.MaySpendRangedFocus(89,2,5,true,true) ||
+            XaiverDragoonPolicy.MaySpendRangedFocus(100,2,15.01f,true,true) ||
+            XaiverDragoonPolicy.MaySpendRangedFocus(100,1,5,true,true) ||
+            XaiverDragoonPolicy.MaySpendRangedFocus(100,2,5,true,false) ||
             !XaiverDragoonPolicy.HasExpiringFollowup(2, 2.5f))
             throw new Exception("DRG must refresh the live DoT, protect Life Surge for the actual GCD, and avoid focus/proc waste.");
         if (!XaiverReaperPolicy.MayHarvest(true, false, false, false, false) ||

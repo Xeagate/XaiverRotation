@@ -14,7 +14,8 @@ namespace Xaiver.Dalamud;
 internal static class XaiverOrdinaryGcdQueue
 {
     private const ulong Self = 0xE0000000;
-    internal readonly record struct Frame(IPlayerCharacter Actor, ulong VisibleTarget, ulong Target,
+    internal readonly record struct Frame(ulong ActorId, nint ActorAddress, uint ActorJob,
+        byte ActorLevel, ulong VisibleTarget, nint VisibleAddress, ulong Target, nint TargetAddress,
         XaiverOrdinaryGcdQueueReceipt Receipt, uint Reference, bool Open, XaiverRangedApproachProof Approach);
     [ThreadStatic] private static Frame? current;
     internal static bool Active => current is { Open: true };
@@ -31,11 +32,15 @@ internal static class XaiverOrdinaryGcdQueue
         if (XaiverRotationEngine.FindPve(actor.ClassJob.RowId) is not null &&
             !Plugin.IsTraining && !Plugin.IsTeachingProbe && Plugin.Condition[ConditionFlag.InCombat] &&
             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelinePlayback.IsAutoFollowEnabled && !Plugin.TimelineExecutor.Active)
-            current = new(actor, Plugin.TargetManager.Target?.GameObjectId ?? 0, target.GameObjectId, receipt, 0, false,
+        {
+            var visible = Plugin.TargetManager.Target;
+            current = new(actor.GameObjectId, actor.Address, actor.ClassJob.RowId, actor.Level,
+                visible?.GameObjectId ?? 0, visible?.Address ?? 0, target.GameObjectId, target.Address, receipt, 0, false,
                 approach.Key.Job == actor.ClassJob.RowId && approach.Key.Level == actor.Level &&
                 approach.Key.Actor == actor.GameObjectId && approach.Key.ActorAddress == actor.Address &&
                 approach.Key.Target == target.GameObjectId && approach.Key.TargetAddress == target.Address
                     ? approach : default);
+        }
         return new(previous);
     }
 
@@ -65,18 +70,35 @@ internal static class XaiverOrdinaryGcdQueue
         "Tsubame-gaeshi" or "Kaeshi: Goken" or "Kaeshi: Setsugekka" or "Tendo Kaeshi Setsugekka" or "Tendo Kaeshi Goken" or
         "Gnashing Fang" or "Savage Claw" or "Wicked Talon" or "Double Down" or "Reign of Beasts" or "Noble Blood" or "Lion Heart");
 
+    // Capture immutable primitives, not just a mutable native wrapper or recycled
+    // numeric object ID. A same-ID replacement / level transfer belongs to a new
+    // scope. The next native-ready call or fresh planner frame can still proceed.
+    private static bool MatchesScope(in Frame frame, IPlayerCharacter actor)
+    {
+        if (actor.GameObjectId == 0 || actor.GameObjectId != frame.ActorId ||
+            actor.Address == 0 || actor.Address != frame.ActorAddress ||
+            actor.ClassJob.RowId != frame.ActorJob || actor.Level != frame.ActorLevel) return false;
+        var selected = Plugin.TargetManager.Target;
+        return (selected?.GameObjectId ?? 0) == frame.VisibleTarget &&
+            (selected?.Address ?? 0) == frame.VisibleAddress &&
+            frame.TargetAddress != 0 &&
+            Plugin.ObjectTable.SearchById(frame.Target) is IBattleNpc target &&
+            target.GameObjectId == frame.Target && target.Address == frame.TargetAddress;
+    }
+
     internal static unsafe bool TryOpen(ActionManager* manager, uint reference)
     {
-        if (current is not { } frame || manager == null || reference == 0) return false;
+        if (current is not { } frame || manager == null || reference == 0 ||
+            Plugin.ObjectTable.LocalPlayer is not { } actor || !MatchesScope(frame, actor)) return false;
         var shared = manager->GetRecastGroup((int)ActionType.Action, reference);
         if (shared < 0) return false;
         var active = manager->IsRecastTimerActive(ActionType.Action, reference);
         var cycle = active ? manager->GetRecastTime(ActionType.Action, reference) : 0;
         var elapsed = active ? manager->GetRecastTimeElapsed(ActionType.Action, reference) : 0;
-        frame.Receipt.Observe(frame.Actor.GameObjectId, frame.Actor.ClassJob.RowId, shared, active, elapsed);
+        frame.Receipt.Observe(frame.ActorId, frame.ActorJob, shared, active, elapsed);
         if (frame.Receipt.Attempted || !active || !XaiverGcdQueueTiming.InWindow(cycle, elapsed, Plugin.GcdQueueAheadSeconds) ||
             !XaiverDrkNativeGcdQueue.StableUntilHandoff(manager->Combo.Timer, cycle - elapsed) ||
-            XaiverTankRuntimeDiagnostics.BusyReason(manager, frame.Actor, Environment.TickCount64) is not null) return false;
+            XaiverTankRuntimeDiagnostics.BusyReason(manager, actor, Environment.TickCount64) is not null) return false;
         current = frame with { Reference = reference, Open = true };
         return true;
     }
@@ -114,14 +136,25 @@ internal static class XaiverOrdinaryGcdQueue
         };
     }
 
+    // The ranged adapter's catalogue intentionally exposes only a starter in
+    // JobRotation.ActionNames. These exact ordinary weaponskills are already
+    // individually selected by its native policy; the normal queue gate still
+    // checks identity, level, skill settings, target, cooldown and native status.
+    private static bool RangedOrdinaryRow(uint job, uint row) => job switch
+    {
+        23 => row is 97 or 98 or 100 or 106 or 113 or 3560 or 7406 or 7407 or 7409 or
+            16494 or 16495 or 16496 or 25783 or 36974 or 36976 or 36977,
+        38 => row is 15989 or 15990 or 15991 or 15992 or 15993 or 15994 or 15995 or
+            15996 or 16005 or 25792 or 36983,
+        _ => false,
+    };
+
     internal static unsafe bool Ready(ActionManager* manager, uint row, ulong target)
     {
         if (current is not { Open: true } f || manager == null || row == 0 || f.Receipt.Attempted ||
             !Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP || Plugin.Transitioning || Plugin.ViewingCutscene ||
             Plugin.IsTraining || Plugin.IsTeachingProbe || !Plugin.Condition[ConditionFlag.InCombat] || Plugin.Condition[ConditionFlag.Unconscious] ||
-            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor || actor.GameObjectId != f.Actor.GameObjectId ||
-            actor.ClassJob.RowId != f.Actor.ClassJob.RowId || actor.IsCasting || actor.Address == 0 ||
-            (Plugin.TargetManager.Target?.GameObjectId ?? 0) != f.VisibleTarget ||
+            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor || actor.IsCasting || !MatchesScope(f, actor) ||
             XaiverTankRuntimeDiagnostics.BusyReason(manager, actor, Environment.TickCount64) is not null ||
             !manager->IsRecastTimerActive(ActionType.Action, f.Reference) ||
             !XaiverGcdQueueTiming.InWindow(manager->GetRecastTime(ActionType.Action, f.Reference),
@@ -133,7 +166,7 @@ internal static class XaiverOrdinaryGcdQueue
                 !ViperOrdinaryMorph(manager, actor, data, f.Reference)) ||
             data.ClassJobLevel > actor.Level || data.IsPvP || data.IsRoleAction ||
             data.AffectsPosition || data.TargetArea || data.ActionCategory.RowId is not (2 or 3) ||
-            XaiverLocalActionRows.Key(data) is not { } key || !rules.ActionNames.Contains(key) || !OrdinaryKey(key) ||
+            XaiverLocalActionRows.Key(data) is not { } key || (!rules.ActionNames.Contains(key) && !RangedOrdinaryRow(actor.ClassJob.RowId, row)) || !OrdinaryKey(key) ||
             manager->GetAdjustedActionId(row) != row || !Plugin.AllowsSkill(row)) return false;
         if (target == Self || target == actor.GameObjectId)
         { if (!data.CanTargetSelf) return false; }
@@ -168,6 +201,35 @@ internal static class XaiverOrdinaryGcdQueue
         {
             var cooldown = manager->GetRecastGroupDetail(specific);
             if (cooldown == null || cooldown->IsActive && !machinistTool) return false;
+        }
+        return manager->GetActionStatus(ActionType.Action, row, target, false) == 0;
+    }
+
+    // Read-only projection for candidate priority, not a send authorization.
+    // An independently legal special action can win selection but the actual
+    // TrySubmit gate still refuses to queue it; wait for the real handoff instead
+    // of replacing it with a lower-priority ordinary filler.
+    internal static unsafe bool RangedSelectionReady(ActionManager* manager, uint row, ulong target)
+    {
+        if (current is not { Open: true } f || f.ActorJob is not (23 or 38) ||
+            manager == null || row == 0 ||
+            Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor || actor.IsCasting || !MatchesScope(f, actor) ||
+            !Plugin.AllowsSkill(row) ||
+            !Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(row, out var data) ||
+            data.RowId != row || data.ClassJobLevel > f.ActorLevel || data.IsPvP || data.IsRoleAction ||
+            data.AffectsPosition || data.TargetArea || data.ActionCategory.RowId != 3 ||
+            data.ClassJobCategory.RowId != (f.ActorJob == 23 ? 24u : 150u) &&
+                !(f.ActorJob == 23 && data.ClassJobCategory.RowId == 50) ||
+            XaiverLocalActionRows.Key(data) is null) return false;
+        var shared = manager->GetRecastGroup((int)ActionType.Action, f.Reference);
+        var primary = manager->GetRecastGroup((int)ActionType.Action, row);
+        var additional = manager->GetAdditionalRecastGroup(ActionType.Action, row);
+        if (shared < 0 || primary != shared && additional != shared) return false;
+        var specific = primary == shared ? additional : primary;
+        if (specific >= 0 && specific != shared)
+        {
+            var detail = manager->GetRecastGroupDetail(specific);
+            if (detail == null || detail->IsActive) return false;
         }
         return manager->GetActionStatus(ActionType.Action, row, target, false) == 0;
     }

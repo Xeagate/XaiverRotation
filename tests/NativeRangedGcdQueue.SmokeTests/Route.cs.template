@@ -1,0 +1,135 @@
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using Xaiver.Dalamud;
+using XaiverRotation.Engine;
+using Row=Lumina.Excel.Sheets.Action;
+using GameAction=Lumina.Excel.Sheets.Action;
+unsafe class Program
+{
+    record struct Candidate(uint Row, ulong Target,string Name,bool Charged);
+    static uint Bard(ActionManager* manager,Dictionary<string,uint> actions)
+    {
+        var labels=new Dictionary<XaiverBardAction,Candidate>();
+        /*BARD*/
+        var plan=XaiverRangedRotation.EvaluateBard(true,true,false,gcd,weave,false,0,0,false,labels.Keys.ToHashSet());
+        return labels.GetValueOrDefault(plan.Gcd).Row;
+        void Add(XaiverBardAction kind,params string[] names)
+        {if(TryReady(manager,actions,2,false,names) is {} label)labels[kind]=label;}
+    }
+    static uint Dancer(ActionManager* manager,Dictionary<string,uint> actions,bool proc,bool danceReady)
+    {
+        var labels=new Dictionary<XaiverDancerAction,Candidate>();
+        const ulong target=2,NoExplicitTarget=0xe0000000;
+        var previous=manager->Combo.Timer>0?manager->Combo.Action:0;
+        /*DANCER*/
+        var plan=XaiverRangedRotation.EvaluateDancer(true,true,false,gcd,weave,false,0,0,false,XaiverDancerAction.None,labels.Keys.ToHashSet());
+        return labels.GetValueOrDefault(plan.Gcd).Row;
+        void Add(XaiverDancerAction kind,ulong aim,params string[] names)
+        {if(TryReady(manager,actions,aim,false,names) is {} label)labels[kind]=label;}
+    }
+    record struct GaugeState(bool IsDancing,int CompletedSteps,uint NextStep);
+    static uint Dance(ActionManager* manager, Dictionary<string,uint> actions, GaugeState gauge, float distance)
+    {
+        const bool automatic=true;
+        string Gcd="",OffGcd="";
+        uint selected=0;
+        void SetActions(Candidate first,Candidate second)=>selected=first.Row;
+        /*ACTUAL_DANCE*/
+        return selected;
+    }
+    const uint DancerCategory=150;
+    const ulong NoExplicitTarget=0xe0000000;
+    /*ACTUAL_DANCE_HELPERS*/
+    /*ACTUAL_READY*/
+    /*ACTUAL_WINDOW*/
+    static int Main(string[] args)
+    {
+        var fixture=File.ReadLines(args[0]).Select(l=>l.Split('\t')).ToList();
+        uint U(string[] f,int i)=>unchecked((uint)int.Parse(f[i]));int I(string[] f,int i)=>int.Parse(f[i]);bool B(string[] f,int i)=>bool.Parse(f[i]);
+        foreach(var f in fixture){var row=U(f,0);Plugin.DataManager.ExtraRows[row]=new Row(row,f[1],new(U(f,2)),new(U(f,3)),new(U(f,4)),new(U(f,5)),U(f,6),B(f,7),B(f,8),B(f,9),B(f,10),B(f,11),B(f,12),B(f,13),B(f,14),B(f,15),B(f,16),I(f,17),I(f,18),I(f,19),I(f,20));ActionManager.PrimaryByRow[row]=I(f,21)-1;ActionManager.AdditionalByRow[row]=I(f,22)-1;}
+        var actor=new Player{Level=100};var enemy=new Enemy{Position=new(2,0,0)};
+        Plugin.ObjectTable.LocalPlayer=actor;Plugin.ObjectTable.Observed=enemy;Plugin.TargetManager.Target=enemy;
+        ActionManager m=default;var ptr=&m;ActionManager.Cycle=2.5f;ActionManager.Elapsed=2.2f;ActionManager.GcdActive=true;
+        int n=0,bad=0;bool old=args.Contains("--old");
+        void Case(string name,uint job,uint level,uint expected,uint expectedEarly,bool proc=false,bool dance=false,bool combo=false)
+        {
+            actor.ClassJob=new(job);actor.Level=(byte)level;
+            var actions=fixture.Where(f=>job==23?U(f,2) is 23 or 5:U(f,2)==38).ToDictionary(f=>f[1],f=>U(f,0));
+            ActionManager.AdjustedRows.Clear();ActionManager.Unready.Clear();
+            if(job==23&&level>=76)ActionManager.AdjustedRows[97]=16495;
+            if(job==23&&level>=70)ActionManager.AdjustedRows[98]=7409;
+            if(job==23&&!proc){ActionManager.Unready.Add(98);ActionManager.Unready.Add(7409);}
+            if(job==38&&!proc){ActionManager.Unready.Add(15991);ActionManager.Unready.Add(15992);}
+            if(job==38)ActionManager.Unready.Add(15992);
+            if(job==38&&!dance)ActionManager.Unready.Add(15997);
+            ptr->Combo.Timer=combo?10:0;ptr->Combo.Action=combo?15989u:0;
+            uint Pick()=>job==23?Bard(ptr,actions):Dancer(ptr,actions,proc,dance);
+            uint early;
+            bool submitted;
+            ActionManager.GcdActive=true;
+            using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,new XaiverOrdinaryGcdQueueReceipt()))
+            {early=Pick();submitted=early!=0&&IsCandidateReady(ptr,early,early==15997?0xe0000000:2,false)&&XaiverOrdinaryGcdQueue.TrySubmit(ptr,early,early==15997?0xe0000000:2);}
+            ActionManager.GcdActive=false;uint native;
+            using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,new XaiverOrdinaryGcdQueueReceipt())){native=Pick();}
+            bool pass=native==expected&&(old?early==0&&!submitted:early==expectedEarly&&submitted==(expectedEarly!=15997));
+            n++;if(!pass)bad++;
+            Console.WriteLine($"{name}: native={native} early={early} submitted={submitted} {(pass?"PASS":"FAIL")}");
+        }
+        Case("BRD Lv76 Burst Shot",23,76,16495,16495);
+        Case("BRD Lv70 Refulgent",23,70,7409,7409,true);
+        Case("BRD synced Heavy Shot",23,50,97,97);
+        Case("DNC Cascade",38,100,15989,15989);
+        Case("DNC Fountain continuation",38,100,15990,15990,combo:true);
+        Case("DNC Reverse Cascade",38,100,15991,15991,true);
+        Case("DNC Standard ready reservation",38,100,15997,15997,dance:true);
+        void Check(bool pass,string what){n++;if(!pass){bad++;Console.WriteLine("FAIL "+what);}}
+        // Exact committed dance branch (unchanged) stays on true native readiness.
+        actor.ClassJob=new(38);actor.Level=100;
+        var danceActions=new Dictionary<string,uint>{{"Standard Step",15997},{"Technical Step",15998}};
+        ActionManager.Unready.Clear();ActionManager.AdjustedRows.Clear();
+        ActionManager.AdjustedRows[15997]=16192;ActionManager.AdjustedRows[15998]=16196;
+        foreach(var (row,completed) in new (uint,int)[]{(15999,0),(16000,1),(16001,2),(16002,3)})
+        {
+            ActionManager.GcdActive=true;
+            using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,new XaiverOrdinaryGcdQueueReceipt()))
+            {Check(Dance(ptr,danceActions,new(true,completed,row),3)==0&&!XaiverOrdinaryGcdQueue.Active,"dance never opens ordinary early lane");}
+            ActionManager.GcdActive=false;
+            var actionsForStep=new Dictionary<string,uint>(); // not a ready finish
+            using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,new XaiverOrdinaryGcdQueueReceipt()))
+            {Check(Dance(ptr,actionsForStep,new(true,completed,row),20)==row&&!XaiverOrdinaryGcdQueue.Active,"exact native step may progress while finish out of range");}
+        }
+        ActionManager.GcdActive=false;
+        var standard=new Dictionary<string,uint>{{"Standard Step",15997}};
+        var technical=new Dictionary<string,uint>{{"Technical Step",15998}};
+        Check(Dance(ptr,standard,new(true,2,15999),3)==16192,"exact two-step finish");
+        Check(Dance(ptr,technical,new(true,4,15999),3)==16196,"exact four-step finish");
+        Check(Dance(ptr,standard,new(true,2,15999),20)==0,"out-of-range completed finish does not substitute a step");
+        // All added ordinary row identities and final independent queue guards.
+        foreach(var f in fixture.Where(f=>U(f,2) is 5 or 23 or 38 && U(f,0) is not (15997 or 15998)))
+        {
+            var row=U(f,0);
+            actor.ClassJob=new(U(f,2)==38?38u:23u);actor.Level=100;
+            var reference=actor.ClassJob.RowId==38?15989u:16495u;
+            var aim=B(f,12)?2UL:NoExplicitTarget;
+            ActionManager.AdjustedRows.Clear();ActionManager.Unready.Clear();ActionManager.Elapsed=2.2f;ActionManager.GcdActive=true;
+            ptr->Combo.Timer=0;ptr->Combo.Action=0;
+            using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,new XaiverOrdinaryGcdQueueReceipt()))
+            {
+                Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,reference),"actual shared clock");
+                if(!old)
+                {
+                    Check(XaiverOrdinaryGcdQueue.Ready(ptr,row,aim),"exact new ordinary native row "+row);
+                    ActionManager.NativeStatus=7;Check(!XaiverOrdinaryGcdQueue.Ready(ptr,row,aim),"reject independent native veto");ActionManager.NativeStatus=0;
+                    Plugin.DisabledRows.Add(row);Check(!XaiverOrdinaryGcdQueue.Ready(ptr,row,aim),"reject disabled row");Plugin.DisabledRows.Clear();
+                    Plugin.TargetManager.Target=null;Check(!XaiverOrdinaryGcdQueue.Ready(ptr,row,aim),"reject changed visible target");Plugin.TargetManager.Target=enemy;
+                    ptr->ActionQueued=true;Check(!XaiverOrdinaryGcdQueue.Ready(ptr,row,aim),"reject occupied queue");ptr->ActionQueued=false;
+                    ptr->AnimationLock=.1f;Check(!XaiverOrdinaryGcdQueue.Ready(ptr,row,aim),"reject lock");ptr->AnimationLock=0;
+                    Check(XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,aim)&&!XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,aim),"one actual attempt per clock");
+                }
+            }
+        }
+        /*SCOPE_CASES*/
+        Console.WriteLine($"{n-bad}/{n}");return bad==0?0:1;
+    }
+}

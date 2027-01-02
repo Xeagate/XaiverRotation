@@ -17,6 +17,12 @@ public static class XaiverDragoonPolicy
                _ => false
            });
 
+    // Wyrmwind is a non-displacing 15-yalm ability. Only preserve the
+    // existing in-burst spender policy when a melee target is out of reach.
+    public static bool MaySpendRangedFocus(int level, int focus, float distance, bool engaged, bool inBurst) =>
+        level is >= 90 and <= 100 && focus == 2 && engaged && inBurst &&
+        XaiverMeleeUptime.OutsideMeleeReach(distance) && distance <= 15f;
+
     public static float ActionLock(string? name) => name switch
     {
         "Stardiver" => 1.25f,

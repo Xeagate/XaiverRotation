@@ -58,6 +58,9 @@ internal static class XaiverViperPolicyTests
         if (XaiverViperTiming.NativeWeaveRemaining(1.4f, .45f) != .45f ||
             XaiverViperTiming.NativeWeaveRemaining(0, 2.3f) != 2.3f ||
             XaiverViperTiming.NativeWeaveRemaining(1.15f, 2.3f) != 2.3f ||
+            !XaiverViperTiming.MayUseFiveYalmFollowup(1, false, 5, true) ||
+            XaiverViperTiming.MayUseFiveYalmFollowup(1, true, 4, true) ||
+            XaiverViperTiming.MayUseFiveYalmFollowup(1, false, 5.01f, true) ||
             !XaiverViperTiming.MayUseFiveYalmFollowup(6, true, 5, true) ||
             XaiverViperTiming.MayUseFiveYalmFollowup(6, true, 5.1f, true) ||
             XaiverViperTiming.MayUseFiveYalmFollowup(6, true, 4, false) ||

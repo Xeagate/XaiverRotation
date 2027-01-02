@@ -85,6 +85,6 @@ public static class XaiverDarkKnightPolicy
         !carveIsReady || preferArea && engagedSplashTargets >= 3;
 
     public static bool MaySpendShadowbringer(int charges, int maxCharges, bool inBurst, float shadowCooldown) =>
-        charges > 0 && (maxCharges < 2 || charges >= maxCharges || inBurst ||
+        maxCharges is 1 or 2 && charges > 0 && charges <= maxCharges && (maxCharges == 1 || charges == maxCharges || inBurst ||
             !float.IsFinite(shadowCooldown) || shadowCooldown >= 61);
 }

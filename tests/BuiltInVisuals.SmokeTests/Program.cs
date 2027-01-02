@@ -439,9 +439,44 @@ var jitter=addonNew with{Left=5.001f,Before=5f};
 sync.Observe(jitter,true,99010);
 Need(sync.CountingScene(addonTrace,jitter,opts with{Decimals=2},true,99010) is{First:16,Beat:6,Label:"5",Decimals:".00"}&&
     !sync.CanCoverNow(jitter,99010,true,true,false,2),"small authoritative correction keeps original progress, releases prior cover and reads actual raw");
+// A verified countdown can survive a native numeric addon disappearing or being
+// recreated. Its original duration/progress must remain; the stale cover must not.
+var stableIdentity=addonNew with { Left=4.99f,Before=5f };
+sync.Observe(stableIdentity,true,99015);
+var oldDraw=sync.CountingScene(addonTrace,stableIdentity,opts,true,99015);
+Need(sync.RecordDraw(stableIdentity,99015,oldDraw,true,true,true,false),"verified draw before addon disappearance");
+var addonGone=stableIdentity with {Addon=0,Showing=false,Left=4.98f};
+sync.Observe(addonGone,true,99025);
+Need(!sync.CanCoverNow(addonGone,99025,true,true,false),"disappearing addon relinquishes cover");
+var addonRebuilt=addonGone with {Addon=79,Showing=true,Left=4.97f};
+sync.Observe(addonRebuilt,true,99035);
+Need(sync.CountingScene(addonTrace,addonRebuilt,opts,true,99035) is {First:16},
+    "same-initiator countdown preserves original duration across native addon absence and recreation");
 var replacementIdentity=addonNew with{Addon=78,Initiator=99,Left=4.8f};
-sync.Observe(replacementIdentity,true,99020);
-Need(sync.CountingScene(addonTrace,replacementIdentity,opts,true,99020) is{First:5},"different initiator does not inherit previous progress");
+sync.Observe(replacementIdentity,true,99040);
+Need(sync.CountingScene(addonTrace,replacementIdentity,opts,true,99040) is{First:5},"different initiator does not inherit previous progress");
+// Repeated UI addon recreation at unchanged native time is not countdown motion.
+sync.Clear();
+var stalled=new CountdownNativeSample(true,true,true,50,60,10f,10f);
+sync.Observe(stalled,true,100000);
+for(int i=1;i<=30;i++)
+{
+    var alternated=stalled with {Addon=i%2==0?50u:0u,Showing=i%2==0};
+    sync.Observe(alternated,true,100000+i*20);
+    if(i>18)Need(sync.Left(alternated,100000+i*20) is null,"frozen raw countdown cannot renew progress by addon churn");
+}
+var resumedAddon=stalled with {Addon=52,Left=9.98f};
+sync.Observe(resumedAddon,true,100620);
+Need(sync.Left(resumedAddon,100620) is not null,"genuine new progress can restore fresh evidence");
+var abruptSame=stalled with {Addon=53,Left=8f,Before=8.1f};
+sync.Observe(abruptSame,true,100640);
+Need(sync.CountingScene(addonTrace,abruptSame,opts,true,100640) is {First:8},
+    "large same-initiator native jump is a restart, not same-countdown continuity");
+var cancelSame=abruptSame with {Active=false,Showing=false,Left=0f};
+sync.Observe(cancelSame,false,100660);
+Need(sync.Left(cancelSame,100660) is null&&!sync.CanCoverNow(cancelSame,100660,true,true,false),
+    "cancellation cannot keep a covered native countdown");
+
 var divergent=new CountdownNativeSample(true,true,true,7,8,5.99f,6.02f);
 sync.Clear();sync.Observe(divergent,true,60900);
 Need(sync.CountingScene(nt,divergent,opts,true,60900) is {Number:6,Label:"6"}&&

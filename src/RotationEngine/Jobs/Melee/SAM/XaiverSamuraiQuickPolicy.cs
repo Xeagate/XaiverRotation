@@ -33,6 +33,10 @@ public static class XaiverSamuraiQuickPolicy
              "Kaeshi: Setsugekka" or "Kaeshi: Goken" or "Tendo Kaeshi Setsugekka" or "Tendo Kaeshi Goken" or
              "Ogi Namikiri" or "Kaeshi: Namikiri");
 
+    public static bool GainsMeditation(uint row,string? name) => (row,name) is
+        (7487,"Midare Setsugekka") or (7488,"Tenka Goken") or (7489,"Higanbana") or
+        (25781,"Ogi Namikiri") or (36965,"Tendo Goken") or (36966,"Tendo Setsugekka");
+
     public const float ShohaDefaultHoldSeconds = 4f;
     public const float ShohaExtendedHoldSeconds = 6f;
 

@@ -1,0 +1,28 @@
+        // Combined immutable scope and candidate projection: rejected stale
+        // identity never spends the native queue receipt. Restore must succeed once.
+        foreach(var (job,action) in new (uint,uint)[]{(23,16495),(38,15989)})
+        {
+            actor.ClassJob=new(job); actor.Level=100; actor.Address=100;
+            enemy.Address=200; Plugin.ObjectTable.Observed=enemy; Plugin.TargetManager.Target=enemy;
+            ActionManager.AdjustedRows.Clear();ActionManager.Unready.Clear();
+            ActionManager.GcdActive=true;ActionManager.Elapsed=2.2f;ptr->Combo.Timer=0;ptr->Combo.Action=0;
+            using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,new XaiverOrdinaryGcdQueueReceipt()))
+            {
+                Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,action),"fresh ranged immutable scope");
+                bool Ready()=>XaiverOrdinaryGcdQueue.RangedSelectionReady(ptr,action,2);
+                bool Send()=>XaiverOrdinaryGcdQueue.TrySubmit(ptr,action,2);
+                Check(Ready(),"fresh ranged selection projection");
+                actor.Address=101; Check(!Ready()&&!Send(),"stale same-ID actor address rejects projection and send"); actor.Address=100;
+                actor.Level=99; Check(!Ready()&&!Send(),"changed actor level rejects projection and send"); actor.Level=100;
+                actor.ClassJob=new(job==23?38u:23u); Check(!Ready()&&!Send(),"changed job rejects projection and send"); actor.ClassJob=new(job);
+                Plugin.ObjectTable.LocalPlayer=new Player{GameObjectId=actor.GameObjectId,Address=101,Level=100,ClassJob=new(job)};
+                Check(!Ready()&&!Send(),"replacement actor with identical ID rejects both");Plugin.ObjectTable.LocalPlayer=actor;
+                enemy.Address=201; Check(!Ready()&&!Send(),"same-ID replacement target address rejects both"); enemy.Address=200;
+                Plugin.TargetManager.Target=new Enemy{GameObjectId=enemy.GameObjectId,Address=201};
+                Check(!Ready()&&!Send(),"separate stale visible wrapper address rejects both");Plugin.TargetManager.Target=enemy;
+                Plugin.ObjectTable.Observed=new Enemy{GameObjectId=enemy.GameObjectId,Address=201};
+                Check(!Ready()&&!Send(),"separate stale observed target address rejects both");Plugin.ObjectTable.Observed=enemy;
+                Plugin.TargetManager.Target=null;Check(!Ready()&&!Send(),"removed visible selection rejects both");Plugin.TargetManager.Target=enemy;
+                Check(Ready()&&Send()&&!Send(),"restored exact actor+target still accepts exactly once");
+            }
+        }

@@ -58,6 +58,7 @@ sealed class H
  public bool DisablePrep,DisableDot,Refreshed,Dying,DifferentGroup,NativeDenied,WrongMorph,InvalidGroups;
  public string? Result;
  public H(int level){actor=(level,10000,1);}
+ bool HasThreeSageAreaDotNeeds((int Level,uint CurrentMp,uint EntityId) actor,float refresh)=>false;
  Spell First(params Spell[] xs)=>xs.FirstOrDefault(x=>x.Valid);
  Spell Resolve(Native m,ulong target,string name,string[] upgrades,bool stationary,bool charged=false)=>default;
  Spell Ready(string name,ulong target,params string[] upgrades)=>default;

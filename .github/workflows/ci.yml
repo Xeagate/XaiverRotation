@@ -40,25 +40,34 @@ jobs:
       - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
       - run: python3 tests/NativeSelectedPull.SmokeTests/run-controller.py
       - run: python3 tests/NativeDrkShadowbringer.SmokeTests/run-route.py
+      - run: python3 tests/NativeTankChargeProof.SmokeTests/run.py
       - run: dotnet run --project tests/NativeDrkSaltStability.SmokeTests
       - run: dotnet run --project tests/NativeTimelineProvokeTarget.SmokeTests
       - run: dotnet run --project tests/NativeDrgLowSurge.SmokeTests
       - run: python3 tests/NativeDrgPositionalQueue.SmokeTests/run.py
+      - run: python3 tests/NativeViperTail.SmokeTests/run.py
+      - run: python3 tests/NativeDrgRangedFocus.SmokeTests/run.py
       - run: dotnet run --project tests/NativeMonkPreparation.SmokeTests
       - run: python3 tests/NativeReaperFollowup.SmokeTests/run-route.py
       - run: python3 tests/NativeReaperFollowup.SmokeTests/run-positional.py
       - run: python3 tests/NativeReaperFollowup.SmokeTests/run-resource.py
       - run: python3 tests/NativeReaperFollowup.SmokeTests/run-perfectio.py
+      - run: python3 tests/NativeMonkBlitzHandoff.SmokeTests/run.py
+      - run: python3 tests/NativeReaperShroudCircle.SmokeTests/run.py
+      - run: python3 tests/NativeReaperHarvestMoon.SmokeTests/run.py
+      - run: python3 tests/NativeSamuraiShohaCap.SmokeTests/run.py
       - run: python3 tests/NativeSmnQuestFallback.SmokeTests/run.py
       - run: python3 tests/NativePetRecovery.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativePetRecovery.SmokeTests -c Release
       - run: python3 tests/NativeSharedQueueAudit.SmokeTests/run-smn.py dotnet tests/NativeSharedQueueAudit.SmokeTests/smn-admitted-queue-fixture.tsv
+      - run: python3 tests/NativeRangedGcdQueue.SmokeTests/run.py dotnet
       - run: python3 tests/NativeHealerSelectorAudit.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeHealerSelectorAudit.SmokeTests -c Release
       - run: dotnet run --project tests/NativeAutomaticArea.SmokeTests
       - run: dotnet run --project tests/NativePaladinQuestFallback.SmokeTests -c Release
       - run: dotnet run --project tests/NativeNinjaMudraQuest.SmokeTests -c Release
       - run: python3 tests/NativeGunbreakerGcdQueuePriority.SmokeTests/run-route.py
+      - run: python3 tests/NativeGnbStandaloneDoubleDown.SmokeTests/run.py
       - run: dotnet run --project tests/NativeGunbreakerGcdQueuePriority.SmokeTests -c Release
       - run: python3 tests/NativeTankMorphedGcdHandoff.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeTankMorphedGcdHandoff.SmokeTests -c Release
@@ -68,6 +77,8 @@ jobs:
       - run: dotnet run --project tests/NativeSamuraiGcdQueuePriority.SmokeTests -c Release
       - run: python3 tests/NativeSageGcdQueuePriority.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeSageGcdQueuePriority.SmokeTests -c Release
+      - run: python3 tests/NativeSageAreaDot.SmokeTests/run-route.py
+      - run: dotnet run --project tests/NativeSageAreaDot.SmokeTests -c Release
       - run: dotnet run --project tests/BuiltInVisuals.SmokeTests -c Release
       - run: python3 tests/NativeNinjaObservedPull.SmokeTests/run.py
       - run: python3 tests/NativeNinjaRabbitRecovery.SmokeTests/run-route.py

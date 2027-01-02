@@ -774,23 +774,26 @@ internal sealed class HealerAutoRotation : IRotation
         Spell ChooseSageDot(bool armed, bool finishPreparedCast = false)
         {
             if (!canDamage || enemy is null || enemy.MaxHp == 0) return default;
-            // Recover from a changed target rather than lock the GCD until its existing DoT expires.
-            if (!finishPreparedCast && (double)enemy.CurrentHp / enemy.MaxHp < 0.30) return default;
             var prepMs = !armed && rows.TryGetValue("Eukrasia", out var prepRow)
                 ? ActionManager.GetAdjustedRecastTime(ActionType.Action, prepRow) : 0;
             var refresh = XaiverHealerLivePolicy.SageDotPreparationThreshold(armed, prepMs);
-            if (!finishPreparedCast && enemy.StatusList.Any(s => s.SourceId == actor.EntityId &&
-                Array.IndexOf(SageDots, s.StatusId) >= 0 && (!float.IsFinite(s.RemainingTime) || s.RemainingTime > refresh)))
-                return default;
-            var wantArea = areaDamage && actor.Level >= 82 && distance <= 5 &&
-                XaiverOffensiveAoeGuard.CandidateAllowed(37032);
+            // This is caster-centered. Require three actual engaged, healthy-enough
+            // targets in its exact footprint with our DoT due. The distant
+            // selected enemy may remain unmarked after an AoE, so its status
+            // cannot justify repeating the same AoE on already covered mobs.
+            var wantArea = areaDamage && actor.Level >= 82 &&
+                XaiverOffensiveAoeGuard.CandidateAllowed(37032) && HasThreeSageAreaDotNeeds(actor, refresh);
             if (wantArea)
             {
                 var group = TryRoute(areaDot: true);
                 if (group.Valid) return group;
             }
-            // A disabled or unavailable group morph must not strand an owned
-            // preparation. Only the exact legal single-target morph may replace it.
+            // Single-target refresh keeps its original HP/status rules. A
+            // disabled/unavailable group morph does not strand owned preparation.
+            if (!finishPreparedCast && (double)enemy.CurrentHp / enemy.MaxHp < 0.30) return default;
+            if (!finishPreparedCast && enemy.StatusList.Any(s => s.SourceId == actor.EntityId &&
+                Array.IndexOf(SageDots, s.StatusId) >= 0 && (!float.IsFinite(s.RemainingTime) || s.RemainingTime > refresh)))
+                return default;
             return TryRoute(areaDot: false);
 
             Spell TryRoute(bool areaDot)
@@ -855,6 +858,24 @@ internal sealed class HealerAutoRotation : IRotation
             if (sagePreparation.AwaitingConfirmation) return default;
             return group ? First(Center("Prognosis"), Ready("Diagnosis",t)) : Ready("Diagnosis",t);
         }
+    }
+
+    private static bool HasThreeSageAreaDotNeeds(IPlayerCharacter actor, float refresh)
+    {
+        var due = new List<XaiverAoeEnemy>();
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj is not IBattleNpc target || target.MaxHp == 0 ||
+                (double)target.CurrentHp / target.MaxHp < 0.30 ||
+                !XaiverTargetSelector.CanContinueAuto(actor, target) ||
+                target.StatusList.Any(s => s.SourceId == actor.EntityId &&
+                    Array.IndexOf(SageDots, s.StatusId) >= 0 &&
+                    (!float.IsFinite(s.RemainingTime) || s.RemainingTime > refresh))) continue;
+            due.Add(new(target.GameObjectId, new(target.Position.X, target.Position.Z), target.HitboxRadius));
+        }
+        // Reuse the same unique-ID conservative self-circle geometry and
+        // minimum target count used for the actual native candidate/submission.
+        return XaiverOffensiveAoePolicy.Allows(37032, new(actor.Position.X, actor.Position.Z), null, due.ToArray());
     }
 
     private unsafe bool TryObservedMedicine(ActionManager* manager, ulong target, long now)

@@ -1073,7 +1073,12 @@ internal sealed class TankAutoRotation : IRotation
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || !noMercyEnabled) &&
                     gnbOptions.HasFlag(XaiverGunbreakerQuickOption.PreferReign) &&
                     Submit(m, Ready("Reign of Beasts", singleTarget))) return;
-                if (gcd && gun.AmmoComboStep == 0 && burst && gauge >= 2 &&
+                // An individually permitted Double Down may outlive its No Mercy
+                // master/partner. Only positively suppressed No Mercy releases
+                // alignment; a cooldown or missing native row is not suppression.
+                var independentDoubleDown = !noMercyEnabled && rows.GetValueOrDefault("No Mercy") == 16138 &&
+                    !Plugin.AllowsSkill(16138);
+                if (gcd && gun.AmmoComboStep == 0 && (burst || independentDoubleDown) && gauge >= 2 &&
                     Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))) return;
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || reignSeconds <= 8 ||
                     !noMercyEnabled || noMercyCooldown >= reignSeconds) &&
@@ -1287,6 +1292,19 @@ internal sealed class TankAutoRotation : IRotation
         return default;
     }
 
+    // These are the three charged actions explicitly owned by this tank adapter.
+    // Native status zero is not a charge count. Require a current learned job/row
+    // and a positive count within the native level-synced maximum (1 or 2).
+    private static unsafe bool HasVerifiedTankCharge(ActionManager* manager, uint row, uint job, uint level)
+    {
+        if (manager == null || (row, job) switch
+            { (52u, 21u) => level < 50, (25757u, 32u) => level < 90,
+              (16146u, 37u) => level < 60, _ => true }) return false;
+        var maximum = (int)ActionManager.GetMaxCharges(row, level);
+        var current = (int)manager->GetCurrentCharges(row);
+        return maximum is 1 or 2 && current >= 1 && current <= maximum;
+    }
+
     private unsafe ResolvedAction GetReady(ActionManager* manager, ulong target, string name, bool charged, string[] upgrades, uint queueReference = 0)
     {
         var action = Resolve(manager, name, upgrades);
@@ -1299,6 +1317,9 @@ internal sealed class TankAutoRotation : IRotation
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.NativeRejectionBackoff, action.Id);
             return default;
         }
+        if (charged && (Plugin.ObjectTable.LocalPlayer is not { } chargeActor ||
+            !HasVerifiedTankCharge(manager, action.Id, chargeActor.ClassJob.RowId, chargeActor.Level)))
+            return default;
         if (XaiverTeachingForecast.Ready(manager, action.Id, target)) return action with { Target = target };
         if (queueReference != 0 && XaiverDrkNativeGcdQueue.Ready(manager, Plugin.ObjectTable.LocalPlayer, queueReference, action.Id, target, Environment.TickCount64, Plugin.GcdQueueAheadSeconds))
             return action with { Target = target };
@@ -1317,7 +1338,7 @@ internal sealed class TankAutoRotation : IRotation
     }
 
     private static unsafe int ReadyChargeCount(ActionManager* manager, ResolvedAction action) =>
-        action.IsValid ? Math.Max(1, (int)manager->GetCurrentCharges(action.Id)) : 0;
+        action.IsValid ? Math.Max(0, (int)manager->GetCurrentCharges(action.Id)) : 0;
 
     private static unsafe bool TeamMedicineReady(ActionManager* manager,uint jobRow,uint? timelineItem=null)
     {
@@ -1377,6 +1398,11 @@ internal sealed class TankAutoRotation : IRotation
             !XaiverNativeHostileRange.Allows(action.Id, action.Target)) return false;
         // The narrowly proven visible-engagement alternative must still hold at
         // the final dispatch. Ordinary native flag, row and safety gates remain intact.
+        // Re-observe the same exact charged row at the sole sender. A stale
+        // planner sample may not invent a charge after it was consumed.
+        if (action.Id is 52 or 25757 or 16146 &&
+            (Plugin.ObjectTable.LocalPlayer is not { } chargeActor ||
+             !HasVerifiedTankCharge(manager, action.Id, chargeActor.ClassJob.RowId, chargeActor.Level))) return false;
         if (action.Id == XaiverDrkUnmendFallback.Row &&
             !XaiverDrkUnmendFallback.SubmissionEngaged(action.Target)) return false;
         if (!Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, Environment.TickCount64))

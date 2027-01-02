@@ -944,6 +944,16 @@ internal sealed class MeleeAutoRotation : IRotation
                         var on = blitzShape == XaiverMeleeFinisherTarget.Self ? Self : enemy;
                         if (m->GetActionStatus(ActionType.Action, blitz.Id, on, !preview) == 0)
                             planned = blitz with { Target = on };
+                        else if (ordinaryEarly && !preview && Known("Masterful Blitz") && Known(blitz.Name!) &&
+                            XaiverOffensiveAoeGuard.CandidateAllowed(blitz.Id) &&
+                            XaiverNativeHostileRange.Allows(blitz.Id, on) &&
+                            m->GetActionStatus(ActionType.Action, blitz.Id, on, false) == 0)
+                        {
+                            // The exact transformed Blitz rows are not ordinary player-action
+                            // queue rows. Reserve the true-ready frame before selecting a form.
+                            waitingOnBalance = true;
+                            return default;
+                        }
                     }
                     if (!planned.IsValid && perfectBalance && Known("Masterful Blitz"))
                     {
@@ -1072,6 +1082,10 @@ internal sealed class MeleeAutoRotation : IRotation
                     {
                         0 => star, 1 => rise, 2 => nastrond, 3 => mirage, _ => default,
                     };
+                var dragoon = Plugin.JobGauges.Get<DRGGauge>();
+                var inDragoonBurst = dragoon.LOTDTimer > 0 ||
+                    Remaining(XaiverDragoonPolicy.LanceCharge) > 0 ||
+                    Remaining(XaiverDragoonPolicy.BattleLitany) > 0;
                 if (!near)
                 {
                     if (!gcd)
@@ -1087,8 +1101,11 @@ internal sealed class MeleeAutoRotation : IRotation
                         var rangedNastrond = XaiverDragoonPolicy.MayUseRangedProc("Nastrond", nastrondSeconds, distance, engaged)
                             ? ReadyNastrond() : default;
                         var rangedMirage = Proc("Mirage Dive", diveSeconds);
+                        var rangedFocus = XaiverDragoonPolicy.MaySpendRangedFocus(actor.Level,
+                            dragoon.FirstmindsFocusCount, distance, engaged, inDragoonBurst)
+                            ? Target("Wyrmwind Thrust") : default;
                         action = First(UrgentProc(rangedStar, rangedRise, rangedNastrond, rangedMirage),
-                            rangedStar, rangedRise, rangedNastrond, rangedMirage);
+                            rangedStar, rangedRise, rangedNastrond, rangedMirage, rangedFocus);
                         break;
                     }
                     action = First(
@@ -1101,7 +1118,6 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (!action.IsValid) return;
                     break;
                 }
-                var dragoon = Plugin.JobGauges.Get<DRGGauge>();
                 var powerSurge = Math.Max(Remaining(XaiverDragoonPolicy.PowerSurge),
                     Remaining(XaiverDragoonPolicy.LegacyPowerSurge));
                 var ownDot = Math.Max(Remaining(XaiverDragoonPolicy.ChaosThrust, onTarget: true),
@@ -1208,9 +1224,6 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     var powerSurgeNext = DragoonOption(XaiverMeleeQuickOption.Opener) && powerSurge <= 0 &&
                         nextDragoonGcd.Name is ("Disembowel" or "Spiral Blow" or "Sonic Thrust");
-                    var inDragoonBurst = dragoon.LOTDTimer > 0 ||
-                        Remaining(XaiverDragoonPolicy.LanceCharge) > 0 ||
-                        Remaining(XaiverDragoonPolicy.BattleLitany) > 0;
                     string? nextLifeSurgeWeaponskill = nextDragoonGcd.Name;
                     // A predicted AoE must still meet the current three-target footprint before we spend the buff.
                     if (nextLifeSurgeWeaponskill is ("Doom Spike" or "Sonic Thrust" or "Coerthan Torment") &&
@@ -1915,9 +1928,18 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     var previewPosition = Plugin.WantsPositionalForecast(job);
                     var blockedPosition = false;
-                    var samNext = previewPosition || Plugin.UseTrueNorthForPositionals
+                    var shoha = Target("Shoha");
+                    var fullMeditation = sam.MeditationStacks == 3 && shoha.Id == 16487;
+                    var samNext = previewPosition || Plugin.UseTrueNorthForPositionals || fullMeditation
                         ? SelectSamuraiGcd(preview: true, out blockedPosition) : default;
                     if (previewPosition) PreviewPosition(samNext, blocked: blockedPosition);
+                    // Shoha's native availability and observed full gauge establish cap.
+                    // Only the exact legal next Iaijutsu/Ogi adds Meditation; Kaeshi does not.
+                    var meditationAtRisk = fullMeditation && !blockedPosition &&
+                        XaiverSamuraiQuickPolicy.GainsMeditation(samNext.Id, samNext.Name) && Known(samNext.Name!) &&
+                        XaiverOffensiveAoeGuard.CandidateAllowed(samNext.Id) &&
+                        XaiverNativeHostileRange.Allows(samNext.Id, samNext.Target) &&
+                        m->GetActionStatus(ActionType.Action, samNext.Id, samNext.Target, false) == 0;
                     var zanshin = zanshinAfterOpenerGcds && sam.Kenki >= 50 ? Target("Zanshin") : default;
                     var zanshinSeconds = Remaining(3855);
                     var zanshinExpiring = zanshinSeconds > 0 && zanshinSeconds <= baseCycle + .4f;
@@ -1937,7 +1959,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     var ikishotenNative = ikishotenAllowed ? Around("Ikishoten") : default;
                     var ikishoten = sam.Kenki <= 50 ? ikishotenNative : default;
                     var freeKenkiSpace = sam.Kenki > 50 ? First(kenkiFiller, kenkiBurst) : default;
-                    var holdShoha = XaiverSamuraiQuickPolicy.ShouldHoldShoha(samQuick, ikishotenAllowed,
+                    var holdShoha = !meditationAtRisk && XaiverSamuraiQuickPolicy.ShouldHoldShoha(samQuick, ikishotenAllowed,
                         ikishotenNative.IsValid, ikishotenAllowed ? CooldownLeft("Ikishoten") : null,
                         sam.Kenki <= 50 || freeKenkiSpace.IsValid);
                     var prepareIkishoten = holdShoha && ikishotenNative.IsValid ? freeKenkiSpace : default;
@@ -1949,9 +1971,10 @@ internal sealed class MeleeAutoRotation : IRotation
                         (samuraiOpeningTendoPairs == 0 && !samuraiOpeningMeikyoObserved ||
                          samuraiOpeningTendoPairs == 1 && lastWeaponskill == "Tendo Kaeshi Setsugekka")
                         ? meikyo : default;
-                    action = First(openerMeikyo, zanshinExpiring ? zanshin : default, TrueNorthFor(samNext), zanshin,
+                    action = First(openerMeikyo, zanshinExpiring ? zanshin : default, TrueNorthFor(samNext),
+                        meditationAtRisk ? shoha : default, zanshin,
                         prepareIkishoten, dumpKenki ? kenkiFiller : default, ikishoten,
-                        holdShoha ? default : Target("Shoha"),
+                        holdShoha ? default : shoha,
                         meikyo,
                         kenkiBurst,
                         kenkiFiller);
@@ -2095,8 +2118,10 @@ internal sealed class MeleeAutoRotation : IRotation
                     return Remaining(XaiverReaperPolicy.Oblatio) > 0
                         ? ShroudReplacement("Gluttony", "Sacrificium") : default;
                 }
-                ActionChoice ShroudArcaneCircle() => !reaperNo120 &&
-                    (!designCanRefresh || design > 0) && Remaining(XaiverReaperPolicy.ArcaneCircle) <= 0
+                // Death's Design cannot be refreshed inside this committed phase.
+                // A new valid target's missing personal mark must not hold the self party buff.
+                ActionChoice ShroudArcaneCircle() => !reaperNo120 && enshrouded &&
+                    XaiverPveTarget.CanDamage(target) && Remaining(XaiverReaperPolicy.ArcaneCircle) <= 0
                         ? Around("Arcane Circle") : default;
 
                 if (gcd)
@@ -2202,8 +2227,24 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (!action.IsValid && !pendingPerfectio && !pendingOcculta &&
                         XaiverMeleeUptime.MayUseRangedFiller(job, distance, near, gcd, rangedEngaged))
                     {
-                        var moon = reaperQuick.Has(XaiverMeleeQuickOption.HarvestMoon)
-                            ? Morph("Soulsow", "Harvest Moon") : default;
+                        var useMoon = reaperQuick.Has(XaiverMeleeQuickOption.HarvestMoon);
+                        var moon = useMoon ? Morph("Soulsow", "Harvest Moon") : default;
+                        // The exact instant Soulsow replacement cannot enter the ordinary
+                        // speculative queue. Preserve it over Harpe only when natively legal.
+                        if (ordinaryEarly && useMoon && !moon.IsValid &&
+                            Known("Soulsow") && Known("Harvest Moon") &&
+                            XaiverMeleeUptime.MayUseHarvestMoon(true, hasSoulFinisher || enshrouded, reaper.Soul))
+                        {
+                            var exact = Resolve(m, "Soulsow", ["Harvest Moon"]);
+                            if (exact.Id == 24388 && exact.Name == "Harvest Moon" &&
+                                XaiverOffensiveAoeGuard.CandidateAllowed(exact.Id))
+                            {
+                                var aim = XaiverOffensiveAoeGuard.ResolveTarget(exact.Id, enemy);
+                                if (XaiverNativeHostileRange.Allows(exact.Id, aim) &&
+                                    m->GetActionStatus(ActionType.Action, exact.Id, aim, false) == 0)
+                                    return;
+                            }
+                        }
                         if (XaiverMeleeUptime.MayUseHarvestMoon(moon.IsValid, hasSoulFinisher || enshrouded, reaper.Soul))
                             action = moon;
                         else if (reaperQuick.Has(XaiverMeleeQuickOption.Hook) && !hasSoulFinisher && !enshrouded)
@@ -2499,7 +2540,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     followup = default;
                 if (!near && !gcd)
                 {
-                    // Only the exact Uncoiled twin or 5-yalm Coil twin/Legacy may leave the melee
+                    // Only the exact Uncoiled twin or 5-yalm Death Rattle/Coil twin/Legacy may leave the melee
                     // branch. Never substitute unrelated ranged filler during Reawaken.
                     action = engaged && (viperStage == 9 || rangedViperFollowup) ? followup : default;
                     break;

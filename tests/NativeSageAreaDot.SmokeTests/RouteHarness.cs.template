@@ -1,0 +1,109 @@
+using System.Numerics;
+using XaiverRotation.Engine;
+record struct Spell(uint Row, ulong Target,string? Name) {public bool Valid=>Row!=0;}
+record Status(uint SourceId,uint StatusId,float RemainingTime);
+sealed class IBattleNpc {
+ public ulong GameObjectId;public uint MaxHp=10000,CurrentHp=10000; public Vector3 Position;
+ public float HitboxRadius=.1f;public bool Engaged=true;public List<Status> StatusList=[];
+}
+sealed class IPlayerCharacter {
+ public int Level;public uint CurrentMp=10000,EntityId=1;public Vector3 Position;
+}
+enum ActionType{Action}
+static class ActionManager{public static int GetAdjustedRecastTime(ActionType t,uint row)=>1000;}
+static class XaiverOrdinaryGcdQueue{public static bool Active;}
+static class Plugin {
+ public static bool AllowDot=true,AllowArea=true;
+ public static List<IBattleNpc> ObjectTable=[];
+ public static bool AllowsSkill(uint row,uint adjusted=0)=>row!=24315||AllowArea;
+}
+static class XaiverTargetSelector {
+ public static bool CanContinueAuto(IPlayerCharacter actor,IBattleNpc target)=>target.Engaged&&target.CurrentHp>0&&target.GameObjectId!=0;
+}
+static class XaiverOffensiveAoeGuard {
+ public static Vector2 Selected;
+ public static bool CandidateAllowed(uint r)=>XaiverOffensiveAoePolicy.Allows(r,Vector2.Zero,Selected,
+  Plugin.ObjectTable.Where(x=>x.Engaged&&x.CurrentHp>0).Select(x=>new XaiverAoeEnemy(x.GameObjectId,new(x.Position.X,x.Position.Z),x.HitboxRadius)).ToArray());
+ public static bool AreaRoute(uint job,int level)=>XaiverOffensiveAoePolicy.AreaRoute(job,level,CandidateAllowed);
+}
+class Native {
+ public uint GetAdjustedActionId(uint r)=>r;
+ public int GetRecastGroup(int t,uint r)=>58;
+ public uint GetActionStatus(ActionType t,uint r,ulong target,bool check=true)=>0;
+}
+sealed class H{
+ readonly Dictionary<string,uint> rows=new(){{"Eukrasia",24290},{"Dosis",24283},{"Eukrasian Dosis",24293},{"Eukrasian Dosis II",24308},{"Eukrasian Dosis III",24314},{"Dyskrasia II",24315},{"Eukrasian Dyskrasia",37032}};
+ static readonly uint[] SageDots=[2614,2615,2616,3897];
+ readonly uint row=24283; readonly Native manager=new();
+ readonly IPlayerCharacter actor;
+ readonly bool canDamage,areaDamage;
+ readonly float distance;
+ readonly ulong Self=0xE0000000,to=50;
+ readonly IBattleNpc? enemy;
+ public readonly List<IBattleNpc> Local;
+ bool sageWaitForPreparation;
+ public bool NativeAreaReady=true,NativeSingleReady=true;
+ public H(int level,float dist,int count,bool area,bool refreshed,bool dying,bool selectedValid=true,int covered=0,bool wrongSource=false,bool unknown=false,bool unengaged=false,bool localDying=false,bool duplicate=false,bool outside=false) {
+  actor=new(){Level=level};distance=dist;canDamage=selectedValid&&dist<=25;
+  enemy=selectedValid?new(){GameObjectId=50,Position=new(dist,0,0),CurrentHp=dying?2000u:10000u,StatusList=refreshed?[new(1,2616,25)]:[]}:null;
+  XaiverOffensiveAoeGuard.Selected=new(dist,0);
+  Local=Enumerable.Range(1,count).Select(i=>new IBattleNpc{
+   GameObjectId=duplicate?1UL:(ulong)i,
+   Position=new(outside?6f:3f,0,i*.2f),Engaged=!unengaged,CurrentHp=localDying?2000u:10000u,
+   StatusList=i<=covered?[new(wrongSource?2u:1u,3897,unknown?float.NaN:25)]:[]
+  }).ToList();
+  Plugin.ObjectTable=Local.ToList();
+  if(enemy!=null)Plugin.ObjectTable.Add(enemy);
+  areaDamage=area&&canDamage&&enemy is not null&&XaiverOffensiveAoeGuard.AreaRoute(40,level);
+ }
+ Spell Ready(string name,ulong target,params string[] upgrades) {
+  if(name=="Dyskrasia II"&&NativeAreaReady&&Plugin.AllowArea&&actor.Level>=82&&XaiverOffensiveAoeGuard.CandidateAllowed(37032)&&target==Self)return new(37032,target,"Eukrasian Dyskrasia");
+  if(name=="Dosis"&&NativeSingleReady&&Plugin.AllowDot&&target==to)return actor.Level>=82?new(24314,target,"Eukrasian Dosis III"):actor.Level>=72?new(24308,target,"Eukrasian Dosis II"):new(24293,target,"Eukrasian Dosis");
+  return default;
+ }
+ Spell Center(string name,params string[] upgrades)=>name=="Eukrasia"?new(24290,Self,name):default;
+ public Spell Run()=>ChooseSageDot(true);
+ public void ApplyAreaReceipt(){foreach(var target in Local)target.StatusList=[new(1,3897,29)];}
+ // EXACT SELECTOR
+ // EXACT COHORT
+}
+static class Program {
+ static int Main(){int fail=0,passed=0;
+  void Check(int level,float dist,int count,bool area,bool refresh,bool dying,uint expected,bool allowArea=true,bool native=true,bool selected=true,int covered=0,bool wrongSource=false,bool unknown=false,bool unengaged=false,bool localDying=false,bool duplicate=false,bool outside=false) {
+   Plugin.AllowArea=allowArea;
+   var h=new H(level,dist,count,area,refresh,dying,selected,covered,wrongSource,unknown,unengaged,localDying,duplicate,outside){NativeAreaReady=native};var a=h.Run();
+   bool ok=a.Row==expected&&(a.Row!=37032||a.Target==0xE0000000);
+   Console.WriteLine($"{(ok?"PASS":"FAIL")} L{level} d{dist} local{count} covered{covered} picked{a.Row} expected{expected}");
+   if(ok)passed++;else fail++;
+  }
+  Check(100,12,3,true,false,false,37032);
+  Check(82,5.01f,3,true,false,false,37032);
+  Check(100,25,3,true,false,false,37032);
+  Check(100,4,3,true,false,false,37032);
+  Check(100,12,2,true,false,false,24314);
+  Check(100,12,3,false,false,false,24314);
+  Check(81,12,3,true,false,false,24308);
+  Check(100,12,3,true,true,false,37032);
+  Check(100,12,3,true,false,true,37032);
+  Check(100,12,3,true,false,false,24314,allowArea:false);
+  Check(100,12,3,true,false,false,24314,native:false);
+  Check(100,26,3,true,false,false,0);
+  Check(100,12,3,true,false,false,0,selected:false);
+  Check(100,12,3,true,false,false,24314,covered:3);
+  Check(100,12,3,true,true,false,0,covered:3);
+  Check(100,12,3,true,false,false,24314,covered:1);
+  Check(100,12,3,true,false,false,24314,covered:3,unknown:true);
+  Check(100,12,3,true,false,false,37032,covered:3,wrongSource:true);
+  Check(100,12,3,true,false,false,24314,unengaged:true);
+  Check(100,12,3,true,false,false,24314,localDying:true);
+  Check(100,12,3,true,false,false,24314,duplicate:true);
+  Check(100,12,3,true,false,false,24314,outside:true);
+  Plugin.AllowArea=true;
+  var repeated=new H(100,12,3,true,false,false);
+  var first=repeated.Run();repeated.ApplyAreaReceipt();var second=repeated.Run();
+  bool ok=first.Row==37032&&second.Row==24314;
+  Console.WriteLine($"{(ok?"PASS":"FAIL")} consecutive actual AoE receipt then distant single target {first.Row}->{second.Row}");
+  if(ok)passed++;else fail++;
+  Console.WriteLine($"RESULT {passed}/{passed+fail}");return fail==0?0:1;
+ }
+}

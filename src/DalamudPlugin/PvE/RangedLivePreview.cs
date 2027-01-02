@@ -133,6 +133,7 @@ internal sealed class RangedLivePreview
 
         var target = enemy.GameObjectId;
         var options = automatic ? Plugin.BardQuickOptions : XaiverBardQuickPolicy.Defaults;
+        var (gcd, weave, remaining, shortGcd) = GetWindow(manager, actions, "Heavy Shot", "Burst Shot");
         var labels = new Dictionary<XaiverBardAction, Candidate>();
         Add(XaiverBardAction.SingleFiller, "Heavy Shot", "Burst Shot");
         Add(XaiverBardAction.AreaFiller, "Quick Nock", "Ladonsbite");
@@ -174,7 +175,6 @@ internal sealed class RangedLivePreview
                 TryReadyProc(manager, actions, target, "Radiant Finale", "Radiant Encore", requiresReplacement: false) is { } encore)
                 labels[XaiverBardAction.RadiantEncore] = encore;
         }
-        var (gcd, weave, remaining, shortGcd) = GetWindow(manager, actions, "Heavy Shot", "Burst Shot");
         GcdWindow = gcd;
         GcdRemaining = remaining;
         ShortGcd = shortGcd || XaiverRangedAutoPolicy.IsBardFullPaeonCycle(gauge.Song.ToString(), seconds, gauge.Repertoire);
@@ -397,6 +397,7 @@ internal sealed class RangedLivePreview
             return;
         }
 
+        var (gcd, weave, remaining, shortGcd) = GetWindow(manager, actions, "Cascade");
         var labels = new Dictionary<XaiverDancerAction, Candidate>();
         var previous = manager->Combo.Timer > 0 ? manager->Combo.Action : 0;
         Add(XaiverDancerAction.SingleCombo, target,
@@ -483,7 +484,6 @@ internal sealed class RangedLivePreview
             _ => 0,
         };
 
-        var (gcd, weave, remaining, shortGcd) = GetWindow(manager, actions, "Cascade");
         GcdWindow = gcd;
         GcdRemaining = remaining;
         ShortGcd = shortGcd;
@@ -672,7 +672,8 @@ internal sealed class RangedLivePreview
             !Plugin.AllowsSkill(parent, proc) ||
             (requiresReplacement && manager->GetAdjustedActionId(parent) != proc) ||
             (manager->GetActionStatus(ActionType.Action, proc, target) != 0 &&
-             !XaiverTeachingForecast.Ready(manager, proc, target)))
+             !XaiverTeachingForecast.Ready(manager, proc, target) &&
+             !XaiverOrdinaryGcdQueue.RangedSelectionReady(manager, proc, target)))
             return null;
         return new Candidate(proc, target, procName, false);
     }
@@ -692,7 +693,9 @@ internal sealed class RangedLivePreview
                 if (!actions.TryGetValue(known, out var allowed) || adjusted != allowed)
                     continue;
                 var aim = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, target);
-                if (IsCandidateReady(manager, adjusted, aim, charged))
+                if (IsCandidateReady(manager, adjusted, aim, charged) ||
+                    XaiverNativeHostileRange.OrdinaryGcdAllows(adjusted, aim) &&
+                    XaiverOrdinaryGcdQueue.RangedSelectionReady(manager, adjusted, aim))
                     return new(adjusted, aim, known, charged);
             }
         }

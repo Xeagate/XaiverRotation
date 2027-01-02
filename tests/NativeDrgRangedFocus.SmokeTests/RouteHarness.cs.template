@@ -1,0 +1,59 @@
+using XaiverRotation.Engine;
+readonly record struct ActionChoice(uint Id,ulong Target,string? Name) { public bool IsValid=>Id!=0; }
+readonly record struct Actor(int Level);
+readonly record struct Gauge(int FirstmindsFocusCount);
+class Program
+{
+ static ActionChoice Select(int level,int focus,float distance,bool engaged,bool near,bool gcd,bool inDragoonBurst,
+  bool nativeReady=true,bool enabled=true,bool stillSameTarget=true,string? other=null,bool urgent=false)
+ {
+  var actor=new Actor(level); var dragoon=new Gauge(focus);
+  var action=default(ActionChoice);
+  const ulong enemy=99;
+  const uint id=25773;
+  ActionChoice Target(string name) =>
+   name=="Wyrmwind Thrust" && nativeReady && enabled && stillSameTarget ? new(id,enemy,name):
+   name==other ? new(999,enemy,name):default;
+  ActionChoice ReadyStarcross()=>Target("Starcross");
+  ActionChoice ReadyRise()=>Target("Rise of the Dragon");
+  ActionChoice ReadyNastrond()=>Target("Nastrond");
+  float Seconds(string s)=>other==s?urgent?1:15:0;
+  var starcrossSeconds=Seconds("Starcross"); var riseSeconds=Seconds("Rise of the Dragon");
+  var nastrondSeconds=Seconds("Nastrond"); var diveSeconds=Seconds("Mirage Dive");
+  ActionChoice First(params ActionChoice[] choices)=>choices.FirstOrDefault(a=>a.IsValid);
+  ActionChoice UrgentProc(params ActionChoice[] choices)=>urgent?First(choices):default;
+  /*ACTUAL_RANGED_BRANCH*/
+  return default;
+ }
+ static void Main()
+ {
+  int count=0;
+  void Check(uint expected,int level,int focus,float distance,bool engaged=true,bool near=false,bool gcd=false,bool burst=true,
+   bool native=true,bool enabled=true,bool same=true,string? other=null,bool urgent=false)
+  {
+   var result=Select(level,focus,distance,engaged,near,gcd,burst,native,enabled,same,other,urgent);
+   if(result.Id!=expected || expected!=0 && result.Target!=99)
+    throw new Exception($"Wyrmwind actual ranged decision failed: expected {expected} at Lv{level}, focus={focus}, range={distance}, actual {result}");
+   count++;
+  }
+  foreach(int l in new[]{90,95,100}) foreach(float d in new[]{3.6f,5f,10f,15f})
+   Check(25773,l,2,d);
+  foreach(int l in new[]{1,89,101}) Check(0,l,2,10);
+  foreach(int f in new[]{-1,0,1,3}) Check(0,100,f,10);
+  foreach(float d in new[]{0f,-1f,15.001f,20f,float.NaN,float.PositiveInfinity})
+   Check(0,100,2,d);
+  Check(0,100,2,10,engaged:false);
+  Check(0,100,2,10,near:true);
+  Check(0,100,2,10,gcd:true);
+  Check(0,100,2,10,burst:false);
+  Check(0,100,2,10,native:false);
+  Check(0,100,2,10,enabled:false);
+  Check(0,100,2,10,same:false);
+  foreach(var other in new[]{"Starcross","Rise of the Dragon","Nastrond","Mirage Dive"})
+  {
+   Check(999,100,2,10,other:other,urgent:true);
+   Check(999,100,2,10,other:other,urgent:false);
+  }
+  Console.WriteLine($"NativeDrgRangedFocus actual route: {count}/{count}");
+ }
+}

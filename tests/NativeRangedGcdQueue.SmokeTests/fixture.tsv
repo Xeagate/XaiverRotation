@@ -1,0 +1,37 @@
+97	Heavy Shot	5	50	0	3	1	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+98	Straight Shot	5	50	0	3	2	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+100	Venomous Bite	5	50	0	3	6	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+106	Quick Nock	5	50	0	3	18	False	False	False	True	False	True	False	False	False	False	0	3	12	12	58	0	0
+113	Windbite	5	50	65612	3	30	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+3560	Iron Jaws	23	24	67252	3	56	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+7406	Caustic Bite	23	24	0	3	64	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+7407	Stormbite	23	24	0	3	64	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+7409	Refulgent Arrow	23	24	68430	3	70	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+15989	Cascade	38	150	0	3	1	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+15990	Fountain	38	150	0	3	2	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+15991	Reverse Cascade	38	150	0	3	20	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+15992	Fountainfall	38	150	0	3	40	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+15993	Windmill	38	150	0	3	15	False	False	False	True	True	False	False	False	False	False	0	2	0	5	58	0	0
+15994	Bladeshower	38	150	0	3	25	False	False	False	True	True	False	False	False	False	False	0	2	0	5	58	0	0
+15995	Rising Windmill	38	150	0	3	35	False	False	False	True	True	False	False	False	False	False	0	2	0	5	58	0	0
+15996	Bloodshower	38	150	0	3	45	False	False	False	True	True	False	False	False	False	False	0	2	0	5	58	0	0
+15997	Standard Step	38	150	0	3	15	False	False	False	True	True	False	False	False	False	False	0	1	0	0	7	58	0
+15998	Technical Step	38	150	68790	3	70	False	False	False	True	True	False	False	False	False	False	0	1	0	0	20	58	0
+15999	Emboite	0	150	0	3	15	False	False	False	False	True	False	False	False	False	False	0	1	0	0	58	0	0
+16000	Entrechat	0	150	0	3	15	False	False	False	False	True	False	False	False	False	False	0	1	0	0	58	0	0
+16001	Jete	0	150	0	3	15	False	False	False	False	True	False	False	False	False	False	0	1	0	0	58	0	0
+16002	Pirouette	0	150	0	3	15	False	False	False	False	True	False	False	False	False	False	0	1	0	0	58	0	0
+16003	Standard Finish	0	150	0	3	15	False	False	False	False	True	False	False	False	False	False	0	2	0	15	58	0	0
+16004	Technical Finish	0	150	68790	3	70	False	False	False	False	True	False	False	False	False	False	0	2	0	15	58	0	0
+16005	Saber Dance	38	150	0	3	76	False	False	False	True	False	True	False	False	False	False	0	2	-1	5	58	0	0
+16192	Double Standard Finish	0	150	0	3	15	False	False	False	False	True	False	False	False	False	False	0	2	0	15	58	0	0
+16196	Quadruple Technical Finish	0	150	68790	3	70	False	False	False	False	True	False	False	False	False	False	0	2	0	15	58	0	0
+16494	Shadowbite	23	24	0	3	72	False	False	False	True	False	True	False	False	False	False	0	2	-1	5	58	0	0
+16495	Burst Shot	23	24	0	3	76	False	False	False	True	False	True	False	False	False	False	0	1	-1	0	58	0	0
+16496	Apex Arrow	23	24	0	3	80	False	False	False	True	False	True	False	False	False	False	0	4	25	25	58	0	0
+25783	Ladonsbite	23	24	0	3	82	False	False	False	True	False	True	False	False	False	False	0	3	12	12	58	0	0
+25792	Starfall Dance	38	150	0	3	90	False	False	False	True	False	True	False	False	False	False	0	4	25	25	58	0	0
+36974	Wide Volley	5	50	0	3	25	False	False	False	True	False	True	False	False	False	False	0	2	-1	5	58	0	0
+36976	Resonant Arrow	23	24	0	3	96	False	False	False	True	False	True	False	False	False	False	0	2	-1	5	58	0	0
+36977	Radiant Encore	23	24	0	3	100	False	False	False	True	False	True	False	False	False	False	0	2	-1	5	58	0	0
+36983	Last Dance	38	150	0	3	92	False	False	False	True	False	True	False	False	False	False	0	2	-1	5	58	0	0

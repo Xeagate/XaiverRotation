@@ -289,6 +289,19 @@ internal static class XaiverMachinistLivePolicyTests
             XaiverBurstWindow.SelectObservedPartyBuffSeconds(3, 1878, 12) != 12 ||
             XaiverBurstWindow.SelectObservedPartyBuffSeconds(12, 141, 6) != 12 ||
             XaiverBurstWindow.SelectObservedPartyBuffSeconds(12, 49, 20) != 12 ||
+            XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 1297, 12) != 12 ||
+            XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 2964, 12) != 12 ||
+            XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 1239, 12) != 0 ||
+            XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 2722, 12) != 0 ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(
+                XaiverBurstWindow.Forecast(0, 9), true,
+                XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 1297, 12), 20) ||
+            XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(
+                XaiverBurstWindow.Forecast(0, 9), true,
+                XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 2964, 12), 20) ||
+            !XaiverMachinistLivePolicy.WaitForPartyBuffBeforeFullMetal(
+                XaiverBurstWindow.Forecast(0, 9), true,
+                XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 2722, 12), 20) ||
             XaiverBurstWindow.SelectObservedPartyBuffSeconds(0, 1822, float.NaN) != 0 ||
             !XaiverBurstWindow.ShouldReserveCharge(XaiverBurstWindow.Forecast(4, 0), 1, 2, 5) ||
             XaiverBurstWindow.ShouldReserveCharge(XaiverBurstWindow.Forecast(4, 0), 1, 2, 3) ||

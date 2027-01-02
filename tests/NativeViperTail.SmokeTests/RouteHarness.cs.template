@@ -1,0 +1,51 @@
+using XaiverRotation.Engine;
+readonly record struct ActionChoice(uint Id, ulong Target,string? Name);
+class Program
+{
+ static ActionChoice Select(byte viperStage,bool reawakened,float distance,bool engaged,bool near,bool gcd,
+  string? adjusted,uint nativeStatus,bool allows,bool sameTarget=true,bool recent=false)
+ {
+  const ulong enemy=99, Self=1;
+  var m=0; long now=2000, viperLastFollowupAt=recent?1500:0;
+  var viperLastFollowupId=34634u;
+  ActionChoice action=default;
+  ActionChoice Ready(int manager,ulong target,string root,string[] variants) =>
+   root=="Serpent's Tail" && target==enemy && sameTarget && allows && nativeStatus==0 && variants.Contains(adjusted)
+   ? new(34634,target,adjusted):default;
+  ActionChoice ViperFollowup()
+  {
+   /*ACTUAL_TAIL*/
+  /*ACTUAL_ROUTE*/
+  return near && !gcd ? followup : default;
+ }
+ static void Main()
+ {
+  int count=0;
+  void Check(bool expected,byte stage,bool awakened,float distance,bool engaged,bool near,bool gcd,string? adjusted,
+      uint nativeStatus=0,bool allows=true,bool sameTarget=true,bool recent=false)
+  {
+   var actual=Select(stage,awakened,distance,engaged,near,gcd,adjusted,nativeStatus,allows,sameTarget,recent);
+   if((actual.Id==34634 && actual.Target==99 && actual.Name=="Death Rattle")!=expected)
+    throw new Exception($"Death Rattle actual route mismatch: stage {stage}, range {distance}, expected {expected}, result {actual}");
+   count++;
+  }
+  foreach(float range in new[]{3.6f,4f,4.9f,5f})
+   Check(true,1,false,range,true,false,false,"Death Rattle");
+  Check(true,1,false,2f,true,true,false,"Death Rattle");
+  foreach(float range in new[]{5.001f,6f,float.NaN,float.PositiveInfinity,-1f,0f})
+   Check(false,1,false,range,true,false,false,"Death Rattle");
+  Check(false,1,false,4,true,false,true,"Death Rattle");
+  Check(false,1,false,4,false,false,false,"Death Rattle");
+  Check(false,1,true,4,true,false,false,"Death Rattle");
+  foreach(byte stage in new byte[]{0,2,3,4,5,6,7,8,9,10})
+   Check(false,stage,false,4,true,false,false,"Death Rattle");
+  foreach(uint status in new uint[]{1,562,565,582})
+   Check(false,1,false,4,true,false,false,"Death Rattle",status);
+  Check(false,1,false,4,true,false,false,"Death Rattle",allows:false);
+  Check(false,1,false,4,true,false,false,"Death Rattle",sameTarget:false);
+  Check(false,1,false,4,true,false,false,"Death Rattle",recent:true);
+  Check(false,1,false,4,true,false,false,"Serpent's Tail");
+  Check(false,1,false,4,true,false,false,null);
+  Console.WriteLine($"NativeViperTail actual route: {count}/{count}");
+ }
+}
