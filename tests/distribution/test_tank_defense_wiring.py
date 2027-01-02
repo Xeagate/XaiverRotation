@@ -46,6 +46,12 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("mitigationOnly && target is not null && XaiverPveTarget.HasConfirmedInvulnerability(target)", tank)
         self.assertIn("!TankTargetlessEnabled(armed.Job)", driver)
         self.assertIn("executor == tank && TankTargetlessEnabled(candidate.Job)", driver)
+        self.assertIn("activeRotation == tank && TankTargetlessEnabled(armed.Job)", driver)
+        targetless_gate = driver.split("private static bool TankTargetlessEnabled",1)[1].split(";",1)[0]
+        for required in ("XaiverTankDefensePolicy.Supported(job)", "!Plugin.IsTraining", "!Plugin.IsTeachingProbe",
+                         "AutoTankDefenseJobs?.Contains(job) == true", "AutoTankRaidwideFor(job) == true",
+                         "AutoReprisalFor(job) == true"):
+            self.assertIn(required, targetless_gate)
         self.assertIn("if (target is null) mitigationOnly = true;", tank)
         self.assertIn("if (mitigationOnly) return;", tank)
         self.assertIn("if (target is null) return;", tank)

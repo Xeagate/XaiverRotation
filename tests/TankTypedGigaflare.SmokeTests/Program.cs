@@ -377,6 +377,22 @@ unsafe
         var partyDuplicate=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];
         Check(Find()==null&&!Hint().DamageSoon,"both reject duplicate party for raidwide");
         Plugin.PartyList[3]=partyDuplicate;
+        // Match the independently enabled Reprisal-only targetless controller route.
+        Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Clear();
+        Plugin.SavedJobOptionConfiguration.Group.Clear();
+        Plugin.SavedJobOptionConfiguration.Reprisal.Add(job);
+        Check(Find() is { Move.Row:7535,Event:{Action:25524,BossModOnly:false,Recipient:0} },"independent Reprisal exact targetless native raidwide");
+        boss.Position=new(0,0,6);Check(Find()==null,"Reprisal-only targetless caster outside five yalms");boss.Position=new(0,0,4);
+        boss.IsCasting=false;Check(Find()==null,"Reprisal-only targetless no native cast");
+        Plugin.BmrAvailable=true;Check(Find()==null,"Reprisal-only targetless no BMR-only substitution");Plugin.BmrAvailable=false;boss.IsCasting=true;
+        boss.CastActionId=584;Check(Find()==null,"Reprisal-only targetless unknown cast");boss.CastActionId=25524;
+        Plugin.Allowed=false;Check(Find()==null,"Reprisal-only targetless skill switched off");Plugin.Allowed=true;
+        ActionManager.Cooldown=true;Check(Find()==null,"Reprisal-only targetless native cooldown");ActionManager.Cooldown=false;
+        boss.StatusList.Add(new(1193,8));Check(Find()==null,"Reprisal-only targetless covered caster");boss.StatusList.Clear();
+        Plugin.SavedJobOptionConfiguration.Reprisal.Clear();Check(Find()==null,"all targetless defensive opt-ins off");
+        Check(ActionManager.SubmissionCalls==1,"independent targetless selector remains read-only");
+        Plugin.SavedJobOptionConfiguration.AutoTankDefenseJobs.Add(job);
+        Plugin.SavedJobOptionConfiguration.Group.Add(job);
         Plugin.SavedJobOptionConfiguration.Reprisal.Add(job);Check(Find()?.Move.Row==7535,"Reprisal exact caster");
         boss.Position=new(0,0,6);Check(Find()?.Move.Row==groupRow,"Reprisal out of range falls back");boss.Position=new(0,0,4);
         Plugin.SavedJobOptionConfiguration.Reprisal.Clear();

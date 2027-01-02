@@ -273,7 +273,8 @@ internal sealed class CombatAutoRotation
     private static bool TankTargetlessEnabled(uint job) =>
         XaiverTankDefensePolicy.Supported(job) && !Plugin.IsTraining && !Plugin.IsTeachingProbe &&
         (Plugin.SavedJobOptionConfiguration?.AutoTankDefenseJobs?.Contains(job) == true ||
-         Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(job) == true);
+         Plugin.SavedJobOptionConfiguration?.AutoTankRaidwideFor(job) == true ||
+         Plugin.SavedJobOptionConfiguration?.AutoReprisalFor(job) == true);
 
     private bool ActivateSession(XaiverAutoRun candidate, IBattleNpc? current)
     {
