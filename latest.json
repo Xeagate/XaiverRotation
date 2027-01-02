@@ -1,10 +1,10 @@
 {
-  "version": "0.1.468.0",
-  "sourceCommit": "b2a2ebb8f11021acf34737b4d84f25c9d382a015",
-  "workflowRun": "https://github.com/Xeagate/XaiverRotation/actions/runs/53263683024",
-  "sha256": "94d077b0533040440dbaac9558babf45c917142aadce6239a0bd889790d7059a",
+  "version": "0.1.469.0",
+  "sourceCommit": "3a10081da3017d71fddd8eba08cf81b4a560ea67",
+  "workflowRun": "https://github.com/Xeagate/XaiverRotation/actions/runs/53265262830",
+  "sha256": "6d734cd61bcf42cb026c29e2d9ec8980207a535377d93679490cd33f4eef9014",
   "iconSha256": "0a683c42c0b5c8d3f0d9acae7acab5bc16bb400cd558de878498ccb96b250f2e",
-  "sourceArchiveSha256": "7ac4caeebb1f52e96b30d521226cb5d626942f8d7dc6f3b46ac5347c937280a5",
-  "sourceArchiveUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.468.0/XaiverRotation-CorrespondingSource.zip",
+  "sourceArchiveSha256": "3b38785b0772858fa9c7e8c0ba13384c977bf94939da40f9589c41277b8d933c",
+  "sourceArchiveUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.469.0/XaiverRotation-CorrespondingSource.zip",
   "license": "AGPL-3.0-only"
 }
