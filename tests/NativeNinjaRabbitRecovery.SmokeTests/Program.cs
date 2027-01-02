@@ -108,4 +108,31 @@ foreach(var (label,start) in new[]{
 {
     start.Tick(true);Check(start.Sent==2240&&start.Attempts==0,label+" preserves strike/native guard and ordinary lane");
 }
+// Consecutive native samples across every supported owned result. First input was
+// admitted by the source-linked start harness above. Simulate receipt progression,
+// including a delayed status, native rejection, and one exact base-slot cast.
+foreach(var (route,second,third,result) in new (XaiverMudraRoute,uint,uint,uint)[]{
+    (XaiverMudraRoute.Fuma,0,0,2265),(XaiverMudraRoute.Raiton,2261,0,2267),
+    (XaiverMudraRoute.Katon,2259,0,2266),(XaiverMudraRoute.Hyosho,2263,0,16492),
+    (XaiverMudraRoute.Goka,2259,0,16491),(XaiverMudraRoute.Suiton,2261,2263,2271),
+    (XaiverMudraRoute.Huton,2261,2259,2269)})
+{
+    var lane=new RouteHarness{now=100,mudraRoute=route,mudra=second==0?XaiverMudraProgress.AwaitingSingle:XaiverMudraProgress.AwaitingFirst};
+    lane.native.Status=0;lane.native.Stage=2260;lane.Tick();
+    Check(lane.NativeAttempts.Count==0,route+" waits for exact first native morph");
+    lane.now+=100;lane.native.Stage=2265;
+    if(second!=0){
+        lane.native.Status=565;lane.Tick();Check(lane.NativeAttempts.Count==0&&lane.mudra==XaiverMudraProgress.AwaitingFirst,route+" native sign denial cannot advance");
+        lane.native.Status=0;lane.Tick();Check(lane.NativeAttempts.SequenceEqual(new[]{second})&&lane.mudra==XaiverMudraProgress.AwaitingSecond,route+" second accepted sign");
+        lane.Tick();Check(lane.NativeAttempts.Count==1,route+" stale Fuma result cannot repeat second sign");
+    }
+    if(third!=0){
+        lane.now+=100;lane.native.Stage=2267;lane.Tick();Check(lane.NativeAttempts.SequenceEqual(new[]{second,third})&&lane.mudra==XaiverMudraProgress.AwaitingThird,route+" accepted third sign");
+        lane.Tick();Check(lane.NativeAttempts.Count==2,route+" stale Raiton result cannot repeat third sign");
+    }
+    lane.now+=100;lane.native.Stage=result;lane.Tick();
+    var expected=new[]{second,third,2260u}.Where(x=>x!=0).ToArray();
+    Check(lane.NativeAttempts.SequenceEqual(expected)&&lane.Accepted.LastOrDefault()==result&&lane.mudra==XaiverMudraProgress.Inactive,route+" exact native base-slot result once, logical result receipt and release");
+    lane.Tick();Check(lane.NativeAttempts.SequenceEqual(expected),route+" no subsequent duplicate receipt");
+}
 Console.WriteLine($"{passed} passed, {failed} failed");return failed==0?0:1;

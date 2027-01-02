@@ -1,0 +1,197 @@
+using XaiverRotation.Engine;
+using static XaiverRotation.Engine.XaiverLimitedJobResources;
+using static XaiverRotation.Engine.XaiverLimitedFamiliar;
+using static XaiverRotation.Engine.XaiverLimitedJobPilot;
+enum ActionType { Action }
+unsafe struct NativeGameObject { }
+unsafe struct UIState
+{
+    public static bool Available=true, Unlocked=true;
+    public static UIState* Instance()=>Available?(UIState*)1:null;
+    public bool IsUnlockLinkUnlockedOrQuestCompleted(uint row)=>Unlocked && row>0;
+}
+unsafe struct ActionManager
+{
+    public bool Active,FailSend,BadTransform,StaleSlots;
+    public float Cycle,Elapsed;
+    public uint NativeRejected;
+    public int SlotReads;
+    public static bool RangeValid=true;
+    public static uint[] Slots=new uint[24];
+    public static List<(uint Row,ulong Target)> Sent=new();
+    public static int OffGuardCast=1000;
+    public bool IsRecastTimerActive(ActionType t,uint row)=>Active;
+    public float GetRecastTime(ActionType t,uint row)=>Cycle;
+    public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed;
+    public uint GetAdjustedActionId(uint row)=>row==ColdFog && !BadTransform ? WhiteDeath : row;
+    public uint GetActiveBlueMageActionInSlot(int slot)=>StaleSlots && SlotReads++>=24 && slot==0 ? 0u : Slots[slot];
+    public uint GetActionStatus(ActionType t,uint row,ulong target)
+    {
+        if (row==NativeRejected) return 1;
+        return Active && row is not (OffGuard or LucidDreaming) ? 1u : 0;
+    }
+    public static int GetAdjustedCastTime(ActionType t,uint row,bool applyProcs=true)=>row switch
+    {
+        WhiteDeath or GoblinPunch or LucidDreaming=>0,
+        OffGuard=>OffGuardCast,
+        SonicBoom or SharpenedKnife or Bristle or Whistle=>1000,
+        _=>2000
+    };
+    public static uint GetActionInRangeOrLoS(uint row,NativeGameObject* from,NativeGameObject* to)=>RangeValid?0u:565u;
+    public bool UseAction(ActionType t,uint row,ulong target){if(FailSend)return false;Sent.Add((row,target));return true;}
+}
+struct RowReference { public uint RowId; }
+class ActionRow
+{
+    public string Name="";
+    public RowReference ClassJob=new(){RowId=36},ClassJobCategory=new(){RowId=129},ActionCategory=new(){RowId=2},UnlockLink=new(){RowId=175};
+    public int ClassJobLevel=1,EffectRange=0,CastType=1,CooldownGroup=58,AdditionalCooldownGroup,Cast100ms=20,Range=25;
+    public bool IsPvP=false,IsRoleAction,AffectsPosition,TargetArea=false,CanTargetSelf,CanTargetParty,CanTargetAlliance=false,CanTargetAlly=false,IsPlayerAction=true,CanTargetHostile=true;
+}
+class ActionSheet
+{
+    public int BadWhiteDeath;
+    public bool TryGetRow(uint row,out ActionRow action)
+    {
+        action=new(){Name=row.ToString()};
+        if(row==ColdFog){action.CanTargetSelf=true;action.CanTargetHostile=false;action.UnlockLink=new(){RowId=185};action.CooldownGroup=12;action.AdditionalCooldownGroup=58;}
+        if(row==WhiteDeath)
+        {
+            action.ClassJob=new(){RowId=0};action.UnlockLink=new(){RowId=185};action.IsPlayerAction=false;action.Cast100ms=0;
+            if(BadWhiteDeath==1)action.ClassJob=new(){RowId=36};
+            if(BadWhiteDeath==2)action.IsPlayerAction=true;
+            if(BadWhiteDeath==3)action.UnlockLink=new(){RowId=186};
+            if(BadWhiteDeath==4)action.Range=3;
+            if(BadWhiteDeath==5)action.EffectRange=5;
+            if(BadWhiteDeath==6)action.CooldownGroup=5;
+            if(BadWhiteDeath==7)action.ActionCategory=new(){RowId=3};
+            if(BadWhiteDeath==8)action.AffectsPosition=true;
+            if(BadWhiteDeath==9)action.Cast100ms=20;
+            if(BadWhiteDeath==10)action.CanTargetParty=true;
+        }
+        if(row==OffGuard){action.CooldownGroup=5;action.Cast100ms=10;}
+        if(row is Bristle or Whistle or LucidDreaming)
+        {action.CanTargetSelf=true;action.CanTargetHostile=false;action.Range=0;}
+        if(row==LucidDreaming){action.IsRoleAction=true;action.ClassJobCategory=new(){RowId=120};action.ActionCategory=new(){RowId=4};}
+        if(row==TripleTrident){action.CooldownGroup=11;action.AdditionalCooldownGroup=58;}
+        if(row==MatraMagic){action.CooldownGroup=16;action.AdditionalCooldownGroup=58;}
+        return row!=0;
+    }
+}
+record Status(uint StatusId,uint SourceId,float RemainingTime);
+class Actor
+{
+    public int Level=80;public nint Address=1;public ulong GameObjectId=11;
+    public uint EntityId=11,CurrentMp=10000,MaxMp=10000;
+    public List<Status>StatusList=new();
+}
+interface IBattleNpc { ulong GameObjectId{get;} nint Address{get;} }
+class Target : IBattleNpc
+{
+    public nint Address{get;set;}=2; public ulong GameObjectId{get;set;}=22;
+    public uint CurrentHp=100,MaxHp=100;public List<Status>StatusList=new();
+}
+class TargetMgr { public IBattleNpc? Target; }
+static class XaiverTargetSelector { public static bool Valid=true;public static bool CanContinueAuto(Actor a,IBattleNpc t)=>Valid; }
+static class Plugin
+{
+    internal static uint Disabled;internal static bool Training;
+    internal static readonly TargetMgr TargetManager=new();
+    internal static bool AllowsSkill(uint row,uint adjusted=0)=>row!=Disabled && adjusted!=Disabled;
+    internal static bool TrainingBlocksSubmission(uint row,string name,ulong target)=>Training;
+    internal static class Trace{internal static void Accepted(uint choice,string name,long now){}}
+}
+static class XaiverLiveDiagnostics { internal static bool SubmissionResult(bool accepted,uint row)=>accepted; }
+unsafe class Replay
+{
+    XaiverAutoRun run=new(36,11,22,134);
+    long nextAttempt;bool beastWeaved,blueWeaved,summoned,releasePending,stationary=true;
+    Affinity continuationPendingHeart=Affinity.None;
+    float blueGcdElapsed=float.NaN;ActionSheet actions=new();Actor actor=new();Target target=new();
+    void Reset(params uint[] rows)
+    {
+        run=new(36,11,22,134);actions=new();actor=new();target=new();Plugin.TargetManager.Target=target;
+        actor.StatusList.Add(new(MimicDps,11,0));
+        target.StatusList.Add(new(Bleeding,11,30));
+        ActionManager.Slots=new uint[24];rows.CopyTo(ActionManager.Slots,0);ActionManager.Sent.Clear();
+        ActionManager.RangeValid=true;ActionManager.OffGuardCast=1000;Plugin.Disabled=0;Plugin.Training=false;
+        UIState.Available=UIState.Unlocked=XaiverTargetSelector.Valid=true;
+        stationary=true;blueWeaved=false;blueGcdElapsed=float.NaN;
+    }
+    void Tick(ActionManager* manager,long now=1)
+    {
+        var current=run;var equipped=new uint[24];
+        for(var slot=0;slot<equipped.Length;slot++)equipped[slot]=manager->GetActiveBlueMageActionInSlot(slot);
+        /*ACTUAL_READY*/
+        /*ACTUAL_ROUTE*/
+        else return;
+        if (extendedBeastReady is not null || finalBeastCheck is not null) throw new Exception("BLU cannot claim a BST proof");
+        /*ACTUAL_SENDER*/
+    }
+    static int count,fail;
+    static void Check(bool pass,string label){count++;if(!pass){fail++;Console.WriteLine("FAIL "+label);}}
+    void Expect(ActionManager m,uint row,string label,ulong aim=22)
+    {
+        ActionManager.Sent.Clear();Tick(&m);
+        Check(ActionManager.Sent.SequenceEqual(row==0?Array.Empty<(uint,ulong)>():new[]{(row,aim)}),label);
+    }
+    static ActionManager Clock(float elapsed=.4f,float cycle=2.5f,bool active=true)=>new(){Active=active,Cycle=cycle,Elapsed=elapsed};
+    public static int Main()
+    {
+        var r=new Replay();
+        foreach(uint row in new[]{Reflux,AbyssalTransfixion,SharpenedKnife})
+        {
+            r.Reset(row);r.Expect(default,row,"direct equipped "+row);
+            UIState.Unlocked=false;r.Expect(default,0,"unlearned "+row);
+            UIState.Unlocked=true;UIState.Available=false;r.Expect(default,0,"unlock unavailable "+row);
+            UIState.Available=true;Plugin.Disabled=row;r.Expect(default,0,"disabled "+row);
+            Plugin.Disabled=0;ActionManager.RangeValid=false;r.Expect(default,0,"range "+row);
+            ActionManager.RangeValid=true;r.stationary=false;r.Expect(default,0,"moving cast "+row);
+            r.stationary=true;r.Expect(new(){NativeRejected=row},0,"native reject "+row);
+            r.Expect(new(){StaleSlots=true},0,"slot changed between decision/send "+row);
+            Plugin.Training=true;r.Expect(default,0,"training "+row);
+            Plugin.Training=false;Plugin.TargetManager.Target=new Target{Address=999};r.Expect(default,0,"same ID different native address "+row);
+        }
+        r.Reset(BloodDrain,SonicBoom);r.actor.CurrentMp=2000;r.Expect(default,BloodDrain,"low MP native GCD");
+        r.actor.CurrentMp=2001;r.Expect(default,SonicBoom,"above low MP threshold");
+        foreach(uint row in new[]{ColdFogStatus,ChelonianGate,AuspiciousTrance,PhantomFlurry,Apokalypsis})
+        {
+            r.Reset(SonicBoom);r.actor.StatusList.Add(new(row,11,6));r.Expect(default,0,"manual channel "+row);
+        }
+        r.Reset(ColdFog,SonicBoom);r.actor.StatusList.Add(new(TouchOfFrost,11,5));
+        r.Expect(default,WhiteDeath,"own Frost exact native transformed root");
+        r.stationary=false;r.Expect(default,WhiteDeath,"instant Frost while moving");r.stationary=true;
+        r.Expect(new(){BadTransform=true},0,"wrong native transformation");
+        for(int bad=1;bad<=10;bad++){r.actions.BadWhiteDeath=bad;r.Expect(default,0,"mismatched White Death metadata "+bad);}
+        r.actions.BadWhiteDeath=0;Plugin.Disabled=ColdFog;r.Expect(default,0,"disabled Cold Fog root");
+        Plugin.Disabled=WhiteDeath;r.Expect(default,0,"disabled transformed row");Plugin.Disabled=0;
+        UIState.Unlocked=false;r.Expect(default,0,"unlearned root");UIState.Unlocked=true;
+        r.Expect(new(){StaleSlots=true},0,"root disappears final");
+        r.actor.StatusList.RemoveAt(1);r.actor.StatusList.Add(new(TouchOfFrost,99,5));r.Expect(default,0,"foreign Frost");
+        r.actor.StatusList.RemoveAt(1);r.actor.StatusList.Add(new(TouchOfFrost,11,.69f));r.Expect(default,0,"expiring Frost");
+        r.Reset(WhiteDeath,SonicBoom);r.actor.StatusList.Add(new(TouchOfFrost,11,5));r.Expect(default,0,"classless row not learned root");
+        r.Reset(OffGuard,SonicBoom);r.Expect(Clock(),OffGuard,"safe cast weave");
+        Check(r.blueWeaved,"accepted independent cast consumes current weave");
+        r.Expect(Clock(.5f),0,"same GCD denied");r.Expect(Clock(.1f),OffGuard,"observed next GCD allows fresh weave");
+        r.Reset(OffGuard,SonicBoom);r.Expect(Clock(1),0,"offguard cast too late");
+        r.Expect(Clock(float.NaN),0,"unknown clock");
+        r.Expect(Clock(0,0,false),SonicBoom,"idle GCD does not select Offguard");
+        r.Reset(OffGuard,SonicBoom);ActionManager.OffGuardCast=0;r.Expect(Clock(),0,"do not consume user's instant proc");
+        ActionManager.OffGuardCast=1000;r.stationary=false;r.Expect(Clock(),0,"moving cannot cast Offguard");
+        r.stationary=true;var reject=Clock();reject.FailSend=true;r.Expect(reject,0,"native send failed");
+        Check(!r.blueWeaved,"rejected weave not consumed");r.Expect(Clock(),OffGuard,"retry fresh native ready");
+        r.Reset(MatraMagic,Whistle,TripleTrident,SonicBoom);r.Expect(default,MatraMagic,"DPS no-Flute cooldown exact native");
+        Plugin.Disabled=MatraMagic;r.Expect(default,Whistle,"both Whistle and Triple ready",11);
+        var failCast=new ActionManager{FailSend=true};r.Expect(failCast,0,"rejected Whistle not fabricated as Harmonized",11);
+        r.Expect(default,Whistle,"fresh observed retry before Harmonzied",11);
+        r.actor.StatusList.Add(new(Harmonize,11,25));r.Expect(default,TripleTrident,"native observed Harmonized finisher");
+        r.Expect(new(){NativeRejected=TripleTrident},0,"committed finisher blocked, no filler");
+        r.Reset(MatraMagic,Whistle,TripleTrident,SonicBoom,MoonFlute);r.Expect(default,SonicBoom,"equipped manual Flute reserves cooldown");
+        r.actor.StatusList.Add(new(Waxing,11,7));r.Expect(default,MatraMagic,"manual Waxing permits existing burst");
+        r.Reset(MatraMagic,Whistle,TripleTrident,SonicBoom);r.actor.StatusList.Clear();r.actor.StatusList.Add(new(MimicHealer,11,0));
+        r.Expect(default,SonicBoom,"healer mimic avoids damaging cooldown");
+        Check(!r.beastWeaved && !r.summoned && !r.releasePending && r.continuationPendingHeart == Affinity.None, "BLU never marks Beastmaster action or receipt");
+        Console.WriteLine($"Exact BLU native admission/route/sender mock: {count-fail}/{count}, failed {fail}");
+        return fail==0?0:1;
+    }
+}

@@ -207,7 +207,23 @@ internal sealed class CombatAutoRotation
         if (!configuration.RotationEnabledFor(job) ||
             XaiverRoleLab.Find(job).Capability != XaiverJobCapability.ManualStart)
             return false;
+        return CommitAreaPreference(configuration, job, areaMode);
+    }
 
+    // The limited BST field pilot is not registered as an ordinary job.
+    // Editing its explicit shared preference never activates either sender,
+    // and cannot modify an already-owned ordinary/timeline sequence.
+    internal bool TrySetLimitedAreaPreference(Configuration configuration, uint job, bool areaMode)
+    {
+        if (job != XaiverLimitedJobs.BeastmasterRow || IsEnabled || !Plugin.ClientState.IsLoggedIn ||
+            Plugin.ClientState.IsPvP || Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job ||
+            Plugin.TimelinePlayback.IsArmed || Plugin.TimelineExecutor.Active)
+            return false;
+        return CommitAreaPreference(configuration, job, areaMode);
+    }
+
+    private bool CommitAreaPreference(Configuration configuration, uint job, bool areaMode)
+    {
         // Editing any supported job's shared button changes the same preference.
         // If a session is active, defer its permission to the existing legal sequence boundary.
         if (IsEnabled)

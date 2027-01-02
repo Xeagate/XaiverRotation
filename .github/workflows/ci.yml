@@ -12,6 +12,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet run --project tests/RotationEngine.SmokeTests
       - run: python3 tests/NativeLimitedBeastWeave.SmokeTests/run.py
+      - run: python3 tests/NativeLimitedBlue.SmokeTests/run.py
       - run: dotnet run --project tests/NativeTimelineEditor.SmokeTests
       - run: dotnet run --project tests/NativeOverlayVisibility.SmokeTests
       - run: dotnet run --project tests/NativeCjkTypography.SmokeTests
@@ -45,6 +46,7 @@ jobs:
       - run: python3 tests/NativePictoRainbowCap.SmokeTests/run.py
       - run: python3 tests/NativeBlmPolyglotQueue.SmokeTests/run.py
       - run: python3 tests/NativePictoHammerDeadline.SmokeTests/run.py
+      - run: python3 tests/NativePictoInspirationDeadline.SmokeTests/run.py
       - run: python3 tests/NativeBlmCappedThunder.SmokeTests/run.py
       - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
       - run: python3 tests/NativeSelectedPull.SmokeTests/run-controller.py
@@ -62,6 +64,9 @@ jobs:
       - run: python3 tests/NativeReaperFollowup.SmokeTests/run-positional.py
       - run: python3 tests/NativeReaperFollowup.SmokeTests/run-resource.py
       - run: python3 tests/NativeReaperFollowup.SmokeTests/run-perfectio.py
+      - run: python3 tests/NativeReaperBuilderHandoff.SmokeTests/run.py
+      - run: python3 tests/NativeViperReawakenHandoff.SmokeTests/run.py
+      - run: python3 tests/NativeMeleeSequentialAudit.SmokeTests/run.py
       - run: python3 tests/NativeMonkBlitzHandoff.SmokeTests/run.py
       - run: python3 tests/NativeReaperShroudCircle.SmokeTests/run.py
       - run: python3 tests/NativeReaperHarvestMoon.SmokeTests/run.py
@@ -75,6 +80,7 @@ jobs:
       - run: python3 tests/NativeRdmPriorityQueue.SmokeTests/run.py dotnet
       - run: python3 tests/NativeSmnFlashExpiry.SmokeTests/run.py dotnet
       - run: python3 tests/NativeHealerSelectorAudit.SmokeTests/run-route.py
+      - run: python3 tests/NativeHealerChargeProof.SmokeTests/run.py
       - run: dotnet run --project tests/NativeHealerSelectorAudit.SmokeTests -c Release
       - run: python3 tests/NativeHealerDispelHandoff.SmokeTests/run.py
       - run: dotnet run --project tests/NativeAutomaticArea.SmokeTests

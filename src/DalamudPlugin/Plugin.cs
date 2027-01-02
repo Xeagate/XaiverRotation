@@ -1692,12 +1692,16 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "limited pilot":
             case "limited pilot pets":
+            case "limited pilot release":
+            case "limited pilot pets release":
                 try
                 {
+                    var limitedMode = arguments.Trim().ToLowerInvariant();
                     if (RotationControlsVisible && !autoRotation.IsEnabled && !TimelinePlayback.IsArmed &&
-                        !TimelineExecutor.Active && limitedJobPilot.TryArm(arguments.Trim().Equals("limited pilot pets",
-                            System.StringComparison.OrdinalIgnoreCase)))
-                        Log.Information("限制職測試已啟用：僅本場、當前手選目標、單體基礎技能。");
+                        !TimelineExecutor.Active && limitedJobPilot.TryArm(
+                            limitedMode is "limited pilot pets" or "limited pilot pets release",
+                            limitedMode is "limited pilot release" or "limited pilot pets release"))
+                        Log.Information("限制職測試已啟用：僅本場、當前手選目標及已明確開啟的驗證功能。");
                     else
                     {
                         limitedJobPilot.Stop();
@@ -1709,6 +1713,9 @@ public sealed class Plugin : IDalamudPlugin
                     limitedJobPilot.Stop();
                     Log.Warning(ex, "限制職測試無法啟用。");
                 }
+                break;
+            case "limited stop":
+                limitedJobPilot.Stop();
                 break;
             case "stop":
                 limitedJobPilot.Stop();

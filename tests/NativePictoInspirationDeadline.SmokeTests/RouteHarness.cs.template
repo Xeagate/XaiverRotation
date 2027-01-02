@@ -1,0 +1,121 @@
+using XaiverRotation.Engine;
+readonly record struct Spell(uint Row,ulong Target,string? Name){public bool Valid=>Row!=0;}
+readonly record struct Actor(int Level,ulong GameObjectId=100);
+readonly record struct Gauge(int Paint);
+enum ActionType{Action}
+class ActionManager
+{
+ public static int InkCast=1500;public static uint InkRow;public static bool Veto,Consumed,Early,MorphRace;
+ public static int GetAdjustedCastTime(ActionType type,uint row,bool applyProcs=true)=>row==InkRow?InkCast:0;
+ public static int GetAdjustedRecastTime(ActionType type,uint row)=>2500;
+ public uint GetAdjustedActionId(uint row)=>row==34650||row==34653||row==34656||row==34659?InkRow:row;
+ public uint GetActionStatus(ActionType t,uint row,ulong target,bool recast=true)
+ {
+     var result=row==InkRow&&(Veto||Consumed||recast&&Early)?7u:0u;
+     if(MorphRace&&!recast&&row==InkRow)InkRow=99999;
+     return result;
+ }
+}
+static class Plugin
+{
+ public static Objects ObjectTable=new();
+ public static bool Skill=true;
+ public static bool AllowsSkill(uint parent,uint adjusted)=>Skill||adjusted!=ActionManager.InkRow;
+}
+static class XaiverOrdinaryGcdQueue
+{
+ public static bool Active;
+ public static HashSet<uint> Admitted=[34650,34653,34656,34659,34662,34663,34678,34681,34688];
+ public static bool Ready(ActionManager m,uint row,ulong target)=>Active&&Admitted.Contains(row)&&m.GetActionStatus(ActionType.Action,row,target,false)==0;
+}
+static class XaiverNativeHostileRange
+{
+ public static bool Range=true;
+ public static bool Allows(uint row,ulong target)=>Range&&target==99||row!=ActionManager.InkRow;
+}
+static class XaiverOffensiveAoeGuard
+{
+ public static bool Footprint=true;
+ public static ulong Aim=99;
+ public static ulong ResolveTarget(uint row,ulong preferred)=>Aim;
+ public static bool SubmissionAllowed(uint row,ulong target)=>Footprint||row!=ActionManager.InkRow;
+ public static bool CandidateAllowed(uint row)=>Footprint||row!=ActionManager.InkRow;
+}
+class IBattleNpc{public nint Address=1;public uint CurrentHp=100;}
+class Objects{public static bool Valid=true;public IBattleNpc? SearchById(ulong id)=>Valid&&id==99?new():null;}
+static class XaiverPveTarget{public static bool CanDamage(IBattleNpc victim)=>Objects.Valid;}
+class Program{
+ static Spell Select(uint ink=34651,int level=100,float hyper=13,float starry=3,float hammerSeconds=15,float remaining=.25f,
+    bool early=true,bool quick=true,bool stationary=true,bool range=true,bool footprint=true,bool skill=true,bool native=true,
+    bool inspiration=true,bool star=false,bool rainbowInput=false,bool area=false,int cast=1500,int paintCount=0,bool opener=false,bool targetValid=true,bool race=false)
+ {
+  const ulong enemy=99;const ulong Self=0xe0000000;const uint gcdReference=34650;
+  var actor=new Actor(level);var painter=new Gauge(paintCount);
+  var picto=quick?XaiverPictomancerQuickOption.QuickHammer:XaiverPictomancerQuickOption.None;
+  var rows=new Dictionary<string,uint>{{"Fire in Red",34650},{"Blizzard in Cyan",34653},{"Fire II in Red",34656},{"Blizzard II in Cyan",34659},{"Aero in Green",34651},{"Water in Blue",34652},{"Stone in Yellow",34654},{"Thunder in Magenta",34655},{"Aero II in Green",34657},{"Water II in Blue",34658},{"Stone II in Yellow",34660},{"Thunder II in Magenta",34661},{"Hammer Stamp",34678},{"Hammer Brush",34679},{"Polishing Hammer",34680}};
+  var m=new ActionManager();ActionManager.Early=early;ActionManager.InkRow=ink;ActionManager.InkCast=cast;ActionManager.Veto=!native;ActionManager.Consumed=false;ActionManager.MorphRace=race;Objects.Valid=targetValid;
+  var choice=default(Spell);
+  Plugin.Skill=skill;XaiverOrdinaryGcdQueue.Active=early;XaiverNativeHostileRange.Range=range;XaiverOffensiveAoeGuard.Footprint=footprint;
+  bool pictoSwiftActive=false,pictoOpener=opener,spendPaint=false;
+  bool Own(uint id)=>id switch{3679=>rainbowInput,3685=>starry>0,3688=>hyper>0,3689=>inspiration,_=>false};
+  float OwnTime(uint id)=>id switch{3679=>rainbowInput?20:0,3680=>hammerSeconds,3685=>starry,3688=>hyper,_=>0};
+  bool RowMatches(string name,uint row)=>rows.TryGetValue(name,out var pinned)&&pinned==row;
+  Spell To(string root,params string[] variants)
+  {
+   if(root=="Rainbow Drip"&&rainbowInput)return new(34688,enemy,root);
+   if(root=="Star Prism"&&star)return new(34681,enemy,root);
+   if(root=="Holy in White"&&paintCount>0)return new(34662,enemy,root);
+   if(root=="Hammer Stamp"&&hammerSeconds>0)return new(34678,enemy,root);
+   if(!rows.TryGetValue(root,out var baseRow))return default;
+   var adjusted=m.GetAdjustedActionId(baseRow);
+   var exact=variants.FirstOrDefault(v=>RowMatches(v,adjusted));
+   if(exact==null||!Plugin.AllowsSkill(baseRow,adjusted)||!XaiverNativeHostileRange.Allows(adjusted,enemy)||!XaiverOffensiveAoeGuard.CandidateAllowed(adjusted)
+       ||!XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action,adjusted,true),stationary)
+       ||!(XaiverOrdinaryGcdQueue.Ready(m,adjusted,enemy)||m.GetActionStatus(ActionType.Action,adjusted,enemy)==0))return default;
+   return new(adjusted,enemy,exact);
+  }
+  Spell First(params Spell[] choices)=>choices.FirstOrDefault(a=>a.Valid);
+  Spell Mode(Spell aoe,Spell single)=>area&&aoe.Valid?aoe:single;
+  Spell Landscape()=>default;Spell Weapon()=>default;Spell Creature()=>default;
+  /*ACTUAL_GCD_ROUTE*/
+  return choice;
+ }
+ static int Main(string[] args)
+ {
+  bool old=args.Contains("--old")||Environment.GetEnvironmentVariable("PCT_EXPECT_OLD")=="1";int n=0,bad=0;
+  void Check(string label,uint actual,uint expected){n++;if(actual!=expected)bad++;Console.WriteLine($"{label}: {actual}/{expected} {(actual==expected?"PASS":"FAIL")}");}
+  foreach(uint ink in new uint[]{34651,34652,34654,34655,34657,34658,34660,34661})
+  {
+    bool area=ink is 34657 or 34658 or 34660 or 34661;
+    Check($"actual native ink {ink}",Select(ink:ink,early:false,area:area).Row,ink);
+    Check($"early native ink excluded {ink}",Select(ink:ink,area:area).Row,old?34678u:0u);
+  }
+  Check("existing Star Prism priority",Select(star:true).Row,34681);
+  Check("already preferred rainbow",Select(rainbowInput:true,quick:false).Row,34688);
+  Check("no owned inspiration",Select(inspiration:false).Row,34678);
+  Check("native denial",Select(native:false).Row,34678);
+  Check("range denial",Select(range:false).Row,34678);
+  Check("shape denial",Select(footprint:false).Row,34678);
+  Check("skill denial",Select(skill:false).Row,34678);
+  Check("window hardcast cannot complete",Select(hyper:11,starry:1).Row,34678);
+  Check("no hyperphantasia or starry",Select(hyper:0,starry:0).Row,34678);
+  Check("movement hardcast cannot complete",Select(stationary:false).Row,34678);
+  Check("nonurgent normal hammer",Select(hyper:20,starry:10).Row,34678);
+  Check("sync below Hyperphantasia trait",Select(level:81).Row,34678);
+  Check("expired-before-handoff window",Select(hyper:11.8f,starry:1.8f).Row,34678);
+  Check("hammer deadline still owns real handoff",Select(hammerSeconds:4.1f).Row,34678);
+  Check("missing target cannot reserve",Select(targetValid:false).Row,34678);
+  Check("native morph race cannot reserve",Select(race:true).Row,34678);
+  // A two-GCD explicit mock trace with native observation advanced only
+  // after the prior exact continuation. No fake effect/row is sent.
+  float starryLeft=6,hyperLeft=16;
+  foreach(uint ink in new uint[]{34651,34652})
+  {
+      Check($"sequence early {ink}",Select(ink:ink,starry:starryLeft,hyper:hyperLeft).Row,old?34678u:0u);
+      starryLeft-=.25f;hyperLeft-=.25f;
+      Check($"sequence native {ink}",Select(ink:ink,early:false,starry:starryLeft,hyper:hyperLeft).Row,ink);
+      starryLeft-=2.25f;hyperLeft-=2.25f;
+  }
+  Console.WriteLine($"{n-bad}/{n}");return bad==0?0:1;
+ }
+}

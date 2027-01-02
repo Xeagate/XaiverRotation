@@ -726,13 +726,13 @@ internal sealed partial class StatusWindow : Window
         jobDefaults.DrawPicker(configuration);
         if (jobDefaults.IsLimitedJobPreview)
         {
-            jobDefaults.DrawLimitedJobPreview();
+            jobDefaults.DrawLimitedJobPreview(autoRotation);
             // The medicine page is shared; this never enables a limited job's runtime options.
             if (ImGui.BeginTabBar("XaiverJobWorkspace", ImGuiTabBarFlags.FittingPolicyScroll))
             {
                 try
                 {
-                    DrawJobTab("職業配置", () => ImGui.TextDisabled("限定職業只提供預覽。"));
+                    DrawJobTab("職業配置", () => ImGui.TextDisabled("限定職業本場試驗使用明示指令或上方控制，不會加入一般職自動循環。"));
                     DrawBurstMedicineTab();
                 }
                 finally { ImGui.EndTabBar(); }

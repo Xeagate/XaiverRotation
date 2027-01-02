@@ -17,7 +17,7 @@ class Gauges
  public T Get<T>()=>(T)(typeof(T)==typeof(WHMGauge)?(object)whm:typeof(T)==typeof(SCHGauge)?sch:sge);
 }
 class Preparation{public bool OwnsPreparation,AwaitingConfirmation;}
-class DirectHeals{public bool Pending;public bool Awaiting(ulong t,double hp,long now,bool observe)=>Pending;}
+class DirectHeals{public bool Pending;readonly XaiverHealingReceiptPolicy policy=new();public bool Awaiting(ulong t,double hp,long now,bool observe)=>Pending||policy.Awaiting(t,hp,now,observe);public void Accepted(ulong t,double hp,long now)=>policy.Accepted(t,hp,now);}
 class Status{public uint SourceId,StatusId;public float RemainingTime;public int Param;}
 class Actor{public uint EntityId=1;public byte Level=100;public List<Status> StatusList=new();}
 sealed class Probe
@@ -37,12 +37,12 @@ sealed class Probe
  readonly Preparation sagePreparation=new();
  readonly HashSet<string> ready=new();
  string? request, crown;
- record struct Spell(string? Name){public bool Valid=>Name!=null;}
+ record struct Spell(string? Name,ulong Target=0){public bool Valid=>Name!=null;}
  Probe(uint job){this.job=job;Plugin.JobGauges=new();Plugin.Permission=true;}
  Spell Ready(string name,ulong target,params string[] upgrades)
  {
-  if(name=="Minor Arcana"&&crown is not null&&ready.Contains(crown)&&upgrades.Contains(crown))return new(crown);
-  foreach(var r in upgrades.Prepend(name))if(ready.Contains(r))return new(r);
+  if(name=="Minor Arcana"&&crown is not null&&ready.Contains(crown)&&upgrades.Contains(crown))return new(crown,target);
+  foreach(var r in upgrades.Prepend(name))if(ready.Contains(r))return new(r,target);
   return default;
  }
  Spell Enemy(string name,params string[] upgrades)=>hasEnemy?Ready(name,3,upgrades):default;
@@ -54,6 +54,9 @@ sealed class Probe
  bool MultiCharge(string name)=>XaiverHealerLivePolicy.HasExtraHealingCharge(job,name,actor.Level);
  Spell ChooseRequestedCard()=>request is not null?new(request):default;
  bool CanApplyTaurochole(ulong t)=>tauro;
+ void AcceptHealing(Spell action,ulong target,double hp,bool accepted){need=new(target,false,hp);bool weave=!gcd;if(!accepted)return;
+ // ACCEPTED_HEAL
+ }
  // WHM
  // SCH_AST_DAMAGE
  // AST_HEAL
@@ -108,6 +111,30 @@ sealed class Probe
   Plugin.JobGauges.sge.Addersgall=0;C(p.ChooseSage(2,false,35).Name=="Rhizomata","SGE no Addersgall refill");
   p=P(40,"Eukrasian Diagnosis");Plugin.JobGauges.sge.Eukrasia=true;C(!p.ChooseSage(2,false,35).Valid,"SGE manual Eukrasia never consumed");
   p.sagePreparation.AwaitingConfirmation=true;C(!p.ChooseSage(2,false,35).Valid,"SGE awaiting confirmation no speculative shield");p.sagePreparation.AwaitingConfirmation=false;p.sagePreparation.OwnsPreparation=true;C(p.ChooseSage(2,false,35).Name=="Eukrasian Diagnosis","SGE owned Eukrasia committed shield");
+  int receiptChecks=0;var misses=new List<string>();
+  void R(bool ok,string label){receiptChecks++;if(!ok)misses.Add(label);}
+  foreach(var (job,name,level) in new (uint,string,byte)[]{(24,"Tetragrammaton",98),(33,"Essential Dignity",78),(33,"Essential Dignity",98)})
+  {
+   Probe Setup(){var q=P(job,name);q.gcd=false;q.actor.Level=level;return q;}
+   Spell Select(Probe q,ulong target,double hp){q.need=new(target,false,hp);return job==24?q.ChooseWhiteMage(target,false,hp):q.ChooseAstrologian(target,false);}
+   var n=Setup();var first=Select(n,2,45);R(first.Name==name,$"{job}/{level}: first ready");
+   n.AcceptHealing(first,2,45,true);n.now+=700;
+   R(!Select(n,2,45).Valid,$"{job}/{level}: accepted exact heal pending, unchanged HP");
+   R(Select(n,8,45).Name==name,$"{job}/{level}: distinct target remains eligible");
+   n.now+=800;R(Select(n,2,45).Name==name,$"{job}/{level}: expiration releases");
+   n=Setup();first=Select(n,2,45);n.AcceptHealing(first,2,45,true);n.now+=700;
+   R(Select(n,2,43).Name==name,$"{job}/{level}: worsening HP permits emergency");
+   n=Setup();first=Select(n,2,45);n.AcceptHealing(first,2,45,true);n.now+=700;
+   R(Select(n,2,47).Name==name,$"{job}/{level}: observed healing still permits if injured");
+   n=Setup();first=Select(n,2,45);n.AcceptHealing(first,2,45,false);n.now+=700;
+   R(Select(n,2,45).Name==name,$"{job}/{level}: rejected native send no receipt");
+   n=Setup();first=Select(n,2,45);n.AcceptHealing(first,2,45,true);n.now+=700;
+   n.ready.Add(job==24?"Benediction":"Celestial Intersection");
+   R(Select(n,2,45).Name==(job==24?null:"Celestial Intersection"),$"{job}/{level}: different legal weave not blocked");
+   if(job==24){R(Select(n,2,20).Name=="Benediction",$"{job}/{level}: critical emergency remains first");}
+  }
+  Console.WriteLine($"WHM/AST accepted exact charged healing receipt: {receiptChecks-misses.Count}/{receiptChecks}");
+  if(misses.Count>0)throw new Exception(string.Join("\n",misses));
   Console.WriteLine($"PASS {checks} actual four-healer native-mocked damage/healing priority cases");
  }
 }

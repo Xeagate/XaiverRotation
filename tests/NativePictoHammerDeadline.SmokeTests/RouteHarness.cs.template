@@ -1,6 +1,6 @@
 using XaiverRotation.Engine;
 readonly record struct Spell(uint Row,ulong Target,string? Name){public bool Valid=>Row!=0;}
-readonly record struct Actor(int Level);
+readonly record struct Actor(int Level,ulong GameObjectId=100);
 readonly record struct Gauge(int Paint);
 enum ActionType{Action}
 class ActionManager {
@@ -11,7 +11,7 @@ class ActionManager {
  public uint GetAdjustedActionId(uint row)=>row==34678?Morph:row;
  public uint GetActionStatus(ActionType t,uint row,ulong target,bool recast=true){if(!recast&&Late)Morph=0;return Status;}
 }
-static class Plugin{public static bool Skill=true;public static bool AllowsSkill(uint parent,uint adjusted)=>Skill;}
+static class Plugin{public static Objects ObjectTable=new();public static bool Skill=true;public static bool AllowsSkill(uint parent,uint adjusted)=>Skill;}
 static class XaiverOrdinaryGcdQueue{public static bool Active,Permit=true;public static bool Ready(ActionManager m,uint row,ulong target)=>Active&&Permit;}
 static class XaiverNativeHostileRange{public static bool Range=true;public static bool Allows(uint row,ulong target)=>Range&&target==99;}
 static class XaiverOffensiveAoeGuard{
@@ -20,13 +20,16 @@ static class XaiverOffensiveAoeGuard{
  public static bool SubmissionAllowed(uint row,ulong target)=>Footprint;
  public static bool CandidateAllowed(uint row)=>Footprint;
 }
+class IBattleNpc{public nint Address=1;public uint CurrentHp=100;}
+class Objects{public IBattleNpc? SearchById(ulong id)=>null;}
+static class XaiverPveTarget{public static bool CanDamage(IBattleNpc victim)=>false;}
 class Program{
  static Spell Select(int level=86,float hammerSeconds=1.5f,float remaining=.25f,bool early=true,bool quick=true,
    uint hammerMorph=34679,uint nativeStatus=0,bool allowed=true,bool range=true,bool footprint=true,bool sameAim=true,
    bool rainbowReady=false,bool starReady=false,bool hyper=false,bool starry=false,bool late=false,bool stationary=true,
    bool area=false,bool opener=false,bool queuePermit=true,int fillerRecast=2500,int hammerCast=0)
  {
-  const ulong enemy=99;const uint gcdReference=34650;
+  const ulong enemy=99;const ulong Self=0xe0000000;const uint gcdReference=34650;
   var actor=new Actor(level);var painter=new Gauge(0);
   var picto=quick?XaiverPictomancerQuickOption.QuickHammer:XaiverPictomancerQuickOption.None;
   var rows=new Dictionary<string,uint>{{"Hammer Stamp",34678},{"Hammer Brush",34679},{"Polishing Hammer",34680}};
@@ -38,6 +41,7 @@ class Program{
   bool pictoSwiftActive=false,pictoOpener=opener,spendPaint=false;
   bool Own(uint id)=>id switch{3679=>rainbowReady,3685=>starry,3688=>hyper,3689=>hyper,_=>false};
   float OwnTime(uint id)=>id switch{3679=>rainbowReady?20:0,3680=>hammerSeconds,3685=>starry?15:0,3688=>hyper?15:0,_=>0};
+  bool RowMatches(string name,uint row)=>rows.TryGetValue(name,out var pinned)&&pinned==row;
   Spell To(string root,params string[] alternatives)=>root switch{
    "Rainbow Drip" when rainbowReady=>new(34688,enemy,root),
    "Star Prism" when starReady=>new(34681,enemy,root),

@@ -1,23 +1,53 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using XaiverRotation.Engine;
 using static XaiverRotation.Engine.XaiverLimitedJobResources;
 using static XaiverRotation.Engine.XaiverLimitedFamiliar;
+using GameAction = ActionRow;
 enum ActionType { Action }
+enum NativeAffinity { None,Volant,Rampant,Durant,Eldritch,Sunstrider,Moonstalker }
+enum ConditionFlag { InCombat }
+[Flags] enum StatusFlags { None=0, PartyMember=1, AllianceMember=2, Friend=4 }
+enum BattleNpcSubKind { Pet=2 }
+struct Status { public uint StatusId,SourceId; public float RemainingTime; }
+unsafe struct Gauge
+{
+    public byte TPGauge,PetTPGauge,ActiveBattlehorn,MasteredInstinct;
+    public NativeAffinity CurrentAffinity;
+}
+unsafe struct JobGaugeManager
+{
+    internal static JobGaugeManager* Value=(JobGaugeManager*)NativeMemory.AllocZeroed((nuint)sizeof(JobGaugeManager));
+    public uint ClassJobId; public void* CurrentGauge; public Gauge Beastmaster;
+    public static JobGaugeManager* Instance()=>Value;
+}
+struct RecastDetail { public bool IsActive; public float Total,Elapsed; }
 unsafe struct NativeGameObject { }
 struct ComboState { public uint Action; public float Timer; }
 unsafe struct ActionManager
 {
     public bool Active; public float Cycle,Elapsed; public ComboState Combo;
-    public bool FailSend, BadAdjusted, BasicReady;
-    public uint NativeRejected;
+    public bool FailSend, BadAdjusted, BasicReady, Morph, ReleaseMorph, BadRecast;
+    public RecastDetail Detail;
+    public static byte[] Assigned={7,12,16};
+    public Span<byte> BeastmasterPets=>Assigned;
+    public uint NativeRejected,RevokeOnReadyRow;
     public static bool RangeValid=true;
     public static List<uint> Sent=new();
     public bool IsRecastTimerActive(ActionType t,uint row)=>Active;
     public float GetRecastTime(ActionType t,uint row)=>Cycle;
     public float GetRecastTimeElapsed(ActionType t,uint row)=>Elapsed;
-    public uint GetAdjustedActionId(uint row)=>BadAdjusted && row==XaiverLimitedJobPilot.SmashAxe?0:row;
+    public uint GetAdjustedActionId(uint row)=>BadAdjusted && row==XaiverLimitedJobPilot.SmashAxe?0 :
+        Morph && row==SpinningAxe?XaiverBeastmasterCapstone.RisenFall :
+        Morph && row==GaleAxe?XaiverBeastmasterCapstone.Calamity :
+        ReleaseMorph && row==TemperedRelease?TargetedRelease:row;
+    public int GetRecastGroup(int type,uint row)=>BadRecast?9:15;
+    public int GetAdditionalRecastGroup(ActionType type,uint row)=>-1;
+    public RecastDetail* GetRecastGroupDetail(int group) { fixed(RecastDetail* d=&Detail) return d; }
     public uint GetActionStatus(ActionType t,uint row,ulong target)
     {
         if(row==NativeRejected)return 1;
+        if(row==RevokeOnReadyRow) Plugin.SavedJobOptionConfiguration.AutomaticAreaEnabled=false;
         if(row is XaiverLimitedJobPilot.SmashAxe or XaiverLimitedJobPilot.AxebladeBite or XaiverLimitedJobPilot.Shieldsplitter)return Active||!BasicReady?1u:0;
         return 0;
     }
@@ -27,17 +57,19 @@ unsafe struct ActionManager
 struct RowReference { public uint RowId; }
 class ActionRow
 {
+    public uint RowId;
     public string Name=""; public RowReference ClassJob=new(){RowId=43},ClassJobCategory=new(){RowId=0},ActionCategory=new(){RowId=3};
-    public int ClassJobLevel=1,EffectRange=0,CastType=1,CooldownGroup=58,AdditionalCooldownGroup=0;
+    public int ClassJobLevel=1,EffectRange=0,CastType=1,CooldownGroup=58,AdditionalCooldownGroup=0,Recast100ms=50,PrimaryCostType=111,PrimaryCostValue=100,Range=0,XAxisModifier=0;
+    public RowReference UnlockLink;
     public bool IsPvP=false,IsRoleAction=false,AffectsPosition,TargetArea,IsPlayerAction=true,CanTargetSelf,CanTargetHostile=true;
 }
 class ActionSheet
 {
     internal bool BadReference,MissingReference;
-    internal int BadAffinity;
+    internal int BadAffinity,BadFinisher,BadRelease;
     internal bool TryGetRow(uint row,out ActionRow action)
     {
-        action=new(){Name=row.ToString()};
+        action=new(){Name=row.ToString(),RowId=row,ClassJobCategory=new(){RowId=203},UnlockLink=new(){RowId=0}};
         action.ClassJobLevel=row switch {AvalancheAxe=>4,MistralAxe=>8,SpinningAxe=>14,GaleAxe=>16,Trick=>8,Rally=>28,RallyingCheer=>40,SecondBattlehorn=>10,ThirdBattlehorn=>20,
             XaiverLimitedJobPilot.AxebladeBite=>2,XaiverLimitedJobPilot.Shieldsplitter=>12,_=>1};
         if(row==XaiverLimitedJobPilot.SmashAxe && MissingReference)return false;
@@ -54,48 +86,137 @@ class ActionSheet
             if(BadAffinity==7)action.ActionCategory=new(){RowId=4};
             if(BadAffinity==8)action.EffectRange=3;
         }
+        if(row==Trick){action.ActionCategory=new(){RowId=4};action.CooldownGroup=19;action.PrimaryCostType=112;}
         if(row is Rally or RallyingCheer or FirstBattlehorn or SecondBattlehorn or ThirdBattlehorn)
         {action.CanTargetSelf=true;action.CanTargetHostile=false;action.ActionCategory=new(){RowId=4};}
+        if(XaiverBeastmasterCapstone.Parent(row)!=0)
+        {
+            action.ClassJob=new(){RowId=0};action.ClassJobLevel=50;action.CooldownGroup=16;action.PrimaryCostValue=250;
+            action.CastType=row==XaiverBeastmasterCapstone.RisenFall?2:4;action.EffectRange=row==XaiverBeastmasterCapstone.RisenFall?6:10;
+            action.Range=row==XaiverBeastmasterCapstone.RisenFall?25:10;action.XAxisModifier=row==XaiverBeastmasterCapstone.RisenFall?0:3;
+            if(BadFinisher==1)action.AffectsPosition=true;
+            if(BadFinisher==2)action.EffectRange=0;
+            if(BadFinisher==3)action.ClassJob=new(){RowId=43};
+            if(BadFinisher==4)action.PrimaryCostValue=100;
+            if(BadFinisher==5)action.CooldownGroup=58;
+            if(BadFinisher==6)action.XAxisModifier=9;
+        }
+        foreach(var id in new[]{7,8,10,12,16,17,19,24,32,33,37,42,43,45,48})
+        {
+            var direct=DirectRows(id);
+            if(row==direct.Trick){action.IsPlayerAction=false;action.ActionCategory=new(){RowId=1};}
+            if(row==direct.Named){action.IsPlayerAction=false;action.ActionCategory=new(){RowId=3};}
+        }
+        if(row is TemperedRelease or TargetedRelease or 44982 or 44998)
+        {
+            action.ClassJob=new(){RowId=row==TemperedRelease?43u:0u};action.ClassJobLevel=18;
+            action.ActionCategory=new(){RowId=4};action.CooldownGroup=7;action.PrimaryCostType=10;action.PrimaryCostValue=(int)OneWithNature;
+            action.CanTargetSelf=row==TemperedRelease;action.CanTargetHostile=row!=TemperedRelease;
+            if(row is 44982 or 44998)action.IsPlayerAction=false;
+            if(BadRelease==1 && row==TargetedRelease)action.EffectRange=6;
+            if(BadRelease==2 && row is 44982 or 44998)action.AffectsPosition=true;
+        }
         return row!=0;
     }
 }
-class Actor { public int Level=50; public nint Address=1; public ulong GameObjectId=11; }
-class Target { public nint Address=2; }
+interface IPlayerCharacter { int Level{get;} nint Address{get;} ulong GameObjectId{get;} uint EntityId{get;} uint CurrentHp{get;}
+    RowReference ClassJob{get;} Vector3 Position{get;} List<Status> StatusList{get;} }
+interface IBattleNpc { nint Address{get;} ulong GameObjectId{get;} uint CurrentHp{get;} uint OwnerId{get;} byte SubKind{get;}
+    ulong TargetObjectId{get;} Vector3 Position{get;} float HitboxRadius{get;} StatusFlags StatusFlags{get;} }
+class Actor : IPlayerCharacter
+{
+    public int Level{get;set;}=50; public nint Address{get;set;}=1; public ulong GameObjectId{get;set;}=11;
+    public uint EntityId{get;set;}=11; public uint CurrentHp{get;set;}=100; public RowReference ClassJob{get;set;}=new(){RowId=43};
+    public Vector3 Position{get;set;}=new(0,0,0); public List<Status> StatusList{get;}=new();
+}
+class Target : IBattleNpc
+{
+    public nint Address{get;set;}=2;public ulong GameObjectId{get;set;}=22;public uint CurrentHp{get;set;}=100;
+    public uint OwnerId{get;set;}=0;public byte SubKind{get;set;}=0;public ulong TargetObjectId{get;set;}=11;
+    public Vector3 Position{get;set;}=new(4,0,0);public float HitboxRadius{get;set;}=.3f;public StatusFlags StatusFlags{get;set;}
+    public bool Engaged=true;
+}
+class FakeTable : List<object>
+{
+    internal Actor LocalPlayer=new();
+    internal object? SearchById(ulong id)=>this.OfType<IBattleNpc>().FirstOrDefault(x=>x.GameObjectId==id);
+}
+static class XaiverPveTarget { internal static bool CanDamage(IBattleNpc npc)=>npc.CurrentHp>0 && ((Target)npc).Engaged; }
+static class XaiverTargetSelector { internal static bool CanContinueAuto(IPlayerCharacter actor,IBattleNpc npc)=>((Target)npc).Engaged; }
 static class Plugin
 {
     internal static uint Disabled;
     internal static bool Training;
-    internal static bool AllowsSkill(uint row)=>row!=Disabled;
+    internal static bool AllowsSkill(uint row,uint adjusted=0)=>row!=Disabled && (adjusted==0 || adjusted!=Disabled);
+    internal static FakeTable ObjectTable=new();
+    internal static class TargetManager { internal static IBattleNpc? Target; }
+    internal static class ClientState { internal static bool IsLoggedIn=true, IsPvP=false;internal static uint TerritoryType=134; }
+    internal static bool Transitioning=false,ViewingCutscene=false;
+    internal static bool IsTraining=>Training;
+    internal static Conditions Condition=new();
+    internal class Conditions { public bool this[ConditionFlag flag]=>true; }
+    internal static Config SavedJobOptionConfiguration=new();
+    internal class Config { public bool? AutomaticAreaEnabled=false; }
+    internal static class DataManager { internal static ActionSheet Sheet=new();internal static ActionSheet GetExcelSheet<T>()=>Sheet; }
     internal static bool TrainingBlocksSubmission(uint row,string name,ulong target)=>Training;
     internal static class Trace { internal static void Accepted(uint choice,string name,long now){} }
 }
+/*ACTUAL_NATIVE*/
 static class XaiverLiveDiagnostics { internal static bool SubmissionResult(bool accepted,uint row)=>accepted; }
 unsafe class Replay
 {
     XaiverAutoRun run=new(43,11,22,134);
     long nextAttempt;
-    bool beastWeaved,blueWeaved,summonEnabled,summoned;
-    float beastGcdElapsed=float.NaN;
+    bool beastWeaved,blueWeaved,summonEnabled,summoned,releaseEnabled,releasePending;
+    float beastGcdElapsed=float.NaN,blueGcdElapsed=float.NaN;
+    XaiverCasterMovement blueMovement=new();
+    Affinity continuationPendingHeart=Affinity.None;
     ActionSheet actions=new();
     Actor actor=new();
     Target target=new();
     byte[] pets={7,12,16};
     object? buddyEntry=new object();
     bool canCommand=true;
+    Target? ownedPet;
+    float testHalfSeconds=6;
+    bool nature=false, lingering=false;
     BeastState state=new(100,100,1,7,0,0,Affinity.None);
-    bool VerifiedPet(int configured)=>SingleTargetTrickRow(configured)!=0;
+    /*ACTUAL_PET_MAP*/
+    bool VerifiedPet(int configured)=>FixtureDirectRows(configured).Trick!=0;
     /*ACTUAL_STOP*/
     void Reset()
     {
         Stop(); run=new(43,11,22,134); actions=new(); actor=new();buddyEntry=new object();canCommand=true;state=new(100,100,1,7,0,0,Affinity.None);
         ActionManager.Sent.Clear();ActionManager.RangeValid=true;Plugin.Disabled=0;Plugin.Training=false;
+        Plugin.SavedJobOptionConfiguration.AutomaticAreaEnabled=false;
+        Plugin.ObjectTable=new(){LocalPlayer=actor};target=new();Plugin.ObjectTable.Add(target);Plugin.TargetManager.Target=target;
+        Plugin.DataManager.Sheet=actions;testHalfSeconds=6;nature=lingering=false;
+        ownedPet=new(){Address=99,GameObjectId=99,OwnerId=actor.EntityId,SubKind=(byte)BattleNpcSubKind.Pet,TargetObjectId=target.GameObjectId};
+        Plugin.ObjectTable.Add(ownedPet);
+        pets=new byte[]{7,12,16};ActionManager.Assigned=pets;
     }
     void Tick(ActionManager* manager,long now=1)
     {
-        var current=run; var horn=state.Battlehorn;
+        var current=run; var horn=state.Battlehorn; var pet=state.PetRow;
+        var nativeCommandAllowed=this.canCommand && VerifiedPet(pet);
+        var canCommand=nativeCommandAllowed;
+        var observed=state.Heart;
+        var gauge=new Gauge{TPGauge=(byte)state.PlayerTp,PetTPGauge=(byte)state.FamiliarTp,ActiveBattlehorn=(byte)horn,MasteredInstinct=(byte)state.Mastered,CurrentAffinity=observed switch {Affinity.Solar=>NativeAffinity.Sunstrider,Affinity.Lunar=>NativeAffinity.Moonstalker,_=>(NativeAffinity)observed}};
+        var g=JobGaugeManager.Instance();g->ClassJobId=43;g->CurrentGauge=(void*)1;g->Beastmaster=gauge;
+        if (horn>0) pets[horn-1]=(byte)pet;
+        actor.StatusList.Clear();
+        if(observed is >= Affinity.Volant and <= Affinity.Lunar)
+        {
+            uint statusId=observed switch {Affinity.Volant=>VolantHeart,Affinity.Rampant=>RampantHeart,Affinity.Durant=>DurantHeart,Affinity.Eldritch=>EldritchHeart,Affinity.Solar=>Sunstrider,_=>Moonstalker};
+            actor.StatusList.Add(new(){StatusId=statusId,SourceId=actor.EntityId,RemainingTime=testHalfSeconds});
+        }
+        if(nature)actor.StatusList.Add(new(){StatusId=OneWithNature,SourceId=actor.EntityId,RemainingTime=10});
+        if(lingering)actor.StatusList.Add(new(){StatusId=LingeringVantage,SourceId=actor.EntityId,RemainingTime=60});
+        bool SelfHas(uint id)=>actor.StatusList.Any(x=>x.StatusId==id);
         /*ACTUAL_READY*/
         uint choice;
         bool isWeave=false;
+        Affinity acceptedContinuationHeart=Affinity.None;
         /*ACTUAL_ROUTE*/
         /*ACTUAL_SENDER*/
     }
@@ -112,7 +233,7 @@ unsafe class Replay
         foreach(var (heart,axe,learned) in new[]{(Affinity.Volant,AvalancheAxe,4),(Affinity.Rampant,MistralAxe,8),(Affinity.Durant,SpinningAxe,14),(Affinity.Eldritch,GaleAxe,16)})
         foreach(var tp in new[]{100,149,249})
         {
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};
             r.Expect(Clock(),axe,"legal independent affinity takes one weave");
             Check(r.beastWeaved,"affinity accepted marks actual weave");
             r.Expect(Clock(1.1f),0,"same cycle cannot repeat after affinity");
@@ -122,25 +243,25 @@ unsafe class Replay
             Check(!r.beastWeaved,"idle independent action does not consume an active GCD weave");
             r.Reset();r.state=r.state with {PlayerTp=tp};
             r.Expect(Clock(.8f),Trick,"initial native Trick");
-            r.state=r.state with {Heart=heart};
+            r.state=r.state with {Heart=heart,FamiliarTp=0};
             r.Expect(Clock(1.1f),0,"accepted Trick and observed heart: no second independent action in same GCD");
             r.Expect(Clock(.2f),axe,"new native shared cycle may finish valid affinity");
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};
             r.Expect(Clock(1.7f),0,"new affinity too late to weave");
             r.Expect(Clock(float.NaN),0,"unknown native elapsed");
             r.Expect(Clock(-1),0,"negative elapsed");
             r.Expect(Clock(.2f,6),0,"invalid normal cycle");
             r.Expect(Clock(.2f,float.NaN),0,"unknown recast");
-            r.Reset();r.actor.Level=learned-1;r.state=r.state with {Heart=heart,PlayerTp=tp};
+            r.Reset();r.actor.Level=learned-1;r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};
             r.Expect(Clock(),0,"unlearned affinity not used");
-            for(int bad=1;bad<=8;bad++){r.Reset();r.actions.BadAffinity=bad;r.state=r.state with {Heart=heart,PlayerTp=tp};r.Expect(Clock(),0,"mismatched or unsafe affinity metadata "+bad);}
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};r.actions.BadReference=true;r.Expect(Clock(),0,"invalid native shared reference");
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};r.actions.MissingReference=true;r.Expect(Clock(),0,"missing native shared reference");
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};var badAdjusted=Clock();badAdjusted.BadAdjusted=true;r.Expect(badAdjusted,0,"unexpected adjusted shared reference");
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};Plugin.Disabled=axe;r.Expect(Clock(),0,"explicit disabled affinity");
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};ActionManager.RangeValid=false;r.Expect(Clock(),0,"native range veto");
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};var rejected=Clock();rejected.NativeRejected=axe;r.Expect(rejected,0,"native readiness veto");
-            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp};var failed=Clock();failed.FailSend=true;r.Expect(failed,0,"native submission refused");
+            for(int bad=1;bad<=8;bad++){r.Reset();r.actions.BadAffinity=bad;r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};r.Expect(Clock(),0,"mismatched or unsafe affinity metadata "+bad);}
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};r.actions.BadReference=true;r.Expect(Clock(),0,"invalid native shared reference");
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};r.actions.MissingReference=true;r.Expect(Clock(),0,"missing native shared reference");
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};var badAdjusted=Clock();badAdjusted.BadAdjusted=true;r.Expect(badAdjusted,0,"unexpected adjusted shared reference");
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};Plugin.Disabled=axe;r.Expect(Clock(),0,"explicit disabled affinity");
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};ActionManager.RangeValid=false;r.Expect(Clock(),0,"native range veto");
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};var rejected=Clock();rejected.NativeRejected=axe;r.Expect(rejected,0,"native readiness veto");
+            r.Reset();r.state=r.state with {Heart=heart,PlayerTp=tp,FamiliarTp=0};var failed=Clock();failed.FailSend=true;r.Expect(failed,0,"native submission refused");
             Check(!r.beastWeaved,"refused action does not mark weave");
             r.Expect(Clock(1.1f),axe,"retry still possible after rejected action");
         }
@@ -155,7 +276,89 @@ unsafe class Replay
         r.Expect(Clock(),0,"summon opt-out retained");
         r.summonEnabled=true;r.Expect(Clock(.1f),FirstBattlehorn,"explicit summon allowed once");
         r.Expect(Clock(.2f),0,"no duplicate summon");
-        r.Stop();Check(!r.beastWeaved && !r.summoned,"stop clears native weave and summon state");
+        r.Stop();Check(!r.beastWeaved && !r.summoned && float.IsNaN(r.blueGcdElapsed),"stop clears native weave and summon state");
+        // All expansion cases use the actual native helper with genuine sheet-shaped
+        // mocks, real object sample and independently observed half/gauge/action morph.
+        void Area(Replay t)
+        {
+            Plugin.SavedJobOptionConfiguration.AutomaticAreaEnabled=true;
+            Plugin.ObjectTable.Add(new Target{Address=23,GameObjectId=23,Position=new(5,0,.1f)});
+            Plugin.ObjectTable.Add(new Target{Address=24,GameObjectId=24,Position=new(6,0,.2f)});
+        }
+        foreach(var (half,finisher) in new[]{(Affinity.Solar,XaiverBeastmasterCapstone.Calamity),(Affinity.Lunar,XaiverBeastmasterCapstone.RisenFall)})
+        {
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};
+            var m=Clock();m.Morph=true;r.Expect(m,finisher,"exact opposite native finisher");
+            r.Expect(m,0,"finisher consumes one active-GCD weave");
+            r.Expect(Clock(0,0,false),XaiverLimitedJobPilot.SmashAxe,"no fabricated transformed finisher");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=0,Mastered=3,Heart=half};
+            m=Clock();m.Detail=new(){IsActive=true,Total=5,Elapsed=2};r.Expect(m,Rally,"3-stack exact zero-TP half Rally");
+            r.state=r.state with {PlayerTp=250,Mastered=0};m=Clock(.2f);m.Morph=true;r.Expect(m,finisher,"actual observed full TP after Rally and new GCD");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=0,Mastered=3,Heart=half};r.testHalfSeconds=2;
+            m=Clock();m.Detail=new(){IsActive=true,Total=5,Elapsed=1};r.Expect(m,0,"too little half time for native specific recast");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=0,Mastered=1,Heart=half};
+            r.Expect(Clock(),0,"retain partial diamonds for legal capstone");
+            r.Reset();r.state=r.state with {PlayerTp=0,Mastered=1,Heart=half};
+            r.Expect(Clock(),Rally,"existing lower-scope Rally remains");
+            foreach(var bad in Enumerable.Range(1,6))
+            {
+                r.Reset();Area(r);r.actions.BadFinisher=bad;r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;r.Expect(m,0,"unsafe morph metadata "+bad);
+            }
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;Plugin.SavedJobOptionConfiguration.AutomaticAreaEnabled=null;r.Expect(m,0,"no explicit area permission");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;Plugin.ObjectTable.RemoveAt(Plugin.ObjectTable.Count-1);r.Expect(m,0,"fewer than three actual targets");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;Plugin.ObjectTable.Add(new Target{Address=25,GameObjectId=25,Position=new(5,0,1.7f),Engaged=false,HitboxRadius=.4f});r.Expect(m,0,"potential neutral collateral veto");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;r.testHalfSeconds=float.NaN;r.Expect(m,0,"unknown half timer");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;Plugin.Disabled=XaiverBeastmasterCapstone.Parent(finisher);r.Expect(m,0,"disabled hotbar parent");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;m.NativeRejected=finisher;r.Expect(m,0,"native finisher rejects");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;m.BadRecast=true;r.Expect(m,0,"unexpected native independent group");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;m.RevokeOnReadyRow=finisher;r.Expect(m,0,"final send revalidates area permission after initial native readiness");
+            r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=half};m=Clock();m.Morph=true;Plugin.TargetManager.Target=new Target{GameObjectId=77,Address=77};r.Expect(m,0,"selected target changed before native send");
+        }
+        r.Reset();Area(r);r.state=r.state with {PlayerTp=250,Heart=Affinity.None};var recovery=Clock();recovery.Morph=true;r.Expect(recovery,XaiverBeastmasterCapstone.RisenFall,"safe cap recovery without false combo");
+        foreach(var petRow in new[]{8,10,17,19,42})
+        {
+            r.Reset();r.state=r.state with {PetRow=petRow};r.Expect(Clock(),Trick,"verified additional direct Trick");
+        }
+        foreach(var (heart,petRow) in new[]{(Affinity.Volant,8),(Affinity.Rampant,24),(Affinity.Durant,7),(Affinity.Eldritch,32)})
+        {
+            r.Reset();r.state=r.state with {Heart=heart,PetRow=petRow,PlayerTp=0,FamiliarTp=100};r.Expect(Clock(),Trick,"owned axe-first clockwise Trick");
+            r.Expect(Clock(.1f),0,"same observed Heart pending native receipt must not reissue after GCD wrap");
+            r.Reset();r.state=r.state with {Heart=heart,PetRow=petRow,PlayerTp=0,FamiliarTp=99};r.Expect(Clock(),0,"familiar insufficient actual TP");
+            r.Reset();r.state=r.state with {Heart=heart,PetRow=petRow,PlayerTp=0,FamiliarTp=100};r.testHalfSeconds=2;r.Expect(Clock(),0,"pet command may miss heart deadline");
+            r.Reset();r.state=r.state with {Heart=heart,PetRow=petRow,PlayerTp=0,FamiliarTp=100};r.canCommand=false;r.Expect(Clock(),0,"no confirmed same target familiar");
+            r.Reset();r.state=r.state with {Heart=heart,PetRow=petRow,PlayerTp=0,FamiliarTp=100};r.ownedPet!.TargetObjectId=999;r.Expect(Clock(),0,"actual fresh pet target mismatch");
+            r.Reset();r.state=r.state with {Heart=heart,PetRow=petRow,PlayerTp=0,FamiliarTp=100};var denied=Clock();denied.NativeRejected=Trick;r.Expect(denied,0,"actual native Trick veto");
+        }
+        r.Reset();r.state=r.state with {Heart=Affinity.Volant,PetRow=7,PlayerTp=0,FamiliarTp=100};r.Expect(Clock(),0,"wrong clockwise pet affiliation");
+        foreach(var petRow in new[]{24,32})
+        {
+            r.Reset();r.state=r.state with {PetRow=petRow,PlayerTp=0,FamiliarTp=0};r.nature=true;
+            var rel=Clock();rel.ReleaseMorph=true;r.Expect(rel,0,"manual Borrow remains default");
+            r.releaseEnabled=true;r.Expect(rel,TargetedRelease,"explicit opt-in direct Release");
+            rel.Elapsed=.1f;r.Expect(rel,0,"same Nature receipt prevents duplicate even on new native GCD");
+            r.nature=false;r.Expect(Clock(.4f),0,"actual Nature consumption releases receipt");
+            r.nature=true;rel.Elapsed=.1f;r.Expect(rel,TargetedRelease,"new actual Nature activation may be used");
+            r.Reset();r.state=r.state with {PetRow=petRow,PlayerTp=0,FamiliarTp=0};r.nature=true;r.releaseEnabled=true;rel=Clock();rel.ReleaseMorph=true;r.lingering=true;r.Expect(rel,0,"already observed Lingering Vantage");
+            r.Reset();r.state=r.state with {PetRow=petRow,PlayerTp=0,FamiliarTp=0};r.nature=true;r.releaseEnabled=true;rel=Clock();rel.ReleaseMorph=true;r.ownedPet!.TargetObjectId=999;r.Expect(rel,0,"wrong familiar target");
+            r.Reset();r.state=r.state with {PetRow=petRow,PlayerTp=0,FamiliarTp=0};r.nature=true;r.releaseEnabled=true;rel=Clock();rel.ReleaseMorph=true;r.actions.BadRelease=1;r.Expect(rel,0,"wrong transformed Release metadata");
+            r.Reset();r.state=r.state with {PetRow=petRow,PlayerTp=0,FamiliarTp=0};r.nature=true;r.releaseEnabled=true;rel=Clock();rel.ReleaseMorph=true;r.actions.BadRelease=2;r.Expect(rel,0,"unsafe named Release");
+        }
+        r.Reset();r.state=r.state with {PetRow=48,PlayerTp=0,FamiliarTp=0};r.nature=true;r.releaseEnabled=true;var unsupported=Clock();unsupported.ReleaseMorph=true;r.Expect(unsupported,0,"unverified area Release remains manual");
+        // Exact footprint matrix: actual centers count, expanded neutral hitboxes veto,
+        // invalid IDs/coordinates fail closed, selected identity and duplicate IDs are checked.
+        foreach(var row in new[]{XaiverBeastmasterCapstone.RisenFall,XaiverBeastmasterCapstone.Calamity})
+        {
+            var actor=Vector2.Zero;var aim=new Vector2(4,0);
+            XaiverBeastmasterCapstone.Victim[] cohort={new(22,aim,.3f,true),new(23,new(5,0),.3f,true),new(24,new(6,0),.3f,true)};
+            Check(XaiverBeastmasterCapstone.AreaSafe(row,22,actor,aim,cohort),"3 known center hits");
+            Check(!XaiverBeastmasterCapstone.AreaSafe(row,22,actor,aim,cohort.AsSpan(0,2)),"two center hits rejected");
+            Check(!XaiverBeastmasterCapstone.AreaSafe(row,22,actor,aim,new[]{cohort[0],cohort[1],cohort[1]}),"duplicates don't inflate count");
+            Check(!XaiverBeastmasterCapstone.AreaSafe(row,22,actor,aim,new[]{cohort[0],cohort[1],cohort[2],cohort[2] with {Engaged=false}}),"conflicting duplicate rejected");
+            Check(!XaiverBeastmasterCapstone.AreaSafe(row,999,actor,aim,cohort),"selected identity must be present");
+            Check(!XaiverBeastmasterCapstone.AreaSafe(row,22,actor,aim,new[]{cohort[0],cohort[1],cohort[2],new XaiverBeastmasterCapstone.Victim(25,new(float.NaN,0),1,false)}),"unknown position fail closed");
+            var near=row==XaiverBeastmasterCapstone.RisenFall?new Vector2(10.2f,0):new(8,1.7f);
+            Check(!XaiverBeastmasterCapstone.AreaSafe(row,22,actor,aim,new[]{cohort[0],cohort[1],cohort[2],new XaiverBeastmasterCapstone.Victim(25,near,.4f,false)}),"neutral hitbox edge veto");
+        }
         Console.WriteLine($"Exact BST native pilot routes {count-fail}/{count}, failed {fail}");
         return fail==0?0:1;
     }

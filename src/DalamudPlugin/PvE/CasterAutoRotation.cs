@@ -1256,7 +1256,8 @@ internal sealed class CasterAutoRotation : IRotation
                         swiftLandscape = default;
                     var preferPicture = pictoOpener || picto.Has(XaiverPictomancerQuickOption.ImmediateLandscape |
                         XaiverPictomancerQuickOption.ImmediateCreature | XaiverPictomancerQuickOption.ImmediateWeapon);
-                    choice = First(To("Star Prism"), !hammerFirst ? rainbow : default,
+                    var starPrism = To("Star Prism");
+                    choice = First(starPrism, !hammerFirst ? rainbow : default,
                         lateHyperphantasia ? inks : default, hammerFirst ? hammer : default, rainbow,
                         swiftLandscape, preferPicture && hammer.Valid && OwnTime(3680) is > 0 and <= 5 ? hammer : default,
                         preferPicture && painter.Paint >= 5 ? paint : default);
@@ -1273,6 +1274,44 @@ internal sealed class CasterAutoRotation : IRotation
                         choice = paint;
                     // While moving, spend ready instant damage before ordinary motif upkeep.
                     // An explicitly Swiftcast-prepared Landscape above still keeps its priority.
+                    // The eight native colour continuations are classless rows,
+                    // not ordinary queue permissions. If the original late
+                    // Hyperphantasia priority will select one at the true GCD,
+                    // wait instead of queueing a lower-priority Hammer. This is
+                    // read-only and preserves Star Prism/Rainbow and all normal
+                    // resource, movement, QuickHammer and native legality gates.
+                    if (actor.Level >= 82 && XaiverOrdinaryGcdQueue.Active && !inks.Valid &&
+                        !starPrism.Valid && (hammerFirst || !rainbow.Valid) && Own(3689))
+                    {
+                        Spell PendingInk(string root, string first, string second, uint firstRow, uint secondRow)
+                        {
+                            if (!rows.TryGetValue(root, out var baseRow)) return default;
+                            var adjusted = m->GetAdjustedActionId(baseRow);
+                            var name = adjusted == firstRow && RowMatches(first, adjusted) ? first :
+                                adjusted == secondRow && RowMatches(second, adjusted) ? second : null;
+                            if (name is null || !Plugin.AllowsSkill(baseRow, adjusted) ||
+                                !XaiverOffensiveAoeGuard.CandidateAllowed(adjusted)) return default;
+                            var aim = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, enemy);
+                            var cast = ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted, applyProcs: true);
+                            if (!XaiverCasterLivePolicy.CanBeginCast(cast, stationary) ||
+                                aim == 0 || aim == Self || aim == actor.GameObjectId ||
+                                Plugin.ObjectTable.SearchById(aim) is not IBattleNpc { Address: not 0, CurrentHp: > 0 } victim ||
+                                !XaiverPveTarget.CanDamage(victim) || !XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, aim) ||
+                                !XaiverNativeHostileRange.Allows(adjusted, aim) ||
+                                m->GetActionStatus(ActionType.Action, adjusted, aim, false) != 0 ||
+                                m->GetAdjustedActionId(baseRow) != adjusted) return default;
+                            var window = Math.Min(OwnTime(3685), OwnTime(3688)) - remaining;
+                            var hammerTime = Math.Max(0, OwnTime(3680) - remaining);
+                            return XaiverCasterLivePolicy.ShouldProtectPictoHyperphantasia(window,
+                                true, hammerTime, cast) ? new(adjusted, aim, name) : default;
+                        }
+                        var pendingInk = Mode(First(
+                            PendingInk("Blizzard II in Cyan","Stone II in Yellow","Thunder II in Magenta",34660,34661),
+                            PendingInk("Fire II in Red","Aero II in Green","Water II in Blue",34657,34658)),
+                            First(PendingInk("Blizzard in Cyan","Stone in Yellow","Thunder in Magenta",34654,34655),
+                                PendingInk("Fire in Red","Aero in Green","Water in Blue",34651,34652)));
+                        if (pendingInk.Valid) return; // Re-evaluate only at the native handoff.
+                    }
                     if (!choice.Valid && !stationary)
                         choice = First(hammer, paint, inks);
                     if (!choice.Valid && preferPicture && !Own(3685) && !Own(3688))

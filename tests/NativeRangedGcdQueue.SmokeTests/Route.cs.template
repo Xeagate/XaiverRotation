@@ -130,6 +130,7 @@ unsafe class Program
             }
         }
         /*SCOPE_CASES*/
+        /*SEQUENCE_CASES*/
         Console.WriteLine($"{n-bad}/{n}");return bad==0?0:1;
     }
 }

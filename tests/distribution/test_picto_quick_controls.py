@@ -20,6 +20,22 @@ class PictoQuickControls(unittest.TestCase):
         self.assertIn("Plugin.AllowsSkill(skyRoot, skyRow)", PICTO)
         self.assertIn('TimeToNextMuseCharge(m, actor.Level, "Scenic Muse", "Starry Muse"), remaining)', PICTO)
 
+    def test_exact_inspiration_native_handoff_is_read_only(self):
+        scope=PICTO.split("if (actor.Level >= 82 && XaiverOrdinaryGcdQueue.Active && !inks.Valid",1)[1].split("if (!choice.Valid && !stationary)",1)[0]
+        for exact in ("!starPrism.Valid", "(hammerFirst || !rainbow.Valid)", "Own(3689)",
+                      "RowMatches(first, adjusted)", "Plugin.AllowsSkill(baseRow, adjusted)",
+                      "XaiverCasterLivePolicy.CanBeginCast(cast, stationary)", "XaiverPveTarget.CanDamage(victim)",
+                      "XaiverNativeHostileRange.Allows(adjusted, aim)", "GetActionStatus(ActionType.Action, adjusted, aim, false) != 0",
+                      "Math.Min(OwnTime(3685), OwnTime(3688)) - remaining",
+                      "Math.Max(0, OwnTime(3680) - remaining)", "if (pendingInk.Valid) return;"):
+            self.assertIn(exact,scope)
+        self.assertIn('34651,34652',scope)
+        self.assertIn('34654,34655',scope)
+        self.assertIn('34657,34658',scope)
+        self.assertIn('34660,34661',scope)
+        self.assertNotIn("UseAction",scope)
+        self.assertNotIn("TrySubmit",scope)
+        self.assertLess(PICTO.index("MaySpendPaintBeforeRainbow"),PICTO.index("Spell PendingInk"))
     def test_ordinary_caster_path_still_readies_and_sends_every_action(self):
         self.assertNotIn("UseAction", PICTO)
         self.assertIn('swift = Around("Swiftcast")', PICTO)

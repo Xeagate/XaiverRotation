@@ -300,6 +300,51 @@ unsafe
    Check(XaiverOrdinaryGcdQueue.TryOpen(ptr,2866)&&XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"synced double tier one charge");
    ActionManager.ToolCurrent=2;Check(XaiverOrdinaryGcdQueue.Ready(ptr,16498,2),"double tier full charge");
  }
+ // Exact SGE Phlegma ranks: common active GCD and independent charge
+ // recast coexist. A legal remaining charge must win the single receipt.
+ var sageFailures=new List<string>();int sageChecks=0;
+ void Sage(bool expected,bool actual,string label){sageChecks++;if(expected!=actual)sageFailures.Add(label);}
+ actor.ClassJob=new(40);
+ ActionManager.GroupsByRow[24283]=57;ActionManager.Additional=57;
+ foreach(var (row,level,name) in new (uint,byte,string)[]{(24289,26,"Phlegma"),(24307,72,"Phlegma II"),(24313,82,"Phlegma III")})
+ {
+   actor.Level=level;
+   var parent=valid with{RowId=24289,Name="Phlegma",ClassJob=new(40),ClassJobCategory=new(181),ActionCategory=new(2),ClassJobLevel=26,Range=6,EffectRange=5,CastType=2};
+   var spell=parent with{RowId=row,Name=name,ClassJobLevel=level};
+   Plugin.DataManager.ExtraRows[24289]=parent;Plugin.DataManager.ExtraRows[row]=spell;
+   ActionManager.GroupsByRow[row]=13;ActionManager.GroupsByRow[24289]=13;ActionManager.AdjustedRows[24289]=row;
+   ActionManager.ToolMaximum=2;ActionManager.ToolCurrent=1;manager.Detail.IsActive=true;allReceipt.Reset();
+   using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+   {
+      Sage(true,XaiverOrdinaryGcdQueue.TryOpen(ptr,24283),$"{row}: open");
+      Sage(true,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: legal one charge while charging");
+      ActionManager.ToolCurrent=2;Sage(true,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: legal two charges");
+      ActionManager.ToolCurrent=0;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: zero charge");
+      manager.Detail.IsActive=false;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: zero despite inactive timer");
+      ActionManager.ToolCurrent=1;ActionManager.ToolMaximum=0;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: unknown synced maximum");
+      ActionManager.ToolMaximum=1;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: contradictory synced maximum");
+      ActionManager.ToolMaximum=2;ActionManager.ToolCurrent=3;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: invalid current");
+      ActionManager.ToolCurrent=1;ActionManager.NativeStatus=42;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: native veto");ActionManager.NativeStatus=0;
+      Plugin.DisabledRows.Add(24289);Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: root disabled");Plugin.DisabledRows.Clear();
+      ActionManager.AdjustedRows[24289]=999;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: wrong adjustment");ActionManager.AdjustedRows[24289]=row;
+      ActionManager.RangeByRow[row]=565;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: range veto");ActionManager.RangeByRow.Remove(row);
+      Plugin.TargetManager.Target=null;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: target loss");Plugin.TargetManager.Target=enemy;
+      actor.Level=(byte)(level-1);Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: level changed");actor.Level=level;
+      ActionManager.GroupsByRow[row]=57;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: no separate cooldown");ActionManager.GroupsByRow[row]=13;
+      ActionManager.GroupsByRow[row]=12;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: wrong action recast");ActionManager.GroupsByRow[row]=13;
+      ActionManager.MissingSpecific=true;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: missing recast detail");ActionManager.MissingSpecific=false;
+      manager.Detail.IsActive=true;manager.ActionQueued=true;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: native queue occupied");manager.ActionQueued=false;
+      manager.AnimationLock=.1f;Sage(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: animation lock");manager.AnimationLock=0;
+      ActionManager.ToolCurrent=0;Sage(false,XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,2),$"{row}: exhausted between selection/send");
+      ActionManager.ToolCurrent=1;Sage(true,XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,2),$"{row}: exact native receipt");
+      Sage(false,XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,2),$"{row}: no duplicate");
+   }
+   Plugin.DataManager.ExtraRows.Remove(row);Plugin.DataManager.ExtraRows.Remove(24289);
+   ActionManager.GroupsByRow.Remove(row);ActionManager.GroupsByRow.Remove(24289);ActionManager.AdjustedRows.Remove(24289);
+ }
+ ActionManager.GroupsByRow.Remove(24283);
+ Console.WriteLine($"SGE exact charged GCD native queue: {sageChecks-sageFailures.Count}/{sageChecks}");
+ if(sageFailures.Count>0)throw new Exception(string.Join("\n",sageFailures));
  ActionManager.Primary=57;ActionManager.Additional=-1;manager.Detail.IsActive=false;ActionManager.ToolCurrent=0;ActionManager.ToolMaximum=1;allReceipt.Reset();
  actor.ClassJob=new(32);actor.Level=70;Plugin.DataManager.Row=valid with{RowId=3617,Name="Hard Slash",ClassJob=new(32),ActionCategory=new(3),ClassJobLevel=1};
  Plugin.TimelinePlayback.IsArmed=true;using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))Check(!XaiverOrdinaryGcdQueue.TryOpen(ptr,3617),"armed timeline remains sole owner");Plugin.TimelinePlayback.IsArmed=false;

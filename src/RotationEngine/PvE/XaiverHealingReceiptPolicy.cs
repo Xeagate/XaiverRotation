@@ -38,6 +38,8 @@ public sealed class XaiverHealingReceiptPolicy
 
     public static bool IsGuardedDirectHeal(uint job, string? action) => (job, action) switch
     {
+        (24, "Tetragrammaton") => true,
+        (33, "Essential Dignity") => true,
         (28, "Lustrate") => true,
         (40, "Taurochole" or "Druochole") => true,
         _ => false,

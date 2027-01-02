@@ -29,6 +29,7 @@ def statements(job):
 h=(Path(__file__).parent/'Route.cs.template').read_text()
 queue=(root/'src/DalamudPlugin/PvE/XaiverOrdinaryGcdQueue.cs').read_text()
 h=h.replace('/*SCOPE_CASES*/',(Path(__file__).parent/'ScopeCases.cs.template').read_text() if 'MatchesScope' in queue and 'RangedSelectionReady' in queue else '')
+h=h.replace('/*SEQUENCE_CASES*/',(Path(__file__).parent/'SequenceCases.cs.template').read_text())
 h=h.replace('/*BARD*/',statements('Bard')).replace('/*DANCER*/',statements('Dancer'))
 h=h.replace('/*ACTUAL_READY*/',section('private static unsafe uint Resolve(','internal static unsafe bool ExactTechnicalPreparationReady('))
 dance=section('        if (gauge.IsDancing)','        var (gcd, weave, remaining, shortGcd) = GetWindow' if 'GetWindow(manager, actions, "Cascade");\n        var labels' in src else '        var labels = new Dictionary<XaiverDancerAction, Candidate>();')

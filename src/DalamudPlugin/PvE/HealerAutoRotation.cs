@@ -541,6 +541,11 @@ internal sealed class HealerAutoRotation : IRotation
         if (!action.Valid || !Plugin.AllowsSkill(action.Row) ||
             !XaiverNativeHostileRange.OrdinaryGcdAllows(action.Row,action.Target) ||
             Plugin.TrainingBlocksSubmission(action.Row, action.Name, action.Target)) return;
+        // Recheck the exact current accumulated charge immediately before the
+        // existing sender; a consumed or unknown charge cannot suppress a heal/
+        // damage slot solely because native status has not caught up.
+        if (ExpectedHealerChargeMaximum(job, action.Row, actor.Level) > 1 &&
+            (actor.ClassJob.RowId != job || !HasVerifiedHealerCharge(manager, action.Row, job, actor.Level))) return;
         if (action.Row == XaiverDispelPolicy.Esuna && !dispel.Confirm(manager, cleanse, action.Row, action.Target)) return;
         if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(manager, action.Row, action.Target)) return;
         if (!manager->UseAction(ActionType.Action, action.Row, action.Target))
@@ -611,7 +616,8 @@ internal sealed class HealerAutoRotation : IRotation
             if (!gcd)
                 return First(XaiverHealerLivePolicy.UseBenediction(hp) ? Ready("Benediction",t) : default,
                     group && hasEnemy ? Center("Assize") : default,
-                    MultiCharge("Tetragrammaton") ? Resolve(manager, t, "Tetragrammaton", [], stationary, charged: true)
+                    directHeals.Awaiting(t, hp, now, observe: !Plugin.IsTeachingProbe) ? default :
+                        MultiCharge("Tetragrammaton") ? Resolve(manager, t, "Tetragrammaton", [], stationary, charged: true)
                         : Ready("Tetragrammaton",t));
             var single = First(lilies > 0 ? Ready("Afflatus Solace",t) : default, Ready("Cure II",t), Ready("Cure",t));
             return group
@@ -753,7 +759,8 @@ internal sealed class HealerAutoRotation : IRotation
                 var crown = group ? Center("Minor Arcana", "Lady of Crowns") : default;
                 return First(crown.Name == "Lady of Crowns" ? crown : default,
                     group ? Center("Celestial Opposition") : default,
-                    MultiCharge("Essential Dignity") ? Resolve(manager, t, "Essential Dignity", [], stationary, charged: true)
+                    directHeals.Awaiting(t, need.TargetHpPercent, now, observe: !Plugin.IsTeachingProbe) ? default :
+                        MultiCharge("Essential Dignity") ? Resolve(manager, t, "Essential Dignity", [], stationary, charged: true)
                         : Ready("Essential Dignity",t),
                     MultiCharge("Celestial Intersection") ? Resolve(manager, t, "Celestial Intersection", [], stationary, charged: true)
                         : Ready("Celestial Intersection",t),
@@ -922,6 +929,33 @@ internal sealed class HealerAutoRotation : IRotation
         return false;
     }
 
+    // Current official trait tiers and exact pinned PvE action rows. A learned
+    // one-recast sync tier is still governed by ordinary native status, rather
+    // than pretending the single-recast API has an accumulated charge counter.
+    private static int ExpectedHealerChargeMaximum(uint job, uint row, int level) => (job, row) switch
+    {
+        (24, 3570) when level >= 60 => level >= 98 ? 2 : 1, // Tetragrammaton
+        (33, 3614) when level >= 15 => level >= 98 ? 3 : level >= 78 ? 2 : 1, // Essential Dignity
+        (33, 16556) when level >= 74 => level >= 88 ? 2 : 1, // Celestial Intersection
+        (33, 3606) when level >= 6 => 2, // Lightspeed
+        (40, 24289) when level >= 26 => 2, // Phlegma
+        (40, 24307) when level >= 72 => 2, // Phlegma II
+        (40, 24313) when level >= 82 => 2, // Phlegma III
+        _ => 0,
+    };
+
+    private static unsafe bool HasVerifiedHealerCharge(ActionManager* manager, uint row, uint job, int level)
+    {
+        if (manager == null) return false;
+        var expected = ExpectedHealerChargeMaximum(job, row, level);
+        if (expected < 2) return false;
+        var maximum = (int)ActionManager.GetMaxCharges(row, (uint)level);
+        var current = (int)manager->GetCurrentCharges(row);
+        // Missing/contradictory maximum cannot prove that a charged action
+        // owns this slot; an actual positive partial or full count can.
+        return maximum == expected && current >= 1 && current <= maximum;
+    }
+
     private unsafe Spell Resolve(ActionManager* m, ulong target, string key, string[] upgrades, bool stationary, bool charged = false)
     {
         if (!rows.TryGetValue(key, out var baseRow)) return default;
@@ -931,6 +965,8 @@ internal sealed class HealerAutoRotation : IRotation
         var name = adjusted == baseRow ? key : upgrades.FirstOrDefault(a => rows.TryGetValue(a, out var r) && adjusted == r);
         if (name is null || !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted),stationary))
             return default;
+        if (charged && (Plugin.ObjectTable.LocalPlayer is not { } chargeActor || chargeActor.ClassJob.RowId != job ||
+            !HasVerifiedHealerCharge(m, adjusted, job, chargeActor.Level))) return default;
         if (XaiverTeachingForecast.Ready(m, adjusted, target)) return new(adjusted, target, name);
         if (!XaiverNativeHostileRange.OrdinaryGcdAllows(adjusted,target)) return default;
         var nativeRejected = XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action, adjusted, target), adjusted) != 0;

@@ -1,5 +1,23 @@
 [
 {
+  "Version": "0.1.484.0",
+  "Date": "2027-01-03",
+  "Title": "23 職業循環稽核與限制職野外擴充",
+  "Fixes": [
+    "鐮刀使：確認有合法獨立充能的 Soul Slice／Soul Scythe，以及毒蛇劍士合法 Reawaken 起手，在提前 GCD 不可送時保留原本優先；不讓普通 GCD 搶先。",
+    "白魔導士、占星術士與賢者：依已學得等級確認精確原生充能，選擇及送前皆需證明剩餘；同一目標已接受的 Tetragrammaton／Essential Dignity 尚待效果時不重送，其他緊急回復仍保留。賢者僅對三個已驗證 Phlegma rank 適用合法的剩餘充能 GCD 銜接。",
+    "繪靈法師：Starry Muse／Hyperphantasia 臨界且精確色彩變招可用時，保留原本 Inspiration 優先，不讓提前 Hammer 替代。"
+  ],
+  "Changes": [
+    "青魔導士手動啟用的野外試驗：新增 Reflux、Abyssal Transfixion、Blood Drain、手動 Cold Fog 後的 White Death；保護手動功法、Off-guard 安全空檔。實際 DPS 模仿且未配置月之笛時新增合法 Matra／Whistle／Triple Trident 冷卻路線，保留已配置月之笛的手動爆發。",
+    "馴獸師手動啟用的野外試驗：新增已取得親和的直接使魔接續、10→15 個核對直接單體使魔、明示群體且至少三實際交戰目標的兩個非位移 250TP 終結，以及本場另行允許的兩個直接 Tempered Release 物種。仍不開怪、換目標、捕獲、換獸、使用位移或開放副本。",
+    "Expanded two opt-in limited-job field pilots and fixed six independently reproduced standard-job native-selection/receipt issues. Existing permissions, target/level/charge checks and three-target AoE policies remain; no claim of all 24 BLU spell configurations, all BST familiars, or universal live rotation completion."
+  ],
+  "Testing": [
+    "同一候選核心引擎及 749 項分發回歸，青魔79/79、馴獸師521/521、鐮刀75/75、毒蛇271/271、治療原生充能148/148、同目標治療收據25/25及原有四補55例、賢者66/66、繪靈36/36、詩人／舞者292/292及已納入的連續原生路線驗證。完整證據與各職仍待驗收限制列於 23 職業稽核文件；未進入玩家遊戲。"
+  ]
+},
+{
   "Version": "0.1.483.0",
   "Date": "2027-01-03",
   "Title": "馴獸師野外試驗原生插技安全修正",

@@ -18,7 +18,7 @@ static class XaiverOffensiveAoeGuard{public static bool Valid=true;public static
 static class XaiverNativeHostileRange{public static bool Valid=true;public static bool Allows(uint id,ulong target)=>Valid&&target!=0;}
 class Harness
 {
-    public bool ordinaryEarly=true,preview,perfectBalance,useBlitz=true,enabled=true,known=true,NativeBlocked,fireReady,windReady;
+    public bool ordinaryEarly=true,preview,perfectBalance,useBlitz=true,enabled=true,known=true,NativeBlocked,fireReady,windReady,ForceSolar,ForceLunar,GaugeGate;
     public float monkFireSeconds=10,monkWindSeconds=10;
     public string BlitzName="Phantom Rush";
     public uint BlitzId=25769;
@@ -27,16 +27,16 @@ class Harness
     public bool Reserved;
     public Native m;
     public Harness(){m=new(this);}
-    bool Known(string n)=>known;
-    bool MonkOption(XaiverMeleeQuickOption o)=>false;
-    ActionChoice Resolve(Native m,string name,string[] upgrades)=>enabled&&known?new(BlitzId,BlitzName):default;
+    bool Known(string n)=>known&&(n!="Masterful Blitz"||actorLevel>=60);
+    bool MonkOption(XaiverMeleeQuickOption o)=>o==XaiverMeleeQuickOption.Solar&&ForceSolar||o==XaiverMeleeQuickOption.Lunar&&ForceLunar;
+    ActionChoice Resolve(Native m,string name,string[] upgrades)=>enabled&&known&&(!GaugeGate||monk.BeastChakra3!=BeastChakra.None)?new(BlitzId,BlitzName):default;
     ActionChoice MonkFireReply()=>fireReady?new(36950,"Fire's Reply",enemy):default;
     ActionChoice MonkWindReply()=>windReady?new(36949,"Wind's Reply",enemy):default;
     ActionChoice Opo()=>new(53,"Bootshine",enemy);
     ActionChoice Raptor()=>new(54,"True Strike",enemy);
     ActionChoice Coeurl()=>new(56,"Snap Punch",enemy);
     float Remaining(uint id)=>0;
-    int actorLevel=100;
+    public int actorLevel=100;
     (int Level,int Other) actor=> (actorLevel,0);
     ActionChoice First(params ActionChoice[] choices)=>choices.FirstOrDefault(x=>x.IsValid);
     /*ROUTE*/
@@ -64,6 +64,23 @@ class Program
    XaiverNativeHostileRange.Valid=false;c=h.Select();
    Need(!h.Reserved&&c.Id==53,"native range/LOS veto no reserve");XaiverNativeHostileRange.Valid=true;
   }
+  // Three actual planner selections update Beast Chakra only after their
+  // accepted GCD, then exact native Blitz handoff and ordinary recovery.
+  foreach(var (solar,names,forms,blitzName,blitzId) in new (bool,string[],BeastChakra[],string,uint)[]{
+   (true,new[]{"Bootshine","True Strike","Snap Punch"},new[]{BeastChakra.OpoOpo,BeastChakra.Raptor,BeastChakra.Coeurl},"Rising Phoenix",25768),
+   (false,new[]{"Bootshine","Bootshine","Bootshine"},new[]{BeastChakra.OpoOpo,BeastChakra.OpoOpo,BeastChakra.OpoOpo},"Elixir Burst",36948)}){
+   var h=new Harness{GaugeGate=true,perfectBalance=true,ForceSolar=solar,ForceLunar=!solar,BlitzId=blitzId,BlitzName=blitzName};
+   for(int step=0;step<3;step++){
+      var form=h.Select();Need(form.Name==names[step]&&!h.Reserved,"successive accepted Balance form");
+      if(step==0)h.monk.BeastChakra1=forms[step];if(step==1)h.monk.BeastChakra2=forms[step];if(step==2)h.monk.BeastChakra3=forms[step];
+   }
+   h.perfectBalance=false;Need(!h.Select().IsValid&&h.Reserved,"three observed chakra reserve exact transformed Blitz");
+   h.ordinaryEarly=false;Need(h.Select().Id==blitzId&&!h.Reserved,"native full-GCD Blitz consumes confirmed form sequence");
+   h.monk.BeastChakra1=h.monk.BeastChakra2=h.monk.BeastChakra3=BeastChakra.None;
+   Need(h.Select().Id==53&&!h.Reserved,"after Blitz receipt ordinary form resumes");
+  }
+  var low=new Harness{actorLevel=50,perfectBalance=true,GaugeGate=true};
+  Need(low.Select().Id==53&&!low.Reserved,"level50 free-form Balance does not require unlearned Blitz");
   Console.WriteLine($"PASS {checks} source-linked MNK exact Blitz scheduler and fallback.");
  }
 }

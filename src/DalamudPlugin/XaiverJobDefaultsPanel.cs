@@ -17,6 +17,7 @@ internal sealed class XaiverJobDefaultsPanel
         (36, "BLU", "青魔導士", "Caster"),
     ];
     private uint limitedPreviewJob;
+    private bool limitedBeastSummon, limitedBeastRelease;
     private uint lastPickerLiveJob;
     private bool followPickerOnNextView = true;
     private readonly XaiverJobWorkspaceSelection selection = new();
@@ -43,11 +44,32 @@ internal sealed class XaiverJobDefaultsPanel
         selection.Observe(liveJob);
     }
 
-    internal void DrawLimitedJobPreview()
+    internal void DrawLimitedJobPreview(CombatAutoRotation rotation)
     {
         var job = Array.Find(LimitedJobs, job => job.Row == limitedPreviewJob);
         ImGui.TextUnformatted($"{job.Name}（{job.Code}）");
-        ImGui.TextWrapped("限定職業｜這裡僅供查看，不會啟用自動循環或改變原有的限定職業試驗開關。");
+        if (job.Row == XaiverLimitedJobs.BeastmasterRow)
+        {
+            ImGui.TextWrapped("限定職業｜預設關閉。僅允許指定野外、已手動選定交戰目標、本場明確啟用；不支援自動開怪、換獸、位移或副本。");
+            if (Plugin.SavedJobOptionConfiguration is { } config)
+            {
+                var area = config.AutomaticAreaEnabled == true;
+                ImGui.BeginDisabled(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job.Row || rotation.IsEnabled);
+                if (ImGui.Checkbox("群體功能（全職業共用）##LimitedBeastArea", ref area)) rotation.TrySetLimitedAreaPreference(config, job.Row, area);
+                ImGui.EndDisabled();
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("同一全職業群體開關；馴獸師50級只允許已驗證非位移終結技、實際3個已交戰目標且無其他可能受擊目標。");
+            }
+            ImGui.Checkbox("本場允許已配置使魔召喚##LimitedBeastSummon", ref limitedBeastSummon);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("同場最多一次，不捕獲、不更換使魔。");
+            ImGui.Checkbox("本場允許使魔 Tempered Release##LimitedBeastRelease", ref limitedBeastRelease);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("預設關閉；只允許已核對的直接單體使魔技能。會消耗 One with Nature，與手動 Borrow 共用。");
+            ImGui.BeginDisabled(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job.Row);
+            if (ImGui.Button("啟用本場試驗##LimitedBeastStart"))
+                Plugin.CommandManager.ProcessCommand("/xaiver limited pilot" + (limitedBeastSummon ? " pets" : "") + (limitedBeastRelease ? " release" : ""));
+            if (ImGui.Button("停止本場試驗##LimitedBeastStop")) Plugin.CommandManager.ProcessCommand("/xaiver limited stop");
+            ImGui.EndDisabled();
+        }
+        else ImGui.TextWrapped("限定職業｜這裡僅供查看，不會啟用自動循環或改變原有的限定職業試驗開關。");
         ImGui.Separator();
     }
 

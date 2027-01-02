@@ -51,7 +51,7 @@ internal unsafe class RouteHarness
     public bool awaitingSuitonStatus,mudraPowered,AllowSubmit=true;
     public HashSet<string> Disabled=new();
     public NativeManager native=new(){Stage=2272,Status=1};
-    public Dictionary<string,uint> rows=new(){{"Ninjutsu",2260},{"Rabbit Medium",2272},{"Fuma Shuriken",2265},{"Raiton",2267}};
+    public Dictionary<string,uint> rows=new(){{"Ninjutsu",2260},{"Rabbit Medium",2272},{"Fuma Shuriken",2265},{"Raiton",2267},{"Katon",2266},{"Huton",2269},{"Suiton",2271},{"Hyosho Ranryu",16492},{"Goka Mekkyaku",16491}};
     public float distance=1;
     public List<uint> Attempts=new(),NativeAttempts=new(),Accepted=new();
     public List<ulong> NativeTargets=new();
@@ -65,7 +65,7 @@ internal unsafe class RouteHarness
     float Remaining(uint id)=>0;
     bool Enabled(string name)=>!Disabled.Contains(name);
     void RecoverNinjaMudra(string reason){mudra=XaiverMudraProgress.Inactive;mudraTarget=0;mudraPowered=false;}
-    ActionChoice MudraInput(string name)=>new(2261,Self,name);
+    ActionChoice MudraInput(string name)=>new(name switch{"Ten"=>2259u,"Chi"=>2261u,"Jin"=>2263u,_=>0u},Self,name);
     internal readonly record struct ActionChoice(uint Id,ulong Target,string Name){public bool IsValid=>Id!=0;}
     // EXACT_SUBMIT
     public bool Direct(uint id,ulong target){

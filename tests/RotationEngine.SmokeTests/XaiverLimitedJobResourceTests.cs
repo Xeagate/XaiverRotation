@@ -35,7 +35,9 @@ internal static class XaiverLimitedJobResourceTests
         Eq(0, BlueMage(spells, blue with { TargetHpPercent = 100.01f }, Ready));
         spells[3] = MortalFlame;
         spells[4] = OffGuard;
-        Eq(OffGuard, BlueMage(spells, blue, Ready));
+        Eq(MortalFlame, BlueMage(spells, blue, Ready));
+        Eq(OffGuard, BlueOffGuard(spells, blue, true, false, 1.9f, 1000, Ready));
+        Eq(0, BlueOffGuard(spells, blue, true, false, 1.8f, 1000, Ready));
         Eq(MortalFlame, BlueMage(spells, blue with { OffGuardPresent = true }, Ready));
         Eq(Bristle, BlueMage(spells, blue with { OffGuardPresent = true, FlamePresent = true }, Ready));
         Eq(0, BlueMage(spells.AsSpan(0, 23), blue, Ready));
@@ -46,6 +48,7 @@ internal static class XaiverLimitedJobResourceTests
         spells[7] = MatraMagic;
         spells[8] = SharpenedKnife;
         spells[9] = GoblinPunch;
+        spells[10] = MoonFlute;
         var manualWaxing = blue with { FlamePresent = true, BleedSeconds = 30 };
         Eq(MatraMagic, BlueMage(spells, manualWaxing with { WaxingSeconds = 3 }, Ready));
         Eq(TripleTrident, BlueMage(spells, manualWaxing with { Role = Mimic.Unset, WaxingSeconds = 5.99f }, Ready));
@@ -77,6 +80,83 @@ internal static class XaiverLimitedJobResourceTests
         Eq(0, BlueRecovery(spells, blue with { Role = Mimic.Conflicting }, 14, 5000, 10000, false, true, Ready));
         Eq(0, BlueRecovery(spells, blue, 14, 5000, 10000, false, true, _ => false));
         Eq(0, BlueRecovery(new uint[24], blue, 14, 5000, 10000, false, true, Ready));
+
+        // Substantial partial spellbooks using real action rows, no default loadout assumed.
+        var partial = new uint[24];
+        partial[1] = Reflux;
+        Eq(Reflux, BlueMage(partial, blue, Ready)); // original .483 had no candidate
+        partial[2] = AbyssalTransfixion;
+        Eq(AbyssalTransfixion, BlueMage(partial, blue, row => row != Reflux));
+        partial[3] = SharpenedKnife;
+        Eq(SharpenedKnife, BlueMage(partial, blue, Ready));
+        partial[4] = XaiverLimitedJobPilot.SonicBoom;
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(partial, blue, Ready));
+        Eq(SharpenedKnife, BlueMage(partial, blue with { TargetStunned = true }, Ready));
+        Eq(0, BlueMage(partial, blue with { Harmonized = true }, Ready));
+        Eq(0, BlueMage(partial, blue with { Boosted = true }, Ready));
+        Eq(0, BlueMage(partial, blue, _ => false));
+        partial[5] = BloodDrain;
+        Eq(BloodDrain, BlueMage(partial, blue with { CurrentMp = 2000 }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(partial, blue with { CurrentMp = 2001 }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(partial, blue with { CurrentMp = 2000, WaxingSeconds=4 }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(partial, blue with { CurrentMp = 2000 }, row=>row != BloodDrain));
+        Eq(BloodDrain, BlueMage(partial, blue with { CurrentMp = 1600, MaxMp=8000, Role=Mimic.Healer }, Ready));
+        Eq(0, BlueMage(partial, blue with { CurrentMp = 10_001 }, Ready));
+        Eq(0, BlueMage(partial, blue with { MaxMp = 0 }, Ready));
+        partial[6] = ColdFog;
+        Eq(ColdFog, BlueSpellRoot(WhiteDeath));
+        if (!BlueSpellEquipped(partial, WhiteDeath) || BlueSpellEquipped(partial.AsSpan(0,23), WhiteDeath))
+            throw new Exception("BLU White Death must resolve a 24-slot Cold Fog root.");
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(partial, blue, Ready));
+        Eq(WhiteDeath, BlueMage(partial, blue with { FrostSeconds = 5 }, Ready));
+        Eq(WhiteDeath, BlueMage(partial, blue with { FrostSeconds = .7f, Role=Mimic.Healer }, Ready));
+        Eq(0, BlueMage(partial, blue with { FrostSeconds = .69f }, Ready));
+        Eq(0, BlueMage(partial, blue with { FrostSeconds = float.NaN }, Ready));
+        Eq(0, BlueMage(partial, blue with { FrostSeconds = 5 }, row => row != WhiteDeath));
+        Eq(0, BlueMage(partial, blue with { FrostSeconds = 5, ManualChannel=true }, Ready));
+        Eq(0, BlueMage(partial, blue with { FrostSeconds = 5, Boosted=true }, Ready));
+        Eq(0, BlueMage(partial, blue with { ManualChannel=true }, Ready));
+        Eq(0, BlueRecovery(partial, blue with { ManualChannel=true }, 80, 1000, 10_000, false, true, Ready));
+        Eq(0, BlueRecovery(partial, blue with { FrostSeconds=5 }, 80, 1000, 10_000, false, true, Ready));
+        partial[6] = WhiteDeath;
+        if (BlueSpellEquipped(partial, WhiteDeath)) throw new Exception("Classless row is not a learned spellbook root");
+        Eq(0, BlueMage(partial, blue with { FrostSeconds=5 }, Ready));
+        partial[7] = OffGuard;
+        Eq(OffGuard, BlueOffGuard(partial, blue, true, false, 1.9f, 1000, Ready));
+        Eq(0, BlueOffGuard(partial, blue, true, false, 1.86f, 1000, Ready));
+        Eq(0, BlueOffGuard(partial, blue, false, false, 2.1f, 1000, Ready));
+        Eq(0, BlueOffGuard(partial, blue, true, true, 2.1f, 1000, Ready));
+        Eq(0, BlueOffGuard(partial, blue, true, false, 2.1f, 0, Ready)); // no borrowing player's instant proc
+        Eq(0, BlueOffGuard(partial, blue, true, false, 2.1f, 1001, Ready));
+        Eq(0, BlueOffGuard(partial, blue, true, false, 2.1f, 1000, _ => false));
+        Eq(0, BlueOffGuard(partial, blue with { OffGuardPresent=true }, true, false, 2.1f, 1000, Ready));
+        Eq(0, BlueOffGuard(partial, blue with { Role=Mimic.Tank }, true, false, 2.1f, 1000, Ready));
+        Eq(0, BlueOffGuard(partial, blue with { Boosted=true }, true, false, 2.1f, 1000, Ready));
+        Eq(0, BlueOffGuard(partial, blue with { FrostSeconds=5 }, true, false, 2.1f, 1000, Ready));
+        // The non-Flute loadout uses the proven DPS-only cooldown route. If the
+        // user equips Flute at any time, outside-Waxing cooldown reservation returns.
+        var burst = new uint[24];
+        burst[0] = XaiverLimitedJobPilot.SonicBoom;
+        burst[1] = MatraMagic; burst[2] = TripleTrident; burst[3] = Whistle;
+        var dps = blue with { Role=Mimic.Damage, BleedSeconds=30 };
+        Eq(MatraMagic, BlueMage(burst, dps, Ready));
+        Eq(Whistle, BlueMage(burst, dps, row=>row != MatraMagic));
+        Eq(TripleTrident, BlueMage(burst, dps, row=>row != MatraMagic && row != Whistle));
+        Eq(TripleTrident, BlueMage(burst, dps with { Harmonized=true }, Ready));
+        Eq(0, BlueMage(burst, dps with { Harmonized=true }, row=>row != TripleTrident));
+        Eq(0, BlueMage(burst, dps with { Boosted=true }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps with { Role=Mimic.Unset }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps with { Role=Mimic.Healer }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps with { Role=Mimic.Tank }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps with { Guard=true }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps with { TargetHpPercent=24.99f }, Ready));
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps, row=>row != MatraMagic && row != TripleTrident));
+        Eq(TripleTrident, BlueMage(burst, dps with { CurrentMp=999 }, row=>row != MatraMagic));
+        burst[4] = MoonFlute;
+        Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps, Ready));
+        Eq(MatraMagic, BlueMage(burst, dps with { WaxingSeconds=6 }, Ready));
+        Eq(Whistle, BlueMage(burst, dps with { WaxingSeconds=6 }, row=>row != MatraMagic));
+        Console.WriteLine("PASS: BLU separate active spell roots, direct fillers, low MP, manual channels, Off-guard budget and DPS-only no-Flute cooldown policy");
 
         var beast = new BeastState(100, 100, 1, 7, 0, 0, Affinity.Volant);
         Eq(AvalancheAxe, BeastGcd(beast, 50, 0, 0, Ready));

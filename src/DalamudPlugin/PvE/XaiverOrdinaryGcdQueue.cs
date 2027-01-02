@@ -149,6 +149,33 @@ internal static class XaiverOrdinaryGcdQueue
         _ => false,
     };
 
+    // Phlegma (all three learned ranks) has its own native two-charge
+    // group in addition to the normal spell GCD group. An active charge
+    // timer does not mean its remaining charge is unusable. Never grant
+    // any other charged GCD this exception.
+    private static unsafe bool SagePhlegmaCharge(ActionManager* manager, IPlayerCharacter actor,
+        global::Lumina.Excel.Sheets.Action data, int shared, int primary, int additional)
+    {
+        const uint root = 24289;
+        var row = data.RowId;
+        if (actor.ClassJob.RowId != 40 || data.ClassJob.RowId != 40 ||
+            data.ClassJobCategory.RowId != 181 || data.ActionCategory.RowId != 2 ||
+            !data.IsPlayerAction || !data.CanTargetHostile || data.CanTargetSelf ||
+            data.CanTargetParty || data.CanTargetAlly || data.CanTargetAlliance ||
+            shared != 57 || primary != 13 || additional != shared ||
+            actor.Level < (row switch { 24289 => 26, 24307 => 72, 24313 => 82, _ => 101 }) ||
+            !Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(root, out var parent) ||
+            parent.RowId != root || parent.ClassJob.RowId != 40 || parent.ClassJobCategory.RowId != 181 ||
+            parent.ClassJobLevel != 26 || !parent.IsPlayerAction || parent.IsPvP || parent.IsRoleAction ||
+            parent.AffectsPosition || parent.TargetArea || parent.ActionCategory.RowId != 2 ||
+            !parent.CanTargetHostile || parent.CanTargetSelf || parent.CanTargetParty ||
+            parent.CanTargetAlliance || parent.CanTargetAlly || XaiverLocalActionRows.Key(parent) != "Phlegma" ||
+            manager->GetAdjustedActionId(root) != row || !Plugin.AllowsSkill(root, row) ||
+            manager->GetRecastGroup((int)ActionType.Action, root) != primary ||
+            ActionManager.GetMaxCharges(row, actor.Level) != 2) return false;
+        return manager->GetCurrentCharges(row) is > 0 and <= 2;
+    }
+
     internal static unsafe bool Ready(ActionManager* manager, uint row, ulong target)
     {
         if (current is not { Open: true } f || manager == null || row == 0 || f.Receipt.Attempted ||
@@ -197,10 +224,12 @@ internal static class XaiverOrdinaryGcdQueue
         // Even a stopped recast timer is not charge proof for this tool family.
         // Require a positive native charge and exact shared group before either route.
         if (machinistTool && !XaiverMachinistToolChargeNative.HasUsableCharge(manager, row, actor.Level, shared)) return false;
+        var sagePhlegma = actor.ClassJob.RowId == 40 && row is 24289 or 24307 or 24313;
+        if (sagePhlegma && !SagePhlegmaCharge(manager, actor, data, shared, primary, additional)) return false;
         if (specific >= 0 && specific != shared)
         {
             var cooldown = manager->GetRecastGroupDetail(specific);
-            if (cooldown == null || cooldown->IsActive && !machinistTool) return false;
+            if (cooldown == null || cooldown->IsActive && !machinistTool && !sagePhlegma) return false;
         }
         return manager->GetActionStatus(ActionType.Action, row, target, false) == 0;
     }

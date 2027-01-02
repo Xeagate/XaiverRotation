@@ -1,0 +1,64 @@
+        // Explicit accepted multi-GCD transitions using the *same* actor, target,
+        // ActionManager and native shared receipt. Only mock game observations are
+        // advanced between cycles; actual source selector/readiness/gate are reused.
+        if(!old)
+        {
+            var sharedReceipt=new XaiverOrdinaryGcdQueueReceipt();
+            var bardActions=fixture.Where(f=>U(f,2) is 23 or 5).ToDictionary(f=>f[1],f=>U(f,0));
+            var dncActions=fixture.Where(f=>U(f,2)==38).ToDictionary(f=>f[1],f=>U(f,0));
+            void ResetPulse()
+            {
+                ActionManager.GcdActive=true;
+                ActionManager.NativeStatus=0;
+                ActionManager.AdjustedRows.Clear();
+                ActionManager.Unready.Clear();
+                Plugin.DisabledRows.Clear();
+                Plugin.TargetManager.Target=enemy;Plugin.ObjectTable.Observed=enemy;
+                ptr->ActionQueued=false;ptr->AnimationLock=0;
+                ptr->Combo.Timer=0;ptr->Combo.Action=0;
+                actor.ClassJob=new(23);actor.Level=100;
+            }
+            ResetPulse();sharedReceipt.Reset();
+            ActionManager.AdjustedRows[97]=16495;ActionManager.AdjustedRows[98]=7409;
+            foreach(var (expected,proc) in new (uint,bool)[]{(16495,false),(7409,true),(16495,false),(7409,true)})
+            {
+                ActionManager.Unready.Clear();
+                if(!proc)ActionManager.Unready.Add(7409);
+                // Native's visible next recast starts; clear previous attempt using the actual receipt.
+                ActionManager.Elapsed=.05f;
+                using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,sharedReceipt))
+                {Check(Bard(ptr,bardActions)==0&&!sharedReceipt.Attempted,"BRD new observed GCD resets receipt, no early send outside window");}
+                ActionManager.Elapsed=2.2f;
+                using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,sharedReceipt))
+                {
+                    uint selected=Bard(ptr,bardActions);
+                    Check(selected==expected,$"BRD accepted progression {expected}");
+                    Check(IsCandidateReady(ptr,selected,2,false)&&XaiverOrdinaryGcdQueue.TrySubmit(ptr,selected,2),"BRD exact native early submission preflight");
+                }
+                using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,sharedReceipt))
+                    Check(Bard(ptr,bardActions)==0&&sharedReceipt.Attempted,"BRD duplicate poll same cycle denied");
+            }
+            ResetPulse();sharedReceipt.Reset();actor.ClassJob=new(38);
+            uint prior=0;
+            foreach(var (expected,proc) in new (uint,bool)[]{(15989,false),(15990,false),(15991,true),(15989,false),(15990,false)})
+            {
+                ActionManager.Unready.Clear();ActionManager.Unready.Add(15997);ActionManager.Unready.Add(15998);
+                if(!proc){ActionManager.Unready.Add(15991);ActionManager.Unready.Add(15992);}
+                ActionManager.Unready.Add(15992);
+                ptr->Combo.Action=prior;ptr->Combo.Timer=prior==15989?25:0;
+                ActionManager.Elapsed=.05f;
+                using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,sharedReceipt))
+                    Check(Dancer(ptr,dncActions,proc,false)==0&&!sharedReceipt.Attempted,"DNC new observed GCD resets receipt");
+                ActionManager.Elapsed=2.2f;
+                using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,sharedReceipt))
+                {
+                    uint selected=Dancer(ptr,dncActions,proc,false);
+                    Check(selected==expected,$"DNC accepted sequence {expected}");
+                    Check(IsCandidateReady(ptr,selected,2,false)&&XaiverOrdinaryGcdQueue.TrySubmit(ptr,selected,2),"DNC legal queue receipt");
+                    if(selected==expected)prior=selected;
+                }
+                using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,sharedReceipt))
+                    Check(Dancer(ptr,dncActions,proc,false)==0&&sharedReceipt.Attempted,"DNC duplicate poll same cycle denied");
+            }
+            Console.WriteLine("BRD4/DNC5 sequential GCD observations, same native scope/receipt/actor/target.");
+        }

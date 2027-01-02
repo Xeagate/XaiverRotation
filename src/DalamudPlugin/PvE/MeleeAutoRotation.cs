@@ -2250,7 +2250,36 @@ internal sealed class MeleeAutoRotation : IRotation
                           Prev("Slice") && Known("Waxing Slice") ? Target("Waxing Slice") : Target(firstName);
                     if (!action.IsValid && (near || outerArea) && reaperUseSoulBuilder && reaper.Soul <= 50)
                     {
-                        action = First(Area("Soul Scythe"), near ? Target("Soul Slice") : default);
+                        var scythe = Area("Soul Scythe");
+                        var slice = near ? Target("Soul Slice") : default;
+                        // The shared ordinary prequeue declines active specific recasts.
+                        // Soul Slice/Scythe share a real two-charge pool after Lv78, so
+                        // an active refill can coexist with a legal remaining charge.
+                        // Reserve only this exact higher-priority, native-admissible GCD;
+                        // never widen the shared queue gate or reserve after rejection.
+                        bool ReadyChargedBuilder(string name, uint exactRow, ulong on)
+                        {
+                            if (!ordinaryEarly || actor.Level < 78 || !Enabled(name)) return false;
+                            var exact = Resolve(m, name, []);
+                            if (exact.Id != exactRow || exact.Name != name ||
+                                !XaiverOffensiveAoeGuard.CandidateAllowed(exactRow)) return false;
+                            var aim = XaiverOffensiveAoeGuard.ResolveTarget(exactRow, on);
+                            if (!XaiverNativeHostileRange.Allows(exactRow, aim) ||
+                                rejectedActions.IsBlocked(exactRow, aim, now) ||
+                                m->GetActionStatus(ActionType.Action, exactRow, aim, false) != 0 ||
+                                ActionManager.GetMaxCharges(exactRow, actor.Level) != 2 ||
+                                m->GetCurrentCharges(exactRow) is < 1 or > 2) return false;
+                            var shared = m->GetRecastGroup((int)ActionType.Action, referenceId);
+                            var primary = m->GetRecastGroup((int)ActionType.Action, exactRow);
+                            var additional = m->GetAdditionalRecastGroup(ActionType.Action, exactRow);
+                            var specific = primary == shared ? additional : additional == shared ? primary : -1;
+                            if (shared < 0 || specific < 0 || specific == shared) return false;
+                            var timer = m->GetRecastGroupDetail(specific);
+                            return timer != null && timer->IsActive;
+                        }
+                        if (!scythe.IsValid && area && ReadyChargedBuilder("Soul Scythe", 24381, Self)) return;
+                        if (!scythe.IsValid && !slice.IsValid && near && ReadyChargedBuilder("Soul Slice", 24380, enemy)) return;
+                        action = First(scythe, slice);
                         if (action.Id == 24380 && !area && near && !hasSoulFinisher && !waitingForExecutioner &&
                             !pendingPerfectio && !pendingOcculta && !enshrouded &&
                             !Plugin.IsTraining && !Plugin.IsTeachingProbe && rejectedActions.IsBlocked(action.Id, action.Target, now) &&
@@ -2538,11 +2567,24 @@ internal sealed class MeleeAutoRotation : IRotation
                     var viceReady = vice.Action.IsValid && canInsertVice &&
                         XaiverMeleeLivePolicy.CanStartViperVice(inVice, trackedOffering, viper.RattlingCoilStacks, coilCap)
                         ? vice.Action : default;
-                    var awaken = canSpendOffering && XaiverViperProcPolicy.HasSafeReawakenWindow(
+                    var mayAwaken = canSpendOffering && XaiverViperProcPolicy.HasSafeReawakenWindow(
                         viper.SerpentOffering, viperFree, ireCooldown, useViperIre && Enabled("Serpent's Ire"),
                         Enabled(hunterRoute) ? hunters : null, Enabled(swiftRoute) ? swift : null,
-                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f)
-                        ? ViperWeapon("Reawaken", Self) : default;
+                        m->Combo.Timer, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f);
+                    var awaken = mayAwaken ? ViperWeapon("Reawaken", Self) : default;
+                    if (ordinaryEarly && mayAwaken && !awaken.IsValid)
+                    {
+                        // Reawaken is excluded from ordinary speculative queueing. A legal
+                        // sequence start must still participate in the existing priority,
+                        // or a lower ordinary GCD can steal each true-ready frame.
+                        var exact = Resolve(m, "Reawaken", []);
+                        if (exact.Id == 34626 && exact.Name == "Reawaken" &&
+                            XaiverOffensiveAoeGuard.CandidateAllowed(exact.Id) &&
+                            XaiverNativeHostileRange.Allows(exact.Id, Self) &&
+                            !rejectedActions.IsBlocked(exact.Id, Self, now) &&
+                            m->GetActionStatus(ActionType.Action, exact.Id, Self, false) == 0)
+                            awaken = exact with { Target = Self };
+                    }
                     // Do not let a ready-to-Reawaken proc expire just to restart charge recovery.
                     if (awaken.IsValid && viperFree is > 0 and <= 5) return awaken;
                     var upcomingIre = useViperIre && viperFree <= 0 && Around("Serpent's Ire").IsValid;
@@ -2612,6 +2654,9 @@ internal sealed class MeleeAutoRotation : IRotation
                     }
                     if (!action.IsValid && inVice && !areaViceBlocked) action = ViperViceFollowup();
                     if (!action.IsValid) action = ViperBeforeBasic();
+                    // The read-only early projection above cannot dispatch Reawaken.
+                    // Reserve only when it actually won the current priority.
+                    if (ordinaryEarly && action.Id == 34626) return;
                     if (!action.IsValid && !reawakened && (!inVice || areaViceBlocked))
                         action = areaViceBlocked ? ViperBasic(false) : PlanViperBasic();
                 }

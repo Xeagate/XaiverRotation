@@ -18,6 +18,21 @@ Xaiver 的既有循環仍涵蓋 21 個一般職業；22、23 的目標是另外�
 | BLU（36） | Water Cannon `11385`、White Wind `11406`、Off-guard `11411`、Moon Flute `11415`、Mighty Guard `11417`、Diamondback `11424` |
 | BST（43） | Smash Axe `44879`、Axeblade Bite `44883`、Shieldsplitter `44885`、First Battlehorn `44881`、Second Battlehorn `44892`、Third Battlehorn `44894`、Tempered Release `44890`、Borrow `44895` |
 
+### 青魔法師追加支援：實際配裝與原生狀態
+
+本次追加仍只適用於原本手動進戰、已明確選取的單體野外試驗，不是副本或青魔所有法術全面支援。
+
+| 路徑 | 真實 Action／Status ID | 條件 |
+| --- | --- | --- |
+| 單體填充 | Reflux 18319、Abyssal Transfixion 18300、Sharpened Knife 11400 | 已裝備且原生確認可用；保留 Sonic Boom 短讀條優先，已有暈眩仍優先用 Sharpened Knife。兩種遠距法術帶內建 Heavy／Paralysis，不另外自動選敵或單獨控制。 |
+| 回魔 | Blood Drain 11395 | 已裝備、MP 不高於20%，不在手動 Waxing、Boost、Harmonized 或手動功法中；清醒夢仍只用於安全空檔。 |
+| 冰霧變化 | Cold Fog 23267 → White Death 23268；Touch of Frost 2494 | 只讀使用者手動開始的 Cold Fog；本人的有效 Frost、已裝備且已學得的原始技能，以及原生調整後的單體、瞬發技能均須確認。23268 本身不是可裝備法術；不可直接假設它已學得。 |
+| 手動功法保護 | Cold Fog 2493、Chelonian Gate 2496、Auspicious Trance 2497、Phantom Flurry 2502、Apokalypsis 3644 | 保留手動施法、減傷或連續效果，不送替代技能。 |
+| 非月之笛配裝爆發 | Matra Magic 23285、Whistle 18309／Triple Trident 23264 | 只有實際 DPS 模仿、法術組未裝備月之笛 11415，並且原生確認技能可用，才在無既有 Boost 時安排冷卻；準備 Whistle 需確認兩招與足量MP。已裝備月之笛就維持手動 Waxing 窗口。 |
+| 獨立冷卻 | Off-guard 11411 | 原生 group5 非 GCD，實際詠唱時間＋硬直與排隊餘裕必須能放入既有 GCD 空檔，不借用手動瞬發。若沒有足長空檔則不自動使用。 |
+
+來源（規格核對，不移植程式碼）：[官方青魔指南](https://na.finalfantasyxiv.com/jobguide/bluemage/) 說明法術為學習、24 格主動組合而非逐級固定技能。[遊戲 Action](https://github.com/xivapi/ffxiv-datamining/blob/5d45773d35a859bf2ea25c20616554cb508bc5ae/csv/en/Action.csv)、[ActionTransient](https://github.com/xivapi/ffxiv-datamining/blob/5d45773d35a859bf2ea25c20616554cb508bc5ae/csv/en/ActionTransient.csv)、[Status](https://github.com/xivapi/ffxiv-datamining/blob/5d45773d35a859bf2ea25c20616554cb508bc5ae/csv/en/Status.csv) 逐列核對目標、效果範圍、原生技能與狀態；[RSR BLU_Reborn](https://github.com/FFXIV-CombatReborn/RotationSolverReborn/blob/e02e7bb69403d176d42e29382df847e0eb1a7ea7/RotationSolver/Rotations/Limited/BlueMage/BLU_Reborn.cs) 及 [BlueMageRotation](https://github.com/FFXIV-CombatReborn/RotationSolverReborn/blob/e02e7bb69403d176d42e29382df847e0eb1a7ea7/RotationSolver/Rotations/Limited/BlueMage/BlueMageRotation.cs) 核對冰霧原先裝備格、低MP與單體路徑。原生位置觀察阻擋移動中長讀條，送技前重新讀取全部24格；保持同一原生目標、可攻擊、射程、視線、解鎖、技能開關及原生就緒檢查。
+
 ## 野外試驗（預設關閉）
 
 先在任一允許的野外區域（134、135、137、148、152）手動選敵並進戰，保持 Xaiver 控制視窗開啟，再輸入 `/xaiver limited pilot`。輸入 `/xaiver stop`、關閉控制視窗、脫戰、死亡、換目標、換職業／區域或啟用其他循環／時間軸會停止；下一場不會自動啟用。不適用於任何副本。
@@ -34,7 +49,7 @@ Xaiver 的既有循環仍涵蓋 21 個一般職業；22、23 的目標是另外�
 
 ### 青魔法師手動爆發與坦姿
 
-支援已裝備的 Matra Magic（須 DPS 模仿、手動開啟 Waxing）、Whistle／Triple Trident（有夠長的手動爆發窗才自動準備 Whistle；已手動準備則保留給 Triple Trident）、Mighty Guard 下的 Goblin Punch，以及敵人已暈眩才評估 Sharpened Knife。每招需通過遊戲原生技能、目標、射程、讀條和冷卻檢查。不自動切模仿、不自動開月之笛、不自動暈、不用帶擊退的 Rose of Destruction、沒裝就不送招。精確的時間門檻是保守離線設定（3／6 秒），不是實戰延遲保證。
+支援已裝備的 Matra Magic（須 DPS 模仿；裝備月之笛時須手動開啟 Waxing，未裝備時依實際就緒）、Whistle／Triple Trident（裝備月之笛時須有夠長的手動爆發窗；無月之笛且實際 DPS 模仿可依照原生就緒準備。已手動準備則保留給 Triple Trident）、Mighty Guard 下的 Goblin Punch，以及敵人已暈眩才評估 Sharpened Knife。每招需通過遊戲原生技能、目標、射程、讀條和冷卻檢查。不自動切模仿、不自動開月之笛、不自動暈、不用帶擊退的 Rose of Destruction、沒裝就不送招。精確的時間門檻是保守離線設定（3／6 秒），不是實戰延遲保證。
 
 ### 青魔法師 MP 回復
 

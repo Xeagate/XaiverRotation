@@ -1,0 +1,9 @@
+# Charged GCD handoff, level 78+ Reaper
+
+Source-linked `MeleeAutoRotation` selection and the *actual existing* common queue specific-recast guard replayed against native metadata (Soul Slice 24380 / Soul Scythe 24381, PvE Job39/Category180, shared GCD group 58 and independent group 9 in the global Action sheet pin `5d45773d35a859bf2ea25c20616554cb508bc5ae`; native adapter groups are zero-based). The user may have an independently active refill while one real charge remains. `GetMaxCharges` must prove two and `GetCurrentCharges` one or two; no issue is assumed at one-charge level sync. Native no-recast readiness and exact target/footprint/skill/row must be positive and no recent native rejection.
+
+The .483 implementation chooses an ordinary queued combo over the legal builder in this early frame. A queued filler consumes the next real GCD, which can repeatedly starve the builder. The candidate reserves only an otherwise chosen exact builder's true-ready evaluation, not an early send, and leaves all shared/normal send gates unchanged. Existing higher committed priorities, zero/unknown charge, no valid native status, disabled action, range/cohort loss and optional rejection fallback remain intact.
+
+Source comparison: AEAssist ee97472ec1d6634453877d11a0565208fbd605e1 (`acr/src/AEAssist.ACR.ReaperAI/ReaperGcdRules.cs` SoulSlice/SoulScythe native readiness and charge pressure; `ReaperPolicy.cs` charge-aware simulated resource gain), RSR e02e7bb69403d176d42e29382df847e0eb1a7ea7 (`RotationSolver/Rotations/Melee/Reaper/RPR_Reborn.cs` SoulScythe and SoulSlice `CanUse(...usedUp:true)`). We preserve local AoE/skill/resource choices and don't import upstream execution or movement.
+
+Run `python tests/NativeReaperBuilderHandoff.SmokeTests/run.py`. Override `XAIVER_MELEE_SOURCE` with the old exact source to verify the failure. This is mocked native timing/acceptance, not live gameplay or Windows plugin execution.
