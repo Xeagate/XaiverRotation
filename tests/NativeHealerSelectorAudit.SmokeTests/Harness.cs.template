@@ -1,0 +1,102 @@
+#nullable enable
+using System;
+using XaiverRotation.Engine;
+enum ActionType{Action}
+static class ActionManager{public static int GetAdjustedRecastTime(ActionType type,uint row)=>2500;}
+class WHMGauge{public int BloodLily,Lily;}
+class SCHGauge{public int Aetherflow;}
+class SGEGauge{public int Addersgall;public bool Eukrasia;}
+static class Plugin
+{
+ public static Gauges JobGauges=new();public static bool IsTeachingProbe=false,Permission=true;
+ public static bool AllowsSkill(uint row)=>Permission;
+}
+class Gauges
+{
+ public WHMGauge whm=new();public SCHGauge sch=new();public SGEGauge sge=new();
+ public T Get<T>()=>(T)(typeof(T)==typeof(WHMGauge)?(object)whm:typeof(T)==typeof(SCHGauge)?sch:sge);
+}
+class Preparation{public bool OwnsPreparation,AwaitingConfirmation;}
+class DirectHeals{public bool Pending;public bool Awaiting(ulong t,double hp,long now,bool observe)=>Pending;}
+class Status{public uint SourceId,StatusId;public float RemainingTime;public int Param;}
+class Actor{public uint EntityId=1;public byte Level=100;public List<Status> StatusList=new();}
+sealed class Probe
+{
+ const ulong Self=0xE0000000;
+ const uint SacredSightStatus=3879,ImpactImminentStatus=3882,ChainStratagemStatus=1221,DivinationStatus=1878,DiviningStatus=3893,LightspeedStatus=841;
+ bool gcd=true,hasEnemy=true,stationary=true,regen=true,tauro=true;
+ float distance=3;
+ long now=10000,cardDrawPendingUntil;
+ readonly Dictionary<string,uint> rows=new(){{"Divination",16552}};
+ readonly Actor actor=new();
+ Actor? enemy=new();
+ readonly int manager=0;
+ readonly uint row=1,job;
+ XaiverHealingNeed need=new(2,false,20);
+ readonly DirectHeals directHeals=new();
+ readonly Preparation sagePreparation=new();
+ readonly HashSet<string> ready=new();
+ string? request, crown;
+ record struct Spell(string? Name){public bool Valid=>Name!=null;}
+ Probe(uint job){this.job=job;Plugin.JobGauges=new();Plugin.Permission=true;}
+ Spell Ready(string name,ulong target,params string[] upgrades)
+ {
+  if(name=="Minor Arcana"&&crown is not null&&ready.Contains(crown)&&upgrades.Contains(crown))return new(crown);
+  foreach(var r in upgrades.Prepend(name))if(ready.Contains(r))return new(r);
+  return default;
+ }
+ Spell Enemy(string name,params string[] upgrades)=>hasEnemy?Ready(name,3,upgrades):default;
+ Spell Center(string name,params string[] upgrades)=>Ready(name,Self,upgrades);
+ Spell Resolve(int m,ulong t,string name,string[] upgrades,bool stationary,bool charged=false)=>Ready(name,t,upgrades);
+ Spell First(params Spell[] xs)=>xs.FirstOrDefault(x=>x.Valid);
+ bool OwnLiveStatus(uint status)=>actor.StatusList.Any(s=>s.SourceId==actor.EntityId&&s.StatusId==status&&float.IsFinite(s.RemainingTime)&&s.RemainingTime>0);
+ bool NeedsPartyRegenCoverage(Actor a,uint low,uint high)=>regen;
+ bool MultiCharge(string name)=>XaiverHealerLivePolicy.HasExtraHealingCharge(job,name,actor.Level);
+ Spell ChooseRequestedCard()=>request is not null?new(request):default;
+ bool CanApplyTaurochole(ulong t)=>tauro;
+ // WHM
+ // SCH_AST_DAMAGE
+ // AST_HEAL
+ // SGE_HEAL
+ static int checks;
+ static void C(bool b,string name){checks++;if(!b)throw new Exception(name);}
+ static Probe P(uint job,params string[] actions){var p=new Probe(job);foreach(var a in actions)p.ready.Add(a);return p;}
+ void S(uint status,float seconds,int stacks=1,uint owner=1)=>actor.StatusList.Add(new(){StatusId=status,RemainingTime=seconds,Param=stacks,SourceId=owner});
+ static void Main()
+ {
+  var p=P(24,"Glare IV","Afflatus Misery");Plugin.JobGauges.whm.BloodLily=3;p.S(SacredSightStatus,2);
+  C(p.ChooseWhiteMageSpender().Name=="Glare IV","WHM expiring Sacred Sight before Misery");
+  p.actor.StatusList.Clear();p.S(SacredSightStatus,10);C(p.ChooseWhiteMageSpender().Name=="Afflatus Misery","WHM stable Sight preserves charged Blood Lily");
+  p.actor.StatusList.Clear();p.S(SacredSightStatus,1,owner:99);C(p.ChooseWhiteMageSpender().Name=="Afflatus Misery","WHM no foreign proc");
+  p=P(24,"Afflatus Solace","Afflatus Rapture","Cure II","Medica");Plugin.JobGauges.whm.Lily=1;
+  C(p.ChooseWhiteMage(2,false,50).Name=="Afflatus Solace","WHM lily single");C(p.ChooseWhiteMage(2,true,50).Name=="Afflatus Rapture","WHM lily group");
+  Plugin.JobGauges.whm.Lily=0;C(p.ChooseWhiteMage(2,true,50).Name=="Medica","WHM no Lily group fallback");
+  p=P(24,"Benediction","Assize","Tetragrammaton");p.gcd=false;C(p.ChooseWhiteMage(2,true,20).Name=="Benediction","WHM emergency priority");
+  C(p.ChooseWhiteMage(2,true,55).Name=="Assize","WHM group Assize");
+  p=P(28,"Baneful Impaction","Chain Stratagem","Aetherflow","Energy Drain");Plugin.JobGauges.sch.Aetherflow=2;p.S(ImpactImminentStatus,2);
+  C(p.ChooseScholarDamageWeave().Name=="Baneful Impaction","SCH own proc priority");p.actor.StatusList.Clear();C(p.ChooseScholarDamageWeave().Name=="Chain Stratagem","SCH raid burst");
+  p.enemy!.StatusList.Add(new(){StatusId=ChainStratagemStatus,RemainingTime=10,SourceId=99});
+  C(p.ChooseScholarDamageWeave().Name=="Energy Drain","SCH no overwrite active Chain");
+  Plugin.JobGauges.sch.Aetherflow=1;C(p.ChooseScholarDamageWeave().Name=="Aetherflow","SCH refill reserved stack");
+  p.ready.Remove("Aetherflow");C(!p.ChooseScholarDamageWeave().Valid,"SCH last stack not drained");
+  p=P(28,"Lustrate","Indomitability","Whispering Dawn");p.gcd=false;Plugin.JobGauges.sch.Aetherflow=2;
+  C(p.ChooseScholar(2,true).Name=="Indomitability","SCH group triage");
+  p.directHeals.Pending=true;C(!p.ChooseScholar(2,false).Valid,"SCH no duplicate Lustrate awaiting receipt");
+  p=P(33,"Divination","Oracle","Lord of Crowns","Astral Draw");p.crown="Lord of Crowns";
+  C(p.ChooseAstrologianDamageWeave().Name=="Divination","AST 120 window");
+  p.S(DivinationStatus,10,owner:99);p.S(DiviningStatus,10);C(p.ChooseAstrologianDamageWeave().Name=="Oracle","AST own Oracle with active teammate Divination");
+  p.request="The Balance";C(p.ChooseAstrologianDamageWeave().Name=="The Balance","AST explicit focus card before damage");
+  p.request=null;p.actor.StatusList.RemoveAll(x=>x.StatusId==DiviningStatus);C(p.ChooseAstrologianDamageWeave().Name=="Lord of Crowns","AST held Lord during active buff");
+  p.actor.StatusList.Clear();p.ready.Remove("Divination");p.cardDrawPendingUntil=p.now+1;C(!p.ChooseAstrologianDamageWeave().Valid,"AST pending draw cannot force crown");p.cardDrawPendingUntil=0;p.ready.Remove("Astral Draw");C(!p.ChooseAstrologianDamageWeave().Valid,"AST enabled future buff holds crown");
+  p=P(33,"Essential Dignity","Celestial Intersection");p.gcd=false;C(p.ChooseAstrologian(2,false).Name=="Essential Dignity","AST native urgent heal");
+  p=P(40,"Taurochole","Druochole","Ixochole","Rhizomata");p.gcd=false;Plugin.JobGauges.sge.Addersgall=1;
+  C(p.ChooseSage(2,true,35).Name=="Ixochole","SGE group resource");
+  C(p.ChooseSage(2,false,35).Name=="Taurochole","SGE low HP no coverage");
+  p.tauro=false;C(p.ChooseSage(2,false,35).Name=="Druochole","SGE doesn't overwrite Tauro/Kera coverage");
+  p.directHeals.Pending=true;C(!p.ChooseSage(2,false,35).Valid,"SGE receipt guard");
+  Plugin.JobGauges.sge.Addersgall=0;C(p.ChooseSage(2,false,35).Name=="Rhizomata","SGE no Addersgall refill");
+  p=P(40,"Eukrasian Diagnosis");Plugin.JobGauges.sge.Eukrasia=true;C(!p.ChooseSage(2,false,35).Valid,"SGE manual Eukrasia never consumed");
+  p.sagePreparation.AwaitingConfirmation=true;C(!p.ChooseSage(2,false,35).Valid,"SGE awaiting confirmation no speculative shield");p.sagePreparation.AwaitingConfirmation=false;p.sagePreparation.OwnsPreparation=true;C(p.ChooseSage(2,false,35).Name=="Eukrasian Diagnosis","SGE owned Eukrasia committed shield");
+  Console.WriteLine($"PASS {checks} actual four-healer native-mocked damage/healing priority cases");
+ }
+}

@@ -81,6 +81,39 @@ internal static class XaiverOrdinaryGcdQueue
         return true;
     }
 
+    // The Viper basic hotbar buttons are job-41 player actions, but their ten ordinary
+    // GCD continuation/finisher rows are native job-0, non-hotbar actions. Only accept
+    // an exact, learned, enabled hotbar parent that is currently transformed to this row.
+    // The shared-recast/native readiness/range/queue gates below still apply unchanged.
+    private static unsafe bool ViperOrdinaryMorph(ActionManager* manager, IPlayerCharacter actor,
+        global::Lumina.Excel.Sheets.Action data, uint reference)
+    {
+        if (actor.ClassJob.RowId != 41 || data.ClassJob.RowId != 0 ||
+            data.ClassJobCategory.RowId != 196 || data.IsPlayerAction ||
+            data.ActionCategory.RowId != 3 || XaiverLocalActionRows.Key(data) is null) return false;
+        var row = data.RowId;
+        var shared = manager->GetRecastGroup((int)ActionType.Action, reference);
+        if (shared < 0) return false;
+        bool Parent(uint id) => Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(id, out var parent) &&
+            parent.RowId == id && parent.ClassJob.RowId == 41 && parent.ClassJobCategory.RowId == 196 &&
+            parent.ClassJobLevel <= actor.Level && parent.IsPlayerAction && !parent.IsPvP &&
+            !parent.IsRoleAction && !parent.AffectsPosition && !parent.TargetArea && parent.ActionCategory.RowId == 3 &&
+            parent.CanTargetHostile == data.CanTargetHostile && parent.CanTargetSelf == data.CanTargetSelf &&
+            XaiverLocalActionRows.Key(parent) is not null &&
+            manager->GetRecastGroup((int)ActionType.Action, id) == shared &&
+            manager->GetAdjustedActionId(id) == row && Plugin.AllowsSkill(id, row);
+        return row switch
+        {
+            34608 => Parent(34606), // Hunter's Sting
+            34609 => Parent(34607), // Swiftskin's Sting
+            34610 or 34611 or 34612 or 34613 => Parent(34606) || Parent(34607),
+            34616 => Parent(34614), // Hunter's Bite
+            34617 => Parent(34615), // Swiftskin's Bite
+            34618 or 34619 => Parent(34614) || Parent(34615),
+            _ => false,
+        };
+    }
+
     internal static unsafe bool Ready(ActionManager* manager, uint row, ulong target)
     {
         if (current is not { Open: true } f || manager == null || row == 0 || f.Receipt.Attempted ||
@@ -95,8 +128,10 @@ internal static class XaiverOrdinaryGcdQueue
                 manager->GetRecastTimeElapsed(ActionType.Action, f.Reference), Plugin.GcdQueueAheadSeconds)) return false;
         var rules = XaiverRotationEngine.FindPve(actor.ClassJob.RowId);
         if (rules == null || !Plugin.DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(row, out var data) ||
-            data.RowId != row || data.ClassJob.RowId != actor.ClassJob.RowId && data.ClassJob.RowId != rules.BaseJobRow ||
-            data.ClassJobLevel > actor.Level || data.IsPvP || !data.IsPlayerAction || data.IsRoleAction ||
+            data.RowId != row ||
+            (!(data.IsPlayerAction && (data.ClassJob.RowId == actor.ClassJob.RowId || data.ClassJob.RowId == rules.BaseJobRow)) &&
+                !ViperOrdinaryMorph(manager, actor, data, f.Reference)) ||
+            data.ClassJobLevel > actor.Level || data.IsPvP || data.IsRoleAction ||
             data.AffectsPosition || data.TargetArea || data.ActionCategory.RowId is not (2 or 3) ||
             XaiverLocalActionRows.Key(data) is not { } key || !rules.ActionNames.Contains(key) || !OrdinaryKey(key) ||
             manager->GetAdjustedActionId(row) != row || !Plugin.AllowsSkill(row)) return false;

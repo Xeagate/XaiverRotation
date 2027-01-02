@@ -92,7 +92,7 @@ class NinjaTenChiJinWiring(unittest.TestCase):
 
     def test_opening_windows_and_effect_confirmation_are_independent(self):
         ninja = SOURCE.split("case 30: // Ninja", 1)[1].split("case 34:", 1)[0]
-        self.assertIn("ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt", SOURCE)
+        self.assertIn("ninjaOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt", SOURCE)
         self.assertIn("opener, 5000", ninja)
         self.assertIn("opener, 6000", ninja)
         self.assertIn("ninja120 && !teamOpeningDelay", ninja)

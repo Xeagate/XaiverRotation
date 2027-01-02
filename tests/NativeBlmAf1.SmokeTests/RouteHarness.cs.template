@@ -37,6 +37,16 @@ unsafe class Program
   /*ACTUAL_OWN_STATUS*/
   return Own(id);
  }
+ static (uint Row,bool Sent) PictoPalette(Actor actor,int gauge,XaiverPictomancerQuickOption picto,Action? beforeSend=null)
+ {
+  uint job=42;var painter=new {PalleteGauge=gauge};Spell Around(string n)=>new(34683,1,n);
+  /*ACTUAL_OWN_STATUS*/
+  /*ACTUAL_PCT_PALETTE*/
+  var choice=prioritySubtractive.Valid?prioritySubtractive:subtractive;
+  beforeSend?.Invoke();
+  /*ACTUAL_PCT_FINAL*/
+  return (choice.Row,choice.Valid);
+ }
  static void Main()
  {
   Actor a=new();Enemy t=new();ActionManager m=new(); int cases=0;
@@ -47,16 +57,40 @@ unsafe class Program
   void Proc(uint status,float sec=5){a.StatusList.Clear();a.StatusList.Add(new(status,4,sec));}
   void Queue(){m.Active=XaiverOrdinaryGcdQueue.Active=true;}
   void Check(string name,(uint,bool) expected,Action set,bool area=false,bool downtime=false,bool stationary=true,Action? before=null){Reset();set();var snapshot=m;var result=SelectAndSend(a,t,&snapshot,area,downtime,stationary,before);if(result!=expected)throw new Exception($"{name}: {result} != {expected}");cases++;}
-  foreach(uint id in new uint[]{165,3870,167,1211,738,2725})
+  if(Environment.GetEnvironmentVariable("PCT_ROUTE_ONLY")=="1"){
+   Reset();a.StatusList.Add(new(3691,4,0));
+   if(PictoPalette(a,100,XaiverPictomancerQuickOption.SpendPalette)!=(0u,false))throw new Exception("Picto actual route would overwrite owned black paint");
+   Console.WriteLine("PASS actual persistent black-paint route");return;
+  }
+  if(Environment.GetEnvironmentVariable("BLM_SYNC_ONLY")=="1"){
+   Check("synced actual AF1 Lv80",(152,true),()=>{a.Level=80;Proc(165,0);});
+   Console.WriteLine("PASS actual synced AF1 route");return;
+  }
+  foreach(uint id in new uint[]{165,3870,167,1211,738,2725,3674,3691,3690})
   foreach(uint source in new uint[]{4,9})
   foreach(float sec in new float[]{0,-1,5,float.NaN,float.PositiveInfinity})
-  foreach(uint job in new uint[]{25,27})
+  foreach(uint job in new uint[]{25,27,42})
   {
    Reset();a.StatusList.Add(new(id,source,sec));
-   bool expected=source==4&&(float.IsFinite(sec)&&sec>0||job==25&&sec==0&&id is 165 or 3870);
+   bool expected=source==4&&(float.IsFinite(sec)&&sec>0||job==25&&sec==0&&id is 165 or 3870||job==42&&sec==0&&id is 3674 or 3691);
    if(ObservedOwn(a,job,id)!=expected)throw new Exception($"actual Own status {id}/{source}/{sec}/{job}");
    cases++;
   }
+  foreach(var (id,minimum) in new[]{(3674u,60),(3691u,90)})
+  foreach(var (level,valid) in new[]{(minimum-1,false),(minimum,true),(100,true)})
+  {
+   Reset();a.Level=(byte)level;a.StatusList.Add(new(id,4,0));
+   if(ObservedOwn(a,42,id)!=valid)throw new Exception("Picto status unlock boundary");cases++;
+  }
+  foreach(var id in new uint[]{3674,3691})
+  {
+   Reset();a.StatusList.Add(new(id,4,0));if(PictoPalette(a,100,XaiverPictomancerQuickOption.SpendPalette)!=(0u,false))throw new Exception("Picto persistent paint overwrite "+id);cases++;
+   Reset();a.StatusList.Add(new(id,9,0));if(PictoPalette(a,100,XaiverPictomancerQuickOption.SpendPalette)!=(34683u,true))throw new Exception("Picto foreign status blocks illegitimately");cases++;
+   Reset();if(PictoPalette(a,100,XaiverPictomancerQuickOption.SpendPalette,()=>a.StatusList.Add(new(id,4,0)))!=(34683u,false))throw new Exception("Picto final paint check "+id);cases++;
+  }
+  Reset();if(PictoPalette(a,100,XaiverPictomancerQuickOption.NoSubtractive)!=(0u,false))throw new Exception("Picto toggle");cases++;
+  Reset();if(PictoPalette(a,49,XaiverPictomancerQuickOption.SpendPalette)!=(0u,false))throw new Exception("Picto insufficient gauge");cases++;
+  Reset();a.StatusList.Add(new(3690,4,5));if(PictoPalette(a,0,XaiverPictomancerQuickOption.SpendPalette)!=(34683u,true))throw new Exception("Picto spectrum free route");cases++;
   foreach(var proc in new uint[]{167,1211})Check("Paradox first with existing instant",(25797,true),()=>{Proc(proc);Plugin.JobGauges.Gauge.IsParadoxActive=true;});
   Check("AF1 Firestarter follow-up now restores AF3",(152,true),()=>Proc(165));
   Check("zero Firestarter preserves Paradox and restores AF3",(152,true),()=>{Proc(165,0);Plugin.JobGauges.Gauge.IsParadoxActive=true;});
@@ -72,7 +106,12 @@ unsafe class Program
   Check("no legal original cast preserves instant",(0,false),()=>{rejectPrior=true;Proc(1211);});
   Check("native original intrinsically instant preserved",(3577,true),()=>{Proc(1211);ActionManager.Hard[3577]=0;});
   Check("AF3 original unaffected",(3577,true),()=>{Proc(165);Plugin.JobGauges.Gauge.AstralFireStacks=3;});
-  Check("low-sync original unaffected",(3577,true),()=>{a.Level=80;Proc(165);});
+  foreach(byte level in new byte[]{42,50,60,70,80,89}) {
+   Check($"synced AF1 free Firestarter Lv{level}",(152,true),()=>{a.Level=level;Proc(165,0);});
+   Check($"synced AF1 never borrow other instant Lv{level}",(3577,true),()=>{a.Level=level;Proc(167);});
+  }
+  Check("below Firestarter trait unaffected",(3577,true),()=>{a.Level=41;Proc(165);});
+  Check("sync Firestarter final ownership lost",(152,false),()=>{a.Level=80;Proc(165,0);},before:()=>a.StatusList.Clear());
   Check("AoE original unaffected",(0,false),()=>Proc(165),area:true);
   Check("mana resource gate for Paradox stays unchanged",(3577,true),()=>{Proc(1211);a.CurrentMp=9000;Plugin.JobGauges.Gauge.IsParadoxActive=true;});
   Check("Firestarter final expiry blocks send",(152,false),()=>{Queue();Proc(165,2);},before:()=>Proc(165,.1f));

@@ -25,14 +25,16 @@ public sealed record XaiverBardMaintenance(
     bool HoldFinaleForBattleVoice = false, bool PoolApexForBattleVoice = false,
     bool RefreshDotsInBattleVoice = false, bool PrioritizeSongTransition = false,
     bool LastPitchWeaveBeforeSongEnds = false,
-    bool SyncedBarrageActive = false, bool SyncedApexWithoutBlast = false);
+    bool SyncedBarrageActive = false, bool SyncedApexWithoutBlast = false,
+    bool ObservedHawksEyeCanSpend = false);
 
 public sealed record XaiverDancerTiming(
     bool DevilmentExpected = false, bool FlourishWouldOverwrite = false,
     IReadOnlyDictionary<XaiverDancerAction, double>? ProcSeconds = null, bool TechnicalStepApproaching = false,
     bool StandardFinishMissingBeforeBurst = false, bool DevilmentUnavailableAtLevel = false,
     bool ThreefoldFanDanceActive = false, XaiverDancerAction ExpiringCombo = XaiverDancerAction.None,
-    int SaberDanceThreshold = 0);
+    int SaberDanceThreshold = 0,
+    bool FlourishStandaloneAllowed = false);
 
 public sealed record XaiverRangedPlan<TAction>(TAction Gcd, TAction OffGcd) where TAction : struct, Enum;
 

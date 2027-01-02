@@ -39,8 +39,8 @@ class MonkSamuraiPositionals(unittest.TestCase):
         self.assertIn("Plugin.PositionalHint.Observe(job, target.GameObjectId, null, now);", update)
 
     def test_samurai_can_spend_true_north_in_legal_last_weave_not_after_ready_gcd(self):
-        self.assertIn("job is not (20 or 22 or 34) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)", SOURCE)
-        self.assertIn("if (job is not (20 or 22 or 34) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", SOURCE)
+        self.assertIn("job is not (20 or 22 or 34 or 39) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)", SOURCE)
+        self.assertIn("if (job is not (20 or 22 or 34 or 39) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(", SOURCE)
         self.assertIn("WithinSamuraiGcdHandoff(enemy == samuraiLastWeaponskillTarget,", SOURCE)
         self.assertIn("samuraiLastWeaponskillTarget = 0;", SOURCE)
         self.assertIn("if (job == 34) samuraiLastWeaponskillTarget = enemy;", SOURCE)

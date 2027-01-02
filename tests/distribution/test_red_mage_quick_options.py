@@ -37,6 +37,30 @@ class RedMageQuickOptions(unittest.TestCase):
         self.assertIn('choice = First(manafication,', red)
         self.assertIn('!holdEmbolden || noRedMelee ? embolden : default,', red)
 
+    def test_acceleration_duration_exact_consumer_and_cap_priorities_are_live(self):
+        red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
+        self.assertIn("var accelerationSeconds = OwnTime(1238);",red)
+        self.assertIn("var grandSeconds = OwnTime(3877);",red)
+        start=red.index("ShouldRescueRedAccelerationBeforeCombo(")
+        self.assertLess(red.index("ShouldRescueRedGrandImpact("),start)
+        self.assertLess(start,red.index("if (!choice.Valid && comboStage is null && !noRedMelee)"))
+        consumer = red.split("Spell AccelerationConsumer()",1)[1].split("bool HasNativeAccelerationConsumer",1)[0]
+        self.assertIn('candidate.Name is ("Scatter" or "Impact" or "Verthunder" or "Verthunder III" or "Veraero" or "Veraero III")',consumer)
+        self.assertNotIn('"Grand Impact"',consumer)
+        self.assertIn("applyProcs:true) == 0",consumer)
+        native = red.split("bool HasNativeAccelerationConsumer",1)[1].split("if (gcd)",1)[0]
+        self.assertIn("!Plugin.AllowsSkill(action,adjusted)",native)
+        self.assertIn("!XaiverNativeHostileRange.ConfirmedVeto(adjusted,aim)",native)
+        self.assertIn("m->GetActionStatus(ActionType.Action,adjusted,aim,false)==0",native)
+        self.assertIn("(active?cast==0:cast>0)",native)
+        self.assertIn("XaiverOrdinaryGcdQueue.Active",red)
+        self.assertIn("if(reserveToNativeGcd)return;",red)
+        self.assertIn("instantSetup && HasNativeAccelerationConsumer(false)",red)
+        self.assertIn('acceleration is {Row:7518,Name:"Acceleration"}',red)
+        self.assertIn("GetCurrentCharges(acceleration.Row)",red)
+        self.assertIn("GetMaxCharges(acceleration.Row,actor.Level)",red)
+        self.assertIn("openingInstant, cappedAcceleration, corps, swift, acceleration",red)
+
     def test_all_quick_controls_respect_live_policies(self):
         red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
         for option in ("NoMelee", "NoFleche", "Swiftcast", "Opener", "NoAcceleration", "SpendResources", "Corps"):

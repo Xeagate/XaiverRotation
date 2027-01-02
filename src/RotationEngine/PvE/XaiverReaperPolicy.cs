@@ -40,6 +40,34 @@ public static class XaiverReaperPolicy
     public const float GrimConeRange = 8;
     public const float ShroudFinisherRange = 25;
 
+    // An outer committed cone still requires the real native ready/geometry
+    // checks in the selector, and never opens a new Soul/Executioner sequence.
+    public static bool WithinPositionalHandoff(bool sameTarget,long elapsed,int recastMilliseconds) =>
+        sameTarget&&recastMilliseconds is >=1800 and <=3500&&elapsed>=0&&elapsed<recastMilliseconds+100;
+
+    public static bool MayTryCommittedOuterCone(float distance,bool engaged) =>
+        engaged&&float.IsFinite(distance)&&distance>XaiverMeleeUptime.MeleeReach&&distance<=GrimConeRange;
+
+    public static bool MayTryCommittedMeleeEdge(float distance,float actorRadius,bool engaged) =>
+        engaged && float.IsFinite(distance) && float.IsFinite(actorRadius) && actorRadius > 0 &&
+        distance > XaiverMeleeUptime.MeleeReach && distance <= XaiverMeleeUptime.MeleeReach + actorRadius;
+
+    public static bool ObservedOpeningBuilder(long openedAt,long now,string? previous) =>
+        openedAt >= 0 && now >= openedAt && now-openedAt <= 10000 &&
+        previous is "Shadow of Death" or "Whorl of Death";
+
+    public static float? BuilderRefillSeconds(float total,float elapsed)
+    {
+        if (!float.IsFinite(total)||!float.IsFinite(elapsed)||elapsed<0||elapsed>=total ||
+            !(total is >=29.5f and <=30.5f || total is >=59.5f and <=60.5f)) return null;
+        var left=total-elapsed;
+        return left<=30.5f ? left : null;
+    }
+
+    public static bool BuilderChargeAtRisk(int charges,int maximum,float? refill,float gcdSeconds) =>
+        maximum==2 && (charges==2 || charges==1 && float.IsFinite(gcdSeconds) &&
+            gcdSeconds is >=1.8f and <=3.5f && refill is >0 && refill<=gcdSeconds*2+.25f);
+
     public static int ReapingLane(bool voidBuff, bool voidEnabled, bool crossBuff, bool crossEnabled,
         string? previousReaping, int previousStack, int stack)
     {
@@ -59,9 +87,8 @@ public static class XaiverReaperPolicy
         if (stack is < 1 or > 5) return XaiverReaperWeave.None;
         if (voidReady) return XaiverReaperWeave.Void;
         if (reserveVoid) return XaiverReaperWeave.None;
-        // Align the opening buff at five; once the phase is underway, don't keep delaying
-        // the one-use Oblatio action against the buff, which remains usable after Communio.
-        if (stack == 5 && arcaneReady) return XaiverReaperWeave.Arcane;
+        // A native-ready party buff takes the next non-owed legal weave.
+        if (arcaneReady) return XaiverReaperWeave.Arcane;
         if (sacrificiumReady && !holdSacrificium) return XaiverReaperWeave.Sacrificium;
         return arcaneReady ? XaiverReaperWeave.Arcane : XaiverReaperWeave.None;
     }

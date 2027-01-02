@@ -66,8 +66,8 @@ public static class XaiverMeleeLivePolicy
         meditativeBrotherhoodSeconds > 0 && chakra >= 8 ||
         chakra > 5 && meditativeBrotherhoodSeconds is > 0 and <= 2.5f;
 
-    public static bool CanSpendReaperFillerSoul(int soul, float? gluttonyCooldown, bool gluttonyEnabled) =>
-        soul is >= 50 and <= 100 && (soul == 100 || !gluttonyEnabled ||
+    public static bool CanSpendReaperFillerSoul(int soul, float? gluttonyCooldown, bool gluttonyEnabled, bool builderChargePressure = false) =>
+        soul is >= 50 and <= 100 && (soul == 100 || builderChargePressure && soul > 50 || !gluttonyEnabled ||
             gluttonyCooldown is not (> 0 and <= ImminentBuffSeconds));
 
     public static bool CanUseViperSerpentIre(int coils, int capacity, bool uncoiledEnabled,

@@ -252,7 +252,9 @@ internal sealed class CasterAutoRotation : IRotation
             s.StatusId == status && float.IsFinite(s.RemainingTime) && s.RemainingTime > 0)?.RemainingTime ?? 0;
         bool Own(uint status) => OwnTime(status) > 0 ||
             job == 25 && actor.StatusList.Any(s => s.StatusId == status &&
-                XaiverCasterLivePolicy.IsOwnUntimedBlackProc(status, s.SourceId, actor.EntityId, s.RemainingTime));
+                XaiverCasterLivePolicy.IsOwnUntimedBlackProc(status, s.SourceId, actor.EntityId, s.RemainingTime)) ||
+            job == 42 && actor.StatusList.Any(s => s.StatusId == status &&
+                XaiverCasterLivePolicy.IsOwnUntimedPictoResource(status, s.SourceId, actor.EntityId, s.RemainingTime, actor.Level));
         bool IsAdjusted(string root, params string[] alternatives)
         {
             if (!rows.TryGetValue(root, out var row)) return false;
@@ -421,14 +423,17 @@ internal sealed class CasterAutoRotation : IRotation
                         bool af1Scope=!Plugin.IsTraining && !Plugin.IsTeachingProbe &&
                             !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelineExecutor.Active &&
                             XaiverBlackMageAf1.Scope(actor.Level,area,downtime,Plugin.Condition[ConditionFlag.InCombat],black.InAstralFire,black.AstralFireStacks);
+                        var af1FirestarterScope=!Plugin.IsTraining && !Plugin.IsTeachingProbe &&
+                            !Plugin.TimelinePlayback.IsArmed && !Plugin.TimelineExecutor.Active &&
+                            XaiverBlackMageAf1.FirestarterScope(actor.Level,area,downtime,Plugin.Condition[ConditionFlag.InCombat],black.InAstralFire,black.AstralFireStacks);
                         Spell Af1FireIII(XaiverBlackMageAf1.Instant kind,uint replace=0)
                         {
-                            if(!af1Scope||!XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,kind,replace))return default;
+                            if(!(kind==XaiverBlackMageAf1.Instant.Firestarter?af1FirestarterScope:af1Scope)||!XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,kind,replace))return default;
                             var fire=To("Fire III");
                             if(fire.Row!=XaiverBlackMageAf1.FireIII || fire.Target!=enemy)return default;
                             blackAf1Instant=kind;blackAf1Replaced=replace;return fire;
                         }
-                        if(!choice.Valid && af1Scope) choice=Af1FireIII(XaiverBlackMageAf1.Instant.Firestarter);
+                        if(!choice.Valid && af1FirestarterScope) choice=Af1FireIII(XaiverBlackMageAf1.Instant.Firestarter);
                         if (!choice.Valid && blackFirestarterPending) return; // Await an accepted Paradox effect briefly; never synthesize Firestarter.
                         if (!choice.Valid && mp >= 800)
                             choice = area
@@ -459,7 +464,7 @@ internal sealed class CasterAutoRotation : IRotation
                         // Within AF1, it must pass the same expiry/native proof as the priority route.
                         if (!choice.Valid && !stationary && Own(165))
                         {
-                            if (af1Scope) choice=Af1FireIII(XaiverBlackMageAf1.Instant.Firestarter);
+                            if (af1FirestarterScope) choice=Af1FireIII(XaiverBlackMageAf1.Instant.Firestarter);
                             else choice = To("Fire III");
                         }
                         if (!choice.Valid)
@@ -563,10 +568,33 @@ internal sealed class CasterAutoRotation : IRotation
                 var demiCurrentlyActive = XaiverCasterLivePolicy.IsSummonerTranceActive(
                     actor.Level, summoner.SummonTimerRemaining, demiMorph);
                 Spell SmnSelf(string action) => Ready(m, actor.GameObjectId, action, stationary, []);
-                Spell DemiSpell(string learned, string original, string[] variants)
+                // The shared queue deliberately refuses classless/non-player transformed rows.
+                // Preserve only this exact native SMN commitment until the real GCD,
+                // rather than queueing ordinary Ruin over it. Never grant queue permission.
+                Spell SmnCommitted(string root, string[] variants, bool reserve)
                 {
-                    if (IsAdjusted(learned, variants)) return To(learned, variants);
-                    return learned != original && IsAdjusted(original, variants) ? To(original, variants) : default;
+                    if (!reserve) return To(root, variants);
+                    if (!XaiverOrdinaryGcdQueue.Active || !rows.TryGetValue(root, out var baseRow)) return default;
+                    var adjusted = m->GetAdjustedActionId(baseRow);
+                    var name = variants.FirstOrDefault(n => RowMatches(n, adjusted));
+                    if (name is null || !Plugin.AllowsSkill(baseRow, adjusted) ||
+                        !XaiverOffensiveAoeGuard.CandidateAllowed(adjusted) ||
+                        !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(
+                            ActionType.Action, adjusted, applyProcs: true), stationary)) return default;
+                    var aim = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, enemy);
+                    if (aim == 0 || aim == 0xE000_0000 || aim == actor.GameObjectId ||
+                        Plugin.ObjectTable.SearchById(aim) is not IBattleNpc { Address: not 0, CurrentHp: > 0 } victim ||
+                        !XaiverPveTarget.CanDamage(victim) || !XaiverNativeHostileRange.Allows(adjusted, aim) ||
+                        !XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, aim) ||
+                        m->GetActionStatus(ActionType.Action, adjusted, aim, false) != 0 ||
+                        m->GetAdjustedActionId(baseRow) != adjusted) return default;
+                    return new(adjusted, aim, name);
+                }
+                Spell DemiSpell(string learned, string original, string[] variants, bool reserve = false)
+                {
+                    if (IsAdjusted(learned, variants)) return SmnCommitted(learned, variants, reserve);
+                    return learned != original && IsAdjusted(original, variants)
+                        ? SmnCommitted(original, variants, reserve) : default;
                 }
                 var searingRecast = actor.Level >= 66 ? EnabledRecast("Searing Light") : null;
                 if (searingRecast != 0) searingReadySince = 0;
@@ -592,13 +620,15 @@ internal sealed class CasterAutoRotation : IRotation
                 var hasPet = Plugin.BuddyList.PetBuddy is not null;
                 string[] rubySingle = ["Ruby Ruin", "Ruby Ruin II", "Ruby Ruin III", "Ruby Rite"];
                 string[] rubyArea = ["Ruby Outburst", "Ruby Disaster", "Ruby Catastrophe"];
-                Spell RubySpell() => Mode(IsAdjusted("Precious Brilliance", rubyArea)
-                        ? To("Precious Brilliance", rubyArea) : default,
-                    IsAdjusted("Gemshine", rubySingle) ? To("Gemshine", rubySingle) : default);
-                Spell AttunedGem() => Mode(To("Precious Brilliance","Ruby Outburst","Ruby Disaster","Ruby Catastrophe","Topaz Outburst",
-                        "Topaz Disaster","Topaz Catastrophe","Emerald Outburst","Emerald Disaster","Emerald Catastrophe"),
-                    To("Gemshine","Ruby Ruin","Ruby Ruin II","Ruby Ruin III","Ruby Rite","Topaz Ruin","Topaz Ruin II",
-                        "Topaz Ruin III","Topaz Rite","Emerald Ruin","Emerald Ruin II","Emerald Ruin III","Emerald Rite"));
+                string[] gemArea = ["Ruby Outburst","Ruby Disaster","Ruby Catastrophe","Topaz Outburst",
+                    "Topaz Disaster","Topaz Catastrophe","Emerald Outburst","Emerald Disaster","Emerald Catastrophe"];
+                string[] gemSingle = ["Ruby Ruin","Ruby Ruin II","Ruby Ruin III","Ruby Rite","Topaz Ruin","Topaz Ruin II",
+                    "Topaz Ruin III","Topaz Rite","Emerald Ruin","Emerald Ruin II","Emerald Ruin III","Emerald Rite"];
+                Spell RubySpell(bool reserve = false) => Mode(IsAdjusted("Precious Brilliance", rubyArea)
+                        ? SmnCommitted("Precious Brilliance", rubyArea, reserve) : default,
+                    IsAdjusted("Gemshine", rubySingle) ? SmnCommitted("Gemshine", rubySingle, reserve) : default);
+                Spell AttunedGem(bool reserve = false) => Mode(SmnCommitted("Precious Brilliance", gemArea, reserve),
+                    SmnCommitted("Gemshine", gemSingle, reserve));
                 Spell ExactAstral(string name)
                 {
                     var spell = To("Astral Flow", name);
@@ -612,7 +642,8 @@ internal sealed class CasterAutoRotation : IRotation
                         m->GetActionStatus(ActionType.Action, adjusted, enemy, false) == 0
                         ? ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted) : 0;
                 }
-                var petAbsent = XaiverCasterLivePolicy.SummonerNeedsCarbuncle(hasPet, summoner.SummonTimerRemaining,
+                var petAbsent = !SmnOption(XaiverSummonerQuickOption.NoCarbuncle) && actor.Level >= 2 &&
+                    XaiverCasterLivePolicy.SummonerNeedsCarbuncle(hasPet, summoner.SummonTimerRemaining,
                     summoner.AttunementTimerRemaining, summoner.AttunementCount, demiMorph);
                 if (!petAbsent) petAbsentSince = 0;
                 else if (petAbsentSince == 0) petAbsentSince = now;
@@ -623,7 +654,13 @@ internal sealed class CasterAutoRotation : IRotation
                         choice = SmnSelf("Summon Carbuncle");
                     // Native strike follow-through has no displacement and remains usable after a manual Cyclone.
                     if (!choice.Valid && XaiverCasterLivePolicy.CanCompleteSummonerCrimsonStrike(targetDistance, Own(4403)))
+                    {
                         choice = First(ExactAstral("Crimson Strike"), To("Crimson Strike"));
+                        if (!choice.Valid && XaiverOrdinaryGcdQueue.Active &&
+                            (SmnCommitted("Astral Flow", ["Crimson Strike"], reserve: true).Valid ||
+                             SmnCommitted("Crimson Strike", ["Crimson Strike"], reserve: true).Valid))
+                            return;
+                    }
                     // Rescue only one immediately usable expiring gem before a new Demi can replace it.
                     if (!choice.Valid && !demiCurrentlyActive && summoner.SummonTimerRemaining == 0 &&
                         summoner.AttunementCount == 1 && summoner.AttunementTimerRemaining is > 0 and <= 2500)
@@ -633,6 +670,14 @@ internal sealed class CasterAutoRotation : IRotation
                             summoner.AttunementCount, summoner.AttunementTimerRemaining,
                             ActionManager.GetAdjustedCastTime(ActionType.Action, lastGem.Row, applyProcs: true)))
                             choice = lastGem;
+                        if (!choice.Valid && XaiverOrdinaryGcdQueue.Active)
+                        {
+                            var pending = AttunedGem(reserve: true);
+                            if (pending.Valid && XaiverCasterLivePolicy.CanRescueSummonerGem(
+                                summoner.AttunementCount, summoner.AttunementTimerRemaining,
+                                ActionManager.GetAdjustedCastTime(ActionType.Action, pending.Row, applyProcs: true)))
+                                return;
+                        }
                     }
                     var trance = XaiverCasterLivePolicy.SummonerTranceRoot(actor.Level);
                     if (!choice.Valid && (!SmnOption(XaiverSummonerQuickOption.NoDemi)||
@@ -647,6 +692,12 @@ internal sealed class CasterAutoRotation : IRotation
                             choice = To(trance, demis);
                             if (!choice.Valid && IsAdjusted("Aethercharge", demis))
                                 choice = To("Aethercharge", demis);
+                            // Later native Demi summons are exact classless GCD morphs.
+                            // Their existing cooldown/pet/option gate above still owns entry.
+                            if (!choice.Valid && XaiverOrdinaryGcdQueue.Active &&
+                                (SmnCommitted(trance, ["Summon Phoenix", "Summon Solar Bahamut"], reserve: true).Valid ||
+                                 SmnCommitted("Aethercharge", ["Summon Phoenix", "Summon Solar Bahamut"], reserve: true).Valid))
+                                return;
                         }
                         else
                         {
@@ -668,12 +719,25 @@ internal sealed class CasterAutoRotation : IRotation
                         XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(garudaFavor,
                             ActionManager.GetAdjustedCastTime(ActionType.Action, slipstream.Row), garudaUntimed))
                         choice = slipstream;
+                    if (!choice.Valid && XaiverOrdinaryGcdQueue.Active && (garudaFavor > 0 || garudaUntimed))
+                    {
+                        var pending = SmnCommitted("Astral Flow", ["Slipstream"], reserve: true);
+                        if (pending.Valid && XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(garudaFavor,
+                            ActionManager.GetAdjustedCastTime(ActionType.Action, pending.Row), garudaUntimed))
+                            return;
+                    }
                     if (!choice.Valid && demiCurrentlyActive)
                     {
                         // Phoenix and Solar Bahamut have a wider splash than the Outburst family.
                         var group = this.area && multi is not null ? DemiSpell(multi,"Outburst",demiArea) : default;
                         choice = group.Valid && XaiverOffensiveAoeGuard.CandidateAllowed(group.Row)
                             ? group : DemiSpell(single,"Ruin",demiSingle);
+                        if (!choice.Valid && XaiverOrdinaryGcdQueue.Active && summoner.SummonTimerRemaining > 0)
+                        {
+                            var pendingGroup = this.area && multi is not null ? DemiSpell(multi,"Outburst",demiArea,reserve: true) : default;
+                            if (pendingGroup.Valid || DemiSpell(single,"Ruin",demiSingle,reserve: true).Valid)
+                                return;
+                        }
                     }
                     var independentRefill=Plugin.StandaloneSixtyMember(27,16508,actor.Level)||Plugin.StandaloneSixtyMember(27,16510,actor.Level);
                     var refillAvailable = (!SmnOption(XaiverSummonerQuickOption.NoAetherflow)||independentRefill) && !summoner.HasAetherflowStacks &&
@@ -682,7 +746,12 @@ internal sealed class CasterAutoRotation : IRotation
                     var prioritiseRuby = summoner.AttunementCount > 0 &&
                         (SmnOption(XaiverSummonerQuickOption.PreferIfritCast) ||
                          Own(167) && SmnOption(XaiverSummonerQuickOption.SwiftIfrit));
-                    if (!choice.Valid && prioritiseRuby) choice = RubySpell();
+                    if (!choice.Valid && prioritiseRuby)
+                    {
+                        choice = RubySpell();
+                        if (!choice.Valid && summoner.AttunementTimerRemaining > 0 && RubySpell(reserve: true).Valid)
+                            return;
+                    }
                     if (!choice.Valid && XaiverSummonerQuickPolicy.MayStartCrimsonCyclone(smnOptions, targetDistance, Own(2724) || UntimedFavor(2724, "Crimson Cyclone")))
                     {
                         var cyclone = ExactAstral("Crimson Cyclone");
@@ -693,7 +762,11 @@ internal sealed class CasterAutoRotation : IRotation
                         Math.Max(OwnTime(2701), OwnTime(1212)), refillAvailable))
                         choice = To("Ruin IV");
                     if (!choice.Valid && summoner.AttunementCount > 0)
+                    {
                         choice = AttunedGem();
+                        if (!choice.Valid && summoner.AttunementTimerRemaining > 0 && AttunedGem(reserve: true).Valid)
+                            return;
+                    }
                     if (!choice.Valid && !SmnOption(XaiverSummonerQuickOption.NoPrimals) &&
                         summoner.SummonTimerRemaining == 0 && summoner.AttunementCount == 0)
                     {
@@ -813,6 +886,45 @@ internal sealed class CasterAutoRotation : IRotation
                     : red.ManaStacks == 3 && actor.Level >= 68 ? "ManaFinisher"
                     : afterMultiSecond ? "Enchanted Moulinet Trois" : afterMultiFirst ? "Enchanted Moulinet Deux"
                     : afterSecond ? "Enchanted Redoublement" : afterFirst ? "Enchanted Zwerchhau" : null;
+                // Acceleration grants a 20s instant-cast effect separately from the
+                // Lv96 Grand Impact 30s proc. Only learned long spells consume it.
+                var accelerationSeconds = OwnTime(1238);
+                Spell AccelerationConsumer()
+                {
+                    Spell ExactInstant(Spell candidate) => candidate.Valid &&
+                        candidate.Name is ("Scatter" or "Impact" or "Verthunder" or "Verthunder III" or "Veraero" or "Veraero III") &&
+                        ActionManager.GetAdjustedCastTime(ActionType.Action, candidate.Row, applyProcs:true) == 0
+                        ? candidate : default;
+                    var aoeCandidate = area && areaRank is not null
+                        ? ExactInstant(RankedEnemy(areaRank, "Scatter")) : default;
+                    if (aoeCandidate.Valid) return aoeCandidate;
+                    var thunder = ExactInstant(RankedEnemy(thunderRank, "Verthunder"));
+                    var aero = ExactInstant(RankedEnemy(aeroRank, "Veraero"));
+                    return XaiverCasterLivePolicy.PreferBlackRedDualcast(red.WhiteMana,red.BlackMana,Own(1234),Own(1235))
+                        ? First(thunder,aero) : First(aero,thunder);
+                }
+                bool HasNativeAccelerationConsumer(bool active)
+                {
+                    bool CanUse(string learned, string original)
+                    {
+                        foreach(var root in new[]{learned,original})
+                        {
+                            if(!rows.TryGetValue(root,out var action))continue;
+                            var adjusted=m->GetAdjustedActionId(action);
+                            if(!(RowMatches(learned,adjusted)||RowMatches(original,adjusted)) ||
+                               !Plugin.AllowsSkill(action,adjusted))continue;
+                            var aim=XaiverOffensiveAoeGuard.ResolveTarget(adjusted,enemy);
+                            var cast=ActionManager.GetAdjustedCastTime(ActionType.Action,adjusted,applyProcs:true);
+                            if(XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted,aim) &&
+                               !XaiverNativeHostileRange.ConfirmedVeto(adjusted,aim) &&
+                               m->GetActionStatus(ActionType.Action,adjusted,aim,false)==0 &&
+                               (active?cast==0:cast>0))return true;
+                        }
+                        return false;
+                    }
+                    return area && areaRank is not null && CanUse(areaRank,"Scatter") ||
+                        CanUse(thunderRank,"Verthunder") || CanUse(aeroRank,"Veraero");
+                }
                 if (gcd)
                 {
                     var blackMana = XaiverCasterLivePolicy.PreferBlackMana(red.WhiteMana, red.BlackMana);
@@ -848,6 +960,22 @@ internal sealed class CasterAutoRotation : IRotation
                         XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(grandSeconds,
                             ActionManager.GetAdjustedRecastTime(ActionType.Action, grand.Row) / 1000f))
                         choice = grand;
+                    // After all established melee/finisher ownership and expiring Grand Impact,
+                    // protect an already-observed Acceleration before opening a *new* melee
+                    // sequence that could exhaust it. Never assume a queued GCD consumed a buff.
+                    if (!choice.Valid && comboStage is null && accelerationSeconds is > 0 and <= 20.5f)
+                    {
+                        var accelerationCast=AccelerationConsumer();
+                        var reserveToNativeGcd=!accelerationCast.Valid && XaiverOrdinaryGcdQueue.Active &&
+                            accelerationSeconds > remaining + .12f && HasNativeAccelerationConsumer(true);
+                        var gcdPeriod=ActionManager.GetAdjustedRecastTime(ActionType.Action,gcdReference)/1000f;
+                        if(XaiverCasterLivePolicy.ShouldRescueRedAccelerationBeforeCombo(actor.Level,
+                            accelerationSeconds,gcdPeriod,false,accelerationCast.Valid||reserveToNativeGcd))
+                        {
+                            if(reserveToNativeGcd)return;
+                            choice=accelerationCast;
+                        }
+                    }
                     if (!choice.Valid && comboStage is null && !noRedMelee)
                     {
                         if (redMeleeArea && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana,
@@ -937,8 +1065,18 @@ internal sealed class CasterAutoRotation : IRotation
                     if (prefulgence.Name != "Prefulgence") prefulgence = To("Prefulgence");
                     var instantSetup = XaiverRedMageQuickPolicy.CanSetupInstant(comboInProgress, swordplay,
                         Own(1249) || Own(167) || Own(1238), Own(3877));
-                    var acceleration = instantSetup && !redOptions.Has(XaiverRedMageQuickOption.NoAcceleration)
+                    var accelerationConsumerAvailable = instantSetup && HasNativeAccelerationConsumer(false);
+                    var acceleration = accelerationConsumerAvailable && !redOptions.Has(XaiverRedMageQuickOption.NoAcceleration)
                         ? Ready(m, Self, "Acceleration", stationary, [], charged: true) : default;
+                    // The charge count may lag native readiness. Only prioritize a
+                    // positively verified exact 7518 capped charge; normal native
+                    // ready selection below remains available when counts are unknown.
+                    var cappedAcceleration = acceleration is {Row:7518,Name:"Acceleration"} &&
+                        XaiverCasterLivePolicy.PreferCappedRedAcceleration(actor.Level,
+                            (int)m->GetCurrentCharges(acceleration.Row),
+                            (int)ActionManager.GetMaxCharges(acceleration.Row,actor.Level),
+                            acceleration.Valid,instantSetup,accelerationConsumerAvailable)
+                        ? acceleration:default;
                     // This is an optional first legal weave in the live pull, never a countdown sender.
                     var opener = redOptions.Has(XaiverRedMageQuickOption.Opener) && redPullStartedAt >= 0 &&
                         XaiverRedMageQuickPolicy.InOpener(now - redPullStartedAt, redOpenerSetupUsed);
@@ -956,7 +1094,7 @@ internal sealed class CasterAutoRotation : IRotation
                     choice = First(manafication,
                         !holdEmbolden || noRedMelee ? embolden : default,
                         XaiverCasterLivePolicy.ShouldSpendPrefulgence(prefulgenceTime, insideEmbolden) ? prefulgence : default,
-                        Own(3876) ? To("Vice of Thorns") : default, openingInstant, corps, swift, acceleration,
+                        Own(3876) ? To("Vice of Thorns") : default, openingInstant, cappedAcceleration, corps, swift, acceleration,
                         flecheEnabled ? To("Fleche") : default, flecheEnabled ? To("Contre Sixte") : default);
                     if (!choice.Valid && !downtime && !redEngagementBackoff.IsBlocked(XaiverRedMageEngagementPolicy.Row, enemy, now) &&
                         XaiverRedMageEngagement.CanUse(m, actor, enemy, weave, gcdReference, weavesUsed, localGcdRecastMilliseconds))
@@ -1163,6 +1301,12 @@ internal sealed class CasterAutoRotation : IRotation
                     "Dreadwyrm Trance", 3581, 67640, "Aethercharge", 25800, 58) ||
                 m->GetActionStatus(ActionType.Action, choice.Row, actor.GameObjectId) != 0 ||
                 m->GetAdjustedActionId(choice.Row) != choice.Row)) return;
+        // Even if the client permits another Palette while a black paint
+        // remains, do not overwrite an observed owned resource at submission.
+        if(job==42 && choice.Name=="Subtractive Palette" &&
+            (!XaiverCasterLivePolicy.CanSpendSubtractivePalette(Plugin.JobGauges.Get<PCTGauge>().PalleteGauge,
+                Own(3690), Own(3674), Own(3691)) ||
+             Plugin.PictomancerQuickOptions.Has(XaiverPictomancerQuickOption.NoSubtractive)))return;
         if (!choice.Valid || !Plugin.AllowsSkill(choice.Row) ||
             !XaiverNativeHostileRange.OrdinaryGcdAllows(choice.Row,choice.Target) ||
             Plugin.TrainingBlocksSubmission(choice.Row, choice.Name, choice.Target)) return;

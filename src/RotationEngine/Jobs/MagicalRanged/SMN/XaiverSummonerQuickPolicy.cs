@@ -7,7 +7,7 @@ public enum XaiverSummonerQuickOption
     PreferTitan = 8, PreferIfrit = 16, PreferGaruda = 32,
     SwiftIfrit = 64, SwiftSlipstream = 128, FastPrimals = 256,
     NoAetherflow = 512, NoCrimsonGapCloser = 1024, SpendResources = 2048,
-    CrimsonCyclone = 4096,
+    CrimsonCyclone = 4096, NoCarbuncle = 8192,
 }
 
 public enum XaiverSummonerPrimal { Titan, Garuda, Ifrit }

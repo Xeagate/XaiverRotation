@@ -12,11 +12,19 @@ struct ActionManager{
  public bool UseAction(ActionType t,uint row,ulong target){Attempts++;if(GetActionStatus(t,row,target)!=0)return false; Accepted=row;return true;}
 }
 class SMNGauge{public int SummonTimerRemaining,AttunementTimerRemaining,AttunementCount;public bool IsTitanReady,IsGarudaReady,IsIfritReady,HasAetherflowStacks;}
+// The extracted shared final guard also includes the PCT-only case; this fixture stays job27.
+class PCTGauge{public int PalleteGauge=>0;}
 class Gauges{public T Get<T>() where T:new()=>new T();}
 class Buddy{public object PetBuddy=new();}
 unsafe struct UIState { public static UIState* Instance()=>ActionManager.QuestKnown?(UIState*)1:null; public bool IsUnlockLinkUnlockedOrQuestCompleted(uint id)=>id==67638?ActionManager.Quest54:ActionManager.Quest58; }
 static class XaiverNativeHostileRange{public static bool InRange=true;public static bool Allows(uint row,ulong target)=>InRange;public static bool OrdinaryGcdAllows(uint row,ulong target)=>XaiverOrdinaryHostileRangePolicy.JobFor(row)!=27||InRange;}
+class IBattleNpc{public nint Address=1;public uint CurrentHp=100;}
+class Objects{public IBattleNpc? SearchById(ulong id)=>id==200?new IBattleNpc():null;}
+static class XaiverPveTarget{public static bool CanDamage(IBattleNpc victim)=>true;}
+static class XaiverOrdinaryGcdQueue{public static bool Active=>false;}
 static class Plugin{
+ public static XaiverPictomancerQuickOption PictomancerQuickOptions=>XaiverPictomancerQuickOption.None;
+ public static Objects ObjectTable=new();
  public static Gauges JobGauges=new();public static Buddy BuddyList=new();public static XaiverSummonerQuickOption SummonerQuickOptions;
  // This fixture tests quest/rank/favor ownership with no explicit standalone 60 override.
  public static bool StandaloneSixtyMember(uint job,uint row,uint level)=>false;
@@ -24,7 +32,7 @@ static class Plugin{
  public static bool TrainingBlocksSubmission(uint r,string n,ulong t)=>false;
 }
 // This quest-rank fixture drives a single explicit target; the separate NativeAutomaticArea suite exercises actual smart AoE routing.
-static class XaiverOffensiveAoeGuard{public static bool CandidateAllowed(uint r)=>true; public static ulong ResolveTarget(uint r,ulong preferred)=>preferred;}
+static class XaiverOffensiveAoeGuard{public static bool SubmissionAllowed(uint r,ulong t)=>true; public static bool CandidateAllowed(uint r)=>true; public static ulong ResolveTarget(uint r,ulong preferred)=>preferred;}
 static class XaiverTeachingForecast{public static unsafe bool Ready(ActionManager* a,uint r,ulong t)=>false;}
 static class XaiverLiveDiagnostics{public static uint Readiness(uint s,uint r)=>s;}
 class BlackGuard{public bool CanSelect(uint j,uint r,uint a,ulong t,long n,bool p)=>true;}

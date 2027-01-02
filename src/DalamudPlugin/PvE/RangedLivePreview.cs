@@ -224,6 +224,12 @@ internal sealed class RangedLivePreview
         var voiceDue = automatic && !voiceActive &&
             (voiceReady || CoolingReadyWithin(manager, actions, "Battle Voice", 15));
         var burst = HasOwnStatus(125) || voiceActive || HasOwnStatus(2722);
+        // A positive Hawk's Eye observation protects the existing proc independently of
+        // a transient native GetActionStatus read during the shared GCD. This is only
+        // an additional Barrage veto; the chosen GCD still needs all native gates.
+        var observedHawkCanSpend = automatic && SelfSeconds(3861) is > 0 &&
+            (HasLegalHawkSpender("Straight Shot", "Refulgent Arrow", 2,70) ||
+                area && HasLegalHawkSpender("Wide Volley", "Shadowbite",25,72));
         var plan = XaiverRangedRotation.EvaluateBard(true, true, area, gcd, weave, burst,
             gauge.SoulVoice, gauge.Repertoire, atChargeCap, ready,
             new XaiverBardMaintenance(allowDots ? OwnSeconds(124, 1200) : null, allowDots ? OwnSeconds(129, 1201) : null,
@@ -247,7 +253,8 @@ internal sealed class RangedLivePreview
                     HasOwnStatus(3861) && (CanClearHawkAfterRecast("Straight Shot", "Refulgent Arrow") ||
                         area && CanClearHawkAfterRecast("Wide Volley", "Shadowbite")),
                 SyncedBarrageActive: automatic && level is >= 38 and < 100 && HasOwnStatus(128),
-                SyncedApexWithoutBlast: automatic && XaiverRangedAutoPolicy.HasSyncedApexWithoutBlast(level)));
+                SyncedApexWithoutBlast: automatic && XaiverRangedAutoPolicy.HasSyncedApexWithoutBlast(level),
+                ObservedHawksEyeCanSpend: observedHawkCanSpend));
         var utility = automatic && weave ? FindBardUtility() : null;
         SetActions(labels.GetValueOrDefault(plan.Gcd), utility ?? labels.GetValueOrDefault(plan.OffGcd));
 
@@ -292,6 +299,20 @@ internal sealed class RangedLivePreview
             if (row == 0) return null;
             var milliseconds = ActionManager.GetAdjustedRecastTime(ActionType.Action, row);
             return milliseconds is > 0 and <= 4000 ? milliseconds / 1000d : null;
+        }
+        bool HasLegalHawkSpender(string baseName, string learned, uint minimum, uint upgradeMinimum)
+        {
+            if (level < minimum || !actions.TryGetValue(baseName, out var root)) return false;
+            var adjusted = manager->GetAdjustedActionId(root);
+            if (adjusted != root &&
+                (level < upgradeMinimum || !actions.TryGetValue(learned, out var learnedRow) || adjusted != learnedRow))
+                return false;
+            var aim = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, target);
+            // Only exact learned native form, enabled lane and legal target/geometry
+            // can hold Barrage. A positive Hawk status is not permission to cast.
+            return adjusted != 0 && Plugin.AllowsSkill(root, adjusted) &&
+                XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, aim) &&
+                !XaiverNativeHostileRange.ConfirmedVeto(adjusted, aim);
         }
         bool CanClearHawkAfterRecast(string baseName, string learned)
         {
@@ -394,7 +415,8 @@ internal sealed class RangedLivePreview
             Add(XaiverDancerAction.SingleProc, target, "Fountainfall", "Reverse Cascade");
             Add(XaiverDancerAction.AreaProc, NoExplicitTarget, "Bloodshower", "Rising Windmill");
         }
-        Add(XaiverDancerAction.SaberDance, target, "Saber Dance");
+        if (Plugin.SavedJobOptionConfiguration?.DancerAutoSaberDance != false)
+            Add(XaiverDancerAction.SaberDance, target, "Saber Dance");
         if (ActiveProcSeconds(3869) > 0)
             Add(XaiverDancerAction.DanceOfTheDawn, target, "Dance of the Dawn");
         if (!automatic || XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance))
@@ -420,6 +442,7 @@ internal sealed class RangedLivePreview
         var devilmentExpected = false;
         var overwritesFlourish = false;
         var technicalApproaching = false;
+        var standaloneFlourish = false;
         if (automatic)
         {
             // Do not wait for Devilment if its skill is disabled, unavailable at this level, or
@@ -441,7 +464,8 @@ internal sealed class RangedLivePreview
             technicalApproaching = !technicalActive && !technicalUnavailable && local is { Level: >= 70 } &&
                 XaiverRangedAutoPolicy.TargetInDanceFinishRange(distance) && XaiverSkillPanel.DanceSequenceEnabled(true) &&
                 ActionReadyWithin(manager, actions, "Technical Step", NoExplicitTarget, 4);
-            if (!Has(XaiverDancerQuickOption.NoFlourish)||Plugin.StandaloneSixtyMember(38,16013,local?.Level??100))
+            standaloneFlourish = local is not null && Plugin.StandaloneSixtyMember(38,16013,local.Level);
+            if (!Has(XaiverDancerQuickOption.NoFlourish) || standaloneFlourish)
                 Add(XaiverDancerAction.Flourish, NoExplicitTarget, "Flourish");
         }
 
@@ -499,7 +523,8 @@ internal sealed class RangedLivePreview
                 Plugin.ObjectTable.LocalPlayer is { Level: >= 66 } &&
                 actions.TryGetValue("Fan Dance III", out var fanThree) && Plugin.AllowsSkill(fanThree),
             ExpiringCombo: expiringCombo,
-            SaberDanceThreshold: Plugin.SavedJobOptionConfiguration?.DancerSaberDanceThreshold ?? 0);
+            SaberDanceThreshold: Plugin.SavedJobOptionConfiguration?.DancerSaberDanceThreshold ?? 0,
+            FlourishStandaloneAllowed: standaloneFlourish);
         var plan = XaiverRangedRotation.EvaluateDancer(true, true, area, gcd, weave, burst,
             gauge.Esprit, gauge.Feathers, false, XaiverDancerAction.None, ready,
             allowTechnicalStep: automatic, timing: timing, quick: quick, opening: opening);

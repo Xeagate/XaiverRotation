@@ -547,8 +547,8 @@ internal static class XaiverMeleeLivePolicyTests
             XaiverReaperPolicy.ShroudWeave(4, false, false, false, true, false) != XaiverReaperWeave.Sacrificium ||
             XaiverReaperPolicy.ShroudWeave(3, false, true, true, true, false) != XaiverReaperWeave.None ||
             XaiverReaperPolicy.ShroudWeave(3, true, true, true, true, false) != XaiverReaperWeave.Void ||
-            XaiverReaperPolicy.ShroudWeave(3, false, false, true, true, false) != XaiverReaperWeave.Sacrificium ||
-            XaiverReaperPolicy.ShroudWeave(1, false, false, true, true, false) != XaiverReaperWeave.Sacrificium ||
+            XaiverReaperPolicy.ShroudWeave(3, false, false, true, true, false) != XaiverReaperWeave.Arcane ||
+            XaiverReaperPolicy.ShroudWeave(1, false, false, true, true, false) != XaiverReaperWeave.Arcane ||
             XaiverReaperPolicy.ShroudWeave(1, true, false, true, true, false) != XaiverReaperWeave.Void ||
             XaiverReaperPolicy.ShroudWeave(0, true, false, true, true, false) != XaiverReaperWeave.None)
             throw new Exception("Reaper must arbitrate one native-ready Shroud oGCD candidate, then release an unconfirmed slot.");

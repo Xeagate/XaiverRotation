@@ -57,7 +57,11 @@ public static partial class XaiverRangedRotation
                 gcd = XaiverBardAction.ResonantArrow;
             else if (ready.Contains(XaiverBardAction.RadiantEncore))
                 gcd = XaiverBardAction.RadiantEncore;
-            else if (maintenance?.ClearHawksEye == true)
+            // When Barrage is actually ready, clear its pre-existing legal Hawk proc even
+            // if the optional "clear Hawk" preference is off. Earlier expiring procs
+            // and urgent DoT refresh still own their existing deadlines.
+            else if (maintenance?.ClearHawksEye == true ||
+                     maintenance?.ObservedHawksEyeCanSpend == true && ready.Contains(XaiverBardAction.Barrage))
                 gcd = SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc);
             if (gcd == XaiverBardAction.None && !areaMode && maintenance is { TargetWillLiveForDots: true, OwnPoisonSeconds: double poison, OwnWindSeconds: double wind })
                 gcd = SelectDot(ready, poison, wind);
@@ -101,6 +105,7 @@ public static partial class XaiverRangedRotation
                 offGcd = XaiverBardAction.RagingStrikes;
             else if (ready.Contains(XaiverBardAction.Barrage) &&
                 maintenance?.HawkSpenderAfterRecast != true &&
+                maintenance?.ObservedHawksEyeCanSpend != true &&
                 SelectMode(ready, areaMode, XaiverBardAction.AreaProc, XaiverBardAction.SingleProc) == XaiverBardAction.None)
                 offGcd = XaiverBardAction.Barrage;
             if (offGcd == XaiverBardAction.None)

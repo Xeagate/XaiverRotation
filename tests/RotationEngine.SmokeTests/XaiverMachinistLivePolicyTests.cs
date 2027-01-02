@@ -39,6 +39,29 @@ internal static class XaiverMachinistLivePolicyTests
                 throw new Exception("The Battery guard must not suppress Drill, Overheat, Queen, Wildfire or Full Metal.");
         }
 
+        // A pending Queen must never be credited. When she is already on the field
+        // or explicitly disabled, spending via the legal producer is preferable to
+        // freezing native combo/heat progress for an impossible battery debit.
+        foreach (uint row in new uint[]{2872,16500,25788,36981,2873,7413,16498,2878,17209})
+        foreach (int battery in new[]{0,80,90,100})
+        foreach (bool knownUnavailable in new[]{false,true})
+        foreach (bool pending in new[]{false,true})
+        foreach (bool combo in new[]{false,true})
+        {
+            var timer=combo?10f:0f;
+            uint prev=combo?7412u:0u;
+            var overflow = XaiverMachinistActionRows.WouldOverflowBattery(battery,row,timer,prev);
+            var expected=overflow && (!knownUnavailable||pending);
+            if(XaiverMachinistActionRows.ShouldBlockBatteryProducer(battery,row,timer,prev,knownUnavailable,pending)!=expected)
+                throw new Exception($"MCH battery deadlock or false Queen debit: {row}/{battery}/{knownUnavailable}/{pending}/{combo}");
+        }
+        foreach(bool early in new[]{false,true})
+        foreach(bool excavator in new[]{false,true})
+        foreach(bool metal in new[]{false,true})
+            if(XaiverMachinistLivePolicy.ReserveCommittedGcdForNativeReady(early,excavator,metal)!=(early&&(excavator||metal)))
+                throw new Exception("MCH ordinary queue must not steal an exact committed nonqueueable native morph");
+        Console.WriteLine("PASS: 288 battery hard-block/receipt/producer combinations and 8 MCH committed morph reservations.");
+
         // Same shape as the missed transition: 90 now; the refill reaches 100
         // only after the usual two-GCD cutoff, but still leaves a legal weave.
         var transition = new XaiverQueenSchedule();

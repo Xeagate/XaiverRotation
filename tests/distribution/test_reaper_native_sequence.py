@@ -27,7 +27,9 @@ class ReaperNativeSequence(unittest.TestCase):
         self.assertIn("MayHarvest(sacrifice, bloodsown, idealHost > 0, pendingOcculta, pendingPerfectio)", self.block)
         self.assertIn("PreserveLastLemure(Enabled(\"Communio\"), enshroudSeconds)", self.block)
         self.assertIn("IsExpiring(parata) ||", self.block)
-        self.assertIn("Remaining(XaiverReaperPolicy.ArcaneCircle) > 0 ? perfectio : default", self.block)
+        self.assertIn("Remaining(XaiverReaperPolicy.ArcaneCircle) > 0;", self.block)
+        self.assertIn("First(preferPerfectio ? perfectio : default, designRefresh, perfectio, harvest)", self.block)
+        self.assertIn("ordinaryEarly && !hasSoulFinisher && pendingPerfectio && !perfectio.IsValid", self.block)
 
     def test_shroud_poll_is_faster_without_changing_the_client_lock(self):
         self.assertIn("XaiverReaperPolicy.ShroudPollMilliseconds", self.source)

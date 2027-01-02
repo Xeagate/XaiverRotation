@@ -1,0 +1,79 @@
+#nullable enable
+using System;
+using System.Text.Json;
+using XaiverRotation.Engine;
+class Configuration
+{
+ // CONFIG
+ public int SaveCount;
+ public void Save()=>SaveCount++;
+}
+static class Plugin
+{
+ public static Configuration? SavedJobOptionConfiguration;
+ public static Buddy BuddyList=new();
+ public static Gauges JobGauges=new();
+ public static Table ObjectTable=new();
+ public static int Clears;
+ public static void ClearActionHints()=>Clears++;
+}
+class Buddy{public object? PetBuddy;}
+class Gauges{public SCHGauge Current=new();public T Get<T>()=>(T)(object)Current;}
+class SCHGauge{public int SeraphTimer,DismissedFairy;}
+class Actor{public ulong GameObjectId=1;public ClassJob ClassJob=new();}
+class ClassJob{public uint RowId=28;}
+class Table{public Actor LocalPlayer=new();}
+static class XaiverHealerLivePolicy
+{
+ // POLICY
+}
+sealed class Probe
+{
+ readonly uint row=28,job=28;
+ bool pvp,click,dissipation,nativeReady=true,urgent,gcd=true;
+ readonly Actor actor=new();
+ readonly Configuration configuration;
+ long eosAbsentSince,lastEosAt;
+ public bool Displayed;
+ public Probe(Configuration config){configuration=config;Plugin.SavedJobOptionConfiguration=config;Plugin.BuddyList.PetBuddy=null;Plugin.JobGauges.Current=new();}
+ record struct Spell(string? Name){public bool Valid=>Name!=null;}
+ Spell Ready(string name,ulong target)=>nativeReady?new(name):default;
+ bool OwnLiveStatus(uint id)=>dissipation&&id==791;
+ bool DrawButton(string id,string label,bool enabled,bool usable,string help){Displayed=enabled;return click&&usable;}
+ // CONTROL
+ string? Tick(long now)
+ {
+  // FAIRY
+  var chosen = urgent || !gcd ? default : RecoverFairy();
+  return chosen.Name;
+ }
+ static int checks;
+ static void Check(bool b,string m){checks++;if(!b)throw new Exception(m);}
+ static void Main()
+ {
+  var cfg=JsonSerializer.Deserialize<Configuration>("{}")!;
+  Check(cfg.AutoSummonScholarFairy&&!cfg.SummonerQuickOptions.HasFlag(XaiverSummonerQuickOption.NoCarbuncle),"legacy missing options default ON");
+  var h=new Probe(cfg);h.DrawScholarAutoSummon();Check(h.Displayed,"SCH default shown lit");
+  h.click=true;h.DrawScholarAutoSummon();Check(!cfg.AutoSummonScholarFairy&&cfg.SaveCount==1,"explicit click disables and saves only SCH");
+  Check(!cfg.SummonerQuickOptions.HasFlag(XaiverSummonerQuickOption.NoCarbuncle),"SMN independent");
+  h.DrawScholarAutoSummon();Check(cfg.AutoSummonScholarFairy&&cfg.SaveCount==2,"re-enable");
+  h.pvp=true;h.DrawScholarAutoSummon();Check(cfg.AutoSummonScholarFairy&&cfg.SaveCount==2,"PvP no edit");
+  cfg.SummonerQuickOptions=XaiverSummonerQuickPolicy.Toggle(cfg.SummonerQuickOptions,XaiverSummonerQuickOption.NoCarbuncle);
+  Check(cfg.SummonerQuickOptions.HasFlag(XaiverSummonerQuickOption.NoCarbuncle)&&cfg.AutoSummonScholarFairy,"SMN disable independently");
+  cfg.AutoSummonScholarFairy=false;cfg=JsonSerializer.Deserialize<Configuration>(JsonSerializer.Serialize(cfg))!;
+  Check(!cfg.AutoSummonScholarFairy&&cfg.SummonerQuickOptions.HasFlag(XaiverSummonerQuickOption.NoCarbuncle),"both explicit off persist and reload");
+  h=new Probe(cfg);Check(h.Tick(1)==null&&h.Tick(5000)==null,"disabled no observation or send");
+  cfg.AutoSummonScholarFairy=true;
+  Check(h.Tick(6000)==null&&h.Tick(6999)==null&&h.Tick(7000)=="Summon Eos","fresh absence required after opt-in");
+  h.lastEosAt=7000;Check(h.Tick(12999)==null&&h.Tick(13000)=="Summon Eos","existing 6s accepted receipt gate");
+  h=new Probe(cfg);h.Tick(1);h.nativeReady=false;Check(h.Tick(2000)==null,"native skill permission/readiness");
+  h.nativeReady=true;h.urgent=true;Check(h.Tick(2001)==null,"urgent triage retains priority");
+  h.urgent=false;h.gcd=false;Check(h.Tick(2002)==null,"no GCD");
+  h.gcd=true;Plugin.BuddyList.PetBuddy=new object();Check(h.Tick(2003)==null,"own pet present");
+  Plugin.BuddyList.PetBuddy=null;Plugin.JobGauges.Current.SeraphTimer=200;Check(h.Tick(3000)==null&&h.Tick(5000)==null,"Seraph not absent");
+  Plugin.JobGauges.Current.SeraphTimer=0;Plugin.JobGauges.Current.DismissedFairy=1;Check(h.Tick(6000)==null&&h.Tick(8000)==null,"replacement not absent");
+  Plugin.JobGauges.Current.DismissedFairy=0;h.dissipation=true;Check(h.Tick(9000)==null&&h.Tick(11000)==null,"Dissipation no summon");
+  h.dissipation=false;Check(h.Tick(12000)==null&&h.Tick(13000)=="Summon Eos","fresh stable absence only");
+  Console.WriteLine($"PASS {checks} actual SCH pet observation / UI save / independent SMN flag and persistence cases");
+ }
+}

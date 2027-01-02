@@ -1,0 +1,76 @@
+#nullable enable
+using XaiverRotation.Engine;
+[Flags] enum XaiverMeleeQuickOption { None=0,Position=1,BossModPosition=2 }
+static class Extensions { public static bool Has(this XaiverMeleeQuickOption x,XaiverMeleeQuickOption f)=>(x&f)!=0; }
+enum XaiverPositionalNeed { None,Flank,Rear }
+enum ConditionFlag { Unconscious }
+sealed class ConditionMap { public bool Dead;public bool this[ConditionFlag _]=>Dead; }
+sealed record Job(uint RowId);
+sealed record Actor(Job ClassJob,int Level,uint CurrentHp=100);
+interface IBattleNpc { ulong GameObjectId{get;} bool Damageable{get;} }
+sealed record Enemy(ulong GameObjectId,bool Damageable=true):IBattleNpc;
+sealed class Table { public Actor? LocalPlayer; public IBattleNpc? Enemy;public object? SearchById(ulong id)=>Enemy?.GameObjectId==id?Enemy:null; }
+sealed class TargetManager { public IBattleNpc? Target; }
+sealed class ClientState { public bool IsLoggedIn=true,IsPvP; }
+sealed class Timeline { public bool Active; }
+sealed record Hint(XaiverPositionalNeed Required,string Skill);
+sealed class HintSource { public Hint? Value=new(XaiverPositionalNeed.Rear,"Gekko"); public ulong Target=777;public Hint? Read(uint row,ulong target,long now)=>Target==target?Value:null; }
+static class XaiverPveTarget { public static bool CanDamage(IBattleNpc target)=>target.Damageable; }
+static class UiZhTw { public static string Label(string skill)=>skill; }
+static class Plugin
+{
+ public static Table ObjectTable=new();public static TargetManager TargetManager=new();public static ClientState ClientState=new();
+ public static Timeline TimelineExecutor=new();public static ConditionMap Condition=new();
+ public static bool Transitioning,ViewingCutscene;
+ public static XaiverMeleeQuickOption Flags;
+ public static XaiverMeleeQuickOption MeleeQuickOptions(uint job)=>Flags;
+ public static HintSource ManualPositionalHint=new(),PositionalHint=new(),DisplayPositionalFallback=new(){Value=null};
+ public static string BossModPositionStatus=>"AI status";public static XaiverPositionalNeed BossModPositionDirection=>XaiverPositionalNeed.None;
+ // EXACT_WANTS
+}
+sealed class Configuration { public XaiverMeleeQuickOption MeleeQuickOptionsFor(uint job)=>Plugin.Flags; }
+sealed class CombatAutoRotation { public bool IsEnabled,IsRunning=true,WaitingForTarget;public uint ActiveJob=34;public ulong SelectedEncounterTarget=777; }
+sealed class Window
+{
+ private uint row;private bool pvp;
+ private string? AvailabilityNotice=>null;private const string AreaNotice="area";private bool PendingArea(CombatAutoRotation _)=>false;
+ // EXACT_FOOTER
+ // EXACT_HINT
+ public string? Read(uint job,CombatAutoRotation runtime,bool inPvp=false){row=job;pvp=inPvp;return FooterText(runtime,new Configuration(),true).FirstOrDefault(x=>x.Text.StartsWith("技能身位")||x.Text.StartsWith("身位預判")).Text;}
+}
+static class Program
+{
+ public static int Main()
+ {
+    (uint job,int level)[] jobs=[(19,int.MaxValue),(20,6),(21,int.MaxValue),(22,50),(23,int.MaxValue),(24,int.MaxValue),(25,int.MaxValue),(27,int.MaxValue),(28,int.MaxValue),(30,18),(31,int.MaxValue),(32,int.MaxValue),(33,int.MaxValue),(34,30),(35,int.MaxValue),(37,int.MaxValue),(38,int.MaxValue),(39,70),(40,int.MaxValue),(41,30),(42,int.MaxValue)];
+    int count=0,failed=0;void Check(bool ok,string label){count++;if(!ok&&failed++<6)Console.WriteLine("FAIL "+label);}
+    foreach(var (job,min) in jobs)for(int level=1;level<=100;level++)for(int flag=0;flag<4;flag++)for(int ctx=0;ctx<32;ctx++)
+    {
+      Plugin.ObjectTable.LocalPlayer=new Actor(new(job),level,(ctx&4)==0?100u:0u);
+      Plugin.ClientState.IsLoggedIn=(ctx&1)==0;Plugin.ClientState.IsPvP=(ctx&2)!=0;
+      Plugin.Condition.Dead=(ctx&4)!=0;Plugin.Transitioning=(ctx&8)!=0;Plugin.ViewingCutscene=(ctx&16)!=0;
+      Plugin.Flags=(XaiverMeleeQuickOption)flag;
+      Check(Plugin.WantsPositionalForecast(job)==(ctx==0&&level>=min),$"job={job} level={level} flag={flag} context={ctx}");
+    }
+    Plugin.ClientState.IsLoggedIn=true;Plugin.ClientState.IsPvP=false;Plugin.Condition.Dead=Plugin.Transitioning=Plugin.ViewingCutscene=false;
+    var window=new Window();var runtime=new CombatAutoRotation();
+    foreach(var (job,min) in jobs.Where(j=>j.level!=int.MaxValue))
+    {
+      Plugin.ObjectTable.LocalPlayer=new Actor(new(job),min);Plugin.Flags=0;runtime.ActiveJob=job;
+      Plugin.ObjectTable.Enemy=Plugin.TargetManager.Target=new Enemy(777);
+      var (action,side)=job switch{20u=>("Snap Punch",XaiverPositionalNeed.Flank),22u=>("Chaos Thrust",XaiverPositionalNeed.Rear),30u=>("Trick Attack",XaiverPositionalNeed.Rear),34u=>("Gekko",XaiverPositionalNeed.Rear),39u=>("Gibbet",XaiverPositionalNeed.Flank),_=>("Flanksting Strike",XaiverPositionalNeed.Flank)};
+      Plugin.PositionalHint.Value=Plugin.ManualPositionalHint.Value=new(side,action);
+      var expected=$"【{(side==XaiverPositionalNeed.Flank?"側面":"背面")}】{action}";
+      runtime.IsEnabled=false;Check(window.Read(job,runtime)?.Contains(expected)==true,$"manual job={job}");
+      runtime.IsEnabled=true;Check(window.Read(job,runtime)?.Contains(expected)==true,$"automatic job={job}");
+      Plugin.ObjectTable.Enemy=new Enemy(777,false);Check(window.Read(job,runtime)=="技能身位：暫無提示",$"invalid target job={job}");
+      Plugin.ObjectTable.Enemy=new Enemy(778);Check(window.Read(job,runtime)=="技能身位：暫無提示",$"stale target job={job}");
+      Plugin.ObjectTable.Enemy=new Enemy(777);Plugin.TimelineExecutor.Active=true;Check(window.Read(job,runtime)=="技能身位：暫無提示",$"timeline protected job={job}");Plugin.TimelineExecutor.Active=false;
+      runtime.WaitingForTarget=true;Check(window.Read(job,runtime)=="技能身位：暫無提示",$"waiting target job={job}");runtime.WaitingForTarget=false;
+      Plugin.ObjectTable.LocalPlayer=new Actor(new(job),min-1);Check(window.Read(job,runtime)==null,$"below learned level job={job}");
+      Plugin.ObjectTable.LocalPlayer=new Actor(new(19),100);Check(window.Read(job,runtime)==null,$"different active job={job}");
+    }
+    Plugin.ObjectTable.LocalPlayer=null;Check(!Plugin.WantsPositionalForecast(34),"no character");
+    Console.WriteLine($"checks={count} failed={failed}");return failed==0?0:1;
+ }
+}

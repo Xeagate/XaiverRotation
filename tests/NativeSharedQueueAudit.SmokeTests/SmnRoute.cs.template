@@ -1,0 +1,148 @@
+using System;
+using XaiverRotation.Engine;
+enum ActionType{Action}
+struct ActionManager{
+ public static bool Early;public static bool PetReady=true;public static uint Gem,Demi,GemArea,DemiArea,Trance,Primal,Blocked;public static int GemCast;public static bool Ruin4; public static HashSet<uint> SharedAdmitted=new(); public static int Level;public static bool Quest54,Quest58,QuestKnown=true,OldReady=true,NewUnexpectedlyReady,WrongOldMorph,OldStatusRace;public static uint Accepted, AstralForm; public static bool FavorReady; public static int FavorCast;public static int OldReadyPolls,Attempts;
+ public uint GetAdjustedActionId(uint row)=>row switch{25822 when AstralForm!=0=>AstralForm,25883 when Gem!=0=>Gem,25884 when GemArea!=0=>GemArea,25826 when DemiArea!=0=>DemiArea,16511 when DemiArea!=0=>DemiArea,172 when Demi!=0=>Demi,7427 when Trance!=0=>Trance,3579 when Demi!=0=>Demi,163 when Demi!=0=>Demi,172 when WrongOldMorph=>999,25800 when WrongOldMorph=>999,172 when Quest54&&Level>=54=>3579,25800 when Quest58&&Level>=58=>3581,_=>row};
+ public uint GetActionStatus(ActionType t,uint row,ulong target,bool check=true){
+  if(Early&&check)return 1; if(row==25798)return PetReady?0u:1u; if(row==Blocked&&Blocked!=0)return 1;
+  if(row==Gem&&Gem!=0||row==Demi&&Demi!=0||row==GemArea&&GemArea!=0||row==DemiArea&&DemiArea!=0||row==7426&&Ruin4||row==Primal&&Primal!=0||row==Trance&&Trance!=0)return 0;
+  if(row is 172 or 25800){OldReadyPolls++;if(OldStatusRace&&OldReadyPolls>=2)return 1;if(!OldReady)return 1;}
+  return row switch{25835 or 25837 when FavorReady=>0,25885 when FavorReady&&AstralForm==25885=>0,7561 when FavorReady=>0,172 when Level>=30&&!Quest54=>0,3579 when Level>=54&&(Quest54||NewUnexpectedlyReady)=>0,172 when Level>=30&&Level<54=>0,163 when Level<30=>0,25800 when Level>=6&&!Quest58=>0,3581 when Level>=58&&(Quest58||NewUnexpectedlyReady)=>0,_=>1};}
+ public int GetCurrentCharges(uint row)=>0;
+ public static int GetAdjustedCastTime(ActionType t,uint row,bool applyProcs=true)=>row==25837?FavorCast:row==Gem?GemCast:0;
+ public bool UseAction(ActionType t,uint row,ulong target){Attempts++;if(Early?!SharedAdmitted.Contains(row):GetActionStatus(t,row,target)!=0)return false; Accepted=row;return true;}
+}
+class SMNGauge{public int SummonTimerRemaining,AttunementTimerRemaining,AttunementCount;public bool IsTitanReady,IsGarudaReady,IsIfritReady,HasAetherflowStacks;}
+// The extracted shared final guard also includes the PCT-only case; this fixture stays job27.
+class PCTGauge{public int PalleteGauge=>0;}
+class Gauges{public SMNGauge State=new();public T Get<T>() where T:new()=>typeof(T)==typeof(SMNGauge)?(T)(object)State:new T();}
+class Buddy{public object? PetBuddy=new();}
+unsafe struct UIState { public static UIState* Instance()=>ActionManager.QuestKnown?(UIState*)1:null; public bool IsUnlockLinkUnlockedOrQuestCompleted(uint id)=>id==67638?ActionManager.Quest54:ActionManager.Quest58; }
+static class XaiverNativeHostileRange{public static bool InRange=true;public static bool Allows(uint row,ulong target)=>InRange;public static bool OrdinaryGcdAllows(uint row,ulong target)=>XaiverOrdinaryHostileRangePolicy.JobFor(row)!=27||InRange;}
+class IBattleNpc{public nint Address=1;public uint CurrentHp=100;}
+class Objects{public IBattleNpc? SearchById(ulong id)=>id==200&&TargetValid?new IBattleNpc():null;public static bool TargetValid=true;}
+static class XaiverPveTarget{public static bool CanDamage(IBattleNpc victim)=>Objects.TargetValid;}
+static class XaiverOrdinaryGcdQueue{public static bool Active=>ActionManager.Early;}
+static class Plugin{
+ public static XaiverPictomancerQuickOption PictomancerQuickOptions=>XaiverPictomancerQuickOption.None;
+ public static Objects ObjectTable=new();
+ public static Gauges JobGauges=new();public static Buddy BuddyList=new();public static XaiverSummonerQuickOption SummonerQuickOptions;
+ // This fixture tests quest/rank/favor ownership with no explicit standalone 60 override.
+ public static bool StandaloneSixtyMember(uint job,uint row,uint level)=>false;
+ public static bool IsTeachingProbe=>false; public static uint Disabled;public static bool AllowsSkill(uint r,uint a=0)=>(Disabled==0||r!=Disabled&&a!=Disabled)&&(a==0?r:a)!=XaiverOffensiveAoeGuard.BadShapeRow;
+ public static bool TrainingBlocksSubmission(uint r,string n,ulong t)=>false;
+}
+// This quest-rank fixture drives a single explicit target; the separate NativeAutomaticArea suite exercises actual smart AoE routing.
+static class XaiverOffensiveAoeGuard{public static bool ShapeAllowed=true;public static uint BadShapeRow;public static bool SubmissionAllowed(uint r,ulong t)=>ShapeAllowed&&r!=BadShapeRow; public static bool CandidateAllowed(uint r)=>ShapeAllowed&&r!=BadShapeRow; public static ulong ResolveTarget(uint r,ulong preferred)=>preferred;}
+static class XaiverTeachingForecast{public static unsafe bool Ready(ActionManager* a,uint r,ulong t)=>ActionManager.Early&&ActionManager.SharedAdmitted.Contains(r)&&a->GetActionStatus(ActionType.Action,r,t,false)==0;}
+static class XaiverLiveDiagnostics{public static uint Readiness(uint s,uint r)=>s;}
+class BlackGuard{public bool CanSelect(uint j,uint r,uint a,ulong t,long n,bool p)=>true;}
+class Actor{public uint Level;public uint EntityId=100;public ulong GameObjectId=100;public List<Status> StatusList=new();}
+class Status{public uint StatusId,SourceId;public float RemainingTime;}
+unsafe class Program{
+ Dictionary<string,uint> rows=new(){{"Precious Brilliance",25884},{"Tri-disaster",25826},{"Astral Flare",25821},{"Brand of Purgatory",16515},{"Umbral Flare",36995},{"Summon Carbuncle",25798},{"Ruin",163},{"Ruin II",172},{"Ruin III",3579},{"Aethercharge",25800},{"Dreadwyrm Trance",3581},{"Summon Bahamut",7427},{"Outburst",16511},{"Ruin IV",7426},{"Astral Flow",25822},{"Slipstream",25837},{"Crimson Cyclone",25835},{"Crimson Strike",25885},{"Swiftcast",7561},{"Gemshine",25883},{"Ruby Ruin",25808},{"Topaz Ruin",25809},{"Emerald Ruin",25810},{"Ruby Ruin II",25811},{"Topaz Ruin II",25812},{"Emerald Ruin II",25813},{"Ruby Outburst",25814},{"Topaz Outburst",25815},{"Emerald Outburst",25816},{"Ruby Ruin III",25817},{"Topaz Ruin III",25818},{"Emerald Ruin III",25819},{"Ruby Disaster",25827},{"Topaz Disaster",25828},{"Emerald Disaster",25829},{"Ruby Catastrophe",25832},{"Topaz Catastrophe",25833},{"Emerald Catastrophe",25834},{"Ruby Rite",25823},{"Topaz Rite",25824},{"Emerald Rite",25825},{"Astral Impulse",25820},{"Fountain of Fire",16514},{"Umbral Impulse",36994},{"Summon Phoenix",25831},{"Summon Solar Bahamut",36992},{"Summon Titan II",25839},{"Summon Garuda II",25840},{"Summon Ifrit II",25838},{"Summon Titan",25806},{"Summon Garuda",25807},{"Summon Ifrit",25805}};
+ Dictionary<uint,uint> unlockLinks=new(){{3579,67638},{3581,67640}};Dictionary<string,HashSet<uint>> pinnedMorphRows=new(); BlackGuard blackPolyglot=new();uint job=27; long searingReadySince,garudaHoldStartedAt,petAbsentSince,lastCarbuncleAt;bool area=false; string Status="";
+ record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
+ uint Run(int level,bool quest54,bool quest58,bool noDemi,bool known=true,bool oldReady=true,bool wrongMorph=false,bool newReady=false,uint disabled=0,bool range=true,bool race=false,uint favor=0,float favorTime=0,uint source=100,uint astralForm=0,bool favorReady=true,int cast=3000,bool moving=false,bool weave=false,XaiverSummonerQuickOption options=XaiverSummonerQuickOption.None,bool duplicate=false,bool early=false,uint gem=0,uint demi=0,bool ruin4=false,uint tranceMorph=0,uint primal=0,uint blocked=0,bool targetValid=true,bool shapeAllowed=true,int gemCast=0,int count=3,int gemTimer=20000,bool petPresent=true,bool petReady=true,long nowMs=10000,long lastPet=0,int summonTimer=0,bool aoe=false,uint gemAreaMorph=0,uint demiAreaMorph=0,uint badShapeRow=0){
+  area=aoe;ActionManager.GemArea=gemAreaMorph;ActionManager.DemiArea=demiAreaMorph;XaiverOffensiveAoeGuard.BadShapeRow=badShapeRow;ActionManager.Early=early;Plugin.BuddyList.PetBuddy=petPresent?new object():null;ActionManager.PetReady=petReady;lastCarbuncleAt=lastPet;ActionManager.Trance=tranceMorph;ActionManager.Primal=primal;ActionManager.Blocked=blocked;ActionManager.GemCast=gemCast;Objects.TargetValid=targetValid;XaiverOffensiveAoeGuard.ShapeAllowed=shapeAllowed;ActionManager.Gem=gem;ActionManager.Demi=demi;ActionManager.Ruin4=ruin4;Plugin.JobGauges.State=new SMNGauge{AttunementCount=gem!=0?count:0,AttunementTimerRemaining=gem!=0?gemTimer:0,SummonTimerRemaining=demi!=0?10000:summonTimer,IsTitanReady=primal is 25839 or 25806,IsGarudaReady=primal is 25840 or 25807,IsIfritReady=primal is 25838 or 25805};ActionManager.AstralForm=astralForm;ActionManager.FavorReady=favorReady;ActionManager.FavorCast=cast;ActionManager.Level=level;ActionManager.Quest54=quest54;ActionManager.Quest58=quest58;ActionManager.Accepted=0;ActionManager.Attempts=0;ActionManager.QuestKnown=known;ActionManager.OldReady=oldReady;ActionManager.WrongOldMorph=wrongMorph;ActionManager.NewUnexpectedlyReady=newReady;ActionManager.OldStatusRace=race;ActionManager.OldReadyPolls=0;Plugin.Disabled=disabled;XaiverNativeHostileRange.InRange=range;
+  Plugin.SummonerQuickOptions=(noDemi?XaiverSummonerQuickOption.NoDemi:XaiverSummonerQuickOption.None)|options;
+  var actor=new Actor{Level=(uint)level};if(favor!=0)actor.StatusList.Add(new Status{StatusId=favor,SourceId=source,RemainingTime=favorTime});if(duplicate)actor.StatusList.Add(new Status{StatusId=favor,SourceId=source,RemainingTime=favorTime});bool downtime=false;
+  bool gcd=!weave,stationary=!moving;long now=nowMs;ulong enemy=200;float remaining=weave?1:0,targetDistance=3;var choice=default(Spell);var m0=new ActionManager();ActionManager* m=&m0;
+/*ACTUAL_ROOT*/
+  /*ACTUAL_OWN*/
+  float? EnabledRecast(string action)=>null;
+  bool IsAdjusted(string root, params string[] alternatives){if(!rows.TryGetValue(root,out var r))return false;return alternatives.Any(n=>RowMatches(n,m->GetAdjustedActionId(r)));}
+  Spell To(string a,params string[] f)=>Ready(m,enemy,a,stationary,f);
+  Spell First(params Spell[] xs)=>xs.FirstOrDefault(s=>s.Valid);
+  Spell Mode(Spell aoe,Spell single)=>area&&aoe.Valid?aoe:single;
+  switch(job){
+/*ACTUAL_CASE*/ }
+ if(!choice.Valid||!Plugin.AllowsSkill(choice.Row)||Plugin.TrainingBlocksSubmission(choice.Row,choice.Name,choice.Target)) return 0;
+ /*ACTUAL_FINAL*/
+ m->UseAction(ActionType.Action,choice.Row,choice.Target);
+ return ActionManager.Accepted;
+ }
+/*ACTUAL_HELPERS*/
+ static void Main(string[] args){var p=new Program();
+ ActionManager.SharedAdmitted=File.ReadLines(args[0]).Where(x=>x.StartsWith("ROW\tSMN\t")).Select(x=>x.Split('\t')).Where(f=>f[3]=="True").Select(f=>uint.Parse(f[2])).ToHashSet();
+ int errors=0;
+ foreach(uint gem in new uint[]{25823,25824,25825})foreach(bool ruin4 in new[]{false,true}){
+  uint early=p.Run(100,true,true,true,early:true,gem:gem,ruin4:ruin4), full=p.Run(100,true,true,true,early:false,gem:gem,ruin4:ruin4);
+  bool unsafeFallback=early!=0&&early!=gem; Console.WriteLine($"SMN Attunement {gem} RuinIV={ruin4}: early={early}, full={full}, WRONG_FALLBACK={unsafeFallback}");if(full!=gem||unsafeFallback)errors++;
+ }
+ foreach(uint demi in new uint[]{25820,16514,36994})foreach(bool ruin4 in new[]{false,true}){
+  uint early=p.Run(100,true,true,true,early:true,demi:demi,ruin4:ruin4), full=p.Run(100,true,true,true,early:false,demi:demi,ruin4:ruin4);
+  bool unsafeFallback=early!=0&&early!=demi; Console.WriteLine($"SMN Demi {demi} RuinIV={ruin4}: early={early}, full={full}, WRONG_FALLBACK={unsafeFallback}");if(full!=demi||unsafeFallback)errors++;
+ }
+
+ // Full selector state progression: legal initial summon, five Demi GCDs,
+ // three primal summon/attunement blocks, then ordinary filler.
+ foreach(uint trance in new uint[]{7427,25831,36992}){
+  uint early=p.Run(100,true,true,false,early:true,tranceMorph:trance,ruin4:true), full=p.Run(100,true,true,false,tranceMorph:trance,ruin4:true);
+  Console.WriteLine($"SMN entry {trance}: early={early}, full={full}");if(full!=trance||early!=(trance==7427?7427u:0u))errors++;
+ }
+ foreach(uint primal in new uint[]{25839,25840,25838}){
+  uint early=p.Run(100,true,true,true,early:true,primal:primal,ruin4:true), full=p.Run(100,true,true,true,primal:primal,ruin4:true);
+  Console.WriteLine($"SMN primal {primal}: early={early}, full={full}");if(full!=primal||early!=primal)errors++;
+ }
+ void Expect(string n,uint actual,uint expected){Console.WriteLine($"{n}: {actual} expected={expected}");if(actual!=expected)errors++;}
+ Expect("Phoenix switch off permits filler",p.Run(100,true,true,true,early:true,tranceMorph:25831,ruin4:true),7426);
+ Expect("Solar status denied permits filler",p.Run(100,true,true,false,early:true,tranceMorph:36992,blocked:36992,ruin4:true),7426);
+ foreach(uint form in new uint[]{25837,25885}){
+  uint favorStatus=form==25837?2725u:4403u;
+  uint early=p.Run(100,true,true,true,early:true,favor:favorStatus,favorTime:10,astralForm:form,ruin4:true,cast:3000),full=p.Run(100,true,true,true,favor:favorStatus,favorTime:10,astralForm:form,ruin4:true,cast:3000);
+  Console.WriteLine($"SMN favor {form}: early={early}, full={full}");if(full!=form||early!=0)errors++;
+ }
+ Expect("moving Slipstream permits Ruin IV",p.Run(100,true,true,true,early:true,favor:2725,favorTime:10,astralForm:25837,ruin4:true,cast:3000,moving:true),7426);
+ Expect("expired Slipstream permits Ruin IV",p.Run(100,true,true,true,early:true,favor:2725,favorTime:1,astralForm:25837,ruin4:true,cast:3000),7426);
+ Expect("foreign favor permits Ruin IV",p.Run(100,true,true,true,early:true,favor:2725,favorTime:10,source:999,astralForm:25837,ruin4:true,cast:3000),7426);
+ Expect("wrong favor form permits Ruin IV",p.Run(100,true,true,true,early:true,favor:4403,favorTime:10,astralForm:25837,ruin4:true),7426);
+ Expect("invalid Strike target permits filler",p.Run(100,true,true,true,early:true,favor:4403,favorTime:10,astralForm:25885,ruin4:true,targetValid:false),7426);
+ Expect("disabled exact morph permits legal filler",p.Run(100,true,true,true,early:true,gem:25823,disabled:25823),3579);
+ Expect("disabled root permits legal filler",p.Run(100,true,true,true,early:true,gem:25823,disabled:25883),3579);
+ Expect("not-native-ready permits legal filler",p.Run(100,true,true,true,early:true,gem:25823,blocked:25823),3579);
+ Expect("moving hardcast permits instant further Ruin",p.Run(100,true,true,true,early:true,gem:25823,gemCast:3000,moving:true,ruin4:true),7426);
+ Expect("invalid target doesn't reserve",p.Run(100,true,true,true,early:true,gem:25823,targetValid:false),3579);
+ Expect("invalid shape doesn't reserve",p.Run(100,true,true,true,early:true,gem:25823,shapeAllowed:false),3579);
+ Expect("expired attunement doesn't reserve",p.Run(100,true,true,true,early:true,gem:25823,gemTimer:0),3579);
+ Expect("unknown morph doesn't reserve",p.Run(100,true,true,true,early:true,gem:999),3579);
+
+
+ // Exact acquired spell ranks at level-synced breakpoints, single & area.
+ foreach(var (level,singleRow,areaRow) in new (int,uint,uint)[]{
+  (6,25808,0),(15,25809,0),(22,25810,0),
+  (26,25808,25814),(26,25809,25815),(26,25810,25816),
+  (30,25811,25814),(30,25812,25815),(30,25813,25816),
+  (54,25817,25814),(54,25818,25815),(54,25819,25816),
+  (72,25823,25814),(72,25824,25815),(72,25825,25816),
+  (74,25823,25827),(74,25824,25828),(74,25825,25829),
+  (82,25823,25832),(82,25824,25833),(82,25825,25834)}){
+  Expect($"rank {level}/{singleRow} early holds",p.Run(level,true,true,true,early:true,gem:singleRow),0);
+  Expect($"rank {level}/{singleRow} full",p.Run(level,true,true,true,gem:singleRow),singleRow);
+  if(areaRow==0)continue;
+  Expect($"area rank {level}/{areaRow} early holds",p.Run(level,true,true,true,early:true,gem:singleRow,aoe:true,gemAreaMorph:areaRow),0);
+  Expect($"area rank {level}/{areaRow} full",p.Run(level,true,true,true,gem:singleRow,aoe:true,gemAreaMorph:areaRow),areaRow);
+  Expect($"area rank {level}/{areaRow} falls to legal single",p.Run(level,true,true,true,gem:singleRow,aoe:true,gemAreaMorph:areaRow,badShapeRow:areaRow),singleRow);
+ }
+ foreach(var (level,singleRow,areaRow) in new (int,uint,uint)[]{(58,25820,25821),(80,16514,16515),(100,36994,36995)}){
+  Expect($"Demi area {level}/{areaRow} early holds",p.Run(level,true,true,true,early:true,demi:singleRow,aoe:true,demiAreaMorph:areaRow),0);
+  Expect($"Demi area {level}/{areaRow} full",p.Run(level,true,true,true,demi:singleRow,aoe:true,demiAreaMorph:areaRow),areaRow);
+  Expect($"Demi area {level}/{areaRow} falls to legal single",p.Run(level,true,true,true,demi:singleRow,aoe:true,demiAreaMorph:areaRow,badShapeRow:areaRow),singleRow);
+ }
+ // Separate explicit pet-presence sequence, persistent selector debounce fields.
+ p=new Program();
+ Expect("pet recovery debounce first poll",p.Run(100,true,true,true,petPresent:false,nowMs:10000),3579);
+ Expect("missing own pet recovers after debounce",p.Run(100,true,true,true,petPresent:false,nowMs:11200),25798);
+ Expect("native rejected summon falls back",p.Run(100,true,true,true,petPresent:false,petReady:false,nowMs:11300),3579);
+ Expect("prior accepted summon cooldown",p.Run(100,true,true,true,petPresent:false,nowMs:11400,lastPet:11200),3579);
+ Expect("explicit auto summon disabled",p.Run(100,true,true,true,petPresent:false,nowMs:20000,options:XaiverSummonerQuickOption.NoCarbuncle),3579);
+ Expect("enable again restarts debounce",p.Run(100,true,true,true,petPresent:false,nowMs:21000),3579);
+ Expect("present own pet never re-summon",p.Run(100,true,true,true,petPresent:true,nowMs:23000),3579);
+ Expect("Demi absent Carbuncle is not missing pet",p.Run(100,true,true,true,petPresent:false,nowMs:30000,demi:25820),25820);
+ Expect("temporary gem absence is not missing pet",p.Run(100,true,true,true,petPresent:false,nowMs:32000,gem:25825),25825);
+ Expect("temporary summon timer alone is protected",p.Run(100,true,true,true,petPresent:false,nowMs:34000,summonTimer:5000),3579);
+ returnOrThrow(errors);
+ }
+ static void returnOrThrow(int errors){if(errors!=0)throw new Exception($"fixture errors {errors}");}
+}

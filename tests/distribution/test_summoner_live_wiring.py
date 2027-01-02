@@ -27,7 +27,9 @@ class SummonerLiveWiring(unittest.TestCase):
         self.assertIn("var trance = XaiverCasterLivePolicy.SummonerTranceRoot(actor.Level)", self.smn)
         self.assertIn("choice = To(trance, demis)", self.smn)
         self.assertIn('IsAdjusted("Aethercharge", demis)', self.smn)
-        self.assertIn("if (IsAdjusted(learned, variants)) return To(learned, variants)", self.smn)
+        self.assertIn("if (IsAdjusted(learned, variants)) return SmnCommitted(learned, variants, reserve)", self.smn)
+        self.assertIn("learned != original && IsAdjusted(original, variants)", self.smn)
+        self.assertIn("? SmnCommitted(original, variants, reserve) : default", self.smn)
         self.assertIn("choice = SmnSelf(trance)", self.smn)
 
 
@@ -40,7 +42,8 @@ class SummonerLiveWiring(unittest.TestCase):
     def test_current_favor_and_trance_guards_are_in_live_paths(self):
         self.assertIn("CanStartSummonerTrance(hasPet, summoner.SummonTimerRemaining, demiCurrentlyActive)", self.smn)
         self.assertIn("Math.Max(OwnTime(2701), OwnTime(1212))", self.smn)
-        self.assertEqual(self.smn.count("CanCompleteSummonerSlipstream(garudaFavor,"), 2)
+        self.assertEqual(self.smn.count("CanCompleteSummonerSlipstream(garudaFavor,"), 3)
+        self.assertIn("if (pending.Valid && XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(garudaFavor,", self.smn)
 
     def test_quick_options_gate_new_sends_without_aborting_native_phases(self):
         self.assertIn("Plugin.SummonerQuickOptions", self.smn)

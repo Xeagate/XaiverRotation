@@ -54,7 +54,7 @@ class LiveMeleePositionals(unittest.TestCase):
         self.assertIn("ninjaComboNorth, spendBeforeMeisui, meisui", SOURCE)
         self.assertIn("XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true)", SOURCE)
         self.assertIn("zanshinExpiring ? zanshin : default, TrueNorthFor(samNext)", SOURCE)
-        self.assertIn("First(TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane,", SOURCE)
+        self.assertIn("First(TrueNorthFor(upcomingSoul), arcane, prealign ? enshroudAction : default,", SOURCE)
         self.assertIn("First(followup, TrueNorthFor(upcoming), ire)", SOURCE)
         self.assertIn("First(ViperBeforeBasic(), PlanViperBasic())", SOURCE)
 

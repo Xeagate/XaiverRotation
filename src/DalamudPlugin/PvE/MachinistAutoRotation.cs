@@ -707,6 +707,18 @@ internal sealed class MachinistAutoRotation : IRotation
             }
             return;
         }
+        // Excavator and Full Metal Field are exact status-owned transformed rows. Their
+        // native job identity does not qualify for the shared ordinary early queue.
+        // Do not let a speculative filler steal their real GCD: wait only for the
+        // present GCD to end, then re-run the original priority path unchanged.
+        if (ordinaryEarly && XaiverMachinistLivePolicy.ReserveCommittedGcdForNativeReady(ordinaryEarly,
+            ReadSawForm(manager, level) == XaiverMachinistSawForm.Excavator &&
+                XaiverBatteryPlanner.ExcavatorSurvivesToGcd(excavatorRemaining, nextGcd) &&
+                IsSawReadyForNextGcd(manager, level, XaiverMachinistSawForm.Excavator, 0),
+            !waitForWildfireEnd && fullMetalSeconds > nextGcd + .12f &&
+                XaiverMachinistLivePolicy.CanUseFullMetal(level, fullMetalNow, gauge.IsOverheated, reassembled) &&
+                IsToolReady(manager, "Barrel Stabilizer", "Full Metal Field", requiredRow:FullMetalFieldRow)))
+            return;
         if (!ordinaryEarly)
         {
             weavesUsed = 0;
@@ -962,7 +974,11 @@ internal sealed class MachinistAutoRotation : IRotation
         // Do not infer that it is cooling down from the parent button's recast.
         if (!skills.TryGetValue(label, out var verified) || verified != row ||
             !Plugin.AllowsSkill(ChainSawRow, row) ||
-            manager->GetActionStatus(ActionType.Action, row, targetId) != 0 ||
+            // A normal shared GCD may be queued early only after the existing queue
+            // checks this exact saw row, its own recast, target and permissions.
+            // Outside that scope, keep the original fully ready native gate.
+            (!XaiverTeachingForecast.Ready(manager, row, targetId) &&
+                manager->GetActionStatus(ActionType.Action, row, targetId) != 0) ||
             !SubmitAction(manager, row, label, targetId))
             return false;
 
@@ -1649,9 +1665,33 @@ internal sealed class MachinistAutoRotation : IRotation
     {
         // A ready action may differ from the forecast. Never assume a queued
         // Queen has spent Battery; wait for the actual gauge to show room.
-        if (XaiverMachinistActionRows.WouldOverflowBattery(Plugin.JobGauges.Get<MCHGauge>().Battery,
+        var observedGauge = Plugin.JobGauges.Get<MCHGauge>();
+        if (XaiverMachinistActionRows.WouldOverflowBattery(observedGauge.Battery,
                 action, manager->Combo.Timer, manager->Combo.Action))
-            return false;
+        {
+            var now = Environment.TickCount64;
+            var robotPending = now < queenPendingUntil || now < justSpentQueenUntil ||
+                pendingQueenReceipt.Battery is >= 50 and <= 100 && now >= pendingQueenReceipt.AcceptedAt &&
+                now - pendingQueenReceipt.AcceptedAt < StatusConfirmationMilliseconds;
+            var robotUnavailable = false;
+            if (Plugin.ObjectTable.LocalPlayer is { } actor && actor.ClassJob.RowId == 31 && actor.Level >= 40)
+            {
+                var expected = actor.Level >= 80 ? QueenRow : RookRow;
+                var disabled = Plugin.SavedJobOptionConfiguration?.DisabledSkillsByJob;
+                bool Enabled(uint row) => XaiverTimelineJobControls.EffectiveSkill(31,row,
+                    XaiverSkillSwitches.Allows(disabled,31,row));
+                // Positive observation only: the robot is already active or its exact
+                // verified skill is explicitly disabled. Unknown rows/readiness are
+                // not permission to overflow, and no debit is assumed.
+                var verified = SkillRow("Rook Autoturret") == RookRow &&
+                    (actor.Level < 80 || SkillRow("Automaton Queen") == QueenRow);
+                robotUnavailable = observedGauge.IsRobotActive ||
+                    verified && (!Enabled(RookRow) || !Enabled(expected));
+            }
+            if (XaiverMachinistActionRows.ShouldBlockBatteryProducer(observedGauge.Battery,action,
+                manager->Combo.Timer,manager->Combo.Action,robotUnavailable,robotPending))
+                return false;
+        }
         if (!Plugin.AllowsSkill(action) || !XaiverNativeHostileRange.OrdinaryGcdAllows(action,target) ||
             Plugin.TrainingBlocksSubmission(action, label, target)) return false;
         if (XaiverOrdinaryGcdQueue.Active && !XaiverOrdinaryGcdQueue.TrySubmit(manager, action, target)) return false;

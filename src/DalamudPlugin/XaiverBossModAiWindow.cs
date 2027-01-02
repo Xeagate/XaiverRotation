@@ -409,14 +409,7 @@ internal sealed class XaiverBossModAiWindow(XaiverBossModPositionBridge bossMod,
         ImGui.BeginDisabled(Plugin.ClientState.IsPvP);
         try
         {
-            var flags = configuration.MeleeQuickOptionsFor(job);
-            var guidance = flags.Has(XaiverMeleeQuickOption.Position);
-            if (ImGui.Checkbox("顯示下一招身位", ref guidance))
-            {
-                configuration.MeleeQuickOptionsByJob ??= new();
-                configuration.MeleeQuickOptionsByJob[job] = XaiverMeleeQuickPolicy.Toggle(flags, XaiverMeleeQuickOption.Position);
-                configuration.Save();
-            }
+            ImGui.TextUnformatted("身位提示：固定顯示（依同步等級及有效目標）");
             var north = configuration.TrueNorthFor(job);
             if (ImGui.Checkbox("身位不符時允許循環使用真北", ref north))
                 configuration.SetTrueNorthFor(job, north);

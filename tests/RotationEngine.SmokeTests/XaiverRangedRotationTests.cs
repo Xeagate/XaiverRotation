@@ -242,6 +242,36 @@ internal static class XaiverRangedRotationTests
         tillanaOnly.Add(XaiverDancerAction.DanceOfTheDawn);
         if (WithEsprit(expiringTillana) != XaiverDancerAction.DanceOfTheDawn)
             throw new Exception("DNC should still spend Esprit first when Dance of the Dawn is available.");
+        // The live skill panel can explicitly enable exactly Flourish while the 60s
+        // master remains disabled. The migrated NoFlourish flag stays unchanged
+        // intentionally because it is a separately saved preference for master-on mode.
+        var standalone = new Dictionary<uint,HashSet<uint>>();
+        XaiverSixtySecondBurst.SetStandalone(standalone, 38, [16013], true);
+        foreach (uint level in new uint[] {71,72,100})
+        foreach (bool master in new[]{false,true})
+        foreach (bool timelineMaster in new[]{false,true})
+        foreach (bool noFlourish in new[]{false,true})
+        foreach (bool nativeReady in new[]{false,true})
+        foreach (bool weave in new[]{false,true})
+        foreach (bool overwrite in new[]{false,true})
+        foreach (bool techApproaching in new[]{false,true})
+        foreach (bool devilmentExpected in new[]{false,true})
+        {
+            var member = !master && XaiverSixtySecondBurst.MemberGate(38,level,16013,master,timelineMaster,standalone) &&
+                XaiverSixtySecondBurst.Contains(38,level,16013);
+            var candidate = level >= 72 && nativeReady && (master || member) && (!noFlourish || member);
+            var available = candidate ? new HashSet<XaiverDancerAction>{XaiverDancerAction.Flourish} : new();
+            var timing = new XaiverDancerTiming(DevilmentExpected:devilmentExpected,FlourishWouldOverwrite:overwrite,
+                TechnicalStepApproaching:techApproaching,FlourishStandaloneAllowed:member);
+            var result = XaiverRangedRotation.EvaluateDancer(true,true,false,false,weave,false,0,0,false,
+                XaiverDancerAction.None,available,timing:timing,
+                quick:noFlourish?XaiverDancerQuickOption.NoFlourish:XaiverDancerQuickOption.None);
+            var expected = candidate && weave && !overwrite && !techApproaching && !devilmentExpected
+                ? XaiverDancerAction.Flourish : XaiverDancerAction.None;
+            if (result.OffGcd != expected)
+                throw new Exception($"DNC 60s standalone not honored at {level} {master} {timelineMaster} {noFlourish} {nativeReady} {weave} {overwrite} {techApproaching} {devilmentExpected}: {result.OffGcd} expected {expected}");
+        }
+        Console.WriteLine("PASS: 768 DNC 60-second standalone permission/level/native readiness/weave/overwrite tests.");
         var flourishOnly = new HashSet<XaiverDancerAction> { XaiverDancerAction.Flourish };
         if (XaiverRangedRotation.EvaluateDancer(true, true, false, false, true,
                 true, 0, 0, false, XaiverDancerAction.None, flourishOnly,
@@ -250,6 +280,53 @@ internal static class XaiverRangedRotationTests
                 true, 0, 0, false, XaiverDancerAction.None, flourishOnly,
                 timing: new()).OffGcd != XaiverDancerAction.Flourish)
             throw new Exception("DNC either overwrote a Flourish proc or never released Flourish.");
+
+        // Hawk's Eye is positively observed and the learned spender is switched on
+        // for the legal current lane, but the native readiness snapshot is transiently
+        // unavailable during a weave. This must not permit Barrage to overwrite it.
+        foreach (bool area in new[]{false,true})
+        foreach (bool observedLegalHawk in new[]{false,true})
+        foreach (bool nativeProcReady in new[]{false,true})
+        foreach (bool barrageReadyNow in new[]{false,true})
+        foreach (bool clearHawk in new[]{false,true})
+        foreach (bool weave in new[]{false,true})
+        foreach (bool inCombat in new[]{false,true})
+        foreach (bool target in new[]{false,true})
+        {
+            var proc=area?XaiverBardAction.AreaProc:XaiverBardAction.SingleProc;
+            var candidates=new HashSet<XaiverBardAction>{XaiverBardAction.Sidewinder};
+            if(nativeProcReady)candidates.Add(proc);
+            if(barrageReadyNow)candidates.Add(XaiverBardAction.Barrage);
+            var result=XaiverRangedRotation.EvaluateBard(inCombat,target,area,false,weave,false,0,0,false,
+                candidates,new XaiverBardMaintenance(ClearHawksEye:clearHawk,ObservedHawksEyeCanSpend:observedLegalHawk));
+            var expected=!inCombat||!target||!weave?XaiverBardAction.None:
+                barrageReadyNow&&!observedLegalHawk&&!nativeProcReady?XaiverBardAction.Barrage:XaiverBardAction.Sidewinder;
+            if(result.OffGcd!=expected)
+                throw new Exception("BRD observed legal Hawk proc was overwritten by Barrage or unrelated weave held: "+result.OffGcd+" expected "+expected);
+        }
+        // Follow through observed ordinary proc -> native absence of that proc ->
+        // new Barrage -> real proc. Do not clear a proc on a mere planned GCD.
+        foreach(bool area in new[]{false,true})
+        {
+            var proc=area?XaiverBardAction.AreaProc:XaiverBardAction.SingleProc;
+            var candidates=new HashSet<XaiverBardAction>{proc,XaiverBardAction.Barrage,
+                XaiverBardAction.Sidewinder,XaiverBardAction.WindBite,XaiverBardAction.PoisonBite};
+            var observed=new XaiverBardMaintenance(OwnPoisonSeconds:0,OwnWindSeconds:0,TargetWillLiveForDots:true,
+                ObservedHawksEyeCanSpend:true);
+            var spend=XaiverRangedRotation.EvaluateBard(true,true,area,true,false,false,0,0,false,candidates,observed);
+            if(spend.Gcd!=proc) throw new Exception("BRD must clear legal existing proc before starting Barrage.");
+            candidates.Remove(proc);
+            var pending=XaiverRangedRotation.EvaluateBard(true,true,area,false,true,false,0,0,false,candidates,observed);
+            if(pending.OffGcd==XaiverBardAction.Barrage)throw new Exception("BRD consumed Hawk status before an observed effect.");
+            var cleared=XaiverRangedRotation.EvaluateBard(true,true,area,false,true,false,0,0,false,candidates,
+                observed with {ObservedHawksEyeCanSpend=false});
+            if(cleared.OffGcd!=XaiverBardAction.Barrage)throw new Exception("BRD failed to release Barrage after observed proc gone.");
+            candidates.Remove(XaiverBardAction.Barrage);candidates.Add(proc);
+            var generated=XaiverRangedRotation.EvaluateBard(true,true,area,true,false,false,0,0,false,candidates,
+                new XaiverBardMaintenance(SyncedBarrageActive:true));
+            if(generated.Gcd!=proc)throw new Exception("BRD committed Barrage proc not consumed.");
+        }
+        Console.WriteLine("PASS: 256 BRD observed Hawk/Barrage ST/AoE/proc/native/weave/ownership cases and 8 sequential decisions.");
 
         var hawkPlan = new XaiverBardMaintenance(ClearHawksEye: true);
         var barrageReady = new HashSet<XaiverBardAction>

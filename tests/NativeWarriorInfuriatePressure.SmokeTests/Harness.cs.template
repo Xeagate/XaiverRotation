@@ -1,0 +1,63 @@
+#nullable enable
+using System;
+static class XaiverTankBurstPreparation
+{
+ // ACTUAL POLICY
+}
+enum ActionType{Action}
+static class ActionManager{public static int Maximum=2; public static int GetMaxCharges(uint id,int level)=>Maximum;}
+sealed class Manager
+{
+ public int Charges=1;
+ public float Total=120,Elapsed=118;
+ public int GetCurrentCharges(uint id)=>Charges;
+ public float GetRecastTime(ActionType t,uint id)=>Total;
+ public float GetRecastTimeElapsed(ActionType t,uint id)=>Elapsed;
+}
+sealed class Probe
+{
+ bool weave=true,canBeginWarriorBurst=true,nativeReady=true,free;
+ float tempest=20,warriorGcdSeconds=2.5f;
+ int gauge=50;
+ (int Level,int unused) actor=(100,0);
+ const ulong Self=0xE0000000;
+ const uint gcdReference=31;
+ readonly Manager m=new();
+ readonly HashSet<uint> statuses=new();
+ bool Own(uint id)=>statuses.Contains(id);
+ record struct Action(uint Id){public bool IsValid=>Id!=0;}
+ Action GetReady(Manager m,ulong target,string name,bool charged,string[] upgrades)=>nativeReady?new(52):default;
+ static int ReadyChargeCount(Manager m,Action action)=>action.IsValid?Math.Max(1,m.Charges):0;
+ public int Sent;
+ bool TryOffGcd(Manager m,uint reference,Action action){if(!action.IsValid)return false;Sent++;return true;}
+ void Tick(){
+  // ACTUAL LIVE
+ }
+ static int checks,failures;
+ static void Check(bool b,string m){checks++;if(!b){failures++;Console.WriteLine("FAIL "+m);}}
+ static Probe Make(int level,int ammo=50,int charges=1,float elapsed=118,float total=120)
+ {ActionManager.Maximum=2;var p=new Probe {actor=(level,0),gauge=ammo};p.m.Charges=charges;p.m.Elapsed=elapsed;p.m.Total=total;return p;}
+ static void Main()
+ {
+  foreach(var l in new[]{71,72,80,90,100})
+  {
+   var p=Make(l);p.Tick();Check(p.Sent==1,"Lv"+l+" confirmed charge cap in 2s");
+   p=Make(l,elapsed:112);p.Tick();Check(p.Sent==0,"Lv"+l+" non-imminent");
+   p=Make(l,ammo:51);p.Tick();Check(p.Sent==0,"Lv"+l+" insufficient gauge space");
+   p=Make(l,charges:0);p.Tick();Check(p.Sent==0,"Lv"+l+" no native charges");
+   p=Make(l);p.nativeReady=false;p.Tick();Check(p.Sent==0,"Lv"+l+" disabled/native rejected/invalid target");
+   p=Make(l);p.weave=false;p.Tick();Check(p.Sent==0,"Lv"+l+" no safe weave");
+   p=Make(l);p.tempest=0;p.Tick();Check(p.Sent==0,"Lv"+l+" no Tempest");
+   p=Make(l);p.free=true;p.tempest=0;p.Tick();Check(p.Sent==0,"Lv"+l+" IR exception not used");
+   p=Make(l);p.free=true;p.tempest=20;p.Tick();Check(p.Sent==1,"Lv"+l+" old ordinary under IR preserved");
+   if(l>=72){p=Make(l);p.statuses.Add(1897);p.Tick();Check(p.Sent==0,"Lv"+l+" no overwrite of Nascent Chaos");}
+   p=Make(l,elapsed:float.NaN);p.Tick();Check(p.Sent==0,"Lv"+l+" invalid timer");
+   p=Make(l);ActionManager.Maximum=1;p.Tick();Check(p.Sent==1,"Lv"+l+" old observed 1/1 ordinary cap remains");
+   p=Make(l,charges:2);p.Tick();Check(p.Sent==1,"Lv"+l+" old ordinary 2/2 remains");
+   p=Make(l);p.canBeginWarriorBurst=false;p.Tick();Check(p.Sent==0,"Lv"+l+" unavailable existing burst prep");
+  }
+  foreach(var l in new[]{50,65,66,70})
+  {var p=Make(l);p.Tick();Check(p.Sent==(l>=66?1:0),"Lv"+l+" original sync rule unchanged");}
+  Console.WriteLine($"{checks-failures}/{checks} actual Infuriate live route cases, {failures} failures.");if(failures>0)Environment.Exit(1);
+ }
+}

@@ -13,11 +13,13 @@ static class Program
  var low=new Harness(3,70);low.Tick(true);Check(low.Result=="Keen Edge","level sync protects unsupported chain");
  var ordinary=new Harness(0,70);ordinary.Tick(true);Check(ordinary.Result=="Keen Edge","ordinary queue remains");
  var outside=new Harness(1,70,false,true);outside.Tick(true);Check(outside.Result==null,"outside melee committed chain existing protection");
- return failures==0?0:1;}
+ FangReplay.Run(Check); return failures==0?0:1;}
 }
 static class Plugin { public static bool Disabled; public static bool AllowsSkill(uint a,uint b)=>!Disabled; }
 static class XaiverTankBurstPreparation {
  // ACTUAL COMBO
+ // ACTUAL CHARGE
+ public static int NormalCartridgeCapacity(int level)=>level>=88?3:2;
 }
 readonly record struct ResolvedAction(string? Name);
 sealed class Harness

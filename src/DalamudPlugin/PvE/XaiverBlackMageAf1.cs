@@ -19,6 +19,10 @@ internal static class XaiverBlackMageAf1
     internal enum Instant { None, Firestarter, ReplaceExistingCast, HardcastUpgrade }
     internal static bool Scope(uint level,bool area,bool downtime,bool inCombat,bool astral,int stacks) =>
         level>=90 && !area && !downtime && inCombat && astral && stacks==1;
+    // Firestarter trait is available from synced level 42. Only the
+    // already-owned free proc is eligible below the original Lv90 scope.
+    internal static bool FirestarterScope(uint level,bool area,bool downtime,bool inCombat,bool astral,int stacks) =>
+        level is >=42 and <=100 && !area && !downtime && inCombat && astral && stacks==1;
 
     // Official PvE guide: Fire III grants full AF, costs 2000 base MP; Fire IV
     // costs 800 base MP. AF doubles Fire costs unless a Heart is consumed.
@@ -49,6 +53,7 @@ internal static class XaiverBlackMageAf1
         var gauge=Plugin.JobGauges.Get<BLMGauge>();
         var hardcast=kind==Instant.HardcastUpgrade;
         if(!(hardcast?HardcastScope(local.Level,area,downtime,true,gauge.InAstralFire,gauge.AstralFireStacks):
+            kind==Instant.Firestarter?FirestarterScope(local.Level,area,downtime,true,gauge.InAstralFire,gauge.AstralFireStacks):
             Scope(local.Level,area,downtime,true,gauge.InAstralFire,gauge.AstralFireStacks))||
             gauge.InUmbralIce || !gauge.IsEnochianActive) return false;
         if(hardcast && (!stationary || replace!=3577 || !HardcastReserve((int)local.CurrentMp,gauge.UmbralHearts) ||

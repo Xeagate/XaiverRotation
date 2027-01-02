@@ -70,6 +70,31 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.PreferBlackRedDualcast(-1, -1, false, false))
             throw new Exception("RDM long instant casts must balance mana, then favor the missing proc on a tie.");
 
+        foreach(uint level in new uint[]{49,50,67,68,79,80,89,90,96,100})
+        foreach(float seconds in new[]{0f,.1f,2.5f,7.5f,8f,10f,12.5f,15f,16f,20f,21f,float.NaN})
+        foreach(float gcd in new[]{0f,2.5f,3f,float.NaN})
+        foreach(bool committed in new[]{false,true})
+        foreach(bool ready in new[]{false,true})
+        {
+            var slots=3+(level>=68?1:0)+(level>=80?1:0)+(level>=90?1:0);
+            var expected=level>=50 && float.IsFinite(seconds) && seconds>0 && seconds<=20.5f &&
+                float.IsFinite(gcd) && gcd>0 && gcd<=4 && seconds<=slots*gcd+.2f && !committed && ready;
+            if(XaiverCasterLivePolicy.ShouldRescueRedAccelerationBeforeCombo(level,seconds,gcd,committed,ready)!=expected)
+                throw new Exception($"RDM expiring Acceleration vs new melee: {level}/{seconds}/{gcd}/{committed}/{ready}");
+        }
+        foreach(uint level in new uint[]{49,50,87,88,100})
+        foreach(int charges in new[]{0,1,2,3})
+        foreach(int maximum in new[]{0,1,2,3})
+        foreach(bool exactReady in new[]{false,true})
+        foreach(bool setup in new[]{false,true})
+        foreach(bool legalSpell in new[]{false,true})
+        {
+            var expected=level>=50 && maximum==(level>=88?2:1) && charges==maximum && exactReady && setup && legalSpell;
+            if(XaiverCasterLivePolicy.PreferCappedRedAcceleration(level,charges,maximum,exactReady,setup,legalSpell)!=expected)
+                throw new Exception("RDM capped Acceleration priority or contradictory charge/instant permissions");
+        }
+        Console.WriteLine("PASS: 1920 RDM Acceleration-expiry and 640 charge cap permutations, exact consumer/setup only.");
+
         if (!XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(.8f, 2.5f) ||
             XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(4, 2.5f) ||
             XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(0, 2.5f) ||

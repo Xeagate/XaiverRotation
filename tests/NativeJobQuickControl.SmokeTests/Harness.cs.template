@@ -1,0 +1,114 @@
+#nullable enable
+using System.Text.Json;
+using XaiverRotation.Engine;
+class Configuration
+{
+ // CONFIG
+ public Dictionary<uint,HashSet<uint>> DisabledSkillsByJob=new();
+ public int SaveCount;
+ public void Save()=>SaveCount++;
+}
+static class Plugin
+{
+ public static Configuration? SavedJobOptionConfiguration;
+ public static Table ObjectTable=new();
+ public static int Clears;
+ public static void ClearActionHints()=>Clears++;
+}
+class Table{public Actor LocalPlayer=new();}
+class Actor{public Job ClassJob=new();}
+class Job{public uint RowId=38;}
+static class XaiverSkillSwitches{public static bool Allows(Dictionary<uint,HashSet<uint>> d,uint j,uint a)=>!d.TryGetValue(j,out var rows)||!rows.Contains(a);}
+static class XaiverTimelineJobControls{public static bool? Forced;public static bool EffectiveSkill(uint j,uint a,bool allowed)=>Forced??allowed;}
+static class ImGui
+{
+ public static bool Popup,Disabled;
+ public static int? Choice;
+ public static int OpenCount;
+ public static void OpenPopup(string id){Popup=true;OpenCount++;}
+ public static bool BeginPopup(string id)=>Popup;
+ public static void BeginDisabled(bool disable)=>Disabled=disable;
+ public static void EndDisabled()=>Disabled=false;
+ public static void EndPopup(){Popup=false;Choice=null;}
+ public static bool Selectable(string caption,bool selected)=>!Disabled&&Choice.HasValue&&(caption.StartsWith("自動")?Choice==0:caption==Choice.ToString());
+ public static void TableNextColumn(){}
+}
+enum GenericFlag{Opener,Other}
+enum XaiverMeleeQuickOption{Opener,Other}
+enum XaiverDancerAction{SaberDance,DanceOfTheDawn}
+sealed class Probe
+{
+ readonly Configuration configuration;
+ readonly uint row=38;
+ bool pvp,left,right;
+ bool floatingOverlay,describeOnly;
+ bool dawn;
+ public bool Lit;
+ public string Label="";
+ public Probe(Configuration c){configuration=c;Plugin.SavedJobOptionConfiguration=c;}
+ bool DrawButton(string id,string label,bool enabled,bool clickable,string description,System.Action? rightClick=null)
+ {
+  Label=label;Lit=enabled;
+  if(clickable&&right)rightClick?.Invoke();
+  return clickable&&left;
+ }
+ // SABER
+ List<string> Gate(GenericFlag flag,bool floating,bool describe)
+ {
+  floatingOverlay=floating;describeOnly=describe;var list=new List<string>{"before"};
+  Local();list.Add("after");return list;
+  void Add(string label,System.Action a)=>list.Add(label);
+  void Local(){
+    // GENERIC OPENER
+    Add(flag.ToString(),()=>{});
+  }
+ }
+ List<string> Melee(XaiverMeleeQuickOption flag,bool floating,bool describe)
+ {
+  floatingOverlay=floating;describeOnly=describe;var list=new List<string>{"before"};
+  Local();list.Add("after");return list;
+  void Add(string label,System.Action a)=>list.Add(label);
+  void Local(){
+    // MELEE OPENER
+    Add(flag.ToString(),()=>{});
+  }
+ }
+ List<XaiverDancerAction> Native(bool acquired)
+ {
+  dawn=acquired;var list=new List<XaiverDancerAction>();ulong target=1;
+  void Add(XaiverDancerAction a,ulong on,string name)=>list.Add(a);
+  float ActiveProcSeconds(uint id)=>dawn&&id==3869?1:0;
+  // LIVE SABER
+  return list;
+ }
+ static int checks;
+ static void C(bool b,string m){checks++;if(!b)throw new Exception(m);}
+ static void Main()
+ {
+  var c=JsonSerializer.Deserialize<Configuration>("{}")!;
+  var h=new Probe(c);h.DrawDancerSaberThreshold();C(h.Lit&&h.Label=="劍舞：自動","default ON even automatic threshold");
+  h.left=true;h.DrawDancerSaberThreshold();h.left=false;C(!c.DancerAutoSaberDance&&c.DancerSaberDanceThreshold==0&&ImGui.OpenCount==0,"left changes only enable");
+  h.DrawDancerSaberThreshold();C(!h.Lit,"off shown grey");
+  h.right=true;ImGui.Choice=75;h.DrawDancerSaberThreshold();h.right=false;C(!c.DancerAutoSaberDance&&c.DancerSaberDanceThreshold==75&&ImGui.OpenCount==1,"right threshold never toggles enable");
+  h.left=true;h.DrawDancerSaberThreshold();h.left=false;C(c.DancerAutoSaberDance&&c.DancerSaberDanceThreshold==75&&ImGui.OpenCount==1,"left restores enable, keeps earlier number");
+  h.DrawDancerSaberThreshold();C(h.Lit&&h.Label=="劍舞：75","enabled shows true number");
+  XaiverTimelineJobControls.Forced=false;h.DrawDancerSaberThreshold();C(!h.Lit&&c.DancerAutoSaberDance,"base/timeline disabled means gray without hidden preference mutation");XaiverTimelineJobControls.Forced=null;
+  c.DisabledSkillsByJob[38]=new(){16005};h.DrawDancerSaberThreshold();C(!h.Lit&&c.DancerAutoSaberDance,"disabled skill permission gray");c.DisabledSkillsByJob.Clear();
+  h.pvp=true;h.left=h.right=true;ImGui.Choice=90;h.DrawDancerSaberThreshold();C(c.DancerAutoSaberDance&&c.DancerSaberDanceThreshold==75&&ImGui.OpenCount==1,"PvP no edit");h.pvp=h.left=h.right=false;
+  foreach(var n in new[]{0,50,55,60,65,70,75,80,85,90}){h.right=true;ImGui.Choice=n;h.DrawDancerSaberThreshold();C(c.DancerAutoSaberDance&&c.DancerSaberDanceThreshold==n,"valid exact threshold "+n);h.right=false;}
+  c.DancerAutoSaberDance=false;c.DancerSaberDanceThreshold=65;c=JsonSerializer.Deserialize<Configuration>(JsonSerializer.Serialize(c))!;h=new Probe(c);
+  C(!c.DancerAutoSaberDance&&c.DancerSaberDanceThreshold==65,"explicit preference and threshold survive config reload");
+  C(h.Native(true).SequenceEqual(new[]{XaiverDancerAction.DanceOfTheDawn}),"off suppresses only ordinary Saber, acquired Dawn retained");
+  C(h.Native(false).Count==0,"off ordinary omitted");
+  c.DancerAutoSaberDance=true;C(h.Native(true).SequenceEqual(new[]{XaiverDancerAction.SaberDance,XaiverDancerAction.DanceOfTheDawn}),"enabled preserves old both options");
+  foreach(var j in new uint[]{19,21,32,37,24,28,33,40,20,22,30,34,39,41,23,31,38,25,27,35,42})
+  foreach(var floating in new[]{false,true})
+  foreach(var describe in new[]{false,true}){
+   var want=floating&&!describe?"":"Opener";
+   C(h.Gate(GenericFlag.Opener,floating,describe).SequenceEqual(new[]{"before",want,"after"}),$"{j} generic opener only hidden grid, stable slot");
+   C(h.Melee(XaiverMeleeQuickOption.Opener,floating,describe).SequenceEqual(new[]{"before",want,"after"}),$"{j} melee opener only hidden grid, stable slot");
+   C(h.Gate(GenericFlag.Other,floating,describe).SequenceEqual(new[]{"before","Other","after"}),$"{j} unrelated option stable");
+  }
+  Console.WriteLine($"PASS {checks} source-linked Saber left/right, persistence, native candidate and 21-job grid mode cases");
+ }
+}

@@ -54,6 +54,13 @@ namespace Xaiver.Dalamud
     internal class Data { internal Sheet GetExcelSheet<T>()=>new(); }
     internal class Sheet {internal bool TryGetRow(uint id,out GameAction a){a=default;return false;}}
     internal class Gauges { internal T Get<T>() where T:new()=>new(); }
+    // The unowned/manual preview fixture never opens an ordinary auto GCD scope.
+    // Native DRG queue handoff is exercised by its dedicated source-linked test.
+    internal static class XaiverOrdinaryGcdQueue
+    {
+        internal static unsafe bool Ready(global::FFXIVClientStructs.FFXIV.Client.Game.ActionManager* manager,uint row,ulong target)=>false;
+    }
+
     internal static class Plugin
     {
         internal static readonly Data DataManager=new(); internal static readonly Gauges JobGauges=new();

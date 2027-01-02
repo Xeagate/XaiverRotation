@@ -220,6 +220,62 @@ unsafe
   }
   Check(!XaiverOrdinaryGcdQueue.Active,"scope closes without changing normal lane");
  }
+ // Native public Action sheet: VPR hotbar roots are job41/player actions;
+ // exactly these ordinary continuation/finisher rows are job0/non-hotbar actions.
+ actor.ClassJob=new(41);actor.Level=100;ActionManager.Primary=57;ActionManager.Additional=-1;
+ ActionManager.Cycle=2.12f;ActionManager.Elapsed=1.82f;ActionManager.GcdActive=true;
+ foreach(var (root,level) in new (uint,uint)[]{(34606,1),(34607,10),(34614,25),(34615,35)})
+  Plugin.DataManager.ExtraRows[root]=valid with {RowId=root,Name=XaiverPveActionIdentity.Key(root)!,ClassJob=new(41),ClassJobCategory=new(196),ActionCategory=new(3),ClassJobLevel=level,Range=root>=34614?0:-1,CanTargetSelf=root>=34614,CanTargetHostile=root<34614};
+ var viperFailures=new List<string>();int viperCases=0;
+ void ViperCheck(bool expected,bool actual,string message){viperCases++;if(expected!=actual)viperFailures.Add(message);}
+ foreach(var (row,root,level) in new (uint,uint,uint)[]{(34608,34606,5),(34609,34607,20),(34610,34606,30),(34611,34607,30),(34612,34606,30),(34613,34607,30),(34616,34614,40),(34617,34615,45),(34618,34614,50),(34619,34615,50)})
+ {
+  bool area=row>=34616;ulong on=area?self:2;
+  var data=valid with {RowId=row,Name=XaiverPveActionIdentity.Key(row)!,ClassJob=new(0),ClassJobCategory=new(196),ActionCategory=new(3),ClassJobLevel=level,Range=area?0:-1,IsPlayerAction=false,CanTargetSelf=area,CanTargetHostile=!area};
+  Plugin.DataManager.ExtraRows[row]=data; ActionManager.AdjustedRows[root]=row;allReceipt.Reset();
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+  {
+   ViperCheck(true,XaiverOrdinaryGcdQueue.TryOpen(ptr,root),$"{row}: actual hasted GCD window");
+   ViperCheck(true,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: exact native parent ordinary GCD");
+   ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,area?2:self),$"{row}: target family");
+   ActionManager.AdjustedRows.Remove(root);ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: no native transform");ActionManager.AdjustedRows[root]=row;
+   ActionManager.AdjustedRows[row]=34620;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: stale morph");ActionManager.AdjustedRows.Remove(row);
+   Plugin.DisabledRows.Add(root);ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: root disabled");Plugin.DisabledRows.Clear();
+   Plugin.DisabledRows.Add(row);ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: row disabled");Plugin.DisabledRows.Clear();
+   actor.Level=(byte)(level-1);ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: sync lower level");actor.Level=100;
+   var parent=Plugin.DataManager.ExtraRows[root];Plugin.DataManager.ExtraRows[root]=parent with{ClassJob=new(32)};ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: wrong native parent job");Plugin.DataManager.ExtraRows[root]=parent;
+   Plugin.DataManager.ExtraRows[row]=data with{ClassJobCategory=new(0)};ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: wrong morph category");Plugin.DataManager.ExtraRows[row]=data;
+   Plugin.DataManager.ExtraRows.Remove(root);ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: missing parent");Plugin.DataManager.ExtraRows[root]=parent;
+   Plugin.DataManager.ExtraRows[root]=parent with{ClassJobLevel=101};ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: unlearned parent");Plugin.DataManager.ExtraRows[root]=parent;
+   Plugin.DataManager.ExtraRows[root]=parent with{IsPlayerAction=false};ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: non-hotbar parent");Plugin.DataManager.ExtraRows[root]=parent;
+   ActionManager.GroupsByRow[row]=61;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: wrong shared recast");ActionManager.GroupsByRow.Remove(row);
+   ActionManager.AdjustedRows.Remove(root);var wrongRoot=area?34606u:34614u;ActionManager.AdjustedRows[wrongRoot]=row;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: wrong target family transform");ActionManager.AdjustedRows.Remove(wrongRoot);ActionManager.AdjustedRows[root]=row;
+   actor.ClassJob=new(32);ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: wrong job");actor.ClassJob=new(41);
+   ActionManager.Elapsed=1.5f;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: outside configured queue window");ActionManager.Elapsed=1.82f;
+   Plugin.DataManager.ExtraRows[row]=data with{AffectsPosition=true};ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: movement");Plugin.DataManager.ExtraRows[row]=data;
+   ActionManager.NativeStatus=42;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: exact native status");ActionManager.NativeStatus=0;
+   Plugin.TargetManager.Target=null;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: target lost");Plugin.TargetManager.Target=enemy;
+   manager.ActionQueued=true;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: native queue occupied");manager.ActionQueued=false;
+   manager.AnimationLock=.1f;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: animation lock");manager.AnimationLock=0;
+   if(!area){ActionManager.RangeByRow[row]=565;ViperCheck(false,XaiverOrdinaryGcdQueue.Ready(ptr,row,on),$"{row}: native range veto");ActionManager.RangeByRow.Remove(row);}
+   ViperCheck(true,XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,on),$"{row}: first actual receipt");
+   ViperCheck(false,XaiverOrdinaryGcdQueue.TrySubmit(ptr,row,on),$"{row}: duplicate receipt");
+  }
+  ActionManager.AdjustedRows.Remove(root);Plugin.DataManager.ExtraRows.Remove(row);
+ }
+ // Unknown and sequence-specific jobless rows stay on their native-ready lane.
+ foreach(var row in new uint[]{34627,34628,34629,34630,34631,34634,34635,34636,34637,34640})
+ {
+  Plugin.DataManager.ExtraRows[row]=valid with{RowId=row,Name=XaiverPveActionIdentity.Key(row)!,ClassJob=new(0),ClassJobCategory=new(196),ActionCategory=new(3),ClassJobLevel=50,Range=-1,IsPlayerAction=false};
+  ActionManager.AdjustedRows[34606]=row;allReceipt.Reset();
+  using(XaiverOrdinaryGcdQueue.Begin(actor,enemy,allReceipt))
+    ViperCheck(false,XaiverOrdinaryGcdQueue.TryOpen(ptr,34606)&&XaiverOrdinaryGcdQueue.Ready(ptr,row,2),$"{row}: special row never ordinary queue");
+  ActionManager.AdjustedRows.Remove(34606);Plugin.DataManager.ExtraRows.Remove(row);
+ }
+ foreach(var root in new uint[]{34606,34607,34614,34615}) Plugin.DataManager.ExtraRows.Remove(root);
+ Console.WriteLine($"VPR ordinary native morph regression: {viperCases-viperFailures.Count}/{viperCases}");
+ if(viperFailures.Count>0)throw new Exception(string.Join("\n",viperFailures));
+ ActionManager.Cycle=2.5f;ActionManager.Elapsed=2.20f;
  // Actual shared native queue, not just the charge helper: accepting a
  // single valid charge while its specific cooldown is active must prevent
  // a filler from claiming the only queue receipt. Zero is denied whether

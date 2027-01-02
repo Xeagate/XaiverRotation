@@ -20,7 +20,8 @@ unsafe
  void Swift(float time){a.StatusList.Clear();a.StatusList.Add(new(167,4,time));}
  bool Gate(I kind=I.Firestarter,uint rep=0,bool area=false,bool downtime=false){var snapshot=m;return XaiverBlackMageAf1.Eligible(&snapshot,a,t,141,area,downtime,kind,rep);}
  void Check(string label,bool expected,Action edit,I kind=I.Firestarter,uint rep=0,bool area=false,bool downtime=false){Reset();edit();if(Gate(kind,rep,area,downtime)!=expected)throw new Exception(label);cases++;}
- foreach(byte l in new byte[]{18,34,35,80,89,90,100})Check($"scope level {l}",l>=90,()=>a.Level=l);
+ foreach(byte l in new byte[]{18,34,35,41,42,43,50,60,70,80,89,90,100})Check($"scope level {l}",l>=42,()=>a.Level=l);
+ foreach(byte l in new byte[]{42,50,60,70,80,89}){Check($"synced owned zero-timer Firestarter Lv{l}",true,()=>{a.Level=l;a.StatusList[0]=new(165,4,0);});Check($"synced same-charge substitute remains excluded Lv{l}",false,()=>{a.Level=l;Triple(5);},I.ReplaceExistingCast,3577);}
  Check("AF3 unchanged",false,()=>Plugin.JobGauges.Gauge.AstralFireStacks=3);
  Check("AF2 unchanged",false,()=>Plugin.JobGauges.Gauge.AstralFireStacks=2);
  Check("ice",false,()=>Plugin.JobGauges.Gauge.InAstralFire=false);

@@ -1,6 +1,6 @@
 """Collect source labels across all 21 jobs and measure actual Noto Sans CJK TC advances.
 Usage: python measure.py /path/to/NotoSansCJK-Regular.ttc > /tmp/combat-fit.tsv
-The C# test runs the production LabelScale method against these measured widths.
+The C# test runs the production UniformLabelScale method against these measured widths.
 """
 import sys, re, math
 from pathlib import Path

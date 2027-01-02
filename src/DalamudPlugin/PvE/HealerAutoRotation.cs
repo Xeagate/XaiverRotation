@@ -378,13 +378,15 @@ internal sealed class HealerAutoRotation : IRotation
         {
             // A living pet, Seraph, and Dissipation are not a lost fairy.
             var scholar = Plugin.JobGauges.Get<SCHGauge>();
-            if (Plugin.BuddyList.PetBuddy is not null || scholar.SeraphTimer > 0 || (int)scholar.DismissedFairy > 0 || OwnLiveStatus(791))
+            if (Plugin.SavedJobOptionConfiguration?.AutoSummonScholarFairy == false ||
+                Plugin.BuddyList.PetBuddy is not null || scholar.SeraphTimer > 0 || (int)scholar.DismissedFairy > 0 || OwnLiveStatus(791))
                 eosAbsentSince = 0;
             else if (eosAbsentSince == 0)
                 eosAbsentSince = now;
         }
 
-        Spell RecoverFairy() => eosAbsentSince != 0 && XaiverHealerLivePolicy.MayRecoverFairy(
+        Spell RecoverFairy() => Plugin.SavedJobOptionConfiguration?.AutoSummonScholarFairy != false &&
+            eosAbsentSince != 0 && XaiverHealerLivePolicy.MayRecoverFairy(
             now - eosAbsentSince, lastEosAt == 0 ? long.MaxValue : now - lastEosAt)
             ? Ready("Summon Eos", actor.GameObjectId) : default;
 

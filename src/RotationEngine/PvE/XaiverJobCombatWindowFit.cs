@@ -27,22 +27,28 @@ public struct XaiverJobCombatWindowFit
         return changedJob || (atDefault && contentChanged);
     }
 
-    // Measured text at the current scoped font, actual native button bounds.
-    // Keep undistorted glyphs within the existing row: very short labels may be
-    // height-limited before 75% width. Never alter grid/window/user font scale.
-    public static float LabelScale(Vector2 measured, Vector2 button, float em)
+    // One common, undistorted glyph size for the whole grid, constrained by
+    // its longest measured text and narrowest native cell. Never resize controls.
+    public static float UniformLabelScale(IEnumerable<(Vector2 Measured, Vector2 Button)> labels, float em)
     {
-        if (!float.IsFinite(measured.X) || !float.IsFinite(measured.Y) ||
-            !float.IsFinite(button.X) || !float.IsFinite(button.Y) || !float.IsFinite(em) ||
-            measured.X <= 0 || measured.Y <= 0 || button.X <= 0 || button.Y <= 0 || em <= 0)
-            return 0;
+        if (!float.IsFinite(em) || em <= 0) return 0;
         var horizontalInset = MathF.Max(2, .12f * em);
         var verticalInset = MathF.Max(1, .10f * em);
-        var innerWidth = button.X - 2 * horizontalInset;
-        var innerHeight = button.Y - 2 * verticalInset;
-        if (innerWidth <= 0 || innerHeight <= 0) return 0;
-        var target = MathF.Max(1, .78f * button.X / measured.X);
-        return MathF.Min(target, MathF.Min(innerWidth / measured.X, innerHeight / measured.Y));
+        var common = 1.35f;
+        var count = 0;
+        foreach (var (measured, button) in labels)
+        {
+            if (!float.IsFinite(measured.X) || !float.IsFinite(measured.Y) ||
+                !float.IsFinite(button.X) || !float.IsFinite(button.Y) ||
+                measured.X <= 0 || measured.Y <= 0 || button.X <= 0 || button.Y <= 0)
+                return 0;
+            var innerWidth = button.X - 2 * horizontalInset;
+            var innerHeight = button.Y - 2 * verticalInset;
+            if (innerWidth <= 0 || innerHeight <= 0) return 0;
+            common = MathF.Min(common, MathF.Min(innerWidth / measured.X, innerHeight / measured.Y));
+            count++;
+        }
+        return count == 0 ? 0 : common;
     }
 
     public static Vector2 Measure(int buttons, int columns, float buttonHeightEm, float em,

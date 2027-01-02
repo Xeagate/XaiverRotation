@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.Windowing;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.ManagedFontAtlas;
@@ -108,6 +109,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private uint builtForBurstLevel;
     private uint row;
     private readonly List<(string Label, Action Render)> buttons = new();
+    private readonly List<(string Label, uint Color, Vector2 Min, Vector2 Max, Vector2 Measured, bool Visible)> frameLabels = new();
     private readonly List<XaiverTimelineJobControls.Descriptor> timelineOptions = new();
 
     internal static IReadOnlyList<XaiverTimelineJobControls.Descriptor> DescribeForTimeline(uint job)
@@ -155,7 +157,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (overlay && !pvp)
         {
             var flags = config.MeleeQuickOptionsFor(row);
-            if (flags.Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition))
+            if (Plugin.WantsPositionalForecast(row))
             {
                 var (hint, side) = PositionalHint(runtime);
                 yield return (hint ?? "技能身位：暫無提示", hint is null, true, side);
@@ -220,6 +222,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var original = options;
         var columns = asCheckboxes && ImGui.GetContentRegionAvail().X < 3 * (WidestLabel() + 3 * ImGui.GetFontSize())
             ? 1 : Columns;
+        frameLabels.Clear();
         if (ImGui.BeginTable("##XaiverJobCombatQuickOptions", columns, ImGuiTableFlags.SizingStretchSame))
         {
             try
@@ -232,6 +235,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 }
             }
             finally { ImGui.EndTable(); }
+            if (!asCheckboxes) DrawUniformButtonLabels();
         }
         if (options != original) configuration.SetCombatOptionsFor(row, options);
         if (!asCheckboxes) ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + FooterWrapWidth());
@@ -375,6 +379,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Add("自動驅散", DrawEsuna);
             if (row == 28)
                 Add("自動融光解除", DrawScholarUnionRelease);
+            if (row == 28)
+                Add("自動召喚仙女", DrawScholarAutoSummon);
         }
         else if (row == Machinist)
         {
@@ -438,6 +444,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSummoner(XaiverSummonerQuickOption.NoCrimsonGapCloser, "禁用突進", "不要主動使用深紅旋風突進，不會修改遊戲原生位移。");
             AddSummoner(XaiverSummonerQuickOption.SpendResources, "傾瀉資源", "提高可用資源的消耗優先度。");
             AddSummoner(XaiverSummonerQuickOption.CrimsonCyclone, "深紅旋風", "允許原生深紅旋風突進，仍受合法目標、距離及禁止位移設定限制。");
+            AddSummoner(XaiverSummonerQuickOption.NoCarbuncle, "自動召喚寶石獸", "戰鬥循環中確認自己的寶石獸缺失、且不在召喚替換階段才補召；不打斷詠唱，停用不影響手動召喚。", invert: true);
         }
         else if (row == RedMage)
         {
@@ -475,7 +482,14 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             AddViper(XaiverViperQuickOption.NoSnap, "遠離飛蛇之牙", "允許離開近戰範圍時使用飛蛇之牙。", invert: true);
             AddViper(XaiverViperQuickOption.NoFury, "飛蛇之尾", "允許消耗蛇尾資源使用飛蛇之尾。", invert: true);
-            AddViper(XaiverViperQuickOption.Opener, "啟用起手", "只在本場戰鬥開場短時間提高起手優先度。");
+            if (!floatingOverlay)
+                AddViper(XaiverViperQuickOption.Opener, "啟用起手", "只在本場戰鬥開場短時間提高起手優先度。");
+            else
+            {
+                Describe(XaiverViperQuickOption.Opener, "啟用起手", cfg => cfg.ViperQuickOptions);
+                // Keep every other Viper cell, including the party-mitigation row, in place.
+                if (!describeOnly) Add("", () => ImGui.TableNextColumn());
+            }
             AddViper(XaiverViperQuickOption.SpendResources, "傾瀉資源", "提高就緒資源的消耗優先度，保留已開始的技能序列。");
             AddViper(XaiverViperQuickOption.NoReawaken, "祖靈降臨", "允許開始祖靈降臨。", invert: true);
             AddViper(XaiverViperQuickOption.NoIre, "蛇靈氣", "允許使用蛇靈氣，仍避免資源溢出。", invert: true);
@@ -587,7 +601,10 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             }
             positionalGroupStart = buttons.Count;
             Add("真北", DrawAutomaticPositional);
-            AddPosition();
+            // Retain the old timeline key to label existing imported nodes. It is now display-only.
+            Describe(XaiverMeleeQuickOption.Position, "身位提示（固定顯示）", _ => XaiverMeleeQuickOption.Position);
+            // The former toggle's cell is intentionally empty in the quick overlay; keep AI in its old third column.
+            if (floatingOverlay && !describeOnly) Add("", () => ImGui.TableNextColumn());
             AddMelee(XaiverMeleeQuickOption.BossModPosition, "AI身位",
                 "啟用時使用已選的 BossMod 移動模式。只走身位時，走不到且真北可用才補真北。");
         }
@@ -721,6 +738,11 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             if (flag != XaiverMeleeQuickOption.BossModPosition)
                 Describe(flag, label, cfg => cfg.MeleeQuickOptionsFor(row), invert);
+            if (floatingOverlay && !describeOnly && flag == XaiverMeleeQuickOption.Opener)
+            {
+                Add("", () => ImGui.TableNextColumn());
+                return;
+            }
             var linked = XaiverSixtySecondBurst.GroupedLegacyOption(row, builtForBurstLevel, flag.ToString());
             if (!floatingOverlay || linked || !XaiverSixtySecondBurst.GroupedLegacyOption(row, 100, flag.ToString()))
                 Add(label, () => DrawMeleeOption(flag, label, description, invert, linked));
@@ -749,6 +771,13 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Func<T, T, T> toggle, bool invert = false) where T : struct, Enum
         {
             Describe(flag, label, get, invert);
+            // The battle grid retains its exact cell but does not expose a manual opener toggle.
+            // Descriptions/general settings and the saved opener bit remain unchanged.
+            if (floatingOverlay && !describeOnly && flag.ToString() == "Opener")
+            {
+                Add("", () => ImGui.TableNextColumn());
+                return;
+            }
             var linked = XaiverSixtySecondBurst.GroupedLegacyOption(row,builtForBurstLevel,flag.ToString());
             if (floatingOverlay && !linked && XaiverSixtySecondBurst.GroupedLegacyOption(row,100,flag.ToString())) return;
             var caption = linked ? flag.ToString() switch
@@ -787,7 +816,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 configuration.Save();
             });
         }
-        void AddPosition() => AddMelee(XaiverMeleeQuickOption.Position, "身位提示", "預告下一個技能所需身位。循環關閉時仍依你實際打出的連段提示；不會代按或移動。");
         void AddSkills(string label, string description, params uint[] ids)
         {
             timelineOptions.Add(new(XaiverTimelineJobControls.SkillKey(ids[0]), label, SkillRows: ids,
@@ -889,18 +917,20 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var selected = configuration.DancerSaberDanceThreshold;
         var choice = selected == 0 ? "自動" : selected.ToString();
         var caption = $"劍舞：{choice}";
-        const string help = "選擇非爆發期劍舞的伶俐門檻。自動保留原本 80；50–90 可選。爆發、傾瀉資源與既有舞步／變招優先順序不變。";
         const string popup = "dancer-saber-threshold##JobCombat";
-        bool open;
-        if (asCheckboxes)
+        var savedSkill = XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, row, 16005);
+        var allowed = XaiverTimelineJobControls.EffectiveSkill(row, 16005, savedSkill);
+        var enabled = configuration.DancerAutoSaberDance && allowed;
+        var help = "左鍵啟用／停用普通劍舞，右鍵設定非爆發期伶俐門檻。自動保留80；50–90可選。保留已取得的拂曉舞、既有舞步及爆發優先順序。";
+        if (!allowed) help += " 技能清單／時間軸目前停用劍舞；此處只修改個別循環偏好。";
+        help += configuration.DancerAutoSaberDance ? " 已儲存偏好：開啟。" : " 已儲存偏好：停用。";
+        if (DrawButton("dancer-saber-threshold", caption, enabled, !pvp, help,
+                rightClick: () => ImGui.OpenPopup(popup)) && !pvp)
         {
-            ImGui.TableNextColumn();
-            ImGui.BeginDisabled(pvp);
-            try { open = ImGui.Button($"{caption}##DancerSaberThreshold"); ExplainOption(help); }
-            finally { ImGui.EndDisabled(); }
+            configuration.DancerAutoSaberDance = !configuration.DancerAutoSaberDance;
+            if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+            configuration.Save();
         }
-        else open = DrawButton("dancer-saber-threshold", caption, selected != 0, !pvp, help);
-        if (open && !pvp) ImGui.OpenPopup(popup);
         if (!ImGui.BeginPopup(popup)) return;
         try
         {
@@ -985,6 +1015,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         var now = Environment.TickCount64;
         var manual = !runtime.IsEnabled;
+        var targetId = manual ? Plugin.TargetManager.Target?.GameObjectId ?? 0 : runtime.SelectedEncounterTarget;
+        if (targetId == 0 || Plugin.ObjectTable.SearchById(targetId) is not IBattleNpc target ||
+            !XaiverPveTarget.CanDamage(target)) return (null, XaiverPositionalNeed.None);
         var hint = manual
             ? Plugin.ManualPositionalHint.Read(row, Plugin.TargetManager.Target?.GameObjectId ?? 0, now)
             : runtime.ActiveJob == row && runtime.IsRunning && !runtime.WaitingForTarget &&
@@ -1229,6 +1262,15 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.Save();
     }
 
+    private void DrawScholarAutoSummon()
+    {
+        if (!DrawButton("sch-auto-summon", "自動召喚仙女", configuration.AutoSummonScholarFairy, !pvp,
+                "預設開啟。戰鬥循環中確認仙女缺失才補召喚；保留熾天使、轉化及緊急治療優先，停用不影響手動召喚。")) return;
+        configuration.AutoSummonScholarFairy = !configuration.AutoSummonScholarFairy;
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
+    }
+
     private void DrawScholarUnionRelease()
     {
         if (!DrawButton("sch-union-release", "自動融光解除", configuration.AutoDissolveScholarUnion, !pvp,
@@ -1324,7 +1366,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     {
         if (timelineControlled)
             description += " 目前由本場時間軸套用；停止後還原。";
-        ImGui.TableNextColumn();
+        var visibleColumn = ImGui.TableNextColumn();
         if (asCheckboxes)
         {
             ImGui.BeginDisabled(!clickable);
@@ -1371,7 +1413,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 ImGui.PushStyleColor(ImGuiCol.Text, 0u);
                 try { pressed = ImGui.Button($"{label}##JobCombat{id}", new Vector2(-1, ButtonHeightEm * ImGui.GetFontSize())); }
                 finally { ImGui.PopStyleColor(); }
-                DrawAdaptiveButtonLabel(label, textColor);
+                if (visibleColumn)
+                    frameLabels.Add((label, textColor, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(),
+                        ImGui.CalcTextSize(label), ImGui.IsItemVisible()));
             }
             finally { ImGui.PopStyleColor(); }
             ExplainButton();
@@ -1397,20 +1441,24 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         }
     }
 
-    private static void DrawAdaptiveButtonLabel(string label, uint color)
+    private void DrawUniformButtonLabels()
     {
-        var min = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
-        var size = max - min;
+        if (frameLabels.Count == 0) return;
+        // The complete rendered grid, including runtime captions, chooses exactly
+        // one scale. Actual cell bounds avoid assumptions about table rounding.
         var em = ImGui.GetFontSize();
-        var measured = ImGui.CalcTextSize(label);
-        var scale = XaiverJobCombatWindowFit.LabelScale(measured, size, em);
+        var scale = XaiverJobCombatWindowFit.UniformLabelScale(
+            frameLabels.Select(x => (x.Measured, x.Max - x.Min)), em);
         if (scale <= 0) return;
-        var position = min + (size - measured * scale) * .5f;
         var draw = ImGui.GetWindowDrawList();
-        draw.PushClipRect(min + Vector2.One, max - Vector2.One, true);
-        try { draw.AddText(ImGui.GetFont(), em * scale, position, color, label.AsSpan()); }
-        finally { draw.PopClipRect(); }
+        foreach (var item in frameLabels)
+        {
+            if (!item.Visible) continue;
+            var position = item.Min + (item.Max - item.Min - item.Measured * scale) * .5f;
+            draw.PushClipRect(item.Min + Vector2.One, item.Max - Vector2.One, true);
+            try { draw.AddText(ImGui.GetFont(), em * scale, position, item.Color, item.Label.AsSpan()); }
+            finally { draw.PopClipRect(); }
+        }
     }
 
     private void ExplainOption(string description)

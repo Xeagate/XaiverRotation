@@ -28,21 +28,24 @@ internal static class XaiverMeleeQuickPolicyTests
             System.Numerics.Vector2.Distance(Measure(15, 2), reaper * 2) > 2)
             throw new Exception("Fit must use actual rows and footers and apply the scale exactly once.");
 
-        // Same 1.7em rows, existing font scale; expand independently measured
-        // labels toward 78%, but never stretch a short glyph or clip a long one.
+        // All labels use one measured common scale; preserve native geometry,
+        // shorten only the whole grid on narrow cells, and never vary by caption.
         foreach (var em in new[]{13f, 16f, 20f, 24f, 28f})
         {
             var button = new System.Numerics.Vector2(6.25f * em, XaiverJobCombatWindowFit.ButtonHeightEm * em);
-            var medium = XaiverJobCombatWindowFit.LabelScale(new(4 * em, em), button, em);
-            var shortScale = XaiverJobCombatWindowFit.LabelScale(new(2 * em, em), button, em);
-            var longScale = XaiverJobCombatWindowFit.LabelScale(new(7 * em, em), button, em);
-            if (MathF.Abs(medium * 4 / 6.25f - .78f) > .001f || shortScale is < 1.45f or > 1.51f ||
-                longScale >= 1 || longScale * 7 * em > button.X - 2 * MathF.Max(2, .12f * em) + .01f ||
-                shortScale * em > button.Y - 2 * MathF.Max(1, .10f * em) + .01f)
-                throw new Exception("Combat labels must fill feasible width without changing button geometry or clipping.");
+            var labels = new[] { (new System.Numerics.Vector2(2*em,em),button),
+                (new System.Numerics.Vector2(4*em,em),button), (new System.Numerics.Vector2(7*em,em),button) };
+            var scale = XaiverJobCombatWindowFit.UniformLabelScale(labels, em);
+            if (scale <= 0 || scale >= 1 || scale * 7 * em > button.X - 2 * MathF.Max(2, .12f * em) + .01f ||
+                scale != XaiverJobCombatWindowFit.UniformLabelScale(labels.Reverse(), em))
+                throw new Exception("Common combat label scale must fit the whole grid and never depend on caption order.");
+            var wide = labels.Select(x => (x.Item1, new System.Numerics.Vector2(12*em,button.Y)));
+            if (MathF.Abs(XaiverJobCombatWindowFit.UniformLabelScale(wide,em)-1.35f)>.001f)
+                throw new Exception("Common scale should expand together on a wide grid, bounded by readability.");
         }
-        if (XaiverJobCombatWindowFit.LabelScale(new(float.NaN, 16), new(100, 27), 16) != 0 ||
-            XaiverJobCombatWindowFit.LabelScale(new(32, 16), new(0, 27), 16) != 0)
+        if (XaiverJobCombatWindowFit.UniformLabelScale([(new(float.NaN,16),new(100,27))],16)!=0 ||
+            XaiverJobCombatWindowFit.UniformLabelScale([(new(32,16),new(0,27))],16)!=0 ||
+            XaiverJobCombatWindowFit.UniformLabelScale([],16)!=0)
             throw new Exception("Invalid button/glyph measurements must not emit text geometry.");
 
         var hint = new XaiverPositionalHint();

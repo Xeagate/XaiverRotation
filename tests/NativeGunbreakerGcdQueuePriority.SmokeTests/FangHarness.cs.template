@@ -1,0 +1,83 @@
+
+enum XaiverTankIntent { GnashingFang }
+enum ActionType { Action }
+static class XaiverOrdinaryGcdQueue
+{
+    // ACTUAL ORDINARY KEY
+}
+static class XaiverTankWindowPolicy
+{
+    private static bool ValidGcd(float seconds) => float.IsFinite(seconds) && seconds is >= .5f and <= 5f;
+    // ACTUAL REIGN POLICY
+}
+static class ActionManager
+{
+    public static int Maximum=2;
+    public static int GetMaxCharges(uint id,int level)=>Maximum;
+}
+sealed class FangManager
+{
+    public int Charges=1;
+    public float Total=60,Elapsed=59;
+    public int GetCurrentCharges(uint id)=>Charges;
+    public float GetRecastTime(ActionType type,uint id)=>Total;
+    public float GetRecastTimeElapsed(ActionType type,uint id)=>Elapsed;
+}
+sealed class FangReplay
+{
+    private readonly record struct Action(uint Id,string Name,bool IsValid=true);
+    private (int AmmoComboStep,int Ammo) gun;
+    private (int Level,int unused) actor=(100,0);
+    private readonly FangManager m=new();
+    private bool ordinaryEarly,bankForDoubleDown,area;
+    private int gauge;
+    private float reignSeconds,sonicSeconds,noMercySeconds,nextGcd=2.5f;
+    private ulong singleTarget=1;
+    private readonly Dictionary<XaiverTankIntent,Action> choices=new();
+    private Action fang=new(16146,"Gnashing Fang");
+    private bool reignReady;
+    public string? Result;
+    public int NativeAttempts;
+    private Action Ready(string name,ulong target)=>new(36937,name,reignReady);
+    private bool Submit(FangManager m,Action action)
+    {
+        if(!action.IsValid || ordinaryEarly && !XaiverOrdinaryGcdQueue.OrdinaryKey(action.Name))return false; // actual production exclusion
+        NativeAttempts++;Result=action.Name;return true;
+    }
+    public void Tick(bool early)
+    {
+        Result=null;ordinaryEarly=early;bool gcd=true;
+        // ACTUAL FANG PRESSURE
+        Result="Keen Edge"; // representative ordinarily-queueable GCD after special route is rejected
+    }
+    public static void Run(System.Action<bool,string> check)
+    {
+        foreach(var (charges,elapsed) in new[]{(1,59f),(2,60f),(1,57.5f)})
+        {
+            var h=Make(charges,elapsed);h.Tick(true);
+            check(h.Result==null&&h.NativeAttempts==0,$"Fang charge pressure {charges}/2, elapsed {elapsed}: reserve before ordinary filler; actual {h.Result}");
+            h.Tick(false);
+            check(h.Result=="Gnashing Fang"&&h.NativeAttempts==1,"real native-ready Fang on following GCD");
+        }
+        var nonRisk=Make(1,56);nonRisk.Tick(true);check(nonRisk.Result=="Keen Edge","non-imminent charge leaves filler unchanged");
+        var noCharge=Make(0,59);noCharge.Tick(true);check(noCharge.Result=="Keen Edge","no charge leaves fallback");
+        var noTarget=Make(1,59,false);noTarget.Tick(true);check(noTarget.Result=="Keen Edge"&&noTarget.NativeAttempts==0,"no native-valid route/disabled/out-of-range leaves fallback");
+        var low=Make(1,59,false);low.actor=(59,0);low.Tick(true);check(low.Result=="Keen Edge","level below unlock leaves fallback");
+        var bank=Make(1,59);bank.bankForDoubleDown=true;bank.Tick(true);check(bank.Result=="Keen Edge","explicit imminent Double Down bank preserved");
+        var chain=Make(1,59);chain.gun=(1,1);chain.Tick(true);check(chain.Result=="Keen Edge","existing committed combo path remains separate");
+        var ammo=Make(1,59);ammo.gauge=0;ammo.Tick(true);check(ammo.Result=="Keen Edge","no cartridge no Fang reservation");
+        var area=Make(1,59,false);area.area=true;area.Tick(true);check(area.Result=="Keen Edge","high-level eligible AoE veto preserved");
+        var invalid=Make(1,float.NaN);invalid.Tick(true);check(invalid.Result=="Keen Edge","ambiguous charge clock fails closed");
+        var reign=Make(1,59);reign.reignSeconds=6;reign.reignReady=true;reign.Tick(true);check(reign.Result==null,"existing urgent Reign/Fang choice held during ordinary early");
+        reign.Tick(false);check(reign.Result=="Reign of Beasts","verified urgent Reign still first on true ready");
+        var invalidReign=Make(1,59);invalidReign.reignSeconds=6;invalidReign.Tick(true);check(invalidReign.Result==null,"invalid Reign never steals Fang reservation");
+        invalidReign.Tick(false);check(invalidReign.Result=="Gnashing Fang","invalid Reign falls through to actual Fang");
+    }
+    private static FangReplay Make(int charges,float elapsed,bool ready=true)
+    {
+        var h=new FangReplay {gauge=1,gun=(0,1)};
+        h.m.Charges=charges;h.m.Elapsed=elapsed;
+        if(ready)h.choices[XaiverTankIntent.GnashingFang]=h.fang;
+        return h;
+    }
+}

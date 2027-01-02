@@ -25,3 +25,13 @@ tests/NativeSageGcdQueuePriority.SmokeTests/RouteHarness.generated.cs
 tests/CooldownMedicineUi.SmokeTests/RouteHarness.generated.cs
 tests/CooldownMedicineUi.SmokeTests/NativeHarness.generated.cs
 tests/CooldownMedicineUi.SmokeTests/StandaloneGate.generated.cs
+
+/tests/NativeTankMorphedGcdHandoff.SmokeTests/Harness.generated.cs
+
+/tests/NativePetRecovery.SmokeTests/Harness.generated.cs
+
+/tests/NativeJobQuickControl.SmokeTests/Harness.generated.cs
+
+/tests/NativeWarriorInfuriatePressure.SmokeTests/Harness.generated.cs
+
+/tests/NativeHealerSelectorAudit.SmokeTests/Harness.generated.cs

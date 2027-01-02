@@ -7,6 +7,13 @@ internal static class XaiverPositionalTests
 {
     public static void Run()
     {
+        foreach (var (job, minimum) in new (uint Job, int Minimum)[]{
+            (20,6),(22,50),(30,18),(34,30),(39,70),(41,30),(19,int.MaxValue),(24,int.MaxValue),(0,int.MaxValue)})
+            for (var level=1;level<=100;level++)
+            for (var context=0;context<32;context++)
+                if (XaiverPositionalDisplayPolicy.CanDisplay(job,level,(context&1)==0,(context&2)!=0,
+                        (context&4)==0,(context&8)!=0,(context&16)!=0) != (context==0&&level>=minimum))
+                    throw new Exception("Persistent positional captions must respect job/level/login/transition/death/PvP, not user action permissions.");
         static string? Forecast(uint job, string prior, int level = 100, bool area = false,
             bool balance = false, int fury = 0, int kazematoi = 0, XaiverEnemyArc arc = XaiverEnemyArc.Rear) =>
             XaiverPositionalForecast.AfterWeaponskill(job, prior, level, area, balance, fury, kazematoi, arc);

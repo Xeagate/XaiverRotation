@@ -1,32 +1,38 @@
 using System.Numerics;
 using XaiverRotation.Engine;
-var old = args.Length > 1 && args[1] == "old";
-int count=0, failed=0, feasible=0, achieved=0, heightLimited=0, enlarged=0;
-float minScale=float.MaxValue,maxScale=0,minRatio=1,maxRatio=0;
-HashSet<string> labels=[];
-foreach(var line in File.ReadLines(args[0]))
+var prior = args.Length > 1 && args[1] == "old";
+int count=0, failed=0, grids=0, enlarged=0;
+float minScale=float.MaxValue,maxScale=0;
+var labels=File.ReadLines(args[0]).Select(line=>line.Split('\t',3))
+ .Select(x=>(Em:float.Parse(x[0]),Width:float.Parse(x[1]),Label:x[2])).ToArray();
+foreach(var font in labels.GroupBy(x=>x.Em))
 {
-    var fields=line.Split('\t',3);float em=float.Parse(fields[0]),width=float.Parse(fields[1]);labels.Add(fields[2]);
-    var measured=new Vector2(width,em);
-    foreach(var cellEm in new[]{4f,5f,6f,7f,8f,10f,12f})
-    {
-        var button=new Vector2(cellEm*em, XaiverJobCombatWindowFit.ButtonHeightEm*em);
-        var innerX=button.X-2*MathF.Max(2,.12f*em);var innerY=button.Y-2*MathF.Max(1,.10f*em);
-        var maximum=MathF.Min(innerX/width,innerY/em);
-        var canFill=maximum*width >= .75f*button.X;
-        var scale=old?1:XaiverJobCombatWindowFit.LabelScale(measured,button,em);
-        var fraction=scale*width/button.X;
-        count++;if(canFill)feasible++;else heightLimited++;
-        if(scale>1.001f)enlarged++;
-        if(canFill&&fraction>=.75f-.001f)achieved++;
-        if(scale<=0||scale*width>innerX+.01f||scale*em>innerY+.01f||canFill&&fraction<.75f-.001f
-            ||!canFill&&MathF.Abs(maximum-scale)>.001f||!old&&maximum>=1&&scale<1-.001f)
-        {
-            if(failed++<4)Console.WriteLine($"FAIL {fields[2]} em={em} cell={button.X} measured={width} scale={scale:F2} limit={maximum:F2}");
-        }
-        minScale=MathF.Min(minScale,scale);maxScale=MathF.Max(maxScale,scale);minRatio=MathF.Min(minRatio,fraction);maxRatio=MathF.Max(maxRatio,fraction);
-    }
+ var em=font.Key;
+ // Every measured caption against representative short, medium and long neighbors.
+ var ordered=font.OrderBy(x=>x.Width).ToArray();
+ foreach(var cellEm in new[]{4f,5f,6f,7f,8f,10f,12f})
+ foreach(var item in ordered)
+ {
+   var group=new[]{ordered[0],item,ordered[ordered.Length/2],ordered[^1]};
+   var pairs=group.Select((x,i)=>(Measured:new Vector2(x.Width,em),
+      Button:new Vector2(cellEm*em-((i%2)==0?1:0),XaiverJobCombatWindowFit.ButtonHeightEm*em))).ToArray();
+   var common=XaiverJobCombatWindowFit.UniformLabelScale(pairs,em);grids++;
+   var reversed=XaiverJobCombatWindowFit.UniformLabelScale(pairs.Reverse(),em);
+   if(common!=reversed||common<=0||common>1.35f+.001f)failed++;
+   if(common>1.001f)enlarged++;
+   foreach(var pair in pairs)
+   {
+      var innerW=pair.Button.X-2*MathF.Max(2,.12f*em);var innerH=pair.Button.Y-2*MathF.Max(1,.10f*em);
+      // Old adaptive per-caption 78% algorithm, retained solely as a negative regression control.
+      var scale=prior?MathF.Min(MathF.Max(1,.78f*pair.Button.X/pair.Measured.X),
+          MathF.Min(innerW/pair.Measured.X,innerH/pair.Measured.Y)):common;
+      if(MathF.Abs(scale-common)>.001f||scale*pair.Measured.X>innerW+.01f||scale*em>innerH+.01f)
+          {if(failed++<4)Console.WriteLine($"FAIL uniform scale={scale} common={common}");}
+      minScale=MathF.Min(minScale,scale);maxScale=MathF.Max(maxScale,scale);count++;
+   }
+ }
 }
-if(!old && (XaiverJobCombatWindowFit.LabelScale(new(float.NaN,16),new(100,28),16)!=0 || XaiverJobCombatWindowFit.LabelScale(new(30,16),new(0,28),16)!=0))failed++;
-Console.WriteLine($"labels={labels.Count}, cases={count}, feasible={feasible}, achieved={achieved}, height-limited={heightLimited}, enlarged={enlarged}, failed={failed}, scale={minScale:F2}–{maxScale:F2}, width={minRatio:P0}–{maxRatio:P0}");
+if(XaiverJobCombatWindowFit.UniformLabelScale([(new(float.NaN,16),new(100,28))],16)!=0 ||
+   XaiverJobCombatWindowFit.UniformLabelScale([],16)!=0)failed++;
+Console.WriteLine($"captions={labels.Select(x=>x.Label).Distinct().Count()}, grids={grids}, cases={count}, enlarged grids={enlarged}, failed={failed}, scale={minScale:F2}–{maxScale:F2}");
 return failed==0?0:1;

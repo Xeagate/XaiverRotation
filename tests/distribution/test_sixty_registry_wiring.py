@@ -58,8 +58,12 @@ class SixtyRegistryWiring(unittest.TestCase):
         self.assertIn('choice = First(To("Ruin IV"), Mode(multi is not null ? To(multi) : default, To(single)));',caster)
         self.assertIn('pooling ? default : Mode(To("Painflare"),spender)',caster)
         ranged=read(P/'PvE/RangedLivePreview.cs')
-        self.assertIn('if (!Has(XaiverDancerQuickOption.NoFlourish)||Plugin.StandaloneSixtyMember(38,16013,local?.Level??100))',ranged)
+        self.assertIn('if (!Has(XaiverDancerQuickOption.NoFlourish) || standaloneFlourish)',ranged)
         self.assertIn('XaiverRangedRotation.EvaluateDancer',ranged)
+        self.assertIn('Plugin.StandaloneSixtyMember(38,16013,local.Level)',ranged)
+        self.assertIn('FlourishStandaloneAllowed: standaloneFlourish',ranged)
+        dancer=read(E/'Jobs/PhysicalRanged/DNC/Rotation.cs')
+        self.assertIn('timing?.FlourishStandaloneAllowed == true',dancer)
 
     def test_standalone_linked_permission_reaches_ui_and_native_sender_without_reopening_group(self):
         cfg=read(P/'Configuration.cs');host=read(P/'Plugin.cs')

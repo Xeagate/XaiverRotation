@@ -1,0 +1,98 @@
+using XaiverRotation.Engine;
+record Id(uint RowId);
+record Row(uint ClassJobLevel,string Key);
+interface IPlayerCharacter {Id ClassJob{get;}uint CurrentHp{get;} int Level{get;}}
+interface IBattleNpc {ulong GameObjectId{get;}}
+record Actor(Id ClassJob,uint CurrentHp,int Level):IPlayerCharacter;
+record Enemy(ulong GameObjectId):IBattleNpc;
+enum ActionType{Action}
+struct Combo{public float Timer;public uint Action;}
+unsafe struct ActionManager {
+ public Combo Combo;
+ public static ActionManager* Ptr;
+ public static bool RealGcd,Prequeue,Ready,WrongMorph;
+ public static ActionManager* Instance()=>Ptr;
+ public uint GetAdjustedActionId(uint row)=>WrongMorph?9999:row==88&&Combo.Action==36955?25772u:row;
+ public uint GetActionStatus(ActionType t,uint row,ulong target,bool checkRecast)=>Ready && (!checkRecast||RealGcd)?0u:1u;
+}
+static class XaiverOrdinaryGcdQueue {
+ public static bool Active=>ActionManager.Prequeue;
+ public static unsafe bool Ready(ActionManager* manager,uint row,ulong target)=>ActionManager.Prequeue && ActionManager.Ready && target==2;
+}
+static class XaiverPveTarget {public static bool IsAttackable(IBattleNpc t)=>t.GameObjectId==2;}
+static class XaiverLocalActionRows{public static string Key(Row r)=>r.Key;}
+class Sheet {public Dictionary<uint,Row> Rows=new();public bool TryGetRow(uint id,out Row action)=>Rows.TryGetValue(id,out action!);}
+class Data{public Sheet sheet=new();public Sheet GetExcelSheet<T>()=>sheet;}
+static class Plugin{public static Data DataManager=new();}
+class Program {static unsafe void Main(){
+ if(Environment.GetEnvironmentVariable("DRG_ORDER_ONLY")=="1"){LifeOrder.Test();return;}
+ var s=Plugin.DataManager.sheet.Rows;
+ s[84]=new(26,"Full Thrust");s[25771]=new(86,"Heavens' Thrust");s[88]=new(50,"Chaos Thrust");s[25772]=new(86,"Chaotic Spring");s[3554]=new(56,"Fang and Claw");s[3556]=new(58,"Wheeling Thrust");s[87]=new(18,"Disembowel");s[36955]=new(96,"Spiral Blow");
+ ActionManager m=new();ActionManager.Ptr=&m;m.Combo.Timer=15;
+ int count=0;foreach(var (prev,row,lv) in new[]{(84u,3554u,56),(88u,3556u,58),(25771u,3554u,100),(25772u,3556u,100),(87u,88u,50),(36955u,25772u,100)}){
+ m.Combo.Action=prev;foreach(var (real,queue,ready,morph,target,expect) in new[]{(true,false,true,false,2ul,true),(false,true,true,false,2ul,true),(false,false,true,false,2ul,false),(false,true,false,false,2ul,false),(false,true,true,true,2ul,false),(false,true,true,false,3ul,false)}){
+ ActionManager.RealGcd=real;ActionManager.Prequeue=queue;ActionManager.Ready=ready;ActionManager.WrongMorph=morph;
+ var name=Reader.ReadVerifiedDragoonPositional(new Actor(new(22),10,lv),new Enemy(target),out var got,checkRecast:true);
+ if((got==row)!=expect)throw new Exception($"prev {prev} row {row}, lvl {lv}, real {real} queue {queue} native {ready}: got {got}, expected {expect}");count++;
+ }}
+ foreach(var (prev,level) in new[]{(84u,55),(88u,57),(87u,49),(25771u,85),(36955u,95)}){
+ m.Combo.Action=prev;ActionManager.RealGcd=false;ActionManager.Prequeue=true;ActionManager.Ready=true;ActionManager.WrongMorph=false;
+ Reader.ReadVerifiedDragoonPositional(new Actor(new(22),10,level),new Enemy(2),out var row,checkRecast:true);
+ if(row!=0)throw new Exception("Unlearned positional must not pass queue");count++;
+ }
+ Console.WriteLine($"PASS {count} actual native positional reader cases"); LifeOrder.Test(); Guard.Test();
+}}
+
+record struct Choice(string? Name);
+enum XaiverMeleeQuickOption{HighJump}
+static class LifeOrder{
+ public static string? Choose(string nextName,int level,bool active,bool urgent,bool focus,bool firstBuff,bool secondBuff,bool readySurge,bool lastSlot=true){
+ Choice Pick(string n,bool ready)=>ready?new(n):default;
+ Choice First(params Choice[] c)=>c.FirstOrDefault(a=>a.Name!=null);
+ Choice Around(string n)=>Pick(n,n switch{"Life Surge"=>readySurge,"Lance Charge"=>firstBuff,"Battle Litany"=>secondBuff,_=>false});
+ Choice Target(string n,params string[] upgrades)=>default;
+ Choice UrgentProc(params Choice[] c)=>Pick("Urgent",urgent);
+ Choice TrueNorthFor(Choice a)=>default;
+ bool DragoonOption(XaiverMeleeQuickOption a)=>false;
+ float Remaining(uint row)=>active?1:0;
+ var weavesUsed=lastSlot?1:0;var shortGcd=false;var remaining=lastSlot?1f:2.4f;
+ var actor=new {Level=level};var nextDragoonGcd=new Choice(nextName);string? nextLifeSurgeWeaponskill=nextName;
+ var starcross=default(Choice);var rise=default(Choice);var nastrond=default(Choice);var mirage=default(Choice);
+ var focusNext=focus;var focusSpend=Pick("Focus",focus);var lance60=true;var geir60=true;var dragoon120=true;var powerSurgeNext=false;var holdEvenSetup=false;float? litanyLeft=null;
+ var lowSurge=default(Choice);var stardiver=default(Choice);var dragonfire=default(Choice);var mayJump=false;
+ Choice action;
+ /*ACTUAL_ORDER*/
+ return action.Name;
+ }
+ public static void Test(){
+ void Check(string? got,string? want){if(got!=want)throw new Exception("Life Surge actual priority: "+got+" expected "+want);}
+ foreach(var name in new[]{"Heavens' Thrust","Full Thrust","Drakesbane","Coerthan Torment"}){
+ Check(Choose(name,100,false,false,false,true,true,true),"Life Surge");
+ Check(Choose(name,100,false,false,false,true,true,true,lastSlot:false),"Lance Charge");
+ Check(Choose(name,100,true,false,false,true,true,true),"Lance Charge");
+ Check(Choose(name,100,false,true,false,true,true,true),"Urgent");
+ Check(Choose(name,100,false,false,true,true,true,true),"Focus");
+ Check(Choose(name,100,false,false,false,true,true,false),"Lance Charge");
+ }
+ foreach(var name in new[]{"Chaos Thrust","Chaotic Spring","Fang and Claw","Wheeling Thrust","True Thrust"})Check(Choose(name,100,false,false,false,true,true,true),"Lance Charge");
+ Console.WriteLine("PASS 29 actual Life Surge priority cases");
+ }
+}
+
+static class Guard {
+ record struct Candidate(bool IsValid);
+ static bool Defers(bool early,bool validPos,bool finisher,string? nativePrior,string? acceptedPrior,int level,bool enabled){
+ var ordinaryEarly=early;var verifiedDragoon=new Candidate(validPos);var dragoonFinisher=new Candidate(finisher);
+ var lastDragoonStep=acceptedPrior;var actor=new {Level=level};
+ bool Prev(params string[] names)=>names.Contains(nativePrior);
+ bool Enabled(string s)=>enabled;
+ /*ACTUAL_QUEUE_GUARD*/
+ return false;
+ }
+ public static void Test(){
+ foreach(var (prior,lv) in new[]{("Full Thrust",56),("Heavens' Thrust",100),("Chaos Thrust",58),("Chaotic Spring",100),("Disembowel",50),("Spiral Blow",100)}){
+ if(!Defers(true,false,false,prior,null,lv,true)||Defers(false,false,false,prior,null,lv,true)||Defers(true,true,false,prior,null,lv,true)||Defers(true,false,true,prior,null,lv,true)||Defers(true,false,false,prior,null,lv,false))throw new Exception("actual premature starter guard "+prior);
+ }
+ Console.WriteLine("PASS 30 actual committed positional early-starter refusal cases");
+ }
+}

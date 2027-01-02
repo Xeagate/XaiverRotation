@@ -68,7 +68,8 @@ internal static class XaiverManualPositionalPreview
         // is not yet accepting the confirmed next combo action. Casts still check status.
         var canPreview = !checkRecast && forPosition && XaiverPositionalForecast.IsDragoonClawOrWheel(exact);
         if (!XaiverPositionalForecast.IsExactDragoonPositional(exact, adjusted,
-                canPreview || manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast) == 0))
+                canPreview || manager->GetActionStatus(ActionType.Action, exact, target.GameObjectId, checkRecast) == 0 ||
+                checkRecast && !forPosition && XaiverOrdinaryGcdQueue.Ready(manager, exact, target.GameObjectId)))
             return null;
         row = exact;
         return skill;

@@ -188,8 +188,10 @@ public sealed class Configuration : IPluginConfiguration
     public bool DarkKnightReserveMp { get; set; } = false;
     public HashSet<uint> AutoEsunaJobs { get; set; } = new();
     public bool AutoDissolveScholarUnion { get; set; }
+    public bool AutoSummonScholarFairy { get; set; } = true;
     public XaiverBardQuickOption BardQuickOptions { get; set; } = XaiverBardQuickPolicy.Defaults;
     public XaiverDancerQuickOption DancerQuickOptions { get; set; }
+    public bool DancerAutoSaberDance { get; set; } = true;
     private int dancerSaberDanceThreshold;
     public int DancerSaberDanceThreshold
     {

@@ -33,6 +33,8 @@ internal static class XaiverTimelineJobControls
         {
             foreach (var descriptor in ForJob(job).DistinctBy(x => x.Key))
             {
+                // Keep the legacy descriptor for imported node labels, but never expose an ineffective toggle.
+                if (descriptor.Key == FlagKey(XaiverMeleeQuickOption.Position)) continue;
                 ImGui.TableNextColumn();
                 ImGui.PushID(descriptor.Key);
                 try
@@ -106,6 +108,7 @@ internal static class XaiverTimelineJobControls
         var descriptors = ForJob(job);
         foreach (var change in applied)
         {
+            if (change.Key == FlagKey(XaiverMeleeQuickOption.Position)) continue;
             if (!change.Key.StartsWith(prefix, StringComparison.Ordinal)) continue;
             var descriptor = descriptors.FirstOrDefault(x => x.Key == change.Key);
             if (descriptor is null || !Enum.TryParse<T>(change.Key[prefix.Length..], out var flag)) continue;

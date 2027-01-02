@@ -1,0 +1,116 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+namespace Lumina.Excel.Sheets { public record Action(uint RowId,Id ClassJob,int ClassJobLevel,Id ClassJobCategory,bool IsPvP,bool IsPlayerAction,bool IsRoleAction,bool AffectsPosition,bool TargetArea,int Cast100ms,Id ActionCategory,bool CanTargetSelf,bool CanTargetHostile,string Key);public readonly record struct Id(uint RowId); }
+static class Plugin
+{
+ public static bool Permission=true;
+ public static FakeDataManager DataManager=new();
+ public static bool AllowsSkill(uint a,uint b)=>Permission;
+}
+class FakeDataManager{public FakeSheet GetExcelSheet<T>()=>new();}
+class FakeSheet{public bool TryGetRow(uint expected,out Lumina.Excel.Sheets.Action data){data=Test.NativeData;return Test.DataKnown;}}
+static class XaiverLocalActionRows{public static string Key(Lumina.Excel.Sheets.Action a)=>a.Key;}
+static class XaiverPveTarget{public static bool CanDamage(object target)=>Test.ValidTarget;}
+static class XaiverOffensiveAoeGuard{public static ulong ResolveTarget(uint row,ulong on)=>on;public static bool CandidateAllowed(uint row)=>Test.AreaLegal;}
+static class XaiverNativeHostileRange{public static bool Allows(uint row,ulong target)=>Test.InRange;}
+enum ActionType{Action}
+unsafe struct FakeManager
+{
+ public uint GetAdjustedActionId(uint root)=>Test.Morph;
+ public int GetRecastGroup(int type,uint row)=>row==Test.Reference?Test.Shared:Test.Primary;
+ public int GetAdditionalRecastGroup(ActionType type,uint row)=>Test.Additional;
+ public Detail* GetRecastGroupDetail(int group)=> Test.SeparateKnown?(Detail*)1:null;
+ public uint GetActionStatus(ActionType type,uint row,ulong on,bool recast)=>Test.NativeReady?0u:1u;
+}
+unsafe struct Detail{public bool IsActive=>Test.SeparateActive;}
+enum XaiverTankIntent { BeastAreaSpender }
+unsafe class Test
+{
+ public static uint Reference=1,Morph;
+ public static int Shared=57,Primary=57,Additional=-1;
+ public static bool DataKnown=true,ValidTarget=true,AreaLegal=true,InRange=true,SeparateKnown=true,SeparateActive=false,NativeReady=true;
+ public static Lumina.Excel.Sheets.Action NativeData=null!;
+ readonly Dictionary<string,uint> rows=new(){{"Confiteor",16459},{"Blade of Faith",25748},{"Blade of Truth",25749},{"Blade of Valor",25750},{"Atonement",16460},{"Supplication",36918},{"Sepulchre",36919},{"Primal Rend",25753},{"Primal Ruination",36925},{"Steel Cyclone",51},{"Chaotic Cyclone",16463},{"Inner Beast",49},{"Inner Chaos",16465}};
+ private const uint SepulchreReadyStatus=3828,SupplicationReadyStatus=3827;
+ const ulong Self=0xE0000000;
+ readonly HashSet<uint> states=new();
+ bool ordinaryEarly=true,near=true,area,canBeginWarriorBurst=true,refreshBeforePaidSpender,free,gcd=true;
+ int gauge=50; uint jobRow;
+ readonly Dictionary<XaiverTankIntent,int> choices=new();
+ object? target=new();
+ readonly (int Level,int unused) actor;
+ readonly uint gcdReference=Reference;
+ readonly ulong singleTarget=2;
+ public string? Result;
+ bool Own(uint id)=>states.Contains(id);
+ record struct Action(string? Name) {public bool IsValid=>Name!=null;}
+ Action Ready(string key,ulong on)=>new(key=="Goring Blade"&&GoringReady?key:null);
+ bool Submit(FakeManager* m,Action action){if(!action.IsValid)return false;Result=action.Name;return true;}
+ bool GoringReady;
+ Test(uint j,int level){jobRow=j;actor=(level,0);}
+ void Tick(string lane,bool useGoring=false,bool saveFollow=false)
+ {
+  Result=null;FakeManager manager=new();FakeManager* m=&manager;
+  // NATIVE
+  if(lane=="pld")
+  {
+    // PLD
+  }
+  else if(lane=="follow")
+  {
+    var follow=default(Action);
+    // FOLLOW
+    // FOLLOW_GORING
+  }
+  else if(lane=="war")
+  {
+    // WAR
+  }
+  else if(lane=="chaos")
+  {
+    // CHAOS
+  }
+  Result="ordinary-filler";
+ }
+ static Test Make(string name,uint row,uint job,int level,bool self=false)
+ {
+  Morph=row;Shared=Primary=57;Additional=-1;DataKnown=ValidTarget=AreaLegal=InRange=SeparateKnown=NativeReady=Plugin.Permission=true;SeparateActive=false;
+  NativeData=new(row,new(0), name.StartsWith("Blade")?90:name=="Supplication"||name=="Sepulchre"?76:name=="Chaotic Cyclone"?72:name=="Inner Chaos"?80:100,new(job==19?20u:22u),false,false,false,false,false,0,new(name.StartsWith("Blade")?2u:3u),self,!self,name);
+  var t=new Test(job,level);
+  if(name=="Supplication")t.states.Add(SupplicationReadyStatus);if(name=="Sepulchre")t.states.Add(SepulchreReadyStatus);
+  if(name is "Inner Chaos" or "Chaotic Cyclone")t.states.Add(1897);
+  t.area=self;return t;
+ }
+ static int failures,checks;
+ static void Check(bool result,string name){checks++;if(!result){failures++;Console.WriteLine("FAIL "+name);}}
+ static void Main()
+ {
+  foreach(var (name,row,job,level,lane,self) in new[]{
+   ("Blade of Faith",25748u,19u,90,"pld",false),("Blade of Truth",25749u,19u,90,"pld",false),("Blade of Valor",25750u,19u,90,"pld",false),
+   ("Supplication",36918u,19u,76,"follow",false),("Sepulchre",36919u,19u,76,"follow",false),
+   ("Primal Ruination",36925u,21u,100,"war",false),("Inner Chaos",16465u,21u,80,"chaos",false),("Chaotic Cyclone",16463u,21u,72,"chaos",true)})
+  {
+   var t=Make(name,row,job,level,self);t.Tick(lane);Check(t.Result==null,name+": verified morph owns the next true-ready GCD");
+   t=Make(name,row,job,level,self);t.ordinaryEarly=false;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": true-ready normal planner remains unchanged");
+   t=Make(name,row,job,level-1,self);t.Tick(lane);Check(t.Result=="ordinary-filler",name+": synced level");
+   t=Make(name,row,job,level,self);NativeReady=false;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": native check rejects");
+   t=Make(name,row,job,level,self);Plugin.Permission=false;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": disabled");
+   t=Make(name,row,job,level,self);InRange=false;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": range");
+   t=Make(name,row,job,level,self);t.target=null;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": no target");
+   t=Make(name,row,job,level,self);DataKnown=false;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": unknown row");
+   t=Make(name,row,job,level,self);Morph=0;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": unobserved morph");
+   t=Make(name,row,job,level,self);AreaLegal=false;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": area veto");
+   t=Make(name,row,job,level,self);Primary=4;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": wrong shared recast");
+   t=Make(name,row,job,level,self);Primary=4;Additional=57;SeparateActive=true;t.Tick(lane);Check(t.Result=="ordinary-filler",name+": separate cooldown active");
+  }
+  var f=Make("Supplication",36918,19,76);f.GoringReady=true;f.Tick("follow",true,false);Check(f.Result=="Goring Blade","non-expiring followup cannot move ahead of Goring");
+  f=Make("Supplication",36918,19,76);f.GoringReady=true;f.Tick("follow",true,true);Check(f.Result==null,"existing expiring followup precedence retained");
+  var w=Make("Inner Chaos",16465,21,80);w.refreshBeforePaidSpender=true;w.Tick("chaos");Check(w.Result=="ordinary-filler","refresh priority preserved");
+  w=Make("Inner Chaos",16465,21,80);w.canBeginWarriorBurst=false;w.free=true;w.Tick("chaos");Check(w.Result==null,"current free-spender lane preserved");
+  w=Make("Inner Chaos",16465,21,80);w.gauge=0;w.Tick("chaos");Check(w.Result=="ordinary-filler","no gauge");
+  w=Make("Inner Chaos",16465,21,80);w.states.Clear();w.Tick("chaos");Check(w.Result=="ordinary-filler","no Nascent Chaos");
+  w=Make("Inner Chaos",16465,21,80);w.area=true;w.choices[XaiverTankIntent.BeastAreaSpender]=1;w.Tick("chaos");Check(w.Result=="ordinary-filler","valid area candidate retains priority");
+  Console.WriteLine($"{checks-failures}/{checks} source-linked morph handoff cases, {failures} failures.");if(failures!=0)Environment.Exit(1);
+ }
+}

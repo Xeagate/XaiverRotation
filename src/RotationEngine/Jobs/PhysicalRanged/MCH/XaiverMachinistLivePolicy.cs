@@ -31,6 +31,10 @@ public static class XaiverMachinistLivePolicy
     public const uint TacticianRow = 16889;
     public const int MitigationHpPercent = 50;
 
+    public static bool ReserveCommittedGcdForNativeReady(bool ordinaryEarly, bool observedExcavator,
+        bool observedFullMetal) => ordinaryEarly && (observedExcavator || observedFullMetal);
+
+
     public static XaiverMachinistQuickOption Toggle(XaiverMachinistQuickOption current, XaiverMachinistQuickOption flag)
     {
         var next = current ^ flag;

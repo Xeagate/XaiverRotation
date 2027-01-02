@@ -36,6 +36,19 @@ public static class XaiverTankBurstPreparation
         return total - elapsed <= 3 * gcdSeconds + .35f;
     }
 
+    // The same learned recharge trait remains available after Lv70. Higher-level
+    // Nascent Chaos must not be overwritten; require the exact partial charge and
+    // safe existing non-IR, Tempest and gauge conditions before a cap is imminent.
+    public static bool HigherWarriorInfuriateChargeAtRisk(int level, int gauge, int charges, int maximum,
+        float total, float elapsed, float gcdSeconds, bool innerRelease, bool hasTempest, bool nascentChaos)
+    {
+        if (level < 71 || nascentChaos || gauge is < 0 or > 50 || maximum != 2 || charges != 1 ||
+            innerRelease || !hasTempest || !float.IsFinite(total) || !float.IsFinite(elapsed) ||
+            total <= 0 || elapsed < 0 || elapsed > total ||
+            !float.IsFinite(gcdSeconds) || gcdSeconds is < .5f or > 5f) return false;
+        return total - elapsed <= 3 * gcdSeconds + .35f;
+    }
+
     // At level 70 a paid spender can wait until a refresh lane runs. Protect
     // already-active free stacks, and never ask a combo to overflow the gauge.
     public static bool PreferSyncedWarriorTempestRefresh(int level, float tempestSeconds,

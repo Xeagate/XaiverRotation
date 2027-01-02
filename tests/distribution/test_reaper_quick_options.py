@@ -47,7 +47,7 @@ class ReaperQuickOptions(unittest.TestCase):
         self.assertIn('reaper.Soul >= 50 && !hasSoulFinisher && !waitingForExecutioner &&', self.block)
         self.assertIn('!pendingPerfectio && !(holdForHarvest && !bloodsown)', self.block)
         self.assertIn('First(canGluttony ? Target("Gluttony") : default, soulFiller)', self.block)
-        self.assertIn('TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane', self.block)
+        self.assertIn('TrueNorthFor(upcomingSoul), arcane, prealign ? enshroudAction : default', self.block)
 
 
 if __name__ == "__main__":

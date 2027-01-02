@@ -8,6 +8,12 @@ public static partial class XaiverCasterLivePolicy
     public static bool IsOwnUntimedBlackProc(uint status, uint source, uint self, float remaining) =>
         self != 0 && source == self && status is 165 or 3870 && remaining == 0f;
 
+    // PCT paint states persist until their stacks/black paint are consumed.
+    // A present exact owned zero timer is not expiry for just these two rows.
+    public static bool IsOwnUntimedPictoResource(uint status, uint source, uint self, float remaining, uint level) =>
+        self != 0 && source == self && remaining == 0f &&
+        (status == 3674 && level >= 60 || status == 3691 && level >= 90);
+
     public static bool WaitForBlackManafontMp(long submittedAt, long now, int previousMp, int observedMp) =>
         submittedAt >= 0 && now >= submittedAt && now - submittedAt < 600 &&
         previousMp is >= 0 and < 10000 && observedMp == previousMp;
@@ -219,6 +225,23 @@ public static partial class XaiverCasterLivePolicy
 
     public static bool IsSummonerDemiStart(string? resolvedAction) =>
         resolvedAction is "Summon Bahamut" or "Summon Phoenix" or "Summon Solar Bahamut";
+
+    public static bool ShouldRescueRedAccelerationBeforeCombo(uint level, float ownSeconds, float gcdSeconds,
+        bool committedCombo, bool nativeConsumerReady)
+    {
+        if (level < 50 || committedCombo || !nativeConsumerReady || !float.IsFinite(ownSeconds) ||
+            ownSeconds is <= 0 or > 20.5f || !float.IsFinite(gcdSeconds) || gcdSeconds is <= 0 or > 4)
+            return false;
+        // Conservative upper bound: three melee GCDs plus only learned finishers.
+        // Melee itself often recasts faster, so the bound reserves modest safety margin.
+        var slots = 3 + (level >= 68 ? 1 : 0) + (level >= 80 ? 1 : 0) + (level >= 90 ? 1 : 0);
+        return ownSeconds <= slots * gcdSeconds + .2f;
+    }
+
+    public static bool PreferCappedRedAcceleration(uint level, int charges, int maximum, bool exactReady,
+        bool instantSetupAllowed, bool legalConsumingSpell) =>
+        level >= 50 && maximum == (level >= 88 ? 2 : 1) && charges == maximum &&
+        exactReady && instantSetupAllowed && legalConsumingSpell;
 
     public static bool CanSpendRedInstantSetup(bool dualcastOrSwiftcast, bool acceleration, int adjustedCastMilliseconds) =>
         (dualcastOrSwiftcast || acceleration) && adjustedCastMilliseconds == 0;

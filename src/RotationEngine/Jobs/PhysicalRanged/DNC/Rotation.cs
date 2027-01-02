@@ -99,7 +99,8 @@ public static partial class XaiverRangedRotation
                 offGcd = XaiverDancerAction.FanDanceIV;
             else if (timing is not { FlourishWouldOverwrite: true } and not { TechnicalStepApproaching: true }
                           and not { DevilmentExpected: true } &&
-                     !Has(XaiverDancerQuickOption.NoFlourish) && ready.Contains(XaiverDancerAction.Flourish))
+                     (!Has(XaiverDancerQuickOption.NoFlourish) || timing?.FlourishStandaloneAllowed == true) &&
+                     ready.Contains(XaiverDancerAction.Flourish))
                 offGcd = XaiverDancerAction.Flourish;
             else if (!Has(XaiverDancerQuickOption.NoFanDance) && timing?.ThreefoldFanDanceActive != true &&
                 (feathers == 4 || (feathers > 0 && (spendResources || burstWindow && timing?.DevilmentExpected != true || timing?.DevilmentUnavailableAtLevel == true))))

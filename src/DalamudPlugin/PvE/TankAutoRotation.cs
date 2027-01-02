@@ -422,6 +422,38 @@ internal sealed class TankAutoRotation : IRotation
             var direct = Ready(upgrade, on);
             return direct.Name == upgrade ? direct : default;
         }
+        // Only exact current non-hotbar morphs from the existing priority lanes may
+        // defer a speculative ordinary filler. Never grant native queue eligibility,
+        // invent a stage, change target, or use a disabled/unready morph.
+        bool WaitMorphedGcd(string parent, string next, uint root, uint expected,
+            int minimumLevel, ulong on)
+        {
+            if (!ordinaryEarly || actor.Level < minimumLevel || target is null ||
+                rows.GetValueOrDefault(parent) != root || rows.GetValueOrDefault(next) != expected ||
+                m->GetAdjustedActionId(root) != expected || !Plugin.AllowsSkill(root, expected) ||
+                !XaiverPveTarget.CanDamage(target) ||
+                !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(expected, out var data) ||
+                data.RowId != expected || data.ClassJob.RowId != 0 || data.ClassJobLevel != minimumLevel ||
+                data.ClassJobCategory.RowId != (jobRow == 19 ? 20u : 22u) ||
+                data.IsPvP || data.IsPlayerAction || data.IsRoleAction || data.AffectsPosition || data.TargetArea ||
+                data.Cast100ms != 0 || data.ActionCategory.RowId is not (2 or 3) ||
+                XaiverLocalActionRows.Key(data) != next) return false;
+            on = XaiverOffensiveAoeGuard.ResolveTarget(expected, on);
+            if (!XaiverNativeHostileRange.Allows(expected, on) ||
+                !XaiverOffensiveAoeGuard.CandidateAllowed(expected) ||
+                (on == Self ? !data.CanTargetSelf : !data.CanTargetHostile)) return false;
+            var shared = m->GetRecastGroup((int)ActionType.Action, gcdReference);
+            var primary = m->GetRecastGroup((int)ActionType.Action, expected);
+            var additional = m->GetAdditionalRecastGroup(ActionType.Action, expected);
+            if (shared < 0 || primary != shared && additional != shared) return false;
+            var separate = primary == shared ? additional : primary;
+            if (separate >= 0 && separate != shared)
+            {
+                var cooldown = m->GetRecastGroupDetail(separate);
+                if (cooldown == null || cooldown->IsActive) return false;
+            }
+            return m->GetActionStatus(ActionType.Action, expected, on, false) == 0;
+        }
         ResolvedAction RangedAnchor() =>
             canUseShortRangedAnchor && !continuationPending ? Ready(job == XaiverTankJob.Warrior ? "Tomahawk" : "Lightning Shot", singleTarget) : default;
         if (!near && !outerPack && canUseShortRangedAnchor && !continuationPending)
@@ -523,6 +555,9 @@ internal sealed class TankAutoRotation : IRotation
                 }
                 if (gcd)
                 {
+                    if (WaitMorphedGcd("Confiteor", "Blade of Faith", 16459, 25748, 90, singleTarget) ||
+                        WaitMorphedGcd("Confiteor", "Blade of Truth", 16459, 25749, 90, singleTarget) ||
+                        WaitMorphedGcd("Confiteor", "Blade of Valor", 16459, 25750, 90, singleTarget)) return;
                     var spell = actor.Level >= 80 ? Ready("Confiteor", singleTarget, "Blade of Faith", "Blade of Truth", "Blade of Valor") : default;
                     if (actor.Level >= 80 && spell.Name is not ("Blade of Faith" or "Blade of Truth" or "Blade of Valor"))
                     {
@@ -550,16 +585,22 @@ internal sealed class TankAutoRotation : IRotation
                           Own(SupplicationReadyStatus) ? ProvenFollowup("Atonement", "Supplication", singleTarget) :
                           Own(AtonementReadyStatus) ? Ready("Atonement", singleTarget) : default
                         : default;
-                    var saveFollow = useGoring && follow.IsValid && XaiverTankWindowPolicy.SavePaladinFollowup(
-                        follow.Name switch
+                    var waitingFollow = actor.Level >= 76 && near && !area
+                        ? Own(SepulchreReadyStatus) && WaitMorphedGcd("Atonement", "Sepulchre", 16460, 36919, 76, singleTarget) ? "Sepulchre" :
+                          Own(SupplicationReadyStatus) && WaitMorphedGcd("Atonement", "Supplication", 16460, 36918, 76, singleTarget) ? "Supplication" : null
+                        : null;
+                    var saveFollow = useGoring && (follow.IsValid || waitingFollow is not null) && XaiverTankWindowPolicy.SavePaladinFollowup(
+                        (waitingFollow ?? follow.Name) switch
                         {
                             "Sepulchre" => Remaining(SepulchreReadyStatus),
                             "Supplication" => Remaining(SupplicationReadyStatus),
                             "Atonement" => Remaining(AtonementReadyStatus),
                             _ => 0,
                         }, goring, Remaining(FightOrFlightStatus), recast);
+                    if (saveFollow && waitingFollow is not null) return;
                     if (saveFollow && Submit(m, follow)) return;
                     if (useGoring && Submit(m, Ready("Goring Blade", singleTarget))) return;
+                    if (waitingFollow is not null) return;
                     if (!saveFollow && follow.IsValid && Submit(m, follow)) return;
                 }
                 var fightOrFlight = rows.GetValueOrDefault("Fight or Flight");
@@ -668,7 +709,12 @@ internal sealed class TankAutoRotation : IRotation
                     var capSoon = XaiverTankBurstPreparation.SyncedWarriorInfuriateChargeAtRisk(
                         actor.Level, gauge, (int)m->GetCurrentCharges(infuriate.Id), max,
                         m->GetRecastTime(ActionType.Action, infuriate.Id),
-                        m->GetRecastTimeElapsed(ActionType.Action, infuriate.Id), warriorGcdSeconds, free, tempest > 0);
+                        m->GetRecastTimeElapsed(ActionType.Action, infuriate.Id), warriorGcdSeconds, free, tempest > 0) ||
+                        XaiverTankBurstPreparation.HigherWarriorInfuriateChargeAtRisk(
+                            actor.Level, gauge, (int)m->GetCurrentCharges(infuriate.Id), max,
+                            m->GetRecastTime(ActionType.Action, infuriate.Id),
+                            m->GetRecastTimeElapsed(ActionType.Action, infuriate.Id),
+                            warriorGcdSeconds, free, tempest > 0, Own(1897));
                     if ((XaiverTankBurstPreparation.MaySpendInfuriate(gauge, charges, max,
                         actor.Level >= 72 && Own(1897), free, Own(86), tempest > 0) || capSoon) &&
                         TryOffGcd(m, gcdReference, infuriate)) return;
@@ -677,10 +723,18 @@ internal sealed class TankAutoRotation : IRotation
                 if (gcd && Own(WarriorRuinationReadyStatus) && actor.Level >= 100 &&
                     Plugin.AllowsSkill(rows.GetValueOrDefault("Primal Rend"), rows.GetValueOrDefault("Primal Ruination")))
                 {
+                    if (WaitMorphedGcd("Primal Rend", "Primal Ruination", 25753, 36925, 100, singleTarget)) return;
                     var ruination = Ready("Primal Rend", singleTarget, "Primal Ruination");
                     if (ruination.Name != "Primal Ruination") ruination = Ready("Primal Ruination", singleTarget);
                     if (ruination.Name == "Primal Ruination" && Submit(m, ruination)) return;
                 }
+                // The existing gauge-spender lane owns an observed Nascent Chaos.
+                // Do not replace its legal transformed action with an ordinary queued combo.
+                if (gcd && gauge >= 50 && Own(1897) && (free || canBeginWarriorBurst || gauge >= 90) &&
+                    !refreshBeforePaidSpender &&
+                    (area && WaitMorphedGcd("Steel Cyclone", "Chaotic Cyclone", 51, 16463, 72, Self) ||
+                     (!area || !choices.ContainsKey(XaiverTankIntent.BeastAreaSpender)) &&
+                     WaitMorphedGcd("Inner Beast", "Inner Chaos", 49, 16465, 80, singleTarget))) return;
                 // A manual Rend or expired Tempest must not strand an already earned non-movement follow-up.
                 if (weave && Own(WarriorWrathfulStatus) && actor.Level >= 96 &&
                     Plugin.AllowsSkill(rows.GetValueOrDefault("Berserk"), rows.GetValueOrDefault("Inner Release")))
@@ -1007,6 +1061,10 @@ internal sealed class TankAutoRotation : IRotation
                         m->GetRecastTime(ActionType.Action, fang.Id),
                         m->GetRecastTimeElapsed(ActionType.Action, fang.Id), nextGcd))
                 {
+                    // Gnashing/Reign are deliberately excluded from the ordinary prequeue.
+                    // A verified charged Fang must not lose its next slot to a queued filler:
+                    // retry the same native-ready selection after the shared GCD opens.
+                    if (ordinaryEarly) return;
                     if (!area && XaiverTankWindowPolicy.ProtectReignBeforeFang(actor.Level, gun.AmmoComboStep,
                             reignSeconds, sonicSeconds, gauge, noMercySeconds, nextGcd) &&
                         Submit(m, Ready("Reign of Beasts", singleTarget))) return;

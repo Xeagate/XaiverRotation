@@ -24,11 +24,13 @@ internal sealed class MeleeAutoRotation : IRotation
             viperOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
         if (started && activation.Job == 30)
         {
-            ninjaOpenedAt = activation.Resuming ? -1 : activation.EncounterStartedAt;
+            ninjaOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt;
             ninjaPhantomOpening = new(activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
         }
         if (started && activation.Job == 34)
             samuraiOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt;
+        if (started && activation.Job == 39)
+            reaperOpenedAt = activation.Resuming || !activation.ObservedPull ? -1 : activation.EncounterStartedAt;
         medicineWindow.Reset(started && XaiverMedicineEffects.For(activation.Job) is not null &&
             activation.ObservedPull && !activation.Resuming && activation.EncounterStartedAt >= 0);
         XaiverMachinistMedicine.ActivateTimed(medicineWindow,activation,started);
@@ -113,6 +115,7 @@ internal sealed class MeleeAutoRotation : IRotation
     private int reaperReapedAtStack, reaperSpentAtStack;
     private int reaperWeaveAcceptedAtStack;
     private bool reaperSacrificiumAccepted;
+    private long reaperOpenedAt = -1;
     private long reaperVoidWaitAt, reaperEntryPendingUntil, reaperPerfectioPendingUntil, reaperExecutionerPendingUntil;
     private long samuraiOpenedAt = -1;
     private readonly XaiverSamuraiOpeningSequence samuraiOpening = new();
@@ -241,6 +244,7 @@ internal sealed class MeleeAutoRotation : IRotation
         reaperReapedAtStack = reaperSpentAtStack = 0;
         reaperWeaveAcceptedAtStack = 0;
         reaperSacrificiumAccepted = false;
+        reaperOpenedAt = -1;
         reaperVoidWaitAt = reaperEntryPendingUntil = reaperPerfectioPendingUntil = reaperExecutionerPendingUntil = 0;
         samuraiOpenedAt = -1;
         samuraiOpening.Reset();
@@ -807,7 +811,7 @@ internal sealed class MeleeAutoRotation : IRotation
             // Monk, Dragoon and Samurai finish movement during the last safe weave,
             // rather than inserting True North after a ready weaponskill.
             if (!beforeAbility && Plugin.BossModPositionRequested(job, enemy) &&
-                (job is not (20 or 22 or 34) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
+                (job is not (20 or 22 or 34 or 39) || !XaiverDragoonPolicy.MayWeaveMovementTrueNorth(remaining)))
                 return default;
             if (requiredPosition == XaiverPositionalNeed.None ||
                 !XaiverPositional.NeedsTrueNorth(EnemyArc(), requiredPosition) ||
@@ -1155,6 +1159,17 @@ internal sealed class MeleeAutoRotation : IRotation
                     Plugin.AllowsSkill(XaiverPositionalForecast.DragoonPositionalParentRow(verifiedDragoonRow), verifiedDragoonRow)
                     ? new ActionChoice(verifiedDragoonRow, enemy, verifiedDragoonName) : default;
 
+                // In the native early-queue window, a committed positional must not be
+                // replaced by a ready starter merely because its exact morph/native
+                // queue readiness is still settling. Let the real GCD re-evaluate.
+                if (ordinaryEarly && !verifiedDragoon.IsValid && !dragoonFinisher.IsValid &&
+                    XaiverPositionalForecast.DragoonCurrentPositional(actor.Level,
+                        Prev("Spiral Blow") ? "Spiral Blow" : Prev("Disembowel") ? "Disembowel" :
+                        Prev("Chaos Thrust", "Chaotic Spring") ? "Chaotic Spring" :
+                        Prev("Full Thrust", "Heavens' Thrust") ? "Heavens' Thrust" : null,
+                        lastDragoonStep) is { } pendingPosition && Enabled(pendingPosition))
+                    return;
+
                 // The manual teaching probe must not fall through to a new
                 // combo while the current positional or finisher is settling.
                 // Live skill selection and weave order are unchanged.
@@ -1246,6 +1261,11 @@ internal sealed class MeleeAutoRotation : IRotation
                     action = First(
                         UrgentProc(starcross, rise, nastrond, mirage),
                         focusNext ? focusSpend : default,
+                        // A verified next high-potency weaponskill has a one-GCD deadline.
+                        // Do not spend its last weave on an ordinary buff that can wait.
+                        (weavesUsed >= 1 || shortGcd || !XaiverWeaveBudget.CanFitTwo(remaining)) &&
+                        XaiverDragoonPolicy.MayUseLifeSurge(nextLifeSurgeWeaponskill, actor.Level, Remaining(XaiverDragoonPolicy.LifeSurge) > 0)
+                            ? Around("Life Surge") : default,
                         TrueNorthFor(nextDragoonGcd),
                         lance60 && !powerSurgeNext && !holdEvenSetup && XaiverMeleeLivePolicy.CanUseDragoonLanceCharge(litanyLeft)
                             ? Around("Lance Charge") : default,
@@ -1983,6 +2003,35 @@ internal sealed class MeleeAutoRotation : IRotation
                 var waitingForExecutioner = XaiverReaperPolicy.WaitForExecutioner(actor.Level, executioner, now,
                     reaperExecutionerPendingUntil);
                 var hasSoulFinisher = soulReaver || executioner;
+                bool BuilderChargePressure()
+                {
+                    if (!reaperUseSoulBuilder || hasSoulFinisher || waitingForExecutioner || enshrouded) return false;
+                    bool Observe(string name)
+                    {
+                        if (!Enabled(name) || !rows.TryGetValue(name, out var id) ||
+                            m->GetAdjustedActionId(id) != id) return false;
+                        var aim = XaiverOffensiveAoeGuard.ResolveTarget(id, enemy);
+                        if (!XaiverOffensiveAoeGuard.CandidateAllowed(id) || !XaiverNativeHostileRange.Allows(id, aim)) return false;
+                        var charges = (int)m->GetCurrentCharges(id);
+                        var max = (int)ActionManager.GetMaxCharges(id, actor.Level);
+                        if (max != 2 || charges is < 1 or > 2) return false;
+                        if (charges == max) return true;
+                        var shared = m->GetRecastGroup((int)ActionType.Action, referenceId);
+                        float? Refill(int group)
+                        {
+                            if (group < 0 || group == shared) return null;
+                            var timer = m->GetRecastGroupDetail(group);
+                            return timer != null && timer->IsActive
+                                ? XaiverReaperPolicy.BuilderRefillSeconds(timer->Total, timer->Elapsed) : null;
+                        }
+                        return XaiverReaperPolicy.BuilderChargeAtRisk(charges, max,
+                            Refill(m->GetRecastGroup((int)ActionType.Action, id)) ??
+                            Refill(m->GetAdditionalRecastGroup(ActionType.Action, id)),
+                            ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f);
+                    }
+                    return (area && Observe("Soul Scythe")) || (near && Observe("Soul Slice"));
+                }
+                var builderPressure = BuilderChargePressure();
                 ActionChoice ReaperSoulFinisher(bool preview)
                 {
                     ActionChoice Exact(string root, string expected)
@@ -1994,9 +2043,13 @@ internal sealed class MeleeAutoRotation : IRotation
                     var gibbet = executioner ? "Executioner's Gibbet" : "Gibbet";
                     var gallows = executioner ? "Executioner's Gallows" : "Gallows";
                     var guillotine = executioner ? "Executioner's Guillotine" : "Guillotine";
-                    if (!near) return default;
-                    var aoe = area ? Exact("Guillotine", guillotine) : default;
+                    // Guillotine and Executioner's Guillotine are 8y cone GCDs.
+                    // Only this already-committed follow-up may use the existing
+                    // exact native cone route beyond the 3y melee threshold.
+                    var aoe = area && (near || XaiverReaperPolicy.MayTryCommittedOuterCone(distance,rangedEngaged))
+                        ? Exact("Guillotine", guillotine) : default;
                     if (aoe.IsValid) return aoe;
+                    if (!near && (preview || !XaiverReaperPolicy.MayTryCommittedMeleeEdge(distance, actor.HitboxRadius, rangedEngaged))) return default;
                     var lane = XaiverReaperPolicy.EnhancedLane(
                         Remaining(XaiverReaperPolicy.EnhancedGibbet) > 0, ReaperFamilyEnabled("Gibbet", gibbet),
                         Remaining(XaiverReaperPolicy.EnhancedGallows) > 0, ReaperFamilyEnabled("Gallows", gallows));
@@ -2108,10 +2161,27 @@ internal sealed class MeleeAutoRotation : IRotation
                     var harvest = !hasSoulFinisher && distance <= 15 &&
                         XaiverReaperPolicy.MayHarvest(sacrifice, bloodsown, idealHost > 0, pendingOcculta, pendingPerfectio)
                         ? Target("Plentiful Harvest") : default;
-                    action = First(XaiverReaperPolicy.IsExpiring(parata) ||
-                            Remaining(XaiverReaperPolicy.ArcaneCircle) > 0 ? perfectio : default,
-                        design < (reaper.Shroud >= 50 || idealHost > 0 ? XaiverMeleeLivePolicy.ReaperDesignFloorSeconds : 6f)
-                            ? refresh : default, perfectio, harvest);
+                    var preferPerfectio = XaiverReaperPolicy.IsExpiring(parata) ||
+                        Remaining(XaiverReaperPolicy.ArcaneCircle) > 0;
+                    var designRefresh = design < (reaper.Shroud >= 50 || idealHost > 0
+                        ? XaiverMeleeLivePolicy.ReaperDesignFloorSeconds : 6f) ? refresh : default;
+                    // Perfectio's verified transformed row is not a normal speculative
+                    // player-action row. Do not queue an ordinary GCD over a legal pending
+                    // follow-up; wait only when it would win the existing priority.
+                    if (ordinaryEarly && !hasSoulFinisher && pendingPerfectio && !perfectio.IsValid &&
+                        (preferPerfectio || !designRefresh.IsValid))
+                    {
+                        var exact = Resolve(m, "Communio", ["Perfectio"]);
+                        if (exact.Id == 36973 && exact.Name == "Perfectio" &&
+                            XaiverOffensiveAoeGuard.CandidateAllowed(exact.Id))
+                        {
+                            var aim = XaiverOffensiveAoeGuard.ResolveTarget(exact.Id, enemy);
+                            if (XaiverNativeHostileRange.Allows(exact.Id, aim) &&
+                                m->GetActionStatus(ActionType.Action, exact.Id, aim, false) == 0)
+                                return;
+                        }
+                    }
+                    action = First(preferPerfectio ? perfectio : default, designRefresh, perfectio, harvest);
                     ActionChoice OrdinaryReaperCombo() => area && Known("Spinning Scythe")
                         ? Prev("Spinning Scythe") && Known("Nightmare Scythe") ? Around("Nightmare Scythe") : Around("Spinning Scythe")
                         : Prev("Waxing Slice") && Known("Infernal Slice") ? Target("Infernal Slice") :
@@ -2176,7 +2246,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     if (!near) break;
                     bool HasBuilderCharge(string name) => Enabled(name) && rows.TryGetValue(name, out var id) &&
                         m->GetCurrentCharges(id) > 0;
-                    bool openerBuilder = lastWeaponskill is "Shadow of Death" or "Whorl of Death";
+                    bool openerBuilder = XaiverReaperPolicy.ObservedOpeningBuilder(reaperOpenedAt, now, lastWeaponskill);
                     var arcane = !reaperNo120 && XaiverMeleeLivePolicy.CanUseReaperArcaneCircle(design, designCanRefresh, openerBuilder,
                         reaper.Soul, reaperUseSoulBuilder && (HasBuilderCharge("Soul Slice") || (area && HasBuilderCharge("Soul Scythe"))))
                         ? Around("Arcane Circle") : default;
@@ -2195,23 +2265,24 @@ internal sealed class MeleeAutoRotation : IRotation
                     var soulFiller = reaperQuick.Has(XaiverMeleeQuickOption.ReaperFiller) && canStartSoul &&
                         XaiverReaperPolicy.HasShroudHeadroomForSoul(actor.Level, reaper.Shroud, canEnshroud, gluttony: false) &&
                         XaiverMeleeLivePolicy.CanSpendReaperFillerSoul(reaper.Soul,
-                            CooldownLeft("Gluttony"), !reaperSpend && canGluttony)
+                            CooldownLeft("Gluttony"), !reaperSpend && canGluttony, builderPressure && reaper.Soul > 50)
                         ? First(area ? WithCurrentFootprint(Target("Grim Swathe")) : default,
                             Target("Blood Stalk", "Unveiled Gibbet", "Unveiled Gallows")) : default;
                     var upcomingSoul = !enshrouded && hasSoulFinisher ? ReaperSoulFinisher(preview: true) : default;
                     var circleCooldown = CooldownLeft("Arcane Circle");
                     var prealign = !reaperNo120 && !reaperSpend && Enabled("Arcane Circle") &&
-                        reaper.Shroud >= 50 && !openerBuilder && (arcane.IsValid || circleCooldown is > 0 and <= 1f);
+                        reaper.Shroud >= 50 && !openerBuilder && !arcane.IsValid && circleCooldown is > 0 and <= 1f;
                     var enshroudAction = canEnshroud && !holdForHarvest && !waitingForExecutioner &&
                         XaiverMeleeLivePolicy.CanStartReaperEnshroud(reaper.Shroud, idealHost,
                             reaperNo120 || reaperSpend || prealign ? null : circleCooldown,
                             Remaining(XaiverReaperPolicy.ArcaneCircle), designCanRefresh ? design : null,
                             hasSoulFinisher, pendingPerfectio)
                         ? Around("Enshroud") : default;
-                    action = First(TrueNorthFor(upcomingSoul), prealign ? enshroudAction : default, arcane, enshroudAction,
-                        !enshrouded && reaper.Soul >= 50 && !hasSoulFinisher && !waitingForExecutioner &&
-                            !pendingPerfectio && !(holdForHarvest && !bloodsown)
-                            ? First(canGluttony ? Target("Gluttony") : default, soulFiller) : default);
+                    var spendSoul = !enshrouded && reaper.Soul >= 50 && !hasSoulFinisher && !waitingForExecutioner &&
+                        !pendingPerfectio && !(holdForHarvest && !bloodsown)
+                        ? First(canGluttony ? Target("Gluttony") : default, soulFiller) : default;
+                    action = First(TrueNorthFor(upcomingSoul), arcane, prealign ? enshroudAction : default,
+                        builderPressure && reaper.Soul > 50 ? spendSoul : default, enshroudAction, spendSoul);
                 }
                 break;
 
@@ -2523,8 +2594,11 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (job == 34)
                     stillWaiting &= XaiverMonkSamuraiPositionals.WithinSamuraiGcdHandoff(enemy == samuraiLastWeaponskillTarget,
                         now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
+                if (job == 39)
+                    stillWaiting &= XaiverReaperPolicy.WithinPositionalHandoff(enemy == lastPositionForecastTarget,
+                        now - lastWeaponskillAt, ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId));
                 if (stillWaiting) { XaiverLiveDiagnostics.Gate(XaiverDecisionReason.BossModPositionWait); return; }
-                if (job is not (20 or 22 or 34) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
+                if (job is not (20 or 22 or 34 or 39) && XaiverBossModPositionalPolicy.UseTrueNorthFallback(
                         Plugin.UseTrueNorthForPositionals, wrongSide, stillWaiting, near && now >= trueNorthPendingUntil))
                 {
                     var north = Around("True North");

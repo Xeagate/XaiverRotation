@@ -293,7 +293,9 @@ public sealed class Plugin : IDalamudPlugin
         finally { (teachingProbeOnly, probeOutput, positionProbe) = previous; }
     }
     internal static bool WantsPositionalForecast(uint job) =>
-        MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.Position | XaiverMeleeQuickOption.BossModPosition);
+        ObjectTable.LocalPlayer is { } actor && actor.ClassJob.RowId == job &&
+        XaiverPositionalDisplayPolicy.CanDisplay(job, actor.Level, ClientState.IsLoggedIn, ClientState.IsPvP,
+            actor.CurrentHp > 0 && !Condition[ConditionFlag.Unconscious], Transitioning, ViewingCutscene);
     internal static bool VnavPositionalFallbackEnabled => skillConfiguration?.VnavPositionalFallback == true;
     // No command fallback: stock BossMod IPC does not prove native ownership.
     internal static bool SupportsFullBossModMovement => activeBossModPosition?.FullMovementAvailable == true;

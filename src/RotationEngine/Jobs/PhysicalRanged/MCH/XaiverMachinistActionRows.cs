@@ -37,6 +37,13 @@ public static class XaiverMachinistActionRows
         return gain > 0 && observedBattery + gain > 100;
     }
 
+    // No speculative robot debit. If a real active/disabled robot cannot accept another
+    // summon, do not permanently suppress otherwise legal damage and combo progress.
+    public static bool ShouldBlockBatteryProducer(int observedBattery, uint row, float comboRemaining,
+        uint previousComboRow, bool knownRobotUnavailable, bool pendingRobotReceipt) =>
+        WouldOverflowBattery(observedBattery, row, comboRemaining, previousComboRow) &&
+        (!knownRobotUnavailable || pendingRobotReceipt);
+
     public static bool HasStarter(IReadOnlyDictionary<string, uint> verified) =>
         verified.TryGetValue("Split Shot", out var starter) && starter == StarterRow;
 
