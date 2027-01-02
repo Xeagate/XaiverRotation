@@ -7,6 +7,20 @@ PLUGIN = Path(__file__).resolve().parents[2] / "src" / "DalamudPlugin"
 
 
 class LimitedJobPilotWiring(unittest.TestCase):
+    def test_board_is_separate_and_single_target(self):
+        panel = (PLUGIN / "XaiverJobDefaultsPanel.cs").read_text(encoding="utf-8")
+        plugin = (PLUGIN / "Plugin.cs").read_text(encoding="utf-8")
+        pilot = (PLUGIN / "PvE/LimitedJobCombatPilot.cs").read_text(encoding="utf-8")
+        self.assertIn('case "limited board":', plugin)
+        self.assertIn('limitedMode == "limited board"', plugin)
+        self.assertIn('board ? summon || release || !XaiverLimitedJobPilot.AllowsBoard', pilot)
+        self.assertIn('var areaPermission = !XaiverLimitedJobPilot.AllowsBoard', pilot)
+        self.assertIn('confirmed.GameObjectId != run.Target', pilot)
+        self.assertIn('confirmed.Address != target.Address', pilot)
+        self.assertIn('##LimitedBoardStart', panel)
+        self.assertIn('##LimitedBlueStart', panel)
+        self.assertIn('##LimitedBlueStop', panel)
+
     def test_only_current_engaged_manual_target_can_reach_the_sender(self):
         src = (PLUGIN / "PvE" / "LimitedJobCombatPilot.cs").read_text(encoding="utf-8")
         arm = src.split("internal bool TryArm", 1)[1].split("internal void Stop", 1)[0]

@@ -298,7 +298,7 @@ class JobCombatWindow(unittest.TestCase):
 
 
     def test_active_footer_height_uses_the_same_strings_and_wrap_as_rendering(self):
-        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text()
+        ui = (ROOT / "JobCombatOptionsWindow.cs").read_text(encoding="utf-8")
         footer = ui.split("FooterText(CombatAutoRotation", 1)[1].split("FooterWrapWidth", 1)[0]
         hint = 'yield return (hint ?? "技能身位：暫無提示", hint is null, true, side);'
         status = 'yield return ($"AI：{badge}{status}", false, true, direction);'

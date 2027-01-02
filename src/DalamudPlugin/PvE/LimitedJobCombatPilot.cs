@@ -25,14 +25,15 @@ internal sealed class LimitedJobCombatPilot
     private Affinity continuationPendingHeart = Affinity.None;
     internal bool IsArmed => run.IsValid;
 
-    internal bool TryArm(bool summon = false, bool release = false)
+    internal bool TryArm(bool summon = false, bool release = false, bool board = false)
     {
         Stop();
         if (!CanRun() || !XaiverPveTarget.TryObserve(out var current, out var actor, out var target) ||
             actor is null || target is null || !XaiverTargetSelector.CanContinueAuto(actor, target) ||
             Plugin.TargetManager.Target?.GameObjectId != target.GameObjectId ||
             XaiverLimitedJobs.Find(current.Job) is null || ((summon || release) && current.Job != XaiverLimitedJobs.BeastmasterRow) ||
-            !XaiverLimitedJobPilot.AllowsTerritory(current.Territory)) return false;
+            (board ? summon || release || !XaiverLimitedJobPilot.AllowsBoard(current.Job, current.Territory)
+                   : !XaiverLimitedJobPilot.AllowsTerritory(current.Territory))) return false;
         run = current;
         summonEnabled = summon;
         releaseEnabled = release;
@@ -280,6 +281,11 @@ internal sealed class LimitedJobCombatPilot
                 beastWeaved = false;
             beastGcdElapsed = clockKnown ? elapsed : float.NaN;
             var left = clockKnown ? cycle - elapsed : 0f;
+            var combo = manager->Combo.Action;
+            var comboSeconds = manager->Combo.Timer;
+            if (!float.IsFinite(comboSeconds) || comboSeconds < 0) return;
+            var protectCombo = ProtectBeastCombo(actor.Level, combo, comboSeconds, left);
+            if (protectCombo && gcdActive) return;
             var weave = clockKnown && left >= .9f &&
                 XaiverWeaveBudget.CanWeave(beastWeaved ? 1 : 0, left, true);
             var halfSeconds = observed switch
@@ -297,7 +303,8 @@ internal sealed class LimitedJobCombatPilot
                 Affinity.Eldritch => XaiverLimitedBeastNative.OwnTimedStatus(actor, EldritchHeart),
                 _ => float.NaN
             };
-            var areaPermission = XaiverLimitedBeastNative.ExplicitArea;
+            var areaPermission = !XaiverLimitedJobPilot.AllowsBoard(current.Job, current.Territory) &&
+                XaiverLimitedBeastNative.ExplicitArea;
             if (continuationPendingHeart != Affinity.None && continuationPendingHeart != observed)
                 continuationPendingHeart = Affinity.None;
             if (releasePending && !SelfHas(OneWithNature)) releasePending = false;
@@ -309,8 +316,12 @@ internal sealed class LimitedJobCombatPilot
             // At 250 TP only the exact non-moving opposite half may finish an
             // observed chain. Without a half the explicit AoE lane can recover
             // cap via a verified non-moving morph, never pretending a combo.
-            choice = !gcdActive || weave
-                ? XaiverBeastmasterCapstone.Select(state, actor.Level, areaPermission, halfSeconds, Ready) : 0;
+            // A ready weaponskill continuation owns the open GCD. Keep independent
+            // tools for its weave window instead of delaying the second/third hit.
+            choice = !gcdActive && HasBeastContinuation(actor.Level, combo, comboSeconds)
+                ? XaiverLimitedJobPilot.Beastmaster(actor.Level, combo, comboSeconds, Ready) : 0;
+            if (choice == 0 && !protectCombo && (!gcdActive || weave))
+                choice = XaiverBeastmasterCapstone.Select(state, actor.Level, areaPermission, halfSeconds, Ready);
             isWeave = choice != 0 && gcdActive;
             if (choice != 0)
                 finalBeastCheck = () => Ready(choice);
@@ -367,7 +378,7 @@ internal sealed class LimitedJobCombatPilot
                 isWeave = choice != 0;
                 if (!isWeave)
                 {
-                    choice = BeastGcd(state, actor.Level, manager->Combo.Action, manager->Combo.Timer, Ready);
+                    choice = BeastGcd(state, actor.Level, combo, comboSeconds, Ready);
                     // The four base affinity axes are independent five-second actions,
                     // not part of the ordinary weaponskill GCD. During an active GCD
                     // they must use the same one-weave budget as Trick/Rally. When
@@ -385,6 +396,10 @@ internal sealed class LimitedJobCombatPilot
 
         if (choice == 0 || !actions.TryGetRow(choice, out var selected) ||
             finalBeastCheck is not null && !finalBeastCheck()) return;
+        if (!isBlue && (Plugin.TargetManager.Target is not IBattleNpc confirmed ||
+            confirmed.GameObjectId != run.Target || confirmed.Address != target.Address ||
+            !XaiverTargetSelector.CanContinueAuto(actor, confirmed) ||
+            (finalBeastCheck is null && !Ready(choice)))) return;
         var name = selected.Name.ToString();
         var recipient = IsSelf(choice) ? actor.GameObjectId : run.Target;
         if (Plugin.TrainingBlocksSubmission(choice, name, recipient)) return;

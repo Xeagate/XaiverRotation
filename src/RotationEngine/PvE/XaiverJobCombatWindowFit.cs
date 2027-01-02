@@ -5,7 +5,7 @@ namespace XaiverRotation.Engine;
 /// <summary>Fits the job's actual option grid on open, without overriding later manual resizing.</summary>
 public struct XaiverJobCombatWindowFit
 {
-    // The main interface remains 112%; both rapid-access overlays default
+    // The combat window follows the main UI. Only the floating control defaults
     // to 100% while honoring the user's relative global scale preference.
     public const float FontScale = 100f / 112f;
     public const float ButtonHeightEm = 1.7f;

@@ -908,7 +908,7 @@ public sealed class Plugin : IDalamudPlugin
             return;
 
         RefreshUiFont();
-        jobCombatOptionsWindow.OverlayFont = combatOptionsFont;
+        jobCombatOptionsWindow.OverlayFont = uiFont;
         floatingControl.OverlayFont = combatOptionsFont;
         var look = settingsWindow.SelectedLook;
         if (appearance.Look != look)
@@ -1691,6 +1691,7 @@ public sealed class Plugin : IDalamudPlugin
                 StartRotation(automatic: true);
                 break;
             case "limited pilot":
+            case "limited board":
             case "limited pilot pets":
             case "limited pilot release":
             case "limited pilot pets release":
@@ -1700,12 +1701,13 @@ public sealed class Plugin : IDalamudPlugin
                     if (RotationControlsVisible && !autoRotation.IsEnabled && !TimelinePlayback.IsArmed &&
                         !TimelineExecutor.Active && limitedJobPilot.TryArm(
                             limitedMode is "limited pilot pets" or "limited pilot pets release",
-                            limitedMode is "limited pilot release" or "limited pilot pets release"))
+                            limitedMode is "limited pilot release" or "limited pilot pets release",
+                            limitedMode == "limited board"))
                         Log.Information("限制職測試已啟用：僅本場、當前手選目標及已明確開啟的驗證功能。");
                     else
                     {
                         limitedJobPilot.Stop();
-                        Log.Information("限制職測試未啟用：請在支援的野外區域以青魔法師或馴獸師手動進戰，並保持控制視窗開啟。");
+                        Log.Information("限制職未啟用。請開啟控制窗並手選交戰目標。野外用 /xaiver limited pilot，馴獸師指定棋盤用 /xaiver limited board。");
                     }
                 }
                 catch (System.Exception ex)

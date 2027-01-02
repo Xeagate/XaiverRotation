@@ -20,6 +20,8 @@ internal static class XaiverLimitedJobResourceTests
         spells[2] = Bristle;
         var blue = new BlueState(Mimic.Damage, false, false, false, false, false, 0, 0, false, 100f);
         Eq(Bristle, BlueMage(spells, blue, Ready));
+        Eq(SongOfTorment, BlueMage(spells, blue with { CurrentMp=999 }, Ready));
+        Eq(Bristle, BlueMage(spells, blue with { CurrentMp=1000 }, Ready));
         Eq(Bristle, BlueMage(spells, blue with { BleedSeconds = 3 }, Ready));
         Eq(XaiverLimitedJobPilot.WaterCannon, BlueMage(spells, blue with { BleedSeconds = 3.01f }, Ready));
         Eq(SongOfTorment, BlueMage(spells, blue with { WaxingSeconds = 5.99f }, Ready));
@@ -83,6 +85,20 @@ internal static class XaiverLimitedJobResourceTests
 
         // Substantial partial spellbooks using real action rows, no default loadout assumed.
         var partial = new uint[24];
+        partial[0] = BloodDrain;
+        Eq(BloodDrain, BlueMage(partial, blue with { CurrentMp=5000 }, Ready));
+        Eq(0, BlueMage(partial, blue with { CurrentMp=5001 }, Ready));
+        Eq(0, BlueMage(partial, blue with { CurrentMp=4000, WaxingSeconds=5 }, Ready));
+        Eq(0, BlueMage(partial, blue with { CurrentMp=4000, Boosted=true }, Ready));
+        Eq(0, BlueMage(partial, blue with { CurrentMp=4000 }, _ => false));
+        partial[0] = GoblinPunch;
+        Eq(GoblinPunch, BlueMage(partial, blue, Ready));
+        Eq(0, BlueMage(partial, blue, _ => false));
+        Eq(0, BlueMage(partial, blue with { ManualChannel=true }, Ready));
+        partial[1] = XaiverLimitedJobPilot.WaterCannon;
+        Eq(XaiverLimitedJobPilot.WaterCannon, BlueMage(partial, blue, Ready));
+        Eq(GoblinPunch, BlueMage(partial, blue, row => row != XaiverLimitedJobPilot.WaterCannon));
+        partial[0] = 0;
         partial[1] = Reflux;
         Eq(Reflux, BlueMage(partial, blue, Ready)); // original .483 had no candidate
         partial[2] = AbyssalTransfixion;
@@ -156,10 +172,21 @@ internal static class XaiverLimitedJobResourceTests
         Eq(XaiverLimitedJobPilot.SonicBoom, BlueMage(burst, dps, Ready));
         Eq(MatraMagic, BlueMage(burst, dps with { WaxingSeconds=6 }, Ready));
         Eq(Whistle, BlueMage(burst, dps with { WaxingSeconds=6 }, row=>row != MatraMagic));
+        Eq(TripleTrident, BlueMage(burst, dps with { WaxingSeconds=6, CurrentMp=999 }, row=>row != MatraMagic));
+        Eq(Whistle, BlueMage(burst, dps with { WaxingSeconds=6, CurrentMp=1000 }, row=>row != MatraMagic));
         Console.WriteLine("PASS: BLU separate active spell roots, direct fillers, low MP, manual channels, Off-guard budget and DPS-only no-Flute cooldown policy");
 
         var beast = new BeastState(100, 100, 1, 7, 0, 0, Affinity.Volant);
         Eq(AvalancheAxe, BeastGcd(beast, 50, 0, 0, Ready));
+        const uint first = XaiverLimitedJobPilot.SmashAxe, second = XaiverLimitedJobPilot.AxebladeBite;
+        Eq(second, BeastGcd(beast, 2, first, 1, Ready));
+        Eq(XaiverLimitedJobPilot.Shieldsplitter, BeastGcd(beast, 50, second, .8f, Ready));
+        Eq(0, BeastGcd(beast, 50, second, .8f, row => row != XaiverLimitedJobPilot.Shieldsplitter));
+        Eq(AvalancheAxe, BeastGcd(beast, 50, second, 1.01f, Ready));
+        Eq(0, BeastGcd(beast, 50, first, float.NaN, Ready));
+        if (!ProtectBeastCombo(12, second, 2, 1) || ProtectBeastCombo(11, second, 2, 1) ||
+            ProtectBeastCombo(50, first, 0, 1) || ProtectBeastCombo(50, 999999, .5f, 0))
+            throw new InvalidOperationException("BST combo reservation boundary");
         Eq(MistralAxe, BeastGcd(beast with { Heart = Affinity.Rampant }, 50, 0, 0, Ready));
         Eq(SpinningAxe, BeastGcd(beast with { Heart = Affinity.Durant }, 50, 0, 0, Ready));
         Eq(GaleAxe, BeastGcd(beast with { Heart = Affinity.Eldritch }, 50, 0, 0, Ready));

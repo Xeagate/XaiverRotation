@@ -40,7 +40,7 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         self.assertIn("combatOptionsFont = CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale)", plugin)
         self.assertIn("using (uiFont.Push())", plugin)
         self.assertIn("windowSystem.Draw()", plugin)
-        self.assertIn("jobCombatOptionsWindow.OverlayFont = combatOptionsFont", plugin)
+        self.assertIn("jobCombatOptionsWindow.OverlayFont = uiFont", plugin)
         self.assertIn("floatingControl.OverlayFont = combatOptionsFont", plugin)
         floating = self.read("FloatingControlWindow.cs")
         self.assertIn("font.Push();", floating)

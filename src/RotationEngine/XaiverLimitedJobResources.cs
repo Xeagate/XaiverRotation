@@ -75,7 +75,8 @@ public static class XaiverLimitedJobResources
                 equipped.Contains(MatraMagic) && ready(MatraMagic)) return MatraMagic;
             if (state.WaxingSeconds >= 3f && equipped.Contains(TripleTrident) && ready(TripleTrident))
             {
-                if (!state.Boosted && state.WaxingSeconds >= 6f && equipped.Contains(Whistle) && ready(Whistle))
+                if (!state.Boosted && state.CurrentMp >= 1_000 && state.WaxingSeconds >= 6f &&
+                    equipped.Contains(Whistle) && ready(Whistle))
                     return Whistle;
                 return TripleTrident;
             }
@@ -98,7 +99,7 @@ public static class XaiverLimitedJobResources
             if (songNeeded)
             {
                 // Require enough known duration to fit a second cast when a manual Waxing is running.
-                if (!state.Boosted && (state.WaxingSeconds == 0 || state.WaxingSeconds >= 6f) &&
+                if (!state.Boosted && state.CurrentMp >= 1_000 && (state.WaxingSeconds == 0 || state.WaxingSeconds >= 6f) &&
                     equipped.Contains(Bristle) && ready(SongOfTorment) && ready(Bristle))
                     return Bristle;
                 if (ready(SongOfTorment)) return SongOfTorment;
@@ -118,7 +119,15 @@ public static class XaiverLimitedJobResources
             return SharpenedKnife;
         if (equipped.Contains(Reflux) && ready(Reflux)) return Reflux;
         if (equipped.Contains(AbyssalTransfixion) && ready(AbyssalTransfixion)) return AbyssalTransfixion;
-        return XaiverLimitedJobPilot.BlueMage(equipped, false, ready);
+        if (equipped.Contains(XaiverLimitedJobPilot.WaterCannon) && ready(XaiverLimitedJobPilot.WaterCannon))
+            return XaiverLimitedJobPilot.WaterCannon;
+        // A partial spellbook may have no ranged filler. Never move to force a punch.
+        if (!state.Guard && equipped.Contains(GoblinPunch) && ready(GoblinPunch)) return GoblinPunch;
+        // Preserve normal filler priority above 20%. A partial spellbook may only
+        // have a recovery spell in range; don't idle until MP reaches the hard floor.
+        return state.WaxingSeconds == 0 && (ulong)state.CurrentMp * 5 > state.MaxMp &&
+            (ulong)state.CurrentMp * 2 <= state.MaxMp && equipped.Contains(BloodDrain) &&
+            ready(BloodDrain) ? BloodDrain : 0;
     }
 
     public static uint BlueOffGuard(ReadOnlySpan<uint> equipped, BlueState state, bool clockKnown,
@@ -184,9 +193,21 @@ public static class XaiverLimitedJobResources
         state.Natural is >= 0 and <= 3 && state.Mastered is >= 0 and <= 3 &&
         state.Heart is >= Affinity.None and < Affinity.Unknown;
 
+    public static bool HasBeastContinuation(int level, uint combo, float comboSeconds) =>
+        level is >= 1 and <= 50 && float.IsFinite(comboSeconds) && comboSeconds > 0 &&
+        (combo == XaiverLimitedJobPilot.SmashAxe && level >= 2 ||
+         combo == XaiverLimitedJobPilot.AxebladeBite && level >= 12);
+
+    // Reserve the final animation lock plus a scan and queue margin for a real continuation.
+    public static bool ProtectBeastCombo(int level, uint combo, float comboSeconds, float gcdLeft) =>
+        HasBeastContinuation(level, combo, comboSeconds) &&
+        float.IsFinite(gcdLeft) && gcdLeft >= 0 && comboSeconds <= gcdLeft + 1f;
+
     public static uint BeastGcd(BeastState state, int level, uint combo, float comboSeconds, Func<uint, bool> ready)
     {
-        if (!Valid(state) || level is < 1 or > 50) return 0;
+        if (!Valid(state) || level is < 1 or > 50 || !float.IsFinite(comboSeconds) || comboSeconds < 0) return 0;
+        if (ProtectBeastCombo(level, combo, comboSeconds, 0))
+            return XaiverLimitedJobPilot.Beastmaster(level, combo, comboSeconds, ready);
         // Current level 50 full-TP replacements are all AoE (two also move). This
         // single-target mode intentionally leaves those button changes to the player.
         if (CanSpendPilotPlayerTp(level, state.PlayerTp) && state.Battlehorn > 0)

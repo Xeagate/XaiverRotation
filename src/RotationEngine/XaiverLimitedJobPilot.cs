@@ -12,6 +12,10 @@ public static class XaiverLimitedJobPilot
     // Explicit field-zone allowlist. No instances, duties, special content, or unknown territories.
     public static bool AllowsTerritory(uint row) => row is 134 or 135 or 137 or 148 or 152;
 
+    // Separate opt-in for the four boards observed in the local combat log.
+    public static bool AllowsBoard(uint job, uint territory) =>
+        job == XaiverLimitedJobs.BeastmasterRow && territory is 0x53B or 0x53C or 0x53D or 0x53E;
+
     public static uint BlueMage(ReadOnlySpan<uint> equipped, bool waning, Func<uint, bool> ready)
     {
         if (waning || equipped.Length != BlueMageSlotCount) return 0;

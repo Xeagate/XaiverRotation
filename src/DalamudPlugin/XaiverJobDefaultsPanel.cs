@@ -50,7 +50,11 @@ internal sealed class XaiverJobDefaultsPanel
         ImGui.TextUnformatted($"{job.Name}（{job.Code}）");
         if (job.Row == XaiverLimitedJobs.BeastmasterRow)
         {
-            ImGui.TextWrapped("限定職業｜預設關閉。僅允許指定野外、已手動選定交戰目標、本場明確啟用；不支援自動開怪、換獸、位移或副本。");
+            ImGui.TextWrapped("手選交戰目標後啟用，請保持控制窗開啟。換目標或離戰即停。");
+            var board = XaiverLimitedJobPilot.AllowsBoard(job.Row, Plugin.ClientState.TerritoryType);
+            if (board)
+                ImGui.TextWrapped("棋盤僅支援單體循環。請自行召喚使魔，群體、召喚與放出設定不生效。");
+            ImGui.BeginDisabled(board);
             if (Plugin.SavedJobOptionConfiguration is { } config)
             {
                 var area = config.AutomaticAreaEnabled == true;
@@ -63,13 +67,26 @@ internal sealed class XaiverJobDefaultsPanel
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("同場最多一次，不捕獲、不更換使魔。");
             ImGui.Checkbox("本場允許使魔 Tempered Release##LimitedBeastRelease", ref limitedBeastRelease);
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("預設關閉；只允許已核對的直接單體使魔技能。會消耗 One with Nature，與手動 Borrow 共用。");
+            ImGui.EndDisabled();
             ImGui.BeginDisabled(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job.Row);
-            if (ImGui.Button("啟用本場試驗##LimitedBeastStart"))
+            if (board && ImGui.Button("啟用棋盤單體循環##LimitedBoardStart"))
+                Plugin.CommandManager.ProcessCommand("/xaiver limited board");
+            if (!board && ImGui.Button("啟用野外單體與已勾選功能##LimitedBeastStart"))
                 Plugin.CommandManager.ProcessCommand("/xaiver limited pilot" + (limitedBeastSummon ? " pets" : "") + (limitedBeastRelease ? " release" : ""));
             if (ImGui.Button("停止本場試驗##LimitedBeastStop")) Plugin.CommandManager.ProcessCommand("/xaiver limited stop");
             ImGui.EndDisabled();
         }
-        else ImGui.TextWrapped("限定職業｜這裡僅供查看，不會啟用自動循環或改變原有的限定職業試驗開關。");
+        else if (job.Row == XaiverLimitedJobs.BlueMageRow)
+        {
+            ImGui.TextWrapped("僅限指定野外。手選交戰目標後啟用，請保持控制窗開啟。只使用已裝備的青魔法和可用的醒夢。月笛請手動施放。");
+            ImGui.BeginDisabled(Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId != job.Row ||
+                !XaiverLimitedJobPilot.AllowsTerritory(Plugin.ClientState.TerritoryType));
+            if (ImGui.Button("啟用青魔單體循環##LimitedBlueStart"))
+                Plugin.CommandManager.ProcessCommand("/xaiver limited pilot");
+            ImGui.EndDisabled();
+            if (ImGui.Button("停止本場試驗##LimitedBlueStop"))
+                Plugin.CommandManager.ProcessCommand("/xaiver limited stop");
+        }
         ImGui.Separator();
     }
 
