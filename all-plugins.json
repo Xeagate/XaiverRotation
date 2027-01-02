@@ -31,7 +31,7 @@
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3926",
+    "AssemblyVersion": "7.5.8.3927",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），原作：The Combat Reborn Team；保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -59,10 +59,10 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3926/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3926/XaiverBossModReborn.zip",
-    "LastUpdate": 1798904878,
-    "Changelog": "7.5.8.3926：修正育體寶殿阿刻羅俄斯四連槌原生事件歸屬；合法零度方向不再被視為缺失，原生首擊位置及結束時間不被後到方向預告覆蓋。保留既有危險區幾何、時間、旋轉方向及權限。原生事件合成重播舊版17/26、新版26/26；完整回歸、Windows API15、公開 ZIP/CRC 及對應 LGPL 來源核對通過。零度/逆序重播不代表玩家實際遇過，遊戲尚未實測。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3927/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3927/XaiverBossModReborn.zip",
+    "LastUpdate": 1798908427,
+    "Changelog": "7.5.8.3927：修正溫達斯第三巡行風向狀態生命週期，依該玩家實際原生狀態5398/5399與到期時間顯示擊退；另一玩家失去狀態不再清除全隊預告，刷新不再沿用舊期限。保留既有40y擊退、風向、牆體幾何、免疫與權限。來源合成重播舊版11/20、新版20/20；完整回歸、Windows API15、公開 ZIP/CRC 及對應 LGPL 來源核對通過，遊戲尚未實測。"
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
