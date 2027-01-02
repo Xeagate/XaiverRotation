@@ -13,7 +13,7 @@ class CountdownDisplaySyncWiring(unittest.TestCase):
         self.assertIn("countEvidence.Reset(); countDisplay.Clear(); count.Clear()", HOST)
 
     def test_live_draw_uses_raw_and_same_scene_for_proof(self):
-        self.assertIn("countDisplay.CountingScene(count,raw,options,replace,now)", HOST)
+        self.assertIn("countDisplay.LiveScene(count,raw,options,now)", HOST)
         self.assertIn("countDisplay.RecordDraw(raw,now,scene,drawn,replace,CoverScope,externalNow,countdown.Decimals)&&CanKeepNativeCountdownCovered()", HOST)
         self.assertNotIn("BuiltInVisualGate.CanCover(", HOST)
 
@@ -25,10 +25,12 @@ class CountdownDisplaySyncWiring(unittest.TestCase):
 
     def test_external_and_consent_checks(self):
         self.assertIn("!countdown.HideStandard||!CoverScope||externalCountdown||ExternalCountdownLoaded()", HOST)
-        self.assertIn("!SuppressesLive&&count.Phase==CountPhase.Counting", HOST)
+        self.assertIn("!SuppressesLive;", HOST)
         settings = (ROOT / "src/DalamudPlugin/CountdownDisplaySettings.cs").read_text()
-        self.assertIn('new Settings { HideStandard=false, Decimals=0, HideText=false }', settings)
-        self.assertIn('TryGetProperty(nameof(Settings.HideStandard)', settings)
+        self.assertIn('settings.HideStandard=true;', settings)
+        self.assertIn('settings.Start=true;', settings)
+        self.assertIn('settings.Calm=false;', settings)
+        self.assertIn('settings.Sound=false;', settings)
         self.assertIn('name is "CountdownFlare" or "EngageTimer"', settings)
         self.assertIn('loaded.Any(CountdownDisplaySettings.IsExternalCountdown)', HOST)
         self.assertIn("ExternalCountdownLoaded()", HOST)
@@ -42,10 +44,10 @@ class CountdownDisplaySyncWiring(unittest.TestCase):
         self.assertIn("var externalNow=externalCountdown||ExternalCountdownLoaded()", live)
         self.assertIn("CountdownDisplaySettings.EffectiveReplacement(countdown.HideStandard,externalNow)", live)
         self.assertNotIn("&&ExternalCountdownLoaded()", live)
-        self.assertIn("目前有效模式：補足前段", HOST)
-        self.assertIn("已保留完整自訂偏好", HOST)
-        self.assertIn("CountdownDisplaySettings.NativeOnlyStart(countdown.From", HOST)
-        self.assertIn("開始顯示秒數不超過 5 秒", HOST)
+        self.assertIn("Xaiver 仍繪製完整自訂倒數與 START", HOST)
+        self.assertIn("畫面可能重疊", HOST)
+        self.assertIn("countDisplay.LiveScene(count,raw,options,now)", live)
+        self.assertNotIn("補足前段", HOST)
         self.assertIn("不會自行停用其他插件", HOST)
         self.assertIn("總開關已關閉", HOST)
         self.assertIn("目前 Xaiver 開戰倒數未啟用", HOST)
@@ -76,11 +78,15 @@ class CountdownDisplaySyncWiring(unittest.TestCase):
         self.assertIn("Number=n.Number", sync)
         self.assertIn("LiveCurrentOnly=true,LiveBeat=scene.Old is not null,Old=null", sync)
         self.assertIn("shown.Old is not null", sync)
-        self.assertIn("var scene=frame.Countdown?countDisplay.CountingScene", HOST)
+        self.assertIn("var scene=frame.Countdown?countDisplay.LiveScene", HOST)
         live_draw = HOST.split("internal void Draw()", 1)[1].split("private Vector2 Placed", 1)[0]
         self.assertNotIn("SceneOf(count,", live_draw)
         self.assertNotIn("count.LeftAt(now)", HOST)
         self.assertIn("SceneOf(sampleCount", HOST)
-        self.assertIn("倒數顯示方式", HOST)
-        self.assertIn("最後 5 秒及開始交給原生", HOST)
+        for removed in ("倒數顯示方式", "補足前段", "原生讀值", "前六秒低調顯示", "預覽零秒 START 特效", "六秒前倒數音效"):
+            self.assertNotIn(removed, HOST)
+        self.assertIn("StartScene(current,options,now)",sync)
+        self.assertIn("StartCoverIdentity(current)",sync)
+        self.assertIn("actualCross",sync)
+        self.assertIn("NativeAddonAddress",sync)
         self.assertIn("standard?.Release()", HOST)

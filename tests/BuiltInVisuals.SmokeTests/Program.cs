@@ -257,9 +257,9 @@ Need(sync.CountingScene(earlyTrack,earlyParty,opts with {Decimals=1,Calm=true},t
 sync.Clear();
 var local=new CountdownNativeSample(true,true,false,0,0,5,5.1f);
 sync.Observe(local,true,41000);
-Need(sync.CountingScene(nt,local,opts,false,41000) is null&&sync.CountingScene(nt,local,opts,true,41000) is null&&
+Need(sync.CountingScene(nt,local,opts,false,41000) is null&&sync.CountingScene(nt,local,opts,true,41000) is {Number:5}&&
     !sync.RecordDraw(local,41000,sync.CountingScene(nt,local,opts,true,41000),true,true,true,false),
-    "last five handoff; full custom without verified native addon fails open");
+    "full custom draws verified active countdown without native addon; native cover still fails open");
 sync.Clear();
 Need(sync.CountingScene(nt,local,opts,false,41000) is null,"zone/death/reset clears presentation");
 sync.Observe(changed,true,42000);
@@ -273,18 +273,18 @@ sync.Clear();
 foreach(var json in new string?[]{null,"","{}","null","""{"HideStandard":"bad"}""",new string('x',65_537)})
 {
     var settings=CountdownDisplaySettings.Load(json);
-    Need(!settings.HideStandard&&settings.Decimals==0&&!settings.HideText,"missing or malformed settings use safe complement/whole seconds");
+    Need(settings.HideStandard&&settings.Start&&!settings.Calm&&!settings.Sound&&settings.Decimals==0&&!settings.HideText,"one full mode, custom START, no retired controls; whole seconds safe default");
 }
 foreach(var replace in new[]{false,true})
 foreach(var digits in new[]{0,1,2})
 {
     var setting=CountdownDisplaySettings.Load(JsonSerializer.Serialize(new CountdownFlare.Settings{
         HideStandard=replace,Decimals=digits,Size=135,X=.2f,HideText=true,Start=false}));
-    Need(setting.HideStandard==replace&&setting.Decimals==digits&&setting.Size==135&&setting.X==.2f&&!setting.HideText&&!setting.Start,
-        "explicit mode/precision/position preserved; native chat untouched");
+    Need(setting.HideStandard&&setting.Decimals==digits&&setting.Size==135&&setting.X==.2f&&!setting.HideText&&setting.Start&&!setting.Calm&&!setting.Sound,
+        "legacy mode migrates to full START; selected precision/position preserved; native chat untouched");
 }
-Need(!CountdownDisplaySettings.Load("""{"Decimals":2}""").HideStandard&&CountdownDisplaySettings.Load("""{"HideStandard":true}""").Decimals==0,
-    "separately saved preferences cannot imply missing-field consent");
+Need(CountdownDisplaySettings.Load("""{"Decimals":2}""").HideStandard&&CountdownDisplaySettings.Load("""{"HideStandard":true}""").Decimals==0,
+    "single full custom mode while master/lane still require explicit enable");
 Need(CountdownDisplaySettings.IsExternalCountdown("EngageTimer")&&CountdownDisplaySettings.IsExternalCountdown("CountdownFlare")&&
     !CountdownDisplaySettings.IsExternalCountdown("XaiverRotation")&&!CountdownDisplaySettings.IsExternalCountdown("EngageTimerOther")&&
     !CountdownDisplaySettings.IsExternalCountdown(null),"known exact independent plugins only");
@@ -303,14 +303,12 @@ foreach(var left in new[]{30f,10f,5.1f,5f,4.9f,1f})
     var effectiveReplace=CountdownDisplaySettings.EffectiveReplacement(requestedReplace,externalLoaded);
     Need(ownerEnabled==(hostEnabled&&laneEnabled),"external load alone cannot turn off explicit Xaiver countdown");
     Need(effectiveReplace==(requestedReplace&&!externalLoaded),"potential external hider suspends only native cover; preserve preference");
-    Need(CountdownDisplaySettings.NativeOnlyStart(from,effectiveReplace)==(!effectiveReplace&&from<=5),
-        "start <=5 complement warning exactly mirrors native-only range");
     var state=new CountdownNativeSample(true,true,true,77,88,left,left+.05f);
     var trace=new CountTracker();trace.Update(new(true,left,left+.05f,true),63000);
     sync.Clear();sync.Observe(state,ownerEnabled,63000);
-    var scene=ownerEnabled?sync.CountingScene(trace,state,opts with {From=from,Decimals=1},effectiveReplace,63000):null;
-    var shouldDraw=hostEnabled&&laneEnabled&&left<=from&&(effectiveReplace||left>5);
-    Need(scene.HasValue==shouldDraw,"configured own live scene continues when external loaded; native-only short complement intentional");
+    var scene=ownerEnabled?sync.LiveScene(trace,state,opts with {From=from,Decimals=1},63000):null;
+    var shouldDraw=hostEnabled&&laneEnabled&&left<=from;
+    Need(scene.HasValue==shouldDraw,"single full custom live drawing across every configured second irrespective of loaded-only presence");
     Need(sync.RecordDraw(state,63000,scene,scene.HasValue,effectiveReplace,ownerEnabled,externalLoaded,1)
         ==(shouldDraw&&effectiveReplace),"only explicit safe full replacement records native cover proof");
     Need(sync.CanCoverNow(state,63000,effectiveReplace,ownerEnabled,externalLoaded,1)==(shouldDraw&&effectiveReplace),
@@ -336,7 +334,7 @@ host=CountdownDisplaySettings.SetLiveEnabled(legacyOff,false);
 Need(!host&&!CountdownDisplaySettings.LiveEnabled(host,CountdownDisplaySettings.Load(JsonSerializer.Serialize(legacyOff)).Enabled),
     "one explicit disable persists both fields");
 var defaults=CountdownDisplaySettings.Load(null);
-Need(defaults.Enabled&&defaults.From==30&&!defaults.HideStandard&&defaults.Decimals==0,"default owned lane 30s, safe complement");
+Need(defaults.Enabled&&defaults.From==30&&defaults.HideStandard&&defaults.Start&&defaults.Decimals==0,"one full-mode lane defaults while host master remains independently disabled");
 
 // Native sample remains observed across external loaded->unloaded, including
 // a mid-count and next fresh countdown; actual transition safety preserved.
@@ -380,8 +378,8 @@ foreach(var digits in new[]{0,1,2})
     var tracker=new CountTracker();tracker.Update(new(true,remaining,remaining+.05f,showing),60000);
     sync.Clear();sync.Observe(state,true,60000);
     var scene=sync.CountingScene(tracker,state,opts with {Decimals=digits},replace,60000);
-    var expected=replace ? remaining>5||showing : remaining>5;
-    Need(scene.HasValue==expected,"exact native handoff/full replacement gate");
+    var expected=replace || remaining>5;
+    Need(scene.HasValue==expected,"full positive native evidence renders every second even before native addon appears; internal complement legacy test only");
     if(scene is {} shown)
     {
         var selected=!replace&&showing?0:digits;

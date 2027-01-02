@@ -72,6 +72,9 @@ internal sealed unsafe class StandardCount : IDisposable
         try
         {
             if (!Covering) { Release(); return; }
+            // A lifecycle callback may be queued for a previous same-name
+            // addon. Never apply a current countdown receipt to that address.
+            if (args.Addon.Address == 0 || gui.GetAddonByName(Name).Address != args.Addon.Address) return;
             var addon = (AtkUnitBase*)args.Addon.Address;
             if (addon == null || !addon->IsVisible) return;
             addon->IsVisible = false;

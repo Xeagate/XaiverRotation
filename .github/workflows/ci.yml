@@ -101,6 +101,7 @@ jobs:
       - run: python3 tests/NativeSageAreaDot.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeSageAreaDot.SmokeTests -c Release
       - run: dotnet run --project tests/BuiltInVisuals.SmokeTests -c Release
+      - run: dotnet run --project tests/NativeCountdownStart.SmokeTests -c Release
       - run: python3 tests/NativeNinjaObservedPull.SmokeTests/run.py
       - run: python3 tests/NativeNinjaRabbitRecovery.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeNinjaRabbitRecovery.SmokeTests -c Release

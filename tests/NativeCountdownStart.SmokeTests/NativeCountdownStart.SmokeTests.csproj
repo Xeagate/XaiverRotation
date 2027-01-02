@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors><AllowUnsafeBlocks>true</AllowUnsafeBlocks><CountdownSyncSource Condition="'$(CountdownSyncSource)'==''">../../src/DalamudPlugin/CountdownDisplaySync.cs</CountdownSyncSource><CountdownSettingsSource Condition="'$(CountdownSettingsSource)'==''">../../src/DalamudPlugin/CountdownDisplaySettings.cs</CountdownSettingsSource><CountdownCoverSource Condition="'$(CountdownCoverSource)'==''">../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/StandardCount.cs</CountdownCoverSource></PropertyGroup>
+ <ItemGroup>
+  <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
+  <Compile Include="$(CountdownSyncSource)" Link="ActualSync.cs" />
+  <Compile Include="$(CountdownSettingsSource)" Link="ActualSettings.cs" />
+  <Compile Include="../../src/DalamudPlugin/BuiltInVisualPosition.cs" Link="NativeGate.cs" />
+  <Compile Include="../../src/DalamudPlugin/VisualCompanionProtocol.cs" Link="VisualProtocol.cs" />
+  <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Settings.cs" Link="OriginalSettings.cs" />
+  <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/CountTracker.cs" Link="CountTracker.cs" />
+  <Compile Include="$(CountdownCoverSource)" Link="StandardCount.cs" />
+  <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Motion.cs" Link="Motion.cs" />
+  <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/Scene.cs" Link="Scene.cs" />
+  <Compile Include="../BuiltInVisuals.SmokeTests/NativeSurfaces.cs" Link="MockSurfaces.cs" />
+  <Compile Include="../BuiltInVisuals.SmokeTests/NativeCountdownCoverSurfaces.cs" Link="MockCover.cs" />
+ </ItemGroup>
+</Project>

@@ -58,7 +58,7 @@ VENDORED_ORIGINALS = {
     "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/CountReader.cs": "2a4ddaad67e751fbd4b0bdd4c0bf2e4d449785246c79cbf422c98a3edf7ffdb9",
     "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/CountTracker.cs": "7b67d7885951b27862345bdbc230946d352f674f9389594e6c01de69348a3e98",
     "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/SoundCue.cs": "ac86670502a407416eae8f9d933206324a030bf53ac1cfb0935d8e82077e2c7f",
-    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/StandardCount.cs": "9498e325476cad8a7c7be2f930c25c29aa504a081fd94ed41aa87abb19ca0575",
+    "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Reading/StandardCount.cs": "d947f548712e658ff9699ebc7934bfb2255f01bc3ef6fad6ec96d24e0b6fc356",
     "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Settings.cs": "22ef849d78306715ce85afe6df3b58dd27da66579e4388d858fff50b56cf8f1f",
     "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Words.cs": "a6639d5743d83dcd427e4e9c1c1502ef0d571e0b52022cb3ad5abceb7e230390",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/ArtStore.cs": "87a125c2a433463bafd1a1710b0b3e29613542093b57cc148251a179dcad74c0",
