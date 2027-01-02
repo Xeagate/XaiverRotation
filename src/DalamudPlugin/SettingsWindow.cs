@@ -435,7 +435,7 @@ internal sealed class SettingsWindow
             configuration.UiTextScale = XaiverPresentationOptions.DefaultTextScale;
             configuration.Save();
         }
-        ImGui.TextWrapped("預設 112%，可依螢幕調整；適用主介面、小型控制、技能 HUD 與戰技懸浮窗，不改遊戲字型、控制間距或位置。");
+        ImGui.TextWrapped("主介面及技能 HUD 預設 112%；小懸浮窗與戰技懸浮窗採緊湊字級（預設約 100%），隨此設定等比例調整，不改遊戲字型、個人位置或鎖定。");
         ImGui.Separator();
         ImGui.TextUnformatted("懸浮窗外觀");
         var followTheme = configuration.FloatingFollowTheme;

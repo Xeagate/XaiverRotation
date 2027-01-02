@@ -60,5 +60,5 @@ class TimelineSkillModeWiringTests(unittest.TestCase):
         self.assertNotIn("Window.IsOpen", controls)
 
         self.assertIn("XaiverTimelineJobOptionPolicy.EffectiveSkill", controls)
-        self.assertIn("EffectiveSkill(row, id", overlay)
+        self.assertIn("EffectiveSkill(row,id", overlay)
         self.assertIn("timelineControlled", overlay)

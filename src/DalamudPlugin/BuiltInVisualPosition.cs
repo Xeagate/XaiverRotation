@@ -59,6 +59,15 @@ internal static class BuiltInVisualGate
         => master && logged && !pvp && !gpose && !changing && !cutscene && alive && !training;
     internal static bool CanEdit(bool master,bool logged,bool pvp,bool gpose,bool changing,bool cutscene,bool alive,bool combat)
         => master && logged && !pvp && !gpose && !changing && !cutscene && alive && !combat;
+    internal static bool CanPosition(BuiltInVisualLane lane,bool timelineEnabled,bool master,bool logged,bool pvp,
+        bool gpose,bool changing,bool cutscene,bool alive,bool combat,bool training) =>
+        CanEdit(master,logged,pvp,gpose,changing,cutscene,alive,combat) ||
+        lane==BuiltInVisualLane.Timeline && timelineEnabled && combat &&
+        CanRead(master,logged,pvp,gpose,changing,cutscene,alive,training);
+    internal static bool LiveTimelinePlacement(bool active,BuiltInVisualLane lane,bool combat,bool allowed) =>
+        active && lane==BuiltInVisualLane.Timeline && combat && allowed;
+    internal static bool SuppressesLive(bool active,bool liveTimelinePlacement,bool preview) =>
+        preview || active && !liveTimelinePlacement;
     internal static bool Fresh(long frame,long now) => frame > 0 && frame <= now && now-frame <= 500;
 }
 

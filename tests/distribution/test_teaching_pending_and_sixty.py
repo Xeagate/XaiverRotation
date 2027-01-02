@@ -27,10 +27,11 @@ class TeachingPendingAndSixty(unittest.TestCase):
     def test_sixty_final_gate_and_independent_120(self):
         host=(P/'Plugin.cs').read_text()
         gate=host.split('internal static bool AllowsSkill(',1)[1].split('internal static bool RotationEnabledFor',1)[0]
-        for token in ('TankAlign60For(job)', 'MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60)',
+        for token in ('SixtyBurstEnabled(job)',
                       'allowed && automaticBurst && XaiverTankBurstPreparation.HoldsSixtySecondAction',
                       'XaiverJobCombatOptions.HoldsBurst(job, CombatOptionsFor(job)'):
             self.assertIn(token,gate)
+        self.assertIn('!MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60) : TankAlign60For(job)',host)
         for name in ['TankAutoRotation','MeleeAutoRotation']:
             src=(P/'PvE'/f'{name}.cs').read_text()
             submit=src.split('private unsafe bool Submit(',1)[1]

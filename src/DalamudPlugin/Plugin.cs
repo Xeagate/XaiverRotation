@@ -113,6 +113,8 @@ public sealed class Plugin : IDalamudPlugin
     internal static bool TankAlign60For(uint job) =>
         XaiverTimelineJobControls.EffectiveBoolean(job, "tank-align-60",
             skillConfiguration?.TankAlign60For(job) ?? XaiverSixtySecondBurst.SavedEnabled(job, null));
+    internal static bool SixtyBurstEnabled(uint job) => XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)
+        ? !MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60) : TankAlign60For(job);
     internal static XaiverJobCombatOption CombatOptionsFor(uint job) =>
         XaiverTimelineJobControls.EffectiveFlags(job,
             skillConfiguration?.CombatOptionsFor(job) ?? XaiverJobCombatOption.None,
@@ -179,8 +181,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         // Recheck the effective positive 60 switch in the same shared choke
         // point used by the planners and the final automatic native sender.
-        var sixtyEnabled = XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)
-            ? !MeleeQuickOptions(job).Has(XaiverMeleeQuickOption.No60) : TankAlign60For(job);
+        var sixtyEnabled = SixtyBurstEnabled(job);
         if (allowed && automaticBurst && XaiverTankBurstPreparation.HoldsSixtySecondAction(job, sixtyEnabled, row, adjusted, player?.Level ?? 100))
         {
             XaiverLiveDiagnostics.Candidate(XaiverDecisionReason.BurstHeldByJob, adjusted == 0 ? row : adjusted);
@@ -893,6 +894,7 @@ public sealed class Plugin : IDalamudPlugin
 
         RefreshUiFont();
         jobCombatOptionsWindow.OverlayFont = combatOptionsFont;
+        floatingControl.OverlayFont = combatOptionsFont;
         var look = settingsWindow.SelectedLook;
         if (appearance.Look != look)
             appearance.Look = look;

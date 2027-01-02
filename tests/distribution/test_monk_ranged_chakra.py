@@ -44,5 +44,5 @@ class MonkRangedChakra(unittest.TestCase):
         self.assertIn('controls.WidestLabel()',ui)
         self.assertIn('ImGui.CalcTextSize(button.Label',ui)
         self.assertIn('MinimumSize = minimum',ui)
-        self.assertIn('Add(label, () => DrawMeleeOption(flag, label, description, invert))',ui)
+        self.assertIn('Add(label, () => DrawMeleeOption(flag, label, description, invert, linked))',ui)
         self.assertIn('XaiverMeleeQuickOption.NoMeditation, "自動補鬥氣"',ui)

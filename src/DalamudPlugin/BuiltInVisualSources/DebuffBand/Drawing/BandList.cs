@@ -88,7 +88,7 @@ internal sealed class BandList : IDisposable
                 Width = design.Width * scale,
                 From = look.From,
                 To = look.To,
-                WithTime = look.WithTime && row.Total > 0f,
+                WithTime = look.WithTime && row.DisplayRemaining.HasValue,
                 Age = (nowMs - row.ShownMs) * look.Speed,
                 Gone = gone,
                 Again = (nowMs - row.ExtendedMs) * look.Speed,

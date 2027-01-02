@@ -18,9 +18,14 @@ internal sealed class CountdownDisplaySync
 {
     internal const long SampleMaxMs = 100;
     internal const long ProgressMaxMs = 350;
+    internal const float NativeHandoffSeconds = 5;
+    // The original six looks can delay new numeral opacity for 340ms (and
+    // intro opacity for up to 600ms). Live digits bypass those fades as well
+    // as old glyphs; the preview scene uses the original animation unchanged.
+    internal const float LiveAgeFloorMs = 340, LiveIntroFloorMs = 600;
     private CountdownNativeSample accepted, drawn;
     private long acceptedAt = -1, drawnAt = -1, progressAt = -1;
-    private int drawnDigits;
+    private int drawnDigits, total;
     private string? drawnLabel, drawnFraction;
 
     internal void Observe(in CountdownNativeSample sample,bool verified,long now)
@@ -30,11 +35,12 @@ internal sealed class CountdownDisplaySync
         {
             Release();
             progressAt=now;
+            total=Math.Max(1,(int)MathF.Ceiling(sample.Left));
         }
         else if(sample.Left<accepted.Left)progressAt=now;
         accepted=sample;acceptedAt=now;
     }
-    internal void Clear(){acceptedAt=drawnAt=progressAt=-1;drawnDigits=0;drawnLabel=drawnFraction=null;accepted=drawn=default;}
+    internal void Clear(){acceptedAt=drawnAt=progressAt=-1;drawnDigits=total=0;drawnLabel=drawnFraction=null;accepted=drawn=default;}
     internal void Release(){drawnAt=-1;drawnDigits=0;drawnLabel=drawnFraction=null;drawn=default;}
 
     private static bool Fresh(long at,long now)=>at>=0&&now>=at&&now-at<=SampleMaxMs;
@@ -60,10 +66,22 @@ internal sealed class CountdownDisplaySync
     internal Scene? CountingScene(CountTracker tracker,in CountdownNativeSample current,in SceneOptions options,bool replace,long now)
     {
         if(tracker.Phase!=CountPhase.Counting || Left(current,now) is not {} raw || options.Decimals is <0 or >2)return null;
-        // Both display modes use the same explicitly chosen digits and fresh raw.
-        if(Scene.At(Math.Max(tracker.Total,(int)MathF.Ceiling(raw)),raw,options) is not {} scene)return null;
-        var n=Numeric(raw,options.Decimals);
-        return scene with {Label=n.Label,Decimals=n.Fraction,Number=n.Number};
+        // EngageTimer-style complement: never duplicate the game's final five seconds or START.
+        // Full replacement remains explicitly selected; when a native addon may be present
+        // but cannot be identified, fail open instead of drawing a second final countdown.
+        if(!replace && raw<=NativeHandoffSeconds)return null;
+        var identified=current.Showing && current.Addon!=0 && current.Initiator!=0;
+        if(replace && !identified && (current.Showing || raw<=NativeHandoffSeconds))return null;
+        // Preserve the configured fractional preference. In the exceptional early co-visible
+        // case, complement matches the native integer style rather than guessing its text.
+        var digits=!replace && current.Showing ? 0 : options.Decimals;
+        var displayOptions=options with {Decimals=digits};
+        if(Scene.At(Math.Max(total,(int)MathF.Ceiling(raw)),raw,displayOptions) is not {} scene)return null;
+        var n=Numeric(raw,digits);
+        // No local end-clock or previous numeric glyph can compete with the current reading.
+        // A fully legible current numeral is required before allowing native coverage.
+        return scene with {Label=n.Label,Decimals=n.Fraction,Number=n.Number,Old=null,
+            AgeMs=Math.Max(scene.AgeMs,LiveAgeFloorMs),IntroMs=Math.Max(scene.IntroMs,LiveIntroFloorMs)};
     }
 
     internal bool RecordDraw(in CountdownNativeSample current,long now,Scene? scene,bool drawnVertices,bool optedIn,bool active,bool external,int digits=0)
@@ -72,7 +90,9 @@ internal sealed class CountdownDisplaySync
         if(!optedIn || !active || external || !drawnVertices || digits is <0 or >2 || scene is not { IsStart:false } shown ||
             Left(current,now) is not {} left || !current.Showing || current.Addon==0 || current.Initiator==0)return false;
         var expected=Numeric(left,digits);
-        if(shown.Number!=expected.Number||shown.Label!=expected.Label||shown.Decimals!=expected.Fraction)return false;
+        if(shown.Number!=expected.Number||shown.Label!=expected.Label||shown.Decimals!=expected.Fraction||
+           shown.Old is not null||shown.Alpha!=1||!float.IsFinite(shown.AgeMs)||!float.IsFinite(shown.IntroMs)||
+           shown.AgeMs<LiveAgeFloorMs||shown.IntroMs<LiveIntroFloorMs)return false;
         drawn=current;drawnAt=now;drawnDigits=digits;drawnLabel=shown.Label;drawnFraction=shown.Decimals;return true;
     }
 

@@ -46,9 +46,9 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertIn('Add("預留3000MP", DrawDarkKnightReserve);', branch)
         skills = OVERLAY.split("void AddSkills(string label", 1)[1].split("private void DrawGunbreakerStop", 1)[0]
         self.assertIn("SkillRows: ids", skills)  # Existing timeline keys are still registered.
-        self.assertIn("if (!floatingOverlay || ((row != DarkKnight || ids[0] == 3624) &&", skills)
-        self.assertIn("!XaiverSixtySecondBurst.GroupedSkillControl(row, builtForBurstLevel, ids)", skills)
-        self.assertIn("Add(label, () => DrawSkills(label, description, ids));", skills)
+        self.assertIn("if (!floatingOverlay || linked || row != DarkKnight || ids[0]==3624)", skills)
+        self.assertIn("XaiverSixtySecondBurst.GroupedSkillControl(row,builtForBurstLevel,ids)", skills)
+        self.assertIn("Add(label, () => DrawSkills(label, description, ids, linked));", skills)
         self.assertIn("if (!XaiverTankDefensePolicy.Supported(row) || !floatingOverlay)\n            AddOption(XaiverJobCombatOption.AllowSelfProtection", OVERLAY)
         configs = (PLUGIN / "Configuration.cs").read_text(encoding="utf-8")
         self.assertIn("public bool DarkKnightReserveMp { get; set; } = false;", configs)
@@ -116,13 +116,13 @@ class TankOverlayControlsTests(unittest.TestCase):
         self.assertLess(common.index('Add("自動坦姿"'), common.index("AddTankRangedControl();"))
         self.assertLess(common.index("AddTankRangedControl();"), common.index('Add("自動坦克減傷"'))
         self.assertIn("if (floatingOverlay && XaiverTankDefensePolicy.Supported(row)) AddTankRangedControl();", common)
-        self.assertLess(third.index('Add("自動雪仇", DrawAutoReprisal)'), third.index('Add("自動團減", DrawTankRaidwide)'))
-        self.assertLess(third.index('Add("自動團減", DrawTankRaidwide)'), third.index("AddObservedMedicine();"))
+        self.assertLess(third.index('Add("自動雪仇", DrawAutoReprisal)'), third.index('Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawTankRaidwide)'))
+        self.assertLess(third.index('Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawTankRaidwide)'), third.index("AddObservedMedicine();"))
         for label, skill in [("遠離飛斧", 46), ("遠離傷殘", 3624), ("遠離閃雷彈", 16143)]:
             self.assertRegex(ranged, fr'AddSkills\("{label}", "[^"]+", {skill}\)')
         self.assertIn('Add("遠離聖靈", DrawPaladinRangedSwitch);', ranged)
         self.assertEqual(ranged.count("AddTankRangedControl"), 0)
-        self.assertIn('if (!floatingOverlay && XaiverTankDefensePolicy.Supported(row))\n                Add("自動團減", DrawTankRaidwide);', common)
+        self.assertIn('if (!floatingOverlay && XaiverTankDefensePolicy.Supported(row))\n                Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawTankRaidwide);', common)
         self.assertIn("configuration.SetAutoReprisalFor(row, !enabled);", OVERLAY)
         switch = section.split("private void DrawPaladinRangedSwitch()", 1)[1].split("private void DrawAutoReprisal()", 1)[0]
         self.assertIn("Overridden(XaiverPaladinRangedOptions.ShieldLob) || Overridden(XaiverPaladinRangedOptions.HolySpirit)", switch)
@@ -143,20 +143,23 @@ class TankOverlayControlsTests(unittest.TestCase):
                       (ROOT/"src/RotationEngine/PvE/XaiverTankBurstPreparation.cs").read_text())
         medicine = (ROOT/"src/RotationEngine/PvE/XaiverObservedMedicineWindow.cs").read_text()
         ranged = section.split("void AddTankRangedControl()", 1)[1].split("void AddTankThirdRow()", 1)[0]
-        for job, row, expected, first in (("Paladin",19,"遠離聖靈","戰逃反應"), ("Warrior",21,"遠離飛斧","動亂"),
-                                          ("DarkKnight",32,"遠離傷殘","預留3000MP"), ("Gunbreaker",37,"遠離閃雷彈","無情")):
+        for job, row, expected, first, raidwide in (("Paladin",19,"遠離聖靈","","聖光幕簾"), ("Warrior",21,"遠離飛斧","動亂","擺脫"),
+                                          ("DarkKnight",32,"遠離傷殘","預留3000MP","暗黑佈道"), ("Gunbreaker",37,"遠離閃雷彈","無情","光之心")):
             branch = ranged.split(f"case {job}:",1)[1].split("break;",1)[0]
             labels = re.findall(r'Add(?:Skills)?\("([^"]+)"', branch)
             self.assertEqual(labels, [expected], job)
             self.assertRegex(medicine, rf'\b{row}\b')
             specific = job_controls(job)
-            self.assertIn(first, specific)
-            # Existing first specific control remains in row4/column3.
+            if first:self.assertIn(first, specific)
+            # Common cells remain; PLD reserves row4/col3 and links row5.
             grid = [["120爆發","打斷","單體／群體"], ["60爆發","自動坦姿",labels[0]],
-                    ["自動坦克減傷","自動雪仇","自動團減"], ["爆發藥","自動無敵",first]]
+                    ["自動坦克減傷","自動雪仇",raidwide], ["爆發藥","自動無敵",first]]
+            if job=="Paladin":
+                self.assertIn("XaiverPaladinBurstOverlay.Place(buttons",specific)
+                grid.append(["戰逃反應","絕對統治"])
             self.assertEqual(grid[1][2],expected)
-            self.assertEqual(grid[2],["自動坦克減傷","自動雪仇","自動團減"])
-            self.assertEqual(len(set(sum(grid,[]))),12)
+            self.assertEqual(grid[2],["自動坦克減傷","自動雪仇",raidwide])
+            self.assertEqual(len(set(sum(grid,[]))),14 if job=="Paladin" else 12)
             print(job, " / ".join(" | ".join(r) for r in grid))
 
     def test_paladin_range_options_gate_only_fallback(self):
@@ -189,9 +192,9 @@ class TankOverlayControlsTests(unittest.TestCase):
         labels = re.findall(r'Add(?:Skills)?\("([^"]+)"|AddGunbreaker\(XaiverGunbreakerQuickOption\.\w+, "([^"]+)"', branch)
         original = [a or b for a,b in labels]
         self.assertEqual(original, ["停手","無情","血壤","先打血壤連","延後血壤","傾瀉資源","遠離閃雷彈"])
-        overlay = [name for name in original if name not in ("停手","遠離閃雷彈","無情","血壤")]
-        self.assertEqual(overlay, ["先打血壤連","延後血壤","傾瀉資源"])
-        self.assertIn("!XaiverSixtySecondBurst.GroupedSkillControl(row, builtForBurstLevel, ids)", OVERLAY)
+        overlay = [name for name in original if name not in ("停手","遠離閃雷彈")]
+        self.assertEqual(overlay, ["無情","血壤","先打血壤連","延後血壤","傾瀉資源"])
+        self.assertIn("XaiverSixtySecondBurst.GroupedSkillControl(row,builtForBurstLevel,ids)", OVERLAY)
         self.assertIn("refill.IsValid || willRefillInBurst", TANK)
         self.assertIn("SpendGunbreakerCartridgesEarly(", TANK)
         self.assertNotIn("開場爆發藥", branch)

@@ -34,9 +34,11 @@ jobs:
       - run: dotnet run --project tests/NativeBlmAf1.SmokeTests
       - run: python3 tests/NativeBlmAf1.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
+      - run: python3 tests/NativeSelectedPull.SmokeTests/run-controller.py
       - run: dotnet run --project tests/NativeDrkSaltStability.SmokeTests
       - run: dotnet run --project tests/NativeTimelineProvokeTarget.SmokeTests
       - run: dotnet run --project tests/NativeDrgLowSurge.SmokeTests
+      - run: dotnet run --project tests/NativeMonkPreparation.SmokeTests
       - run: python3 tests/NativeSmnQuestFallback.SmokeTests/run.py
       - run: dotnet run --project tests/NativeAutomaticArea.SmokeTests
       - run: dotnet run --project tests/NativePaladinQuestFallback.SmokeTests -c Release

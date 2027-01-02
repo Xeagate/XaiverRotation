@@ -41,6 +41,12 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         self.assertIn("using (uiFont.Push())", plugin)
         self.assertIn("windowSystem.Draw()", plugin)
         self.assertIn("jobCombatOptionsWindow.OverlayFont = combatOptionsFont", plugin)
+        self.assertIn("floatingControl.OverlayFont = combatOptionsFont", plugin)
+        floating = self.read("FloatingControlWindow.cs")
+        self.assertIn("font.Push();", floating)
+        self.assertIn("pushedFont?.Pop();", floating)
+        self.assertIn("ImGuiStyleVar.WindowPadding, style.WindowPadding * .7f", floating)
+        self.assertIn("ImGuiStyleVar.ItemSpacing, style.ItemSpacing * .8f", floating)
         self.assertNotIn("FZZhunYuan", self.read("XaiverRotation.Dalamud.csproj"))
 
     def test_status_render_does_not_implicitly_start_rotation(self):

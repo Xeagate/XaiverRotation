@@ -156,7 +156,7 @@ class TankDefenseWiring(unittest.TestCase):
         self.assertIn("if (defenseEnabled && !targetless)", weave)
         self.assertIn("if (!(XaiverTankDefensePolicy.TrashPressure", weave)
         self.assertIn("if (groupEnabled && (job != 21", weave)
-        self.assertIn('Add("自動團減", DrawTankRaidwide);', overlay)
+        self.assertIn('Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawTankRaidwide);', overlay)
         self.assertIn("configuration.SetAutoTankRaidwideFor(row, !enabled);", overlay)
 
 

@@ -25,6 +25,29 @@ internal sealed class MonkPreparation
         if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
             !float.IsFinite(manager->AnimationLock) || manager->AnimationLock != 0) return Result.None;
 
+        // Explicit selected-hostile Form Shift is prioritized. If already active
+        // or temporarily unavailable, ordinary self-only Chakra preparation still runs.
+        if (formShiftEnabled)
+        {
+            var hasFormlessFist = false;
+            var hasPerfectBalance = false;
+            foreach (var status in actor.StatusList)
+            {
+                if (status.StatusId == XaiverMonkFormShift.FormlessFist) hasFormlessFist = true;
+                if (status.StatusId == XaiverMonkFormShift.PerfectBalance) hasPerfectBalance = true;
+            }
+            if (XaiverMonkFormShift.MayPrepare(actor.ClassJob.RowId, actor.Level,
+                    Plugin.Condition[ConditionFlag.InCombat], hasFormlessFist, hasPerfectBalance, countdown))
+            {
+                const uint form = XaiverMonkFormShift.ActionRow;
+                if (manager->GetAdjustedActionId(form) == form)
+                {
+                    var result=TrySelf(manager,actor,form,"Form Shift",now,Result.FormShift);
+                    if(result!=Result.None)return result;
+                }
+            }
+        }
+
         // Chakra is filled to five outside combat without selecting a hostile. The
         // same opt-out as the existing distant combat Meditation is respected.
         var chakra = Plugin.JobGauges.Get<MNKGauge>().Chakra;
@@ -46,20 +69,7 @@ internal sealed class MonkPreparation
             }
         }
 
-        if (!formShiftEnabled) return Result.None;
-        var hasFormlessFist = false;
-        var hasPerfectBalance = false;
-        foreach (var status in actor.StatusList)
-        {
-            if (status.StatusId == XaiverMonkFormShift.FormlessFist) hasFormlessFist = true;
-            if (status.StatusId == XaiverMonkFormShift.PerfectBalance) hasPerfectBalance = true;
-        }
-        if (!XaiverMonkFormShift.MayPrepare(actor.ClassJob.RowId, actor.Level,
-                Plugin.Condition[ConditionFlag.InCombat], hasFormlessFist, hasPerfectBalance, countdown))
-            return Result.None;
-        const uint form = XaiverMonkFormShift.ActionRow;
-        return manager->GetAdjustedActionId(form) == form
-            ? TrySelf(manager, actor, form, "Form Shift", now, Result.FormShift) : Result.None;
+        return Result.None;
     }
 
     private unsafe Result TrySelf(ActionManager* manager, IPlayerCharacter actor, uint row, string name, long now, Result accepted)

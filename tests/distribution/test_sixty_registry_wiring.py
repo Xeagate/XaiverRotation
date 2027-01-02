@@ -9,7 +9,8 @@ class SixtyRegistryWiring(unittest.TestCase):
         host=read(P/'Plugin.cs')
         gate=host.split('internal static bool AllowsSkill(',1)[1].split('internal static bool RotationEnabledFor',1)[0]
         self.assertIn('HoldsSixtySecondAction(job, sixtyEnabled, row, adjusted, player?.Level ?? 100)',gate)
-        self.assertIn('XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)',gate)
+        self.assertIn('SixtyBurstEnabled(job)',gate)
+        self.assertIn('XaiverSixtySecondBurst.UsesLegacyMeleeFlag(job)',host)
         self.assertIn('XaiverJobCombatOptions.HoldsBurst',gate)
         for adapter in ('TankAutoRotation','MeleeAutoRotation','CasterAutoRotation','RangedAutoRotation'):
             s=read(P/'PvE'/f'{adapter}.cs')
@@ -33,10 +34,10 @@ class SixtyRegistryWiring(unittest.TestCase):
         self.assertIn('SkillRows: ids',add)
         self.assertIn('ReadSaved: cfg => Array.TrueForAll',add)
         self.assertIn('!floatingOverlay ||',add)
-        self.assertIn('!XaiverSixtySecondBurst.GroupedSkillControl(row, builtForBurstLevel, ids)',add)
+        self.assertIn('XaiverSixtySecondBurst.GroupedSkillControl(row,builtForBurstLevel,ids)',add)
         self.assertIn('XaiverSixtySecondBurst.GroupedLegacyOption(row, builtForBurstLevel, flag.ToString())',ui)
         self.assertIn('XaiverSixtySecondBurst.IndividualPreference(job,id,SkillPreference,FlagPreference)',ui)
-        draw=ui.split('private void DrawTankAlignment60()',1)[1].split('private void DrawMeleeOption',1)[0]
+        draw=ui.split('private void DrawTankAlignment60()',1)[1].split('private void DrawPaladinBurstSubcontrol',1)[0]
         self.assertIn('SetTankAlign60For(row, !enabled)',draw)
         self.assertNotIn('DisabledSkillsByJob',draw)
         self.assertNotIn('NoDemi',draw)

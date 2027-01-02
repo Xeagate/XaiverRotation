@@ -21,6 +21,14 @@ internal sealed class DebuffRow
     /// <summary>付いたとき、または付け直されたときの秒数。</summary>
     public float Total { get; set; }
 
+    // Real status rows refresh their number immediately before drawing. Synthetic
+    // cues and previews use the tracker value; no elapsed-time extrapolation.
+    public bool NativeTimerRequired { get; set; }
+    public float? NativeDisplayRemaining { get; set; }
+    public float? DisplayRemaining => NativeTimerRequired
+        ? NativeDisplayRemaining
+        : Total > 0f && float.IsFinite(Remaining) ? Math.Max(0f, Remaining) : null;
+
     public int Param { get; set; }
 
     public int Stacks { get; set; }
@@ -62,6 +70,39 @@ internal sealed class DebuffRow
         var part = (float)Math.Clamp(againMs / 420.0, 0.0, 1.0);
         return float.Lerp(RatioBefore, now, 1f - MathF.Pow(1f - part, 3f));
     }
+}
+
+internal static class DebuffDisplayTimer
+{
+    public static void Refresh(IReadOnlyList<DebuffRow> rows, ReadOnlySpan<SeenDebuff> native)
+    {
+        foreach (var row in rows)
+        {
+            row.NativeTimerRequired = true;
+            row.NativeDisplayRemaining = null;
+            if (row.EndedMs is not null) continue;
+            int matches = 0;
+            float remaining = 0f;
+            foreach (var status in native)
+            {
+                if (status.Id != row.Id || status.SourceId != row.SourceId ||
+                    status.Stacks != row.Stacks || status.Param != row.Param) continue;
+                matches++;
+                remaining = status.Remaining;
+            }
+
+            // Grace/exit animation may retain the icon, but never a stale,
+            // ambiguous, missing or expired countdown number.
+            if (matches == 1 && float.IsFinite(remaining) && remaining > 0f)
+                row.NativeDisplayRemaining = remaining;
+        }
+    }
+
+    // Preserve the existing display convention: round seconds upward, whole
+    // minutes downward. Fresh sampling fixes phase lag without subtracting 1.
+    public static (int Number, bool Minutes) Quantize(float seconds) => seconds >= 60f
+        ? ((int)(seconds / 60f), true)
+        : ((int)MathF.Ceiling(seconds), false);
 }
 
 internal enum DebuffChange : byte

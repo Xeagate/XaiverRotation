@@ -3,6 +3,8 @@
  <ItemGroup>
   <ProjectReference Include="../../src/RotationEngine/RotationEngine.csproj" />
   <Compile Include="../../src/DalamudPlugin/CountdownDisplaySync.cs" Link="CountdownDisplaySync.cs" />
+  <Compile Include="../../src/DalamudPlugin/CountdownDisplaySettings.cs" Link="CountdownDisplaySettings.cs" />
+  <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Settings.cs" Link="OriginalCountdownSettings.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualPosition.cs" Link="BuiltInVisualPosition.cs" />
   <Compile Include="../../src/DalamudPlugin/VisualCompanionProtocol.cs" Link="VisualCompanionProtocol.cs" />
   <Compile Include="../../src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Settings.cs" Link="OriginalDebuffSettings.cs" />

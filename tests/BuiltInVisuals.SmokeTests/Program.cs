@@ -83,6 +83,30 @@ try
     Need(false,"sample exception expected");
 }
 catch(InvalidOperationException){Need(!pos.Active,"failed preview setup revokes interactive draft");}
+// Explicit live battle-hint placement never activates the sample/replacement lane.
+bool CombatPlace(BuiltInVisualLane lane=BuiltInVisualLane.Timeline,bool timeline=true,bool master=true,
+    bool logged=true,bool pvp=false,bool gpose=false,bool changing=false,bool cut=false,bool alive=true,bool training=false)
+    =>BuiltInVisualGate.CanPosition(lane,timeline,master,logged,pvp,gpose,changing,cut,alive,true,training);
+Need(CombatPlace(),"normal alive PvE timeline position during combat");
+Need(!CombatPlace(BuiltInVisualLane.Debuff)&&!CombatPlace(BuiltInVisualLane.Countdown)&&!CombatPlace(BuiltInVisualLane.None),"unrelated lanes keep peace lock");
+Need(!CombatPlace(timeline:false)&&!CombatPlace(master:false)&&!CombatPlace(logged:false)&&!CombatPlace(pvp:true)&&
+    !CombatPlace(gpose:true)&&!CombatPlace(changing:true)&&!CombatPlace(cut:true)&&!CombatPlace(alive:false)&&!CombatPlace(training:true),
+    "every combat placement scope guard preserved");
+Need(!BuiltInVisualGate.LiveTimelinePlacement(false,BuiltInVisualLane.Timeline,true,true),"no automatic drag");
+var timelineSaved=saved[BuiltInVisualLane.Timeline];var otherSaved=saved.Where(x=>x.Key!=BuiltInVisualLane.Timeline).ToDictionary();
+Need(pos.Begin(BuiltInVisualLane.Timeline,timelineSaved,CombatPlace()),"explicit live placement start");
+bool livePlacement=BuiltInVisualGate.LiveTimelinePlacement(pos.Active,pos.Lane,true,CombatPlace());
+Need(livePlacement&&!BuiltInVisualGate.SuppressesLive(pos.Active,livePlacement,false),"live cue + negative + countdown never replaced by preview");
+Need(BuiltInVisualGate.SuppressesLive(true,false,false)&&BuiltInVisualGate.SuppressesLive(false,false,true),"existing peace exclusive sample semantics");
+pos.Move(new(2000,2000),new(100),new(1000),CombatPlace());
+Need(pos.Draft==new Vector2(.9f)&&saved[BuiltInVisualLane.Timeline]==timelineSaved,"in-combat draft bounds and persistence");
+Need(!pos.Commit((_,_)=>false,CombatPlace())&&pos.Active,"failed persistence leaves live draft");
+Need(pos.Commit((lane,at)=>{saved[lane]=at;return true;},CombatPlace())&&!pos.Active&&saved[BuiltInVisualLane.Timeline]==new Vector2(.9f)
+    &&otherSaved.All(x=>saved[x.Key]==x.Value),"combat commit only one lane");
+Need(pos.Begin(BuiltInVisualLane.Timeline,saved[BuiltInVisualLane.Timeline],CombatPlace()),"explicit next draft");
+pos.Move(new(-500),new(100),new(1000),CombatPlace());pos.Cancel();
+Need(!pos.Active&&saved[BuiltInVisualLane.Timeline]==new Vector2(.9f),"cancel releases input without saving");
+Need(pos.Begin(BuiltInVisualLane.Timeline,saved[BuiltInVisualLane.Timeline],CombatPlace())&&!pos.Check(CombatPlace(alive:false)),"death removes interactive draft");
 var countGate=new BuiltInCountdownGate();
 Need(countGate.Accept(true),"new native countdown accepted");
 countGate.Unsafe();
@@ -134,8 +158,10 @@ sync.Observe(raw,true,40100);
 var opts=new SceneOptions(30,0,false,true);
 var synced=sync.CountingScene(nt,raw,opts,true,40100);
 Need(nt.LeftAt(40100)<10&&synced?.Number==11&&synced?.Decimals=="","real raw integer takes precedence over smoothing boundary");
-Need(sync.CountingScene(nt,raw,opts with {Decimals=1},false,40100) is {Label:"10",Decimals:".0"},"user decimal mode retains raw truncated tenths");
-Need(sync.CountingScene(nt,raw with {Left=9.875f},opts with {Decimals=2},false,40100) is {Label:"9",Decimals:".87"},"two decimals remain available");
+Need(sync.CountingScene(nt,raw,opts with {Decimals=1},false,40100) is {Label:"11",Decimals:""},"complement native co-visible integer matches ceil even if configured decimal");
+Need(sync.CountingScene(nt,raw with {Left=9.875f},opts with {Decimals=2},true,40100) is {Label:"9",Decimals:".87"},"full replacement two decimals remain available");
+Need(synced is {Old:null,AgeMs:>=CountdownDisplaySync.LiveAgeFloorMs,IntroMs:>=CountdownDisplaySync.LiveIntroFloorMs,Alpha:1},"live numeral settles immediately without stale old number");
+Need(Scene.At(30,9.99f,opts) is {Old:{Label:"11"}},"original live look would display previous digit at boundary (preview remains).");
 Need(sync.RecordDraw(raw,40100,synced,true,true,true,false),"verified visible integer records exact proof");
 Need(sync.CanCoverNow(raw,40100,true,true,false),"same fresh integer allows native replacement");
 var changed=raw with {Left=9.99f,Before=10.02f};
@@ -158,7 +184,7 @@ Need(sync.CountingScene(nt,changed,opts,true,40110) is null&&!sync.CanCoverNow(c
 sync.Observe(changed,true,40110);
 Need(sync.CountingScene(nt,changed with {Left=10.1f},opts,true,40110) is null,"increasing native time requires new framework evidence");
 Need(sync.CountingScene(nt,changed with {Left=2f},opts,true,40110) is null,"implausible jump requires fresh framework evidence");
-// Replacement and overlay both honour selected precision on the same actual raw sample.
+// Full replacement honours selected precision; complement co-visible uses native ceil.
 var decimalRaw=raw with { Left=9.875f, Before=10f };
 sync.Clear();sync.Observe(decimalRaw,true,40500);
 foreach(var digits in new[]{0,1,2})
@@ -166,7 +192,8 @@ foreach(var digits in new[]{0,1,2})
     var precision=opts with {Decimals=digits};
     var replacement=sync.CountingScene(nt,decimalRaw,precision,true,40500);
     var overlay=sync.CountingScene(nt,decimalRaw,precision,false,40500);
-    Need(replacement==overlay&&replacement is {IsStart:false},"replacement and overlay share exact raw precision");
+    Need(replacement is {IsStart:false,Old:null}&&overlay is {Number:10,Label:"10",Decimals:"",Old:null},
+        "same authoritative raw but complement synchronizes visible native integer");
     Need(replacement?.Label+replacement?.Decimals==(digits==0?"10":digits==1?"9.8":"9.87"),"selected decimal representation");
     Need(sync.RecordDraw(decimalRaw,40500,replacement,true,true,true,false,digits)&&sync.CanCoverNow(decimalRaw,40500,true,true,false,digits),"verified selected precision covers native");
     Need(!sync.CanCoverNow(decimalRaw,40500,true,true,false,(digits+1)%3),"setting switch invalidates prior draw");
@@ -195,7 +222,9 @@ Need(sync.CountingScene(earlyTrack,earlyParty,opts with {Decimals=1,Calm=true},t
 sync.Clear();
 var local=new CountdownNativeSample(true,true,false,0,0,5,5.1f);
 sync.Observe(local,true,41000);
-Need(sync.CountingScene(nt,local,opts,false,41000) is not null&&!sync.RecordDraw(local,41000,sync.CountingScene(nt,local,opts,true,41000),true,true,true,false),"local active can display but unidentified native addon never covered");
+Need(sync.CountingScene(nt,local,opts,false,41000) is null&&sync.CountingScene(nt,local,opts,true,41000) is null&&
+    !sync.RecordDraw(local,41000,sync.CountingScene(nt,local,opts,true,41000),true,true,true,false),
+    "last five handoff; full custom without verified native addon fails open");
 sync.Clear();
 Need(sync.CountingScene(nt,local,opts,false,41000) is null,"zone/death/reset clears presentation");
 sync.Observe(changed,true,42000);
@@ -204,6 +233,78 @@ Need(sync.CountingScene(nt,changed,opts,true,42400) is null&&!sync.CanCoverNow(c
 var resumed=changed with {Left=9.8f};
 sync.Observe(resumed,true,42450);
 Need(sync.CountingScene(nt,resumed,opts,true,42450) is not null,"genuine native decrease refreshes after stalled observation");
+sync.Clear();
+// Actual host defaults; preserve explicit controls and other appearance choices.
+foreach(var json in new string?[]{null,"","{}","null","""{"HideStandard":"bad"}""",new string('x',65_537)})
+{
+    var settings=CountdownDisplaySettings.Load(json);
+    Need(!settings.HideStandard&&settings.Decimals==0&&!settings.HideText,"missing or malformed settings use safe complement/whole seconds");
+}
+foreach(var replace in new[]{false,true})
+foreach(var digits in new[]{0,1,2})
+{
+    var setting=CountdownDisplaySettings.Load(JsonSerializer.Serialize(new CountdownFlare.Settings{
+        HideStandard=replace,Decimals=digits,Size=135,X=.2f,HideText=true,Start=false}));
+    Need(setting.HideStandard==replace&&setting.Decimals==digits&&setting.Size==135&&setting.X==.2f&&!setting.HideText&&!setting.Start,
+        "explicit mode/precision/position preserved; native chat untouched");
+}
+Need(!CountdownDisplaySettings.Load("""{"Decimals":2}""").HideStandard&&CountdownDisplaySettings.Load("""{"HideStandard":true}""").Decimals==0,
+    "separately saved preferences cannot imply missing-field consent");
+Need(CountdownDisplaySettings.IsExternalCountdown("EngageTimer")&&CountdownDisplaySettings.IsExternalCountdown("CountdownFlare")&&
+    !CountdownDisplaySettings.IsExternalCountdown("XaiverRotation")&&!CountdownDisplaySettings.IsExternalCountdown("EngageTimerOther")&&
+    !CountdownDisplaySettings.IsExternalCountdown(null),"known exact independent plugins only");
+
+// Exact transitions, mid-count observation, simultaneous display, restart and missing evidence.
+foreach(var remaining in new[]{30f,29.9f,6f,5.00001f,5f,4.99999f,1f,.01f})
+foreach(var showing in new[]{false,true})
+foreach(var replace in new[]{false,true})
+foreach(var digits in new[]{0,1,2})
+{
+    var state=new CountdownNativeSample(true,true,showing,showing?77u:0u,showing?88u:0u,remaining,remaining+.05f);
+    var tracker=new CountTracker();tracker.Update(new(true,remaining,remaining+.05f,showing),60000);
+    sync.Clear();sync.Observe(state,true,60000);
+    var scene=sync.CountingScene(tracker,state,opts with {Decimals=digits},replace,60000);
+    var expected=replace ? remaining>5||showing : remaining>5;
+    Need(scene.HasValue==expected,"exact native handoff/full replacement gate");
+    if(scene is {} shown)
+    {
+        var selected=!replace&&showing?0:digits;
+        var factor=selected==1?10:selected==2?100:1;
+        var rawUnits=selected==0?(int)MathF.Ceiling(remaining):(int)decimal.Truncate((decimal)remaining*factor);
+        Need(shown.Number==rawUnits/factor&&shown.Old is null&&shown.AgeMs>=CountdownDisplaySync.LiveAgeFloorMs&&
+            shown.IntroMs>=CountdownDisplaySync.LiveIntroFloorMs,"live exact raw numeral immediately legible; no wall clock/old glyph");
+        Need(shown.Decimals==(selected==0?"":"."+(rawUnits%factor).ToString(selected==1?"0":"00",System.Globalization.CultureInfo.InvariantCulture)),
+            "explicit decimal only when no competing visible native glyph or full replacement");
+        Need(sync.RecordDraw(state,60000,shown,true,replace,true,false,digits)==(replace&&showing),
+            "only verified identity with matching visibly settled custom draw can hide");
+    }
+}
+var divergent=new CountdownNativeSample(true,true,true,7,8,5.99f,6.02f);
+sync.Clear();sync.Observe(divergent,true,60900);
+Need(sync.CountingScene(nt,divergent,opts,true,60900) is {Number:6,Label:"6"}&&
+    sync.CountingScene(nt,divergent,opts,false,60900) is {Number:6,Label:"6"},
+    "same-source current field wins over preceding sample even across exact integer boundary");
+var r0=new CountdownNativeSample(true,true,true,7,8,12f,12.05f);
+sync.Clear();sync.Observe(r0,true,61000);
+Need(sync.CountingScene(nt,r0,opts,true,61000) is {Number:12,Old:null},"late observation immediately current, no guessed 30");
+var r1=r0 with {Left=11.99f};sync.Observe(r1,true,61010);
+var currentProof=sync.CountingScene(nt,r1,opts,true,61010)!.Value;
+Need(sync.RecordDraw(r1,61010,currentProof,true,true,true,false),"current tick proof");
+Need(!sync.RecordDraw(r1,61010,currentProof with{AgeMs=1},true,true,true,false)&&
+    !sync.RecordDraw(r1,61010,currentProof with{Old=new OldNumber("13",1,1)},true,true,true,false)&&
+    !sync.RecordDraw(r1,61010,currentProof with{IntroMs=1},true,true,true,false),
+    "decorative-only or prior numeral never sufficient coverage");
+Need(sync.CountingScene(nt,r1 with {Left=20f},opts,true,61011) is null,"unobserved restart can't reuse old lease");
+var restart=r1 with {Addon=9,Initiator=10,Left=20f};sync.Observe(restart,true,61020);
+Need(sync.CountingScene(nt,restart,opts,true,61020) is {Number:20,First:20,Old:null},"new identity restarts immediately with correct native total");
+Need(!sync.CanCoverNow(restart,61020,true,true,false),"restart never carries old cover proof");
+foreach(var end in new[]{restart with {Left=0},restart with {Active=false,Showing=false},default})
+{
+    sync.Observe(end,false,61030);
+    Need(sync.CountingScene(nt,end,opts,true,61030) is null&&!sync.CanCoverNow(end,61030,true,true,false),
+        "cancel/zero/unknown releases all live numeric authority");
+    sync.Observe(restart,true,61031);
+}
 sync.Clear();
 // Actual StandardCount callback, including mismatch before the old 250ms lease.
 unsafe
@@ -231,11 +332,26 @@ unsafe
     cover.Covered();lifecycle.Raise(ev,gui.Address);Need(!original.IsVisible,"new matching frame covers");
     opted=false;cover.Check();Need(original.IsVisible,"unchecking replacement restores via real Check");
     opted=true;now+=10;sync.Observe(liveRaw,true,now);sync.RecordDraw(liveRaw,now,sync.CountingScene(nt,liveRaw,opts,true,now),true,true,true,false);
+    cover.Covered();lifecycle.Raise(ev,gui.Address);active=false;cover.Check();
+    Need(original.IsVisible,"disabling the live scope restores native addon");
+    active=true;now+=10;sync.Observe(liveRaw,true,now);sync.RecordDraw(liveRaw,now,sync.CountingScene(nt,liveRaw,opts,true,now),true,true,true,false);
     cover.Covered();lifecycle.Raise(ev,gui.Address);throwRead=true;cover.Check();Need(original.IsVisible&&log.ErrorCount==1,"reader exception fails open");
     throwRead=false;now+=10;sync.Observe(liveRaw,true,now);sync.RecordDraw(liveRaw,now,sync.CountingScene(nt,liveRaw,opts,true,now),true,true,true,false);
     cover.Covered();lifecycle.Raise(ev,gui.Address);external=true;lifecycle.Raise(ev,gui.Address);Need(original.IsVisible,"external conflict restores from actual callback");
     external=false;now+=10;sync.Observe(liveRaw,true,now);sync.RecordDraw(liveRaw,now,sync.CountingScene(nt,liveRaw,opts,true,now),true,true,true,false);
     cover.Covered();lifecycle.Raise(ev,gui.Address);now+=101;cover.Check();Need(original.IsVisible,"100ms draw/sample lease expires even though native addon lease longer");
+    foreach(var end in new[]{liveRaw with{Left=0},liveRaw with{Active=false,Showing=false},default})
+    {
+        now+=10;sync.Observe(liveRaw,true,now);
+        Need(sync.RecordDraw(liveRaw,now,sync.CountingScene(nt,liveRaw,opts,true,now),true,true,true,false),"ready before end");
+        cover.Covered();lifecycle.Raise(ev,gui.Address);Need(!original.IsVisible,"verified replacement hides");
+        sync.Observe(end,false,++now);cover.Check();Need(original.IsVisible,"native cancel/zero/missing restores before START");
+    }
+    now+=10;sync.Observe(liveRaw,true,now);
+    Need(sync.RecordDraw(liveRaw,now,sync.CountingScene(nt,liveRaw,opts,true,now),true,true,true,false),"ready before unload");
+    cover.Covered();lifecycle.Raise(ev,gui.Address);Need(!original.IsVisible,"hidden at unload");
+    cover.Dispose();Need(original.IsVisible&&lifecycle.Count==0,"unload restores native visibility and unregisters");
+    cover=new StandardCount(lifecycle,gui,log,()=>now,()=>sync.CanCoverNow(liveRaw,now,opted,active,external));
     now+=10;sync.Observe(liveRaw,true,now);sync.RecordDraw(liveRaw,now,sync.CountingScene(nt,liveRaw,opts,true,now),true,true,true,false);
     cover.Covered();lifecycle.Raise(ev,gui.Address);lifecycle.Raise(Dalamud.Game.Addon.Lifecycle.AddonEvent.PreFinalize,gui.Address);
     gui.Address=(nint)(&next);cover.Release();Need(next.IsVisible,"finalized native pointer never restored into next addon");
@@ -252,6 +368,32 @@ rows.Update(VisualFrame.Off,1200,_=>0);Need(rows.Rows.Count==0,"unsafe/death cle
 var live=new DebuffTracker(640);live.Update([new(18,2,5,0,0)],1000);
 Need(live.Rows.Count==1&&rows.Rows.Count==0,"real status tracker independent");
 live.Clear();Need(live.Rows.Count==0,"death clears native rows");
+var nativeTimer=new DebuffTracker(640);
+nativeTimer.Update([new(18,2,36.02f,5,5)],1000);
+var statusRow=nativeTimer.Rows[0];
+Need(DebuffDisplayTimer.Quantize(statusRow.Remaining).Number==37,"old cached sample reproduces 37 at second crossing");
+DebuffDisplayTimer.Refresh(nativeTimer.Rows,[new(18,2,35.99f,5,5)]);
+Need(statusRow.DisplayRemaining==35.99f&&DebuffDisplayTimer.Quantize(statusRow.DisplayRemaining.Value).Number==36&&statusRow.Remaining==36.02f,"fresh native sample matches observed 36 without mutating tracker");
+foreach(var (remaining,expected) in new[]{(58.9f,59),(54.9f,55),(50.9f,51)})
+{
+    DebuffDisplayTimer.Refresh(nativeTimer.Rows,[new(18,2,remaining,5,5)]);
+    Need(statusRow.DisplayRemaining==remaining&&DebuffDisplayTimer.Quantize(statusRow.DisplayRemaining.Value).Number==expected,"native seconds match refreshed frame; no constant subtraction");
+}
+foreach(SeenDebuff[] samples in new SeenDebuff[][]{[],[new(18,2,0f,5,5)],[new(18,2,float.NaN,5,5)],[new(18,3,35,5,5)],[new(18,2,35,4,4)],[new(18,2,35,5,5),new(18,2,34,5,5)]})
+{
+    DebuffDisplayTimer.Refresh(nativeTimer.Rows,samples);
+    Need(statusRow.DisplayRemaining is null&&nativeTimer.Rows.Count==1&&statusRow.Remaining==36.02f,"unknown/expired/mismatch/duplicate suppress stale number but keep animation");
+}
+nativeTimer.Update([new(18,2,59,6,6)],1100);
+DebuffDisplayTimer.Refresh(nativeTimer.Rows,[new(18,2,58.8f,6,6)]);
+Need(statusRow.DisplayRemaining==58.8f&&statusRow.Stacks==6,"refreshed stack matching");
+nativeTimer.Update([],1200);DebuffDisplayTimer.Refresh(nativeTimer.Rows,[]);
+Need(statusRow.DisplayRemaining is null&&nativeTimer.Rows.Count==1,"missing grace keeps icon not second");
+nativeTimer.Update([],1500);DebuffDisplayTimer.Refresh(nativeTimer.Rows,[new(18,2,58.8f,6,6)]);
+Need(statusRow.EndedMs is not null&&statusRow.DisplayRemaining is null,"ended row cannot regain stale timer");
+Need(DebuffDisplayTimer.Quantize(60f)==(1,true)&&DebuffDisplayTimer.Quantize(59.9f)==(60,false)&&DebuffDisplayTimer.Quantize(120f)==(2,true),"preserve prior minute/second formatting");
+rows.Update(f,1600,_=>42);
+Need(rows.Rows[0].DisplayRemaining==rows.Rows[0].Remaining&&!rows.Rows[0].NativeTimerRequired,"synthetic timeline countdown unaffected");
 var ds=new DebuffBand.Settings{TimelineX=float.NaN,TimelineY=.3f};ds.Repair();
 Need(ds.TimelineX is null&&ds.TimelineY is null,"repair rejects malformed position");
 Need(TimelineLanePlacement.Saved(ds)==new Vector2(.66f,.82f),"opposite timeline default");

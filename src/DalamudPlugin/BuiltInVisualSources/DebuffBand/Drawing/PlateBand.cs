@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
+using DebuffBand.Reading;
 using Dalamud.Interface.Textures.TextureWraps;
 
 namespace DebuffBand.Drawing;
@@ -97,8 +98,8 @@ internal sealed class PlateBand(IListFonts fonts, BandWords words, Func<IArtShee
             draw, band, textX + (Motion.TextSlip(band.From, 26f) * s * (1f - Motion.OutCubic(Motion.Part(age, 90, 560)))), top, s,
             alpha * Motion.Part(age, 120, 400), Edge, beside: false);
         Gauge(stamp, ready.Sheet, band, textX, top + ((shape.TextHeight + 6f) * s), x + width - ((PlateLayout.TimeWidth + PlateLayout.Tail) * s), s, alpha);
-        if (band.WithTime)
-            Number(draw, band.Row.Remaining, new Vector2(x + width - ((PlateLayout.Tail + (PlateLayout.TimeWidth * 0.42f)) * s), cy), s, alpha * Motion.Part(age, 200, 460));
+        if (band.WithTime && band.Row.DisplayRemaining is float remaining)
+            Number(draw, remaining, new Vector2(x + width - ((PlateLayout.Tail + (PlateLayout.TimeWidth * 0.42f)) * s), cy), s, alpha * Motion.Part(age, 200, 460));
     }
 
     /// <summary>左のアイコンのあたりが濃く、右へ消えていく色。</summary>
@@ -146,8 +147,8 @@ internal sealed class PlateBand(IListFonts fonts, BandWords words, Func<IArtShee
     private void Number(ImDrawListPtr draw, float remaining, Vector2 at, float s, float alpha)
     {
         if (alpha <= 0f) return;
-        var minutes = remaining >= 60f;
-        var text = ((int)(minutes ? remaining / 60f : MathF.Ceiling(remaining))).ToString(CultureInfo.InvariantCulture);
+        var (number, minutes) = DebuffDisplayTimer.Quantize(remaining);
+        var text = number.ToString(CultureInfo.InvariantCulture);
         var color = remaining <= Paint.WarningSeconds ? Paint.Warning : NumberColor;
         float digits, unit = 0f, size;
         if (minutes)

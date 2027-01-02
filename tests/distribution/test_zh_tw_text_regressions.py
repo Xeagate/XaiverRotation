@@ -28,7 +28,7 @@ KNOWN_LEAKS = str.maketrans({
 })
 
 
-# Exact vendored upstream Japanese originals: preserve their attribution/source bytes.
+# Exact reviewed vendored Japanese originals and documented integration revisions: preserve attribution and pin reviewed bytes.
 # A changed or new file is not silently excepted from the host language scan.
 VENDORED_ORIGINALS = {
     "src/DalamudPlugin/BuiltInVisualSources/CountdownFlare/Drawing/ArcsLook.cs": "80228b10d8dad43604ca100227ff66415f17fd7d9e11f2653a7374ec5ef7cc77",
@@ -64,9 +64,9 @@ VENDORED_ORIGINALS = {
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/ArtStore.cs": "87a125c2a433463bafd1a1710b0b3e29613542093b57cc148251a179dcad74c0",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandColor.cs": "8e7bc10f7a125be4a615c2818d67c7dd11206ee218bd138c8877e278b9639850",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandDesign.cs": "39cea40dcac59b82b0a5dc4964507af374ab7007242fa123654e55e67ab8c4fa",
-    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandList.cs": "2da94b2bdf7c3421c7f9b4009d07b46092534110a9172e3b8e464cb399ef7e00",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandList.cs": "7890e0e2009aec0b50161fafa00ea17e708470c5fde83d62dff1fce5ae4cd326",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandLook.cs": "96ff267c047fe1dcf8f4d5403c2c5e5764929fe46a63153ead4f45614dc71ae1",
-    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandWords.cs": "fa370d20cb02507754982b1757844b0c026eefd5af14a5bab292fb4d1c5a7c58",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/BandWords.cs": "4467ee7424429137680e806ce895cf1566595163449f6df543f8035660d803e8",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/GearArt.cs": "0d300a0cfaf73420de38d68c95dcddcd072b2886f768e7c6cdced17187a953e9",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/GearBand.cs": "244ceb13ca2633a018ee06245255e2093dcbc2b6381ae0587bce5a5021763fb5",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/LineBand.cs": "58b77f14e2eca87ec53308cea723715be6fca04190655b5e1a814ee4f6a949cc",
@@ -74,14 +74,14 @@ VENDORED_ORIGINALS = {
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/ListFonts.cs": "e06146bfa683ddfb74cc4007ed647b23edec1ac09c4f3f253f24a1448d1663be",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/Motion.cs": "32b1cfab9f47382b39b2944576375b2951035be56ed473125000b064b3d74d10",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/PlateArt.cs": "26ddbc3157b5146e351dd1d9879965335e2c1dceb85d0d757a882f356b693032",
-    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/PlateBand.cs": "3dc8862cfb7be0c111ec6153231098a316c66a10926e72bc25da77d009533cb7",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/PlateBand.cs": "d10b5b60a42ce6a906b99cfdc0109a1a5fc05fb985e2f2a70ad97057067910f3",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/ShrinkScope.cs": "1e65bc24ab4b7d4a07500f9fcbdcb7de6e36d4cc4663c13eddc25ea2bde8803e",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/StarArt.cs": "0b12507a47dbfcee66faf0f0b7ea30df773ce5f84a3c14f5a0ace717ea1e741a",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Drawing/StarBand.cs": "2426591546f57cd1a1d2b729245bdd67e02082e56c934336229f07e1ed7a0e2c",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/ErrorBreaker.cs": "8513a542f16f30fc7daeae35386d42549591696c896323226d3966459fadbeb7",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffBook.cs": "d8f9ea2432020f0080d4f7b08c83d21899c86e6ff5343e35cda0e3c54f6cccd4",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffReader.cs": "d829aaa8d7e0976b1c6e427f426f5f4629bdcba5bc095280806737158530ed36",
-    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffTracker.cs": "737bef197d90725ac3c9d3d5d6428992da5398406e00cd7cecd2d01fceb27083",
+    "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/DebuffTracker.cs": "dd19451596e1f283bc4e7c4a69c5fea90feba24b874b556fbea1b30bbf34236f",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Reading/SampleDebuffs.cs": "fa41824aa7ef5c6b2d2d6fd8b0cd5ffceb1c065775677ca17f60a04619eeee51",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/Settings.cs": "ea9463869e0d9716d472730607399adcfdbee7c606dd2e0a581a95b6a0d131bd",
     "src/DalamudPlugin/BuiltInVisualSources/DebuffBand/TimelineCueRows.cs": "9b1e3dd1e00847f0a1d0f7772d4c1627d671563cdfcf2770daff5813b46af3ed",

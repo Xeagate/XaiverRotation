@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
+using Dalamud.Interface.ManagedFontAtlas;
 using XaiverRotation.Engine;
 
 namespace Xaiver.Dalamud;
@@ -40,6 +41,8 @@ internal sealed class FloatingControlWindow : Window
     private readonly Action<bool> startRotation;
     private readonly Action openSettings;
     private readonly Action hide;
+    internal IFontHandle? OverlayFont { private get; set; }
+    private IFontHandle? pushedFont;
     private XaiverFloatingLayout? preparedLayout;
     private bool preparedCollapsed;
     private uint autoTargetPopupJob;
@@ -61,6 +64,14 @@ internal sealed class FloatingControlWindow : Window
 
     public override void PreDraw()
     {
+        if (OverlayFont is { Available: true } font)
+        {
+            font.Push();
+            pushedFont = font;
+        }
+        var style = ImGui.GetStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, style.WindowPadding * .7f);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, style.ItemSpacing * .8f);
         var collapsed = configuration.FloatingControlCollapsed;
         var layout = Measure(collapsed, appearance.Scale, ImGui.GetStyle().WindowPadding);
         ApplyConstraints(layout);
@@ -70,6 +81,13 @@ internal sealed class FloatingControlWindow : Window
         SizeCondition = ImGuiCond.Always;
         preparedLayout = layout;
         preparedCollapsed = collapsed;
+    }
+
+    public override void PostDraw()
+    {
+        ImGui.PopStyleVar(2);
+        pushedFont?.Pop();
+        pushedFont = null;
     }
 
     public override bool DrawConditions() => XaiverOverlayVisibilityCondition.Allows(configuration.FloatingVisibility, IsOpen);

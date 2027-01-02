@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Objects.SubKinds;
@@ -82,6 +83,7 @@ internal sealed class CombatAutoRotation
     private XaiverSelectedPull selectedPull;
     private uint selectedPullStarter;
     private long nextSelectedPullAttempt;
+    private string selectedPullWaitStatus = "";
     private bool SelectedPullEnabled => Plugin.SavedJobOptionConfiguration?.SelectedPullFor(ActiveJob) == true;
 
     internal void ObserveSelectedPullContext(ulong actor, uint territory, bool inCombat) =>
@@ -414,7 +416,7 @@ internal sealed class CombatAutoRotation
             // Discard old target, job executor and every stale pending attack.
             // Keep mode/armed scope and original encounter start, not an opener.
             ResetSession("絕巴哈雙子確定退場，保留原循環模式，等待黃金巴哈姆特。");
-            selectedPull=default; selectedPullStarter=0;nextSelectedPullAttempt=0;
+            selectedPull=default; selectedPullStarter=0;nextSelectedPullAttempt=0;selectedPullWaitStatus="";
             suspendedEnemy=timelineEnemy=0;resumePending=false;
             initialTarget=default;
             postCombatStop.Reset();
@@ -495,6 +497,7 @@ internal sealed class CombatAutoRotation
         mode.Select(XaiverFloatingMode.Off);
         selectedPullStarter = 0;
         nextSelectedPullAttempt = 0;
+        selectedPullWaitStatus = "";
         initialTarget.ModeChanged(false, 0);
         pendingAreaMode = null;
         postCombatStop.Reset();
@@ -629,36 +632,49 @@ internal sealed class CombatAutoRotation
 
     private unsafe void TrySelectedPull(IPlayerCharacter actor, long now, bool timelineOwnsActions)
     {
+        void Wait(string detail) => status = selectedPullWaitStatus = detail;
         if (timelineOwnsActions || Plugin.TimelineExecutor.Active ||
             (Plugin.TimelinePlayback.IsArmed && Plugin.TimelinePlayback.Plan?.ExecutesOpener == true))
         {
-            status = "主動開怪等待：由時間軸處理起手。";
+            Wait("主動開怪等待：由時間軸處理起手。");
             return;
         }
         if (XaiverTimelineExecutor.HasVisibleCountdown())
         {
-            status = "主動開怪等待：遊戲正在倒數，不搶拉。";
+            Wait("主動開怪等待：遊戲正在倒數，不搶拉。");
             return;
         }
         if (Plugin.TargetManager.Target is not IBattleNpc enemy || !XaiverPveTarget.IsTeachingTarget(enemy) ||
             enemy.Address == nint.Zero || actor.Address == nint.Zero)
         {
-            status = "主動開怪等待：請選中可攻擊的敵人。";
+            Wait("主動開怪等待：請選中可攻擊的敵人。");
             return;
         }
-        if (now < nextSelectedPullAttempt || actor.IsCasting) return;
+        if (actor.IsCasting) { Wait("主動開怪等待：角色正在施法。"); return; }
+        if (now < nextSelectedPullAttempt)
+        {
+            if (!string.IsNullOrEmpty(selectedPullWaitStatus)) status = selectedPullWaitStatus;
+            return;
+        }
         nextSelectedPullAttempt = now + 250;
         var manager = ActionManager.Instance();
         if (manager == null || manager->ActionQueued || Plugin.WaitingForActionConfirmation(manager, now) ||
             !float.IsFinite(manager->AnimationLock) || manager->AnimationLock > 0)
+        {
+            Wait("主動開怪等待：原生佇列、技能確認或硬直尚未清除。");
             return;
+        }
 
-        // Resolve the job's existing native starter through verified row identity, never UI text.
-        if (selectedPullStarter == 0 && XaiverRotationEngine.FindPve(armed.Job) is { } rules)
+        // Resolve the starter for this job/base class, not another job's identical key.
+        // SCH and ACN both have Ruin, but their actual action rows are distinct.
+        if (XaiverRotationEngine.FindPve(armed.Job) is not { } rules) return;
+        bool Owned(uint job) => job != 0 && (job == rules.JobRow || job == rules.BaseJobRow);
+        if (selectedPullStarter == 0)
         {
             foreach (var candidate in XaiverLocalActionRows.KnownPveRows())
             {
-                if (XaiverLocalActionRows.Key(candidate) != rules.StarterAction ||
+                if (!Owned(candidate.ClassJob.RowId) || candidate.ClassJobLevel > actor.Level ||
+                    XaiverLocalActionRows.Key(candidate) != rules.StarterAction ||
                     !candidate.CanTargetHostile || candidate.CanTargetSelf || candidate.TargetArea)
                     continue;
                 selectedPullStarter = candidate.RowId;
@@ -667,11 +683,20 @@ internal sealed class CombatAutoRotation
         }
         var row = selectedPullStarter != 0 ? manager->GetAdjustedActionId(selectedPullStarter) : 0;
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-        if (row == 0 || !sheet.TryGetRow(row, out var action) || XaiverLocalActionRows.Key(action) is null ||
-            !action.CanTargetHostile || action.CanTargetSelf || action.TargetArea || action.EffectRange != 0 ||
-            !Plugin.AllowsSkill(selectedPullStarter, row))
+        if (row == 0 || !sheet.TryGetRow(row, out var action) || XaiverLocalActionRows.Key(action) is not { } key ||
+            (!Owned(action.ClassJob.RowId) && !(action.ClassJob.RowId == 0 && rules.ActionNames.Contains(key))) ||
+            action.ClassJobLevel > actor.Level || !action.IsPlayerAction || action.IsRoleAction || action.AffectsPosition ||
+            !action.CanTargetHostile || action.CanTargetSelf || action.CanTargetParty || action.CanTargetAlliance ||
+            action.CanTargetAlly || action.TargetArea || action.EffectRange != 0)
         {
-            status = "主動開怪等待：未確認可用的單體起手技能。";
+            Wait("主動開怪等待：未確認本職業可用的單體起手技能。");
+            XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.Candidate, XaiverDecisionReason.SkillData, row: row);
+            return;
+        }
+        if (!Plugin.AllowsSkill(selectedPullStarter, row))
+        {
+            Wait("主動開怪等待：起手技能開關未啟用。");
+            XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.Candidate, XaiverDecisionReason.SkillDisabled, row: row);
             return;
         }
         var target = enemy.GameObjectId;
@@ -679,29 +704,42 @@ internal sealed class CombatAutoRotation
         var starterRange = (uint)ActionManager.GetActionInRangeOrLoS(row,
             (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)actor.Address,
             (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)enemy.Address);
-        if (!XaiverNativeHostileRange.SelectedPullAllows(row, actor, enemy, starterRange) ||
-            manager->GetActionStatus(ActionType.Action, row, target) != 0)
+        var rangeAllowed = XaiverNativeHostileRange.SelectedPullAllows(row, actor, enemy, starterRange);
+        var nativeStatus = rangeAllowed ? manager->GetActionStatus(ActionType.Action, row, target) : 0;
+        if (!rangeAllowed || nativeStatus != 0)
         {
             // The explicitly selected tank pull may start at ordinary ranged distance.
             // Keep the melee starter if legal; the alternate is independently proven and uses this same sender.
             var alternate = XaiverSelectedPullRanged.Ready(manager, actor, enemy, selectedPullStarter, row, starterRange, now);
             if (alternate == 0 || !sheet.TryGetRow(alternate, out action))
             {
-                status = "主動開怪等待：距離、視線或技能尚未就緒。";
+                Wait(!rangeAllowed ? "主動開怪等待：距離、視線或目標驗證未通過。" : "主動開怪等待：原生技能未就緒。");
+                XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.Candidate,
+                    !rangeAllowed ? starterRange == 0 ? XaiverDecisionReason.TargetUnavailable : XaiverDecisionReason.NativeRangeOrSightRejected
+                        : XaiverDecisionReason.NativeNotReady,
+                    row: row, nativeStatus: !rangeAllowed ? starterRange : nativeStatus);
                 return;
             }
             row = alternate;
         }
         if (!SelectedPullEnabled || Plugin.TargetManager.Target?.GameObjectId != target || Plugin.Condition[ConditionFlag.InCombat] ||
             Plugin.IsTraining || XaiverTimelineExecutor.HasVisibleCountdown())
+        {
+            Wait("主動開怪等待：送出前的目標或授權已變更。");
             return;
+        }
         var label = XaiverLocalActionRows.Key(action)!;
         if (Plugin.TrainingBlocksSubmission(row, label, target)) return;
-        if (!manager->UseAction(ActionType.Action, row, target)) return;
-
+        if (!manager->UseAction(ActionType.Action, row, target))
+        {
+            Wait("主動開怪等待：遊戲未接受第一擊。");
+            XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.Submission, XaiverDecisionReason.NativeRejected, row: row);
+            return;
+        }
         selectedPull.MarkSubmitted(actor.GameObjectId, Plugin.ClientState.TerritoryType);
         Plugin.Trace.Accepted(row, label, now);
-        status = "已送出第一擊；進戰後交給原循環。";
+        Wait("已送出第一擊；進戰後交給原循環。");
+        XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.Submission, XaiverDecisionReason.Accepted, row: row);
     }
 
     private bool PreserveManualChannel(IPlayerCharacter actor, long now)
@@ -887,7 +925,7 @@ internal sealed class CombatAutoRotation
             else if (SelectedPullEnabled && selectedPull.AwaitingCombat && alive && !Plugin.IsTraining)
                 status = "已送出第一擊，等待進戰，不會重複開怪。";
             XaiverLiveDiagnostics.Record(armed.Job, XaiverDecisionStage.RotationGate, XaiverDecisionReason.WaitingForCombat);
-            ControllerGate("等待進戰；未送出一般循環");
+            ControllerGate(SelectedPullEnabled && alive && !Plugin.IsTraining ? status : "等待進戰；未送出一般循環");
             return;
         }
 

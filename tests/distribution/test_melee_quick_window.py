@@ -20,7 +20,7 @@ class MeleeQuickWindow(unittest.TestCase):
             self.assertIn(key, shared)
             self.assertIn(key, adapter)
         self.assertIn("configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle", ui)
-        self.assertIn("shown.Has(flag) != invert, !pvp && !controlled", ui)
+        self.assertIn("active, !pvp && !controlled", ui)
         self.assertIn("var shown = Plugin.MeleeQuickOptions(row);", ui)
         self.assertIn("var lit = enabled && (clickable || timelineControlled);", ui)
         self.assertNotIn('"開啟"', ui)
@@ -36,6 +36,7 @@ class MeleeQuickWindow(unittest.TestCase):
         self.assertIn('var ranged = Take(rangedLabel);', row)
         self.assertIn('var area = Take("單體／群體");', row)
         self.assertIn("buttons.InsertRange(3, new[] { cycle60, ranged, area });", row)
+        self.assertIn("XaiverMeleeCombatOverlayLayout.SwapCommonSlots(row,buttons);",row)
         self.assertIn("buttons.RemoveAt(index)", row)
 
     def test_ranged_filler_labels_use_consistent_prefix(self):

@@ -51,8 +51,10 @@ internal sealed class JobCombatOptionsWindow : Window
         var em = ImGui.GetFontSize();
         // Scope tighter padding to this overlay, not the settings panel sharing these controls.
         var style = ImGui.GetStyle();
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, style.WindowPadding * .82f);
-        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, style.CellPadding * .78f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, style.WindowPadding * .74f);
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, style.CellPadding * .7f);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, style.FramePadding * .85f);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, style.ItemSpacing * .8f);
         var titleWidth = ImGui.CalcTextSize(WindowName.Split("###", 2)[0]).X;
         var minimum = XaiverJobCombatWindowFit.Measure(controls.ButtonCount, XaiverJobCombatControls.Columns,
             XaiverJobCombatControls.ButtonHeightEm, em, titleWidth, controls.WidestLabel(),
@@ -72,7 +74,7 @@ internal sealed class JobCombatOptionsWindow : Window
 
     public override void PostDraw()
     {
-        ImGui.PopStyleVar(2);
+        ImGui.PopStyleVar(4);
         pushedFont?.Pop();
         pushedFont = null;
     }
@@ -313,6 +315,15 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             AddSkills("戰逃反應", "允許循環使用戰逃反應，保留既有爆發與插技限制。", 20);
             AddSkills("絕對統治", "允許安魂祈禱／絕對統治；停用時也不會自動送出由這一技能家族接續的榮耀之劍。", 7383, 36921);
+            if (floatingOverlay && !describeOnly)
+            {
+                // User-requested linked row 5: leave row 4 column 3 empty.
+                // Existing descriptors above are the sole saved-setting/timeline registrations.
+                var magicLabel = UiZhTw.Label(XaiverPaladinBurstOverlay.Label(true, builtForBurstLevel));
+                XaiverPaladinBurstOverlay.Place(buttons, () => ("", () => ImGui.TableNextColumn()),
+                    ("戰逃反應", () => DrawPaladinBurstSubcontrol(false)),
+                    (magicLabel, () => DrawPaladinBurstSubcontrol(true)));
+            }
             if (!floatingOverlay) AddPaladin(XaiverPaladinRangedOptions.ShieldLob, "遠離投盾", "投盾作為遠距離備援，啟用時關閉「遠離聖靈」。仍須是已交戰且在範圍內的目標。");
             if (!floatingOverlay) AddPaladin(XaiverPaladinRangedOptions.HolySpirit, "遠離聖靈", "優先以聖靈遠距離備援；移動需詠唱或聖靈不可用時，若投盾合法則備援投盾。不影響正常循環。");
         }
@@ -504,13 +515,13 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddMelee(XaiverMeleeQuickOption.Hook, "遠離勾刃", "允許近戰距離外使用已可瞬發的勾刃。");
             AddMelee(XaiverMeleeQuickOption.SoulsowReset, "自動播魂種", "在戰鬥外，自己身上沒有「播魂種」效果時補上。不開怪、不使用收穫月、不重新啟動循環。");
             AddMelee(XaiverMeleeQuickOption.HarvestMoon, "遠離收穫月", "允許使用已儲存的收穫月作為遠距填充。");
-            AddMelee(XaiverMeleeQuickOption.SoulSlice, "靈魂切片", "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
-            AddMelee(XaiverMeleeQuickOption.Ranged, "遠離施法", "遠離目標時，站定且可安全施法才允許讀條勾刃。");
-            AddMelee(XaiverMeleeQuickOption.Enshroud, "附體", "允許進入夜遊魂衣；不取消已開始的附體技能。");
+            AddMelee(XaiverMeleeQuickOption.SoulSlice, UiZhTw.Label("Soul Slice"), "允許使用靈魂切片／靈魂鐮刀來產生靈魂。");
+            AddMelee(XaiverMeleeQuickOption.Ranged, "遠離勾刃・讀條", "遠離目標時，站定且可安全施法才允許讀條勾刃（Harpe）。");
+            AddMelee(XaiverMeleeQuickOption.Enshroud, UiZhTw.Label("Enshroud"), "允許使用夜遊魂衣；不取消已開始的夜遊魂衣後續技能。");
             AddMelee(XaiverMeleeQuickOption.Spend, "傾瀉資源", "允許提前傾瀉可用量譜；仍保留技能安全判定。");
-            AddMelee(XaiverMeleeQuickOption.ReaperFiller, "隱匿揮割", "允許隱匿揮割及對應靈魂填充技能。");
+            AddMelee(XaiverMeleeQuickOption.ReaperFiller, UiZhTw.Label("Blood Stalk"), "允許隱匿揮割／束縛揮割及已變化的絞決爪、縊殺爪。");
             AddMelee(XaiverMeleeQuickOption.Gluttony, "暴食", "允許主動使用暴食，不取消已變化的附體技能。");
-            AddMelee(XaiverMeleeQuickOption.Dot, "死亡烙印", "維持死亡烙印易傷效果，不是持續傷害。");
+            AddMelee(XaiverMeleeQuickOption.Dot, $"{UiZhTw.Label("Shadow of Death")}／{UiZhTw.Label("Whorl of Death")}", "使用死亡之影／死亡之渦維持目標易傷效果，不是持續傷害。");
         }
         else if (row == Dragoon)
         {
@@ -549,7 +560,8 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             if (XaiverTankDefensePolicy.Supported(row)) { Add("自動雪仇", DrawAutoReprisal); AddEmergencyInvulnerabilityControl(); }
         }
 
-        if (XaiverPartyMitigationPolicy.Supported(row)) Add("自動團減", DrawNonTankPartyMitigation);
+        if (XaiverPartyMitigationPolicy.Supported(row))
+            Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawNonTankPartyMitigation);
 
         if (XaiverRoleLab.Find(row).Role == "Melee")
         {
@@ -588,6 +600,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             var ranged = Take(rangedLabel);
             var area = Take("單體／群體");
             buttons.InsertRange(3, new[] { cycle60, ranged, area });
+            XaiverMeleeCombatOverlayLayout.SwapCommonSlots(row,buttons);
 
             (string Label, Action Render) Take(string label)
             {
@@ -625,7 +638,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         void AddTankThirdRow()
         {
             Add("自動雪仇", DrawAutoReprisal);
-            Add("自動團減", DrawTankRaidwide);
+            Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawTankRaidwide);
             if (!describeOnly && XaiverMedicineEffects.For(row) is not null) AddObservedMedicine();
         }
 
@@ -649,7 +662,7 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             if (floatingOverlay && XaiverTankDefensePolicy.Supported(row)) AddTankRangedControl();
             if (XaiverTankDefensePolicy.Supported(row)) Add("自動坦克減傷", DrawTankDefense);
             if (!floatingOverlay && XaiverTankDefensePolicy.Supported(row))
-                Add("自動團減", DrawTankRaidwide);
+                Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawTankRaidwide);
         }
 
         void Describe<T>(T flag, string label, Func<Configuration, T> readSaved, bool invert = false) where T : struct, Enum =>
@@ -683,8 +696,9 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             if (flag != XaiverMeleeQuickOption.BossModPosition)
                 Describe(flag, label, cfg => cfg.MeleeQuickOptionsFor(row), invert);
-            if (!floatingOverlay || !XaiverSixtySecondBurst.GroupedLegacyOption(row, builtForBurstLevel, flag.ToString()))
-                Add(label, () => DrawMeleeOption(flag, label, description, invert));
+            var linked = XaiverSixtySecondBurst.GroupedLegacyOption(row, builtForBurstLevel, flag.ToString());
+            if (!floatingOverlay || linked || !XaiverSixtySecondBurst.GroupedLegacyOption(row, 100, flag.ToString()))
+                Add(label, () => DrawMeleeOption(flag, label, description, invert, linked));
         }
         void AddBard(XaiverBardQuickOption flag, string label, string help, bool invert = false) =>
             AddFlag(flag, label, help, cfg => cfg.BardQuickOptions,
@@ -710,13 +724,33 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             Func<T, T, T> toggle, bool invert = false) where T : struct, Enum
         {
             Describe(flag, label, get, invert);
-            if (floatingOverlay && XaiverSixtySecondBurst.GroupedLegacyOption(row, builtForBurstLevel, flag.ToString())) return;
-            Add(label, () =>
+            var linked = XaiverSixtySecondBurst.GroupedLegacyOption(row,builtForBurstLevel,flag.ToString());
+            if (floatingOverlay && !linked && XaiverSixtySecondBurst.GroupedLegacyOption(row,100,flag.ToString())) return;
+            var caption = linked ? flag.ToString() switch
+            {
+                "NoFlourish" => UiZhTw.Label("Flourish"),
+                "NoDemi" => "大召喚",
+                "NoAetherflow" => UiZhTw.Label("Energy Drain"),
+                _ => label,
+            } : label;
+            Add(caption, () =>
             {
                 var prior = get(configuration);
                 var shown = XaiverTimelineJobControls.EffectiveFlags(row, prior, toggle);
                 var controlled = Overridden(flag);
-                if (!DrawButton($"{row}-{flag}", label, shown.HasFlag(flag) != invert, !pvp && !controlled, help, controlled)) return;
+                var active=shown.HasFlag(flag)!=invert;
+                var explanation=help;
+                if(linked)
+                {
+                    var master=Plugin.SixtyBurstEnabled(row);
+                    var preferred=XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),prior.HasFlag(flag));
+                    active=XaiverSixtySecondBurst.LinkedEffective(master,
+                        XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),shown.HasFlag(flag)));
+                    explanation+=LinkedBurstHelp(master,preferred);
+                    if(flag.ToString()=="NoAetherflow")
+                        explanation+=" 60爆發總開關只擋吸取能量／能量抽取，不取消已取得的豆子；個別設定仍涵蓋取得及消耗。";
+                }
+                if (!DrawButton($"{row}-{flag}", caption, active, !pvp && !controlled, explanation, controlled)) return;
                 set(toggle(prior, flag));
                 if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
                 configuration.Save();
@@ -727,11 +761,16 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         {
             timelineOptions.Add(new(XaiverTimelineJobControls.SkillKey(ids[0]), label, SkillRows: ids,
                 ReadSaved: cfg => Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(cfg.DisabledSkillsByJob, row, id))));
-            // DRK's floating window stays strategy-oriented, with the requested Unmend
-            // fallback exception. Preserve the existing saved skill permission and timeline key.
-            if (!floatingOverlay || ((row != DarkKnight || ids[0] == 3624) &&
-                !XaiverSixtySecondBurst.GroupedSkillControl(row, builtForBurstLevel, ids)))
-                Add(label, () => DrawSkills(label, description, ids));
+            // PLD linked subcontrols occupy explicit grid cells; do not render another skill cell.
+            if (floatingOverlay && row == Paladin && XaiverPaladinBurstOverlay.IsFamily(ids[0])) return;
+            var linked=XaiverSixtySecondBurst.GroupedSkillControl(row,builtForBurstLevel,ids);
+            // Below unlock, hide future group members except SAM's learned 120s version.
+            if (floatingOverlay && !linked && XaiverSixtySecondBurst.RegistrySkillFamily(row,ids) &&
+                !(row==Samurai && builtForBurstLevel is >=70 and <94)) return;
+            // DRK stays strategy-oriented for unrelated controls; its actual 60s
+            // individual descriptors are now visible linked controls.
+            if (!floatingOverlay || linked || row != DarkKnight || ids[0]==3624)
+                Add(label, () => DrawSkills(label, description, ids, linked));
         }
     }
 
@@ -755,7 +794,29 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
     }
 
-    private void DrawMeleeOption(XaiverMeleeQuickOption flag, string label, string description, bool invert)
+    private void DrawPaladinBurstSubcontrol(bool magic)
+    {
+        var level=BurstLevel(row);
+        var ids=XaiverPaladinBurstOverlay.Family(magic);
+        var learned=XaiverPaladinBurstOverlay.EffectiveRow(magic,level)!=0;
+        bool Saved(uint id)=>XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob,row,id);
+        bool Effective(uint id)=>XaiverTimelineJobControls.EffectiveSkill(row,id,Saved(id));
+        var preferred=XaiverPaladinBurstOverlay.IndividualPreference(magic,level,Saved);
+        var master=Plugin.SixtyBurstEnabled(row);
+        var shown=XaiverPaladinBurstOverlay.Effective(magic,level,master,Effective);
+        var controlled=XaiverTimelineJobControls.HasOverride(row,XaiverTimelineJobControls.SkillKey(ids[0]));
+        var label=UiZhTw.Label(XaiverPaladinBurstOverlay.Label(magic,level));
+        var help=learned
+            ? $"個別偏好：{(preferred ? "允許" : "停用")}；60爆發總開關：{(master ? "啟用" : "停用")}。總開關關閉時不自動開此技能；點擊只切換此技能家族的保存偏好，不開啟總開關。"
+            : "目前同步等級尚未習得此技能，保留原有設定。";
+        if (!DrawButton($"pld-60-linked-{ids[0]}",label,shown,!pvp && learned && !controlled,help,controlled)) return;
+        configuration.DisabledSkillsByJob ??= new();
+        foreach(var id in ids) XaiverSkillSwitches.Set(configuration.DisabledSkillsByJob,row,id,!preferred);
+        if (Plugin.ObjectTable.LocalPlayer?.ClassJob.RowId == row) Plugin.ClearActionHints();
+        configuration.Save();
+    }
+
+    private void DrawMeleeOption(XaiverMeleeQuickOption flag, string label, string description, bool invert, bool linked60 = false)
     {
         if (flag == XaiverMeleeQuickOption.BossModPosition)
         {
@@ -765,7 +826,15 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         var prior = configuration.MeleeQuickOptionsFor(row);
         var shown = Plugin.MeleeQuickOptions(row);
         var controlled = Overridden(flag);
-        if (!DrawButton($"melee-{flag}", label, shown.Has(flag) != invert, !pvp && !controlled, description, controlled))
+        var active=shown.Has(flag)!=invert;
+        if(linked60)
+        {
+            var master=Plugin.SixtyBurstEnabled(row);
+            var preferred=XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),prior.Has(flag));
+            active=XaiverSixtySecondBurst.LinkedEffective(master,XaiverSixtySecondBurst.LegacyPreference(flag.ToString(),shown.Has(flag)));
+            description+=LinkedBurstHelp(master,preferred);
+        }
+        if (!DrawButton($"melee-{flag}", label, active, !pvp && !controlled, description, controlled))
             return;
         configuration.MeleeQuickOptionsByJob ??= new();
         configuration.MeleeQuickOptionsByJob[row] = XaiverMeleeQuickPolicy.Toggle(prior, flag);
@@ -1025,8 +1094,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawNonTankPartyMitigation()
     {
         var enabled = XaiverPartyMitigationPolicy.Enabled(row, configuration.AutoNonTankPartyMitigationJobs);
-        if (!DrawButton("non-tank-party-defense", "自動團減", enabled, !pvp,
-                "各職業獨立，預設關閉。已知全體傷害或 BMR 團傷預判且有安全插技才使用；敵方減傷只對確認讀條的施術者。尊重信賴的同類狀態、等級、資源、距離、時間軸與既有手動操作；不受單體／群體輸出模式影響。")) return;
+        var level=BurstLevel(row);
+        var label=XaiverPartyMitigationDisplay.Label(row,level,UiZhTw.Label);
+        var available=XaiverPartyMitigationDisplay.Learned(row,level).Length>0;
+        if (!DrawButton("non-tank-party-defense", label, enabled && available, !pvp && available,
+                XaiverPartyMitigationDisplay.Summary(row,level,UiZhTw.Label) +
+                " 各職業獨立，預設關閉。已知全體傷害或 BMR 團傷預判且有安全插技才使用；敵方減傷只對確認讀條的施術者。尊重信賴的同類狀態、等級、資源、距離、時間軸與既有手動操作；不受單體／群體輸出模式影響。")) return;
         configuration.AutoNonTankPartyMitigationJobs ??= new();
         if (enabled) configuration.AutoNonTankPartyMitigationJobs.Remove(row);
         else configuration.AutoNonTankPartyMitigationJobs.Add(row);
@@ -1069,8 +1142,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
     private void DrawTankRaidwide()
     {
         var enabled = configuration.AutoTankRaidwideFor(row);
-        if (!DrawButton("tank-raidwide", "自動團減", enabled, !pvp,
-                "各坦克職業獨立開關。已知團傷或可信 BMR 團傷即將命中時，於安全插技自動使用本職團減；已有減傷不重覆，時間軸優先，不會影響自己的死刑減傷、雪仇或無敵。")) return;
+        var level=BurstLevel(row);
+        var label=XaiverPartyMitigationDisplay.Label(row,level,UiZhTw.Label);
+        var available=XaiverPartyMitigationDisplay.Learned(row,level).Length>0;
+        if (!DrawButton("tank-raidwide", label, enabled && available, !pvp && available,
+                XaiverPartyMitigationDisplay.Summary(row,level,UiZhTw.Label) +
+                " 各坦克職業獨立開關。已知團傷或可信 BMR 團傷即將命中時，於安全插技自動使用本職團減；已有減傷不重覆，時間軸優先，不會影響自己的死刑減傷、雪仇或無敵。")) return;
         configuration.SetAutoTankRaidwideFor(row, !enabled);
     }
 
@@ -1114,11 +1191,23 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
         configuration.Save();
     }
 
-    private void DrawSkills(string label, string description, params uint[] ids)
+    private static string LinkedBurstHelp(bool master,bool preferred) =>
+        $" 個別偏好：{(preferred ? "允許" : "停用")}；60爆發總開關：{(master ? "啟用" : "停用")}。點擊只切換個別偏好，不改總開關。";
+
+    private void DrawSkills(string label, string description, uint[] ids, bool linked60 = false)
     {
-        var enabled = Array.TrueForAll(ids, id => XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, row, id));
-        var shown = Array.TrueForAll(ids, id => XaiverTimelineJobControls.EffectiveSkill(row, id,
-            XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob, row, id)));
+        bool Saved(uint id)=>XaiverSkillSwitches.Allows(configuration.DisabledSkillsByJob,row,id);
+        bool Effective(uint id)=>XaiverTimelineJobControls.EffectiveSkill(row,id,Saved(id));
+        var enabled=linked60 ? XaiverSixtySecondBurst.LinkedSkillPreference(row,BurstLevel(row),ids,Saved) :
+            Array.TrueForAll(ids,Saved);
+        var shown=linked60 ? XaiverSixtySecondBurst.LinkedSkillPreference(row,BurstLevel(row),ids,Effective) :
+            Array.TrueForAll(ids,Effective);
+        if(linked60)
+        {
+            var master=Plugin.SixtyBurstEnabled(row);
+            shown=XaiverSixtySecondBurst.LinkedEffective(master,shown);
+            description+=LinkedBurstHelp(master,enabled);
+        }
         var controlled = XaiverTimelineJobControls.HasOverride(row, XaiverTimelineJobControls.SkillKey(ids[0]));
         if (!DrawButton($"mch-skill-{ids[0]}", label, shown, !pvp && !controlled, description, controlled)) return;
         configuration.DisabledSkillsByJob ??= new();

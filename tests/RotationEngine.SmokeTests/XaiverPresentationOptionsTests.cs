@@ -16,7 +16,7 @@ internal static class XaiverPresentationOptionsTests
             XaiverPresentationOptions.TextScalePercent(130) != 130 ||
             XaiverPresentationOptions.TextScalePercent(-1) != 80 ||
             XaiverPresentationOptions.TextScalePercent(500) != 130 ||
-            XaiverJobCombatWindowFit.FontScale != 1f ||
+            Math.Abs(XaiverJobCombatWindowFit.FontScale * 1.12f - 1f) > .001f ||
             Math.Abs(XaiverPresentationOptions.Spacing(120, true) - .9f) > .001f ||
             XaiverPresentationOptions.Spacing(100, false) != 1)
             throw new Exception("Xaiver presentation defaults, scale clamp or compact layout changed.");

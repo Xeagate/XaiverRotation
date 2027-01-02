@@ -28,6 +28,18 @@ class SelectedPullWiringTests(unittest.TestCase):
         self.assertEqual(1, ROTATION.count("selectedPull.MarkSubmitted("))
         self.assertNotIn("selectedPull.MarkSubmitted(", method[:submission])
 
+    def test_starter_job_row_and_submission_diagnostics(self):
+        method = ROTATION.split("private unsafe void TrySelectedPull(", 1)[1].split("private bool PreserveManualChannel(", 1)[0]
+        self.assertIn("Owned(candidate.ClassJob.RowId)", method)
+        self.assertIn("candidate.ClassJobLevel > actor.Level", method)
+        self.assertIn("action.ClassJobLevel > actor.Level", method)
+        self.assertIn("rangeAllowed ? manager->GetActionStatus(ActionType.Action, row, target) : 0", method)
+        send = method.index("manager->UseAction(")
+        self.assertNotIn("XaiverDecisionStage.Submission", method[:send])
+        self.assertIn("XaiverDecisionReason.NativeRejected", method[send:])
+        self.assertLess(method.index("selectedPull.MarkSubmitted("), method.index("XaiverDecisionReason.Accepted"))
+        self.assertIn("python3 tests/NativeSelectedPull.SmokeTests/run-controller.py", (ROOT/".github/workflows/ci.yml").read_text(encoding="utf-8"))
+
     def test_only_out_of_combat_arm_can_reach_submission(self):
         update = ROTATION.split("public void Update(", 1)[1]
         self.assertEqual(1, update.count("TrySelectedPull("))

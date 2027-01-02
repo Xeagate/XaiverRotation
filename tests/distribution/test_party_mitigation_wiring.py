@@ -35,7 +35,7 @@ class PartyMitigation(unittest.TestCase):
     def test_consent_and_mch_old_option_preserved(self):
         ui=(P/"JobCombatOptionsWindow.cs").read_text()
         cfg=(P/"Configuration.cs").read_text()
-        self.assertIn('XaiverPartyMitigationPolicy.Supported(row)) Add("自動團減", DrawNonTankPartyMitigation)',ui)
+        self.assertIn('XaiverPartyMitigationPolicy.Supported(row))\n            Add(XaiverPartyMitigationDisplay.Label(row, builtForBurstLevel, UiZhTw.Label), DrawNonTankPartyMitigation)',ui)
         self.assertIn("AutoNonTankPartyMitigationJobs { get; set; } = new();",cfg)
         self.assertIn('XaiverMachinistQuickOption.AutoMitigation',ui)
         self.assertIn('XaiverMachinistQuickOption.AutoMitigation', (P/"PvE/MachinistAutoRotation.cs").read_text())

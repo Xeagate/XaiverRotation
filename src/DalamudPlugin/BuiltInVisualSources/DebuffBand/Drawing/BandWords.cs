@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using DebuffBand.Reading;
 
 namespace DebuffBand.Drawing;
 
@@ -37,10 +38,10 @@ internal sealed class BandWords(IListFonts fonts)
                 next += (7f * s) + (ImGui.CalcTextSize(text).X * 0.8f);
             }
 
-            if (beside && band.WithTime)
+            if (beside && band.WithTime && band.Row.DisplayRemaining is float remaining)
             {
-                var color = band.Row.Remaining <= Paint.WarningSeconds ? Paint.Warning : Paint.White;
-                Paint.Text(draw, new Vector2(MathF.Round(next + (15f * s)), y), color, TimeText(band.Row.Remaining), alpha, 1.6f * s, edge);
+                var color = remaining <= Paint.WarningSeconds ? Paint.Warning : Paint.White;
+                Paint.Text(draw, new Vector2(MathF.Round(next + (15f * s)), y), color, TimeText(remaining), alpha, 1.6f * s, edge);
             }
         }
 
@@ -85,7 +86,11 @@ internal sealed class BandWords(IListFonts fonts)
         return width > most ? (most, most / width) : (width, 1f);
     }
 
-    public static string TimeText(float seconds) => seconds >= 60f
-        ? string.Create(CultureInfo.InvariantCulture, $"{(int)(seconds / 60f)}{Words.MinuteUnit}")
-        : string.Create(CultureInfo.InvariantCulture, $"{(int)MathF.Ceiling(seconds)}");
+    public static string TimeText(float seconds)
+    {
+        var (number, minutes) = DebuffDisplayTimer.Quantize(seconds);
+        return minutes
+            ? string.Create(CultureInfo.InvariantCulture, $"{number}{Words.MinuteUnit}")
+            : number.ToString(CultureInfo.InvariantCulture);
+    }
 }

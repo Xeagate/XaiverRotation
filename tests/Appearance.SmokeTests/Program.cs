@@ -65,6 +65,51 @@ foreach (var sample in cjkSizes)
 if(XaiverReadableText.FitWithEllipsis("áb́ć",2,s=>System.Globalization.StringInfo.ParseCombiningCharacters(s).Length)!="á…")
     throw new InvalidOperationException("Ellipsis must not split grapheme clusters.");
 Console.WriteLine($"PASS: {cjkCases} real CJK metric/theme/width layouts, full font size, title lamp, no label-command overlap, narrow fallback.");
+var compactCases=0;
+foreach(var look in appearances)
+{
+    const float one=1f;
+    foreach(var collapsed in new[]{false,true})
+    {
+        // Actual measured 16px vs 18px Noto CJK TC fixtures above; new
+        // 112% main -> 100% overlay baseline, existing 32px touch floor.
+        var compact=XaiverFloatingLayout.Measure(collapsed,one,9*.7f,9*.7f,
+            look.ControlHeightSmall,look.ControlHeight,look.MinHit,fontPixels:16,headerLabelWidth:162);
+        var old=XaiverFloatingLayout.Measure(collapsed,one,9,9,
+            look.ControlHeightSmall,look.ControlHeight,look.MinHit,fontPixels:18,headerLabelWidth:182);
+        if(compact.Minimum.X>old.Minimum.X||compact.Minimum.Y>=old.Minimum.Y||compact.HeaderHeight<32||compact.RailHeight<32)
+            throw new Exception("Compact overlay must actually shrink, not lose desktop hit targets.");
+        foreach(var requested in new[]{240f,410f,700f})
+        {
+            var size=compact.Clamp(new(requested,compact.Minimum.Y));
+            if(!collapsed)
+            {
+                var available=size.X-2*9*.7f;
+                var (brand,command)=compact.ExpandedHeader(available,162);
+                if(command<32||brand-compact.ExpandedTextOffset-compact.ExpandedTextEndPadding+.01f<162||
+                   compact.HeaderHeight*.48f+.01f<17)
+                    throw new Exception("Compact CJK overlay label or command clipping.");
+            }
+            if(compact.Clamp(size)!=size)throw new Exception("Compact geometry clamp instability.");
+            compactCases++;
+        }
+    }
+    // Combat grid minimum still reserves the full measured label and every
+    // row, including five-row PLD linked subcontrols.
+    foreach(var buttons in new[]{3,15,18,24})
+    {
+        var old=XaiverJobCombatWindowFit.Measure(buttons,3,1.82f,18,180,126,220,1,
+            new(8*.82f),new(4*.78f),new(3),4,12,new(32),1);
+        var compact=XaiverJobCombatWindowFit.Measure(buttons,3,XaiverJobCombatWindowFit.ButtonHeightEm,16,160,112,195,1,
+            new(8*.74f),new(4*.7f),new(3*.85f),4*.8f,12,new(32),1);
+        var required=3*(112+.4f*16+2*(4*.7f+3*.85f))+2*8*.74f+12;
+        if(compact.X+.01f<required||compact.X>=old.X||compact.Y>=old.Y)
+            throw new Exception("Combat compact grid clipped a measured label or did not shrink.");
+        compactCases++;
+    }
+}
+Console.WriteLine($"PASS {compactCases} 28-theme compact overlay and combat-grid dimensions, actual CJK metrics, narrow/wide hit targets.");
+
 
 var presetLabels = appearances.Select(x => UiZhTw.LookName(x.Name)).ToArray();
 if (presetLabels.Distinct(StringComparer.Ordinal).Count() != 28 ||

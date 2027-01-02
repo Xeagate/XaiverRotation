@@ -34,8 +34,14 @@ public static class XaiverSixtySecondBurst
             .Select(m=>m.Row).ToArray() : [];
     public static bool Holds(uint job,bool enabled,uint row,uint adjusted=0,uint level=100) =>
         !enabled && Contains(job,level,adjusted==0?row:adjusted);
+    public static bool RegistrySkillFamily(uint job,IReadOnlyList<uint> rows) =>
+        rows.Count>0 && rows.All(row=>Contains(job,100,row));
     public static bool GroupedSkillControl(uint job,uint level,IReadOnlyList<uint> rows) =>
-        rows.Count>0 && rows.All(row=>Contains(job,100,row)) && rows.Any(row=>Contains(job,level,row));
+        RegistrySkillFamily(job,rows) && rows.Any(row=>Contains(job,level,row));
+    public static bool LinkedSkillPreference(uint job,uint level,IReadOnlyList<uint> rows,Func<uint,bool> allowed) =>
+        GroupedSkillControl(job,level,rows) && rows.Where(row=>Contains(job,level,row)).All(allowed);
+    public static bool LinkedEffective(bool master,bool individual) => master && individual;
+    public static bool LegacyPreference(string flag,bool flagSet) => flag=="Gluttony" ? flagSet : !flagSet;
     public static string? LegacyOptionFor(uint job,uint row) => (job,row) switch
     {
         (38,16013)=>"NoFlourish",
