@@ -45,6 +45,24 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.CanRescueSummonerGem(1, 0, 0))
             throw new Exception("Summoner may rescue only the final expiring gem that has time to land.");
 
+        if (!XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(92,5,20,34662,2500) ||
+            !XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(100,5,3.9f,34663,3300) ||
+            XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(92,5,3f,34662,2500) ||
+            XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(92,5,float.NaN,34662,2500) ||
+            XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(92,5,31,34662,2500) ||
+            XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(92,4,20,34662,2500) ||
+            XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(91,5,20,34662,2500) ||
+            XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(92,5,20,34688,2500))
+            throw new Exception("A capped White Paint can precede only a verified, non-expiring Rainbow Bright.");
+        if (!XaiverCasterLivePolicy.ReservePictoHammerDeadline(86,34679,1.5f,.25f,2500) ||
+            !XaiverCasterLivePolicy.ReservePictoHammerDeadline(100,34680,1.5f,.35f,2500) ||
+            XaiverCasterLivePolicy.ReservePictoHammerDeadline(85,34679,1.5f,.25f,2500) ||
+            XaiverCasterLivePolicy.ReservePictoHammerDeadline(86,34678,1.5f,.25f,2500) ||
+            XaiverCasterLivePolicy.ReservePictoHammerDeadline(86,34679,.3f,.25f,2500) ||
+            XaiverCasterLivePolicy.ReservePictoHammerDeadline(86,34679,20,.25f,2500) ||
+            XaiverCasterLivePolicy.ReservePictoHammerDeadline(86,34679,float.NaN,.25f,2500) ||
+            XaiverCasterLivePolicy.ReservePictoHammerDeadline(86,34679,1.5f,0,2500))
+            throw new Exception("Only an exact expiring Hammer continuation can reserve a legal ordinary GCD.");
         if (!XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, "Winged Muse") ||
             !XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, "Fanged Muse") ||
             XaiverCasterLivePolicy.ShouldPrioritizePictoPortrait(true, "Pom Muse") ||
@@ -101,6 +119,14 @@ internal static class XaiverCasterLivePolicyTests
             XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(float.NaN, 2.5f) ||
             XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(1, float.NaN))
             throw new Exception("RDM must only rescue Grand Impact with a valid imminent deadline.");
+        if (!XaiverCasterLivePolicy.RescueBlackCappedPolyglot(80,2,1000,true,true,false,0,5000,2.9f,2500) ||
+            !XaiverCasterLivePolicy.RescueBlackCappedPolyglot(98,3,1000,true,false,true,0,5000,2.9f,2500) ||
+            XaiverCasterLivePolicy.RescueBlackCappedPolyglot(98,2,1000,true,true,false,0,5000,2.9f,2500) ||
+            XaiverCasterLivePolicy.RescueBlackCappedPolyglot(98,3,0,true,true,false,0,5000,2.9f,2500) ||
+            XaiverCasterLivePolicy.RescueBlackCappedPolyglot(98,3,2500,true,true,false,0,5000,2.9f,2500) ||
+            XaiverCasterLivePolicy.RescueBlackCappedPolyglot(98,3,1000,true,true,false,0,5000,2.5f,2500) ||
+            XaiverCasterLivePolicy.RescueBlackCappedPolyglot(98,3,1000,true,true,false,0,5000,float.NaN,2500))
+            throw new Exception("Capped Polyglot rescue cannot trade a safe Thunder refresh for an unknown resource clock.");
         if (XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 2, 3, 500, 1.4f) ||
             XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 0, 1, 0, 1.4f) ||
             !XaiverCasterLivePolicy.CanUseBlackAmplifier(true, 1, 3, 500, 1.4f) ||

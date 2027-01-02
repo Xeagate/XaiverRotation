@@ -1,0 +1,20 @@
+  foreach(var job in new uint[]{24,28,33,40}) {
+   var actor=new Player{ClassJobId=job,GameObjectId=1};
+   var ally=new Player{GameObjectId=2,Position=new(4,0,0),StatusList=[new(99,3,15)]};
+   Plugin.ObjectTable.LocalPlayer=actor;Plugin.PartyList=[new(){GameObject=ally}];
+   Plugin.SavedJobOptionConfiguration.AutoEsunaJobs=[job];Plugin.Skill=true;Plugin.JobGauges.Prepared=false;Data.Removable=true;
+   Plugin.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]=true;
+   ActionManager.Active=true;ActionManager.NativeReady=true;ActionManager.SameRecast=true;ActionManager.IndependentCooldown=false;
+   XaiverOrdinaryGcdQueue.Active=true;ActionManager m=default;var dispel=new XaiverPartyDispel();
+   void Check(bool ok,string text){Console.WriteLine($"{(ok?"PASS":"FAIL")} {job} {text}");if(ok)pass++;else fail++;}
+   var reserve=dispel.FindForSharedGcdReservation(&m,job,100);
+   Check(reserve.Target==2&&dispel.Find(&m,job).Target==0,"same native role GCD readonly reservation only");
+   Check(!dispel.Confirm(&m,reserve,7568,2),"early projection cannot confirm actual send");
+   ActionManager.Active=false;XaiverOrdinaryGcdQueue.Active=false;
+   var plan=dispel.Find(&m,job);
+   Check(plan.Target==2&&dispel.Confirm(&m,plan,7568,2),"fresh true-ready cleanse confirms exact recipient");
+   ActionManager.NativeReady=false;Check(!dispel.Confirm(&m,plan,7568,2),"native recheck veto prevents actual send");ActionManager.NativeReady=true;
+   Data.Removable=false;Check(!dispel.Confirm(&m,plan,7568,2),"changed dispellability prevents actual send");Data.Removable=true;
+   dispel.Accepted(plan,Environment.TickCount64);
+   Check(dispel.Find(&m,job).Target==0,"receipt duplicate guard remains active");
+  }

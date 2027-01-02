@@ -11,6 +11,9 @@ end=melee.index('                    selectedLowDragoonSurge',start)
 order=melee[start:end]
 guard_start=melee.find('                if (ordinaryEarly && !verifiedDragoon.IsValid && !dragoonFinisher.IsValid &&')
 guard_end=melee.find('                // The manual teaching probe',guard_start) if guard_start>=0 else -1
+# The manual native finisher reservation is separately source-replayed.
+manual=melee.find('                // A manually performed Claw/Wheel',guard_start,guard_end) if guard_start>=0 else -1
+if manual>=0:guard_end=manual
 guard=melee[guard_start:guard_end].replace('return;', 'return true;') if guard_start>=0 else ''
 template=(Path(__file__).parent/'RouteHarness.cs.template').read_text().replace('/*ACTUAL_ORDER*/',order).replace('/*ACTUAL_QUEUE_GUARD*/',guard)
 with tempfile.TemporaryDirectory(prefix='drg-positional-queue-') as d:

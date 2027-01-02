@@ -303,6 +303,39 @@ internal sealed class CasterAutoRotation : IRotation
         var mp = (int)actor.CurrentMp;
         if (mp is < 0 or > 10000) return;
         var choice = default(Spell);
+        var blackCapThunder = default(Spell);
+        bool CanRescueBlackCap(Spell spender, Spell dot)
+        {
+            if (job != 25 || area || downtime || !nativeGcdIdle || Plugin.IsTraining || Plugin.IsTeachingProbe ||
+                !Plugin.Condition[ConditionFlag.InCombat] || Plugin.ClientState.IsPvP || !Plugin.ClientState.IsLoggedIn ||
+                Plugin.Transitioning || Plugin.ViewingCutscene || actor.IsDead || actor.CurrentHp == 0 ||
+                target.CurrentHp <= 1 || !target.IsTargetable || !XaiverPveTarget.CanDamage(target) ||
+                Plugin.ObjectTable.LocalPlayer is not { } local || local.GameObjectId != actor.GameObjectId ||
+                local.Address != actor.Address || local.Level != actor.Level || local.ClassJob.RowId != 25 ||
+                Plugin.TargetManager.Target is not IBattleNpc selected || selected.GameObjectId != enemy ||
+                selected.Address != target.Address || m->ActionQueued || m->IsRecastTimerActive(ActionType.Action, gcdReference) ||
+                !spender.Valid || spender.Row != 16507 || !dot.Valid || dot.Row is not (153 or 36986) ||
+                spender.Target != enemy || dot.Target != enemy || !Own(3870) ||
+                !Plugin.AllowsSkill(spender.Row) || !Plugin.AllowsSkill(dot.Row))
+                return false;
+            var gauge = Plugin.JobGauges.Get<BLMGauge>();
+            var dotStatus = dot.Row == 153 ? 163u : 3871u;
+            var ownedDot = target.StatusList.Where(s => s.SourceId == actor.EntityId && s.StatusId == dotStatus &&
+                float.IsFinite(s.RemainingTime) && s.RemainingTime > 0).Select(s => s.RemainingTime).DefaultIfEmpty(0f).Max();
+            var currentMp = (int)actor.CurrentMp;
+            return !XaiverCasterLivePolicy.WaitForBlackManafontMp(blackManafontSubmittedAt, now,
+                       blackManafontPreviousMp, currentMp) &&
+                XaiverCasterLivePolicy.RescueBlackCappedPolyglot(actor.Level, gauge.PolyglotStacks, gauge.EnochianTimer,
+                    gauge.IsEnochianActive, gauge.InAstralFire, gauge.InUmbralIce, gauge.AstralSoulStacks, currentMp,
+                    ownedDot, ActionManager.GetAdjustedRecastTime(ActionType.Action, spender.Row)) &&
+                ActionManager.GetAdjustedCastTime(ActionType.Action, spender.Row, applyProcs: true) == 0 &&
+                m->GetAdjustedActionId(spender.Row) == spender.Row &&
+                m->GetAdjustedActionId(dot.Row) == dot.Row &&
+                m->GetActionStatus(ActionType.Action, spender.Row, enemy) == 0 &&
+                m->GetActionStatus(ActionType.Action, dot.Row, enemy) == 0 &&
+                m->GetAdjustedActionId(spender.Row) == spender.Row &&
+                m->GetAdjustedActionId(dot.Row) == dot.Row;
+        }
         bool lowBlackStarved=false, blackIdleRecovery=false;
         var blackAf1Instant=XaiverBlackMageAf1.Instant.None;
         uint blackAf1Replaced=0;
@@ -403,6 +436,11 @@ internal sealed class CasterAutoRotation : IRotation
                         : default;
                     if (black.InAstralFire && black.AstralSoulStacks >= 6 && To("Flare Star") is { Valid: true } flareStar)
                         choice = flareStar;
+                    else if (thunder.Valid && !blackFirestarterPending && CanRescueBlackCap(polyglot, thunder))
+                    {
+                        choice = polyglot;
+                        blackCapThunder = thunder;
+                    }
                     else if (thunder.Valid)
                         choice = thunder;
                     else if (polyglot.Valid && (!stationary || black.PolyglotStacks >= cap))
@@ -827,11 +865,22 @@ internal sealed class CasterAutoRotation : IRotation
                         XaiverSummonerQuickPolicy.MaySwiftcast(true, Own(167), demiCurrentlyActive,
                             rubyAreaCast > 0 ? rubyAreaCast : PendingCastTime("Gemshine", rubySingle),
                             remaining, summoner.AttunementTimerRemaining / 1000f);
+                    var flashSeconds = OwnTime(3873);
+                    var flash = flashSeconds > 0 ? To("Searing Flash") : default;
+                    // An imminent owned Ruby's Glimmer would expire during another
+                    // ability's existing weave lock. Rescue the exact native Flash
+                    // before optional Aetherflow, without moving higher priorities,
+                    // widening the legal weave or changing normal resource pooling.
+                    var expiringFlash = actor.Level >= 96 && flash is { Row: 36991, Name: "Searing Flash" } &&
+                        flashSeconds is > 0 and <= XaiverWeaveBudget.DefaultAbilityLockSeconds &&
+                        XaiverOffensiveAoeGuard.SubmissionAllowed(flash.Row, flash.Target) &&
+                        XaiverNativeHostileRange.Allows(flash.Row, flash.Target)
+                        ? flash : default;
                     choice = First(useSearing ? SmnSelf("Searing Light") : default,
                         swiftWind || swiftFire ? SmnSelf("Swiftcast") : default, astral,
                         summoner.SummonTimerRemaining > 0 ? To("Enkindle Bahamut","Enkindle Phoenix","Enkindle Solar Bahamut") : default,
-                        observedPartyWindow > 0 ? flowAction : default,
-                        Own(3873) ? To("Searing Flash") : default, flowAction);
+                        expiringFlash, observedPartyWindow > 0 ? flowAction : default,
+                        flash, flowAction);
                 }
                 break;
 
@@ -873,6 +922,26 @@ internal sealed class CasterAutoRotation : IRotation
                     }
                     var direct = To(exact);
                     return direct.Name == exact && XaiverOffensiveAoeGuard.CandidateAllowed(direct.Row) ? direct : default;
+                }
+                // These exact transformed RDM rows are not ordinary shared-queue
+                // actions. Read the independently legal choice to reserve its priority
+                // until native GCD readiness, never to authorize a speculative send.
+                Spell PendingRedNative(string root, string exact)
+                {
+                    if (!XaiverOrdinaryGcdQueue.Active || !rows.TryGetValue(root, out var baseRow)) return default;
+                    var adjusted = m->GetAdjustedActionId(baseRow);
+                    if (!RowMatches(exact, adjusted) || !Plugin.AllowsSkill(baseRow, adjusted) ||
+                        !XaiverOffensiveAoeGuard.CandidateAllowed(adjusted) ||
+                        !XaiverCasterLivePolicy.CanBeginCast(ActionManager.GetAdjustedCastTime(
+                            ActionType.Action, adjusted, applyProcs: true), stationary)) return default;
+                    var aim = XaiverOffensiveAoeGuard.ResolveTarget(adjusted, enemy);
+                    if (aim == 0 || aim == Self || aim == actor.GameObjectId ||
+                        Plugin.ObjectTable.SearchById(aim) is not IBattleNpc { Address: not 0, CurrentHp: > 0 } victim ||
+                        !XaiverPveTarget.CanDamage(victim) || !XaiverNativeHostileRange.Allows(adjusted, aim) ||
+                        !XaiverOffensiveAoeGuard.SubmissionAllowed(adjusted, aim) ||
+                        m->GetActionStatus(ActionType.Action, adjusted, aim, false) != 0 ||
+                        m->GetAdjustedActionId(baseRow) != adjusted) return default;
+                    return new(adjusted, aim, exact);
                 }
                 var joltRoots = new[] { joltRank, "Jolt", areaRank, "Scatter" };
                 var afterSecond = actor.Level >= 50 && After("Enchanted Zwerchhau", "Zwerchhau", 2);
@@ -954,12 +1023,30 @@ internal sealed class CasterAutoRotation : IRotation
                     }
                     var grandSeconds = OwnTime(3877);
                     var grand = actor.Level >= 96 && grandSeconds > 0 ? Exact("Grand Impact", joltRoots) : default;
+                    var pendingGrand = default(Spell);
+                    if (!grand.Valid && actor.Level >= 96 && grandSeconds > remaining + .12f &&
+                        grandSeconds <= 30.5f && XaiverOrdinaryGcdQueue.Active)
+                    {
+                        foreach (var root in joltRoots)
+                        {
+                            if (root is null) continue;
+                            pendingGrand = PendingRedNative(root, "Grand Impact");
+                            if (pendingGrand is { Row: 37006 }) break;
+                        }
+                        if (pendingGrand.Row != 37006)
+                            pendingGrand = PendingRedNative("Grand Impact", "Grand Impact");
+                        if (pendingGrand.Row != 37006) pendingGrand = default;
+                    }
                     // An established melee/finisher sequence keeps ownership. Before starting
                     // a new one, save a verified Grand Impact that cannot wait another GCD.
                     if (!choice.Valid && comboStage is null && grand.Valid &&
                         XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(grandSeconds,
                             ActionManager.GetAdjustedRecastTime(ActionType.Action, grand.Row) / 1000f))
                         choice = grand;
+                    if (!choice.Valid && comboStage is null && pendingGrand.Valid &&
+                        XaiverCasterLivePolicy.ShouldRescueRedGrandImpact(grandSeconds,
+                            ActionManager.GetAdjustedRecastTime(ActionType.Action, pendingGrand.Row) / 1000f))
+                        return;
                     // After all established melee/finisher ownership and expiring Grand Impact,
                     // protect an already-observed Acceleration before opening a *new* melee
                     // sequence that could exhaust it. Never assume a queued GCD consumed a buff.
@@ -984,6 +1071,7 @@ internal sealed class CasterAutoRotation : IRotation
                         {
                             var areaStarter = To("Moulinet", "Enchanted Moulinet");
                             if (areaStarter.Name == "Enchanted Moulinet") choice = areaStarter;
+                            else if (PendingRedNative("Moulinet", "Enchanted Moulinet").Valid) return;
                         }
                         if (!choice.Valid && XaiverCasterLivePolicy.CanBeginRedMelee(red.WhiteMana,
                             red.BlackMana, targetDistance, area: false, swordplay: swordplay,
@@ -991,6 +1079,7 @@ internal sealed class CasterAutoRotation : IRotation
                         {
                             var singleStarter = To("Riposte", "Enchanted Riposte");
                             if (singleStarter.Name == "Enchanted Riposte") choice = singleStarter;
+                            else if (PendingRedNative("Riposte", "Enchanted Riposte").Valid) return;
                         }
                     }
                     // Give delayed combo rows a chance to arrive; disabled/out-of-range forms
@@ -1013,6 +1102,7 @@ internal sealed class CasterAutoRotation : IRotation
                             choice = preferBlackDualcast ? First(thunder, aero) : First(aero, thunder);
                         }
                         if (!choice.Valid) choice = grand;
+                        if (!choice.Valid && pendingGrand.Valid && comboStage is null) return;
                         if (!choice.Valid && area)
                             choice = blackMana ? First(To("Verthunder II"), To("Veraero II"))
                                 : First(To("Veraero II"), To("Verthunder II"));
@@ -1170,6 +1260,17 @@ internal sealed class CasterAutoRotation : IRotation
                         lateHyperphantasia ? inks : default, hammerFirst ? hammer : default, rainbow,
                         swiftLandscape, preferPicture && hammer.Valid && OwnTime(3680) is > 0 and <= 5 ? hammer : default,
                         preferPicture && painter.Paint >= 5 ? paint : default);
+                    // Only when the original priority selected Rainbow outside its burst
+                    // setup, make one paint slot without sacrificing any other priority.
+                    if (choice.Row == 34688 && !pictoOpener && !hammer.Valid && !Own(3685) && !Own(3688) &&
+                        paint.Valid && paint.Target == choice.Target &&
+                        XaiverCasterLivePolicy.MaySpendPaintBeforeRainbow(actor.Level, painter.Paint, OwnTime(3679),
+                            paint.Row, ActionManager.GetAdjustedRecastTime(ActionType.Action, paint.Row)) &&
+                        ActionManager.GetAdjustedCastTime(ActionType.Action, paint.Row, applyProcs: true) == 0 &&
+                        m->GetAdjustedActionId(paint.Row) == paint.Row &&
+                        m->GetActionStatus(ActionType.Action, paint.Row, paint.Target, false) == 0 &&
+                        m->GetAdjustedActionId(paint.Row) == paint.Row)
+                        choice = paint;
                     // While moving, spend ready instant damage before ordinary motif upkeep.
                     // An explicitly Swiftcast-prepared Landscape above still keeps its priority.
                     if (!choice.Valid && !stationary)
@@ -1183,6 +1284,28 @@ internal sealed class CasterAutoRotation : IRotation
                         choice = First(spendPaint && !Own(3688) ? paint : default, hammer, paint);
                     if (!choice.Valid) choice = First(Weapon(), Landscape(), Creature());
                     if (!choice.Valid) choice = inks;
+
+                    // A classless Hammer continuation cannot enter the ordinary GCD queue.
+                    // With QuickHammer explicitly enabled, do not queue an ordinary ink
+                    // starter over an exact still-live hammer that would expire as a result.
+                    if (XaiverOrdinaryGcdQueue.Active && hammerFirst && !hammer.Valid &&
+                        !rainbow.Valid && !lateHyperphantasia && !pictoOpener && !Own(3685) && !Own(3688) &&
+                        choice.Row is 34650 or 34656 && rows.TryGetValue("Hammer Stamp", out var hammerRoot) &&
+                        hammerRoot == 34678 && XaiverOrdinaryGcdQueue.Ready(m, choice.Row, choice.Target))
+                    {
+                        var pendingHammer = m->GetAdjustedActionId(hammerRoot);
+                        var hammerAim = XaiverOffensiveAoeGuard.ResolveTarget(pendingHammer, enemy);
+                        if (XaiverCasterLivePolicy.ReservePictoHammerDeadline(actor.Level, pendingHammer,
+                                OwnTime(3680), remaining, ActionManager.GetAdjustedRecastTime(ActionType.Action, choice.Row)) &&
+                            hammerAim == choice.Target && Plugin.AllowsSkill(hammerRoot, pendingHammer) &&
+                            XaiverOffensiveAoeGuard.CandidateAllowed(pendingHammer) &&
+                            XaiverOffensiveAoeGuard.SubmissionAllowed(pendingHammer, hammerAim) &&
+                            XaiverNativeHostileRange.Allows(pendingHammer, hammerAim) &&
+                            ActionManager.GetAdjustedCastTime(ActionType.Action, pendingHammer, applyProcs: true) == 0 &&
+                            m->GetActionStatus(ActionType.Action, pendingHammer, hammerAim, false) == 0 &&
+                            m->GetAdjustedActionId(hammerRoot) == pendingHammer)
+                            return; // Re-evaluate at the genuine GCD, never force or send the reserved row early.
+                    }
                 }
                 else
                 {
@@ -1288,6 +1411,7 @@ internal sealed class CasterAutoRotation : IRotation
             (choice.Target!=Self || !BlackAoeIceEligible())) return;
         if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII && blackAf1Instant!=XaiverBlackMageAf1.Instant.None &&
             !XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,blackAf1Instant,blackAf1Replaced,stationary))return;
+        if (blackCapThunder.Valid && !CanRescueBlackCap(choice, blackCapThunder)) return;
         if (smnQuestRuinFallback && choice.Row == 172 &&
             (!gcd || downtime || choice.Target != enemy || !SummonerQuestFallback(m, actor.Level, enemy,
                 "Ruin III", 3579, 67638, "Ruin II", 172, 54) ||
@@ -1416,7 +1540,11 @@ internal sealed class CasterAutoRotation : IRotation
             return false;
         }
         if(!blackPolyglot.CanSelect(job,choice.Row,actual,choice.Target,now,Plugin.IsTeachingProbe))return false;
-        if(!Plugin.IsTeachingProbe && XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action,choice.Row,choice.Target),choice.Row)!=0)return false;
+        // A shared ordinary early queue still owns the lane. Recheck its
+        // complete native proof instead of demanding the GCD already be idle.
+        if(!Plugin.IsTeachingProbe && (XaiverOrdinaryGcdQueue.Active
+            ? !XaiverOrdinaryGcdQueue.Ready(m,choice.Row,choice.Target)
+            : XaiverLiveDiagnostics.Readiness(m->GetActionStatus(ActionType.Action,choice.Row,choice.Target),choice.Row)!=0))return false;
         // Status polling is another native boundary: freeze identity only
         // after that query as well, immediately before UseAction.
         if(m->GetAdjustedActionId(choice.Row)!=choice.Row)

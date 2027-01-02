@@ -16,7 +16,7 @@ class LiveTargetModeWiring(unittest.TestCase):
         self.assertIn("Plugin.TargetManager.Target?.GameObjectId == returning.GameObjectId",block)
         self.assertIn("initialTarget.ObserveSelected(returning.GameObjectId, eligible: true)",block)
         method = selector.split("internal static bool CanRecoverNativeReturn",1)[1].split("private static bool EligibleHostileInRange",1)[0]
-        self.assertIn("Plugin.TargetManager.Target is null",method)
+        self.assertIn("XaiverTargetRanking.IsNoTarget(Plugin.TargetManager.Target?.GameObjectId ?? 0)",method)
         self.assertIn("XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId)",method)
         self.assertIn("EligibleHostileInRange(actor, enemy)",method)
         self.assertNotIn("CanRecoverNativeReturn", (d / "PvE/XaiverOffensiveAoeGuard.cs").read_text())

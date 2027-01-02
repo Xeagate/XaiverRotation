@@ -1,0 +1,75 @@
+using XaiverRotation.Engine;
+readonly record struct Spell(uint Row,ulong Target,string? Name){public bool Valid=>Row!=0;}
+readonly record struct Actor(int Level);
+readonly record struct Gauge(int Paint);
+enum ActionType{Action}
+class ActionManager {
+ public static int FillerRecast=2500,HammerCast=0;
+ public static int GetAdjustedCastTime(ActionType type,uint row,bool applyProcs=true)=>row is 34679 or 34680?HammerCast:0;
+ public static int GetAdjustedRecastTime(ActionType type,uint row)=>row is 34650 or 34656?FillerRecast:2500;
+ public uint Morph=34679;public uint Status=0;public bool Late=false;
+ public uint GetAdjustedActionId(uint row)=>row==34678?Morph:row;
+ public uint GetActionStatus(ActionType t,uint row,ulong target,bool recast=true){if(!recast&&Late)Morph=0;return Status;}
+}
+static class Plugin{public static bool Skill=true;public static bool AllowsSkill(uint parent,uint adjusted)=>Skill;}
+static class XaiverOrdinaryGcdQueue{public static bool Active,Permit=true;public static bool Ready(ActionManager m,uint row,ulong target)=>Active&&Permit;}
+static class XaiverNativeHostileRange{public static bool Range=true;public static bool Allows(uint row,ulong target)=>Range&&target==99;}
+static class XaiverOffensiveAoeGuard{
+ public static bool Footprint=true;public static ulong Aim=99;
+ public static ulong ResolveTarget(uint row,ulong preferred)=>Aim;
+ public static bool SubmissionAllowed(uint row,ulong target)=>Footprint;
+ public static bool CandidateAllowed(uint row)=>Footprint;
+}
+class Program{
+ static Spell Select(int level=86,float hammerSeconds=1.5f,float remaining=.25f,bool early=true,bool quick=true,
+   uint hammerMorph=34679,uint nativeStatus=0,bool allowed=true,bool range=true,bool footprint=true,bool sameAim=true,
+   bool rainbowReady=false,bool starReady=false,bool hyper=false,bool starry=false,bool late=false,bool stationary=true,
+   bool area=false,bool opener=false,bool queuePermit=true,int fillerRecast=2500,int hammerCast=0)
+ {
+  const ulong enemy=99;const uint gcdReference=34650;
+  var actor=new Actor(level);var painter=new Gauge(0);
+  var picto=quick?XaiverPictomancerQuickOption.QuickHammer:XaiverPictomancerQuickOption.None;
+  var rows=new Dictionary<string,uint>{{"Hammer Stamp",34678},{"Hammer Brush",34679},{"Polishing Hammer",34680}};
+  var m=new ActionManager{Morph=hammerMorph,Status=nativeStatus,Late=late};
+  var choice=default(Spell);
+  Plugin.Skill=allowed;XaiverOrdinaryGcdQueue.Active=early;XaiverOrdinaryGcdQueue.Permit=queuePermit;
+  XaiverNativeHostileRange.Range=range;XaiverOffensiveAoeGuard.Footprint=footprint;XaiverOffensiveAoeGuard.Aim=sameAim?99u:100u;
+  ActionManager.FillerRecast=fillerRecast;ActionManager.HammerCast=hammerCast;
+  bool pictoSwiftActive=false,pictoOpener=opener,spendPaint=false;
+  bool Own(uint id)=>id switch{3679=>rainbowReady,3685=>starry,3688=>hyper,3689=>hyper,_=>false};
+  float OwnTime(uint id)=>id switch{3679=>rainbowReady?20:0,3680=>hammerSeconds,3685=>starry?15:0,3688=>hyper?15:0,_=>0};
+  Spell To(string root,params string[] alternatives)=>root switch{
+   "Rainbow Drip" when rainbowReady=>new(34688,enemy,root),
+   "Star Prism" when starReady=>new(34681,enemy,root),
+   "Hammer Stamp" when !early&&nativeStatus==0&&allowed&&range&&footprint&&hammerSeconds>0&&hammerMorph is 34679 or 34680
+    =>new(hammerMorph,enemy,hammerMorph==34679?"Hammer Brush":"Polishing Hammer"),
+   "Fire in Red"=>new(34650,enemy,root),
+   "Fire II in Red"=>new(34656,enemy,root),_=>default};
+  Spell First(params Spell[] choices)=>choices.FirstOrDefault(a=>a.Valid);
+  Spell Mode(Spell aoe,Spell single)=>area&&aoe.Valid?aoe:single;
+  Spell Landscape()=>default;Spell Weapon()=>default;Spell Creature()=>default;
+  /*ACTUAL_GCD_ROUTE*/
+  return choice;
+ }
+ static void Main(){
+  int count=0;
+  void Check(uint expected,int l=86,float t=1.5f,float remaining=.25f,bool early=true,bool quick=true,uint morph=34679,
+   uint status=0,bool allowed=true,bool range=true,bool footprint=true,bool sameAim=true,bool rainbow=false,bool star=false,
+   bool hyper=false,bool starry=false,bool late=false,bool stationary=true,bool area=false,bool opener=false,bool permit=true,
+   int recast=2500,int cast=0){
+   var result=Select(l,t,remaining,early,quick,morph,status,allowed,range,footprint,sameAim,rainbow,star,hyper,starry,late,stationary,area,opener,permit,recast,cast);
+   if(result.Row!=expected)throw new Exception($"PCT actual Hammer deadline expected {expected}, got {result}, lv{l}, time{t}, rem{remaining}, morph{morph}");
+   count++;
+  }
+  Check(0);Check(0,morph:34680);Check(0,area:true);Check(34679,early:false);
+  Check(34680,early:false,morph:34680);
+  Check(34650,l:85);Check(34650,l:101);Check(34650,t:0);Check(34650,t:.3f);
+  Check(34650,t:20);Check(34650,remaining:0);Check(34650,remaining:1);
+  Check(34650,quick:false);Check(34650,morph:34678);Check(34650,morph:1);Check(34650,status:565);
+  Check(34650,allowed:false);Check(34650,range:false);Check(34650,footprint:false);Check(34650,sameAim:false);
+  Check(34688,rainbow:true);Check(34681,star:true);
+  Check(34650,hyper:true);Check(34650,starry:true);Check(34650,late:true);
+  Check(34650,opener:true);Check(34650,permit:false);Check(34650,recast:5000);Check(34650,cast:100);
+  Console.WriteLine($"NativePictoHammerDeadline actual GCD route: {count}/{count}");
+ }
+}

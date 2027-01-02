@@ -4,14 +4,25 @@ using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 
-namespace FFXIVClientStructs.FFXIV.Client.Game { public enum ActionType { Action=1 } }
+namespace FFXIVClientStructs.FFXIV.Client.Game.Character { public struct Character {} }
+namespace FFXIVClientStructs.FFXIV.Client.Game
+{
+ public enum ActionType { Action=1 }
+ public unsafe struct ActionManager {
+   public enum TargetCategory { Enemy,Unknown }
+   public static TargetCategory ClassifyTarget(Character.Character* target)=>target!=null?TargetCategory.Enemy:TargetCategory.Unknown;
+ }
+}
+namespace Lumina.Excel.Sheets { public record struct Status(bool IsPermanent); }
 namespace Dalamud.Game.ClientState.Conditions { public enum ConditionFlag { InCombat, BoundByDuty, BoundByDuty56, BoundByDuty95 } }
-namespace Dalamud.Game.ClientState.Objects.Enums { [Flags] public enum StatusFlags { None = 0, InCombat = 1, AllianceMember = 2, Hostile = 4 } }
+namespace Dalamud.Game.ClientState.Objects.Enums { [Flags] public enum StatusFlags { None = 0, InCombat = 1, AllianceMember = 2, Hostile = 4, PartyMember=8, Friend=16 } }
 namespace Dalamud.Game.ClientState.Objects.Types
 {
-    public interface IGameObject { ulong GameObjectId { get; } }
+    public interface IGameObject { ulong GameObjectId { get; } nint Address {get;} }
+    public record struct FakeStatus(uint StatusId,float RemainingTime);
     public interface IBattleNpc : IGameObject
     {
+        IEnumerable<FakeStatus> StatusList {get;}
         bool IsTargetable { get; }
         uint CurrentHp { get; }
         uint MaxHp { get; }
@@ -48,6 +59,7 @@ namespace Xaiver.Dalamud
         public bool IsDead { get; set; }
         public StatusFlags StatusFlags { get; set; }
         public ulong GameObjectId { get; set; }
+        public nint Address {get;set;}=100;
         public uint CurrentHp { get; set; } = 100;
         public Vector3 Position { get; set; }
         public JobRef ClassJob { get; set; } = new(32);
@@ -55,6 +67,8 @@ namespace Xaiver.Dalamud
     public sealed class Enemy : IBattleNpc
     {
         public ulong GameObjectId { get; set; }
+        public nint Address {get;set;}=200;
+        public IEnumerable<FakeStatus> StatusList => Immune ? [new(325,15f)] : [];
         public uint CurrentHp { get; set; } = 100;
         public uint MaxHp { get; set; } = 100;
         public Vector3 Position { get; set; }
@@ -72,6 +86,7 @@ namespace Xaiver.Dalamud
     }
     public sealed class Objects : List<IGameObject>
     {
+        public IPlayerCharacter? LocalPlayer {get;set;}
         public IGameObject? SearchById(ulong id) => Find(o => o.GameObjectId == id);
     }
     public record Member(IGameObject? GameObject, ulong ContentId = 0, uint EntityId = 0, uint CurrentHP = 0, JobRef Territory = default);
@@ -91,18 +106,21 @@ namespace Xaiver.Dalamud
         public bool Bound { get; set; }
         public bool this[ConditionFlag flag] => flag == ConditionFlag.InCombat ? InCombat : Bound;
     }
-    public sealed class Client { public bool IsPvP { get; set; } public uint TerritoryType { get; set; } = 123; }
+    public sealed class Client { public bool IsLoggedIn {get;set;}=true; public bool IsPvP { get; set; } public uint TerritoryType { get; set; } = 123; }
+    public sealed class NativeStatusSheet
+    {
+      public bool TryGetRow(uint id,out Lumina.Excel.Sheets.Status status){status=new(false);return id==325;}
+    }
+    public sealed class Data {public NativeStatusSheet GetExcelSheet<T>()=>new();}
+    public sealed class Logger {public void Warning(Exception ex,string message){}}
     public static class Plugin
     {
+        public static Data DataManager {get;}=new();
+        public static Logger Log {get;}=new();
         public static Objects ObjectTable { get; } = new();
         public static Party PartyList { get; } = new();
         public static Targets TargetManager { get; } = new();
         public static Conditions Condition { get; } = new();
         public static Client ClientState { get; } = new();
-    }
-    internal static class XaiverPveTarget
-    {
-        internal static bool CanDamage(IBattleNpc npc) => Plugin.Condition.InCombat && !Plugin.ClientState.IsPvP &&
-            npc is Enemy { Immune: false, IsTargetable: true, CurrentHp: > 0 };
     }
 }

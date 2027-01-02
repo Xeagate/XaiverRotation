@@ -45,6 +45,18 @@ class SummonerLiveWiring(unittest.TestCase):
         self.assertEqual(self.smn.count("CanCompleteSummonerSlipstream(garudaFavor,"), 3)
         self.assertIn("if (pending.Valid && XaiverCasterLivePolicy.CanCompleteSummonerSlipstream(garudaFavor,", self.smn)
 
+    def test_owned_ruby_glimmer_deadline_precedes_only_optional_flow(self):
+        self.assertIn("var flashSeconds = OwnTime(3873)",self.smn)
+        self.assertIn('actor.Level >= 96 && flash is { Row: 36991, Name: "Searing Flash" }',self.smn)
+        self.assertIn("flashSeconds is > 0 and <= XaiverWeaveBudget.DefaultAbilityLockSeconds",self.smn)
+        self.assertIn("XaiverOffensiveAoeGuard.SubmissionAllowed(flash.Row, flash.Target)",self.smn)
+        self.assertIn("XaiverNativeHostileRange.Allows(flash.Row, flash.Target)",self.smn)
+        self.assertIn("expiringFlash, observedPartyWindow > 0 ? flowAction : default,",self.smn)
+        self.assertIn("flash, flowAction);",self.smn)
+        order=self.smn.split("choice = First(useSearing",1)[1]
+        self.assertLess(order.index("astral,"),order.index("expiringFlash"))
+        self.assertLess(order.index('To("Enkindle Bahamut"'),order.index("expiringFlash"))
+        self.assertNotIn("UseAction(",self.smn)
     def test_quick_options_gate_new_sends_without_aborting_native_phases(self):
         self.assertIn("Plugin.SummonerQuickOptions", self.smn)
         for flag in ("NoDemi", "NoPrimals", "FastPrimals", "NoAetherflow", "SpendResources",

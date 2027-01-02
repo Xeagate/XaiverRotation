@@ -1186,6 +1186,26 @@ internal sealed class MeleeAutoRotation : IRotation
                         lastDragoonStep) is { } pendingPosition && Enabled(pendingPosition))
                     return;
 
+                // A manually performed Claw/Wheel does not populate our accepted-GCD
+                // receipt. The native combo and exact parent morph still prove Drakesbane.
+                // This is a reservation only: let the true GCD use the existing dispatch.
+                bool NativePendingDrakesbane(string parent)
+                {
+                    if (!Known(parent) || !rows.TryGetValue(parent, out var parentRow) ||
+                        !rows.TryGetValue("Drakesbane", out var finisherRow) || finisherRow != 36952 ||
+                        !Plugin.AllowsSkill(parentRow, finisherRow) ||
+                        m->GetAdjustedActionId(parentRow) != finisherRow ||
+                        !XaiverNativeHostileRange.Allows(finisherRow, enemy) ||
+                        m->GetActionStatus(ActionType.Action, finisherRow, enemy, false) != 0)
+                        return false;
+                    return m->GetAdjustedActionId(parentRow) == finisherRow;
+                }
+                if (ordinaryEarly && actor.Level >= 64 && expectedDrakesbane &&
+                    !verifiedDragoon.IsValid && !dragoonFinisher.IsValid &&
+                    (Prev("Fang and Claw") && NativePendingDrakesbane("Fang and Claw") ||
+                     Prev("Wheeling Thrust") && NativePendingDrakesbane("Wheeling Thrust")))
+                    return;
+
                 // The manual teaching probe must not fall through to a new
                 // combo while the current positional or finisher is settling.
                 // Live skill selection and weave order are unchanged.
@@ -1594,6 +1614,23 @@ internal sealed class MeleeAutoRotation : IRotation
                     var ninjaComboNext = !area && Prev("Gust Slash") && !kassatsuActive && !kassatsuPending &&
                         !setupSuiton && !mudraPressure && ninjaBurst <= 1.5f && Remaining(2690) <= 0 && Remaining(2723) <= 0
                         ? NinjaComboFinisher(preview: true) : default;
+                    // A verified Lv84+ combo finisher gains 15 Ninki. An owned
+                    // Bunshin shadow adds 5; the normal 15-point reserve misses the 85 boundary.
+                    var shadowComboAtRisk = false;
+                    if (ninkiDamage.IsValid && actor.Level >= 84 && ninja.Ninki is > 80 and <= 85 &&
+                        charges == 0 && !usePoweredMudra && !kassatsu.IsValid && !startTcj.IsValid &&
+                        ninjaComboNext.Id is 2255 or 3563 &&
+                        XaiverNativeHostileRange.Allows(ninjaComboNext.Id, enemy) &&
+                        m->GetActionStatus(ActionType.Action, ninjaComboNext.Id, enemy, false) == 0)
+                    {
+                        foreach (var status in actor.StatusList)
+                            if (status.StatusId == 1954 && status.SourceId == source && status.Param is >= 1 and <= 5 &&
+                                float.IsFinite(status.RemainingTime) && status.RemainingTime > remaining + .5f)
+                            {
+                                shadowComboAtRisk = true;
+                                break;
+                            }
+                    }
                     // The pre-upgrade Trick Attack is a rear ability. Only prep it if both weaves fit.
                     var northForTrick = trickReady.Name == "Trick Attack" && !canLead && weavesUsed == 0 &&
                         XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true) : default;
@@ -1641,7 +1678,7 @@ internal sealed class MeleeAutoRotation : IRotation
                         canLead ? dokumori : default, strikeNow.IsValid ? northForTrick : default, strikeNow, dreamBurst,
                         tcjOpeningPriority && shadowForTarget ? First(spendBeforeMeisui, meisui) : default,
                         tcjOpeningPriority ? startTcj : default,
-                        ninjaComboNorth, spendBeforeMeisui, meisui,
+                        ninjaComboNorth, shadowComboAtRisk ? ninkiDamage : default, spendBeforeMeisui, meisui,
                         spendBeforeMug ? ninkiSpend : dokumori, endingBurst ? spendInBurst : default, finishTcj,
                         dreamFiller, startTcj, enhancedDamage && (teamRemaining > 0 || ninjaBurst > 0) ? spendInBurst : default,
                         bunshin, teamRemaining > 0 || ninjaBurst > 0 ? spendInBurst : default, spendInBurst);

@@ -61,6 +61,23 @@ class RedMageQuickOptions(unittest.TestCase):
         self.assertIn("GetMaxCharges(acceleration.Row,actor.Level)",red)
         self.assertIn("openingInstant, cappedAcceleration, corps, swift, acceleration",red)
 
+    def test_classless_priority_reservation_does_not_grant_shared_queue(self):
+        red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
+        pending = red.split("Spell PendingRedNative",1)[1].split("var joltRoots",1)[0]
+        self.assertIn("XaiverOrdinaryGcdQueue.Active",pending)
+        self.assertIn("RowMatches(exact, adjusted)",pending)
+        self.assertIn("Plugin.AllowsSkill(baseRow, adjusted)",pending)
+        self.assertIn("XaiverPveTarget.CanDamage(victim)",pending)
+        self.assertIn("XaiverNativeHostileRange.Allows(adjusted, aim)",pending)
+        self.assertIn("GetActionStatus(ActionType.Action, adjusted, aim, false) != 0",pending)
+        self.assertNotIn("UseAction",pending)
+        self.assertNotIn("TrySubmit",pending)
+        self.assertIn("grandSeconds > remaining + .12f",red)
+        self.assertIn("pendingGrand.Row != 37006",red)
+        self.assertIn('else if (PendingRedNative("Moulinet", "Enchanted Moulinet").Valid) return;',red)
+        self.assertIn('else if (PendingRedNative("Riposte", "Enchanted Riposte").Valid) return;',red)
+        self.assertLess(red.index("pendingGrand.Valid &&"),red.index("var accelerationCast=AccelerationConsumer()"))
+        self.assertLess(red.index("if (resolutionPending)"),red.index("pendingGrand.Valid &&"))
     def test_all_quick_controls_respect_live_policies(self):
         red = SOURCE.split("            case 35:", 1)[1].split("            case 42:", 1)[0]
         for option in ("NoMelee", "NoFleche", "Swiftcast", "Opener", "NoAcceleration", "SpendResources", "Corps"):

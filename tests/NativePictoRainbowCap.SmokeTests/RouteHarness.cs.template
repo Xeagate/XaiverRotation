@@ -1,0 +1,72 @@
+using XaiverRotation.Engine;
+readonly record struct Spell(uint Row,ulong Target,string? Name) { public bool Valid=>Row!=0; }
+readonly record struct Actor(int Level);
+readonly record struct Gauge(int Paint);
+enum ActionType { Action }
+static class ActionManager
+{
+ public static int PaintRecast=2500, PaintCast=0, RainbowCast=0;
+ public static int GetAdjustedCastTime(ActionType type,uint row,bool applyProcs=true)=>row switch {34688=>RainbowCast,34662 or 34663=>PaintCast,_=>0};
+ public static int GetAdjustedRecastTime(ActionType type,uint row)=>row is 34662 or 34663?PaintRecast:2500;
+}
+class Manager
+{
+ public bool Morph=true,Native=true;
+ public uint GetAdjustedActionId(uint row)=>Morph?row:1;
+ public uint GetActionStatus(ActionType type,uint row,ulong target,bool checkRecast=true)=>Native?0u:565u;
+}
+class Program
+{
+ static Spell Select(int level,int paintCount,float rainbowSecs,bool spender=true,bool comet=false,bool rainbowLegal=true,
+ bool star=false,bool hammerActive=false,bool quickHammer=false,bool starry=false,bool hyper=false,bool stationary=true,
+ bool sameTarget=true,bool native=true,bool morph=true,int spendRecast=2500,int spendCast=0,int rainbowCast=0,
+ bool opener=false,bool teaching=false)
+ {
+  const ulong enemy=99; const uint gcdReference=34650;
+  var actor=new Actor(level); var painter=new Gauge(paintCount); var m=new Manager{Native=native,Morph=morph};
+  ActionManager.PaintRecast=spendRecast; ActionManager.PaintCast=spendCast; ActionManager.RainbowCast=rainbowCast;
+  var picto=quickHammer?XaiverPictomancerQuickOption.QuickHammer:XaiverPictomancerQuickOption.None;
+  var spendPaint=false;var pictoSwiftActive=false;var pictoOpener=opener;
+  bool Own(uint status)=>status switch {3679=>rainbowSecs>0,3685=>starry,3688=>hyper,3689=>hyper,_=>false};
+  float OwnTime(uint status)=>status switch {3679=>rainbowSecs,3685=>starry?15:0,3688=>hyper?15:0,3680=>hammerActive?15:0,_=>0};
+  Spell To(string root,params string[] variants)=>root switch
+  {
+   "Rainbow Drip" when rainbowLegal=>new(34688,enemy,root),
+   "Holy in White" when spender&&!comet=>new(34662,sameTarget?enemy:100,root),
+   "Comet in Black" when spender&&comet=>new(34663,sameTarget?enemy:100,root),
+   "Star Prism" when star=>new(34681,enemy,root),
+   "Hammer Stamp" when hammerActive=>new(34678,enemy,root),_=>default
+  };
+  Spell Landscape()=>default;
+  Spell Mode(Spell aoe,Spell single)=>single;
+  Spell First(params Spell[] choices)=>choices.FirstOrDefault(a=>a.Valid);
+  var choice=default(Spell);
+  /*ACTUAL_GCD_PRIORITY*/
+  return choice;
+ }
+ static void Main()
+ {
+  int count=0;
+  void Check(uint expected,int l=92,int p=5,float t=20,bool spender=true,bool comet=false,bool rainbow=true,
+   bool star=false,bool hammer=false,bool quick=false,bool starry=false,bool hyper=false,bool stationary=true,
+   bool same=true,bool native=true,bool morph=true,int recast=2500,int cast=0,int rainbowCast=0,bool opener=false,bool teaching=false)
+  {
+   var result=Select(l,p,t,spender,comet,rainbow,star,hammer,quick,starry,hyper,stationary,same,native,morph,recast,cast,rainbowCast,opener,teaching);
+   if(result.Row!=expected)throw new Exception($"Actual PCT capped Rainbow priority failed expected={expected}, got={result}, level={l}, paint={p}, bright={t}");
+   count++;
+  }
+  Check(34662);Check(34663,comet:true,recast:3300);
+  Check(34662,l:100);Check(34662,stationary:false);
+  Check(34688,p:4);Check(34688,p:6);Check(34688,p:-1);
+  Check(34688,l:91);Check(34688,l:101);
+  Check(34688,t:2);Check(34688,t:3);Check(34662,t:3.1f);
+  Check(34688,t:3.7f,comet:true,recast:3300);
+  Check(34663,t:3.9f,comet:true,recast:3300);
+  Check(34688,spender:false);Check(34688,same:false);Check(34688,native:false);Check(34688,morph:false);
+  Check(34688,cast:1);Check(34688,recast:0);Check(34688,recast:5000);
+  Check(34681,star:true);Check(34678,hammer:true,quick:true);Check(34688,hammer:true);
+  Check(34688,starry:true);Check(34688,hyper:true);Check(34688,opener:true);
+  Check(0,rainbow:false);Check(0,rainbowCast:3000);
+  Console.WriteLine($"NativePictoRainbowCap actual priority: {count}/{count}");
+ }
+}

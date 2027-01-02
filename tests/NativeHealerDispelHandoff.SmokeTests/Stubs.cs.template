@@ -1,0 +1,37 @@
+using System.Numerics;
+using XaiverRotation.Engine;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using FFXIVClientStructs.FFXIV.Client.Game;
+namespace Dalamud.Game.ClientState.Conditions { public enum ConditionFlag{InCombat} }
+namespace Dalamud.Game.ClientState.Objects.Enums { [Flags] public enum StatusFlags {None=0,Hostile=1} }
+namespace Dalamud.Game.ClientState.Objects.SubKinds {
+ using Dalamud.Game.ClientState.Objects.Enums;
+ public record Status(uint StatusId,ulong SourceId,float RemainingTime);
+ public interface IPlayerCharacter { uint CurrentHp{get;} uint MaxHp{get;} bool IsCasting{get;} uint ClassJobId{get;} Lumina.Excel.Sheets.Ref ClassJob{get;} uint Level{get;} ulong GameObjectId{get;} Vector3 Position{get;} bool IsTargetable{get;} StatusFlags StatusFlags{get;} List<Status> StatusList{get;} }
+ public class Player:IPlayerCharacter {public uint CurrentHp{get;set;}=100;public uint MaxHp=>100;public bool IsCasting{get;set;} public uint ClassJobId{get;set;}=24;public Lumina.Excel.Sheets.Ref ClassJob=>new(ClassJobId);public uint Level{get;set;}=100;public ulong GameObjectId{get;set;}=1;public Vector3 Position{get;set;}public bool IsTargetable=>true;public StatusFlags StatusFlags=>StatusFlags.None;public List<Status>StatusList{get;set;}=[];}
+}
+namespace Dalamud.Game.ClientState.Objects.Types {}
+namespace Dalamud.Game.ClientState.JobGauge.Types {public struct SGEGauge{public bool Eukrasia;}}
+namespace Lumina.Excel.Sheets {public record struct Ref(uint RowId); public record struct Action(uint ClassJobLevel);public record struct Status(bool CanDispel,uint Icon);}
+namespace FFXIVClientStructs.FFXIV.Client.Game {
+ public enum ActionType{Action}
+ public unsafe struct ActionManager {public bool ActionQueued;public float AnimationLock;public static bool Active,NativeReady=true,SameRecast=true,IndependentCooldown;public static int CastTime; public uint GetAdjustedActionId(uint r)=>r;public bool IsRecastTimerActive(ActionType t,uint r)=>Active;public int GetRecastGroup(int t,uint r)=>r==7568&&!SameRecast?10:57;public static int GetAdjustedCastTime(ActionType t,uint r)=>CastTime;public int GetAdditionalRecastGroup(ActionType t,uint r)=>IndependentCooldown?10:-1;public uint GetActionStatus(ActionType t,uint r,ulong target,bool recast=true)=>NativeReady&&(!recast||!Active)?0u:1u;}
+}
+namespace Xaiver.Dalamud {
+ using global::Dalamud.Game.ClientState.JobGauge.Types;
+ using L=Lumina.Excel.Sheets;
+ internal static class Plugin {
+ public static Client ClientState=new();public static Table ObjectTable=new();public static Saved SavedJobOptionConfiguration=new();public static Gauges JobGauges=new();public static Data DataManager=new();public static Member?[] PartyList=[];public static bool Transitioning,ViewingCutscene,Skill=true;public static Dictionary<ConditionFlag,bool> Condition=new(){[ConditionFlag.InCombat]=true};
+ public static bool AllowsSkill(uint row)=>Skill;public static bool RotationEnabledFor(uint job)=>true;public static unsafe bool WaitingForActionConfirmation(ActionManager* m,long n)=>false;public static XaiverBardQuickOption BardQuickOptions=>XaiverBardQuickOption.None;
+ }
+ public class Client {public bool IsLoggedIn=true,IsPvP;public uint TerritoryType=123;}
+ public class Table{public IPlayerCharacter? LocalPlayer;}
+ public class Saved{public HashSet<uint> AutoEsunaJobs=[];}
+ public class Gauges{public bool Prepared;public SGEGauge Get<T>()=>new(){Eukrasia=Prepared};}
+ public class Member{public IPlayerCharacter? GameObject;}
+ public class Data {public static bool Removable=true;public Sheet<T> GetExcelSheet<T>()=>new();}
+ public class Sheet<T>{public bool TryGetRow(uint id,out T result){if(typeof(T)==typeof(L.Action)){result=(T)(object)new L.Action(10);return true;}result=(T)(object)new L.Status(Data.Removable,215503);return true;}}
+ internal static class XaiverLocalActionRows{public static string? Key(L.Action a)=>"Esuna";}
+ public static class XaiverOrdinaryGcdQueue{public static bool Active;}
+}

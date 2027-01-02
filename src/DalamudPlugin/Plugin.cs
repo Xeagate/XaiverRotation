@@ -508,7 +508,10 @@ public sealed class Plugin : IDalamudPlugin
         };
         if (detail == null && reason == 0 &&
             DataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>().TryGetRow(effective, out var data) &&
-            data.RowId == effective && data.IsPlayerAction && !data.IsPvP && data.ActionCategory.RowId is 2 or 3 or 4 &&
+            data.RowId == effective && !data.IsPvP && data.ActionCategory.RowId is 2 or 3 or 4 &&
+            (data.IsPlayerAction || XaiverStockBmrMorphIdentity.Matches(actor.ClassJob.RowId, actor.Level,
+                data.RowId, data.ClassJob.RowId, data.ClassJobCategory.RowId, data.ActionCategory.RowId,
+                data.ClassJobLevel, data.IsPlayerAction, data.IsRoleAction, data.IsPvP)) &&
             bridge.ReadStockActionHold(Scope, () => System.Environment.TickCount64))
         {
             // Same anonymous category as the established no-attack veto. A

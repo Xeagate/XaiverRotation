@@ -15,6 +15,18 @@ def ordered(case, source, *patterns):
 
 
 class PartyDispelWiring(unittest.TestCase):
+    def test_readonly_shared_esuna_reservation_never_confirms_early(self):
+        live = (PVE / "XaiverPartyDispel.cs").read_text()
+        wrapper = live.split("FindForSharedGcdReservation(", 1)[1].split("private unsafe XaiverDispelCandidate FindCore", 1)[0]
+        for guard in ("!XaiverDispelPolicy.Healer(expectedJob)", "!XaiverOrdinaryGcdQueue.Active", "additional >= 0 && additional != shared", "reserveSharedGcd: true"):
+            self.assertIn(guard, wrapper)
+        self.assertNotIn("UseAction", wrapper)
+        self.assertIn("policy.Confirm(plan, Find(manager, plan.Job))", live)
+        healer = (PVE / "HealerAutoRotation.cs").read_text()
+        self.assertIn("else if (MayReserveEsuna())", healer)
+        self.assertIn("if (!action.Valid && gcd &&", healer)
+        self.assertIn("dispel.FindForSharedGcdReservation(manager, job, row).Target != 0", healer)
+
     def test_controls_and_boundaries(self):
         config = (ROOT / "Configuration.cs").read_text()
         ui = (ROOT / "JobCombatOptionsWindow.cs").read_text()

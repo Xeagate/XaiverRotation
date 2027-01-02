@@ -1,0 +1,112 @@
+using XaiverRotation.Engine;
+using Xaiver.Dalamud;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Ipc;
+enum ConditionFlag{InCombat,Unconscious}
+record struct Ref(uint RowId);
+record struct Data(uint RowId,Ref ClassJob,Ref ClassJobCategory,Ref ActionCategory,uint ClassJobLevel,bool IsPlayerAction,bool IsRoleAction,bool IsPvP);
+record struct Case(uint Job,Data Row);
+class Player{public ulong GameObjectId=100;public uint CurrentHp=100;public Ref ClassJob=new(19);public byte Level=100;public nint Address=100;}
+class Objects{public Player? LocalPlayer=new();}
+class Client{public bool IsLoggedIn=true,IsPvP;public uint TerritoryType=123;}
+class Duty{public Ref ContentFinderCondition=new(345);}
+class Sheet{
+ public Data Action;
+ public Sheet GetExcelSheet<T>()=>this;
+ public bool TryGetRow(uint id,out Data row){row=Action;return Action.RowId==id;}
+}
+namespace Lumina.Excel.Sheets{public struct Action{}}
+namespace Dalamud.Plugin.Ipc
+{
+ public interface ICallGateSubscriber<T>{bool HasFunction{get;}T InvokeFunc();}
+ public interface ICallGateSubscriber<A,B,C,T>{bool HasFunction{get;}T InvokeFunc(A a,B b,C c);}
+ public sealed class Gate<T>(Func<T> f,bool has):ICallGateSubscriber<T>{
+  public bool HasFunction=>has;public T InvokeFunc()=>f();
+ }
+ public sealed class ExactGate:ICallGateSubscriber<ulong,uint,ulong,int>{
+  public bool HasFunction=>false;public int InvokeFunc(ulong a,uint b,ulong c)=>0;
+ }
+}
+namespace Dalamud.Plugin
+{
+ public record PluginInfo(bool IsLoaded,string InternalName);
+ public interface IDalamudPluginInterface{
+  IEnumerable<PluginInfo> InstalledPlugins{get;}
+  ICallGateSubscriber<T> GetIpcSubscriber<T>(string key);
+  ICallGateSubscriber<A,B,C,T> GetIpcSubscriber<A,B,C,T>(string key);
+ }
+}
+namespace Xaiver.Dalamud
+{
+ /*ACTUAL_ROUTE*/
+}
+class Provider:IDalamudPluginInterface{
+ readonly Dictionary<string,object> gates=[];
+ public bool Loaded=true;public int Mode=1;public float Seconds=.5f;
+ public Provider(){
+  Add("BossMod.HasActiveModule",()=>true);
+  Add<string?>("BossMod.ActiveModuleName",()=>"actual-fixture-raid");
+  Add<string?>("BossMod.ActiveModuleType",()=>"BossMod.Duty.Boss");
+  Add("BossMod.Hints.SpecialModeType",()=>Mode);
+  Add("BossMod.Hints.SpecialModeIn",()=>Seconds);
+ }
+ void Add<T>(string k,Func<T> read)=>gates[k]=new Gate<T>(read,true);
+ public IEnumerable<PluginInfo> InstalledPlugins=>Loaded?[new(true,"BossModReborn")]:[];
+ public ICallGateSubscriber<T> GetIpcSubscriber<T>(string key)=>
+  gates.TryGetValue(key,out var g)?(ICallGateSubscriber<T>)g:new Gate<T>(()=>default!,false);
+ public ICallGateSubscriber<A,B,C,T> GetIpcSubscriber<A,B,C,T>(string key)=>(ICallGateSubscriber<A,B,C,T>)(object)new ExactGate();
+}
+class Bridge{
+ public int ExactReason,StockReads;public bool Stock=true;public int StockMode=1;
+ readonly Provider provider=new();
+ public int ReadExternalActionBlock(ulong actor,uint effective,ulong target)=>ExactReason;
+ public bool ReadStockActionHold(Func<XaiverStockBmrActionHold.Scope?> scope,Func<long> clock){
+  StockReads++;provider.Loaded=Stock;provider.Mode=StockMode;
+  // Actual stock-only provider reader and route, deterministic IPC test clock.
+  return new XaiverStockBmrActionHold(provider).ShouldHold(scope,()=>1000);
+ }
+}
+static class XaiverLiveDiagnostics{public static int Recorded;public static void SubmissionGate(XaiverDecisionReason d,uint row){Recorded++;}}
+static class Program{
+ static Bridge? activeBossModPosition=new();static bool IsTraining,Transitioning,ViewingCutscene;
+ static Client ClientState=new();static Duty DutyState=new();static Objects ObjectTable=new();static Sheet DataManager=new();
+ static Dictionary<ConditionFlag,bool> Condition=new(){{ConditionFlag.InCombat,true},{ConditionFlag.Unconscious,false}};
+ /*GATE*/
+ static int Main(){
+  int failed=0,total=0;
+  void Check(bool good,string name){total++;if(!good){failed++;Console.WriteLine("FAIL "+name);} }
+  Case[] cases=[/*ROWS*/];
+  foreach(var c in cases){
+   var actor=ObjectTable.LocalPlayer!;actor.ClassJob=new(c.Job);actor.Level=100;DataManager.Action=c.Row;
+   activeBossModPosition=new();XaiverLiveDiagnostics.Recorded=0;
+   var blocked=BmrMechanicBlocksSubmission(c.Row.RowId,200);
+   Console.WriteLine($"ROW job={c.Job} id={c.Row.RowId} cls={c.Row.ClassJob.RowId} cat={c.Row.ClassJobCategory.RowId} player={c.Row.IsPlayerAction} blocked={blocked} stockReads={activeBossModPosition.StockReads}");
+   Check(blocked&&activeBossModPosition.StockReads==1&&XaiverLiveDiagnostics.Recorded==1,$"positive exact stock hold {c.Job}/{c.Row.RowId}");
+   if(!c.Row.IsPlayerAction){
+    // Same exact native row may only pause its actual local job and learned
+    // rank; mismatched job, category, role/PvP or unknown row cannot invoke stock.
+    activeBossModPosition=new();actor.ClassJob=new(c.Job==19?21u:19u);
+    Check(!BmrMechanicBlocksSubmission(c.Row.RowId,200)&&activeBossModPosition.StockReads==0,$"foreign job {c.Job}/{c.Row.RowId}");
+    actor.ClassJob=new(c.Job);actor.Level=(byte)(c.Row.ClassJobLevel-1);
+    Check(!BmrMechanicBlocksSubmission(c.Row.RowId,200)&&activeBossModPosition.StockReads==0,$"unlearned rank {c.Job}/{c.Row.RowId}");
+    actor.Level=100;DataManager.Action=c.Row with {ClassJobCategory=new(1)};
+    Check(!BmrMechanicBlocksSubmission(c.Row.RowId,200)&&activeBossModPosition.StockReads==0,$"wrong category {c.Job}/{c.Row.RowId}");
+    DataManager.Action=c.Row with {IsRoleAction=true};
+    Check(!BmrMechanicBlocksSubmission(c.Row.RowId,200)&&activeBossModPosition.StockReads==0,$"wrong role metadata {c.Job}/{c.Row.RowId}");
+    DataManager.Action=c.Row with {IsPvP=true};
+    Check(!BmrMechanicBlocksSubmission(c.Row.RowId,200)&&activeBossModPosition.StockReads==0,$"PvP row {c.Job}/{c.Row.RowId}");
+    DataManager.Action=c.Row with {RowId=999999};
+    Check(!BmrMechanicBlocksSubmission(999999,200)&&activeBossModPosition.StockReads==0,$"unknown native row {c.Job}/{c.Row.RowId}");
+    DataManager.Action=c.Row;
+   }
+   activeBossModPosition=new(){Stock=false};
+   Check(!BmrMechanicBlocksSubmission(c.Row.RowId,200),$"negative provider remains unknown {c.Job}/{c.Row.RowId}");
+   activeBossModPosition=new(){StockMode=2};
+   Check(!BmrMechanicBlocksSubmission(c.Row.RowId,200),$"non-Pyretic stock mode remains unrecognized {c.Job}/{c.Row.RowId}");
+   activeBossModPosition=new(){ExactReason=1};
+   Check(BmrMechanicBlocksSubmission(c.Row.RowId,200)&&activeBossModPosition.StockReads==0,$"fork exact reason wins {c.Job}/{c.Row.RowId}");
+  }
+  Console.WriteLine($"stock exact gate {total-failed}/{total}, failures={failed}");
+  return failed==0?0:1;
+ }
+}

@@ -158,6 +158,40 @@ internal sealed class TankAutoRotation : IRotation
                     ? XaiverOffensiveAoeGuard.Begin(actor, target, darkKnightRotation: true)
                     : (XaiverOffensiveAoeGuard.Scope?)null;
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
+        // A manually selected anchor must be close for self-centred attacks.
+        var separation = target is null ? float.PositiveInfinity : Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z));
+        var toHitbox = target is null ? float.PositiveInfinity : Math.Max(0, separation - Math.Max(0, target.HitboxRadius));
+        var near = XaiverMeleeUptime.TankNear(toHitbox, area);
+        var beyondApproachBuffer = XaiverMeleeUptime.BeyondApproachBuffer(toHitbox);
+        var outsideMelee = XaiverMeleeUptime.OutsideMeleeReach(toHitbox);
+        // A self-circle pack is proved by the exact engaged-enemy geometry above,
+        // not by whether the selected enemy is itself within five yalms.
+        var outerPack = area && outsideMelee &&
+            target is not null && (target.StatusFlags & StatusFlags.InCombat) != 0 && toHitbox <= 20;
+        var paladinRanged = job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25;
+        var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
+        var canUseShortRangedAnchor = target is not null && outsideMelee && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
+            XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, XaiverVisibleRangedEngagement.RangedEngaged(actor,target));
+        // Keep utility/defensive processing alive inside the approach band, even when no attack can land.
+        var withinApproachBuffer = float.IsFinite(toHitbox) && !beyondApproachBuffer;
+        if (!mitigationOnly && !near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
+        {
+            Status = "目標不在近戰範圍，請靠近後再試。";
+            XaiverLiveDiagnostics.Gate(XaiverDecisionReason.PlannerRangeGate);
+            // The visible selected enemy can remain alive outside every offensive
+            // lane. This is not a reason to suppress the existing independent
+            // native self-buster/raidwide selector. Demote only a positively
+            // identified distant visible target to the existing targetless defense
+            // path, before pull/queue/attack observation. Do not change selection.
+            var maximumOffensiveReach = job == XaiverTankJob.Paladin ? 25 : 20;
+            if (target is null || !float.IsFinite(toHitbox) || toHitbox <= maximumOffensiveReach ||
+                !float.IsFinite(target.HitboxRadius) || target.HitboxRadius < 0 || target.Address == 0 ||
+                Plugin.TargetManager.Target is not IBattleNpc visible ||
+                visible.GameObjectId != target.GameObjectId || visible.Address != target.Address ||
+                !XaiverPveTarget.CanDamage(visible)) return;
+            mitigationOnly = true;
+            target = null;
+        }
         var now = Environment.TickCount64;
         var jobRow = actor.ClassJob.RowId;
         saltTarget = !mitigationOnly && job == XaiverTankJob.DarkKnight ? target : null;
@@ -213,28 +247,6 @@ internal sealed class TankAutoRotation : IRotation
         {
             Status = "無法讀取坦克的公共冷卻。";
             XaiverLiveDiagnostics.Gate(XaiverDecisionReason.SkillData);
-            return;
-        }
-        // A manually selected anchor must be close for self-centred attacks.
-        var separation = target is null ? float.PositiveInfinity : Vector2.Distance(new(actor.Position.X, actor.Position.Z), new(target.Position.X, target.Position.Z));
-        var toHitbox = target is null ? float.PositiveInfinity : Math.Max(0, separation - Math.Max(0, target.HitboxRadius));
-        var near = XaiverMeleeUptime.TankNear(toHitbox, area);
-        var beyondApproachBuffer = XaiverMeleeUptime.BeyondApproachBuffer(toHitbox);
-        var outsideMelee = XaiverMeleeUptime.OutsideMeleeReach(toHitbox);
-        // A self-circle pack is proved by the exact engaged-enemy geometry above,
-        // not by whether the selected enemy is itself within five yalms.
-        var outerPack = area && outsideMelee &&
-            target is not null && (target.StatusFlags & StatusFlags.InCombat) != 0 && toHitbox <= 20;
-        var paladinRanged = job == XaiverTankJob.Paladin && float.IsFinite(toHitbox) && toHitbox <= 25;
-        var darkKnightRanged = job == XaiverTankJob.DarkKnight && float.IsFinite(toHitbox) && toHitbox <= 20;
-        var canUseShortRangedAnchor = target is not null && outsideMelee && (job is XaiverTankJob.Warrior or XaiverTankJob.Gunbreaker) &&
-            XaiverTankBurstPreparation.MayUseRangedAnchor(toHitbox, 20, XaiverVisibleRangedEngagement.RangedEngaged(actor,target));
-        // Keep utility/defensive processing alive inside the approach band, even when no attack can land.
-        var withinApproachBuffer = float.IsFinite(toHitbox) && !beyondApproachBuffer;
-        if (!mitigationOnly && !near && !withinApproachBuffer && !paladinRanged && !darkKnightRanged && !canUseShortRangedAnchor)
-        {
-            Status = "目標不在近戰範圍，請靠近後再試。";
-            XaiverLiveDiagnostics.Gate(XaiverDecisionReason.PlannerRangeGate);
             return;
         }
         bool gcd = XaiverTeachingForecast.NextGcd(m, gcdReference) || !m->IsRecastTimerActive(ActionType.Action, gcdReference);
@@ -1031,6 +1043,46 @@ internal sealed class TankAutoRotation : IRotation
                 var reignSeconds = actor.Level >= 100 ? Remaining(ReadyToReignStatus) : 0;
                 var sonicSeconds = actor.Level >= 54 ? Remaining(ReadyToBreakStatus) : 0;
                 var nextGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, gcdReference) / 1000f;
+                // These original priority branches must not lose their GCD slot
+                // solely because the ordinary queue excludes special actions.
+                // Wait only for a native exact current candidate that will still
+                // be valid at handoff: no speculative submission or queue extension.
+                bool WaitGunbreakerSpecialGcd(string name, uint row, int minimumLevel, ulong on, bool prioritySurvives = true, bool independentDoubleDown = false)
+                {
+                    if (!ordinaryEarly || !prioritySurvives || actor.ClassJob.RowId != 37 || actor.Level < minimumLevel ||
+                        gun.AmmoComboStep != 0 || target is null || !XaiverPveTarget.CanDamage(target) ||
+                        rows.GetValueOrDefault(name) != row || m->GetAdjustedActionId(row) != row ||
+                        !Plugin.AllowsSkill(row) ||
+                        !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(row, out var data) ||
+                        data.RowId != row || data.ClassJob.RowId != 37 || data.ClassJobCategory.RowId != 149 ||
+                        data.ClassJobLevel != minimumLevel || !data.IsPlayerAction || data.IsPvP ||
+                        data.IsRoleAction || data.AffectsPosition || data.TargetArea || data.Cast100ms != 0 ||
+                        data.ActionCategory.RowId != 3 || XaiverLocalActionRows.Key(data) != name ||
+                        data.CanTargetSelf != (row == 25760) || data.CanTargetHostile != (row == 36937) ||
+                        !float.IsFinite(remaining) || remaining <= 0) return false;
+                    if (row == 25760 && (name != "Double Down" || gauge < 2 ||
+                            !independentDoubleDown && (!float.IsFinite(noMercySeconds) || noMercySeconds <= remaining + .10f)) ||
+                        row == 36937 && (name != "Reign of Beasts" ||
+                            !float.IsFinite(reignSeconds) || reignSeconds <= remaining + .10f) ||
+                        row is not (25760 or 36937)) return false;
+                    on = XaiverOffensiveAoeGuard.ResolveTarget(row, on);
+                    if (!XaiverNativeHostileRange.Allows(row, on) || !XaiverOffensiveAoeGuard.CandidateAllowed(row) ||
+                        (on == Self ? !data.CanTargetSelf : !data.CanTargetHostile)) return false;
+                    var shared = m->GetRecastGroup((int)ActionType.Action, gcdReference);
+                    var primary = m->GetRecastGroup((int)ActionType.Action, row);
+                    var additional = m->GetAdditionalRecastGroup(ActionType.Action, row);
+                    if (shared < 0) return false;
+                    if (row == 25760)
+                    {
+                        // Exact Double Down has its independent 60s recast and
+                        // the shared GCD as an additional group.
+                        if (primary < 0 || primary == shared || additional != shared) return false;
+                        var cooldown = m->GetRecastGroupDetail(primary);
+                        if (cooldown == null || cooldown->IsActive) return false;
+                    }
+                    else if (primary != shared || additional >= 0) return false;
+                    return m->GetActionStatus(ActionType.Action, row, on, false) == 0;
+                }
                 var nextCombo = area && group.IsValid ? group : single;
                 cartridgePressure = gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.MaySpendGunbreakerOutsideBurst(
                     gauge, capacity, nextCombo.Name is "Solid Barrel" or "Demon Slaughter", bloodfestSeconds, nextGcd);
@@ -1049,7 +1101,8 @@ internal sealed class TankAutoRotation : IRotation
                     choices.Remove(XaiverTankIntent.DoubleDown);
                 }
                 if (gcd && gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(reignSeconds, nextGcd) &&
-                    Submit(m, Ready("Reign of Beasts", singleTarget))) return;
+                    (WaitGunbreakerSpecialGcd("Reign of Beasts", 36937, 100, singleTarget) ||
+                     Submit(m, Ready("Reign of Beasts", singleTarget)))) return;
                 if (gcd && gun.AmmoComboStep == 0 && XaiverTankBurstPreparation.ProcExpiresBeforeNextGcd(sonicSeconds, nextGcd) &&
                     Submit(m, Ready("Sonic Break", singleTarget))) return;
                 // Protect the charge before ordinary burst priorities, but never break a
@@ -1072,17 +1125,23 @@ internal sealed class TankAutoRotation : IRotation
                 }
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || !noMercyEnabled) &&
                     gnbOptions.HasFlag(XaiverGunbreakerQuickOption.PreferReign) &&
-                    Submit(m, Ready("Reign of Beasts", singleTarget))) return;
+                    (WaitGunbreakerSpecialGcd("Reign of Beasts", 36937, 100, singleTarget,
+                         !noMercyEnabled || noMercySeconds > remaining + .10f) ||
+                     Submit(m, Ready("Reign of Beasts", singleTarget)))) return;
                 // An individually permitted Double Down may outlive its No Mercy
                 // master/partner. Only positively suppressed No Mercy releases
                 // alignment; a cooldown or missing native row is not suppression.
                 var independentDoubleDown = !noMercyEnabled && rows.GetValueOrDefault("No Mercy") == 16138 &&
                     !Plugin.AllowsSkill(16138);
                 if (gcd && gun.AmmoComboStep == 0 && (burst || independentDoubleDown) && gauge >= 2 &&
-                    Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))) return;
+                    (WaitGunbreakerSpecialGcd("Double Down", 25760, 90, Self, independentDoubleDown: independentDoubleDown) ||
+                     Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown)))) return;
                 if (gcd && gun.AmmoComboStep == 0 && reignSeconds > 0 && (burst || reignSeconds <= 8 ||
                     !noMercyEnabled || noMercyCooldown >= reignSeconds) &&
-                    Submit(m, Ready("Reign of Beasts", singleTarget))) return;
+                    (WaitGunbreakerSpecialGcd("Reign of Beasts", 36937, 100, singleTarget,
+                         noMercySeconds > remaining + .10f || reignSeconds <= 8 ||
+                         !noMercyEnabled || noMercyCooldown >= reignSeconds) ||
+                     Submit(m, Ready("Reign of Beasts", singleTarget)))) return;
                 if (gcd && gun.AmmoComboStep == 0 && sonicSeconds > 0 &&
                     (burst || sonicSeconds <= 3) && Submit(m, Ready("Sonic Break", singleTarget))) return;
                 if (gcd && actor.Level >= (area ? 96 : 86) && !bloodfest &&

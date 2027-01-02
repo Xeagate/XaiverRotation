@@ -51,7 +51,7 @@ class LiveMeleePositionals(unittest.TestCase):
         self.assertLess(dragoon.index("focusNext ? focusSpend : default"),
                         dragoon.index("TrueNorthFor(nextDragoonGcd)"))
         self.assertIn("steerForRearTrick ? default : TrueNorthFor(ninjaComboNext)", SOURCE)
-        self.assertIn("ninjaComboNorth, spendBeforeMeisui, meisui", SOURCE)
+        self.assertIn("ninjaComboNorth, shadowComboAtRisk ? ninkiDamage : default, spendBeforeMeisui, meisui", SOURCE)
         self.assertIn("XaiverWeaveBudget.CanFitTwo(remaining) ? TrueNorthFor(trickReady, beforeAbility: true)", SOURCE)
         self.assertIn("zanshinExpiring ? zanshin : default, TrueNorthFor(samNext)", SOURCE)
         self.assertIn("First(TrueNorthFor(upcomingSoul), arcane, prealign ? enshroudAction : default,", SOURCE)

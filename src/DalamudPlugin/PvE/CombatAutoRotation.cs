@@ -139,11 +139,11 @@ internal sealed class CombatAutoRotation
         if (Plugin.Transitioning || Plugin.ViewingCutscene) return "區域切換或過場期間不能啟動循環。";
         if (Plugin.ObjectTable.LocalPlayer is not { } player)
             return "無法取得玩家角色。";
+        if (player.Address == 0 || XaiverTargetRanking.IsNoTarget(player.GameObjectId) || Plugin.ClientState.TerritoryType == 0)
+            return "目前角色或區域資料不完整。";
         if (requireAlive && (player.CurrentHp == 0 || Plugin.Condition[ConditionFlag.Unconscious]))
             return "角色尚未復活。";
         var job = player.ClassJob.RowId;
-        if (player.GameObjectId == 0 || Plugin.ClientState.TerritoryType == 0)
-            return "目前角色或區域資料不完整。";
         if (XaiverRotationEngine.FindPve(job) is null || XaiverRoleLab.Find(job).Capability != XaiverJobCapability.ManualStart)
             return "此職業尚未支援循環。";
         if (!Plugin.RotationEnabledFor(job))

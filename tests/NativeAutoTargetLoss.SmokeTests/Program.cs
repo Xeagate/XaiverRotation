@@ -12,6 +12,7 @@ static void Expect(bool value, string label)
 NativeTargetRelationSmoke.Run();
 
 var actor = new Actor { GameObjectId = 1 };
+Plugin.ObjectTable.LocalPlayer=actor;
 var ally = new Actor { GameObjectId = 2 };
 var old = new Enemy { GameObjectId = 10, Position = new(5, 0, 0) };
 var near = new Enemy { GameObjectId = 20, Position = new(4, 0, 0), TargetObjectId = 2 };
@@ -23,6 +24,89 @@ Plugin.PartyList.Add(new(ally));
 Plugin.ObjectTable.AddRange(new IGameObject[] { actor, ally, old, near, unengaged, outsider, unknownTarget, immune });
 Plugin.TargetManager.Target = old;
 
+// Actual target classifier and selector, not the previous permissive mock.
+int identityFailures=0,identityChecks=0;
+void IdentityCheck(bool ok,string reason){identityChecks++;if(!ok){identityFailures++;Console.WriteLine("INVALID INITIAL IDENTITY: "+reason);}}
+var targetSnapshot=Plugin.ObjectTable.ToArray();
+Plugin.ObjectTable.Clear();Plugin.ObjectTable.Add(actor);
+var invalidHostile=new Enemy {GameObjectId=XaiverTargetRanking.NoNativeTarget,Address=200,
+ Position=new(2,0,0),StatusFlags=StatusFlags.InCombat|StatusFlags.Hostile,CurrentHp=100,MaxHp=100};
+Plugin.ObjectTable.Add(invalidHostile);Plugin.TargetManager.Target=invalidHostile;
+IdentityCheck(!XaiverPveTarget.CanDamage(invalidHostile),"native no-target sentinel cannot classify as attackable");
+IdentityCheck(XaiverTargetSelector.Select(actor,XaiverTargetPriority.Manual,0) is null,"manual no-target sentinel cannot enter live attack");
+IdentityCheck(XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0) is null,"auto scan no-target sentinel cannot enter live attack");
+invalidHostile.GameObjectId=999;invalidHostile.Address=0;
+IdentityCheck(!XaiverPveTarget.CanDamage(invalidHostile),"zero address hostile flag cannot establish actor");
+IdentityCheck(XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0) is null,"zero address cannot win target ranking");
+invalidHostile.Address=200;invalidHostile.GameObjectId=0;
+IdentityCheck(!XaiverPveTarget.CanDamage(invalidHostile),"zero ID hostile flag cannot establish actor");
+invalidHostile.GameObjectId=999;
+IdentityCheck(XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0)==invalidHostile,"real candidate unchanged");
+actor.GameObjectId=XaiverTargetRanking.NoNativeTarget;
+IdentityCheck(!XaiverPveTarget.CanDamage(invalidHostile),"sentinel local actor cannot authorize damage");
+actor.GameObjectId=1;actor.Address=0;
+IdentityCheck(!XaiverPveTarget.CanDamage(invalidHostile),"zero-address local actor cannot authorize damage");
+actor.Address=100;
+IdentityCheck(!new XaiverAutoRun(32,XaiverTargetRanking.NoNativeTarget,999,123).IsValid &&
+    !new XaiverAutoRun(32,1,XaiverTargetRanking.NoNativeTarget,123).IsValid,"session cannot arm from sentinel identities");
+IdentityCheck(!new XaiverTargetSample(XaiverTargetRanking.NoNativeTarget,100,100).IsValid,"ranking samples reject sentinel");
+var invalidPick=new XaiverAutoTargetSync();invalidPick.ModeChanged(true,0);
+IdentityCheck(!invalidPick.TryTakeVisibleSelection(true,false,false,XaiverTargetRanking.NoNativeTarget,0) &&
+    invalidPick.Pending,"invalid native sentinel cannot consume one permitted visible pick");
+IdentityCheck(invalidPick.TryTakeVisibleSelection(true,false,false,999,0),"valid next pick still consumes the original receipt");
+// Invalid party-slot identity must not poison the actual eligible candidate ranking.
+var staleParty=new Actor{GameObjectId=XaiverTargetRanking.NoNativeTarget,Address=0};
+Plugin.PartyList.Add(new(staleParty));
+var bogus=new Enemy{GameObjectId=998,Address=201,Position=new(2,0,0),
+    CurrentHp=1000,MaxHp=1000,TargetObjectId=XaiverTargetRanking.NoNativeTarget};
+Plugin.ObjectTable.Add(bogus);
+IdentityCheck(XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0)==invalidHostile,
+    "invalid sentinel party slot cannot make a no-target NPC outrank real engaged enemy");
+staleParty.GameObjectId=777;bogus.TargetObjectId=777;
+IdentityCheck(!XaiverTargetSelector.CanContinueAuto(actor,bogus) &&
+    XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0)==invalidHostile,
+    "zero-address party slot cannot authorize a new engaged NPC");
+staleParty.Address=222;staleParty.IsDead=true;
+IdentityCheck(!XaiverTargetSelector.CanContinueAuto(actor,bogus) &&
+    XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0)==invalidHostile,
+    "dead party slot with stale positive HP cannot authorize engagement");
+staleParty.IsDead=false;staleParty.GameObjectId=0;bogus.TargetObjectId=0;
+IdentityCheck(XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0)==invalidHostile,
+    "zero native party ID cannot confer engagement");
+staleParty.GameObjectId=777;bogus.TargetObjectId=777;
+IdentityCheck(XaiverTargetSelector.CanContinueAuto(actor,bogus) &&
+    XaiverTargetSelector.Select(actor,XaiverTargetPriority.HighestHp,0)==bogus,
+    "valid living party actor still authorizes its engaged target");
+Plugin.PartyList.RemoveAt(Plugin.PartyList.Count-1);
+// A native no-target placeholder is the same lack of selection as zero,
+// not a deliberate new visible player selection.
+var placeholder=new XaiverAutoTargetSync();
+placeholder.ModeChanged(true,XaiverTargetRanking.NoNativeTarget);
+placeholder.ObserveSelected(0,false);
+IdentityCheck(placeholder.Pending,"placeholder-to-null cannot cancel startup receipt");
+placeholder.ModeChanged(true,invalidHostile.GameObjectId);
+placeholder.ObserveSelected(invalidHostile.GameObjectId,true);
+invalidHostile.CurrentHp=0;
+var sentinelLoss=XaiverTargetSelector.ObserveSelectionLoss(actor,invalidHostile.GameObjectId,
+    XaiverTargetRanking.NoNativeTarget);
+IdentityCheck(sentinelLoss==XaiverAutoTargetLoss.NativeUnavailable,"genuine native death while placeholder visible is recognized");
+placeholder.ObserveSelected(XaiverTargetRanking.NoNativeTarget,false,sentinelLoss);
+IdentityCheck(placeholder.Pending&&placeholder.TryTakeVisibleSelection(true,false,false,bogus.GameObjectId,
+    XaiverTargetRanking.NoNativeTarget),"positive lost-native receipt survives sentinel and can select once");
+invalidHostile.CurrentHp=100;
+placeholder.ModeChanged(true,invalidHostile.GameObjectId);placeholder.ObserveSelected(invalidHostile.GameObjectId,true);
+sentinelLoss=XaiverTargetSelector.ObserveSelectionLoss(actor,invalidHostile.GameObjectId,XaiverTargetRanking.NoNativeTarget);
+placeholder.ObserveSelected(XaiverTargetRanking.NoNativeTarget,false,sentinelLoss);
+IdentityCheck(!placeholder.Pending,"manual clear of live enemy to sentinel remains no replacement");
+var placeholderNpc=new Enemy {GameObjectId=XaiverTargetRanking.NoNativeTarget,Address=0};
+Plugin.TargetManager.Target=placeholderNpc;invalidHostile.TargetObjectId=0;
+IdentityCheck(XaiverTargetSelector.CanRecoverNativeReturn(actor,invalidHostile,invalidHostile.GameObjectId,invalidHostile.GameObjectId),
+    "proven temporary return treats the exact reserved placeholder as absent");
+IdentityCheck(!XaiverTargetSelector.CanRecoverNativeReturn(actor,invalidHostile,0,invalidHostile.GameObjectId),
+    "placeholder alone cannot create a native return receipt");
+Plugin.ObjectTable.Clear();Plugin.ObjectTable.AddRange(targetSnapshot);Plugin.TargetManager.Target=old;
+Console.WriteLine($"Native initial identity checks={identityChecks}, errors={identityFailures}");
+Expect(identityFailures==0,$"initial native identity matrix {identityChecks} checks, {identityFailures} failures");
 var sync = new XaiverAutoTargetSync();
 sync.ModeChanged(true, old.GameObjectId);
 void Observe()

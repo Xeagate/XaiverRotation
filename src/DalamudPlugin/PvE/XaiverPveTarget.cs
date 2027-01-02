@@ -62,13 +62,18 @@ internal static class XaiverPveTarget
 
     private static bool IsEnemy(IBattleNpc enemy, bool requireCombat)
     {
+        // An unavailable native wrapper or the client's no-target sentinel is
+        // not a hostile combat actor, even when old HP/Hostile flags remain.
+        if (enemy.Address == 0 || XaiverTargetRanking.IsNoTarget(enemy.GameObjectId) ||
+            Plugin.ObjectTable.LocalPlayer is not { Address: not 0 } local ||
+            XaiverTargetRanking.IsNoTarget(local.GameObjectId)) return false;
         var flags = enemy.StatusFlags;
         if ((flags & (StatusFlags.PartyMember | StatusFlags.AllianceMember | StatusFlags.Friend)) != 0)
             return false;
         var flagged = (flags & StatusFlags.Hostile) != 0;
         var classified = !flagged && IsNativeEnemy(enemy);
         return XaiverPveTargetPolicy.Allows(Plugin.ClientState.IsLoggedIn, Plugin.ClientState.IsPvP,
-            !requireCombat || Plugin.Condition[ConditionFlag.InCombat], Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 },
+            !requireCombat || Plugin.Condition[ConditionFlag.InCombat], local.CurrentHp > 0,
             enemy.CurrentHp > 0 && enemy.IsTargetable, flagged, classified);
     }
 

@@ -1,0 +1,107 @@
+using XaiverRotation.Engine;
+enum ActionType{Action}
+struct ComboState{public float Timer;public uint Action;}
+struct ActionManager{
+ public ComboState Combo;
+ public static bool Early,InstantLong;
+ public static Dictionary<uint,uint> Morphs=new();
+ public static HashSet<uint> Available=new(),Admitted=new();
+ public static HashSet<uint> Blocked=new();
+ public uint GetAdjustedActionId(uint row)=>Morphs.GetValueOrDefault(row,row);
+ public uint GetActionStatus(ActionType t,uint row,ulong target,bool recast=true)=>
+    Available.Contains(row)&&!Blocked.Contains(row)&&(!recast||!Early)?0u:1u;
+ public static int GetAdjustedCastTime(ActionType t,uint row,bool applyProcs=true)=>
+    row is 7510 or 7511 or 7503 or 7524 or 37004 or 16524 or 16525?2000:
+    row is 7505 or 7507 or 25855 or 25856 or 7509 or 16526?(InstantLong?0:5000):0;
+ public static int GetAdjustedRecastTime(ActionType t,uint row)=>2500;
+ public int GetCurrentCharges(uint row)=>0;
+}
+class RDMGauge{public int WhiteMana,BlackMana,ManaStacks;}
+class Gauges{public RDMGauge State=new();public T Get<T>() where T:new()=>(T)(object)State;}
+class Actor{public byte Level=100;public uint EntityId=100;public ulong GameObjectId=100;public List<Status> StatusList=new();}
+class Status{public uint StatusId,SourceId;public float RemainingTime;}
+class IBattleNpc{public nint Address=1;public uint CurrentHp=100;}
+class Objects{public static bool Valid=true;public IBattleNpc? SearchById(ulong id)=>Valid&&id==200?new():null;}
+static class Plugin{public static Objects ObjectTable=new();public static Gauges JobGauges=new();public static XaiverRedMageQuickOption RedMageQuickOptions;
+ public static HashSet<uint> Disabled=new();
+ public static bool AllowsSkill(uint r,uint a=0)=>!Disabled.Contains(r)&&!Disabled.Contains(a);
+ public static bool IsTeachingProbe=>false;}
+static class XaiverPveTarget{public static bool CanDamage(IBattleNpc victim)=>Objects.Valid;}
+static class XaiverNativeHostileRange{public static bool InRange=true;public static bool Allows(uint row,ulong target)=>InRange;public static bool ConfirmedVeto(uint row,ulong target)=>!InRange;public static bool OrdinaryGcdAllows(uint row,ulong target)=>InRange||row==7510;}
+static class XaiverOffensiveAoeGuard{public static bool Shape=true;
+ public static bool SubmissionAllowed(uint r,ulong t)=>Shape||r==7510;public static bool CandidateAllowed(uint r)=>Shape||r==7510;
+ public static ulong ResolveTarget(uint r,ulong t)=>t;}
+static class XaiverOrdinaryGcdQueue{public static bool Active=>ActionManager.Early;}
+static class XaiverTeachingForecast{public static unsafe bool Ready(ActionManager* m,uint r,ulong t)=>ActionManager.Early&&ActionManager.Admitted.Contains(r)&&m->GetActionStatus(ActionType.Action,r,t,false)==0;}
+static class XaiverLiveDiagnostics{public static uint Readiness(uint s,uint r)=>s;}
+class BlackGuard{public bool CanSelect(uint j,uint r,uint a,ulong t,long n,bool p)=>true;}
+unsafe class Program{
+ Dictionary<string,uint> rows=new(){{"Jolt",7503},{"Jolt II",7524},{"Jolt III",37004},{"Verthunder",7505},{"Veraero",7507},{"Verthunder III",25855},{"Veraero III",25856},{"Scatter",7509},{"Impact",16526},{"Verfire",7510},{"Verstone",7511},{"Verthunder II",16524},{"Veraero II",16525},{"Grand Impact",37006},{"Riposte",7504},{"Enchanted Riposte",7527},{"Zwerchhau",7512},{"Enchanted Zwerchhau",7528},{"Redoublement",7516},{"Enchanted Redoublement",7529},{"Moulinet",7513},{"Enchanted Moulinet",7530},{"Enchanted Moulinet Deux",37002},{"Enchanted Moulinet Trois",37003},{"Verflare",7525},{"Verholy",7526},{"Scorch",16530},{"Resolution",25858},{"Reprise",16529},{"Enchanted Reprise",16528}};
+ Dictionary<string,HashSet<uint>> pinnedMorphRows=new();BlackGuard blackPolyglot=new();uint job=35;bool area;string? redBlockedCombo;ulong redBlockedComboTarget;long redBlockedComboUntil;
+ record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
+ uint Select(bool early,int mana,float grandTime=0,bool swordplayInput=false,bool disabled=false,bool blocked=false,bool validTarget=true,bool range=true,bool shape=true,bool noMelee=false,uint level=100,bool moving=false,uint combo=0,bool areaMode=false,bool foreign=false,float accelerationInput=0,uint disabledRoot=0,bool wrongMorph=false)
+ {
+  area=areaMode;ActionManager.Early=early;ActionManager.Available.Clear();ActionManager.Blocked.Clear();ActionManager.Morphs.Clear();Plugin.Disabled.Clear();
+  Objects.Valid=validTarget;XaiverNativeHostileRange.InRange=range;XaiverOffensiveAoeGuard.Shape=shape;
+  Plugin.RedMageQuickOptions=noMelee?XaiverRedMageQuickOption.NoMelee:0;
+  Plugin.JobGauges.State=new(){WhiteMana=mana,BlackMana=mana,ManaStacks=combo==7527?1:0};
+  var actor=new Actor{Level=(byte)level};
+  if(grandTime>0){actor.StatusList.Add(new(){StatusId=3877,SourceId=foreign?999u:actor.EntityId,RemainingTime=grandTime});ActionManager.Morphs[37004]=37006;ActionManager.Morphs[7503]=37006;if(areaMode)ActionManager.Morphs[16526]=37006;ActionManager.Available.Add(37006);}
+  ActionManager.InstantLong=accelerationInput>0;
+  if(accelerationInput>0){actor.StatusList.Add(new(){StatusId=1238,SourceId=actor.EntityId,RemainingTime=accelerationInput});ActionManager.Available.Add(25855);ActionManager.Available.Add(25856);}
+  if(swordplayInput)actor.StatusList.Add(new(){StatusId=3875,SourceId=actor.EntityId,RemainingTime=10});
+  if(mana>=50||swordplayInput){ActionManager.Morphs[7504]=7527;ActionManager.Morphs[7513]=7530;ActionManager.Available.Add(7527);ActionManager.Available.Add(7530);}
+  if(combo==7527){ActionManager.Morphs[7512]=7528;ActionManager.Available.Add(7528);}
+  ActionManager.Available.Add(7510);ActionManager.Available.Add(37004);ActionManager.Available.Add(16524);
+  if(disabledRoot!=0)Plugin.Disabled.Add(disabledRoot);
+  if(wrongMorph){ActionManager.Morphs[37004]=99999;ActionManager.Morphs[7503]=99999;ActionManager.Morphs[37006]=99999;ActionManager.Morphs[7504]=99999;}
+  if(disabled)Plugin.Disabled.Add(grandTime>0?37006u:7527u);
+  if(blocked)ActionManager.Blocked.Add(grandTime>0?37006u:7527u);
+  ActionManager manager=default;manager.Combo=new(){Action=combo,Timer=combo==0?0:10};var m=&manager;
+  var gcd=true;var stationary=!moving;long movementAge=moving?800:0;float remaining=early?.30f:0;uint gcdReference=37004;
+  var choice=default(Spell);long now=10000;float targetDistance=2;const ulong enemy=200,Self=0xe0000000;redBlockedCombo=null;
+  /*ACTUAL_OWN*/
+  /*ACTUAL_TO*/
+  switch(job){/*ACTUAL_RED*/}
+  return choice.Valid&&Plugin.AllowsSkill(choice.Row)&&(!early||ActionManager.Admitted.Contains(choice.Row))?choice.Row:0;
+ }
+ /*ACTUAL_HELPERS*/
+ static int Main(string[] args)
+ {
+  foreach(var line in File.ReadLines(args[0])){var f=line.Split('\t');if(f[3]=="True")ActionManager.Admitted.Add(uint.Parse(f[2]));}
+  bool old=args.Contains("--old");var p=new Program();int n=0,bad=0;
+  void Check(string label,uint actual,uint expected){n++;if(actual!=expected)bad++;Console.WriteLine($"{label}: actual={actual} expected={expected} {(actual==expected?"PASS":"FAIL")}");}
+  Check("Grand imminent native",p.Select(false,0,1),37006);
+  Check("Grand imminent early",p.Select(true,0,1),old?7510u:0u);
+  Check("Paid melee native",p.Select(false,50),7527);
+  Check("Paid melee early",p.Select(true,50),old?7510u:0u);
+  Check("Free melee native",p.Select(false,0,swordplayInput:true),7527);
+  Check("Free melee early",p.Select(true,0,swordplayInput:true),old?7510u:0u);
+  Check("AoE melee native",p.Select(false,50,areaMode:true),7530);
+  Check("AoE melee early",p.Select(true,50,areaMode:true),old?16524u:0u);
+  Check("Prior committed melee owns native over Grand",p.Select(false,50,1,combo:7527),7528);
+  Check("Prior committed melee early never replaced",p.Select(true,50,1,combo:7527),0);
+  Check("Disabled Grand permits filler",p.Select(true,0,1,disabled:true),7510);
+  Check("Native denied Grand permits filler",p.Select(true,0,1,blocked:true),7510);
+  Check("Disabled melee permits filler",p.Select(true,50,disabled:true),7510);
+  Check("Native denied melee permits filler",p.Select(true,50,blocked:true),7510);
+  Check("NoMelee respects guard",p.Select(true,50,noMelee:true),7510);
+  Check("Foreign Grand cannot reserve",p.Select(true,0,1,foreign:true),7510);
+  Check("Grand normal native priority before Verfire",p.Select(false,0,10),37006);
+  Check("Grand normal early no Verfire overwrite",p.Select(true,0,10),old?7510u:0u);
+  Check("Grand insufficient remaining time does not reserve",p.Select(true,0,.2f),7510);
+  Check("Grand impossible expiry out of range cannot reserve",p.Select(true,0,1,range:false),7510);
+  Check("Grand invalid target cannot reserve",p.Select(true,0,1,validTarget:false),7510);
+  Check("Grand wrong shape cannot reserve",p.Select(true,0,1,shape:false),7510);
+  Check("Grand wrong morph cannot reserve",p.Select(true,0,1,wrongMorph:true),7510);
+  Check("Synced level95 must not reserve Grand",p.Select(true,0,1,level:95),7510);
+  Check("Paid melee root disabled cannot reserve",p.Select(true,50,disabledRoot:7504),7510);
+  Check("Paid melee invalid target cannot reserve",p.Select(true,50,validTarget:false),7510);
+  Check("Paid melee wrong shape cannot reserve",p.Select(true,50,shape:false),7510);
+  Check("Paid melee wrong native morph cannot reserve",p.Select(true,50,wrongMorph:true),7510);
+  Check("Grand urgent wins before eligible new melee",p.Select(true,50,1),old?7510u:0u);
+  Check("Acceleration long spell priority preserved before ordinary Grand",p.Select(true,0,10,accelerationInput:2),25855);
+  Check("Acceleration long spell priority kept before new melee",p.Select(true,50,10,accelerationInput:2),25855);
+  Console.WriteLine($"{n-bad}/{n}");return bad==0?0:1;
+ }
+}

@@ -1,0 +1,101 @@
+using XaiverRotation.Engine;
+readonly record struct Spell(uint Row,ulong Target,string? Name){public bool Valid=>Row!=0;}
+readonly record struct BLMGauge(int PolyglotStacks,bool InAstralFire,bool InUmbralIce,bool IsEnochianActive,int EnochianTimer,int AstralSoulStacks);
+readonly record struct JobRow(uint RowId);
+record struct Actor(uint Level,uint EntityId)
+{
+ public ulong GameObjectId=>1;public nint Address=>1;public bool IsDead=>false;
+ public uint CurrentHp=>100;public int CurrentMp{get;set;}
+ public JobRow ClassJob=>new(25);
+}
+record struct Status(uint SourceId,uint StatusId,float RemainingTime);
+class IBattleNpc{public List<Status> StatusList=[];public ulong GameObjectId=>99;public nint Address{get;set;}=99;
+ public uint CurrentHp=>100;public bool IsTargetable=true;}
+static class XaiverPveTarget{public static bool CanDamage(IBattleNpc t)=>t.IsTargetable;}
+enum ConditionFlag{InCombat}
+static class Plugin{
+ public static bool IsTraining=false,IsTeachingProbe=false,Transitioning=false,ViewingCutscene=false;
+ public static Dictionary<ConditionFlag,bool> Condition=new(){{ConditionFlag.InCombat,true}};
+ public static (bool IsPvP,bool IsLoggedIn) ClientState=(false,true);
+ public static (Actor? LocalPlayer,int Dummy) ObjectTable;
+ public static (IBattleNpc Target,int Dummy) TargetManager;
+ public static GaugeService JobGauges=new();
+ public static bool AllowsSkill(uint row)=>true;
+}
+class GaugeService{public BLMGauge Gauge;public T Get<T>()=>(T)(object)Gauge;}
+class Manager{
+ public bool ActionQueued=false,Ready=true; public bool IsRecastTimerActive(ActionType t,uint row)=>false;
+ public uint GetAdjustedActionId(uint row)=>row;
+ public uint GetActionStatus(ActionType t,uint row,ulong target)=>Ready?0u:565u;
+}
+enum ActionType{Action}
+static class ActionManager{
+ public static int XenoRecast=2500;
+ public static int GetAdjustedCastTime(ActionType type,uint row,bool applyProcs=true)=>0;
+ public static int GetAdjustedRecastTime(ActionType type,uint row)=>XenoRecast;
+}
+class Program{
+ static Spell Select(int level=98,int stacks=3,int tick=1000,float dot=2.9f,bool owned=true,bool area=false,bool enochian=true,
+   bool af=true,bool ui=false,int soul=0,bool instant=true,bool thunderReady=true,bool flare=false,bool idle=true,bool targetLegal=true,
+   bool native=true,bool quest=true,bool stationary=true,int mp=5000,bool pending=false,int xenoRecast=2500,int late=0)
+ {
+  const ulong enemy=99;
+  var actor=new Actor((uint)level,1){CurrentMp=mp};
+  var target=new IBattleNpc{IsTargetable=targetLegal};
+  target.StatusList.Add(new(owned?1u:2u,level>=92?3871u:163u,dot));
+  var black=new BLMGauge(stacks,af,ui,enochian,tick,soul);
+  var m=new Manager{Ready=native};uint job=25,gcdReference=141;long now=1000,blackManafontSubmittedAt=-1;
+  int blackManafontPreviousMp=0;bool downtime=false,nativeGcdIdle=idle;
+  Plugin.JobGauges.Gauge=black;Plugin.ObjectTable=(actor,0);Plugin.TargetManager=(target,0);
+  var cap=level>=98?3:level>=80?2:1;
+  bool Own(uint status)=>status==3870&&thunderReady;
+  bool CanUseQuestAbility(string name)=>quest;
+  Spell To(string name)=>name switch{
+   "Xenoglossy" when instant=>new(16507,enemy,name),
+   "Foul" when area=>new(7422,enemy,name),
+   "Flare Star" when flare=>new(36989,enemy,name),_=>default};
+  Spell RankedEnemy(string learned,string original)=>learned switch{
+   "High Thunder" when thunderReady=>new(36986,enemy,learned),
+   "Thunder III" when thunderReady=>new(153,enemy,learned),
+   "Thunder" when thunderReady=>new(144,enemy,learned),
+   "High Thunder II" when thunderReady=>new(36987,enemy,learned),_=>default};
+  Spell First(params Spell[] choices)=>choices.FirstOrDefault(a=>a.Valid);
+  Spell Mode(Spell aoe,Spell single)=>area&&aoe.Valid?aoe:single;
+  bool blackFirestarterPending=pending;
+  var choice=default(Spell);var blackCapThunder=default(Spell);
+  ActionManager.XenoRecast=xenoRecast;
+  /*ACTUAL_GATE*/
+  /*ACTUAL_PRIORITY*/
+  switch(late){
+   case 1:Plugin.JobGauges.Gauge=black with{EnochianTimer=30000};break;
+   case 2:target.StatusList.Clear();break;
+   case 3:m.Ready=false;break;
+   case 4:Plugin.TargetManager=(new IBattleNpc{Address=100},0);break;
+   case 5:actor.CurrentMp=0;break;
+   case 6:Plugin.JobGauges.Gauge=black with{PolyglotStacks=2};break;
+  }
+  /*ACTUAL_FINAL*/
+  return choice;
+ }
+ static void Main(){
+  int count=0;
+  void Check(uint expected,int level=98,int stacks=3,int tick=1000,float dot=2.9f,bool owned=true,
+   bool area=false,bool enochian=true,bool af=true,bool ui=false,int soul=0,bool instant=true,bool thunder=true,bool flare=false,
+   bool idle=true,bool target=true,bool native=true,bool quest=true,bool stationary=true,int mp=5000,bool pending=false,int recast=2500,int late=0){
+   var result=Select(level,stacks,tick,dot,owned,area,enochian,af,ui,soul,instant,thunder,flare,idle,target,native,quest,stationary,mp,pending,recast,late);
+   if(result.Row!=expected)throw new Exception($"BLM actual imminent cap/Thunder priority expected={expected}, got={result}, lvl={level}, stacks={stacks}, tick={tick}, dot={dot}");
+   count++;
+  }
+  Check(16507);Check(16507,level:90,stacks:2);Check(16507,level:80,stacks:2);
+  Check(36986,stacks:2);Check(36986,stacks:4);Check(36986,tick:300);Check(36986,tick:0);Check(36986,tick:2700);
+  Check(36986,dot:2.5f);Check(36986,dot:0);Check(36986,dot:2.9f,owned:false);
+  Check(16507,dot:3.1f); // Existing Thunder isn't due; ordinary capped spender unchanged.
+  Check(36987,area:true);Check(36986,enochian:false);Check(36986,af:false,ui:false);Check(36986,af:true,ui:true);
+  Check(16507,af:false,ui:true);Check(36989,soul:6,flare:true);Check(36986,soul:6);
+  Check(36986,idle:false);Check(36986,target:false);Check(36986,native:false);Check(36986,instant:false);
+  Check(36986,pending:true);Check(36986,mp:0);
+  Check(36986,dot:float.NaN);Check(144,quest:false);
+  foreach(int late in new[]{1,2,3,4,5,6})Check(0,late:late);
+  Console.WriteLine($"NativeBlmCappedThunder actual priority: {count}/{count}");
+ }
+}

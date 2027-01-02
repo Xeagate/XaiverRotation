@@ -173,6 +173,16 @@ public static class XaiverTankDefensePolicy
         71 or 74 or 77 or 82 or 87 or 88 or 89 or 409 or 728 or 735 or 746 or 747 or 810 or 811 or 1174 or 1178 or
         1832 or 1834 or 1836 or 1840 or 1857 or 1858 or 2674 or 2675 or 2678 or 2679 or 2680 or
         2682 or 2683 or 2684 or 3255 or 3829 or 3832 or 3835 or 3838);
+    // Pinned Status.csv: 1857 Nascent Flash is caster heal-on-weaponskill,
+    // while 1858 Nascent Glint is recipient damage reduction. The former alone
+    // cannot prove mitigation of an already-confirmed self tankbuster.
+    public static bool SelfBusterProtected(IEnumerable<uint> statuses) =>
+        Protected(statuses.Where(id => id != 1857u));
+    // Shake It Off consumes specific WAR mitigation (Thrill, Vengeance/
+    // Damnation, Raw Intuition/Bloodwhetting), not either Rampart status.
+    // Keep the prior conservative policy for every other personal status.
+    public static bool WarriorShakeItOffBlocked(IEnumerable<uint> statuses) =>
+        Protected(statuses.Where(id => id is not (71u or 1191u)));
     // Native Status sheet 71 and 1191 are both Rampart; 1191 includes the
     // healing-recovery variant (Enhanced Rampart Lv94). Only the ordinary
     // trash coverage guard is changed; existing self-buster/timeline rules stay independent.

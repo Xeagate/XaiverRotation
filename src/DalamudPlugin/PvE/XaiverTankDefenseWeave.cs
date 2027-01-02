@@ -114,7 +114,7 @@ internal static class XaiverTankDefenseWeave
             if (reprisalEnabled && actor.Level >= 22 && Within(actor,caster,5) &&
                 Ready(new(7535,7535,22,"Reprisal"), true) is { } reprisal)
                 return new(reprisal,eventKey);
-            if (groupEnabled && (job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))))
+            if (groupEnabled && (job != 21 || !XaiverTankDefensePolicy.WarriorShakeItOffBlocked(ActiveStatuses(actor))))
                 foreach (var action in XaiverTankDefensePolicy.Actions(job,actor.Level,XaiverTankDefenseKind.Raidwide))
                     if (Ready(action, true) is { } group)
                         return new(group,eventKey);
@@ -193,7 +193,7 @@ internal static class XaiverTankDefenseWeave
                 buster, actor.GameObjectId, now, earliest);
             if (!canPreempt)
                 XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"保留絕槍接續技插技窗，未達緊急死刑條件。",reason:Reason.NoWeave);
-            else if (XaiverTankDefensePolicy.Protected(ActiveStatuses(actor,earliest)))
+            else if (XaiverTankDefensePolicy.SelfBusterProtected(ActiveStatuses(actor,earliest)))
                 XaiverMitigationObservation.Tank(actor,buster,now,XaiverMitigationJournal.Decision.Skipped,"本人已有足夠時間覆蓋的防禦狀態。",reason:Reason.Coverage);
             else if (TryKind(XaiverTankDefenseKind.SelfBuster) is { } mitigation)
                 return new(mitigation,buster);
@@ -226,7 +226,7 @@ internal static class XaiverTankDefenseWeave
                 Ready(new(7535,7535,22,"Reprisal"), raidEvent is { } nativeRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(nativeRaid.Action))) is { } reprisal)
                 return new(reprisal,raidEvent,sameBmr);
             // Shake It Off consumes some personal mitigation. Don't strip it.
-            if (groupEnabled && (job != 21 || !XaiverTankDefensePolicy.Protected(ActiveStatuses(actor))) &&
+            if (groupEnabled && (job != 21 || !XaiverTankDefensePolicy.WarriorShakeItOffBlocked(ActiveStatuses(actor))) &&
                 TryKind(XaiverTankDefenseKind.Raidwide, raidEvent is { } groupRaid && (targetless || XaiverNativeDamageEventSpec.IsExactRange100Raidwide(groupRaid.Action))) is { } move)
                 return new(move, selectedRaid,sameBmr);
         }

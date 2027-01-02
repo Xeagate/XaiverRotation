@@ -22,6 +22,25 @@ public static partial class XaiverCasterLivePolicy
         attunementCount == 1 && remainingMs is > 0 and <= 2500 &&
         castMs >= 0 && castMs <= remainingMs - 150;
 
+    // Rainbow Drip generates a White Paint on landing. Avoid losing it
+    // at five only when a known legal paint spender fits before Bright expires.
+    public static bool MaySpendPaintBeforeRainbow(int level, int paint, float brightSeconds,
+        uint spenderRow, int spenderRecastMilliseconds) =>
+        level is >= 92 and <= 100 && paint == 5 && spenderRow is 34662 or 34663 &&
+        spenderRecastMilliseconds is >= 1500 and <= 4000 &&
+        float.IsFinite(brightSeconds) && brightSeconds <= 30 &&
+        brightSeconds > spenderRecastMilliseconds / 1000f + .5f;
+    // Reserve an exact QuickHammer continuation only if it survives the
+    // current ordinary queue window but would expire before another filler GCD.
+    public static bool ReservePictoHammerDeadline(int level, uint hammerRow, float hammerSeconds,
+        float queueRemaining, int fillerRecastMilliseconds) =>
+        level is >= 86 and <= 100 && hammerRow is 34679 or 34680 &&
+        float.IsFinite(queueRemaining) && queueRemaining is > 0 and <= .5f &&
+        float.IsFinite(hammerSeconds) && hammerSeconds <= 30 &&
+        fillerRecastMilliseconds is >= 1500 and <= 4000 &&
+        hammerSeconds > queueRemaining + .15f &&
+        hammerSeconds < queueRemaining + fillerRecastMilliseconds / 1000f;
+
     public static bool ShouldPrioritizePictoPortrait(bool portraitReady, string? creatureMuse) =>
         portraitReady && creatureMuse is "Winged Muse" or "Fanged Muse";
 
@@ -46,6 +65,21 @@ public static partial class XaiverCasterLivePolicy
     public static bool ShouldRescueRedGrandImpact(float remaining, float nextGcd) =>
         float.IsFinite(remaining) && remaining > 0 &&
         float.IsFinite(nextGcd) && nextGcd is > 0 and <= 4 && remaining <= nextGcd + .15f;
+
+    // The imminent passive Polyglot tick should not be lost to a DoT
+    // refresh when the existing own DoT can safely cover the instant GCD.
+    public static bool RescueBlackCappedPolyglot(uint level, int stacks, int enochianMs,
+        bool enochian, bool astral, bool umbral, int soul, int mp, float ownDotSeconds,
+        int xenoRecastMilliseconds)
+    {
+        if (level is < 80 or > 100 || stacks != (level >= 98 ? 3 : 2) || !enochian ||
+            astral == umbral || soul is < 0 or >= 6 || mp is < 800 or > 10000 ||
+            xenoRecastMilliseconds is < 1500 or > 3500)
+            return false;
+        return enochianMs >= 500 && enochianMs < xenoRecastMilliseconds - 100 &&
+            float.IsFinite(ownDotSeconds) && ownDotSeconds <= 3f &&
+            ownDotSeconds > xenoRecastMilliseconds / 1000f + .3f;
+    }
 
     public static bool CanUseBlackAmplifier(bool enochian, int stacks, int capacity, int enochianMs, float nextGcd)
     {

@@ -1,0 +1,82 @@
+using XaiverRotation.Engine;
+readonly record struct ActionChoice(uint Id,ulong Target,string? Name){public bool IsValid=>Id!=0;}
+readonly record struct Actor(int Level);
+readonly record struct Combo(uint Action,float Timer);
+enum ActionType{Action}
+sealed class Manager{
+ public Combo Combo;
+ public uint Morph=36952,Status=0;public bool TrueReady=false,Allowed=true,LateMorph=false;
+ public uint GetAdjustedActionId(uint row)=>row is 3554 or 3556?Morph:row;
+ public uint GetActionStatus(ActionType type,uint row,ulong target,bool checkRecast=true){
+  if(row!=36952)return 0;
+  if(!checkRecast&&LateMorph)Morph=1;
+  return checkRecast&&!TrueReady?1u:Status;
+ }
+}
+static class Plugin{
+ public static bool IsTeachingProbe=false,Allowed=true;
+ public static bool AllowsSkill(uint parent,uint adjusted)=>Allowed;
+}
+static class XaiverTeachingForecast{public static bool Active=false;}
+static class XaiverNativeHostileRange{public static bool Legal=true;public static bool Allows(uint row,ulong target)=>Legal&&target==99;}
+static class ActionManager{public static int GetAdjustedRecastTime(ActionType type,uint row)=>2500;}
+static class XaiverManualPositionalPreview{
+ public static string? ReadVerifiedDragoonPositional(Actor actor,ulong target,out uint row,string? last, bool checkRecast){row=0;return null;}
+}
+class Program{
+ static ActionChoice Select(int level=64,string prev="Fang and Claw",float timer=10,bool early=true,bool trueReady=false,
+   uint morph=36952,uint noRecast=0,bool allowed=true,bool range=true,bool option=true,bool learned=true,bool ownPrevious=false,ulong enemy=99,bool late=false)
+ {
+  var actor=new Actor(level);ulong target=enemy;
+  var rows=new Dictionary<string,uint>{{"Fang and Claw",3554},{"Wheeling Thrust",3556},{"Drakesbane",36952},{"True Thrust",75},{"Raiden Thrust",16479}};
+  var m=new Manager{Combo=new(rows.TryGetValue(prev,out var p)?p:0,timer),Morph=morph,Status=noRecast,TrueReady=trueReady,LateMorph=late};
+  Plugin.Allowed=allowed;XaiverNativeHostileRange.Legal=range;
+  var gcd=true;var ordinaryEarly=early;var now=4000L;
+  string? lastWeaponskill=ownPrevious?prev:null;
+  long lastWeaponskillAt=ownPrevious?2000:0;
+  ulong dragoonLastWeaponskillTarget=ownPrevious?enemy:0;const uint referenceId=75;
+  var firstName="True Thrust";var area=false;var powerRoute=false;var dragoonBlossom=false;var dragoonStraight=false;var dragoonArea=false;
+  bool DragoonOption(XaiverMeleeQuickOption flag)=>option;
+  bool Known(string name)=>name!="Drakesbane"||learned;
+  bool Enabled(string name)=>Known(name)&&allowed;
+  string? DragoonAcceptedStep(ulong id,long tick)=>lastWeaponskill;
+  /*ACTUAL_PREV*/
+  ActionChoice First(params ActionChoice[] items)=>items.FirstOrDefault(a=>a.IsValid);
+  ActionChoice DragoonAction(string name,params string[] variants)
+  {
+   if(name=="True Thrust")return new(75,enemy,name);
+   if(!rows.TryGetValue(name,out var row))return default;
+   uint exact=m.GetAdjustedActionId(row);
+   if(name=="Drakesbane")exact=36952;
+   if(exact==36952&&trueReady&&allowed&&learned&&range&&noRecast==0)return new(36952,enemy,"Drakesbane");
+   return default;
+  }
+  /*ACTUAL_ROUTE*/
+  return nextDragoonGcd;
+ }
+ static void Main(){
+  int count=0;
+  void Check(uint expected,int level=64,string prev="Fang and Claw",float timer=10,bool early=true,bool ready=false,
+   uint morph=36952,uint status=0,bool allowed=true,bool range=true,bool option=true,bool learned=true,bool own=false,ulong enemy=99,bool late=false){
+   var result=Select(level,prev,timer,early,ready,morph,status,allowed,range,option,learned,own,enemy,late);
+   if(result.Id!=expected)throw new Exception($"Manual Drakesbane early queue actual route mismatch {prev}, lv{level}, expected {expected}, actual {result}");
+   count++;
+  }
+  foreach(var previous in new[]{"Fang and Claw","Wheeling Thrust"}) {
+   Check(0,prev:previous);Check(0,level:100,prev:previous);
+   Check(36952,prev:previous,early:false,ready:true);
+   Check(75,level:63,prev:previous);
+   Check(75,prev:previous,timer:0);
+   Check(75,prev:previous,morph:3554);
+   Check(75,prev:previous,status:565);
+   Check(75,prev:previous,allowed:false);
+   Check(75,prev:previous,range:false);
+   Check(75,prev:previous,option:false);
+   Check(75,prev:previous,learned:false);
+   Check(75,prev:previous,enemy:100);
+   Check(75,prev:previous,late:true);
+  }
+  Check(75,prev:"True Thrust");
+  Console.WriteLine($"NativeDrgManualDrakesbane actual route: {count}/{count}");
+ }
+}

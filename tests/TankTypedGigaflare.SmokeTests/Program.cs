@@ -11,6 +11,7 @@ unsafe
 {
     static void Check(bool pass,string reason){if (!pass)throw new Exception(reason);}
     const long start=100_000;
+    var shakeAllFailures=new List<string>();
     static XaiverUcobGigaflareLease Prepare(uint job,int ordinal=1,bool enable=true,bool consent=true)
     {
         var draft=XaiverTimelineDraft.NewPtl();
@@ -111,6 +112,24 @@ unsafe
         Check(Find(test:lease with {SampledAt=lease.SampledAt-500})==null,"stale or forged lease");
         caster.StatusList.Add(new(1193,10));Check(Find()==null,"already covered caster");caster.StatusList.Clear();
         if(job==21){p.StatusList.Add(new(87,10));Check(Find()==null,"do not consume WAR buff");p.StatusList.Clear();}
+        if(job==21)
+        {
+            int shakeCases=0;var shakeFailures=new List<string>();
+            void Shake(bool expect,string label,params Dalamud.Game.ClientState.Objects.Types.Status[] statuses)
+            {
+                p.StatusList.Clear();p.StatusList.AddRange(statuses);shakeCases++;
+                if((Find()?.Move.Row==row)!=expect)shakeFailures.Add(label);
+            }
+            Shake(true,"plain Rampart is not consumed by synced Shake It Off",new Dalamud.Game.ClientState.Objects.Types.Status(71,10));
+            Shake(false,"Thrill remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(87,10));
+            Shake(false,"Vengeance remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(89,10));
+            Shake(false,"Raw Intuition remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(735,10));
+            Shake(false,"Rampart cannot mask active consumable mitigation",new Dalamud.Game.ClientState.Objects.Types.Status(71,10),new Dalamud.Game.ClientState.Objects.Types.Status(87,10));
+            Shake(false,"existing group coverage",new Dalamud.Game.ClientState.Objects.Types.Status(1457,10));
+            Plugin.SavedJobOptionConfiguration.Group.Clear();Shake(false,"group opt-out under Rampart",new Dalamud.Game.ClientState.Objects.Types.Status(71,10));Plugin.SavedJobOptionConfiguration.Group.Add(job);
+            p.StatusList.Clear();Console.WriteLine($"Typed synced WAR Shake It Off Rampart {shakeCases-shakeFailures.Count}/{shakeCases}");
+            shakeAllFailures.AddRange(shakeFailures);
+        }
         Plugin.SavedJobOptionConfiguration.Reprisal.Add(job);
         Check(Find()?.Move.Row==7535,"exact true caster Reprisal");
         caster.Position=new(0,0,6);Check(Find()?.Move.Row==row,"Reprisal range, group still legal");caster.Position=new(0,0,4);
@@ -323,6 +342,29 @@ unsafe
         XaiverTankDefenseWeave.Defense? Find(bool continuation=false)=>XaiverTankDefenseWeave.Find(manager,p,tick,receipt,targetless:true,continuationPending:continuation);
         var selected=Find();
         Check(selected?.Move.Row==selfRow&&selected?.Event is { Action:25525,BossModOnly:false,Recipient:9 },"native Wheel exact self for all jobs");
+        // Native status 1857 is only caster heal-on-hit (not damage reduction);
+        // 1858 is the party recipient's actual damage-reducing Nascent Glint.
+        if (job == 21)
+        {
+            int nascentCases=0;var nascentFailures=new List<string>();
+            void Nascent(bool expect,string label,params Dalamud.Game.ClientState.Objects.Types.Status[] statuses)
+            {
+                p.StatusList.Clear();p.StatusList.AddRange(statuses);nascentCases++;
+                if ((Find()?.Move.Row==selfRow)!=expect) nascentFailures.Add(label);
+            }
+            Nascent(true,"caster-only Nascent Flash does not cover lethal native Wheel",new Dalamud.Game.ClientState.Objects.Types.Status(1857,8));
+            Nascent(false,"recipient Nascent Glint remains actual coverage",new Dalamud.Game.ClientState.Objects.Types.Status(1858,8));
+            Nascent(false,"both statuses retain real recipient coverage",new Dalamud.Game.ClientState.Objects.Types.Status(1857,8),new Dalamud.Game.ClientState.Objects.Types.Status(1858,8));
+            Nascent(false,"heal-on-hit cannot bypass actual Rampart coverage",new Dalamud.Game.ClientState.Objects.Types.Status(1857,8),new Dalamud.Game.ClientState.Objects.Types.Status(71,8));
+            Nascent(true,"expired heal-on-hit not coverage",new Dalamud.Game.ClientState.Objects.Types.Status(1857,0));
+            ActionManager.Cooldown=true;Nascent(false,"still reject native cooldown under Nascent Flash",new Dalamud.Game.ClientState.Objects.Types.Status(1857,8));ActionManager.Cooldown=false;
+            Plugin.Allowed=false;Nascent(false,"still reject skill-disabled under Nascent Flash",new Dalamud.Game.ClientState.Objects.Types.Status(1857,8));Plugin.Allowed=true;
+            p.StatusList.Clear();
+            // Baseline healthy ordinary trash recognizes the healing-in-pull status.
+            nascentCases++;if (!XaiverTankDefensePolicy.OrdinaryTrashProtected(new[]{1857u})) nascentFailures.Add("ordinary trash healing policy unchanged");
+            Console.WriteLine($"Native self-buster Nascent coverage {nascentCases-nascentFailures.Count}/{nascentCases}");
+            if(nascentFailures.Count>0)throw new Exception(string.Join("\n",nascentFailures));
+        }
         // Same actual native snapshot via the original two consumer entry points.
         // The healer needs a distinct fully identified four-person party and
         // reads a different local actor; its result remains a hint only.
@@ -373,6 +415,37 @@ unsafe
         receipt.Accepted(selected.Value.Event!.Value);Check(Find()==null,"receipt de-duplicates Wheel");
         boss.CastActionId=25524;boss.CastTargetObjectId=boss.GameObjectId;boss.Position=new(0,0,4);
         var group=Find();Check(group?.Move.Row==groupRow&&group?.Event is { Action:25524,BossModOnly:false,Recipient:0 },"Atomic Flame native group all jobs");
+        if(job==21)
+        {
+            int shakeCases=0;var shakeFailures=new List<string>();
+            void Shake(bool expect,string label,params Dalamud.Game.ClientState.Objects.Types.Status[] statuses)
+            {
+                p.StatusList.Clear();p.StatusList.AddRange(statuses);shakeCases++;
+                if((Find()?.Move.Row==groupRow)!=expect)shakeFailures.Add(label);
+            }
+            Shake(true,"ordinary confirmed native group damage while Rampart active",new Dalamud.Game.ClientState.Objects.Types.Status(71,10));
+            Shake(false,"Thrill remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(87,10));
+            Shake(false,"Vengeance remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(89,10));
+            Shake(false,"Raw Intuition remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(735,10));
+            Shake(false,"Bloodwhetting remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(2678,10));
+            Shake(false,"Damnation remains protected",new Dalamud.Game.ClientState.Objects.Types.Status(3832,10));
+            Shake(false,"Rampart cannot mask consumable mitigation",new Dalamud.Game.ClientState.Objects.Types.Status(71,10),new Dalamud.Game.ClientState.Objects.Types.Status(2678,10));
+            Shake(false,"party already covered",new Dalamud.Game.ClientState.Objects.Types.Status(1457,10));
+            var savedAlly=(Player)Plugin.PartyList[3].GameObject!;savedAlly.Position=new(0,0,31);
+            Shake(false,"actual party coverage mismatch",new Dalamud.Game.ClientState.Objects.Types.Status(71,10));savedAlly.Position=new(0,0,2);
+            Plugin.SavedJobOptionConfiguration.Group.Clear();Shake(false,"group explicit opt-out",new Dalamud.Game.ClientState.Objects.Types.Status(71,10));Plugin.SavedJobOptionConfiguration.Group.Add(job);
+            ActionManager.Cooldown=true;Shake(false,"native cooldown",new Dalamud.Game.ClientState.Objects.Types.Status(71,10));ActionManager.Cooldown=false;
+            p.Level=100;p.StatusList.Clear();p.StatusList.Add(new(1191,10));shakeCases++;
+            if(XaiverTankDefenseWeave.Find(manager,p,tick,receipt,targetless:false)?.Move.Row!=groupRow)shakeFailures.Add("current Lv100 enhanced Rampart not consumed");
+            p.StatusList.Clear();p.StatusList.Add(new(71,10));shakeCases++;
+            if(XaiverTankDefenseWeave.Find(manager,p,tick,receipt,targetless:false)?.Move.Row!=groupRow)shakeFailures.Add("current Lv100 plain Rampart not consumed");
+            p.StatusList.Add(new(3832,10));shakeCases++;
+            if(XaiverTankDefenseWeave.Find(manager,p,tick,receipt,targetless:false)!=null)shakeFailures.Add("current Lv100 Damnation remains protected");
+            p.Level=90;
+            p.StatusList.Clear();Console.WriteLine($"Ordinary WAR Shake It Off Rampart {shakeCases-shakeFailures.Count}/{shakeCases}");
+            shakeAllFailures.AddRange(shakeFailures);
+            if(shakeAllFailures.Count>0)throw new Exception(string.Join("\n",shakeAllFailures));
+        }
         Check(Hint().Raidwide==3,"same Atomic Flame native healer hint");
         var partyDuplicate=Plugin.PartyList[3];Plugin.PartyList[3]=Plugin.PartyList[2];
         Check(Find()==null&&!Hint().DamageSoon,"both reject duplicate party for raidwide");

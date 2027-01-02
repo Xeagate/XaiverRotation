@@ -32,6 +32,7 @@ public struct XaiverAutoTargetSync
 
     public void ModeChanged(bool automatic, ulong selected, bool allowInitialSelection = true)
     {
+        if (XaiverTargetRanking.IsNoTarget(selected)) selected = 0;
         this.automatic = automatic;
         startupPending = automatic && allowInitialSelection;
         selectionAtEntry = lastSelected = selected;
@@ -47,6 +48,8 @@ public struct XaiverAutoTargetSync
 
     public void ObserveSelected(ulong selected, bool eligible = false, XaiverAutoTargetLoss previousLoss = XaiverAutoTargetLoss.None)
     {
+        // Both native lack-of-target representations describe the same state.
+        if (XaiverTargetRanking.IsNoTarget(selected)) selected = 0;
         // A new selection or a manual clear before the scan supersedes the initial pick.
         if (startupPending && selected != selectionAtEntry) startupPending = false;
         if (!automatic) return;
@@ -130,11 +133,12 @@ public struct XaiverAutoTargetSync
 
     public bool TryTakeVisibleSelection(bool inCombat, bool training, bool timeline, ulong chosen, ulong selected)
     {
+        if (XaiverTargetRanking.IsNoTarget(selected)) selected = 0;
         // Re-read the visible selection immediately before writing. A changed
         // player selection or unverified clear wins since the last observation;
         // the same selection retains its just-observed receipt.
         if (selected != lastSelected) ObserveSelected(selected);
-        if (!Pending || !inCombat || training || timeline || chosen == 0) return false;
+        if (!Pending || !inCombat || training || timeline || XaiverTargetRanking.IsNoTarget(chosen)) return false;
         startupPending = false;
         ClearReplacement();
         return chosen != selected;

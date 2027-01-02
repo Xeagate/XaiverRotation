@@ -6,6 +6,9 @@ source_root=Path(os.environ.get('CASTER_SOURCE_ROOT',str(root)))
 s=(source_root/'src/DalamudPlugin/PvE/CasterAutoRotation.cs').read_text()
 a=s.index('var paradox = !area && !Own(165)');b=s.index('                    }\n                    else if (black.InUmbralIce)',a)
 c=s.index('        if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII');d=s.index('        if (smnQuestRuinFallback && choice.Row == 172 &&',c)
+# Separate capped-Polyglot final gate has its own exact source replay.
+cap=s.find('        if (blackCapThunder.Valid && !CanRescueBlackCap(choice, blackCapThunder))',c,d)
+if cap>=0:d=cap
 own=s[s.index('        float OwnTime(uint status)'):s.index('        bool IsAdjusted(string root')];
 h=(Path(__file__).parent/'RouteHarness.cs.template').read_text().replace('/*ACTUAL_OWN_STATUS*/',own).replace('/*ACTUAL_AF1_BRANCH*/',s[a:b].replace("return; // Await an accepted Paradox", "return (0,false); // Await an accepted Paradox")).replace('/*ACTUAL_FINAL_GATE*/',s[c:d].replace('))return;', '))return (choice.Row,false);'))
 observe=next(x for x in s.splitlines() if "var blackFirestarterPending=blackFirestarter.Observe(" in x)

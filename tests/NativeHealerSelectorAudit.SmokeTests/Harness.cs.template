@@ -79,6 +79,17 @@ sealed class Probe
   C(p.ChooseScholarDamageWeave().Name=="Energy Drain","SCH no overwrite active Chain");
   Plugin.JobGauges.sch.Aetherflow=1;C(p.ChooseScholarDamageWeave().Name=="Aetherflow","SCH refill reserved stack");
   p.ready.Remove("Aetherflow");C(!p.ChooseScholarDamageWeave().Valid,"SCH last stack not drained");
+  foreach(float seconds in new[]{float.NaN,float.PositiveInfinity,float.NegativeInfinity,10f,0f,-1f})
+  foreach(uint source in new[]{1u,99u})
+  {
+   p=P(28,"Baneful Impaction","Chain Stratagem","Aetherflow","Energy Drain");
+   Plugin.JobGauges.sch.Aetherflow=2;
+   p.enemy!.StatusList.Add(new(){StatusId=ChainStratagemStatus,RemainingTime=seconds,SourceId=source});
+   var expected=(!float.IsFinite(seconds)||seconds>0)?"Energy Drain":"Chain Stratagem";
+   C(p.ChooseScholarDamageWeave().Name==expected,$"SCH known Chain status duration {seconds}, source {source}");
+   p.S(ImpactImminentStatus,2);C(p.ChooseScholarDamageWeave().Name=="Baneful Impaction","SCH own acquired Impact remains first");
+  }
+  p=P(28,"Chain Stratagem");C(p.ChooseScholarDamageWeave().Name=="Chain Stratagem","SCH no observed Chain may apply normally");
   p=P(28,"Lustrate","Indomitability","Whispering Dawn");p.gcd=false;Plugin.JobGauges.sch.Aetherflow=2;
   C(p.ChooseScholar(2,true).Name=="Indomitability","SCH group triage");
   p.directHeals.Pending=true;C(!p.ChooseScholar(2,false).Valid,"SCH no duplicate Lustrate awaiting receipt");

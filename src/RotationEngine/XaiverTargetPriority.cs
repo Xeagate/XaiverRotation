@@ -11,7 +11,7 @@ public enum XaiverTargetPriority
 
 public readonly record struct XaiverTargetSample(ulong Id, uint CurrentHp, uint MaxHp)
 {
-    public bool IsValid => Id != 0 && CurrentHp != 0 && CurrentHp <= MaxHp;
+    public bool IsValid => !XaiverTargetRanking.IsNoTarget(Id) && CurrentHp != 0 && CurrentHp <= MaxHp;
 }
 
 public static class XaiverTargetRanking

@@ -1,0 +1,87 @@
+using XaiverRotation.Engine;
+enum ActionType { Action }
+class ActionManager {
+ public uint StrictStatus=1,NoRecastStatus=0,Override=0; public int ChangeAfterQueueQuery=int.MaxValue;
+ public int StatusQueries=0,QueueQueries=0,IdQueries=0;
+ public uint GetAdjustedActionId(uint row){IdQueries++;return Override!=0?Override:QueueQueries>=ChangeAfterQueueQuery?1:row;}
+ public uint GetActionStatus(ActionType type,uint row,ulong target,bool checkRecast=true){StatusQueries++;return checkRecast?StrictStatus:NoRecastStatus;}
+ public static int GetAdjustedCastTime(ActionType type,uint row,bool applyProcs=true)=>0;
+ public uint GetCurrentCharges(uint row)=>0;
+}
+static class Plugin {public static bool IsTeachingProbe=false,Allowed=true;public static bool AllowsSkill(uint row,uint adjusted)=>Allowed&&row==adjusted;}
+static class XaiverOffensiveAoeGuard {public static ulong ResolveTarget(uint row,ulong target)=>target;}
+static class XaiverNativeHostileRange {public static bool Legal=true; public static bool OrdinaryGcdAllows(uint row,ulong target)=>Legal&&target==99;}
+static class XaiverLiveDiagnostics {public static uint Readiness(uint status,uint row)=>status;}
+static class XaiverOrdinaryGcdQueue {
+ public static bool Active=true, Allowed=true, Receipt=true;
+ public static bool Ready(ActionManager manager,uint row,ulong target)
+ {
+  manager.QueueQueries++;
+  return Active && Allowed && Receipt && Plugin.Allowed && XaiverNativeHostileRange.OrdinaryGcdAllows(row,target) &&
+   manager.NoRecastStatus==0 && manager.Override==0;
+ }
+ public static bool TrySubmit(ActionManager m,uint row,ulong target)=>!Active||Ready(m,row,target);
+}
+static class XaiverTeachingForecast {
+ public static bool Ready(ActionManager manager,uint row,ulong target) {
+ /*ACTUAL_FORECAST*/
+ return Plugin.IsTeachingProbe;
+ }
+}
+record struct Gauge(int PolyglotStacks);
+class Program {
+ readonly XaiverBlackMagePolyglotGuard blackPolyglot=new();
+ readonly Dictionary<string,uint> rows=new(){{"Foul",7422},{"Xenoglossy",16507}};
+ uint job=25;
+ bool RowMatches(string name,uint row)=>rows.TryGetValue(name,out var r)&&r==row;
+ readonly record struct Spell(uint Row,ulong Target,string? Name) {public bool Valid=>Row!=0;}
+ /*ACTUAL_READY*/
+ /*ACTUAL_PREFLIGHT*/
+ (uint selected,bool forwarded) Run(uint row,int stacks=1,bool active=true,bool queueAllowed=true,bool queueReceipt=true,
+ uint strict=1,uint noRecast=0,bool allowed=true,bool range=true,ulong enemy=99,bool teaching=false,
+ uint morph=0,bool late=false,bool backoff=false)
+ {
+  Plugin.IsTeachingProbe=teaching;Plugin.Allowed=allowed;XaiverNativeHostileRange.Legal=range;
+  XaiverOrdinaryGcdQueue.Active=active;XaiverOrdinaryGcdQueue.Allowed=queueAllowed;XaiverOrdinaryGcdQueue.Receipt=queueReceipt;
+  var m=new ActionManager{StrictStatus=strict,NoRecastStatus=noRecast,Override=morph};
+  var black=new Gauge(stacks);var area=row==7422;long now=Environment.TickCount64;
+  if(backoff) blackPolyglot.Rejected(job,row,enemy,now);
+  Spell To(string name)=>Ready(m,enemy,name,true,[]);
+  Spell First(params Spell[] choices)=>choices.FirstOrDefault(a=>a.Valid);
+  Spell Mode(Spell aoe,Spell single)=>area&&aoe.Valid?aoe:single;
+  /*ACTUAL_SELECTOR*/
+  if(late) m.ChangeAfterQueueQuery=m.QueueQueries+1;
+  if(!polyglot.Valid || !BlackPolyglotPreflight(m,polyglot,now))return (polyglot.Row,false);
+  return (polyglot.Row,XaiverOrdinaryGcdQueue.TrySubmit(m,polyglot.Row,polyglot.Target));
+ }
+ static void Main()
+ {
+  int count=0;
+  void Check(uint row,bool expected,bool active=true,bool queueAllowed=true,bool queueReceipt=true,uint strict=1,
+    uint noRecast=0,bool allowed=true,bool range=true,ulong target=99,int stacks=1,bool teaching=false,
+    uint morph=0,bool late=false,bool backoff=false,uint? expectedSelect=null)
+  {
+    var actual=new Program().Run(row,stacks,active,queueAllowed,queueReceipt,strict,noRecast,allowed,range,target,teaching,morph,late,backoff);
+    if(actual.forwarded!=expected || expected&&actual.selected!=(expectedSelect??row) || expectedSelect is uint id&&actual.selected!=id)
+     throw new Exception($"Actual BLM Polyglot selection/preflight: row={row} expected send={expected}, actual={actual}");
+    count++;
+  }
+  foreach(uint row in (Environment.GetEnvironmentVariable("BLM_ONLY_ROW") is { } one ? new uint[]{uint.Parse(one)} : new uint[]{7422,16507})) {
+   Check(row,true,expectedSelect:row);
+   Check(row,true,active:false,strict:0);
+   Check(row,false,active:false,strict:1,expectedSelect:0);
+   Check(row,false,queueAllowed:false);
+   Check(row,false,queueReceipt:false);
+   Check(row,false,noRecast:565);
+   Check(row,false,range:false);
+   Check(row,false,target:100);
+   Check(row,false,allowed:false);
+   Check(row,false,stacks:0,expectedSelect:0);
+   Check(row,false,morph:1);
+   Check(row,false,late:true,expectedSelect:row);
+   Check(row,true,backoff:true,expectedSelect:row==7422?16507u:7422u);
+   Check(row,true,active:false,teaching:true);
+  }
+  Console.WriteLine($"NativeBlmPolyglotQueue actual route: {count}/{count}");
+ }
+}

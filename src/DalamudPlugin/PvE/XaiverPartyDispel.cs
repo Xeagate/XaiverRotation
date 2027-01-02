@@ -18,7 +18,27 @@ internal sealed class XaiverPartyDispel
 
     internal void Reset() => policy.Reset();
 
-    internal unsafe XaiverDispelCandidate Find(ActionManager* manager, uint expectedJob)
+    internal unsafe XaiverDispelCandidate Find(ActionManager* manager, uint expectedJob) =>
+        FindCore(manager, expectedJob, reserveSharedGcd: false);
+
+    // Read-only evidence for delaying an ordinary early GCD, not permission
+    // to send Esuna. The native role action must share this exact active GCD,
+    // have no independent running cooldown, and the real Find/Confirm path
+    // still rechecks it when the GCD is actually ready.
+    internal unsafe XaiverDispelCandidate FindForSharedGcdReservation(ActionManager* manager, uint expectedJob, uint reference)
+    {
+        if (manager == null || reference == 0 || !XaiverDispelPolicy.Healer(expectedJob) ||
+            !XaiverOrdinaryGcdQueue.Active ||
+            !manager->IsRecastTimerActive(ActionType.Action, reference) ||
+            !manager->IsRecastTimerActive(ActionType.Action, XaiverDispelPolicy.Esuna)) return default;
+        var shared = manager->GetRecastGroup((int)ActionType.Action, reference);
+        var additional = manager->GetAdditionalRecastGroup(ActionType.Action, XaiverDispelPolicy.Esuna);
+        if (shared < 0 || manager->GetRecastGroup((int)ActionType.Action, XaiverDispelPolicy.Esuna) != shared ||
+            additional >= 0 && additional != shared) return default;
+        return FindCore(manager, expectedJob, reserveSharedGcd: true);
+    }
+
+    private unsafe XaiverDispelCandidate FindCore(ActionManager* manager, uint expectedJob, bool reserveSharedGcd)
     {
         if (manager == null || !Plugin.ClientState.IsLoggedIn || Plugin.Transitioning || Plugin.ViewingCutscene ||
             Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0, IsCasting: false } actor ||
@@ -32,7 +52,7 @@ internal sealed class XaiverPartyDispel
         var now = Environment.TickCount64;
         if (row == 0 || !Plugin.AllowsSkill(row) ||
             manager->ActionQueued || !float.IsFinite(manager->AnimationLock) || manager->AnimationLock > 0 || Plugin.WaitingForActionConfirmation(manager, now) ||
-            manager->GetAdjustedActionId(row) != row || manager->IsRecastTimerActive(ActionType.Action, row) ||
+            manager->GetAdjustedActionId(row) != row || (!reserveSharedGcd && manager->IsRecastTimerActive(ActionType.Action, row)) ||
             !Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(row, out var action) ||
             XaiverLocalActionRows.Key(action) is null || action.ClassJobLevel > actor.Level ||
             ActionManager.GetAdjustedCastTime(ActionType.Action, row) != 0)
@@ -63,7 +83,8 @@ internal sealed class XaiverPartyDispel
                     member.GameObjectId, status.StatusId, status.SourceId, status.RemainingTime, distance,
                     XaiverDispelPolicy.Priority(data.Icon, status.RemainingTime), now);
                 if (policy.Allows(candidate) && XaiverDispelPolicy.Prefer(candidate, best) &&
-                    manager->GetActionStatus(ActionType.Action, row, candidate.Target) == 0)
+                    (reserveSharedGcd ? manager->GetActionStatus(ActionType.Action, row, candidate.Target, false) == 0 :
+                        manager->GetActionStatus(ActionType.Action, row, candidate.Target) == 0))
                     best = candidate;
             }
         }

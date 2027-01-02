@@ -24,7 +24,8 @@ internal static class XaiverTargetSelector
 
         var engagedTargets = new HashSet<ulong> { actor.GameObjectId };
         for (var i = 0; i < Plugin.PartyList.Length; i++)
-            if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter { CurrentHp: > 0, GameObjectId: not 0 } member)
+            if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter { CurrentHp: > 0, Address: not 0, IsDead: false } member &&
+                !XaiverTargetRanking.IsNoTarget(member.GameObjectId))
                 engagedTargets.Add(member.GameObjectId);
 
         IBattleNpc? best = null;
@@ -69,8 +70,8 @@ internal static class XaiverTargetSelector
         if (XaiverTargetRanking.IsNoTarget(attacked)) return IsSelectedEngagedDummy(enemy);
         if (attacked == actor.GameObjectId) return true;
         for (var i = 0; i < Math.Min(Plugin.PartyList.Length, 8); i++)
-            if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter { CurrentHp: > 0 } ally &&
-                ally.GameObjectId == attacked)
+            if (Plugin.PartyList[i]?.GameObject is IPlayerCharacter { CurrentHp: > 0, Address: not 0, IsDead: false } ally &&
+                !XaiverTargetRanking.IsNoTarget(ally.GameObjectId) && ally.GameObjectId == attacked)
                 return true;
         return false;
     }
@@ -129,7 +130,7 @@ internal static class XaiverTargetSelector
         var id = enemy.GameObjectId;
         return id != 0 && temporaryUnavailableReceipt == id && activeSessionTarget == id &&
             Plugin.Condition[ConditionFlag.InCombat] && !Plugin.ClientState.IsPvP && actor.CurrentHp > 0 &&
-            Plugin.TargetManager.Target is null && XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId) &&
+            XaiverTargetRanking.IsNoTarget(Plugin.TargetManager.Target?.GameObjectId ?? 0) && XaiverTargetRanking.IsNoTarget(enemy.TargetObjectId) &&
             EligibleHostileInRange(actor, enemy);
     }
 
@@ -147,7 +148,8 @@ internal static class XaiverTargetSelector
     // evidence or an invulnerability status alone does not authorize a UI retarget.
     internal static XaiverAutoTargetLoss ObserveSelectionLoss(IPlayerCharacter actor, ulong previouslyEligible, ulong currentSelection)
     {
-        if (previouslyEligible == 0 || (currentSelection != 0 && currentSelection != previouslyEligible))
+        if (XaiverTargetRanking.IsNoTarget(currentSelection)) currentSelection = 0;
+        if (XaiverTargetRanking.IsNoTarget(previouslyEligible) || (currentSelection != 0 && currentSelection != previouslyEligible))
             return XaiverAutoTargetLoss.None;
         var previous = Plugin.ObjectTable.SearchById(previouslyEligible);
         if (previous is null) return XaiverAutoTargetLoss.NativeUnavailable;

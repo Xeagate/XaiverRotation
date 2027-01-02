@@ -7,8 +7,8 @@ source=(root/'src/DalamudPlugin/PvE/TankAutoRotation.cs').read_text()
 block=source.split('case XaiverTankJob.Gunbreaker:',1)[1].split('        if (gauge < 0',1)[0]
 start=block.index('                var noMercyEnabled =')
 noMercy=block[start:block.index('                var noMercyCooldown',start)]
-anchor='Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))) return;'
-end=block.index(anchor)+len(anchor)
+anchor='Submit(m, choices.GetValueOrDefault(XaiverTankIntent.DoubleDown))'
+end=block.index('return;',block.index(anchor))+len('return;')
 start=block.rindex('                if (gcd',0,end)
 if '                var independentDoubleDown' in block[:start]:start=block.rindex('                var independentDoubleDown',0,start)
 route=block[start:end].replace('return;','return selected;')
@@ -30,6 +30,8 @@ static class Plugin{
 unsafe class Harness{
  Dictionary<string,uint> rows=new();
  uint selected;bool ready;
+ const ulong Self=0xE0000000;
+ bool WaitGunbreakerSpecialGcd(string name,uint row,int level,ulong target,bool prioritySurvives=true,bool independentDoubleDown=false)=>false;
  ResolvedAction Resolve(ActionManager* m,string key,string[] upgrades)=>rows.TryGetValue(key,out var row)&&Plugin.AllowsSkill(row)?new(row):default;
  bool Submit(ActionManager* m,ResolvedAction action){if(!ready||!action.IsValid)return false;selected=action.Id;return true;}
  public uint Test(bool master=true,bool noMercy=true,bool dd=true,bool burst=false,int gauge=2,int step=0,bool gcd=true,bool legalReady=true,bool levelLearned=true,bool knownNoMercy=true,bool knownDoubleDown=true,bool timeline=false){

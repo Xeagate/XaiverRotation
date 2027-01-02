@@ -1,0 +1,51 @@
+using XaiverRotation.Engine;
+using Xaiver.Dalamud;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using FFXIVClientStructs.FFXIV.Client.Game;
+unsafe class Program {
+ record struct Spell(uint Row,ulong Target,string? Name){public bool Valid=>Row!=0;}
+ static int Main(){int pass=0,fail=0;
+  foreach(var job in new uint[]{24,28,33,40}) {
+   void Check(string name,uint expected,bool opted=true,bool native=true,bool removable=true,bool sameGroup=true,bool healthy=true,bool prepared=false,bool early=true,bool skill=true,bool primary=false,bool alternate=false,bool independent=false,bool swift=false,float seconds=15,bool inCombat=true,uint level=100) {
+    var actor=new Player{ClassJobId=job,GameObjectId=1,CurrentHp=healthy?100u:20u,Level=level};
+    if(swift)actor.StatusList=[new(167,1,10)];
+    var ally=new Player{GameObjectId=2,CurrentHp=healthy?100u:60u,Position=new(4,0,0),StatusList=[new(99,3,seconds)],Level=level};
+    Plugin.ObjectTable.LocalPlayer=actor;Plugin.PartyList=[new(){GameObject=ally}];
+    Plugin.SavedJobOptionConfiguration.AutoEsunaJobs=opted?[job]:[];Plugin.Skill=skill;Plugin.JobGauges.Prepared=prepared;Data.Removable=removable;Plugin.Condition[global::Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat]=inCombat;
+    ActionManager.Active=early;ActionManager.NativeReady=native;ActionManager.SameRecast=sameGroup;ActionManager.IndependentCooldown=independent;
+    XaiverOrdinaryGcdQueue.Active=early;ActionManager m=default;
+    var picked=Select(&m,job,healthy,prepared,primary,alternate);
+    bool ok=picked==expected;Console.WriteLine($"{(ok?"PASS":"FAIL")} {job} {name} picked {picked} expected {expected}");if(ok)pass++;else fail++;
+   }
+   Check("healthy early native legal role cleanse reserves",0);
+   Check("healthy true-ready GCD sends Esuna",7568,early:false);
+   Check("injured no legal heals, true-ready sends Esuna",7568,healthy:false,early:false);
+   Check("injured no legal heals, early waits real GCD",0,healthy:false);
+   Check("primary emergency heal stays first",888,healthy:false,primary:true);
+   Check("alternate emergency heal stays first",889,healthy:false,alternate:true);
+   Check("disabled user permission preserves filler",777,opted:false);
+   Check("native reject preserves filler",777,native:false);
+   Check("nonremovable status preserves filler",777,removable:false);
+   Check("wrong native recast group preserves filler",777,sameGroup:false);
+   Check("independent cooldown preserves filler",777,independent:true);
+   Check("skill disabled preserves filler",777,skill:false);
+   Check("Swiftcast preservation",777,swift:true);
+   Check("too short removable duration",777,seconds:1);
+   Check("out of combat no reservation",777,inCombat:false);
+   Check("below native learn level",777,level:9);
+   if(job==40){Check("manual Eukrasia retained",777,prepared:true);Check("owned Eukrasia injured stays preserved",0,prepared:true,healthy:false);}
+  }
+  /*ACTUAL_NATIVE_GATES*/
+  Console.WriteLine($"RESULT {pass}/{pass+fail}");return fail==0?0:1;
+ }
+ static uint Select(ActionManager* manager,uint job,bool healthy,bool prepared,bool primary,bool alternateHeal){
+  var dispel=new XaiverPartyDispel();var gcd=true;var sagePreparation=(OwnsPreparation:prepared,AwaitingConfirmation:false);
+  var needs=healthy?new List<XaiverHealingNeed>():new(){new(1,false,20),new(2,false,60)};
+  var need=needs.Count==0?new XaiverHealingNeed(0,false):needs[0];
+  var weave=false;var hasEnemy=true;const uint row=100;
+  // EXACT
+  return action.Row;
+  Spell ChooseTriage(ulong t,bool group)=>t==1&&primary?new(888,t,"Emergency"):t==2&&alternateHeal?new(889,t,"Alternate"):default;
+  Spell ChooseDissolveUnion()=>default;
+ }
+}

@@ -390,6 +390,10 @@ internal sealed class HealerAutoRotation : IRotation
             now - eosAbsentSince, lastEosAt == 0 ? long.MaxValue : now - lastEosAt)
             ? Ready("Summon Eos", actor.GameObjectId) : default;
 
+        bool MayReserveEsuna() => gcd && XaiverOrdinaryGcdQueue.Active &&
+            (job != 40 || !(sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation)) &&
+            dispel.FindForSharedGcdReservation(manager, job, row).Target != 0;
+
         var action = default(Spell);
         var cleanse = default(XaiverDispelCandidate);
         if (need.Target != 0)
@@ -414,6 +418,16 @@ internal sealed class HealerAutoRotation : IRotation
                     need = original;
                 }
             }
+            // Only after every higher-priority heal has failed to resolve:
+            // still honour an explicitly opted-in, native-legal cleanse.
+            if (!action.Valid && gcd &&
+                (job != 40 || !(sagePreparation.OwnsPreparation || sagePreparation.AwaitingConfirmation)))
+            {
+                if ((cleanse = dispel.Find(manager, job)).Target != 0)
+                    action = new(XaiverDispelPolicy.Esuna, cleanse.Target, "Esuna");
+                else if (MayReserveEsuna())
+                    return; // wait for the real GCD, never queue a role spell
+            }
         }
         else if (job == 28 && weave && ChooseDissolveUnion() is { Valid: true } dissolve)
             action = dissolve;
@@ -422,6 +436,8 @@ internal sealed class HealerAutoRotation : IRotation
         {
             action = new(XaiverDispelPolicy.Esuna, cleanse.Target, "Esuna");
         }
+        else if (MayReserveEsuna())
+            return; // the exact legal pending cleanse owns the real GCD handoff
         else if (hasEnemy && gcd)
         {
             action = job switch
@@ -659,7 +675,7 @@ internal sealed class HealerAutoRotation : IRotation
             var awaitingImpact = actor.StatusList.Any(s => s.SourceId == actor.EntityId &&
                 s.StatusId == ImpactImminentStatus && Active(s.RemainingTime));
             var alreadyChained = enemy is null || enemy.StatusList.Any(s =>
-                s.StatusId == ChainStratagemStatus && Active(s.RemainingTime));
+                s.StatusId == ChainStratagemStatus && (!float.IsFinite(s.RemainingTime) || Active(s.RemainingTime)));
             return First(awaitingImpact ? Enemy("Baneful Impaction") : default,
                 !alreadyChained ? Enemy("Chain Stratagem") : default,
                 // Refill at one reserved stack rather than waiting indefinitely to spend it.
