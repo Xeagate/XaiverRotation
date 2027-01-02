@@ -11,6 +11,7 @@ internal sealed class ActionHudWindow : Window
     private readonly CombatAutoRotation rotation;
     private bool locatePending;
     private long previewUntil;
+    private bool offlineLocate;
     public ActionHudWindow(XaiverAppearance appearance, Configuration configuration, CombatAutoRotation rotation) : base("Xaiver 技能 HUD###XaiverActionHud")
     {
         this.appearance = appearance;
@@ -23,7 +24,10 @@ internal sealed class ActionHudWindow : Window
 
     internal void Locate()
     {
+        CancelLocatePreview();
         IsOpen = true;
+        offlineLocate = XaiverOverlayVisibilityCondition.CanPreviewOffline;
+        if (!offlineLocate && !XaiverOverlayVisibilityCondition.InGame) return;
         locatePending = true;
         previewUntil = System.Environment.TickCount64 + 8000;
     }
@@ -38,15 +42,41 @@ internal sealed class ActionHudWindow : Window
         locatePending = false;
     }
 
-    public override bool DrawConditions() =>
-        XaiverOverlayVisibilityCondition.Allows(configuration.HudVisibility, IsOpen,
-            preview: System.Environment.TickCount64 < previewUntil);
+    private void CancelLocatePreview()
+    {
+        locatePending = false;
+        previewUntil = 0;
+        offlineLocate = false;
+    }
+
+    public override void OnClose() => CancelLocatePreview();
+
+    public override bool DrawConditions()
+    {
+        var preview = System.Environment.TickCount64 < previewUntil;
+        if (!IsOpen || !preview ||
+            (offlineLocate ? !XaiverOverlayVisibilityCondition.CanPreviewOffline : !XaiverOverlayVisibilityCondition.InGame))
+        {
+            CancelLocatePreview();
+            preview = false;
+        }
+        return XaiverOverlayVisibilityCondition.Allows(configuration.HudVisibility, IsOpen,
+            preview: preview, offlinePreview: offlineLocate);
+    }
 
     public override void Draw()
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f);
         if (System.Environment.TickCount64 < previewUntil) ImGui.TextUnformatted("技能 HUD｜定位預覽（不啟動循環）");
+        if (!XaiverOverlayVisibilityCondition.InGame)
+        {
+            // Explicit offline positioning is a static placeholder, never a live player/rotation read.
+            if (offlineLocate && XaiverOverlayVisibilityCondition.CanPreviewOffline &&
+                System.Environment.TickCount64 < previewUntil)
+                ImGui.TextDisabled("尚未進入遊戲・僅定位，無即時技能資料");
+            return;
+        }
         ControlWidgets.GcdBar();
         if (configuration.HudShowNextAction)
         {

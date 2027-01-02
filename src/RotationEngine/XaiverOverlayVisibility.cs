@@ -18,13 +18,20 @@ public static class XaiverOverlayVisibility
     public static XaiverOverlayVisibilityMode ResolveHud(XaiverOverlayVisibilityMode? explicitMode, bool legacyCombatOnly) =>
         Normalize(explicitMode ?? (legacyCombatOnly ? XaiverOverlayVisibilityMode.CombatOnly : XaiverOverlayVisibilityMode.Always));
 
-    public static bool Allows(XaiverOverlayVisibilityMode mode, bool loggedIn, bool inCombat,
-        bool boundByDuty, bool boundByDuty56, bool boundByDuty95, bool preview = false, bool manuallyOpen = true)
+    public static bool InGame(bool loggedIn, bool localPlayerReady, bool transitioning) =>
+        loggedIn && localPlayerReady && !transitioning;
+
+    public static bool Allows(XaiverOverlayVisibilityMode mode, bool loggedIn, bool localPlayerReady,
+        bool transitioning, bool inCombat, bool boundByDuty, bool boundByDuty56, bool boundByDuty95,
+        bool preview = false, bool manuallyOpen = true, bool offlinePreview = false)
     {
-        if (!manuallyOpen) return false;
-        if (preview) return true;
-        var combat = loggedIn && inCombat;
-        var duty = loggedIn && (boundByDuty || boundByDuty56 || boundByDuty95);
+        if (!manuallyOpen || transitioning) return false;
+        // Only a separately requested, non-live offline locator may bypass login.
+        if (!InGame(loggedIn, localPlayerReady, transitioning))
+            return !loggedIn && !localPlayerReady && preview && offlinePreview;
+        if (preview && !offlinePreview) return true;
+        var combat = inCombat;
+        var duty = boundByDuty || boundByDuty56 || boundByDuty95;
         return Normalize(mode) switch
         {
             XaiverOverlayVisibilityMode.CombatOnly => combat,

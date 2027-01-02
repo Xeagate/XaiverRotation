@@ -404,7 +404,7 @@ public sealed class Configuration : IPluginConfiguration
         Save();
     }
 
-    public bool FloatingFollowTheme { get; set; }
+    public bool FloatingFollowTheme { get; set; } = true;
     public int FloatingControlDensity { get; set; } = XaiverFloatingGlass.DefaultDensityPercent;
     public bool FloatingControlDensityV363Migrated { get; set; }
     public bool FloatingControlVisible { get; set; } = true;

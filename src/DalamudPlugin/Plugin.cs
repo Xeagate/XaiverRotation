@@ -847,6 +847,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private static XaiverTimelineCue? ReadTimelineSkillForDraw()
     {
+        if (!XaiverOverlayVisibilityCondition.InGame) return null;
         var job = ObjectTable.LocalPlayer?.ClassJob.RowId ?? 0;
         if (job == 0 || !TimelinePlayback.InProgress || TimelineExecutor.Active) return null;
         foreach (var cue in TimelinePlayback.Recent)
@@ -1813,7 +1814,7 @@ public sealed class Plugin : IDalamudPlugin
         lastTeachingCandidate = 0;
         teachingHintAge = null;
         teachingVisibleSlot = false;
-        if (!ClientState.IsLoggedIn || ViewingCutscene || Transitioning || Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
+        if (!XaiverOverlayVisibilityCondition.InGame || ViewingCutscene || Condition[ConditionFlag.Unconscious] || ObjectTable.LocalPlayer is not { CurrentHp: > 0 } player)
         {
             TeachingPending.Clear();
             XaiverTeachingHotbars.ClearPresses();

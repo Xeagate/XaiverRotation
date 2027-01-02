@@ -102,11 +102,11 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
 
     private static bool Alive => Plugin.ObjectTable.LocalPlayer is { CurrentHp: > 0 } && !Plugin.Condition[ConditionFlag.Unconscious];
     private bool SafeVisualScope => !disposed && !breaker.Tripped &&
-        BuiltInVisualGate.CanRead(cfg.BuiltInVisualEnabled,Plugin.ClientState.IsLoggedIn,Plugin.ClientState.IsPvP,
+        BuiltInVisualGate.CanRead(cfg.BuiltInVisualEnabled,XaiverOverlayVisibilityCondition.InGame,Plugin.ClientState.IsPvP,
             Plugin.ClientState.IsGPosing,Plugin.Transitioning,Plugin.ViewingCutscene,Alive,false);
     private bool Allowed => SafeVisualScope && !Plugin.IsTraining;
     private bool CanEdit => !disposed && !breaker.Tripped &&
-        BuiltInVisualGate.CanEdit(cfg.BuiltInVisualEnabled,Plugin.ClientState.IsLoggedIn,Plugin.ClientState.IsPvP,
+        BuiltInVisualGate.CanEdit(cfg.BuiltInVisualEnabled,XaiverOverlayVisibilityCondition.InGame,Plugin.ClientState.IsPvP,
             Plugin.ClientState.IsGPosing,Plugin.Transitioning,Plugin.ViewingCutscene,Alive,Plugin.Condition[ConditionFlag.InCombat]);
 
     // Use the original renderer, texture assets, exact drawing/animation math and game status book.

@@ -71,6 +71,14 @@ foreach (var preset in appearances)
     if (!visiblePanels.Add(panel) || panel != selected.Background.ToAbgr() ||
         AppearanceCatalog.FloatingColor(false, legacyPanel, selected.Background, 1f) != legacyPanel)
         throw new InvalidOperationException($"Floating theme following failed for {preset.Name}.");
+    foreach (var accent in new uint[]{0,0xBEA6F4})
+    foreach (var alpha in new[]{0f,.28f,.5f,1f})
+    {
+        var look=AppearanceCatalog.ResolveDisplay(preset.Name,0,accent);
+        if (AppearanceCatalog.FloatingColor(true,legacyPanel,look.Background,alpha) != look.Background.WithAlpha(alpha).ToAbgr() ||
+            AppearanceCatalog.FloatingColor(false,legacyPanel,look.Background,alpha) != legacyPanel)
+            throw new InvalidOperationException($"Theme override/opacity failed for {preset.Name}.");
+    }
 }
 Console.WriteLine("PASS: every family switch including legacy mode, independent custom accent, and 28 distinct floating panel colors when following.");
 

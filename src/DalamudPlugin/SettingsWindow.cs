@@ -433,7 +433,7 @@ internal sealed class SettingsWindow
             configuration.FloatingFollowTheme = followTheme;
             configuration.Save();
         }
-        ImGui.TextWrapped("只控制「自動／手動／關閉」小懸浮窗。未勾選時保留黑金紫晶；戰技懸浮窗依介面主題顯示，關閉的按鈕仍為灰色。");
+        ImGui.TextWrapped("只控制「自動／手動／關閉」小懸浮窗。預設跟隨介面主題；手動取消時保留黑金紫晶。戰技懸浮窗依介面主題顯示，關閉的按鈕仍為灰色。");
         var floatingDensity = Math.Clamp(configuration.FloatingControlDensity, 0, 100);
         ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderInt("##FloatingControlDensity", ref floatingDensity, 0, 100, "小懸浮窗底色濃度：%d%%"))
@@ -477,6 +477,7 @@ internal sealed class SettingsWindow
             configuration.AppearanceDensity = XaiverSurfaceStyle.DefaultDensityPercent;
             configuration.AppearanceDensityCustomized = false;
             configuration.FloatingControlDensity = XaiverFloatingGlass.DefaultDensityPercent;
+            configuration.FloatingFollowTheme = true;
             ApplyTheme();
         }
         ImGui.Separator();
@@ -743,12 +744,12 @@ internal sealed class SettingsWindow
         ImGui.TextDisabled("顯示公共冷卻、下一招與近期技能；無候選時仍顯示等待狀態。定位預覽不啟動循環。");
         ImGui.Separator();
         ImGui.TextUnformatted("浮層顯示條件");
-        ImGui.TextWrapped("各視窗獨立設定，全職業共用。自動隱藏只影響畫面，不會關閉視窗、停止循環或重設時間軸；手動關閉的行為不變。");
+        ImGui.TextWrapped("各視窗獨立設定，全職業共用。登入且角色已進入遊戲才顯示；登出、角色選擇及轉場自動隱藏。自動隱藏只影響畫面，不會關閉視窗、停止循環或重設時間軸；手動關閉的行為不變。");
         DrawOverlayVisibility("小型控制##ControlVisibility", configuration.ControlVisibility, v => configuration.ControlVisibility = v);
         DrawOverlayVisibility("懸浮窗##FloatingVisibility", configuration.FloatingVisibility, v => configuration.FloatingVisibility = v);
         DrawOverlayVisibility("戰技懸浮窗##JobCombatVisibility", configuration.JobCombatVisibility, v => configuration.JobCombatVisibility = v);
         DrawOverlayVisibility("技能 HUD##HudVisibility", configuration.HudVisibility, v => configuration.HudVisibility = v);
-        ImGui.TextDisabled("僅副本內：包含副本準備及團滅後，技能 HUD 定位預覽可暫時顯示。");
+        ImGui.TextDisabled("僅副本內：包含副本準備及團滅後。手動定位技能 HUD 可暫時預覽；離線僅顯示定位文字，不讀取即時資料。");
         ImGui.Separator();
         ImGui.TextUnformatted("視窗與技能提示");
         Toggle("技能 HUD 顯示下一招與預計目標", configuration.HudShowNextAction, v => configuration.HudShowNextAction = v);

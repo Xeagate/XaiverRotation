@@ -28,7 +28,7 @@ internal static class XaiverTimelineNoticeOverlay
             var enabled=config.TimelineNoticeEffects;
             if(ImGui.Checkbox("啟用獨立提示色帶",ref enabled)){config.TimelineNoticeEffects=enabled;config.Save();}
             ImGui.TextWrapped("保留原文字提示。金色秒數是色帶顯示剩餘秒數，不是王的讀條倒數；不會送技或切換目標。");
-            var canPreview=!Plugin.Condition[ConditionFlag.InCombat]&&!Plugin.ViewingCutscene&&!Plugin.Transitioning;
+            var canPreview=XaiverOverlayVisibilityCondition.InGame&&!Plugin.Condition[ConditionFlag.InCombat]&&!Plugin.ViewingCutscene;
             if(!canPreview)Preview=false;
             var preview=Preview;
             if(canPreview&&ImGui.Checkbox("定位預覽（離戰；關閉面板自動關閉）",ref preview))Preview=preview;
@@ -57,8 +57,8 @@ internal static class XaiverTimelineNoticeOverlay
 
     public static bool ShouldDraw(Configuration config,bool timelineOpen)
     {
-        if(!timelineOpen || Plugin.Condition[ConditionFlag.InCombat] || Plugin.ViewingCutscene || Plugin.Transitioning)Preview=false;
-        return Plugin.ClientState.IsLoggedIn&&!Plugin.ClientState.IsPvP&&!Plugin.Transitioning&&!Plugin.ViewingCutscene&&
+        if(!timelineOpen || !XaiverOverlayVisibilityCondition.InGame || Plugin.Condition[ConditionFlag.InCombat] || Plugin.ViewingCutscene)Preview=false;
+        return XaiverOverlayVisibilityCondition.InGame&&!Plugin.ClientState.IsPvP&&!Plugin.ViewingCutscene&&
             (config.TimelineNoticeEffects || Preview);
     }
 

@@ -35,6 +35,18 @@ using static Xaiver.Dalamud.XaiverTimelineEditorData;
         !restored.FloatingControlCollapsed || !restored.ControlLocked || !restored.HudLocked ||
         !restored.HudClickThrough || restored.FloatingExpandedWidth != 350)
         throw new Exception("Independent modes must save and restore existing manual controls and layout.");
+    if (!fresh.FloatingFollowTheme || !new Xaiver.Dalamud.Configuration().FloatingFollowTheme)
+        throw new Exception("Fresh and missing-field configurations must follow the current theme.");
+    foreach (var follow in new[]{false,true})
+    {
+        var c = new Xaiver.Dalamud.Configuration { FloatingFollowTheme = follow, FloatingControlDensity = 28,
+            FloatingControlLocked = true, FloatingControlCollapsed = true, FloatingExpandedWidth = 350 };
+        var roundTrip = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>(JsonSerializer.Serialize(c))!;
+        if (roundTrip.FloatingFollowTheme != follow || roundTrip.FloatingControlDensity != 28 ||
+            !roundTrip.FloatingControlLocked || !roundTrip.FloatingControlCollapsed || roundTrip.FloatingExpandedWidth != 350)
+            throw new Exception("Explicit theme override, opacity and layout must survive saving/reopening.");
+    }
+    Console.WriteLine("PASS: fresh/missing-field theme follows, explicit on/off and layout round-trip.");
     if (fresh.GcdQueueAheadSeconds != .35f) throw new Exception("Older configs retain .35 second default.");
     foreach (var (stored,expected) in new[]{(.23f,.23f),(0f,0f),(.5f,.5f),(-.1f,0f),(3f,.5f),(.234f,.23f)})
     {
