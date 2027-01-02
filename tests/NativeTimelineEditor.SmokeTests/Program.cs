@@ -35,6 +35,16 @@ using static Xaiver.Dalamud.XaiverTimelineEditorData;
         !restored.FloatingControlCollapsed || !restored.ControlLocked || !restored.HudLocked ||
         !restored.HudClickThrough || restored.FloatingExpandedWidth != 350)
         throw new Exception("Independent modes must save and restore existing manual controls and layout.");
+    if (fresh.UiTextScale != 112 || new Xaiver.Dalamud.Configuration().UiTextScale != 112 ||
+        fresh.UiControlScale != 100 || fresh.UiSpacingScale != 100 || fresh.TimelineRecordRowScale != 100)
+        throw new Exception("New/missing-field Chinese text defaults independently of other controls.");
+    foreach (var saved in new[]{80,100,112,130})
+    {
+        var c = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>($"{{\"UiTextScale\":{saved}}}")!;
+        var restoredText = JsonSerializer.Deserialize<Xaiver.Dalamud.Configuration>(JsonSerializer.Serialize(c))!;
+        if (restoredText.UiTextScale != saved)
+            throw new Exception("An explicit text-size preference must be preserved.");
+    }
     if (!fresh.FloatingFollowTheme || !new Xaiver.Dalamud.Configuration().FloatingFollowTheme)
         throw new Exception("Fresh and missing-field configurations must follow the current theme.");
     foreach (var follow in new[]{false,true})

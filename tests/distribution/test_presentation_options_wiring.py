@@ -11,9 +11,13 @@ class PresentationOptionsWiringTests(unittest.TestCase):
     def test_layout_controls_preserve_original_font_and_scope(self):
         settings = self.read("SettingsWindow.cs")
         plugin = self.read("Plugin.cs")
-        for key in ("UiTextScale", "UiControlScale", "UiSpacingScale", "UiCompactLayout"):
+        for key in ("UiControlScale", "UiSpacingScale", "UiCompactLayout"):
             self.assertNotIn(f"configuration.{key}", settings)
             self.assertIn(f"Configuration.{key}", plugin)
+        self.assertIn('DrawScale("繁中介面文字大小"', settings)
+        self.assertIn("configuration.UiTextScale = XaiverPresentationOptions.DefaultTextScale;", settings)
+        self.assertIn("XaiverPresentationOptions.TextScalePercent(Configuration.UiTextScale)", plugin)
+        self.assertIn("UiBuilder.DefaultFontSizePx * XaiverPresentationOptions.TextScale(percent) * localScale", plugin)
         self.assertNotIn("介面尺寸", settings)
         self.assertNotIn("液態玻璃風格（半透明）", settings)
         self.assertIn("UsesNativeGlass => true;", plugin)
@@ -60,3 +64,23 @@ class PresentationOptionsWiringTests(unittest.TestCase):
         self.assertNotIn("playback.Stop(", record)
         self.assertIn("Configuration.TimelineLocked", self.read("Plugin.cs"))
         self.assertNotIn("TimelineRecord", self.read("XaiverTimelineExecutor.cs"))
+
+    def test_cjk_scope_isolated_and_text_wrapped(self):
+        widgets = self.read("ControlWidgets.cs")
+        self.assertIn("ImGui.PushTextWrapPos(0)", widgets)
+        self.assertIn("finally { ImGui.PopTextWrapPos(); }", widgets)
+        hud = self.read("ActionHudWindow.cs")
+        self.assertIn('ImGui.TextWrapped("技能 HUD｜定位預覽（不啟動循環）")', hud)
+        self.assertIn("ControlWidgets.DisabledWrapped(", hud)
+        notice = self.read("XaiverTimelineNoticeOverlay.cs")
+        self.assertIn("XaiverReadableText.FitWithEllipsis", notice)
+        self.assertIn("draw.PushClipRect(text", notice)
+        cjk = self.read("XaiverCjkBandFonts.cs")
+        self.assertIn("font == ListFont.Number", cjk)
+        self.assertIn("GameFontFamily.Axis", cjk)
+        self.assertIn("DalamudAsset.NotoSansCjkRegular", cjk)
+        self.assertIn("MergeFont = primary", cjk)
+        self.assertIn("original.Use(value)", cjk)
+        host = self.read("XaiverBuiltInVisuals.cs")
+        self.assertIn("timelineFonts = new XaiverCjkBandFonts(pi.UiBuilder, true);", host)
+        self.assertIn('data.Language.ToString().StartsWith("Chinese", StringComparison.OrdinalIgnoreCase)', host)

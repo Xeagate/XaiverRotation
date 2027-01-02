@@ -636,7 +636,7 @@ public sealed class Plugin : IDalamudPlugin
         bmrAnimationLock = new XaiverBmrAnimationLockDelegation(PluginInterface);
         activeBossModPosition = bossModPosition;
         systemStatus = new XaiverSystemStatus(() => System.Threading.Interlocked.Exchange(ref dtrModeCyclePending, 1));
-        requestedTextScale = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
+        requestedTextScale = XaiverPresentationOptions.TextScalePercent(Configuration.UiTextScale);
         preferredUiFont = XaiverWindowsUiFont.FindInstalled();
         uiFont = CreateUiFont(requestedTextScale);
         combatOptionsFont = CreateUiFont(requestedTextScale, XaiverJobCombatWindowFit.FontScale);
@@ -779,7 +779,7 @@ public sealed class Plugin : IDalamudPlugin
             var config = new SafeFontConfig
             {
                 FontNo = 3, // Noto Sans CJK TC in Dalamud’s NotoSansCJK-Regular collection.
-                SizePx = UiBuilder.DefaultFontSizePx * XaiverPresentationOptions.Scale(percent) * localScale,
+                SizePx = UiBuilder.DefaultFontSizePx * XaiverPresentationOptions.TextScale(percent) * localScale,
                 GlyphRanges = ImGuiHelpers.CreateImGuiRangesFrom(UiZhTw.FontRanges()),
             };
             if (preferredUiFont is { } preferred)
@@ -805,7 +805,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void RefreshUiFont()
     {
-        var target = XaiverPresentationOptions.ScalePercent(Configuration.UiTextScale);
+        var target = XaiverPresentationOptions.TextScalePercent(Configuration.UiTextScale);
         if (target != requestedTextScale)
         {
             var replacement = CreateUiFont(target);

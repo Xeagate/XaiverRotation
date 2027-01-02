@@ -5,7 +5,7 @@ namespace XaiverRotation.Engine;
 /// <summary>Fits the job's actual option grid on open, without overriding later manual resizing.</summary>
 public struct XaiverJobCombatWindowFit
 {
-    public const float FontScale = .96f;
+    public const float FontScale = 1f;
     public const float ButtonHeightEm = 1.82f;
     public const float CompactWidth = 326f;
     private uint? fittedJob;

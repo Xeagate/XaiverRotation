@@ -29,6 +29,11 @@ internal sealed class FloatingControlWindow : Window
         (color & 0x00FFFFFFu) | ((uint)MathF.Round(Math.Clamp(alpha, 0, 1) * 255) << 24);
 
     private static readonly string[] Modes = ["自動", "手動", "關閉"];
+    private static readonly XaiverTargetPriority[] HeaderPriorities =
+    [
+        XaiverTargetPriority.HighestHp, XaiverTargetPriority.LowestHp,
+        XaiverTargetPriority.HighestHpPercent, XaiverTargetPriority.LowestHpPercent,
+    ];
     private readonly Configuration configuration;
     private readonly CombatAutoRotation rotation;
     private readonly XaiverAppearance appearance;
@@ -263,14 +268,9 @@ internal sealed class FloatingControlWindow : Window
 
     private void DrawExpandedHeader(XaiverFloatingLayout layout, out Vector2 lamp)
     {
-        var fontSize = ImGui.GetFontSize();
-        var preferredTitle = Math.Min(1.04f, layout.HeaderHeight * .47f / fontSize);
-        var preferredStatus = Math.Min(.86f, layout.HeaderHeight * .43f / fontSize);
-        // Budget for the widest status so the gear group doesn't move when its value changes.
-        var widestStatus = XaiverFloatingTargetStatus.Label(XaiverTargetPriority.HighestHpPercent);
+        const float preferredTitle = 1f, preferredStatus = 1f;
         var titleWidth = ImGui.CalcTextSize(Title).X;
-        var labelWidth = Math.Max(titleWidth * preferredTitle + 16 * layout.Scale,
-            Math.Max(ImGui.CalcTextSize(widestStatus).X, ImGui.CalcTextSize("目前：手動・群體關…").X) * preferredStatus);
+        var labelWidth = HeaderLabelWidth(layout.Scale);
         var (brand, command) = layout.ExpandedHeader(ImGui.GetContentRegionAvail().X, labelWidth);
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton("XaiverRotation##Move", new Vector2(brand, layout.HeaderHeight));
@@ -311,9 +311,14 @@ internal sealed class FloatingControlWindow : Window
         if (canCycleArea)
             modeText += "・" + (rotation.AreaPreferenceFor(configuration, job) ? "群體開" : "群體關") +
                 (rotation.PendingAreaMode.HasValue ? "…" : "");
-        DrawLeft(modeText, new Vector2(textX, middle + layout.HeaderHeight * .24f),
-            overAutoStatus || overManualStatus ? Lavender : MutedInk, FitLabel(modeText, textWidth, preferredStatus));
-        if (overAutoStatus)
+        // A forced narrower external viewport may constrain the window despite its minimum.
+        // Keep the CJK font readable in that exceptional case, with a full text tooltip.
+        var visibleMode = FitReadableLabel(modeText, textWidth);
+        DrawLeft(visibleMode, new Vector2(textX, middle + layout.HeaderHeight * .24f),
+            overAutoStatus || overManualStatus ? Lavender : MutedInk, preferredStatus);
+        if (hovered && visibleMode != modeText)
+            Tooltip(modeText);
+        else if (overAutoStatus)
             Tooltip("點一下切換選敵優先順序。");
         else if (overManualStatus)
             Tooltip(rotation.PendingAreaMode.HasValue ? "待套用：目前動作結束後切換。再次點擊可更改選擇。" :
@@ -767,6 +772,21 @@ internal sealed class FloatingControlWindow : Window
         draw.AddCircleFilled(center + new Vector2(0, 3 * scale), 1.2f * scale, ink);
     }
 
+    private static float HeaderLabelWidth(float scale)
+    {
+        // Stable width across changing target and mode labels. Measure the actual font, not Latin character counts.
+        var longest = ImGui.CalcTextSize(Title).X + 16 * scale;
+        foreach (var priority in HeaderPriorities)
+            longest = Math.Max(longest, ImGui.CalcTextSize(XaiverFloatingTargetStatus.Label(priority)).X);
+        foreach (var mode in Modes)
+            longest = Math.Max(longest, ImGui.CalcTextSize("目前：" + mode).X);
+        return Math.Max(longest, Math.Max(ImGui.CalcTextSize("目前：手動・群體關…").X,
+            ImGui.CalcTextSize("目前：手動・群體開…").X)) + 2 * scale;
+    }
+
+    private static string FitReadableLabel(string text, float width) =>
+        XaiverReadableText.FitWithEllipsis(text, width, label => ImGui.CalcTextSize(label).X);
+
     private static float FitLabel(string text, float width, float preferred = 1) =>
         Math.Min(preferred, Math.Max(.50f, width / Math.Max(1, ImGui.CalcTextSize(text).X)));
 
@@ -833,7 +853,8 @@ internal sealed class FloatingControlWindow : Window
     {
         var look = appearance.Look;
         return XaiverFloatingLayout.Measure(collapsed, scale, padding.X, padding.Y,
-            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit, XaiverFloatingMode.Off);
+            Plugin.UsesNativeGlass ? look.ControlHeightSmall : 27, look.ControlHeight, look.MinHit, XaiverFloatingMode.Off,
+            ImGui.GetFontSize(), collapsed ? 0 : HeaderLabelWidth(scale));
     }
 
     // WindowHost multiplies Size and SizeConstraints by GlobalScale on Begin.
@@ -857,7 +878,10 @@ internal sealed class FloatingControlWindow : Window
 
     private void SaveExpandedSize(XaiverFloatingLayout layout)
     {
-        var size = layout.PersistExpandedSize(ImGui.GetWindowSize());
+        var actual = ImGui.GetWindowSize();
+        // A font/DPI/theme-driven minimum is not a user resize; retain their original requested dimensions.
+        if (Vector2.Distance(actual, SavedSize(layout, false)) < 1) return;
+        var size = layout.PersistExpandedSize(actual);
         if (Math.Abs(configuration.FloatingExpandedWidth - size.X) < 1 &&
             Math.Abs(configuration.FloatingExpandedHeight - size.Y) < 1)
             return;

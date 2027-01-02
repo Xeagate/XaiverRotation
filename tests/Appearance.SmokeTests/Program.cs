@@ -18,6 +18,54 @@ foreach (var appearance in appearances)
 }
 Console.WriteLine($"PASS: {appearances.Count} distinct Appearance presets, default migration, and selection persistence by name.");
 
+// Actual Noto Sans CJK TC Regular (TTC index 3) measurements from Pillow/FreeType:
+// XaiverRotation, Auto (High HP %), 目前：手動・群體關… and tallest measured CJK bbox.
+// Retain these measured fixtures so CI does not depend on the host's installed fonts.
+var cjkSizes = new (float Em, float Title, float Auto, float Manual, float Bbox)[]
+{
+    (13,88.9219f,103.7344f,130,15), (16,109.4844f,127.6875f,160,17),
+    (18,123.0938f,143.625f,180,19), (21,143.625f,167.5781f,210,23),
+    (24,164.125f,191.4844f,240,26), (32,218.8281f,255.3438f,320,33),
+    (40,273.5625f,319.1719f,400,43),
+};
+var cjkCases = 0;
+foreach (var look in appearances)
+foreach (var sample in cjkSizes)
+{
+    var scale = Math.Clamp(sample.Em/16f,.75f,2.5f);
+    var labelWidth = Math.Max(sample.Title+16*scale, Math.Max(sample.Auto,sample.Manual))+2*scale;
+    var padding = 9*scale;
+    var layout = XaiverFloatingLayout.Measure(false,scale,padding,padding,
+        look.ControlHeightSmall,look.ControlHeight,look.MinHit,fontPixels:sample.Em,headerLabelWidth:labelWidth);
+    foreach (var requested in new[]{240*scale,410*scale,700*scale})
+    {
+        var size=layout.Clamp(new Vector2(requested,layout.Minimum.Y));
+        var available=size.X-2*padding;
+        var (brand,command)=layout.ExpandedHeader(available,labelWidth);
+        var textWidth=brand-layout.ExpandedTextOffset-layout.ExpandedTextEndPadding;
+        var title = new Vector2(layout.ExpandedTextOffset,layout.HeaderHeight*.26f);
+        var fit=XaiverFloatingRunLight.Title(title,sample.Title,textWidth,1,scale);
+        if (textWidth+.01f < sample.Manual || textWidth+.01f < labelWidth || Math.Abs(fit.FontScale-1)>.001f ||
+            fit.Lamp.X+XaiverFloatingRunLight.TitleHaloMaximum*scale > brand ||
+            command+.01f<32*scale || Math.Abs(brand+3*command+layout.Gap-available)>.01f ||
+            layout.HeaderHeight*.48f+.01f < sample.Bbox)
+            throw new InvalidOperationException($"CJK header overlaps at {look.Name}, {sample.Em}px, {requested}px.");
+        cjkCases++;
+    }
+    const string manual="目前：手動・群體關…";
+    float Measure(string s) => System.Globalization.StringInfo.ParseCombiningCharacters(s).Length*sample.Em;
+    foreach(var available in new[]{0f,sample.Em*.5f,sample.Em*3.5f,sample.Manual,sample.Manual+1})
+    {
+        var fitted=XaiverReadableText.FitWithEllipsis(manual,available,Measure);
+        if(Measure(fitted)>available+.01f || (available>=sample.Manual && fitted!=manual) ||
+            (fitted.Length>0 && fitted!=manual && !fitted.EndsWith("…")))
+            throw new InvalidOperationException("Narrow CJK caption did not preserve glyph readability.");
+    }
+}
+if(XaiverReadableText.FitWithEllipsis("áb́ć",2,s=>System.Globalization.StringInfo.ParseCombiningCharacters(s).Length)!="á…")
+    throw new InvalidOperationException("Ellipsis must not split grapheme clusters.");
+Console.WriteLine($"PASS: {cjkCases} real CJK metric/theme/width layouts, full font size, title lamp, no label-command overlap, narrow fallback.");
+
 var presetLabels = appearances.Select(x => UiZhTw.LookName(x.Name)).ToArray();
 if (presetLabels.Distinct(StringComparer.Ordinal).Count() != 28 ||
     appearances.Zip(presetLabels).Any(pair => pair.First.Name == pair.Second))

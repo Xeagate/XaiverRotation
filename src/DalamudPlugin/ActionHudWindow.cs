@@ -68,23 +68,23 @@ internal sealed class ActionHudWindow : Window
     {
         if ((Flags & ImGuiWindowFlags.NoBackground) != 0)
             XaiverWindowSurface.DrawGlass(appearance, 0.75f);
-        if (System.Environment.TickCount64 < previewUntil) ImGui.TextUnformatted("技能 HUD｜定位預覽（不啟動循環）");
+        if (System.Environment.TickCount64 < previewUntil) ImGui.TextWrapped("技能 HUD｜定位預覽（不啟動循環）");
         if (!XaiverOverlayVisibilityCondition.InGame)
         {
             // Explicit offline positioning is a static placeholder, never a live player/rotation read.
             if (offlineLocate && XaiverOverlayVisibilityCondition.CanPreviewOffline &&
                 System.Environment.TickCount64 < previewUntil)
-                ImGui.TextDisabled("尚未進入遊戲・僅定位，無即時技能資料");
+                ControlWidgets.DisabledWrapped("尚未進入遊戲・僅定位，無即時技能資料");
             return;
         }
         ControlWidgets.GcdBar();
         if (configuration.HudShowNextAction)
         {
             ControlWidgets.DrawNextAction(rotation, traceTeachingHud: true);
-            if (Plugin.IsTraining) ImGui.TextDisabled("練習模式・只顯示建議");
+            if (Plugin.IsTraining) ControlWidgets.DisabledWrapped("練習模式・只顯示建議");
             ImGui.Separator();
         }
         ControlWidgets.DrawTrace(compact: true, includeTraining: !configuration.HudShowNextAction);
-        ImGui.TextDisabled("HUD 只顯示資訊，不會啟動循環。");
+        ControlWidgets.DisabledWrapped("HUD 只顯示資訊，不會啟動循環。");
     }
 }

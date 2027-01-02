@@ -13,6 +13,7 @@ jobs:
       - run: dotnet run --project tests/RotationEngine.SmokeTests
       - run: dotnet run --project tests/NativeTimelineEditor.SmokeTests
       - run: dotnet run --project tests/NativeOverlayVisibility.SmokeTests
+      - run: dotnet run --project tests/NativeCjkTypography.SmokeTests
       - run: python3 tests/CooldownMedicineUi.SmokeTests/run-route.py
       - run: dotnet run --project tests/CooldownMedicineUi.SmokeTests -c Release
       - run: dotnet run --project tests/NativeAutoTargetLoss.SmokeTests

@@ -67,7 +67,7 @@ internal sealed class ControlWindow : Window
             ImGui.Separator();
             ControlWidgets.DrawTrace(compact: true);
         }
-        ImGui.TextDisabled("關閉所有控制視窗即可停止循環。");
+        ControlWidgets.DisabledWrapped("關閉所有控制視窗即可停止循環。");
     }
 
     private void DrawResources()

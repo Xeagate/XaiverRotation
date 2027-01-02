@@ -32,8 +32,8 @@ internal static class ControlWidgets
         if (ImGui.Checkbox("群體功能（全職業）", ref area)) rotation.TrySetAreaPreference(config, job.Row, area);
         ImGui.EndDisabled();
         ImGui.TextWrapped("開啟：實際技能可命中 3 個已交戰敵人時自動切群體；不足 3 個自動回單體。關閉：普通輸出維持單體。");
-        if (config.AreaLegacyAmbiguous) ImGui.TextDisabled("舊各職業群體設定不一致，暫保守關閉；請選擇共用開關。");
-        if (rotation.PendingAreaMode is not null) ImGui.TextDisabled("群體功能待套用。");
+        if (config.AreaLegacyAmbiguous) DisabledWrapped("舊各職業群體設定不一致，暫保守關閉；請選擇共用開關。");
+        if (rotation.PendingAreaMode is not null) DisabledWrapped("群體功能待套用。");
 
         if (rotation.IsEnabled)
         {
@@ -67,11 +67,18 @@ internal static class ControlWidgets
         ImGui.TextWrapped($"目標：{targetName}");
     }
 
+    internal static void DisabledWrapped(string text)
+    {
+        ImGui.PushTextWrapPos(0);
+        try { ImGui.TextDisabled(text); }
+        finally { ImGui.PopTextWrapPos(); }
+    }
+
     public static void GcdBar()
     {
         if (!TryReadRecast(out var elapsed, out var total))
         {
-            ImGui.TextDisabled("公共冷卻（GCD）：未取得");
+            DisabledWrapped("公共冷卻（GCD）：未取得");
             return;
         }
         var remain = Math.Clamp(total - elapsed, 0, total);
@@ -117,20 +124,20 @@ internal static class ControlWidgets
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ClientState.IsPvP ||
             Plugin.ObjectTable.LocalPlayer is not { CurrentHp: > 0 } actor)
         {
-            ImGui.TextDisabled("目前沒有可讀取的 PvE 戰鬥資料。");
+            DisabledWrapped("目前沒有可讀取的 PvE 戰鬥資料。");
             return;
         }
         if (Plugin.TimelineSkillForThisDraw is { } timed && timed.Job == actor.ClassJob.RowId)
         {
             ImGui.TextWrapped($"時間軸技能提示：{UiZhTw.Label(timed.Label)}");
-            ImGui.TextDisabled("只提示，不送出技能。");
+            DisabledWrapped("只提示，不送出技能。");
             if (traceTeachingHud && XaiverTeachingFrameTrace.Recording)
                 XaiverTeachingFrameTrace.Hud(actor.ClassJob.RowId, 0, timed.ActionId, "timeline-job-cue");
             return;
         }
         if (!rotation.IsEnabled || rotation.ActiveJob != actor.ClassJob.RowId)
         {
-            ImGui.TextDisabled("循環未啟用，不推估下一招。");
+            DisabledWrapped("循環未啟用，不推估下一招。");
             return;
         }
 
@@ -145,8 +152,8 @@ internal static class ControlWidgets
             ImGui.TextWrapped($"預計目標：{ActionTargetLabel(actor.GameObjectId, candidate.Target)}");
             if (traceTeachingHud && XaiverTeachingFrameTrace.Recording)
                 XaiverTeachingFrameTrace.Hud(actor.ClassJob.RowId, candidate.Target, candidate.Row, candidate.Stage.ToString());
-            if (candidate.Stage == XaiverNextActionStage.Scheduled) ImGui.TextDisabled("等待起手時機或動作就緒。");
-            else if (!Plugin.IsTraining) ImGui.TextDisabled("遊戲尚未接受此候選。");
+            if (candidate.Stage == XaiverNextActionStage.Scheduled) DisabledWrapped("等待起手時機或動作就緒。");
+            else if (!Plugin.IsTraining) DisabledWrapped("遊戲尚未接受此候選。");
             return;
         }
         if (inCombat && rotation.ActiveJob == 31 && rotation.SelectedEncounterTarget != 0 &&
@@ -157,12 +164,12 @@ internal static class ControlWidgets
                 XaiverTeachingFrameTrace.Hud(actor.ClassJob.RowId, rotation.SelectedEncounterTarget, 0,
                     $"opener-label:{rotation.MachinistOpenerStep}");
             ImGui.TextWrapped($"預計目標：{ActionTargetLabel(actor.GameObjectId, rotation.SelectedEncounterTarget)}");
-            ImGui.TextDisabled("依即時技能條件決定是否送出。");
+            DisabledWrapped("依即時技能條件決定是否送出。");
             return;
         }
         if (!inCombat)
         {
-            ImGui.TextDisabled(rotation.PostCombatStopSeconds is { } seconds
+            DisabledWrapped(rotation.PostCombatStopSeconds is { } seconds
                 ? $"已離戰，將於 {seconds} 秒後關閉循環。"
                 : "等待進入戰鬥或已預備的時間軸倒數。");
             return;
@@ -172,16 +179,16 @@ internal static class ControlWidgets
         if (rotation.WaitingForTarget)
             ImGui.TextWrapped("等待可用的 PvE 目標，尚未選定下一招。");
         else if (manager == null)
-            ImGui.TextDisabled("無法取得技能狀態。");
+            DisabledWrapped("無法取得技能狀態。");
         else if (manager->ActionQueued)
-            ImGui.TextDisabled("等待遊戲處理已排入的技能。");
+            DisabledWrapped("等待遊戲處理已排入的技能。");
         else if (actor.IsCasting)
-            ImGui.TextDisabled("詠唱中，尚未確定下一招。");
+            DisabledWrapped("詠唱中，尚未確定下一招。");
         else if (float.IsFinite(manager->AnimationLock) && manager->AnimationLock > 0)
-            ImGui.TextDisabled($"動畫鎖：{manager->AnimationLock:F2} 秒。");
+            DisabledWrapped($"動畫鎖：{manager->AnimationLock:F2} 秒。");
         else if (TryReadRecast(out var elapsed, out var total) && total - elapsed > .05f)
-            ImGui.TextDisabled($"GCD 尚有 {total - elapsed:F2} 秒，沒有可確認的插技候選。");
-        else ImGui.TextDisabled("等待符合條件的技能或目標；尚未決定下一招。");
+            DisabledWrapped($"GCD 尚有 {total - elapsed:F2} 秒，沒有可確認的插技候選。");
+        else DisabledWrapped("等待符合條件的技能或目標；尚未決定下一招。");
     }
 
     private static string ActionTargetLabel(ulong player, ulong target)
@@ -203,7 +210,7 @@ internal static class ControlWidgets
         if (Plugin.IsTraining)
         {
             if (!includeTraining) return;
-            ImGui.TextDisabled("練習模式・不會送出技能");
+            DisabledWrapped("練習模式・不會送出技能");
             if (Plugin.TrainingHint.Read(Environment.TickCount64) is { } hint)
             {
                 var action = Plugin.DataManager.GetExcelSheet<GameAction>();
@@ -216,7 +223,7 @@ internal static class ControlWidgets
                 }
                 ImGui.TextWrapped($"建議：{UiZhTw.Label(hint.Name)}");
             }
-            else ImGui.TextDisabled("等待可用技能或戰鬥目標。");
+            else DisabledWrapped("等待可用技能或戰鬥目標。");
             return;
         }
         var inCombat = Plugin.Condition[ConditionFlag.InCombat];
@@ -224,7 +231,7 @@ internal static class ControlWidgets
         var trace = Plugin.Trace.NewestFirst();
         if (trace.Count == 0)
         {
-            ImGui.TextDisabled("尚未送出技能。");
+            DisabledWrapped("尚未送出技能。");
             return;
         }
         var last = trace[0];
@@ -256,7 +263,7 @@ internal static class ControlWidgets
         }
         if (drawIcon) ImGui.SameLine();
         ImGui.BeginGroup();
-        ImGui.TextDisabled(inCombat ? "最近送出・不等於命中" : "非戰鬥中・僅顯示最近紀錄");
+        DisabledWrapped(inCombat ? "最近送出・不等於命中" : "非戰鬥中・僅顯示最近紀錄");
         ImGui.TextWrapped(UiZhTw.Label(last.Name));
         ImGui.EndGroup();
         if (!compact)

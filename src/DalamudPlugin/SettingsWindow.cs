@@ -426,6 +426,17 @@ internal sealed class SettingsWindow
             DrawSurfacePreview();
         }
         ImGui.Separator();
+        ImGui.TextUnformatted("繁中介面文字");
+        DrawScale("繁中介面文字大小", () => XaiverPresentationOptions.TextScalePercent(configuration.UiTextScale),
+            value => configuration.UiTextScale = value, applyOnRelease: true);
+        if (ImGui.Button("恢復繁中文字預設##XaiverTextDefault"))
+        {
+            scaleDrafts.Remove("繁中介面文字大小");
+            configuration.UiTextScale = XaiverPresentationOptions.DefaultTextScale;
+            configuration.Save();
+        }
+        ImGui.TextWrapped("預設 112%，可依螢幕調整；適用主介面、小型控制、技能 HUD 與戰技懸浮窗，不改遊戲字型、控制間距或位置。");
+        ImGui.Separator();
         ImGui.TextUnformatted("懸浮窗外觀");
         var followTheme = configuration.FloatingFollowTheme;
         if (ImGui.Checkbox("懸浮窗跟隨介面主題", ref followTheme))

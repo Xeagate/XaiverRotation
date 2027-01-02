@@ -449,7 +449,7 @@ public sealed class Configuration : IPluginConfiguration
     public bool HudClickThrough { get; set; }
     public bool ControlLocked { get; set; }
     public int GcdBarHeight { get; set; }
-    public int UiTextScale { get; set; } = XaiverPresentationOptions.DefaultScale;
+    public int UiTextScale { get; set; } = XaiverPresentationOptions.DefaultTextScale;
     public int UiControlScale { get; set; } = XaiverPresentationOptions.DefaultScale;
     public int UiSpacingScale { get; set; } = XaiverPresentationOptions.DefaultScale;
     public bool UiCompactLayout { get; set; }

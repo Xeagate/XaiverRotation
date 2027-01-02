@@ -167,8 +167,11 @@ internal static class XaiverTimelineNoticeOverlay
         var tx=!config.TimelineNoticeCountdown?q.X-10*s:q.X-10*s-MathF.Max(ImGui.CalcTextSize(remaining).X,ImGui.CalcTextSize(sub).X);
         // Text never spills over into countdown or over other UI.
         draw.PushClipRect(text,new Vector2(tx-5*s,q.Y-4*s),true);
-        draw.AddText(text,C(250,246,255),row.Title);
-        draw.AddText(p+new Vector2(61*s,MathF.Max(32*s,8*s+font+5)),C(223,226,245),row.Detail);
+        var available = MathF.Max(0, tx - 5*s - text.X);
+        string Fit(string label) => XaiverReadableText.FitWithEllipsis(label.ReplaceLineEndings(" "), available,
+            value => ImGui.CalcTextSize(value).X);
+        draw.AddText(text,C(250,246,255),Fit(row.Title));
+        draw.AddText(p+new Vector2(61*s,MathF.Max(32*s,8*s+font+5)),C(223,226,245),Fit(row.Detail));
         draw.PopClipRect();
         if(config.TimelineNoticeCountdown)
         {

@@ -18,6 +18,7 @@ namespace Dalamud.Bindings.ImGui
         public static void SetNextWindowFocus() { }
         public static void TextUnformatted(string s) => Labels.Add(s);
         public static void TextDisabled(string s) => Labels.Add(s);
+        public static void TextWrapped(string s) => Labels.Add(s);
         public static void Separator() { }
     }
 }
@@ -68,6 +69,7 @@ namespace Xaiver.Dalamud
     {
         internal static int LiveReads { get; set; }
         internal static void GcdBar() => LiveReads++;
+        internal static void DisabledWrapped(string s) => global::Dalamud.Bindings.ImGui.ImGui.Labels.Add(s);
         internal static void DrawNextAction(CombatAutoRotation r, bool traceTeachingHud) => LiveReads++;
         internal static void DrawTrace(bool compact, bool includeTraining) => LiveReads++;
     }

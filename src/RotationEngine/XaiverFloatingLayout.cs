@@ -8,7 +8,8 @@ public readonly record struct XaiverFloatingLayout(
     Vector2 Minimum, Vector2 Maximum, Vector2 Default)
 {
     public static XaiverFloatingLayout Measure(bool collapsed, float scale, float paddingX, float paddingY,
-        float headerHeight, float segmentHeight, float minimumHit, XaiverFloatingMode mode = XaiverFloatingMode.Off)
+        float headerHeight, float segmentHeight, float minimumHit, XaiverFloatingMode mode = XaiverFloatingMode.Off,
+        float fontPixels = 0, float headerLabelWidth = 0)
     {
         scale = float.IsFinite(scale) ? Math.Clamp(scale, .5f, 3f) : 1;
         var gap = (collapsed ? 3 : 5) * scale;
@@ -19,6 +20,15 @@ public readonly record struct XaiverFloatingLayout(
         var segments = Math.Max(Math.Clamp(segmentHeight, 32, 36), touchHeight) * scale;
         var edge = 3 * scale;
         var minWidth = (collapsed ? 282 : 306) * scale + 2 * paddingX;
+        if (!collapsed && float.IsFinite(fontPixels) && fontPixels > 0 && float.IsFinite(headerLabelWidth))
+        {
+            // Two full-height text rows, not scaled-down CJK glyphs in a fixed English-sized header.
+            header = Math.Max(header, MathF.Ceiling(fontPixels * 2.4f));
+            var artwork = Math.Min(32 * scale, header - 4 * scale);
+            var required = artwork + (16 + 8 + 3 * 32) * scale + gap + Math.Max(0, headerLabelWidth) + 2 * paddingX;
+            minWidth = Math.Max(minWidth, MathF.Ceiling(required));
+            segments = Math.Max(segments, MathF.Ceiling(fontPixels * 1.45f));
+        }
         if (collapsed)
             header = segments = Math.Max(header, segments);
         var showArea = !collapsed && mode == XaiverFloatingMode.Manual;

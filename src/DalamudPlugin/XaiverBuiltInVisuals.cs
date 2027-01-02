@@ -51,7 +51,7 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
     private VisualFrame frame = VisualFrame.Off;
     private DebuffBook? book;
     private DebuffReader? reader;
-    private ListFonts? fonts, timelineFonts;
+    private XaiverCjkBandFonts? fonts, timelineFonts;
     private BandList? debuffList, timelineList, sampleTimelineList;
     private CountView? countView;
     private StandardCount? standard;
@@ -122,10 +122,12 @@ internal sealed class XaiverBuiltInVisuals : IDisposable
         book = new DebuffBook(data.GetExcelSheet<StatusSheet>());
         reader = new DebuffReader(book);
         tracker.IsMuted=id=>debuff.Hidden.Contains(book.KindOf(id));
-        fonts = new ListFonts(pi.UiBuilder);
-        timelineFonts = new ListFonts(pi.UiBuilder);
+        // Timeline hints are authored in Traditional Chinese regardless of the client language.
+        // The native status lane keeps its Japanese game face; Chinese clients use the CJK glyph fallback.
+        fonts = new XaiverCjkBandFonts(pi.UiBuilder, data.Language.ToString().StartsWith("Chinese", StringComparison.OrdinalIgnoreCase));
+        timelineFonts = new XaiverCjkBandFonts(pi.UiBuilder, true);
         Func<uint,IDalamudTextureWrap?> iconOf=icon=>icon!=0&&textures.TryGetFromGameIcon(new GameIconLookup(icon,hiRes:true),out var picture)?picture.GetWrapOrDefault():null;
-        BandList NewList(ListFonts f,Func<uint,DebuffInfo?>? resolve=null)=>new(book,f,iconOf,
+        BandList NewList(XaiverCjkBandFonts f,Func<uint,DebuffInfo?>? resolve=null)=>new(book,f,iconOf,
             icon=>ReadIcon(data,icon),
             (sheet,token)=>textures.CreateFromRawAsync(RawImageSpecification.Rgba32(sheet.Width,sheet.Height),sheet.Rgba,"Xaiver original combat art",token),
             ex=>Plugin.Log.Error(ex,"Original combat art preparation failed"),resolve);
