@@ -4,16 +4,17 @@ The existing three-column button layout and 1.7em row height stay unchanged.
 The native button keeps its ID and interaction; the visible captions are drawn
 after the table at **one shared font scale**, using actual rectangles and measured
 glyph widths. No label is independently enlarged or stretched. The widest
-all-job caption reference and tightest cell bound the common readable size (tank-reference conservative cap 110%). Different jobs at the same dimensions use the same global reference.
+all-job caption reference and tightest cell bound the common readable size (tank-reference conservative cap 110%). Different jobs at the same dimensions use the same global reference. The .480 fix measures display-only concise captions, excludes non-rendered individual group mitigation names, retains full native ID/help and does not change the button geometry.
 
 ```sh
-python tests/NativeJobCombatLabelFit.SmokeTests/measure.py /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc > /tmp/combat-fit.tsv
+dotnet run --project tests/NativeJobCombatLabelFit.SmokeTests -- --dump-dynamic src/DalamudPlugin > /tmp/combat-dynamic.tsv
+python tests/NativeJobCombatLabelFit.SmokeTests/measure.py /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /tmp/combat-dynamic.tsv > /tmp/combat-fit.tsv
 dotnet run --project tests/NativeJobCombatLabelFit.SmokeTests -- /tmp/combat-fit.tsv old # expected failure
 dotnet run --project tests/NativeJobCombatLabelFit.SmokeTests -- /tmp/combat-fit.tsv new # expected pass
 ```
 
 The measurement script uses actual Noto Sans CJK TC (TTC index 3) and a
-conservative superset of source/dynamic labels from all job branches. All
+conservative superset of literal captions plus actual production mitigation/PLD dynamic labels for all 21 jobs and sync levels 1–100. It measures original and concise spellings; the C# runner verifies the exact production caption mapping. At the reported 106×30 cell and representative 16px nominal font, .479 was 10.20px and .480 is 15.54px (52.4% larger nominal glyph size, not a claim about the user’s actual installed font). All
 labels are exercised at five font sizes and seven possible cell widths, rather
 than incorrectly claiming each synthetic width is the exact per-job game
 window. Each case uses a mixed-length grid, plus an all-short-caption comparison at the same native geometry to verify the same global scale, and a one-pixel cell-width difference. The C# runner links production `UniformLabelScale`. This is not a game render;
@@ -31,7 +32,7 @@ c++ -std=c++17 -O0 -I"$IMGUI" tests/NativeJobCombatLabelFit.SmokeTests/render.cp
 
 It compares native old/custom IDs, hit rectangles, click receipts, disabled
 read-only behavior, text vertex colors and clip bounds across synthetic light
-and dark inks, four font scales, and representative real captions within the
+and dark inks, four font scales, three window widths (312/376/430), and representative real and abbreviated captions within the
 same three-column grid, including mitigation and pet summon options. Production uses the same native button call;
 the headless test is not the compiled Dalamud client.
 

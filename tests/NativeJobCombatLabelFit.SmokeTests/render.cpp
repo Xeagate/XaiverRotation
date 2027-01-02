@@ -8,14 +8,15 @@
 #include <vector>
 struct Item { const char* label; ImVec2 min,max,measure; ImGuiID id; bool pressed,disabled,visible; ImU32 ink; };
 struct Grid { std::vector<Item> items; bool valid=true; int glyphs=0; float common=1; };
-Grid Draw(bool custom,bool disabled,int theme,int em)
+Grid Draw(bool custom,bool disabled,int theme,int em,int windowWidth)
 {
-    ImGui::SetNextWindowPos(ImVec2(20,20),ImGuiCond_Always);ImGui::SetNextWindowSize(ImVec2(430,170),ImGuiCond_Always);
+    ImGui::SetNextWindowPos(ImVec2(20,20),ImGuiCond_Always);ImGui::SetNextWindowSize(ImVec2(float(windowWidth),170),ImGuiCond_Always);
     ImGui::Begin("Combat",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoScrollbar);
     ImGui::SetWindowFontScale(float(em)/16); // fixture only, actual production scopes managed font
     ImU32 ink=theme%2?IM_COL32(20,20,20,255):IM_COL32(255,255,255,255);
     Grid grid;
-    const char* labels[]={"群體","明鏡止水","武裝解除","AI：只走身位","預留3000MP","自動召喚仙女"};
+    const char* labels[]={"群體","交劍（保留一次移轉）","武裝解除","AI：只走身位","預留3000MP","自動召喚寶石獸"};
+    const char* captions[]={"群體","交劍・留移轉","武裝解除","AI：只走身位","預留3000MP","自動召寶石獸"};
     if(ImGui::BeginTable("Grid",3,ImGuiTableFlags_SizingStretchSame)) {
       for(int i=0;i<6;i++){
         bool column=ImGui::TableNextColumn(), off=disabled || i==4;
@@ -34,7 +35,8 @@ Grid Draw(bool custom,bool disabled,int theme,int em)
       if(custom){
         grid.common=1.10f;
         float reference=ImGui::CalcTextSize("自動坦克減傷").x;
-        for(const auto* label: labels)reference=std::max(reference,ImGui::CalcTextSize(label).x);
+        reference=std::max(reference,ImGui::CalcTextSize("野戰治療陣＋2").x);
+        for(const auto* label: captions)reference=std::max(reference,ImGui::CalcTextSize(label).x);
         for(auto& i:grid.items){
           auto w=i.max.x-i.min.x-2*std::max(2.f,.12f*font),h=i.max.y-i.min.y-2*std::max(1.f,.1f*font);
           grid.common=std::min(grid.common,std::min(w/std::max(reference,i.measure.x),h/i.measure.y));
@@ -60,13 +62,13 @@ Grid Draw(bool custom,bool disabled,int theme,int em)
     }
     ImGui::End();return grid;
 }
-Grid Run(bool custom,bool disabled,int theme,int em)
+Grid Run(bool custom,bool disabled,int theme,int em,int windowWidth)
 {
     ImGui::GetIO().AddMousePosEvent(40,40);Grid result;
     for(int frame=0;frame<5;++frame){
         if(frame==2)ImGui::GetIO().AddMouseButtonEvent(0,true);
         if(frame==3)ImGui::GetIO().AddMouseButtonEvent(0,false);
-        ImGui::NewFrame();result=Draw(custom,disabled,theme,em);ImGui::Render();
+        ImGui::NewFrame();result=Draw(custom,disabled,theme,em,windowWidth);ImGui::Render();
         if(frame==3)break;
     }
     return result;
@@ -78,8 +80,8 @@ int main(int argc,char**argv)
     ImFontConfig cfg;cfg.FontNo=3;io.Fonts->AddFontFromFileTTF(argv[1],16,&cfg,io.Fonts->GetGlyphRangesChineseFull());
     unsigned char*p;int w,h;io.Fonts->GetTexDataAsRGBA32(&p,&w,&h);io.Fonts->SetTexID((ImTextureID)1);
     int count=0,fail=0,clicks=0,grids=0;
-    for(bool disabled:{false,true})for(int theme=0;theme<5;++theme)for(int em:{13,16,20,24}){
-      auto old=Run(false,disabled,theme,em),now=Run(true,disabled,theme,em);grids++;
+    for(bool disabled:{false,true})for(int theme=0;theme<5;++theme)for(int em:{13,16,20,24})for(int width:{312,376,430}){
+      auto old=Run(false,disabled,theme,em,width),now=Run(true,disabled,theme,em,width);grids++;
       if(old.items.size()!=6||now.items.size()!=6||now.glyphs==0||!now.valid||now.common<=0){fail++;continue;}
       for(int j=0;j<6;j++){
         auto& a=old.items[j];auto& b=now.items[j];count++;

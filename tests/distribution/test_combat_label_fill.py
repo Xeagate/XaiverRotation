@@ -16,7 +16,11 @@ class CombatLabelFill(unittest.TestCase):
         self.assertIn("ButtonHeightEm = 1.7f", FIT)
         button = WINDOW.split("private bool DrawButton(", 1)[1].split("private void ExplainOption(", 1)[0]
         self.assertIn('ImGui.Button($"{label}##JobCombat{id}", new Vector2(-1, ButtonHeightEm * ImGui.GetFontSize()))', button)
-        self.assertIn('frameLabels.Add((label, textColor', button)
+        self.assertIn('frameLabels.Add((caption, textColor', button)
+        self.assertIn('var caption = XaiverJobCombatWindowFit.OverlayCaption(label)', button)
+        self.assertIn('if (caption != label) description = $"{label}：{description}";', button)
+        self.assertIn('captions.Select(XaiverJobCombatWindowFit.OverlayCaption)', WINDOW)
+        self.assertIn('if (XaiverPartyMitigationPolicy.SplitSupported(job.Row))', WINDOW)
         self.assertIn('var textColor = ImGui.GetColorU32(ImGuiCol.Text)', button)
         self.assertIn('ImGui.PushStyleColor(ImGuiCol.Text, 0u)', button)
         self.assertIn('ImGui.GetItemRectMin()', button)

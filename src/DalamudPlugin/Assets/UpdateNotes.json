@@ -1,5 +1,19 @@
 [
 {
+    "Version": "0.1.480.0",
+    "Date": "2027-01-02",
+    "Title": "戰技懸浮窗統一可讀字級",
+    "Fixes": [
+      "精簡少數過長的顯示名稱，避免其他職業的長名稱讓全職業戰技懸浮窗字體一起縮小。同一格寬與介面字級使用一致的文字比例；設定、原生按鈕身分、完整提示、時間軸資料和按鈕位置不變。"
+    ],
+    "Changes": [
+      "Combat overlay only: concise Traditional Chinese display captions and a corrected shared visible-caption width reference restore uniform readable typography. Native controls, layout, state, and rotation logic remain unchanged."
+    ],
+    "Testing": [
+      "21職業、2600筆同步等級動態名稱資料、28420項實際字形量測、720個原生ImGui按鈕比對（含點擊及禁用狀態）通過。106×30像素的離線代表案例，字形尺寸由10.20px提升至15.54px；未進入玩家遊戲，實際字型受本機設定影響。"
+    ]
+  },
+{
     "Version": "0.1.479.0",
     "Date": "2027-01-02",
     "Title": "黑魔AF2已取得火苗升滿AF3",

@@ -145,10 +145,13 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 previousBurst = burst;
                 previousMitigation = mitigation;
             }
-            foreach (var action in XaiverPartyMitigationPolicy.Actions(job.Row))
-                captions.Add(UiZhTw.Label(action.Name));
+            // Only split jobs display each mitigation by its individual name.
+            // Non-rendered members must not shrink every job's button captions.
+            if (XaiverPartyMitigationPolicy.SplitSupported(job.Row))
+                foreach (var action in XaiverPartyMitigationPolicy.Actions(job.Row))
+                    captions.Add(UiZhTw.Label(action.Name));
         }
-        return captions.ToArray();
+        return captions.Select(XaiverJobCombatWindowFit.OverlayCaption).Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private float CommonCaptionWidth(float em)
@@ -1466,8 +1469,12 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
                 try { pressed = ImGui.Button($"{label}##JobCombat{id}", new Vector2(-1, ButtonHeightEm * ImGui.GetFontSize())); }
                 finally { ImGui.PopStyleColor(); }
                 if (visibleColumn)
-                    frameLabels.Add((label, textColor, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(),
-                        ImGui.CalcTextSize(label), ImGui.IsItemVisible()));
+                {
+                    var caption = XaiverJobCombatWindowFit.OverlayCaption(label);
+                    frameLabels.Add((caption, textColor, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(),
+                        ImGui.CalcTextSize(caption), ImGui.IsItemVisible()));
+                    if (caption != label) description = $"{label}：{description}";
+                }
             }
             finally { ImGui.PopStyleColor(); }
             ExplainButton();

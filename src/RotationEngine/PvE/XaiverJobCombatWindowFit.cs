@@ -30,6 +30,20 @@ public struct XaiverJobCombatWindowFit
         return changedJob || (atDefault && contentChanged);
     }
 
+    // Display-only abbreviations for genuinely long, otherwise grid-shrinking
+    // Traditional Chinese captions. The original label stays in the native ID,
+    // settings/timeline descriptors and complete hover help.
+    public static string OverlayCaption(string label) => label switch
+    {
+        "交劍（保留一次移轉）" => "交劍・留移轉",
+        "死亡之影／死亡之渦" => "死亡易傷",
+        "強制小舞和打出" => "強制小舞完成",
+        "自動召喚寶石獸" => "自動召寶石獸",
+        "遠離勾刃・讀條" => "遠離勾刃讀條",
+        "遠離萬象鬥氣圈" => "遠離鬥氣圈",
+        _ => label,
+    };
+
     // One common, undistorted glyph size for the whole grid, constrained by
     // its longest measured text and narrowest native cell. Never resize controls.
     public static float UniformLabelScale(IEnumerable<(Vector2 Measured, Vector2 Button)> labels, float em, float allJobWidth = 0)
