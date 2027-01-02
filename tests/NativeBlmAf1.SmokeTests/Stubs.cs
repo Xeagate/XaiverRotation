@@ -15,7 +15,7 @@ namespace Dalamud.Game.ClientState.Objects.SubKinds
 {
  public interface IPlayerCharacter:IActor{byte Level{get;}uint EntityId{get;}uint CurrentMp{get;}Lumina.Excel.Sheets.RowRef ClassJob{get;} bool IsCasting{get;}List<Status> StatusList{get;} }
 }
-namespace Dalamud.Game.ClientState.JobGauge.Types {public sealed class BLMGauge{public byte AstralFireStacks=1,UmbralHearts=3;public int AstralSoulStacks;public bool InAstralFire=true,InUmbralIce=false,IsEnochianActive=true,IsParadoxActive;}}
+namespace Dalamud.Game.ClientState.JobGauge.Types {public sealed class BLMGauge{public byte AstralFireStacks=1,UmbralHearts=3;public int AstralSoulStacks,PolyglotStacks;public int EnochianTimer=3000;public bool InAstralFire=true,InUmbralIce=false,IsEnochianActive=true,IsParadoxActive;}}
 namespace Lumina.Excel.Sheets
 {
  public record struct RowRef(uint RowId);
@@ -64,7 +64,7 @@ namespace Xaiver.Dalamud
   public static bool WaitingForActionConfirmation(ActionManager* m,long now)=>Waiting;public static bool AllowsSkill(uint row)=>!Disabled.Contains(row);
  }
  public static class XaiverPveTarget{public static bool CanDamage(IBattleNpc t)=>t is Enemy{CanDamage:true,IsTargetable:true,CurrentHp:>0,IsDead:false};}
- public static class XaiverOffensiveAoeGuard{public static bool Allow=true;public static bool SubmissionAllowed(uint r,ulong t)=>Allow;}
+ public static class XaiverOffensiveAoeGuard{public static bool Allow=true;public static ulong Aim;public static ulong ResolveTarget(uint r,ulong t)=>Aim!=0?Aim:t;public static bool SubmissionAllowed(uint r,ulong t)=>Allow;}
  public static class XaiverNativeHostileRange{public static bool Allow=true;public static bool Allows(uint r,ulong t)=>Allow;}
  public static unsafe class XaiverOrdinaryGcdQueue{public static bool Active,Allow=true;public static bool Ready(ActionManager* m,uint row,ulong target)=>Allow&&m->GetActionStatus(ActionType.Action,row,target)==0;}
  public static class UiZhTw{public static string Label(string s)=>s;}

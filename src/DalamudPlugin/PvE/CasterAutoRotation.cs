@@ -64,6 +64,7 @@ internal sealed class CasterAutoRotation : IRotation
     private readonly XaiverCasterMovement movement = new();
     private readonly XaiverBlackMagePolyglotGuard blackPolyglot = new();
     private readonly XaiverBlackMageLowAoeRecovery blackLowAoeRecovery = new();
+    private readonly XaiverBlackMageAoeIceEntry blackAoeIceEntry = new();
     private readonly XaiverBlackMageFirestarterPending blackFirestarter = new();
     private readonly XaiverActionRejectionBackoff redEngagementBackoff = new();
     private readonly XaiverObservedMedicineWindow medicineWindow = new();
@@ -80,7 +81,7 @@ internal sealed class CasterAutoRotation : IRotation
         if (XaiverRotationEngine.FindPve(selectedJob) is not { Adapter: XaiverPveAdapterKind.Caster } rules) return false;
         redBlockedCombo = null;
         blackPolyglot.Reset();
-        blackLowAoeRecovery.Reset(); blackFirestarter.Reset();
+        blackLowAoeRecovery.Reset(); blackFirestarter.Reset(); blackAoeIceEntry.Reset();
         redEngagementBackoff.Reset();
         rows.Clear();
         unlockLinks.Clear();
@@ -152,14 +153,14 @@ internal sealed class CasterAutoRotation : IRotation
         return true;
     }
 
-    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); blackLowAoeRecovery.Reset(); blackFirestarter.Reset(); redEngagementBackoff.Reset(); Status = reason; }
+    public void Stop(string reason) { medicineWindow.Reset(false); blackPolyglot.Reset(); blackLowAoeRecovery.Reset(); blackFirestarter.Reset(); blackAoeIceEntry.Reset(); redEngagementBackoff.Reset(); Status = reason; }
 
     public unsafe void Update(IPlayerCharacter actor, IBattleNpc target, bool downtime = false)
     {
         var area = this.area && XaiverOffensiveAoeGuard.AreaRoute(actor.ClassJob.RowId, actor.Level);
         var now = Environment.TickCount64;
         if(job==25&&!Plugin.Condition[ConditionFlag.InCombat])blackPolyglot.Reset();
-        if(job==25&&!Plugin.Condition[ConditionFlag.InCombat]){blackLowAoeRecovery.Reset();blackFirestarter.Reset();}
+        if(job==25&&!Plugin.Condition[ConditionFlag.InCombat]){blackLowAoeRecovery.Reset();blackFirestarter.Reset();blackAoeIceEntry.Reset();}
         if(job==35&&!Plugin.Condition[ConditionFlag.InCombat])redEngagementBackoff.Reset();
         var position = actor.Position;
         var (stationary, movementAge) = movement.Observe(position, now);
@@ -306,6 +307,14 @@ internal sealed class CasterAutoRotation : IRotation
         var firestarterScope=default(XaiverBlackMageFirestarterPending.Scope);
         bool blackParadoxAwaitFirestarter=false;
         var blackRecoveryScope=default(XaiverBlackMageLowAoeRecovery.Scope);
+        var blackAoeIceScope=default(XaiverBlackMageAoeIceEntry.Scope);
+        var blackAoeIceTranspose=false;
+        bool BlackAoeIceEligible() =>
+            rows.TryGetValue("Transpose",out var transpose) && transpose==XaiverBlackMageAoeIceEntry.Transpose &&
+            rows.TryGetValue("Freeze",out var freeze) && freeze==XaiverBlackMageAoeIceEntry.Freeze &&
+            blackAoeIceEntry.CanAttempt(blackAoeIceScope,now) &&
+            XaiverBlackMageAoeIceEntry.Eligible(m,actor,target,area,downtime,stationary,weave,
+                XaiverCasterLivePolicy.WaitForBlackManafontMp(blackManafontSubmittedAt,now,blackManafontPreviousMp,(int)actor.CurrentMp));
         // Item dispatch is a separate opt-in and must fit a complete legal weave.
         // Never submit from teaching, downtime, a disabled burst, an unknown pull or an expired effect.
         // Black Mage has two Ley Lines charges: a circle alone cannot number 120s windows.
@@ -316,6 +325,10 @@ internal sealed class CasterAutoRotation : IRotation
         {
             case 25:
                 var black = Plugin.JobGauges.Get<BLMGauge>();
+                blackAoeIceScope=new(actor.GameObjectId,actor.Address,target.GameObjectId,target.Address,
+                    Plugin.ClientState.TerritoryType,Plugin.DutyState.ContentFinderCondition.RowId,actor.Level);
+                if (!Plugin.IsTeachingProbe && blackAoeIceEntry.Hold(blackAoeIceScope,now,
+                    XaiverBlackMageAoeIceEntry.Relevant(actor,target,area,downtime,stationary))) return;
                 firestarterScope=new(actor.GameObjectId,actor.Address,target.GameObjectId,target.Address,
                     Plugin.ClientState.TerritoryType,Plugin.DutyState.ContentFinderCondition.RowId,actor.Level);
                 var partialFireScope=!Plugin.IsTraining && !Plugin.IsTeachingProbe && !Plugin.TimelinePlayback.IsArmed &&
@@ -499,6 +512,7 @@ internal sealed class CasterAutoRotation : IRotation
                             black.InUmbralIce && !fireTransitionAvailable &&
                             XaiverCasterLivePolicy.CanEnterBlackSingleFire(actor.Level, mp, black.UmbralHearts, false))
                             ? Around("Transpose") : default,
+                    (iceTransitionAvailable && (blackAoeIceTranspose=BlackAoeIceEligible())) ? Around("Transpose") : default,
                     BlackMovementInstant(),
                     XaiverCasterLivePolicy.CanUseBlackAmplifier(black.IsEnochianActive, black.PolyglotStacks, cap,
                         black.EnochianTimer, recast - elapsed) ? Around("Amplifier") : default, Around("Ley Lines"));
@@ -1128,6 +1142,8 @@ internal sealed class CasterAutoRotation : IRotation
                 (!blackIdleRecovery || m->IsRecastTimerActive(ActionType.Action,gcdReference))))return;
         var lowBlackCastMs=lowBlackStarved && choice.Row is XaiverBlackMageLowAoeRecovery.Blizzard or XaiverBlackMageLowAoeRecovery.BlizzardII
             ? ActionManager.GetAdjustedCastTime(ActionType.Action,choice.Row,applyProcs:true) : 0;
+        if (job==25 && choice.Row==XaiverBlackMageAoeIceEntry.Transpose && blackAoeIceTranspose &&
+            (choice.Target!=Self || !BlackAoeIceEligible())) return;
         if (job==25 && choice.Row==XaiverBlackMageAf1.FireIII && blackAf1Instant!=XaiverBlackMageAf1.Instant.None &&
             !XaiverBlackMageAf1.Eligible(m,actor,target,gcdReference,area,downtime,blackAf1Instant,blackAf1Replaced,stationary))return;
         if (smnQuestRuinFallback && choice.Row == 172 &&
@@ -1159,12 +1175,16 @@ internal sealed class CasterAutoRotation : IRotation
         {
             if(!Plugin.IsTeachingProbe && !XaiverOrdinaryGcdQueue.Active)blackPolyglot.Rejected(job,choice.Row,choice.Target,now);
             if(lowBlackStarved)blackLowAoeRecovery.Rejected(blackRecoveryScope,choice.Row,now);
+            if(job==25 && blackAoeIceTranspose && choice.Row==XaiverBlackMageAoeIceEntry.Transpose)
+                blackAoeIceEntry.Rejected(blackAoeIceScope,now);
             if (job == 35 && choice.Row == XaiverRedMageEngagementPolicy.Row)
                 redEngagementBackoff.Record(choice.Row, choice.Target, now);
             if (job == 27) Status = $"召喚士：遊戲未接受 {UiZhTw.Label(choice.Name)}。";
             return;
         }
         if(lowBlackStarved)blackLowAoeRecovery.Accepted(blackRecoveryScope,choice.Row,now,lowBlackCastMs);
+        if(job==25 && blackAoeIceTranspose && choice.Row==XaiverBlackMageAoeIceEntry.Transpose)
+            blackAoeIceEntry.Accepted(blackAoeIceScope,now);
         if(job==25)blackFirestarter.Accepted(firestarterScope,now,choice.Row,blackParadoxAwaitFirestarter);
         var offGcd = weave || blackIdleRecovery || choice.Row == XaiverMpRecovery.LucidRow;
         nextAttempt = now + (offGcd ? XaiverWeaveBudget.RetryMilliseconds : XaiverActionCadence.AcceptedScanMilliseconds);

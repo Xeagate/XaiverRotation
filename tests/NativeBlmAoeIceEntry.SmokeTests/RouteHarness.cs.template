@@ -1,0 +1,74 @@
+using Xaiver.Dalamud;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using XaiverRotation.Engine;
+using Dalamud.Game.ClientState.JobGauge.Types;
+using R=Xaiver.Dalamud.XaiverBlackMageAoeIceEntry;
+using A=Lumina.Excel.Sheets.Action;
+unsafe class Program
+{
+    const uint job=25;
+    const ulong Self=0xE0000000;
+    static readonly Dictionary<string,uint> rows=new(){{"Transpose",149},{"Freeze",159},{"Manafont",158},{"Amplifier",25796},{"Ley Lines",3573}};
+    static readonly R blackAoeIceEntry=new();
+    static bool manafontReady=true;
+    static long blackManafontSubmittedAt=-1;
+    static int blackManafontPreviousMp=0;
+    record struct Spell(uint Row,ulong Target,string Name){public bool Valid=>Row!=0;}
+    static Spell Around(string a)=>a=="Manafont"&&!manafontReady?default:new(rows[a],Self,a);
+    static Spell First(params Spell[] choices)=>choices.FirstOrDefault(x=>x.Valid);
+    static Spell BlackMovementInstant()=>default;
+
+    static (uint Row,bool Hold) Route(Actor actor,Enemy target,ActionManager* m,long now,bool area=true,
+        bool downtime=false,bool stationary=true,bool weave=true,bool iceTransitionAvailable=true,
+        bool reject=false,bool stale=false)
+    {
+        var black=Plugin.JobGauges.Get<BLMGauge>();
+        var mp=(int)actor.CurrentMp;bool lowBlackStarved=false,fireTransitionAvailable=true;
+        const int cap=3;const float recast=2.5f,elapsed=1f;
+        Spell choice=default;
+        /*ACTUAL_HELPER*/
+        /*ACTUAL_OBSERVATION*/
+        /*ACTUAL_WEAVE*/
+        if(stale)XaiverOffensiveAoeGuard.Allow=false;
+        /*ACTUAL_FINAL*/
+        if(reject) {
+            /*ACTUAL_REJECTED*/
+            return(choice.Row,false);
+        }
+        /*ACTUAL_ACCEPTED*/
+        return(choice.Row,false);
+    }
+
+    static void Main()
+    {
+        static void Check(bool b,string text){if(!b)throw new Exception(text);}
+        var actor=new Actor{CurrentMp=0};var target=new Enemy();
+        Plugin.ObjectTable.LocalPlayer=actor;Plugin.ObjectTable.Observed=target;Plugin.TargetManager.Target=target;
+        Plugin.JobGauges.Gauge=new(){AstralFireStacks=3,AstralSoulStacks=0,UmbralHearts=0};
+        Plugin.DataManager.Sheet.Rows[149]=new A(149,"Transpose",new(7),new(55),new(0),new(4),4,CanTargetHostile:false,CanTargetSelf:true,CastType:0);
+        Plugin.DataManager.Sheet.Rows[159]=new A(159,"Freeze",new(25),new(26),new(0),new(2),40,EffectRange:5,CastType:2);
+        ActionManager.Cast[149]=0;
+        var manager=new ActionManager();
+        Check(Route(actor,target,&manager,1000).Row==158,"Manafont prior to new Transpose");
+        manafontReady=false;blackAoeIceEntry.Reset();
+        Check(Route(actor,target,&manager,1000).Row==149,"new ordinary legal weave route");
+        Check(Route(actor,target,&manager,1001)==(0u,true),"accepted native transpose pending");
+        Check(Route(actor,target,&manager,2199)==(0u,true),"bounded wait");
+        Check(Route(actor,target,&manager,2200).Row==149,"expired wait allows fresh native choice");
+        blackAoeIceEntry.Reset();
+        Check(Route(actor,target,&manager,1000,reject:true).Row==149,"native rejection branch");
+        Check(Route(actor,target,&manager,1499).Row!=149,"no repeat before refusal backoff");
+        Check(Route(actor,target,&manager,1500).Row==149,"attempt after refusal backoff");
+        blackAoeIceEntry.Reset();
+        Check(Route(actor,target,&manager,1000,stale:true)==(0u,true),"fresh footprint revoked before submit");
+        XaiverOffensiveAoeGuard.Allow=true;
+        Check(Route(actor,target,&manager,1001).Row==149,"recheck without fabricated receipt");
+        blackAoeIceEntry.Reset();
+        Check(Route(actor,target,&manager,1000,area:false).Row!=149,"single/2 target retains old route");
+        Check(Route(actor,target,&manager,1000,weave:false).Row!=149,"no legal weave no ability");
+        XaiverOrdinaryGcdQueue.Active=true;Check(Route(actor,target,&manager,1000).Row!=149,"common queue owns GCD");XaiverOrdinaryGcdQueue.Active=false;
+        Check(Route(actor,target,&manager,1000,iceTransitionAvailable:false).Row==149,"legacy missing transition remains unchanged");
+        Check(Route(actor,target,&manager,1001,iceTransitionAvailable:false).Row==149,"legacy path receives no new effect hold");
+        Console.WriteLine("PASS production CasterAutoRotation weave selection, priority, fresh final native gate and receipt/backoff snippets.");
+    }
+}
