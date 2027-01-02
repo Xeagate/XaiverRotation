@@ -213,6 +213,7 @@ unsafe class Replay
         if(nature)actor.StatusList.Add(new(){StatusId=OneWithNature,SourceId=actor.EntityId,RemainingTime=10});
         if(lingering)actor.StatusList.Add(new(){StatusId=LingeringVantage,SourceId=actor.EntityId,RemainingTime=60});
         bool SelfHas(uint id)=>actor.StatusList.Any(x=>x.StatusId==id);
+        var isBlue = current.Job == XaiverLimitedJobs.BlueMageRow;
         /*ACTUAL_READY*/
         uint choice;
         bool isWeave=false;

@@ -122,6 +122,8 @@ unsafe class Replay
     {
         var current=run;var equipped=new uint[24];
         for(var slot=0;slot<equipped.Length;slot++)equipped[slot]=manager->GetActiveBlueMageActionInSlot(slot);
+        var isBlue = current.Job == XaiverLimitedJobs.BlueMageRow;
+        bool Ready(uint row) => throw new InvalidOperationException("Unexpected BST check in BLU host");
         /*ACTUAL_READY*/
         /*ACTUAL_ROUTE*/
         else return;
