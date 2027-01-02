@@ -22,6 +22,16 @@ public sealed class XaiverStockBmrPosition
             (recommendation == 0 || requested == "Flank" && recommendation == 1 || requested == "Rear" && recommendation == 2);
     }
 
+    public static bool NativeFullPreferenceAllowed(bool known, bool external, string? effective, string? configured,
+        string? followSlot, string? focusMaster, string? followTarget, string? forbidMovement, string? preset,
+        bool conflictingRsr, int? recommendation, bool navigating, bool hasDestination, int? forbiddenZones,
+        int? specialMode, bool manualInput, bool safe, string? requested, ulong target) =>
+        known && !external && effective == "Full" && configured == "Full" && followSlot == "0" &&
+        IsBool(focusMaster, false) && IsBool(followTarget, true) && IsBool(forbidMovement, false) &&
+        preset == "" && !conflictingRsr && recommendation == 0 && !navigating && !hasDestination &&
+        forbiddenZones == 0 && specialMode == 0 && !manualInput && safe &&
+        requested is ("Rear" or "Flank") && target != 0;
+
     public bool Acquire(string goal, ulong target, long now, Func<string?> read,
         Func<string, string, bool> set, Func<string, int> clear)
     {

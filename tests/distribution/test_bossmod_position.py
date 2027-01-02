@@ -194,7 +194,7 @@ class BossModPositionTests(unittest.TestCase):
         self.assertRegex(release, r'current is null \|\| .*MayRestore\(current, owned\) &&\s+\(!Set\(XaiverBossModPositionalPolicy.Neutral\) \|\|\s+Read\("DesiredPositional"\) != XaiverBossModPositionalPolicy.Neutral\)\) return false;')
         self.assertLess(release.index('Read("DesiredPositional") !='), release.index("ResetOwnership();"))
         stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
-        self.assertIn("var released = Release();", stop)
+        self.assertIn("var released = Release() & ReleaseNativeFullPosition();", stop)
         self.assertIn("if (released) RestoreStartupFields();", stop)
         self.assertIn("PositionalCleanupComplete(released, writtenMovementMode is not null,", stop)
         self.assertIn("ownsActionGuard, ownsRsrPriority", stop)
@@ -309,9 +309,9 @@ class BossModPositionTests(unittest.TestCase):
         scoped = bridge.split("private bool TryScopePositionalMode", 1)[1].split("private bool TryRestoreMovementMode", 1)[0]
         self.assertLess(activate.index("TryScopePositionalMode(preexistingNavigation)"),
                         activate.index("TryGuardActions()"))
-        self.assertLess(scoped.index('SetScoped("MovementMode", "PositionalOnly")'),
-                        scoped.index('Read("MovementMode") == writtenMovementMode'))
-        self.assertIn('providerAlreadyNavigating || mode != "Full"', scoped)
+        self.assertIn('return mode == "PositionalOnly" && native.Known && !native.External && native.Effective == mode;', scoped)
+        self.assertNotIn('SetScoped("MovementMode", "PositionalOnly")', bridge)
+        self.assertLess(activate.index("if (NativeFullConfigured())"), activate.index("TryScopePositionalMode(preexistingNavigation)"))
         self.assertNotIn("configuration.InvokeFunc", scoped)
         self.assertLess(activate.index("TryGuardActions()"), activate.index("TryGiveXaiverPriority()"))
         self.assertLess(activate.index("TryGiveXaiverPriority()"), activate.index("Plugin.TrySetBossModNativeMovement(true, providerId)"))
@@ -329,6 +329,26 @@ class BossModPositionTests(unittest.TestCase):
         self.assertLess(stop.index("if (installed is null) return false;"), stop.index("startedByXaiver = movementPrepared = false;"))
         self.assertIn("優先XR｜等待目標", bridge)
         self.assertIn("!IsTraining", plugin.split("private static bool MayActivateBossModMovement", 1)[1].split("internal static bool BossModPositionRequested", 1)[0])
+
+    def test_native_full_positional_preference_does_not_own_movement(self):
+        bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
+        self.assertIn("private void OfferNativeFull", bridge)
+        passive = bridge.split("private void OfferNativeFull", 1)[1].split("private string? StockRead", 1)[0]
+        self.assertIn("CanHandleMovement = false;", passive)
+        self.assertIn("fallback.Clear();", passive)
+        for required in ("nativeFullPosition.Acquire", "ReleaseNativeFullPosition()", "nativeForbiddenZones.InvokeFunc()",
+                         "nativeMoveRequested.InvokeFunc()", "nativeSpecialMode.InvokeFunc()", "navigation.InvokeFunc()",
+                         'stockSet.InvokeFunc(owner, "ai.DesiredPositional", value)', "stockClear.InvokeFunc(owner)"):
+            self.assertIn(required, passive)
+        for forbidden in ("TrySetBossModNativeMovement", "SetScoped(", "fallback.Tick", "CanHandleMovement = true",
+                          "TryGuardActions", "TryGiveXaiverPriority"):
+            self.assertNotIn(forbidden, passive)
+        scope = bridge.split("private bool TryScopePositionalMode", 1)[1].split("private bool TryRestoreMovementMode", 1)[0]
+        self.assertNotIn("SetScoped", scope)
+        offer = bridge.split("internal void Offer(", 1)[1]
+        self.assertLess(offer.index("OfferNativeFull(goal, target, actorPosition, now)"), offer.index("ConfigurationBlock()"))
+        stop = bridge.split("private bool StopOwnedMovement()", 1)[1].split("private bool PauseOwnedMovement", 1)[0]
+        self.assertIn("ReleaseNativeFullPosition()", stop)
 
     def test_direction_handoff_requests_a_new_route_and_reads_back_direction(self):
         bridge = (SRC / "PvE/XaiverBossModPositionBridge.cs").read_text()
@@ -348,4 +368,5 @@ class BossModPositionTests(unittest.TestCase):
         self.assertIn("if (!effectiveMode.HasFunction || !modeOverridden.HasFunction) return (false, false, null)", read)
         self.assertIn("native.Known && !native.External && native.Effective", bridge)
         self.assertIn("native.Known && native.External", bridge)
-        self.assertIn("if (!native.External && !Plugin.TrySetBossModNativeMovement(false, providerId))", bridge)
+        self.assertIn('if (!native.External && native.Effective == "PositionalOnly" &&', bridge)
+        self.assertIn("!Plugin.TrySetBossModNativeMovement(false, providerId))", bridge)

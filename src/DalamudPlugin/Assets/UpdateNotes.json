@@ -1,5 +1,20 @@
 [
 {
+  "Version": "0.1.482.0",
+  "Date": "2027-01-02",
+  "Title": "自動身位保留BMR完整閃躲",
+  "Fixes": [
+    "自動身位不再把 BMR 原本的完整移動暫時改為只走身位；即使 BMR 暫時沒有導航目的地，也不代表它已關閉。保留 BMR 原本的模式與開關，避免完整閃躲及機制路徑被取消。",
+    "BMR 完整移動時，僅在原生條件安全且可確認時提供獨立暫存身位偏好；遇到機制、原生路徑、手動移動或無法確認時撤回自己的偏好。不接管導航、不等待GCD、不啟動備援路徑、不直接開關BMR完整移動。明確選用原生只走身位時仍保留原本行為。"
+  ],
+  "Changes": [
+    "Native BMR Full retains movement ownership. The XR positional-only option no longer downgrades it; a separate owner-scoped passive preference is offered only under known safe native conditions, never starting/stopping Full, altering action settings or holding the GCD."
+  ],
+  "Testing": [
+    "正式 .481 actual bridge 原生替身重播已重現舊版無導航時誤降級，新版通過；完整核心及745項分發驗證通過。未進入玩家遊戲，實際閃躲與身位共存仍待實戰確認。"
+  ]
+},
+{
   "Version": "0.1.481.0",
   "Date": "2027-01-02",
   "Title": "機工士空氣錨優先與超荷連擊保護",

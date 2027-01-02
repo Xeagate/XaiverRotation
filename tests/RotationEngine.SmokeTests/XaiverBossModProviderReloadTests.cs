@@ -24,6 +24,7 @@ internal static class XaiverBossModProviderReloadTests
                 }),
                 ["BossMod.Configuration.SetTransient"] = new Gate<List<string>, List<string>>(args =>
                 {
+                    if (args[1] == "MovementMode") TransientModeWrites++;
                     if (!(DropGoalWrite && args[1] == "DesiredPositional")) Fields[args[1]] = args[2];
                     return [];
                 }),
@@ -66,8 +67,22 @@ internal static class XaiverBossModProviderReloadTests
                 ["BossMod.Hints.PredictedDamagePlayers"] = new Gate<ulong>(() =>
                     ForecastRecipientSamples.Count > 0 ? ForecastRecipientSamples.Dequeue() : ForecastRecipients),
                 ["BossMod.Config.Get"] = new Gate<string, string?>(path => Fields.GetValueOrDefault(path[3..])) { HasFunction = false },
-                ["BossMod.Config.SetTemporary"] = new Gate<string, string, string, bool>((_,_,_)=>false) { HasFunction = false },
-                ["BossMod.Config.ClearTemporary"] = new Gate<string, int>(_=>0) { HasFunction = false },
+                ["BossMod.Config.SetTemporary"] = new Gate<string, string, string, bool>((owner,path,value)=>
+                {
+                    if (path != "ai.DesiredPositional" || NativePreferenceOwner != null) return false;
+                    NativePreferenceOwner = owner; NativePreferenceValue = value; NativePreferenceWrites++;
+                    Fields["DesiredPositional"] = value; return true;
+                }) { HasFunction = false },
+                ["BossMod.Config.ClearTemporary"] = new Gate<string, int>(owner=>
+                {
+                    if (NativePreferenceOwner != owner) return 0;
+                    NativePreferenceClears++;
+                    if (Fields["DesiredPositional"] == NativePreferenceValue) Fields["DesiredPositional"] = "Any";
+                    NativePreferenceOwner = null; NativePreferenceValue = null; return 1;
+                }) { HasFunction = false },
+                ["BossMod.Hints.ForbiddenZonesCount"] = new Gate<int>(()=>ForbiddenCount),
+                ["BossMod.Hints.SpecialModeType"] = new Gate<int>(()=>SpecialMode),
+                ["BossMod.Movement.IsMoveRequested"] = new Gate<bool>(()=>MoveRequested),
                 ["BossMod.Hints.RecommendedPositional"] = new Gate<int>(()=>0) { HasFunction = false },
                 ["BossMod.AI.NaviTargetPos"] = new Gate<Vector3?>(() => Destination)
             };
@@ -113,6 +128,12 @@ internal static class XaiverBossModProviderReloadTests
         internal int FullRefreshCalls { get; private set; }
         internal int FullStopCalls { get; private set; }
         internal int PersistentModeWrites { get; private set; }
+        internal int TransientModeWrites { get; private set; }
+        internal string? NativePreferenceOwner, NativePreferenceValue;
+        internal int NativePreferenceWrites, NativePreferenceClears, ForbiddenCount, SpecialMode;
+        internal bool MoveRequested;
+        internal void SetForbiddenAvailable(bool available) =>
+            ((Gate<int>)gates["BossMod.Hints.ForbiddenZonesCount"]).HasFunction = available;
         internal bool Loaded { get; set; } = true;
         internal bool PluginListFault { get; set; }
         internal bool Navigating { get; set; }
@@ -124,6 +145,7 @@ internal static class XaiverBossModProviderReloadTests
         {
             Fields["ForbidMovement"] = "False";
             Fields["FollowSlot"] = "0";
+            Fields["FollowTarget"] = "True";
             Fields["FocusTargetMaster"] = "False";
             Fields["DesiredPositional"] = "Any";
             Fields["MovementMode"] = "PositionalOnly";
@@ -495,30 +517,62 @@ internal static class XaiverBossModProviderReloadTests
         Plugin.MovementCommands.Clear();
         var provider = new Provider();
         provider.Fields["MovementMode"] = "Full";
+        provider.EnableStock();
+        provider.EnableActionBlock(); // exact enhanced provider, not the stock fallback
+        provider.Fields["FollowRSRDesiredPositional"] = "False";
         provider.Navigating = true;
         using var bridge = new XaiverBossModPositionBridge(provider);
         require(!bridge.EnsureAutoMovement(10_000) && provider.Fields["MovementMode"] == "Full" &&
             Plugin.MovementCommands.Count == 0 && provider.PersistentModeWrites == 0,
             "An external Full route in progress may not be commandeered.");
+        bridge.Offer("Rear", 541, default, 10_010);
+        require(provider.NativePreferenceWrites == 0, "Existing native path has priority");
 
         provider.Navigating = false;
-        require(bridge.EnsureAutoMovement(11_100) && provider.Fields["MovementMode"] == "PositionalOnly" &&
-            provider.PersistentModeWrites == 0 && Plugin.MovementCommands.SequenceEqual([true]),
-            "Legacy positional start switches its mode only for this session.");
+        require(!bridge.EnsureAutoMovement(11_100) && provider.Fields["MovementMode"] == "Full" &&
+            provider.TransientModeWrites == 0 && Plugin.MovementCommands.Count == 0,
+            "Native Full with no waypoint must never be downgraded or started.");
         bridge.Offer("Rear", 541, default, 11_110);
+        require(provider.NativePreferenceOwner != null && provider.NativePreferenceWrites == 1 &&
+            provider.Fields["DesiredPositional"] == "Rear" && provider.Fields["ForbidActions"] == "False" &&
+            !bridge.CanHandleMovement, "Only owner-scoped passive Full preference; no action guard or skill wait.");
+        provider.ForbiddenCount = 1;
+        bridge.Offer("Rear",541,default,11_120);
+        require(provider.NativePreferenceOwner == null && provider.NativePreferenceClears == 1 &&
+            provider.Fields["DesiredPositional"] == "Any" && Plugin.MovementCommands.Count == 0,
+            "Hazard immediately withdraws only our preference");
+        provider.ForbiddenCount = 0; provider.MoveRequested = true;
+        bridge.Offer("Rear",541,default,11_130);
+        require(provider.NativePreferenceWrites == 1, "Manual input has priority");
+        provider.MoveRequested = false; provider.SpecialMode = 1;
+        bridge.Offer("Rear",541,default,11_140);
+        require(provider.NativePreferenceWrites == 1, "Native special mode has priority");
+        provider.SpecialMode = 0; provider.SetForbiddenAvailable(false);
+        bridge.Offer("Rear",541,default,11_150);
+        require(provider.NativePreferenceWrites == 1, "Missing hazard endpoint fails closed");
+        provider.SetForbiddenAvailable(true);
+        bridge.Offer("Rear",541,default,11_160);
+        require(provider.NativePreferenceWrites == 2, "Safe fresh request may resume preference");
+        provider.Fields["DesiredPositional"] = "Flank"; // external replacement
         bridge.Disable();
-        require(provider.Fields["MovementMode"] == "Full" && provider.Fields["DesiredPositional"] == "Any" &&
-            provider.Fields["ForbidActions"] == "False" && provider.Fields["FollowRSRDesiredPositional"] == "True" &&
-            provider.PersistentModeWrites == 0 && Plugin.MovementCommands.SequenceEqual([true, false]),
-            "Disable stops the owned attempt, clears its goal, and restores only its scoped mode and guards.");
+        require(provider.NativePreferenceOwner == null && provider.Fields["DesiredPositional"] == "Flank" &&
+            provider.Fields["MovementMode"] == "Full" && Plugin.MovementCommands.Count == 0,
+            "Disable clears only XR temporary owner; preserves native Full and foreign preference");
 
-        require(bridge.EnsureAutoMovement(12_250), "Re-activation must acquire a fresh scoped lease.");
-        provider.Fields["MovementMode"] = "Full"; // Strong native evidence, not a missing endpoint.
-        bridge.Offer("Rear", 541, default, 12_260);
-        require(!bridge.CanHandleMovement && provider.Fields["MovementMode"] == "Full" &&
-            !bridge.EnsureAutoMovement(13_400) && Plugin.MovementCommands.SequenceEqual([true, false, true, false]),
-            "A known external widening stops our start, preserves the changed mode and requires a new opt-in.");
-        Console.WriteLine("PASS: actual movement bridge never commandeers a live Full route and restores its own scoped preferences.");
+        provider.Fields["DesiredPositional"]="Any";
+        provider.Fields["MovementMode"]="PositionalOnly";
+        require(bridge.EnsureAutoMovement(12_250), "Explicit native positional-only keeps its existing startup.");
+        bridge.Offer("Rear",541,default,12_260);
+        bridge.Disable();
+        require(provider.Fields["MovementMode"]=="PositionalOnly" && Plugin.MovementCommands.SequenceEqual([true,false]),
+            "Explicit positional-only starts and stops only its owned legacy session.");
+        require(bridge.EnsureAutoMovement(13_400), "Re-activation acquires an owned positional-only lease.");
+        provider.Fields["MovementMode"] = "Full";
+        bridge.Offer("Rear",541,default,13_410);
+        require(!bridge.EnsureAutoMovement(13_420) && !bridge.CanHandleMovement &&
+            provider.Fields["MovementMode"]=="Full" && Plugin.MovementCommands.SequenceEqual([true,false,true]),
+            "User's native Full selection never receives an off command from stale positional-only ownership.");
+        Console.WriteLine("PASS: actual BMR bridge preserves native Full on/idle, owned preference, hazard/manual/unknown/foreign settings and explicit positional-only.");
     }
 
     private static void CheckPanelRearm(Action<bool, string> require)

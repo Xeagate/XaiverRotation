@@ -40,8 +40,41 @@ internal static class XaiverStockBmrTests
         value="Any"; Check(lease.Acquire("Rear", 1, 1, ()=>value, Set, Clear),"reacquire");
         lease.ForgetProvider(); Check(!lease.Pending,"confirmed unload");
         Console.WriteLine("PASS: stock BMR owner-scoped configuration, fail-closed recommendation, cleanup and no overwrite");
+        CheckNativeFullPreference();
         CheckAnimationLockLease();
 
+    }
+
+    private static void CheckNativeFullPreference()
+    {
+        bool Ready(bool known=true, bool external=false, string? effective="Full", string? configured="Full",
+            string? slot="0", string? focus="False", string? follow="True", string? paused="False",
+            string? preset="", bool conflicting=false, int? recommendation=0, bool navigating=false,
+            bool destination=false, int? zones=0, int? special=0, bool move=false, bool safe=true,
+            string? goal="Rear", ulong target=42) =>
+            XaiverStockBmrPosition.NativeFullPreferenceAllowed(known, external, effective, configured, slot,
+                focus, follow, paused, preset, conflicting, recommendation, navigating, destination,
+                zones, special, move, safe, goal, target);
+        Check(Ready() && Ready(goal:"Flank"), "native Full valid passive hints");
+        Check(!Ready(known:false) && !Ready(external:true) && !Ready(effective:"PositionalOnly") &&
+            !Ready(configured:"PositionalOnly") && !Ready(configured:null) && !Ready(slot:"1") &&
+            !Ready(focus:"True") && !Ready(follow:"False") && !Ready(follow:null) &&
+            !Ready(paused:"True") && !Ready(preset:"P") && !Ready(conflicting:true) &&
+            !Ready(recommendation:1) && !Ready(recommendation:null) && !Ready(navigating:true) &&
+            !Ready(destination:true) && !Ready(zones:1) && !Ready(zones:null) && !Ready(special:1) &&
+            !Ready(special:null) && !Ready(move:true) && !Ready(safe:false) && !Ready(goal:null) &&
+            !Ready(target:0), "native Full preserve ownership, hazard, motion and uncertainty");
+        // Exact independent token; clearing our temporary preference preserves another owner's
+        // later replacement, which BMR's Config.ClearTemporary implements by owner stack.
+        var passive = new XaiverStockBmrPosition(); var stock = new XaiverStockBmrPosition();
+        Check(passive.Owner != stock.Owner, "native Full separate owner");
+        string? selected = "Any"; int clears = 0;
+        Check(passive.Acquire("Rear",42,1,()=>selected,(owner,goal)=>{ selected=goal; return owner==passive.Owner; },
+            _=>-1), "native Full acquire preference");
+        selected="Flank";
+        Check(passive.Release(owner=>{ clears++; return owner==passive.Owner ? 1 : -1; }) &&
+            selected=="Flank" && clears==1, "native Full never clears later owner");
+        Console.WriteLine("PASS: native Full passive owner preference, hazard/manual/path/unknown guards and exact cleanup");
     }
 
     private static void CheckAnimationLockLease()

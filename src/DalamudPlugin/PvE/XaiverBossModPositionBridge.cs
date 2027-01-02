@@ -69,6 +69,11 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
     private readonly ICallGateSubscriber<string, int> stockClear = pi.GetIpcSubscriber<string, int>(XaiverBossModRoute.Name(providerId, "BossMod.Config.ClearTemporary"));
     private readonly ICallGateSubscriber<int> stockRecommendation = pi.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.RecommendedPositional"));
     private readonly XaiverStockBmrPosition stockPosition = new();
+    // Separate owner token: native Full remains native-owned, even if its path is temporarily idle.
+    private readonly XaiverStockBmrPosition nativeFullPosition = new();
+    private readonly ICallGateSubscriber<int> nativeForbiddenZones = pi.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.ForbiddenZonesCount"));
+    private readonly ICallGateSubscriber<int> nativeSpecialMode = pi.GetIpcSubscriber<int>(XaiverBossModRoute.Name(providerId, "BossMod.Hints.SpecialModeType"));
+    private readonly ICallGateSubscriber<bool> nativeMoveRequested = pi.GetIpcSubscriber<bool>(XaiverBossModRoute.Name(providerId, "BossMod.Movement.IsMoveRequested"));
     private bool stockObserved, enhancedObserved;
     private ulong rejectedStockTarget;
     private string? rejectedStockGoal;
@@ -99,6 +104,57 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
     {
         if (ReadInstalled() == false) { stockPosition.ForgetProvider(); return true; }
         return stockPosition.Release(owner => stockClear.InvokeFunc(owner));
+    }
+
+    private bool ReleaseNativeFullPosition()
+    {
+        if (ReadInstalled() == false) { nativeFullPosition.ForgetProvider(); return true; }
+        return nativeFullPosition.Release(owner => stockClear.InvokeFunc(owner));
+    }
+
+    private bool NativeFullConfigured()
+    {
+        try { return Read("MovementMode") == "Full"; }
+        catch { return false; }
+    }
+
+    // Only an owner-scoped preference, never a movement claim. In native Full,
+    // IsNavigating=false means no waypoint (not AI off); leave activation untouched.
+    private void OfferNativeFull(string? goal, ulong target, Vector3 actorPosition, long now)
+    {
+        CanHandleMovement = false;
+        fallback.Clear();
+        Status = "BMR 完整移動優先｜身位僅提示，不接管移動";
+        try
+        {
+            var mode = ReadEffectiveMode();
+            var allowed = !manualMovementHold && !movementPrepared && !startedByXaiver &&
+                stockGet.HasFunction && stockSet.HasFunction && stockClear.HasFunction &&
+                effectiveMode.HasFunction && modeOverridden.HasFunction && aiPreset.HasFunction &&
+                stockRecommendation.HasFunction && navigation.HasFunction && destination.HasFunction && isSafe.HasFunction &&
+                nativeForbiddenZones.HasFunction && nativeSpecialMode.HasFunction && nativeMoveRequested.HasFunction &&
+                XaiverStockBmrPosition.NativeFullPreferenceAllowed(mode.Known, mode.External, mode.Effective,
+                    Read("MovementMode"), Read("FollowSlot"), Read("FocusTargetMaster"), Read("FollowTarget"),
+                    Read("ForbidMovement"), aiPreset.InvokeFunc(), ConflictingRsr(),
+                    stockRecommendation.InvokeFunc(), navigation.InvokeFunc(), destination.InvokeFunc() is not null,
+                    nativeForbiddenZones.InvokeFunc(), nativeSpecialMode.InvokeFunc(), nativeMoveRequested.InvokeFunc(),
+                    isSafe.InvokeFunc(actorPosition), goal, target);
+            if (!allowed || nativeFullPosition.Pending &&
+                (nativeFullPosition.Target != target || nativeFullPosition.Goal != goal ||
+                 StockRead("DesiredPositional") != goal))
+            {
+                if (!ReleaseNativeFullPosition()) Status = "BMR 完整移動優先｜等待清除自有身位";
+                return;
+            }
+            if (!nativeFullPosition.Pending && goal is not null)
+                nativeFullPosition.Acquire(goal, target, now, () => StockRead("DesiredPositional"),
+                    (owner, value) => stockSet.InvokeFunc(owner, "ai.DesiredPositional", value),
+                    owner => stockClear.InvokeFunc(owner));
+        }
+        catch
+        {
+            ReleaseNativeFullPosition();
+        }
     }
 
     private string? StockRead(string field) => stockGet.InvokeFunc("ai." + field);
@@ -248,7 +304,7 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
     {
         if (!CanIssue) { CanHandleMovement = false; return false; }
         CanHandleMovement = false; // Full never writes or waits on XR positional goals.
-        if (!ReleaseStock()) return false;
+        if (!ReleaseStock() || !ReleaseNativeFullPosition()) return false;
         if (StockProvider) { Status = "原版 BMR｜不支援 Xaiver 完整移動租約"; return false; }
         if (!allowed || manualMovementHold || fullRearmRequired)
         {
@@ -526,6 +582,17 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
         if (!ReleaseStock()) return false;
         if (manualMovementHold) return false;
         if (fullClaim != Guid.Empty && !StopFullMovement()) return false;
+        if (NativeFullConfigured())
+        {
+            // If a previously owned positional-only session remains, release its own
+            // receipts first; do not stop or change a now-native Full route.
+            if ((movementPrepared || startedByXaiver || owned is not null || writtenMovementMode is not null ||
+                 ownsActionGuard || ownsRsrPriority) && !StopOwnedMovement()) return false;
+            CanHandleMovement = false;
+            Status = "BMR 完整移動優先｜身位僅提示，不接管移動";
+            return false;
+        }
+        if (!ReleaseNativeFullPosition()) return false;
         if (movementPrepared)
         {
             var installed = ReadInstalled();
@@ -612,14 +679,8 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
     {
         var mode = Read("MovementMode");
         var native = ReadEffectiveMode();
-        if (!native.Known || native.External || native.Effective != mode) return false;
-        if (mode == "PositionalOnly") return true;
-        // Do not replace the mode of an external route that is already moving.
-        if (providerAlreadyNavigating || mode != "Full" || !SetScoped("MovementMode", "PositionalOnly"))
-            return false;
-        originalMovementMode = mode;
-        writtenMovementMode = "PositionalOnly";
-        return Read("MovementMode") == writtenMovementMode && EffectivePositionalOnly();
+        // Never downgrade native Full, whether it has an active path or is idle.
+        return mode == "PositionalOnly" && native.Known && !native.External && native.Effective == mode;
     }
 
     private bool TryRestoreMovementMode()
@@ -681,7 +742,7 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
 
     private bool StopOwnedMovement()
     {
-        var released = Release();
+        var released = Release() & ReleaseNativeFullPosition();
         CanHandleMovement = false;
         var installed = ReadInstalled();
         if (installed is null) return false;
@@ -697,7 +758,8 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
             if (!native.Known) return false;
             // An external override may own the current route. Its mode must not
             // be disabled using our older, untyped startup receipt.
-            if (!native.External && !Plugin.TrySetBossModNativeMovement(false, providerId)) return false;
+            if (!native.External && native.Effective == "PositionalOnly" &&
+                !Plugin.TrySetBossModNativeMovement(false, providerId)) return false;
         }
         startedByXaiver = movementPrepared = false;
         if (released) RestoreStartupFields();
@@ -715,7 +777,7 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
 
     internal void OnManualMovementStopped()
     {
-        if (StockProvider) { manualMovementHold = true; ReleaseStock(); CanHandleMovement = false; return; }
+        if (StockProvider) { manualMovementHold = true; ReleaseStock(); ReleaseNativeFullPosition(); CanHandleMovement = false; return; }
         PauseOwnedMovement(stop: false);
     }
 
@@ -816,6 +878,12 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
         if (providerId == XaiverBossModRoute.Fork && !FullMovementAvailable)
         { Release(); CanHandleMovement = false; return; }
         if (!ReleaseStock()) { CanHandleMovement = false; return; }
+        if (NativeFullConfigured())
+        {
+            OfferNativeFull(goal, target, actorPosition, now);
+            return;
+        }
+        if (!ReleaseNativeFullPosition()) { CanHandleMovement = false; return; }
         if (goal is null)
         {
             var endedOwnedRequest = owned is not null;
@@ -1050,6 +1118,7 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
     private void ForgetUnloadedProvider()
     {
         modernModeObserved = false;
+        nativeFullPosition.ForgetProvider();
         if (!movementPrepared && !startedByXaiver && !ownsActionGuard && !ownsRsrPriority &&
             owned is null && writtenMovementMode is null)
             return;
@@ -1117,7 +1186,7 @@ internal sealed class XaiverBossModProviderSession(IDalamudPluginInterface pi, s
     {
         fallback.Clear();
         CanHandleMovement = false;
-        if (StockProvider) return ReleaseStock();
+        if (StockProvider) return ReleaseStock() & ReleaseNativeFullPosition();
         return ReleaseStock() & StopFullMovement() & StopOwnedMovement();
     }
 
