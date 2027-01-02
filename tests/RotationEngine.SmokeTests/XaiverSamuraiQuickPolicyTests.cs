@@ -121,13 +121,25 @@ internal static class XaiverSamuraiQuickPolicyTests
             !Order(100, false, false, false, 25, 25, XaiverEnemyArc.Flank).SequenceEqual(["Kasha", "Gekko", "Yukikaze"]))
             throw new Exception("Meikyo follow-up ordering must prioritize missing buffs without wasting existing Sen.");
 
+        foreach (var level in new[]{49, 50, 52, 70, 74, 76, 90, 94, 100})
         for (var mask = 0; mask < 8; ++mask)
         {
-            var snowOnly = XaiverSamuraiQuickPolicy.HasOnlySnowSen(
+            var order = Order(level, (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, 25, 25, XaiverEnemyArc.Rear);
+            if (level < 50 ? order.Length != 0 :
+                order.Distinct().Count() != order.Length ||
+                order.Contains("Gekko") != ((mask & 1) == 0) || order.Contains("Kasha") != ((mask & 2) == 0) ||
+                order.Contains("Yukikaze") != ((mask & 4) == 0) ||
+                (order.Contains("Yukikaze") && order[^1] != "Yukikaze"))
+                throw new Exception($"Meikyo preference/unique Sen invalid at Lv{level}, mask {mask}.");
+        }
+
+        for (var mask = 0; mask < 8; ++mask)
+        {
+            var singleSen = XaiverSamuraiQuickPolicy.HasSingleSen(
                 (mask & 4) != 0, (mask & 1) != 0, (mask & 2) != 0);
-            if (snowOnly != (mask == 4) ||
-                XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, snowOnly, false, 0, 20, 20, 2.5f) != (mask == 4))
-                throw new Exception("Higanbana consumes Snow alone, not the Moon or Flower Sen.");
+            if (singleSen != (mask is 1 or 2 or 4) ||
+                XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, singleSen, false, 0, 20, 20, 2.5f) != (mask is 1 or 2 or 4))
+                throw new Exception("Higanbana consumes exactly one of Moon, Flower, or Snow; reject zero, two and three Sen.");
         }
         if (!XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, true, false, 4.1f, 20, 20, 2.5f) ||
             XaiverSamuraiQuickPolicy.CanRefreshHiganbana(false, false, true, false, 4.3f, 20, 20, 2.5f) ||
@@ -148,6 +160,18 @@ internal static class XaiverSamuraiQuickPolicyTests
             !XaiverSamuraiQuickPolicy.CanDelayRepeatForCombo(XaiverSamuraiQuickOption.DelayRepeat, true, true, 5, 2.5f) ||
             XaiverSamuraiQuickPolicy.CanDelayRepeatForCombo(XaiverSamuraiQuickOption.DelayRepeat, true, true, 3, 2.5f))
             throw new Exception("Preserve native repeat signals while permitting only a measured safe ordinary combo delay.");
+
+        foreach (var gcd in new[]{1.8f, 2.14f, 2.5f, 3f})
+        {
+            if (!XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(true, 2, true, 2 * gcd + .8f, gcd) ||
+                XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(true, 2, true, 2 * gcd + .7f, gcd) ||
+                XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(false, 2, false, 0, gcd) ||
+                XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(true, 1, false, 0, gcd) ||
+                XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(true, 3, false, 0, gcd) ||
+                !XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(true, 2, false, 0, gcd) ||
+                XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(true, 2, true, float.NaN, gcd))
+                throw new Exception("Group Iaijutsu must protect an observed Ogi proc across Tenka and Kaeshi.");
+        }
 
         var prior = XaiverSamuraiQuickOption.SpendResources | XaiverSamuraiQuickOption.ImmediateRepeat;
         var delayed = XaiverSamuraiQuickPolicy.Toggle(prior, XaiverSamuraiQuickOption.DelayRepeat);
@@ -175,7 +199,7 @@ internal static class XaiverSamuraiQuickPolicyTests
             ("Meikyo Shisui", true), ("Gekko", false), ("Ikishoten", true),
             ("Kasha", false), ("Yukikaze", false), ("Tendo Setsugekka", false),
             ("Hissatsu: Senei", true), ("Tendo Kaeshi Setsugekka", false),
-            ("Meikyo Shisui", true), ("Yukikaze", false), ("Zanshin", true),
+            ("Meikyo Shisui", true), ("Gekko", false), ("Zanshin", true),
             ("Higanbana", false), ("Ogi Namikiri", false), ("Shoha", true),
             ("Kaeshi: Namikiri", false), ("Gekko", false), ("Hissatsu: Shinten", true),
             ("Kasha", false), ("Hissatsu: Gyoten", true), ("Gyofu", false),
@@ -278,7 +302,7 @@ internal static class XaiverSamuraiQuickPolicyTests
             "Hissatsu: Senei" or "Hissatsu: Shinten" => kenki >= 25,
             "Tendo Kaeshi Setsugekka" => step.Slot == "Tsubame-gaeshi" && repeat == "Tendo",
             "Zanshin" => zanshin && kenki >= 50,
-            "Higanbana" => step.Slot == "Iaijutsu" && sen == 4 && repeat.Length == 0,
+            "Higanbana" => step.Slot == "Iaijutsu" && sen is (1 or 2 or 4) && repeat.Length == 0,
             "Ogi Namikiri" => DotApplied && ikishoten && !OgiRecast && repeat.Length == 0,
             "Shoha" => meditation == 3,
             "Kaeshi: Namikiri" => step.Slot == "Ogi Namikiri" && repeat == "Ogi",

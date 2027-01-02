@@ -21,6 +21,26 @@ internal static class XaiverNinjaTenChiJinTests
             !XaiverNinjaBurstPolicy.ShouldUseRaijuBeforeMudra(XaiverMudraRoute.Hyosho, 1, 1.5f, 2.5f))
             throw new Exception("Ninja plans must honor actual Kassatsu form changes, the next strike, and Raiju resource pressure.");
 
+        // Opening delay is intentional only while strike cannot yet fire; the
+        // paid sign route needs enough time and a confirmed cap deadline.
+        int openingCapCases=0;
+        foreach(var elapsed in new long[]{-1,0,1000,2000,2500,2999,3000,3001,3499,3500,3501,4500,5999,6000,8500})
+        foreach(var charge in new[]{0,1,2,3})
+        foreach(float? refill in new float?[]{null,-1,0,.5f,2.5f,3,3.01f,4,float.NaN,float.PositiveInfinity})
+        foreach(var shadow in new[]{0f,4.99f,5f,5.01f,6f,10f,20f,float.NaN,float.PositiveInfinity})
+        foreach(var route in Enum.GetValues<XaiverMudraRoute>())
+        foreach(var pressure in new[]{false,true})
+        {
+            var actual=XaiverNinjaBurstPolicy.CanRelieveOpeningMudraCap(pressure,elapsed,charge,refill,shadow,route);
+            var remaining=(6000-elapsed)/1000f;
+            var budget=route==XaiverMudraRoute.Fuma?2.5f:3f;
+            var expected=pressure&&elapsed>=0&&elapsed<6000&&route is (XaiverMudraRoute.Fuma or XaiverMudraRoute.Katon or XaiverMudraRoute.Raiton)&&
+                float.IsFinite(shadow)&&shadow>5&&remaining>=budget&&shadow>remaining+1&&
+                (charge==2||charge==1&&refill.HasValue&&float.IsFinite(refill.Value)&&refill.Value>=0&&refill.Value<=budget&&refill.Value<=remaining);
+            if(actual!=expected)throw new Exception("Opening cap exception crossed its exact route/charge/deadline proof.");
+            openingCapCases++;
+        }
+        Console.WriteLine($"PASS: {openingCapCases} bounded Ninja opening charge deadline cases.");
         if (!Tcj.VerifyVariant(18873, "Fuma Shuriken", 92, false) ||
             !Tcj.VerifyVariant(18880, "Doton", 92, false) ||
             Tcj.VerifyVariant(18881, "Raiton", 92, false) ||
@@ -67,6 +87,34 @@ internal static class XaiverNinjaTenChiJinTests
             !XaiverNinjaNinkiPolicy.EndsBeforeAnotherWeave(2.8f, 0, 2.5f) ||
             XaiverNinjaNinkiPolicy.EndsBeforeAnotherWeave(3f, 0, 2.5f))
             throw new Exception("Spend only whole 50-point blocks, prevent overcap and drain during the opener or active burst.");
+        var reserve = XaiverNinjaNinkiPolicy.IsBunshinImminent(true,
+            XaiverNinjaNinkiPolicy.BunshinCooldown(90, 89), 1, 2.12f);
+        if (!reserve || !XaiverNinjaNinkiPolicy.ShouldSpendDamage(50, 0, 0, null, false, false) ||
+            XaiverNinjaNinkiPolicy.ShouldSpendDamage(50, 0, 0, null, false, false, reserve) ||
+            !XaiverNinjaNinkiPolicy.ShouldSpendDamage(90, 0, 0, null, false, false, reserve) ||
+            !XaiverNinjaNinkiPolicy.ShouldSpendDamage(50, 0, 2, null, false, false, reserve) ||
+            !XaiverNinjaNinkiPolicy.ShouldSpendDamage(50, 2, 0, null, false, false, reserve) ||
+            !XaiverNinjaNinkiPolicy.ShouldSpendDamage(50, 0, 0, null, false, true, reserve))
+            throw new Exception("Reserve the ordinary 50-point filler block for imminent learned Bunshin, not active burst, overcap or explicit spending.");
+        foreach (var remaining in new float?[] { null, -1, 0, 7, float.NaN, float.PositiveInfinity })
+            if (XaiverNinjaNinkiPolicy.IsBunshinImminent(true, remaining, 1, 2.12f))
+                throw new Exception("Unknown, distant or invalid native cooldown must never reserve Ninki.");
+        if (XaiverNinjaNinkiPolicy.IsBunshinImminent(false, 1, 1, 2.12f) ||
+            XaiverNinjaNinkiPolicy.IsBunshinImminent(true, 1, float.NaN, 2.12f) ||
+            XaiverNinjaNinkiPolicy.BunshinCooldown(2.12f, 1) != null ||
+            XaiverNinjaNinkiPolicy.BunshinCooldown(90, 90) != null ||
+            XaiverNinjaNinkiPolicy.BunshinCooldown(90, -1) != null ||
+            XaiverNinjaNinkiPolicy.BunshinCooldown(float.NaN, 1) != null)
+            throw new Exception("Bunshin proof requires enabled learned exact 90s native recast and a bounded weave horizon.");
+        foreach (var gcd in new[] {1.8f, 2.0f, 2.12f, 2.5f, 3.5f})
+        foreach (var weave in new[] {0f, .5f, 1.25f, 2f, 3.5f})
+        {
+            var edge = weave + 2 * gcd + .25f;
+            if (!XaiverNinjaNinkiPolicy.IsBunshinImminent(true, edge, weave, gcd) ||
+                XaiverNinjaNinkiPolicy.IsBunshinImminent(true, edge+.01f, weave, gcd))
+                throw new Exception("Bunshin lookahead follows the observed weave plus two GCDs, rather than a fixed long timeout.");
+        }
+
         if (!XaiverNinjaNinkiPolicy.GaugePending(55, 60, 40, 100, 650) ||
             XaiverNinjaNinkiPolicy.GaugePending(55, 95, 40, 100, 650) ||
             !XaiverNinjaNinkiPolicy.GaugePending(100, 100, -50, 100, 650) ||

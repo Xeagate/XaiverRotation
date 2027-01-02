@@ -1,0 +1,69 @@
+#nullable enable
+using XaiverRotation.Engine;
+
+// Execute the exact live admission/submit block; native sender stub deliberately
+// rejects early Ten/Chi/Jin just as OrdinaryKey and TrySubmit do in production.
+internal sealed class MudraStartHarness
+{
+    internal bool Speculative, Disabled, NativeBlocked, TargetGone, RangeBlocked, ReceiptPending,
+        Manual, CommittedTcj, KassatsuActive, No60, NoOvercap, HoldStrike, KassatsuPending, AwaitingConsumption,
+        SetupSuiton, AlignStrike=true, SpendOverride=false, InputMissing, JutsuMissing, RetryBlocked;
+    internal int Charges=1;
+    internal float? Refill=1;
+    internal float KassatsuSeconds=14, BurstSeconds=0, ShadowWalker=0;
+    internal long OpeningElapsed=10_000;
+    internal bool StrikeOnCooldown=false, Opener=true;
+    internal XaiverMudraRoute PaidRoute=XaiverMudraRoute.Raiton;
+    internal bool FillerAllowed=true;
+    internal uint Sent, Attempts;
+    internal XaiverMudraProgress mudra;
+    internal XaiverMudraRoute mudraRoute;
+    internal bool mudraPowered;
+    internal ulong mudraTarget;
+    internal long mudraStart;
+    const ulong Self=0xE0000000, enemy=50;
+    internal sealed class Native(MudraStartHarness h)
+    {
+        internal uint GetActionStatus(ActionType _, uint id, ulong target, bool recast=true) =>
+            h.NativeBlocked || id==0 || recast&&h.Speculative ? 1u : 0u;
+    }
+    internal readonly record struct Choice(uint Id){internal bool IsValid=>Id!=0;}
+    bool CanBeginRoute(XaiverMudraRoute _) => !Disabled && !RangeBlocked && !TargetGone;
+    void BlockNinjaPosition(){}
+    bool Submit(Native m,Choice input,long delay)
+    {
+        Attempts++;
+        if (Speculative) return false;
+        Sent=input.Id;return true;
+    }
+    internal void Tick(bool ordinaryEarly)
+    {
+        Speculative=ordinaryEarly;Sent=0;Attempts=0;
+        // Prior live host gates protect unavailable targets, receipt, manual and committed native sequences.
+        if (TargetGone || ReceiptPending || Manual || CommittedTcj || mudra!=XaiverMudraProgress.Inactive)return;
+        var now=1000L;var mudraRetryAfter=RetryBlocked?2000L:0L;
+        var action=default(Choice);
+        var kassatsuActive=KassatsuActive;
+        var kassatsuPending=KassatsuPending;
+        var awaitingKassatsuConsumption=AwaitingConsumption;
+        var powered=kassatsuActive && XaiverNinjaBurstPolicy.ShouldSpendKassatsu(KassatsuSeconds,BurstSeconds,false,null,2.12f);
+        var route=powered?XaiverMudraRoute.Hyosho:SetupSuiton?XaiverMudraRoute.Suiton:PaidRoute;
+        var input=InputMissing?default:new Choice(powered?18806u:2259u);
+        var jutsu=JutsuMissing?default:new Choice(2260);
+        var canAlignStrike=AlignStrike&&!No60;var ninjaSpend=SpendOverride;
+        var setupSuiton=SetupSuiton;var charges=Charges;var ninjaBurst=BurstSeconds;
+        var mudraRefill=Refill;
+        var mudraPressure=!NoOvercap&&CanBeginRoute(PaidRoute)&&XaiverNinjaBurstPolicy.HasMudraChargePressure(charges,mudraRefill,ordinaryEarly?.35f:0,2.12f);
+        var openingElapsed=OpeningElapsed;
+        var openingOverlap=XaiverNinjaBurstPolicy.OpeningDelay(0,openingElapsed,Opener,8500);
+        var strikeOpeningDelay=XaiverNinjaBurstPolicy.OpeningDelay(0,openingElapsed,Opener,6000);
+        var shadowWalker=HoldStrike?4:ShadowWalker;
+        var shadowForTarget=shadowWalker>0;
+        var trick=canAlignStrike?new Choice(36958):default;
+        var trickRecastActive=StrikeOnCooldown;
+        ulong suitonBurstTarget=enemy;
+        var m=new Native(this);
+        // EXACT_MUDRA_START
+        if(FillerAllowed)Sent=2240; // ordinary Spinning Edge allowed by early queue
+    }
+}

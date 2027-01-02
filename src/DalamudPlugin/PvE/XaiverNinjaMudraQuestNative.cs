@@ -9,6 +9,16 @@ namespace Xaiver.Dalamud;
 /// Future inputs are not yet natively ready: do not test their current recast or morph.</summary>
 internal static class XaiverNinjaMudraQuestNative
 {
+    internal static unsafe bool BunshinLearned(byte level, IReadOnlyDictionary<string, uint> rows)
+    {
+        if (level < 80 || !rows.TryGetValue("Bunshin", out var row) || row != 16493 ||
+            !Plugin.DataManager.GetExcelSheet<GameAction>().TryGetRow(row, out var data) ||
+            data.IsPvP || data.ClassJobLevel != 80 || XaiverLocalActionRows.Key(data) != "Bunshin")
+            return false;
+        var ui = UIState.Instance();
+        return ui != null && (data.UnlockLink.RowId == 0 || ui->IsUnlockLinkUnlockedOrQuestCompleted(data.UnlockLink.RowId));
+    }
+
     internal static unsafe bool RouteLearned(byte level, IReadOnlyDictionary<string, uint> rows, XaiverMudraRoute route)
     {
         var ui = UIState.Instance();

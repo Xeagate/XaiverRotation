@@ -29,6 +29,20 @@ UIState.Available=false;Check(!Learned(70,XaiverMudraRoute.Fuma),"unreadable UIS
 Plugin.Sheet.Rows[2261]=new(2261,35,"Not Chi");Check(!Learned(70,XaiverMudraRoute.Raiton),"exact action identity mismatch");
 Plugin.Sheet.Rows[2261]=new(2261,35,"Chi",default,true);Check(!Learned(70,XaiverMudraRoute.Raiton),"PvP row invalid");
 Plugin.Sheet.Rows[2261]=new(2261,35,"Chi");rows["Chi"]=18806;Plugin.Sheet.Rows[18806]=new(18806,35,"Chi");Check(!Learned(70,XaiverMudraRoute.Raiton),"unintended adjusted input cannot stand for canonical input");
+rows["Bunshin"]=16493; Plugin.Sheet.Rows[16493]=new(16493,80,"Bunshin",new(1234));
+Check(!XaiverNinjaMudraQuestNative.BunshinLearned(79,rows),"Bunshin level sync");
+Check(!XaiverNinjaMudraQuestNative.BunshinLearned(80,rows),"Bunshin unlock unverified");
+UIState.Unlocked.Add(1234);
+Check(XaiverNinjaMudraQuestNative.BunshinLearned(80,rows),"Bunshin learned exact row");
+UIState.Available=false; Check(!XaiverNinjaMudraQuestNative.BunshinLearned(100,rows),"Bunshin unknown UI state"); UIState.Available=true;
+Plugin.Sheet.Rows[16493]=new(16493,80,"Not Bunshin");
+Check(!XaiverNinjaMudraQuestNative.BunshinLearned(100,rows),"Bunshin wrong name");
+Plugin.Sheet.Rows[16493]=new(16493,80,"Bunshin",default,true);
+Check(!XaiverNinjaMudraQuestNative.BunshinLearned(100,rows),"Bunshin PVP");
+Plugin.Sheet.Rows[16493]=new(16493,80,"Bunshin");
+Check(XaiverNinjaMudraQuestNative.BunshinLearned(100,rows),"Bunshin no quest link");
+rows["Bunshin"]=99999;
+Check(!XaiverNinjaMudraQuestNative.BunshinLearned(100,rows),"Bunshin wrong id");
 Console.WriteLine("PASS: actual native Ninja quest route preflight, Ten/Chi/Jin at 30/35/45/70, Fuma fallback, enhanced result, identity, native additional unlock link and missing evidence.");
 
 namespace Lumina.Excel.Sheets

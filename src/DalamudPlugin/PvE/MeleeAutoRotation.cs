@@ -1348,8 +1348,10 @@ internal sealed class MeleeAutoRotation : IRotation
                         ReadChargeGroup(m->GetAdditionalRecastGroup(ActionType.Action, tenRow));
                 }
                 var ninjaGcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, referenceId) / 1000f;
-                var mudraPressure = NinjaOption(XaiverMeleeQuickOption.NoOvercap) && CanBeginRoute(paidRoute) &&
-                    XaiverNinjaBurstPolicy.HasMudraChargePressure(charges, NextMudraRefill(), gcd ? 0 : remaining, ninjaGcd);
+                var mudraCapEnabled = NinjaOption(XaiverMeleeQuickOption.NoOvercap) && CanBeginRoute(paidRoute);
+                var mudraRefill = mudraCapEnabled ? NextMudraRefill() : null;
+                var mudraPressure = mudraCapEnabled &&
+                    XaiverNinjaBurstPolicy.HasMudraChargePressure(charges, mudraRefill, gcd ? 0 : remaining, ninjaGcd);
                 var kassatsuSeconds = Remaining(497);
                 bool kassatsuActive = kassatsuSeconds > 0;
                 if (!kassatsuActive) kassatsuSpendPendingUntil = 0;
@@ -1465,14 +1467,21 @@ internal sealed class MeleeAutoRotation : IRotation
                         XaiverMeleeLivePolicy.HoldNinjaMudraForStrike(trick.IsValid,
                             suitonBurstTarget == 0 || suitonBurstTarget == enemy, shadowWalker, trickRecastActive),
                         mudraPressure, shadowWalker) ||
-                        openingOverlap && canAlignStrike && shadowForTarget && !trickRecastActive;
+                        openingOverlap && canAlignStrike && shadowForTarget && !trickRecastActive &&
+                        !(strikeOpeningDelay && !powered && !setupSuiton &&
+                          XaiverNinjaBurstPolicy.CanRelieveOpeningMudraCap(mudraPressure, openingElapsed,
+                              charges, mudraRefill, shadowWalker, route));
                     var holdPlainMudraForKassatsu = kassatsuPending || awaitingKassatsuConsumption;
-                    if (!action.IsValid && now >= mudraRetryAfter && (!holdMudraForStrike || powered) && !holdPlainMudraForKassatsu &&
-                        (!kassatsuActive || powered) &&
+                    var mudraAdmitted = !action.IsValid && now >= mudraRetryAfter && (!holdMudraForStrike || powered) &&
+                        !holdPlainMudraForKassatsu && (!kassatsuActive || powered) &&
                         CanBeginRoute(route) && jutsu.IsValid && input.IsValid &&
                         XaiverNinjaBurstPolicy.CanSpendMudra(charges, canAlignStrike && !ninjaSpend, setupSuiton, powered, ninjaBurst, mudraPressure) &&
-                        m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0 &&
-                        Submit(m, input, XaiverNinjaBurstPolicy.AfterInputMilliseconds))
+                        m->GetActionStatus(ActionType.Action, input.Id, Self, false) == 0;
+                    // Mudra is intentionally excluded from the ordinary speculative queue.
+                    // A legal planned first sign must get its true-ready frame instead of
+                    // falling through to a queued combo that repeatedly consumes that frame.
+                    if (ordinaryEarly && mudraAdmitted) return;
+                    if (mudraAdmitted && Submit(m, input, XaiverNinjaBurstPolicy.AfterInputMilliseconds))
                     {
                         BlockNinjaPosition();
                         mudraRoute = route;
@@ -1513,8 +1522,15 @@ internal sealed class MeleeAutoRotation : IRotation
                     var teamRemaining = Math.Max(Remaining(XaiverNinjaNinkiPolicy.DokumoriStatus, onTarget: true),
                         Remaining(XaiverNinjaNinkiPolicy.MugStatus, onTarget: true));
                     var teamRecast = ninja120 ? CooldownLeft("Dokumori") ?? CooldownLeft("Mug") : null;
+                    var bunshinCooldown = NinjaOption(XaiverMeleeQuickOption.Bunshin) && Enabled("Bunshin") &&
+                        XaiverNinjaMudraQuestNative.BunshinLearned(actor.Level, rows) &&
+                        m->GetAdjustedActionId(16493) == 16493 && m->IsRecastTimerActive(ActionType.Action, 16493)
+                        ? XaiverNinjaNinkiPolicy.BunshinCooldown(m->GetRecastTime(ActionType.Action, 16493),
+                            m->GetRecastTimeElapsed(ActionType.Action, 16493)) : null;
+                    var reserveBunshin = XaiverNinjaNinkiPolicy.IsBunshinImminent(bunshinCooldown.HasValue,
+                        bunshinCooldown, remaining, ninjaGcd);
                     var spendInBurst = XaiverNinjaNinkiPolicy.ShouldSpendDamage(ninja.Ninki, teamRemaining,
-                        ninjaBurst, teamRecast, openingOverlap, ninjaSpend) ? ninkiDamage : default;
+                        ninjaBurst, teamRecast, openingOverlap, ninjaSpend, reserveBunshin) ? ninkiDamage : default;
                     var endingBurst = XaiverNinjaNinkiPolicy.EndsBeforeAnotherWeave(teamRemaining, ninjaBurst, ninjaGcd);
                     var trickReady = !strikeOpeningDelay && !waitingForStrikeEffect &&
                         XaiverMeleeLivePolicy.CanFinishSuitonBurst(trick.IsValid,
@@ -1655,7 +1671,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 if (openingTendo && meikyoActive && !Plugin.IsTeachingProbe)
                     samuraiOpeningMeikyoObserved = true;
                 var samSen = (sam.HasGetsu ? 1 : 0) + (sam.HasKa ? 1 : 0) + (sam.HasSetsu ? 1 : 0);
-                var snowOnly = XaiverSamuraiQuickPolicy.HasOnlySnowSen(sam.HasSetsu, sam.HasGetsu, sam.HasKa);
+                var singleSen = XaiverSamuraiQuickPolicy.HasSingleSen(sam.HasSetsu, sam.HasGetsu, sam.HasKa);
                 // Never use Gyoten outside this user-specified route.
                 bool OpenerStepEnabled(XaiverSamuraiOpeningSequence.Step step) =>
                     Enabled(step.Slot) && Enabled(step.Action);
@@ -1667,7 +1683,7 @@ internal sealed class MeleeAutoRotation : IRotation
                 {
                     var openerCandidate = (openingStep.Action != "Meikyo Shisui" || canUseMeikyo) &&
                         (openingStep.Action != "Zanshin" || zanshinAfterOpenerGcds) &&
-                        (openingStep.Action != "Higanbana" || snowOnly) &&
+                        (openingStep.Action != "Higanbana" || singleSen) &&
                         (!openingStep.Meikyo || meikyoActive) &&
                         (!openingStep.Combo || Prev("Hakaze", "Gyofu"))
                         ? Ready(m, openingStep.Self ? Self : enemy, openingStep.Slot,
@@ -1710,7 +1726,8 @@ internal sealed class MeleeAutoRotation : IRotation
                 var comboExpiring = XaiverSamuraiQuickPolicy.BasicComboNeedsCurrentGcd(samComboLeft, samGcd, samComboInProgress);
                 var prepareHiganbanaSen = !conserve.SkipHiganbana &&
                     XaiverSamuraiQuickPolicy.NeedsHiganbanaSen(pendingRepeat, area,
-                    Enabled("Iaijutsu") && Enabled("Higanbana") && Enabled("Yukikaze") && !higanbanaPending,
+                    Enabled("Iaijutsu") && Enabled("Higanbana") && !higanbanaPending &&
+                    (Enabled("Yukikaze") || meikyoActive && (Enabled("Gekko") || Enabled("Kasha"))),
                     samSen, higanbanaLeft, samGcd) &&
                     (maintainedFugetsu is null || maintainedFugetsu > 2 * samGcd + 2f) &&
                     (maintainedFuka is null || maintainedFuka > 2 * samGcd + 2f);
@@ -1777,7 +1794,8 @@ internal sealed class MeleeAutoRotation : IRotation
                         if (Prev("Jinpu")) planned = To("Gekko");
                         else if (Prev("Shifu")) planned = To("Kasha");
                         else if (area && Prev("Fuga", "Fuko")) planned = SamAoeFinisher();
-                        else if (samStarter && prepareHiganbanaSen) planned = To("Yukikaze");
+                        else if (samStarter && prepareHiganbanaSen)
+                            planned = meikyoActive ? SamuraiSingleMeikyo() : To("Yukikaze");
                         if (!planned.IsValid && samStarter)
                             planned = First(fugetsu == 0 ? To("Jinpu") : default,
                                 fuka == 0 ? To("Shifu") : default, !sam.HasGetsu ? To("Jinpu") : default,
@@ -1786,7 +1804,7 @@ internal sealed class MeleeAutoRotation : IRotation
                     }
                     if (!planned.IsValid && !higanbanaPending && !conserve.SkipHiganbana &&
                         XaiverSamuraiQuickPolicy.CanRefreshHiganbana(pendingRepeat, comboExpiring,
-                            snowOnly, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
+                            singleSen, area, higanbanaLeft, maintainedFugetsu, maintainedFuka, samGcd))
                     {
                         var flower = To("Iaijutsu","Higanbana");
                         if (flower.Name == "Higanbana") planned = flower;
@@ -1795,8 +1813,8 @@ internal sealed class MeleeAutoRotation : IRotation
                     var startOgi = !pendingRepeat && ogi.Name == "Ogi Namikiri" &&
                         XaiverMeleeLivePolicy.CanStartSamuraiOgi(Remaining(2959), maintainedFugetsu, maintainedFuka)
                         ? ogi : default;
-                    var preferAoeIaijutsu = area && sen == 2 && samQuick.Has(XaiverSamuraiQuickOption.AoeQuickIaijutsu)
-                        && (Remaining(2959) == 0 || Remaining(2959) > .25f);
+                    var preferAoeIaijutsu = XaiverSamuraiQuickPolicy.PreferGroupIaijutsu(
+                        area, sen, startOgi.IsValid, Remaining(2959), samGcd);
                     var holdOpeningOgi = XaiverSamuraiQuickPolicy.HoldOpeningOgi(openingTendo,
                         samuraiOpeningTendoPairs, !conserve.SkipHiganbana && Enabled("Iaijutsu") && Enabled("Higanbana") &&
                         !higanbanaPending && higanbanaLeft <= XaiverSamuraiQuickPolicy.HiganbanaRefreshWindow(samGcd),

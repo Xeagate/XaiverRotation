@@ -4,7 +4,9 @@ namespace XaiverRotation.Engine;
 public enum XaiverSamuraiQuickOption
 {
     None = 0, No120 = 1, ImmediateRepeat = 2, DelayRepeat = 4, DelayShoha = 8,
-    SpendResources = 16, BufferCombo = 32, AoeQuickIaijutsu = 64,
+    SpendResources = 16, BufferCombo = 32,
+    // Reserved for backward-compatible settings; group preference now owns AoE Sen priority.
+    AoeQuickIaijutsu = 64,
 }
 
 /// <summary>Opt-in priorities applied before native readiness checks; defaults preserve the base solver.</summary>
@@ -66,6 +68,12 @@ public static class XaiverSamuraiQuickPolicy
         }
         if (!setsu) yield return "Yukikaze";
     }
+
+    // Group mode is the only AoE Sen control. A two-Sen Iaijutsu can lead if
+    // it leaves time for its committed Kaeshi and the already-ready Ogi.
+    public static bool PreferGroupIaijutsu(bool area, int sen, bool ogiReady, float ogiSeconds, float gcd) =>
+        area && sen == 2 && (!ogiReady || float.IsFinite(gcd) && gcd is >= 1.8f and <= 3f &&
+            float.IsFinite(ogiSeconds) && ogiSeconds > 2 * gcd + .75f);
 
     public static bool NativeComboInProgress(float seconds, bool hasContinuation) =>
         hasContinuation && float.IsFinite(seconds) && seconds is > 0 and <= 30;
@@ -175,11 +183,12 @@ public static class XaiverSamuraiQuickPolicy
         return gcd + HiganbanaCastSeconds + .35f;
     }
 
-    public static bool HasOnlySnowSen(bool setsu, bool getsu, bool ka) => setsu && !getsu && !ka;
+    public static bool HasSingleSen(bool setsu, bool getsu, bool ka) =>
+        (setsu ? 1 : 0) + (getsu ? 1 : 0) + (ka ? 1 : 0) == 1;
 
-    public static bool CanRefreshHiganbana(bool repeatPending, bool nativeComboExpiring, bool snowOnly, bool area,
+    public static bool CanRefreshHiganbana(bool repeatPending, bool nativeComboExpiring, bool singleSen, bool area,
         float dot, float? fugetsu, float? fuka, float gcdSeconds) =>
-        !repeatPending && !nativeComboExpiring && snowOnly && !area &&
+        !repeatPending && !nativeComboExpiring && singleSen && !area &&
         dot >= 0 && dot <= HiganbanaRefreshWindow(gcdSeconds) &&
         (fugetsu is null or > 2f) && (fuka is null or > 2f);
 

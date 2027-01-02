@@ -172,6 +172,27 @@ public static class XaiverNinjaBurstPolicy
             wait < 0 || wait + twoGcds + .25f >= kassatsu;
     }
 
+    // The opening script deliberately prevents Trick/Kunai until 6s. Only
+    // relieve real paid-charge pressure during that artificial wait when a
+    // complete normal Ninjutsu and a subsequent strike weave still fit. Never
+    // override an already available strike, a short Shadow Walker deadline,
+    // an unknown recharge, or an enhanced/three-sign setup.
+    public static bool CanRelieveOpeningMudraCap(bool pressure, long elapsedMilliseconds,
+        int charges, float? refillSeconds, float shadowSeconds, XaiverMudraRoute route)
+    {
+        if (!pressure || elapsedMilliseconds is < 0 or >= 6000 ||
+            !float.IsFinite(shadowSeconds) || shadowSeconds <= 5f ||
+            route is not (XaiverMudraRoute.Fuma or XaiverMudraRoute.Katon or XaiverMudraRoute.Raiton))
+            return false;
+        var untilStrike = (6000 - elapsedMilliseconds) / 1000f;
+        // Normal signs have 0.5s recast and ninjutsu 1.5s;
+        // reserve a conservative additional receipt/animation/weave margin.
+        var routeBudget = route == XaiverMudraRoute.Fuma ? 2.5f : 3f;
+        return untilStrike >= routeBudget && shadowSeconds > untilStrike + 1f &&
+            (charges == 2 || charges == 1 && refillSeconds is float refill &&
+             float.IsFinite(refill) && refill >= 0 && refill <= Math.Min(routeBudget, untilStrike));
+    }
+
     public static bool KeepsImminentStrike(bool holdStrike, bool chargePressure, float shadowWalkerSeconds) =>
         holdStrike && (!chargePressure || !float.IsFinite(shadowWalkerSeconds) || shadowWalkerSeconds <= 5f);
 

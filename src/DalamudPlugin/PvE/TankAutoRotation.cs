@@ -840,9 +840,13 @@ internal sealed class TankAutoRotation : IRotation
                     TryOffGcd(m, gcdReference, spendMp)) return;
 
                 var shadow = actor.Level >= 90 && darksideSeconds > 0 ? GetReady(m, singleTarget, "Shadowbringer", true, []) : default;
+                var shadowCharges = ReadyChargeCount(m, shadow);
+                var shadowMaxCharges = shadow.IsValid ? (int)ActionManager.GetMaxCharges(shadow.Id, actor.Level) : 0;
                 if (shadow.IsValid && !XaiverDarkKnightPolicy.MaySpendShadowbringer(
-                    ReadyChargeCount(m, shadow), (int)ActionManager.GetMaxCharges(shadow.Id, actor.Level),
-                    darkBurst, shadowCooldown)) shadow = default;
+                    shadowCharges, shadowMaxCharges, darkBurst, shadowCooldown)) shadow = default;
+                // In an actually observed burst, release only the first capped charge earlier.
+                // The remaining charge keeps ordinary priority, so both cannot delay Carve/Drain.
+                var prioritizeShadow = shadow.IsValid && darkBurst && shadowCharges == 2 && shadowMaxCharges == 2;
                 var saltReady = near && Own(DarkKnightSaltedEarthStatus);
                 var saltFollowup = saltReady && actor.Level >= 86 ? Ready("Salt and Darkness", Self) : default;
                 var salt = near && !saltReady && (saltSettled || Plugin.IsTeachingProbe || Plugin.IsTraining) ? Ready("Salted Earth", Self) : default;
@@ -899,13 +903,13 @@ internal sealed class TankAutoRotation : IRotation
                 {drkTeamMedicineSlots.Add(teamSlot);weavesUsed++;return;}
                 var livingShadow = actor.Level >= 80 ? Ready("Living Shadow", Self) : default;
                 if (weave && TryPrepareTankBurst(livingShadow)) return;
-                // Start the shared 60s Carve/Drain recast earlier, rather than
-                // letting both Shadowbringer charges and the new ground field push it back.
-                // Preserve Living Shadow, active ground follow-up, Delirium, and the
-                // existing 60s alignment/actual weave gate.
+                // Preserve Living Shadow, active ground follow-up and Delirium first.
+                // Only the capped first Shadowbringer in a real burst can precede
+                // Carve/Drain; its remaining charge still follows Carve and new Salt.
+                // Exactly one candidate position per charge; ordinary weave gate unchanged.
                 if (weave && TryOffGcd(m, gcdReference, livingShadow,
-                    saltFollowup, delirium, drain, carve,
-                    salt, shadow, maySpendMp ? spendMp : default)) return;
+                    saltFollowup, delirium, prioritizeShadow ? shadow : default, drain, carve,
+                    salt, prioritizeShadow ? default : shadow, maySpendMp ? spendMp : default)) return;
                 break;
 
             case XaiverTankJob.Gunbreaker:

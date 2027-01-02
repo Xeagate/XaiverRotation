@@ -35,6 +35,7 @@ jobs:
       - run: python3 tests/NativeBlmAf1.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeDrkUnmendFallback.SmokeTests
       - run: python3 tests/NativeSelectedPull.SmokeTests/run-controller.py
+      - run: python3 tests/NativeDrkShadowbringer.SmokeTests/run-route.py
       - run: dotnet run --project tests/NativeDrkSaltStability.SmokeTests
       - run: dotnet run --project tests/NativeTimelineProvokeTarget.SmokeTests
       - run: dotnet run --project tests/NativeDrgLowSurge.SmokeTests

@@ -40,14 +40,19 @@ class TankHealerBurstWiringTests(unittest.TestCase):
         self.assertIn('MayUseBloodfest(actor.Level, gauge, bloodfest)', source)
         self.assertIn('? Ready("Bloodfest", singleTarget) : default;', source)
 
-    def test_dark_knight_carve_shared_recast_before_new_ground_and_shadowbringer(self):
+    def test_dark_knight_carve_shared_recast_before_new_ground_and_second_shadowbringer(self):
         source = (PLUGIN / "PvE/TankAutoRotation.cs").read_text(encoding="utf-8")
         block = source.split("case XaiverTankJob.DarkKnight:", 1)[1].split("case XaiverTankJob.Gunbreaker:", 1)[0]
         order = block.split("TryOffGcd(m, gcdReference, livingShadow,", 1)[1].split(")) return;", 1)[0]
         self.assertLess(order.index("saltFollowup"), order.index("carve"))
         self.assertLess(order.index("delirium"), order.index("carve"))
         self.assertLess(order.index("drain"), order.index("carve"))
-        self.assertLess(order.index("carve"), order.index("salt, shadow"))
+        self.assertLess(order.index("carve"), order.index("salt, prioritizeShadow ? default : shadow"))
+        self.assertLess(order.index("delirium"), order.index("prioritizeShadow ? shadow : default"))
+        self.assertLess(order.index("prioritizeShadow ? shadow : default"), order.index("drain"))
+        self.assertIn("shadow.IsValid && darkBurst && shadowCharges == 2 && shadowMaxCharges == 2", block)
+        self.assertEqual(1, order.count("prioritizeShadow ? shadow : default"))
+        self.assertEqual(1, order.count("prioritizeShadow ? default : shadow"))
         self.assertIn("HoldForSixtySecondBurst(align60", block)
         self.assertIn("carve = drain = default;", block)
         self.assertIn('var carve = near ? Ready("Carve and Spit", singleTarget) : default;', block)

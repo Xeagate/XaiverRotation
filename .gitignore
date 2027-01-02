@@ -17,6 +17,7 @@ web/test-results/
 
 # Source-linked native regression fixture generated during test
 tests/NativeNinjaRabbitRecovery.SmokeTests/RouteHarness.generated.cs
+tests/NativeNinjaRabbitRecovery.SmokeTests/StartHarness.generated.cs
 tests/NativeSamuraiGcdQueuePriority.SmokeTests/RouteHarness.generated.cs
 tests/NativeGunbreakerGcdQueuePriority.SmokeTests/RouteHarness.generated.cs
 tests/NativeSageGcdQueuePriority.SmokeTests/RouteHarness.generated.cs

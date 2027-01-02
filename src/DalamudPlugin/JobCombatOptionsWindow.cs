@@ -496,7 +496,6 @@ internal sealed class XaiverJobCombatControls(bool floatingOverlay = false)
             AddSkills("照破", "允許使用照破。", 16487);
             AddSkills("震天", "允許必殺劍・震天。自動施放前至少 35 劍氣，扣除 25 點後保留至少 10 點；仍優先預留殘心。", 7490);
             AddSkills("遠離燕飛", "允許離開近戰距離時使用燕飛，仍保護待回返技能。", 7486);
-            AddSamurai(XaiverSamuraiQuickOption.AoeQuickIaijutsu, "AOE疾閃", "群體模式時，若奧義不會到期且已確認兩閃，優先使用對應的群體居合。");
         }
 
         else if (row == Ninja)
