@@ -3,8 +3,8 @@
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver Rotation",
     "InternalName": "XaiverRotation",
-    "AssemblyVersion": "0.1.480.0",
-    "Description": "支援 21 個一般戰鬥職業的 PvE 技能循環、職業專屬設定、戰鬥懸浮窗、自動減傷及時間軸；提供離線循環演練與 PvP 職業參考。整合版 AGPL-3.0 對應原始碼：https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.480.0/XaiverRotation-CorrespondingSource.zip 國際服實機驗收持續進行中。",
+    "AssemblyVersion": "0.1.481.0",
+    "Description": "支援 21 個一般戰鬥職業的 PvE 技能循環、職業專屬設定、戰鬥懸浮窗、自動減傷及時間軸；提供離線循環演練與 PvP 職業參考。整合版 AGPL-3.0 對應原始碼：https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.481.0/XaiverRotation-CorrespondingSource.zip 國際服實機驗收持續進行中。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/XaiverRotation",
     "Tags": [
@@ -18,20 +18,20 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.480.0/icon.png",
+    "IconUrl": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.481.0/icon.png",
     "Punchline": "繁體中文職業循環、戰鬥控制與時間軸",
     "AcceptsFeedback": true,
     "IsHide": false,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.480.0/XaiverRotation.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.480.0/XaiverRotation.zip",
-    "LastUpdate": 1798904792
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.481.0/XaiverRotation.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Xeagate/XaiverRotation/plugin-dist/packages/0.1.481.0/XaiverRotation.zip",
+    "LastUpdate": 1798905167
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
     "Name": "Xaiver B.M.R",
     "InternalName": "XaiverBossModReborn",
-    "AssemblyVersion": "7.5.8.3925",
+    "AssemblyVersion": "7.5.8.3926",
     "Description": "Xaiver B.M.R（BossMod Reborn 繁體中文獨立版），原作：The Combat Reborn Team；保留原作者及 BSD 3-Clause 授權。不可與原版同時安裝。",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Xeagate/BossmodReborn",
@@ -59,10 +59,10 @@
     "AcceptsFeedback": false,
     "IsTestingExclusive": false,
     "IsHide": false,
-    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3925/XaiverBossModReborn.zip",
-    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3925/XaiverBossModReborn.zip",
-    "LastUpdate": 1798894142,
-    "Changelog": "7.5.8.3925：修正永恆女王與 M1N 的原生狀態／落點歸屬。永恆女王僅依本機玩家實際重力異常3814選擇既有場地，避免將隊友浮空誤套至本機地面玩家；M1N 依原生施法目標精確綁定已承諾落點，處理當事者死亡、銷毀、錯誤目標及重複事件，不受其他牽線或玩家死亡影響。保留原有幾何、時序、移動／交互權限。來源重播舊版13/23、新版23/23；全部既有回歸、Windows API15 編譯、公開 ZIP/CRC 及對應 LGPL 來源核對通過，遊戲尚未實測。"
+    "DownloadLinkInstall": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3926/XaiverBossModReborn.zip",
+    "DownloadLinkUpdate": "https://github.com/Xeagate/BossmodReborn/releases/download/xaiver-bmr-7.5.8.3926/XaiverBossModReborn.zip",
+    "LastUpdate": 1798904878,
+    "Changelog": "7.5.8.3926：修正育體寶殿阿刻羅俄斯四連槌原生事件歸屬；合法零度方向不再被視為缺失，原生首擊位置及結束時間不被後到方向預告覆蓋。保留既有危險區幾何、時間、旋轉方向及權限。原生事件合成重播舊版17/26、新版26/26；完整回歸、Windows API15、公開 ZIP/CRC 及對應 LGPL 來源核對通過。零度/逆序重播不代表玩家實際遇過，遊戲尚未實測。"
   },
   {
     "Author": "Xaiver｜Maintained by Xiaoye",
